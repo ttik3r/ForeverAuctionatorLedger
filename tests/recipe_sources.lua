@@ -206,16 +206,16 @@ return function(A, eq, fresh, NOW)
   eq(wrong, nil, "only Tailoring recipes at A's skill or under")
   eq(found and found.id, 2598, "a Can learn row has a stable id")
   eq(found and found.source, "Drop", "the list names the source in a word; the tooltip has the whole line")
-  -- Mastercraft's character data is rebuilt on every call: the list asks it once per character and profession
-  local MC = A.Mastercraft
-  local realCharData, calls = MC.CharData, 0
-  MC.CharData = function() calls = calls + 1; return { skills = { Tailoring = 300 }, known = {} } end
-  db.profSkill = {}
+  -- the list asks for a character's skill once per character and profession, not per recipe
+  local realSkill, calls = A.Crafting.Skill, 0
+  A.Crafting.Skill = function(...) calls = calls + 1; return realSkill(...) end
+  db.profSkill = { ["F-Realm"] = { Tailoring = { cur = 300, max = 300, t = NOW } },
+    ["G-Realm"] = { Tailoring = { cur = 300, max = 300, t = NOW } }, ["H-Realm"] = { Tailoring = { cur = 300, max = 300, t = NOW } } }
   db.knownRecipes = { ["F-Realm"] = {}, ["G-Realm"] = {}, ["H-Realm"] = {} }
   rows = RS.CanLearnRows(db, buy, buy, nil, nil)
-  MC.CharData = realCharData
-  eq(#rows > 0, true, "Mastercraft skills fill the Can learn list")
-  eq(calls <= 3 * (#D.profs + 1), true, "Mastercraft asked once per character and profession, not per recipe: " .. calls)
+  A.Crafting.Skill = realSkill
+  eq(#rows > 0, true, "our skill readings fill the Can learn list")
+  eq(calls <= 3 * (#D.profs + 1), true, "skill asked once per character and profession, not per recipe: " .. calls)
   db.knownRecipes = {}
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
   RS.MarkKnown(db, "A-Realm", robe.spell)

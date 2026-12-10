@@ -63,7 +63,7 @@ local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purc
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
+DB.SKIN_KEYS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
 -- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.
@@ -160,6 +160,7 @@ function DB.MigrateSettings(s)
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
   s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
+  s.useMastercraft = nil -- Mastercraft is no longer read
   migrateWatch(s)
   migrateModules(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in

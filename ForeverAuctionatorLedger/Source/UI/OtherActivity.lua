@@ -11,9 +11,9 @@ local U, O = A.Util, A.Other
 -- The type badge and chips read S.KINDS (UI/Skin.lua); add the types without touching that file.
 for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.color } end
 
--- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on), Fit(width, x, rightW) }. The chips are a Skin.Flow
--- on the toolbar line right of the view switch: Fit lays them out from x, wrapping onto a second line and then folding into
--- More, and keeps the Sessions button and the page's Add entry button (`rightW` px at the right edge) free.
+-- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on), Fit(width, y) }. The chips are a Skin.Flow
+-- on the toolbar's second row (y px from its top): Fit lays them out from the left, folding what does not fit into More,
+-- and keeps the Sessions button at the right end free.
 -- One chip per kind without a `chip` (O.KINDS); Mail, Taxis and Respecs show under Other. kinds is keyed by chip.
 function UI.CreateOtherView(page, f, bar, footer, ctx)
   local ov = { kinds = {} }
@@ -31,12 +31,13 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
 
   ov.bar = CreateFrame("Frame", nil, bar) -- the whole toolbar: its children are placed by ov:Fit
   ov.bar:SetAllPoints(bar)
-  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 2, btnH = 22 })
+  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
   ov.chips = {}
   local items = {}
   for _, k in ipairs(O.KINDS) do if not k.chip then
     local b = S.FitWidth(S.Button(ov.bar, k.label, 62, 22, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
+      page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
     end), 62)
     S.ChipTip(b, under[k.key] and L["With %s"]:format(table.concat(under[k.key], ", ")) or nil)
@@ -47,6 +48,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       pick = function()
         ov.kinds[k.key] = not ov.kinds[k.key]
         b:SetSelected(ov.kinds[k.key])
+        page:Layout() -- More shows whether a folded chip is on
         page:Refresh()
       end }
   end end
@@ -57,25 +59,24 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
   hint:SetText(L["Not part of AH profit."])
 
-  -- Returns the toolbar's height.
-  function ov:Fit(width, x, rightW)
+  -- Row 2 of the toolbar, y px from its top: the Sessions button at the right end, the chips from the left, folding
+  -- into More when they do not fit one line.
+  function ov:Fit(width, y)
     local toggleW = self.toggle:GetWidth()
     self.toggle:ClearAllPoints()
-    self.toggle:SetPoint("TOPRIGHT", self.bar, "TOPRIGHT", -rightW, -1)
-    local avail = width > 0 and math.max(1, width - x) or 0
-    local reserve = toggleW + 8 + rightW
-    local used, h = 0, 22
+    self.toggle:SetPoint("TOPRIGHT", self.bar, "TOPRIGHT", 0, -y)
+    local reserve = toggleW + 8
+    local used = 0
     if self.sessionsOn then
       for _, b in pairs(self.chips) do b:Hide() end
       self.flow.more:Hide()
     else
-      h = self.flow:Fit(avail, { x = x, y = 1, reserve = reserve }) + 1
+      self.flow:Fit(width, { x = 0, y = y, reserve = reserve })
       for _, it in ipairs(self.flow.items) do if it.b:IsShown() then used = used + it.b:GetWidth() + 4 end end
       if self.flow.more:IsShown() then used = used + self.flow.more:GetWidth() + 4 end
     end
-    -- the hint sits left of Sessions when the first line has room for it
-    hint:SetShown(avail == 0 or ((self.sessionsOn or self.flow.lines <= 1) and avail - reserve - used - 12 >= hint:GetStringWidth()))
-    return h
+    -- the hint sits left of Sessions when the row has room for it
+    hint:SetShown(width == 0 or (width - reserve - used - 12 >= hint:GetStringWidth()))
   end
 
   local function rowTip(d, tip)

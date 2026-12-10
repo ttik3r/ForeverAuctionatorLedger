@@ -91,7 +91,7 @@ async function loadFiles() {
 }
 // The save files as bytes (Auctionator.lua holds binary strings, so not text). Returns { files: Map(name -> Uint8Array) }, or
 // { missing: reason } when the ledger or the price database is not there.
-const REAL_FILES = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua', 'Mastercraft.lua', 'Journalator.lua', 'Journalator_Statistics.lua'];
+const REAL_FILES = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua', 'Journalator.lua', 'Journalator_Statistics.lua'];
 const REAL_REQUIRED = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua'];
 async function fetchReal() {
   const files = new Map();

@@ -1419,15 +1419,6 @@ local function buildSections(add, page)
     page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and shopping lists."],
       function() return A.History and A.History.Available() end) }
     b:gap(10)
-    local MC = A.Mastercraft
-    page.addons.mastercraft = { addon("Mastercraft", MC.NAME, L["Optional. Known recipes and material costs for Crafts."], MC.Installed) }
-    -- The switch shows what is true: without Mastercraft it is off and cannot be turned on.
-    page.mastercraftCheck = b:key("useMastercraft"):check(L["Use Mastercraft data"],
-      function() return MC.Installed() and MC.Enabled() end,
-      function(v)
-        if v then st().useMastercraft = nil else st().useMastercraft = false end
-        A.Data.Changed()
-      end, MC.Installed)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data") end, { w = 180,
       note = function() return L["Journalator and TradeSkillMaster imports are in Data & backups."] end })
   end)
@@ -1490,7 +1481,7 @@ UI.settingsPages = {}
 -- builds every section.
 local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, undoButton = true, restoreButtons = true,
-  addons = true, mastercraftCheck = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true }
+  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true }
 
 function UI.CreateSettingsPage(parent, ctx)
   local page = { rows = {}, secs = {}, regs = {}, keys = {}, ctx = ctx }
@@ -1532,7 +1523,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -1741,6 +1732,15 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   scroll:SetScript("OnMouseWheel", function(_, d) page.wheel(d) end)
 
+  -- The sidebar's label colours (the selected one is gold, or dark on a solid gold fill); re-run on a skin change.
+  function page:PaintRows()
+    for k, row in pairs(self.rows) do
+      local c = k == self.section and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
+
   function page:Select(key, keepScroll)
     key = SE.SectionKey(key)
     self.section = key
@@ -1750,9 +1750,8 @@ function UI.CreateSettingsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     for _, d in ipairs(SE.SECTIONS) do
       if d.key == key then title:SetText(d.label); desc:SetText(d.desc) end
     end

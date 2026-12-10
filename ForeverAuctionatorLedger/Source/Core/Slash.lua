@@ -156,14 +156,11 @@ local function handler(msg)
     if not rec then return A.Print(err) end
     A.Print(L["added a manual %s: %s x%d, %s"]:format(kind, f.name, f.qty, A.Util.Money(f.amount)))
   elseif cmd == "craft" then
-    if arg == "probe" then
-      for _, line in ipairs(A.Mastercraft.Probe()) do A.Print(line) end
-    elseif arg == "scan" then
+    if arg == "scan" then
       local ok, why = A.Recipes.Scan()
       A.Print(ok and L["scanning the open profession window..."] or L["cannot scan: %s"]:format(tostring(why)))
     else
-      A.Print(L["%d recipes cached%s. /fal craft scan (profession window open) | probe (Mastercraft data)"]:format(
-        A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and L[", Mastercraft loaded"] or L[", Mastercraft not loaded"]))
+      A.Print(L["%d recipes cached. /fal craft scan (profession window open)"]:format(A.Crafting.Count(A.DB.Get())))
     end
   elseif cmd == "keep" then
     if not A.Modules.AnyOn("crafts", "sniper") then return A.Modules.Tell("crafts") end

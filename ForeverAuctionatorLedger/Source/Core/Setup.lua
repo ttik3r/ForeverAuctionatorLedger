@@ -52,11 +52,6 @@ function Setup.SetMode(pro) A.Mode.Set(pro and true or false) end
 -- route 1: who sells on the AH, 2: who disenchants (A.MailHelper routes). nil clears it.
 function Setup.SetAlt(route, name) A.MailHelper.SetAlt(route, name or "") end
 
-function Setup.SetMastercraft(on)
-  if on then settings().useMastercraft = nil else settings().useMastercraft = false end
-  A.Data.Changed()
-end
-
 -- Auctionator posts the posting-history import would add (nil without Auctionator's history).
 function Setup.PostingCount()
   local h = A.History.PostingHistory()
@@ -126,7 +121,7 @@ function Setup.RunImports(list, onLine, onDone)
 end
 
 -- Use the usual for the rest: defaults for what was not answered (Ledger mode, no alts, the imports that have
--- something to add). Mastercraft is left as it is: on unless the player turned it off.
+-- something to add).
 function Setup.Usual(state)
   if not state.answered.mode then Setup.SetMode(false); state.answered.mode = true end
   for route = 1, 2 do
