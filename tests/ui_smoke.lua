@@ -379,6 +379,11 @@ do -- the recent list reaches the page bottom and shows rows
   local shown = 0
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
   check(shown >= 3, "the recent list shows too few rows: " .. shown)
+  -- the row's tooltip names it and where a click goes
+  local r1 = lp.recentRows[1]
+  r1:GetScript("OnEnter")(r1)
+  local tip = tipText(); r1:GetScript("OnLeave")(r1)
+  check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -856,6 +861,38 @@ local function rowWhere(pred)
     end
   end
   return found
+end
+do -- Stats > Characters and Stats > Capital: a character row click filters to it, and the row shows it is the one picked
+  local sp = view.pages.stats
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
+  for _, e in ipairs({ { "chars", "Characters net worth", function() return sp.sections.chars.worthList end },
+      { "capital", "Capital characters", function() return sp.sections.capital.charList end } }) do
+    sp:Select(e[1]); tickSeconds(0.3)
+    local rows = e[3]().rows or {}
+    check(#rows >= 2, e[2] .. ": the test needs two character rows, not " .. #rows)
+    local function frameOf(d) return rowWhere(function(x) return x == d end) end
+    local r = rows[1] and frameOf(rows[1])
+    if r then
+      local char = rows[1].char
+      click(r, e[2] .. " row"); tickSeconds(0.3)
+      check(A.UI.state.char == char and visibleButton("Filters (1)"), e[2] .. ": the click should filter to " .. tostring(char))
+      -- the count fits on the button at the largest text size in the smallest window
+      local w0, h0 = win:GetSize()
+      win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(2); tickSeconds(0.3)
+      local fb, fs = view.filters, view.filters.fs
+      local tw = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+      check(fb:GetText() == "Filters (1)" and tw + 16 <= fb:GetWidth(), e[2] .. ": \"Filters (1)\" is cut off at the largest text size (" .. tw .. " + the 16 padding in " .. fb:GetWidth() .. ")")
+      A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      rows = e[3]().rows or {}
+      local picked, other
+      for _, d in ipairs(rows) do if d.char == char then picked = frameOf(d) elseif not other then other = frameOf(d) end end
+      check(picked and picked.sel and picked.sel:IsShown(), e[2] .. ": the picked character's row should show as selected")
+      check(not (other and other.sel and other.sel:IsShown()), e[2] .. ": another character's row shows as selected")
+    else check(false, e[2] .. ": no visible character row") end
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+  end
+  A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
 end
 local srcRow = view.pages.ledger.sourceRows[1]
 check(srcRow and visible(srcRow), "no visible source row on the ledger")
@@ -3390,6 +3427,11 @@ do
     check(#sent == 0, "AH open: row click should send no Sniper search")
     check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: row click should stay on Disenchant")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
+    -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
+    PG.setMods(true); click(srow, "disenchant row (shift)"); PG.setMods(); tickSeconds(0.2); checkNoErrors("disenchant shift-click")
+    check(view.page == "market", "shift-click on a disenchant row should open Market")
+    check(#PG.data.shoppingLists["Ledger Disenchant"] == 1, "shift-click should not add to the shopping list again")
+    goTo("Disenchant", "goldmaking")
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
