@@ -191,6 +191,15 @@ return function(A, eq, fresh, NOW)
   hooks.TakeInboxMoney(1); pm(95 * GOLD); A.Events.Dispatch("MAIL_INBOX_UPDATE")
   hooks.TakeInboxMoney(1); pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
   eq(#db.other, 0, "the second identical AH mail after an inbox update claims its change too")
+  -- an AH take the server refuses at the gold cap claims nothing, so the retry that gets through still claims its change
+  reset(); A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  local cap, money0 = A.MailHelper.GoldCap(), money
+  money = cap - 10 * GOLD; A.Events.Dispatch("PLAYER_MONEY"); reset() -- near the cap; that jump is not under test
+  hooks.TakeInboxMoney(1); advance(O.PENDING + 1) -- refused: no money change, and its claim would have run out
+  OG.Add({ kind = "mail", amount = -150 * GOLD, source = "Bob" }); pm(-150 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  hooks.TakeInboxMoney(1); pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2) -- the same mail, room now
+  eq(lines(), "mail:Bob:" .. -150 * GOLD .. ":nil", "a refused AH take at the cap leaves no claim that skips the retry")
+  reset(); money = money0; A.Events.Dispatch("PLAYER_MONEY"); reset()
   -- a send that failed takes its claim back with its records
   reset()
   local rawMoney, rawCOD, rawPrice = GetSendMailMoney, GetSendMailCOD, GetSendMailPrice

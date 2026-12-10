@@ -8303,6 +8303,83 @@ do
   if not winShown then win:Hide(); tickSeconds(0.2) end -- the next block clicks the mail frame under it
   checkNoErrors("late sale on Activity")
 end
+-- FAL-329: at the gold cap the server keeps a mail's gold, so Other Activity books none of it, in either mode; with
+-- room, the same press takes it and books it once
+do
+  local MH, pro0 = A.MailHelper, A.Mode.Pro()
+  local win0 = win:IsShown()
+  local view0 = ap.view
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetMoney }
+  -- the mail toast stays off here: the toast block below checks it on its first show
+  local st = A.DB.Get().settings
+  local summary0 = st.mailSummary
+  st.mailSummary = false
+  local cap = MH.GoldCap()
+  local wallet = cap - 100
+  local inbox = { { sender = "Goldbank", subject = "Tip", money = 200 } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i) local m = inbox[i]; return nil, nil, m.sender, m.subject, m.money, 0, 29, false, true end
+  GetMoney = function() return wallet end
+  -- the server, a moment after the take: a take past the cap is refused whole; else the gold moves, the emptied
+  -- mail goes and the inbox updates. Until then the mail stays listed, as in the client.
+  PG.mailTake = function(what, i)
+    local m = inbox[i]
+    if what == "item" or not m or m.money <= 0 or wallet + m.money > cap then return end
+    C_Timer.After(0.2, function()
+      for k, x in ipairs(inbox) do if x == m then table.remove(inbox, k) end end
+      wallet = wallet + m.money
+      PG.fireEvent("MAIL_INBOX_UPDATE")
+    end)
+  end
+  local function press(where)
+    win:Hide()
+    sf:Hide(); inboxF:Show(); mf:Show()
+    PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+    local b = A.UI.MailGoldButton()
+    check(b and b:IsShown(), where .. ": Gold only button not shown")
+    if b then click(b, where .. ": Gold only button") end
+    tickSeconds(MH.GOLD_WAIT * (MH.GOLD_TRIES + 1) + 1)
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); inboxF:Hide(); tickSeconds(0.2)
+    win:Show(); tickSeconds(0.2)
+  end
+  -- the Goldbank rows the Other view lists, in each mode
+  local function tips(where)
+    local seen
+    for _, pro in ipairs({ true, false }) do
+      A.Mode.Set(pro); tickSeconds(0.3)
+      click(visibleButton("Activity"), where .. ": Activity tab"); tickSeconds(0.3)
+      click(ap.viewButtons.other, where .. ": Other view"); tickSeconds(0.3)
+      local n, shown = 0, visibleTexts():find("Goldbank", 1, true) ~= nil
+      for _, r in ipairs(ap.other:Rows()) do
+        if r.kind == "mail" and tostring(r.source):find("Goldbank", 1, true) then n = n + 1 end
+      end
+      check(seen == nil or seen == n, where .. ": the modes list different Goldbank rows")
+      seen = n
+      check(shown == (n > 0), where .. (pro and ", Goblinomics" or ", Ledger") .. ": the Goldbank row is "
+        .. (shown and "drawn" or "not drawn") .. " with " .. n .. " listed")
+    end
+    return seen
+  end
+  press("at the cap")
+  check(MH.goldLast and MH.goldLast.why == "cap", "at the cap: Gold only should stop at the gold cap, stopped: "
+    .. tostring(MH.goldLast and MH.goldLast.why))
+  check(#inbox == 1 and wallet == cap - 100, "at the cap: the gold should stay in the mail")
+  local n = tips("at the cap")
+  check(n == 0, "at the cap: Other Activity books the refused gold (" .. n .. " rows)")
+  wallet = cap - 300
+  press("with room")
+  check(MH.goldLast and MH.goldLast.why == "done" and #inbox == 0, "with room: Gold only should take the gold")
+  n = tips("with room")
+  check(n == 1, "with room: Other Activity should book the gold once, has " .. n .. " rows")
+  PG.mailTake = nil
+  GetInboxNumItems, GetInboxHeaderInfo, GetMoney = unpack(saved, 1, 3)
+  A.Mode.Set(pro0); A.MailSummary.Reset(); st.mailSummary = summary0
+  if view0 and ap.view ~= view0 then click(ap.viewButtons[view0], "Activity view back"); tickSeconds(0.3) end
+  if not win0 then win:Hide() end -- the next block clicks the mail frame under it
+  tickSeconds(0.3)
+  checkNoErrors("FAL-329 gold cap")
+end
 -- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
 -- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
 -- update, so Activity shows the full sale (buyer, cut) and no estimate.
