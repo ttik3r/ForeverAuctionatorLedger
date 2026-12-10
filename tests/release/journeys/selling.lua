@@ -263,4 +263,234 @@ return {
       P.look("Ledger after the sale")
     end,
   },
+  {
+    name = "sales-find-their-auction",
+    title = "A sale or expiry closes the auction with its price and quantity, an imported post included, and Activity shows it",
+    covers = { "fal-304-unlinked-sales" },
+    features = { "Selling", "What gets counted", "Activity" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local A = P.A
+      local db = P.db()
+      local plain = P.Ids.plain
+      P.step("Finish first login with the usual settings")
+      P.wait(3.5)
+      P.click("Skip setup")
+      P.escape()
+
+      P.step("Post two stacks of Runecloth at different prices, the dearer one second")
+      P.ah(true)
+      local cheapID = P.ahPost(14047, 4, 30000, { deposit = 150 })
+      local dearID = P.ahPost(14047, 4, 45000, { deposit = 200 })
+      P.ah(false)
+      local cheap, dear = cheapID and posting(P, cheapID), dearID and posting(P, dearID)
+      if not P.expect(cheap and dear, "both posts are recorded against their auctions") then return end
+      P.expect(cheap.unit == 30000 and dear.unit == 45000, "each post keeps its own price")
+
+      P.step("A buyer wins the dearer stack and the mail is collected")
+      P.ahSell(14047, 4, 180000, 200)
+      collectMail(P)
+      local sale = db.sales[1]
+      if not P.expect(sale and #db.sales == 1 and sale.gross == 180000, "the invoice is one sale at 180000") then return end
+      P.eq(sale.postingId, dear.id, "the sale is tied to the post with its price, not the oldest one")
+      P.eq(dear.state, "sold", "the dearer post closes as sold")
+      P.eq(cheap.state, "open", "the cheaper post is still on the auction house")
+      P.eq(cheap.remaining, 4, "and still has all its units")
+
+      P.step("A post Journalator imported with no outcome is closed by its sale")
+      local imported
+      P.game("an earlier Journalator import left a Mageweave post with no recorded outcome", function()
+        local id = A.DB.NextId()
+        imported = { id = id, t = time() - 3600, state = "imported", src = "journalator", char = dear.char, house = dear.house,
+          itemName = "Mageweave Cloth", itemID = 4338, qty = 3, remaining = 0, unit = 7000, deposit = 90 }
+        db.postings[id] = imported
+      end)
+      P.ahSell(4338, 3, 21000, 90)
+      collectMail(P)
+      local mage = db.sales[2]
+      if not P.expect(mage and mage.itemName == "Mageweave Cloth" and mage.qty == 3, "the Mageweave invoice is the second sale") then return end
+      P.eq(mage.postingId, imported.id, "a sale of the same quantity and price takes the imported post")
+      P.eq(imported.state, "sold", "the imported post closes as sold")
+      P.eq(mage.itemID, 4338, "the sale takes the post's item")
+
+      P.step("Post Linen Cloth twice: a big stack, then a small one, with deposits that are not in proportion")
+      P.ah(true)
+      local bigID = P.ahPost(2589, 20, 100, { deposit = 600 })
+      local smallID = P.ahPost(2589, 5, 100, { deposit = 300 })
+      P.ah(false)
+      local big, small = bigID and posting(P, bigID), smallID and posting(P, smallID)
+      if not P.expect(big and small and big.qty == 20 and small.qty == 5, "both Linen Cloth posts are recorded") then return end
+
+      P.step("A day later the small stack expires and its letter is read")
+      P.wait(26 * 3600) -- the 24-hour posts have run out
+      P.mail.add { sender = "Auction House", subject = AUCTION_EXPIRED_MAIL_SUBJECT:format("Linen Cloth (5)"), items = { { 2589, 5 } } }
+      collectMail(P)
+      local expiry = db.failures[1]
+      if not P.expect(expiry and expiry.kind == "expired" and expiry.qty == 5, "the expiry letter is recorded") then return end
+      P.eq(expiry.postingId, small.id, "the expiry of 5 goes to the post of 5, not the older one of 20")
+      P.eq(small.state, "expired", "the small post closes as expired")
+      P.eq(expiry.depositLost, 300, "the deposit the small post lost is counted")
+      P.eq(big.state, "open", "the big post is still on the auction house")
+      P.eq(big.remaining, 20, "with all its units")
+
+      P.step("An expiry of an item with no post still names its item from the returned goods")
+      P.mail.add { sender = "Auction House", subject = AUCTION_EXPIRED_MAIL_SUBJECT:format("Silk Cloth (2)"), items = { { 4306, 2 } } }
+      collectMail(P)
+      local silk = db.failures[2]
+      if not P.expect(silk and silk.itemName == "Silk Cloth", "the Silk Cloth expiry is recorded") then return end
+      P.eq(silk.postingId, nil, "no post of ours is behind it")
+      P.eq(silk.itemID, 4306, "the returned item gives its id")
+      P.expect(silk.link and silk.link:find("item:4306", 1, true), "and its link", tostring(silk.link))
+
+      P.step("Activity shows the sale, the expiry and what was lost")
+      activity(P)
+      local pg = P.view().pages.activity
+      local rows = rowsOf(P, pg.frame, function(d) return d.kind == "sold" and d.itemName == "Runecloth" end)
+      if P.expect(#rows == 1, "the Runecloth sale is one row") then
+        P.eq(rows[1].data.unit, 45000, "it shows the unit price of the stack that sold")
+        local tip = P.hover(rows[1]) or ""
+        P.expect(tip:find("Buyer: Mirelle", 1, true), "its tooltip names the buyer", tip)
+        P.unhover()
+      end
+      rows = rowsOf(P, pg.frame, function(d) return d.kind == "expired" and d.itemName == "Linen Cloth" end)
+      if P.expect(#rows == 1, "the Linen Cloth expiry is one row") then
+        local tip = P.hover(rows[1]) or ""
+        local lost = plain(A.Util.Coins(300, true))
+        P.expect(tip:find("Deposit lost " .. lost, 1, true), "its tooltip says the deposit lost was " .. lost, tip)
+        P.unhover()
+      end
+      P.expect(#rowsOf(P, pg.frame, function(d) return d.kind == "expired" and d.itemName == "Silk Cloth" end) == 1,
+        "the Silk Cloth expiry is one row")
+      P.look("Activity with the linked sales and expiries")
+    end,
+  },
+  {
+    name = "sales-relink-at-login",
+    title = "An older ledger's sales and expiries that lost their auction find it again at the next login",
+    covers = { "fal-304-unlinked-sales" },
+    features = { "Selling", "What gets counted", "Activity" },
+    boot = { data = "empty", pro = false },
+    phases = {
+      function(P)
+        local A = P.A
+        local db = P.db()
+        P.step("Finish first login with the usual settings")
+        P.wait(3.5)
+        P.click("Skip setup")
+        P.escape()
+
+        P.step("Post Runecloth, Linen Cloth and a potion, and cancel the potion")
+        P.ah(true)
+        local runeID = P.ahPost(14047, 4, 30000, { deposit = 150 })
+        local linenID = P.ahPost(2589, 5, 100, { deposit = 300 })
+        local potionID = P.ahPost(13446, 1, 30000, { deposit = 100 })
+        if not (runeID and linenID and potionID) then return end
+        P.ahCancel(potionID)
+        local imported
+        P.game("an earlier Journalator import left a Mageweave post with no recorded outcome", function()
+          local id = A.DB.NextId()
+          imported = { id = id, t = time() - 3600, state = "imported", src = "journalator", char = posting(P, runeID).char,
+            house = posting(P, runeID).house, itemName = "Mageweave Cloth", itemID = 4338, qty = 3, remaining = 0,
+            unit = 7000, deposit = 90 }
+          db.postings[id] = imported
+        end)
+        P.ah(false)
+
+        P.step("The Runecloth and Mageweave sell and the letters are collected")
+        P.ahSell(14047, 4, 120000, 150)
+        P.ahSell(4338, 3, 21000, 90)
+        collectMail(P)
+
+        P.step("A day later the Linen Cloth and a Silk Cloth stack come back unsold")
+        P.wait(26 * 3600)
+        P.mail.add { sender = "Auction House", subject = AUCTION_EXPIRED_MAIL_SUBJECT:format("Linen Cloth (5)"), items = { { 2589, 5 } } }
+        P.mail.add { sender = "Auction House", subject = AUCTION_EXPIRED_MAIL_SUBJECT:format("Silk Cloth (2)"), items = { { 4306, 2 } } }
+        collectMail(P)
+        P.eq(#db.sales, 2, "both sales are recorded")
+        P.eq(#db.failures, 3, "the cancel and both expiries are recorded")
+
+        P.game("load the records an older build wrote: no link to the auction, one Journalator copy, a month old", function()
+          for _, r in ipairs(db.sales) do r.postingId, r.itemID, r.link = nil, nil, nil end
+          local silk
+          for _, f in ipairs(db.failures) do
+            f.postingId, f.itemID, f.link, f.depositLost, f.fee = nil, nil, nil, nil, nil
+            if f.itemName == "Silk Cloth" then silk = f end
+          end
+          for _, p in pairs(db.postings) do
+            if p.state ~= "imported" then p.state, p.remaining, p.soldQty, p.endT = "open", p.qty, nil, nil
+            else p.state = "imported" end
+          end
+          if silk then
+            -- Journalator logged the same expiry from its own copy of the letter
+            db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = silk.t + 12240, itemName = "Silk Cloth", qty = 2, kind = "expired",
+              char = silk.char, src = "journalator", imp = 1 }
+          end
+          local shift = 33 * 86400 -- long enough ago for an open post to be written off as lost
+          for _, list in ipairs({ db.sales, db.failures, db.purchases }) do
+            for _, r in ipairs(list) do if r.t then r.t = r.t - shift end end
+          end
+          for _, p in pairs(db.postings) do p.t = p.t and p.t - shift end
+          db.applied.relink, db.twinsFixed = nil, nil
+        end)
+      end,
+      function(P)
+        local A = P.A
+        local db = P.db()
+        local plain = P.Ids.plain
+        P.step("Log in on the older ledger")
+        local byItem = {}
+        for _, p in pairs(db.postings) do byItem[p.itemID] = p end
+        local rune, linen, potion, mage = byItem[14047], byItem[2589], byItem[13446], byItem[4338]
+        if not P.expect(rune and linen and potion and mage, "the earlier session's posts loaded") then return end
+        local sale = {}
+        for _, s in ipairs(db.sales) do sale[s.itemName] = s end
+        local failure, silks = {}, 0
+        for _, f in ipairs(db.failures) do
+          failure[f.itemName] = failure[f.itemName] or f
+          if f.itemName == "Silk Cloth" then silks = silks + 1 end
+        end
+        P.eq(sale["Runecloth"].postingId, rune.id, "the Runecloth sale found its post")
+        P.eq(rune.state, "sold", "the post closed as sold, not written off as lost")
+        P.eq(rune.soldQty, 4, "with its units counted as sold")
+        P.eq(sale["Mageweave Cloth"].postingId, mage.id, "the Mageweave sale found the imported post")
+        P.eq(mage.state, "sold", "which closed as sold")
+        P.eq(failure["Linen Cloth"].postingId, linen.id, "the Linen Cloth expiry found its post")
+        P.eq(linen.state, "expired", "which closed as expired")
+        P.eq(failure["Linen Cloth"].depositLost, 300, "and the expiry counts the deposit it lost")
+        P.eq(failure["Linen Cloth"].itemID, 2589, "and the item")
+        local cancel = failure[C_Item.GetItemNameByID(13446)]
+        P.eq(cancel and cancel.kind, "cancelled", "the cancel is recorded as a cancel")
+        P.eq(cancel and cancel.postingId, potion.id, "the cancel found its post")
+        P.eq(potion.state, "cancelled", "which closed as cancelled")
+        P.eq(cancel and cancel.depositLost, 100, "and the cancel counts its deposit")
+        P.eq(silks, 1, "the Journalator copy of the Silk Cloth expiry is dropped, the addon's own stays")
+        P.expect(failure["Silk Cloth"] and failure["Silk Cloth"].src == nil, "the one that is left is the addon's own")
+        for _, f in ipairs(db.failures) do P.expect(not f.lost, "no post was written off as lost: " .. tostring(f.itemName)) end
+
+        P.step("Read it in Activity")
+        P.open("activity")
+        P.choose(P.view().rangeDrop, "All time")
+        P.click(P.view().pages.activity.viewButtons.ah)
+        local pg = P.view().pages.activity
+        local function rows(kind, name)
+          return rowsOf(P, pg.frame, function(d) return d.kind == kind and d.itemName == name end)
+        end
+        P.eq(#rows("sold", "Runecloth"), 1, "the Runecloth sale is one row")
+        P.eq(#rows("sold", "Mageweave Cloth"), 1, "the Mageweave sale is one row")
+        P.eq(#rows("expired", "Runecloth"), 0, "no expiry row says the Runecloth post was lost")
+        P.eq(#rows("expired", "Silk Cloth"), 1, "one Silk Cloth expiry, not two")
+        P.eq(#rows("cancelled", C_Item.GetItemNameByID(13446)), 1, "the cancel is one row")
+        local linenRows = rows("expired", "Linen Cloth")
+        if P.expect(#linenRows == 1, "the Linen Cloth expiry is one row") then
+          local tip = P.hover(linenRows[1]) or ""
+          local lost = plain(A.Util.Coins(300, true))
+          P.expect(tip:find("Deposit lost " .. lost, 1, true), "its tooltip says the deposit lost was " .. lost, tip)
+          P.unhover()
+        end
+        P.look("Activity after the relink")
+        P.open("stats")
+        P.look("Stats after the relink")
+      end,
+    },
+  },
 }

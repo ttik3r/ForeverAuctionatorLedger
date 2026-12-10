@@ -459,6 +459,98 @@ J[#J + 1] = {
   end,
 }
 
+-- The AH feed's columns: the visible key set, and the cells whose text is wider than the room it has.
+local function feedColumns(feed)
+  local on = {}
+  for i, c in ipairs(feed.columns) do
+    if not feed.off[i] and feed.headers[i]:IsVisible() then on[c.key] = true end
+  end
+  return on
+end
+
+local function clippedCells(P, feed)
+  local out = {}
+  for _, row in ipairs(listRows(P, feed)) do
+    for i, c in ipairs(feed.columns) do
+      local cell = not feed.off[i] and row.f.cells[i]
+      local fs = cell and cell.fs
+      if fs then
+        local full = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
+        if full > (fs:GetWidth() or 0) + 0.5 then
+          out[#out + 1] = string.format("%s %q needs %d px, has %d", c.key, plain(P, fs:GetText() or ""), math.ceil(full), math.floor(fs:GetWidth() or 0))
+        end
+      end
+    end
+  end
+  return out
+end
+
+J[#J + 1] = {
+  name = "activity-names-small",
+  title = "At the largest text in the smallest window, Activity keeps item and character names whole in both modes",
+  covers = { "fal-332-activity-names" },
+  features = { "Activity" },
+  boot = { pro = false, size = "840x498", text = "largest" },
+  run = function(P)
+    local feed
+    local function names(where, pro)
+      local rows = listRows(P, feed)
+      P.expect(#rows > 3, where .. ": the feed lists rows (" .. #rows .. ")")
+      local clipped = clippedCells(P, feed)
+      P.expect(#clipped == 0, where .. ": a cell is cut short: " .. table.concat(clipped, "; ", 1, math.min(#clipped, 3)))
+      local on = feedColumns(feed)
+      for _, k in ipairs({ "t", "kind", "itemName", "qty", "amount", "char" }) do
+        P.expect(on[k], where .. ": the " .. k .. " column stays")
+      end
+      if pro then
+        P.expect(not on.unit, where .. ": Unit gives way to the names at this size")
+        P.notSee("UNIT", where .. ": the Unit heading is gone with its column")
+      end
+      P.expect((on.flipNet or false) == pro, where .. ": Flip " .. (pro and "stays after Unit gives way" or "belongs to Goblinomics only"))
+      P.see("ITEM"); P.see("CHARACTER")
+      for _, r in ipairs(rows) do
+        P.expect(not (r.d.itemName or ""):find("%.%.%.$"), where .. ": the item name " .. tostring(r.d.itemName) .. " is whole")
+      end
+      for i = 1, math.min(#rows, 4) do
+        P.see(plain(P, rows[i].d.itemName), where .. ": row " .. i .. " names its item")
+        if rows[i].d.char ~= "" then P.see(rows[i].d.char, where .. ": row " .. i .. " names its character in full") end
+      end
+    end
+
+    P.step("Ledger: open the Auction House feed")
+    P.open("activity")
+    local pg = activity(P)
+    P.click(pg.viewButtons.ah)
+    feed = pg.feed
+    names("Ledger", false)
+    P.look("Ledger Activity names at the largest text")
+
+    P.step("Goblinomics: Flip stays and the row tooltip keeps the Flip line")
+    P.mode(true)
+    P.eq(P.view().page, "activity", "the mode switch stays on Activity")
+    names("Goblinomics", true)
+    local flipped
+    for _, r in ipairs(listRows(P, feed)) do if r.d.flip ~= nil then flipped = r; break end end
+    if P.expect(flipped, "the feed has a flipped sale") then
+      local tip = P.hover(flipped.f) or ""
+      P.expect(tip:find("Flip:", 1, true), "the row tooltip still carries the Flip line", tip)
+      P.unhover()
+    end
+    P.look("Goblinomics Activity names at the largest text")
+
+    P.step("the normal text size brings every column back")
+    P.textSize("normal")
+    local on = feedColumns(feed)
+    P.expect(on.unit and on.flipNet, "at the normal text size Unit and Flip show in Goblinomics")
+    P.see("UNIT")
+    P.mode(false)
+    on = feedColumns(feed)
+    P.expect(on.unit and not on.flipNet, "at the normal text size Ledger shows Unit")
+    P.look("Ledger Activity at the normal text size")
+    P.eq(#clippedCells(P, feed), 0, "no cell is cut short at the normal size")
+  end,
+}
+
 J[#J + 1] = {
   name = "activity-filters-small",
   title = "A player at the smallest window and largest text picks a character and an auction house in Filters",

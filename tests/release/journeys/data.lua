@@ -48,6 +48,131 @@ local function paste(P, d, text)
   P.press("paste into the import box", d.edit.SetText, d.edit, text)
 end
 
+local PAIRING = {
+  cloth = { name = "Release Pairing Cloth", id = 90011,
+    postA = { qty = 5, unit = 100, deposit = 20 }, postB = { qty = 5, unit = 80, deposit = 16 } },
+  linen = { name = "Release Pairing Linen", id = 90012,
+    postA = { qty = 20, unit = 50, deposit = 30 }, postB = { qty = 10, unit = 60, deposit = 12 } },
+}
+
+-- Journalator's saved logs as the game hands them to the add-on (the other add-on's file, not ours). Aldric posted
+-- each item twice; Journalator logs no link from an outcome to its post, and the sales have no item link.
+--   Cloth: 5 at 100 (deposit 20), then 5 at 80 (deposit 16). One sale of 5 at 400 refunds 16: the cheaper post. An
+--   expiry of 5 a day later closes the other one.
+--   Linen: 20 at 50 (deposit 30), then 10 at 60 (deposit 12). A cancel of 10 closes the post of ten; the sale of 20
+--   at 1000 refunds 30.
+local function journalator(P)
+  P.game("Journalator's logs are loaded", function()
+    local now, H = time(), 3600
+    local T0 = now - 30 * H
+    local function link(it) return "|cffffffff|Hitem:" .. it.id .. "::::::::|h[" .. it.name .. "]|h|r" end
+    local function src() return { character = "Aldric", realm = "Normal", faction = "Alliance" } end
+    local function post(it, p, t)
+      return { itemName = it.name, itemLink = link(it), buyout = p.unit, count = p.qty, deposit = p.deposit, time = t, source = src() }
+    end
+    local c, l = PAIRING.cloth, PAIRING.linen
+    JOURNALATOR_ARCHIVE = nil
+    JOURNALATOR_LOGS = {
+      Posting = {
+        post(c, c.postA, T0), post(c, c.postB, T0 + 600),
+        post(l, l.postA, T0 + 60), post(l, l.postB, T0 + 360),
+      },
+      Invoices = {
+        { invoiceType = "seller", itemName = c.name, count = 5, value = 400, deposit = 16, consignment = 20,
+          time = T0 + H, source = src(), playerName = "Buyer" },
+        { invoiceType = "seller", itemName = l.name, count = 20, value = 1000, deposit = 30, consignment = 50,
+          time = T0 + 3 * H, source = src(), playerName = "Buyer" },
+      },
+      Failures = {
+        { failedType = "cancelled", itemName = l.name, count = 10, time = T0 + 2 * H, source = src() },
+        { failedType = "expired", itemName = c.name, count = 5, time = T0 + 25 * H, source = src() },
+      },
+    }
+  end)
+end
+
+-- The imported record of an item in a list ("sales" | "failures" | "postings"); a post by its unit price.
+local function recordOf(P, list, name, unit)
+  for _, r in pairs(P.db()[list]) do
+    if r.src == "journalator" and r.itemName == name and (unit == nil or r.unit == unit) then return r end
+  end
+end
+
+-- What the save holds after the import: each outcome points at the post it closed, and that post says how it ended.
+local function checkRecords(P)
+  local c, l = PAIRING.cloth, PAIRING.linen
+  local function pair(it, post, list, state, soldQty, depositLost)
+    local p = recordOf(P, "postings", it.name, post.unit)
+    local r = recordOf(P, list, it.name)
+    if not (P.expect(p, it.name .. ": the post of " .. post.unit .. " is in the Ledger") and P.expect(r, it.name .. ": the " .. list .. " record is in the Ledger")) then return end
+    P.eq(r.postingId, p.id, it.name .. ": the " .. (r.kind or "sale") .. " is linked to the post of " .. post.unit)
+    P.eq(p.state, state, it.name .. ": the post of " .. post.unit .. " ended " .. state)
+    P.eq(p.soldQty, soldQty, it.name .. ": the post of " .. post.unit .. " sold " .. tostring(soldQty))
+    P.eq(r.depositLost, depositLost, it.name .. ": the deposit lost on the " .. (r.kind or "sale"))
+    P.expect(r.itemID == it.id, it.name .. ": the record takes the item of its post")
+  end
+  pair(c, c.postB, "sales", "sold", 5, nil)
+  pair(c, c.postA, "failures", "expired", nil, c.postA.deposit)
+  pair(l, l.postA, "sales", "sold", 20, nil)
+  pair(l, l.postB, "failures", "cancelled", nil, l.postB.deposit)
+  P.expect(recordOf(P, "postings", c.name, c.postB.unit).ah ~= nil, "the post of the sale is tagged with its auction house")
+  P.expect(recordOf(P, "postings", c.name, c.postA.unit).ah == nil, "the post of the expiry shows no auction house of its own")
+end
+
+-- The rows of one list, top to bottom.
+local function listRows(P, list)
+  local out = {}
+  for _, c in ipairs(P.all({ within = list.frame })) do
+    local d = c.f.data
+    if d ~= nil then out[#out + 1] = { f = c.f, d = d, y = c.y } end
+  end
+  table.sort(out, function(a, b) return a.y > b.y end)
+  return out
+end
+
+-- Activity: the player searches for the two items and reads what each outcome says about its post.
+local function checkActivity(P, mode)
+  local A, U = P.A, P.A.Util
+  local c, l = PAIRING.cloth, PAIRING.linen
+  local function plain(s) return (P.Ids.plain(s)) end
+  P.step(mode .. ": search Activity")
+  P.open("activity")
+  local pg = P.view().pages.activity
+  P.type(pg.searchBox.edit, "Release Pairing")
+  local function row(kind, name)
+    for _, r in ipairs(listRows(P, pg.feed)) do
+      if r.d.kind == kind and r.d.itemName == name then return r.f end
+    end
+  end
+  local function tip(kind, name)
+    local f = row(kind, name)
+    if not P.expect(f, mode .. ": Activity lists the " .. kind .. " row of " .. name) then return "" end
+    local text = P.hover(f) or ""
+    P.unhover()
+    return text
+  end
+  local function lost(copper) return plain(A.L["Deposit lost %s"]:format(U.Coins(copper, true))) end
+
+  P.step(mode .. ": the expiry and the cancel lose their own post's deposit")
+  local t = tip("expired", c.name)
+  P.expect(t:find(lost(c.postA.deposit), 1, true), mode .. ": the expiry of " .. c.name .. " loses the " .. c.postA.deposit .. "c deposit of the post it closed: " .. t)
+  t = tip("cancelled", l.name)
+  P.expect(t:find(lost(l.postB.deposit), 1, true), mode .. ": the cancel of " .. l.name .. " loses the " .. l.postB.deposit .. "c deposit of the post of ten: " .. t)
+
+  P.step(mode .. ": each sale and post is listed once")
+  for _, it in ipairs({ { c, 400, 16, 20 }, { l, 1000, 30, 50 } }) do
+    local sale = tip("sold", it[1].name)
+    local received = plain(A.L["Received %s, AH cut %s"]:format(U.Coins(it[2] + it[3], true), U.Coins(it[4], true)))
+    P.expect(sale:find(received, 1, true), mode .. ": the sale of " .. it[1].name .. " reads " .. received .. ": " .. sale)
+  end
+  local counts = {}
+  for _, r in ipairs(listRows(P, pg.feed)) do counts[r.d.kind] = (counts[r.d.kind] or 0) + 1 end
+  P.eq(counts.posted, 4, mode .. ": the four imported posts are listed")
+  P.eq(counts.sold, 2, mode .. ": the two imported sales are listed")
+  P.look(mode .. " imported activity")
+  P.type(pg.searchBox.edit, "")
+end
+
 return {
   {
     name = "data-settings",
@@ -218,5 +343,109 @@ return {
       P.eq(records(P), initial, "Merge brings the exported records into the empty Ledger")
       P.escape()
     end,
+  },
+  {
+    name = "data-journalator-pairing",
+    title = "A player imports Journalator history from Data & backups and each sale, expiry and cancel shows its own post",
+    covers = { "fal-307-journalator-pairing" },
+    features = { "Backups, imports and exports", "Activity", "Stats" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      P.step("Journalator is installed")
+      journalator(P)
+      local cloth = PAIRING.cloth
+      P.expect(A.JImport.Available(), "Journalator's saved logs are there to import")
+
+      P.step("import its history from Data & backups")
+      local page = dataPage(P)
+      clickAction(P, page, "Import Journalator history")
+      P.wait(5)
+      P.eq(A.JImport.running, false, "the import finishes")
+      local said = false
+      for _, line in ipairs(P.PG.chat) do
+        if line:find("Journalator import done: 2 sales, 0 purchases, 4 postings, 2 failures added", 1, true) then said = true end
+      end
+      P.expect(said, "chat reports the imported sales, postings and failures")
+      checkRecords(P)
+
+      for _, pro in ipairs({ false, true }) do
+        P.step("Activity in " .. (pro and "Goblinomics" or "Ledger"))
+        P.mode(pro)
+        checkActivity(P, pro and "Goblinomics" or "Ledger")
+      end
+
+      P.step("By item shows the post hint of the sold and the expired post")
+      P.mode(false)
+      P.open("stats")
+      local stats = P.view().pages.stats
+      P.click(stats.rows.items)
+      P.type(stats.searchBox.edit, cloth.name)
+      local row
+      stats.itemList.scrollBox:ForEachFrame(function(r)
+        if r.data and r.data.itemName == cloth.name then row = r end
+      end)
+      if P.expect(row, "By item lists " .. cloth.name) then
+        local tip = P.hover(row) or ""
+        P.expect(tip:find("to sell", 1, true), "the hint gives a time to sell: " .. tip)
+        P.expect(tip:find("at or below 100%", 1, true), "the cheaper post counts as sold: " .. tip)
+        P.expect(tip:find("above 0%", 1, true), "the dearer post counts as expired, not sold: " .. tip)
+        P.unhover()
+      end
+      P.type(stats.searchBox.edit, "")
+      P.look("by item")
+    end,
+  },
+  {
+    name = "data-journalator-relink",
+    title = "History imported by an earlier version is paired again at the next login",
+    covers = { "fal-307-journalator-pairing" },
+    features = { "Backups, imports and exports", "Activity" },
+    boot = { pro = false },
+    phases = {
+      function(P)
+        P.step("import Journalator history")
+        journalator(P)
+        local page = dataPage(P)
+        clickAction(P, page, "Import Journalator history")
+        P.wait(5)
+        P.eq(P.A.JImport.running, false, "the import finishes")
+        checkRecords(P)
+
+        -- The save an earlier version left behind: every outcome sits on the oldest post of its item, an expiry
+        -- and a cancel took that post's deposit, the posts have no auction house, and no login has paired it yet.
+        P.step("the save as an earlier version wrote it")
+        P.game("an earlier version's pairing", function()
+          local db = P.db()
+          local oldest = {}
+          for _, p in pairs(db.postings) do
+            if p.src == "journalator" and (not oldest[p.itemName] or p.t < oldest[p.itemName].t) then oldest[p.itemName] = p end
+          end
+          for _, p in pairs(db.postings) do
+            if p.src == "journalator" then p.state, p.soldQty, p.endT, p.ah = "imported", nil, nil, nil end
+          end
+          for _, list in ipairs({ db.sales, db.failures }) do
+            for _, r in ipairs(list) do
+              local p = r.src == "journalator" and oldest[r.itemName]
+              if p then
+                r.postingId, r.ah = p.id, nil
+                p.state = r.kind or "sold"
+                if r.kind then r.depositLost = p.deposit * r.qty / p.qty end
+              end
+            end
+          end
+          if db.applied then db.applied.journalatorPairs = nil end -- (a save without it runs every step at login)
+        end)
+        local expired = recordOf(P, "failures", PAIRING.cloth.name)
+        P.eq(expired and expired.depositLost, PAIRING.cloth.postA.deposit, "the earlier version took the older post's deposit on the expiry")
+        local cancel = recordOf(P, "failures", PAIRING.linen.name)
+        P.eq(cancel and cancel.depositLost, PAIRING.linen.postA.deposit / 2, "the earlier version split the older post's deposit over the cancel")
+      end,
+      function(P)
+        P.step("the next login")
+        checkRecords(P)
+        checkActivity(P, "Ledger")
+      end,
+    },
   },
 }

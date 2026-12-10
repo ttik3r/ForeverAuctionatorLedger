@@ -96,6 +96,123 @@ return {
     end,
   },
 
+  {
+    name = "goblinomics-plan-min-profit",
+    title = "A Goblinomics player types a Min profit on the Plan and the small actions leave it, then takes it off",
+    covers = { "fal-318-plan-min-profit" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local plain = P.Ids.plain
+      -- the actions on screen (funded rows and the ones past the budget), with their profit if everything sells
+      local function planRows(pv)
+        local out = {}
+        for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
+          local d = c.f.data
+          if d and d.profit and not d.divider then out[#out + 1] = d end
+        end
+        return out
+      end
+
+      P.step("open the Plan and find the Min profit box")
+      P.open("plan")
+      local pv = sniperPage(P).planView
+      P.see("MIN PROFIT", "the Min profit label is drawn on the Plan's top row")
+      if not P.expect(pv.minBox and P.has(pv.minBox.edit), "the Min profit box is on screen") then return end
+      local rl, _, rw = pv.reserveLink:GetRect()
+      local ml = pv.minBox:GetRect()
+      P.expect(rl and ml and ml >= rl + rw, "the Min profit box sits right of Reserve")
+      P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is set at first")
+      P.notSee("profit left out", "with no minimum the note counts nothing")
+      local rows0 = planRows(pv)
+      local MIN = 20000 -- 2g: a few actions make more, most make less
+      local under = 0
+      for _, r in ipairs(rows0) do if r.profit < MIN then under = under + 1 end end
+      if not P.expect(under > 0 and under < #rows0, "the Plan has actions on both sides of 2g (" .. under .. " of " .. #rows0 .. " under it)") then return end
+      P.look("plan without a minimum")
+
+      P.step("type a minimum: the smaller actions leave the plan")
+      P.type(pv.minBox.edit, "2g", { enter = true })
+      P.eq(A.DB.Get().settings.planMinProfit, MIN, "the typed minimum is saved in copper")
+      local rows1 = planRows(pv)
+      P.eq(#rows1, #rows0 - under, "only the actions under the minimum leave the plan")
+      for _, r in ipairs(rows1) do
+        P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
+      end
+      P.see(under .. " under 2", "the note counts what the minimum left out")
+      P.see("profit left out", "the note says they were left out")
+      P.look("plan with a minimum")
+
+      P.step("the smallest window and largest text keep the count")
+      P.size(840, 498)
+      P.textSize("largest")
+      P.see("profit left out", "the note keeps its Min profit count")
+      P.expect(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "the plan summary is not cut off: " .. plain(pv.summary:GetText() or ""))
+      P.look("plan with a minimum, smallest")
+      P.textSize("normal")
+      P.size(960, 588)
+
+      P.step("a minimum nothing reaches")
+      P.type(pv.minBox.edit, "9999g", { enter = true })
+      P.eq(#planRows(pv), 0, "no action reaches 9999g")
+      P.see("Nothing makes 9,999", "the summary names the minimum nothing reaches")
+      P.see("profit or more right now.", "the summary says why the plan is empty")
+      P.look("plan, nothing reaches the minimum")
+
+      P.step("an empty box takes the minimum off")
+      P.type(pv.minBox.edit, "", { enter = true })
+      P.eq(A.DB.Get().settings.planMinProfit, nil, "an empty box clears the saved minimum")
+      P.eq(#planRows(pv), #rows0, "every action is back in the plan")
+      P.notSee("profit left out", "no minimum: the note counts none")
+      P.look("plan without a minimum again")
+    end,
+  },
+  {
+    name = "goblinomics-plan-typo",
+    title = "A typo in Invest or Min profit keeps the amount the player had and chat says what it could not read",
+    covers = { "fal-318-plan-typo" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local function lastChat() return P.PG.chat[#P.PG.chat] or "" end
+      P.open("plan")
+      local pv = sniperPage(P).planView
+      local st = A.DB.Get().settings
+      if not P.expect(pv.minBox, "the Plan has a Min profit box") then return end
+
+      for _, box in ipairs({
+        { name = "Invest", box = pv.box, key = "planInvest", good = "5g", saved = 50000, shown = "5g" },
+        { name = "Min profit", box = pv.minBox, key = "planMinProfit", good = "20s", saved = 2000, shown = "20s" },
+      }) do
+        P.step(box.name .. ": a good amount is saved")
+        P.type(box.box.edit, box.good, { enter = true })
+        P.eq(st[box.key], box.saved, box.name .. " " .. box.good .. " is saved in copper")
+        P.eq(box.box:GetText(), box.shown, box.name .. " shows the amount")
+        local plan = P.text()
+
+        P.step(box.name .. ": Enter on a typo")
+        local mark = #P.PG.chat
+        P.type(box.box.edit, "5xg", { enter = true })
+        P.eq(st[box.key], box.saved, "a typo keeps the saved " .. box.name)
+        P.eq(box.box:GetText(), box.shown, "the " .. box.name .. " box shows the saved amount again")
+        P.expect(#P.PG.chat > mark and lastChat():find("not an amount: 5xg", 1, true), "chat says it could not read the typo: " .. lastChat())
+        P.eq(P.text(), plan, "the Plan did not change")
+
+        P.step(box.name .. ": leaving the box on a typo")
+        mark = #P.PG.chat
+        P.type(box.box.edit, "lots")
+        P.click(pv.week) -- click away: the box loses focus
+        P.click(pv.quick)
+        P.eq(st[box.key], box.saved, "a typo left with a click away keeps the saved " .. box.name)
+        P.eq(box.box:GetText(), box.shown, "the box shows the saved amount after the click away")
+        P.expect(#P.PG.chat > mark and lastChat():find("not an amount: lots", 1, true), "chat names the unreadable text: " .. lastChat())
+        P.look("plan after a typo in " .. box.name)
+      end
+    end,
+  },
+
   -- --------------------------------------------------------------------------------------------- Sniper layout
   {
     name = "goblinomics-sniper-lists",
@@ -529,6 +646,152 @@ return {
       P.expect(dp.cr:Writs(), "the Writs chip shows writs instead of crates")
       P.notSee("CHEAPEST FILL")
       P.look("Writs")
+    end,
+  },
+  {
+    name = "goblinomics-de-count",
+    title = "The Disenchant header counts every deal, also when the list keeps only its first rows",
+    covers = { "fal-320-de-count" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local DD = A.DEDeals
+      local function header() return P.text():match("(%d+) of (%d+) profitable") end
+      local function shown(list)
+        local n = 0
+        for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do if c.f.data and c.f.data.itemID then n = n + 1 end end
+        return n
+      end
+
+      P.step("read the header with every deal listed")
+      P.open("de")
+      local dp = sniperPage(P)
+      local good, all = header()
+      if not P.expect(good and all, "the Disenchant header reads \"N of M profitable\"") then return end
+      good, all = tonumber(good), tonumber(all)
+      P.expect(good > 0 and all > good, "some deals are profitable and some are not (" .. good .. " of " .. all .. ")")
+      P.eq(#dp.de.rows, all, "the list keeps a row for every deal")
+      local limit = 10
+      P.expect(all > limit, "the list holds more deals than the limit this journey sets (" .. all .. ")")
+      P.look("Disenchant deals, all listed")
+
+      P.step("the list keeps only its first rows, past the limit")
+      P.game("the list keeps only the first " .. limit .. " deals", function()
+        DD.LIMIT = limit
+        DD.ResetCache()
+        A.Data.Changed()
+      end)
+      P.open("crafts")
+      P.open("de")
+      P.wait(1)
+      P.eq(shown(dp.de.list), limit, "the list now shows only " .. limit .. " rows")
+      local good2, all2 = header()
+      P.eq(tonumber(good2), good, "the header still counts every profitable deal")
+      P.eq(tonumber(all2), all, "the header still counts every deal, not the " .. limit .. " rows")
+      P.look("Disenchant deals, past the limit")
+      local tip = P.hover("(?)")
+      P.expect(tip and tip:find(good .. " of " .. all .. " profitable", 1, true), "the header's help counts every deal too", tip)
+      P.unhover()
+    end,
+  },
+  {
+    name = "goblinomics-deal-clicks",
+    title = "A click on a Disenchant or Vendor row puts that item on its Auctionator shopping list, with the AH shut or open",
+    covers = { "fal-320-deal-clicks" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local api = Auctionator.API.v1
+      -- the server's side of the shopping lists: every list write, whether a press made it, and the AH searches
+      local writes, searches = {}, 0
+      -- Auctionator's list writes to one list (the add-on also keeps its "Ledger Targets" list up to date by itself)
+      local function writesTo(name)
+        local n = 0
+        for _, w in ipairs(writes) do if w.name == name then n = n + 1 end end
+        return n
+      end
+      P.game("Auctionator and the AH record what the add-on asks of them", function()
+        local create = api.CreateShoppingList
+        api.CreateShoppingList = function(caller, name, strings)
+          writes[#writes + 1] = { name = name, press = P.Guard.depth > 0, n = #strings }
+          return create(caller, name, strings)
+        end
+        local send = C_AuctionHouse.SendSearchQuery
+        C_AuctionHouse.SendSearchQuery = function(...) searches = searches + 1; return send(...) end
+      end)
+      local function listItems(name)
+        local ok, items = pcall(api.GetShoppingListItems, nil, name)
+        return ok and items or nil
+      end
+      local function rowFor(list, pred) return rowOf(P, list, function(d) return d.name and pred(d) end) end
+      -- the entry for the item among the list's strings: its name, with the value it is bought up to
+      local function hasEntry(items, name, max)
+        for _, e in ipairs(items or {}) do
+          if e:find('"' .. name .. '"', 1, true) and e:find(";" .. max .. ";", 1, true) then return true end
+        end
+        return false
+      end
+      local dp
+
+      -- one tool at a time: nothing is on the list before the click, the click adds the clicked row, the page stays
+      local function clickRow(label, key, listName, lst, pickRow, maxOf, ahOpen)
+        P.step(label .. (ahOpen and " with the AH open" or " with the AH shut"))
+        P.open(key)
+        dp = sniperPage(P)
+        local row = pickRow()
+        if not P.expect(row ~= nil, label .. " lists a deal to click") then return end
+        local d = row.data
+        local before = listItems(listName)
+        local nWrites, nSearch = writesTo(listName), searches
+        local tip = P.hover(row)
+        P.wait(1)
+        P.expect(tip and tip:find("shopping list", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
+        P.expect(tip and not tip:find("search the Auction House", 1, true), "the row no longer offers an AH search", tip)
+        P.unhover()
+        P.eq(writesTo(listName), nWrites, "looking at the row writes no shopping list")
+        P.eq(#(before or {}), #(listItems(listName) or {}), "the list is unchanged before the click")
+        local entries = #(before or {})
+        P.click(row)
+        P.eq(writesTo(listName), nWrites + 1, "the click writes the shopping list once")
+        local last
+        for _, w in ipairs(writes) do if w.name == listName then last = w end end
+        P.expect(last and last.press, "the write to \"" .. listName .. "\" is the player's click")
+        local items = listItems(listName)
+        P.expect(items ~= nil, "Auctionator now has the list \"" .. listName .. "\"")
+        P.eq(#(items or {}), entries + 1, "the list gained exactly one item")
+        P.expect(hasEntry(items, d.name, maxOf(d)), "the list holds " .. tostring(d.name) .. ", bought up to " .. tostring(maxOf(d)))
+        P.see("Added " .. d.itemName .. " to the shopping list \"" .. listName .. "\"", "the page tells the player what it added")
+        P.eq(searches, nSearch, "the click starts no AH search")
+        P.expect(lst.frame:IsVisible() and A.DB.Get().settings.goldTab == key, "the page stays on " .. label)
+        if not ahOpen then P.look(label .. " after the click") end
+        return d
+      end
+
+      for _, ahOpen in ipairs({ false, true }) do
+        if ahOpen then P.step("open the Auction House"); P.ah(true) end
+        -- Disenchant: the best deal; with the AH open, another so the list grows
+        local skip = ahOpen and 1 or 0
+        clickRow("Disenchant", "de", "Ledger Disenchant", sniperPage(P).de, function()
+          local n = 0
+          return rowFor(sniperPage(P).de.list, function(d)
+            if d.de and d.profit > 0 then n = n + 1; return n == skip + 1 end
+          end)
+        end, function(d) return d.de end, ahOpen)
+        -- Vendor: an item under the vendor price, then (AH open) a gear row to use then vendor
+        clickRow("Vendor", "vendor", "Ledger Vendor", sniperPage(P).vd, function()
+          return rowFor(sniperPage(P).vd.list, function(d) return d.kind == (ahOpen and "use" or "under") end)
+        end, function(d) return d.kind == "under" and d.vendor or d.price end, ahOpen)
+      end
+
+      P.step("a second click on the same row does not duplicate it")
+      P.open("vendor")
+      local list = listItems("Ledger Vendor")
+      local n = #list
+      P.click(rowFor(sniperPage(P).vd.list, function(d) return d.kind == "use" end))
+      P.eq(#(listItems("Ledger Vendor")), n, "the same item is not added twice")
+      P.expect(listItems("Ledger Disenchant") ~= nil, "the Disenchant list is still there")
     end,
   },
   {
