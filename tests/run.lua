@@ -2771,11 +2771,14 @@ dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
 dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
+dofile("tests/de_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
   eq(x:find('<Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
+  eq(x:find('<Binding name="CLICK AHLedgerDEButton:LeftButton" category="ADDONS"></Binding>', 1, true) ~= nil, true,
+    "bindings.xml has Disenchant next click the helper's secure button (no Lua body: a body cannot press it)")
   local win = io.open("ForeverAuctionatorLedger/Source/UI/Window.lua"):read("*a")
   eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
   local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")

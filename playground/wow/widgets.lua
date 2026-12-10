@@ -157,10 +157,23 @@ function Button:RegisterForClicks(...)
     else self._clicks[c] = true end
   end
 end
+-- One click: PreClick, the secure action (PG.secureClicks gets the attributes the client would act on), OnClick, PostClick.
+function Button:_click(btn, down)
+  btn = btn or "LeftButton"
+  if self._scripts.PreClick then PG.safecall(self._scripts.PreClick, self, btn, down) end
+  if self._secure and self._attrs and self._attrs.type then
+    local a = {}
+    for k, v in pairs(self._attrs) do a[k] = v end
+    PG.secureClicks[#PG.secureClicks + 1] = a
+  end
+  PG.fire(self, "OnClick", btn, down)
+  if self._scripts.PostClick then PG.safecall(self._scripts.PostClick, self, btn, down) end
+end
+PG.secureClicks = {}
 function Button:Click(btn)
   if not self._enabled then return end
   if self._isCheck then self._checked = not self._checked end
-  PG.fire(self, "OnClick", btn or "LeftButton", false)
+  self:_click(btn, false)
 end
 function Button:SetFontString(fs) self._fs = fs end
 function Button:SetPushedTextOffset() end

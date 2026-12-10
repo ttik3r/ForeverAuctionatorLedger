@@ -2,4 +2,7 @@
   <Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>
   <Binding name="AHLEDGER_SNIPE_SCAN" category="ADDONS">AHLedger_SnipeScan()</Binding>
   <Binding name="AHLEDGER_SNIPE_BUY" category="ADDONS">AHLedger_SnipeBuy()</Binding>
+  <!-- Disenchant next (FAL-291): a binding clicks the secure button of the Disenchant helper (UI/DEHelper.lua); a Lua
+       body could not press a secure button. One press, one item. -->
+  <Binding name="CLICK AHLedgerDEButton:LeftButton" category="ADDONS"></Binding>
 </Bindings>

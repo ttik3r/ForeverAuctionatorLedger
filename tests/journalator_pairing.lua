@@ -277,4 +277,28 @@ return function(A, eq, fresh, NOW)
   eq(snapshot(db, true) ~= paired, true, "a marked step does not run again")
   A.DB.Remigrate(); A.DB.Init()
   eq(snapshot(AHLEDGER_DB, true), paired, "after an import or merge (Remigrate) it runs once more")
+
+  -- ## A relink never makes a merge duplicate imported records: their identity is the import key, not the
+  -- fields the import and the relink derive
+  do
+    local X = A.Export
+    fresh()
+    J.Import(fixture())
+    local d = AHLEDGER_DB
+    A.Match.RecordSale({ itemName = "Native", qty = 1, gross = 5, cut = 0, depositBack = 0, t = NOW - 100 })
+    spoil(d)
+    local old = X.Build(d, NOW)               -- an export taken before the relink
+    J.Relink(d)
+    local total = A.DB.Counts(d).total
+    local res = X.Import(old, "merge")
+    eq(res.total, 0, "merge of an old export into a relinked save adds nothing")
+    eq(A.DB.Counts(d).total, total, "...the counts are the same")
+    local n = 0 for _ in pairs(d.postings) do n = n + 1 end
+    eq(n, 12, "...no duplicate posts")  -- the 12 posts of the fixture, none of ours
+    eq(#d.sales, 8, "...no duplicate sales (7 imported, 1 ours)"); eq(#d.failures, 4, "...no duplicate failures")
+    -- the other way: an export taken after the relink, merged into a save that was not relinked yet
+    local new = X.Build(d, NOW)
+    spoil(d)
+    eq(X.Import(new, "merge").total, 0, "merge of a relinked export into an old save adds nothing")
+  end
 end

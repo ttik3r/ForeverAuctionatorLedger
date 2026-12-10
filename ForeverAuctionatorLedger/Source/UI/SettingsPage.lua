@@ -962,6 +962,20 @@ local function buildSections(add, page)
     b:key("mailSummary"):check(L["Summary after collecting mail (what sold, came back or was won, and the gold it brought)"],
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
     b:key("mailToastPos"):action(L["Reset the summary's position"], function() UI.MailToast.ResetPosition() end, { w = 200 })
+    local deHead = b:head(L["Disenchant helper"])
+    page.anchors.de = deHead
+    b:needs("disenchant", function(o)
+      local DHP = A.DEHelper
+      o:key("deEpics"):check(L["Include epics (purple items)"],
+        function() return DHP.Epics() end, function(v) DHP.SetEpics(v); UI.RefreshDisenchant() end)
+      o:key("deSoulUnusable"):check(L["Include soulbound items this character cannot use"],
+        function() return DHP.SoulUnusable() end, function(v) DHP.SetSoulUnusable(v); UI.RefreshDisenchant() end)
+      o:key("deSkipSold"):check(L["Leave out items worth more sold than disenchanted"],
+        function() return DHP.SkipSold() end, function(v) DHP.SetSkipSold(v); UI.RefreshDisenchant() end)
+      o:key("deAfterMail"):check(L["Open the Disenchant helper when the mailbox closes (if there is something to disenchant)"],
+        function() return DHP.AfterMail() end, function(v) DHP.SetAfterMail(v) end)
+      o:note(L["Equipped gear, Equipment Manager sets, kept and ignored items and account-bound items are never offered. The button casts Disenchant once per press, out of combat."])
+    end, "de")
     b:head(L["Deals"])
     b:needs("sniper", function(o)
       o:key("dealChime"):check(L["Chime when a new deal shows up (Auction House open: a new Sniper listing or recommendation)"],
@@ -1514,8 +1528,25 @@ local function buildSections(add, page)
         return math.max(24, text:GetStringHeight() + 8)
       end)
     end
+    b:head(L["Disenchant"])
+    do
+      local text = label(b, L["Disenchant next"])
+      local val = S.Text(b.f, S.FONT, "LEFT")
+      page.deKey = val
+      b:reg(function()
+        local k = GetBindingKey and GetBindingKey("CLICK AHLedgerDEButton:LeftButton")
+        val:SetText(k and bindingText(k) or L["Not bound"])
+      end)
+      b:row(function(y)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+        val:ClearAllPoints()
+        val:SetPoint("TOPLEFT", b.f, "TOPLEFT", LABEL_W - 4, y)
+        return math.max(24, text:GetStringHeight() + 8)
+      end)
+    end
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
-      note = function() return L["The Sniper keys are set there, under AddOns."] end })
+      note = function() return L["The Sniper and Disenchant keys are set there, under AddOns."] end })
   end)
 
   -- About -----------------------------------------------------------------------
