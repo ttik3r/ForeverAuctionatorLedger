@@ -315,6 +315,26 @@ return function(A, eq, fresh, NOW)
   pend = db0.pendingPurchase[#db0.pendingPurchase]
   eq(pend and pend.mkt, 520, "a purchase outside the Sniper: the item id's market price")
 
+  -- The Sniper buys an Owl, then a Bear; both invoices are read later. Each record takes its own version's event,
+  -- not the newest one of the item id.
+  fresh(); db0 = A.DB.Get()
+  A.Purchase.StashSnipe(ID, { score = 1 }, OWL); A.Events.Dispatch("ITEM_PURCHASED", ID)
+  A.Purchase.StashSnipe(ID, { score = 1 }, BEAR); A.Events.Dispatch("ITEM_PURCHASED", ID)
+  local owl = A.Purchase.Record({ itemName = "Knight's Legguards of the Owl", qty = 1, price = 300, t = time(), itemID = ID, link = OWL })
+  eq(owl.mkt, 520, "the Owl invoice: the Owl purchase's market price, not the newer Bear's")
+  eq(owl.link, OWL, "and its own link")
+  local bear = A.Purchase.Record({ itemName = "Knight's Legguards of the Bear", qty = 1, price = 20000, t = time(), itemID = ID, link = BEAR })
+  eq(bear.mkt, 50000, "the Bear invoice: the Bear purchase's market price")
+  -- Only another version's event: none of its market price
+  fresh(); db0 = A.DB.Get()
+  A.Purchase.StashSnipe(ID, { score = 1 }, BEAR); A.Events.Dispatch("ITEM_PURCHASED", ID)
+  owl = A.Purchase.Record({ itemName = "Knight's Legguards of the Owl", qty = 1, price = 300, t = time(), itemID = ID, link = OWL })
+  eq(owl.mkt, nil, "an Owl invoice with only a Bear purchase event: no market price")
+  eq(owl.link, OWL, "the invoice's own link")
+  -- An invoice without a link still takes the newest event
+  local plain = A.Purchase.Record({ itemName = "Knight's Legguards", qty = 1, price = 300, t = time(), itemID = ID })
+  eq(plain.mkt, 50000, "an invoice without a link: the newest event's market price")
+
   Auctionator, GetItemInfo, C_Item, A.History = saveA, saveInfo, saveCItem, live
   fresh(); A.Data.Changed(); A.ItemStats.Invalidate()
 end

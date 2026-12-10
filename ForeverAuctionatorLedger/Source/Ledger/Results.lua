@@ -548,8 +548,8 @@ function RS.StopOf(db, item, now)
   return nil
 end
 
--- db, range, char, now, extra as for Query.Filter. opts: { valueOf(key) (the item id, or the price key of the row's
--- link: Market.LinkPriceKey), vendorOf(itemID, link),
+-- db, range, char, now, extra as for Query.Filter. opts: { valueOf(itemID) (a stop row holds every version of an item:
+-- it is priced at the item id's key), vendorOf(itemID, link),
 -- classOf(itemID) -> classID, className(classID), priceFn, nameOf } (defaults: Market.ValueOf,
 -- History.VendorPrice, StatsMore.ClassOf / ClassName, Sessions.DefaultPrice, the client's item name).
 -- Returns { days, stop = { rows, lost, days (the RS.STOP_RANGE days) }, earners = { items, classes, net, ah = RS.AHTime, hourNet, perHour,
@@ -558,13 +558,6 @@ function RS.Compute(db, range, char, now, extra, opts)
   opts = opts or {}
   now = num(now) or time()
   local valueOf = opts.valueOf or defaultValue(now)
-  -- The market value of a Query.Items row: its link's version's (random-suffix gear priced of its own), else the item's.
-  local function marketOf(it)
-    local key = it.itemID and it.link and A.Market.LinkPriceKey(it.itemID, it.link)
-    local v = key and key ~= it.itemID and valueOf(key)
-    if v then return v end
-    return valueOf(it.itemID)
-  end
   local vendorOf = opts.vendorOf or defaultVendor
   local SM = A.StatsMore
   local classOf = opts.classOf or (SM and SM.ClassOf) or function() return nil end
@@ -602,7 +595,7 @@ function RS.Compute(db, range, char, now, extra, opts)
     if RS.IsStop(it) then
       local e = extrasOf(sby, it)
       local lost = (it.depositLost or 0) + e.fees
-      local action, reason, V = RS.Action({ it = it, e = e, market = marketOf(it), vendor = vendorOf(it.itemID, it.link) })
+      local action, reason, V = RS.Action({ it = it, e = e, market = valueOf(it.itemID), vendor = vendorOf(it.itemID, it.link) })
       local row = { itemID = it.itemID, itemName = it.itemName, link = it.link, lost = lost, depositLost = it.depositLost or 0,
         fees = e.fees, sellThrough = it.sellThrough, lostDepositRate = it.lostDepositRate, flag = it.stop,
         soldQty = it.soldQty, expiredQty = it.expiredQty, cancelledQty = it.cancelledQty, net = it.net,

@@ -31,19 +31,30 @@ function P.IDForName(name)
   return ok and type(id) == "number" and id or nil
 end
 
+-- The version a link names (History.VersionKey: random-suffix gear), nil for none.
+local function versionOf(link)
+  local H = A.History
+  return type(link) == "string" and H and H.VersionKey and H.VersionKey(link) or nil
+end
+
 -- The newest purchase event of this character (within KEEP) that matches the item: by item id when
--- the invoice mail gave one (from its attached link), else by remembered id whose name agrees.
+-- the invoice mail gave one (from its attached link), else by remembered id whose name agrees. With the
+-- invoice's link, an event of that link's version (or one without a link) comes before a newer one of
+-- another version of the item. Second result: whether the event's version can be the record's (false
+-- for another version: its market price and link are not this purchase's).
 local function findEvent(db, info)
   local me, now = A.Util.Char(), info.t or time()
-  local best
+  local hasLink = type(info.link) == "string"
+  local vk = hasLink and versionOf(info.link)
+  local best, bestFits
   for _, e in ipairs(db.pendingPurchase or {}) do
     if e.itemID and e.char == me and now - e.t <= KEEP
-       and (info.itemID and e.itemID == info.itemID or (not info.itemID and nameOfID(e.itemID) == info.itemName))
-       and (not best or e.t >= best.t) then
-      best = e
+       and (info.itemID and e.itemID == info.itemID or (not info.itemID and nameOfID(e.itemID) == info.itemName)) then
+      local fits = not (hasLink and e.link) or versionOf(e.link) == vk
+      if not best or (fits and not bestFits) or (fits == bestFits and e.t >= best.t) then best, bestFits = e, fits end
     end
   end
-  return best
+  return best, bestFits
 end
 
 -- Item id: from the mail's link when present, else the event match, else the client cache by name.
@@ -112,14 +123,14 @@ end
 -- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional), link (optional)
 function P.Record(info)
   local db = A.DB.Get()
-  local ev = findEvent(db, info)
+  local ev, fits = findEvent(db, info)
   local rec = {
     itemName = info.itemName, qty = info.qty, price = info.price,
     unit = info.qty > 0 and math.floor(info.price / info.qty) or info.price,
     seller = info.seller, t = info.t,
     itemID = resolveID(ev, info),
-    mkt = info.mkt or (ev and ev.mkt),
-    link = info.link or (ev and ev.link),
+    mkt = info.mkt or (ev and fits and ev.mkt) or nil,
+    link = info.link or (ev and fits and ev.link) or nil,
   }
   rec.snipe = takeSnipe(db, rec.itemID, info.t or time(), rec.unit)
   A.DB.Stamp(rec)
