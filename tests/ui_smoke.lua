@@ -8213,6 +8213,51 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
   checkNoErrors("gold only")
 end
+-- FAL-306: a sale mail read days after a 2 h auction shows on Activity at the auction's end, not "now"
+do
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo }
+  local name, fl = "Fadeleaf", "|cff1eff00|Hitem:3818::::::::|h[Fadeleaf]|h|r"
+  local p = A.Posting.Add({ itemID = 3818, link = fl, qty = 1, unit = 4000, duration = 1, deposit = 10 })
+  A.Posting.OnCreated(880306)
+  p.t = time() - 3 * 86400 -- posted three days ago, for 2 h
+  local inbox = { { subject = "Auction successful: " .. name, money = 3810,
+    invoice = { "seller", name, "Bob", 4000, 1, 10, 200, 0, 0, 0, 1, false } } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i) local m = inbox[i]; return nil, nil, "Auction House", m.subject, m.money, 0, 30, nil, true end
+  GetInboxInvoiceInfo = function(i) return unpack(inbox[i].invoice, 1, 12) end
+  MailFrame:Show(); PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.3)
+  inbox = {}; PG.fireEvent("MAIL_CLOSED"); MailFrame:Hide(); tickSeconds(0.3)
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved[1], saved[2], saved[3]
+  checkNoErrors("late sale mail")
+  local winShown = win:IsShown()
+  if not winShown then click(AHLedgerMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
+  -- both modes, through the Activity tab (Goblinomics has it right of Ledger)
+  for _, pro in ipairs({ false, true }) do
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), "Activity tab (pro=" .. tostring(pro) .. ")"); tickSeconds(0.5)
+    check(view.page == "activity", "the Activity tab did not open Activity (pro=" .. tostring(pro) .. ")")
+    local apx = view.pages.activity
+    click(apx.viewButtons.ah, "Auction House view")
+    click(apx.searchBox.edit, "activity search")
+    for ch in name:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local row = rowWhere(function(d) return d.itemName == name and d.kind == "sold" end)
+    check(row, "the late sale is not on the Activity list (pro=" .. tostring(pro) .. ")")
+    if row then
+      local when
+      for i, col in ipairs(apx.feed.columns) do if col.key == "t" then when = row.cells[i].fs:GetText() end end
+      when = when and when:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      check(when == A.Util.Ago(time() - (p.t + 2 * 3600)) and when ~= A.L["now"],
+        "the late sale's When should be the auction's end (2d ago), shows " .. tostring(when) .. " (pro=" .. tostring(pro) .. ")")
+    end
+    for _ in name:gmatch(".") do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  A.Mode.Set(false); tickSeconds(0.3)
+  if not winShown then win:Hide(); tickSeconds(0.2) end -- the next block clicks the mail frame under it
+  checkNoErrors("late sale on Activity")
+end
 -- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
 -- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
 -- update, so Activity shows the full sale (buyer, cut) and no estimate.
