@@ -4225,6 +4225,19 @@ do
     end
   end
   for key in pairs(SE.NO_CONTROL) do check(not sp.keys[key], key .. " has no control but the page tags one") end
+  -- FAL-299: every control is reachable by a player: its section and tab open, with every cog opened by "Expand less
+  -- common settings", show it
+  sset.settingsExpand = true
+  for key, where in pairs(SE.WHERE) do
+    local ctl = sp.keys[key] and sp.keys[key].control
+    if ctl then
+      open(where[1], where[2])
+      check(sp.section == where[1] and (not where[2] or sp:TabOf(where[1]) == where[2]),
+        "opening " .. key .. " did not land on " .. where[1] .. "/" .. tostring(where[2]))
+      check(visible(ctl), "the control for " .. key .. " is not shown on " .. where[1] .. "/" .. tostring(where[2]) .. " with every cog open")
+    end
+  end
+  sset.settingsExpand = nil
 
   -- Min profit per deal: a typed amount is stored in copper, junk keeps the saved value, empty turns it off
   do
