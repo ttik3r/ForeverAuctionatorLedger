@@ -51,6 +51,7 @@ function UI.CreateVendorDealsList(parent, anchor)
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
+    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
       tip:AddLine(L["Vendor pays %s for it"]:format(U.Coins(r.vendor, true)), 1, 0.82, 0)
@@ -89,6 +90,7 @@ function UI.CreateVendorDealsList(parent, anchor)
   }
   local clist = UI.CreateList(box, ccols, { id = "sniper.vendorCrafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
     onClick = function(r) obj:ClickCraft(r) end,
+    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
       tip:AddLine(L["%s%s: %d per craft, the vendor pays %s each (%s), no AH cut"]:format(r.profession and (r.profession .. ": ") or "",

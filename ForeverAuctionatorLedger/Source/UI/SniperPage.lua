@@ -1004,7 +1004,7 @@ function UI.CreateSniperPage(parent, ctx)
       empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show risky to see them."] or L["%s low-trust listings hidden. Click Show risky to see them."]):format(hidden)
         or smallText and L["No listings at or below your thresholds: %s (Settings > Goblinomics > Min profit per deal)."]:format(smallText)
         or L["No listings at or below your thresholds. Scan again from the AH panel."]
-    else empty = L["No listings below your thresholds yet. Keep pressing Scan."] end
+    else empty = L["No listings below your thresholds yet. Keep pressing Scan on the AH panel's Sniper tab or the Scan key."] end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
   end

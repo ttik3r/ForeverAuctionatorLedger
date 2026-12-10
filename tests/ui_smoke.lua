@@ -379,6 +379,11 @@ do -- the recent list reaches the page bottom and shows rows
   local shown = 0
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
   check(shown >= 3, "the recent list shows too few rows: " .. shown)
+  -- the row's tooltip names it and where a click goes
+  local r1 = lp.recentRows[1]
+  r1:GetScript("OnEnter")(r1)
+  local tip = tipText(); r1:GetScript("OnLeave")(r1)
+  check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -856,6 +861,48 @@ local function rowWhere(pred)
     end
   end
   return found
+end
+-- FAL-335: Shift-click on an item row opens that item in Market and leaves the row's shopping list alone
+local function shiftOpensMarket(r, what, listName)
+  check(r, "no row frame for " .. what .. " (shift-click)")
+  if not r then return end
+  local itemID = r._pgData.itemID
+  local before = #(PG.data.shoppingLists[listName] or {})
+  PG.setMods(true); click(r, what .. " (shift)"); PG.setMods(); tickSeconds(0.25); checkNoErrors(what .. " shift-click")
+  check(view.page == "market" and view.pages.market.sel == tostring(itemID), "shift-click on a " .. what .. " should open item " .. tostring(itemID) .. " in Market (page " .. tostring(view.page) .. ", item " .. tostring(view.pages.market.sel) .. ")")
+  check(#(PG.data.shoppingLists[listName] or {}) == before, "shift-click on a " .. what .. " should not add to \"" .. listName .. "\"")
+end
+do -- Stats > Characters and Stats > Capital: a character row click filters to it, and the row shows it is the one picked
+  local sp = view.pages.stats
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
+  for _, e in ipairs({ { "chars", "Characters net worth", function() return sp.sections.chars.worthList end },
+      { "capital", "Capital characters", function() return sp.sections.capital.charList end } }) do
+    sp:Select(e[1]); tickSeconds(0.3)
+    local rows = e[3]().rows or {}
+    check(#rows >= 2, e[2] .. ": the test needs two character rows, not " .. #rows)
+    local function frameOf(d) return rowWhere(function(x) return x == d end) end
+    local r = rows[1] and frameOf(rows[1])
+    if r then
+      local char = rows[1].char
+      click(r, e[2] .. " row"); tickSeconds(0.3)
+      check(A.UI.state.char == char and visibleButton("Filters (1)"), e[2] .. ": the click should filter to " .. tostring(char))
+      -- the count fits on the button at the largest text size in the smallest window
+      local w0, h0 = win:GetSize()
+      win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(2); tickSeconds(0.3)
+      local fb, fs = view.filters, view.filters.fs
+      local tw = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+      check(fb:GetText() == "Filters (1)" and tw + 16 <= fb:GetWidth(), e[2] .. ": \"Filters (1)\" is cut off at the largest text size (" .. tw .. " + the 16 padding in " .. fb:GetWidth() .. ")")
+      A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      rows = e[3]().rows or {}
+      local picked, other
+      for _, d in ipairs(rows) do if d.char == char then picked = frameOf(d) elseif not other then other = frameOf(d) end end
+      check(picked and picked.sel and picked.sel:IsShown(), e[2] .. ": the picked character's row should show as selected")
+      check(not (other and other.sel and other.sel:IsShown()), e[2] .. ": another character's row shows as selected")
+    else check(false, e[2] .. ": no visible character row") end
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+  end
+  A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
 end
 local srcRow = view.pages.ledger.sourceRows[1]
 check(srcRow and visible(srcRow), "no visible source row on the ledger")
@@ -3419,6 +3466,9 @@ do
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
+  shiftOpensMarket(rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end), "disenchant row", "Ledger Disenchant")
+  goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
   -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
@@ -3562,6 +3612,14 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  -- Shift-click on a vendor deal and a craft-for-vendor row opens Market (VendorDealsList onItemOpen)
+  shiftOpensMarket(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row", VD.LIST_NAME)
+  goTo("Vendor", "goldmaking")
+  click(visibleButton("Craft for vendor"), "Craft for vendor (shift)"); tickSeconds(0.25)
+  shiftOpensMarket(rowWhere(function(d) return d.materials ~= nil end), "craft for vendor row", VD.CRAFT_LIST_NAME)
+  goTo("Vendor", "goldmaking")
+  click(visibleButton("Under the vendor price"), "back to vendor deals (shift)"); tickSeconds(0.25)
+  check(not vd:Craft() and vd.list.frame:IsShown(), "the deals list should be back after the shift-clicks")
   do -- items the client has not loaded: the lists say loading, not "No ... deals"
     local stubbed = C_Item.GetItemInfo
     C_Item.GetItemInfo = function() return nil end
@@ -3626,6 +3684,12 @@ do
   PG.data.shoppingLists[F.WRIT_LIST] = nil
   click(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
   check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row click should list its item")
+  -- Shift-click on a writ row opens its item in Market (CratesList onItemOpen)
+  shiftOpensMarket(rowWhere(function(d) return d.writID ~= nil end), "writ row", F.WRIT_LIST)
+  goTo("Disenchant", "goldmaking")
+  click(visibleButton("Crates"), "Crates mode (after shift)"); tickSeconds(0.3)
+  if not cr:Writs() then click(cr.chips.writs, "Writs view (after shift)"); tickSeconds(0.3) end
+  check(cr:Writs() and cr.writList.frame:IsShown(), "the writs list should be back after the shift-click")
   click(cr.chips.crates, "Crates view"); tickSeconds(0.2)
   check(not cr:Writs() and cr.list.frame:IsShown(), "the crates list should come back")
   H.HomePrice = realHome
