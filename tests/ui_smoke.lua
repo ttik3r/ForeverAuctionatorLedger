@@ -1304,8 +1304,10 @@ if itemRow then -- FAL-360: a drag of the window's resize grip restacks the Mark
   local set = A.DB.Get().settings
   local size0, point0 = set.windowSize, { win:GetPoint(1) }
   Sk.ApplyTextSize(4); win:SetSize(1280, 760); tickSeconds(0.3)
-  for _, k in ipairs({ key, A.Market.WALLET_KEY }) do
+  -- the selected item, a long name that wraps to two lines in the narrow pane (FAL-355), and Your gold's fitted title
+  for _, k in ipairs({ key, "gr:15150:2", A.Market.WALLET_KEY }) do
     mv:Select(k); tickSeconds(0.3)
+    check(mv.sel == k, "Market: could not select " .. k)
     headWhole("Market " .. k .. " at 1280x760")
     drag(-440, -262)
     check(math.abs(win:GetWidth() - 840) < 1, "the grip drag did not narrow the window to 840, got " .. win:GetWidth())
