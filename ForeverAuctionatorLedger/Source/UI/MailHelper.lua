@@ -146,7 +146,7 @@ local function front(f)
   f:SetScale(A.Settings.Scale(UI.Settings()))
 end
 
-local function goldEnter(self)
+local function goldEnter(self, scan)
   if not GameTooltip then return end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText(L["Gold only"], 1, 0.82, 0)
@@ -155,7 +155,7 @@ local function goldEnter(self)
     GameTooltip:AddLine((n == 1 and L["Taking the gold: %d mail so far. Click to stop."]
       or L["Taking the gold: %d mails so far. Click to stop."]):format(n), 1, 1, 1, true)
   else
-    local g = MH.GoldScan()
+    local g = scan or MH.GoldScan()
     if g.n == 0 then GameTooltip:AddLine(L["No gold in your mail."], 1, 1, 1)
     else
       GameTooltip:AddLine((g.n == 1 and L["Click: take %s from %d mail."] or L["Click: take %s from %d mails."])
@@ -179,16 +179,15 @@ local function buildGold()
   b:RegisterForDrag("LeftButton")
   b:SetScript("OnDragStart", b.StartMoving)
   b:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailGoldPos") end)
-  b:SetScript("OnClick", function(self)
+  b:SetScript("OnClick", function()
     if MH.GoldRunning() then MH.GoldStop()
     else
       local ok, why = MH.GoldStart()
       if not ok and why ~= "no gold in your mail" then A.Print(L["Gold only: %s."]:format(MH.WHY_TEXT[why] or tostring(why))) end
     end
     UI.RefreshMailGold()
-    if GameTooltip and GameTooltip:GetOwner() == self and GameTooltip:IsShown() then goldEnter(self) end
   end)
-  b:HookScript("OnEnter", goldEnter)
+  b:HookScript("OnEnter", function(self) goldEnter(self) end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   b:Hide()
   return b
@@ -196,13 +195,15 @@ end
 
 function UI.RefreshMailGold()
   if not (goldBtn and goldBtn:IsShown()) then return end
+  local scan
   if MH.GoldRunning() then goldBtn:SetText(L["Stop"])
   else
-    local n = MH.GoldScan().n
-    goldBtn:SetText(n > 0 and L["Gold only (%d)"]:format(n) or L["No gold"])
+    scan = MH.GoldScan()
+    goldBtn:SetText(scan.n > 0 and L["Gold only (%d)"]:format(scan.n) or L["No gold"])
   end
   -- a longer translation or a bigger text size widens it
   goldBtn:SetWidth(math.max(GOLD_W, math.ceil(goldBtn:GetTextWidth() or 0) + 24))
+  if GameTooltip and GameTooltip:GetOwner() == goldBtn and GameTooltip:IsShown() then goldEnter(goldBtn, scan) end
 end
 MH.OnGold = function() UI.RefreshMailGold() end
 

@@ -209,8 +209,12 @@ return function(A, eq, fresh, NOW)
   db.candles["300"] = {}
   for i = 0, 19 do db.candles["300"][day - i] = { c = 5000, a = 5 } end
   kind = VD.Act({ itemID = 300, name = "Gear", itemName = "Gear", vendor = 1000, price = 800, kind = "under" })
-  eq(kind, "search", "AH open: Sniper search"); eq(sent[1], 300, "the item is searched")
-  eq(#sent, 1, "one search for one click")
+  eq(kind, "list", "AH open: the click still puts it on the shopping list"); eq(#sent, 0, "a click sends no Sniper search")
+  -- a Sniper scan with the vendor purpose (Sniper.Start opts.purpose)
+  local S = A.Sniper
+  local okStart = S.Start({ { itemID = 300, mode = "max", max = 1000 } }, { valueOf = function() return 1000 end, purpose = "vendor" })
+  eq(okStart and S.Step() and sent[1], 300, "the purpose scan searches the item")
+  eq(#sent, 1, "one search for one step")
   C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
   C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
     return ({ { auctionID = 1, quantity = 1, buyoutAmount = 800 }, { auctionID = 2, quantity = 1, buyoutAmount = 1500 } })[i]
