@@ -267,6 +267,12 @@ local function initRow(list, row, data)
       local d = self.data
       if not d then return end
       local o = list.opts
+      -- a right-click on an item row opens the shared item menu (UI.AddItemEntries); a list with a menu of its own
+      -- (ownMenu) builds it from the same entries in its onClick
+      if button == "RightButton" and not o.ownMenu and type(d.itemID) == "number" then
+        if GameTooltip then GameTooltip:Hide() end
+        return UI.OpenItemMenu(self, d.itemID, type(d.itemName) == "string" and d.itemName or nil)
+      end
       if o.onSelect and button ~= "RightButton" then
         -- Ctrl-click toggles the row; Shift-click extends from the last toggled row once there is one
         -- (without it Shift-click keeps opening the item).
@@ -790,7 +796,8 @@ end
 -- opts: id (a stable name, e.g. "activity.feed": the player can size, hide and order its columns, saved under it);
 -- onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
--- (without an open chat box); onTooltip(row, tooltip);
+-- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
+-- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
 -- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
@@ -935,6 +942,19 @@ function UI.CreateList(parent, columns, opts)
   end
   -- Lay the columns out again (a column's shown() answer changed).
   function list:Reflow() layoutColumns(self) end
+  -- The frame width that shows the columns on at their needed width (layoutColumns: header pieces, the widest value
+  -- the rows on screen showed) next to opts.minFlex px for the flexible ones, for a page that can give the list room.
+  -- Above the normal text size only the columns without col.drop count: the list hides those rather than ask for room.
+  function list:NeedWidth()
+    local grown, n, flex = (S.textOffset or 0) > 0, 0, false
+    for i, c in ipairs(self.columns) do
+      if not self.off[i] and not (grown and c.drop) then
+        if self.need[i] then n = n + self.need[i] else flex = true end
+      end
+    end
+    local minFlex = flex and math.floor((self.opts.minFlex or MIN_FLEX) * textScale() + 0.5) or 0
+    return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
+  end
   function list:SetEmptyText(t) self.empty:SetText(t) end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.
   function list:Relayout()

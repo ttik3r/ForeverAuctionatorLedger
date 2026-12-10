@@ -5,10 +5,10 @@ description: Use before cutting a Forever Auctionator Ledger release, when runni
 
 # Testing a release candidate
 
-1. Fetch `origin/next`. Read `scripts/changelog.sh show` and the individual `changes/*.md` entries. For each player-facing promise, identify the action the player takes and the result they should see.
+1. Fetch `origin`. The branch under test is `next` before the cut, or `release/<version>` after it (a release fix gets a rerun). Read `scripts/changelog.sh show` and the individual `changes/*.md` entries. For each player-facing promise, identify the action the player takes and the result they should see.
 2. Run `lua5.1 tests/release/run.lua --coverage`. It maps current fragments and `docs/features.md` headings to journeys. A name in `covers` is an index, not proof: read the assertions for changed promises. Contributors-only fragments need no journey.
-3. For a gap, branch from `origin/next` in a worktree and add the journey to `tests/release/journeys/`. Exercise the real control; use mock game events for the server reply. Assert a visible or recorded outcome. Put the change through review into `next` before qualifying the release.
-4. On a clean checkout at the fetched `origin/next`, run **`scripts/release-test.sh`**. It stops before the long run if coverage is missing. `--quick` is for engine development, not release sign-off. Both run locally, outside CI.
+3. For a gap, branch from the branch under test in a worktree and add the journey to `tests/release/journeys/`. Exercise the real control; use mock game events for the server reply. Assert a visible or recorded outcome. Put the change through review into that branch before qualifying the release.
+4. On a clean local branch `next` or `release/<version>` equal to its `origin` copy, run **`scripts/release-test.sh`**. It stops before the long run if coverage is missing. `--quick` is for engine development, not release sign-off. Both run locally, outside CI.
 5. Read `.release-test/<run>/summary.md`, `steps.log` and each `engine-*/report.md`. Follow the first failing unit's repro. Fix a journey or instrument if it is wrong; file a reproducible add-on defect if the player outcome is wrong. For a deferred defect, add a narrow `kind`, `where`, message pattern and ticket to `tests/release/known.lua`. The full matrix flags known entries that no longer match. Keep reports local: a real-save run can contain personal data.
 6. Check skipped integrations and browser screenshots explicitly. A candidate still needs the [in-game release check](../../docs/RELEASING.md). Cut the release branch from the tested commit.
 

@@ -396,6 +396,8 @@ function D.installAuctionator(o)
     Tabs = { registered = {}, Register = function(spec) table.insert(Auctionator.Tabs.registered, spec) end },
     -- Selling tab selection: the event bus the AH panel's post hint listens on
     Selling = { Events = { BagItemClicked = "BagItemClicked" } },
+    -- the list manager: how the addon deletes a list (the v1 API has no delete call)
+    Shopping = { ListManager = { Delete = function(self, name) D.shoppingLists[name] = nil end } },
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
       RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },

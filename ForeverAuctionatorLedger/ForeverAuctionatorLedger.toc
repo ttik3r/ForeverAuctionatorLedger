@@ -64,6 +64,7 @@ Source/Ledger/Verdict.lua
 Source/Ledger/SellGuard.lua
 Source/Ledger/Kept.lua
 Source/Ledger/IgnoredItems.lua
+Source/Ledger/Shopping.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/MailHelper.lua
 Source/Ledger/DEHelper.lua
@@ -159,6 +160,7 @@ Source/UI/AHPanel.lua
 Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua
 Source/UI/DEHelper.lua
+Source/UI/ShoppingList.lua
 Source/UI/Tooltip.lua
 Source/UI/MailToast.lua
 Source/UI/SettingsPage.lua

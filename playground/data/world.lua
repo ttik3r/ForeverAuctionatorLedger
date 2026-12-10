@@ -386,6 +386,9 @@ function D.extend(db, c)
   addOther({ char = ALTS[1], kind = "respec", amount = -500000, source = "Talent respec" }, NOW - 13 * DAY)
   addOther({ char = MAIN[2], kind = "other", amount = 148000, source = "Unexplained (restricted)" }, NOW - 19 * DAY)
   addOther({ char = ALTS[2], kind = "other", amount = -63000, source = "Unexplained (restricted)" }, NOW - 6 * DAY)
+  addOther({ char = MAIN[1], kind = "other", amount = -400000, source = "Unattributed", detail = "Zorvash Hellmane" }, NOW - 27 * DAY)
+  addOther({ char = ALTS[1], kind = "other", amount = -250000, source = "Unattributed", detail = "Bank" }, NOW - 9 * DAY)
+  addOther({ char = MAIN[2], kind = "other", amount = 35000, source = "Unattributed" }, NOW - 3 * DAY)
   -- a few more in the last hours, so today and the current session have other gold too
   addOther({ char = MAIN[1], kind = "mail", amount = 350000, source = "Mirelle: Gold for the herbs" }, NOW - 52 * 60)
   addOther({ char = MAIN[1], kind = "trade", source = "Gorund", itemCount = 2, amount = 120000 }, NOW - 33 * 60)
@@ -557,11 +560,17 @@ function D.extend(db, c)
   parts.mat = db.worth[alt][unixToday] - parts.gear - parts.other
   db.inv[alt].worth = parts
 
-  -- A long-named batch bought last month is still in the bank and tops the aging-stock suggestions.
-  local stock, qty = byId[13458], 160
+  -- A long-named batch bought last month is still in the bank and tops the aging-stock suggestions. It puts the main
+  -- character's stock over a thousand gold: 4-digit gold in Stats > Capital.
+  local stock, qty = byId[13458], 200
   db.inv[MAIN[1]].bank[stock.id] = qty
   db.purchases[#db.purchases + 1] = stamp({ itemID = stock.id, itemName = stock.name, link = linkOf(stock),
     char = MAIN[1], qty = qty, unit = stock.base, price = stock.base * qty, ah = "faction" }, NOW - 45 * DAY, "Normal-Alliance")
+  -- the same potions on an alt with little else, bought with them: over 100 days to turn at their sell rate (3-digit days)
+  local slowQty = 320
+  db.inv[ALTS[2]].bank[stock.id] = slowQty
+  db.purchases[#db.purchases + 1] = stamp({ itemID = stock.id, itemName = stock.name, link = linkOf(stock),
+    char = ALTS[2], qty = slowQty, unit = stock.base, price = stock.base * slowQty, ah = "faction" }, NOW - 45 * DAY, "Normal-Alliance")
 
   do -- the current character carries the bags the mock client has
     local inv = db.inv[MAIN[1]]
