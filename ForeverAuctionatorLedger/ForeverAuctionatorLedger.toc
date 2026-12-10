@@ -6,7 +6,7 @@
 ## Notes-ruRU: Плагин для Auctionator: записывает ваши действия на аукционе и превращает их в возможные следующие шаги!
 ## Notes-zhCN: Auctionator 插件：记录你在拍卖行的活动，并给出可行的下一步建议！
 ## Notes-zhTW: Auctionator 外掛：記錄你在拍賣場的活動，並給出可行的下一步建議！
-## Version: 0.1.0
+## Version: 0.1.1
 ## Author: ttik3r
 ## Dependencies: Auctionator
 ## Group: Auctionator
