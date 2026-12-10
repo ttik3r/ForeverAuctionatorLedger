@@ -221,6 +221,17 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("TIME_PLAYED_MSG", 9999, 700)
   eq(s5.played, 7200, "played: a later /played does not overwrite it")
   eq(s5.playedLevel, 600, "played: nor the level")
+  -- our request goes out, no reply comes; the player's /played 16 s later is not ours
+  A.CaptureRec.Reset(); db.sessions = {}; timers = {}
+  A.Events.Dispatch("PLAYER_ENTERING_WORLD")
+  local s6 = A.CaptureRec.Session()
+  timers[1]() -- the request
+  eq(asked, 2, "played: the second session asks once")
+  local realTime = time
+  function time() return NOW + 16 end
+  A.Events.Dispatch("TIME_PLAYED_MSG", 9999, 700)
+  time = realTime
+  eq(s6.played, nil, "played: a reply after the 15 s window is not ours")
   C_Timer, RequestTimePlayed = realAfter, realReq
   GetRealZoneText = nil
 
