@@ -900,7 +900,7 @@ return {
   {
     name = "goblinomics-deal-shift-click",
     title = "Shift-click on a Disenchant, Vendor or Writs row opens the item in Market, a plain click still fills the shopping list",
-    covers = { "fal-335-shift-click" },
+    covers = { "fal-335-shift-click", "fal-355-356-cuts" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
