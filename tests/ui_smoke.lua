@@ -7994,6 +7994,86 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
   checkNoErrors("gold only")
 end
+-- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
+-- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
+-- update, so Activity shows the full sale (buyer, cut) and no estimate.
+do
+  local MH, U_ = A.MailHelper, A.UI
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney }
+  local inbox = {
+    { subject = "Auction successful: Copper Ore (2)", money = 195, daysLeft = 29.5,
+      sale = { "seller", "Copper Ore", "Bob", 200, 1, 0, 5, 0, 0, 0, 2, false } },
+    { subject = "storage", item = true },
+  }
+  local takes, invoiceOut = {}, false
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Auction House", m.subject, m.money or 0, 0, m.daysLeft or 29, m.item, m.opened
+  end
+  GetInboxText = function(i) inbox[i].opened = true; return "", nil, nil, false, inbox[i].sale ~= nil end
+  GetInboxInvoiceInfo = function(i)
+    local m = inbox[i]
+    if m and m.sale and m.opened and invoiceOut then return unpack(m.sale, 1, 12) end
+  end
+  TakeInboxMoney = function(i) takes[#takes + 1] = i; table.remove(inbox, i) end
+  A.Mail.InstallHooks() -- the recorder's take hooks on the mocks above
+  local chat0 = #PG.chat
+  sf:Hide(); inboxF:Show(); mf:Show()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  local b = U_.MailGoldButton()
+  check(b and b:IsShown() and b:IsEnabled() and b:GetText() == "Gold only (1)", "gold e2e: the button before the press: " .. tostring(b and b:GetText()))
+  if b then
+    PG.fire(b, "OnEnter") -- keep hovering through the entire sweep
+    click(b, "Gold only button (e2e)")
+    check(b:GetText() == "Stop" and b:IsEnabled() and MH.GoldRunning(), "gold e2e: the button while taking: " .. tostring(b:GetText()))
+    check(#takes == 0, "gold e2e: the unread sale's gold was taken in the press, before its invoice could load")
+    PG.tick(0.1) -- shorter than the step: still waiting
+    check(#takes == 0 and MH.GoldRunning(), "gold e2e: the gold was taken before the step after the read")
+    invoiceOut = true -- the invoice comes with the next update, before the step runs
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
+    check(#takes == 1 and takes[1] == 1, "gold e2e: the sale's gold taken once, after the invoice: " .. #takes)
+    check(tipText():find("Taking the gold: 1 mail so far.", 1, true), "gold e2e: the status does not count the sale once")
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
+    check(not MH.GoldRunning() and MH.goldLast.why == "done", "gold e2e: the sweep did not finish")
+    check(b:GetText() == "No gold" and b:IsEnabled(), "gold e2e: the button after taking: " .. tostring(b:GetText()))
+    check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
+    check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
+    GameTooltip:Hide()
+    check(#PG.chat == chat0, "gold e2e: a chat line appeared: " .. tostring(PG.chat[#PG.chat]))
+    -- Activity: the full sale, from the invoice
+    win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
+    local asrch = visibleSearch()
+    check(asrch, "gold e2e: the Activity search box is not on screen")
+    if asrch then
+      click(asrch, "activity search (gold e2e)")
+      for ch in ("Copper Ore"):gmatch(".") do PG.char(ch) end
+      tickSeconds(0.5)
+    end
+    local row = rowWhere(function(d) return d.kind == "sold" and d.itemName == "Copper Ore" and d.qty == 2 end)
+    check(row, "gold e2e: Activity shows no row for the sale")
+    if row then
+      local shown = {}
+      for _, c in ipairs(row.cells) do if c.fs and c.fs:IsVisible() then shown[#shown + 1] = c.fs:GetText() or "" end end
+      shown = table.concat(shown, " ")
+      check(shown:find("Copper Ore", 1, true), "gold e2e: Activity row lacks the item name: " .. shown)
+      check(not shown:lower():find("estimated", 1, true), "gold e2e: the row reads as estimated: " .. shown)
+      PG.fire(row, "OnEnter")
+      local tip = tipText()
+      check(tip:find("Buyer: Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
+        "gold e2e: the row's tooltip lacks buyer or cut: " .. tip)
+      check(not tip:lower():find("estimated", 1, true), "gold e2e: the row's tooltip says estimated: " .. tip)
+      GameTooltip:Hide()
+    end
+    for _ in ("Copper Ore"):gmatch(".") do PG.key("Backspace") end
+    tickSeconds(0.3)
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
+  end
+  inboxF:Hide()
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney = unpack(saved, 1, 5)
+  checkNoErrors("gold e2e")
+end
 -- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
 -- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
 do
