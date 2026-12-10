@@ -1280,6 +1280,73 @@ end
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
+do -- FAL-304: a login relinks the sale and expiry; both modes show the resulting listing count and Activity details.
+  local lp = view.pages.ledger
+  local query = "Relink Smoke"
+  local function ledger()
+    click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+    return tonumber((lp.tiles[4].sub:GetText() or ""):match("(%d+) posting"))
+  end
+  local function activity()
+    click(lp.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", "All activity > did not open Activity")
+    click(visibleSearch(), "Activity search")
+    for ch in query:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+  end
+  local function clearSearch()
+    click(visibleSearch(), "clear Activity search")
+    for _ = 1, #query do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  local function inspect(linked)
+    local expiry = rowWhere(function(d) return d.kind == "expired" and d.itemName == query .. " Wool" end)
+    local sold = rowWhere(function(d) return d.kind == "sold" and d.itemName == query .. " Cloth" end)
+    check(expiry and sold, "the sale and expiry must be visible in Activity")
+    if not expiry or not sold then return end
+    local x, y = expiry:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = tipText()
+    check((tip:find("Deposit lost " .. A.Util.Coins(8, true), 1, true) ~= nil) == linked,
+      "the expiry tooltip should show its deposit only after relinking: " .. tip)
+    PG.clickFrame(sold, 2); tickSeconds(0.3)
+    local menu = visibleTexts()
+    check((menu:find("Keep this item", 1, true) ~= nil) == linked, "only the relinked sale should have item actions")
+    PG.key("Escape")
+  end
+  for _, pro in ipairs({ false, true }) do
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle"); tickSeconds(0.3) end
+    local n = ledger()
+    check(n ~= nil, "On the AH tile must show the posting count")
+    local db, char, now = A.DB.Get(), "Aldric-Normal", time()
+    local postID, importID = A.DB.NextId(), A.DB.NextId()
+    local saleID, failID = A.DB.NextId(), A.DB.NextId()
+    db.postings[postID] = { id = postID, t = now - 10 * 3600, state = "open", itemName = query .. " Cloth", itemID = 90001,
+      qty = 5, remaining = 5, unit = 100, deposit = 10, duration = 3, house = "Normal-Alliance", char = char }
+    db.postings[importID] = { id = importID, t = now - 30 * 3600, state = "imported", remaining = 0, src = "journalator",
+      itemName = query .. " Wool", itemID = 90002, qty = 4, unit = 30, deposit = 8, char = char, house = "Normal-Alliance" }
+    table.insert(db.sales, { id = saleID, t = now - 3600, itemName = query .. " Cloth", qty = 5, gross = 500, cut = 25,
+      depositBack = 10, char = char, house = "Normal-Alliance" })
+    table.insert(db.failures, { id = failID, t = now - 6 * 3600, itemName = query .. " Wool", qty = 4, kind = "expired",
+      char = char, house = "Normal-Alliance" })
+    A.Data.Changed(); tickSeconds(0.5)
+    check(n and ledger() == n + 1, "before relinking, the sale's posting is still on the AH")
+    activity(); inspect(false); clearSearch()
+    ledger()
+    local backup, meta = AHLEDGER_BAK, AHLEDGER_META
+    db.applied.relink = nil; A.DB.Init(); A.Data.Changed(); tickSeconds(0.5)
+    check(n and ledger() == n, "after relinking, the sale's posting is off the AH")
+    activity(); inspect(true); clearSearch()
+    for _, pair in ipairs({ { db.sales, saleID }, { db.failures, failID } }) do
+      for i, r in ipairs(pair[1]) do if r.id == pair[2] then table.remove(pair[1], i); break end end
+    end
+    db.postings[postID], db.postings[importID] = nil, nil
+    AHLEDGER_BAK, AHLEDGER_META = backup, meta
+    A.Data.Changed(); tickSeconds(0.3)
+    checkNoErrors("relink in the UI")
+  end
+  goTo("Activity", "activity")
+end
 do -- Ctrl-click: only that type; Shift-click: every type; Alt-click: flip the others
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   local function mods(sh, ct, al)

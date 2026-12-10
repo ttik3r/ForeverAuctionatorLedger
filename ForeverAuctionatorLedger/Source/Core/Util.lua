@@ -78,8 +78,9 @@ local function persist()
   local db = AHLEDGER_DB
   if type(db) ~= "table" then return end
   if db.lastChar ~= good.char or db.lastRealm ~= good.realm then
-    -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known
-    if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset = nil, nil end
+    -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known,
+    -- and the relink tie those records to their postings after it
+    if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset, db.applied.relink = nil, nil, nil end
   end
   db.lastChar, db.lastRealm = good.char, good.realm
 end
@@ -159,7 +160,7 @@ function U.Ruleset()
   if found then
     if type(db) == "table" and db.lastRuleset ~= found then
       db.lastRuleset = found
-      if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset = nil, nil end
+      if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset, db.applied.relink = nil, nil, nil end
     end
     return found
   end
