@@ -91,14 +91,19 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     return b
   end
 
-  -- Lay cells out in equal columns across `row`; a cell whose label or value is wider than its share gets the width
-  -- it needs, and the others give it up. When the row cannot give every cell that, the cells with a short label
-  -- take it.
+  -- Lay cells out in equal columns across `row`; a cell whose label, value or short sub line is wider than its share
+  -- gets the width it needs, and the others give it up. When the row cannot give every cell that, the cells with a
+  -- short label take it.
   local function layoutCells(row, cells)
     local weights = {}
     for i = 1, #cells do weights[i] = 1 end
     local function need(c)
-      return math.ceil(math.max(c.label:GetUnboundedStringWidth(), c.value:GetUnboundedStringWidth())) + 10
+      local w = math.max(c.label:GetUnboundedStringWidth(), c.value:GetUnboundedStringWidth())
+      if c._short then -- the sub line falls back to it, so it has to fit; fitSubs puts the right text back after
+        c.sub:SetText(c._short)
+        w = math.max(w, c.sub:GetUnboundedStringWidth())
+      end
+      return math.ceil(w) + 10
     end
     S.SplitH(row, cells, weights, GAP, function(i) return need(cells[i]) end)
     local split = row.Relayout

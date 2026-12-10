@@ -554,10 +554,21 @@ J[#J + 1] = {
 J[#J + 1] = {
   name = "activity-filters-small",
   title = "A player at the smallest window and largest text picks a character and an auction house in Filters",
-  covers = {},
+  covers = { "fal-335-filters-width", "fal-337-filters-width" },
   features = { "Activity" },
   boot = { pro = false, size = "840x498", text = "largest" },
   run = function(P)
+    -- The Filters button's label is drawn whole: its text fits the text's own box and is on screen, not cut to "Filters..."
+    local function labelWhole(want, where)
+      local b = P.view().filters
+      P.eq(b:GetText(), want, where .. ": the button reads " .. want)
+      local lay = P.PG.textLayout(b.fs, b.fs:GetWidth())
+      P.expect(not lay.cut and #lay.lines == 1 and lay.w <= b.fs:GetWidth() + 0.5,
+        where .. ": \"" .. want .. "\" is cut off (needs " .. lay.w .. " in " .. b.fs:GetWidth() .. ", " .. #lay.lines .. " lines)")
+      P.expect(b.fs:GetUnboundedStringWidth() + 16 <= b:GetWidth() + 0.5,
+        where .. ": \"" .. want .. "\" leaves its padding in the button (text " .. b.fs:GetUnboundedStringWidth() .. " in " .. b:GetWidth() .. ")")
+      P.see(want, where .. ": \"" .. want .. "\" is not drawn whole on screen")
+    end
     P.step("open Activity")
     P.open("activity")
     local pg = activity(P)
@@ -573,6 +584,7 @@ J[#J + 1] = {
     P.choose(P.view().filters, char)
     local afterChar = eventCount(P)
     P.eq(afterChar, chars(), "the character filter narrows the rows")
+    labelWhole("Filters (1)", "one filter picked")
     P.click(P.view().filters)
     local chosen, seenDivider = nil, false
     for _, e in ipairs(P.menu()) do
@@ -582,7 +594,7 @@ J[#J + 1] = {
     if not P.expect(chosen ~= nil, "Filters lists an auction house for this character") then P.escape(); return end
     P.pick(chosen)
     P.eq(P.view().filters:GetText(), "Filters (2)", "the Filters button shows the count of both filters")
-    P.see("Filters")
+    labelWhole("Filters (2)", "both filters picked")
     local afterAh = eventCount(P)
     P.expect(afterAh and afterAh > 0 and afterAh <= afterChar, "both filters apply: rows narrowed (" .. tostring(afterAh) .. ")")
     P.expect(afterAh < all, "the two filters leave fewer rows than the whole history")

@@ -111,6 +111,21 @@ local function modePass(ctx, cell, pro, opts)
     end
   end
   A.UI.SetRange("30d")
+  -- Stats > Characters with one character picked, one without a category breakdown when there is one: the KPI
+  -- tiles' sub lines fall back to their short form
+  if openPage("stats", "stats chars picked") then
+    view.pages.stats:Select("chars")
+    local saved, pick = A.UI.state.char, nil
+    for _, d in ipairs(A.Wallet.PerChar(A.DB.Get(), nil, time())) do
+      if not pick or (pick.parts and not d.parts) then pick = d end
+    end
+    if pick then
+      A.UI.state.char = pick.char; A.UI.ChangedNow()
+      state("stats chars picked")
+      A.UI.state.char = saved; A.UI.ChangedNow()
+    end
+  end
+
   -- The section list's Crafts headline at gold per hour values of every width: silver and copper, and 4-digit gold
   if pro and A.CraftLoop and openPage("stats", "stats crafts per hour") then
     local compute = A.CraftLoop.Compute
@@ -154,8 +169,17 @@ local function modePass(ctx, cell, pro, opts)
       view.pages.market:Select(key)
       state("market item " .. i)
     end
+    -- The longest item name we traded: the detail header gives it two lines
+    local mp, long, longN = view.pages.market, nil, 0
+    for _, it in ipairs(mp.oursList or {}) do
+      local n = it.displayName or it.name or ""
+      if #n > longN then long, longN = it, #n end
+    end
+    if long then
+      mp:Select(long.key)
+      state("market long name")
+    end
     -- A search with no match: the header and its note row, in a group and in All watched
-    local mp = view.pages.market
     local savedGroup, savedQuery = mp:Group(), mp.query
     local groups, which = A.Watch.Groups(A.UI.Settings()), { "all" }
     if groups[1] then table.insert(which, 1, groups[1].id) end
