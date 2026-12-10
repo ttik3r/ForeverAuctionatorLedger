@@ -1,39 +1,47 @@
--- Plan (AHL-81, AHL-105, AHL-194): what to do with an amount of gold. Buys, crafts, gear to disenchant and items a
--- vendor pays more for, ranked by expected return on the gold and filled within the amount. Suggestions only: nothing
--- here buys, crafts or sells, and nothing scans the AH. Pure Lua except P.Inputs, which gathers the game-side inputs.
+-- Plan (AHL-81, AHL-105, AHL-194, FAL-343): what to do with an amount of gold. Buys, crafts, gear to disenchant and
+-- items a vendor pays more for, ranked by risk-adjusted expected profit per gold per day and filled within the
+-- amount. Suggestions only: nothing here buys, crafts or sells, and nothing scans the AH. Pure Lua except P.Inputs,
+-- which gathers the game-side inputs. docs/deal-math.md has the formulas and the data behind every constant.
 -- Candidates (each { kind, itemID, itemName, link, qty, gold (copper needed now), cost (all the gold the action
 -- puts in; gold is less when the materials are on hand), profit (copper if everything sells, after the AH cut),
--- chance (0-1 to sell within the horizon), deposit (copper an unsold post loses; 0 = none), net = profit x chance -
--- deposit x (1 - chance) (expected), ret = net / cost (expected return; nil without a cost), inferred (the chance is
--- SellChance's prior estimate: you never posted the item), slots (free bag slots needed), confidence (high | medium |
--- low), source, why (in the player's language), whyEn (the same in English, the CSV's), parts ({ label, copper }
+-- chance (expected share of the units sold within the horizon), deposit (copper a 24 h post of the units puts down;
+-- 0 = none), reposts (24 h posts within the horizon), net = chance x (profit + cost) - cost - (1 - chance) x deposit
+-- x reposts (expected: an unsold unit is worth nothing at the horizon), ret = net / cost (nil without a cost), days
+-- (days the gold is expected to stay tied up, at least 1), slots (free bag slots needed), confidence (high | medium
+-- | low), source, why (in the player's language), whyEn (the same in English, the CSV's), parts ({ label, copper }
 -- cost lines), sale, cut (copper, set by P.Decorate), target (where a click goes) }):
---   buy      the last Sniper scan's buy list (SellChance.BuyList after Trust.Filter): profit after the cut x units;
---            gold = the listing's cost; deposit = a 24 h post of the units
---   craft    profitable Crafting rows (every material priced) of recipes the character knows (Crafting.Knower) whose
---            craft loop (CraftLoop) shows no loss: profit per craft x crafts; materials on hand need no gold. Crafts:
---            with sales of your own in SellChance's window, the units you sell within the horizon at that pace less
---            the units you hold and list (none when those cover it), at most P.CRAFT_MAX; without, the craft batch.
---            deposit = a 24 h post of the product
+--   buy      the last Sniper scan's buy list (SellChance.BuyList after Trust.Filter), cheapest listing of an item
+--            first: each unit resells at the item's safe price (DealMath.SellPrice, buying), and a unit is bought
+--            only while its expected profit (its marginal chance to sell) pays for it; a single auction is all or
+--            nothing. gold = the units' cost
+--   craft    profitable crafts (every material priced) of recipes the character knows (Crafting.Knower) whose craft
+--            loop (CraftLoop) shows no loss: the product sells at min(safe price, today's price); crafts are added
+--            while the next craft's expected profit pays, at most P.CRAFT_MAX (the craft batch without sales of your
+--            own), within the item's Targets row; materials on hand need no gold
 --   de       Disenchant deals (DEDeals.Compute) with a profit, a fresh price and an item level the character's
---            Enchanting skill can disenchant (DEDeals.SkillNeeded): one item, profit = DE value after the cut - price;
---            the P.DE_LIMIT best
+--            Enchanting skill can disenchant (DEDeals.SkillNeeded): one item, profit = DE value after the cut - price,
+--            chance = the materials' chances weighted by their share of the DE value; the P.DE_LIMIT best
 --   vendor   Vendor deals (VendorDeals.Compute) priced under the vendor, with a fresh price: one item, profit = vendor
 --            price - price, chance 1 (a vendor always buys), no AH cut, no deposit; the P.VENDOR_LIMIT best
--- Chances are SellChance's for the horizon: quick (48 h) or week (168 h), settings.planHorizon; prices are the same
--- in both. An item you never posted takes SellChance's prior estimate. A disenchant's chance is its materials'
--- chances weighted by their share of the DE value (the prior estimate without priced materials).
+-- Supply and demand (P.UnitChance): the market (ctx.marketOf, DealMath) takes demand units a day; the k-th unit of
+-- yours on it (counting what you hold and list, then the crafts in the plan, then the buys) sells within the horizon
+-- with DealMath.Marginal, never above your own sell chance (SellChance) when you have one. So every unit you add
+-- sells less often and the quantity stops where the market is full. An item whose price data cannot be trusted
+-- (DealMath.Quality: stale, under 3 days, too volatile, no demand known; under DealMath.MIN_VOLUME listed a day
+-- without sales of your own) gets no action and is counted (noData).
 -- Items flagged by Results' stop posting are never bought or crafted. One purchase per item: a Sniper hit wins over
 -- a disenchant or vendor deal of the item, and of those two the better net stays.
--- An action whose expected return is under P.MIN_RETURN is dropped (P.Pays): a thinner margin is price noise. An
--- action whose profit (if everything sells) is under the player's minimum (settings.planMinProfit, P.MinProfit) is
--- left out too: not worth the time at that amount.
--- Rank: actions that need no gold first, by net; then net per gold, ties by net. Fill: in rank order within the amount
--- (settings.planInvest, else the gold on hand less the reserve) and the free bag slots (unknown = no cap); an action
--- that does not fit is skipped and a cheaper one after it may still fill.
+-- An action expected to return under P.MIN_RETURN or make under P.MIN_NET is dropped (P.Pays): a thinner margin is
+-- price noise, a smaller one not worth a click. An action whose profit (if everything sells) is under the player's
+-- minimum (settings.planMinProfit, P.MinProfit) is left out too.
+-- Rank: actions that need no gold first, by net; then net per gold per day tied up, ties by net. Fill: in rank
+-- order within the amount (settings.planInvest, else the gold on hand less the reserve), at most P.MAX_SHARE of it on
+-- one item, and the free bag slots (unknown = no cap); an action that does not fit is skipped and a cheaper one after
+-- it may still fill.
 local A = AHLedger
 local L = A.L
 local U = A.Util
+local DM = A.DealMath
 local P = {}
 A.Plan = P
 
@@ -51,11 +59,13 @@ P.KINDS = {
 P.DE_LIMIT = 20 -- disenchant actions offered, best profit first
 P.VENDOR_LIMIT = 20 -- vendor actions offered, best profit first
 P.MIN_RETURN = 0.10 -- expected return an action needs to stay in the plan
-P.CRAFT_MAX = 50 -- crafts of one recipe sized by your sales
-P.BLOCKED = { gold = L["over budget"], slots = L["no bag space"] }
+P.MIN_NET = 10000 -- expected copper an action needs to stay in the plan (1g: worth the click)
+P.MAX_SHARE = 0.25 -- of the amount on one item
+P.CRAFT_MAX = 50 -- crafts of one recipe
+P.BLOCKED = { gold = L["over budget"], slots = L["no bag space"], share = L["over a quarter of the amount on one item"] }
 -- English, for CSV exports
 P.KIND_NAME = { buy = "Buy to resell", craft = "Craft and sell", de = "Buy to disenchant", vendor = "Buy to vendor" }
-P.BLOCKED_NAME = { gold = "over budget", slots = "no bag space" }
+P.BLOCKED_NAME = { gold = "over budget", slots = "no bag space", share = "over a quarter of the amount on one item" }
 
 local DAY = 86400
 local LEVEL = { high = 3, medium = 2, low = 1 }
@@ -114,6 +124,14 @@ function P.Level(c)
 end
 local function lower(a, b) return LEVEL[a] <= LEVEL[b] and a or b end
 
+-- How far an item's market can be trusted: your own sell chance's confidence when you sold it, else medium for a
+-- steady price (log volatility under 0.25) over 7 days or more, else low.
+function P.MarketLevel(m)
+  if m.own then return P.Level(m.own.confidence) end
+  local q = m.q or {}
+  return (q.sigma or 1) < 0.25 and (q.days or 0) >= 7 and "medium" or "low"
+end
+
 -- ## Candidates ---------------------------------------------------------------------------------------------
 
 -- Sets sale and cut (copper) of an action from its cost, profit and the AH cut ratio: profit is after the cut, so
@@ -130,96 +148,174 @@ end
 -- Each why is built by a whyIn(L) closure, once with A.L (why) and once with A.EN (whyEn).
 local function hoursText(hours, L) return hours >= 168 and L["7 days"] or L["2 days"] end
 local function action(a, ctx, cut)
-  a.deposit = a.deposit or 0
-  a.net = a.profit * a.chance - a.deposit * (1 - a.chance)
+  a.deposit, a.reposts = a.deposit or 0, a.reposts or 1
+  a.net = a.chance * (a.profit + a.cost) - a.cost - (1 - a.chance) * a.deposit * a.reposts
   a.ret = a.cost > 0 and a.net / a.cost or nil
+  a.days = math.max(1, a.days or 1)
   return P.Decorate(a, cut or ctx.cut)
 end
 
--- Copper a 24 h post of `units` of itemID puts down (ctx.depositOf: per unit), 0 when unknown.
-local function depositFor(ctx, itemID, units)
-  local d = ctx.depositOf and ctx.depositOf(itemID)
-  return d and math.floor(d * units + 0.5) or 0
+-- Copper a 24 h post of one unit of itemID puts down (ctx.depositOf), 0 when unknown.
+local function depositOf(ctx, itemID)
+  return ctx.depositOf and ctx.depositOf(itemID) or 0
 end
 
--- True when an action's expected return reaches P.MIN_RETURN (an action without a cost always does).
-function P.Pays(a) return a.ret == nil or a.ret >= P.MIN_RETURN end
+-- True when an action's expected return reaches P.MIN_RETURN (an action without a cost always does) and its expected
+-- net P.MIN_NET.
+function P.Pays(a) return (a.ret == nil or a.ret >= P.MIN_RETURN) and (a.net or 0) >= P.MIN_NET end
 
 local function unitsText(v) return v < 10 and string.format("%.1f", v) or tostring(math.floor(v + 0.5)) end
 
--- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut, depositOf (itemID -> deposit per
--- unit of a 24 h post; nil = none known) }; a hit's own cut (its resale AH) wins over ctx.cut. A row's chance is the
--- buy list's (SellChance). A row the buy list gave no units (its item already holds its Targets keep, or the stock
--- cap) is left out.
+-- Chance the k-th unit of yours on m's market sells within hours: DealMath.Marginal at the market's demand, at most
+-- your own sell chance (m.own) when you have one.
+function P.UnitChance(m, k, hours)
+  local p = DM.Marginal(m.demand, hours / 24, k, m.listed)
+  if m.own and m.own.chance then p = math.min(p, m.own.chance) end
+  return p
+end
+
+-- Counts item id once in counts.noData (counts.seen holds the items already counted). Returns nothing.
+local function countOnce(c, id)
+  c.seen = c.seen or {}
+  if not c.seen[id] then c.seen[id] = true; c.noData = (c.noData or 0) + 1 end
+end
+
+-- The market of itemID for an action, or nil after counting the item once in ctx.counts.noData. buying: a buy at
+-- today's price, which a flood of new listings (DealMath's flooded) makes the new price rather than a dip.
+local function market(ctx, id, buying)
+  local m = ctx.marketOf and ctx.marketOf(id)
+  if m and m.ok and not (buying and m.q and m.q.flooded) then return m end
+  if ctx.counts then countOnce(ctx.counts, id) end
+  return nil
+end
+
+-- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut, marketOf (itemID -> P.Inputs'
+-- market), haveOf (itemID -> units you hold and list), queued ({ [itemID] = units the plan already puts on the market
+-- before these buys }: the kept buys add theirs), keep(action) -> whether the plan takes it (nil = every one),
+-- depositOf (itemID -> deposit per unit of a 24 h post; nil = none known), counts ({ noData, dropped }) }; a hit's own
+-- cut (its resale AH) wins over ctx.cut. A row the buy list gave no units (its item already holds its Targets keep,
+-- or the stock cap) is left out. Returns every buy action, kept or not.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
+  local reposts, queued, counts = hours / 24, ctx.queued or {}, ctx.counts or {}
+  local list = {}
   for _, r in ipairs(rows or {}) do
     if r.itemID and (r.score or 0) > 0 and r.unitPrice and not stop[r.itemID] and not (num(r.units) and r.units < 1) then
+      list[#list + 1] = r
+    end
+  end
+  -- an item's cheapest listing first: the units it adds sell before the dearer ones'
+  table.sort(list, function(a, b)
+    if a.itemID ~= b.itemID then return a.itemID < b.itemID end
+    return a.unitPrice < b.unitPrice
+  end)
+  local onMarket = {} -- items a kept buy already lists
+  for _, r in ipairs(list) do
+    local id = r.itemID
+    local m = market(ctx, id, true)
+    if m then
+      local cut = r.cut or ctx.cut
+      local sellNet = A.Market.AfterCut(m.buySell, nil, cut)
+      local dep = depositOf(ctx, id)
+      local k = (ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)
       local units = (num(r.units) and r.units > 0) and r.units or (num(r.qty) or 1)
-      local cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
-      local trust = r.trustLevel or (r.trust and r.trust.level)
-      local chance = r.chance or 0
-      local function whyIn(L)
-        return L["%d%% of value, +%s per unit after the cut, %d%% sells within %s%s"]:format(pct(r.pctOfValue),
-          U.CoinsShort(math.floor((r.estProfitUnit or 0) + 0.5)), pct(chance), hoursText(hours, L),
-          trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. (r.trustScore and (" " .. r.trustScore) or "")) or "")
+      local single = not r.commodity and r.buyout
+      local price = single and r.buyout / units or r.unitPrice
+      local n, sold, ev = 0, 0, 0
+      for j = 1, units do
+        local p = P.UnitChance(m, k + j, hours)
+        local e = DM.EV(1, p, sellNet, price, dep, reposts)
+        if e < 0 and not single then break end
+        n, sold, ev = j, sold + p, ev + e
       end
-      out[#out + 1] = action({ kind = "buy", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = units,
-        gold = cost, cost = cost, profit = (r.estProfitUnit or 0) * units, chance = chance, slots = 1, source = "sniper",
-        deposit = depositFor(ctx, r.itemID, units), inferred = r.confidence == "inferred",
-        confidence = lower(P.Level(r.confidence), P.Level(trust)),
-        parts = { { L["%d at %s"]:format(units, U.CoinsShort(math.floor(cost / units + 0.5))), cost } },
-        target = { kind = "hit", itemID = r.itemID, auctionID = r.auctionID, commodity = r.commodity },
-        why = whyIn(L), whyEn = whyIn(A.EN) }, ctx, r.cut)
+      if n == 0 or ev < 0 then
+        if not onMarket[id] and not (counts.seen and counts.seen[id]) then
+          counts.seen = counts.seen or {}
+          counts.seen[id] = true
+          counts.dropped = (counts.dropped or 0) + 1
+        end
+      else
+        local cost = single and r.buyout or r.unitPrice * n
+        local chance = sold / n
+        local trust = r.trustLevel or (r.trust and r.trust.level)
+        local function whyIn(L)
+          return L["%s each, resells for %s after the cut, the market takes %s a day of %s listed: %d%% sells within %s%s"]:format(
+            U.CoinsShort(math.floor(price + 0.5)), U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0, pct(chance),
+            hoursText(hours, L),
+            trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. (r.trustScore and (" " .. r.trustScore) or "")) or "")
+        end
+        local a = action({ kind = "buy", itemID = id, link = r.link, itemName = r.itemName, qty = n,
+          gold = cost, cost = cost, profit = sellNet * n - cost, chance = chance, slots = 1, source = "sniper",
+          deposit = math.floor(dep * n + 0.5), reposts = reposts, days = math.min(hours / 24, n / m.demand),
+          confidence = lower(P.MarketLevel(m), P.Level(trust)),
+          parts = { { L["%d at %s"]:format(n, U.CoinsShort(math.floor(cost / n + 0.5))), cost } },
+          target = { kind = "hit", itemID = id, auctionID = r.auctionID, commodity = r.commodity },
+          why = whyIn(L), whyEn = whyIn(A.EN) }, ctx, cut)
+        out[#out + 1] = a
+        if not ctx.keep or ctx.keep(a) then
+          onMarket[id] = true
+          queued[id] = (queued[id] or 0) + n
+        end
+      end
     end
   end
   return out
 end
 
--- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, profit per craft, canCraft). ctx: { stop, ignoredItems,
+-- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, canCraft). ctx: { stop, ignoredItems,
 -- loop = CraftLoop byID ({ [itemID] = { made, sold, profit } }), batch (crafts), knows(recipeID, recipe) -> boolean
--- (nil = every recipe), chanceOf (itemID -> SellChance.Chance; nil itemID = the prior estimate), hours, cut,
--- room(itemID) -> units its Targets row is short (nil = no row), demandOf(itemID) -> units you sell within the horizon
--- at your pace (nil = no sales), haveOf(itemID) -> units you hold and list, depositOf }. Crafts: with a demand,
--- (demand - have) / units per craft rounded up, at most P.CRAFT_MAX, none when what you have covers it; else the batch.
--- An item with a Targets row is crafted only up to its row: at most short / units per craft, rounded up; none when it
--- is stocked.
+-- (nil = every recipe), marketOf, hours, cut, room(itemID) -> units its Targets row is short (nil = no row),
+-- haveOf(itemID) -> units you hold and list, depositOf, counts }. The product sells at the market's sell price
+-- (min(safe, today's)); crafts are added while the next one's expected profit is positive, at most P.CRAFT_MAX, the
+-- batch without sales of your own, and for an item with a Targets row its shortage / units per craft rounded up
+-- (none when it is stocked).
 function P.FromCrafts(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
   local batch = math.max(1, num(ctx.batch) or 5)
-  local marks = ctx.ignoredItems
+  local marks, reposts = ctx.ignoredItems, hours / 24
   for _, r in ipairs(rows or {}) do
     local id = r.itemID
-    if id and not (marks and marks[id] ~= nil) then
-      local profit, cost = num(r.profit), num(r.cost)
-      local l = loop[id]
-      local lp = l and num(l.profit)
+    local cost = num(r.cost)
+    local l = loop[id]
+    local lp = l and num(l.profit)
+    if id and cost and not (marks and marks[id] ~= nil) and not stop[id] and not (lp and lp <= 0)
+      and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
+      local m = market(ctx, id)
       local per = num(r.recipe and r.recipe.q) or 1
       local room = ctx.room and ctx.room(id)
-      local demand = ctx.demandOf and ctx.demandOf(id)
-      local have = demand and ctx.haveOf and ctx.haveOf(id) or 0
-      local n = batch
-      if demand then n = math.min(P.CRAFT_MAX, math.ceil((demand - have) / per - 1e-9)) end
-      if room then n = math.min(n, math.ceil(room / per - 1e-9)) end
-      if n >= 1 and profit and profit > 0 and cost and not stop[id] and not (lp and lp <= 0)
-        and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
-        local held = math.min(n, math.max(0, num(r.canCraft) or 0))
-        local buyN = n - held
-        local ch = ctx.chanceOf(id)
-        if profit * n * ch.chance > 0 then
+      local sellNet = m and A.Market.AfterCut(m.sell, nil, ctx.cut)
+      if m and sellNet * per > cost then
+        local most = m.own and P.CRAFT_MAX or math.min(P.CRAFT_MAX, batch)
+        if room then most = math.min(most, math.ceil(room / per - 1e-9)) end
+        local have = ctx.haveOf and ctx.haveOf(id) or 0
+        local dep = depositOf(ctx, id)
+        local n, sold = 0, 0
+        while n < most do
+          local ev, s = -cost, 0
+          for j = 1, per do
+            local p = P.UnitChance(m, have + n * per + j, hours)
+            s, ev = s + p, ev + DM.EV(1, p, sellNet, 0, dep, reposts)
+          end
+          if ev < 0 then break end
+          n, sold = n + 1, sold + s
+        end
+        if n >= 1 then
+          local held = math.min(n, math.max(0, num(r.canCraft) or 0))
+          local buyN = n - held
+          local profit = sellNet * per - cost
+          local chance = sold / (n * per)
           local function whyIn(L)
             return L["+%s per craft, %d%% sells within %s, %s%s%s%s"]:format(U.CoinsShort(math.floor(profit + 0.5)),
-              pct(ch.chance), hoursText(hours, L),
+              pct(chance), hoursText(hours, L),
               held > 0 and L["%s of %s from your materials"]:format(held, n) or L["materials %s each"]:format(U.CoinsShort(cost)),
               lp and L[", made %d sold %d"]:format(l.made or 0, l.sold or 0) or L[", no crafts recorded yet"],
-              demand and L[", you sell %s in %s and have %d"]:format(unitsText(demand), hoursText(hours, L), have)
-                or L[", no sales yet: a batch"],
+              L[", the market takes %s a day, you have %d"]:format(unitsText(m.demand), have),
               room and L[", %d short of your target"]:format(room) or "")
           end
-          out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n,
-            gold = cost * buyN, cost = cost * n, profit = profit * n, chance = ch.chance, slots = 1, source = "crafts",
-            deposit = depositFor(ctx, id, n * per), inferred = ch.confidence == "inferred",
-            confidence = lp and P.Level(ch.confidence) or "low",
+          out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n, units = n * per,
+            gold = cost * buyN, cost = cost * n, profit = profit * n, chance = chance, slots = 1, source = "crafts",
+            deposit = math.floor(dep * n * per + 0.5), reposts = reposts, days = math.min(hours / 24, n * per / m.demand),
+            confidence = lp and P.MarketLevel(m) or "low",
             parts = { { held > 0 and L["Materials, %d of %d on hand"]:format(held, n) or L["Materials"], cost * n } },
             target = { kind = "craft", recipeID = r.recipeID, itemID = id },
             why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
@@ -230,40 +326,61 @@ function P.FromCrafts(rows, ctx)
   return out
 end
 
--- Disenchant deals (DEDeals.Compute rows: key, itemID, itemName, link, ilvl, price, de, profit, source, mats = { { id,
--- chance, qty, price } }, stale). ctx: { skill (the character's Enchanting skill; nil = cannot disenchant), chanceOf,
--- hours, cut }. At most P.DE_LIMIT, in the rows' order (best profit first).
+-- Disenchant deals (DEDeals.Compute rows: key, itemID, itemName, link, ilvl, quality, price, de, profit, source, mats =
+-- { { id, chance, qty, price } }). ctx: { skill (the character's Enchanting skill; nil = cannot disenchant), marketOf,
+-- haveOf, hours, cut, counts, queued ({ [itemID] = units the plan already puts on the market }: the kept deals add
+-- their yields), keep(action) -> whether the plan takes it (nil = every one) }. A material sells with the chance of its
+-- expected units on top of what you hold, what the plan already lists of it and what the kept deals before this one
+-- yield of it (no trusted market: 0), so buys and deals share the material's demand; the action's chance is the
+-- materials' weighted by their share of the DE value, and a deal without one material on a trusted market is counted
+-- once in counts.noData. At most P.DE_LIMIT kept, in the rows' order (best profit first).
 function P.FromDE(rows, ctx)
-  local out, hours, skill = {}, ctx.hours or P.Hours(), ctx.skill
+  local out, hours, skill, queued = {}, ctx.hours or P.Hours(), ctx.skill, ctx.queued or {}
   if not skill then return out end
   local DD = A.DEDeals
   for _, r in ipairs(rows or {}) do
     if #out >= P.DE_LIMIT then break end
-    local need = DD.SkillNeeded(r.ilvl)
+    local need = DD.SkillNeeded(r.ilvl, r.quality)
     if r.itemID and num(r.price) and r.price > 0 and (num(r.profit) or 0) > 0 and not r.stale and need and need <= skill then
-      local w, sum, conf, best, known = 0, 0, nil, 0, false
-      for _, m in ipairs(r.mats or {}) do
-        local share = (m.chance or 0) * (m.qty or 0) * (m.price or 0)
+      local w, sum, conf, best, known, yields = 0, 0, nil, 0, false, {}
+      for _, mat in ipairs(r.mats or {}) do
+        local u = (mat.chance or 0) * (mat.qty or 0)
+        local share = u * (mat.price or 0)
         if share > 0 then
-          local ch = ctx.chanceOf(m.id)
-          w, sum = w + share * ch.chance, sum + share
-          if share > best then best, conf = share, ch.confidence end
-          if ch.confidence ~= "inferred" then known = true end
+          local m = ctx.marketOf and ctx.marketOf(mat.id)
+          local c = 0
+          if m and m.ok then
+            local have = (ctx.haveOf and ctx.haveOf(mat.id) or 0) + (queued[mat.id] or 0)
+            yields[mat.id] = (yields[mat.id] or 0) + u
+            c = (DM.Sold(m.demand, hours / 24, have + u, m.listed) - DM.Sold(m.demand, hours / 24, have, m.listed)) / u
+            if m.own and m.own.chance then c = math.min(c, m.own.chance) end
+            known = true
+          end
+          w, sum = w + share * c, sum + share
+          if share > best then best, conf = share, m and m.ok and P.MarketLevel(m) or "low" end
         end
       end
-      local chance = sum > 0 and w / sum or ctx.chanceOf(nil).chance
-      local function whyIn(L)
-        return L["disenchants for %s after the cut (%s), +%s, needs Enchanting %d (you have %d), %d%% the materials sell within %s"]:format(
-          U.CoinsShort(r.de or 0), DD.SourceText(r, L), U.CoinsShort(math.floor(r.profit + 0.5)), need, skill, pct(chance),
-          hoursText(hours, L))
+      if not known then
+        if ctx.counts then countOnce(ctx.counts, r.itemID) end
+      else
+        local chance = w / sum
+        local function whyIn(L)
+          return L["disenchants for %s after the cut (%s), +%s, needs Enchanting %d (you have %d), %d%% the materials sell within %s"]:format(
+            U.CoinsShort(r.de or 0), DD.SourceText(r, L), U.CoinsShort(math.floor(r.profit + 0.5)), need, skill, pct(chance),
+            hoursText(hours, L))
+        end
+        local a = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
+          gold = r.price, cost = r.price, profit = r.profit, chance = chance, slots = 1, source = "disenchant",
+          days = (hours / 24) * (1 - chance),
+          confidence = r.source == "measured" and conf or "low",
+          parts = { { L["1 at %s"]:format(U.CoinsShort(r.price)), r.price } },
+          target = { kind = "de", key = r.key, itemID = r.itemID },
+          why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
+        if not ctx.keep or ctx.keep(a) then
+          out[#out + 1] = a
+          for id, u in pairs(yields) do queued[id] = (queued[id] or 0) + u end
+        end
       end
-      out[#out + 1] = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
-        gold = r.price, cost = r.price, profit = r.profit, chance = chance, slots = 1, source = "disenchant",
-        inferred = not known,
-        confidence = r.source == "measured" and P.Level(conf) or "low",
-        parts = { { L["1 at %s"]:format(U.CoinsShort(r.price)), r.price } },
-        target = { kind = "de", key = r.key, itemID = r.itemID },
-        why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
     end
   end
   return out
@@ -316,12 +433,13 @@ function P.Relists(db, char, now)
   return out
 end
 
+
 -- ## Rank and fill --------------------------------------------------------------------------------------------
 
--- Sorts actions in place: no gold needed first (by net), then net per gold (a.perGold), ties by net, kind order,
--- item id.
+-- Sorts actions in place: no gold needed first (by net), then net per gold per day the gold stays tied up
+-- (a.perGold), ties by net, kind order, item id.
 function P.Rank(actions)
-  for _, a in ipairs(actions) do a.perGold = a.gold > 0 and a.net / a.gold or nil end
+  for _, a in ipairs(actions) do a.perGold = a.gold > 0 and a.net / a.gold / (a.days or 1) or nil end
   table.sort(actions, function(a, b)
     if (a.gold == 0) ~= (b.gold == 0) then return a.gold == 0 end
     if a.perGold ~= b.perGold then return (a.perGold or 0) > (b.perGold or 0) end
@@ -333,26 +451,30 @@ function P.Rank(actions)
   return actions
 end
 
--- Fill of ranked actions. caps: { gold, slots } (nil = no cap). An action whose gold or bag slots do not fit what is
--- left is skipped (a.blocked = P.BLOCKED key) and later ones may still fit. Returns { steps (funded, in rank order;
--- a.step = 1..), rest (the others in rank order), totals = { net, gold, profit, slots }, left = { gold, slots },
--- cheapest (least gold an unfunded action needs; nil without any) }.
+-- Fill of ranked actions. caps: { gold, slots, share (copper one item may take) } (nil = no cap). An action whose gold
+-- or bag slots do not fit what is left, or that would put more than caps.share on its item, is skipped (a.blocked =
+-- P.BLOCKED key) and later ones may still fit. Returns { steps (funded, in rank order; a.step = 1..), rest (the others
+-- in rank order), totals = { net, gold, profit, slots }, left = { gold, slots }, cheapest (least gold an action over
+-- budget needs; nil without any) }.
 function P.Fill(ranked, caps)
   caps = caps or {}
-  local gold, slots = num(caps.gold), num(caps.slots)
-  local steps, rest = {}, {}
+  local gold, slots, share = num(caps.gold), num(caps.slots), num(caps.share)
+  local steps, rest, onItem = {}, {}, {}
   local T = { net = 0, gold = 0, profit = 0, slots = 0 }
   local cheapest
   for _, a in ipairs(ranked) do
     a.step, a.blocked = nil, nil
+    local id = a.itemID or false
     if gold and a.gold > gold then a.blocked = "gold"
-    elseif slots and a.slots > slots then a.blocked = "slots" end
+    elseif slots and a.slots > slots then a.blocked = "slots"
+    elseif share and a.gold > 0 and (onItem[id] or 0) + a.gold > share then a.blocked = "share" end
     if a.blocked then
       rest[#rest + 1] = a
-      if not cheapest or a.gold < cheapest then cheapest = a.gold end
+      if a.blocked == "gold" and (not cheapest or a.gold < cheapest) then cheapest = a.gold end
     else
       steps[#steps + 1] = a
       a.step = #steps
+      onItem[id] = (onItem[id] or 0) + a.gold
       if gold then gold = gold - a.gold end
       if slots then slots = slots - a.slots end
       T.net, T.gold, T.profit, T.slots = T.net + a.net, T.gold + a.gold, T.profit + a.profit, T.slots + a.slots
@@ -361,57 +483,83 @@ function P.Fill(ranked, caps)
   return { steps = steps, rest = rest, totals = T, left = { gold = gold, slots = slots }, cheapest = cheapest }
 end
 
+-- Why P.Fill's rest is left out, the reason its divider and an empty plan name: "gold" when an action is over budget
+-- (res.cheapest is set), else "share" when one would put too much on its item, else "slots"; nil without a rest.
+function P.Blocked(res)
+  local share, slots
+  for _, a in ipairs(res.rest or {}) do
+    if a.blocked == "gold" then return "gold" end
+    share, slots = share or a.blocked == "share", slots or a.blocked == "slots"
+  end
+  return share and "share" or slots and "slots" or nil
+end
+
 -- The actions that depend only on the records and the settings (P.Refresh caches them): crafts.
--- Returns { actions (unranked) }.
+-- Returns { actions (unranked), noData (crafts whose product's price data cannot be trusted), seen (those items) }.
 function P.Slow(inp)
-  local ctx = { stop = inp.stop or {}, chanceOf = inp.chanceOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
-    hours = inp.hours, knows = inp.knows, room = inp.room, demandOf = inp.demandOf, haveOf = inp.haveOf,
-    depositOf = inp.depositOf, ignoredItems = inp.ignoredItems }
-  local actions = {}
-  local function add(list) for _, a in ipairs(list) do actions[#actions + 1] = a end end
-  add(P.FromCrafts(inp.crafts, ctx))
-  return { actions = actions }
+  local counts = {}
+  local ctx = { stop = inp.stop or {}, marketOf = inp.marketOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
+    hours = inp.hours, knows = inp.knows, room = inp.room, haveOf = inp.haveOf, depositOf = inp.depositOf,
+    ignoredItems = inp.ignoredItems, counts = counts }
+  return { actions = P.FromCrafts(inp.crafts, ctx), noData = counts.noData or 0, seen = counts.seen or {} }
 end
 
 -- Adds the buy, disenchant and vendor actions (they change without a new record), keeps one purchase per item (a
--- Sniper hit wins; of a disenchant and a vendor deal of the item the better net), drops the actions P.Pays refuses
--- and those under inp.minProfit, ranks and fills. slow: P.Slow result (not changed). Returns P.Fill's result plus
--- actions (ranked), caps, dropped (actions under P.MIN_RETURN), small (the others under inp.minProfit) and guess
--- (true when every action's chance is the prior estimate).
+-- Sniper hit wins; of a disenchant and a vendor deal of the item the better net, the first disenchant row of an item),
+-- drops the actions P.Pays refuses and those under inp.minProfit, ranks and fills. One queue per item: the units of
+-- the kept crafts, then of the kept buys, then the materials of the kept disenchants; each action sells behind what
+-- is in it before. slow: P.Slow result (not changed). Returns P.Fill's result plus actions (ranked), caps, dropped
+-- (actions P.Pays refuses, and buys where no unit pays), small (the others under inp.minProfit) and noData (items left
+-- out for price data that cannot be trusted, each once).
 function P.Finish(slow, inp)
-  local buys = P.FromBuys(inp.buys, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf })
-  local bought, deals = {}, {}
-  for _, a in ipairs(buys) do bought[a.itemID] = true end
-  local function deal(a)
-    local b = deals[a.itemID]
-    if not bought[a.itemID] and not (b and b.net >= a.net) then deals[a.itemID] = a end
-  end
-  for _, a in ipairs(P.FromDE(inp.de, { skill = inp.deSkill, chanceOf = inp.chanceOf, hours = inp.hours, cut = inp.cut })) do deal(a) end
-  for _, a in ipairs(P.FromVendor(inp.vendor)) do deal(a) end
-  local actions, dropped, small, guess = {}, 0, 0, true
+  local seen = {}
+  for id in pairs(slow.seen or {}) do seen[id] = true end
+  local counts = { noData = slow.noData or 0, dropped = 0, seen = seen }
+  local actions, small = {}, 0
   local minProfit = inp.minProfit
-  local function add(a)
+  -- whether a goes in the plan; counts it in dropped or small when not
+  local function take(a)
     if not P.Pays(a) then
-      dropped = dropped + 1
+      counts.dropped = counts.dropped + 1
     elseif minProfit and a.profit < minProfit then
       small = small + 1
     else
       actions[#actions + 1] = a
-      if not a.inferred then guess = false end
+      return true
     end
+    return false
   end
-  for _, a in ipairs(slow.actions) do add(a) end
-  for _, a in ipairs(buys) do add(a) end
-  for _, a in pairs(deals) do add(a) end
+  local queued = {}
+  for _, a in ipairs(slow.actions) do
+    if take(a) and a.units then queued[a.itemID] = (queued[a.itemID] or 0) + a.units end
+  end
+  local buys = P.FromBuys(inp.buys, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf,
+    marketOf = inp.marketOf, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take })
+  local bought = {}
+  for _, a in ipairs(buys) do bought[a.itemID] = true end
+  local vendors = {}
+  for _, a in ipairs(P.FromVendor(inp.vendor)) do
+    local b = vendors[a.itemID]
+    if not bought[a.itemID] and not (b and b.net >= a.net) then vendors[a.itemID] = a end
+  end
+  local disenchanted = {}
+  P.FromDE(inp.de, { skill = inp.deSkill, marketOf = inp.marketOf, haveOf = inp.haveOf, hours = inp.hours, cut = inp.cut,
+    counts = counts, queued = queued, keep = function(a)
+      local v = vendors[a.itemID]
+      if bought[a.itemID] or disenchanted[a.itemID] or (v and v.net > a.net) or not take(a) then return false end
+      disenchanted[a.itemID], vendors[a.itemID] = true, nil
+      return true
+    end })
+  for _, a in pairs(vendors) do take(a) end
   P.Rank(actions)
-  local caps = { gold = inp.gold, slots = inp.slots }
+  local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE }
   local R = P.Fill(actions, caps)
-  R.actions, R.caps, R.dropped, R.small, R.guess = actions, caps, dropped, small, #actions > 0 and guess
+  R.actions, R.caps, R.dropped, R.small, R.noData = actions, caps, counts.dropped, small, counts.noData
   return R
 end
 
--- Everything at once. inp: { buys, crafts, de, vendor, stop, chanceOf, knows, deSkill, loop, batch, cut, hours, room,
--- demandOf, haveOf, depositOf, gold, slots, minProfit }.
+-- Everything at once. inp: { buys, crafts, de, vendor, stop, marketOf, knows, deSkill, loop, batch, cut, hours, room,
+-- haveOf, depositOf, gold, slots, minProfit }.
 function P.Build(inp)
   inp = inp or {}
   return P.Finish(P.Slow(inp), inp)
@@ -420,11 +568,11 @@ end
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
 
 -- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (the craft loop), settings,
--- horizon (P.HORIZONS key), crafts (Crafting.Rows), ah (the resale AH; default Sniper.ResaleAH) }.
+-- horizon (P.HORIZONS key), crafts (Crafting.Rows), ah (the resale AH; default Sniper.ResaleAH), demandMult (an
+-- event's demand multiplier; nil = 1) }.
 -- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item
--- tooltip flags. Also char's recipe
--- filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known able to disenchant, nil when
--- not able); demandOf = your units sold in SellChance's window / its days x the horizon's days (nil without sales);
+-- tooltip flags. Also char's recipe filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known
+-- able to disenchant, nil when not able); marketOf = DealMath.Market of DealMath.Quality at the resale AH and SellChance;
 -- haveOf = Targets.Have (held and listed, every character); depositOf = Verdict.Deposit of a 24 h post at the
 -- resale AH (your own last deposit, else the vendor-price formula).
 function P.Inputs(db, now, opts)
@@ -444,6 +592,15 @@ function P.Inputs(db, now, opts)
     end
     return c
   end
+  local markets = {}
+  local function marketOf(id)
+    local m = markets[id]
+    if not m then
+      m = DM.Market(DM.Quality(tostring(id), now, ah), chanceOf(id), opts.demandMult)
+      markets[id] = m
+    end
+    return m
+  end
   local okL, loop = false, nil
   if A.Modules.On("crafts") then okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now) end
   local char = opts.char or U.Char()
@@ -452,7 +609,7 @@ function P.Inputs(db, now, opts)
   local V, H = A.Verdict, A.History
   local learned = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
   local deposits = {}
-  local function depositOf(id)
+  local function deposit(id)
     local d = deposits[id]
     if d == nil then
       d = V.Deposit(learned[id], H and H.VendorPrice and H.VendorPrice(id), V.DEFAULT_DURATION, ah) or false
@@ -461,25 +618,23 @@ function P.Inputs(db, now, opts)
     return d or nil
   end
   return {
-    crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours, ignoredItems = db.ignoredItems,
+    crafts = opts.crafts, stop = stop, marketOf = marketOf, hours = hours, ignoredItems = db.ignoredItems,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
     room = function(id) return A.Targets.Room(db, id, now) end,
-    demandOf = function(id)
-      local sold = chanceOf(id).sold or 0
-      return sold > 0 and sold / SC.WINDOW_DAYS * hours / 24 or nil
-    end,
     haveOf = function(id) return A.Targets.Have(db, now)[id] or 0 end,
-    depositOf = depositOf,
+    depositOf = deposit,
   }
 end
+
 
 -- One plan refresh. A module that is off adds no rows and its inputs are not computed: crafts, buys
 -- (Sniper), disenchant and vendor. opts: P.Inputs' opts with crafts as a function (called only to rebuild the
 -- cache), plus gold (copper on hand; nil unknown), buys(hours) -> Sniper.BuyList rows, de() -> DEDeals.Compute rows,
 -- vendor() -> VendorDeals.Compute rows and key (the caller's own filters). The slow inputs and actions are cached per
 -- data version (A.Data.Memo) and per character, range, hour, horizon, craft batch, resale AH, inventory stamp
--- (Targets' rooms and the crafts' have count what you hold) and key; gold, the amount, reserve, free slots, the buy
+-- (Targets' rooms and the crafts' have count what you hold), Auctionator's data (History.Stamp: the markets) and
+-- key; gold, the amount, reserve, free slots, the buy
 -- list and the disenchant and vendor deals are read on every refresh, so a new amount or minimum profit only
 -- re-ranks. Returns P.Finish's result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan
 -- may spend; nil = unknown), horizon.
@@ -488,7 +643,7 @@ function P.Refresh(db, now, opts)
   local range, horizon, ah = opts.range or "30d", P.Horizon(s), A.Sniper.ResaleAH()
   local key = table.concat({ "plan", char, tostring(type(range) == "table" and range.start or range), horizon,
     tostring(math.floor(now / 3600)), tostring(A.Crafting.Batch(s)), ah,
-    tostring(opts.key), A.Modules.Sig(), A.Inventory.Stamp() }, "|")
+    tostring(opts.key), A.Modules.Sig(), A.Inventory.Stamp(), tostring(A.History and (A.History.Stamp()) or 0) }, "|")
   local base = A.Data.Memo(db, key, function()
     local M = A.Modules
     local inp = P.Inputs(db, now, { char = char, range = range, settings = s, horizon = horizon, ah = ah,

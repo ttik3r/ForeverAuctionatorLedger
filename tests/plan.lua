@@ -20,63 +20,85 @@ return function(A, eq, fresh, NOW)
   table.sort(kinds)
   eq(table.concat(kinds, ","), "buy,craft,de,vendor", "buy, craft, disenchant and vendor are the plan kinds")
 
-  -- ## Buy list rows
-  local ctx = { stop = { [104] = true }, cut = 0.05, hours = 48 }
+  -- A market as DealMath.Market makes it: demand (units a day), listed, sell (what you hold or craft sells for, before the
+  -- cut), buySell (a unit bought at today's dip), own (your own sell chance), q (DealMath.Quality's fields). Defaults:
+  -- a deep, steady market where every unit sells.
+  local DM, G = A.DealMath, 10000
+  local function market(o)
+    o = o or {}
+    return { ok = true, demand = o.demand or 1e6, listed = o.listed or 0, sell = o.sell or 3 * G, buySell = o.buySell or o.sell or 3 * G,
+      own = o.own, q = { sigma = o.sigma or 0.1, days = o.days or 14, flooded = o.flooded } }
+  end
+  local deep = market()
+
+  -- ## Buy list rows: resale at the market's price, units while the next one pays
+  local mk = { [201] = deep, [202] = market({ buySell = 2 * G }) }
+  local counts = {}
+  local ctx = { stop = { [104] = true }, cut = 0.05, hours = 48, counts = counts, marketOf = function(id) return mk[id] end }
   local buys = P.FromBuys({
-    { itemID = 201, unitPrice = 100, qty = 10, units = 4, commodity = true, score = 30, estProfitUnit = 60, chance = 0.5,
-      confidence = "high", trustLevel = "medium", pctOfValue = 0.5, auctionID = 9 },
-    { itemID = 202, unitPrice = 500, qty = 2, buyout = 1000, score = 50, estProfitUnit = 100, chance = 0.5, confidence = "high", trustLevel = "high" },
-    { itemID = 203, unitPrice = 500, qty = 1, score = 0 },
-    { itemID = 104, unitPrice = 500, qty = 1, score = 90 },
+    { itemID = 201, unitPrice = G, qty = 10, units = 4, commodity = true, score = 30, trustLevel = "medium", auctionID = 9 },
+    { itemID = 202, unitPrice = G, qty = 2, buyout = 2 * G, score = 50, trustLevel = "high" },
+    { itemID = 203, unitPrice = G, qty = 1, score = 0 },
+    { itemID = 104, unitPrice = G, qty = 1, score = 90 },
+    { itemID = 209, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 },
   }, ctx)
-  eq(#buys, 2, "no-profit and stop-posting buys left out")
-  eq(buys[1].profit, 240, "buy profit = profit per unit x units"); eq(buys[1].chance, 0.5, "buy chance"); eq(buys[1].net, 120, "net = profit x chance")
-  eq(buys[1].gold, 400, "commodity cost"); eq(buys[1].cost, 400, "cost")
-  eq(buys[1].confidence, "medium", "confidence = the lower of trust and sell chance")
+  eq(#buys, 2, "no-profit, stop-posting and unpriced buys left out"); eq(counts.noData, 1, "the one without trusted prices is counted")
+  eq(buys[1].profit, (28500 - G) * 4, "buy profit = (resale after the 5% cut - price) x units")
+  near(buys[1].chance, 1, "a deep market sells every unit"); near(buys[1].net, buys[1].profit, "so the expected net is the profit")
+  eq(buys[1].gold, 4 * G, "commodity cost"); eq(buys[1].cost, 4 * G, "cost")
+  eq(buys[1].confidence, "medium", "confidence = the lower of trust and the market's")
   eq(buys[1].target.auctionID, 9, "buy targets the Sniper hit"); eq(buys[1].slots, 1, "a buy takes a slot")
-  eq(buys[2].qty, 2, "outside the budget the whole listing"); eq(buys[2].gold, 1000, "single auction cost = buyout")
+  eq(buys[2].qty, 2, "a single auction is bought whole"); eq(buys[2].gold, 2 * G, "single auction cost = buyout")
   near(buys[1].cut + buys[1].profit + buys[1].cost, buys[1].sale, "sale = cost + profit + cut")
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
-  local never = P.FromBuys({ { itemID = 205, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.98, confidence = "inferred" } }, ctx)
-  eq(never[1].chance, 0.98, "a hit on an item never posted: the buy list's chance (SellChance's prior estimate)")
-  local capped = P.FromBuys({ { itemID = 206, unitPrice = 100, qty = 5, units = 0, commodity = true, score = 30, estProfitUnit = 60,
-    chance = 0.5, confidence = "high", capped = true } }, ctx)
+  local capped = P.FromBuys({ { itemID = 201, unitPrice = G, qty = 5, units = 0, commodity = true, score = 30, capped = true } }, ctx)
   eq(#capped, 0, "a buy the stock cap gave no units is not funded")
-  -- the deposit: an unsold post loses it, so the expected net counts it on the unsold share
-  local dep = P.FromBuys({ { itemID = 207, unitPrice = 100, qty = 2, units = 2, commodity = true, score = 30, estProfitUnit = 60,
-    chance = 0.75, confidence = "inferred" } }, { stop = {}, cut = 0.05, hours = 48, depositOf = function() return 10.4 end })
-  eq(dep[1].deposit, 21, "deposit = per unit x units, to the copper")
-  near(dep[1].net, 120 * 0.75 - 21 * 0.25, "net = profit x chance - deposit x (1 - chance)")
-  near(dep[1].ret, dep[1].net / 200, "ret = net / cost")
-  eq(dep[1].inferred, true, "a hit on an item never posted: its chance is a guess")
-  eq(buys[1].inferred, false, "a hit with sales of yours: not a guess"); eq(buys[1].deposit, 0, "no deposit known: 0")
-
-  local cctx = { stop = {}, skip = { [201] = true }, cut = 0.05,
-    chanceOf = function(id) return { chance = id == 301 and 0.5 or 0.25, confidence = "high" } end }
+  mk[208] = market({ flooded = true })
+  eq(#P.FromBuys({ { itemID = 208, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, ctx), 0,
+    "a dip in a flood of new listings is no buy")
+  -- supply and demand: the market takes 1 a day; units are bought while the next one's expected profit pays
+  local slow = market({ demand = 1 })
+  local sctx = { stop = {}, cut = 0.05, hours = 48, marketOf = function() return slow end, depositOf = function() return 1000 end }
+  local dep = P.FromBuys({ { itemID = 207, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } }, sctx)
+  eq(dep[1].qty, 2, "1 sold a day: the 3rd unit sells 20% of the time within 2 days and does not pay")
+  local sold = DM.Sold(1, 2, 2, 0)
+  near(dep[1].chance, sold / 2, "chance = the units expected to sell / the units")
+  eq(dep[1].deposit, 2000, "deposit = per unit x units"); eq(dep[1].reposts, 2, "a 24 h post twice within 2 days")
+  near(dep[1].net, sold * 28500 - (2 - sold) * 1000 * 2 - 2 * G, "net = sold x resale - unsold x deposit x reposts - cost")
+  near(dep[1].ret, dep[1].net / (2 * G), "ret = net / cost")
+  local held = P.FromBuys({ { itemID = 207, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
+    { stop = {}, cut = 0.05, hours = 48, marketOf = function() return slow end, haveOf = function() return 1 end })
+  eq(held[1].qty, 1, "one in your bags already takes the first place: one more")
+  local mine = market({ own = { chance = 0.5, confidence = "high" } })
+  local own = P.FromBuys({ { itemID = 210, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } },
+    { stop = {}, cut = 0.05, hours = 48, marketOf = function() return mine end })
+  eq(own[1].chance, 0.5, "your own sell chance caps the market's")
 
   -- ## Crafts (craft loop losses left out; materials on hand need no gold)
-  cctx.batch = 4
+  local cm = { [402] = deep, [403] = deep, [405] = market({ sell = 1000 }) }
+  local cctx = { stop = {}, cut = 0.05, batch = 4, marketOf = function(id) return cm[id] or deep end }
   cctx.loop = { [402] = { made = 10, sold = 8, profit = -500 }, [403] = { made = 10, sold = 9, profit = 900 } }
   local crafts = {}
   for _, a in ipairs(P.FromCrafts({
-    { recipeID = 1, itemID = 401, itemName = "New", cost = 100, profit = 60, canCraft = 0, recipe = { r = { 1, 2 } } },
-    { recipeID = 2, itemID = 402, itemName = "Loss", cost = 100, profit = 60, canCraft = 9 },
-    { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 9 },
-    { recipeID = 4, itemID = 404, itemName = "Unpriced", profit = 60 },
-    { recipeID = 5, itemID = 405, itemName = "Thin", cost = 100, profit = -1 },
+    { recipeID = 1, itemID = 401, itemName = "New", cost = G, canCraft = 0, recipe = { r = { 1, 2 } } },
+    { recipeID = 2, itemID = 402, itemName = "Loss", cost = G, canCraft = 9 },
+    { recipeID = 3, itemID = 403, itemName = "Winner", cost = G, canCraft = 9 },
+    { recipeID = 4, itemID = 404, itemName = "Unpriced" },
+    { recipeID = 5, itemID = 405, itemName = "Thin", cost = G },
   }, cctx)) do crafts[a.itemID] = a end
   eq(crafts[402], nil, "craft loop loss: left out"); eq(crafts[404], nil, "unpriced materials: left out")
-  eq(crafts[405], nil, "no profit: left out")
-  eq(crafts[401].gold, 400, "no materials: buy them for the batch"); eq(crafts[401].confidence, "low", "no crafts recorded: low")
-  near(crafts[401].net, 60 * 4 * 0.25, "craft net = profit x batch x chance")
-  eq(crafts[403].gold, 0, "materials on hand: no gold"); eq(crafts[403].cost, 400, "but the materials still count as the cost")
-  eq(crafts[403].confidence, "high", "profitable loop: chance confidence")
+  eq(crafts[405], nil, "sells under the materials: left out")
+  eq(crafts[401].qty, 4, "no sales of yours: the batch"); eq(crafts[401].gold, 4 * G, "no materials: buy them for the batch")
+  eq(crafts[401].confidence, "low", "no crafts recorded: low")
+  near(crafts[401].net, (28500 - G) * 4, "craft net = (product after the cut - materials) x crafts x chance")
+  eq(crafts[403].gold, 0, "materials on hand: no gold"); eq(crafts[403].cost, 4 * G, "but the materials still count as the cost")
+  eq(crafts[403].confidence, "medium", "profitable loop: the market's confidence")
   eq(crafts[403].target.recipeID, 3, "craft targets its recipe")
   local known = {}
   cctx.knows = function(id) return id ~= 3 end
   for _, a in ipairs(P.FromCrafts({
-    { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 9 },
-    { recipeID = 6, itemID = 406, itemName = "Mine", cost = 100, profit = 60, canCraft = 9 },
+    { recipeID = 3, itemID = 403, itemName = "Winner", cost = G, canCraft = 9 },
+    { recipeID = 6, itemID = 406, itemName = "Mine", cost = G, canCraft = 9 },
   }, cctx)) do known[a.itemID] = true end
   eq(known[403], nil, "a recipe the character does not know: left out"); eq(known[406], true, "a known recipe stays")
   cctx.knows = nil
@@ -85,10 +107,10 @@ return function(A, eq, fresh, NOW)
   cctx.room = function(id) return roomOf[id] end
   local toTarget = {}
   for _, a in ipairs(P.FromCrafts({
-    { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 9, recipe = { q = 2 } },
-    { recipeID = 6, itemID = 406, itemName = "Stocked", cost = 100, profit = 60, canCraft = 9 },
-    { recipeID = 7, itemID = 407, itemName = "Deep", cost = 100, profit = 60, canCraft = 0 },
-    { recipeID = 8, itemID = 408, itemName = "Free", cost = 100, profit = 60, canCraft = 0 },
+    { recipeID = 3, itemID = 403, itemName = "Winner", cost = G, canCraft = 9, recipe = { q = 2 } },
+    { recipeID = 6, itemID = 406, itemName = "Stocked", cost = G, canCraft = 9 },
+    { recipeID = 7, itemID = 407, itemName = "Deep", cost = G, canCraft = 0 },
+    { recipeID = 8, itemID = 408, itemName = "Free", cost = G, canCraft = 0 },
   }, cctx)) do toTarget[a.itemID] = a end
   eq(toTarget[403] and toTarget[403].qty, 2, "3 short at 2 a craft: 2 crafts")
   eq(toTarget[403].why:find("3 short of your target", 1, true) ~= nil, true, "why names the shortage")
@@ -97,45 +119,40 @@ return function(A, eq, fresh, NOW)
   eq(toTarget[408] and toTarget[408].qty, 4, "no target: the batch")
   cctx.room = nil
   -- the room reaches the crafts through P.Build too (P.Slow's context), not only through FromCrafts
-  local built = P.Build({ now = NOW, gold = 1e9, slots = 99, batch = 5, chanceOf = function() return { chance = 1, confidence = "high" } end,
+  local built = P.Build({ now = NOW, gold = 1e9, slots = 99, batch = 5, marketOf = function() return deep end,
     room = function(id) return id == 403 and 0 or nil end,
-    crafts = { { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 0, recipe = { q = 1 } } } })
+    crafts = { { recipeID = 3, itemID = 403, itemName = "Winner", cost = G, canCraft = 0, recipe = { q = 1 } } } })
   eq(#built.actions, 0, "P.Build: a stocked target crafts nothing")
-  local plan = P.Build({ now = NOW, gold = 10000, slots = 99, ignoredItems = { [403] = NOW },
-    chanceOf = function() return { chance = 1, confidence = "high" } end,
-    crafts = {
-      { recipeID = 3, itemID = 403, cost = 100, profit = 60 },
-      { recipeID = 4, itemID = 404, cost = 100, profit = 60 },
-    } })
+  local plan = P.Build({ now = NOW, gold = 1e9, slots = 99, ignoredItems = { [403] = NOW }, marketOf = function() return deep end,
+    crafts = { { recipeID = 3, itemID = 403, cost = G }, { recipeID = 4, itemID = 404, cost = G } } })
   eq(#plan.actions == 1 and plan.actions[1].itemID == 404, true, "Plan funds only the non-ignored product")
-  -- Demand: with sales of your own the crafts cover what you sell within the horizon, less what you hold and list
-  local demandOf, haveOf = { [411] = 7.2, [412] = 3, [413] = 1000, [414] = 5 }, { [411] = 1, [412] = 3 }
-  cctx.demandOf = function(id) return demandOf[id] end
-  cctx.haveOf = function(id) return haveOf[id] or 0 end
-  cctx.depositOf = function(id) return id == 411 and 5 or nil end
+  -- supply and demand: crafts are added while the next craft's expected profit pays
+  local cmk = { [411] = market({ demand = 1 }), [413] = market({ own = { chance = 1, confidence = "high" } }) }
+  local have = {}
+  cctx.marketOf = function(id) return cmk[id] or deep end
+  cctx.haveOf = function(id) return have[id] or 0 end
+  cctx.hours = 48
   local function sizedOf()
     local out = {}
     for _, a in ipairs(P.FromCrafts({
-      { recipeID = 11, itemID = 411, cost = 100, profit = 60, canCraft = 0, recipe = { q = 2 } },
-      { recipeID = 12, itemID = 412, cost = 100, profit = 60, canCraft = 0 },
-      { recipeID = 13, itemID = 413, cost = 100, profit = 60, canCraft = 0 },
-      { recipeID = 14, itemID = 414, cost = 100, profit = 60, canCraft = 0 },
-      { recipeID = 15, itemID = 415, cost = 100, profit = 60, canCraft = 0 },
+      { recipeID = 11, itemID = 411, cost = G, canCraft = 0 },
+      { recipeID = 13, itemID = 413, cost = G, canCraft = 0 },
+      { recipeID = 15, itemID = 415, cost = G, canCraft = 0 },
     }, cctx)) do out[a.itemID] = a end
     return out
   end
   local sized = sizedOf()
-  eq(sized[411] and sized[411].qty, 4, "7.2 sold, 1 on hand, 2 a craft: 4 crafts")
-  eq(sized[411].deposit, 40, "deposit = per unit x the units the crafts make")
-  eq(sized[411].why:find("you sell 7.2 in 2 days and have 1", 1, true) ~= nil, true, "why names your pace")
-  eq(sized[412], nil, "what you have covers what you sell: no craft")
-  eq(sized[413] and sized[413].qty, P.CRAFT_MAX, "at most CRAFT_MAX")
-  eq(sized[414] and sized[414].qty, 5, "5 sold: 5 crafts, more than the batch of 4")
-  eq(sized[415] and sized[415].qty, 4, "no sales: the batch")
-  eq(sized[415].why:find("no sales yet: a batch", 1, true) ~= nil, true, "why says it is a batch")
-  cctx.room = function(id) return id == 414 and 2 or nil end
-  eq(sizedOf()[414].qty, 2, "a Targets row still caps the crafts")
-  cctx.demandOf, cctx.haveOf, cctx.depositOf, cctx.room = nil, nil, nil, nil
+  eq(sized[411] and sized[411].qty, 2, "the market takes 1 a day: 2 crafts in 2 days pay, a 3rd does not")
+  eq(sized[411].why:find("the market takes 1.0 a day, you have 0", 1, true) ~= nil, true, "why names the market's pace")
+  eq(sized[413] and sized[413].qty, P.CRAFT_MAX, "sales of your own and a deep market: at most CRAFT_MAX")
+  eq(sized[415] and sized[415].qty, 4, "no sales of yours: the batch")
+  have[411] = 1
+  eq(sizedOf()[411].qty, 1, "one in your bags takes the market's first place: 1 craft")
+  have[411] = 2
+  eq(sizedOf()[411], nil, "two in your bags fill what the market takes: no craft")
+  cctx.room = function(id) return id == 413 and 2 or nil end
+  eq(sizedOf()[413].qty, 2, "a Targets row still caps the crafts")
+  cctx.marketOf, cctx.haveOf, cctx.room = nil, nil, nil
 
   -- ## Buy to disenchant (Disenchant deals within the Enchanting skill)
   local DD = A.DEDeals
@@ -143,35 +160,46 @@ return function(A, eq, fresh, NOW)
   eq(DD.SkillNeeded(25), 25, "ilvl 25: 25"); eq(DD.SkillNeeded(26), 50, "ilvl 26: 50")
   eq(DD.SkillNeeded(200), 300, "capped at 300"); eq(DD.SkillNeeded(nil), nil, "no level: unknown")
   local deRows = {
-    { key = "a", itemID = 601, itemName = "Wand", ilvl = 23, price = 300, de = 1288, profit = 988, source = "estimate",
-      mats = { { id = 10, chance = 1, qty = 1, price = 1000 }, { id = 11, chance = 0.5, qty = 1, price = 200 } } },
-    { key = "b", itemID = 602, ilvl = 40, price = 100, de = 500, profit = 400, source = "estimate", mats = {} },
-    { key = "c", itemID = 603, ilvl = 10, price = 100, de = 50, profit = -50, mats = {} },
-    { key = "d", itemID = 604, ilvl = 10, price = 100, de = 500, profit = 400, stale = true, mats = {} },
-    { key = "e", itemID = 605, ilvl = 10, price = 100, de = 500, profit = 400, source = "measured", n = 6,
-      mats = { { id = 10, chance = 1, qty = 1, price = 500 } } },
+    { key = "a", itemID = 601, itemName = "Wand", ilvl = 23, price = 3 * G, de = 12 * G, profit = 9 * G, source = "estimate",
+      mats = { { id = 10, chance = 1, qty = 1, price = 10 * G }, { id = 11, chance = 0.5, qty = 1, price = 2 * G } } },
+    { key = "b", itemID = 602, ilvl = 40, price = G, de = 5 * G, profit = 4 * G, source = "estimate", mats = {} },
+    { key = "c", itemID = 603, ilvl = 10, price = G, de = 500, profit = -500, mats = {} },
+    { key = "d", itemID = 604, ilvl = 10, price = G, de = 5 * G, profit = 4 * G, stale = true, mats = {} },
+    { key = "e", itemID = 605, ilvl = 10, price = G, de = 5 * G, profit = 4 * G, source = "measured", n = 6,
+      mats = { { id = 10, chance = 1, qty = 1, price = 5 * G } } },
   }
-  local dctx = { skill = 27, cut = 0.05, hours = 48,
-    chanceOf = function(id) return { chance = id == 10 and 0.8 or id and 0.4 or 0.3, confidence = "high" } end }
+  local dm = { [10] = market({ own = { chance = 0.8, confidence = "high" } }) }
+  local dctx = { skill = 27, cut = 0.05, hours = 48, marketOf = function(id) return dm[id] end }
   local des = P.FromDE(deRows, dctx)
   eq(#des, 2, "over the skill, no profit and stale prices left out")
   eq(des[1].itemID, 601, "ilvl 23 within skill 27"); eq(des[1].kind, "de", "disenchant kind")
-  eq(des[1].gold, 300, "gold = the item's price"); eq(des[1].profit, 988, "profit = DE value after the cut - price")
-  near(des[1].chance, (1000 * 0.8 + 100 * 0.4) / 1100, "chance = materials' chances weighted by their value")
+  eq(des[1].gold, 3 * G, "gold = the item's price"); eq(des[1].profit, 9 * G, "profit = DE value after the cut - price")
+  near(des[1].chance, 10 * 0.8 / 11, "chance = materials' chances weighted by their value (no trusted market: 0)")
   eq(des[1].confidence, "low", "an estimated yield: low"); eq(des[2].confidence, "high", "a measured yield: the main material's")
   eq(des[1].target.kind, "de", "targets the Disenchant row"); eq(des[1].target.key, "a", "by its key")
-  eq(#P.FromDE(deRows, { chanceOf = dctx.chanceOf }), 0, "no Enchanting skill: nothing to disenchant")
+  eq(#P.FromDE(deRows, { marketOf = dctx.marketOf }), 0, "no Enchanting skill: nothing to disenchant")
   local many = {}
-  for i = 1, P.DE_LIMIT + 5 do many[i] = { key = "m" .. i, itemID = 700 + i, ilvl = 5, price = 100, de = 500, profit = 400, mats = {} } end
+  for i = 1, P.DE_LIMIT + 5 do
+    many[i] = { key = "m" .. i, itemID = 700 + i, ilvl = 5, price = G, de = 5 * G, profit = 4 * G, mats = { { id = 12, chance = 1, qty = 1, price = 5 * G } } }
+  end
+  dm[12] = deep
   eq(#P.FromDE(many, dctx), P.DE_LIMIT, "at most DE_LIMIT disenchants")
-  eq(P.FromDE(many, dctx)[1].chance, 0.3, "no priced materials: the prior estimate (chanceOf(nil))")
-  local fin = P.Finish({ actions = {} }, { buys = { { itemID = 601, unitPrice = 300, qty = 1, score = 30, estProfitUnit = 988,
-    chance = 0.5, confidence = "high" } }, de = deRows, deSkill = 27, chanceOf = dctx.chanceOf, hours = 48, cut = 0.05, gold = 100000, slots = 10 })
+  local dcounts = {}
+  eq(#P.FromDE({ { key = "n", itemID = 606, ilvl = 5, price = G, de = 5 * G, profit = 4 * G, mats = { { id = 13, chance = 1, qty = 1, price = 5 * G } } } },
+    { skill = 27, hours = 48, marketOf = dctx.marketOf, counts = dcounts }), 0, "no material on a trusted market: no disenchant")
+  eq(dcounts.noData, 1, "and it is counted as not enough data")
+  -- the deals share their materials' demand: each one's material queues behind the ones before it
+  dm[14] = market({ demand = 1 })
+  local shared = {}
+  for i = 1, 3 do shared[i] = { key = "s" .. i, itemID = 620 + i, ilvl = 5, price = G, de = 3 * G, profit = 2 * G, mats = { { id = 14, chance = 1, qty = 1, price = 3 * G } } } end
+  local sh = P.FromDE(shared, dctx)
+  near(sh[1].chance, DM.Sold(1, 2, 1, 0), "the first deal's material: the first place in the market")
+  near(sh[2].chance, DM.Marginal(1, 2, 2, 0), "the second's queues behind it")
+  local fin = P.Finish({ actions = {} }, { buys = { { itemID = 601, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } },
+    de = deRows, deSkill = 27, marketOf = function(id) return dm[id] or deep end, hours = 48, cut = 0.05, gold = 1e9, slots = 10 })
   local of601 = {}
   for _, a in ipairs(fin.actions) do if a.itemID == 601 then of601[#of601 + 1] = a.kind end end
   eq(table.concat(of601, ","), "buy", "a Sniper hit also on the Disenchant list: one purchase, funded once")
-  eq(des[1].inferred, false, "materials with sales of yours: not a guess")
-  eq(P.FromDE(many, dctx)[1].inferred, true, "no priced materials: a guess")
 
   -- ## Buy to vendor (Vendor deals under the vendor price)
   local vs = P.FromVendor({
@@ -183,47 +211,51 @@ return function(A, eq, fresh, NOW)
   eq(#vs, 1, "use rows, stale and unpriced rows left out")
   eq(vs[1].kind, "vendor", "vendor kind"); eq(vs[1].chance, 1, "a vendor always buys"); eq(vs[1].net, 50, "net = vendor price - price")
   eq(vs[1].sale, nil, "no AH cut"); eq(vs[1].deposit, 0, "no deposit"); eq(vs[1].target.key, "v1", "targets the Vendor row")
-  eq(vs[1].inferred, nil, "a vendor sale is no guess")
   local manyV = {}
   for i = 1, P.VENDOR_LIMIT + 3 do manyV[i] = { key = "w" .. i, itemID = 900 + i, kind = "under", price = 100, vendor = 200, profit = 100 } end
   eq(#P.FromVendor(manyV), P.VENDOR_LIMIT, "at most VENDOR_LIMIT vendor deals")
   -- one purchase per item: of a disenchant and a vendor deal of it the better net stays
-  fin = P.Finish({ actions = {} }, { de = deRows, deSkill = 27, chanceOf = dctx.chanceOf, hours = 48, cut = 0.05, gold = 100000,
-    vendor = { { key = "x", itemID = 601, kind = "under", price = 300, vendor = 400, profit = 100 },
-      { key = "y", itemID = 605, kind = "under", price = 100, vendor = 1000, profit = 900 } } })
+  fin = P.Finish({ actions = {} }, { de = deRows, deSkill = 27, marketOf = dctx.marketOf, hours = 48, cut = 0.05, gold = 1e9,
+    vendor = { { key = "x", itemID = 601, kind = "under", price = 3 * G, vendor = 4 * G, profit = G },
+      { key = "y", itemID = 605, kind = "under", price = G, vendor = 10 * G, profit = 9 * G } } })
   local kindOf = {}
   for _, a in ipairs(fin.actions) do kindOf[a.itemID] = (kindOf[a.itemID] and (kindOf[a.itemID] .. ",") or "") .. a.kind end
   eq(kindOf[601], "de", "the disenchant nets more: it stays alone"); eq(kindOf[605], "vendor", "the vendor pays more: it stays alone")
-  eq(fin.guess, false, "a vendor deal is no guess")
 
-  -- ## Minimum return: thin actions are dropped and counted
-  local guessed = function() return { chance = 0.37, confidence = "inferred" } end
-  local thin = P.Build({ now = NOW, gold = 1e9, cut = 0.05, chanceOf = guessed,
-    crafts = { { recipeID = 21, itemID = 421, cost = 100, profit = 42, canCraft = 0 },
-      { recipeID = 22, itemID = 422, cost = 100, profit = 26, canCraft = 0 } } })
-  eq(#thin.actions, 1, "42% at a 37% chance (15.5%) stays, 26% (9.6%) goes"); eq(thin.actions[1].itemID, 421, "the thicker one")
-  eq(thin.dropped, 1, "the dropped action is counted"); eq(thin.guess, true, "every chance the prior estimate: a guess")
-  eq(P.Pays({ ret = P.MIN_RETURN }), true, "exactly the minimum stays")
-  eq(P.Pays({ ret = P.MIN_RETURN - 1e-9 }), false, "under it goes"); eq(P.Pays({}), true, "no cost: stays")
-  local sunk = P.Build({ now = NOW, gold = 1e9, batch = 1, depositOf = function() return 20 end,
-    chanceOf = function() return { chance = 0.5, confidence = "high" } end,
-    crafts = { { recipeID = 23, itemID = 423, cost = 100, profit = 30, canCraft = 0 } } })
-  eq(#sunk.actions, 0, "30 at 50% less half a 20 deposit is 5%: dropped"); eq(sunk.dropped, 1, "and counted")
-  eq(sunk.guess, false, "no actions: no guess")
+  -- ## Minimum return and net: thin and tiny actions are dropped and counted
+  local function sells(v) return function() return market({ sell = v }) end end
+  local thin = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, marketOf = function(id) return market({ sell = id == 421 and 111000 or 109000 }) end,
+    crafts = { { recipeID = 21, itemID = 421, cost = 10 * G, canCraft = 0 }, { recipeID = 22, itemID = 422, cost = 10 * G, canCraft = 0 } } })
+  eq(#thin.actions, 1, "an 11% return stays, 9% goes"); eq(thin.actions[1].itemID, 421, "the thicker one")
+  eq(thin.dropped, 1, "the dropped action is counted")
+  local tiny = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, marketOf = sells(1500),
+    crafts = { { recipeID = 23, itemID = 423, cost = 1000, canCraft = 0 } } })
+  eq(#tiny.actions, 0, "a 50% return that makes 25 silver is not worth the click"); eq(tiny.dropped, 1, "and counted")
+  eq(P.Pays({ ret = P.MIN_RETURN, net = P.MIN_NET }), true, "exactly the minimums stay")
+  eq(P.Pays({ ret = P.MIN_RETURN - 1e-9, net = P.MIN_NET }), false, "a return under the minimum goes")
+  eq(P.Pays({ net = P.MIN_NET - 1 }), false, "a net under the minimum goes"); eq(P.Pays({ net = P.MIN_NET }), true, "no cost: stays")
 
   -- ## Minimum profit: actions that make less than settings.planMinProfit are left out and counted apart
   eq(P.MinProfit({}), nil, "no minimum profit by default"); eq(P.MinProfit({ planMinProfit = 0 }), nil, "zero is no minimum")
   eq(P.MinProfit({ planMinProfit = 10000 }), 10000, "minimum profit setting"); eq(P.MinProfit({ planMinProfit = -5 }), nil, "a negative minimum is ignored")
-  local sure = function() return { chance = 1, confidence = "high" } end
-  local small = P.Build({ now = NOW, gold = 1e9, batch = 5, chanceOf = sure, minProfit = 500,
-    crafts = { { recipeID = 24, itemID = 424, cost = 100, profit = 100, canCraft = 0 },
-      { recipeID = 25, itemID = 425, cost = 100, profit = 99, canCraft = 0 },
-      { recipeID = 26, itemID = 426, cost = 10000, profit = 50, canCraft = 0 } } })
-  eq(#small.actions, 1, "5 x 100 = 500 reaches the minimum, 5 x 99 does not"); eq(small.actions[1].itemID, 424, "the one at the minimum")
+  local small = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, minProfit = 5 * G,
+    marketOf = function(id) return market({ sell = id == 424 and 2 * G or id == 425 and 2 * G - 100 or 10 * G + 500 }) end,
+    crafts = { { recipeID = 24, itemID = 424, cost = G, canCraft = 0 },
+      { recipeID = 25, itemID = 425, cost = G, canCraft = 0 },
+      { recipeID = 26, itemID = 426, cost = 10 * G, canCraft = 0 } } })
+  eq(#small.actions, 1, "5 x 1g = 5g reaches the minimum, 5 x 99s does not"); eq(small.actions[1].itemID, 424, "the one at the minimum")
   eq(small.small, 1, "the action under the minimum profit is counted"); eq(small.dropped, 1, "one under the minimum return is counted once, as thin")
-  local free = P.Build({ now = NOW, gold = 1e9, batch = 5, chanceOf = sure,
-    crafts = { { recipeID = 25, itemID = 425, cost = 100, profit = 99, canCraft = 0 } } })
+  local free = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, marketOf = sells(2 * G - 100),
+    crafts = { { recipeID = 25, itemID = 425, cost = G, canCraft = 0 } } })
   eq(#free.actions, 1, "no minimum: every paying action stays"); eq(free.small, 0, "and none is counted")
+
+  -- ## Concentration: at most P.MAX_SHARE of the amount on one item
+  local spread = P.Build({ now = NOW, gold = 10 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
+    crafts = { { recipeID = 27, itemID = 427, cost = G, canCraft = 0 } } })
+  eq(#spread.steps, 0, "5g of a 10g amount on one item is not funded"); eq(spread.rest[1].blocked, "share", "and says why")
+  local fits = P.Build({ now = NOW, gold = 20 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
+    crafts = { { recipeID = 27, itemID = 427, cost = G, canCraft = 0 } } })
+  eq(#fits.steps, 1, "5g of a 20g amount is a quarter: funded")
 
   -- ## Relist from mail
   fresh()
@@ -273,40 +305,30 @@ return function(A, eq, fresh, NOW)
   -- ## Build: empty inputs, stop posting, amount
   local empty = P.Build({ now = NOW, gold = 1000 })
   eq(#empty.actions, 0, "no inputs: no actions"); eq(#empty.steps, 0, "no inputs: empty plan")
-  local B = P.Build({ now = NOW, cut = 0.05, gold = 10000, slots = 5, stop = { [501] = true }, hours = 48,
-    chanceOf = function() return { chance = 0.5, confidence = "medium" } end,
-    buys = { { itemID = 201, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.5, confidence = "high", trustLevel = "high" } },
-    crafts = { { recipeID = 9, itemID = 501, itemName = "Stopped", cost = 100, profit = 80, canCraft = 0 } } })
+  local B = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 5, stop = { [501] = true }, hours = 48, marketOf = function() return deep end,
+    buys = { { itemID = 201, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30, trustLevel = "high" } },
+    crafts = { { recipeID = 9, itemID = 501, itemName = "Stopped", cost = G, canCraft = 0 } } })
   eq(#B.actions, 1, "a stop-posting craft is left out"); eq(B.steps[1].kind, "buy", "the buy stays")
 
-  -- ## Week raises the chances: same prices, longer window
+  -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)
   fresh()
   local db, char = A.DB.Get(), A.Util.Char()
-  -- the expired post below makes the chance tiny: no floor here, these parts test the horizon, amount and targets
-  local minReturn = P.MIN_RETURN
-  P.MIN_RETURN = 0
+  local quality, steady = DM.Quality, { ok = true, days = 14, price = 3 * G, safe = 3 * G, sigma = 0, current = 3 * G + 1, age = 0,
+    volume = 20, listed = 0, demand = 1 }
+  DM.Quality = function(key) return key == "999" and { ok = true, days = 14, safe = 3 * G, sigma = 0, current = 3 * G + 1, age = 0, volume = 20 } or steady end
   local function plan(settings)
     for k, v in pairs(settings) do db.settings[k] = v end
     return P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
-      crafts = function() return { { recipeID = 9, itemID = 301, itemName = "Short", cost = 100, profit = 80, canCraft = 0 } } end, buys = function() return {} end })
+      crafts = function() return { { recipeID = 9, itemID = 301, itemName = "Short", cost = G, canCraft = 0 } } end, buys = function() return {} end })
   end
-  -- item 301 was posted once and expired, so its chance is its own (a never posted item takes SellChance's prior)
-  local pid = A.DB.NextId()
-  db.postings[pid] = { id = pid, t = NOW - 2 * DAY, itemID = 301, itemName = "Short", qty = 1, unit = 100, duration = 3,
-    state = "expired", char = char, house = "R-A" }
-  A.Data.Changed()
-  local SC = A.SellChance
-  eq(P.Inputs(db, NOW, { char = char }).chanceOf(999).chance, SC.Chance(nil, { db = db, now = NOW, hours = 48 }).chance,
-    "never posted: SellChance's prior estimate at the horizon")
-  eq(P.Inputs(db, NOW, { char = char }).chanceOf(999).confidence, "inferred", "and says so")
-  eq(P.Inputs(db, NOW, { char = char, horizon = "week" }).chanceOf(999).chance > P.Inputs(db, NOW, { char = char }).chanceOf(999).chance,
-    true, "a week gives the prior estimate more time")
+  -- ## Week: more time to sell, so more crafts sell
   local q = plan({ planHorizon = nil })
-  local quickChance = q.actions[1].chance
   local wk = plan({ planHorizon = "week" })
   eq(wk.horizon, "week", "the result names its horizon"); eq(q.horizon, "quick", "quick by default")
-  eq(wk.actions[1].chance > quickChance, true, "a week gives a better chance to sell (" .. quickChance .. " to " .. wk.actions[1].chance .. ")")
-  eq(wk.actions[1].net > q.actions[1].net, true, "so the expected net is higher"); eq(wk.actions[1].profit, q.actions[1].profit, "profit is the same")
+  eq(q.actions[1].qty, 2, "1 sold a day: 2 crafts pay within 2 days")
+  eq(wk.actions[1].qty > q.actions[1].qty, true, "a week sells more crafts (" .. q.actions[1].qty .. " to " .. wk.actions[1].qty .. ")")
+  eq(wk.actions[1].chance > q.actions[1].chance, true, "each at a better chance")
+  eq(wk.actions[1].net > q.actions[1].net, true, "so the expected net is higher")
   db.settings.planHorizon = nil
 
   -- ## The amount: typed invest vs gold less the reserve
@@ -315,19 +337,18 @@ return function(A, eq, fresh, NOW)
   eq(rv.amount, 4000000, "default amount = gold on hand less the reserve"); eq(rv.caps.gold, 4000000, "and it is the gold cap")
   local iv = plan({ planInvest = 300 })
   eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "the craft materials do not fit 300"); eq(#iv.rest, 1, "so it is over budget")
-  eq(iv.cheapest, 500, "cheapest unfunded cost")
+  eq(iv.cheapest, 2 * G, "cheapest unfunded cost")
   db.settings.planReserve, db.settings.planInvest = nil, nil
 
   -- ## Targets in P.Refresh: a target caps the craft, and a bag change (inventory stamp) rebuilds the cached plan
-  A.Targets.SetKeep(db, 301, 2)
+  A.Targets.SetKeep(db, 301, 1)
   local function crafts301(R) local n = 0; for _, x in ipairs(R.actions) do if x.itemID == 301 then n = n + x.qty end end; return n end
-  eq(crafts301(plan({})), 2, "a target of 2 with none held: 2 crafts")
-  A.Inventory.Set(db, char, "bags", { [301] = 2 }, NOW)
-  eq(crafts301(plan({})), 0, "the bags now hold the 2: the cached plan is rebuilt and crafts none")
+  eq(crafts301(plan({})), 1, "a target of 1 with none held: 1 craft")
+  A.Inventory.Set(db, char, "bags", { [301] = 1 }, NOW)
+  eq(crafts301(plan({})), 0, "the bags now hold it: the cached plan is rebuilt and crafts none")
   A.Targets.SetKeep(db, 301, nil); A.Inventory.Set(db, char, "bags", {}, NOW)
-  P.MIN_RETURN = minReturn
 
-  -- ## Inputs: your pace of sales over SellChance's window sizes the crafts; your own deposit prices the risk
+  -- ## Inputs: the market's pace, else your own over SellChance's window; your own deposit prices the risk
   for i = 1, 3 do
     local sp = A.DB.NextId()
     db.postings[sp] = { id = sp, t = NOW - i * DAY, itemID = 302, itemName = "Paced", qty = 1, unit = 100, deposit = 60,
@@ -336,10 +357,15 @@ return function(A, eq, fresh, NOW)
       gross = 100, cut = 5, depositBack = 60, postingId = sp, char = char, house = "R-A" }
   end
   A.Data.Changed()
-  near(P.Inputs(db, NOW, { char = char }).demandOf(302), 3 / A.SellChance.WINDOW_DAYS * 2, "3 sold in the window: their pace over 2 days")
-  near(P.Inputs(db, NOW, { char = char, horizon = "week" }).demandOf(302), 3 / A.SellChance.WINDOW_DAYS * 7, "and over 7")
-  eq(P.Inputs(db, NOW, { char = char }).demandOf(999), nil, "no sales: no pace")
-  eq((P.Inputs(db, NOW, { char = char }).depositOf(302) or 0) > 0, true, "your own deposit of the item prices the risk")
+  local inp = P.Inputs(db, NOW, { char = char })
+  eq(inp.marketOf(302).demand, 1, "the market's pace when it is faster than yours")
+  eq(inp.marketOf(302).own ~= nil, true, "your own sell chance of an item you sold")
+  eq(inp.marketOf(301).own, nil, "no posting of yours: no own chance (no made-up prior)")
+  near(DM.Market(DM.Quality("999"), inp.marketOf(302).own).demand, 3 / A.SellChance.WINDOW_DAYS, "no market pace: your own")
+  eq(inp.marketOf(999).reason, "noDemand", "no pace at all: no demand known"); eq(inp.marketOf(999).ok, false, "so no deal")
+  eq(P.Inputs(db, NOW, { char = char, demandMult = 2 }).marketOf(302).demand, 2, "an event's multiplier scales the demand")
+  eq((inp.depositOf(302) or 0) > 0, true, "your own deposit of the item prices the risk")
+  DM.Quality = quality
 
   -- ## Free bag slots: general bags only, stored by the bag scan
   local R = A.InventoryRecorder

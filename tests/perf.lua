@@ -493,8 +493,8 @@ return function(A, eq, fresh, NOW)
   -- ## Sniper picks: the walk takes P.FRAME_MS of profiler time per frame; pages show the last result meanwhile
   do
     fresh()
-    local P, H, Mk = A.SniperPicks, A.History, A.Market
-    local saved = { H.Keys, H.AuctionAge, Mk.ValueOf, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop }
+    local P, H, Mk, DM = A.SniperPicks, A.History, A.Market, A.DealMath
+    local saved = { H.Keys, H.AuctionAge, DM.Quality, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop }
     local ms, queue, perFrame = 0, {}, 0
     Auctionator = nil
     C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
@@ -505,7 +505,7 @@ return function(A, eq, fresh, NOW)
     H.AuctionAge = function() return 0 end
     Mk.CurrentPrice = function() return 100 end
     -- every key is a deal and costs 1 ms of profiler time
-    Mk.ValueOf = function() ms = ms + 1; perFrame = perFrame + 1; return { source = "median", value = 100000, days = 14, volume = 50 } end
+    DM.Quality = function() ms = ms + 1; perFrame = perFrame + 1; return { price = 100000, safe = 100000, sigma = 0, days = 14, volume = 50 } end
     local function frame() local q = queue; queue, perFrame = {}, 0; for _, fn in ipairs(q) do fn() end; return #q > 0 end
     local function drain()
       local frames, most = 0, 0
@@ -536,7 +536,7 @@ return function(A, eq, fresh, NOW)
     A.DB.Get().settings.sniperMinVolume = nil
     P.ResetCache(); queue = {}
     eq(#P.ScanIDs({}), P.ScanTop({}), "picks walk: ScanIDs finishes the first walk at once")
-    H.Keys, H.AuctionAge, Mk.ValueOf, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop = (table.unpack or unpack)(saved, 1, 7)
+    H.Keys, H.AuctionAge, DM.Quality, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop = (table.unpack or unpack)(saved, 1, 7)
     P.ResetCache()
   end
 

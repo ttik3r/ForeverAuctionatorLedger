@@ -1,0 +1,224 @@
+-- Deal math (FAL-343): the one place for how much Auctionator's price data can be trusted, what an item really
+-- sells for, how fast the market takes it and what a deal is expected to make. The screeners (Sniper
+-- recommendations, Disenchant and Vendor deals) and Plan read it; docs/deal-math.md has the formulas and the
+-- backtests behind every constant. Pure Lua apart from Quality and KeyAge, which read the game's data.
+--
+-- API
+--   QualityOf(history, candles, current, age, now, day0) -> q   from plain inputs (history: oldest-first
+--       { day, low, available } of Auctionator; candles: [day] = { c, a } of our recorder or nil; current: the
+--       current price or nil; age: days since the current price, nil = unknown). q = { days (days with a price in the
+--       last WINDOW), median (their plain median), price (the recency-weighted median, half-life HALF_LIFE days),
+--       sigma (robust log volatility: 1.4826 x the median absolute deviation of the log daily lows), safe (price x
+--       exp(-RISK_Z x sigma)), current, age, volume (median units listed a day), listed (units listed on the newest
+--       day), demand (units the market cleared a day: mean drop of the listed units between consecutive days; nil
+--       under MIN_PAIRS pairs), pairs, flooded (today's listed units over FLOOD x the median of the days before: a
+--       wave of new listings, after which a dip stays low), ok (enough data to trust), reason (nil | "noPrice" |
+--       "stale" | "thin" | "volatile") }
+--   Quality(key, now, ah) -> q   the same from the game's data at an AH ("blackwater": our Blackwater candles and
+--       Auctionator's current price only while it is the neutral one), cached a minute per History.Stamp
+--   KeyAge(key, now)   days since Auctionator last priced the key: an item id key History.AuctionAge, any other key
+--       (gear variants) its own newest history day; nil = unknown
+--   SellPrice(q, buying) -> copper per unit before the AH cut, nil when q is not ok: buying = true for a unit bought at
+--       today's dip (the dip is yours: q.safe), else min(q.safe, today's current price) less UNDERCUT
+--   Demand(q, ownPerDay, mult) -> units a day the market takes (max of the market's and your own pace, x mult for an
+--       event), nil when neither is known
+--   DaysOfSupply(listed, demand) -> days the units listed last at that demand (math.huge without demand)
+--   Sold(demand, days, units, listed) -> units of `units` expected to sell within `days`: you undercut, so the
+--       demand reaches your units first, but each competing unit listed takes QUEUE_SHARE of a place in the queue:
+--       units x (1 - exp(-demand x days / (units + QUEUE_SHARE x listed)))
+--   Marginal(demand, days, k, listed) -> chance the k-th unit you list sells within `days` (Sold(k) - Sold(k - 1))
+--   EV(units, sold, sellNet, cost, deposit, reposts) -> expected copper: sold x sellNet - (units - sold) x deposit x
+--       reposts - cost (an unsold unit is worth nothing at the horizon: the conservative reading)
+--   Market(q, own, mult) -> the item's market: q, own (your sell chance when it rests on postings of yours), demand,
+--       listed, sell, buySell, ok, reason (q's, "noDemand" or "thin")
+local A = AHLedger
+local DM = {}
+A.DealMath = DM
+
+DM.WINDOW = 14        -- days of price data read (Market.VALUE_DAYS)
+DM.MIN_DAYS = 3       -- days with a price before a price is trusted (Market.VALUE_MIN_DAYS)
+DM.HALF_LIFE = 3      -- days: a day's weight halves every HALF_LIFE days back
+DM.MAX_AGE = 3        -- days since the current price after which it is stale (Sniper.MAX_AGE_DAYS)
+DM.MAX_SIGMA = 0.5    -- log volatility from which a price is too noisy to plan on
+DM.RISK_Z = 0.7       -- the safe price is beaten by the next days' low in 70% of past dips
+DM.UNDERCUT = 1       -- copper under today's lowest listing
+DM.MIN_PAIRS = 2      -- consecutive-day pairs before the market's demand is read
+DM.QUEUE_SHARE = 0.05 -- share of a queue place each competing listed unit takes
+DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
+DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
+
+local LOG_MAD = 1.4826
+
+local function median(list)
+  local n = #list
+  if n == 0 then return nil end
+  table.sort(list)
+  if n % 2 == 1 then return list[(n + 1) / 2] end
+  return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+
+-- Weighted median of values vals with weights ws (the value where half the weight is reached, from the low end).
+local function weightedMedian(vals, ws)
+  local idx, total = {}, 0
+  for i = 1, #vals do idx[i] = i; total = total + ws[i] end
+  table.sort(idx, function(a, b) return vals[a] < vals[b] end)
+  local acc = 0
+  for _, i in ipairs(idx) do
+    acc = acc + ws[i]
+    if acc >= total / 2 then return vals[i] end
+  end
+end
+
+function DM.QualityOf(history, candles, current, age, now, day0)
+  day0 = day0 or A.Market.Day0()
+  local today = A.Market.DayOf(now, day0)
+  local from = today - DM.WINDOW + 1
+  local byDay = {}
+  for _, h in ipairs(history or {}) do
+    if h.day and h.day >= from and h.day <= today and h.low and h.low > 0 then
+      byDay[h.day] = { close = h.low, avail = h.available }
+    end
+  end
+  if candles then
+    for day = from, today do
+      local c = candles[day]
+      if c and c.c and c.c > 0 then
+        local e = byDay[day] or {}
+        e.close, e.avail = c.c, c.a or e.avail
+        byDay[day] = e
+      end
+    end
+  end
+  local vals, ws, logs, avails = {}, {}, {}, {}
+  local newest, listed, listedDay, sum, pairs_ = nil, nil, nil, 0, 0
+  for day = from, today do
+    local e = byDay[day]
+    if e then
+      vals[#vals + 1] = e.close
+      ws[#ws + 1] = 0.5 ^ ((today - day) / DM.HALF_LIFE)
+      logs[#logs + 1] = math.log(e.close)
+      if e.avail then
+        avails[#avails + 1] = e.avail
+        listed, listedDay = e.avail, day
+        local p = byDay[day - 1]
+        if p and p.avail then sum, pairs_ = sum + math.max(0, p.avail - e.avail), pairs_ + 1 end
+      end
+      newest = day
+    end
+  end
+  current = type(current) == "number" and current > 0 and current or nil
+  local before = {}
+  for i = 1, #avails - 1 do before[i] = avails[i] end
+  local usual = median(before)
+  local q = { days = #vals, current = current, age = age, volume = median(avails), listed = listed, pairs = pairs_,
+    demand = pairs_ >= DM.MIN_PAIRS and sum / pairs_ or nil,
+    flooded = listedDay == today and usual and usual > 0 and listed > DM.FLOOD * usual or false }
+  if q.age == nil and newest then q.age = today - newest end
+  if #vals > 0 then
+    q.median = median({ unpack(vals) })
+    q.price = weightedMedian(vals, ws)
+    local ml = median({ unpack(logs) })
+    local dev = {}
+    for i, l in ipairs(logs) do dev[i] = math.abs(l - ml) end
+    q.sigma = LOG_MAD * median(dev)
+    q.safe = math.floor(q.price * math.exp(-DM.RISK_Z * q.sigma))
+  end
+  if not (q.price or current) then q.reason = "noPrice"
+  elseif not q.age or q.age > DM.MAX_AGE then q.reason = "stale"
+  elseif q.days < DM.MIN_DAYS then q.reason = "thin"
+  elseif q.sigma >= DM.MAX_SIGMA then q.reason = "volatile" end
+  q.ok = q.reason == nil
+  return q
+end
+
+function DM.KeyAge(key, now)
+  local H = A.History
+  if not H then return nil end
+  key = tostring(key)
+  local id = tonumber(key:match("^(%d+)$"))
+  if id then return H.AuctionAge(id) end
+  local today = A.Market.DayOf(now or time(), A.Market.Day0())
+  local h = H.History(key, today - 60)
+  local last = h and h[#h]
+  return last and math.max(0, today - last.day) or nil
+end
+
+-- Quality's results: valid while the db and the price data (History.Stamp) stay, each for a minute of `now`.
+local cache, cacheDB, cacheStamp = {}, nil, nil
+local TTL = 60
+
+function DM.Quality(key, now, ah)
+  key = tostring(key)
+  now = now or time()
+  local H, M = A.History, A.Market
+  local db = A.DB.ready and A.DB.Get() or {}
+  local stamp = H and H.Stamp() or 0
+  if db ~= cacheDB or stamp ~= cacheStamp then cache, cacheDB, cacheStamp = {}, db, stamp end
+  local bw = ah == "blackwater"
+  local ck = bw and ("bw|" .. key) or key
+  local e = cache[ck]
+  if e and now >= e.t and now - e.t < TTL then return e.q end
+  local day0 = M.Day0()
+  local q
+  if bw then
+    local cur, neutral
+    if H then
+      local d = M.ParseKey(key)
+      if d.kind == "item" and H.Current then cur, neutral = H.Current(d.itemID) end
+      if not cur and H.PriceByKey then cur, neutral = H.PriceByKey(key) end
+    end
+    q = DM.QualityOf(nil, (db.candlesBW or {})[key], neutral and cur or nil, nil, now, day0)
+  else
+    local hist = H and H.History(key, M.DayOf(now, day0) - DM.WINDOW + 1) or {}
+    q = DM.QualityOf(hist, (db.candles or {})[key], M.CurrentPrice(key), DM.KeyAge(key, now), now, day0)
+  end
+  cache[ck] = { t = now, q = q }
+  return q
+end
+
+function DM.SellPrice(q, buying)
+  if not (q and q.ok and q.safe and q.safe > 0) then return nil end
+  if buying or not (q.current and q.age and q.age <= 1) then return q.safe end
+  return math.max(1, math.min(q.safe, q.current - DM.UNDERCUT))
+end
+
+function DM.Demand(q, ownPerDay, mult)
+  local m = q and q.demand or 0
+  local own = type(ownPerDay) == "number" and ownPerDay or 0
+  local d = math.max(m, own)
+  if d <= 0 then return nil end
+  return d * (mult or 1)
+end
+
+function DM.DaysOfSupply(listed, demand)
+  if not (demand and demand > 0) then return math.huge end
+  return (listed or 0) / demand
+end
+
+function DM.Sold(demand, days, units, listed)
+  if not (demand and demand > 0 and units and units > 0) then return 0 end
+  return units * (1 - math.exp(-demand * days / (units + DM.QUEUE_SHARE * (listed or 0))))
+end
+
+function DM.Marginal(demand, days, k, listed)
+  return DM.Sold(demand, days, k, listed) - DM.Sold(demand, days, k - 1, listed)
+end
+
+function DM.EV(units, sold, sellNet, cost, deposit, reposts)
+  return sold * sellNet - (units - sold) * (deposit or 0) * (reposts or 1) - cost
+end
+
+-- The market of an item from its price data q (DM.Quality), your own sell chance own (SellChance.Chance at the
+-- horizon) and an event's demand multiplier mult (nil = 1): { q, own (own when it rests on sales of yours, else nil),
+-- demand (units a day: DM.Demand of the market's pace and yours), listed, sell (DM.SellPrice of what you hold or
+-- craft), buySell (of a unit bought at today's dip), ok, reason (nil | the q.reason | "noDemand" | "thin": under
+-- DM.MIN_VOLUME listed a day and no sales of yours) }.
+function DM.Market(q, own, mult)
+  local mine = own and own.confidence ~= "inferred" and own or nil
+  local m = { q = q, own = mine, listed = q.listed,
+    demand = DM.Demand(q, mine and (mine.sold or 0) / A.SellChance.WINDOW_DAYS, mult),
+    sell = DM.SellPrice(q, false), buySell = DM.SellPrice(q, true) }
+  m.reason = q.reason or (not m.demand and "noDemand") or (not mine and (q.volume or 0) < DM.MIN_VOLUME and "thin") or nil
+  m.ok = m.reason == nil
+  return m
+end

@@ -6,13 +6,13 @@ return function(A, eq, fresh, NOW)
   -- ## Compute: filters and the counts of why items dropped out
   fresh()
   local db = A.DB.Get()
-  -- key -> { current, age, value, days, volume, source }
+  -- key -> { current, age, value, days, volume }
   local data = {
     ["1"] = { 600, 0, 1000, 14, 20 },             -- picked: 60% of usual, profit 950 - 600 = 350
     ["2"] = { nil, 0, 1000, 14, 20 },             -- no current price
     ["3"] = { 600, 1, 1000, 14, 20 },             -- seen yesterday
     ["4"] = { 600, nil, 1000, 14, 20 },           -- age unknown: not today
-    ["5"] = { 600, 0, 1000, 2, 20, "thin" },      -- 2 days of data: no usual price
+    ["5"] = { 600, 0, 1000, 2, 20 },              -- 2 days of data: no usual price
     ["6"] = { 600, 0, 1000, 14, 4 },              -- 4 listed per day: under 5
     ["7"] = { 600, 0, 1000, 14, nil },            -- volume unknown
     ["8"] = { 800, 0, 1000, 14, 20 },             -- 80% of usual: not cheap at 70%
@@ -20,16 +20,17 @@ return function(A, eq, fresh, NOW)
     ["10"] = { 300, 0, 1000, 14, 20 },            -- held 20: at the cap
     ["11"] = { 650, 0, 1000, 14, 50 },            -- picked: profit 300, high volume
   }
-  local function valueOf(key)
+  -- DealMath.Quality's fields the picks read: a steady price (sigma 0), so the safe price is the usual one
+  local function qualityOf(key)
     local d = data[key]
     if not d then return { days = 0 } end
-    return { value = d[3], days = d[4], volume = d[5], source = d[6] or "median" }
+    return { price = d[3], days = d[4], volume = d[5], sigma = 0, safe = d[3] }
   end
   local held = { [10] = 20, [11] = 3 }
   local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "g:12:200", "p:55", "n:Thing" }
   local function run(extra)
     local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300, keepOf = function() return 20 end,
-      valueOf = valueOf, currentOf = function(k) return data[k] and data[k][1] end,
+      qualityOf = qualityOf, currentOf = function(k) return data[k] and data[k][1] end,
       ageOf = function(id) local d = data[tostring(id)]; return d and d[2] end,
       heldOf = function(id) return held[id] end, roiOf = function() return nil end }
     for k, v in pairs(extra or {}) do o[k] = v end
