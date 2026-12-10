@@ -8188,6 +8188,14 @@ do
     check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
     check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
     GameTooltip:Hide()
+    -- the pointer leaves for another frame: a refresh of the button must not take over that frame's tooltip
+    PG.fire(b, "OnLeave")
+    GameTooltip:SetOwner(mf, "ANCHOR_RIGHT"); GameTooltip:SetText("Another frame's tip"); GameTooltip:Show()
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+    U_.RefreshMailGold()
+    check(GameTooltip:IsShown() and tipText():find("Another frame's tip", 1, true) and not tipText():find("Gold only", 1, true),
+      "gold e2e: a button refresh replaced another frame's tooltip: " .. tipText())
+    GameTooltip:Hide()
     check(#PG.chat == chat0, "gold e2e: a chat line appeared: " .. tostring(PG.chat[#PG.chat]))
     -- Activity: the full sale, from the invoice
     win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
