@@ -627,19 +627,31 @@ end
 
 -- A cancel fee that is a purchase's price (FAL-305): the recorder took the money drop of an AH purchase made within
 -- seconds of a cancel as the fee. A failure whose fee equals the price of one purchase within FEE_BUY_WINDOW seconds,
--- or the sum of the purchases of one item by one character in that window (a commodity buy over several price tiers
--- records one purchase per tier), loses the fee, and so does its posting's cancelFee. Idempotent: a cleared fee is not
--- looked at again.
+-- or the sum of a run of one character's purchases of one item in that window, in time order (a commodity buy over
+-- several price tiers records one purchase per tier; mail is read in any order), loses the fee, and so does its
+-- posting's cancelFee. Idempotent: a cleared fee is not looked at again.
 local FEE_BUY_WINDOW = 60
 local function boughtFee(f, purchases)
-  local sums = {}
+  local groups = {}
   for _, b in ipairs(type(purchases) == "table" and purchases or {}) do
     if type(b) == "table" and type(b.price) == "number" and math.abs((b.t or 0) - (f.t or 0)) <= FEE_BUY_WINDOW then
       if b.price == f.fee then return true end
       if b.itemID then
         local k = tostring(b.char) .. "/" .. b.itemID
-        sums[k] = (sums[k] or 0) + b.price
-        if sums[k] == f.fee then return true end
+        local g = groups[k] or {}
+        groups[k] = g
+        g[#g + 1] = b
+      end
+    end
+  end
+  for _, g in pairs(groups) do
+    table.sort(g, function(x, y) return (x.t or 0) < (y.t or 0) end)
+    for first = 1, #g do
+      local sum = 0
+      for last = first, #g do
+        sum = sum + g[last].price
+        if sum == f.fee then return true end
+        if sum > f.fee then break end
       end
     end
   end
@@ -738,7 +750,7 @@ local STEPS = {
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
-  { "cancelFeeBuy", function(db) clearBuyFees(db) end },
+  { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
 }
 
 function DB.Remigrate(db)

@@ -139,17 +139,22 @@ return function(A, eq, fresh, NOW)
   -- the migration clears a fee that is a purchase's price, and the failure that copied it
   local mdb = { version = 0, settings = {},
     postings = { [7] = { cancelFee = 4000 }, [8] = { cancelFee = 4000 }, [9] = { cancelFee = 25 }, [10] = { cancelFee = 700 },
-                 [11] = { cancelFee = 600 } },
+                 [11] = { cancelFee = 600 }, [12] = { cancelFee = 700 } },
     purchases = { { price = 4000, t = 1000 }, { price = 10, t = 2000 },
                   { price = 300, t = 3000, itemID = 5, char = "A" }, { price = 400, t = 3010, itemID = 5, char = "A" },
-                  { price = 500, t = 4000, itemID = 5, char = "A" }, { price = 100, t = 4005, itemID = 5, char = "B" } },
+                  { price = 500, t = 4000, itemID = 5, char = "A" }, { price = 100, t = 4005, itemID = 5, char = "B" },
+                  -- read out of time order: 200 came first, then the 300 + 400 run the fee took
+                  { price = 400, t = 5110, itemID = 6, char = "A" }, { price = 200, t = 5050, itemID = 6, char = "A" },
+                  { price = 300, t = 5100, itemID = 6, char = "A" } },
     failures = { { kind = "cancelled", fee = 4000, t = 1005, postingId = 7 },
                  { kind = "cancelled", fee = 4000, t = 90000, postingId = 8 },
                  { kind = "cancelled", fee = 25, t = 2005, postingId = 9 },
                  { kind = "cancelled", fee = 700, t = 3015, postingId = 10 },
                  { kind = "cancelled", fee = 600, t = 4010, postingId = 11 },
                  { kind = "cancelled", fee = 350, t = 3016 },
-                 { kind = "cancelled", fee = 25, t = 1005 } } }
+                 { kind = "cancelled", fee = 25, t = 1005 },
+                 { kind = "cancelled", fee = 700, t = 5105, postingId = 12 },
+                 { kind = "cancelled", fee = 600, t = 5105 } } }
   AHLEDGER_DB = mdb
   A.DB.Init()
   eq(AHLEDGER_DB.failures[1].fee, nil, "migration: fee equal to a purchase beside it is cleared")
@@ -163,6 +168,9 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_DB.failures[5].fee, 600, "migration: a sum over two characters' purchases is no match")
   eq(AHLEDGER_DB.failures[6].fee, 350, "migration: a fee between two partial sums stays")
   eq(AHLEDGER_DB.failures[7].fee, 25, "migration: another fee stays")
+  eq(AHLEDGER_DB.failures[8].fee, nil, "migration: a run that starts after an earlier purchase, read out of order, is cleared")
+  eq(AHLEDGER_DB.postings[12].cancelFee, nil, "migration: and its posting")
+  eq(AHLEDGER_DB.failures[9].fee, 600, "migration: a sum that skips a purchase (200 + 400) is no run")
   time = realTime
   GetMoney = nil
 
