@@ -410,6 +410,23 @@ do -- FAL-257: the chart redraws once per settled size, and not at all for data 
   tickSeconds(0.3)
   check(redraws == 1, "five resize steps should redraw the chart once (" .. redraws .. ")")
   ch.frame.GetWidth = nil; tickSeconds(0.3)
+  -- FAL-331: a drag of the window's resize grip steps the size on every frame; the chart redraws once, after it stops
+  do
+    local w0, h0 = win:GetSize()
+    local set = A.DB.Get().settings
+    local size0 = set.windowSize
+    redraws = 0
+    local gx, gy = win.grip:GetCenter()
+    local sx, sy = gx, PG.SH - gy
+    PG.mouseDown(sx, sy, 1); PG.tick(0.05)
+    for i = 1, 5 do PG.mouseMove(sx + 12 * i, sy + 8 * i); PG.tick(0.05) end
+    local during = redraws
+    PG.mouseUp(sx + 60, sy + 40, 1); tickSeconds(0.3)
+    check(win:GetWidth() > w0, "the grip drag did not widen the window")
+    check(during == 0, "a five-frame grip drag redrew the chart before the drag stopped (" .. during .. ")")
+    check(redraws == 1, "a five-frame grip drag should redraw the chart once (" .. redraws .. ")")
+    win:SetSize(w0, h0); set.windowSize = size0; tickSeconds(0.3)
+  end
   -- a theme switch recolours the tokens in place: a chart of unchanged data redraws, once
   do
     local host = CreateFrame("Frame", nil, UIParent)

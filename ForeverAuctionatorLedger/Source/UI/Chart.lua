@@ -189,18 +189,24 @@ function C.Create(parent, opts)
   end
 
   -- A redraw once the frame's size settles: a resize fires OnSizeChanged for every step, each redraw touches
-  -- thousands of regions, and only the last size shows.
-  local pending = false
+  -- thousands of regions, and only the last size shows. A drag steps on every frame, so the redraw waits until no
+  -- step came for SETTLE seconds (FAL-331).
+  local SETTLE = 0.1
+  local pending, askedAt = false, 0
+  local function settle()
+    local wait = askedAt + SETTLE - GetTime()
+    if wait > 0 then C_Timer.After(wait, settle); return end
+    pending = false
+    if not (drawn and drawn.spec == chart.spec and drawn.W == (f:GetWidth() or 0) and drawn.H == (f:GetHeight() or 0)) then
+      chart:Redraw()
+    end
+  end
   function chart:RequestRedraw()
-    if pending then return end
     if not (C_Timer and C_Timer.After) then self:Redraw(); return end
+    askedAt = GetTime()
+    if pending then return end
     pending = true
-    C_Timer.After(0, function()
-      pending = false
-      if not (drawn and drawn.spec == self.spec and drawn.W == (f:GetWidth() or 0) and drawn.H == (f:GetHeight() or 0)) then
-        self:Redraw()
-      end
-    end)
+    C_Timer.After(SETTLE, settle)
   end
 
   function chart:Clear() self:SetData({}) end
