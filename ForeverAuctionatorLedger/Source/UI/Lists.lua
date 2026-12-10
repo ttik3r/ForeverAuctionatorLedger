@@ -942,6 +942,19 @@ function UI.CreateList(parent, columns, opts)
   end
   -- Lay the columns out again (a column's shown() answer changed).
   function list:Reflow() layoutColumns(self) end
+  -- The frame width that shows the columns on at their needed width (layoutColumns: header pieces, the widest value
+  -- the rows on screen showed) next to opts.minFlex px for the flexible ones, for a page that can give the list room.
+  -- Above the normal text size only the columns without col.drop count: the list hides those rather than ask for room.
+  function list:NeedWidth()
+    local grown, n, flex = (S.textOffset or 0) > 0, 0, false
+    for i, c in ipairs(self.columns) do
+      if not self.off[i] and not (grown and c.drop) then
+        if self.need[i] then n = n + self.need[i] else flex = true end
+      end
+    end
+    local minFlex = flex and math.floor((self.opts.minFlex or MIN_FLEX) * textScale() + 0.5) or 0
+    return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
+  end
   function list:SetEmptyText(t) self.empty:SetText(t) end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.
   function list:Relayout()

@@ -41,8 +41,9 @@ into that release's milestone.
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
-   cancel, a Sniper scan), the mailbox and `/fal bug`. Nothing is tagged before this passes. A fix goes into
-   `release/$V`, then repeat from step 3.
+   cancel, a Sniper scan), the mailbox and `/fal bug`. Alongside it, run `scripts/release-test.sh` on a local
+   `release/$V` equal to `origin/release/$V`. Nothing is tagged before both pass. A fix goes into `release/$V`
+   with a journey for its fragment, then repeat from step 3.
 
    A wider test before the release: tag `v$V-rc.N` on the release branch and push the tag
    (`git push origin refs/tags/v$V-rc.N`). The Release workflow publishes it as a prerelease with the zip and the
