@@ -132,10 +132,33 @@ return function(A, eq, fresh, NOW)
   local silk = { itemName = "Silk Cloth", qty = 1, gross = 1, cut = 0, t = NOW - DAY, char = p.char }
   s = { itemName = "Swiftthistle", qty = 1, gross = 100, cut = 5, depositBack = 0, t = NOW, char = p.char }
   db.sales = { silk, s }
+  eq(A.Query.SortByTime(db.sales), false, "relink: the list starts in time order (its sorted check is cached)")
   eq(A.Match.Relink(db), 1, "relink: the sale is linked")
   eq(s.postingId, p.id, "relink: to its posting"); eq(s.t, p.t + 2 * H, "relink: moved to the posting's end")
   eq(s.mailT, NOW, "relink: mail time kept"); eq(p.endT, p.t + 2 * H, "relink: posting closed at its end")
   eq(db.sales[1], s, "relink: the list is put back in time order")
+
+  -- ## ClampSales on a list whose sorted check is cached: the moved sale still goes back in order
+  fresh()
+  db = A.DB.Get()
+  p = post(3 * DAY)
+  p.state, p.remaining, p.soldQty, p.endT = "sold", 0, 1, NOW
+  silk = { itemName = "Silk Cloth", qty = 1, gross = 1, cut = 0, t = NOW - DAY, char = p.char }
+  s = { itemName = "Swiftthistle", qty = 1, gross = 100, cut = 5, t = NOW, postingId = p.id, char = p.char }
+  db.sales = { silk, s }
+  eq(A.Query.SortByTime(db.sales), false, "clamp: the list starts in time order (its sorted check is cached)")
+  A.Match.ClampSales(db)
+  eq(s.t, p.t + 2 * H, "clamp: moved to the posting's end"); eq(db.sales[1], s, "clamp: the list is put back in time order")
+
+  -- ## A sale no posting takes is not moved, even with a timed posting of the same item on another character
+  fresh()
+  db = A.DB.Get()
+  p = post(3 * DAY)
+  s = A.Match.RecordSale({ itemName = "Swiftthistle", qty = 1, gross = 100, cut = 5, depositBack = 0, t = NOW,
+    char = "Alt-Realm" })
+  eq(s.postingId, nil, "unlinked: another character's posting is not taken")
+  eq(s.t, NOW, "unlinked: the mail time kept"); eq(s.mailT, nil, "unlinked: no mailT")
+  eq(p.state, "open", "unlinked: the posting stays open"); eq(db.sales[#db.sales], s, "unlinked: appended last")
 
   -- ## Merge: an export from before the clamp and the clamped save hold the same records, either way round.
   -- The save also has an unlinked sale of the same item, character, numbers and mail time: no clamp moves it,

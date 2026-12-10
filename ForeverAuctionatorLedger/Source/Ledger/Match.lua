@@ -243,7 +243,8 @@ function M.ClampSales(db)
     for _, s in ipairs(list or {}) do
       if s.postingId and clampSale(s, byId[s.postingId]) then moved = true end
     end
-    if moved and A.Query then A.Query.SortByTime(list) end
+    -- a clamp keeps the list's length and data version, so the cached sorted check would skip the sort
+    if moved and A.Query then A.Data.Invalidate(); A.Query.SortByTime(list) end
   end
 end
 
@@ -404,7 +405,7 @@ function M.Relink(db, copy)
       end
     end
   end
-  if moved and A.Query then A.Query.SortByTime(db.sales) end
+  if moved and A.Query then A.Data.Invalidate(); A.Query.SortByTime(db.sales) end
   return linked, dropped
 end
 
