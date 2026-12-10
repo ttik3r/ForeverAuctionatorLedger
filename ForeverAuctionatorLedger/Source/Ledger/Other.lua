@@ -480,9 +480,10 @@ function O.NewVendorTracker()
   function v:Close(now) if self.open then self.open, self.closedAt = false, now end end
   -- The repair-all cost the merchant showed (GetRepairAllCost; 0 when it cannot repair or nothing is damaged).
   -- Read while the window is open and before any repair was booked in it: later readings can be stale or
-  -- already lowered by the repair.
+  -- already lowered by the repair. A reading of 0 clears what is left (a repair paid from guild funds books
+  -- nothing here, and the cost falls to 0).
   function v:RepairCost(cost)
-    if self.open and not self.repaired and type(cost) == "number" and cost > 0 then self.repairLeft = cost end
+    if self.open and not self.repaired and type(cost) == "number" then self.repairLeft = math.max(cost, 0) end
   end
   function v:Active(now)
     return self.open or (self.closedAt ~= nil and now - self.closedAt <= O.MERCHANT_GRACE)
