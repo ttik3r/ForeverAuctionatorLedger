@@ -154,7 +154,14 @@ return {
       openOther(P)
       P.see("Finch: Lunch money")
       P.notSee("Finch: Gold to leave for later", "uncollected gold is not income")
-      P.eq(#P.db().other, 1, "only the successfully collected mail contributes to Other gold")
+      -- The two wallet jumps that set the scene have no source: the recorder books them as Unattributed (FAL-308). They
+      -- are not mail, so the mail lines are the rest.
+      local mailLines, jumps = 0, 0
+      for _, r in ipairs(P.db().other) do
+        if r.source == "Unattributed" then jumps = jumps + 1 else mailLines = mailLines + 1 end
+      end
+      P.eq(mailLines, 1, "only the successfully collected mail contributes to Other gold")
+      P.eq(jumps, 2, "the two unexplained wallet jumps are the only other lines")
     end,
   },
   {
@@ -208,6 +215,208 @@ return {
       P.escape()
       P.mail.open()
       P.expect(not P.A.UI.MailGoldButton() or not P.A.UI.MailGoldButton():IsVisible(), "disabling Gold only hides its Inbox button")
+      P.mail.close()
+    end,
+  },
+  {
+    name = "mail-toast-fit",
+    title = "A player collects mail of every kind and the summary toast keeps its closed line to one line, at every text size",
+    covers = { "fal-340-toast-fit" },
+    features = { "Selling", "What gets counted" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local A, PG = P.A, P.PG
+      local MT = A.UI.MailToast
+      local AH = "Auction House"
+      -- One mailbox visit: six kinds of mail arrive and the player presses Take on each; the toast shows when the
+      -- collecting goes quiet. The Take button of the first row is the mail that is left, as the rows close up.
+      local function collect()
+        P.mail.add { sender = AH, subject = AUCTION_SOLD_MAIL_SUBJECT:format("Linen Cloth (20)"), money = 500000 }
+        P.mail.add { sender = "Altcharacter", subject = "gold", money = 10000000 }
+        P.mail.add { sender = "Vendor", subject = "ore", cod = 300, items = { { 2589, 20 } } }
+        P.mail.add { sender = AH, subject = AUCTION_WON_MAIL_SUBJECT:format("Silk Cloth (5)"), items = { { 4306, 5 } } }
+        P.mail.add { sender = AH, subject = AUCTION_EXPIRED_MAIL_SUBJECT:format("Peacebloom"), items = { { 14047, 2 } } }
+        P.mail.add { sender = AH, subject = AUCTION_REMOVED_MAIL_SUBJECT:format("Earthroot"), items = { { 14047, 3 } } }
+        P.mail.open()
+        for _ = 1, 6 do P.mail.clickTake(1) end
+        P.eq(#P.mail.list(), 0, "every mail was taken")
+        P.wait(A.MailSummary.IDLE + 1)
+        P.mail.close()
+      end
+      -- The text is drawn in runs, and the renderer spaces them its own way: compare without spaces.
+      local function squash(t) return (P.Ids.plain(t or ""):gsub("%s+", "")) end
+      local function drawn(t, why)
+        P.expect(squash(P.text()):find(squash(t), 1, true), why .. ": \"" .. squash(t) .. "\" is not drawn")
+      end
+      local function closedLine(where)
+        local f = MT.Frame()
+        if not P.expect(f and f:IsShown(), where .. ": the summary toast shows after the collecting") then return end
+        P.expect(not f.open, where .. ": it starts closed")
+        local counts = f.counts
+        P.expect(counts:IsShown(), where .. ": the closed line is shown")
+        local lay = PG.textLayout(counts, counts:GetWidth())
+        P.expect(#lay.lines == 1 and not lay.cut, where .. ": the closed line is one line (" .. #lay.lines .. " lines, cut " .. tostring(lay.cut) .. ")",
+          counts:GetText())
+        local _, size = counts:GetFont()
+        P.expect(counts:GetStringHeight() < 2 * size, where .. ": the closed line is one font high, not wrapped (" ..
+          counts:GetStringHeight() .. " for a " .. size .. " font)")
+        P.expect(f:GetHeight() <= 40, where .. ": the closed strip is one line tall (" .. f:GetHeight() .. ")")
+        local l, b, w, h = counts:GetRect()
+        local L, B, W, H = f:GetRect()
+        P.expect(l >= L - 0.5 and l + w <= L + W + 0.5 and b >= B - 0.5 and b + h <= B + H + 0.5,
+          where .. ": the closed line stays inside the toast")
+        local shown = P.Ids.plain(counts:GetText())
+        drawn(shown, where .. ": the closed line is drawn whole")
+        P.expect(squash(shown):find(squash(A.L["sold"]), 1, true), where .. ": the closed line counts the sale", shown)
+        local folded = false
+        for n = 1, 6 do if shown:find(P.Ids.plain(A.L["+%s more"]:format(n)), 1, true) then folded = true end end
+        P.expect(folded, where .. ": the counts that do not fit are folded into \"+N more\"", shown)
+        P.look(where .. " toast", { f })
+        return f
+      end
+      local function card(f, where)
+        P.click(f)
+        P.expect(f.open, where .. ": a click opens the card")
+        local rows = MT.Rows(A.MailSummary.Summary())
+        P.eq(#rows, 6, where .. ": the card has a row for each of the six kinds")
+        for _, r in ipairs(rows) do
+          drawn(r[1], where .. ": the card lists the row, which the closed line folded away")
+        end
+        P.look(where .. " card", { f })
+        P.rightClick(f)
+        P.expect(not f:IsShown(), where .. ": a right-click closes it")
+        P.wait(1)
+      end
+
+      P.step("the default text size")
+      collect()
+      local f = closedLine("default text")
+      if f then card(f, "default text") end
+
+      P.step("the largest text size")
+      P.textSize("largest")
+      collect()
+      f = closedLine("largest text")
+      if f then card(f, "largest text") end
+
+      P.step("back to the default size on the same toast")
+      P.textSize("normal")
+      collect()
+      f = closedLine("default text again")
+      if f then card(f, "default text again") end
+    end,
+  },
+  {
+    name = "mail-gold-open",
+    title = "With no gold in the mail, Gold only is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
+    covers = { "fal-351-gold-open" },
+    features = { "Selling", "What gets counted" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local A, PG = P.A, P.PG
+      local function greyed(b)
+        local desaturated = false
+        for _, r in ipairs({ b:GetRegions() }) do
+          if r:GetObjectType() == "Texture" and r:IsDesaturated() then desaturated = true end
+        end
+        return desaturated and b:GetFontString():GetFontObject() == A.UI.Skin.Fonts.disable
+      end
+      local function coloured(b)
+        local desaturated = false
+        for _, r in ipairs({ b:GetRegions() }) do
+          if r:GetObjectType() == "Texture" and r:IsDesaturated() then desaturated = true end
+        end
+        return not desaturated and b:GetFontString():GetFontObject() == A.UI.Skin.Fonts.normal
+      end
+      P.step("Finish first login with the usual settings")
+      P.wait(3.5)
+      P.click("Skip setup")
+
+      P.step("Open a mailbox that holds a letter, a parcel and a C.O.D. package, but no gold")
+      P.mail.add { sender = "Lumen", subject = "A letter to keep", body = "See you soon!" }
+      P.mail.add { sender = "Orwen", subject = "Cloth for you", items = { { 2589, 2 } } }
+      P.mail.add { sender = "Tallow", subject = "Pay on delivery", cod = 3300, items = { { 4306, 3 } } }
+      P.escape()
+      P.mail.open()
+      local gold = A.UI.MailGoldButton()
+      if not P.expect(gold and gold:IsVisible(), "the Gold only button is beside the Inbox tab") then return end
+      P.see("Gold Only Open")
+      P.notSee("Gold only (", "there is no gold to count")
+      P.expect(greyed(gold), "the button is drawn greyed out: disabled label and no colour in its art")
+      P.look("Inbox with no gold in the mail", { MailFrame, gold })
+      local tip = P.hover(gold) or ""
+      P.expect(tip:find("No gold in your mail", 1, true), "hovering the greyed-out button still explains that there is no gold", tip)
+
+      P.step("Press the greyed-out button")
+      local cash, mark, chats = GetMoney(), P.mark() + 1, #PG.chat
+      P.click(gold)
+      P.wait(2)
+      P.eq(P.calls("TakeInboxItem", mark) + P.calls("TakeInboxMoney", mark) + P.calls("AutoLootMailItem", mark)
+        + P.calls("DeleteInboxItem", mark), 0, "pressing it takes and deletes nothing")
+      P.eq(GetMoney(), cash, "the wallet does not change")
+      P.eq(#P.mail.list(), 3, "all three mails stay in the inbox")
+      P.eq(#PG.chat, chats, "pressing it prints nothing in chat")
+      P.see("Gold Only Open", "the label is unchanged after the press")
+      P.expect(not A.MailHelper.GoldRunning(), "no sweep started")
+      local x, y = gold:GetLeft(), gold:GetTop()
+      P.drag(gold, 60, -30)
+      P.expect(gold:GetLeft() > x + 20 and gold:GetTop() < y, "the greyed-out button can still be dragged")
+      P.expect(greyed(gold), "and stays greyed out where it was dropped")
+
+      P.step("Gold arrives in the mail, and goes again once taken")
+      P.mail.add { sender = "Brynn", subject = "Here is your share", money = 5000 }
+      P.wait(1)
+      P.see("Gold only (1)")
+      P.expect(coloured(gold), "with gold to take the button is drawn in its usual colours")
+      P.look("Inbox with gold in the mail", { MailFrame, gold })
+      P.click(gold)
+      P.wait(3)
+      P.eq(GetMoney() - cash, 5000, "Gold only took just the gold")
+      P.see("Gold Only Open")
+      P.expect(greyed(gold), "with the gold gone the button is greyed out again")
+      P.eq(#P.mail.list(), 3, "the letter, the parcel and the C.O.D. package stay")
+
+      P.step("Open Send Mail and read the Ledger Mail panel")
+      -- The player's AH alt is set, and their language words the line longer than the panel's usual 180 allows.
+      P.game("load the player's AH alt and a translation with longer labels", function()
+        P.db().settings.mailRoutes = { { alt = "Maribel" } }
+        rawset(P.A.L, "Send %d %s", "Preparar %d objetos para %s ya")
+      end)
+      P.click({ text = "Send Mail", within = MailFrame })
+      P.see("Ledger Mail")
+      local panel = A.UI.MailHelperFrame()
+      if not P.expect(panel and panel:IsVisible(), "the Ledger Mail panel is beside Send Mail") then return end
+      local function centred(where)
+        local widest = 0
+        P.expect(#panel.lines > 0, where .. ": the panel has lines")
+        for i, line in ipairs(panel.lines) do
+          local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
+          P.expect(math.abs(left - right) <= 1, string.format("%s: line %d is off-centre (%.1f from the left edge, %.1f from the right)",
+            where, i, left, right))
+          local fs = line:GetFontString()
+          P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, where .. ": line " .. i .. " shows its label whole", line:GetText())
+          widest = math.max(widest, fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth())
+        end
+        P.expect(panel:GetWidth() >= widest + 24, string.format("%s: the panel (%.0f wide) holds the widest label (%.0f)",
+          where, panel:GetWidth(), widest))
+        P.look(where, { panel })
+      end
+      centred("Ledger Mail at the default text size")
+      local narrow = panel:GetWidth()
+      P.expect(narrow > 180, string.format("a long route label widens the panel past its usual 180 (%.0f)", narrow))
+      P.step("Raise the text to the largest size")
+      P.textSize("largest")
+      P.wait(0.5)
+      P.expect(panel:IsVisible(), "the open panel refits itself as the text grows")
+      centred("Ledger Mail at the largest text size")
+      P.expect(panel:GetWidth() >= narrow, "a bigger text never narrows the panel")
+      P.step("Back at the Inbox the greyed-out button still fits its label")
+      P.click({ text = "Inbox", within = MailFrame })
+      P.see("Gold Only Open")
+      local fs = gold:GetFontString()
+      P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, "the Gold Only Open label is whole at the largest text size")
+      P.look("Inbox at the largest text size", { MailFrame, gold })
+      P.textSize("normal")
       P.mail.close()
     end,
   },
