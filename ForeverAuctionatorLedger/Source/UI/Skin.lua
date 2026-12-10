@@ -33,7 +33,7 @@ function S.Apply(name)
   end
   -- optional tokens fall back to a base token (or a fixed colour)
   for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 },
-    ring = S.GOBLIN_GREEN }) do
+    ring = S.GOBLIN_GREEN, chipOff = "dim" }) do
     if not th.c[k] then
       local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
@@ -517,7 +517,11 @@ function S.Panel(parent, opts)
     f.titleRule = S.Divider(f, C.gold, 0.55) -- thin gold rule under the heading (themes with headRule)
     f.titleRule:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
     f.titleRule:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    S.Track(f.titleRule, function(r) r:SetShown(S.theme.headRule and true or false) end)
+    -- the Divider's own tracker keeps the colour on the theme; only the visibility follows headRule
+    local rule = f.titleRule
+    local function showRule() rule:SetShown(S.theme.headRule and true or false) end
+    showRule()
+    S.OnSkin(showRule)
   end
   return f
 end
@@ -923,7 +927,7 @@ local function newButton(parent, text, w, h, onClick, action)
     if m == "native" then
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
       if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
-        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end
+        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.chipOff[1], C.chipOff[2], C.chipOff[3]) end
       end
       return
     end

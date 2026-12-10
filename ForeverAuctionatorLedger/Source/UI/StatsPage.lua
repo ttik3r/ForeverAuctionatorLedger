@@ -1168,8 +1168,29 @@ function UI.CreateStatsPage(parent, ctx)
     local xt, xc = page:ExtraHead(key)
     if xt then text, color = xt, xc end
     if st.empty and key ~= "blackwater" and key ~= "crafts" and key ~= "results" and key ~= "capital" then text, color = "-", "dim" end
-    page.rows[key].head:SetText(tint(text, color))
+    page.rows[key].headText = tint(text, color)
+    page:PaintRows()
   end
+
+  -- The selected row's colours: gold or dark label, and on a solid gold fill the headline loses its colour codes
+  -- (green, red and gold would vanish on gold) and its coin icons become letters. Re-run on a skin change.
+  function page:PaintRows()
+    local solid = S.theme.sideSel == "solid"
+    for k, row in pairs(self.rows) do
+      local on = k == self.section
+      local c = on and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+      local text = row.headText
+      if text then
+        if on and solid then
+          text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
+        end
+        row.head:SetText(text)
+      end
+      row.head:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
 
   function page:Select(key)
     local wanted = ST.SectionKey(key)
@@ -1182,9 +1203,8 @@ function UI.CreateStatsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and S.SideSelFg() or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     local st = self.stats
     -- markers, raid prep, Blackwater run on prices, not the records in range; Results also shows aging stock,
     -- Capital the stock held now

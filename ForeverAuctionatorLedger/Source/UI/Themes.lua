@@ -19,7 +19,7 @@
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
 --   Optional tokens (fall back to the main panel / border / text / blue / clear / goblin green): side + sideBorder
---   (list panels, role "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row),
+--   (list panels, role "side"), head (section headings), accent (sub-headings), chipOff (an unselected chip's label on a native button; dim), zebra (fill on every other list row),
 --   ring (the Goblinomics switch's lit ring where it is drawn as a line; the portrait medallion keeps its green art).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
@@ -110,7 +110,7 @@ do
   local c = {}
   for k, v in pairs(T.blizzard.c) do c[k] = v end
   c.bg = hex("0c0c0e"); c.panel = hex("141416"); c.side = hex("101012"); c.border = hex("3a3426"); c.sideBorder = hex("3a3426")
-  c.accent = c.gold; c.navBg = hex("0a0a0c"); c.field = hex("08080a"); c.rowline = { 1, 1, 1, 0.05 }
+  c.accent = c.gold; c.chipOff = hex("e6dcc0"); c.navBg = hex("0a0a0c"); c.field = hex("08080a"); c.rowline = { 1, 1, 1, 0.05 }
   local d = T.classicdark
   d.name, d.label, d.c = "classicdark", L["Classic dark"], c
   d.tex = {}
