@@ -133,6 +133,19 @@ return function(A, eq, fresh, NOW)
   s = recordSale(50, 500)
   eq(s.postingId, imp.id, "no open posting covers it: the imported posting is the fallback")
   eq(native200.remaining, 20, "and the open one is untouched")
+  -- ...but only one that can have produced it: a still-running posting did not expire, a later one did not sell
+  fresh()
+  imp = imported({ qty = 4, unit = 30, t = NOW - 30 * H })
+  local runningPost = post({ qty = 4, remaining = 4, unit = 30, t = NOW - 2 * H }) -- 24 h, ends in 22 h
+  f = recordFailure("expired", 4)
+  eq(f.postingId, imp.id, "an expiry goes to the imported posting that ran out, not an open one still running")
+  eq(runningPost.state, "open", "the running posting stays open"); eq(runningPost.remaining, 4, "with all its units")
+  fresh()
+  imp = imported({ qty = 4, unit = 30, t = NOW - 6000 })
+  local later = post({ qty = 4, remaining = 4, unit = 60, t = NOW + 2 * H })
+  s = recordSale(4, 120)
+  eq(s.postingId, imp.id, "a sale at the imported price goes to it, not a posting from after the sale at another price")
+  eq(later.state, "open", "the later posting stays open")
 
   -- ## Item id of a failure that matches no posting: the mail's attached link
   fresh()
