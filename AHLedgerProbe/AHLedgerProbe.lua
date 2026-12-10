@@ -1,4 +1,4 @@
--- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log; chat echo only with /ahlprobe chat on.
+-- AHLedgerProbe: one-off probes. Events go to AHLEDGER_PROBE.log, topic dumps to AHLEDGER_PROBE.dumps; chat echo only with /ahlprobe chat on.
 local ADDON, ns = ...
 local f = CreateFrame("Frame")
 
@@ -64,12 +64,44 @@ local function short(v)
   return tostring(v)
 end
 
+-- Topic dumps (/ahlprobe <topic>) are kept apart from the event ring, so a busy hour of events can't push them out:
+-- AHLEDGER_PROBE.dumps[topic] = { t, lines = { { t, kind, data }, ... } }, the latest run of each topic, at most
+-- DUMP_CAP lines (newest kept).
+local DUMP_CAP = 400
+local kindTopic = {
+  api = "api", api_types = "api", mail_count = "mail", mail = "mail", owned = "owned", owned_auction = "owned",
+  loot_window = "loot", loot_slot = "loot", zone = "zone", rules = "rules", guildbank = "guildbank",
+  tradeskill = "tradeskill", tradeskill_recipe = "tradeskill", tradeskill_info_keys = "tradeskill",
+  tradeskill_classic = "tradeskill", calendar_read = "calendar", calendar_event = "calendar",
+  calendar_month = "calendar", calendar_api = "calendar", calendar_clock = "calendar",
+  calendar_currency = "calendar", calendar_lockouts = "calendar", glyphs = "glyphs", glyphs_error = "glyphs",
+  ui = "ui", ui_blank = "ui",
+}
+
+local function dumpFor(p, topic, fresh)
+  p.dumps = p.dumps or {}
+  local d = p.dumps[topic]
+  if fresh or not d then
+    d = { t = time(), lines = {} }
+    p.dumps[topic] = d
+  end
+  return d
+end
+
 local function log(kind, data, nochat)
   local p = db()
-  local l = p.log
-  l[#l + 1] = { t = time(), kind = kind, data = clean(data) }
-  if #l > LOG_CAP then table.remove(l, 1) end
-  if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(l[#l].data)) end
+  local entry = { t = time(), kind = kind, data = clean(data) }
+  local topic = kindTopic[kind]
+  if topic then
+    local lines = dumpFor(p, topic).lines
+    lines[#lines + 1] = entry
+    if #lines > DUMP_CAP then table.remove(lines, 1) end
+  else
+    local l = p.log
+    l[#l + 1] = entry
+    if #l > LOG_CAP then table.remove(l, 1) end
+  end
+  if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(entry.data)) end
 end
 ns.log = log -- UIWatch.lua
 
@@ -1621,6 +1653,8 @@ f:SetScript("OnEvent", function(_, e, ...)
   end
 
   if e:find("^UNIT_SPELLCAST_") then
+    -- profession casts flood the ring (FAL-282): logged only after /ahlprobe casts on
+    if not db().casts then return end
     -- Profession casts only: SENT decides (and snapshots the bags); START and SUCCEEDED follow it.
     local spellID = spellOf(e, ...)
     if not spellID then return end
@@ -1719,6 +1753,7 @@ ns.topics = topics -- UIWatch.lua adds "ui"
 local ALL = { "api", "rules", "zone", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
+  dumpFor(db(), t, true)
   local ok, err = pcall(topics[t])
   if not ok then log("probe_error", { topic = t, err = tostring(err) }) end
 end
@@ -1749,9 +1784,29 @@ SlashCmdList.AHLPROBE = function(msg)
   elseif cmd == "scan" then
     scanCmd(arg)
   elseif cmd == "dump" then
-    local l = db().log
+    local p = db()
+    local names = {}
+    for topic in pairs(p.dumps or {}) do names[#names + 1] = topic end
+    table.sort(names)
+    for _, topic in ipairs(names) do
+      local d = p.dumps[topic]
+      print("AHLP dump " .. topic .. " (" .. date("%H:%M:%S", d.t) .. ", " .. #d.lines .. " lines)")
+      for i = math.max(1, #d.lines - 19), #d.lines do
+        local e = d.lines[i]
+        print(i, date("%H:%M:%S", e.t), e.kind, short(e.data))
+      end
+    end
+    local l = p.log
+    print("AHLP log (" .. #l .. " entries)")
     for i = math.max(1, #l - 19), #l do
       print(i, date("%H:%M:%S", l[i].t), l[i].kind, short(l[i].data))
+    end
+  elseif cmd == "casts" then
+    if arg == "on" or arg == "off" then
+      db().casts = arg == "on"
+      print("AHLP: profession cast logging " .. arg)
+    else
+      print("AHLP: profession cast logging is " .. (db().casts and "on" or "off") .. " (/ahlprobe casts on|off)")
     end
   elseif cmd == "denext" then
     deCmd(arg)
@@ -1763,8 +1818,9 @@ SlashCmdList.AHLPROBE = function(msg)
   elseif cmd == "clear" then
     db().log = {}
     db().day = {}
+    db().dumps = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | day | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | day | events | dump | clear | chat on|off | casts on|off")
   end
 end
