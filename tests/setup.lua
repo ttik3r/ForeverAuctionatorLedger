@@ -31,10 +31,6 @@ return function(A, eq, fresh, NOW)
   eq(MH.Alt(1), nil, "Not yet clears the route")
   Setup.SetMode(true)
   eq(Mode.Pro(), true, "the Goblinomics card turns Goblinomics on")
-  Setup.SetMastercraft(false)
-  eq(db.settings.useMastercraft, false, "Mastercraft off is saved")
-  Setup.SetMastercraft(true)
-  eq(db.settings.useMastercraft, nil, "Mastercraft on is the default")
 
   -- ## Use the usual: defaults only for what is still open
   fresh()
@@ -42,22 +38,18 @@ return function(A, eq, fresh, NOW)
   db.gold = { ["Ann-Realm"] = {} }
   Setup.SetAlt(2, "Ann")
   st = Setup.NewState()
-  db.settings.useMastercraft = false
   Setup.Usual(st)
   eq(Mode.Pro(), false, "usual: Ledger mode")
   eq(db.settings.goblinomics, false, "usual: the mode is answered")
   eq(MH.Alt(2), "Ann", "usual: an answered alt stays")
   eq(MH.Alt(1), nil, "usual: an open alt row is no alt")
-  eq(db.settings.useMastercraft, false, "usual: Mastercraft turned off stays off")
   eq(st.imports.journalator, false, "usual: no Journalator import without Journalator")
   eq(st.imports.posting, false, "usual: no posting import without Auctionator's history")
   st = Setup.NewState()
   Setup.SetMode(true)
   st.answered.mode, st.seen.addons = true, true
-  Setup.SetMastercraft(false)
   Setup.Usual(st)
   eq(Mode.Pro(), true, "usual: a picked mode stays")
-  eq(db.settings.useMastercraft, false, "usual: a seen Add-ons step keeps its answer")
 
   -- ## Skip and Finish
   fresh()

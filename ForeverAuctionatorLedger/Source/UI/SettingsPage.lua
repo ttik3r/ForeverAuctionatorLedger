@@ -1416,15 +1416,6 @@ local function buildSections(add, page)
     page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and shopping lists."],
       function() return A.History and A.History.Available() end) }
     b:gap(10)
-    local MC = A.Mastercraft
-    page.addons.mastercraft = { addon("Mastercraft", MC.NAME, L["Optional. Known recipes and material costs for Crafts."], MC.Installed) }
-    -- The switch shows what is true: without Mastercraft it is off and cannot be turned on.
-    page.mastercraftCheck = b:key("useMastercraft"):check(L["Use Mastercraft data"],
-      function() return MC.Installed() and MC.Enabled() end,
-      function(v)
-        if v then st().useMastercraft = nil else st().useMastercraft = false end
-        A.Data.Changed()
-      end, MC.Installed)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data") end, { w = 180,
       note = function() return L["Journalator and TradeSkillMaster imports are in Data & backups."] end })
   end)
@@ -1514,7 +1505,7 @@ UI.settingsPages = {}
 -- builds every section.
 local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, undoButton = true, restoreButtons = true,
-  addons = true, mastercraftCheck = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
+  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
 
 function UI.CreateSettingsPage(parent, ctx)

@@ -1234,9 +1234,7 @@ function UI.CreateSniperPage(parent, ctx)
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
     local min, deal = A.Crafting.Floor(UI.Settings())
-    local loaded = A.Mastercraft.Loaded()
-    local where = loaded and L["known recipes from Mastercraft plus any profession window you open"]
-      or L["open each profession window to add more"]
+    local where = L["open each profession window to add more"]
     local full = L["%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes."]:format(
       n, where, A.Crafting.Batch(UI.Settings()))
     if min == 0 then return full, L["%d recipes by profit."]:format(n) end

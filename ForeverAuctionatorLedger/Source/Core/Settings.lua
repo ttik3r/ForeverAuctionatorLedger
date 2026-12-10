@@ -102,7 +102,6 @@ SE.WHERE = {
   ignoredChars = { "people" }, watchGroups = { "people" },
   recordPrices = { "data" }, recordAllPrices = { "data" }, candleDays = { "data" }, candleWeeks = { "data" },
   archiveMonths = { "data" },
-  useMastercraft = { "integrations" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
@@ -307,7 +306,6 @@ local RESET_WHAT = {
   chat = L["Chat & alerts: mail warning, summary and routes, deal chime and taskbar flash, fade while moving, price checks, debug"],
   goblinomics = L["Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel"],
   data = L["Data & backups: price recording"],
-  integrations = L["Integrations: Use Mastercraft data"],
 }
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Gold only button positions"]
 local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true }
