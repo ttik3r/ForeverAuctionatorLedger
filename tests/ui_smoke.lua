@@ -2418,6 +2418,39 @@ do
     click(menuEntry(openMenu(tp.picker, "Targets picker (delete)"), "Delete set..."), "Delete set...")
     accept("AHLEDGER_TARGET_DELETE_SET")
     check(not T.Store(db).sets[newID] and tp.set == nil, "Delete set should drop it and go back to All targets")
+    -- FAL-286: the Bags page follows a Targets change at once. Bags is opened, a set is removed on Targets with a click,
+    -- Bags is opened again: the list regrouped from the last pass (Scan is held off, so no bag read can explain it)
+    do
+      local SA, me = A.SellAdvisor, A.Util.Char()
+      click(menuEntry(openMenu(tp.picker, "Targets picker (regroup new)"), "New set..."), "New set... (regroup)")
+      accept("AHLEDGER_TARGET_NEW_SET", "Regroup night 2999-01-01")
+      local rid = tp.set
+      click(tp.add, "Targets Add... (regroup)")
+      accept("AHLEDGER_TARGET_ADD", "2589 7")
+      check(T.Items(db)[2589] and T.Items(db)[2589].set == rid, "the regroup set should hold the item's keep")
+      local realScan, realRes, realInv = SA.Scan, SA.state.result, db.inv
+      db.inv = { [me] = { bags = { [2589] = 5 }, bank = {}, mail = {} } }; A.Data.Changed()
+      local list = SA.HoldBack(db, { { itemID = 2589, count = 5, verdict = { best = "ah", net = 100 } } }, time())
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      SA.state.result, SA.Scan = pass, function() return true end
+      check(pass.total == 0 and SA.KeepGroup(pass), "the seeded pass should hold all 5 back")
+      goTo("Bags", "bags")
+      check(view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should say units are kept before the change")
+      goTo("Crafts", "goldmaking")
+      if not dp.targetsOpen then click(tb, "Targets (n) again"); tickSeconds(0.2) end
+      tp.set = rid; tp:Refresh(); tickSeconds(0.1)
+      click(menuEntry(openMenu(tp.picker, "Targets picker (regroup delete)"), "Delete set..."), "Delete set... (regroup)")
+      accept("AHLEDGER_TARGET_DELETE_SET")
+      check(not T.Store(db).sets[rid] and T.Items(db)[2589] == nil, "removing the set should drop its keep row")
+      check(SA.state.result.total == 500 and SA.KeepGroup(SA.state.result) == nil, "the result should regroup at once: all 5 sell, none held")
+      goTo("Bags", "bags")
+      check(not view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should no longer say units are kept")
+      checkNoErrors("targets regroup bags")
+      SA.Scan, SA.state.result, db.inv = realScan, realRes, realInv
+      goTo("Crafts", "goldmaking")
+      if not dp.targetsOpen then click(tb, "Targets (n) after regroup"); tickSeconds(0.2) end
+    end
     -- a sniper cap row: the box opens empty (not prefilled with the cap) and 0 creates no row
     click(rowWhere(function(d) return d.itemID == free end), "Targets sniper cap row")
     local capAsk = shown[#shown]
