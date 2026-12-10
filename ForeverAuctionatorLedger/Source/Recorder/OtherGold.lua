@@ -54,8 +54,10 @@ end
 -- ## Quests ---------------------------------------------------------------------------------
 
 -- Titles read while the quest was still in the log or on its reward dialog, by questID: by QUEST_TURNED_IN the
--- quest has left the log and GetTitleForQuestID can answer nothing for it.
-local questTitles = {}
+-- quest has left the log and GetTitleForQuestID can answer nothing for it. A quest abandoned, or replaced, is
+-- dropped at QUEST_REMOVED, unless its reward dialog was open a moment ago: QUEST_REMOVED can come before the
+-- QUEST_TURNED_IN of that turn-in (questCompleted[questID] = when QUEST_COMPLETE was seen).
+local questTitles, questCompleted = {}, {}
 
 local function readableTitle(t)
   if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
@@ -84,15 +86,24 @@ local function onQuestComplete()
   local questID = safe(GetQuestID)
   local title = readableTitle(safe(GetTitle)) or apiTitle(questID)
   rememberTitle(questID, title)
+  if type(questID) == "number" and A.Util.Readable(questID) then questCompleted[questID] = now() end
   local reward = safe(GetRewardMoney)
   if not (type(reward) == "number" and A.Util.Readable(reward)) then reward = 0 end
   quest:Complete(title, reward, now())
 end
 
+local function onQuestRemoved(_, questID)
+  if type(questID) ~= "number" or not A.Util.Readable(questID) then return end
+  local c = questCompleted[questID]
+  if c and now() - c <= O.WINDOW then return end
+  questTitles[questID], questCompleted[questID] = nil, nil
+end
+
 -- The title, from the quest log first, then what was cached while the quest was open.
 local function onQuestTurnedIn(_, questID, _, money)
-  local cached = type(questID) == "number" and A.Util.Readable(questID) and questTitles[questID] or nil
-  if cached then questTitles[questID] = nil end
+  local ok = type(questID) == "number" and A.Util.Readable(questID)
+  local cached = ok and questTitles[questID] or nil
+  if ok then questTitles[questID], questCompleted[questID] = nil, nil end
   R.Add(quest:TurnedIn(apiTitle(questID) or cached, tonumber(money), now()))
 end
 
@@ -132,16 +143,50 @@ local function unitNameOf(guid)
   end
 end
 
--- A node, a container or an opened item has no unit: the title of the tooltip the player is pointing at names it.
-local function tooltipTitle()
+-- The GUID the tooltip's own data carries, when the client puts one there.
+local function tooltipGuid(tip)
+  if not tip.GetTooltipData then return nil end
+  local data = safe(tip.GetTooltipData, tip)
+  if type(data) == "table" then return A.Util.ReadableString(data.guid, "tooltip guid") end
+end
+
+-- A node or a container has no unit: the title of the tooltip the player is pointing at in the world names it.
+-- The tooltip counts only when it hangs on the world (its owner is UIParent or WorldFrame, not a bag slot or a
+-- button) and, where its data carries a GUID, that GUID is the loot source's. The check cannot tell two world
+-- objects apart when the data has no GUID: a cursor moved onto another object gives its name.
+local function worldObjectName(guid)
   local tip, line = rawget(_G, "GameTooltip"), rawget(_G, "GameTooltipTextLeft1")
-  if type(tip) ~= "table" or type(line) ~= "table" or not (tip.IsShown and line.GetText) then return nil end
+  if type(tip) ~= "table" or type(line) ~= "table" or not (tip.IsShown and line.GetText and tip.GetOwner) then return nil end
   if not safe(tip.IsShown, tip) then return nil end
+  local owner = safe(tip.GetOwner, tip)
+  local world = { rawget(_G, "UIParent"), rawget(_G, "WorldFrame") }
+  if owner == nil or not (owner == world[1] or owner == world[2]) then return nil end
+  local g = tooltipGuid(tip)
+  if g and g ~= guid then return nil end
   local t = A.Util.ReadableString(safe(line.GetText, line), "loot source name")
   return t ~= "" and t or nil
 end
 
--- What the loot slot comes from, by name: the corpse (a creature GUID), or the node, container or item (a tooltip).
+-- An opened item is found in the bags by its GUID: its name is the item's, whatever the cursor points at.
+local function bagItemName(guid)
+  if not (C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
+  local C = C_Container
+  for bag = 0, NUM_BAG_SLOTS or 4 do
+    local n = safe(C and C.GetContainerNumSlots or GetContainerNumSlots, bag) or 0
+    for slot = 1, n do
+      local loc = safe(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
+      local g = loc and safe(C_Item.GetItemGUID, loc)
+      if A.Util.Readable(g) and g == guid then
+        local info = C and C.GetContainerItemInfo and safe(C.GetContainerItemInfo, bag, slot)
+        local link = type(info) == "table" and A.Util.ReadableString(info.hyperlink, "item link") or nil
+        return link and link:match("%[(.-)%]") or nil
+      end
+    end
+  end
+end
+
+-- What the loot slot comes from, by name: the corpse (a creature GUID), the opened item (found in the bags by its
+-- GUID), or the node or container (the world tooltip, checked above).
 -- nil when the client gives none, or the slot has several sources (area looting): the line stays generic. With no
 -- source info at all, the name of a dead target is the best there is.
 local function lootSourceName(slot)
@@ -156,7 +201,8 @@ local function lootSourceName(slot)
   if not guid or guid2 ~= nil then return nil end
   local kind = guid:match("^(%a+)%-")
   if kind == "Creature" or kind == "Vehicle" or kind == "Pet" then return unitNameOf(guid) end
-  if kind == "GameObject" or kind == "Item" then return tooltipTitle() end
+  if kind == "GameObject" then return worldObjectName(guid) end
+  if kind == "Item" then return bagItemName(guid) end
 end
 
 local function currentSource() return lootSource:Get(now()) end
@@ -523,6 +569,7 @@ end
 
 A.Events.Register("QUEST_ACCEPTED", onQuestAccepted)
 A.Events.Register("QUEST_COMPLETE", onQuestComplete)
+A.Events.Register("QUEST_REMOVED", onQuestRemoved)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
 A.Events.Register("PLAYER_LOGIN", function() lastMoney = readMoney() end)

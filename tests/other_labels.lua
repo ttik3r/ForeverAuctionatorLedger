@@ -85,6 +85,13 @@ return function(A, eq, fresh, NOW)
     v:RepairCost(700) -- a stale reading after the repair
     eq(shape(v:Money(-50, 12)), "vendor:Vendor=-50", "repair: after the repair, a later drop is Vendor")
 
+    -- a repair paid from guild funds books nothing here, and the merchant's cost falls to 0: nothing is left to repair
+    v = O.NewVendorTracker(); v:Open(10); v:RepairCost(700)
+    v:RepairCost(0)
+    eq(shape(v:Money(-50, 11)), "vendor:Vendor=-50", "repair: a cost read as 0 leaves nothing to repair")
+    v:RepairCost(-5)
+    eq(shape(v:Money(-50, 12)), "vendor:Vendor=-50", "repair: a non-positive reading leaves nothing to repair")
+
     v = O.NewVendorTracker(); v:RepairCost(700)
     eq(shape(v:Money(-50, 11)), "", "repair: no merchant window, nothing is recorded")
 
@@ -127,10 +134,12 @@ return function(A, eq, fresh, NOW)
     YOU_LOOT_MONEY, LOOT_MONEY_SPLIT = "You loot %s", "Your share of the loot is %s."
     O.ResetPatterns()
     local names = { "GetTime", "GetNumLootItems", "GetLootSlotType", "GetLootSlotInfo", "GetLootSourceInfo", "UnitExists",
-      "UnitIsDead", "UnitGUID", "UnitName", "GameTooltip", "GameTooltipTextLeft1", "issecretvalue" }
+      "UnitIsDead", "UnitGUID", "UnitName", "GameTooltip", "GameTooltipTextLeft1", "issecretvalue", "UIParent",
+      "WorldFrame", "NUM_BAG_SLOTS", "C_Container", "ItemLocation", "C_Item" }
     local saved = {}
     for _, n in ipairs(names) do saved[n] = _G[n] end
     local clock, guids, units, tip, secret = 1000, { "Creature-0-1-2-3-4-5" }, {}, nil, nil
+    local owner, tipGuid, bagGuids = UIParent, nil, {}
     GetTime = function() return clock end
     GetNumLootItems = function() return 2 end
     GetLootSlotType = function(i) return i == 1 and 2 or 1 end
@@ -140,8 +149,17 @@ return function(A, eq, fresh, NOW)
     UnitIsDead = function(u) return units[u] ~= nil and units[u].dead == true end
     UnitGUID = function(u) return units[u] and units[u].guid end
     UnitName = function(u) return units[u] and units[u].name end
-    GameTooltip = { IsShown = function() return tip ~= nil end }
+    GameTooltip = { IsShown = function() return tip ~= nil end, GetOwner = function() return owner end,
+      GetTooltipData = function() return tipGuid and { guid = tipGuid } or {} end }
     GameTooltipTextLeft1 = { GetText = function() return tip end }
+    UIParent, WorldFrame = { name = "UIParent" }, { name = "WorldFrame" }
+    NUM_BAG_SLOTS = 1
+    C_Container = { GetContainerNumSlots = function() return 3 end,
+      GetContainerItemInfo = function(bag, slot)
+        if bagGuids[bag] and bagGuids[bag][slot] then return { hyperlink = "|cffffffff|Hitem:1::::::::|h[Small Pouch]|h|r" } end
+      end }
+    ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+    C_Item = { GetItemGUID = function(loc) return bagGuids[loc.bag] and bagGuids[loc.bag][loc.slot] end }
     issecretvalue = function(v) return secret ~= nil and rawequal(v, secret) end
     local function lootLine(amount, what)
       local n = #AHLEDGER_DB.other
@@ -167,13 +185,29 @@ return function(A, eq, fresh, NOW)
     units = { target = { guid = "Creature-0-1-2-3-4-9", name = "Old Corpse", dead = true } }
     eq(lootLine(500, "5 Silver"), "Loot", "loot source: a dead target that is not the source is not named")
 
-    -- a node, a container, an opened item: the tooltip title
+    -- a node or a container: the tooltip, when it hangs on the world (and is the source's, where it says)
     clock = 1030; units = {}
-    guids = { "GameObject-0-1-2-3-4-5" }; tip = "Copper Vein"
+    guids = { "GameObject-0-1-2-3-4-5" }; tip = "Copper Vein"; owner = UIParent
     eq(lootLine(500, "5 Silver"), "Copper Vein", "loot source: a node by its tooltip")
-    clock = 1040; guids = { "Item-0-1-2-3-4-5" }; tip = "Small Pouch"
-    eq(lootLine(500, "5 Silver"), "Small Pouch", "loot source: an opened item by its tooltip")
-    clock = 1050; tip = nil
+    clock = 1032; owner = WorldFrame
+    eq(lootLine(500, "5 Silver"), "Copper Vein", "loot source: a world tooltip on the WorldFrame")
+    clock = 1034; owner = { button = true }
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: a tooltip on a button is not the node")
+    clock = 1036; owner = nil
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: a tooltip with no owner is not the node")
+    clock = 1038; owner = UIParent; tipGuid = "GameObject-0-1-2-3-4-9"
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: a tooltip of another object is not the node")
+    clock = 1039; tipGuid = "GameObject-0-1-2-3-4-5"
+    eq(lootLine(500, "5 Silver"), "Copper Vein", "loot source: the tooltip's own GUID matches"); tipGuid = nil
+
+    -- an opened item is found in the bags by its GUID, whatever the tooltip shows
+    clock = 1040; guids = { "Item-0-1-2-3-4-5" }; tip = "Something Else"; owner = { button = true }
+    bagGuids = { [1] = { [2] = "Item-0-1-2-3-4-5" } }
+    eq(lootLine(500, "5 Silver"), "Small Pouch", "loot source: an opened item by its GUID in the bags")
+    bagGuids = { [1] = { [2] = "Item-0-1-2-3-4-8" } }; clock = 1042
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: an item not in the bags is not named by the tooltip")
+    bagGuids = {}
+    clock = 1050; tip = nil; guids = { "GameObject-0-1-2-3-4-5" }; owner = UIParent
     eq(lootLine(500, "5 Silver"), "Loot", "loot source: no tooltip, no name")
     clock = 1060; tip = "Secret Title"; secret = tip
     eq(lootLine(500, "5 Silver"), "Loot", "loot source: a secret tooltip is not read"); secret = nil
@@ -221,6 +255,24 @@ return function(A, eq, fresh, NOW)
       eq(rec and rec.kind, "quest", "quest title: kind of quest " .. id)
       return rec and rec.source
     end
+
+    -- a quest abandoned before the turn-in leaves no title behind
+    A.Events.Dispatch("QUEST_ACCEPTED", 3, 7010)
+    A.Events.Dispatch("QUEST_REMOVED", 7010)
+    eq(turnIn(7010, 100), "Quest", "quest title: an abandoned quest's cached title is dropped")
+
+    -- QUEST_REMOVED right after the reward dialog (before QUEST_TURNED_IN) keeps the title
+    openID, openTitle, reward = 7011, "Last Orders", 0
+    A.Events.Dispatch("QUEST_COMPLETE")
+    A.Events.Dispatch("QUEST_REMOVED", 7011)
+    eq(turnIn(7011, 1500), "Last Orders", "quest title: a removal during the turn-in keeps the title")
+
+    -- the reward dialog was left long ago and the quest is abandoned now: dropped
+    openID, openTitle = 7012, "Never Finished"
+    A.Events.Dispatch("QUEST_COMPLETE")
+    clock = clock + O.WINDOW + 5
+    A.Events.Dispatch("QUEST_REMOVED", 7012)
+    eq(turnIn(7012, 700), "Quest", "quest title: a dialog seen long ago does not keep an abandoned quest")
 
     -- the log has already lost the quest at turn-in; the reward dialog named it (its reward money read as 0)
     openID, openTitle, reward = 7001, "The Lost Ledger", 0
