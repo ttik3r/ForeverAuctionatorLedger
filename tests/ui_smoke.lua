@@ -7383,6 +7383,15 @@ do
   -- entry points: the Bags page's header button and its Disenchant column header open the window
   UIx.CloseDisenchant()
   check(not win:IsShown(), "the window did not close")
+  -- closed and with no key bound: a refresh (each bag pass runs one) reads no bags and leaves the button blank
+  do
+    local realBuild, builds = A.DEHelper.Build, 0
+    A.DEHelper.Build = function(...) builds = builds + 1; return realBuild(...) end
+    UIx.RefreshDisenchant()
+    check(builds == 0, "the closed, unbound helper still read the bags")
+    check(btn:GetAttribute("type") == nil, "the closed, unbound helper left the button armed")
+    A.DEHelper.Build = realBuild
+  end
   local host = CreateFrame("Frame", nil, UIParent)
   host:SetSize(700, 300)
   host:SetPoint("CENTER")

@@ -136,10 +136,22 @@ local function paint()
   paintStatus()
 end
 
+-- Bound to a key: the button works with the window closed, so it keeps its pick fresh.
+local function wanted()
+  if win and win:IsShown() then return true end
+  return GetBindingKey and GetBindingKey("CLICK AHLedgerDEButton:LeftButton") ~= nil
+end
+
 -- ## Refresh: read the bags, pick, arm. Out of combat only.
 
+-- Only while someone can press the button (the window shows or a key is bound) or the mailbox asked to open it: a
+-- closed, unbound helper reads no bags and stays blank (UI.OpenDisenchant and a new key binding pick again).
 local function refresh()
   if not (btn and A.DB.ready) then return end
+  if not (wanted() or openAfterScan) then
+    if not inCombat() then target = nil; blank() end
+    return
+  end
   if inCombat() then dirty = true; return end
   dirty = false
   state = (A.Modules.On("disenchant") and not bagsOff()) and DH.Build(A.DB.Get(), time())
@@ -379,12 +391,6 @@ end
 
 -- ## Events
 
--- Bound to a key: the button works with the window closed, so it keeps its pick fresh.
-local function wanted()
-  if win and win:IsShown() then return true end
-  return GetBindingKey and GetBindingKey("CLICK AHLedgerDEButton:LeftButton") ~= nil
-end
-
 A.OnReady(function()
   ensure()
   refresh()
@@ -410,6 +416,7 @@ A.OnReady(function()
   end)
   A.Data.Subscribe(function() if wanted() then later() end end)
   A.SellAdvisor.Subscribe(function()
+    -- refresh only reads the bags while the window shows, a key is bound or the mailbox asked to open it
     refresh()
     if openAfterScan then
       openAfterScan = false
