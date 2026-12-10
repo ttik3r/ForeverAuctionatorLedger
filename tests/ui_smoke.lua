@@ -3176,6 +3176,18 @@ do
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
+    -- the header counts every deal, not just the DD.LIMIT rows kept: "N of M profitable" with M above the rows shown
+    local all, profitable = #de.rows, 0
+    for _, r in ipairs(de.rows) do if r.profit > 0 then profitable = profitable + 1 end end
+    local realLimit = DD.LIMIT
+    DD.LIMIT = 2; DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
+    local want = ("%d of %d profitable"):format(profitable, all)
+    check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
+    check((dp.info:GetText() or ""):find(want, 1, true) and (dp.infoFull or ""):find(want, 1, true),
+      "limit 2: the header should read '" .. want .. "': " .. tostring(dp.info:GetText()))
+    DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
   end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
