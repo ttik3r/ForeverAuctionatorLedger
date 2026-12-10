@@ -102,13 +102,15 @@ function V1.GetPostHint(item)
 end
 
 -- Market value of an item: the median of daily closes over the last 14 days (own candles, else
--- Auctionator's daily low; Auctionator's current price under 3 days of data). Returns
+-- Auctionator's daily low; Auctionator's current price under 3 days of data). An item link prices its own version
+-- (History.DBKeyForItem: a random-suffix version's price key). Returns
 -- copper, { source ("median"|"current"|"thin"), days, volatility (% of the value, or nil),
 -- volume (median listed quantity per day, or nil) }, or nil without any price.
 function V1.GetMarketValue(item)
   return call(item, "all", function(db, it)
     if not it.itemID then return nil end
-    local v = A.Market.ValueOf(tostring(it.itemID), time(), db)
+    local key = (type(item) == "string" and A.History and A.History.DBKeyForItem(item)) or tostring(it.itemID)
+    local v = A.Market.ValueOf(key, time(), db)
     if not v.value then return nil end
     return v.value, { source = v.source, days = v.days, volatility = v.volatility, volume = v.volume }
   end)
