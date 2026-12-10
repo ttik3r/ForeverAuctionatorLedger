@@ -161,6 +161,7 @@ function DB.MigrateSettings(s)
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
   s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
+  s.useMastercraft = nil -- Mastercraft is no longer read
   migrateWatch(s)
   migrateModules(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in

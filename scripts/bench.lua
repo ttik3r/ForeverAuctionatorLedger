@@ -18,7 +18,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -268,13 +268,6 @@ bench("Market.Series 1 item all (cands+recs)", function()
   local recs = M.ItemRecords(db, { itemID = 1005, name = "Item 5" }, nil)
   M.Series(A.History.History("1005"), recs, nil, nil, db.candles["1005"]) end)
 bench("Cost.Basis x300 items", function() for i = 1, 300 do A.Cost.Basis(db, { itemID = 1000 + i, name = "Item " .. i }) end end, 3)
-do -- Mastercraft absent in a client with ~60k globals: the _G scan runs once, not per lookup (AHL-178)
-  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = true end
-  A.Mastercraft.Recheck()
-  limit("Cost.Basis x300, no Mastercraft, 60k globals", 100, bench("Cost.Basis x300, no Mastercraft, 60k globals", function()
-    for i = 1, 300 do A.Cost.Basis(db, { itemID = 900000 + i, name = "Unrecorded " .. i }) end end, 3))
-  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = nil end
-end
 bench("Wallet.PerChar", function() A.Wallet.PerChar(db, nil, now) end)
 bench("Wallet.NetWorth all", function() A.Wallet.NetWorth(db, nil, nil, now) end)
 bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)

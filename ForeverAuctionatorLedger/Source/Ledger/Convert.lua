@@ -1,6 +1,6 @@
 -- Convert first (AHL-67), pure Lua: an item that is worth more as something else. For a raw item that is
--- the only reagent of a cached recipe (cloth to a bolt, ore to a bar, an essence combined: our recipes
--- and Mastercraft's, whoever knows them) it compares, per unit of the raw item:
+-- the only reagent of a cached recipe (cloth to a bolt, ore to a bar, an essence combined: our cached
+-- recipes, whoever knows them) it compares, per unit of the raw item:
 --   selling it raw   the AH price after the cut
 --   crafting it      the product's AH price after the cut (Crafting.Breakdown, the one craft computation)
 --                    divided by the units of the raw item one craft takes
@@ -57,11 +57,10 @@ function CV.Verdict(itemID, ctx)
   return best
 end
 
--- The index of the recipes the tooltip converts, kept while its inputs stand: the Mastercraft recipe table it read
--- (Mastercraft.Recipes hands the same table back until a reload, an edit or its own expiry) and our cached recipes
+-- The index of the recipes the tooltip converts, kept while its input stands: our cached recipes
 -- (the table and every recipe in it, by identity: Crafting.Add stores a new one). It holds no prices, so a price
 -- change leaves it alone.
-local idx -- { mc, own, n, snap = { [recipeID] = rec }, index }
+local idx -- { own, n, snap = { [recipeID] = rec }, index }
 
 local function sameOwn(own, snap, n)
   local c = 0
@@ -73,14 +72,12 @@ local function sameOwn(own, snap, n)
 end
 
 local function recipeIndex(db)
-  local MC = A.Mastercraft
-  local mc = MC and MC.Recipes and MC.Recipes() or nil
   local own = db.recipes
   local c = idx
-  if c and c.mc == mc and c.own == own and (not own or sameOwn(own, c.snap, c.n)) then return c.index end
+  if c and c.own == own and (not own or sameOwn(own, c.snap, c.n)) then return c.index end
   local snap, n = {}, 0
   for id, rec in pairs(own or {}) do snap[id] = rec; n = n + 1 end
-  idx = { mc = mc, own = own, n = n, snap = snap, index = CV.Index(C.AllRecipes(db)) }
+  idx = { own = own, n = n, snap = snap, index = CV.Index(C.AllRecipes(db)) }
   return idx.index
 end
 

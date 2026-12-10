@@ -67,7 +67,7 @@ function IS.Compute(db, item, startT, now)
   if S.avgSell and S.avgBuy then
     S.netPerUnit = S.avgSell - S.cut / S.soldQty - S.avgBuy
   end
-  -- Cost basis (overrides, purchases of all time, Mastercraft) against this period's selling.
+  -- Cost basis (overrides, purchases of all time, crafts) against this period's selling.
   S.cost, S.costSource = A.Cost.Basis(db, item)
   if S.cost and S.avgSell then
     S.profitPerUnit = S.avgSell - S.cut / S.soldQty - S.cost

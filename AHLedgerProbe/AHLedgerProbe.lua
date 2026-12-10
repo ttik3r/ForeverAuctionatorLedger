@@ -413,44 +413,6 @@ local function guildBankProbe()
   log("guildbank", { money = try(GetGuildBankMoney), playerMoney = money() })
 end
 
--- Mastercraft: loaded?, folder name, globals, MastercraftDB layout.
-local function layout(t, depth)
-  local o, n = {}, 0
-  for k, v in pairs(t) do
-    n = n + 1
-    if n > 25 then o["..."] = "more"; break end
-    if type(v) == "table" and depth > 1 then o[tostring(k)] = layout(v, depth - 1) else o[tostring(k)] = type(v) end
-  end
-  return o
-end
-
-local function mastercraftProbe()
-  local r = { folders = {}, globals = {} }
-  local AO = C_AddOns
-  local getInfo = (AO and AO.GetAddOnInfo) or GetAddOnInfo
-  local isLoaded = (AO and AO.IsAddOnLoaded) or IsAddOnLoaded
-  local meta = (AO and AO.GetAddOnMetadata) or GetAddOnMetadata
-  local num = (AO and AO.GetNumAddOns and AO.GetNumAddOns()) or (GetNumAddOns and GetNumAddOns()) or 0
-  r.addonsScanned = num
-  for i = 1, num do
-    local info = try(getInfo, i)
-    local name = info and info[1]
-    if type(name) == "table" then name = name.name end
-    if type(name) == "string" and name:lower():find("mastercraft") then
-      local loaded = try(isLoaded, name)
-      local sv = try(meta, name, "SavedVariables")
-      local ver = try(meta, name, "Version")
-      r.folders[#r.folders + 1] = { name = name, loaded = loaded and loaded[1], savedVariables = sv and sv[1],
-        version = ver and ver[1] }
-    end
-  end
-  for k, v in pairs(_G) do
-    if type(k) == "string" and k:lower():find("^mastercraft") then r.globals[k] = type(v) end
-  end
-  if type(MastercraftDB) == "table" then r.dbKeys = layout(MastercraftDB, 2) else r.dbKeys = type(MastercraftDB) end
-  log("mastercraft", r)
-end
-
 -- Tradeskill (open a profession window first): what the client gives the level up planner (AHL-65):
 -- skill levels, the skill-up colour of each recipe (relativeDifficulty / skillType), any numeric thresholds
 -- in the recipe info, numSkillUps and cooldowns, through C_TradeSkillUI and the classic GetTradeSkill* API.
@@ -1043,7 +1005,6 @@ local topics = {
   owned = function() ownedProbe("manual") end,
   zone = zoneProbe,
   rules = rulesProbe,
-  mastercraft = mastercraftProbe,
   guildbank = guildBankProbe,
   loot = lootProbe,
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
@@ -1052,7 +1013,7 @@ local topics = {
   glyphs = glyphProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
-local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail", "calendar" }
+local ALL = { "api", "rules", "zone", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
   local ok, err = pcall(topics[t])
@@ -1093,6 +1054,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | events | dump | clear | chat on|off")
   end
 end

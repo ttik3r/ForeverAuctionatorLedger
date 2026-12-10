@@ -11,7 +11,7 @@
 ## Dependencies: Auctionator
 ## Group: Auctionator
 ## Category: Auctions
-## OptionalDeps: Journalator, Mastercraft, MastercraftForever, Mastercraft-Forever
+## OptionalDeps: Journalator
 ## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 ## X-License: MIT
@@ -56,7 +56,6 @@ Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
-Source/Integration/Mastercraft.lua
 Source/Integration/Ellesmere.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua

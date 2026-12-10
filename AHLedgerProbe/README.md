@@ -18,14 +18,13 @@ Copy the `AHLedgerProbe` folder into the Forever client's Interface/AddOns folde
 
 ## Commands
 
-`/ahlprobe <topic>`. `all` runs api, rules, zone, mastercraft, guildbank, owned, mail and calendar in one go.
+`/ahlprobe <topic>`. `all` runs api, rules, zone, guildbank, owned, mail and calendar in one go.
 
 | Topic | What it logs |
 |---|---|
 | `api` | presence and `type()` of every API the ledger may use, the `ERR_AUCTION_*` strings, Auctionator API, build info, an `issecretvalue` self-test |
 | `rules` | `Enum.GameRule` keys and which are active, `C_GameRules` functions, `GetRealmName`, `RegionalUniqueNamesEnabled` |
 | `zone` | `GetZoneText`, `GetRealZoneText`, `GetSubZoneText`, `C_Map.GetBestMapForUnit` and the map name |
-| `mastercraft` | Mastercraft folder name, loaded flag, version, SavedVariables names, every `Mastercraft*` global, top-level keys of `MastercraftDB` |
 | `guildbank` | `GetGuildBankMoney` (open the bank first) |
 | `owned` | every own auction from `GetOwnedAuctionInfo`, with the duration of your latest post |
 | `mail` | per letter: header, subject, text, `GetInboxItemLink(i, 1)`, all 12 `GetInboxInvoiceInfo` returns |
