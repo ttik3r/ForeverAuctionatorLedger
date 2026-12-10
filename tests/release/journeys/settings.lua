@@ -593,6 +593,71 @@ return {
     end,
   },
   {
+    name = "settings-check-wrap",
+    title = "A player picks a skin, opens Settings > Chat & alerts for the first time and no row is drawn over a wrapped label",
+    covers = { "fal-336-check-wrap" },
+    features = { "Setup, profiles and settings", "Alerts and chat" },
+    boot = { pro = false, size = "960x588" },
+    -- One phase per skin, each in a fresh client (a /reload between): a section is built once, on its first visit,
+    -- and the bug was in that first measurement.
+    phases = (function()
+      local out = {}
+      for _, key in ipairs({ "blizzard", "classicdark", "terminal", "ellesmere" }) do
+        out[#out + 1] = function(P)
+          local A = P.A
+          local page = H.settings(P)
+          P.step("choose the " .. key .. " skin in Settings > Look")
+          if key == "ellesmere" then
+            P.game("EllesmereUI hands the add-on its facade", function()
+              A.Ellesmere.Attach({
+                GetFont = function() return "Fonts\\FRIZQT__.TTF", "" end,
+                GetAccentColor = function() return 0.9, 0.3, 0.6 end,
+                GetPanelColor = function() return 0.1, 0.1, 0.12, 0.92 end,
+              })
+            end)
+          end
+          H.section(P, page, "look")
+          P.choose(H.ctl(page, "skin"), A.UI.Themes[key].label)
+          P.eq(A.UI.Skin.theme.name, key, "the window draws the " .. key .. " skin")
+          P.eq(P.window():GetWidth(), 960, "the window is 960 wide")
+          P.expect(P.window():GetHeight() >= 586 and P.window():GetHeight() <= 588, "the window is 960x588, not " .. P.window():GetHeight() .. " high")
+          P.expect(rawget(page.secs, "chat") == nil, "Chat & alerts is not built before this visit")
+
+          P.step("open Chat & alerts for the first time in the " .. key .. " skin")
+          H.section(P, page, "chat")
+          P.eq(page.section, "chat", "the Chat & alerts entry opens it")
+          P.look("settings chat first visit " .. key)
+
+          -- Each check's row holds its whole label (two lines or more), and the next check starts below the label.
+          local checks = {}
+          local function walk(f)
+            if f.box and f.fs and f:IsShown() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
+            for _, c in ipairs({ f:GetChildren() }) do walk(c) end
+          end
+          walk(rawget(page.secs, "chat").body)
+          table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
+          P.expect(#checks >= 5, "Chat & alerts lists its checkboxes (" .. #checks .. ")")
+          local wrapped = 0
+          for i, f in ipairs(checks) do
+            local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
+            local name = P.Ids.plain(f.fs:GetText())
+            if #lay.lines > 1 then wrapped = wrapped + 1 end
+            P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
+            local nx = checks[i + 1]
+            if nx and nx:GetLeft() < f:GetRight() then
+              P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
+                key .. ": the check under \"" .. name .. "\" starts below its last line")
+            end
+          end
+          P.expect(wrapped >= 1, key .. ": at least one label wraps to two lines at 960x588, so the test reaches the wrapped case")
+          -- the next client opens Settings on Look, so its Chat & alerts is again a first visit
+          H.section(P, page, "look")
+        end
+      end
+      return out
+    end)(),
+  },
+  {
     name = "settings-keys",
     title = "In Settings > Key bindings, Escape cancels a binding, a key sets it and Clear removes it",
     covers = {},

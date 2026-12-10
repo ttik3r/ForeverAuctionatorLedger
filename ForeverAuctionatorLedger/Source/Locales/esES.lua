@@ -2389,7 +2389,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["chars"] = "pers."
   L["%s share"] = "%s del total"
   L["after each character's next login"] = "tras el próximo inicio de sesión de cada personaje"
-  L["next login"] = "próximo inicio de sesión"
+  L["next login"] = "al conectar"
   L["%s chars"] = "%s pers."
   L["%s of items"] = "%s de los objetos"
   L["Where it came from: auction house, %s"] = "De dónde vino: CS, %s"

@@ -2389,7 +2389,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["chars"] = "перс."
   L["%s share"] = "доля %s"
   L["after each character's next login"] = "после следующего входа каждого персонажа"
-  L["next login"] = "следующий вход"
+  L["next login"] = "при входе"
   L["%s chars"] = "перс.: %s"
   L["%s of items"] = "%s предметов"
   L["Where it came from: auction house, %s"] = "Откуда: аукцион, %s"
