@@ -22,9 +22,9 @@ end
 -- fn(pro) runs after every change, synchronously, in subscription order.
 function Mode.Subscribe(fn) subscribers[#subscribers + 1] = fn end
 
--- Tell the subscribers the mode may have changed without Mode.Set (Reset everything I made, a restore or an import
--- replaced the settings table).
-function Mode.Notify()
+local switchedByAH = false -- the Auction House switched to Goblinomics and nobody has switched since (see the end)
+
+local function notify()
   local pro = Mode.Pro()
   for _, fn in ipairs(subscribers) do
     local ok, err = pcall(fn, pro)
@@ -32,15 +32,23 @@ function Mode.Notify()
   end
 end
 
+-- Tell the subscribers the mode may have changed without Mode.Set (a profile switch, Reset everything I made, a
+-- restore or an import replaced the settings). All of those are the player's own doing, so the Auction House's switch
+-- is forgotten: closing the Auction House no longer switches back.
+function Mode.Notify()
+  switchedByAH = false
+  notify()
+end
+
 -- Switch the mode. Writes the setting and notifies. No A.Data.Changed(): no record changed, nothing recomputes.
 -- Turning it on also sets settings.goblinHintSeen (Mode.Used), whichever switch did it.
 function Mode.Set(on)
   local s = settings()
   if not s then return false end
-  Mode.switchedByAH = false -- any switch but the Auction House's own is the player's: it stays when the AH closes
+  switchedByAH = false -- any switch but the Auction House's own is the player's: it stays when the AH closes
   s.goblinomics = on and true or false
   if on then s.goblinHintSeen = true end
-  Mode.Notify()
+  notify()
   return true
 end
 
@@ -68,11 +76,11 @@ end
 A.Events.Register("AUCTION_HOUSE_SHOW", function()
   if not ahSwitch() or Mode.Pro() then return end
   Mode.Set(true)
-  Mode.switchedByAH = true
+  switchedByAH = true
 end)
 
 A.Events.Register("AUCTION_HOUSE_CLOSED", function()
-  if not Mode.switchedByAH then return end
-  Mode.switchedByAH = false
+  if not switchedByAH then return end
+  switchedByAH = false
   if Mode.Pro() then Mode.Set(false) end
 end)
