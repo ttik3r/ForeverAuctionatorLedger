@@ -761,6 +761,7 @@ local STEPS = {
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
   { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
+  { "journalatorPairs", function(db) A.JImport.Relink(db) end }, -- after "ah": it redoes the tags of what it pairs
   -- after repairKeys: a repaired key is what a record and its posting share (copy: the login load). A cancel it links
   -- copies its posting's cancelFee, which may be a purchase's price (FAL-305): the buy-fee check runs on it again.
   -- Nothing may assume this is the last step: another step can come before or after it.
