@@ -142,9 +142,10 @@ Everything stays in the game client: no server, no companion app, nothing sent a
 - **Questions:** `/fal help` in the game, or the [docs](https://ttik3r.github.io/ForeverAuctionatorLedger/docs/) on
   the website, with the in-game help's answers.
 - **Chat:** join the [Discord](https://discord.gg/ah7rYrht85) for questions, bug reports and ideas.
-- **Bugs:** run `/fal bug`. It opens a plain-text report (versions, settings, record counts and the last errors;
-  names, realms and gold amounts are left out). Nothing is sent: copy it into a
-  [bug report](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=bug-report.yml).
+- **Bugs:** run `/fal bug`. Pick where the bug is and what happens, add a few words, then copy one box: a line
+  to paste in the Discord's #bugs, or a link that opens a filled-in
+  [bug report](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=bug-report.yml) on GitHub.
+  Names, realms and gold amounts are left out, and nothing is sent by the addon.
 - **Ideas:** open a [feature request](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=feature-request.yml).
 - **Security problems** go privately: see [SECURITY.md](SECURITY.md).
 

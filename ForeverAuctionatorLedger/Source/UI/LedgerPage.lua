@@ -225,6 +225,14 @@ function UI.CreateLedgerPage(parent, ctx)
       local ap = ctx.Page("activity")
       if ap and self.e then ap:SetView(self.e.other and "other" or "ah") end
     end)
+    r:SetScript("OnEnter", function(self)
+      if not (GameTooltip and self.e) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.name:GetText() or "")
+      GameTooltip:AddLine(A.L["Click: open it in Activity"], 0.8, 0.8, 0.8)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     rrows[i] = r
     return r
   end

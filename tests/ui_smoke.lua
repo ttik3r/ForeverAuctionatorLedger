@@ -379,6 +379,11 @@ do -- the recent list reaches the page bottom and shows rows
   local shown = 0
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
   check(shown >= 3, "the recent list shows too few rows: " .. shown)
+  -- the row's tooltip names it and where a click goes
+  local r1 = lp.recentRows[1]
+  r1:GetScript("OnEnter")(r1)
+  local tip = tipText(); r1:GetScript("OnLeave")(r1)
+  check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -856,6 +861,48 @@ local function rowWhere(pred)
     end
   end
   return found
+end
+-- FAL-335: Shift-click on an item row opens that item in Market and leaves the row's shopping list alone
+local function shiftOpensMarket(r, what, listName)
+  check(r, "no row frame for " .. what .. " (shift-click)")
+  if not r then return end
+  local itemID = r._pgData.itemID
+  local before = #(PG.data.shoppingLists[listName] or {})
+  PG.setMods(true); click(r, what .. " (shift)"); PG.setMods(); tickSeconds(0.25); checkNoErrors(what .. " shift-click")
+  check(view.page == "market" and view.pages.market.sel == tostring(itemID), "shift-click on a " .. what .. " should open item " .. tostring(itemID) .. " in Market (page " .. tostring(view.page) .. ", item " .. tostring(view.pages.market.sel) .. ")")
+  check(#(PG.data.shoppingLists[listName] or {}) == before, "shift-click on a " .. what .. " should not add to \"" .. listName .. "\"")
+end
+do -- Stats > Characters and Stats > Capital: a character row click filters to it, and the row shows it is the one picked
+  local sp = view.pages.stats
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
+  for _, e in ipairs({ { "chars", "Characters net worth", function() return sp.sections.chars.worthList end },
+      { "capital", "Capital characters", function() return sp.sections.capital.charList end } }) do
+    sp:Select(e[1]); tickSeconds(0.3)
+    local rows = e[3]().rows or {}
+    check(#rows >= 2, e[2] .. ": the test needs two character rows, not " .. #rows)
+    local function frameOf(d) return rowWhere(function(x) return x == d end) end
+    local r = rows[1] and frameOf(rows[1])
+    if r then
+      local char = rows[1].char
+      click(r, e[2] .. " row"); tickSeconds(0.3)
+      check(A.UI.state.char == char and visibleButton("Filters (1)"), e[2] .. ": the click should filter to " .. tostring(char))
+      -- the count fits on the button at the largest text size in the smallest window
+      local w0, h0 = win:GetSize()
+      win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(2); tickSeconds(0.3)
+      local fb, fs = view.filters, view.filters.fs
+      local tw = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+      check(fb:GetText() == "Filters (1)" and tw + 16 <= fb:GetWidth(), e[2] .. ": \"Filters (1)\" is cut off at the largest text size (" .. tw .. " + the 16 padding in " .. fb:GetWidth() .. ")")
+      A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      rows = e[3]().rows or {}
+      local picked, other
+      for _, d in ipairs(rows) do if d.char == char then picked = frameOf(d) elseif not other then other = frameOf(d) end end
+      check(picked and picked.sel and picked.sel:IsShown(), e[2] .. ": the picked character's row should show as selected")
+      check(not (other and other.sel and other.sel:IsShown()), e[2] .. ": another character's row shows as selected")
+    else check(false, e[2] .. ": no visible character row") end
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+  end
+  A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
 end
 local srcRow = view.pages.ledger.sourceRows[1]
 check(srcRow and visible(srcRow), "no visible source row on the ledger")
@@ -3100,6 +3147,37 @@ do
       check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
+    -- FAL-348: an amount in gold, silver and copper shows whole once the box loses focus, in the smallest window at
+    -- the normal and the largest text size, and the box still leaves Reserve and the hint their room
+    do
+      local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+      local kept = db.settings.planMinProfit
+      local fs = pv.minBox:CreateFontString(nil, "OVERLAY", Sk.FONT)
+      fs:Hide()
+      for _, amount in ipairs({ "3g 55s 26c", "99g 99s 99c" }) do
+        type_(pv.minBox, amount)
+        for _, ts in ipairs({ 0, 4 }) do
+          win:SetSize(840, 498); Sk.ApplyTextSize(ts); tickSeconds(0.3)
+          local where = amount .. ", text +" .. ts
+          check(not pv.minBox.edit:HasFocus() and pv.minBox:GetText() == amount, "Min profit should show " .. where .. ", got " .. pv.minBox:GetText())
+          fs:SetText(pv.minBox:GetText())
+          local il, ir = pv.minBox.edit:GetTextInsets()
+          local room = pv.minBox.edit:GetWidth() - il - ir
+          check(fs:GetUnboundedStringWidth() <= room + 0.5,
+            ("Min profit clips %s: text %.0f px, room %.0f px"):format(where, fs:GetUnboundedStringWidth(), room))
+          local bl, _, bw = pv.minBox:GetRect()
+          local fl, _, fw = pv.frame:GetRect()
+          local rl = pv.reserveLink:GetRect()
+          local hl, _, hw = pv.hint:GetRect()
+          check(bl + bw <= fl + fw + 0.5, "Min profit box leaves the page: " .. where)
+          check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
+          local _, _, ww = pv.week:GetRect()
+          check(pv.week:GetRect() + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+        end
+        Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      end
+      db.settings.planMinProfit = kept; dp:RefreshPlan(); tickSeconds(0.2)
+    end
     -- a typo keeps the saved minimum and the box shows it again
     local kept = db.settings.planMinProfit
     type_(pv.minBox, "lots")
@@ -3207,6 +3285,32 @@ do
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Sniper"), "Sniper mode (after plan)")
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
+  click(visibleButton("Plan"), "Plan again")
+  check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  PG.slash("/fal sniper"); tickSeconds(0.2)
+  check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
+    "/fal sniper from Plan must select and show Sniper")
+  -- FAL-346: the (?) comes and goes with the info line; the bar buttons move with it at once, not on the next refresh
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local barButtons = { dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton }
+  dp:SetInfo("")
+  check(not dp.helpButton:IsShown(), "(?) hidden with no info line")
+  dp:SetInfo("First sentence. Second sentence.")
+  check(visible(dp.helpButton), "(?) shown for a two-sentence info line")
+  local hr, shown = rect(dp.helpButton), 0
+  for _, b in ipairs(barButtons) do
+    if visible(b) then
+      shown = shown + 1
+      check(not overlaps(rect(b), hr), "Sniper bar: " .. tostring(textOf(b)) .. " overlaps (?) when the info line appears")
+    end
+  end
+  check(shown > 0, "Sniper bar shows no buttons")
+  dp:SetInfo("")
+  local right = 0
+  for _, b in ipairs(barButtons) do if visible(b) then right = math.max(right, rect(b)[3]) end end
+  check(right > hr[1] + 1, "Sniper bar: buttons leave a gap where the hidden (?) was")
+  dp:Refresh(); tickSeconds(0.2)
 end
 
 -- Goblinomics tab bar (AHL-101, FAL-290): Stats and Market as real tabs next to Plan; Activity opens without one, and the Ledger page's tiles fit
@@ -3393,6 +3497,9 @@ do
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
+  shiftOpensMarket(rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end), "disenchant row", "Ledger Disenchant")
+  goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
   -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
@@ -3536,6 +3643,14 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  -- Shift-click on a vendor deal and a craft-for-vendor row opens Market (VendorDealsList onItemOpen)
+  shiftOpensMarket(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row", VD.LIST_NAME)
+  goTo("Vendor", "goldmaking")
+  click(visibleButton("Craft for vendor"), "Craft for vendor (shift)"); tickSeconds(0.25)
+  shiftOpensMarket(rowWhere(function(d) return d.materials ~= nil end), "craft for vendor row", VD.CRAFT_LIST_NAME)
+  goTo("Vendor", "goldmaking")
+  click(visibleButton("Under the vendor price"), "back to vendor deals (shift)"); tickSeconds(0.25)
+  check(not vd:Craft() and vd.list.frame:IsShown(), "the deals list should be back after the shift-clicks")
   do -- items the client has not loaded: the lists say loading, not "No ... deals"
     local stubbed = C_Item.GetItemInfo
     C_Item.GetItemInfo = function() return nil end
@@ -3600,6 +3715,12 @@ do
   PG.data.shoppingLists[F.WRIT_LIST] = nil
   click(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
   check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row click should list its item")
+  -- Shift-click on a writ row opens its item in Market (CratesList onItemOpen)
+  shiftOpensMarket(rowWhere(function(d) return d.writID ~= nil end), "writ row", F.WRIT_LIST)
+  goTo("Disenchant", "goldmaking")
+  click(visibleButton("Crates"), "Crates mode (after shift)"); tickSeconds(0.3)
+  if not cr:Writs() then click(cr.chips.writs, "Writs view (after shift)"); tickSeconds(0.3) end
+  check(cr:Writs() and cr.writList.frame:IsShown(), "the writs list should be back after the shift-click")
   click(cr.chips.crates, "Crates view"); tickSeconds(0.2)
   check(not cr:Writs() and cr.list.frame:IsShown(), "the crates list should come back")
   H.HomePrice = realHome
@@ -3776,6 +3897,25 @@ if charEntry then
   check(A.UI.state.char == name, "filters menu did not set the character")
   tickSeconds(0.3); checkNoErrors("filter")
   check(view.filters:GetText() == "Filters (1)", "Filters button should show the active count")
+  -- At the largest text size, pick an auction house too: "Filters (2)" fits its button (FAL-337)
+  local largest = 0
+  for _, t in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, t.offset) end
+  A.UI.Skin.ApplyTextSize(largest); tickSeconds(0.3)
+  entries = openMenu(view.filters, "filters menu (auction house)")
+  local ahEntry
+  for _, k in ipairs({ "Alliance", "Horde", "Blackwater" }) do ahEntry = ahEntry or menuEntry(entries, A.L[k]) end
+  check(ahEntry, "filters menu lists no auction house for the picked character")
+  if ahEntry then
+    click(ahEntry, "filters auction house"); tickSeconds(0.3); checkNoErrors("filter auction house")
+    local fs = view.filters.fs
+    check(view.filters:GetText() == "Filters (2)", "Filters button should count both filters")
+    check(fs:GetStringWidth() <= view.filters:GetWidth() - 8,
+      string.format("Filters (2) needs %.0f px in a %.0f px button at the largest text size", fs:GetStringWidth(), view.filters:GetWidth()))
+    entries = openMenu(view.filters, "filters menu (all auction houses)")
+    click(menuEntry(entries, "All available"), "filters all auction houses")
+    check(A.UI.state.ah == nil, "All available did not clear the auction house")
+  end
+  A.UI.Skin.ApplyTextSize(0); tickSeconds(0.3)
   entries = openMenu(view.filters, "filters menu again")
   click(menuEntry(entries, "All characters"), "filters all characters")
   check(A.UI.state.char == nil, "All characters did not clear the filter")
@@ -7771,25 +7911,61 @@ do
   plain:Hide(); act:Hide(); host:Hide()
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
 end
--- /fal bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
+-- /fal bug (AHL-93, FAL-347): the dialog opens on the open page's area, the player picks where and what through the
+-- dropdowns and types a line, and the report, the Discord line and the GitHub link follow; it fits 820x470 at text 15
 do
   local Sk = A.UI.Skin
   Sk.ApplyTextSize(3)
+  view:SetPage("bags"); tickSeconds(0.3)
   PG.slash("/fal bug"); tickSeconds(0.3)
   local d = _G.AHLedgerBugReport
   check(d and d:IsShown(), "/fal bug did not open the bug report dialog")
-  local text = d and d.edit and textOf(d.edit) or ""
-  check(text:find("AHLedger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  local function text() return d and d.edit and textOf(d.edit) or "" end
+  check(text():find("Forever Auctionator Ledger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  check(text():find("Area: bags", 1, true) ~= nil, "/fal bug on the Bags page should preset the Bags area")
+  check(d.area.frame:GetText() == A.Modules.Label("bags"), "the area dropdown should read Bags, got " .. tostring(d.area.frame:GetText()))
   check(d:GetWidth() <= 820 and d:GetHeight() <= 470, "bug report dialog does not fit 820x470")
   local function inside(child)
     local l, b, w, h = child:GetRect(); local L, B, W, H = d:GetRect()
     return l >= L and b >= B and l + w <= L + W and b + h <= B + H
   end
-  check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
-  check(d.link and d.link:IsShown() and inside(d.link), "the Discord link is outside the bug report dialog")
-  check(d.link and d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
+  for name, f in pairs({ text = d.edit:GetParent(), area = d.area.frame, problem = d.problem.frame, said = d.said,
+    discord = d.discord, github = d.github, link = d.link }) do
+    check(f:IsShown() and inside(f), "the bug report's " .. name .. " box is outside the dialog")
+  end
+  check(d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
+
+  -- Pick the Sniper through the area menu: its heading is there and the report switches to the Sniper's facts.
+  local entries = openMenu(d.area.frame, "bug report area")
+  check(menuEntry(entries, A.L["Goblinomics tools"]) ~= nil, "the area menu has no Goblinomics tools heading")
+  click(menuEntry(entries, A.Modules.Label("sniper")), "area menu Sniper"); tickSeconds(0.3)
+  check(d.area.frame:GetText() == A.Modules.Label("sniper"), "the area dropdown should read Sniper after the pick")
+  check(text():find("Area: sniper", 1, true) and text():find("\nsniper: module on", 1, true), "picking Sniper should add its facts")
+  -- Pick the kind of problem.
+  entries = openMenu(d.problem.frame, "bug report problem")
+  click(menuEntry(entries, A.L["A button, key or menu does nothing"]), "problem menu Does nothing"); tickSeconds(0.3)
+  check(text():find("Problem: Does nothing", 1, true) ~= nil, "picking a problem should change the report")
+  -- Type a line.
+  click(d.said.edit, "bug report words box")
+  d.said.edit:SetText("Buy key does nothing"); PG.fire(d.said.edit, "OnTextChanged", true); tickSeconds(0.5)
+  check(text():find("What happened: Buy key does nothing", 1, true) ~= nil, "the typed line should be in the report")
+  -- The copy boxes: one Discord line, one GitHub link; clicking selects all, typing puts the text back.
+  local line = d.discord.edit:GetText()
+  check(not line:find("\n", 1, true) and line:find("Area: sniper | Problem: Does nothing | What happened: Buy key does nothing", 1, true),
+    "the Discord box should hold one line with the picks and words: " .. line:sub(1, 120))
+  local url = d.github.edit:GetText()
+  check(url:find(A.BugReport.ISSUE_URL, 1, true) == 1 and url:find("&steps=Buy%20key%20does%20nothing", 1, true),
+    "the GitHub box should hold the filled-in issue link: " .. url:sub(1, 160))
+  click(d.github.edit, "GitHub link box")
+  d.github.edit:SetText("typed over"); PG.fire(d.github.edit, "OnTextChanged", true)
+  check(d.github.edit:GetText() == url, "typing in the GitHub box should put the link back")
+  -- Reopened: the words start empty again and the area follows the page.
+  d:Hide(); view:SetPage("ledger"); tickSeconds(0.3)
+  PG.slash("/fal bug"); tickSeconds(0.3)
+  check(d.said:GetText() == "" and text():find("Area: ledger", 1, true), "a reopened report should start empty on the open page's area")
+  checkNoErrors("bug report dialog")
   Sk.ApplyTextSize(0)
-  if d then d:Hide() end
+  d:Hide()
 end
 -- A list's empty-state message wraps inside the list (AHL-107): a long one never runs past its edges
 do
@@ -8446,6 +8622,59 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney = unpack(saved, 1, 5)
   checkNoErrors("gold e2e")
 end
+-- FAL-339: an expiry mail read at the mailbox closes the Journalator post that ran out, not a native post of the same
+-- item and quantity still running; Activity shows the imported post's lost deposit.
+do
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo }
+  local item = "Plausible Smoke Pearl"
+  local db, char, now = A.DB.Get(), A.Util.Char(), time()
+  local runID, impID = A.DB.NextId(), A.DB.NextId()
+  db.postings[runID] = { id = runID, t = now - 2 * 3600, state = "open", itemName = item, qty = 4, remaining = 4, unit = 30,
+    deposit = 12, duration = 3, char = char, house = "Normal-Alliance" } -- 24 hours: still running
+  db.postings[impID] = { id = impID, t = now - 30 * 3600, state = "imported", remaining = 0, src = "journalator",
+    itemName = item, qty = 4, unit = 30, deposit = 8, char = char, house = "Normal-Alliance" }
+  local inbox = { { subject = "Auction expired: " .. item .. " (4)", daysLeft = 29.99 } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Auction House", m.subject, 0, 0, m.daysLeft, true, false
+  end
+  GetInboxInvoiceInfo = function() return nil end
+  sf:Hide(); inboxF:Show(); mf:Show()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+  PG.fireEvent("MAIL_CLOSED"); mf:Hide(); inboxF:Hide(); tickSeconds(0.2)
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = unpack(saved, 1, 3)
+  check(db.postings[runID].state == "open" and db.postings[runID].remaining == 4,
+    "expiry e2e: the expiry mail closed the native post still running")
+  check(db.postings[impID].state == "expired", "expiry e2e: the imported post that ran out did not expire")
+  win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
+  local asrch = visibleSearch()
+  check(asrch, "expiry e2e: the Activity search box is not on screen")
+  if asrch then
+    click(asrch, "activity search (expiry e2e)")
+    for ch in item:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.5)
+  end
+  local row = rowWhere(function(d) return d.kind == "expired" and d.itemName == item end)
+  check(row, "expiry e2e: Activity shows no row for the expiry")
+  if row then
+    local x, y = row:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find("Deposit lost " .. A.Util.Coins(8, true), 1, true),
+      "expiry e2e: the tooltip should show the imported post's lost deposit (8c): " .. tip)
+    check(not tip:find("Deposit lost " .. A.Util.Coins(12, true), 1, true), "expiry e2e: the tooltip shows the running post's deposit")
+    PG.mouseMove(2, 2); GameTooltip:Hide()
+  end
+  if asrch then
+    click(asrch, "clear activity search (expiry e2e)")
+    for _ in item:gmatch(".") do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  checkNoErrors("expiry e2e")
+end
 -- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
 -- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
 do
@@ -8477,12 +8706,31 @@ do
   check(f:GetWidth() <= 320, "mail toast: the collapsed strip takes more than 320 units at default text size")
   check(f:GetAlpha() > 0.99, "mail toast: faded in")
   check(not f.open, "mail toast: starts closed")
-  check(f.counts:IsShown() and f.counts:GetText():find("back"), "mail toast: closed line merges expired and cancelled into back")
-  check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
-  inside(f.counts, f, "mail toast: collapsed counts")
+  local full = MT.CountsText(MS.Summary())
+  check(f.counts:IsShown() and full:find("back"), "mail toast: the counts merge expired and cancelled into back")
+  check(full:find("COD") and not full:find("COD paid"), "mail toast: the counts say COD")
+  -- FAL-340: the closed line is one line, the counts that do not fit folded into "+N more"; the same on a reused
+  -- toast (a later show re-measures what the first one laid out), at the default and the largest text size
+  local function oneLine(where)
+    local _, size = f.counts:GetFont()
+    check(f.counts:IsShown() and f.counts:GetStringHeight() < 2 * size, where .. ": the closed line wraps: "
+      .. f.counts:GetStringHeight() .. " for a " .. size .. " font")
+    check(f:GetHeight() <= 40, where .. ": the collapsed strip is taller than one line needs: " .. f:GetHeight())
+    inside(f.counts, f, where .. ": collapsed counts")
+    check(f:GetRight() - f.counts:GetRight() <= 4, where .. ": the invisible frame runs past its text and catches clicks")
+  end
+  oneLine("mail toast")
+  check(f.counts:GetText():find(" more", 1, true), "mail toast: five kinds at the widest fold the last into +N more")
+  for _, ts in ipairs({ A.Settings.TEXT_SIZES[#A.Settings.TEXT_SIZES], A.Settings.TEXT_SIZES[1] }) do
+    PG.clickFrame(f, 2); tickSeconds(0.1)
+    Sk.ApplyTextSize(ts.offset); fill(); MS.Fire(); tickSeconds(0.5)
+    check(MT.Frame() == f and f:IsShown(), "mail toast: a second visit reuses the toast")
+    oneLine(string.format("mail toast reused, text %+d", ts.offset))
+  end
+  PG.clickFrame(f, 2); tickSeconds(0.1)
+  Sk.ApplyTextSize(0); fill(); MS.Fire(); tickSeconds(0.5)
+  oneLine("mail toast reused, text +0")
   local closedH = f:GetHeight()
-  check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
-  check(f:GetRight() - f.counts:GetRight() <= 4, "mail toast: the invisible frame runs past its text and catches clicks")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
