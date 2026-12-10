@@ -54,15 +54,21 @@ local function namesText(names)
   return s
 end
 
--- Closed line: each kind's count once, expired and cancelled as one "back" count.
-function MT.CountsText(s)
+-- Closed line: each kind's count once, expired and cancelled as one "back" count. n (nil = all): the first n kinds,
+-- the rest folded into "+N more" (the card lists them all).
+function MT.CountsText(s, n)
   local parts, back = {}, 0
   for _, r in ipairs(s.rows) do
     if BACK[r.kind] then back = back + r.count
     else parts[#parts + 1] = num(r.count) .. " " .. (SHORT[r.kind] or WORDS[r.kind](r.count)) end
   end
   if back > 0 then parts[#parts + 1] = num(back) .. " " .. L["back"] end
-  return table.concat(parts, col(" · ", "dim"))
+  local all = #parts
+  if n and n < all then
+    for i = all, n + 1, -1 do parts[i] = nil end
+    parts[#parts + 1] = col(L["+%s more"]:format(all - n), "muted")
+  end
+  return table.concat(parts, col(" · ", "dim")), all
 end
 
 -- Card rows: { label, detail, value }. A money row's value is blank when it is the only one (the total says it).
@@ -126,7 +132,14 @@ local function layout()
   local xt = PAD + lw + GAP
   local x0 = xt + (total and tw + GAP or 0)
   f.mails:SetText((sum.mails == 1 and L["%s mail"] or L["%s mails"]):format(num(sum.mails)))
-  f.counts:SetText(MT.CountsText(sum))
+  -- the closed line stays one line (FAL-340): as many kinds as fit at the widest, the rest as "+N more"
+  local room = MT.W - x0 - PAD
+  local counts, kinds = MT.CountsText(sum)
+  f.counts:SetText(counts)
+  for n = kinds - 1, 1, -1 do
+    if sw(f.counts) <= room then break end
+    f.counts:SetText((MT.CountsText(sum, n)))
+  end
   f.hint:SetText((sum.etaMin and (L["Gold arrives in about %s min"]:format(sum.etaMin) .. "\n") or "")
     .. L["<Click for Activity · right-click to close>"])
 
@@ -157,6 +170,8 @@ local function layout()
   local cw = W - 2 * PAD
 
   f.counts:SetWidth(math.max(10, W - x0 - PAD))
+  -- anchored before it is measured: a label measured without a place reads as one line on its first show
+  f.counts:ClearAllPoints(); f.counts:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -(VP + TY))
   local ch = math.ceil(f.counts:GetStringHeight())
   f.counts:SetHeight(ch)
   local hhClosed, hhOpen = math.max(rh, ch + 2 * TY), rh
@@ -165,7 +180,6 @@ local function layout()
   f.mails:SetShown(f.open and multi)
   f.label:ClearAllPoints(); f.label:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -VP)
   f.total:ClearAllPoints(); f.total:SetPoint("TOPLEFT", f.body, "TOPLEFT", xt, -VP)
-  f.counts:ClearAllPoints(); f.counts:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -(VP + TY))
   f.mails:ClearAllPoints(); f.mails:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -VP)
   f.mails:SetSize(math.max(10, W - x0 - PAD), rh)
   f.headH = VP + hh
@@ -180,21 +194,22 @@ local function layout()
     w.l:SetShown(on); w.d:SetShown(on); w.v:SetShown(on)
     if i <= #rows then
       w.d:SetWidth(cw)
+      w.d:ClearAllPoints(); w.d:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -(y + rh)) -- placed, then measured
       local dh = rows[i][2] ~= "" and math.ceil(w.d:GetStringHeight()) or 0
+      w.d:SetHeight(math.max(1, dh))
       if on then
         w.l:ClearAllPoints(); w.l:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -y)
         w.l:SetSize(math.max(10, cw - vw - GAP), rh)
         w.v:ClearAllPoints(); w.v:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -PAD, -y); w.v:SetSize(math.max(1, vw), rh)
-        w.d:ClearAllPoints(); w.d:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -(y + rh)); w.d:SetHeight(math.max(1, dh))
       end
       y = y + rh + (dh > 0 and dh + 4 or 0)
     end
   end
 
   f.hint:SetWidth(cw)
+  f.hint:ClearAllPoints(); f.hint:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -(y + 2))
   local hhint = math.ceil(f.hint:GetStringHeight())
   f.hint:SetHeight(hhint)
-  f.hint:ClearAllPoints(); f.hint:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -(y + 2))
   f.hint:SetShown(show)
 
   f.closedH = 2 * VP + hhClosed + 3

@@ -62,6 +62,7 @@ function UI.BuildCapital(page, ctx, section, H)
       text = function(r) return r.turnDays and A.Capital.DaysText(r.turnDays, true) or dim("-") end },
   }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = L["No stock recorded"],
     onClick = function(d) UI.state.char = d.char; UI.ChangedNow() end,
+    isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddDoubleLine(L["Units held"], tostring(r.qty), rgb(C.muted))

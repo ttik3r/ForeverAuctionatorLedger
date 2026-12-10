@@ -278,7 +278,28 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
+  -- As wide as its label, which grows to "Filters (2)" with both picked and with the text size.
+  S.FitWidth(filters, 70)
   view.filters = filters
+  -- As wide as its longest label ("Filters (2)"), so the count is never cut off and a filter pick never reflows the nav.
+  -- Measured again on the next frame and on show, as S.FitWidth does: the game can report a label short before its
+  -- font is ready.
+  local function fitFilters()
+    local fs, cur, w = filters.fs, filters:GetText(), 0
+    for _, text in ipairs({ L["Filters"], L["Filters (%s)"]:format(2) }) do
+      fs:SetText(text)
+      w = math.max(w, fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0)
+    end
+    filters:SetText(cur)
+    filters:SetWidth(math.max(70, math.ceil(w) + 16))
+  end
+  local function refitFilters()
+    fitFilters()
+    if C_Timer and C_Timer.After then C_Timer.After(0, fitFilters) end
+  end
+  S.OnTextSize(refitFilters)
+  filters:HookScript("OnShow", fitFilters)
+  refitFilters()
 
   -- The global range: one dropdown named after the current range lists every range, in both modes. It is as wide as
   -- the longest name, so a pick never reflows the nav.
@@ -568,6 +589,9 @@ function UI.CreateLedgerView(parent, opts)
     end
     local n = (UI.state.char and 1 or 0) + (UI.state.ah and 1 or 0)
     filters:SetText(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
+    local filtersW = filters:GetWidth()
+    filters.fit()
+    if filters:GetWidth() ~= filtersW then fitNav() end -- the Goblinomics trading row takes what is left
     filters:SetSelected(n > 0)
     refreshGold(db, time())
     local page = self.pages[self.page]

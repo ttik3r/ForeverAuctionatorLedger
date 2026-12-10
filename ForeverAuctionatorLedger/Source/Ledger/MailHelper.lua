@@ -396,12 +396,16 @@ end
 MH.GOLD_STEP = 0.3 -- seconds after the server's answer
 MH.GOLD_WAIT = 2 -- seconds without an answer before trying again
 MH.GOLD_TRIES = 3
--- Copper a character can hold: the client's MAX_MONEY, else the retail cap of 9,999,999g 99s 99c.
 local function number(v) return A.Util.Readable(v) and type(v) == "number" end
 
-function MH.GoldCap()
+-- Copper a character can hold: the client's MAX_MONEY. Without it, the classic cap of 214,748g 36s 47c (2^31 - 1),
+-- unless have (the money on hand, when the caller knows it) is already past that: then the retail cap of
+-- 9,999,999g 99s 99c.
+MH.CLASSIC_CAP, MH.RETAIL_CAP = 2147483647, 99999999999
+function MH.GoldCap(have)
   if number(MAX_MONEY) and MAX_MONEY > 0 then return MAX_MONEY end
-  return 99999999999
+  if number(have) and have > MH.CLASSIC_CAP then return MH.RETAIL_CAP end
+  return MH.CLASSIC_CAP
 end
 
 function MH.GoldOn() return settings().mailGold ~= false end
@@ -489,11 +493,14 @@ local function sameMail(a, b)
   return not (a.days and b.days) or math.abs(a.days - b.days) <= DAY_MINUTE
 end
 
--- Taking this gold would go past the gold cap.
-local function overCap(e)
-  if type(GetMoney) ~= "function" then return false end
-  local ok, have = pcall(GetMoney)
-  return ok and number(have) and have + e.money > MH.GoldCap() or false
+-- Taking money copper would go past the gold cap: the server refuses such a take whole. have: the money on hand
+-- (GetMoney() when nil). False when either is unreadable.
+function MH.OverCap(money, have)
+  if have == nil and type(GetMoney) == "function" then
+    local ok, v = pcall(GetMoney)
+    have = ok and v or nil
+  end
+  return number(have) and number(money) and have + money > MH.GoldCap(have) or false
 end
 
 -- An unread AH sale mail: read it, as opening it by hand does, so the client loads its invoice and the ledger
@@ -519,7 +526,7 @@ function MH.GoldStep()
   gold.read = nil
   local retry = sameMail(e, gold.last)
   local tries = retry and gold.tries + 1 or 1
-  if tries > MH.GOLD_TRIES then return MH.GoldStop(overCap(e) and "cap" or "refused") end
+  if tries > MH.GOLD_TRIES then return MH.GoldStop(MH.OverCap(e.money) and "cap" or "refused") end
   if not readNow and openInvoice(e) then
     gold.read, gold.waiting = e, true
     goldWait(MH.GOLD_STEP)

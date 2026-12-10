@@ -1,0 +1,289 @@
+local function section(P, page, key)
+  P.click(page.rows[key])
+  P.eq(page.section, key, "clicking the section entry selects " .. key)
+  P.expect(page.sections[key]:IsVisible(), "the selected report is visible")
+end
+
+-- Every shown, non-empty FontString under a frame (the report's own content), as { fs, text }.
+local function shownTexts(f, out)
+  out = out or {}
+  for _, r in ipairs({ f:GetRegions() }) do
+    if r.GetObjectType and r:GetObjectType() == "FontString" and r:IsVisible() then
+      local t = r:GetText()
+      if t and t ~= "" then out[#out + 1] = { fs = r, text = t } end
+    end
+  end
+  for _, c in ipairs({ f:GetChildren() }) do
+    if c:IsVisible() then shownTexts(c, out) end
+  end
+  return out
+end
+
+-- The report's title: a shown text reading `label` that sits in the right panel, not in the navigation list.
+local function titleShown(page, label, left)
+  for _, e in ipairs(shownTexts(page.frame)) do
+    if e.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == label and e.fs:GetLeft() >= left - 1 then return true end
+  end
+  return false
+end
+
+local function pickRange(P, range)
+  P.click(P.view().rangeDrop)
+  P.pick(range.full or range.label)
+  P.eq(P.A.UI.Range(), range.key, "the picked range applies to Stats")
+  P.eq(P.view().rangeDrop:GetText(), range.label, "the range button shows the selected range")
+end
+
+-- The font string of column `key` in the drawn, visible row of `list` whose data passes pred, or nil (a row scrolled
+-- out of the list is not drawn).
+local function cell(list, pred, key)
+  local fs
+  list.scrollBox:ForEachFrame(function(row)
+    if row.data and pred(row.data) and row:IsVisible() then
+      for i, c in ipairs(list.columns) do if c.key == key then fs = row.cells[i].fs end end
+    end
+  end)
+  return fs
+end
+
+-- True when the font string is on screen and its whole text fits its box (nothing cut with "...", no line dropped).
+local function fits(P, fs)
+  if not (fs and fs:IsVisible()) then return false end
+  local lay = P.PG.textLayout(fs, fs:GetWidth())
+  return not lay.cut and lay.h <= fs:GetHeight() + 0.5
+end
+
+return {
+  {
+    name = "stats-sections",
+    title = "Read each Stats report from its navigation entry, and switch the reporting range",
+    covers = { "fal-254-stats-refresh" },
+    features = { "Stats" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      P.open("stats")
+      local page = P.view().pages.stats
+      P.step("the optional reports wait to be opened")
+      for _, key in ipairs({ "flips", "crafts", "blackwater" }) do
+        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "-",
+          "the unopened " .. key .. " entry shows a dash")
+      end
+      P.look("stats overview before opening optional reports")
+      for _, d in ipairs(A.Stats.SECTIONS) do
+        P.step("open " .. d.label)
+        section(P, page, d.key)
+        P.expect(titleShown(page, d.label, page.sections[d.key]:GetLeft()),
+          d.label .. " report shows its own title above the report")
+        P.expect(#shownTexts(page.sections[d.key]) > 0, d.label .. " report draws its own content")
+        P.look("stats " .. d.key)
+      end
+      P.step("change range through the range menu")
+      section(P, page, "money")
+      local money = page.stats.money
+      for _, range in ipairs(A.Market.RANGES) do pickRange(P, range) end
+      P.expect(page.stats.money.activeDays ~= money.activeDays, "a different range changes the days counted")
+      P.eq(page.section, "money", "changing the range keeps the current report open")
+      P.look("stats money after a range change")
+    end,
+  },
+  {
+    name = "stats-by-item",
+    title = "Search and sort By item without recounting, then record a sale and tag the item",
+    covers = { "fal-254-stats-refresh", "fal-294-ignored-items" },
+    features = { "Stats", "Selling" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      P.open("stats")
+      local page = P.view().pages.stats
+      P.step("open By item in Ledger mode")
+      for _, d in ipairs(A.Stats.SECTIONS) do
+        if d.pro then P.expect(not page.rows[d.key]:IsVisible(), d.label .. " is not shown in Ledger mode") end
+      end
+      section(P, page, "items")
+      P.look("stats by item")
+      local count, queryItems = 0, A.Query.Items
+      A.Query.Items = function(...) count = count + 1; return queryItems(...) end
+      P.step("filter to Linen Cloth and sort the result")
+      P.type(page.searchBox.edit, "Linen Cloth")
+      local list = page.itemList
+      local function linen()
+        local frame
+        list.scrollBox:ForEachFrame(function(r)
+          if r.data and r.data.itemName == "Linen Cloth" then frame = r end
+        end)
+        return frame or { text = "Linen Cloth", within = list.frame }
+      end
+      local results = page:ItemRows()
+      P.eq(#results, 1, "only Linen Cloth matches")
+      P.eq(results[1].itemName, "Linen Cloth", "the match is Linen Cloth")
+      P.see("1 item")
+      P.click({ text = "Sold", within = list.frame })
+      P.eq(list.sortKey, "soldQty", "the Sold column sorts the result")
+      P.eq(count, 0, "search and sort do not recount the same records")
+      A.Query.Items = queryItems
+
+      P.step("record another sale while the filtered report is open")
+      local before = page:ItemRows()[1].soldQty
+      P.slash("/fal add sale Linen Cloth 11 2")
+      P.wait(1)
+      P.eq(page:ItemRows()[1].soldQty, before + 11, "By item includes the eleven newly recorded units")
+      P.eq(page.section, "items", "the current report stays open")
+      P.see("1 item", "the search remains applied after the data changes")
+      P.look("stats after recording a sale")
+
+      P.step("create a tag from the row menu and read its totals")
+      local real, popup = StaticPopup_Show, nil
+      StaticPopup_Show = function(which, _, _, data) popup = { which = which, item = data } end
+      P.rightClick(linen())
+      P.pick("New tag...")
+      StaticPopup_Show = real
+      if P.expect(popup and popup.which == "AHLEDGER_NEW_TAG", "New tag opens the name popup") then
+        local editBox = { GetText = function() return "Cloth sales" end }
+        P.press("type Cloth sales and press Accept", function()
+          StaticPopupDialogs[popup.which].OnAccept({ editBox = editBox, EditBox = editBox,
+            GetEditBox = function() return editBox end }, popup.item)
+        end)
+      end
+      P.hover(linen())
+      P.expect((P.tooltip() or ""):find("Tags: Cloth sales", 1, true), "the Linen Cloth row tooltip shows its new tag")
+      P.unhover()
+      section(P, page, "tags")
+      P.see("Cloth sales", "the new tag appears in Stats > Tags")
+      P.look("stats cloth tag")
+
+      P.step("ignore Linen Cloth without hiding its trade record")
+      section(P, page, "items")
+      P.rightClick(linen())
+      P.pick("Ignore this item")
+      P.expect(A.IgnoredItems.Is(P.db(), 2589), "the Stats item menu marks Linen Cloth ignored")
+      P.eq(page:ItemRows()[1].soldQty, before + 11, "ignored items keep their trade records")
+      P.open("bags")
+      P.wait(1)
+      P.notSee("Linen Cloth", "the ignored item is not offered for sale in Bags")
+    end,
+  },
+  {
+    name = "stats-long-values",
+    title = "Long item names and silver-and-copper amounts show whole on the Ledger tile, Stats > Characters, Crates and Plan",
+    covers = { "fal-328-truncations" },
+    features = { "Stats", "Goblinomics tools" },
+    boot = { pro = false, text = "largest" },
+    run = function(P)
+      local A, Ids = P.A, P.Ids
+      -- The text without colour codes and icons, its runs of spaces one (the drawn text puts a coin's icon between)
+      local function words(s) return (Ids.plain(s or ""):gsub("%s+", " ")) end
+      local function drawn(s, why)
+        P.expect(words(P.text()):find(words(s), 1, true), why .. ": \"" .. words(s) .. "\" is not drawn whole")
+      end
+      local view = P.view()
+      local page = view.pages.stats
+      -- Elowen, the one alt with today's net worth breakdown: her Gear and Other are under a gold
+      local function underGold(r) return r.char:find("^Elowen") ~= nil end
+      local function silverCopper(fs, silver, copper)
+        local t = fs and fs:GetText() or ""
+        local s, c = t:match("^(%d+)|T[^|]*Silver[^|]*|t (%d+)|T[^|]*Copper[^|]*|t$")
+        return s == tostring(silver) and c == tostring(copper)
+      end
+      local function amounts(label)
+        local worth = page.sections.chars.worthList
+        local gear, other = cell(worth, underGold, "gear"), cell(worth, underGold, "other")
+        if P.expect(gear and other, label .. ": the alt's Gear and Other cells are on screen") then
+          P.expect(silverCopper(gear, 95, 74), label .. ": Gear reads in silver and copper", tostring(gear:GetText()))
+          P.expect(silverCopper(other, 74, 59), label .. ": Other reads in silver and copper", tostring(other:GetText()))
+          P.expect(fits(P, gear), label .. ": Gear shows 95s 74c whole")
+          P.expect(fits(P, other), label .. ": Other shows 74s 59c whole")
+          drawn(gear:GetText(), label .. " Gear")
+          drawn(other:GetText(), label .. " Other")
+        end
+      end
+
+      P.step("Stats > Characters at the default window")
+      P.open("stats")
+      P.click(page.rows.chars)
+      P.eq(page.section, "chars", "the Characters report opens")
+      amounts("default window")
+      P.look("stats characters")
+
+      P.step("shrink the window to its smallest with the resize grip")
+      P.drag(P.window().grip, -400, 300)
+      P.eq(P.window():GetWidth(), 840, "the window stops at its smallest width")
+      P.eq(P.window():GetHeight(), 498, "the window stops at its smallest height")
+      P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
+      P.look("stats characters smallest")
+
+      P.step("Stats > Characters at the smallest window: scroll the unsorted list down to the alt")
+      -- Picking a range fills the list again at this size, so its columns are sized by the rows on screen now (the
+      -- alt's row is not one of them)
+      local ranges = {}
+      for _, range in ipairs(A.Market.RANGES) do ranges[range.key] = range end
+      pickRange(P, ranges["7d"])
+      pickRange(P, ranges["30d"])
+      local worth = page.sections.chars.worthList
+      for _ = 1, 4 do
+        if cell(worth, underGold, "gear") then break end
+        P.wheel(worth.frame, -1)
+      end
+      P.expect(cell(worth, underGold, "gear"), "scrolling brings the alt's row on screen")
+      P.look("characters scrolled unsorted") -- FAL-349: the columns were sized before this row came into view
+      for _ = 1, 4 do P.wheel(worth.frame, 1) end -- back to the top, so the sort below puts the alt in view
+
+      P.step("Stats > Characters at the smallest window: sort by Gear to bring the alt up")
+      P.click({ text = "GEAR", within = page.sections.chars.worthList.frame })
+      amounts("smallest window")
+      P.look("stats characters sorted by gear")
+
+      P.step("the Ledger change tile names the aging-stock item")
+      local potion = "Greater Nature Protection Potion"
+      local function tile(label)
+        P.eq(view.page, "ledger", label .. ": the Ledger tab opens")
+        local sub = view.pages.ledger.tiles[5].sub
+        P.expect(words(sub:GetText()) == potion, label .. ": the change tile's sub line names the item, got " .. words(sub:GetText()))
+        P.expect(fits(P, sub), label .. ": the change tile shows the item name whole")
+        P.see(potion, label .. ": the item name is drawn on the tile")
+        P.look(label .. " change tile")
+      end
+      P.open("ledger")
+      tile("Ledger")
+
+      -- At the largest text the tools past the window's width fold into the More menu.
+      local function trading(key, label)
+        if view.tradeTabs[key]:IsVisible() then P.click(view.tradeTabs[key]) else P.choose(view.tradeFlow.more, label) end
+        P.eq(view.page, key == "ledger" and "ledger" or "goldmaking", label .. " opens its page")
+      end
+      P.mode(true)
+      trading("ledger", "Ledger")
+      tile("Goblinomics")
+
+      P.step("Crates: the cheapest fill keeps its count and its long name")
+      trading("crates", "Crates")
+      local cr = view.pages.goldmaking.cr
+      P.click(cr.chips.crates)
+      local fill = cell(cr.list, function(r) return r.crateID == 248704 end, "fillName")
+      if P.expect(fill, "the Parts crate is on screen") then
+        P.eq(words(fill:GetText()), "16 Handful of Copper Bolts", "the cheapest fill reads with its count")
+        P.expect(fits(P, fill), "the cheapest fill shows whole")
+        P.see("16 Handful of Copper Bolts", "the drawn text has the whole fill")
+      end
+      P.look("crates")
+
+      P.step("Plan: under a gold the summary shows its silver and copper, and the Over budget line shows whole")
+      trading("plan", "Plan")
+      local plan = view.pages.goldmaking.planView
+      P.type(plan.box.edit, "97s", { enter = true })
+      P.eq(A.DB.Get().settings.planInvest, 9700, "an Invest of 97s is saved in copper")
+      P.expect(#plan.result.steps > 0, "the plan still funds some actions with 97s")
+      P.expect(fits(P, plan.summary), "the summary shows whole")
+      P.expect(fits(P, plan.note), "the note beside the summary fits, or has given way")
+      drawn(plan.summary:GetText(), "the Plan summary")
+      local divider = cell(plan.list, function(a) return a.divider end, "itemName")
+      if P.expect(divider, "the Over budget line is on screen") then
+        P.expect(words(divider:GetText()):find("Over budget", 1, true), "the divider says Over budget: " .. words(divider:GetText()))
+        P.expect(fits(P, divider), "the Over budget line shows whole")
+        drawn(divider:GetText(), "the Over budget line")
+      end
+      P.look("plan 97s")
+    end,
+  },
+}
