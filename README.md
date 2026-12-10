@@ -20,6 +20,7 @@
   <a href="https://www.curseforge.com/wow/addons/forever-auctionator-ledger"><img alt="CurseForge downloads" src="https://img.shields.io/curseforge/dt/1862614?style=flat-square&logo=curseforge&logoColor=white&label=CurseForge&labelColor=2a2118&color=d8a13a"></a>
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&logo=github&logoColor=white&label=release&labelColor=2a2118&color=d8a13a"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&logo=opensourceinitiative&logoColor=white&labelColor=2a2118"></a>
+  <a href="https://discord.gg/ah7rYrht85"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join-d8a13a?style=flat-square&logo=discord&logoColor=white&labelColor=2a2118"></a>
 </p>
 
 <p align="center">
@@ -140,6 +141,7 @@ Everything stays in the game client: no server, no companion app, nothing sent a
 
 - **Questions:** `/fal help` in the game, or the [docs](https://ttik3r.github.io/ForeverAuctionatorLedger/docs/) on
   the website, with the in-game help's answers.
+- **Chat:** join the [Discord](https://discord.gg/ah7rYrht85) for questions, bug reports and ideas.
 - **Bugs:** run `/fal bug`. It opens a plain-text report (versions, settings, record counts and the last errors;
   names, realms and gold amounts are left out). Nothing is sent: copy it into a
   [bug report](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=bug-report.yml).

@@ -67,6 +67,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] = "Versión del addon y del juego, algunos ajustes, número de registros y los últimos errores. No incluye nombres, reinos ni cantidades de oro. Léelo antes de publicarlo."
   L["Is anything sent?"] = "¿Se envía algo?"
   L["No. You copy the report yourself."] = "No. Copias el informe tú mismo."
+  L["Is there a Discord?"] = "¿Hay un Discord?"
+  L["Yes: discord.gg/ah7rYrht85. Bugs go in #bugs, questions in #help and ideas in #suggestions."] = "Sí: discord.gg/ah7rYrht85. Los errores van en #bugs, las preguntas en #help y las ideas en #suggestions."
   L["Commands"] = "Comandos"
   L["Opening things"] = "Abrir cosas"
   L["/fal opens the window. /fal ledger, activity, market, bags and stats open a page. /fal options opens Settings. /fal help opens this page."] = "/fal abre la ventana. /fal ledger, activity, market, bags y stats abren una página. /fal options abre Ajustes. /fal help abre esta página."

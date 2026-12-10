@@ -3,6 +3,9 @@ contact_links:
   - name: Security problem
     url: https://github.com/ttik3r/ForeverAuctionatorLedger/security/advisories/new
     about: Something that spends, posts, cancels, mails or trades without your press, or sends your data out. Report it privately.
+  - name: Questions and chat
+    url: https://discord.gg/ah7rYrht85
+    about: Ask in the Discord's #help channel, or post a bug in #bugs.
   - name: Download and latest version
     url: https://www.curseforge.com/wow/addons/forever-auctionator-ledger
     about: The CurseForge page has the current release. Update first, then check whether the problem is still there.

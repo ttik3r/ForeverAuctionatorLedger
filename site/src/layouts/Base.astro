@@ -5,7 +5,7 @@ import "../styles/site.css";
 import { getImage } from "astro:assets";
 import goblin from "../../../playground/media/goblinomics.png";
 import social from "../../../docs/assets/social-preview.png";
-import { BASE, CURSEFORGE, REPO } from "../lib/repo";
+import { BASE, CURSEFORGE, DISCORD, REPO } from "../lib/repo";
 
 interface Props {
   title: string;
@@ -66,6 +66,7 @@ const nav = [
             <h2>Help</h2>
             <ul>
               <li><a href={`${BASE}docs/#questions`}>Questions</a>, or <code>/fal help</code> in the game</li>
+              <li><a href={DISCORD}>Chat on Discord</a>: questions, bugs and ideas</li>
               <li><a href={`${REPO}/issues/new?template=bug-report.yml`}>Report a bug</a> with <code>/fal bug</code></li>
               <li><a href={`${REPO}/issues/new?template=feature-request.yml`}>Suggest an idea</a></li>
               <li><a href={`${REPO}/blob/main/SECURITY.md`}>Security problems</a> go privately</li>

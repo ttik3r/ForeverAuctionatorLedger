@@ -6,6 +6,7 @@ import { Marked, type Tokens } from "marked";
 
 export const REPO = "https://github.com/ttik3r/ForeverAuctionatorLedger";
 export const CURSEFORGE = "https://www.curseforge.com/wow/addons/forever-auctionator-ledger";
+export const DISCORD = "https://discord.gg/ah7rYrht85";
 export const BASE = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
 const ROOT = join(process.cwd(), "..");
