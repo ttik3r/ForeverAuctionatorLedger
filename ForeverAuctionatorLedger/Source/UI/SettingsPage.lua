@@ -1481,16 +1481,19 @@ local function buildSections(add, page)
   -- About -----------------------------------------------------------------------
   add("about", function(b)
     b:head(L["Version"])
-    b:note(("Forever Auctionator Ledger %s"):format(A.Version() or "?"), C.text)
+    local version = A.Version()
+    page.aboutVersion = b:note(version and ("Forever Auctionator Ledger " .. version) or "Forever Auctionator Ledger", C.text)
     b:head(L["Help and feedback"])
-    b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env())) end, { w = 200,
+    page.aboutBug = b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env())) end, { w = 200,
       note = function() return L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] end })
-    b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
+    page.aboutHelp = b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
       note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
     b:head(L["Links"])
-    for _, d in ipairs({ { L["Discord"], A.LINKS.discord }, { L["GitHub issues"], A.LINKS.issues } }) do
-      local text = label(b, d[1])
-      local box = S.LinkBox(b.f, CONTENT_W - 4, d[2])
+    page.aboutLinks = {}
+    for _, d in ipairs({ { "discord", L["Discord"] }, { "issues", L["GitHub issues"] } }) do
+      local text = label(b, d[2])
+      local box = S.LinkBox(b.f, CONTENT_W - 4, A.LINKS[d[1]])
+      page.aboutLinks[d[1]] = box
       b:row(function(y)
         text:ClearAllPoints()
         text:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
@@ -1511,7 +1514,8 @@ UI.settingsPages = {}
 -- builds every section.
 local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, undoButton = true, restoreButtons = true,
-  addons = true, mastercraftCheck = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true }
+  addons = true, mastercraftCheck = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
+  aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
 
 function UI.CreateSettingsPage(parent, ctx)
   local page = { rows = {}, secs = {}, regs = {}, keys = {}, ctx = ctx }

@@ -4152,6 +4152,27 @@ do
     checkNoErrors("open key bindings")
   end
 
+  -- About: the version, the two buttons and the links to copy
+  do
+    open("about")
+    check(sp.aboutVersion and sp.aboutBug and sp.aboutHelp and sp.aboutLinks, "the About section lacks its controls")
+    local ver = A.Version()
+    check(sp.aboutVersion:GetText() == (ver and ("Forever Auctionator Ledger " .. ver) or "Forever Auctionator Ledger"), "About shows the wrong version line: " .. tostring(sp.aboutVersion:GetText()))
+    check(sp.aboutLinks.discord.edit:GetText() == "discord.gg/ah7rYrht85", "About shows the wrong Discord link")
+    check(sp.aboutLinks.issues.edit:GetText() == "github.com/ttik3r/ForeverAuctionatorLedger/issues", "About shows the wrong GitHub link")
+    local box = sp.aboutLinks.discord.edit
+    box:SetText("something else"); PG.fire(box, "OnTextChanged", true)
+    check(box:GetText() == "discord.gg/ah7rYrht85", "typing into a link box should be undone")
+    if _G.AHLedgerBugReport then _G.AHLedgerBugReport:Hide() end
+    click(sp.aboutBug, "About Report a bug"); tickSeconds(0.3)
+    check(_G.AHLedgerBugReport and _G.AHLedgerBugReport:IsShown(), "Report a bug should open the bug report window")
+    _G.AHLedgerBugReport:Hide()
+    click(sp.aboutHelp, "About Help"); tickSeconds(0.3)
+    check(view.page == "help", "Help should open the help page")
+    click(view.gear, "cog back to Settings"); tickSeconds(0.3)
+    open("general")
+  end
+
   StaticPopup_Show = realShow
   open("general")
 end
@@ -7206,6 +7227,8 @@ do
     return l >= L and b >= B and l + w <= L + W and b + h <= B + H
   end
   check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
+  check(d.link and d.link:IsShown() and inside(d.link), "the Discord link is outside the bug report dialog")
+  check(d.link and d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
   Sk.ApplyTextSize(0)
   if d then d:Hide() end
 end

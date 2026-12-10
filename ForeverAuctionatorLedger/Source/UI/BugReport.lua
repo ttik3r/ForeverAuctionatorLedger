@@ -38,6 +38,7 @@ local function build()
 
   local link = S.LinkBox(d, 250, A.LINKS.discord)
   link:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -12, 11)
+  d.link = link
   local ask = S.Text(d, S.FONT, "RIGHT", S.C.muted)
   ask:SetPoint("RIGHT", link, "LEFT", -8, 0)
   ask:SetText(L["Questions? Discord:"])
