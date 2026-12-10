@@ -185,6 +185,17 @@ local function modePass(ctx, cell, pro, opts)
     dialog:Hide()
   end
 
+  -- The bug report, with the longest area and problem labels picked and a long typed line
+  A.UI.ShowBugReport(A.BugReport.Env())
+  local bug = AHLedgerBugReport
+  bug.pick.area, bug.pick.problem = "recording", "missing"
+  bug.area.Update(); bug.problem.Update()
+  bug.said:SetText(string.rep("word ", 40))
+  bug:Refresh()
+  ctx.tick(1)
+  state("bug report", { bug })
+  bug:Hide()
+
   -- Settings: every section (the cog), then back
   A.UI.ToggleSettings(view)
   ctx.tick(1)
