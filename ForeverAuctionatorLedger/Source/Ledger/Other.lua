@@ -328,6 +328,19 @@ function O.NewLootTracker()
   return l
 end
 
+-- What the open loot window is looting, for the gold lines: Open(name) when a window opens (nil name: the client
+-- gave none, the earlier window's name is gone), Close(now) when it closes. Get(now) answers while the window is open
+-- and for LOOT_WINDOW seconds after it closes (the chat line can follow the close), never longer.
+function O.NewLootSource()
+  local s = { name = nil, open = false, closedAt = nil }
+  function s:Open(name) self.name, self.open, self.closedAt = name, true, nil end
+  function s:Close(now) if self.open then self.open, self.closedAt = false, now end end
+  function s:Get(now)
+    if self.name and (self.open or (self.closedAt and now - self.closedAt <= O.LOOT_WINDOW)) then return self.name end
+  end
+  return s
+end
+
 -- ## Trades -----------------------------------------------------------------------------------
 
 -- Show(partner) opens a trade; Money()/Items() cache the offers (they are gone by the time the window

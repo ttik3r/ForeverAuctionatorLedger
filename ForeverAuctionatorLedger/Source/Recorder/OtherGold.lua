@@ -91,18 +91,49 @@ end
 
 -- ## Looting --------------------------------------------------------------------------------
 
-local lootSource, lootSourceT
-local function rememberSource()
-  local name
-  if UnitExists and UnitName and safe(UnitExists, "target") and safe(UnitIsDead, "target") then
-    name = safe(UnitName, "target")
+local lootSource = O.NewLootSource()
+
+-- The name of the unit with this GUID among the ones the player points at (the looted corpse is the target or
+-- under the mouse).
+local function unitNameOf(guid)
+  for _, unit in ipairs({ "target", "mouseover", "focus" }) do
+    if safe(UnitExists, unit) then
+      local g = safe(UnitGUID, unit)
+      if A.Util.Readable(g) and g == guid then
+        return A.Util.ReadableString(safe(UnitName, unit), "loot source name")
+      end
+    end
   end
-  lootSource, lootSourceT = name, now()
 end
 
-local function currentSource()
-  if lootSource and lootSourceT and now() - lootSourceT < 30 then return lootSource end
+-- A node, a container or an opened item has no unit: the title of the tooltip the player is pointing at names it.
+local function tooltipTitle()
+  local tip, line = rawget(_G, "GameTooltip"), rawget(_G, "GameTooltipTextLeft1")
+  if type(tip) ~= "table" or type(line) ~= "table" or not (tip.IsShown and line.GetText) then return nil end
+  if not safe(tip.IsShown, tip) then return nil end
+  local t = A.Util.ReadableString(safe(line.GetText, line), "loot source name")
+  return t ~= "" and t or nil
 end
+
+-- What the loot slot comes from, by name: the corpse (a creature GUID), or the node, container or item (a tooltip).
+-- nil when the client gives none, or the slot has several sources (area looting): the line stays generic. With no
+-- source info at all, the name of a dead target is the best there is.
+local function lootSourceName(slot)
+  local guid, _, guid2 = safe(GetLootSourceInfo, slot)
+  if guid == nil then
+    if UnitExists and UnitName and safe(UnitExists, "target") and safe(UnitIsDead, "target") then
+      return A.Util.ReadableString(safe(UnitName, "target"), "loot source name")
+    end
+    return nil
+  end
+  guid = A.Util.ReadableString(guid, "loot source")
+  if not guid or guid2 ~= nil then return nil end
+  local kind = guid:match("^(%a+)%-")
+  if kind == "Creature" or kind == "Vehicle" or kind == "Pet" then return unitNameOf(guid) end
+  if kind == "GameObject" or kind == "Item" then return tooltipTitle() end
+end
+
+local function currentSource() return lootSource:Get(now()) end
 
 -- While restricted the whole money change is reconciled afterwards, so a chat line is not double counted.
 local function onChatMoney(_, msg)
@@ -114,8 +145,8 @@ end
 -- Money slots of the open loot window (the fallback when no chat line arrives).
 local slotMoney = {}
 local function onLootOpened()
-  rememberSource()
   slotMoney = {}
+  local moneySlot
   local n = safe(GetNumLootItems) or 0
   for i = 1, n do
     local slotType = safe(GetLootSlotType, i)
@@ -123,10 +154,13 @@ local function onLootOpened()
     if isMoney then
       local _, name = safe(GetLootSlotInfo, i)
       local amount = O.ParseMoney(name)
-      if amount then slotMoney[i] = amount end
+      if amount then slotMoney[i] = amount; moneySlot = moneySlot or i end
     end
   end
+  lootSource:Open(n > 0 and lootSourceName(moneySlot or 1) or nil)
 end
+
+local function onLootClosed() lootSource:Close(now()) end
 
 function R.FlushLoot() addAll(loot:Flush(now())) end
 
@@ -470,6 +504,7 @@ A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)
 A.Events.Register("ADDON_ACTION_BLOCKED", onActionRefused)
 A.Events.Register("LOOT_OPENED", onLootOpened)
+A.Events.Register("LOOT_CLOSED", onLootClosed)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("CONFIRM_TALENT_WIPE", onTalentWipe)
 A.Events.Register("MAIL_FAILED", onMailFailed)

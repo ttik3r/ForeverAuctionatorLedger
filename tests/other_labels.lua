@@ -109,4 +109,92 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("MERCHANT_CLOSED")
     GetTime, GetMoney, GetRepairAllCost = saved.GetTime, saved.GetMoney, saved.GetRepairAllCost
   end
+  -- ## Loot sources: the corpse, container or node the client names; the name ends with the loot window
+  do
+    local ls = O.NewLootSource()
+    eq(ls:Get(100), nil, "loot source: none before a window")
+    ls:Open("Boar")
+    eq(ls:Get(500), "Boar", "loot source: kept while the window is open")
+    ls:Close(600)
+    eq(ls:Get(600 + O.LOOT_WINDOW), "Boar", "loot source: a chat line right after the close still has it")
+    eq(ls:Get(600 + O.LOOT_WINDOW + 0.1), nil, "loot source: gone once the grace is over (not reused for 30 s)")
+    eq(ls:Get(610), nil, "loot source: gone 10 s after the close")
+    ls:Open("Wolf"); ls:Close(700); ls:Open(nil)
+    eq(ls:Get(700.1), nil, "loot source: a window without a name does not keep the earlier one")
+
+    fresh()
+    GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
+    YOU_LOOT_MONEY, LOOT_MONEY_SPLIT = "You loot %s", "Your share of the loot is %s."
+    O.ResetPatterns()
+    local names = { "GetTime", "GetNumLootItems", "GetLootSlotType", "GetLootSlotInfo", "GetLootSourceInfo", "UnitExists",
+      "UnitIsDead", "UnitGUID", "UnitName", "GameTooltip", "GameTooltipTextLeft1", "issecretvalue" }
+    local saved = {}
+    for _, n in ipairs(names) do saved[n] = _G[n] end
+    local clock, guids, units, tip, secret = 1000, { "Creature-0-1-2-3-4-5" }, {}, nil, nil
+    GetTime = function() return clock end
+    GetNumLootItems = function() return 2 end
+    GetLootSlotType = function(i) return i == 1 and 2 or 1 end
+    GetLootSlotInfo = function(i) if i == 1 then return nil, "5 Silver" end end
+    GetLootSourceInfo = function() return unpack(guids) end
+    UnitExists = function(u) return units[u] ~= nil end
+    UnitIsDead = function(u) return units[u] ~= nil and units[u].dead == true end
+    UnitGUID = function(u) return units[u] and units[u].guid end
+    UnitName = function(u) return units[u] and units[u].name end
+    GameTooltip = { IsShown = function() return tip ~= nil end }
+    GameTooltipTextLeft1 = { GetText = function() return tip end }
+    issecretvalue = function(v) return secret ~= nil and rawequal(v, secret) end
+    local function lootLine(amount, what)
+      local n = #AHLEDGER_DB.other
+      A.Events.Dispatch("LOOT_OPENED")
+      A.Events.Dispatch("CHAT_MSG_MONEY", "You loot " .. what)
+      A.Events.Dispatch("LOOT_CLOSED")
+      local rec = AHLEDGER_DB.other[n + 1]
+      eq(#AHLEDGER_DB.other, n + 1, "loot source: one record for " .. what)
+      eq(rec and rec.amount, amount, "loot source: total kept for " .. what)
+      return rec and rec.source
+    end
+
+    -- the corpse under the mouse, another dead mob targeted
+    units = { target = { guid = "Creature-0-1-2-3-4-9", name = "Old Corpse", dead = true },
+      mouseover = { guid = "Creature-0-1-2-3-4-5", name = "Young Boar", dead = true } }
+    eq(lootLine(500, "5 Silver"), "Young Boar", "loot source: the looted corpse by its GUID, not just any dead target")
+    clock = 1010
+    units = { target = { guid = "Creature-0-1-2-3-4-5", name = "Young Boar", dead = true } }
+    eq(lootLine(500, "5 Silver"), "Young Boar", "loot source: the targeted corpse")
+
+    -- a different dead target: not the corpse looted, so the line stays generic
+    clock = 1020
+    units = { target = { guid = "Creature-0-1-2-3-4-9", name = "Old Corpse", dead = true } }
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: a dead target that is not the source is not named")
+
+    -- a node, a container, an opened item: the tooltip title
+    clock = 1030; units = {}
+    guids = { "GameObject-0-1-2-3-4-5" }; tip = "Copper Vein"
+    eq(lootLine(500, "5 Silver"), "Copper Vein", "loot source: a node by its tooltip")
+    clock = 1040; guids = { "Item-0-1-2-3-4-5" }; tip = "Small Pouch"
+    eq(lootLine(500, "5 Silver"), "Small Pouch", "loot source: an opened item by its tooltip")
+    clock = 1050; tip = nil
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: no tooltip, no name")
+    clock = 1060; tip = "Secret Title"; secret = tip
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: a secret tooltip is not read"); secret = nil
+
+    -- area looting (two sources) stays generic; no source info falls back to the dead target
+    clock = 1070; tip = nil
+    guids = { "Creature-0-1-2-3-4-5", 1, "Creature-0-1-2-3-4-6", 1 }
+    units = { target = { guid = "Creature-0-1-2-3-4-5", name = "Young Boar", dead = true } }
+    eq(lootLine(500, "5 Silver"), "Loot", "loot source: several sources are not named after one")
+    clock = 1080; guids = {}
+    eq(lootLine(500, "5 Silver"), "Young Boar", "loot source: without source info, the dead target")
+
+    -- the name ends with the window: a later gold line is generic
+    clock = 1090; guids = { "Creature-0-1-2-3-4-5" }
+    A.Events.Dispatch("LOOT_OPENED"); A.Events.Dispatch("LOOT_CLOSED")
+    clock = 1095
+    local n = #AHLEDGER_DB.other
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 7 Silver")
+    eq(AHLEDGER_DB.other[n + 1].source, "Loot", "loot source: a gold line after the window closed is not the old corpse")
+    eq(AHLEDGER_DB.other[n + 1].amount, 700, "loot source: its amount is kept")
+
+    for _, k in ipairs(names) do _G[k] = saved[k] end
+  end
 end
