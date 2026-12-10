@@ -115,6 +115,25 @@ return function(A, eq, fresh, NOW)
   eq(recordSale(4, 120).postingId, open.id, "an open posting wins a tie against an imported one")
   eq(imp.state, "imported", "the imported posting stays")
 
+  -- an open posting that can cover the record outranks an imported one of exactly the quantity, however old
+  fresh()
+  imp = imported({ qty = 50, unit = 10, t = NOW - 10 * D })
+  local native200 = post({ qty = 200, remaining = 200, unit = 10, deposit = 40 })
+  s = recordSale(50, 500)
+  eq(s.postingId, native200.id, "a partial sale goes to the open posting that holds it, not the imported one of 50")
+  eq(native200.remaining, 150, "the open posting sells 50"); eq(imp.state, "imported", "the imported posting stays")
+  fresh()
+  imp = imported({ qty = 50, unit = 10, t = NOW - 10 * D })
+  native200 = post({ qty = 200, remaining = 200, unit = 10, deposit = 40 })
+  f = recordFailure("expired", 50)
+  eq(f.postingId, native200.id, "so does an expiry"); eq(imp.state, "imported", "the imported posting stays")
+  fresh()
+  imp = imported({ qty = 50, unit = 10, t = NOW - 10 * D })
+  native200 = post({ qty = 200, remaining = 20, unit = 10, deposit = 40 })
+  s = recordSale(50, 500)
+  eq(s.postingId, imp.id, "no open posting covers it: the imported posting is the fallback")
+  eq(native200.remaining, 20, "and the open one is untouched")
+
   -- ## Item id of a failure that matches no posting: the mail's attached link
   fresh()
   local realID = A.Purchase.IDForName
@@ -234,6 +253,22 @@ return function(A, eq, fresh, NOW)
   eq(linkedSale.postingId, 999, "a linked record keeps its link"); eq(markLost.postingId, nil, "a lost marker has none to find")
   eq(pOpen.state, "open", "the open posting is still open")
 
+  -- a failure that already has a posting keeps it, whatever else fits
+  fresh(); db = AHLEDGER_DB
+  local doneOne = post({ state = "expired", remaining = 0 })
+  pOpen = post()
+  local keeps = failure({ postingId = doneOne.id })
+  M.Relink(db, false)
+  eq(keeps.postingId, doneOne.id, "a linked failure keeps its posting"); eq(pOpen.state, "open", "the other posting stays open")
+
+  -- as in the recorder, an open posting that can cover the record comes before an imported one
+  fresh(); db = AHLEDGER_DB
+  imp = imported({ qty = 50, unit = 10, t = NOW - 10 * D })
+  local covers = post({ qty = 200, remaining = 200, unit = 10, deposit = 40 })
+  local part = sale({ qty = 50, gross = 500 })
+  M.Relink(db, false)
+  eq(part.postingId, covers.id, "the open posting that holds a partial sale takes it"); eq(imp.state, "imported", "not the imported one")
+
   -- the Journalator twin of a native failure
   fresh(); db = AHLEDGER_DB
   local target = imported({ qty = 3, unit = 10, deposit = 6, t = NOW - 12 * H })
@@ -267,6 +302,30 @@ return function(A, eq, fresh, NOW)
   linked, dropped = M.Relink(db, false)
   eq(linked + dropped, 0, "a second run does nothing")
   eq(#db.failures, 7, "and takes no second imported failure beside the native one (j5)")
+
+  -- each difference on its own: the native failure has no other twin to take, so only the rule decides
+  for _, case in ipairs({
+    { "another quantity", function() return { qty = 4 } end },
+    { "another kind", function() return { kind = "cancelled" } end },
+    { "another character", function() return { char = "Other-Realm" } end },
+    { "another item", function() return { itemName = "Silk Cloth" } end },
+    { "8 hours before ours", function(n) return { t = n.t - 8 * H } end },
+    { "a real second expiry 5 days after ours", function(n) return { t = n.t + 5 * D } end },
+  }) do
+    fresh(); db = AHLEDGER_DB
+    native = failure({ qty = 3, t = NOW - 10 * D })
+    twin(case[2](native))
+    db.twinsFixed = nil
+    linked, dropped = M.Relink(db, false)
+    eq(dropped, 0, case[1] .. " is not a twin"); eq(#db.failures, 2, case[1] .. ": both records stay")
+  end
+  fresh(); db = AHLEDGER_DB
+  native = failure({ qty = 3, t = NOW - 10 * D })
+  twin(); twin({ t = native.t + 5 * D })
+  db.twinsFixed = nil
+  linked, dropped = M.Relink(db, false)
+  eq(dropped, 1, "of a twin and a real expiry days later, only the twin goes"); eq(#db.failures, 2, "the real one stays")
+  eq(db.failures[2].t, native.t + 5 * D, "it is the later one")
 
   -- the safety copy: before dropping at login, not otherwise
   fresh(); db = AHLEDGER_DB
@@ -305,6 +364,20 @@ return function(A, eq, fresh, NOW)
   A.DB.Remigrate(db)
   A.DB.Init()
   eq(#AHLEDGER_DB.failures, 2, "a later run (Remigrate) leaves the next imported failure alone")
+
+  -- two steps of one login that drop records (the twin pass and the restricted pairs) share one copy, taken first
+  fresh(); db = AHLEDGER_DB
+  native = failure({ qty = 3, t = NOW - 100 })
+  twin()
+  table.insert(db.other, { id = A.DB.NextId(), t = NOW - 2 * D, kind = "other", source = "Unexplained (restricted)", amount = -5000, char = char })
+  table.insert(db.other, { id = A.DB.NextId(), t = NOW - 2 * D + 60, kind = "other", source = "Unexplained (restricted)", amount = 5000, char = char })
+  db.applied.relink, db.twinsFixed, db.restrictedFixed = nil, nil, nil
+  AHLEDGER_BAK = nil
+  A.DB.Init()
+  eq(#AHLEDGER_DB.failures, 1, "the twin went"); eq(#AHLEDGER_DB.other, 0, "and so did the restricted pair")
+  local both = AHLEDGER_BAK and AHLEDGER_BAK.safety
+  eq(both and both.reason, "before migration", "one copy before migration")
+  eq(both and #both.data.failures, 2, "it still holds the twin"); eq(both and #both.data.other, 2, "and the pair")
 
   -- the login step: runs once, again after an import or merge, and after a key repair
   fresh(); db = AHLEDGER_DB

@@ -627,19 +627,31 @@ end
 
 -- A cancel fee that is a purchase's price (FAL-305): the recorder took the money drop of an AH purchase made within
 -- seconds of a cancel as the fee. A failure whose fee equals the price of one purchase within FEE_BUY_WINDOW seconds,
--- or the sum of the purchases of one item by one character in that window (a commodity buy over several price tiers
--- records one purchase per tier), loses the fee, and so does its posting's cancelFee. Idempotent: a cleared fee is not
--- looked at again.
+-- or the sum of a run of one character's purchases of one item in that window, in time order (a commodity buy over
+-- several price tiers records one purchase per tier; mail is read in any order), loses the fee, and so does its
+-- posting's cancelFee. Idempotent: a cleared fee is not looked at again.
 local FEE_BUY_WINDOW = 60
 local function boughtFee(f, purchases)
-  local sums = {}
+  local groups = {}
   for _, b in ipairs(type(purchases) == "table" and purchases or {}) do
     if type(b) == "table" and type(b.price) == "number" and math.abs((b.t or 0) - (f.t or 0)) <= FEE_BUY_WINDOW then
       if b.price == f.fee then return true end
       if b.itemID then
         local k = tostring(b.char) .. "/" .. b.itemID
-        sums[k] = (sums[k] or 0) + b.price
-        if sums[k] == f.fee then return true end
+        local g = groups[k] or {}
+        groups[k] = g
+        g[#g + 1] = b
+      end
+    end
+  end
+  for _, g in pairs(groups) do
+    table.sort(g, function(x, y) return (x.t or 0) < (y.t or 0) end)
+    for first = 1, #g do
+      local sum = 0
+      for last = first, #g do
+        sum = sum + g[last].price
+        if sum == f.fee then return true end
+        if sum > f.fee then break end
       end
     end
   end
@@ -708,6 +720,16 @@ function DB.DropRestrictedPairs(list)
   return plan and applyPlan(list, plan) or 0
 end
 
+-- One "before migration" safety copy per migrate run, for any step that deletes records (Match.Relink,
+-- restrictedPairs): the first to ask takes it, before it drops anything, so it holds what every later step of the
+-- run drops too; a second copy would replace it with a state that already lacks the first step's records.
+local migrationCopied = false
+function DB.MigrationCopy()
+  if migrationCopied then return end
+  migrationCopied = true
+  DB.Safety("before migration")
+end
+
 -- Once per save (db.restrictedFixed, not a STEPS mark: DB.Remigrate after an import or merge would run it again over
 -- lines the fixed recorder wrote). It deletes records, so at login a safety copy comes first when there is something
 -- to drop; a restore or replace-import (DB.ApplyData) took its own copy of the data before it, which this must keep.
@@ -722,7 +744,7 @@ local function restrictedPairs(db, copy)
     any = any or plans[i] ~= nil
   end
   if any then
-    if copy then DB.Safety("before migration") end
+    if copy then DB.MigrationCopy() end
     for i, list in ipairs(lists) do
       if plans[i] then applyPlan(list, plans[i]) end
     end
@@ -738,9 +760,10 @@ local STEPS = {
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
-  { "cancelFeeBuy", function(db) clearBuyFees(db) end },
+  { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
   -- after repairKeys: a repaired key is what a record and its posting share (copy: the login load). A cancel it links
   -- copies its posting's cancelFee, which may be a purchase's price (FAL-305): the buy-fee check runs on it again.
+  -- Nothing may assume this is the last step: another step can come before or after it.
   { "relink", function(db, copy) A.Match.Relink(db, copy); clearBuyFees(db) end },
 }
 
@@ -752,6 +775,7 @@ end
 -- init: the login load (DB.Init), not DB.ApplyData
 local function migrate(db, from, init)
   from = from or db.version or VERSION
+  migrationCopied = false
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
@@ -784,6 +808,7 @@ local function migrate(db, from, init)
     DB.CompactCandles(db.candlesBW)
     db.candlesCompact = true
   end
+  migrationCopied = false -- the run is over: a copy asked for outside migrate() is its own
   db.version = VERSION
 end
 

@@ -12,9 +12,11 @@ local HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 -- A posting whose duration + 30 days have passed can no longer produce mail (mail is kept 30 days).
 M.LOST_GRACE = 30 * 86400
 local MAIL_SPAN = M.LOST_GRACE + 86400 -- plus a day for estimated send times
--- The Journalator import's dedupe window for a failure we recorded ourselves (Import/Journalator.lua
--- NATIVE_BEFORE and NATIVE_AFTER): Journalator's time against ours.
-local TWIN_BEFORE, TWIN_AFTER = 2 * 3600, 31 * 86400
+-- A Journalator failure is the twin of a native one when it is the same event: the import's dedupe window before
+-- ours (NATIVE_BEFORE in Import/Journalator.lua), but after ours only hours, not its 31 days. The import skips a twin
+-- without keeping it, so a native failure whose twin is gone looks unused here; a wide window would let it take a real
+-- failure of the same item and quantity days later.
+local TWIN_BEFORE, TWIN_AFTER = 2 * 3600, 6 * 3600
 
 local function postingName(p)
   if p.itemName then return p.itemName end
@@ -112,17 +114,18 @@ end
 local function byId(a, b) return a.id < b.id end
 
 -- Takes qty units for a record of kind doneState at time t from the postings of its item: the best fitting
--- open posting, or the imported posting it closes (same quantity, and for a sale its price, from before the
--- record), whichever fits better, an open one on a tie. Nothing fits whole: a commodity sale spans the open
--- postings, oldest first. strict (the migration): only plausible postings, and a span must cover the quantity.
+-- open posting with enough units left, else the imported posting it closes (same quantity, and for a sale its
+-- price, from before the record): an open posting that can cover the record always outranks an imported one,
+-- whatever the times. Nothing fits whole: a commodity sale spans the open postings, oldest first. strict (the
+-- migration): only plausible postings, and a span must cover the quantity.
 -- Returns the first posting used and the deposit share of the quantity taken (nil if no posting matched).
 local function claim(open, imported, qty, doneState, t, unit, strict)
   local pick, score = pickOpen(open, qty, unit, doneState, t, strict)
-  for _, p in ipairs(imported or {}) do
+  for _, p in ipairs(not pick and imported or {}) do
     if p.state == "imported" and p.qty == qty and plausible(p, doneState, t)
        and (doneState ~= "sold" or priceFits(unit, p.unit)) then
       local s = fit(p, qty, unit, doneState, t)
-      if not pick or s > score or (s == score and pick.state == "imported" and p.id < pick.id) then pick, score = p, s end
+      if not pick or s > score or (s == score and p.id < pick.id) then pick, score = p, s end
     end
   end
   if pick and pick.state == "imported" then
@@ -277,7 +280,7 @@ local function dropTwins(db, copy)
     end
   end
   if n == 0 then return 0 end
-  if copy then A.DB.Safety("before migration") end
+  if copy then A.DB.MigrationCopy() end
   local out = {}
   for i, f in ipairs(db.failures) do
     if not drop[i] then out[#out + 1] = f end
