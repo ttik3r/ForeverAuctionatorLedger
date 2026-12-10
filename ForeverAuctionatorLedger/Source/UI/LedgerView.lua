@@ -278,6 +278,8 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
+  -- As wide as its label, which grows to "Filters (2)" with both picked and with the text size.
+  S.FitWidth(filters, 70)
   view.filters = filters
   -- As wide as its longest label ("Filters (2)"), so the count is never cut off and a filter pick never reflows the nav.
   -- Measured again on the next frame and on show, as S.FitWidth does: the game can report a label short before its
@@ -587,6 +589,9 @@ function UI.CreateLedgerView(parent, opts)
     end
     local n = (UI.state.char and 1 or 0) + (UI.state.ah and 1 or 0)
     filters:SetText(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
+    local filtersW = filters:GetWidth()
+    filters.fit()
+    if filters:GetWidth() ~= filtersW then fitNav() end -- the Goblinomics trading row takes what is left
     filters:SetSelected(n > 0)
     refreshGold(db, time())
     local page = self.pages[self.page]
