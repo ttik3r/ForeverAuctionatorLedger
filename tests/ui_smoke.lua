@@ -146,6 +146,126 @@ local function goTo(label, key)
   check(view.pages[key].frame:IsShown(), "page frame " .. key .. " hidden")
 end
 
+-- FAL-321: every item row opens the same menu on a right-click. Drives it with real clicks on the row f and the entries, and
+-- asserts what the player sees: the entries in order, the shopping list in Auctionator's list "Ledger Shopping", the Market
+-- watch, the search. o.ah: the Auction House is open (the search entry works, else it is greyed out); o.open: also click
+-- Open in Market (the window leaves the page).
+local function itemMenuRows()
+  local es = {}
+  if PG.menu and PG.menu:IsShown() then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+  return es
+end
+local function rightClickMenu(f, what)
+  if not f then fail("missing row: " .. what); return {} end
+  local got = PG.clickFrame(f, 2)
+  check(got == f, what .. ": right-click landed on " .. (got and (got._ctype .. "#" .. got._seq) or "nothing"))
+  check(PG.menu and PG.menu:IsShown(), what .. ": the right-click did not open a menu")
+  return itemMenuRows()
+end
+local function pickEntry(f, what, text)
+  local e = menuEntry(rightClickMenu(f, what .. " (" .. text .. ")"), text)
+  check(e, what .. ": the menu lacks \"" .. text .. "\"")
+  if e then PG.clickFrame(e) end
+  if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+  return e
+end
+local function checkItemMenu(f, what, itemID, o)
+  o = o or {}
+  o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
+  local name = A.Market.NameOf(itemID)
+  local api = Auctionator.API.v1
+  local db, SHOP = A.DB.Get(), "Ledger Shopping"
+  local function listHas() local l = PG.data.shoppingLists[SHOP]; for _, v in ipairs(l or {}) do if v:find(name, 1, true) then return true end end return false end
+  local function watched() return A.UI.ItemWatched(itemID) end
+  local function copy(v) if type(v) ~= "table" then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
+  local groups0 = copy(A.UI.Settings().watchGroups) -- pinning an item on an empty watchlist seeds the default list; leave no trace
+  local w0 = watched()
+  check(not A.Shopping.Has(db, itemID), what .. ": the item should start off the shopping list")
+  -- the entries, in order: shopping list, Market watch, search, Open in Market, then Keep / Ignore; no Snipe entry
+  local es = rightClickMenu(f, what)
+  local want = { "Add to shopping list", w0 and "Remove from Market watch" or "Add to Market watch", o.ah and "Search on the AH now" or "Search on the AH now (Auction House closed)", "Open in Market" }
+  local last = 0
+  for _, w in ipairs(want) do
+    local at
+    for i, r in ipairs(es) do if r.txt:GetText() == w then at = i end end
+    check(at, what .. ": the menu lacks \"" .. w .. "\"")
+    if at then check(at > last, what .. ": \"" .. w .. "\" is out of order"); last = at end
+  end
+  local keepAt, ignoreAt
+  for i, r in ipairs(es) do
+    if r.txt:GetText() == "Keep this item" then keepAt = i elseif r.txt:GetText() == "Ignore this item" then ignoreAt = i end
+  end
+  check(keepAt and ignoreAt and keepAt > last and ignoreAt > keepAt, what .. ": Keep and Ignore should close the menu, after the item entries")
+  check(not menuEntry(es, "Snipe it"), what .. ": the menu must not offer Snipe it")
+  if not o.ah then -- greyed out: a click on it does nothing and the menu stays
+    local search = menuEntry(es, want[3])
+    if search then
+      local sent = false
+      local old = api.MultiSearchExact
+      api.MultiSearchExact = function() sent = true end
+      PG.clickFrame(search)
+      api.MultiSearchExact = old
+      check(not sent and PG.menu:IsShown(), what .. ": the greyed-out search entry must do nothing")
+    end
+  end
+  if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+  -- shopping list: add, then the entry says Remove, then remove. With the AH open the Auctionator list is not created:
+  -- Auctionator opens its Shopping tab and searches every list CreateShoppingList makes, replacing what the player views
+  local before, opened = #PG.chat, 0
+  local create = api.CreateShoppingList
+  api.CreateShoppingList = function(c, n, s) if A.UI.AHOpen() then opened = opened + 1 end return create(c, n, s) end
+  pickEntry(f, what, "Add to shopping list")
+  api.CreateShoppingList = create
+  local said = table.concat(PG.chat, "\n", before + 1)
+  check(said:find("added to the shopping list", 1, true), what .. ": no chat line for the add")
+  if o.ah then
+    check(A.Shopping.Has(db, itemID) and opened == 0 and not listHas(), what .. ": with the AH open, Add must leave the Auctionator list for when the AH closes (" .. opened .. " list creations opened its Shopping tab)")
+    check(said:find("updates when you close the Auction House", 1, true), what .. ": the chat should say the Auctionator list follows when the AH closes: " .. said)
+  else
+    check(A.Shopping.Has(db, itemID) and listHas(), what .. ": Add to shopping list did not put the item on \"" .. SHOP .. "\"")
+  end
+  check(menuEntry(rightClickMenu(f, what), "Remove from shopping list") and not menuEntry(itemMenuRows(), "Add to shopping list"), what .. ": the entry should now say Remove")
+  PG.closeMenu()
+  pickEntry(f, what, "Remove from shopping list")
+  check(not A.Shopping.Has(db, itemID) and not listHas(), what .. ": Remove from shopping list left the item on \"" .. SHOP .. "\"")
+  -- Market watch
+  if not o.skipWatch then
+    local on, off = "Add to Market watch", "Remove from Market watch"
+    if w0 then on, off = off, on end
+    pickEntry(f, what, on)
+    check(watched() == not w0, what .. ": \"" .. on .. "\" did not change the Market watch")
+    check(menuEntry(rightClickMenu(f, what), off), what .. ": the entry should now say " .. off)
+    PG.closeMenu()
+    pickEntry(f, what, off)
+    check(watched() == w0, what .. ": \"" .. off .. "\" did not undo it")
+  end
+  -- search
+  if o.ah then
+    local searched
+    local old = api.MultiSearchExact
+    api.MultiSearchExact = function(_, names) searched = names end
+    pickEntry(f, what, "Search on the AH now")
+    api.MultiSearchExact = old
+    check(searched and searched[1] == name, what .. ": Search on the AH now did not search \"" .. tostring(name) .. "\"")
+    -- without Auctionator's search the chat gives the reason alone, no Lua file and line
+    api.MultiSearchExact = nil
+    local n = #PG.chat
+    pickEntry(f, what, "Search on the AH now")
+    api.MultiSearchExact = old
+    local said = table.concat(PG.chat, "\n", n + 1)
+    check(said:find("can't search the Auction House: Auctionator search is not available", 1, true) and not said:find(".lua:", 1, true),
+      what .. ": a search Auctionator cannot run should say why without a file position: " .. said)
+  end
+  if o.open then
+    pickEntry(f, what, "Open in Market")
+    tickSeconds(0.5)
+    check(win:IsShown() and view.page == "market" and view.pages.market.sel == tostring(itemID), what .. ": Open in Market did not select the item on the Market page")
+  end
+  A.UI.Settings().watchGroups = groups0
+  A.Data.Changed()
+  checkNoErrors(what .. " item menu")
+end
+
 -- The Ledger nav has five tabs, Bags right of Market; trading navigation is separate.
 do
   local order, last = { "ledger", "activity", "market", "bags", "stats" }, -1
@@ -438,6 +558,26 @@ do
   for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
   win:SetSize(840, 498)
   SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  do -- FAL-342: a Fees label too long for the row (ruRU at this size) is cut, keeps the bar its room, and shows in full on hover
+    clickTab(view.pages.stats.rows.fees, "Stats Fees")
+    local fees = view.pages.stats.sections.fees
+    local tot = fees.rows.tot
+    local text = tot.label:GetText()
+    local long = text .. text .. text
+    tot.label:SetText(long)
+    Sk.ApplyTextSize(SE.TextOffset(st)); tickSeconds(0.3)
+    for key, r in pairs(fees.rows) do
+      local fill = r.bar.fill
+      check(r.bar:GetWidth() >= 39 and (not visible(fill) or fill:GetRight() <= r.bar:GetRight() + 0.5) and fits(r.value),
+        "Stats > Fees: the " .. key .. " bar should keep its room and its fill stay off the value at the largest text")
+      check(r.label:GetRight() < r.bar:GetLeft(), "Stats > Fees: the " .. key .. " label should end before its bar")
+    end
+    local hx, hy = tot.label:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+    check(PG.hover == tot and visible(GameTooltip) and tipText():find(long, 1, true), "Stats > Fees: hovering a cut label should show it whole")
+    PG.mouseMove(1, 1); tickSeconds(0.25)
+    tot.label:SetText(text); Sk.ApplyTextSize(SE.TextOffset(st)); tickSeconds(0.3)
+  end
   for _, pro in ipairs({ false, true }) do
     if pro then clickTab(view.gob, "Goblinomics switch") end
     if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end
@@ -674,6 +814,15 @@ do
   check(seen:find("ALL GOLD NET", 1, true) or seen:find("All gold net", 1, true), "overview shows no All gold net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
+  -- The same three Unattributed entries exercised in Activity > Other below add -61g 50s
+  -- to the restricted entries' +8g 50s. Find the rendered net on the Other row.
+  local drawn, otherY = PG.drawList(), nil
+  for _, p in ipairs(drawn) do if p.k == "t" and p.s == "Other" then otherY = p.y end end
+  local otherNet
+  for _, p in ipairs(drawn) do
+    if p.k == "t" and p.y == otherY and p.s == "-53" then otherNet = p.s end
+  end
+  check(otherNet, "Stats > Money should display the Other net of -53g")
   -- headers are not selectable; old keys open Timing
   check(#sp.headers == 4, "stats list should have 4 group headers")
   for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
@@ -966,6 +1115,22 @@ if itemRow then
   check(mv.sel == key, "item row click did not select " .. tostring(key) .. " (sel=" .. tostring(mv.sel) .. ")")
   tickSeconds(0.5); checkNoErrors("select item")
   PG.mouseMove(itemRow:GetCenter())
+end
+if itemRow and itemRow._pgData.itemID then -- FAL-321: the Market row's own menu keeps its group entries and gains the shared ones
+  local es = rightClickMenu(itemRow, "Market row")
+  check(menuEntry(es, "Pin to group") or menuEntry(es, "Move to group"), "the Market row menu lost its group entry")
+  PG.closeMenu()
+  checkItemMenu(itemRow, "Market row", itemRow._pgData.itemID, { skipWatch = true })
+end
+do -- an item whose name the client has not loaded is not put on the shopping list under its chat placeholder
+  local realNameOf, n = A.Market.NameOf, #PG.chat
+  A.Market.NameOf = function() return nil end
+  A.UI.ToggleShoppingItem(987654)
+  A.Market.NameOf = realNameOf
+  local said = table.concat(PG.chat, "\n", n + 1)
+  check(not A.Shopping.Has(A.DB.Get(), 987654) and not (PG.data.shoppingLists["Ledger Shopping"] and table.concat(PG.data.shoppingLists["Ledger Shopping"]):find("item 987654", 1, true)),
+    "an item with no name yet must not go on the shopping list as \"item 987654\"")
+  check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
 if itemRow then -- AHL-167: the Market trend, summary and footer identify the same period as the dropdown.
   local Sk, key = A.UI.Skin, mv.sel
@@ -1576,6 +1741,42 @@ do
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
   for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
   click(ap.other.chips.other, "Other chip on")
+  do -- FAL-308: money no recorder explained shows as "Unattributed" (with what was open) under the Other chip, in the totals
+    local oldCtrl, oldShift = IsControlKeyDown, IsShiftKeyDown
+    IsControlKeyDown = function() return true end
+    click(ap.other.chips.other, "Other chip solo (Unattributed)")
+    IsControlKeyDown = oldCtrl
+    local amountHead
+    for _, b in ipairs(ap.other.list.headers) do if b.col.key == "amount" then amountHead = b end end
+    click(amountHead, "Amount header (Unattributed)")
+    if ap.other.list.sortAsc ~= true then click(amountHead, "Amount header again (Unattributed)") end
+    tickSeconds(0.3); checkNoErrors("unattributed rows")
+    check(ap.other.list.sortKey == "amount" and ap.other.list.sortAsc == true, "the Amount header should sort the largest outflow first")
+    local shown = visibleTexts()
+    check(shown:find("Unattributed: Bank", 1, true), "an Unattributed row should show the facility that was open")
+    check(shown:find("Unattributed: Zorvash Hellmane", 1, true), "an Unattributed row should show the NPC that was open")
+    local bankRow
+    ap.other.list.scrollBox:ForEachFrame(function(row)
+      if row.data and row.data.source == "Unattributed: Bank" then bankRow = row end
+    end)
+    click(bankRow, "Unattributed Bank row")
+    check(GameTooltip:IsShown() and tipText():find("Unattributed: Bank", 1, true)
+      and tipText():find("Paid", 1, true), "the Bank row should show its source and payment in the tooltip")
+    local bare, inn, out = 0, 0, 0
+    for _, r in ipairs(ap.other:Rows()) do
+      if r.source == "Unattributed" then bare = bare + 1 end
+      if r.source:find("^Unattributed") then inn, out = inn + r.inn, out + r.out end
+    end
+    check(bare == 1 and inn == 35000 and out == 650000, "Unattributed rows should be 1 gain of 3g 50s and 65g out, not " .. inn .. "/" .. out)
+    local t = A.Other.Totals(ap.other:Rows())
+    check(visibleTexts():find(t.count .. " events", 1, true), "the Other footer should count the Unattributed rows")
+    IsShiftKeyDown = function() return true end
+    click(visibleButton("Looting"), "Looting chip shift (Unattributed)")
+    IsShiftKeyDown = oldShift
+    click(amountHead, "Amount header (Unattributed restore)")
+    ap.other.list.sortKey, ap.other.list.sortAsc = "t", false
+    tickSeconds(0.3)
+  end
   -- Sessions: the last play sessions with gold per hour
   local sdb = A.DB.Get()
   local sT = time() - 7200
@@ -2176,6 +2377,7 @@ if irow then
       menuClick("Stop keeping this item")
       check(not A.Kept.Is(idb, d.itemID), "the menu's Stop keeping entry did not let the item go")
       checkNoErrors("items menu keep and ignore")
+      checkItemMenu(irow, "Stats item row", d.itemID, {})
     end
     click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
@@ -3476,6 +3678,10 @@ do
     local l = PG.data.shoppingLists["Ledger Disenchant"]
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "row click did not put the item on the shopping list")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
+    -- FAL-321: a right-click opens the item menu and leaves the deal's own shopping list alone
+    PG.data.shoppingLists["Ledger Disenchant"] = nil
+    checkItemMenu(srow, "Disenchant row", 15210, {})
+    check(PG.data.shoppingLists["Ledger Disenchant"] == nil and de.frame:IsShown(), "a right-click on a Disenchant row must not run its left-click action")
   end
   -- AH open: the click still puts the item on the shopping list, sends no Sniper search and stays on Disenchant
   local api, sent = C_AuctionHouse, {}
@@ -3494,6 +3700,27 @@ do
     check(#sent == 0, "AH open: row click should send no Sniper search")
     check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: row click should stay on Disenchant")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
+    PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show()
+    checkItemMenu(srow, "Disenchant row (AH open)", 15210, {})
+    -- an add made while the AH is open reaches Auctionator once the AH closes: only then is "Ledger Shopping" created
+    local v1, SHOP = Auctionator.API.v1, "Ledger Shopping"
+    local create, whileOpen, made = v1.CreateShoppingList, 0, 0
+    v1.CreateShoppingList = function(c, n, s)
+      if n == SHOP then made = made + 1; if A.UI.AHOpen() then whileOpen = whileOpen + 1 end end
+      return create(c, n, s)
+    end
+    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to shopping list"); tickSeconds(0.2)
+    check(A.Shopping.Pending(A.DB.Get()) and made == 0 and not PG.data.shoppingLists[SHOP], "AH open: the add should wait for the AH to close")
+    AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
+    check(A.Shopping.Pending(A.DB.Get()), "the waiting push runs a frame after AUCTION_HOUSE_CLOSED, once the AH frame is hidden")
+    PG.tick(0.1) -- one frame
+    local l = PG.data.shoppingLists[SHOP]
+    check(made == 1 and whileOpen == 0 and l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and not A.Shopping.Pending(A.DB.Get()),
+      "after the AH closed the waiting add should create \"" .. SHOP .. "\" with the item (" .. made .. " creations, " .. whileOpen .. " while open)")
+    v1.CreateShoppingList = create
+    A.Shopping.Remove(A.DB.Get(), 15210)
+    check(PG.data.shoppingLists[SHOP] == nil, "taking the last item off with the AH closed deletes the list")
+    if wasOpen then AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2) end
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
@@ -4002,6 +4229,23 @@ check(not view.pages.settings.frame:IsShown(), "settings should not show before 
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
 check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
+-- FAL-336: a wrapped check label is measured once its button sits in the page, so on a section's first visit (the
+-- terminal skin wraps Chat & alerts' long labels to two lines) no row below draws over the label's second line
+do
+  local sp = view.pages.settings
+  local sec0 = sp.section
+  check(rawget(sp.secs, "chat") == nil, "Chat & alerts should be built by this visit, not before")
+  A.UI.Skin.SetTheme("terminal"); tickSeconds(0.3)
+  click(sp.rows.chat, "settings Chat & alerts"); tickSeconds(0.2)
+  local bad = {}
+  for _, f in ipairs(dofile("tests/layout_scan.lua").findings(PG, { sp.frame }, {}, false)) do
+    bad[#bad + 1] = f[1] .. " " .. tostring(f[2]) .. " / " .. tostring(f[3])
+  end
+  check(#bad == 0, "Chat & alerts on its first visit, terminal skin: " .. table.concat(bad, "; "))
+  A.UI.Skin.SetTheme("stone"); tickSeconds(0.3)
+  click(sp.rows[sec0], "settings " .. tostring(sec0)); tickSeconds(0.2)
+  checkNoErrors("FAL-336 wrapped checks")
+end
 do
   local built = 0
   for _ in pairs(view.pages.settings.secs) do built = built + 1 end
@@ -4850,6 +5094,64 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
+-- FAL-321: the Shopping list window opens from the minimap menu and works with real clicks
+do
+  local Sh, db, SHOP = A.Shopping, A.DB.Get(), "Ledger Shopping"
+  Sh.Clear(db); PG.data.shoppingLists[SHOP] = nil
+  local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu"), "Shopping list")
+  check(entry, "the minimap menu lacks Shopping list")
+  if entry then PG.clickFrame(entry) end
+  tickSeconds(0.3)
+  local sw = A.UI.ShoppingFrame()
+  check(sw and sw:IsShown(), "Shopping list in the minimap menu did not open the window")
+  if sw and sw:IsShown() then
+    check(visibleTexts():find("Nothing on the shopping list", 1, true), "the empty window should say so")
+    Sh.Add(db, 2589); Sh.Add(db, 14047); tickSeconds(0.3)
+    local r1, r2 = sw.rows[1], sw.rows[2]
+    check(r1:IsShown() and r2:IsShown() and not sw.rows[3]:IsShown(), "the window should show one row per item")
+    check(r1.name:GetText():find("Linen Cloth", 1, true) and r2.name:GetText():find("Runecloth", 1, true), "rows show the names in the order they were added")
+    check(not visibleTexts():find("Nothing on the shopping list", 1, true), "the empty text should go once there are items")
+    local api, before = Auctionator.API.v1, #PG.chat
+    local shown = win:IsShown()
+    click(r1, "shopping row (AH closed)")
+    check(#PG.chat == before + 1 and PG.chat[#PG.chat]:find("Auction House closed", 1, true), "a click with the AH closed should say so in the chat")
+    check(win:IsShown() == shown, "a click with the AH closed must not open another window")
+    PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show(); tickSeconds(0.2)
+    local searched, oldSearch = nil, api.MultiSearchExact
+    api.MultiSearchExact = function(_, names) searched = names end
+    click(r1, "shopping row (AH open)")
+    api.MultiSearchExact = oldSearch
+    check(searched and searched[1] == "Linen Cloth", "a click with the AH open should search the item")
+    if not wasOpen then AuctionHouseFrame:Hide() end; tickSeconds(0.2)
+    check(menuEntry(rightClickMenu(r2, "shopping row"), "Remove from shopping list"), "a right-click on a row opens the item menu with Remove from shopping list")
+    PG.closeMenu()
+    click(r1.remove, "shopping row x"); tickSeconds(0.3)
+    check(not Sh.Has(db, 2589) and r1.name:GetText():find("Runecloth", 1, true) and not r2:IsShown(), "x should take the item off and close the gap")
+    local l = PG.data.shoppingLists[SHOP]
+    check(l and #l == 1 and l[1]:find("Runecloth", 1, true), "Auctionator's list should hold what is left")
+    -- drag: the position is saved and the window opens there again
+    sw:ClearAllPoints(); sw:SetPoint("CENTER", UIParent, "CENTER", 120, -40)
+    sw:GetScript("OnDragStop")(sw)
+    check(A.UI.Settings().shoppingPos and A.UI.Settings().shoppingPos.x == 120, "dragging should save the position")
+    -- Clear asks first
+    local popup, realShow = nil, StaticPopup_Show
+    StaticPopup_Show = function(which, text) popup = { which = which, text = text } end
+    click(sw.clear, "shopping Clear")
+    StaticPopup_Show = realShow
+    check(popup and popup.which == "AHLEDGER_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
+    StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
+    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the shopping list", 1, true), "accepting Clear should empty the window")
+    check(not PG.data.shoppingLists[SHOP] or #PG.data.shoppingLists[SHOP] == 0, "accepting Clear should empty Auctionator's list")
+    sw:Hide()
+    PG.slash("/fal shopping"); tickSeconds(0.2)
+    check(sw:IsShown(), "/fal shopping should open the window")
+    local _, _, _, x = sw:GetPoint(1)
+    check(x == 120, "the window should open where it was left")
+    sw:Hide()
+  end
+  checkNoErrors("shopping list window")
+end
+
 -- Escape closes the window
 PG.key("Escape"); check(not win:IsShown(), "Escape did not close the window")
 
@@ -4974,6 +5276,7 @@ do
       check(not win:IsShown() and #PG.chat == before + 1 and PG.chat[#PG.chat]:find("can't search the Auction House", 1, true),
         "without Auctionator's search a row click should say so and leave the window closed")
       api.MultiSearchExact = oldSearch
+      checkItemMenu(first, "AH panel row", first.e.itemID, { open = true })
     end
     -- Open Ledger
     win:Hide()
@@ -5258,6 +5561,22 @@ do
     isf:SetItem(nil); isf:Hide(); tickSeconds(0.5)
     check(not (io_ and io_:IsShown()), "sell guard: item form overlay stayed with no item")
 
+    -- FAL-345: an item the client has not loaded yet has no vendor price, though Auctionator's vendor cache has one
+    -- (what a merchant charges, 4 times what a vendor pays): Post at 1c is not blocked; once the item loads, it is
+    local realGI, realAV = C_Item.GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID
+    C_Item.GetItemInfo = function(x, ...)
+      local iid = type(x) == "number" and x or tonumber(tostring(x):match("item:(%d+)"))
+      if iid == item.itemID then return nil end
+      return realGI(x, ...)
+    end
+    Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return id == item.itemID and 4 * vendor or nil end
+    isf:Show(); isf:SetItem(loc); isf.QuantityInput.InputBox:SetText("1"); isf.PriceInput:SetAmount(1); tickSeconds(0.5)
+    check(not (io_ and io_:IsShown()), "sell guard: Post blocked on a vendor price the client has not loaded")
+    C_Item.GetItemInfo = realGI; tickSeconds(0.5)
+    check(io_ and io_:IsShown(), "sell guard: Post at 1c not blocked once the item loaded")
+    Auctionator.API.v1.GetVendorPriceByItemID = realAV
+    isf:SetItem(nil); isf:Hide(); tickSeconds(0.5)
+
     -- Auctionator's Selling tab: the same guard on its Post button (form read through History.SaleForm)
     ah:SelectTab(1) -- the Buy tab: no Blizzard sell frame shows
     local form = CreateFrame("Frame", nil, ah)
@@ -5321,12 +5640,14 @@ do
   C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
     GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
   local BAG_VENDOR = { [2589] = 10, [2934] = 500 }
-  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return BAG_VENDOR[id] end
-  local realInfo = C_Item.GetItemInfo -- the client's own vendor price (11th value) wins over the Auctionator one
+  -- Auctionator's vendor price cache is what a merchant charges (4x here): never the vendor price (FAL-345)
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return BAG_VENDOR[id] and BAG_VENDOR[id] * 4 end
+  local realInfo = C_Item.GetItemInfo -- the client's own vendor price (11th value) is the vendor price
   C_Item.GetItemInfo = function(id, ...)
+    local iid = type(id) == "number" and id or tonumber(tostring(id):match("item:(%d+)"))
     local n, l, q, il, e1, e2, e3, e4, e5, e6, _, cls = realInfo(id, ...)
     if not n then return nil end
-    return n, l, q, il, e1, e2, e3, e4, e5, e6, BAG_VENDOR[id], cls
+    return n, l, q, il, e1, e2, e3, e4, e5, e6, BAG_VENDOR[iid], cls
   end
   check(panel and panel:IsShown(), "AH panel not shown for the Bags tab")
   if panel and panel:IsShown() then
@@ -5616,6 +5937,7 @@ do
         GameTooltip:Hide()
         -- FAL-294: a right-click opens the Keep / Ignore menu; Ignore takes the item off the page at once, Stop
         -- ignoring (Settings, /fal unignore) brings it back with the next bag pass
+        checkItemMenu(linenRow, "Bags row", 2589, {})
         do
           local idb = A.DB.Get()
           local function menuEntries()
@@ -8352,6 +8674,19 @@ do
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
     check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
+    -- FAL-351: each line sits as far from the panel's left edge as from its right, at every text size; a text size
+    -- change refits the open panel by itself
+    local off0 = U_.Skin.textOffset or 0
+    for _, offset in ipairs({ 0, 4 }) do
+      U_.Skin.ApplyTextSize(offset)
+      for _, line in ipairs(panel.lines) do
+        local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
+        check(math.abs(left - right) <= 1, string.format("Mail helper line off-centre (text %d): %.1f left, %.1f right", offset, left, right))
+        local fs = line:GetFontString()
+        check(not PG.textLayout(fs, fs:GetWidth()).cut, string.format("Mail helper label cut at text %d: %s", offset, line:GetText()))
+      end
+    end
+    U_.Skin.ApplyTextSize(off0)
     check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
@@ -8443,7 +8778,37 @@ do
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
     check(#takes == 1 and takes[1] == 1 and itemTakes == 0, string.format("Gold only took %d mails, %d items", #takes, itemTakes))
     check(#inbox == 1 and not MH.GoldRunning(), "Gold only did not finish with the stored mail left")
-    check(b:GetText() == "No gold", "Gold only label after taking: " .. tostring(b:GetText()))
+    -- FAL-351: no gold left, the button greys out and reads Gold Only Open; it stays enabled, so hover and drag work
+    local function greyed()
+      local desat = false
+      for _, r in ipairs({ b:GetRegions() }) do if r:GetObjectType() == "Texture" and r:IsDesaturated() then desat = true end end
+      return b:IsEnabled() and desat and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable
+    end
+    check(b:GetText() == "Gold Only Open" and greyed(), "Gold only after taking: greyed-out Gold Only Open, got " .. tostring(b:GetText()))
+    do -- the pointer over the greyed-out button still shows its tooltip
+      local gx, gy = b:GetCenter()
+      PG.mouseMove(4, 4); GameTooltip:Hide() -- the press above left the pointer on it
+      PG.mouseMove(gx, PG.SH - gy); PG.tick(0)
+      check(GameTooltip:IsShown() and GameTooltip:GetOwner() == b and tipText():find("No gold in your mail", 1, true),
+        "hovering the greyed-out Gold only button shows no tooltip saying there is no gold")
+      PG.mouseMove(4, 4); PG.tick(0); GameTooltip:Hide()
+    end
+    local chatN = #PG.chat
+    click(b, "greyed-out Gold only button")
+    check(not MH.GoldRunning() and #takes == 1 and #PG.chat == chatN, "a press on the greyed-out Gold only button did something")
+    do -- a real drag of the greyed-out button saves its spot
+      local gx, gy = b:GetCenter()
+      PG.mouseDown(gx, PG.SH - gy, 1); PG.mouseMove(gx + 20, PG.SH - gy + 15); PG.mouseMove(gx + 40, PG.SH - gy + 30)
+      PG.mouseUp(gx + 40, PG.SH - gy + 30, 1); tickSeconds(0.2)
+      local p = U_.Settings().mailGoldPos
+      check(p and p.point and greyed(), "dragging the greyed-out Gold only button did not save its spot")
+      U_.ResetMailGoldPosition()
+    end
+    inbox[#inbox + 1] = { subject = "Auction successful: Linen Cloth", money = 1200 }
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+    check(b:GetText() == "Gold only (1)" and not greyed() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.normal,
+      "gold arriving should bring back Gold only (1), not greyed out: " .. tostring(b:GetText()))
+    table.remove(inbox); PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
     -- the Send Mail tab hides it; dragged away, the spot is saved and comes back
     inboxF:Hide(); sf:Show(); tickSeconds(0.2)
     check(not b:IsShown(), "Gold only button shown on the Send Mail tab")
@@ -8635,7 +9000,7 @@ do
     check(tipText():find("Taking the gold: 1 mail so far.", 1, true), "gold e2e: the status does not count the sale once")
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
     check(not MH.GoldRunning() and MH.goldLast.why == "done", "gold e2e: the sweep did not finish")
-    check(b:GetText() == "No gold" and b:IsEnabled(), "gold e2e: the button after taking: " .. tostring(b:GetText()))
+    check(b:GetText() == "Gold Only Open" and b:IsEnabled() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable, "gold e2e: the button after taking: " .. tostring(b:GetText()))
     check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
     check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
     GameTooltip:Hide()

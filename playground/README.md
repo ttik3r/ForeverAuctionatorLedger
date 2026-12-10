@@ -16,6 +16,7 @@ open http://localhost:8000/playground/
 - Release test: `scripts/release-test.sh` before a release, never on a pull request (it takes a while). A simulated player (`tests/release/`) clicks every control on every screen of the mock, plays at random, walks scripted journeys for the release's changes and opens this page in every skin through `playwright-cli`; see `skills/fal-release-test/SKILL.md`.
 - Art: `python3 playground/fetch_art.py` (repo root, about 0.8 MB) downloads the item and spell icons, the tiled rock, marble and dialog backgrounds, and converts the addon's `Media/Cog.tga` into `art/` (git-ignored: the images are Blizzard's). Item icons are cropped by `SetTexCoord`; `data/icons.lua` names the real icon of each fake item. Anything not downloaded keeps a drawn stand-in (`texStyle` in `wow/render.lua`, `drawItemIcon` and `drawSlate` in `app.js`); other textures (borders, buttons, checkmarks) are always stand-ins. `Media/Goblinomics.tga` is drawn from the committed `playground/media/goblinomics.png` (the `IMAGES` table in `app.js`).
 - `?skin=blizzard` picks a skin (stone, blizzard = Classic, classicdark = Classic dark, terminal).
+- `?locale=zhCN` runs the add-on in another client language (esES, ruRU, zhCN, zhTW; default enUS).
 - Screenshots go in `screenshots/` (git-ignored).
 
 ## Real Auctionator (optional)

@@ -106,7 +106,7 @@ function UI.CreateBagsColumns(parent)
         bc:Render()
       elseif e and e.it and e.it.itemID and button == "RightButton" then
         if GameTooltip then GameTooltip:Hide() end
-        UI.OpenMarkMenu(self, e.it)
+        UI.OpenItemMenu(self, e.it.itemID)
       elseif e and e.it and e.it.itemID then
         UI.ShowItem(e.it.itemID)
       end
