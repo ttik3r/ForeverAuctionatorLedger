@@ -3,6 +3,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 case "${CI:-false}:${GITHUB_ACTIONS:-false}" in true:*|*:true) echo 'Release tests run locally, outside CI.' >&2; exit 2;; esac
+git fetch -q origin || { echo "Cannot fetch origin: the gate compares with the current origin/next." >&2; exit 2; }
 quick=()
 case "$#:${1:-}" in
   0:) label='Release test'
