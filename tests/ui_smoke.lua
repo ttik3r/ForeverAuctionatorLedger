@@ -108,6 +108,18 @@ do -- pages are built on their first visit, not with the window
 end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
+-- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
+local function rowWhere(pred)
+  local found, best
+  for _, e in ipairs(PG.frameOrder()) do
+    local f = e.f
+    if f._pgData and pred(f._pgData) and f._parent and f._parent._cname == "ScrollBox" and visible(f) then
+      local _, y = f:GetCenter()
+      if not best or y > best then found, best = f, y end
+    end
+  end
+  return found
+end
 local function visibleButton(text)
   for _, e in ipairs(PG.frameOrder()) do
     local f = e.f
@@ -144,6 +156,53 @@ local function goTo(label, key)
   checkNoErrors("page " .. label)
   check(view.page == key, "nav " .. label .. " did not open page " .. key .. " (page=" .. tostring(view.page) .. ")")
   check(view.pages[key].frame:IsShown(), "page frame " .. key .. " hidden")
+end
+
+-- FAL-341: at the smallest window and the normal text size, Stats > Capital's per-character list shows its money and
+-- day cells whole for a character holding over a thousand gold of stock (the potion batch in playground/data/world.lua)
+-- whose stock takes over 100 days to turn. Run in this process's locale below (Capital) and, through `--capital`
+-- child runs at the end of this file, in every locale the toc loads: ruRU's day unit is the widest.
+local function capitalCharsWhole(where)
+  local Sk, pro = A.UI.Skin, A.Mode.Pro()
+  local w0, h0 = win:GetSize()
+  local page0 = view.page
+  if not pro then click(view.gob, where .. ": enter trading workspace"); tickSeconds(0.3) end
+  win:SetSize(840, 498); Sk.ApplyTextSize(0); tickSeconds(0.3)
+  if visible(view.tradeTabs.stats) then click(view.tradeTabs.stats, where .. ": Stats tab")
+  else click(menuEntry(openMenu(view.tradeFlow.more, where .. ": More"), A.L["Stats"]), where .. ": More > Stats") end -- folded
+  tickSeconds(0.3)
+  local sp = view.pages.stats
+  click(sp.rows.capital, where .. ": Stats > Capital"); tickSeconds(0.3); checkNoErrors(where .. ": Stats > Capital")
+  local list = sp.sections.capital.charList
+  local big, slow = false, false
+  for _, r in ipairs(list.rows or {}) do
+    big = big or math.abs(r.value) >= 1000 * 10000
+    slow = slow or (r.turnDays or 0) >= 100
+  end
+  check(big and slow, where .. ": the test needs a character with 1000g of stock and one with over 100 days to turn")
+  local shown, cells = 0, { value = true, cost = true, unrealised = true, turnDays = true }
+  list.scrollBox:ForEachFrame(function(row)
+    if not (row:IsVisible() and row.data) then return end
+    shown = shown + 1
+    for i, col in ipairs(list.columns) do
+      local fs = row.cells[i].fs
+      if cells[col.key] and fs:IsVisible() then
+        check(not PG.textLayout(fs, fs:GetWidth()).cut, string.format("%s: Capital %s cell %q is cut at 840x498 (%.0f px wide, needs %.0f)",
+          where, col.key, fs:GetText() or "", fs:GetWidth(), PG.textLayout(fs).w))
+      end
+    end
+  end)
+  check(shown >= 2, where .. ": Capital shows too few characters: " .. shown)
+  win:SetSize(w0, h0); tickSeconds(0.3)
+  if not pro then click(view.gob, where .. ": return to Ledger"); tickSeconds(0.3) end
+  if view.page ~= page0 then A.UI.OpenPage(page0); tickSeconds(0.3) end
+end
+if arg and arg[1] == "--capital" then
+  capitalCharsWhole("Capital in " .. GetLocale())
+  checkNoErrors("Capital in " .. GetLocale())
+  if #failures > 0 then os.exit(1) end
+  say("capital: OK")
+  os.exit(0)
 end
 
 -- FAL-321: every item row opens the same menu on a right-click. Drives it with real clicks on the row f and the entries, and
@@ -575,6 +634,20 @@ do
   for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
   win:SetSize(840, 498)
   SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  -- FAL-356: a character row click; the KPI tiles' sub lines fit (one without a category breakdown says next login)
+  do
+    local ch, pick = view.pages.stats.sections.chars, nil
+    for _, d in ipairs(worth.rows or {}) do if not pick or (pick.parts and not d.parts) then pick = d end end
+    local r = pick and rowWhere(function(x) return x == pick end)
+    check(r, "Stats > Characters: no character row to click")
+    if r then
+      click(r, "Stats > Characters row " .. tostring(pick.char)); tickSeconds(0.3)
+      for i, c in ipairs(ch.kpis) do
+        check(fits(c.sub), "Stats > Characters: tile " .. i .. "'s sub line '" .. tostring(c.sub:GetText()) .. "' is cut at the largest text")
+      end
+      A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+    end
+  end
   -- FAL-349: a row the wheel scrolls into view sizes the columns too (the list is not re-sorted, so no SetRows runs)
   clickTab(view.tabs.stats, "Stats")
   clickTab(view.pages.stats.rows.chars, "Stats Characters")
@@ -653,6 +726,34 @@ do
   clickTab(view.gob, "Goblinomics switch off")
   clickTab(view.tabs.ledger, "Ledger")
   checkNoErrors("FAL-328 long values")
+end
+
+-- FAL-355: the Market detail header shows a long item name whole, on a second line when it must, at the default window
+do
+  local w, h = win:GetSize()
+  win:SetSize(960, 588); goTo("Market", "market")
+  local mp = view.pages.market
+  local NAME = "Padded Gloves of Fortitude"
+  click(mp.searchBox.edit, "Market search box (long name)")
+  for c in ("padded gloves"):gmatch(".") do PG.char(c) end
+  PG.key("Enter"); tickSeconds(0.5)
+  local row = rowWhere(function(d) return d.kind == "item" and (d.displayName or d.name or ""):find(NAME, 1, true) ~= nil end)
+  check(row, "Market: no " .. NAME .. " row after the search")
+  if row then
+    click(row, NAME .. " row"); tickSeconds(0.3)
+    local fs = mp.detail.nameFS
+    local lay = PG.textLayout(fs, fs:GetWidth())
+    check(mp.sel == row.data.key and fs:GetText():find(NAME, 1, true) and not lay.cut and lay.h <= fs:GetHeight() + 0.5,
+      "Market: the detail header should show " .. NAME .. " whole")
+    local _, ny = fs:GetCenter()
+    local _, py = mp.detail.priceFS:GetCenter()
+    check(ny and py and py < ny - fs:GetHeight() / 2, "Market: the price should sit under the item name's lines")
+  end
+  click(mp.searchBox.edit, "Market search box (clear)")
+  for _ = 1, 13 do PG.key("Backspace") end
+  tickSeconds(0.3)
+  win:SetSize(w, h); goTo("Ledger", "ledger")
+  checkNoErrors("FAL-355 long item name")
 end
 
 -- Ledger nav: Bags sits right of Market, opens the Bags page and needs neither the range buttons nor Filters
@@ -941,6 +1042,7 @@ do
         end
       end
     end
+    capitalCharsWhole("Capital")
   end
   do -- Characters: net worth now (cash, items, categories) per character, then the AH in the range below it
     click(sp.rows.chars, "stats characters"); tickSeconds(0.2); checkNoErrors("stats characters")
@@ -1042,18 +1144,6 @@ end
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
 -- Ledger: a source row opens Stats > Money, recent activity click opens Activity
--- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
-local function rowWhere(pred)
-  local found, best
-  for _, e in ipairs(PG.frameOrder()) do
-    local f = e.f
-    if f._pgData and pred(f._pgData) and f._parent and f._parent._cname == "ScrollBox" and visible(f) then
-      local _, y = f:GetCenter()
-      if not best or y > best then found, best = f, y end
-    end
-  end
-  return found
-end
 -- FAL-335: Shift-click on an item row opens that item in Market and leaves the row's shopping list alone
 local function shiftOpensMarket(r, what, listName)
   check(r, "no row frame for " .. what .. " (shift-click)")
@@ -5079,7 +5169,12 @@ do
     if _G.AHLedgerBugReport then _G.AHLedgerBugReport:Hide() end
     click(sp.aboutBug, "About Report a bug"); tickSeconds(0.3)
     check(_G.AHLedgerBugReport and _G.AHLedgerBugReport:IsShown(), "Report a bug should open the bug report window")
-    _G.AHLedgerBugReport:Hide()
+    -- Esc closes the report alone, back to the window (FAL-354); the next Esc closes the window
+    PG.key("Escape"); tickSeconds(0.3)
+    check(not _G.AHLedgerBugReport:IsShown() and win:IsShown(), "Escape on the bug report should close it and leave the Ledger window open")
+    PG.key("Escape"); tickSeconds(0.3)
+    check(not win:IsShown(), "a second Escape should close the Ledger window")
+    win:Show(); tickSeconds(0.3)
     click(sp.aboutHelp, "About Help"); tickSeconds(0.3)
     check(view.page == "help", "Help should open the help page")
     click(view.gear, "cog back to Settings"); tickSeconds(0.3)
@@ -6170,6 +6265,64 @@ do
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
+end
+
+-- FAL-350: random-suffix gear on the AH panel's Bags tab is priced per suffix. The Bear version has an Auctionator price
+-- of its own (50000) and sells on the AH; the plain copy is priced from the item id's (520, any suffix's cheapest
+-- listing), under its vendor price.
+do
+  local panel = A.UI.AHPanelFrame()
+  local ID, GR = 7455, "gr:7455:7"
+  local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
+  local PLAIN = "|cff1eff00|Hitem:7455::::::::|h[Knight's Legguards]|h|r"
+  local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+  local saved = { C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID,
+    adb.db[GR], adb.db[tostring(ID)] }
+  local own = { [GR] = 50000, [tostring(ID)] = 520 }
+  local today = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
+  for k, p in pairs(own) do adb.db[k] = { m = p, h = {}, l = {} } end
+  function adb:GetPrice(k) if own[k] then return own[k] end return saved[4](self, k) end
+  function adb:GetPriceHistory(k)
+    if not own[k] then return saved[5](self, k) end
+    local out = {}
+    for d = today, today - 4, -1 do out[#out + 1] = { rawDay = d, minSeen = own[k], maxSeen = own[k], available = 3 } end
+    return out
+  end
+  v1.GetAuctionPriceByItemID = function(c, id) if own[tostring(id)] then return own[tostring(id)] end return saved[6](c, id) end
+  U.DBKeyFromLink = function(link, cb) cb(link:find("of the Bear", 1, true) and { GR, tostring(ID) } or { tostring(ID) }) end
+  C_Item.GetItemInfo = function(item, ...)
+    local isOurs = item == ID or (type(item) == "string" and item:find("item:" .. ID .. ":", 1, true))
+    if not isOurs then return saved[2](item, ...) end
+    local name = type(item) == "string" and item:match("%[(.-)%]") or "Knight's Legguards"
+    return name, type(item) == "string" and item or PLAIN, 2, 30, 25, "Armor", "Mail", 1, "INVTYPE_LEGS", 134583, 500, 4, 3
+  end
+  local slots = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = PLAIN } }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
+  A.History.Bump(); A.ItemStats.Invalidate()
+  check(panel and panel:IsShown(), "AH panel not shown for the suffix gear check")
+  if panel and panel:IsShown() then
+    click(panel.tabs[2], "AH panel Bags tab (suffix gear)")
+    tickSeconds(1)
+    checkNoErrors("ah panel bags suffix gear")
+    local R = A.SellAdvisor.state.result
+    local ways = {}
+    for _, g in ipairs(R and R.groups or {}) do
+      for _, it in ipairs(g.items) do if it.itemID == ID then ways[#ways + 1] = g.action .. ":" .. tostring(it.link == BEAR) end end
+    end
+    table.sort(ways)
+    check(table.concat(ways, ",") == "ah:true,vendor:false", "suffix gear rows: want the Bear copy on the AH and the plain one at the vendor, got " .. table.concat(ways, ","))
+    panel.bags:Render()
+    local shown = false
+    for _, r in ipairs(panel.bags.rows) do
+      if r:IsShown() and r.e and r.e.it and r.e.it.link == BEAR and (r.amount:GetText() or ""):find(A.Util.CoinsShort(r.e.it.total), 1, true) then shown = true end
+    end
+    check(shown, "the Bear row is not on the Bags tab with its own total")
+    click(panel.tabs[1], "AH panel Recent tab (suffix gear)")
+  end
+  C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+  adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
+  A.History.Bump(); A.ItemStats.Invalidate()
 end
 PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
@@ -9741,7 +9894,8 @@ end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale
 -- the toc loads (FAL_LOCALE, see playground/wow/shims.lua) plus enUS, side by side. Each prints its layout line; a
--- failing one prints its findings (each once, with its text).
+-- failing one prints its findings (each once, with its text). Beside them, each translated locale runs the Capital
+-- check (capitalCharsWhole, `--capital`), which this process ran in enUS.
 do
   local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")
   local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
@@ -9754,6 +9908,10 @@ do
     local out = base .. "." .. code
     jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " scripts/real_smoke.lua --layout-only --list-layout > "
       .. q(out) .. " 2>&1; echo $? > " .. q(out .. ".rc") .. ") &"
+    if code ~= "enUS" then
+      jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " tests/ui_smoke.lua --capital > " .. q(out .. ".capital")
+        .. " 2>&1; echo $? > " .. q(out .. ".capital.rc") .. ") &"
+    end
   end
   os.execute(table.concat(jobs, " ") .. " wait")
   for _, code in ipairs(locales) do
@@ -9769,6 +9927,12 @@ do
     end
     check(rc == 0, code .. ": generated layout sweep failed")
     os.remove(out); os.remove(out .. ".rc")
+    if code ~= "enUS" then
+      local clog, crc = __read(out .. ".capital") or "", tonumber(__read(out .. ".capital.rc") or "")
+      if crc ~= 0 then say(code .. " Capital:\n" .. clog) end
+      check(crc == 0, code .. ": the Capital check failed")
+      os.remove(out .. ".capital"); os.remove(out .. ".capital.rc")
+    end
   end
   os.remove(base)
 end

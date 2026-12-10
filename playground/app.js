@@ -160,6 +160,12 @@ async function start() {
     const g = (n) => lua.global.get(n);
     state.fns = { frame: g('pg_frame'), move: g('pg_mouse_move'), down: g('pg_mouse_down'), up: g('pg_mouse_up'), wheel: g('pg_wheel'),
       char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
+    // wasmoon 1.16's doString leaves each value a chunk returns on the main thread's stack and never grows that stack:
+    // some 50 calls that return a value overrun it and wreck the Lua state ("A value of type '0' was pushed but it is not
+    // callable", FAL-352). Scripted checks call doString many times, so it runs the chunk through a global function
+    // instead, the balanced path the input handlers use. It still returns a promise of the chunk's first value.
+    const evalChunk = g('pg_eval');
+    lua.doString = async (code) => evalChunk(code);
     state.fns.boot(state.seed, state.mode, params.get("skin") || undefined, state.real, state.addons);
     const realError = lua.global.get('pg_real_error')();
     if (realError) { state.real = false; showDataSource(); notice(`Real data not loaded: ${realError}. Showing generated data.`); }
