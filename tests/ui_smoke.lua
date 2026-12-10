@@ -8221,6 +8221,59 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney = unpack(saved, 1, 5)
   checkNoErrors("gold e2e")
 end
+-- FAL-339: an expiry mail read at the mailbox closes the Journalator post that ran out, not a native post of the same
+-- item and quantity still running; Activity shows the imported post's lost deposit.
+do
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo }
+  local item = "Plausible Smoke Pearl"
+  local db, char, now = A.DB.Get(), A.Util.Char(), time()
+  local runID, impID = A.DB.NextId(), A.DB.NextId()
+  db.postings[runID] = { id = runID, t = now - 2 * 3600, state = "open", itemName = item, qty = 4, remaining = 4, unit = 30,
+    deposit = 12, duration = 3, char = char, house = "Normal-Alliance" } -- 24 hours: still running
+  db.postings[impID] = { id = impID, t = now - 30 * 3600, state = "imported", remaining = 0, src = "journalator",
+    itemName = item, qty = 4, unit = 30, deposit = 8, char = char, house = "Normal-Alliance" }
+  local inbox = { { subject = "Auction expired: " .. item .. " (4)", daysLeft = 29.99 } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Auction House", m.subject, 0, 0, m.daysLeft, true, false
+  end
+  GetInboxInvoiceInfo = function() return nil end
+  sf:Hide(); inboxF:Show(); mf:Show()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+  PG.fireEvent("MAIL_CLOSED"); mf:Hide(); inboxF:Hide(); tickSeconds(0.2)
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = unpack(saved, 1, 3)
+  check(db.postings[runID].state == "open" and db.postings[runID].remaining == 4,
+    "expiry e2e: the expiry mail closed the native post still running")
+  check(db.postings[impID].state == "expired", "expiry e2e: the imported post that ran out did not expire")
+  win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
+  local asrch = visibleSearch()
+  check(asrch, "expiry e2e: the Activity search box is not on screen")
+  if asrch then
+    click(asrch, "activity search (expiry e2e)")
+    for ch in item:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.5)
+  end
+  local row = rowWhere(function(d) return d.kind == "expired" and d.itemName == item end)
+  check(row, "expiry e2e: Activity shows no row for the expiry")
+  if row then
+    local x, y = row:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find("Deposit lost " .. A.Util.Coins(8, true), 1, true),
+      "expiry e2e: the tooltip should show the imported post's lost deposit (8c): " .. tip)
+    check(not tip:find("Deposit lost " .. A.Util.Coins(12, true), 1, true), "expiry e2e: the tooltip shows the running post's deposit")
+    PG.mouseMove(2, 2); GameTooltip:Hide()
+  end
+  if asrch then
+    click(asrch, "clear activity search (expiry e2e)")
+    for _ in item:gmatch(".") do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  checkNoErrors("expiry e2e")
+end
 -- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
 -- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
 do
