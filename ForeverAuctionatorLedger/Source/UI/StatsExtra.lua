@@ -757,8 +757,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     sortRows(wrows, worthList.sortKey, worthList.sortAsc)
     ch.worthRows = wrows
+    fitWorth() -- before the rows go in: the rows on screen then note their widths, not only the ones the old height showed
     worthList:SetRows(wrows)
-    fitWorth()
 
     ahHead:SetText(A.L["Where it came from: auction house, %s"]:format((UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()]) or UI.Range()))
     local d = data("PerCharacter")

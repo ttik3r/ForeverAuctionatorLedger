@@ -32,9 +32,11 @@ function UI.CreateCratesList(parent, anchor)
     return r.favorSource == "estimate" and S.Color("~" .. r.favor, "muted") or tostring(r.favor)
   end
   local cols = {
-    { key = "itemName", title = L["Crate"], weight = 30, firstAsc = true, kind = "item",
+    -- the crate names ("Journeyman Curiosities") need less than their share; the longest fill ("16 Handful of Copper
+    -- Bolts") needs the rest at the largest text and the smallest window
+    { key = "itemName", title = L["Crate"], weight = 28, firstAsc = true, kind = "item",
       text = function(r) return S.ItemName(r.shortName, r.itemID) end }, -- the column says Crate: names drop "Waylaid Crate:"
-    { key = "fillName", title = L["Cheapest fill"], weight = 22, firstAsc = true, text = function(r) return r.fillName or S.Color(L["no price"], "dim") end },
+    { key = "fillName", title = L["Cheapest fill"], weight = 24, firstAsc = true, text = function(r) return r.fillName or S.Color(L["no price"], "dim") end },
     { key = "fill", title = L["Fill cost"], width = 76, align = "RIGHT", text = function(r) return money(r.fill) end },
     { key = "cratePrice", drop = 2, title = L["Crate"], width = 66, align = "RIGHT", text = function(r) return money(r.cratePrice) end },
     { key = "favor", title = L["Favor"], width = 48, align = "RIGHT", text = favorText },
