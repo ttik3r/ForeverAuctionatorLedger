@@ -1994,6 +1994,10 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Search settings"] = "搜索设置"
   L["No setting matches."] = "没有匹配的设置。"
   L["Showing %d of %d. Type more to narrow it."] = "显示 %d / %d。输入更多以缩小范围。"
+  L["Set up"] = "基本设置"
+  L["Tools"] = "工具"
+  L["Alerts & info"] = "提醒与信息"
+  L["Jump to"] = "跳转到"
   -- UI/SetupPage.lua
   L["Most players"] = "大多数玩家"
   L["A record of your auction house gold."] = "记录你在拍卖行的金币。"
