@@ -8158,7 +8158,8 @@ do
   inbox = {}; PG.fireEvent("MAIL_CLOSED"); MailFrame:Hide(); tickSeconds(0.3)
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved[1], saved[2], saved[3]
   checkNoErrors("late sale mail")
-  if not win:IsShown() then click(AHLedgerMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
+  local winShown = win:IsShown()
+  if not winShown then click(AHLedgerMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
   -- both modes, through the Activity tab (Goblinomics has it right of Ledger)
   for _, pro in ipairs({ false, true }) do
     A.Mode.Set(pro); tickSeconds(0.3)
@@ -8182,6 +8183,7 @@ do
     PG.key("Escape"); tickSeconds(0.3)
   end
   A.Mode.Set(false); tickSeconds(0.3)
+  if not winShown then win:Hide(); tickSeconds(0.2) end -- the next block clicks the mail frame under it
   checkNoErrors("late sale on Activity")
 end
 -- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
