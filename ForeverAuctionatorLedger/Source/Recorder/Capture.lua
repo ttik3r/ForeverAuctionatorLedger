@@ -26,7 +26,8 @@ local function db() return A.DB.ready and A.DB.Get() or nil end
 
 -- ## Sessions -----------------------------------------------------------------------------------
 
-local session, playedAsked, playedFrames
+local session, playedAsked, playedFrames, playedSince
+local PLAYED_WINDOW = 15 -- seconds a reply to our request is accepted
 
 local function zoneName() return safe(GetRealZoneText) end
 
@@ -55,6 +56,7 @@ local function requestPlayed()
   playedAsked = true
   mute(true)
   after(15, function() mute(false) end) -- the answer never came
+  playedSince = time()
   pcall(RequestTimePlayed)
 end
 
@@ -85,8 +87,11 @@ local function onLogout()
   if visit then A.AHVisits.Close(visit, time()); visit = nil end
 end
 
+-- Only the first reply after our own request counts; the player's own /played and other addons' requests say nothing about this session.
 local function onTimePlayed(_, total, level)
-  A.Sessions.SetPlayed(session, total, level)
+  local since = playedSince
+  playedSince = nil
+  if since and session and not session.played and time() - since <= PLAYED_WINDOW then A.Sessions.SetPlayed(session, total, level) end
   if playedFrames then after(0.5, function() mute(false) end) end
 end
 
@@ -315,6 +320,6 @@ A.OnReady(function()
 end)
 
 -- test hooks
-function R.Reset() session, playedAsked, playedFrames, slots, before, pendingDiff, tradeSkillOpen, visit, lootScanned, castSpell, castRecipe = nil, nil, nil, {}, nil, nil, false, nil, nil, nil, nil end
+function R.Reset() session, playedAsked, playedFrames, playedSince, slots, before, pendingDiff, tradeSkillOpen, visit, lootScanned, castSpell, castRecipe = nil, nil, nil, nil, {}, nil, nil, false, nil, nil, nil, nil end
 function R.Session() return session end
 function R.Visit() return visit end

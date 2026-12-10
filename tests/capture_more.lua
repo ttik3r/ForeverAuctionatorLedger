@@ -201,10 +201,27 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("ZONE_CHANGED_NEW_AREA")
   A.Events.Dispatch("PLAYER_ENTERING_WORLD") -- a loading screen is not a new session
   eq(#db.sessions, 1, "loading screens do not start sessions"); eq(#live.zones, 2, "zone change adds the zone")
-  A.Events.Dispatch("TIME_PLAYED_MSG", 7200, 600)
-  eq(live.played, 7200, "played from TIME_PLAYED_MSG")
+  A.Events.Dispatch("TIME_PLAYED_MSG", 5, 1)
+  eq(live.played, nil, "played: an unrequested reply is not stored")
   A.Events.Dispatch("PLAYER_LOGOUT")
   eq(live.stop, NOW, "logout stops the session")
+  -- only the reply to our own request is stored (FAL-309)
+  local timers, asked, realAfter, realReq = {}, 0, C_Timer, RequestTimePlayed
+  C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+  function RequestTimePlayed() asked = asked + 1 end
+  A.CaptureRec.Reset(); db.sessions = {}
+  A.Events.Dispatch("PLAYER_ENTERING_WORLD")
+  local s5 = A.CaptureRec.Session()
+  A.Events.Dispatch("TIME_PLAYED_MSG", 111, 5)
+  eq(s5.played, nil, "played: a reply nobody asked for is ignored")
+  timers[1]() -- the 8 s request
+  eq(asked, 1, "played: one request")
+  A.Events.Dispatch("TIME_PLAYED_MSG", 7200, 600)
+  eq(s5.played, 7200, "played: the reply to our request is stored")
+  A.Events.Dispatch("TIME_PLAYED_MSG", 9999, 700)
+  eq(s5.played, 7200, "played: a later /played does not overwrite it")
+  eq(s5.playedLevel, 600, "played: nor the level")
+  C_Timer, RequestTimePlayed = realAfter, realReq
   GetRealZoneText = nil
 
   -- ## Crafts: pure
