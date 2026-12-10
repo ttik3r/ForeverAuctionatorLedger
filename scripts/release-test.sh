@@ -7,10 +7,15 @@ git fetch -q origin || { echo "Cannot fetch origin: the gate compares with the c
 quick=()
 case "$#:${1:-}" in
   0:) label='Release test'
-      if ! git diff --quiet origin/next -- || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/next)" ] ||
+      # next before the cut, or the release branch after it; HEAD must be that branch as pushed, with nothing local
+      branch=$(git symbolic-ref --short -q HEAD || true)
+      case "$branch" in next|release/*) ;; *) branch= ;; esac
+      if [ -z "$branch" ] || ! git rev-parse -q --verify "origin/$branch" >/dev/null ||
+         [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$branch")" ] || ! git diff --quiet HEAD -- ||
          [ -n "$(git ls-files --others --exclude-standard -- tests/release scripts changes ForeverAuctionatorLedger playground)" ]; then
-        echo 'Run the release gate from a clean checkout of origin/next after fetching. Use --quick for development.' >&2; exit 2
-      fi ;;
+        echo 'Run the release gate on next or a release/ branch, clean and equal to origin. Use --quick for development.' >&2; exit 2
+      fi
+      label="Release test ($branch)" ;;
   1:--quick) quick=(--quick); label='Diagnostic (quick matrix)' ;;
   *) echo 'Usage: scripts/release-test.sh [--quick]' >&2; exit 2 ;;
 esac

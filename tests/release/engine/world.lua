@@ -54,9 +54,11 @@ local function bags(PG)
     PG.fireEvent("BAG_UPDATE", bag)
     PG.fireEvent("BAG_UPDATE_DELAYED")
   end
-  local function insert(id, n)
+  -- withLink (optional): the slot's hyperlink instead of the item's base link (a random-suffix version of it)
+  local function insert(id, n, withLink)
     local name, link, quality = C_Item.GetItemInfo(id)
     if not name then return false end
+    link = withLink or link
     for bag = 0, NUM_BAG_SLOTS or 4 do
       for slot = 1, C.GetContainerNumSlots(bag) do
         if not C.GetContainerItemInfo(bag, slot) then
@@ -374,6 +376,8 @@ function World.preload(PG)
       end,
     }
     P.money = function(delta) P.game("server changes wallet by " .. delta .. " copper", money, delta) end
+    -- Put n of an item in the first free bag slot (looted, bought), with link as its hyperlink when given.
+    P.bagAdd = function(id, n, link) return P.game("an item lands in the bags", insertBag, id, n or 1, link) end
     P.ahSell = function(id, count, price, deposit)
       local name, link = C_Item.GetItemInfo(id)
       local fullName = name .. (count > 1 and (" (%d)"):format(count) or "")

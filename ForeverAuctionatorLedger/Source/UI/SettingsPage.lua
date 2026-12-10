@@ -209,9 +209,11 @@ function Body:check(label, get, set, enabled, indent)
     end
   end)
   self:row(function(y)
-    cb:SetLabel(label) -- re-measures the wrapped label: a text size change can leave the height stale
     cb:ClearAllPoints()
     cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", indent, y)
+    -- re-measures the wrapped label once the button sits in the page (FAL-336: measured before its first anchor, the
+    -- label reads as one line and the next row draws over its second); a text size change can leave it stale too
+    cb:SetLabel(label)
     return math.max(28, cb:GetHeight() + 6)
   end)
   return cb

@@ -111,6 +111,37 @@ local function modePass(ctx, cell, pro, opts)
     end
   end
   A.UI.SetRange("30d")
+  -- Stats > Characters with one character picked, one without a category breakdown when there is one: the KPI
+  -- tiles' sub lines fall back to their short form
+  if openPage("stats", "stats chars picked") then
+    view.pages.stats:Select("chars")
+    local saved, pick = A.UI.state.char, nil
+    for _, d in ipairs(A.Wallet.PerChar(A.DB.Get(), nil, time())) do
+      if not pick or (pick.parts and not d.parts) then pick = d end
+    end
+    if pick then
+      A.UI.state.char = pick.char; A.UI.ChangedNow()
+      state("stats chars picked")
+      A.UI.state.char = saved; A.UI.ChangedNow()
+    end
+  end
+
+  -- The section list's Crafts headline at gold per hour values of every width: silver and copper, and 4-digit gold
+  if pro and A.CraftLoop and openPage("stats", "stats crafts per hour") then
+    local compute = A.CraftLoop.Compute
+    for _, v in ipairs({ 6287, -6287, 99990000 }) do
+      A.CraftLoop.Compute = function(...)
+        local R = compute(...)
+        if R and #R.items > 0 then R.perHour = v end
+        return R
+      end
+      A.UI.ChangedNow()
+      view.pages.stats:Select("crafts")
+      state("stats crafts " .. v .. "/h")
+    end
+    A.CraftLoop.Compute = compute
+    A.UI.ChangedNow()
+  end
 
   -- Activity: AH records grouped every way, then the Other view
   if openPage("activity", "activity") then
@@ -138,6 +169,28 @@ local function modePass(ctx, cell, pro, opts)
       view.pages.market:Select(key)
       state("market item " .. i)
     end
+    -- The longest item name we traded: the detail header gives it two lines
+    local mp, long, longN = view.pages.market, nil, 0
+    for _, it in ipairs(mp.oursList or {}) do
+      local n = it.displayName or it.name or ""
+      if #n > longN then long, longN = it, #n end
+    end
+    if long then
+      mp:Select(long.key)
+      state("market long name")
+    end
+    -- A search with no match: the header and its note row, in a group and in All watched
+    local savedGroup, savedQuery = mp:Group(), mp.query
+    local groups, which = A.Watch.Groups(A.UI.Settings()), { "all" }
+    if groups[1] then table.insert(which, 1, groups[1].id) end
+    for _, g in ipairs(which) do
+      mp.group = g
+      mp.query = "zzqx no such item"
+      mp:Refresh()
+      state("market no matches " .. (g == "all" and "all" or "group"))
+    end
+    mp.group, mp.query = savedGroup, savedQuery
+    mp:Refresh()
   end
 
   -- Item peek: a click on a Bags or Activity item opens the Market chart beside the window
@@ -364,9 +417,42 @@ local function dePass(ctx, cell)
   ctx.tick(1)
 end
 
+local SHOPPING_NAMES = { "Spellweave Gloves of the Archmage", "Linen Cloth", "Elixir of the Mongoose", "Thorium Bar", "Runecloth",
+  "Cenarion Hold Dragonscale Leggings of the Whale", "Wool Cloth", "Mageweave Cloth", "Silk Cloth", "Arcane Crystal", "Black Lotus", "Gromsblood" }
+
+-- The Shopping list window (FAL-321): empty, then with more items than rows (names of every length). Its size does not depend
+-- on the window's; it runs in every cell.
+local function shoppingPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local Sh, UIx, db = A.Shopping, A.UI, A.DB.Get()
+  local saved, savedName, savedUpdate, savedCan = db.shopping, A.Market.NameOf, A.History.UpdateShoppingList, A.History.CanCreateShoppingList
+  A.History.CanCreateShoppingList = function() return false end -- the list stays on our side: nothing is pushed to Auctionator
+  local LONG = SHOPPING_NAMES
+  A.Market.NameOf = function(id) return LONG[id - 900] end
+  db.shopping = {}
+  for state = 1, 2 do
+    if state == 2 then for i = 1, #LONG do Sh.Add(db, 900 + i) end end
+    UIx.OpenShopping()
+    ctx.tick(1)
+    local f = UIx.ShoppingFrame()
+    if not (f and f:IsVisible()) then
+      ctx.fail("shopping list", "the Shopping list window did not open")
+    else
+      PG.mouseMove(2, 2)
+      ctx.state({ page = state == 1 and "shopping list (empty)" or "shopping list", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+    end
+    UIx.CloseShopping()
+  end
+  db.shopping, A.Market.NameOf, A.History.UpdateShoppingList, A.History.CanCreateShoppingList = saved, savedName, savedUpdate, savedCan
+  ctx.tick(1)
+end
+
 -- opts.hover: also hover the first cell's pages (ctx.hover); opts.extraRanges, opts.picks: see modePass
 function Sweep.run(ctx, opts)
   opts = opts or {}
+  -- the Shopping list names are ones a row may abbreviate (read once, at the first scan)
+  ctx.PG.itemNames = ctx.PG.itemNames or {}
+  for i, n in ipairs(SHOPPING_NAMES) do ctx.PG.itemNames[900 + i] = { name = n } end
   local A = ctx.A
   local Sk = A.UI.Skin
   local texts = Sweep.textSizes(A)
@@ -388,6 +474,7 @@ function Sweep.run(ctx, opts)
         -- the AH panel does not depend on the window's size
         if size == Sweep.SIZES[1] then ahPass(ctx, cell) end
         dePass(ctx, cell) -- not size dependent; run in every cell all the same
+        shoppingPass(ctx, cell)
       end
     end
   end

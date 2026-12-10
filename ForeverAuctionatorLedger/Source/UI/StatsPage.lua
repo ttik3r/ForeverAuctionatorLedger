@@ -51,7 +51,8 @@ local function span(parent, h)
   b.a, b.z = 0, 0
   local function apply()
     local w = b:GetWidth()
-    if not w or w <= 0 then w = 200 end
+    -- no width yet (or squeezed to none): no fill; OnSizeChanged draws it once the bar has room
+    if not w or w <= 0 then return b.fill:Hide() end
     local x1, x2 = w * b.a, w * b.z
     b.fill:ClearAllPoints()
     b.fill:SetPoint("TOPLEFT", b, "TOPLEFT", x1, 0)
@@ -1034,7 +1035,7 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "profitPct", drop = 4, title = A.L["Profit %"], width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-  local ilist = UI.CreateList(its, icols, { id = "stats.items", minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
+  local ilist = UI.CreateList(its, icols, { id = "stats.items", ownMenu = true, minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
     onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:OpenItemMenu(d) end
@@ -1098,7 +1099,7 @@ function UI.CreateStatsPage(parent, ctx)
       root:CreateButton(A.L["New tag..."], function()
         if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
       end)
-      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
+      if d.itemID then root:CreateDivider(); UI.AddItemEntries(root, d.itemID, { name = d.itemName }) end
     end)
   end
 

@@ -228,12 +228,22 @@ return function(A, eq, fresh, NOW)
   A.DB.Get().settings.ignoredChars = nil
 
   -- ## Evaluate with game data: own sell-through and learned deposits
-  local oldAuctionator = Auctionator
+  local oldAuctionator, oldCI, oldGI0 = Auctionator, C_Item, GetItemInfo
   Auctionator = { API = { v1 = {
     GetAuctionPriceByItemID = function(_, id) return ({ [500] = 1000, [501] = 200 })[id] end,
-    GetVendorPriceByItemID = function(_, id) return ({ [500] = 100, [501] = 250, [502] = 40, [503] = 70, [7005] = 30 })[id] end,
     GetDisenchantPriceByItemID = function(_, id) return ({ [500] = 2000 })[id] end,
   } } }
+  -- vendor prices come from the client's sellPrice (GetItemInfo's 11th value), never from Auctionator
+  local SELL = { [500] = 100, [501] = 250, [502] = 40, [503] = 70, [7005] = 30 }
+  local function withSell(get)
+    return function(x, ...)
+      local id = type(x) == "number" and x or U.ItemIDFromLink(x)
+      local n, l, q, il, e1, e2, e3, e4, e5, e6, s, cls, sub = get(x, ...)
+      return n, l, q, il, e1, e2, e3, e4, e5, e6, SELL[id] or s, cls, sub
+    end
+  end
+  if C_Item and C_Item.GetItemInfo then C_Item = setmetatable({ GetItemInfo = withSell(C_Item.GetItemInfo) }, { __index = C_Item }) end
+  GetItemInfo = withSell(GetItemInfo or function() end)
   fresh(); A.Data.Changed()
   local db = A.DB.Get()
   -- earlier tests replace these adapter reads for good: price through Auctionator's id API again
@@ -288,6 +298,23 @@ return function(A, eq, fresh, NOW)
   db.canDE = nil
   v = SA.Evaluate({ itemID = 501 }, SA.Context(db, NOW, "faction"))
   eq(v.best, "vendor", "cheap AH price: vendor"); eq(v.net, 250, "vendor net")
+  -- FAL-345: an item the client has not loaded has no vendor price yet, though Auctionator's vendor cache has one: what
+  -- a merchant charges, 4 times what a vendor pays (60 here). No vendor way until it loads, then the real one.
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return id == 504 and 4 * 60 or nil end
+  eq(H.VendorPrice(504), nil, "not loaded: no vendor price, never Auctionator's merchant price")
+  SA.waiting[504] = nil
+  eq(SA.Evaluate({ itemID = 504 }, SA.Context(db, NOW, "faction")), nil, "not loaded, no AH price: no verdict, no vendor way")
+  eq(SA.waiting[504], true, "the item waits for its data")
+  local realRequest, requests = SA.Request, 0
+  SA.Request = function() requests = requests + 1 end
+  eq(SA.ItemLoaded(9999), false, "an item nobody waits for changes nothing"); eq(requests, 0, "no rebuild for it")
+  SELL[504] = 60
+  eq(SA.ItemLoaded(504), true, "its GET_ITEM_INFO_RECEIVED is ours"); eq(requests, 1, "the bag list is built again")
+  eq(SA.ItemLoaded(504), false, "only once")
+  SA.Request = realRequest
+  v = SA.Evaluate({ itemID = 504 }, SA.Context(db, NOW, "faction"))
+  eq(v and v.best, "vendor", "loaded: vendor"); eq(v and v.net, 60, "at what a vendor pays")
+  Auctionator.API.v1.GetVendorPriceByItemID, SELL[504] = nil, nil
   -- bound: no AH way; a soulbound item disenchants only when this character can
   db.canDE = { ["Alt-Realm"] = true }
   v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
@@ -301,7 +328,7 @@ return function(A, eq, fresh, NOW)
   -- its Enchanting skill, when known, must reach the item's level
   local oldSkill, oldInfo, oldGI = A.Crafting.Skill, C_Item, GetItemInfo
   C_Item = nil
-  local INFO = { [500] = { 40, 100 }, [501] = { 5, 250 }, [503] = { 5, 70 }, [998] = { 5, 0 } } -- ilvl, sell price
+  local INFO = { [500] = { 40, 100 }, [501] = { 5, 250 }, [503] = { 5, 70 }, [998] = { 5, 0 }, [7005] = { 5, 30 } } -- ilvl, sell price
   GetItemInfo = function(id)
     local i = INFO[type(id) == "number" and id or U.ItemIDFromLink(id)]
     if i then return "Item", nil, 2, i[1], 1, "", "", 1, "", 0, i[2] end
@@ -485,7 +512,7 @@ return function(A, eq, fresh, NOW)
   GetProfessions, GetProfessionInfo = oldGP, oldGPI
   GetContainerNumSlots, GetContainerItemInfo = nil, nil
   SA.after, SA.BATCH, SA.listeners = realAfter, realBatch, {}
-  Auctionator = oldAuctionator
+  Auctionator, C_Item, GetItemInfo = oldAuctionator, oldCI, oldGI0
   H.Current, H.PriceByKey, H.History = oldCurrent, oldByKey, oldHistory
   fresh(); A.Data.Changed()
 end

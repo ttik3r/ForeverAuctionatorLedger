@@ -171,11 +171,12 @@ function T.Build(candles, history, now, day0, own, search)
 end
 
 -- The same context from the game's data at an AH ("faction" | "blackwater"; nil = the open one): that
--- AH's candles, Auctionator history at a faction AH only, your sell chance there.
-function T.Context(itemID, now, search, ah)
+-- AH's candles, Auctionator history at a faction AH only, your sell chance there. key (optional): the price key
+-- whose candles and history it reads (a random-suffix version's, History.DBKeyForItem), else the item id's.
+function T.Context(itemID, now, search, ah, key)
   now = now or time()
   if ah == nil then ah = A.Util.AH() end
-  local key = tostring(itemID)
+  key = key or tostring(itemID)
   local db = A.DB.ready and A.DB.Get() or {}
   local bw = ah == "blackwater"
   local H = A.History

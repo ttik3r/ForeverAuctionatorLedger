@@ -91,14 +91,19 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     return b
   end
 
-  -- Lay cells out in equal columns across `row`; a cell whose label or value is wider than its share gets the width
-  -- it needs, and the others give it up. When the row cannot give every cell that, the cells with a short label
-  -- take it.
+  -- Lay cells out in equal columns across `row`; a cell whose label, value or short sub line is wider than its share
+  -- gets the width it needs, and the others give it up. When the row cannot give every cell that, the cells with a
+  -- short label take it.
   local function layoutCells(row, cells)
     local weights = {}
     for i = 1, #cells do weights[i] = 1 end
     local function need(c)
-      return math.ceil(math.max(c.label:GetUnboundedStringWidth(), c.value:GetUnboundedStringWidth())) + 10
+      local w = math.max(c.label:GetUnboundedStringWidth(), c.value:GetUnboundedStringWidth())
+      if c._short then -- the sub line falls back to it, so it has to fit; fitSubs puts the right text back after
+        c.sub:SetText(c._short)
+        w = math.max(w, c.sub:GetUnboundedStringWidth())
+      end
+      return math.ceil(w) + 10
     end
     S.SplitH(row, cells, weights, GAP, function(i) return need(cells[i]) end)
     local split = row.Relayout
@@ -549,19 +554,29 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     r.value:SetWidth(100)
     r.bar = H.span(r, 12)
     r.bar:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+    -- a label cut short to leave the bar its room shows in full on hover
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self) if self.cut then tip(self, (self.label:GetText():gsub("^%s+", ""))) end end)
+    r:SetScript("OnLeave", hideTip)
     fs.rows[d[1]] = r
   end
-  -- the bars start after the widest label at the current text size
+  -- the bars start after the widest label at the current text size, but a label never takes the bar's last
+  -- FMIN_BAR px: right of the bar sit the value and the percent (180 px), left of it the label and a 14 px gap
+  local FMIN_BAR = 40
   local function fPlace()
     local w = 0
     for _, r in pairs(fs.rows) do w = math.max(w, math.ceil(r.label:GetUnboundedStringWidth())) end
+    local room = (fs:GetWidth() or 0) - 180 - 14 - FMIN_BAR
+    if room > 0 and w > room then w = math.floor(room) end
     for _, r in pairs(fs.rows) do
       r.label:SetWidth(w + 2)
+      r.cut = r.label:GetUnboundedStringWidth() > w + 2
       r.bar:SetPoint("LEFT", r, "LEFT", w + 14, 0)
     end
   end
   fPlace()
   S.OnTextSize(fPlace)
+  fs:HookScript("OnSizeChanged", fPlace)
   local fnote = note(fs)
   fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
   fnote:SetText(A.L["Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs."])
@@ -1033,7 +1048,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local d = c.Crafts
       if not d then return "-", "dim" end
       if #d.items == 0 then return "-", "dim" end
-      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsShort(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
+      -- one coin unit ("62s/h", not "62s 87c/h"): the section list's 84 px headline box holds it in every locale
+      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 

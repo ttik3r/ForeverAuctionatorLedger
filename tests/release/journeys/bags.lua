@@ -56,7 +56,7 @@ local function hoverItem(P, target, id, data)
   P.unhover()
   P.hover(target)
   data = data or {}
-  data.id, data.hyperlink = id, select(2, C_Item.GetItemInfo(id))
+  data.id, data.hyperlink = id, data.hyperlink or select(2, C_Item.GetItemInfo(id)) -- a given link: that version's tooltip
   P.game("game populates the item tooltip", function()
     post(tip, data) -- registers the add-on's OnTooltipCleared hook
     P.PG.fire(tip, "OnTooltipCleared")
@@ -375,6 +375,87 @@ return {
       tooltipHas(P, "The cheapest now", "the next hover gets a fresh pass without reloading")
       H.AuctionAge, H.Keys, C_TooltipInfo = ageOf, keys, tipInfo
       P.unhover()
+    end,
+  },
+  {
+    name = "bags-suffix-price",
+    title = "Random-suffix gear is priced for its own suffix in Bags and its tooltip",
+    covers = { "fal-350-suffix-price" },
+    features = { "Selling" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local name = C_Item.GetItemNameByID(SWORD)
+      local function link(suffix, bonus)
+        return ("|cff1eff00|Hitem:%d::::::::::::1:%d|h[%s %s]|h|r"):format(SWORD, bonus, name, suffix)
+      end
+      local BEAR, OWL = link("of the Bear", 12722), link("of the Owl", 12691)
+      local GR, BEAR_PRICE = "gr:" .. SWORD .. ":7", 250000
+      local function rowOf(cols, want)
+        for _, col in ipairs(cols.cols) do
+          for _, r in ipairs(col.rows) do
+            if r:IsVisible() and r.e and r.e.it and r.e.it.itemID == SWORD and want(r.e.it) then return r, col end
+          end
+        end
+      end
+
+      P.step("Auctionator has scanned the Bear version of the sword; nobody listed an Owl one")
+      P.game("Auctionator scans the Bear version", function()
+        local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+        local price, history = adb.GetPrice, adb.GetPriceHistory
+        local day = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
+        adb.db[GR] = { m = BEAR_PRICE, h = {}, l = {} }
+        function adb:GetPrice(k) if k == GR then return BEAR_PRICE end return price(self, k) end
+        function adb:GetPriceHistory(k)
+          if k ~= GR then return history(self, k) end
+          local out = {}
+          for d = day, day - 4, -1 do out[#out + 1] = { rawDay = d, minSeen = BEAR_PRICE, maxSeen = BEAR_PRICE, available = 2 } end
+          return out
+        end
+        -- Forever's suffix rule: the name after the base name picks the suffix's index
+        local index = { ["of the Bear"] = 7, ["of the Owl"] = 4 }
+        local function keys(l)
+          local id = C_Item.GetItemIDForItemInfo(l)
+          local base, label = C_Item.GetItemNameByID(id), l:match("|h%[(.-)%]|h")
+          local i = base and label and index[label:sub(#base + 2)]
+          return i and { "gr:" .. id .. ":" .. i, tostring(id) } or { tostring(id) }
+        end
+        U.DBKeyFromLink = function(l, cb) cb(keys(l)) end
+        v1.IsAuctionDataExactByItemLink = function(_, l) return adb.db[keys(l)[1]] ~= nil end
+        A.History.Bump()
+      end)
+      local cols = open(P)
+      local plain = rowOf(cols, function(it) return true end)
+      P.expect(plain ~= nil, "the sword is in the bags")
+      local plainCount, plainPrice = plain.e.it.count, plain.e.it.verdict.options.ah and plain.e.it.verdict.options.ah.price
+      P.bagAdd(SWORD, 1, BEAR); P.bagAdd(SWORD, 1, BEAR); P.bagAdd(SWORD, 1, OWL)
+      P.wait(2)
+
+      P.step("the Bear copies get a row of their own, priced at the Bear price")
+      cols = open(P)
+      local bear, col = rowOf(cols, function(it) return it.link == BEAR end)
+      if P.expect(bear ~= nil, "a row for the Bear version") then
+        P.eq(col.action, "ah", "the Bear version goes to the AH")
+        P.eq(bear.e.it.count, 2, "both Bear copies in that row")
+        P.eq(bear.e.it.verdict.options.ah.price, BEAR_PRICE, "priced at what Bear versions sell for")
+        P.eq(bear.e.it.verdict.inexact, nil, "its own price: no not-exact mark")
+        P.expect(bear.amount:GetText():find(A.Util.CoinsShort(bear.e.it.total), 1, true), "the row shows its total", bear.amount:GetText())
+      end
+      local rest = rowOf(cols, function(it) return it.link ~= BEAR end)
+      if P.expect(rest ~= nil, "the other copies keep the sword's row") then
+        P.eq(rest.e.it.count, plainCount + 1, "the Owl copy joins the plain sword's row: no Owl price")
+        P.eq(rest.e.it.verdict.options.ah and rest.e.it.verdict.options.ah.price, plainPrice, "that row keeps the item's price")
+      end
+      P.look("bags with a priced suffix")
+
+      P.step("the tooltip of the Bear copy says AH at the Bear price")
+      if bear then
+        hoverItem(P, bear, SWORD, { hyperlink = BEAR })
+        tooltipHas(P, "Ledger")
+        tooltipHas(P, "Market value 25", "the tooltip's market value is the Bear price (25g)")
+        tooltipHas(P, "Ledger  AH", "the tooltip verdict is AH")
+        P.unhover()
+      end
     end,
   },
 }
