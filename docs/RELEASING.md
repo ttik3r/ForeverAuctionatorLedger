@@ -13,6 +13,11 @@ into that release's milestone.
 
 `V` below is the new version, for example `V=0.2.0`.
 
+0. **Release test on next**: follow [skills/fal-release-test/SKILL.md](../skills/fal-release-test/SKILL.md). Write
+   a journey for each changelog fragment without one (`lua5.1 tests/release/run.lua --coverage` lists them), then
+   run `scripts/release-test.sh`. Cut the branch only when its summary passes, or every failure has a ticket the
+   maintainer has seen.
+
 1. **Cut the branch** from next and push it:
 
    ```sh
