@@ -111,6 +111,20 @@ local function modePass(ctx, cell, pro, opts)
     end
   end
   A.UI.SetRange("30d")
+  -- Stats > Characters with one character picked, one without a category breakdown when there is one: the KPI
+  -- tiles' sub lines fall back to their short form
+  if openPage("stats", "stats chars picked") then
+    view.pages.stats:Select("chars")
+    local saved, pick = A.UI.state.char, nil
+    for _, d in ipairs(A.Wallet.PerChar(A.DB.Get(), nil, time())) do
+      if not pick or (pick.parts and not d.parts) then pick = d end
+    end
+    if pick then
+      A.UI.state.char = pick.char; A.UI.ChangedNow()
+      state("stats chars picked")
+      A.UI.state.char = saved; A.UI.ChangedNow()
+    end
+  end
 
   -- Activity: AH records grouped every way, then the Other view
   if openPage("activity", "activity") then
@@ -137,6 +151,16 @@ local function modePass(ctx, cell, pro, opts)
     for i, key in ipairs(picks) do
       view.pages.market:Select(key)
       state("market item " .. i)
+    end
+    -- The longest item name we traded: the detail header gives it two lines
+    local mp, long, longN = view.pages.market, nil, 0
+    for _, it in ipairs(mp.oursList or {}) do
+      local n = it.displayName or it.name or ""
+      if #n > longN then long, longN = it, #n end
+    end
+    if long then
+      mp:Select(long.key)
+      state("market long name")
     end
   end
 

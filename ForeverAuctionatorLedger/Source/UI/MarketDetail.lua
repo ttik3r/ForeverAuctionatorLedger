@@ -40,8 +40,11 @@ function UI.CreateMarketDetail(parent, mv)
   local hicon = S.Icon(head, 34)
   hicon:SetPoint("LEFT", head, "LEFT", 10, 0)
   local nameFS = S.Text(head, S.FONT_TITLE)
+  nameFS:SetWordWrap(true) -- a long item name takes a second line; layoutHead makes the header as tall as it is
+  nameFS:SetMaxLines(2)
   local priceFS = S.Text(head, S.FONT_BIG)
   local changeFS = S.Text(head, S.FONT)
+  det.nameFS, det.priceFS = nameFS, priceFS
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
   -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
@@ -68,7 +71,7 @@ function UI.CreateMarketDetail(parent, mv)
     nameFS:ClearAllPoints()
     nameFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y)
     nameFS:SetPoint("RIGHT", pinButton, "LEFT", -8, 0)
-    y = y + lineH("title")
+    y = y + math.max(lineH("title"), math.ceil(nameFS:GetStringHeight() or 0) + 4)
     priceFS:ClearAllPoints(); priceFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y)
     y = y + lineH("big")
     valueFS:ClearAllPoints()
@@ -381,7 +384,7 @@ function UI.CreateMarketDetail(parent, mv)
         cell(5, L["Characters"], tostring(#chars))
         cell(6, L["Since"], series[1] and date("%m/%d", series[1].t))
       end
-      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText(""); layoutHead()
       anchorChart(false)
       return
     end
@@ -400,7 +403,7 @@ function UI.CreateMarketDetail(parent, mv)
       cell(4, L["AH cut"], S.Color(U.CoinsShort(T.cut), "red"))
       cell(5, L["Purchases"], S.Color(U.CoinsShort(T.spent), "red"))
       cell(6, L["Net"], S.Signed(T.net))
-      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText(""); layoutHead()
       anchorChart(false)
       return
     end

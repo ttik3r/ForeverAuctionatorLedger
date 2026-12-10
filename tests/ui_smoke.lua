@@ -108,6 +108,18 @@ do -- pages are built on their first visit, not with the window
 end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
+-- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
+local function rowWhere(pred)
+  local found, best
+  for _, e in ipairs(PG.frameOrder()) do
+    local f = e.f
+    if f._pgData and pred(f._pgData) and f._parent and f._parent._cname == "ScrollBox" and visible(f) then
+      local _, y = f:GetCenter()
+      if not best or y > best then found, best = f, y end
+    end
+  end
+  return found
+end
 local function visibleButton(text)
   for _, e in ipairs(PG.frameOrder()) do
     local f = e.f
@@ -438,6 +450,20 @@ do
   for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
   win:SetSize(840, 498)
   SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  -- FAL-356: a character row click; the KPI tiles' sub lines fit (one without a category breakdown says next login)
+  do
+    local ch, pick = view.pages.stats.sections.chars, nil
+    for _, d in ipairs(worth.rows or {}) do if not pick or (pick.parts and not d.parts) then pick = d end end
+    local r = pick and rowWhere(function(x) return x == pick end)
+    check(r, "Stats > Characters: no character row to click")
+    if r then
+      click(r, "Stats > Characters row " .. tostring(pick.char)); tickSeconds(0.3)
+      for i, c in ipairs(ch.kpis) do
+        check(fits(c.sub), "Stats > Characters: tile " .. i .. "'s sub line '" .. tostring(c.sub:GetText()) .. "' is cut at the largest text")
+      end
+      A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+    end
+  end
   for _, pro in ipairs({ false, true }) do
     if pro then clickTab(view.gob, "Goblinomics switch") end
     if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end
@@ -470,6 +496,34 @@ do
   clickTab(view.gob, "Goblinomics switch off")
   clickTab(view.tabs.ledger, "Ledger")
   checkNoErrors("FAL-328 long values")
+end
+
+-- FAL-355: the Market detail header shows a long item name whole, on a second line when it must, at the default window
+do
+  local w, h = win:GetSize()
+  win:SetSize(960, 588); goTo("Market", "market")
+  local mp = view.pages.market
+  local NAME = "Padded Gloves of Fortitude"
+  click(mp.searchBox.edit, "Market search box (long name)")
+  for c in ("padded gloves"):gmatch(".") do PG.char(c) end
+  PG.key("Enter"); tickSeconds(0.5)
+  local row = rowWhere(function(d) return d.kind == "item" and (d.displayName or d.name or ""):find(NAME, 1, true) ~= nil end)
+  check(row, "Market: no " .. NAME .. " row after the search")
+  if row then
+    click(row, NAME .. " row"); tickSeconds(0.3)
+    local fs = mp.detail.nameFS
+    local lay = PG.textLayout(fs, fs:GetWidth())
+    check(mp.sel == row.data.key and fs:GetText():find(NAME, 1, true) and not lay.cut and lay.h <= fs:GetHeight() + 0.5,
+      "Market: the detail header should show " .. NAME .. " whole")
+    local _, ny = fs:GetCenter()
+    local _, py = mp.detail.priceFS:GetCenter()
+    check(ny and py and py < ny - fs:GetHeight() / 2, "Market: the price should sit under the item name's lines")
+  end
+  click(mp.searchBox.edit, "Market search box (clear)")
+  for _ = 1, 13 do PG.key("Backspace") end
+  tickSeconds(0.3)
+  win:SetSize(w, h); goTo("Ledger", "ledger")
+  checkNoErrors("FAL-355 long item name")
 end
 
 -- Ledger nav: Bags sits right of Market, opens the Bags page and needs neither the range buttons nor Filters
@@ -850,18 +904,6 @@ end
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
 -- Ledger: a source row opens Stats > Money, recent activity click opens Activity
--- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
-local function rowWhere(pred)
-  local found, best
-  for _, e in ipairs(PG.frameOrder()) do
-    local f = e.f
-    if f._pgData and pred(f._pgData) and f._parent and f._parent._cname == "ScrollBox" and visible(f) then
-      local _, y = f:GetCenter()
-      if not best or y > best then found, best = f, y end
-    end
-  end
-  return found
-end
 -- FAL-335: Shift-click on an item row opens that item in Market and leaves the row's shopping list alone
 local function shiftOpensMarket(r, what, listName)
   check(r, "no row frame for " .. what .. " (shift-click)")
