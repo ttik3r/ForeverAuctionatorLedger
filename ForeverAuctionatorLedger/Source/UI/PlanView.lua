@@ -291,7 +291,12 @@ function UI.CreatePlanView(parent, ctx, opts)
       local text = trim(b:GetText())
       if text == b.shown then return end
       local v = A.Cost.ParseMoney(text)
-      if text ~= "" and not v then A.Print(A.L["not an amount: %s"]:format(text)) end
+      -- a typo keeps the saved amount and puts it back in the box; an empty box clears it
+      if text ~= "" and not v then
+        A.Print(A.L["not an amount: %s"]:format(text))
+        b:SetText(b.shown or "")
+        return
+      end
       UI.Settings()[key] = v and v > 0 and v or nil
       view:Refresh()
     end

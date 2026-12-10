@@ -2865,6 +2865,11 @@ do
       check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
+    -- a typo keeps the saved minimum and the box shows it again
+    local kept = db.settings.planMinProfit
+    type_(pv.minBox, "lots")
+    check(db.settings.planMinProfit == kept and kept ~= nil, "a typo in Min profit cleared the saved minimum")
+    check(pv.minBox:GetText() == U.PlainMoney(kept), "after a typo the box should show the saved minimum: " .. tostring(pv.minBox:GetText()))
     type_(pv.minBox, "999999g")
     check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
     check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
