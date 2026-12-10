@@ -190,7 +190,7 @@ function M.Upgrade(ev, t)
   for i = #list, 1, -1 do
     local r = list[i]
     if r.provisional and r.char == char and r.itemName == ev.itemName and r.qty == ev.qty
-       and math.abs((r.t or 0) - t) <= 7200
+       and math.abs((r.mailT or r.t or 0) - t) <= 7200
        and (ev.kind ~= "sale" or r.gross == ev.bid - ev.cut + ev.deposit) then
       r.provisional, r.estimated = nil, nil
       if ev.kind == "sale" then

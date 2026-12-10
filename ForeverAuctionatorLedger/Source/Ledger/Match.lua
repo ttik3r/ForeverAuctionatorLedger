@@ -26,14 +26,23 @@ function M.FindOpen(itemName, char, qty)
   return best
 end
 
--- t: when the units went (sale or mail time). A posting that runs out closes at t (endT).
+-- When a posting's auction ran out (post time + duration); nil when the duration is not known (imports).
+function M.EndOf(p)
+  local DH = A.Query and A.Query.DURATION_HOURS or { [1] = 2, [2] = 8, [3] = 24 }
+  local hours = p and type(p.t) == "number" and DH[p.duration]
+  return hours and p.t + hours * 3600 or nil
+end
+
+-- t: when the units went (sale or mail time). A posting that runs out closes at t (endT), never after its
+-- auction ran out: the mail can be read days later.
 local function consume(p, qty, doneState, t)
   p.remaining = p.remaining - qty
   if doneState == "sold" then p.soldQty = (p.soldQty or 0) + qty end
   if p.remaining <= 0 then
     p.remaining = 0
     p.state = doneState
-    p.endT = t
+    local e = M.EndOf(p)
+    p.endT = (e and t and t > e) and e or t
   end
 end
 
@@ -81,6 +90,17 @@ local function takeNotice(itemName, char, t)
   if bi then return table.remove(list, bi).t end
 end
 
+-- A sale mail gives the time the mailbox was read, often days after the sale (FAL-306). A sale linked to a
+-- posting with a known duration happened before that auction ran out: t is moved back to that end and the mail
+-- time is kept as mailT. Returns true when rec was moved.
+local function clampSale(rec, p)
+  local e = M.EndOf(p)
+  if not (e and type(rec.t) == "number" and rec.t > e) then return false end
+  rec.mailT = rec.mailT or rec.t
+  rec.t = e
+  return true
+end
+
 -- info: itemName, itemID?, link?, qty, gross, cut, depositBack, buyer?, t (mail-derived)
 function M.RecordSale(info)
   local db = A.DB.Get()
@@ -97,10 +117,35 @@ function M.RecordSale(info)
     moneyMismatch = info.moneyMismatch,
   }
   A.DB.Stamp(rec)
-  table.insert(db.sales, rec)
+  -- a moved sale goes where its time puts it: the list stays in time order for the range queries
+  local list, i = db.sales, #db.sales
+  if clampSale(rec, p) then
+    while i > 0 and (list[i].t or 0) > rec.t do i = i - 1 end
+  end
+  table.insert(list, i + 1, rec)
   A.Debug("sale recorded: " .. tostring(rec.itemName) .. " x" .. tostring(rec.qty))
   A.Data.Changed()
   return rec
+end
+
+-- Migration (FAL-306): moves every linked sale recorded at its mail time back to the end of its posting, live
+-- and archived, and closes those postings no later than their end. Idempotent.
+function M.ClampSales(db)
+  local byId, lists = {}, { db.sales }
+  local function postings(map) for _, p in pairs(map or {}) do if p.id then byId[p.id] = p end end end
+  postings(db.postings)
+  for _, m in pairs(db.archive or {}) do postings(m.postings); lists[#lists + 1] = m.sales end
+  for _, p in pairs(byId) do
+    local e = M.EndOf(p)
+    if e and type(p.endT) == "number" and p.endT > e then p.endT = e end
+  end
+  for _, list in ipairs(lists) do
+    local moved = false
+    for _, s in ipairs(list or {}) do
+      if s.postingId and clampSale(s, byId[s.postingId]) then moved = true end
+    end
+    if moved and A.Query then A.Query.SortByTime(list) end
+  end
 end
 
 -- kind: "expired" | "cancelled". info: itemName, qty, t

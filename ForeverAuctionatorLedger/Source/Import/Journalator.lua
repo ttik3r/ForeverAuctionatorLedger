@@ -88,11 +88,12 @@ end
 
 -- Claims the closest unclaimed native record of this kind and name that pred accepts and whose time is
 -- within window seconds of t, or, when after is given, from window seconds after t to after seconds before it.
+-- A native sale moved back to its posting's end is matched by its mail time (mailT), the time importers saw.
 local function claimNative(idx, kind, name, t, window, pred, after)
   local best, bd
   for _, e in ipairs(idx[kind][name] or {}) do
     if not e.used and pred(e.r) then
-      local delta = t - (e.r.t or 0)
+      local delta = t - (e.r.mailT or e.r.t or 0)
       local d = math.abs(delta)
       if delta >= -window and delta <= (after or window) and (not bd or d < bd) then best, bd = e, d end
     end

@@ -751,6 +751,7 @@ local STEPS = {
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
   { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
+  { "saleClamp", function(db) A.Match.ClampSales(db) end }, -- FAL-306: linked sales at their mail time
 }
 
 function DB.Remigrate(db)
