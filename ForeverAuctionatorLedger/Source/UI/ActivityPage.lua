@@ -54,7 +54,7 @@ function UI.CreateActivityPage(parent, ctx)
     if t ~= page.search then page.search = t; page:Refresh() end
   end)
   search:SetPoint("LEFT", viewOther, "RIGHT", 14, 0)
-  search:SetWidth(SEARCH_W)
+  search:SetWidth(SEARCH_MAX) -- page:Layout narrows it to the room row 1 leaves
   ahControls[#ahControls + 1] = search
   page.searchBox = search
 
