@@ -295,11 +295,12 @@ end
 -- What one disenchant of yield brings at ah (the screener's DE value): value (copper; nil when no material is
 -- trusted), mats = { { id, chance, qty, low, high, price (the realistic sell price; nil untrusted), sells (chance a
 -- unit sells within DD.SELL_DAYS), worth (copper a unit brings: sells x net - (1 - sells) x deposit, net = price -
--- floor(price x cut)), reason (DealMath.Market's, untrusted only) } }, untrusted (materials without a trusted market).
+-- floor(price x cut)), reason (DealMath.Market's, untrusted only) } }, untrusted (materials without a trusted market),
+-- full (the trusted materials' net when every unit sells: what value tends to over a longer sell time; nil with value).
 -- marketOf(id, ah) -> m: { ok, reason, sell, demand, listed, own (nil | { chance }), deposit } (DD.ItemMarket).
 function DD.Worth(yield, ah, marketOf)
   local DM, cut = A.DealMath, U.Cut(ah)
-  local v, mats, untrusted, any = 0, {}, 0, false
+  local v, full, mats, untrusted, any = 0, 0, {}, 0, false
   for i, y in ipairs(yield.mats) do
     local units = y[2] * y[3]
     local e = { id = y[1], chance = y[2], qty = y[3], low = y[4] or y[3], high = y[5] or y[3] }
@@ -310,7 +311,7 @@ function DD.Worth(yield, ah, marketOf)
       local net = m.sell - math.floor(m.sell * cut)
       e.price, e.sells = m.sell, p
       e.worth = p * net - (1 - p) * (m.deposit or 0)
-      v = v + units * e.worth
+      v, full = v + units * e.worth, full + units * net
       any = true
     else
       e.reason = m and m.reason or "noPrice"
@@ -319,7 +320,7 @@ function DD.Worth(yield, ah, marketOf)
     mats[i] = e
   end
   if not any then return nil, mats, untrusted end
-  return math.floor(v), mats, untrusted
+  return math.floor(v), mats, untrusted, math.floor(full)
 end
 
 -- The yield and value of a row come from one table per quality, item level and class, and per AH: the rows of a
@@ -333,10 +334,12 @@ local function yieldFor(ctx, quality, ilvl, classID)
   if y == nil then y = DD.Yield(ctx.db, quality, ilvl, classID, ctx.measuredOf) or false; memoY[k] = y end
   return y or nil
 end
--- { de (DD.Worth), mats, untrusted, today (DD.Value: the materials at today's prices, for the would-be deals) }.
+-- { de (DD.Worth), mats, untrusted, full (DD.Worth's), today (DD.Value: the materials at today's prices, for the
+-- would-be deals) }.
 local function value(ctx, y, ah)
-  local de, mats, untrusted = DD.Worth(y, ah, ctx.marketOf)
-  return { de = de, mats = mats, untrusted = untrusted, today = untrusted > 0 and (DD.Value(y, ah, ctx.priceOf)) or nil }
+  local de, mats, untrusted, full = DD.Worth(y, ah, ctx.marketOf)
+  return { de = de, mats = mats, untrusted = untrusted, full = full,
+    today = untrusted > 0 and (DD.Value(y, ah, ctx.priceOf)) or nil }
 end
 local function valueFor(ctx, y, ah)
   local memoV = ctx.values
@@ -391,14 +394,17 @@ end
 -- The row of a candidate at its prices: a deal (profit = DE value - price of at least 1c and ctx.minProfit, a listing
 -- seen within DD.LISTING_DAYS), else nil. A would-be deal is ctx's scratch table with noData ("stale": its listing is
 -- older; "thin": a material DealMath does not trust, at whose price today it would be a deal), true: counted, never a
--- row. worst: the row it must rank before (DD.Before) to be kept; when it does not, the result is ctx's scratch table
--- (profit, margin, itemName, source: enough to count it), true, and no row is built.
+-- row. A fresh listing that is no deal within DD.SELL_DAYS but would be one when every trusted unit sold (DD.Worth's
+-- full: Plan's longer horizons) is a row with plan = true (and noData "thin" when it is a would-be deal too): Plan
+-- weighs it, the page never shows it (DD.Compute). worst: the row it must rank before (DD.Before) to be kept; when it
+-- does not, the result is ctx's scratch table (profit, margin, itemName, source, plan: enough to count it), true, and
+-- no row is built. A plan row's profit is under the least a deal's is, so the deals always rank first.
 -- ctx: { ah, now, neutral, priceOf(key, ah, c), marketOf(id, ah), ageOf(c, priceAge) (default DD.ListingAge),
 -- minProfit, values }.
 local function scratch(ctx, noData)
   local s = ctx.scratch or {}
   ctx.scratch = s
-  s.noData = noData
+  s.noData, s.plan = noData, nil
   return s
 end
 function DD.RowOf(c, ctx, worst)
@@ -408,25 +414,34 @@ function DD.RowOf(c, ctx, worst)
   local v = valueFor(ctx, y, ctx.ah)
   local de, least = v.de, math.max(1, ctx.minProfit or 0)
   local profit = de and de - price
+  local age, plan, thin
   if not (profit and profit >= least) then
-    if v.today and v.today - price >= least then
-      local age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
-      return scratch(ctx, age and age <= DD.LISTING_DAYS and "thin" or "stale"), true
+    local today = v.today and v.today - price >= least
+    local later = v.full and v.full - price >= least
+    if not (today or later) then return nil end
+    age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
+    local fresh = age and age <= DD.LISTING_DAYS
+    local why = today and (fresh and "thin" or "stale") or nil
+    if not (later and fresh) then
+      if why then return scratch(ctx, why), true end
+      return nil
     end
-    return nil
+    plan, thin = true, why
+  else
+    age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
+    if not (age and age <= DD.LISTING_DAYS) then return scratch(ctx, "stale"), true end
   end
-  local age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
-  if not (age and age <= DD.LISTING_DAYS) then return scratch(ctx, "stale"), true end
   if worst then
-    local s = scratch(ctx, nil)
-    s.profit, s.margin, s.itemName, s.source = profit, profit / price, c.itemName, y.source
+    local s = scratch(ctx, thin)
+    s.profit, s.margin, s.itemName, s.source, s.plan = profit, profit / price, c.itemName, y.source, plan
     if not DD.Before(s, worst) then return s, true end
   end
   local info = c.info
   return { key = c.key, itemID = c.itemID, name = info.name, itemName = c.itemName, link = info.link,
     quality = info.quality, ilvl = c.ilvl, classID = info.classID, ah = ctx.ah,
     price = price, age = age, de = de, deFaction = valueFor(ctx, y, "faction").de, deBW = valueFor(ctx, y, "blackwater").de,
-    profit = profit, margin = profit / price, source = y.source, n = y.n, mats = v.mats, untrusted = v.untrusted }
+    profit = profit, margin = profit / price, source = y.source, n = y.n, mats = v.mats, untrusted = v.untrusted,
+    plan = plan, noData = thin }
 end
 
 -- One row for an item key, or nil (DD.Candidate, then DD.RowOf); nil, "loading" while the client has not loaded the
@@ -436,7 +451,7 @@ function DD.Evaluate(key, ctx)
   local c, why = DD.Candidate(key, ctx)
   if not c then return nil, why end
   local r, lite = DD.RowOf(c, ctx)
-  if lite then return nil, r.noData end
+  if r and (lite or r.plan) then return nil, r.noData end
   return r
 end
 
@@ -604,7 +619,8 @@ end
 -- The first slices copy Auctionator's keys (w.src), a chunk per frame while History.Stamp follows its updates, else at once.
 -- A copy over frames is not safe against adds: Auctionator adds keys during a scan before the stamp moves, so the
 -- iterator may repeat a key (the walk dedupes it, see add) or skip one (the next walk has it). A stamp that moved
--- starts the copy over.
+-- starts the copy over. Then the walk's setup (o.prep: steps that cannot stop at the budget), one step per frame that
+-- this walk opens and never in the frame it starts in, before the first key.
 local function slice(w, o, clock, from)
   local stop, fresh
   if clock then stop, fresh = budget(clock, from) end
@@ -616,6 +632,14 @@ local function slice(w, o, clock, from)
     if stop and follows and not w.atomic and not fresh and clock() >= stop then return true end
     fresh = false
     collect(w)
+  end
+  while w.prep do
+    if stop and (from or not fresh) then return true end
+    local k = w.prepI + 1
+    w.prepI = k
+    w.prep[k]()
+    if k >= #w.prep then w.prep = nil end
+    if stop then return true end
   end
   local keys, acc, i, n = w.keys, w.acc, w.i, #w.keys
   while i < n do
@@ -672,7 +696,7 @@ local function start(state, o)
   if type(iter) == "function" then src = iter
   elseif type(iter) == "table" then for _, k in ipairs(iter) do if type(k) == "string" then keys[#keys + 1] = k end end end
   local w = { hard = o.hard, soft = o.soft, t = o.now, info = o.info, o = o, keys = keys, src = src, stamp = (A.History.Stamp()),
-    i = 0, acc = newAcc(o) }
+    i = 0, acc = newAcc(o), prep = o.prep and o.prep() or nil, prepI = 0 }
   w.acc.st.seen = #keys
   state.walk = w
   advance(state, w, from)
@@ -763,10 +787,11 @@ end
 
 -- Every deal at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else faction), keys, infoOf,
 -- priceOf(key, ah) -> price, age, marketOf(id, ah) (default DD.ItemMarket), ageOf(c, ctx, priceAge) (default
--- DD.ListingAge), limit }. Returns rows, { seen (keys looked at), rows (every deal, the ones past the limit too),
--- measured (of those rows), stale and thin (would-be deals, DD.RowOf), loading (items still loading from the server),
--- pending (a walk for the first time or for new settings runs: no rows yet; failed: its walks keep failing,
--- DD.MAX_FAILS of them: the last rows or none) }.
+-- DD.ListingAge), limit, plan (the plan rows too, DD.RowOf: after the deals, within the same limit; for Plan) }.
+-- Returns rows, { seen (keys looked at), rows (every deal, the ones past the limit too), measured (of those rows),
+-- stale and thin (would-be deals, DD.RowOf), plan (plan rows that are no would-be deal), loading (items still loading
+-- from the server), pending (a walk for the first time or for new settings runs: no rows yet; failed: its walks keep
+-- failing, DD.MAX_FAILS of them: the last rows or none) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
 -- keys starts at once for a new AH, minimum deal profit or limit, and DD.TTL seconds after the last one for
 -- Auctionator's data (History.Stamp), the hour or the measured disenchants (db.destroys); the rest also follows the
@@ -775,10 +800,24 @@ DD.TTL = 60
 
 local function countDE(st, r)
   if r.noData then st[r.noData] = st[r.noData] + 1; return end
+  if r.plan then st.plan = st.plan + 1; return end
   st.rows = st.rows + 1
   if r.source == "measured" then st.measured = st.measured + 1 end
 end
-local function newDESt() return { seen = 0, rows = 0, measured = 0, loading = 0, stale = 0, thin = 0 } end
+local function newDESt() return { seen = 0, rows = 0, measured = 0, loading = 0, stale = 0, thin = 0, plan = 0 } end
+
+-- The deals of rows (DD.Compute's): rows itself when no plan row is among them, else a copy without those.
+local function deals(rows, st)
+  for i, r in ipairs(rows) do
+    if r.plan then
+      local out = {}
+      for j = 1, i - 1 do out[j] = rows[j] end
+      for j = i + 1, #rows do if not rows[j].plan then out[#out + 1] = rows[j] end end
+      return out, st
+    end
+  end
+  return rows, st
+end
 
 function DD.Compute(opts)
   opts = opts or {}
@@ -795,14 +834,34 @@ function DD.Compute(opts)
   ctx.marketOf = opts.marketOf or function(id, ah) return DD.ItemMarket(id, ah, ctx) end
   local o = { cand = function(key) return DD.Candidate(key, ctx) end, row = function(c, worst) return DD.RowOf(c, ctx, worst) end,
     before = DD.Before, count = countDE, newSt = newDESt, limit = opts.limit or DD.LIMIT }
-  if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
+  if not shared then
+    local rows, st = DD.Rows(DD.CandidateKeys(db, now, opts.keys), o)
+    if opts.plan then return rows, st end
+    return deals(rows, st)
+  end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "de", "disenchant", DD.TTL, now, infoVersion
   o.hard = table.concat({ tostring(db), ctx.ah, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600), tostring(db.destroys), #(db.destroys or {}) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now, o.name) end
-  return DD.SharedRows(tool, o)
+  -- the walk's markets read SellChance's build at both AHs (a row carries both DE values): its parts and the two builds
+  -- a frame each before the first key, so none of them lands in a key's frame (DD.ItemMarket finds them in ctx.builds)
+  if not opts.marketOf then
+    o.prep = function()
+      local SC = A.SellChance
+      local steps = SC.Steps(db, now)
+      for _, ah in ipairs({ ctx.ah, ctx.ah == "blackwater" and "faction" or "blackwater" }) do
+        steps[#steps + 1] = function()
+          ctx.builds = ctx.builds or {}
+          ctx.builds[ah] = ctx.builds[ah] or SC.Build(db, now, ah)
+        end
+      end
+      return steps
+    end
+  end
+  if opts.plan then return DD.SharedRows(tool, o) end
+  return deals(DD.SharedRows(tool, o))
 end
 
 -- Shopping list entry for a row: the item by its exact real name, bought at or below its DE value; nil

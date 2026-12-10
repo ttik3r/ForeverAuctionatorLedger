@@ -1133,9 +1133,9 @@ function UI.CreateSniperPage(parent, ctx)
   -- opens the tool of the selected action.
   local P = A.Plan
   local planView = UI.CreatePlanView(f, ctx, {
-    crafts = function() return page:CraftRows() end,
+    crafts = function() return page:PlanCrafts() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
-    de = function() return (A.DEDeals.Compute({})) end,
+    de = function() return (A.DEDeals.Compute({ plan = true })) end,
     vendor = function() return (A.VendorDeals.Compute({})) end,
     scanned = function() return #Sn.Hits() > 0 end,
     go = function(a) page:PlanGo(a) end,
@@ -1205,7 +1205,8 @@ function UI.CreateSniperPage(parent, ctx)
   local craftChains = A.Crafting.Chains
 
   -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; then the count of every recipe that
-  -- makes money and of the recipes there is not enough data for (Crafting.Rows).
+  -- makes money and of the recipes there is not enough data for (Crafting.Rows). page:PlanCrafts: every priced recipe's
+  -- row (Crafting.Rows' st.priced), for Plan to weigh at its own horizon.
   -- The rows and the counts are kept while nothing they read moved: data version, Auctionator / candle stamp,
   -- character and scope, the minimum, the sort, the inventory stamp (units held move with it) and 10 s of the
   -- clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
@@ -1221,10 +1222,14 @@ function UI.CreateSniperPage(parent, ctx)
     local items = Q.Items(db, "all", UI.state.char, now, extra, "net", false)
     local markets = { db = db, now = now }
     local all, st = A.Crafting.Rows(db, (craftChains(db)), items, heldOfID, function(id) return M.NameOf(id) end,
-      function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end)
+      function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end, min)
     local rows = Q.Sort(A.Crafting.AtLeast(all, min), clist.sortKey, clist.sortAsc)
-    craftMemo = { db = db, key = key, rows = rows, total = #all, noData = st.noData }
+    craftMemo = { db = db, key = key, rows = rows, total = #all, noData = st.noData, priced = st.priced }
     return rows, #all, st.noData
+  end
+  function page:PlanCrafts()
+    self:CraftRows()
+    return craftMemo.priced
   end
 
   -- The Breakdown of a Crafts row: the same prices, cut and deal math as the row's profit (Crafting.Rows), plus units
@@ -1412,7 +1417,7 @@ function UI.CreateSniperPage(parent, ctx)
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",
           c.canCraft, c.saleRate and string.format("%.1f", c.saleRate * 100) or "", c.perDay and string.format("%.2f", c.perDay) or "" }
       end
-      return Q.CSV({ "Product", "Materials", "Sells for (after cut)", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
+      return Q.CSV({ "Product", "Materials", "Expected (after cut and deposit)", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
     end
   end
 

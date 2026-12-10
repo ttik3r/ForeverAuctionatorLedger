@@ -265,7 +265,7 @@ FACTS.vendor = function(f, db, s)
   module(f, "vendor")
   local m = try(A.VendorDeals and A.VendorDeals.Margin)
   f("margin", m and (math.floor(m * 100 + 0.5) .. "%"))
-  f("gear", onoff(s.vendorGear ~= false))
+  f("gear", onoff(s.vendorGear == true)) -- VendorDeals.GearOn: off by default
   f("view", s.vendorView or "default")
   for _, k in ipairs({ "sniper", "crafts" }) do f(k, onoff(A.Modules.On(k))) end
 end

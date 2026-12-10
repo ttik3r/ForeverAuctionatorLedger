@@ -120,6 +120,11 @@ return function(A, eq, fresh, NOW)
   eq(has(cr, "crates: module off"), true, "an off module's facts say it is off")
   eq(has(cr, "Modules off: crates"), true, "the modules-off line names it")
   A.Modules.Set("crates", true)
+  -- Vendor gear rows follow VendorDeals.GearOn: off on a fresh save, on only once the setting is true.
+  eq(has(build(db, { area = "vendor" }).text, "gear off"), true, "vendor gear rows read off by default")
+  db.settings.vendorGear = true
+  eq(has(build(db, { area = "vendor" }).text, "gear on"), true, "vendor gear rows read on once turned on")
+  db.settings.vendorGear = nil
   -- Every area and problem builds without a failed fact on a fresh save, and leaks nothing.
   for _, a in ipairs(BR.Areas()) do
     for _, p in ipairs(BR.PROBLEMS) do

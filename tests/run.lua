@@ -1563,6 +1563,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#rows, 1, "a craft that loses money is no row (FAL-344)"); eq(rst.noData, 0, "every price trusted")
     eq(rows[1].itemName, "Potion", "the paying craft"); eq(rows[1].saleRate, 0.8, "own sale rate"); eq(rows[1].perDay, 1.5, "own per day")
     eq(rows[1].sell, 1900, "sells within the day: expected = after the cut of the item's AH (faction 5%)"); eq(rows[1].canCraft, 0, "can make needs every reagent")
+    -- Plan weighs every priced recipe at its own horizon: the losing craft too, the deal's row the same table
+    eq(#rst.priced == 2 and rawequal(rst.priced[1], rows[1]) and rst.priced[2].itemName, "Other", "every priced recipe reaches st.priced, the deals first")
+    eq(rst.priced[2].profit < 0 and rst.priced[2].cost, 1000, "a losing craft keeps its cost and profit there")
     prices[200] = 1200
     local paid = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(paid[2] and paid[2].itemName, "Other", "name falls back to the recipe name"); eq(paid[2].profit, 1140 - 1000, "row profit uses the default cut")
@@ -1570,6 +1573,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     distrust[10] = true
     local nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(#nd == 0 and ndst.noData, 2, "an untrusted material: both crafts are not enough data")
+    eq(#ndst.priced == 2 and ndst.priced[1].cost ~= nil and ndst.priced[1].profit, nil, "not enough data: priced, with no profit")
+    -- the minimum profit per craft (Crafting.Floor) holds for the would-be deals: Other makes 140 today, Potion 1550
+    eq(select(2, Cr.Rows(d7, po, items, function() return 0 end, nil, mkt, 1000)).noData, 1, "a would-be deal under the minimum is not counted")
     distrust[10], distrust[100] = nil, true
     nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(#nd == 1 and nd[1].itemName == "Other" and ndst.noData, 1, "an untrusted product: not enough data")

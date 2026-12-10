@@ -18,8 +18,9 @@
 --            loop (CraftLoop) shows no loss: the product sells at min(safe price, today's price); crafts are added
 --            while the next craft's expected profit pays, at most P.CRAFT_MAX (the craft batch without sales of your
 --            own), within the item's Targets row; materials on hand need no gold
---   de       Disenchant deals (DEDeals.Compute) with a profit, a fresh price and an item level the character's
---            Enchanting skill can disenchant (DEDeals.SkillNeeded): one item, profit = DE value after the cut - price,
+--   de       Disenchant rows (DEDeals.Compute with plan: deals within a day, or when every material sells) with a
+--            fresh price and an item level the character's Enchanting skill can disenchant (DEDeals.SkillNeeded): one
+--            item, profit = DE value after the cut - price,
 --            chance = the materials' chances weighted by their share of the DE value; the P.DE_LIMIT best
 --   vendor   Vendor deals (VendorDeals.Compute) priced under the vendor, with a fresh price: one item, profit = vendor
 --            price - price, chance 1 (a vendor always buys), no AH cut, no deposit; the P.VENDOR_LIMIT best
@@ -334,7 +335,7 @@ function P.FromDE(rows, ctx)
   for _, r in ipairs(rows or {}) do
     if #out >= P.DE_LIMIT then break end
     local need = DD.SkillNeeded(r.ilvl, r.quality)
-    if r.itemID and num(r.price) and r.price > 0 and (num(r.profit) or 0) > 0 and not r.stale and need and need <= skill then
+    if r.itemID and num(r.price) and r.price > 0 and not r.stale and need and need <= skill then
       local w, sum, conf, best, known, yields, rev = 0, 0, nil, 0, false, {}, 0
       for _, mat in ipairs(r.mats or {}) do
         local u = (mat.chance or 0) * (mat.qty or 0)

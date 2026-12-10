@@ -293,19 +293,24 @@ end
 -- Rows for the Sniper page's Crafts mode, most profitable first: the cached recipes that make money by the deal math
 -- (C.Breakdown with opts.market), at least 1c per craft. items: Query.Items rows (own sale rate and per-day by item id
 -- or name; their AH prices the product); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil;
--- marketOf(itemID, ah) -> m (DEDeals.ItemMarket). Returns rows, { noData (recipes whose materials or product DealMath
--- does not trust but that would make 1c at least at today's prices, priceOf pricing the product too: not enough data
--- to call them deals) }.
+-- marketOf(itemID, ah) -> m (DEDeals.ItemMarket); min: the minimum profit per craft (C.Floor; nil = 1c). Returns rows,
+-- { noData (recipes whose materials or product DealMath does not trust but that would make max(1c, min) at least at
+-- today's prices, priceOf pricing the product too: not enough data to call them deals), priced (a row for every recipe
+-- whose materials are all priced, the deals' own tables among them, best profit first, then those without one: Plan
+-- weighs them at its own horizon) }.
 -- Row: { recipeID, itemName, itemID, recipe, ah, cost, sell (expected per craft), profit, margin, chance, cutRatio,
--- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow), sources }. ah and cutRatio are what the
--- profit used: C.Breakdown of the same craft takes them (opts.market at that ah).
-function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf)
+-- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow), sources }; sell, profit, margin and chance
+-- are nil on a priced row that DealMath has not enough data for. ah and cutRatio are what the profit used:
+-- C.Breakdown of the same craft takes them (opts.market at that ah).
+function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min)
   local byID, byName = {}, {}
   for _, it in ipairs(items or {}) do
     if it.itemID then byID[it.itemID] = it end
     byName[it.itemName] = byName[it.itemName] or it
   end
-  local rows, st = {}, { noData = 0 }
+  local rows, priced = {}, {}
+  local st = { noData = 0, priced = priced }
+  local least = math.max(1, min or 0)
   local marks = db.ignoredItems
   for id, rec in pairs(C.AllRecipes(db)) do
     if not (marks and marks[rec.o] ~= nil) then
@@ -314,10 +319,11 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf)
       local ah = own and own.ah == "blackwater" and "blackwater" or "faction"
       local cutRatio = A.Util.Cut(ah)
       local B = C.Breakdown(rec, priceOf, cutRatio, nil, { market = function(itemID) return marketOf(itemID, ah) end })
-      if B.noData and B.cost then
-        local today = C.Breakdown(rec, priceOf, cutRatio)
-        if today.profit and today.profit >= 1 then st.noData = st.noData + 1 end
-      elseif B.profit and B.profit >= 1 then
+      if B.cost then
+        if B.noData then
+          local today = C.Breakdown(rec, priceOf, cutRatio)
+          if today.profit and today.profit >= least then st.noData = st.noData + 1 end
+        end
         local can
         for _, e in ipairs(rec.r) do
           local n = math.floor((heldOf(e[1]) or 0) / e[2])
@@ -326,17 +332,25 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf)
         local sources = {}
         for s in pairs(B.sources) do sources[#sources + 1] = s end
         table.sort(sources)
-        rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o, ah = ah,
-          cost = B.cost, sell = B.expected, profit = B.profit, margin = B.margin, chance = B.chance, cutRatio = cutRatio,
-          saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
-          canCraft = can or 0, sources = sources, id = id }
+        local r = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o, ah = ah,
+          cost = B.cost, sell = B.profit and B.expected, profit = B.profit, margin = B.margin, chance = B.profit and B.chance,
+          cutRatio = cutRatio, saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil,
+          soldQty = own and own.soldQty or 0, canCraft = can or 0, sources = sources, id = id }
+        priced[#priced + 1] = r
+        if B.profit and B.profit >= 1 then rows[#rows + 1] = r end
       end
     end
   end
-  table.sort(rows, function(a, b)
-    if a.profit ~= b.profit then return a.profit > b.profit end
-    return a.itemName < b.itemName
-  end)
+  local function before(a, b)
+    if a.profit ~= b.profit then
+      if not (a.profit and b.profit) then return a.profit ~= nil end
+      return a.profit > b.profit
+    end
+    if a.itemName ~= b.itemName then return a.itemName < b.itemName end
+    return tostring(a.recipeID) < tostring(b.recipeID)
+  end
+  table.sort(rows, before)
+  table.sort(priced, before)
   return rows, st
 end
 

@@ -18,7 +18,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/DealMath", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -74,6 +74,24 @@ for i = 1, N_ITEMS do
   local h = {}
   for d = 310, 399 do h[#h + 1] = { rawDay = d, minSeen = 1000 + (i % 50) * 10 + rnd(0, 200), maxSeen = 1500 + rnd(0, 300), available = rnd(5, 400) } end
   hist[tostring(1000 + i)] = h; aucDB[tostring(1000 + i)] = entry(310, 90, 1000 + (i % 50) * 10)
+end
+-- The disenchanting materials sell every day: DealMath (FAL-344) trusts a material's market only with two weeks of steady
+-- prices and sales, so 14 days of history with 30 and 20 listed on alternate days (10 bought every other day). Without
+-- them every gear key is a would-be deal and the DE walk never builds a row.
+do
+  local mats = {}
+  for q = 2, 4 do
+    for ilvl = 5, 65 do
+      for _, class in ipairs({ 2, 4 }) do
+        for _, m in ipairs(A.DEDeals.TableYield(q, ilvl, class) or {}) do mats[m[1]] = true end
+      end
+    end
+  end
+  for id in pairs(mats) do
+    local h = {}
+    for d = 386, 399 do h[#h + 1] = { rawDay = d, minSeen = 1800, maxSeen = 2200, available = d % 2 == 0 and 20 or 30 } end
+    hist[tostring(id)] = h
+  end
 end
 for i = 1, N_PLAIN - N_ITEMS do aucDB[tostring(5000 + i)] = entry(397, 3, 1000 + i % 3000) end
 for i = 1, N_GR do aucDB["gr:" .. (20000 + i % N_GEAR_IDS) .. ":" .. math.floor(i / N_GEAR_IDS)] = entry(397, 3, 2000 + (i * 37) % 9000) end
@@ -401,13 +419,14 @@ do
   A.Data.Changed()
   local function nameOf(id) return "Item " .. id end
   local opts = { char = char, range = "30d", settings = db.settings, gold = 5e7, bagsT = now, nameOf = nameOf,
-    crafts = function() -- as page:CraftRows
-      local src = CR.DefaultSources(db)
-      return CR.Rows(db, CR.PriceChain(src), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,
-        CR.PriceChain(src, CR.SELL_ORDER))
+    crafts = function() -- as page:PlanCrafts: every priced recipe, at the deal math's markets
+      local markets = { db = db, now = now }
+      local _, st = CR.Rows(db, (CR.Chains(db)), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,
+        function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end, (CR.Floor(db.settings)))
+      return st.priced
     end,
     buys = function(hours) return S.BuyList({ budget = math.huge, hours = hours }).rows end,
-    de = function() return (A.DEDeals.Compute({})) end, vendor = function() return (A.VendorDeals.Compute({})) end }
+    de = function() return (A.DEDeals.Compute({ plan = true })) end, vendor = function() return (A.VendorDeals.Compute({})) end }
   -- The DE and Vendor walks over the 59k price keys run over frames (DD.FRAME_MS of profiler time each): drive them to
   -- the end the way the game does, a frame being one C_Timer queue pass with GetTime moving, on the real clock.
   if not PART2 then

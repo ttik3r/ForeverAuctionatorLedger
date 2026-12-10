@@ -122,6 +122,35 @@ return function(A, eq, fresh, NOW)
   eq(rows[1].itemID, 101, "weapon ranks first (best profit)")
   for i = 2, #rows do eq(rows[i - 1].profit >= rows[i].profit, true, "ranked by profit " .. i) end
   eq(rows[#rows].profit > 0, true, "every row makes money")
+  -- Slow materials (1.5 units a day): the armor is no deal within a day, but its materials sell within Plan's week.
+  -- The page never shows it; Plan gets it as a plan row (DD.RowOf) and weighs it at its own horizon (FAL-344 review).
+  do
+    local fast = marketOf
+    marketOf = function(id, ah)
+      local m = fast(id, ah)
+      if m and m.ok then m.demand = 1.5 end
+      return m
+    end
+    local pRows, pBy, pSt = run("faction")
+    eq(pBy[100], nil, "slow materials: the armor is no deal within a day")
+    eq(#pRows == pSt.rows and pSt.plan, 1, "nor a page row: counted as a plan row")
+    local _, planBy = run("faction", { plan = true })
+    local r = planBy[100]
+    eq(r ~= nil and r.plan and r.profit < 1, true, "Compute with plan keeps it: every unit sold, it pays")
+    eq(planBy[101] ~= nil and planBy[101].plan, nil, "the weapon still a deal among them")
+    eq(DD.Evaluate("100", { db = db, now = NOW, ah = "faction", infoOf = function(id) return items[id] end, priceOf = priceOf,
+      marketOf = marketOf, ageOf = ageOf }), nil, "a plan row is no deal of its own")
+    local function planAt(hours)
+      local planRows = run("faction", { plan = true })
+      for _, a in ipairs(A.Plan.FromDE(planRows, { skill = 300, hours = hours, marketOf = function(id) return marketOf(id, "faction") end })) do
+        if a.itemID == 100 then return a end
+      end
+    end
+    local week, day = planAt(168), planAt(24)
+    eq(week ~= nil and week.net > 0, true, "Plan over a week: the disenchant pays (expected net " .. tostring(week and week.net) .. ")")
+    eq(day ~= nil and day.net < 0, true, "Plan over a day: it does not (expected net " .. tostring(day and day.net) .. ")")
+    marketOf = fast
+  end
 
   -- the cut per AH: the same prices at Blackwater keep 85%
   local rowsBW, byBW = run("blackwater")

@@ -93,9 +93,11 @@ enough data"), never shown.
 - **Crafts**: a material priced from the AH's data needs trusted data; the product sells at the sell price with
   `p = Sold(q) / q` of its `q` units (at most your own), `expected = p × net − (1 − p) × deposit`, and
   `profit = expected − cost ≥ 1c`: a loss is never listed. A recipe counts as not enough data only when it would pay at
-  today's prices.
-- **Plan** takes a disenchant's profit when every unit sells and applies its own chance, shared between the deals, so
-  no sell chance is taken twice.
+  today's prices, at least the minimum profit per craft.
+- **Plan** sees more than these lists, and weighs it at its own horizon: every recipe with its materials priced, and
+  the gear with a fresh listing that would pay to disenchant once every material unit sold (a plan row, never shown in
+  the Disenchant list). It takes a disenchant's profit when every unit sells and applies its own chance, shared between
+  the deals, so no sell chance is taken twice.
 
 ## Plan
 
