@@ -12,15 +12,15 @@ local UI = A.UI
 local S = UI.Skin
 local U, Q = A.Util, A.Query
 
--- parent: the page frame; anchor: the frame the list sits under; onSearch(): called after a click started
--- a search. Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
+-- parent: the page frame; anchor: the frame the list sits under.
+-- Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
 -- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
 local EMPTY = L["No vendor deals: Auctionator needs prices for the items (scan or search them); vendor prices come from the client once it loads each item"]
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 local CRAFT_EMPTY = L["No craft pays off at a vendor: recipes are cached when a profession window opens, and the materials need Auctionator prices"]
 
-function UI.CreateVendorDealsList(parent, anchor, onSearch)
+function UI.CreateVendorDealsList(parent, anchor)
   local VD = A.VendorDeals
   local obj = { rows = {}, craftRows = {} }
   local box = CreateFrame("Frame", nil, parent)
@@ -64,8 +64,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       if r.stale then
         tip:AddLine(L["Stale: the item price is older than %d days"]:format(A.Sniper.MaxAgeDays()), 1, 0.5, 0.25, true)
       end
-      tip:AddLine(A.Sniper.Ready() and L["Click: search the Auction House for it (listings up to %s)"]:format(r.kind == "under" and L["the vendor price"] or L["the price shown"])
-        or L["Click: put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME), 0.5, 0.8, 1, true)
+      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME), 0.5, 0.8, 1, true)
     end,
     emptyText = EMPTY })
   obj.list, obj.frame = list, box
@@ -179,16 +178,11 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
 
   function obj:Click(r)
     local kind, why = VD.Act(r)
-    if kind == "search" then
-      msg = nil
-      if onSearch then onSearch(r) end
-      return
-    end
     if kind == "list" then
       A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))))
       msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))), "green")
     else
-      msg = S.Color((A.Sniper.Ready() and L["Not searched: %s"] or L["Not added: %s"]):format(tostring(why)), "orange")
+      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
     end
     if self.onMessage then self.onMessage(msg) end
   end
@@ -201,11 +195,11 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     self:Sort()
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY)
     local text = L["Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s."]:format(
-      VD.Margin() * 100, st.under, st.use, A.Sniper.Ready() and L["search the AH"] or L["add to a shopping list"])
+      VD.Margin() * 100, st.under, st.use, L["add to a shopping list"])
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. " " .. L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     local short = L["Items under the vendor price (%d) and gear to use, then vendor (%d). Click: %s."]:format(st.under, st.use,
-      A.Sniper.Ready() and L["search the AH"] or L["add to a shopping list"])
+      L["add to a shopping list"])
     if (st.loading or 0) > 0 then
       local more = " " .. (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
       text, short = text .. more, short .. more

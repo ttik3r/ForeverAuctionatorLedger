@@ -20,6 +20,7 @@ UI.ACTIVITY_GROUPS = GROUPS
 local NATURAL = "_natural"
 local ROW2_Y = 27 -- the chip row's top: row 1 is 22 px high at y 1, then a 4 px gap
 local BAR_H = ROW2_Y + 22 + 1 -- two fixed rows, whatever the view, width or text size
+local FEED_FLEX = 310 -- least room for the AH feed's Item and Character together, at the normal text size
 local SEARCH_MAX, SEARCH_MIN = 320, 140 -- the search box fills row 1 between the view switch and Group by, within these
 
 local function groupLabel(key)
@@ -260,20 +261,23 @@ function UI.CreateActivityPage(parent, ctx)
     return S.Color(L["Flip"] .. " ", "muted") .. S.Signed(fl.net) .. S.Color(" \194\183 " .. d, "muted")
   end
 
+  -- Above the normal text size in a narrow window, Unit (Amount / Qty) hides first, then Flip (the row tooltip
+  -- keeps it), so Item and Character keep FEED_FLEX px between them (FAL-332).
   local feedCols = {
     { key = "t", title = L["When"], width = 76, kind = "text", text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
     { key = "kind", title = L["Type"], width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
     { key = "itemName", title = L["Item"], weight = 40, firstAsc = true, kind = "item",
       text = function(r) return S.ItemName(r.itemName, r.itemID, r.link) .. S.Color(A.Manual.Mark(r), "muted") end },
     { key = "qty", title = L["Qty"], width = 50, text = function(r) return tostring(r.qty) end },
-    { key = "unit", title = L["Unit"], width = 104,
+    { key = "unit", title = L["Unit"], width = 104, drop = 2,
       text = function(r) return r.unit and U.CoinsShort(r.unit) or "" end },
     { key = "amount", title = L["Amount"], width = 124, text = amount },
-    { key = "flipNet", title = L["Flip"], width = 130, text = flipText, shown = function() return A.Mode.Pro() end },
+    { key = "flipNet", title = L["Flip"], width = 130, drop = 1, text = flipText, shown = function() return A.Mode.Pro() end },
     { key = "char", title = L["Character"], weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
-  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", onSort = function() page:Refresh() end,
+  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", minFlex = FEED_FLEX,
+    onSort = function() page:Refresh() end,
     onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"],
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end

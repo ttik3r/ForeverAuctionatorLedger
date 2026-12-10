@@ -316,10 +316,10 @@ function UI.CreateSniperPage(parent, ctx)
   local learn = UI.CreateCanLearnList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
   learn.onMessage = function(text, short) page:SetInfo(text, short) end
   page.learn = learn
-  local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
+  local de = UI.CreateDEDealsList(f, bar)
   de.onMessage = function(text, short) page:SetInfo(text, short) end
   page.de = de
-  local vd = UI.CreateVendorDealsList(f, bar, function() page:SetMode("snipe") end)
+  local vd = UI.CreateVendorDealsList(f, bar)
   vd.onMessage = function(text, short) page:SetInfo(text, short) end
   vd.onSection = function() page:Refresh() end
   page.vd = vd

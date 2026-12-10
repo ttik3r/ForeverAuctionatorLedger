@@ -404,4 +404,298 @@ return function(A, eq, fresh, NOW)
   local TR = A.OtherGold.trainer
   TR:Declare(O.TrainerSource("Journeyman Riding"), 40000, 1)
   eq(TR:Money(-40000, 2)[1].source, "Riding", "trainer record source is Riding")
+
+  -- ## FAL-289: gather kind, loot zone and GUID, trade service tag
+  do
+    -- GatherKind: first match wins (fishing, cast, container, item class)
+    eq(L.GatherKind({ fishing = true, cast = "skin", source = "container" }), "fish", "fishing beats a cast")
+    eq(L.GatherKind({ cast = "ore", source = "container", classID = 7, subclassID = 9 }), "ore", "a cast beats a container and the class")
+    eq(L.GatherKind({ source = "container", classID = 7, subclassID = 9 }), "chest", "a container beats the item class")
+    eq(L.GatherKind({ source = "node", classID = 7, subclassID = 9 }), "herb", "trade goods herb")
+    eq(L.GatherKind({ classID = 7, subclassID = 7 }), "ore", "trade goods metal and stone")
+    eq(L.GatherKind({ source = "mob", classID = 7, subclassID = 5 }), "cloth", "trade goods cloth")
+    eq(L.GatherKind({ classID = 7, subclassID = 6 }), nil, "leather is no gather kind")
+    eq(L.GatherKind({ classID = 2, subclassID = 9 }), nil, "another item class with an herb subclass number")
+    eq(L.GatherKind({ source = "mob" }), nil, "nothing known")
+    eq(L.GatherKind({}), nil, "empty context"); eq(L.GatherKind(nil), nil, "no context")
+    -- GatherCast: by ID, else by the name of a reference ID
+    eq(L.GatherCast(8618), "skin", "skinning rank id"); eq(L.GatherCast(2366), "herb", "herb gathering id")
+    eq(L.GatherCast(10248), "ore", "mining rank id"); eq(L.GatherCast(7731), "fish", "fishing rank id")
+    eq(L.GatherCast(133), nil, "other spell"); eq(L.GatherCast("x"), nil, "non-number spell")
+    local gnames = { [8613] = "Skinning", [2366] = "Herb Gathering", [2575] = "Mining", [7620] = "Fishing",
+      [99991] = "Skinning", [99992] = "Frostbolt" }
+    local function gname(id) return gnames[id] end
+    eq(L.GatherCast(99991, gname), "skin", "rank id not in the list matches by name")
+    eq(L.GatherCast(99992, gname), nil, "other name is no gather")
+    eq(L.GatherCast(99991, function() return nil end), nil, "unknown names")
+    eq(L.GatherCast(99991), nil, "no name lookup, unknown id")
+    -- RecentCast: only within the window before now
+    local lc = { kind = "herb", t = 100 }
+    eq(L.RecentCast(lc, 100), "herb", "same moment"); eq(L.RecentCast(lc, 100 + L.GATHER_WINDOW), "herb", "edge of the window")
+    eq(L.RecentCast(lc, 100 + L.GATHER_WINDOW + 0.5), nil, "cast older than the window ignored")
+    eq(L.RecentCast(lc, 99), nil, "cast in the future ignored"); eq(L.RecentCast(nil, 100), nil, "no cast")
+
+    -- tracker carries the extra fields on both paths; none when unset
+    local xt = L.NewTracker()
+    local xr = xt:Slot(5, 2, "mob", "Wolf", 10, { zone = "Z", subzone = "S", guid = "Creature-0-1", gather = "skin" })
+    eq(xr.zone, "Z", "slot zone"); eq(xr.subzone, "S", "slot subzone"); eq(xr.guid, "Creature-0-1", "slot guid"); eq(xr.gather, "skin", "slot gather")
+    xr = xt:Slot(6, 1, "mob", nil, 10, { zone = "Z" })
+    eq(xr.zone, "Z", "partial extra"); eq(xr.guid, nil, "no guid stored"); eq(xr.gather, nil, "no gather stored")
+    xr = xt:Slot(7, 1, nil, nil, 10)
+    eq(xr.zone, nil, "no extra, no zone")
+    xt:Chat(8, 1, nil, nil, 20, { zone = "Q", gather = "herb" })
+    xr = xt:Flush(30)[1]
+    eq(xr.zone, "Q", "chat fallback zone"); eq(xr.gather, "herb", "chat fallback gather"); eq(xr.guid, nil, "chat fallback has no guid")
+
+    -- recorder through the events
+    fresh()
+    local clock = 5000
+    local saved = { GetTime, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists,
+      GetRealZoneText, GetSubZoneText, IsFishingLoot, GetItemInfoInstant, GetSpellInfo }
+    function GetTime() return clock end
+    local win, zone, sub, fishing, classes = {}, "Elwynn Forest", "Goldshire", false, {}
+    function GetNumLootItems() return #win end
+    function GetLootSlotType() return 1 end
+    function GetLootSlotLink(i) return win[i].link end
+    function GetLootSlotInfo(i) return "icon", "name", win[i].qty or 1 end
+    function GetLootSourceInfo(i) return win[i].guid, 1 end
+    function UnitExists() return false end
+    function GetRealZoneText() return zone end
+    function GetSubZoneText() return sub end
+    function IsFishingLoot() return fishing end
+    function GetItemInfoInstant(id) local c = classes[id]; if c then return id, "t", "s", "", 0, c[1], c[2] end end
+    function GetSpellInfo(id) return gnames[id] end
+    local d = A.DB.Get()
+    A.CaptureRec.Reset()
+    local function loot(slots)
+      win = slots
+      A.Events.Dispatch("LOOT_READY")
+      for i = 1, #slots do A.Events.Dispatch("LOOT_SLOT_CLEARED", i) end
+      A.Events.Dispatch("LOOT_CLOSED")
+      return d.loot[#d.loot]
+    end
+    local function cast(id) A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id) end
+    local function lastLoot(n) return d.loot[#d.loot - (n or 0)] end
+
+    cast(8618); clock = clock + 1 -- Skinning, then the corpse loot of the same second or the next
+    local rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.gather, "skin", "skin cast then loot: skin"); eq(rec.zone, "Elwynn Forest", "loot zone")
+    eq(rec.subzone, "Goldshire", "loot subzone"); eq(rec.guid, "Creature-0-1-2-3-4-5", "loot source guid")
+    eq(rec.source, "mob", "source still recorded")
+    clock = clock + 10 -- the cast is older than the window
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.gather, nil, "stale cast: no gather kind"); eq(rec.zone, "Elwynn Forest", "zone without gather")
+    classes[2589] = { 7, 5 }
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.gather, "cloth", "cloth by item class from a mob")
+    classes[2447] = { 7, 9 }
+    rec = loot({ { link = link(2447, "Peacebloom"), guid = "GameObject-0-1-2" } })
+    eq(rec.gather, "herb", "herb by item class from a node, no cast")
+    cast(2575); clock = clock + 1 -- a Mining cast beats the class
+    rec = loot({ { link = link(2447, "Peacebloom"), guid = "GameObject-0-1-2" } })
+    eq(rec.gather, "ore", "cast beats the item class")
+    clock = clock + 10
+    rec = loot({ { link = link(2000, "Strongbox"), guid = "GameObject-0-1-2" } })
+    eq(rec.gather, nil, "node without class or cast: no gather kind")
+    cast(99991); clock = clock + 1 -- a rank missing from the list, by name
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.gather, "skin", "gather cast matched by name")
+    clock = clock + 10
+    fishing = true
+    rec = loot({ { link = link(6358, "Oily Blackmouth"), guid = "GameObject-0-1-2" } })
+    eq(rec.gather, "fish", "fishing loot"); fishing = false
+    -- a cast belongs to the first window that uses it
+    clock = clock + 10
+    cast(8618); clock = clock + 1
+    rec = loot({ { link = link(3000, "Bone"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.gather, "skin", "first corpse after the cast: skin")
+    clock = clock + 1 -- still inside Loot.GATHER_WINDOW of the cast
+    rec = loot({ { link = link(3000, "Bone"), guid = "Creature-0-9-9-9-9-9" } })
+    eq(rec.gather, nil, "another corpse inside the window of the same cast: no gather kind")
+    -- a rescan of the same window (the slot count grew) keeps the cast
+    clock = clock + 10
+    A.CaptureRec.Reset()
+    cast(2575); clock = clock + 1
+    win = { { link = link(3000, "Bone"), guid = "GameObject-0-1-2" } }
+    A.Events.Dispatch("LOOT_READY")
+    win[2] = { link = link(3001, "Bone"), guid = "GameObject-0-1-2" }
+    A.Events.Dispatch("LOOT_OPENED")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1); A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(lastLoot(1).gather, "ore", "window rescan: first slot keeps the cast"); eq(lastLoot(0).gather, "ore", "window rescan: new slot has the cast")
+    -- chat-only loot: the gather kind comes only from the window the line belongs to
+    clock = clock + 10
+    fishing = true
+    rec = loot({ { link = link(6358, "Oily Blackmouth"), guid = "GameObject-0-1-2" } })
+    eq(rec.gather, "fish", "fishing loot"); fishing = false
+    A.CaptureRec.tracker:Flush(clock + 100)
+    clock = clock + 1
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3001, "Roll") .. ".")
+    clock = clock + 4
+    eq(A.CaptureRec.tracker:Flush(clock)[1].gather, "fish", "chat line inside the window's tie keeps its gather kind")
+    clock = clock + 1 -- 6 s after the window: past the tie, still inside the 30 s source rule
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3002, "Roll") .. ".")
+    clock = clock + 4
+    local late = A.CaptureRec.tracker:Flush(clock)[1]
+    eq(late.itemID, 3002, "late chat line flushed"); eq(late.gather, nil, "chat line past the window's tie: no gather kind")
+    eq(late.source, "node", "chat line past the tie still takes the 30 s source")
+    classes[6358] = nil
+    -- two slots of one window: one zone read, one gather decision per slot
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" }, { link = link(2447, "Peacebloom"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(lastLoot(1).gather, "cloth", "slot one of two"); eq(lastLoot(0).gather, "herb", "slot two of two")
+    eq(lastLoot(1).guid, lastLoot(0).guid, "one corpse: same guid on both records")
+    -- empty or unreadable zone text is not stored
+    zone, sub = "", nil
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.zone, nil, "empty zone stored as nothing"); eq(rec.subzone, nil, "nil subzone stored as nothing")
+    local realSecretX = issecretvalue
+    zone, sub = "SECRET", "SECRET"
+    issecretvalue = function(v) return v == "SECRET" end
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "SECRET" } })
+    eq(rec.zone, nil, "secret zone not stored"); eq(rec.guid, nil, "secret guid not stored"); eq(rec.source, nil, "secret guid has no source kind")
+    issecretvalue = realSecretX
+    -- chat fallback: the zone at record time
+    zone, sub = "Duskwood", "Darkshire"
+    win = {}
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3000, "Bone") .. ".")
+    zone = "Westfall" -- moved before the flush
+    clock = clock + 4
+    local flushed = A.CaptureRec.tracker:Flush(clock) -- what the timer does
+    eq(#flushed, 1, "chat-only loot flushed"); eq(flushed[1].zone, "Duskwood", "chat fallback zone read at record time")
+    eq(flushed[1].subzone, "Darkshire", "chat fallback subzone"); eq(flushed[1].guid, nil, "chat fallback has no guid")
+    -- old and new records count together
+    local oldRec = { t = NOW - 100, char = CHAR, itemID = 5, qty = 4, source = "mob" }
+    local newRec = { t = NOW - 90, char = CHAR, itemID = 5, qty = 3, source = "mob", zone = "Z", subzone = "S", guid = "Creature-0-1", gather = "skin" }
+    d.loot = { oldRec, newRec }
+    local sres = S.GoldPerHour(d, { start = NOW - 200, stop = NOW, char = CHAR }, function() return 10 end, NOW)
+    eq(sres.items, 7, "old and new loot records both count"); eq(sres.itemValue, 70, "old and new loot records both valued")
+    eq(A.Loot.Prune(d, NOW), 0, "prune keeps recent records of both shapes"); eq(#d.loot, 2, "both records stay")
+    GetTime, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists,
+      GetRealZoneText, GetSubZoneText, IsFishingLoot, GetItemInfoInstant, GetSpellInfo = unpack(saved, 1, 12)
+
+    -- ## trade service: pure
+    local snames = { [10059] = "Portal: Stormwind", [1804] = "Pick Lock", [698] = "Ritual of Summoning",
+      [90001] = "Portal: Darnassus", [90002] = "Pick Lock", [90003] = "Ritual of Summoning", [90004] = "Teleport: Moonglade",
+      [90005] = "Portal Master" }
+    local function sname(id) return snames[id] end
+    eq(O.ServiceCast(1804), "lockpick", "pick lock id"); eq(O.ServiceCast(698), "summon", "ritual of summoning id")
+    eq(O.ServiceCast(10059), "portal", "portal id"); eq(O.ServiceCast(53142), "portal", "another portal id")
+    eq(O.ServiceCast(90001, sname), "portal", "portal by the localized prefix")
+    eq(O.ServiceCast(90002, sname), "lockpick", "lockpick rank by name"); eq(O.ServiceCast(90003, sname), "summon", "summon by name")
+    eq(O.ServiceCast(90004, sname), nil, "teleport is no portal"); eq(O.ServiceCast(90005, sname), nil, "portal word without the colon")
+    eq(O.ServiceCast(133, sname), nil, "other spell"); eq(O.ServiceCast(90001), nil, "unknown id without names")
+    eq(O.ServiceCast(90001, function() return nil end), nil, "no names at all")
+    local fw = { [10059] = "Portal\239\188\154Stormwind", [90001] = "Portal\239\188\154Darnassus", [90004] = "Teleport\239\188\154Moonglade" }
+    eq(O.ServiceCast(90001, function(id) return fw[id] end), "portal", "fullwidth colon prefix")
+    eq(O.ServiceCast(90004, function(id) return fw[id] end), nil, "fullwidth colon, other prefix")
+    eq(O.TradeService(true, "portal"), "enchant", "enchant wins"); eq(O.TradeService(nil, "lockpick"), "lockpick", "cast service")
+    eq(O.TradeService(nil, nil), nil, "no service")
+
+    -- ## trade service: tracker
+    local tt = O.NewTradeTracker()
+    tt:Show("Bob"); tt:Money(0, 5000); tt:Enchant(); tt:Closed(10)
+    local tr = tt:Complete(11)
+    eq(tr[1].service, "enchant", "enchant trade tagged")
+    tt:Show("Bob"); tt:Money(0, 5000); tt:Cast("lockpick", 20); tt:Closed(21)
+    tr = tt:Complete(22)
+    eq(tr[1].service, "lockpick", "cast during the trade tags it")
+    tt:Show("Bob"); tt:Money(0, 5000); tt:Closed(30); tt:Cast("summon", 31)
+    eq(tt:Complete(32)[1].service, "summon", "cast between close and complete tags it")
+    tt:Show("Bob"); tt:Money(6000, 5000); tt:Complete(40); tt:Closed(40.1)
+    local tagged = tt:Cast("portal", 45)
+    eq(#tagged, 2, "cast after completion tags every record of the trade")
+    tt:Show("Bob"); tt:Money(0, 7000)
+    local rs = tt:Complete(100)
+    eq(rs[1].service, nil, "no service stays nil")
+    eq(tt:Cast("portal", 100 + O.SERVICE_WINDOW + 1), nil, "cast after the window tags nothing"); eq(rs[1].service, nil, "...and leaves service nil")
+    eq(#tt:Cast("portal", 100 + O.SERVICE_WINDOW), 1, "cast at the edge of the window counts"); eq(rs[1].service, "portal", "tagged at the edge")
+    eq(tt:Cast("lockpick", 110), nil, "first service wins"); eq(rs[1].service, "portal", "first service kept")
+    local tt2 = O.NewTradeTracker()
+    eq(tt2:Cast("portal", 1), nil, "cast with no trade")
+    tt2:Show("Amy"); tt2:Money(0, 300); tt2:Complete(200); tt2:Show("Zed"); tt2:Money(0, 400); tt2:Cast("summon", 205)
+    eq(tt2:Complete(206)[1].service, "summon", "a cast during a new trade belongs to it")
+    eq(tt2.last.recs[1].amount, 400, "last completed trade is the new one")
+    -- a cancelled trade after a completed one does not take the completed one's service
+    local tt3 = O.NewTradeTracker()
+    tt3:Show("Ann"); tt3:Money(0, 5000)
+    local ar = tt3:Complete(300); tt3:Closed(300.1)
+    tt3:Show("Ben"); tt3:Money(0, 700); tt3:Closed(305) -- cancelled: never completes
+    eq(#tt3:Cast("portal", 308), 1, "cast after a cancelled trade tags the completed one"); eq(ar[1].service, "portal", "completed trade tagged")
+    -- ...unless that closed trade does complete: the cast was its own
+    local tt4 = O.NewTradeTracker()
+    tt4:Show("Ann"); tt4:Money(0, 5000)
+    local ar4 = tt4:Complete(400); tt4:Closed(400.1)
+    tt4:Show("Ben"); tt4:Money(0, 700); tt4:Closed(405)
+    tt4:Cast("summon", 405.5)
+    eq(ar4[1].service, "summon", "tagged while the closed trade is unresolved")
+    local br4 = tt4:Complete(406)
+    eq(br4[1].service, "summon", "the closed trade that completed owns the cast"); eq(ar4[1].service, nil, "the earlier trade's tag is taken back")
+
+    -- ## trade service: recorder through the events
+    fresh()
+    local d2 = A.DB.Get()
+    local clock2 = 9000
+    local tsaved = { GetTime, GetPlayerTradeMoney, GetTargetTradeMoney, GetTradePlayerItemInfo, GetTradeTargetItemInfo, GetSpellInfo }
+    function GetTime() return clock2 end
+    local myMoney, theirMoney, myEnch, theirEnch = 0, 0, nil, nil
+    function GetPlayerTradeMoney() return myMoney end
+    function GetTargetTradeMoney() return theirMoney end
+    function GetTradePlayerItemInfo(i) if i == 7 then return "Scroll", "tex", 1, 1, 1, myEnch end end
+    function GetTradeTargetItemInfo(i) if i == 7 then return "Boots", "tex", 1, 1, 1, theirEnch end end
+    local lookups = 0
+    -- (the Pick Lock name is read only by the trade service match; the gather match reads other names)
+    function GetSpellInfo(id) if id == 1804 then lookups = lookups + 1 end; return snames[id] end
+    local function trade(my, theirs, enchantTheirs)
+      myMoney, theirMoney, theirEnch = my, theirs, enchantTheirs
+      A.Events.Dispatch("TRADE_SHOW")
+      A.Events.Dispatch("TRADE_ACCEPT_UPDATE")
+      A.Events.Dispatch("TRADE_CLOSED")
+      A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
+      myMoney, theirMoney, theirEnch = 0, 0, nil
+      return d2.other[#d2.other]
+    end
+    local function ucast(id) A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id) end
+    local r1 = trade(0, 5000, "Enchant Boots - Minor Speed")
+    eq(r1.service, "enchant", "enchant read from slot 7"); eq(r1.amount, 5000, "enchant trade money unchanged")
+    r1 = trade(0, 5000, "")
+    eq(r1.service, nil, "empty enchantment is no service")
+    myEnch = "Enchant Cloak"
+    r1 = trade(1000, 0)
+    eq(r1.service, "enchant", "enchantment on the player's own side"); myEnch = nil
+    clock2 = clock2 + 100; ucast(10059); clock2 = clock2 + 5
+    r1 = trade(0, 9000)
+    eq(r1.service, nil, "a portal cast before the trade is not its service")
+    A.Events.Dispatch("TRADE_SHOW"); ucast(1804); theirMoney = 4000
+    A.Events.Dispatch("TRADE_UPDATE"); A.Events.Dispatch("TRADE_CLOSED"); A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
+    eq(d2.other[#d2.other].service, "lockpick", "lockpick cast during the trade")
+    theirMoney = 0
+    r1 = trade(0, 12000)
+    local v0 = A.Data.version
+    clock2 = clock2 + 20; ucast(90001)
+    eq(r1.service, "portal", "portal cast after the tip tags the written record")
+    eq(A.Data.version > v0, true, "...and the views refresh")
+    local r2 = trade(0, 800)
+    clock2 = clock2 + O.SERVICE_WINDOW + 1; ucast(698)
+    eq(r2.service, nil, "summon cast after the window tags nothing")
+    local r3 = trade(0, 700)
+    clock2 = clock2 + 5; ucast(90003)
+    eq(r3.service, "summon", "summon after the trade tags it")
+    ucast(133); ucast(nil)
+    local r4 = trade(0, 600); clock2 = clock2 + 5; ucast(133)
+    eq(r4.service, nil, "an unrelated cast tags nothing")
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "target", "g", 10059)
+    eq(r4.service, nil, "another unit's cast tags nothing")
+    -- once no trade is in play, a cast costs no spell name lookup
+    local l0 = lookups
+    ucast(90001)
+    eq(lookups > l0, true, "a cast inside the service window looks the spell up")
+    clock2 = clock2 + O.SERVICE_WINDOW + 5
+    l0 = lookups
+    ucast(133); ucast(90001)
+    eq(lookups, l0, "a cast after the service window does no spell lookup")
+    -- records without a service (older ones) still show in the Other list
+    d2.other[#d2.other + 1] = { id = "old", t = NOW, char = CHAR, kind = "trade", amount = 123, source = "Old", itemCount = 1 }
+    eq(O.Kind(d2.other[#d2.other]) ~= nil, true, "older trade record has a kind")
+    GetTime, GetPlayerTradeMoney, GetTargetTradeMoney, GetTradePlayerItemInfo, GetTradeTargetItemInfo, GetSpellInfo = unpack(tsaved, 1, 6)
+  end
 end
