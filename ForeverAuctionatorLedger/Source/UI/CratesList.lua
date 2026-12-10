@@ -80,6 +80,7 @@ function UI.CreateCratesList(parent, anchor)
   local wlist = UI.CreateList(box, wcols, { id = "crates.writs", rowH = S.Compact("rowH"), sortKey = "perRep", sortAsc = true,
     onSort = function() obj:SortWrits() end,
     onClick = function(r) obj:Click(r) end,
+    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
       tip:AddLine(L["%s writ: deliver %s %s"]:format(r.prof, r.qtyKnown and tostring(r.qty) or L["usually 1"], r.itemName), 1, 0.82, 0, true)

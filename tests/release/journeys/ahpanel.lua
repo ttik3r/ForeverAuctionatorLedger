@@ -1,0 +1,262 @@
+local function sideTabs(panel)
+  local tabs = {}
+  for _, tab in ipairs(panel.tabs) do tabs[tab.key] = tab end
+  return tabs
+end
+
+local function selectTab(P, panel, tab, label)
+  local tip = P.hover(tab)
+  P.expect(tip and tip:find(label, 1, true), "the side tab identifies itself as " .. label)
+  P.click(tab)
+  P.eq(panel.section.name:GetText(), label, "the panel opens " .. label)
+  P.unhover()
+  P.look(label, { panel })
+end
+
+return {
+  {
+    name = "ahpanel-selling",
+    title = "A player inspects the Ledger and Goblinomics panels, selects gear, and posts three at a unit price",
+    covers = { "fal-228-postitem-unit" },
+    features = { "Selling", "Goblinomics tools" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      P.step("Ledger panel at the auctioneer")
+      local start = P.mark()
+      P.ah(true)
+      local panel = A.UI.AHPanelFrame()
+      local ah = AuctionHouseFrame
+      local tabs = sideTabs(panel)
+      P.expect(panel:IsVisible(), "the panel is visible at the AH")
+      P.eq(P.pro(), false, "an ordinary AH visit starts in Ledger mode")
+      P.see("Your latest sales, buys and postings")
+      P.look("Ledger Recent", { panel })
+      P.expect(not tabs.snipe:IsShown(), "Ledger-only panel does not show Goldmaking tabs")
+      selectTab(P, panel, tabs.undercut, "Undercut")
+      selectTab(P, panel, tabs.bags, "Bags")
+      selectTab(P, panel, tabs.recent, "Recent")
+
+      P.step("toggle Goblinomics on the panel")
+      P.click(panel.gob)
+      P.eq(P.pro(), true, "the AH switch enables Goblinomics")
+      for _, pair in ipairs({ { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" },
+        { "de", "Disenchant" }, { "vendor", "Vendor" }, { "crates", "Crates" } }) do
+        selectTab(P, panel, tabs[pair[1]], pair[2])
+      end
+      P.click(panel.gob)
+      P.eq(P.pro(), false, "the AH switch restores Ledger mode")
+      P.eq(panel.section.name:GetText(), "Recent", "a hidden tool tab falls back to Recent")
+      P.expect(not tabs.crates:IsVisible(), "Crates is hidden again")
+
+      P.step("choose gear on the Sell tab")
+      P.click(ah.Tabs[2])
+      local id = 15210 -- Raider Shortsword from the generated item catalogue, a non-commodity
+      -- The default playground Sell tab has no bag picker. This is the client's action for choosing the bag item.
+      P.press("select Raider Shortsword from the bags for sale", ah.SetPostItem, ah, { itemID = id })
+      local sell = ah.ItemSellFrame
+      P.expect(sell:IsVisible(), "the equipment sell frame shows the selected item")
+      P.see("Raider Shortsword")
+      P.expect(panel.hint:IsVisible(), "selecting gear shows its post hint on the Ledger AH panel")
+      P.see("Post at")
+      P.expect(not panel.advice:IsShown(), "Ledger hides extra price advice")
+      P.look("selected gear post hint", { panel })
+      P.click(panel.gob)
+      P.expect(panel.hint:IsVisible(), "the post hint stays when Goblinomics is enabled")
+      P.look("Goblinomics post hint", { panel })
+      P.click(ah.Tabs[1])
+      P.expect(not sell:IsVisible(), "Buy replaces the sell frame")
+      P.click(ah.Tabs[3])
+      P.expect(not sell:IsVisible(), "the other AH tab does not show the sell frame")
+      P.click(ah.Tabs[2])
+      P.expect(sell:IsVisible(), "returning to Sell shows the item again")
+      P.eq(P.calls(nil, start + 1), 0, "selecting gear, changing mode, and changing tabs never posts or spends")
+
+      P.step("post three equipment items at the unit buyout")
+      P.type(sell.QuantityInput.InputBox, "3")
+      P.type({ kind = "EditBox", within = sell, n = 1 }, "12345")
+      P.eq(sell.PriceInput:GetAmount(), 12345, "the sell frame shows the unit buyout in copper")
+      local before = P.mark()
+      P.click(sell.PostButton)
+      P.eq(P.calls("PostItem", before + 1), 1, "only pressing Post makes one PostItem call")
+      P.event("AUCTION_HOUSE_AUCTION_CREATED", 8000001)
+      local record
+      for _, p in pairs(A.DB.Get().postings) do
+        if p.itemID == id and p.qty == 3 and (not record or p.t > record.t) then record = p end
+      end
+      if P.expect(record ~= nil, "the posting is recorded with quantity three") then
+        P.eq(record.unit, 12345, "a multi-item equipment post keeps its per-unit buyout (not divided by three)")
+      end
+      P.expect(panel.rows[1].e and panel.rows[1].e.itemID == id, "Recent shows the equipment just posted first")
+      P.expect(panel.rows[1].kind:GetText():find("x3", 1, true), "Recent displays the posted quantity")
+
+      P.step("close and reopen the panel")
+      P.click(panel.CloseButton)
+      P.expect(not panel:IsVisible(), "the panel X closes just the panel")
+      P.expect(ah:IsVisible(), "the Auction House stayed open")
+      P.click("Ledger")
+      P.expect(panel:IsVisible(), "the Ledger tab brings the panel back")
+      P.ah(false)
+      P.expect(not panel:IsVisible(), "closing the AH closes the panel")
+      P.ah(true)
+      P.expect(not panel.hint:IsShown(), "the previous visit's selected item is cleared")
+    end,
+  },
+  {
+    name = "ahpanel-mode-switch",
+    title = "A player enables the AH mode switch, overrides it by hand, then changes profile during a visit",
+    covers = { "fal-290-mode-split", "fal-314-ah-switch-followup" },
+    features = { "Goblinomics tools", "Selling", "Setup, profiles and settings" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      P.step("an ordinary Auction House visit does not switch")
+      P.ah(true)
+      P.eq(P.pro(), false, "Goblinomics while the AH is open is off by default")
+      P.ah(false)
+      P.open("settings")
+      local setting = "Goblinomics while the Auction House is open"
+      P.click(setting)
+      P.eq(A.DB.Get().settings.ahGoblinomics, true, "the General switch is saved")
+      P.look("General mode settings")
+
+      P.step("automatic switch at the start and end of a visit")
+      P.ah(true)
+      local panel = A.UI.AHPanelFrame()
+      P.eq(P.pro(), true, "opening the AH automatically switches to Goblinomics")
+      P.expect(sideTabs(panel).snipe:IsVisible(), "the panel reflects the automatic switch")
+      P.ah(false)
+      P.eq(P.pro(), false, "closing the AH restores Ledger")
+
+      P.step("manual switch wins")
+      P.ah(true)
+      P.click(panel.gob)
+      P.eq(P.pro(), false, "the player can turn Goblinomics off during the visit")
+      P.click(panel.gob)
+      P.eq(P.pro(), true, "the player explicitly turns Goblinomics back on")
+      P.ah(false)
+      P.eq(P.pro(), true, "the explicit choice wins when the AH closes")
+      P.slash("/fal")
+      P.mode(false)
+
+      P.step("switch profile on a visit that automatically switched mode")
+      -- The second profile already has Goblinomics and the auto-switch option on. Switching from Goblinomics
+      -- to Goblinomics still counts as the player's choice, even though there is no visible mode change.
+      P.game("load saved Goblinomics profile", function()
+        A.Profiles.Create("Trade profile", "copy")
+        A.DB.Get().profiles["Trade profile"].goblinomics = true
+        A.DB.Get().profiles["Trade profile"].setupDone = true
+      end)
+      P.ah(true)
+      P.eq(P.pro(), true, "the visit started with the automatic switch")
+      P.click(panel.open)
+      P.open("settings")
+      local page = P.view().pages.settings
+      P.type(page.search.edit, "New blank profile")
+      P.click({ pattern = "^New blank profile", within = page.hits })
+      P.see("Trade profile")
+      P.click("Use")
+      P.eq(A.Profiles.Active(), "Trade profile", "the player switched to the saved profile")
+      P.eq(P.pro(), true, "the new profile is in Goblinomics")
+      P.ah(false)
+      P.eq(P.pro(), true, "closing the AH does not override the profile's mode")
+
+      -- Reset settings keeps the mode, and an import brings back a save that was in Goblinomics: either is the player's own
+      -- doing during the visit, so closing the AH must not flip back to Ledger.
+      local function dataPage()
+        P.open("settings")
+        local pg = P.view().pages.settings
+        P.click(pg.rows.data)
+        return pg
+      end
+      local function action(pg, label)
+        local target = { text = A.L[label], within = pg.scroll }
+        while not P.has(target) do
+          local before = pg.scroll:GetVerticalScroll()
+          P.wheel(pg.scroll, -4)
+          if pg.scroll:GetVerticalScroll() == before then break end
+        end
+        P.click(target)
+      end
+      local function startVisit()
+        P.mode(false)
+        P.game("the profile switches to Goblinomics while the AH is open", function() A.DB.Get().settings.ahGoblinomics = true end)
+        P.ah(true)
+        P.eq(P.pro(), true, "the visit starts with the automatic switch")
+        P.click(panel.open)
+      end
+
+      P.step("export a Goblinomics save for the import")
+      P.mode(true)
+      local pg = dataPage()
+      action(pg, "Export string...")
+      local box = AHLedgerExportFrame
+      P.expect(box and box:IsShown(), "the export opens a copyable window")
+      local text = box and box.edit:GetText() or ""
+      P.expect(#text > 0, "the export box holds the save")
+      P.escape()
+
+      P.step("reset settings during a visit that automatically switched mode")
+      startVisit()
+      pg = dataPage()
+      action(pg, "Reset settings...")
+      local d = AHLedgerResetDialog
+      if P.expect(d and d:IsShown(), "Reset settings asks first") then
+        P.click(d.go)
+        P.eq(P.pro(), true, "Reset settings keeps Goblinomics mode")
+        P.ah(false)
+        P.eq(P.pro(), true, "closing the AH after a reset does not flip back to Ledger")
+      end
+      local toast = AHLedgerResetToast
+      if toast and toast:IsShown() then P.click(toast.ok) end
+
+      P.step("import a save during a visit that automatically switched mode")
+      startVisit()
+      pg = dataPage()
+      action(pg, "Import string...")
+      local dlg = AHLedgerDataImportFrame
+      if P.expect(dlg and dlg:IsShown(), "Import string opens the paste dialog") then
+        P.press("paste into the import box", dlg.edit.SetText, dlg.edit, text)
+        P.click(dlg.replace)
+        P.click(dlg.replace)
+        P.eq(P.pro(), true, "the imported save is in Goblinomics")
+        P.escape()
+        P.ah(false)
+        P.eq(P.pro(), true, "closing the AH after an import does not flip back to Ledger")
+        P.look("after import in a visit")
+      end
+    end,
+  },
+  {
+    name = "ahpanel-tabs",
+    title = "A player opens every side tab of the AH panel in Ledger and in Goblinomics with an item selected",
+    covers = {},
+    features = { "Selling", "Goblinomics tools" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local start = P.mark()
+      P.ah(true)
+      local panel = A.UI.AHPanelFrame()
+      P.click(AuctionHouseFrame.Tabs[2])
+      P.press("select Raider Shortsword from the bags for sale", AuctionHouseFrame.SetPostItem, AuctionHouseFrame, { itemID = 15210 })
+      P.see("Post at")
+      for _, pro in ipairs({ false, true }) do
+        P.step(pro and "every Goblinomics tab" or "every Ledger tab")
+        if P.pro() ~= pro then P.click(panel.gob) end
+        P.eq(P.pro(), pro, "the AH switch shows the mode under test")
+        local shown = 0
+        for _, tab in ipairs(panel.tabs) do
+          if tab:IsVisible() then
+            shown = shown + 1
+            P.click(tab)
+            P.expect(panel.section.name:GetText() == tab.text, "the " .. tab.key .. " tab opens its own section")
+            P.look((pro and "Goblinomics " or "Ledger ") .. tab.key, { panel })
+          end
+        end
+        P.expect(shown == (pro and 9 or 3), "the mode shows its own tabs (" .. shown .. ")")
+      end
+      P.eq(P.calls(nil, start + 1), 0, "opening every panel tab never posts or spends")
+    end,
+  },
+}

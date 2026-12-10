@@ -63,6 +63,19 @@ local function modePass(ctx, cell, pro, opts)
       end
     end
   end
+  -- Both filters picked (a character and an auction house): the nav's Filters button reads "Filters (2)"
+  do
+    local db, realm = A.DB.Get(), A.Util.Ruleset()
+    local char = A.Query.Chars(db, realm)[1]
+    local ah = char and A.Query.AuctionHouses(db, realm, char)[1]
+    if ah and openPage("ledger", "ledger filters") then
+      A.UI.state.char, A.UI.state.ah = char, ah
+      A.UI.ChangedNow()
+      state("ledger filters set")
+      A.UI.state.char, A.UI.state.ah = nil, nil
+      A.UI.ChangedNow()
+    end
+  end
   if pro then
     for _, m in ipairs(A.UI.GOLD_MODES or {}) do
       local mod = A.Modules.ForTool(m[1])
@@ -184,6 +197,17 @@ local function modePass(ctx, cell, pro, opts)
     state("manual entry", { dialog })
     dialog:Hide()
   end
+
+  -- The bug report, with the longest area and problem labels picked and a typed line
+  A.UI.ShowBugReport(A.BugReport.Env())
+  local bug = AHLedgerBugReport
+  bug.pick.area, bug.pick.problem = "recording", "missing"
+  bug.area.Update(); bug.problem.Update()
+  bug.said:SetText("The sale from the mailbox is missing")
+  bug:Refresh()
+  ctx.tick(1)
+  state("bug report", { bug })
+  bug:Hide()
 
   -- Settings: every section (the cog), then back
   A.UI.ToggleSettings(view)
