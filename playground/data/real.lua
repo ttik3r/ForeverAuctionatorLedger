@@ -226,9 +226,9 @@ end
 local function priceHistory(e)
   local out = {}
   local lows, highs, avail = e.l or {}, e.h or {}, e.a or {}
-  for day, low in pairs(lows) do
+  for day, high in pairs(highs) do
     local d = tonumber(day)
-    if d then out[#out + 1] = { rawDay = d, minSeen = low, maxSeen = highs[day] or low, available = avail[day] } end
+    if d then out[#out + 1] = { rawDay = d, minSeen = lows[day] or high, maxSeen = high, available = avail[day] } end
   end
   table.sort(out, function(a, b) return a.rawDay > b.rawDay end)
   return out
@@ -387,9 +387,9 @@ local function install(m)
   local function priceOf(key) local e = prices[key]; return e and e.m end
   local function ageOf(id)
     local e = prices[tostring(id)]
-    if not e or not e.l then return nil end
+    if not e or not e.h then return nil end
     local last = -1
-    for k in pairs(e.l) do local d = tonumber(k); if d and d > last then last = d end end
+    for k in pairs(e.h) do local d = tonumber(k); if d and d > last then last = d end end
     if last < 0 then return nil end
     return math.max(0, math.floor((PG.BASE - R.DAY0) / 86400) - last)
   end
