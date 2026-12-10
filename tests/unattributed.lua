@@ -1,0 +1,236 @@
+-- Tests for FAL-308: money no recorder explains is booked as kind "other", source "Unattributed", with what was open.
+-- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local O, OG = A.Other, A.OtherGold
+  local GOLD = 10000
+
+  -- ## The tracker: a claim and a change meet in either order; below the threshold nothing shows
+  do
+    local u = O.NewUnattributedTracker()
+    eq(u:Money(-5 * GOLD, 100, "Bank", 1000), true, "tracker: a drop of 5g waits")
+    eq(u:Settle(100 + O.UNATTRIBUTED_HOLD - 0.1), nil, "tracker: still held")
+    local out = u:Settle(100 + O.UNATTRIBUTED_HOLD)
+    eq(#out, 1, "tracker: settled once the hold is over")
+    eq(out[1].kind, "other", "tracker: kind"); eq(out[1].source, "Unattributed", "tracker: source")
+    eq(out[1].amount, -5 * GOLD, "tracker: amount"); eq(out[1].detail, "Bank", "tracker: detail"); eq(out[1].t, 1000, "tracker: wall time")
+    eq(u:Settle(200), nil, "tracker: booked once")
+
+    u = O.NewUnattributedTracker()
+    eq(u:Money(-(O.UNATTRIBUTED_MIN - 1), 100), false, "tracker: one copper under the threshold is not kept")
+    eq(u:Money(O.UNATTRIBUTED_MIN - 1, 100), false, "tracker: a gain under the threshold is not kept")
+    eq(u:Money(-O.UNATTRIBUTED_MIN, 100), true, "tracker: exactly the threshold is kept")
+    eq(u:Money(0, 100), false, "tracker: no change")
+
+    -- claimed after the change, inside the hold
+    u = O.NewUnattributedTracker()
+    u:Money(3 * GOLD, 100); u:Claim(3 * GOLD, 101)
+    eq(u:Settle(110), nil, "tracker: a claim inside the hold takes the change")
+    -- claimed before the change
+    u = O.NewUnattributedTracker()
+    u:Claim(-3 * GOLD, 100)
+    eq(u:Money(-3 * GOLD, 101), false, "tracker: a claim just before takes the change")
+    -- a claim of the other sign explains nothing
+    u = O.NewUnattributedTracker()
+    u:Claim(3 * GOLD, 100)
+    eq(u:Money(-3 * GOLD, 101), true, "tracker: a gain claim does not explain a drop")
+    -- a claim too old
+    u = O.NewUnattributedTracker()
+    u:Claim(-3 * GOLD, 100)
+    eq(u:Money(-3 * GOLD, 100 + O.PENDING + 1), true, "tracker: an old claim is forgotten")
+    -- partial: postage and gold in one drop, a claim for part of it leaves the rest above the threshold
+    u = O.NewUnattributedTracker()
+    u:Money(-5 * GOLD, 100); u:Claim(-2 * GOLD, 100.5)
+    local left = u:Settle(110)
+    eq(left and left[1].amount, -3 * GOLD, "tracker: the part nobody claimed is booked")
+    u = O.NewUnattributedTracker()
+    u:Money(-5 * GOLD, 100); u:Claim(-5 * GOLD + 5000, 100.5)
+    eq(u:Settle(110), nil, "tracker: what is left under the threshold is not booked")
+  end
+
+  -- ## The open tracker
+  do
+    local o = O.NewOpenTracker()
+    eq(o:Get(1), nil, "open: nothing")
+    o:Open("gossip", "Test Trainer", 10)
+    eq(o:Get(11).name, "Test Trainer", "open: the gossip NPC")
+    o:Open("bank", "Bank", 12)
+    eq(o:Get(13).name, "Bank", "open: the newest window")
+    o:Close("bank", 14)
+    eq(o:Get(14 + O.OPEN_GRACE).name, "Bank", "open: still named in the grace after it closes")
+    eq(o:Get(14 + O.OPEN_GRACE + 0.1).name, "Test Trainer", "open: the earlier window again after the grace")
+    o:Open("gossip", nil, 20)
+    eq(o:Get(21).name, nil, "open: an unreadable NPC name is no name")
+  end
+
+  -- ## The recorder
+  fresh()
+  local saved = { GetTime = GetTime, GetMoney = GetMoney, C_Timer = C_Timer, UnitName = UnitName, time = time }
+  local clock, money, wall = 100000, 1000 * GOLD, 1700000000
+  local queue = {}
+  GetTime = function() return clock end
+  GetMoney = function() return money end
+  time = function() return wall end
+  C_Timer = { After = function(sec, fn) queue[#queue + 1] = { at = clock + sec, fn = fn } end }
+  local npc = "Test Trainer"
+  UnitName = function(unit) if unit == "npc" then return npc, nil end end
+  local db = A.DB.Get()
+  local function pm(delta) money = money + delta; A.Events.Dispatch("PLAYER_MONEY") end
+  local function advance(sec) -- run the timers due by then, in order
+    clock = clock + sec; wall = wall + sec
+    table.sort(queue, function(a, b) return a.at < b.at end)
+    while queue[1] and queue[1].at <= clock do table.remove(queue, 1).fn() end
+  end
+  local function lines()
+    local out = {}
+    for _, r in ipairs(db.other) do out[#out + 1] = r.kind .. ":" .. r.source .. ":" .. r.amount .. ":" .. tostring(r.detail) end
+    return table.concat(out, ";")
+  end
+  local function reset() advance(20); db.other = {} end
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); A.Events.Dispatch("MERCHANT_CLOSED") -- earlier tests may leave them open
+  A.Events.Dispatch("PLAYER_LOGIN")
+  advance(10)
+
+  -- nothing open
+  pm(-50 * GOLD)
+  eq(#db.other, 0, "a drop waits before it is decided")
+  advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -50 * GOLD .. ":nil", "a drop with nothing open is Unattributed")
+  eq(db.other[1].t, wall - O.UNATTRIBUTED_HOLD - 0.2, "the line carries the time of the change")
+
+  -- a gain works the same way
+  reset(); pm(20 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. 20 * GOLD .. ":nil", "a gain nothing explains is Unattributed")
+
+  -- below the threshold: nothing, even long after
+  reset(); pm(-(GOLD - 1)); pm(GOLD - 1); pm(-5000); advance(30)
+  eq(#db.other, 0, "a change under 1 gold is never recorded")
+  pm(-GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -GOLD .. ":nil", "1 gold exactly is recorded")
+
+  -- what was open
+  reset()
+  A.Events.Dispatch("GOSSIP_SHOW"); pm(-30 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -30 * GOLD .. ":Test Trainer", "the gossip NPC is the detail")
+  A.Events.Dispatch("GOSSIP_CLOSED"); reset()
+  A.Events.Dispatch("BANKFRAME_OPENED"); pm(-5 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":Bank", "the bank is the detail")
+  A.Events.Dispatch("BANKFRAME_CLOSED"); reset()
+  A.Events.Dispatch("GUILDBANKFRAME_OPENED"); pm(-5 * GOLD); A.Events.Dispatch("GUILDBANKFRAME_CLOSED"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":Guild bank", "the guild bank is the detail, read when the money moved")
+  reset()
+  A.Events.Dispatch("PET_STABLE_SHOW"); pm(-5 * GOLD); A.Events.Dispatch("PET_STABLE_CLOSED")
+  A.Events.Dispatch("BARBER_SHOP_OPEN"); pm(-6 * GOLD); A.Events.Dispatch("BARBER_SHOP_CLOSE"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":Stable master;other:Unattributed:" .. -6 * GOLD .. ":Barber", "stable and barber")
+  reset(); advance(5)
+  pm(-5 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":nil", "windows closed: no detail left")
+  npc = ""; reset()
+  A.Events.Dispatch("GOSSIP_SHOW"); pm(-5 * GOLD); A.Events.Dispatch("GOSSIP_CLOSED"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":nil", "an NPC with no name gives no detail")
+  npc = "Test Trainer"
+
+  -- claimed by another record inside the hold, in either order: nothing extra
+  reset()
+  pm(-7 * GOLD); advance(0.5)
+  OG.Add({ kind = "mail", amount = -7 * GOLD, source = "COD to Bob: Axe" })
+  advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 1, "a mail record that comes within the hold claims the drop")
+  reset()
+  OG.Add({ kind = "trade", amount = 40 * GOLD, source = "Bob" }); pm(40 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 1, "a trade record that came just before claims the gain")
+  reset()
+  pm(12 * GOLD); advance(1.0); OG.Add({ kind = "loot", amount = 12 * GOLD, source = "Loot" }); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 1, "a loot record late in the hold claims the gain")
+  -- one gold of postage in a 51g drop: the sent gold is a record, the postage another
+  reset()
+  pm(-51 * GOLD)
+  OG.Add({ kind = "mail", amount = -50 * GOLD, source = "To Bob" }); OG.Add({ kind = "mail", amount = -1 * GOLD, source = "Postage to Bob" })
+  advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 2, "sent gold and postage claim the whole drop")
+  -- a claim does not hide a different change
+  reset()
+  OG.Add({ kind = "mail", amount = 10 * GOLD, source = "Bob" }); pm(-10 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "mail:Bob:" .. 10 * GOLD .. ":nil;other:Unattributed:" .. -10 * GOLD .. ":nil", "a gain record does not explain a drop")
+
+  -- AH mail money (the AH recorder books it) explains the change through the mail hook
+  reset()
+  local hooks = {}
+  local rawHook, rawHeader, rawInvoice, rawTake = hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney
+  TakeInboxMoney = function() end
+  hooksecurefunc = function(owner, name, fn) hooks[name] = fn end
+  GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction successful: Linen Cloth", 95 * GOLD, 0 end
+  GetInboxInvoiceInfo = function() return "seller" end
+  OG.InstallHooks()
+  hooks.TakeInboxMoney(1); pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 0, "money from an AH sale mail is the AH recorder's: not Unattributed")
+  hooks.TakeInboxMoney(1); advance(0.2) -- hooked twice by the client: still one claim
+  pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 1, "a second change is not explained by the same mail taken twice")
+  hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney = rawHook, rawHeader, rawInvoice, rawTake
+
+  -- a quest reward found by the money change is the quest's
+  reset()
+  OG.quest:Complete("A Quest", 80 * GOLD, clock); pm(80 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "quest:A Quest:" .. 80 * GOLD .. ":nil", "a quest reward by its money change is not also Unattributed")
+
+  -- a merchant window books its own
+  reset()
+  A.Events.Dispatch("MERCHANT_SHOW"); pm(-20 * GOLD); A.Events.Dispatch("MERCHANT_CLOSED"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "vendor:Vendor:" .. -20 * GOLD .. ":nil", "a change at a merchant is Vendor, not Unattributed")
+
+  -- the auction house books its own, and for the hold after it closes
+  reset()
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW"); pm(-5 * GOLD); advance(1)
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); pm(-5 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 0, "a change while the AH is open, or just after, is the AH's")
+  pm(-5 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 1, "a change after the AH hold is Unattributed again")
+
+  -- a restriction: the reconcile books the whole change, no double count with a change that waited before it
+  reset()
+  pm(-5 * GOLD) -- waiting
+  A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
+  money = money - 3 * GOLD
+  A.Events.Dispatch("PLAYER_MONEY")
+  eq(#db.other, 0, "nothing is booked inside the restriction")
+  advance(O.UNATTRIBUTED_HOLD + 0.2) -- the waiting change settles inside it
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":nil", "the change from before the restriction settles")
+  A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
+  advance(O.LOOT_WINDOW + 0.7)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":nil;other:Unexplained (restricted):" .. -3 * GOLD .. ":nil",
+    "the reconcile books only the restriction's own change")
+  local sum = 0
+  for _, r in ipairs(db.other) do sum = sum + r.amount end
+  eq(sum, -8 * GOLD, "every copper that moved is booked once")
+  -- gold looted inside the restriction is held out of the reconcile, and claims nothing afterwards
+  reset()
+  A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
+  money = money + 4 * GOLD; A.Events.Dispatch("PLAYER_MONEY")
+  OG.Add({ kind = "loot", amount = 4 * GOLD, source = "Loot" })
+  A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
+  advance(O.LOOT_WINDOW + 0.7)
+  eq(lines(), "loot:Loot:" .. 4 * GOLD .. ":nil", "restricted loot is not booked twice")
+  pm(4 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 2, "the restriction's loot claims nothing: a later gain of the same size is Unattributed")
+
+  -- shown: label, detail in the player's words, counted in the totals
+  reset()
+  A.Events.Dispatch("BANKFRAME_OPENED"); pm(-25 * GOLD); A.Events.Dispatch("BANKFRAME_CLOSED")
+  advance(O.UNATTRIBUTED_HOLD + 0.2)
+  pm(15 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  local rows = O.Rows(db, "all", nil, wall + 100, { other = true })
+  eq(#rows, 2, "two Other rows")
+  eq(rows[2].source, "Unattributed: Bank", "row source carries the detail"); eq(rows[1].source, "Unattributed", "no detail: just the label")
+  eq(O.SourceText(rows[2].source, rows[2].kind), "Unattributed: Bank", "label in English")
+  local flow = A.StatsMore.GoldFlow(db, "all", nil, wall + 100)
+  local other
+  for _, r in ipairs(flow.rows) do if r.key == "other" then other = r end end
+  eq(other.out, 25 * GOLD, "Stats counts the money out"); eq(other.inn, 15 * GOLD, "Stats counts the money in")
+  eq(flow.total.net, -10 * GOLD, "it counts in the net")
+  eq(O.Totals(rows).net, -10 * GOLD, "Activity totals count it")
+
+  GetTime, GetMoney, C_Timer, UnitName, time = saved.GetTime, saved.GetMoney, saved.C_Timer, saved.UnitName, saved.time
+  A.Events.Dispatch("MERCHANT_CLOSED"); A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  OG.vendor.open, OG.vendor.closedAt = false, nil -- later tests run on an earlier clock
+  fresh()
+end

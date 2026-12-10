@@ -141,6 +141,12 @@ Same recorder (`Recorder/OtherGold.lua`), all hooks via `hooksecurefunc`, every 
 - Taxis: `TakeTaxiNode(index)` with `TaxiNodeCost(index)` / `TaxiNodeName(index)` read at call time; only a drop of exactly that cost records (name may be "Town, Zone"). Check a flight with no gold (nothing recorded) and a reputation discount (cost read is the discounted one).
 - Trainers: `BuyTrainerService(index)` with `GetTrainerServiceCost(index)` (1st return) and `GetTrainerServiceInfo(index)` (1st return, name); `C_Trainer` variants are tried if present. Check a profession trainer and a class trainer.
 
+## Unattributed gold (FAL-308): to confirm in game
+`Recorder/OtherGold.lua` books a `PLAYER_MONEY` change of 1 gold or more that no record explains as "Unattributed". Unverified on Forever, every event is optional:
+- Buy a dual spec at the class trainer, a bank or bag slot, a barber change, a stable slot, and take or put gold in a guild bank. Each should give one line "Unattributed: <NPC, Bank, Guild bank, Barber or Stable master>" in Activity > Other, 2 to 3 s after the purchase, with the right amount. Which of `GOSSIP_SHOW`, `BANKFRAME_OPENED`, `GUILDBANKFRAME_OPENED`, `BARBER_SHOP_OPEN` and `PET_STABLE_SHOW` the client has, and that `UnitName("npc")` names the NPC while the gossip window is open.
+- Dual spec: no event of its own is confirmed. The probe (`/ahlprobe`) lists `GOSSIP_CONFIRM`, `CONFIRM_TALENT_WIPE` and the talent group events with the money before and after; until it names one, a dual spec shows as Unattributed with the trainer's name.
+- No double count: loot a corpse, take mail gold, finish a quest, trade gold and post, buy and sell at the AH. None of them should leave an Unattributed line next to its own.
+
 ## Measured destroy yields (AHL-28): to confirm in game
 `Recorder/Destroy.lua` records `db.destroys` from a cast plus the loot window that follows. Unverified on Forever, every call is guarded:
 - Spell ids Disenchant 13262, Milling 51005, Prospecting 31252 match the casts on Forever (rank variants, other ids). The name fallback uses `C_Spell.GetSpellInfo` or `GetSpellInfo`; check both resolve.

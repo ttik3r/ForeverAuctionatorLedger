@@ -35,6 +35,7 @@ is a sale counted on the day its mail was taken.
 
 ## Candidate kinds
 
-- **Unattributed**: money no recorder explains, above a small threshold, with what was open (FAL-308).
-- **Dual spec**, **bank or bag slots**, **barber**, **stable** and other NPC services: none seen yet; each needs its
-  event from the probe (FAL-2) before it gets its own line.
+- **Unattributed**: money no recorder explains, above a small threshold, with what was open (FAL-308; the recorder
+  books it as kind `other`, source "Unattributed", 1 gold or more).
+- **Dual spec**, **bank or bag slots**, **barber**, **stable** and other NPC services: none seen yet; they show as
+  Unattributed with the NPC or facility that was open until the probe (FAL-2) names an event for each.

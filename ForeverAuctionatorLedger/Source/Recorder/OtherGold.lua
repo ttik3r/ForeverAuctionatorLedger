@@ -1,4 +1,5 @@
--- Records non-AH gold into AHLEDGER_DB.other: quests, looting, mail (not AH mail), trades, vendors, taxis, trainers.
+-- Records non-AH gold into AHLEDGER_DB.other: quests, looting, mail (not AH mail), trades, vendors, taxis, trainers, and
+-- the money none of them explains (Unattributed).
 -- Pure logic lives in Ledger/Other.lua. Every Blizzard call is guarded; Blizzard functions are only
 -- hooked (hooksecurefunc), never replaced. See docs/research.md "to confirm in game" for the open events.
 local A = AHLedger
@@ -15,6 +16,8 @@ local vendor = O.NewVendorTracker()
 local taxi = O.NewCostTracker("taxi", "Flight")
 local trainer = O.NewCostTracker("trainer", "Training")
 local respec = O.NewRespecTracker()
+local unattributed = O.NewUnattributedTracker()
+local openNow = O.NewOpenTracker()
 local hookSeen = O.NewDedupe(0.1) -- a global and its C_ twin both fire for one call
 R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer, R.respec = quest, loot, trade, vendor, taxi, trainer, respec
 
@@ -38,12 +41,19 @@ end
 local restricted, pending, held = false, false, 0
 local heldRecs = {} -- the records in held, so a record taken back (MAIL_FAILED) leaves it too
 
-function R.Add(rec)
+-- settled: the record stands for money the balance already shows (a PLAYER_MONEY change routed to it, or an
+-- Unattributed change that waited out its hold). It claims nothing and joins no restriction's held gold: the
+-- reconcile reads the balance, which has it already. Any other record claims the money it explains, so a change
+-- waiting as Unattributed drops it.
+function R.Add(rec, settled)
   if not (A.DB.ready and rec and rec.kind and (rec.amount or 0) ~= 0) then return end
   A.DB.Stamp(rec)
   table.insert(A.DB.Get().other, rec)
   A.Data.OtherChanged()
-  if restricted or pending then held = held + rec.amount; heldRecs[rec] = true end
+  if not settled then
+    if restricted or pending then held = held + rec.amount; heldRecs[rec] = true
+    else unattributed:Claim(rec.amount, now()) end
+  end
   return rec
 end
 
@@ -122,8 +132,9 @@ local function onPlayerMoney()
   if not m then return end
   local gain = lastMoney and (m - lastMoney) or 0
   lastMoney = m
-  if gain > 0 then R.Add(quest:Money(gain, now())) end
-  if gain ~= 0 then R.RouteMoney(gain) end
+  R.SettleUnattributed()
+  local quested = gain > 0 and R.Add(quest:Money(gain, now()), true)
+  if gain ~= 0 then R.RouteMoney(gain, quested and true or false) end
 end
 
 -- ## Looting --------------------------------------------------------------------------------
@@ -267,6 +278,11 @@ local function onTake(what, index)
   for _, rec in ipairs(O.MailTake(m, what)) do
     if not mailSeen:Seen(m.key .. "|" .. rec.amount, now()) then R.Add(rec) end
   end
+  -- AH mail is the AH recorder's; its money still explains the balance change
+  if (what == "money" or what == "all") and m.money > 0 and O.IsAHMail(m.subject, m.invoiceType)
+      and not restricted and not pending and not mailSeen:Seen(m.key .. "|ah|" .. m.money, now()) then
+    unattributed:Claim(m.money, now())
+  end
 end
 
 local lastSend, lastSendT
@@ -300,13 +316,49 @@ end
 -- ## Vendors, taxis, trainers --------------------------------------------------------------
 
 -- A money change goes to the first tracker with a matching declared action; the vendor tracker also
--- takes unexplained changes while a merchant window is open, so it goes last.
-function R.RouteMoney(gain)
+-- takes unexplained changes while a merchant window is open, so it goes last. A change none takes waits as
+-- Unattributed (see below), unless `explained` (a quest reward already took it).
+function R.RouteMoney(gain, explained)
   local t = now()
   for _, tr in ipairs({ taxi, trainer, respec, vendor }) do
     local recs = tr:Money(gain, t)
-    if recs then addAll(recs); return end
+    if recs then
+      for _, rec in ipairs(recs) do R.Add(rec, true) end
+      return
+    end
   end
+  if explained or R.AHBusy(t) then return end
+  if unattributed:Money(gain, t, R.OpenDetail, time()) and C_Timer and C_Timer.After then
+    C_Timer.After(O.UNATTRIBUTED_HOLD + 0.1, R.SettleUnattributed)
+  end
+end
+
+-- ## Unattributed -------------------------------------------------------------------------
+
+-- The auction house books its own money (deposits, fees, buyouts, bids), at times a little after the balance moved: no
+-- change is Unattributed while it is open, or for the hold after it closed.
+local ahOpen, ahClosedAt = false, nil
+function R.AHBusy(t)
+  return ahOpen or (ahClosedAt ~= nil and t - ahClosedAt <= O.UNATTRIBUTED_HOLD)
+end
+
+-- What was open when the money moved: the NPC's name from its gossip window, or the facility (Bank, Guild bank,
+-- Barber, Stable master); nil with nothing open, or when the name is unreadable.
+function R.OpenDetail()
+  local e = openNow:Get(now())
+  return e and e.name or nil
+end
+
+-- A change waits the hold for the records of mail, trades, loot, quests (and AH mail money) that explain it; what no
+-- record claimed, at or above O.UNATTRIBUTED_MIN, is booked as "Unattributed".
+function R.SettleUnattributed()
+  if #unattributed.pending == 0 then return end
+  for _, rec in ipairs(unattributed:Settle(now()) or {}) do R.Add(rec, true) end
+end
+
+local function onGossipShow()
+  local name = A.Util.ReadableString((safe(UnitName, "npc")), "npc name")
+  openNow:Open("gossip", name ~= "" and name or nil, now())
 end
 
 -- First value of fn(...); a table result (C_ variants) is read through `field`.
@@ -590,6 +642,18 @@ A.Events.Register("TRADE_MONEY_CHANGED", readTrade)
 A.Events.Register("TRADE_ACCEPT_UPDATE", readTrade)
 A.Events.Register("TRADE_UPDATE", readTrade)
 A.Events.Register("TRADE_CLOSED", onTradeClosed)
+A.Events.Register("AUCTION_HOUSE_SHOW", function() ahOpen, ahClosedAt = true, nil end)
+A.Events.Register("AUCTION_HOUSE_CLOSED", function() ahOpen, ahClosedAt = false, now() end)
+A.Events.Register("GOSSIP_SHOW", onGossipShow)
+A.Events.Register("GOSSIP_CLOSED", function() openNow:Close("gossip", now()) end)
+A.Events.Register("BANKFRAME_OPENED", function() openNow:Open("bank", "Bank", now()) end)
+A.Events.Register("BANKFRAME_CLOSED", function() openNow:Close("bank", now()) end)
+A.Events.Register("GUILDBANKFRAME_OPENED", function() openNow:Open("guildbank", "Guild bank", now()) end)
+A.Events.Register("GUILDBANKFRAME_CLOSED", function() openNow:Close("guildbank", now()) end)
+A.Events.Register("BARBER_SHOP_OPEN", function() openNow:Open("barber", "Barber", now()) end)
+A.Events.Register("BARBER_SHOP_CLOSE", function() openNow:Close("barber", now()) end)
+A.Events.Register("PET_STABLE_SHOW", function() openNow:Open("stable", "Stable master", now()) end)
+A.Events.Register("PET_STABLE_CLOSED", function() openNow:Close("stable", now()) end)
 A.Events.Register("UI_INFO_MESSAGE", onUIInfo)
 A.OnReady(function()
   lastMoney = readMoney()
