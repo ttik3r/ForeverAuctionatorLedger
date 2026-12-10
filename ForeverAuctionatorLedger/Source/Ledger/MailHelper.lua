@@ -389,10 +389,10 @@ end
 -- (an emptied mail leaving the inbox moves no mail still to take). An unread AH sale mail is read first
 -- (GetInboxText, as opening it by hand does), so its invoice loads and the ledger records the full sale; its gold
 -- is taken on the next step, once the recorder has had its update to read the invoice (a mail already read is taken
--- at once). The next take waits for the server's answer (MAIL_INBOX_UPDATE, then GOLD_STEP), or GOLD_WAIT without one. The same mail
--- (index, gold, sender, subject, daysLeft) picked GOLD_TRIES times in a row is refused by the server: stop and say
--- so, naming the gold cap when that is why. Closing the mailbox or a second press stops it. The recorders see each
--- take through their TakeInboxMoney hooks, as with any mail opener.
+-- at once). The next take waits for the server's answer (MAIL_INBOX_UPDATE, then GOLD_STEP), or GOLD_WAIT without
+-- one. The same mail (index, gold, sender, subject, daysLeft) picked GOLD_TRIES times in a row is refused by the
+-- server: stop and say so, naming the gold cap when that is why. Closing the mailbox or a second press stops it. The
+-- recorders see each take through their TakeInboxMoney hooks, as with any mail opener.
 MH.GOLD_STEP = 0.3 -- seconds after the server's answer
 MH.GOLD_WAIT = 2 -- seconds without an answer before trying again
 MH.GOLD_TRIES = 3
