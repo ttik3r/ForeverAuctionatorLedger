@@ -939,7 +939,7 @@ do
     ln[d] = { day = d, v = 102 + d }
   end
   local sup = {}
-  for d = 1, 30 do sup[d] = { day = d, a = d, up = d % 2 == 0 } end
+  for d = 1, 30 do sup[d] = { day = d, a = 31 - d, up = d % 2 == 0 } end -- full-height bars under the title's corner
   local before = #PG.drawList()
   mv.detail.chart:SetData({ xmin = 1, xmax = 30, points = pp, formatX = tostring,
     price = { mode = "line", ymin = 90, ymax = 150, ticks = { 100, 120, 140 }, format = tostring, pts = pp,
@@ -950,6 +950,24 @@ do
   local ct = visibleTexts()
   check(ct:find("Hist 125", 1, true) and ct:find("Mkt 118", 1, true), "reference tags not drawn")
   check(ct:find("Supply: 30", 1, true), "supply label not drawn")
+  -- the bars title sits in its own strip: no bar, grid line or fill of the chart under its text
+  do
+    local canvas, atoms, under = mv.detail.chart.canvas, 0, 0
+    local list = PG.drawList(true)
+    for _, p in ipairs(list) do
+      if p.k == "t" and p.o and p.o:GetText() == "Supply: 30" then
+        atoms = atoms + 1
+        local l, r = p.x, p.x + PG.measure(p.s, p.sz)
+        local t, b = p.y - p.sz / 2, p.y + p.sz / 2
+        for _, q in ipairs(list) do
+          if q.k == "r" and q.o and q.o.GetParent and q.o:GetParent() == canvas and (q.a or 1) > 0.05
+            and q.x < r and q.x + q.w > l and q.y < b and q.y + q.h > t then under = under + 1 end
+        end
+      end
+    end
+    check(atoms > 0, "supply title not in the draw list")
+    check(under == 0, "the bars title is drawn over " .. under .. " chart region(s)")
+  end
   mv.detail:Refresh()
 end
 -- AH Gold Gains, Your gold and Net worth are no list rows; the detail still draws them (links, the title bar gold)

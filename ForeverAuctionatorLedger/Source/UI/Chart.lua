@@ -14,7 +14,7 @@
 --             lines = { { key = "blue"|"orange"|..., pts = { {day, v} } } }  -- indicator lines (colour token of the skin)
 --             refs = { { label, v, key = colour token } } }  -- dashed horizontal lines with a tag on the right axis
 --             vlines = { { day, label } }            -- dashed vertical phase markers with a label at the top (hover text: spec.tooltip)
---   bars  = { title = text inside the panel, mode = "stack"|"signed"|"split"|"supply", ymin, ymax, labels = {top, bottom},
+--   bars  = { title = text in a strip above the bars, mode = "stack"|"signed"|"split"|"supply", ymin, ymax, labels = {top, bottom},
 --             pts = { {day, a, b, line, up} } }   -- stack: a solid, b muted, line 0..1; supply: a bar, coloured by up (green) / down (red)
 --             -- split: two signed parts stacked away from zero, a green / red by sign, b blue
 local A = AHLedger
@@ -236,6 +236,12 @@ function C.Create(parent, opts)
     local barsH = spec.bars and math.floor(total * 0.28) or 0
     local priceH = total - barsH - (spec.bars and GAP or 0)
     local barsTop = TM + priceH + GAP
+    -- a bars title takes a strip off the top of the bars panel (the price panel keeps its height), so no bar runs
+    -- under its text
+    local _, tagSize = UI.Skin.Fonts.label:GetFont()
+    local tagH = math.ceil((tagSize or 11) * 1.2)
+    local strip = spec.bars and spec.bars.title and math.min(math.max(0, tagH + 4 - GAP), math.floor(barsH / 2)) or 0
+    barsTop, barsH = barsTop + strip, barsH - strip
     local xmin, xmax = spec.xmin, spec.xmax
     local n = (xmin and xmax) and (xmax - xmin + 1) or 0
     if n < 1 then return end
@@ -397,13 +403,12 @@ function C.Create(parent, opts)
       rect(grid, LM, barsTop + barsH, plotW, 1, GRID, GRID[4])
       if b.labels then
         -- the bottom tag only when the panel holds two text lines
-        local _, tagSize = UI.Skin.Fonts.label:GetFont()
         label(b.labels[1], LM + plotW + 4, barsTop + 4, "LEFT", rm - 6)
-        if barsH - 8 >= math.ceil((tagSize or 11) * 1.2) then
+        if barsH - 8 >= tagH then
           label(b.labels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
         end
       end
-      if b.title then label(b.title, LM + 6, barsTop + 9, "LEFT", 140) end
+      if b.title then label(b.title, LM + 6, barsTop - (GAP + strip) / 2, "LEFT", 140) end
       local bw = math.max(1, slot * 0.7)
       local px, py
       for _, p in ipairs(b.pts) do
