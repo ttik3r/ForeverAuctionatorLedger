@@ -459,11 +459,18 @@ end
 -- PLAYER_MONEY change that follows; the recorded amount is the real change. A change that is the sum of
 -- several declared actions records one line per action, each at its expected amount (findRun); one that no
 -- action or run explains is split by the expected amounts (splitChange), the rest a generic "Vendor" line.
--- Money changes inside the window with nothing pending are a generic "Vendor" line. Money() returns a list or nil.
+-- Money changes inside the window with nothing pending are a generic "Vendor" line, or a "Repair" when the
+-- merchant repairs and the drop is within the repair-all cost it showed. Money() returns a list or nil.
 function O.NewVendorTracker()
-  local v = { open = false, closedAt = nil, pending = {} }
-  function v:Open(now) self.open, self.closedAt = true, nil end
+  local v = { open = false, closedAt = nil, pending = {}, repairLeft = 0, repaired = false }
+  function v:Open(now) self.open, self.closedAt, self.repairLeft, self.repaired = true, nil, 0, false end
   function v:Close(now) if self.open then self.open, self.closedAt = false, now end end
+  -- The repair-all cost the merchant showed (GetRepairAllCost; 0 when it cannot repair or nothing is damaged).
+  -- Read while the window is open and before any repair was booked in it: later readings can be stale or
+  -- already lowered by the repair.
+  function v:RepairCost(cost)
+    if self.open and not self.repaired and type(cost) == "number" and cost > 0 then self.repairLeft = cost end
+  end
   function v:Active(now)
     return self.open or (self.closedAt ~= nil and now - self.closedAt <= O.MERCHANT_GRACE)
   end
@@ -478,6 +485,16 @@ function O.NewVendorTracker()
       sign = what == "sell" and 1 or -1 }
   end
   function v:Money(delta, now)
+    local out = self:Records(delta, now)
+    for _, r in ipairs(out or {}) do
+      if r.kind == "repair" then
+        self.repaired = true
+        self.repairLeft = math.max(0, self.repairLeft + r.amount)
+      end
+    end
+    return out
+  end
+  function v:Records(delta, now)
     if type(delta) ~= "number" or delta == 0 then return nil end
     prunePending(self.pending, now)
     local sign, cands = delta > 0 and 1 or -1, {}
@@ -498,8 +515,9 @@ function O.NewVendorTracker()
       removeAll(self.pending, used)
       return out
     end
-    if self:Active(now) then return { { kind = "vendor", amount = delta, source = "Vendor" } } end
-    return nil
+    if not self:Active(now) then return nil end
+    if delta < 0 and -delta <= self.repairLeft then return { { kind = "repair", amount = delta, source = "Repair" } } end
+    return { { kind = "vendor", amount = delta, source = "Vendor" } }
   end
   return v
 end

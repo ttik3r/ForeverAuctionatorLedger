@@ -231,7 +231,7 @@ end
 local repairCost = 0
 local function readRepairCost()
   local c = safe(GetRepairAllCost)
-  if type(c) == "number" then repairCost = c end
+  if type(c) == "number" and A.Util.Readable(c) then repairCost = c; vendor:RepairCost(c) end
   return repairCost
 end
 
