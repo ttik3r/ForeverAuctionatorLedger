@@ -504,6 +504,40 @@ return function(A, eq, fresh, NOW)
     fishing = true
     rec = loot({ { link = link(6358, "Oily Blackmouth"), guid = "GameObject-0-1-2" } })
     eq(rec.gather, "fish", "fishing loot"); fishing = false
+    -- a cast belongs to the first window that uses it
+    clock = clock + 10
+    cast(8618); clock = clock + 1
+    rec = loot({ { link = link(3000, "Bone"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.gather, "skin", "first corpse after the cast: skin")
+    clock = clock + 1 -- still inside Loot.GATHER_WINDOW of the cast
+    rec = loot({ { link = link(3000, "Bone"), guid = "Creature-0-9-9-9-9-9" } })
+    eq(rec.gather, nil, "another corpse inside the window of the same cast: no gather kind")
+    -- a rescan of the same window (the slot count grew) keeps the cast
+    clock = clock + 10
+    A.CaptureRec.Reset()
+    cast(2575); clock = clock + 1
+    win = { { link = link(3000, "Bone"), guid = "GameObject-0-1-2" } }
+    A.Events.Dispatch("LOOT_READY")
+    win[2] = { link = link(3001, "Bone"), guid = "GameObject-0-1-2" }
+    A.Events.Dispatch("LOOT_OPENED")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1); A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(lastLoot(1).gather, "ore", "window rescan: first slot keeps the cast"); eq(lastLoot(0).gather, "ore", "window rescan: new slot has the cast")
+    -- chat-only loot: the gather kind comes only from the window the line belongs to
+    clock = clock + 10
+    fishing = true
+    rec = loot({ { link = link(6358, "Oily Blackmouth"), guid = "GameObject-0-1-2" } })
+    eq(rec.gather, "fish", "fishing loot"); fishing = false
+    A.CaptureRec.tracker:Flush(clock + 100)
+    clock = clock + 1
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3001, "Roll") .. ".")
+    clock = clock + 4
+    eq(A.CaptureRec.tracker:Flush(clock)[1].gather, "fish", "chat line inside the window's tie keeps its gather kind")
+    clock = clock + 25 -- 30 s after the window closed, still inside the 30 s source rule
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3002, "Roll") .. ".")
+    clock = clock + 4
+    local late = A.CaptureRec.tracker:Flush(clock)[1]
+    eq(late.itemID, 3002, "late chat line flushed"); eq(late.gather, nil, "chat line well after the window: no gather kind")
     classes[6358] = nil
     -- two slots of one window: one zone read, one gather decision per slot
     rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" }, { link = link(2447, "Peacebloom"), guid = "Creature-0-1-2-3-4-5" } })
@@ -580,6 +614,21 @@ return function(A, eq, fresh, NOW)
     tt2:Show("Amy"); tt2:Money(0, 300); tt2:Complete(200); tt2:Show("Zed"); tt2:Money(0, 400); tt2:Cast("summon", 205)
     eq(tt2:Complete(206)[1].service, "summon", "a cast during a new trade belongs to it")
     eq(tt2.last.recs[1].amount, 400, "last completed trade is the new one")
+    -- a cancelled trade after a completed one does not take the completed one's service
+    local tt3 = O.NewTradeTracker()
+    tt3:Show("Ann"); tt3:Money(0, 5000)
+    local ar = tt3:Complete(300); tt3:Closed(300.1)
+    tt3:Show("Ben"); tt3:Money(0, 700); tt3:Closed(305) -- cancelled: never completes
+    eq(#tt3:Cast("portal", 308), 1, "cast after a cancelled trade tags the completed one"); eq(ar[1].service, "portal", "completed trade tagged")
+    -- ...unless that closed trade does complete: the cast was its own
+    local tt4 = O.NewTradeTracker()
+    tt4:Show("Ann"); tt4:Money(0, 5000)
+    local ar4 = tt4:Complete(400); tt4:Closed(400.1)
+    tt4:Show("Ben"); tt4:Money(0, 700); tt4:Closed(405)
+    tt4:Cast("summon", 405.5)
+    eq(ar4[1].service, "summon", "tagged while the closed trade is unresolved")
+    local br4 = tt4:Complete(406)
+    eq(br4[1].service, "summon", "the closed trade that completed owns the cast"); eq(ar4[1].service, nil, "the earlier trade's tag is taken back")
 
     -- ## trade service: recorder through the events
     fresh()
@@ -592,7 +641,9 @@ return function(A, eq, fresh, NOW)
     function GetTargetTradeMoney() return theirMoney end
     function GetTradePlayerItemInfo(i) if i == 7 then return "Scroll", "tex", 1, 1, 1, myEnch end end
     function GetTradeTargetItemInfo(i) if i == 7 then return "Boots", "tex", 1, 1, 1, theirEnch end end
-    function GetSpellInfo(id) return snames[id] end
+    local lookups = 0
+    -- (the Pick Lock name is read only by the trade service match; the gather match reads other names)
+    function GetSpellInfo(id) if id == 1804 then lookups = lookups + 1 end; return snames[id] end
     local function trade(my, theirs, enchantTheirs)
       myMoney, theirMoney, theirEnch = my, theirs, enchantTheirs
       A.Events.Dispatch("TRADE_SHOW")
@@ -633,6 +684,14 @@ return function(A, eq, fresh, NOW)
     eq(r4.service, nil, "an unrelated cast tags nothing")
     A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "target", "g", 10059)
     eq(r4.service, nil, "another unit's cast tags nothing")
+    -- once no trade is in play, a cast costs no spell name lookup
+    local l0 = lookups
+    ucast(90001)
+    eq(lookups > l0, true, "a cast inside the service window looks the spell up")
+    clock2 = clock2 + O.SERVICE_WINDOW + 5
+    l0 = lookups
+    ucast(133); ucast(90001)
+    eq(lookups, l0, "a cast after the service window does no spell lookup")
     -- records without a service (older ones) still show in the Other list
     d2.other[#d2.other + 1] = { id = "old", t = NOW, char = CHAR, kind = "trade", amount = 123, source = "Old", itemCount = 1 }
     eq(O.Kind(d2.other[#d2.other]) ~= nil, true, "older trade record has a kind")

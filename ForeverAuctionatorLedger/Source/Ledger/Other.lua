@@ -384,6 +384,7 @@ function O.NewTradeTracker()
   local t = { active = nil, snap = nil }
   local function finalize(tr, now)
     tr.done = true
+    for _, rec in ipairs(tr.tentative or {}) do rec.service = nil end -- the cast was this trade's, not the last one's
     local out, who = {}, tr.partner or "Unknown"
     local service = O.TradeService(tr.enchant, tr.cast)
     if (tr.target or 0) > 0 then
@@ -425,17 +426,23 @@ function O.NewTradeTracker()
   end
   -- A service spell succeeded for the player ("lockpick", "portal" or "summon"): counts from Show() to
   -- O.SERVICE_WINDOW seconds after the trade completed. Tags the open trade, else the records of the last
-  -- completed one (first service wins). Returns those records when it tagged any, else nil.
+  -- completed one (first service wins). A trade closed but not yet completed takes the cast, and the last
+  -- completed trade's records are tagged meanwhile: if that trade does complete the tag is taken back from them
+  -- (a cancelled one never completes). Returns the records it tagged, else nil.
   function t:Cast(kind, now)
     local a = self.active
     if a and not a.done then a.cast = a.cast or kind; return nil end
     local s = self.snap
-    if s and not s.done and now - s.closedAt <= O.WINDOW then s.cast = s.cast or kind; return nil end
+    local pending = s and not s.done and now - s.closedAt <= O.WINDOW
+    if pending then s.cast = s.cast or kind end
     local last = self.last
     if not (last and now - last.t <= O.SERVICE_WINDOW) then return nil end
     local tagged
     for _, rec in ipairs(last.recs) do
-      if rec.service == nil then rec.service = kind; tagged = tagged or {}; tagged[#tagged + 1] = rec end
+      if rec.service == nil then
+        rec.service = kind; tagged = tagged or {}; tagged[#tagged + 1] = rec
+        if pending then s.tentative = s.tentative or {}; s.tentative[#s.tentative + 1] = rec end
+      end
     end
     return tagged
   end

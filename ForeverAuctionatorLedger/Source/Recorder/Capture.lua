@@ -101,7 +101,8 @@ local tracker = A.Loot.NewTracker()
 R.tracker = tracker
 local slots = {} -- [slot] = { itemID, qty, source, name }
 local lastSource, lastName, lastSourceT, lastFishing
-local lastCast -- { kind, t }: the player's last gather cast (Loot.GatherCast)
+local lastCast -- { kind, t }: the player's last gather cast (Loot.GatherCast), cleared by the loot window that uses it
+local lastWinCast, windowOpen, lastCloseT -- the cast of the last scanned window, whether it is open, when it closed
 
 -- Remembers a Herb Gathering, Mining, Skinning or Fishing cast of any rank; the next loot window within
 -- Loot.GATHER_WINDOW seconds is that gather's. Runs apart from the crafting handlers below, whatever UI is open.
@@ -136,10 +137,9 @@ local function itemClass(id)
 end
 
 -- Gather kind of an item looted from a source of this kind (Loot.GatherKind).
-local function gatherOf(id, kind, fishing)
+local function gatherOf(id, kind, fishing, cast)
   local classID, subclassID = itemClass(id)
-  return A.Loot.GatherKind({ fishing = fishing, cast = A.Loot.RecentCast(lastCast, now()), source = kind,
-    classID = classID, subclassID = subclassID })
+  return A.Loot.GatherKind({ fishing = fishing, cast = cast, source = kind, classID = classID, subclassID = subclassID })
 end
 
 -- Item slots of the open loot window: id, quantity, the source GUID kind, and what the record carries besides
@@ -152,6 +152,10 @@ local function scanLoot()
   slots = {}
   local itemType = (Enum and Enum.LootSlotType and Enum.LootSlotType.Item) or 1
   local zone, subzone, fishing = textOf(GetRealZoneText, "loot zone"), textOf(GetSubZoneText, "loot subzone"), safe(IsFishingLoot) == true
+  -- The gather cast belongs to the first window that sees it (a rescan of the same window keeps it).
+  local cast = A.Loot.RecentCast(lastCast, now())
+  if cast then lastCast = nil elseif windowOpen then cast = lastWinCast end
+  windowOpen, lastWinCast = true, cast
   for i = 1, n do
     local slotType = safe(GetLootSlotType, i)
     if slotType == nil or slotType == itemType then
@@ -166,8 +170,8 @@ local function scanLoot()
         end
         local kind = A.Loot.SourceKind(guid, name)
         slots[i] = { itemID = id, qty = qty, source = kind, name = kind == "mob" and name or nil,
-          extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing) } }
-        lastSource, lastName, lastSourceT, lastFishing = kind, slots[i].name, now(), fishing
+          extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast) } }
+        lastSource, lastName, lastSourceT, lastFishing, lastWinCast = kind, slots[i].name, now(), fishing, cast
       end
     end
   end
@@ -196,10 +200,12 @@ local function onChatLoot(_, msg)
   if not id then return end
   local fresh = lastSourceT and now() - lastSourceT < 30
   local src = fresh and lastSource or nil
+  -- The gather kind only comes from the window this line belongs to: open now, or closed within Loot.WINDOW.
+  local tied = fresh and (windowOpen or (lastCloseT and now() - lastCloseT <= A.Loot.WINDOW))
   -- no slot to read: the zone is the one at record time
   tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
     { zone = textOf(GetRealZoneText, "loot zone"), subzone = textOf(GetSubZoneText, "loot subzone"),
-      gather = gatherOf(id, src, fresh and lastFishing or false) })
+      gather = gatherOf(id, tied and src or nil, tied and lastFishing or false, tied and lastWinCast or nil) })
   after(A.Loot.WINDOW + 0.2, flushLoot)
 end
 
@@ -337,7 +343,7 @@ A.Events.Register("TIME_PLAYED_MSG", onTimePlayed)
 A.Events.Register("LOOT_READY", scanLoot)
 A.Events.Register("LOOT_OPENED", scanLootOpened)
 A.Events.Register("LOOT_SLOT_CLEARED", onSlotCleared)
-A.Events.Register("LOOT_CLOSED", function() slots, lootScanned = {}, nil end)
+A.Events.Register("LOOT_CLOSED", function() slots, lootScanned, windowOpen, lastCloseT = {}, nil, false, now() end)
 A.Events.Register("CHAT_MSG_LOOT", onChatLoot)
 A.Events.Register("TRADE_SKILL_SHOW", function() tradeSkillOpen = true end)
 A.Events.Register("TRADE_SKILL_CLOSE", function() tradeSkillOpen = false end)
@@ -358,6 +364,6 @@ A.OnReady(function()
 end)
 
 -- test hooks
-function R.Reset() session, playedAsked, playedFrames, playedSince, slots, before, pendingDiff, tradeSkillOpen, visit, lootScanned, castSpell, castRecipe, lastCast, lastFishing = nil, nil, nil, nil, {}, nil, nil, false, nil, nil, nil, nil, nil, nil end
+function R.Reset() session, playedAsked, playedFrames, playedSince, slots, before, pendingDiff, tradeSkillOpen, visit, lootScanned, castSpell, castRecipe, lastCast, lastFishing, lastWinCast, windowOpen, lastCloseT = nil, nil, nil, nil, {}, nil, nil, false, nil, nil, nil, nil, nil, nil, nil, nil, nil end
 function R.Session() return session end
 function R.Visit() return visit end

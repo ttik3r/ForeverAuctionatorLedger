@@ -456,7 +456,12 @@ end
 -- one from Show to O.SERVICE_WINDOW seconds after the trade completed. Records already written get the tag too.
 local function onServiceCast(_, unit, _, spellID)
   if unit ~= "player" or type(spellID) ~= "number" or not A.Util.Readable(spellID) then return end
-  if not (trade.active or trade.snap or trade.last) then return end
+  -- a trade in play: open, closed and waiting for its completion, or completed within the service window
+  local t = now()
+  local snap, last = trade.snap, trade.last
+  if snap and (snap.done or t - snap.closedAt > O.WINDOW) then trade.snap, snap = nil, nil end
+  if last and t - last.t > O.SERVICE_WINDOW then trade.last, last = nil, nil end
+  if not (trade.active or snap or last) then return end
   local kind = O.ServiceCast(spellID, A.Util.SpellName)
   if not kind then return end
   if trade:Cast(kind, now()) and A.DB.ready then A.Data.OtherChanged() end
