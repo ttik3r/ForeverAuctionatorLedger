@@ -5038,6 +5038,22 @@ do
     isf:SetItem(nil); isf:Hide(); tickSeconds(0.5)
     check(not (io_ and io_:IsShown()), "sell guard: item form overlay stayed with no item")
 
+    -- FAL-345: an item the client has not loaded yet has no vendor price, though Auctionator's vendor cache has one
+    -- (what a merchant charges, 4 times what a vendor pays): Post at 1c is not blocked; once the item loads, it is
+    local realGI, realAV = C_Item.GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID
+    C_Item.GetItemInfo = function(x, ...)
+      local iid = type(x) == "number" and x or tonumber(tostring(x):match("item:(%d+)"))
+      if iid == item.itemID then return nil end
+      return realGI(x, ...)
+    end
+    Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return id == item.itemID and 4 * vendor or nil end
+    isf:Show(); isf:SetItem(loc); isf.QuantityInput.InputBox:SetText("1"); isf.PriceInput:SetAmount(1); tickSeconds(0.5)
+    check(not (io_ and io_:IsShown()), "sell guard: Post blocked on a vendor price the client has not loaded")
+    C_Item.GetItemInfo = realGI; tickSeconds(0.5)
+    check(io_ and io_:IsShown(), "sell guard: Post at 1c not blocked once the item loaded")
+    Auctionator.API.v1.GetVendorPriceByItemID = realAV
+    isf:SetItem(nil); isf:Hide(); tickSeconds(0.5)
+
     -- Auctionator's Selling tab: the same guard on its Post button (form read through History.SaleForm)
     ah:SelectTab(1) -- the Buy tab: no Blizzard sell frame shows
     local form = CreateFrame("Frame", nil, ah)
@@ -5101,12 +5117,14 @@ do
   C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
     GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
   local BAG_VENDOR = { [2589] = 10, [2934] = 500 }
-  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return BAG_VENDOR[id] end
-  local realInfo = C_Item.GetItemInfo -- the client's own vendor price (11th value) wins over the Auctionator one
+  -- Auctionator's vendor price cache is what a merchant charges (4x here): never the vendor price (FAL-345)
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return BAG_VENDOR[id] and BAG_VENDOR[id] * 4 end
+  local realInfo = C_Item.GetItemInfo -- the client's own vendor price (11th value) is the vendor price
   C_Item.GetItemInfo = function(id, ...)
+    local iid = type(id) == "number" and id or tonumber(tostring(id):match("item:(%d+)"))
     local n, l, q, il, e1, e2, e3, e4, e5, e6, _, cls = realInfo(id, ...)
     if not n then return nil end
-    return n, l, q, il, e1, e2, e3, e4, e5, e6, BAG_VENDOR[id], cls
+    return n, l, q, il, e1, e2, e3, e4, e5, e6, BAG_VENDOR[iid], cls
   end
   check(panel and panel:IsShown(), "AH panel not shown for the Bags tab")
   if panel and panel:IsShown() then
