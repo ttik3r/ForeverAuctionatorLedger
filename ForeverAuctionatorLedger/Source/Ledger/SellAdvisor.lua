@@ -10,7 +10,7 @@
 --            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
 --   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior
 --            estimate when you never posted the item
---   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
+--   de       ItemStats.Destroy (DEDeals.Yield: measured disenchants, else the table; Auctionator's value only when neither is priced); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
 -- Openable items (lockboxes, junkboxes, clams) are skipped. Bound and quest items are judged first (SA.Plan): a
 -- bound item never goes to the AH, and a soulbound one is disenchanted only when this character can (it cannot

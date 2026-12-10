@@ -1,8 +1,8 @@
 -- Item tooltips. Two parts: "Last sold" / "Last bought" double lines right under
 -- Auctionator's own price lines (settings.tooltip.lastTrades), then, last on the tooltip after a blank line,
 -- the "Ledger" block with lines of market data and our own trade stats. Each Ledger line is Always / Shift / Off
--- (settings.tooltip.lines) and is followed as set; the lines left on Always (verdict, sell chance, market
--- value) are the compact tooltip, the rest shows while holding Shift.
+-- (settings.tooltip.lines: Always, Shift, Alt, Ctrl or Off) and is followed as set; the lines left on Always
+-- (verdict, sell chance, market value) are the compact tooltip, the rest shows while holding its key.
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
 -- (Apache-2.0, Anahkas); no code is copied.
@@ -29,16 +29,18 @@ T.LINES = {
   { key = "flips", label = L["Flips: count, average ROI and hold time (Goblinomics)"], def = "shift" },
   { key = "postHint", label = L["Post price hint (90 days)"], def = "shift" },
   { key = "owned", label = L["Owned by your characters"], def = "shift" },
+  { key = "stack", label = L["Whole stack: market, vendor and disenchant value of the stack under the cursor"], def = "shift" },
   { key = "bagSlot", label = L["Bags: slots, price a slot, cheapest bag a slot"], def = "shift" },
   { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant (after cut and deposit risk); keep or destroy for quest items"], def = "always" },
+  { key = "disenchant", label = L["Disenchant: what it gives"], def = "shift" },
   { key = "convert", label = L["Convert first: worth more as another item (a recipe made of just this)"], def = "shift" },
   { key = "recipeWhere", label = L["Recipes: where to learn it"], def = "always" },
   { key = "recipeWho", label = L["Recipes: which characters know it or can learn it"], def = "always" },
   { key = "recipeProfit", label = L["Recipes: profit per craft and crafts to pay for the recipe"], def = "shift" },
   { key = "crate", label = L["Crates and writs: cheapest fill, gold per Favor or rep (WoW: Forever)"], def = "always" },
 }
-T.MODES = { "always", "shift", "off" }
-T.MODE_LABEL = { always = L["Always"], shift = L["Shift"], off = L["Off"] }
+T.MODES = { "always", "shift", "alt", "ctrl", "off" }
+T.MODE_LABEL = { always = L["Always"], shift = L["Shift"], alt = L["Alt"], ctrl = L["Ctrl"], off = L["Off"] }
 -- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
 T.VERDICT_AT = { { value = "header", text = L["On the Ledger header line"] }, { value = "line", text = L["On its own line"] } }
 
@@ -371,6 +373,42 @@ function T.ConvertText(v)
   return L["Worth more as %s %s(%s+%s%s each after the cut)%s"]:format(name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
 end
 
+-- "Disenchant 1g 20s (estimate)" then one indented line per material: "4-6 Strange Dust  75%  12s each". d =
+-- ItemStats.Destroy result: the one disenchant value (after the AH cut, as the deals and the bag advisor show it) and
+-- its source: "estimate" (the static table), "your N casts" (measured) or "Auctionator" (its own price, no materials).
+T.DE_INDENT = "    " -- one tab's width: the tooltip does not draw tab characters
+local function rangeText(lo, hi)
+  local function n(x) return (string.format("%.1f", x):gsub("%.0$", "")) end
+  if lo == hi then return n(lo) end
+  return n(lo) .. "-" .. n(hi)
+end
+function T.DisenchantLines(d)
+  if not (d and d.net and d.source) then return nil end
+  local src = d.source == "measured" and L["your %d casts"]:format(d.deN or 0)
+    or d.source == "estimate" and L["estimate"] or "Auctionator"
+  local out = { L["%sDisenchant%s %s %s(%s)%s"]:format(C_GREY, C_END, money(d.net), C_GREY, src, C_END) }
+  for _, m in ipairs(d.mats or {}) do
+    local name = (A.Market.NameOf and A.Market.NameOf(m.id)) or L["item %s"]:format(m.id)
+    local price = m.price and m.price > 0 and L["%s each"]:format(money(m.price)) or (C_GREY .. L["no price"] .. C_END)
+    out[#out + 1] = L["%s%s %s   %s%d%%%s   %s"]:format(T.DE_INDENT, rangeText(m.low or m.qty, m.high or m.qty), name,
+      C_GREY, U.Round(m.chance * 100), C_END, price)
+  end
+  return out
+end
+function builders.disenchant(S) return T.DisenchantLines(S.deValue) end
+
+-- "Stack of 20: market 12g, vendor 3g, disenchant 1g"; st = { n, market, vendor, de } unit values times the stack.
+function T.StackText(st)
+  if not (st and st.n and st.n > 1) then return nil end
+  local parts = {}
+  if st.market then parts[#parts + 1] = C_GREY .. L["Market"] .. " " .. C_END .. money(st.market * st.n) end
+  if st.vendor and st.vendor > 0 then parts[#parts + 1] = C_GREY .. L["Vendor"] .. " " .. C_END .. money(st.vendor * st.n) end
+  if st.de then parts[#parts + 1] = C_GREY .. L["Disenchant"] .. " " .. C_END .. money(st.de * st.n) end
+  if #parts == 0 then return nil end
+  return L["%sStack of %d%s   %s"]:format(C_GREY, st.n, C_END, table.concat(parts, "   "))
+end
+function builders.stack(S) return T.StackText(S.stack) end
+
 function builders.convert(S) return T.ConvertText(S.convert) end
 function builders.crate(S) return S.crate end
 
@@ -408,32 +446,54 @@ function builders.recipeWhere(S) return T.RecipeWhereText(S.recipe) end
 function builders.recipeWho(S) return T.RecipeWhoText(S.recipe) end
 function builders.recipeProfit(S) return T.RecipeProfitText(S.recipe) end
 
--- Is a line with this mode shown while shift is (not) held?
-function T.Visible(mode, shift)
-  return mode == "always" or (mode == "shift" and shift == true)
+-- Is a line with this mode shown with these modifiers held? mods: { shift, alt, ctrl } (true alone: Shift).
+function T.Visible(mode, mods)
+  if mode == "always" then return true end
+  if mods == true then return mode == "shift" end
+  return type(mods) == "table" and (mode == "shift" or mode == "alt" or mode == "ctrl") and mods[mode] == true
 end
 
--- Returns an array of { key, text } for the lines to show, in T.LINES order, then the
--- grey "Hold Shift for more" hint when shift-only lines with content are hidden.
--- With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry.
--- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil.
+local HOLD = { shift = L["Shift"], alt = L["Alt"], ctrl = L["Ctrl"] }
+local function holdHint(need)
+  if need.shift and not (need.alt or need.ctrl) then return L["Hold Shift for more"] end
+  local names = {}
+  for _, m in ipairs({ "shift", "alt", "ctrl" }) do if need[m] then names[#names + 1] = HOLD[m] end end
+  return L["Hold %s for more"]:format(table.concat(names, "/"))
+end
+
+-- Returns an array of { key, text } for the lines to show, in T.LINES order (a builder may return several texts: one
+-- entry each), then the grey "Hold Shift for more" hint (Alt and Ctrl named when lines wait for them) when lines with
+-- content are hidden. With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry.
+-- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil, shift: whether Shift is held, or { shift, alt, ctrl }.
 function T.BuildLines(S, Mk, cfg, shift, now)
-  local out, hidden = {}, 0
+  local out, need = {}, {}
   for _, l in ipairs(T.LINES) do
     local mode = cfg.lines[l.key] or l.def
     if mode ~= "off" then
       local text = builders[l.key](S, Mk, cfg, now)
       if text then
-        if not T.Visible(mode, shift) then hidden = hidden + 1
+        if not T.Visible(mode, shift) then need[mode] = true
         elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
+        elseif type(text) == "table" then for _, t in ipairs(text) do out[#out + 1] = { key = l.key, text = t } end
         else out[#out + 1] = { key = l.key, text = text } end
       end
     end
   end
-  if hidden > 0 and cfg.hint and not shift then
-    out[#out + 1] = { key = "hint", text = L["Hold Shift for more"], grey = true }
+  if next(need) and cfg.hint then
+    out[#out + 1] = { key = "hint", text = holdHint(need), grey = true }
   end
   return out
+end
+
+-- Unit values of the stack under the cursor: { n, market, vendor, de }, each nil when unknown.
+function T.StackValues(item, now, extra)
+  local db = A.DB.Get()
+  local key = (A.History and A.History.DBKeyForItem(item.link or item.itemID)) or tostring(item.itemID)
+  local v = A.Market.ValueOf(key, now)
+  local d = extra.deValue
+  if d == nil and A.Modules.On("disenchant") then d = IS.Destroy(item, now) end
+  return { n = item.stack, market = v and v.value or nil, vendor = A.History and A.History.VendorPrice(item.itemID, item.link) or nil,
+    de = d and d.net or nil }
 end
 
 -- Output of the stats for an item in the shape the tooltip needs.
@@ -447,6 +507,11 @@ function T.Gather(item, dbKey, cfg, now)
   if cfg.lines.owned ~= "off" and item.itemID then
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
+  if cfg.lines.disenchant ~= "off" and item.itemID and A.Modules.On("disenchant") then
+    local d = IS.Destroy(item, now)
+    extra.deValue = d and d.net and d or nil
+  end
+  if cfg.lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then extra.stack = T.StackValues(item, now, extra) end
   if cfg.lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
   if cfg.lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
   if cfg.lines.market ~= "off" then
@@ -529,6 +594,17 @@ local hooked = setmetatable({}, { __mode = "k" })
 
 local function readable(v)
   return not issecretvalue or not issecretvalue(v)
+end
+
+-- Units in the stack the tooltip's item GUID points at (bag, bank or equipment slot), or nil (a link, no GUID).
+function T.StackOf(data)
+  local guid = data and data.guid
+  if not (readable(guid) and type(guid) == "string" and C_Item and C_Item.GetItemLocation and C_Item.GetStackCount) then return nil end
+  local ok, loc = pcall(C_Item.GetItemLocation, guid)
+  if not ok or type(loc) ~= "table" then return nil end
+  local ok2, n = pcall(C_Item.GetStackCount, loc)
+  if ok2 and readable(n) and type(n) == "number" and n > 0 then return n end
+  return nil
 end
 
 -- ## Vendor sell price ----------------------------------------------------------
@@ -650,10 +726,12 @@ local function process(tooltip, data)
   -- Auctionator's hook normally added the last sold / bought lines already; this covers the items it
   -- does not price (and a missing Auctionator).
   local added = addLastTrades(tooltip, item, cfg)
-  local shift = IsShiftKeyDown and IsShiftKeyDown() or false
+  local shift = { shift = IsShiftKeyDown and IsShiftKeyDown() or false, alt = IsAltKeyDown and IsAltKeyDown() or false,
+    ctrl = IsControlKeyDown and IsControlKeyDown() or false }
   if not done[tooltip] then
     local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
     item.flags, item.held = A.SellAdvisor.TooltipFlags(data), T.HeldAt(data, item.itemID)
+    item.stack = T.StackOf(data)
     if cfg.lines.bagSlot ~= "off" then item.slots = A.BagSlots.Seen(A.DB.Get(), item.itemID, data) end
     local S, Mk = T.Gather(item, dbKey, cfg, now)
     if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
@@ -751,7 +829,7 @@ function T.Install()
   if not ok then T.hooked = nil end
 end
 
--- Holding or releasing Shift rebuilds the shown item tooltip. RefreshData only:
+-- Holding or releasing Shift, Alt or Ctrl rebuilds the shown item tooltip. RefreshData only:
 -- RebuildFromTooltipInfo threw errors on Forever.
 local function refreshShown()
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
@@ -762,10 +840,20 @@ local function refreshShown()
   pcall(GameTooltip.RefreshData, GameTooltip)
 end
 
-local function onModifier(_, key)
-  if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+local MODIFIER_KEYS = { LSHIFT = "shift", RSHIFT = "shift", LALT = "alt", RALT = "alt", LCTRL = "ctrl", RCTRL = "ctrl" }
+-- Does some line use this key's mode? Shift always rebuilds; Alt and Ctrl only when a line waits for them.
+function T.UsesModifier(mod)
+  if mod == "shift" then return true end
+  if not A.DB.ready then return false end
+  for _, mode in pairs(T.Config().lines) do if mode == mod then return true end end
+  return false
+end
+function T.OnModifier(_, key)
+  if key and not MODIFIER_KEYS[key] then return end
+  if key and not T.UsesModifier(MODIFIER_KEYS[key]) then return end
   refreshShown()
 end
+local function onModifier(...) return T.OnModifier(...) end
 
 A.Events.Register("MODIFIER_STATE_CHANGED", onModifier)
 A.BagSlots.Subscribe(refreshShown) -- a finished pass of the cheapest bag shows on the tooltip still open

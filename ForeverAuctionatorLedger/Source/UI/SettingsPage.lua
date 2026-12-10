@@ -896,7 +896,7 @@ local function buildSections(add, page)
       o:dropdown(L["Sell verdict"], T.VERDICT_AT, function() return T.Config().verdictAt end,
         tipSet(function(cfg, v) cfg.verdictAt = v end))
       o:head(L["Lines"])
-      o:note(L["Always shows a line on every tooltip, Shift only while holding Shift. Click a button to change it."])
+      o:note(L["Always shows a line on every tooltip, Shift, Alt or Ctrl only while holding that key. Click a button to change it."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key
