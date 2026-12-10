@@ -183,14 +183,16 @@ local function stale(t)
   if A.Kept.Is(db, t.itemID) or (db.ignoredItems ~= nil and db.ignoredItems[t.itemID] ~= nil) then return true end
   local sets = DH.SetItems()
   if not sets or sets[t.itemID] then return true end -- in a set, or the sets cannot be read: fail closed
-  -- units Targets holds back since the last pass: what is left to disenchant must still cover this slot
-  local T, count = A.Targets, C_Item and C_Item.GetItemCount
-  if T and T.Held and count then
-    local ok, have = pcall(count, t.itemID)
-    if ok and type(have) == "number" then
-      local okH, held = pcall(T.Held, db, t.itemID, have, time())
-      if okH and type(held) == "number" and have - held < (t.count or 1) then return true end
-    end
+  -- units Targets holds back since the last pass: what is left to disenchant must still cover this slot; a count
+  -- that cannot be read fails closed
+  local T = A.Targets
+  if T and T.Held then
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local ok, have = false, nil
+    if count then ok, have = pcall(count, t.itemID) end
+    if not (ok and type(have) == "number") then return true end
+    local okH, held = pcall(T.Held, db, t.itemID, have, time())
+    if not (okH and type(held) == "number") or have - held < (t.count or 1) then return true end
   end
   return false
 end
@@ -258,10 +260,12 @@ local function build()
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
   f:RegisterForDrag("LeftButton")
-  -- the secure button makes the window protected: the client blocks moving it in combat
-  f:SetScript("OnDragStart", function(self) if not inCombat() then self:StartMoving() end end)
+  -- the secure button makes the window protected: the client blocks moving it in combat. A drag released in combat
+  -- is stopped at PLAYER_REGEN_ENABLED.
+  f:SetScript("OnDragStart", function(self) if not inCombat() then self.dragging = true; self:StartMoving() end end)
   f:SetScript("OnDragStop", function(self)
     if inCombat() then return end
+    self.dragging = nil
     self:StopMovingOrSizing()
     savePosition(self)
   end)
@@ -431,6 +435,11 @@ A.OnReady(function()
   end)
   A.Events.Register("PLAYER_REGEN_ENABLED", function()
     hold, skipUp = false, false
+    if win and win.dragging and not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then
+      win.dragging = nil
+      win:StopMovingOrSizing()
+      savePosition(win)
+    end
     refresh()
   end)
   A.Events.Register("BAG_UPDATE_DELAYED", function()
