@@ -396,12 +396,16 @@ end
 MH.GOLD_STEP = 0.3 -- seconds after the server's answer
 MH.GOLD_WAIT = 2 -- seconds without an answer before trying again
 MH.GOLD_TRIES = 3
--- Copper a character can hold: the client's MAX_MONEY, else the retail cap of 9,999,999g 99s 99c.
 local function number(v) return A.Util.Readable(v) and type(v) == "number" end
 
-function MH.GoldCap()
+-- Copper a character can hold: the client's MAX_MONEY. Without it, the classic cap of 214,748g 36s 47c (2^31 - 1),
+-- unless have (the money on hand, when the caller knows it) is already past that: then the retail cap of
+-- 9,999,999g 99s 99c.
+MH.CLASSIC_CAP, MH.RETAIL_CAP = 2147483647, 99999999999
+function MH.GoldCap(have)
   if number(MAX_MONEY) and MAX_MONEY > 0 then return MAX_MONEY end
-  return 99999999999
+  if number(have) and have > MH.CLASSIC_CAP then return MH.RETAIL_CAP end
+  return MH.CLASSIC_CAP
 end
 
 function MH.GoldOn() return settings().mailGold ~= false end
@@ -496,7 +500,7 @@ function MH.OverCap(money, have)
     local ok, v = pcall(GetMoney)
     have = ok and v or nil
   end
-  return number(have) and number(money) and have + money > MH.GoldCap() or false
+  return number(have) and number(money) and have + money > MH.GoldCap(have) or false
 end
 
 -- An unread AH sale mail: read it, as opening it by hand does, so the client loads its invoice and the ledger
