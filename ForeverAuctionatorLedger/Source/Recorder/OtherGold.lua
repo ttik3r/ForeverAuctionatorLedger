@@ -543,7 +543,7 @@ function R.Reconcile()
   end
   local diff = lastMoney and (m - lastMoney - held) or 0
   pending, held, heldRecs, lastMoney = false, 0, {}, m
-  if diff ~= 0 then return R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }) end
+  if diff ~= 0 then return R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }, true) end
 end
 
 -- Restricted while any restriction type is on. Its end waits past the loot window, so a coin taken in the

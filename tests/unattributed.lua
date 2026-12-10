@@ -202,6 +202,9 @@ return function(A, eq, fresh, NOW)
   local sum = 0
   for _, r in ipairs(db.other) do sum = sum + r.amount end
   eq(sum, -8 * GOLD, "every copper that moved is booked once")
+  -- the reconcile's own line is money the balance shows: it claims nothing, so the same drop just after is booked
+  pm(-3 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 3, "a drop the size of the reconcile's line, right after it, is Unattributed")
   -- gold looted inside the restriction is held out of the reconcile, and claims nothing afterwards
   reset()
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
