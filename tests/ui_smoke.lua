@@ -4792,7 +4792,12 @@ do
     if _G.AHLedgerBugReport then _G.AHLedgerBugReport:Hide() end
     click(sp.aboutBug, "About Report a bug"); tickSeconds(0.3)
     check(_G.AHLedgerBugReport and _G.AHLedgerBugReport:IsShown(), "Report a bug should open the bug report window")
-    _G.AHLedgerBugReport:Hide()
+    -- Esc closes the report alone, back to the window (FAL-354); the next Esc closes the window
+    PG.key("Escape"); tickSeconds(0.3)
+    check(not _G.AHLedgerBugReport:IsShown() and win:IsShown(), "Escape on the bug report should close it and leave the Ledger window open")
+    PG.key("Escape"); tickSeconds(0.3)
+    check(not win:IsShown(), "a second Escape should close the Ledger window")
+    win:Show(); tickSeconds(0.3)
     click(sp.aboutHelp, "About Help"); tickSeconds(0.3)
     check(view.page == "help", "Help should open the help page")
     click(view.gear, "cog back to Settings"); tickSeconds(0.3)
