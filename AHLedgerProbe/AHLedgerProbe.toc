@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: AHLedgerProbe
-## Notes: One-off probes for the AH Ledger addon: APIs, events, loot, crafts, mail, zones, rulesets, Mastercraft, Activity list watchdog. Logs to SavedVariables.
+## Notes: One-off probes for the AH Ledger addon: APIs, events, loot, crafts, mail, zones, rulesets, Activity list watchdog. Logs to SavedVariables.
 ## SavedVariables: AHLEDGER_PROBE
-## OptionalDeps: Auctionator, Mastercraft, ForeverAuctionatorLedger
+## OptionalDeps: Auctionator, ForeverAuctionatorLedger
 
 AHLedgerProbe.lua
 UIWatch.lua

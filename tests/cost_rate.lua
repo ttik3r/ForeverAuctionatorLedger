@@ -46,7 +46,7 @@ return function(A, eq, fresh, NOW)
   eq(C.FromCrafts(db, item), math.floor(900 / 4), "crafted: new craft is included")
   A.Crafts.Add(db, A.Crafts.Record("Hero", 2, { 501, 1 }, { { 99, 1 } }, NOW)) -- reagent without a price
   eq(C.FromCrafts(db, { itemID = 501, name = "X" }), nil, "crafted: unpriced reagent gives no cost")
-  -- Order: override > purchases > crafted > Mastercraft.
+  -- Order: override > purchases > crafted.
   table.insert(db.purchases, { id = 1, itemID = 500, itemName = "Crafted Thing", qty = 1, price = 777, t = NOW, char = "Hero-Realm-Alliance" })
   A.Data.Changed()
   c, src = C.Basis(db, item)
@@ -55,12 +55,9 @@ return function(A, eq, fresh, NOW)
   c, src = C.Basis(db, item)
   eq(c, 5, "override beats purchases"); eq(src, "override", "override source")
   db.purchases = {}; db.costOverrides = {}
-  A.Mastercraft.Enabled = function() return true end
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [500] = 999 } } }
   A.Data.Changed()
   c, src = C.Basis(db, item)
-  eq(c, 225, "crafted beats Mastercraft"); eq(src, "crafted", "crafted over mastercraft source")
-  MastercraftDB = nil
+  eq(c, 225, "crafted when nothing else is known"); eq(src, "crafted", "crafted source")
   H.HomePrice = realPrice
 
   -- ## Exposure per posting (SellChance.Exposure)

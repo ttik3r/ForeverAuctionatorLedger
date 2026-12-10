@@ -845,25 +845,13 @@ return function(A, eq, fresh, NOW)
   -- Views side (FAL-259 part 2): shared results and cheap lookups behave as the plain scans did.
   do
     fresh()
-    local MC, C = A.Mastercraft, A.Crafting
-    MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
-      { id = 501, output = 600, outputQty = 2, name = "Stew", reagents = { { itemID = 700, qty = 3 } } },
-      { id = 502, output = 601, name = "Pie", reagents = { { itemID = 701, qty = 1 } } } } } } } }
-    MC.Recheck()
-    local r1 = MC.Recipes()
-    eq(MC.Recipes() == r1, true, "Mastercraft recipes are read once, not on every call")
-    eq(r1[501] and r1[501].o, 600, "cached Mastercraft recipes are the parsed ones")
-    MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
-      { id = 503, output = 602, reagents = { { itemID = 702, qty = 1 } } } } } } } }
-    local r2 = MC.Recipes()
-    eq(r2[503] ~= nil and r2[501] == nil, true, "a new Mastercraft table is read again")
+    local C = A.Crafting
     local db = A.DB.Get()
     db.recipes = { [503] = { o = 602, q = 1, r = { { 702, 1 } } }, [9] = { o = 9, q = 1, r = { { 1, 1 } } } }
     local n = 0
     for _ in pairs(C.AllRecipes(db)) do n = n + 1 end
-    eq(C.Count(db), n, "Count equals the merged recipes (an id both have counts once)")
-    eq(n, 2, "merged recipes are the union")
-    MastercraftDB = nil; MC.Recheck()
+    eq(C.Count(db), n, "Count equals the recipes AllRecipes holds")
+    eq(n, 2, "AllRecipes holds every cached recipe")
 
     -- the tooltip config fills from defaults without sharing them
     local T = A.Tooltip

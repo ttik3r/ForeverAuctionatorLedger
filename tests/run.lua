@@ -1358,47 +1358,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(none.hasTrades, false, "is no trades"); eq(none.rate, nil, "is no rate"); eq(none.netPerUnit, nil, "is no net")
   db.purchases = {}
   eq(IS.Compute(db, item, nil).netPerUnit, nil, "is net only with buys")
-  -- Cost basis: no source -> unknown; purchases -> mastercraft fallback order; override wins
+  -- Cost basis: no source -> unknown; purchases, then crafts; override wins
   local Co = A.Cost
   eq(Co.Basis(db, item), nil, "cost unknown without source")
   eq(IS.Compute(db, item, nil).cost, nil, "is cost nil"); eq(IS.Compute(db, item, nil).profitPerUnit, nil, "is profit nil without cost")
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
-  local mc, src = Co.Basis(db, item)
-  eq(mc, 55, "cost from mastercraft"); eq(src, "mastercraft", "cost source mastercraft")
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = { cost = 66 } } } }
-  eq(Co.Basis(db, item), 66, "cost from mastercraft table")
-  MastercraftDB = { costs = "garbage" }
-  eq(Co.Basis(db, item), nil, "cost survives bad mastercraft data")
-  -- "Use Mastercraft data" off: Cost basis and every reader behave as if the addon were absent
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } }, prices = { [100] = 7 },
-    recipes = { ["Player-1"] = { Cooking = { list = { { id = 5, output = 100, reagents = { { itemID = 1, qty = 2 } } } } } } } }
-  eq(Co.Basis(db, item), 55, "mastercraft cost when enabled")
-  AHLEDGER_DB.settings.useMastercraft = false
-  eq(A.Mastercraft.Enabled(), false, "mastercraft disabled by setting"); eq(A.Mastercraft.Loaded(), false, "disabled means not loaded")
-  eq(Co.Basis(db, item), nil, "cost basis skips disabled Mastercraft"); eq(A.Mastercraft.Price(100), nil, "no price when disabled")
-  eq(next(A.Mastercraft.Recipes()), nil, "no recipes when disabled"); eq(A.Mastercraft.Installed(), true, "still installed when disabled")
-  AHLEDGER_DB.settings.useMastercraft = nil
-  eq(A.Mastercraft.Loaded(), true, "enabled again")
   -- addon status with the mock client
   eq(select(1, A.Settings.AddonStatus("NoSuchAddon")), "missing", "missing addon status")
-  MastercraftDB = { costs = { ["us-pvp-Alliance"] = { [100] = { { q = 5, c = 190, t = 1 }, { q = 10, c = 350, t = 2 }, { q = 0, c = 9 } } } } }
-  eq(Co.Basis(db, item), 36, "cost from mastercraft 2.x lots (region-type-faction key)")
-  MastercraftDB = { costs = { ["us-pvp-Horde"] = { [100] = { { q = 1, c = 99 } } } } }
-  eq(Co.Basis(db, item), nil, "mastercraft other faction ignored")
-  MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
-    { id = 501, output = 600, outputQty = 2, name = "Stew", learned = true, reagents = { { itemID = 700, qty = 3 } } },
-    { id = 502, output = 601, name = "Unlearned", learned = false, reagents = { { itemID = 700, qty = 1 } } },
-    { id = 503, output = 602, name = "No mats", reagents = {} },
-  } } } } }
-  local mcr = A.Mastercraft.Recipes()
-  eq(mcr[501] and mcr[501].o, 600, "mastercraft recipe output"); eq(mcr[501] and mcr[501].q, 2, "mastercraft recipe qty")
-  eq(mcr[501] and mcr[501].r[1][2], 3, "mastercraft recipe reagent count")
-  eq(mcr[502], nil, "mastercraft unlearned skipped"); eq(mcr[503], nil, "mastercraft recipe without mats skipped")
   local adb = { recipes = { [501] = { n = "Mine", o = 600, q = 1, r = { { 700, 1 } } } } }
-  eq(A.Crafting.AllRecipes(adb)[501].n, "Mine", "own cached recipe wins over mastercraft")
-  eq(A.Crafting.Count({}), 1, "crafting count includes mastercraft recipes")
-  MastercraftDB = { recipes = "garbage" }; eq(next(A.Mastercraft.Recipes()), nil, "mastercraft recipes survive garbage")
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
+  eq(A.Crafting.AllRecipes(adb)[501].n, "Mine", "all recipes are our cached ones")
+  eq(A.Crafting.Count(adb), 1, "crafting count is our cached recipes"); eq(A.Crafting.Count({}), 0, "no cached recipes, no count")
   db.purchases[1] = { id = 1, t = NOW - 30, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
   db.purchases[2] = { id = 2, t = NOW - 40 * 86400, qty = 6, price = 480, itemID = 100, itemName = "Foo", char = "A-R" }
   local pc, psrc = Co.Basis(db, item)
@@ -1437,7 +1405,6 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], 10000, "slash sets override")
   A.SlashHandler("cost Silk Cloth clear")
   eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], nil, "slash clears override")
-  MastercraftDB = nil
   db.sales[#db.sales + 1] = { id = 99, t = NOW, qty = 1, gross = 50, cut = 0, itemName = "Baz", char = "A-R" }
   eq(IS.Compute(db, { name = "Baz" }, nil).soldQty, 1, "is name-only match")
   eq(IS.Compute(db, { itemID = 5, name = "Baz" }, nil).soldQty, 1, "is id item matches name-only record")
@@ -1552,7 +1519,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
 
   -- crafting
   do
-    local Cr, MC = A.Crafting, A.Mastercraft
+    local Cr = A.Crafting
     fresh()
     local d7 = AHLEDGER_DB
     eq(Cr.Add(d7, 1, { o = 100, q = 2, r = { { 10, 3 }, { 11, 1 } }, n = "Potion", p = "Alchemy" }), true, "recipe added")
@@ -1574,12 +1541,11 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     -- price chain order and failures
     local calls = {}
     local chain = Cr.PriceChain({
-      mastercraft = function(id) calls[#calls + 1] = "m"; return id == 1 and 111 or nil end,
       auctionator = function(id) calls[#calls + 1] = "a"; if id == 3 then error("boom") end return (id == 1 or id == 2) and 222 or nil end,
       cost = function(id) calls[#calls + 1] = "c"; return id == 4 and 444 or nil end,
       candle = function(id) calls[#calls + 1] = "k"; return id == 5 and 555 or nil end })
-    local p1, s1 = chain(1); eq(p1, 111, "chain prefers Mastercraft"); eq(s1, "mastercraft", "chain source")
-    local p2, s2 = chain(2); eq(p2, 222, "chain falls to Auctionator"); eq(s2, "auctionator", "chain second source")
+    local p1, s1 = chain(1); eq(p1, 222, "chain asks Auctionator first"); eq(s1, "auctionator", "chain source")
+    local p2, s2 = chain(2); eq(p2, 222, "chain second id from Auctionator"); eq(s2, "auctionator", "chain second source")
     eq(select(2, chain(4)), "cost", "chain own cost"); eq(select(2, chain(5)), "candle", "chain own candle"); eq(chain(3), nil, "chain survives a failing source and finds nothing")
     eq(Cr.PriceChain({})(1), nil, "chain without sources")
     -- profit
@@ -1666,29 +1632,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(fl, 2000, "floor: the deal minimum when higher"); eq(fromDeal, true, "floor names the deal minimum")
     fl, fromDeal = Cr.Floor({ craftMinProfit = 5000, dealMinProfit = 2000 })
     eq(fl, 5000, "floor: the craft minimum when higher"); eq(fromDeal, false, "floor names the craft minimum")
-    -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
-    MastercraftDB = nil; Auctionator = nil
+    -- standalone default sources without Auctionator: own cost, then candle
+    Auctionator = nil
     local savedHistory = A.History; A.History = nil
-    eq(MC.Loaded(), false, "Mastercraft not loaded"); eq(MC.Price(100), nil, "no Mastercraft price when absent")
     d7.purchases[1] = { id = 1, t = NOW, qty = 2, price = 60, itemID = 10, itemName = "Mat A", char = "A-R" }
     d7.candles["100"] = { [5] = { c = 777, n = 3 }, [9] = { c = 888, n = 3 } }
     local own = Cr.PriceChain(Cr.DefaultSources(d7))
     local oc, osrc = own(10); eq(oc, 30, "standalone own cost"); eq(osrc, "cost", "standalone cost source")
     local ok2, ksrc = own(100); eq(ok2, 888, "standalone latest candle"); eq(ksrc, "candle", "standalone candle source")
-    -- Mastercraft adapter: guessed layouts, garbage, probe
-    MastercraftDB = { prices = { [100] = 321 } }
-    eq(MC.Loaded(), true, "Mastercraft loaded by its saved variables"); eq(MC.Price(100), 321, "Mastercraft flat price table")
-    MastercraftDB = { market = { ["Realm-Alliance"] = { ["100"] = { marketValue = 654 } } } }
-    eq(MC.Price(100), 654, "Mastercraft per realm table with a value field")
-    MastercraftDB = { prices = "garbage", costs = 5 }; eq(MC.Price(100), nil, "Mastercraft garbage layout")
-    MastercraftDB = { prices = { [100] = { price = -1 } } }; eq(MC.Price(100), nil, "Mastercraft negative price")
     A.History = savedHistory
-    local first = Cr.PriceChain({ mastercraft = Cr.DefaultSources(d7).mastercraft, cost = Cr.DefaultSources(d7).cost })
-    MastercraftDB = { prices = { [10] = 5 } }
-    local fp, fs = first(10); eq(fp, 5, "Mastercraft wins when loaded"); eq(fs, "mastercraft", "Mastercraft source")
-    local probe = table.concat(MC.Probe(), "\n"); eq(probe:find("prices = table", 1, true) ~= nil, true, "probe lists keys")
-    MastercraftDB = nil; eq(MC.Probe()[1]:find("none loaded", 1, true) ~= nil, true, "probe without Mastercraft")
-    eq(MC.Price("x"), nil, "Mastercraft price needs an id")
     -- recipe recorder with fake C_TradeSkillUI
     fresh()
     local RC = A.Recipes
@@ -2747,7 +2699,6 @@ dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
-dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)

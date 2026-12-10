@@ -1,6 +1,6 @@
 -- Crafting profit from cached recipes: what the materials cost, what the product sells for after
 -- the AH cut, how often it sells for you, and what to buy for a batch. Pure Lua (offline tests).
--- Prices come from a chain of sources, first hit wins: Mastercraft (when loaded), Auctionator's public
+-- Prices come from a chain of sources, first hit wins: Auctionator's public
 -- API, then our own numbers (cost basis, recorded candle). Auctionator already shows reagent cost in
 -- the profession window; this table adds your own sale rate and history across professions and
 -- builds the shopping list.
@@ -8,8 +8,7 @@
 --                                      r = { { itemID, count }, ... }, p = profession name,
 --                                      kb = { [char] = true }: the characters seen knowing it,
 --                                      d, th, su, cd = skill-up data, see Ledger/LevelUp.lua }
--- Filled by Recorder/Recipes.lua when a profession window opens. With Mastercraft loaded, its known
--- recipes (all characters) fill the gaps, so no profession window needs opening first.
+-- Filled by Recorder/Recipes.lua when a profession window opens.
 local A = AHLedger
 local L = A.L
 local C = {}
@@ -19,13 +18,13 @@ C.LIST_NAME = "Ledger Crafts"
 C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
-C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", market = L["market value"], cost = L["your cost"],
+C.SOURCE_LABEL = { auctionator = "Auctionator", market = L["market value"], cost = L["your cost"],
   candle = L["your history"], vendor = L["vendor price"] }
 -- Materials are priced at what you would pay now (current price first); the product at the lower of its
 -- market value (a robust 14-day median, so one dear listing does not decide the profit) and Auctionator's
 -- current price (what it sells for today when the market has dropped), see C.SellChain.
-C.BUY_ORDER = { "mastercraft", "auctionator", "market", "cost", "candle", "vendor" }
-C.SELL_ORDER = { "market", "mastercraft", "auctionator", "cost", "candle" }
+C.BUY_ORDER = { "auctionator", "market", "cost", "candle", "vendor" }
+C.SELL_ORDER = { "market", "auctionator", "cost", "candle" }
 
 function C.Batch(settings)
   local v = settings and settings.craftBatch
@@ -59,16 +58,10 @@ function C.AtLeast(rows, min)
   return out
 end
 
--- How many recipes AllRecipes holds, without building its merged table (the memo checks ask often).
+-- How many recipes AllRecipes holds, without building a table (the memo checks ask often).
 function C.Count(db)
   local own, n = db.recipes or {}, 0
   for _ in pairs(own) do n = n + 1 end
-  local MC = A.Mastercraft
-  if MC and MC.Recipes then
-    for id in pairs(MC.Recipes()) do
-      if own[id] == nil then n = n + 1 end
-    end
-  end
   return n
 end
 
@@ -92,32 +85,24 @@ function C.Add(db, recipeID, rec, char)
   return true
 end
 
--- Skill of char in a profession: our last reading (LevelUp.Skill, from the profession window), else
--- Mastercraft's; nil when neither has one.
+-- Skill of char in a profession: our last reading (LevelUp.Skill, from the profession window); nil without one.
 function C.Skill(db, char, prof)
   local _, e = A.LevelUp.Skill(db, char, prof)
-  if e then return e.cur end
-  local mc = A.Mastercraft and A.Mastercraft.CharData(char)
-  return mc and mc.skills[prof] or nil
+  return e and e.cur or nil
 end
 
--- Which recipes char can craft: fn(recipeID, rec) -> boolean. Known when rec.kb names char, or Mastercraft's
--- list of char's recipes in that profession has it. Without such a list, a profession whose window char had
+-- Which recipes char can craft: fn(recipeID, rec) -> boolean. Known when rec.kb names char. A profession whose window char had
 -- scanned whole (db.profSkill[char][prof].kb, LevelUp.MarkScanned) trusts rec.kb: not named, not known. Else
--- the profession decides: char's professions from Mastercraft and our skill readings (db.profSkill); a recipe
+-- the profession decides: char's professions from our skill readings (db.profSkill); a recipe
 -- of a profession char does not have is out. A recipe with no profession, or a char whose professions are
 -- unknown, stays in.
 function C.Knower(db, char)
-  local mc = A.Mastercraft and A.Mastercraft.CharData(char)
   local profs, anyProf = {}, false
-  for p in pairs(mc and mc.skills or {}) do profs[p], anyProf = true, true end
   local own = type(db.profSkill) == "table" and db.profSkill[char]
   own = type(own) == "table" and own or {}
   for p in pairs(own) do profs[p], anyProf = true, true end
   return function(id, rec)
     if type(rec.kb) == "table" and rec.kb[char] then return true end
-    local list = mc and rec.p and mc.known[rec.p]
-    if list then return list[id] == true end
     local scanned = rec.p and own[rec.p]
     if type(scanned) == "table" and scanned.kb then return false end
     if anyProf and rec.p then return profs[rec.p] == true end
@@ -148,7 +133,7 @@ end
 
 -- ## Prices ---------------------------------------------------------------------
 
--- Price lookup following the source order. sources = { mastercraft = fn(id), auctionator = fn(id),
+-- Price lookup following the source order. sources = { auctionator = fn(id),
 -- market = fn(id), cost = fn(id), candle = fn(id), vendor = fn(id) } (any may be missing; vendor is the last
 -- resort for materials a vendor sells, not part of C.DefaultSources). order: C.BUY_ORDER (default)
 -- or C.SELL_ORDER. Returns function(itemID) -> copper, source.
@@ -169,7 +154,6 @@ end
 function C.DefaultSources(db)
   local H = A.History
   return {
-    mastercraft = A.Mastercraft and A.Mastercraft.Price,
     auctionator = H and function(id) return H.HomePrice(id) end,
     market = function(id) return A.Market.FairPrice(id) end,
     cost = function(id) return (A.Cost.Basis(db, { itemID = id })) end,
@@ -278,13 +262,9 @@ end
 
 -- Rows for the Sniper page's Crafts mode, most profitable first. items: Query.Items rows (own sale rate and
 -- per-day by item id or name); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil.
--- Our cached recipes, plus Mastercraft's for any recipe we have not cached ourselves.
+-- Our cached recipes.
 function C.AllRecipes(db)
   local all = {}
-  local MC = A.Mastercraft
-  if MC and MC.Recipes then
-    for id, rec in pairs(MC.Recipes()) do all[id] = rec end
-  end
   for id, rec in pairs(db.recipes or {}) do all[id] = rec end
   return all
 end
