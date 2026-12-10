@@ -205,3 +205,18 @@ end
 function DM.EV(units, sold, sellNet, cost, deposit, reposts)
   return sold * sellNet - (units - sold) * (deposit or 0) * (reposts or 1) - cost
 end
+
+-- The market of an item from its price data q (DM.Quality), your own sell chance own (SellChance.Chance at the
+-- horizon) and an event's demand multiplier mult (nil = 1): { q, own (own when it rests on sales of yours, else nil),
+-- demand (units a day: DM.Demand of the market's pace and yours), listed, sell (DM.SellPrice of what you hold or
+-- craft), buySell (of a unit bought at today's dip), ok, reason (nil | the q.reason | "noDemand" | "thin": under
+-- DM.MIN_VOLUME listed a day and no sales of yours) }.
+function DM.Market(q, own, mult)
+  local mine = own and own.confidence ~= "inferred" and own or nil
+  local m = { q = q, own = mine, listed = q.listed,
+    demand = DM.Demand(q, mine and (mine.sold or 0) / A.SellChance.WINDOW_DAYS, mult),
+    sell = DM.SellPrice(q, false), buySell = DM.SellPrice(q, true) }
+  m.reason = q.reason or (not m.demand and "noDemand") or (not mine and (q.volume or 0) < DM.MIN_VOLUME and "thin") or nil
+  m.ok = m.reason == nil
+  return m
+end

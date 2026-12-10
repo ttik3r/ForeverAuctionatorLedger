@@ -204,7 +204,7 @@ return function(A, eq, fresh, NOW)
   local function picks()
     local o = { db = db, now = NOW, keys = { "1", "11" }, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300,
       keepOf = function() return 20 end,
-      valueOf = function(key) local d = data[key]; return d and { value = d[2], days = 14, volume = 20, source = "median" } or { days = 0 } end,
+      qualityOf = function(key) local d = data[key]; return d and { price = d[2], safe = d[2], sigma = 0, days = 14, volume = 20 } or { days = 0 } end,
       currentOf = function(key) return data[key] and data[key][1] end, ageOf = function() return 0 end,
       heldOf = function() return 0 end, roiOf = function() return nil end }
     local out, st = P.Compute(o)

@@ -3019,12 +3019,8 @@ do
   check(not visibleButton("Create shopping list"), "plan mode should not offer a shopping list")
   check(#pv.rows > 0 and pv.result and #pv.result.steps > 0, "plan picked no action from the dummy data")
   local texts = visibleTexts()
-  for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "INVEST" }) do
+  for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "INVEST", "SELLS", "CONFIDENCE" }) do
     check(texts:find(h, 1, true), "plan: header " .. h .. " not drawn")
-  end
-  -- Sells and Confidence show unless every chance is the prior estimate (they would say the same on every row)
-  for _, h in ipairs({ "SELLS", "CONFIDENCE" }) do
-    check((texts:find(h, 1, true) ~= nil) == not pv.result.guess, "plan: header " .. h .. " should show exactly when a chance is your own")
   end
   check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
   check(plain(pv.hint:GetText()):find("Starts at your gold minus your reserve (", 1, true), "plan: the hint should name the gold on hand")
