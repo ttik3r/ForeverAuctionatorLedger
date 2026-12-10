@@ -1966,6 +1966,13 @@ do
   check(not visibleButton("Open the Auction House") and not visibleButton("Scan"), "the window's Sniper page has no Scan button: Scan is on the AH panel")
   check(visibleTexts():find("Open the Auction House to scan", 1, true), "closed AH state not shown")
   check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
+  do -- the view bar and the Recommended list take three quarters of the page; the results get the rest
+    local wOld, hOld = win:GetSize()
+    win:SetSize(wOld, 900); tickSeconds(0.3)
+    local top, H = 26 + 6 + dp.plist.frame:GetHeight(), dp.snipe:GetHeight()
+    check(math.abs(top - math.floor(H * 0.75)) <= 1, string.format("Sniper top area %.0f of %.0f, want 75%%", top, H))
+    win:SetSize(wOld, hOld); tickSeconds(0.3)
+  end
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
     "Recommended shows neither deals nor why there are none")
