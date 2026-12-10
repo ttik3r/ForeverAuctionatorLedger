@@ -100,18 +100,8 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   else
     GameTooltip:AddLine(L["Click to open in the Ledger"], 0.7, 0.7, 0.7)
   end
-  GameTooltip:AddLine(L["Right-click: keep it (never suggested for sale) or ignore it (in no list)"], 0.7, 0.7, 0.7)
+  GameTooltip:AddLine(L["Right-click: shopping list, Market watch, keep or ignore"], 0.7, 0.7, 0.7)
   GameTooltip:Show()
-end
-
--- Right-click on a bag item row: a menu to keep the item (the sell advice never suggests selling it) or ignore it (it
--- leaves every list). The lists regroup at once (Kept.Set, IgnoredItems.Set -> SellAdvisor.Regroup).
-function UI.OpenMarkMenu(owner, it)
-  if not (it and it.itemID) then return end
-  UI.OpenMenu(owner, function(_, root)
-    root:CreateTitle(A.Market.NameOf(it.itemID) or L["item %s"]:format(it.itemID))
-    UI.AddMarkEntries(root, it.itemID)
-  end)
 end
 
 function UI.CreateBagsList(parent, opts)
@@ -159,7 +149,7 @@ function UI.CreateBagsList(parent, opts)
       if not (it and it.itemID) then return end
       if button == "RightButton" then
         if GameTooltip then GameTooltip:Hide() end
-        return UI.OpenMarkMenu(self, it)
+        return UI.OpenItemMenu(self, it.itemID)
       end
       -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click, or the AH closed: the Ledger
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then

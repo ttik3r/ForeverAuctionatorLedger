@@ -275,11 +275,15 @@ function UI.CreateMarketResults(parent, mv)
       row.head = S.Label(row, "")
       row.head:SetPoint("LEFT", row, "LEFT", 8, -4)
       row.head:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+      row.note = S.Text(row, S.FONT_SMALL, "LEFT", C.muted) -- a note row: why the list is empty
+      row.note:SetPoint("LEFT", row, "LEFT", 8, 0)
+      row.note:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+      row.note:SetWordWrap(false)
       row:SetScript("OnClick", function(self, button)
         local d = self.data
-        if not d or d.kind == "header" then return end
+        if not d or d.kind ~= "item" then return end
         if button == "RightButton" then
-          if d.kind == "item" then mv:RowMenu(d, self) end
+          mv:RowMenu(d, self)
         else
           mv.keyIntent = true
           mv:Select(d.key)
@@ -299,18 +303,21 @@ function UI.CreateMarketResults(parent, mv)
     row.data = data
     row:SetHeight(rowH)
     row.icon:SetSize(math.min(18, rowH - 4), math.min(18, rowH - 4))
-    local isHeader = data.kind == "header"
-    row.cellsShown = not isHeader
+    local isHeader, isNote = data.kind == "header", data.kind == "note"
+    row.cellsShown = not (isHeader or isNote)
     placeRow(row)
-    local selected = not isHeader and data.key == mv.sel
+    local selected = row.cellsShown and data.key == mv.sel
     row.sel:SetShown(selected)
     row.selBar:SetShown(selected)
     row.head:SetShown(isHeader)
-    row.icon:SetShown(not isHeader)
-    row.name:SetShown(not isHeader)
+    row.note:SetShown(isNote)
+    row.icon:SetShown(row.cellsShown)
+    row.name:SetShown(row.cellsShown)
     row.star:SetShown(data.kind == "item" and data.pinned == true)
     if isHeader then
       row.head:SetText(data.text:upper())
+    elseif isNote then
+      row.note:SetText(data.text)
     else
       row.icon:Set(data.itemID or data.link, data.name or data.displayName)
       row.name:SetText(R.ColoredName(data, data.displayName))
@@ -465,7 +472,7 @@ function UI.CreateMarketResults(parent, mv)
     end
     local q = mv.query or ""
     local searching = #q:gsub("%s", "") >= 2
-    local header
+    local header, note
     self.searchFirst = nil -- the best match of this search (before the group and filters cut the list), for OpenSearch
     if searching then
       local budget = NAME_REQUEST_BUDGET
@@ -482,7 +489,11 @@ function UI.CreateMarketResults(parent, mv)
         end
       end
       header = L["Search results"]
-      if #items == 0 then header = inGroup and L["No matches in this group (pick All watched to search every item)"] or L["No matches (names may still be loading)"] end
+      -- the why goes on a note row under the header: one header line with it does not fit a small window
+      if #items == 0 then
+        header = inGroup and L["No matches in this group"] or L["No matches"]
+        note = inGroup and L["Pick All watched to search every item."] or L["Names may still be loading."]
+      end
     else
       for _, key in ipairs(list) do
         local item = M.Resolve(key, ours)
@@ -494,6 +505,7 @@ function UI.CreateMarketResults(parent, mv)
       end
     end
     rows[#rows + 1] = { kind = "header", text = header }
+    if note then rows[#rows + 1] = { kind = "note", text = note } end
     if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
     for _, it in ipairs(items) do rows[#rows + 1] = it end
     for i, r in ipairs(rows) do r._i = i end

@@ -150,8 +150,8 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) PG.addChat(tostring(text))
 ChatFrame1 = DEFAULT_CHAT_FRAME
 
 -- ## misc client globals
--- The client's locale: PG.locale, else FAL_LOCALE from the environment (headless runs), else enUS.
-PG.locale = PG.locale or (type(os) == "table" and os.getenv and os.getenv("FAL_LOCALE")) or "enUS"
+-- The client's locale: PG.locale, else ?locale= in the browser (__locale), else FAL_LOCALE from the environment (headless runs), else enUS.
+PG.locale = PG.locale or __locale or (type(os) == "table" and os.getenv and os.getenv("FAL_LOCALE")) or "enUS"
 GetLocale = function() return PG.locale end
 GetRealmName = function() return "Normal" end
 UnitName = function() return "Aldric" end
@@ -213,6 +213,11 @@ Settings = {
 GetInboxNumItems = function() return 0 end
 GetInboxHeaderInfo = noop
 GetInboxInvoiceInfo = noop
+-- Mail takes exist from the start, as in the client, so the addon's hooks attach at load. What the server does with a
+-- take is the caller's: PG.mailTake(what, index), what = "money", "item" or "all".
+TakeInboxMoney = function(i) if PG.mailTake then PG.mailTake("money", i) end end
+TakeInboxItem = function(i) if PG.mailTake then PG.mailTake("item", i) end end
+AutoLootMailItem = function(i) if PG.mailTake then PG.mailTake("all", i) end end
 RETRIEVING_DATA = "Retrieving data..."
 ERR_AUCTION_SOLD_S = "A buyer has been found for your auction of %s."
 AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"

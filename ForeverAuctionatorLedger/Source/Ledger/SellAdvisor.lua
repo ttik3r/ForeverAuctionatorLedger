@@ -4,7 +4,7 @@
 -- One AH per pass (ctx.ah: the one you are at, faction when none is open); every input is read at it.
 --   market   Market.ValueOf at that AH (home: Auctionator and our candles; Blackwater: our Blackwater candles)
 --   cut      U.Cut of that AH (learned from your sale invoices, else the known rate)
---   vendor   History.VendorPrice (the client's sell price, else Auctionator); none when the bag slot has hasNoValue
+--   vendor   History.VendorPrice (the client's sell price; unknown until it loads); none when the bag slot has hasNoValue
 --   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for): the client's own
 --            (Util.GameDeposit) while that AH is open, else learned from your newest posting of the item
 --            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
@@ -365,6 +365,10 @@ end
 
 SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character cannot disenchant
 
+-- Items priced before the client had loaded them (GetItemInfo came back empty and asked the server; no sell price
+-- yet, so no vendor way). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
+SA.waiting = {}
+
 -- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
@@ -374,6 +378,7 @@ function SA.Evaluate(item, ctx)
   local id = item.itemID
   -- hasNoValue in the bag slot: no vendor will buy it, whatever price a source reports
   local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
+  if vendor == nil and not item.noValue and id and itemInfo(item) == nil then SA.waiting[id] = true end
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
   local value = not item.noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
   local learned = id and ctx.deposits[id]
@@ -784,6 +789,17 @@ end)
 for _, ev in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
   A.Events.Register(ev, function() SA.QuestLogChanged(); SA.Request() end)
 end
+
+-- An item SA.Evaluate priced before the client had loaded it arrived: the cached tooltip verdicts go and the bag
+-- list is built again, now with its vendor price. True when it was one of those.
+function SA.ItemLoaded(itemID)
+  if not (itemID and SA.waiting[itemID]) then return false end
+  SA.waiting[itemID] = nil
+  A.ItemStats.Invalidate()
+  SA.Request()
+  return true
+end
+A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID) SA.ItemLoaded(itemID) end)
 
 A.Modules.Subscribe(function(key)
   if key == nil or key == "bags" or key == "vendor" or key == "disenchant" then SA.Request() end

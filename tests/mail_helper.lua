@@ -468,14 +468,20 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("MAIL_CLOSED")
   eq(saleRows(), byHand, "gold only: a sale whose invoice came late is recorded with buyer and cut, not estimated")
 
-  -- the gold cap is the client's MAX_MONEY, else the retail cap
+  -- the gold cap is the client's MAX_MONEY, else the classic cap (2^31 - 1), or the retail cap once the money on hand
+  -- is past the classic one
   local rawMax = rawget(_G, "MAX_MONEY")
   rawset(_G, "MAX_MONEY", nil)
-  eq(MH.GoldCap(), 99999999999, "gold cap: 9,999,999g 99s 99c without MAX_MONEY")
+  eq(MH.GoldCap(), 2147483647, "gold cap: 214,748g 36s 47c without MAX_MONEY")
+  eq(MH.GoldCap(2147483647), 2147483647, "gold cap: money at the classic cap keeps it")
+  eq(MH.GoldCap(2147483648), 99999999999, "gold cap: money past the classic cap means the retail cap")
+  eq(MH.OverCap(1, 2147483647), true, "gold cap: one copper past the classic cap is refused")
+  eq(MH.OverCap(1, 3000000000), false, "gold cap: past the classic cap, the retail cap applies")
   rawset(_G, "MAX_MONEY", 5000000)
   eq(MH.GoldCap(), 5000000, "gold cap: the client's MAX_MONEY")
+  eq(MH.GoldCap(9000000), 5000000, "gold cap: the client's MAX_MONEY whatever the money on hand")
   rawset(_G, "MAX_MONEY", "x")
-  eq(MH.GoldCap(), 99999999999, "gold cap: an unreadable MAX_MONEY falls back")
+  eq(MH.GoldCap(), 2147483647, "gold cap: an unreadable MAX_MONEY falls back")
   rawset(_G, "MAX_MONEY", rawMax)
 
   for k, v in pairs(rawG) do if k ~= "A_Print" then rawset(_G, k, v) end end

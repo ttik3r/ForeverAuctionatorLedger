@@ -186,6 +186,7 @@ SE.NO_CONTROL = {
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
+  shoppingPos = "the Shopping list window's position (drag it; it opens where you left it)",
   mailGoldPos = "the Gold only button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
@@ -428,7 +429,7 @@ local RESET_WHAT = {
   data = L["Data & backups: price recording"],
 }
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Gold only button positions"]
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true }
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
 local function made(k)

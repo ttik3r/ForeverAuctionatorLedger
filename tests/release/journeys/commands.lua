@@ -1,0 +1,185 @@
+local function chatSince(P, mark, text)
+  for i = mark + 1, #P.PG.chat do
+    if P.PG.chat[i]:find(text, 1, true) then return true end
+  end
+  return false
+end
+
+local function bugReport(P)
+  local d = AHLedgerBugReport
+  if not P.expect(d and d:IsShown(), "the bug report dialog opens") then return end
+  local report = d.edit:GetText()
+  P.expect(report:find("AHLedger bug report", 1, true), "the copyable report identifies the add-on")
+  P.expect(report:find(P.A.Version(), 1, true), "the report includes the installed version")
+  P.see(P.A.LINKS.discord, "the report dialog shows the Discord invite")
+  P.look("bug report", { d })
+  P.escape()
+  P.expect(not d:IsShown(), "Escape closes the report")
+end
+
+-- The mock draws Chinese text one glyph per drawn piece, which P.text() joins with spaces ("入 门"). Compare without
+-- whitespace so the journey reads the same text in every client language.
+local function seeText(P, s, why)
+  local function squeeze(t) return (t:gsub("%s+", "")) end
+  P.expect(squeeze(P.text()):find(squeeze(s), 1, true), why or ("\"" .. s .. "\" is not on screen"))
+end
+
+return {
+  {
+    name = "help-and-links",
+    title = "A player reads each Help topic and finds the support links",
+    covers = { "fal-223-translations", "fal-239-discord", "fal-240-website" },
+    features = { "Commands and bug reports", "Installing and where data lives" },
+    boot = { pro = false, size = "1100x700" },
+    run = function(P)
+      local A, L = P.A, P.A.L
+      P.step("read each topic from its nav entry")
+      P.slash("/fal help")
+      P.eq(P.view().page, "help", "/fal help opens Help")
+      local page = P.view().pages.help
+      for _, topic in ipairs(A.Help.Topics()) do
+        P.click(page.rows[topic.key])
+        P.eq(page.topic, topic.key, "the nav opens " .. topic.key)
+        seeText(P, topic.title)
+        seeText(P, topic.q[1].q)
+        P.look("help " .. topic.key)
+      end
+      P.click(page.rows.bugs)
+      P.see(A.LINKS.discord, "Reporting a bug gives the Discord invite")
+      P.slash("/fal new")
+      P.eq(page.topic, A.Help.NEW, "/fal new selects the release notes")
+      local release = A.WhatsNew[1]
+      seeText(P, L["Version "] .. release.version)
+      P.see(release.items[1]:match("^[^\n]+"), "What's new keeps the original release note")
+
+      P.step("find support links in Settings > About")
+      P.open("settings")
+      local settings = P.view().pages.settings
+      P.click(settings.rows.about)
+      P.see("Forever Auctionator Ledger " .. A.Version())
+      P.see(A.LINKS.discord)
+      P.see(A.LINKS.issues)
+      P.look("about links")
+      P.click(settings.aboutBug)
+      bugReport(P)
+      -- The website link is published in the install README, not in the game window.
+      P.step("find the website from the install README")
+      local readme = assert(io.open("README.md", "r"))
+      local copy = readme:read("*a"); readme:close()
+      P.expect(copy:find('href="https://ttik3r.github.io/ForeverAuctionatorLedger/">Website</a>', 1, true),
+        "the README's Website link points to the project site")
+
+      P.step("check the client language reaches the window and chat")
+      local locale = os.getenv("FAL_LOCALE") or "enUS"
+      P.eq(A.LOCALE, locale, "the add-on uses the client locale")
+      local translated = { esES = true, esMX = true, ruRU = true, zhCN = true, zhTW = true }
+      P.eq(L["Getting started"] ~= "Getting started", translated[locale] == true, "Help follows supported client languages")
+      P.eq(L["Key bindings"] ~= "Key bindings", translated[locale] == true, "Settings follows supported client languages")
+      P.eq(L["minimap button hidden"] ~= "minimap button hidden", translated[locale] == true, "chat follows supported client languages")
+      P.click(settings.rows.keys)
+      P.eq(settings.section, "keys", "the localized Key bindings entry opens its section")
+      seeText(P, L["Toggle window"], "the localized key binding label is drawn")
+      local tip = P.hover(P.view().helpBtn) or ""
+      P.expect(tip:find(L["Help and what's new"], 1, true), "the help button's tooltip uses the client language")
+      local mark = #P.PG.chat
+      P.slash("/fal minimap")
+      P.expect(chatSince(P, mark, L["minimap button hidden"]), "the actual chat line uses the client language")
+    end,
+  },
+  {
+    name = "command-pages",
+    title = "The commands listed in Help open their pages and dialogs",
+    covers = {},
+    features = { "Commands and bug reports" },
+    boot = { pro = false },
+    run = function(P)
+      local A, L = P.A, P.A.L
+      P.step("toggle the window and open the Ledger pages")
+      if P.window():IsShown() then P.slash("/fal") end
+      P.slash("/fal")
+      P.expect(P.window():IsShown(), "/fal opens the window")
+      P.slash("/fal")
+      P.expect(not P.window():IsShown(), "/fal closes the window again")
+      for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "options", "help" }) do
+        P.slash("/fal " .. key)
+        P.eq(P.view().page, key == "options" and "settings" or key, "/fal " .. key .. " opens the promised page")
+      end
+      P.click(P.view().pages.help.rows.commands)
+      P.see(L["Opening things"])
+      P.see(L["Your data"])
+      P.look("the command list in Help")
+      P.step("Goblinomics commands")
+      P.slash("/fal pro on")
+      P.eq(P.pro(), true, "/fal pro on switches modes")
+      for _, tool in ipairs({ "plan", "snipe" }) do
+        P.slash("/fal " .. (tool == "snipe" and "sniper" or tool))
+        P.eq(P.view().page, "goldmaking", "the command opens the tools page")
+        P.eq(A.DB.Get().settings.goldTab, tool == "snipe" and "sniper" or tool, "the command picks " .. (tool == "snipe" and "sniper" or tool))
+      end
+      P.slash("/fal pro off")
+      P.eq(P.pro(), false, "/fal pro off switches back")
+      P.eq(P.view().page, "ledger", "leaving a tools-only page brings back the Ledger")
+      local mark = #P.PG.chat
+      P.slash("/fal sniper")
+      P.expect(chatSince(P, mark, A.Mode.OffHint()), "a Pro-only command explains why it did not open")
+
+      P.step("bug report, release notes and setup commands")
+      P.slash("/fal bug")
+      bugReport(P)
+      P.slash("/fal new")
+      P.eq(P.view().page, "help", "/fal new opens Help")
+      P.eq(P.view().pages.help.topic, A.Help.NEW, "/fal new selects What's new")
+      P.slash("/fal setup")
+      P.eq(P.view().page, "setup", "/fal setup opens setup again")
+      P.click(L["Skip setup"])
+
+      P.step("chat commands and full usage")
+      for _, cmd in ipairs({ "dump 1", "counts", "log", "release-test-unknown-command" }) do
+        mark = #P.PG.chat
+        P.slash("/fal " .. cmd)
+        P.expect(#P.PG.chat > mark, "/fal " .. cmd .. " prints to chat")
+      end
+      for _, cmd in ipairs({ "ledger", "activity", "market", "bags", "stats", "options", "export", "restore", "bug", "setup" }) do
+        P.expect(chatSince(P, mark, cmd), "unknown command usage lists " .. cmd)
+      end
+    end,
+  },
+  {
+    name = "minimap-button",
+    title = "A player opens the Ledger or Settings from the minimap and hides the button",
+    covers = {},
+    features = { "Commands and bug reports" },
+    boot = { pro = false, size = "840x498" },
+    run = function(P)
+      local L = P.A.L
+      local b = AHLedgerMinimapButton
+      P.step("the minimap tooltip and clicks")
+      if P.window():IsShown() then P.slash("/fal") end
+      local tip = P.hover(b) or ""
+      P.expect(tip:find(L["Click: open the ledger"], 1, true), "the minimap tooltip explains a click")
+      P.click(b)
+      P.expect(P.window():IsShown(), "left-click opens the Ledger")
+      P.click(b)
+      P.expect(not P.window():IsShown(), "left-click closes it again")
+      P.shiftClick(b)
+      P.eq(P.view().page, "settings", "shift-click opens Settings")
+      P.look("minimap Settings shortcut")
+      P.rightClick(b)
+      local labels = {}
+      for _, item in ipairs(P.menu()) do labels[item.label] = true end
+      for _, key in ipairs({ "Ledger", "Disenchant helper", "Settings" }) do
+        P.expect(labels[L[key]], "the minimap menu offers " .. key)
+      end
+      P.pick(L["Ledger"])
+      P.expect(not P.window():IsShown(), "the Ledger menu item toggles the window")
+      P.rightClick(b)
+      P.pick(L["Settings"])
+      P.eq(P.view().page, "settings", "the Settings menu item opens Settings")
+      P.step("hide and show the minimap button")
+      P.slash("/fal minimap")
+      P.expect(not b:IsShown(), "/fal minimap hides the button")
+      P.slash("/fal minimap")
+      P.expect(b:IsShown(), "/fal minimap shows the button again")
+    end,
+  },
+}

@@ -147,16 +147,42 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
   local al, _, aw = ah:GetRect()
   local pl = panel:GetRect()
   check(pl >= al + aw and pl - (al + aw) <= 8, "ledger AH panel is not docked to the right of the AH frame")
-  local opened = 0
-  for i, b in ipairs(panel.tabs) do
-    if b:IsShown() then
-      click(b, "ledger panel tab " .. (b.text or i)); tickSeconds(0.3)
-      checkNoErrors("ledger panel tab " .. (b.text or i))
-      check(#panel.events > 0 or panel.empty:IsShown(), "ledger panel tab " .. (b.text or i) .. ": neither rows nor the empty text")
-      opened = opened + 1
-    end
+  -- each mode shows its own tabs: Ledger mode Recent, Bags (with its module) and Undercut; Goblinomics adds each
+  -- Goldmaking tool whose module is on. The saves keep either mode, so both are opened, switched by the panel's
+  -- Goblinomics box, and the run goes on in Goblinomics for the tool tabs below.
+  local function wanted(pro)
+    local keys = { "recent" }
+    if A.Modules.On("bags") then keys[#keys + 1] = "bags" end
+    keys[#keys + 1] = "undercut"
+    for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] end end
+    return table.concat(keys, ",")
   end
-  check(opened >= 4, "ledger panel opened only " .. opened .. " tabs")
+  local function openTabs(mode)
+    local keys = {}
+    for i, b in ipairs(panel.tabs) do
+      if b:IsShown() then
+        local what = "ledger panel " .. mode .. " tab " .. (b.text or i)
+        click(b, what); tickSeconds(0.3)
+        checkNoErrors(what)
+        check(#panel.events > 0 or panel.empty:IsShown(), what .. ": neither rows nor the empty text")
+        keys[#keys + 1] = b.key
+      end
+    end
+    local got, want = table.concat(keys, ","), wanted(A.Mode.Pro())
+    check(got == want, "ledger panel " .. mode .. " shows tabs " .. got .. ", wanted " .. want)
+  end
+  local function modeName() return A.Mode.Pro() and "Goblinomics" or "Ledger mode" end
+  local function switch()
+    local pro = A.Mode.Pro()
+    click(panel.gob, "ledger panel Goblinomics box"); tickSeconds(0.3)
+    checkNoErrors("ledger panel Goblinomics box")
+    check(A.Mode.Pro() ~= pro and panel.gob:GetChecked() == A.Mode.Pro(), "the Goblinomics box did not switch the mode")
+  end
+  openTabs(modeName())
+  switch()
+  openTabs(modeName())
+  if not A.Mode.Pro() then switch() end
+  check(A.Mode.Pro(), "ledger panel did not end in Goblinomics")
 end
 
 -- ## a panel row searches Auctionator's Shopping tab; the results arrive
