@@ -2516,7 +2516,7 @@ do
     local DM, realQ = A.DealMath, A.DealMath.Quality
     local first = dp.rows[1]
     DM.Quality = function(key, ...)
-      if first and key == tostring(first.itemID) then return { ok = false, reason = "old" } end
+      if first and key == tostring(first.itemID) then return { ok = false, reason = "stale" } end
       return realQ(key, ...)
     end
     A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (untrusted product)"); tickSeconds(0.4)
