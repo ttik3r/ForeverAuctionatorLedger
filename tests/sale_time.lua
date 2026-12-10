@@ -110,6 +110,72 @@ return function(A, eq, fresh, NOW)
   A.DB.Init()
   eq(late.t, NOW - 1, "migration: runs once")
 
+  -- ## DB.Remigrate reruns every step: a moved sale keeps its first mail time
+  fresh()
+  p = post(3 * DAY)
+  box = { soldMail(1) }
+  A.Mail.Scan()
+  s = A.DB.Get().sales[1]
+  A.DB.Remigrate()
+  A.DB.Init()
+  eq(s.t, p.t + 2 * H, "remigrate: still at the posting's end"); eq(s.mailT, NOW, "remigrate: the mail time kept, not the end")
+  eq(p.endT, p.t + 2 * H, "remigrate: posting still closed at its end")
+
+  -- ## TSM import: its row of a moved 2 h sale (TSM's time is the mail time) is our sale, not a new one
+  eq(A.TSMImport.Map("item,quantity,price,time\nSwiftthistle,1,100," .. (NOW + 60), "sale").stats.native, 1,
+    "tsm: the row of a moved 2 h sale is claimed by its mail time")
+
+  -- ## Relink: a sale it newly ties to a 2 h posting moves back to that posting's end
+  fresh()
+  db = A.DB.Get()
+  p = post(3 * DAY)
+  local silk = { itemName = "Silk Cloth", qty = 1, gross = 1, cut = 0, t = NOW - DAY, char = p.char }
+  s = { itemName = "Swiftthistle", qty = 1, gross = 100, cut = 5, depositBack = 0, t = NOW, char = p.char }
+  db.sales = { silk, s }
+  eq(A.Match.Relink(db), 1, "relink: the sale is linked")
+  eq(s.postingId, p.id, "relink: to its posting"); eq(s.t, p.t + 2 * H, "relink: moved to the posting's end")
+  eq(s.mailT, NOW, "relink: mail time kept"); eq(p.endT, p.t + 2 * H, "relink: posting closed at its end")
+  eq(db.sales[1], s, "relink: the list is put back in time order")
+
+  -- ## Merge: an export from before the clamp and the clamped save hold the same records, either way round.
+  -- The save also has an unlinked sale of the same item, character, numbers and mail time: no clamp moves it,
+  -- and the merge still counts the two copies apart.
+  local X = A.Export
+  local function preClamp()
+    fresh()
+    local d = A.DB.Get()
+    local q = post(3 * DAY)
+    q.state, q.remaining, q.soldQty, q.endT = "sold", 0, 1, NOW
+    local function sale(pid) return { id = A.DB.NextId(), itemName = "Swiftthistle", itemID = 2452, qty = 1, gross = 100,
+      cut = 5, depositBack = 0, t = NOW, postingId = pid, char = q.char } end
+    d.sales = { sale(q.id), sale(nil) }
+    return d, q
+  end
+  local function records(d) return X.Serialize({ d.sales, d.postings, d.archive }) end
+  local function merged(d, data, what)
+    local inBefore, mineBefore = X.Serialize(data), records(d)
+    local res = X.Merge(d, data)
+    eq(res.total, 0, what .. ": nothing added"); eq(res.added.sales, nil, what .. ": no sale added")
+    eq(res.added.postings, nil, what .. ": no posting added")
+    eq(#d.sales, 2, what .. ": still two sales"); eq(X.Serialize(data), inBefore, what .. ": the import is untouched")
+    eq(records(d), mineBefore, what .. ": the save is untouched")
+  end
+  -- an old export into the clamped save
+  local q
+  db, q = preClamp()
+  local oldData = X.Parse((X.Build(db, NOW))).data
+  local unlinked = db.sales[2]
+  A.Match.ClampSales(db)
+  eq(unlinked.t, NOW, "merge: the unlinked same-name sale is not moved"); eq(unlinked.mailT, nil, "merge: nor given a mail time")
+  eq(db.sales[1].t, q.t + 2 * H, "merge: the linked sale is moved")
+  merged(db, oldData, "old export into a clamped save")
+  -- a clamped export into a save from before the clamp
+  db, q = preClamp()
+  local newData = X.Parse((X.Build(db, NOW))).data
+  A.Match.ClampSales(newData)
+  eq(newData.sales[1].mailT, NOW, "merge: the export is clamped")
+  merged(db, newData, "clamped export into an old save")
+
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved.n, saved.h, saved.i
   fresh()
 end

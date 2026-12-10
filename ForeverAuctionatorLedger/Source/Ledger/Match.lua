@@ -102,8 +102,7 @@ end
 
 -- When a posting's auction ran out (post time + duration); nil when the duration is not known (imports).
 function M.EndOf(p)
-  local DH = A.Query and A.Query.DURATION_HOURS or { [1] = 2, [2] = 8, [3] = 24 }
-  local hours = p and type(p.t) == "number" and DH[p.duration]
+  local hours = p and type(p.t) == "number" and hoursOf(p)
   return hours and p.t + hours * 3600 or nil
 end
 
@@ -297,7 +296,8 @@ end
 -- ## Relink (DB step "relink")
 -- Native sales and failures that matched no posting (postingId and usually itemID nil) are tied to the posting
 -- they belong to, the way the recorder does it now, but only to postings that fit in time as well (`plausible`),
--- oldest record first. Each link closes its posting (state, soldQty, endT) and gives a failure its depositLost.
+-- oldest record first. Each link closes its posting (state, soldQty, endT) and gives a failure its depositLost; a
+-- linked sale read after its auction ran out moves back to that end, as RecordSale does (FAL-306).
 -- A Journalator failure that nothing links to and that is a native failure's twin (the import's dedupe rule: same
 -- item, character, quantity and kind, within its window) is dropped first, once per save (db.twinsFixed, like
 -- db.restrictedFixed and not a STEPS mark: a run after an import or merge would drop a second imported failure
@@ -378,7 +378,7 @@ function M.Relink(db, copy)
     end
   end
   table.sort(recs, byTime)
-  local linked = 0
+  local linked, moved = 0, false
   for _, r in ipairs(recs) do
     local e = r.char and (r.itemName and byKey[r.char .. "\n" .. r.itemName] or r.itemID and byKey[r.char .. "\n#" .. r.itemID])
     if e and (r.qty or 0) > 0 then
@@ -399,10 +399,12 @@ function M.Relink(db, copy)
       local p, share = claim(open, imported, r.qty, doneState, r.t or 0, unit, true)
       if p then
         link(r, p, share)
+        if not r.kind and clampSale(r, p) then moved = true end
         linked = linked + 1
       end
     end
   end
+  if moved and A.Query then A.Query.SortByTime(db.sales) end
   return linked, dropped
 end
 
