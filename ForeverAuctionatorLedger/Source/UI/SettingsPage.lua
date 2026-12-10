@@ -175,7 +175,8 @@ local function putRule(self, rule, x, y, w)
 end
 
 -- Place every row again from the top in a body w wide whose left edge is lead px right of its section's (an
--- indented block); returns the body's height. The two columns are cut from the section's width.
+-- indented block); returns the body's height. The two columns are cut from the section's width; a cell with no
+-- partner on its line takes the full line, so a page's controls stand at one right edge per column.
 function Body:relayout(w, lead)
   lead = lead or 0
   self.w, self.lead = w, lead
@@ -185,6 +186,11 @@ function Body:relayout(w, lead)
   local y, line = 0, nil -- line: the cells placed on the current line
   local function close()
     if not line then return end
+    if #line == 1 and line[1].w ~= w then
+      local c = line[1]
+      c.w = w
+      c.h = c.place(0, y, w)
+    end
     local h = 0
     for _, c in ipairs(line) do h = math.max(h, c.h) end
     for _, c in ipairs(line) do putRule(self, c.rule, c.x, y - h, c.w) end
@@ -198,7 +204,7 @@ function Body:relayout(w, lead)
       local h = r.place(x, y, cellW)
       if h > 0 then
         line = line or {}
-        line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule }
+        line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule, place = r.place }
         if not two or #line == 2 then close() end
       else
         r.rule:Hide()

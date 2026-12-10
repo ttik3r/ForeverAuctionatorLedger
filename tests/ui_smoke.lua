@@ -4787,6 +4787,25 @@ do
     check(sset.settingsExpand == nil or sset.settingsExpand == false, "the expand switch did not turn off")
     open("chat", "alerts")
     check(not visible(flash) and cogOf(sp.keys.dealChime.control), "with Expand off, the deal chime cog should be back")
+    -- a cell with no partner on its line takes the full line: with no pair on Alerts (its cogs shut; the price check
+    -- test left the channels open), every box and control there stands at the one right edge
+    do
+      for _, g in ipairs(sp.gears) do
+        if visible(g.cog) and sp.gearOpen[g] then click(g.cog, "shut a cog on Alerts"); tickSeconds(0.1) end
+      end
+      local edges = {}
+      local function add(r) local seen = false
+        for _, x in ipairs(edges) do if math.abs(x - r) < 1 then seen = true end end
+        if not seen then edges[#edges + 1] = r end
+      end
+      for _, e in ipairs(PG.frameOrder()) do
+        local f = e.f
+        if f.box and f.tick and visible(f) and under(f, sp.scroll) then add(f.box:GetRight()) end
+      end
+      local dd = sp.keys.mailExpiryDays.control
+      add((dd.frame or dd):GetRight())
+      check(#edges == 1, "Chat & alerts > Alerts at 1280: boxes and controls stand at " .. #edges .. " right edges, not one")
+    end
 
     -- Reset <page>: asks first, Cancel keeps it, Accept resets that page only
     local db = A.DB.Get()
