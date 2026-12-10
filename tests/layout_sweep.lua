@@ -70,6 +70,17 @@ local function modePass(ctx, cell, pro, opts)
         view:SetTrade(m[1])
         state("goldmaking " .. m[1])
         if opts.hover then ctx.hover(mode .. " goldmaking " .. m[1]) end
+        if m[1] == "plan" and not ctx.PG.realLoaded then
+          -- under a gold to invest: the summary's amounts read in silver and copper, and the costlier actions sit
+          -- under the Over budget line
+          local settings, plan = A.UI.Settings(), view.pages.goldmaking.planView
+          local saved = settings.planInvest
+          settings.planInvest = 9700
+          plan:Refresh()
+          state("goldmaking plan low budget")
+          settings.planInvest = saved
+          plan:Refresh()
+        end
       end
     end
   end

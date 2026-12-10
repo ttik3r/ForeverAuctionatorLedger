@@ -194,12 +194,13 @@ function UI.CreatePlanView(parent, ctx, opts)
     if hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText("") end
   end
 
-  -- The summary note (view.noteFull); a bar too narrow for it and the summary drops it to view.noteShort (the Min
-  -- profit count), so the summary stays whole.
+  -- The summary note (view.noteFull) beside the summary, which stays whole: a bar too narrow for both drops the note to
+  -- view.noteShort (the Min profit count), then to nothing (amounts in silver and copper, a large text size).
   local function fitNote()
-    sumNote:SetText(view.noteFull or "")
-    if view.noteShort and sumText:GetUnboundedStringWidth() + sumNote:GetUnboundedStringWidth() + 2 * (PAD + 4) + 12 > (bar:GetWidth() or 0) then
-      sumNote:SetText(view.noteShort)
+    local room = (bar:GetWidth() or 0) - 2 * (PAD + 4) - 12 - sumText:GetUnboundedStringWidth()
+    for _, t in ipairs({ view.noteFull or "", view.noteShort or "", "" }) do
+      sumNote:SetText(t)
+      if sumNote:GetUnboundedStringWidth() <= room then return end
     end
   end
 
@@ -314,7 +315,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     if #res.rest > 0 then
       local gold, share = false, false
       for _, a in ipairs(res.rest) do gold, share = gold or a.blocked == "gold", share or a.blocked == "share" end
-      rows[#rows + 1] = { divider = true, noIcon = true, text = gold
+      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = gold
         and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
         or share and A.L["Over a quarter of the amount on one item · %d more"]:format(#res.rest)
         or A.L["No bag space · %d more"]:format(#res.rest) }
@@ -381,7 +382,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
       view.noteFull, view.noteShort = nil, nil
-      sumNote:SetText("")
       if listMsg then rows = {}; self.rows = rows end
     else
       local back = T.gold + T.net
@@ -396,8 +396,8 @@ function UI.CreatePlanView(parent, ctx, opts)
       local parts = {}
       for _, t in ipairs({ small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
       view.noteFull, view.noteShort = table.concat(parts, " · "), small or noData
-      fitNote()
     end
+    fitNote()
     list:SetEmptyText(listMsg or "")
     list:SetRows(rows)
     -- the selection follows the action (kind + target); it goes when the action left the plan
