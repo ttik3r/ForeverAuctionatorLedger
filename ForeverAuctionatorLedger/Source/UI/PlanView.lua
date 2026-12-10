@@ -194,12 +194,13 @@ function UI.CreatePlanView(parent, ctx, opts)
     if hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText("") end
   end
 
-  -- The summary note (view.noteFull); a bar too narrow for it and the summary drops it to view.noteShort (the Min
-  -- profit count), so the summary stays whole.
+  -- The summary note (view.noteFull) beside the summary, which stays whole: a bar too narrow for both drops the note to
+  -- view.noteShort (the Min profit count), then to nothing (amounts in silver and copper, a large text size).
   local function fitNote()
-    sumNote:SetText(view.noteFull or "")
-    if view.noteShort and sumText:GetUnboundedStringWidth() + sumNote:GetUnboundedStringWidth() + 2 * (PAD + 4) + 12 > (bar:GetWidth() or 0) then
-      sumNote:SetText(view.noteShort)
+    local room = (bar:GetWidth() or 0) - 2 * (PAD + 4) - 12 - sumText:GetUnboundedStringWidth()
+    for _, t in ipairs({ view.noteFull or "", view.noteShort or "", "" }) do
+      sumNote:SetText(t)
+      if sumNote:GetUnboundedStringWidth() <= room then return end
     end
   end
 
@@ -314,7 +315,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     if #res.rest > 0 then
       local gold = false
       for _, a in ipairs(res.rest) do if a.blocked == "gold" then gold = true end end
-      rows[#rows + 1] = { divider = true, noIcon = true, text = gold
+      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = gold
         and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
         or A.L["No bag space · %d more"]:format(#res.rest) }
       for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
@@ -381,7 +382,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
       view.noteFull, view.noteShort = nil, nil
-      sumNote:SetText("")
       if listMsg then rows = {}; self.rows = rows end
     else
       local back = T.gold + T.net
@@ -394,8 +394,8 @@ function UI.CreatePlanView(parent, ctx, opts)
         or A.L["Expected: each profit weighted by its chance to sell"]
       local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
       view.noteFull, view.noteShort = small and (small .. " · " .. why) or why, small
-      fitNote()
     end
+    fitNote()
     list:SetEmptyText(listMsg or "")
     list:SetRows(rows)
     -- the selection follows the action (kind + target); it goes when the action left the plan

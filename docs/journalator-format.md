@@ -62,8 +62,10 @@ No duration is stored. No link to the later outcome.
 |---|---|---|
 | seller invoice | `sales` | `gross=value cut=consignment depositBack=deposit buyer=playerName qty=count` |
 | buyer invoice | `purchases` | `price=value unit=floor(value/count) seller=playerName` |
-| Posting | `postings` | `unit` = buyout (commodity) or floor(total/count) (item); never `open`: state `sold`/`expired`/`cancelled` when paired with an imported sale or failure, else `imported`; `remaining=0` |
-| Failures | `failures` | `depositLost` = deposit share of the paired imported posting, else nil |
+| Posting | `postings` | `unit` = buyout (commodity) or floor(total/count) (item); never `open`: state `sold`/`expired`/`cancelled` of its last paired imported sale or failure, else `imported`; `remaining=0`, `soldQty`, `endT`, `ah` (from the cut of a sale of its own; nil without one) |
+| Failures | `failures` | `depositLost` = deposit share of the paired imported posting, else nil; `ah` from that posting |
+
+Pairing (`J.Pair`): a sale, expiry or cancel is paired with an imported posting of the same character and item, ranked by deposit (the sale's refunded deposit against the units it took, 5 % or 1 copper), a posting that still holds enough units, exactly that many units, the unit price against gross, then time (the posting before the outcome, at most 24 h plus 31 days earlier). `postingId` is the first posting; a sale on several posts sets the state of all. `DB` step `journalatorPairs` (`J.Relink`) pairs the records of earlier imports again.
 
 `char = character .. "-" .. realm`, `house = realm .. "-" .. faction`. Every imported record has `src="journalator"` and `key` (hash of kind, time, item, count, amounts, character, plus an occurrence number per store); keys are kept in `AHLEDGER_DB.importedKeys`. A record is also skipped when one of our own native records matches (sale/purchase: item, qty, amount; failure: item, qty, kind; posting: item, qty, deposit within 5 min), each native record absorbing one import, the closest in time first. For mail records Journalator's time is when the mail was closed and ours is its send time (or the sold notice), so the native record may be up to 31 days before Journalator's time (the mail lifetime) and up to 2 h after it.
 

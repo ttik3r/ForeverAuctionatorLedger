@@ -214,10 +214,10 @@ check(not t:find("Open your bags to record net worth", 1, true), "ledger net wor
 do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
   local tx = visibleTexts()
   for _, h in ipairs({ "CASH", "MATS", "GEAR", "CONS", "OTHER" }) do check(tx:find(h, 1, true), "net worth panel lacks the column " .. h) end
-  local function worthRow(char)
+  local function worthRow(char) -- the given character's row, else the first without a breakdown
     for _, e in ipairs(PG.frameOrder()) do
       local d = e.f.d
-      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (not char or d.char == char) then return e.f end
+      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (char and d.char == char or not char and not d.parts) then return e.f end
     end
   end
   local row = worthRow()
@@ -393,6 +393,78 @@ checkNoErrors("ledger open")
 -- every nav page, in order
 for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goblinomics", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
+end
+
+-- FAL-328: long values fit where a player reaches them through the tabs: two-unit amounts on Stats > Characters, the
+-- aging-stock change on the Ledger tile, a long crate fill and the Plan's summary under a gold, at the smallest window
+-- and the largest text.
+do
+  local SE, Sk = A.Settings, A.UI.Skin
+  local st = A.UI.Settings()
+  local w, h = win:GetSize()
+  local textKey = st.textSize
+  local function fits(fs)
+    local lay = fs and visible(fs) and PG.textLayout(fs, fs:GetWidth())
+    return lay and not lay.cut and lay.h <= fs:GetHeight() + 0.5 or false
+  end
+  local function clickTab(f, name) click(f, name); tickSeconds(0.5) end
+  local function tradeTab(key, label) -- at the largest text the destinations past the window's width fold into More
+    if visible(view.tradeTabs[key]) then return clickTab(view.tradeTabs[key], label) end
+    click(menuEntry(openMenu(view.tradeFlow.more, "trading More menu"), label), "More > " .. label); tickSeconds(0.5)
+  end
+  local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred
+    local fs
+    list.scrollBox:ForEachFrame(function(row)
+      if row.data and pred(row.data) and visible(row) then
+        for i, c in ipairs(list.columns) do if c.key == key then fs = row.cells[i].fs end end
+      end
+    end)
+    return fs
+  end
+
+  clickTab(view.tabs.stats, "Stats")
+  clickTab(view.pages.stats.rows.chars, "Stats Characters")
+  local worth = view.pages.stats.sections.chars.worthList
+  local function underGold(r) return r.gear ~= nil and r.gear < 10000 and r.other < 10000 end -- silver and copper
+  local gear, other = cell(worth, underGold, "gear"), cell(worth, underGold, "other")
+  check(fits(gear) and fits(other), "Stats > Characters: Gear and Other should show silver and copper whole")
+
+  local largest
+  for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
+  win:SetSize(840, 498)
+  SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  for _, pro in ipairs({ false, true }) do
+    if pro then clickTab(view.gob, "Goblinomics switch") end
+    if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end
+    local sub = lp.tiles[5].sub
+    check(sub:GetText():find("Greater Nature Protection Potion", 1, true) and fits(sub),
+      "Ledger: the change tile should show the aging-stock item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+  end
+
+  tradeTab("crates", "Crates")
+  local cr = view.pages.goldmaking.cr
+  clickTab(cr.chips.crates, "Crates view")
+  local fill = cell(cr.list, function(r) return r.crateID == 248704 end, "fillName")
+  check(fill and fill:GetText() == "16 Handful of Copper Bolts" and fits(fill), "Crates: the cheapest fill should fit with its count")
+
+  tradeTab("plan", "Plan")
+  tickWalks()
+  local plan, savedInvest = view.pages.goldmaking.planView, st.planInvest
+  click(plan.box.edit, "Plan invest box")
+  plan.box.edit:SetText("")
+  for ch in ("97s"):gmatch(".") do PG.char(ch) end
+  PG.key("Enter"); tickSeconds(0.5)
+  local divider = cell(plan.list, function(a) return a.divider end, "itemName")
+  check(plan.result.amount == 9700 and #plan.result.steps > 0 and fits(plan.summary) and fits(plan.note),
+    "Plan: the summary under a gold should fit, its note giving way")
+  check(divider and divider:GetText():find("Over budget", 1, true) and fits(divider), "Plan: the Over budget line should fit")
+  st.planInvest = savedInvest
+
+  SE.SetTextSize(st, textKey); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings()
+  win:SetSize(w, h)
+  clickTab(view.gob, "Goblinomics switch off")
+  clickTab(view.tabs.ledger, "Ledger")
+  checkNoErrors("FAL-328 long values")
 end
 
 -- Ledger nav: Bags sits right of Market, opens the Bags page and needs neither the range buttons nor Filters
@@ -8186,6 +8258,51 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
   checkNoErrors("gold only")
 end
+-- FAL-306: a sale mail read days after a 2 h auction shows on Activity at the auction's end, not "now"
+do
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo }
+  local name, fl = "Fadeleaf", "|cff1eff00|Hitem:3818::::::::|h[Fadeleaf]|h|r"
+  local p = A.Posting.Add({ itemID = 3818, link = fl, qty = 1, unit = 4000, duration = 1, deposit = 10 })
+  A.Posting.OnCreated(880306)
+  p.t = time() - 3 * 86400 -- posted three days ago, for 2 h
+  local inbox = { { subject = "Auction successful: " .. name, money = 3810,
+    invoice = { "seller", name, "Bob", 4000, 1, 10, 200, 0, 0, 0, 1, false } } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i) local m = inbox[i]; return nil, nil, "Auction House", m.subject, m.money, 0, 30, nil, true end
+  GetInboxInvoiceInfo = function(i) return unpack(inbox[i].invoice, 1, 12) end
+  MailFrame:Show(); PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.3)
+  inbox = {}; PG.fireEvent("MAIL_CLOSED"); MailFrame:Hide(); tickSeconds(0.3)
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved[1], saved[2], saved[3]
+  checkNoErrors("late sale mail")
+  local winShown = win:IsShown()
+  if not winShown then click(AHLedgerMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
+  -- both modes, through the Activity tab (Goblinomics has it right of Ledger)
+  for _, pro in ipairs({ false, true }) do
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), "Activity tab (pro=" .. tostring(pro) .. ")"); tickSeconds(0.5)
+    check(view.page == "activity", "the Activity tab did not open Activity (pro=" .. tostring(pro) .. ")")
+    local apx = view.pages.activity
+    click(apx.viewButtons.ah, "Auction House view")
+    click(apx.searchBox.edit, "activity search")
+    for ch in name:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local row = rowWhere(function(d) return d.itemName == name and d.kind == "sold" end)
+    check(row, "the late sale is not on the Activity list (pro=" .. tostring(pro) .. ")")
+    if row then
+      local when
+      for i, col in ipairs(apx.feed.columns) do if col.key == "t" then when = row.cells[i].fs:GetText() end end
+      when = when and when:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      check(when == A.Util.Ago(time() - (p.t + 2 * 3600)) and when ~= A.L["now"],
+        "the late sale's When should be the auction's end (2d ago), shows " .. tostring(when) .. " (pro=" .. tostring(pro) .. ")")
+    end
+    for _ in name:gmatch(".") do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  A.Mode.Set(false); tickSeconds(0.3)
+  if not winShown then win:Hide(); tickSeconds(0.2) end -- the next block clicks the mail frame under it
+  checkNoErrors("late sale on Activity")
+end
 -- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
 -- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
 -- update, so Activity shows the full sale (buyer, cut) and no estimate.
@@ -8232,6 +8349,14 @@ do
     check(b:GetText() == "No gold" and b:IsEnabled(), "gold e2e: the button after taking: " .. tostring(b:GetText()))
     check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
     check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
+    GameTooltip:Hide()
+    -- the pointer leaves for another frame: a refresh of the button must not take over that frame's tooltip
+    PG.fire(b, "OnLeave")
+    GameTooltip:SetOwner(mf, "ANCHOR_RIGHT"); GameTooltip:SetText("Another frame's tip"); GameTooltip:Show()
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+    U_.RefreshMailGold()
+    check(GameTooltip:IsShown() and tipText():find("Another frame's tip", 1, true) and not tipText():find("Gold only", 1, true),
+      "gold e2e: a button refresh replaced another frame's tooltip: " .. tipText())
     GameTooltip:Hide()
     check(#PG.chat == chat0, "gold e2e: a chat line appeared: " .. tostring(PG.chat[#PG.chat]))
     -- Activity: the full sale, from the invoice
@@ -8587,6 +8712,99 @@ do
   db.postings[id] = nil
   A.Data.Changed()
   C_Item.GetItemInfoInstant, C_Item.GetItemIconByID = realInfo, realIcon
+end
+
+do -- FAL-307: Data & backups > Import Journalator history pairs each sale and expiry with the posting it closed, by
+  -- deposit, quantity and price: the cheaper later post sold, the older one expired (oldest-first would swap them)
+  local U, L, now = A.Util, A.L, time()
+  local name = "Pairing Smoke Cloth"
+  local link = "|cffffffff|Hitem:90011::::::::|h[" .. name .. "]|h|r"
+  local T0, H = now - 30 * 3600, 3600
+  local function src() return { character = "Aldric", realm = "Normal", faction = "Alliance" } end
+  local function plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  JOURNALATOR_LOGS = {
+    Posting = {
+      { itemName = name, itemLink = link, buyout = 100, count = 5, deposit = 20, time = T0, source = src() },
+      { itemName = name, itemLink = link, buyout = 80, count = 5, deposit = 16, time = T0 + 600, source = src() },
+    },
+    Invoices = { { invoiceType = "seller", itemName = name, count = 5, value = 400, deposit = 16, consignment = 20,
+      time = T0 + H, source = src(), playerName = "Buyer" } },
+    Failures = { { failedType = "expired", itemName = name, count = 5, time = T0 + 25 * H, source = src() } },
+  }
+  check(win:IsShown(), "the window should still be open for the Journalator import")
+  if A.Mode.Pro() then click(view.gob, "return to Ledger"); tickSeconds(0.3) end
+  click(view.gear, "cog"); tickSeconds(0.3)
+  local sp = view.pages.settings
+  click(sp.rows.data, "settings Data & backups"); tickSeconds(0.3)
+  local jb = visibleButton("Import Journalator history")
+  check(jb and jb:IsEnabled(), "Import Journalator history should be enabled with Journalator's logs")
+  if jb then click(reveal(sp, jb), "Import Journalator history") end
+  for _ = 1, 40 do
+    if not A.JImport.running then break end
+    PG.tick(0.25)
+  end
+  tickSeconds(0.5); checkNoErrors("Journalator import")
+  check(not A.JImport.running, "the Journalator import did not finish")
+
+  for _, pro in ipairs({ false, true }) do
+    local mode = pro and "Goblinomics" or "Ledger"
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle"); tickSeconds(0.3) end
+    click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+    click(view.pages.ledger.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", mode .. ": All activity > did not open Activity")
+    click(visibleSearch(), "Activity search")
+    for ch in name:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local sold = rowWhere(function(d) return d.kind == "sold" and d.itemName == name end)
+    local expiry = rowWhere(function(d) return d.kind == "expired" and d.itemName == name end)
+    check(sold and expiry, mode .. ": the imported sale and expiry must be visible in Activity")
+    if sold and expiry then
+      local cells = {}
+      for _, c in ipairs(sold.cells or {}) do cells[#cells + 1] = c.fs and c.fs:GetText() or "" end
+      local row = plain(table.concat(cells, " "))
+      for _, want in ipairs({ name, " 5 ", plain(U.CoinsShort(80)) }) do
+        check(row:find(want, 1, true), mode .. ": the sale row should show " .. want .. ": " .. row)
+      end
+      local x, y = sold:GetCenter()
+      PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find(name, 1, true) and tip:find(L["Received %s, AH cut %s"]:format(U.Coins(416, true), U.Coins(20, true)), 1, true),
+        mode .. ": the sale tooltip should show its item and the 16c deposit refunded with the gross: " .. tip)
+      x, y = expiry:GetCenter()
+      PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+      tip = tipText()
+      check(tip:find(L["Deposit lost %s"]:format(U.Coins(20, true)), 1, true),
+        mode .. ": the expiry should lose the 20c deposit of the older post it closed: " .. tip)
+      PG.clickFrame(sold, 2); tickSeconds(0.3)
+      check(visibleTexts():find("Keep this item", 1, true), mode .. ": the paired sale should take its post's item (item actions)")
+      PG.key("Escape")
+    end
+    click(visibleSearch(), "clear Activity search")
+    for _ = 1, #name do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+    checkNoErrors(mode .. ": imported Journalator records in Activity")
+  end
+
+  -- Stats > By item: the post hint counts the sold post at or below the sale price and the expired one above it
+  goItems()
+  click(ip.searchBox.edit, "By item search box")
+  for ch in name:gmatch(".") do PG.char(ch) end
+  tickSeconds(0.5)
+  local irow = rowWhere(function(d) return d.itemName == name end)
+  check(irow, "Stats > By item should list the imported item")
+  if irow then
+    local x, y = irow:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = plain(tipText())
+    for _, want in ipairs({ L["~%s to sell"]:format(L["<1h"]), L["at or below"] .. " 100%", L["above"] .. " 0%" }) do
+      check(tip:find(want, 1, true), "the By item post hint should say " .. want .. ": " .. tip)
+    end
+  end
+  click(ip.searchBox.edit, "By item search box")
+  for _ = 1, #name do PG.key("Backspace") end
+  tickSeconds(0.3)
+  JOURNALATOR_LOGS = nil
+  checkNoErrors("Journalator import in the UI")
 end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale

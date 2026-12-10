@@ -814,7 +814,9 @@ function UI.CreateLedgerPage(parent, ctx)
     local top = RS.changes[1]
     change.changes = RS.changes
     if top then
-      changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold")
+      -- a long item name drops the action (the hover lists it in full)
+      changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
+        S.ItemName(top.itemName or "?", top.itemID, top.link))
     else
       changeTile:SetRanged(range, S.Color("-", "dim"), S.Color(A.L["nothing to fix in this range"], "muted"), "accent")
     end
