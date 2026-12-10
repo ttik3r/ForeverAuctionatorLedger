@@ -265,5 +265,57 @@ return {
       end,
     },
   },
+  {
+    name = "ledger-recent-tip",
+    title = "A player hovers a Recent activity row on the Ledger, reads its tooltip, and clicks it into Activity",
+    covers = { "fal-335-recent-tip" },
+    features = { "Activity", "How it works" },
+    boot = { pro = false },
+    run = function(P)
+      local view, page = P.view(), ledger(P)
+      local function shown()
+        local out = {}
+        for _, r in ipairs(page.recentRows) do if r:IsVisible() and r.e then out[#out + 1] = r end end
+        return out
+      end
+      local rows = shown()
+      P.step("the Recent activity rows have a tooltip")
+      P.expect(#rows >= 3, "Recent activity lists rows (" .. #rows .. ")")
+      local ahRow, otherRow
+      for _, r in ipairs(rows) do
+        if r.e.other then otherRow = otherRow or r else ahRow = ahRow or r end
+      end
+      for _, r in ipairs({ ahRow or false, otherRow or false }) do
+        if r then
+          local name = plain(P, r.name:GetText())
+          P.expect(name ~= "", "the row shows what it is about")
+          local tip = P.hover(r)
+          if P.expect(tip, "hovering the " .. (r.e.other and "Other" or "AH") .. " row " .. name .. " shows a tooltip") then
+            P.expect(tip:find(name, 1, true), "the tooltip names the row (" .. name .. ")", tip)
+            P.expect(tip:find("Click: open it in Activity", 1, true), "the tooltip says a click opens it in Activity", tip)
+          end
+          P.unhover()
+          P.expect(P.tooltip() == nil, "the tooltip goes when the mouse leaves the row")
+        end
+      end
+      P.expect(ahRow, "Recent activity has an AH row")
+      P.expect(otherRow, "Recent activity has an Other row")
+      P.look("Recent activity tooltips")
+
+      P.step("the click does what the tooltip says")
+      for _, want in ipairs({ "ah", "other" }) do
+        local r
+        for _, x in ipairs(shown()) do
+          if (x.e.other and "other" or "ah") == want then r = x; break end
+        end
+        if P.expect(r, "a visible " .. want .. " row to click") then
+          P.click(r)
+          P.eq(view.page, "activity", "the " .. want .. " row opens Activity")
+          P.eq(P.view().pages.activity.view, want, "Activity shows the " .. want .. " view the event lives in")
+          P.open("ledger")
+        end
+      end
+    end,
+  },
 }
 

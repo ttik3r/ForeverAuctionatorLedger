@@ -286,4 +286,66 @@ return {
       P.look("plan 97s")
     end,
   },
+  {
+    name = "stats-char-pick",
+    title = "A player picks a character on Stats > Characters and Stats > Capital and sees which one is picked",
+    covers = { "fal-335-char-pick", "fal-335-filters-width" },
+    features = { "Stats" },
+    boot = { pro = true, size = "840x498", text = "largest" },
+    run = function(P)
+      local A = P.A
+      local view = P.view()
+      local page = view.pages.stats
+      -- The drawn row of `list` showing character `char`, or nil when it is scrolled out.
+      local function rowOf(list, char)
+        local found
+        list.scrollBox:ForEachFrame(function(row)
+          if row.data and row.data.char == char and row:IsVisible() then found = row end
+        end)
+        return found
+      end
+      local function picked(list, char) -- the drawn rows showing as picked
+        local out = {}
+        list.scrollBox:ForEachFrame(function(row)
+          if row.data and row:IsVisible() and row.sel and row.sel:IsShown() then out[#out + 1] = row.data.char end
+        end)
+        return out
+      end
+      for _, e in ipairs({
+        { key = "chars", name = "Stats > Characters", list = function() return page.sections.chars.worthList end },
+        { key = "capital", name = "Stats > Capital", list = function() return page.sections.capital.charList end },
+      }) do
+        P.step(e.name .. ": click a character")
+        P.open("stats")
+        P.click(page.rows[e.key])
+        P.eq(page.section, e.key, e.name .. " opens")
+        local list = e.list()
+        local rows = list.rows or {}
+        if P.expect(#rows >= 2, e.name .. ": the test needs two character rows, not " .. #rows) then
+          P.eq(#picked(list), 0, e.name .. ": no row shows as picked before a click")
+          local char = rows[1].char
+          local row = rowOf(list, char)
+          if P.expect(row, e.name .. ": the row of " .. char .. " is on screen") then
+            P.click(row)
+            P.eq(A.UI.state.char, char, e.name .. ": the click filters the window to the character")
+            P.eq(view.filters:GetText(), "Filters (1)", e.name .. ": the Filters button counts the pick")
+            local lay = P.PG.textLayout(view.filters.fs, view.filters.fs:GetWidth())
+            P.expect(not lay.cut and lay.w <= view.filters.fs:GetWidth() + 0.5,
+              e.name .. ": \"Filters (1)\" is drawn whole at the largest text in the smallest window (needs "
+              .. lay.w .. " in " .. view.filters.fs:GetWidth() .. ")")
+            P.see("Filters (1)")
+            local on = picked(list)
+            P.eq(#on, 1, e.name .. ": exactly one row shows as picked")
+            P.eq(on[1], char, e.name .. ": the picked row is the clicked character")
+            P.look(e.name .. " picked")
+
+            P.step(e.name .. ": Filters clears the pick")
+            P.choose(view.filters, "All characters")
+            P.eq(A.UI.state.char, nil, e.name .. ": All characters clears the filter")
+            P.eq(#picked(list), 0, e.name .. ": no row shows as picked after the filter is cleared")
+          end
+        end
+      end
+    end,
+  },
 }

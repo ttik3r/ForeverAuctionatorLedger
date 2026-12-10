@@ -211,4 +211,92 @@ return {
       P.mail.close()
     end,
   },
+  {
+    name = "mail-toast-fit",
+    title = "A player collects mail of every kind and the summary toast keeps its closed line to one line, at every text size",
+    covers = { "fal-340-toast-fit" },
+    features = { "Selling", "What gets counted" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local A, PG = P.A, P.PG
+      local MT = A.UI.MailToast
+      local AH = "Auction House"
+      -- One mailbox visit: six kinds of mail arrive and the player presses Take on each; the toast shows when the
+      -- collecting goes quiet. The Take button of the first row is the mail that is left, as the rows close up.
+      local function collect()
+        P.mail.add { sender = AH, subject = AUCTION_SOLD_MAIL_SUBJECT:format("Linen Cloth (20)"), money = 500000 }
+        P.mail.add { sender = "Altcharacter", subject = "gold", money = 10000000 }
+        P.mail.add { sender = "Vendor", subject = "ore", cod = 300, items = { { 2589, 20 } } }
+        P.mail.add { sender = AH, subject = AUCTION_WON_MAIL_SUBJECT:format("Silk Cloth (5)"), items = { { 4306, 5 } } }
+        P.mail.add { sender = AH, subject = AUCTION_EXPIRED_MAIL_SUBJECT:format("Peacebloom"), items = { { 14047, 2 } } }
+        P.mail.add { sender = AH, subject = AUCTION_REMOVED_MAIL_SUBJECT:format("Earthroot"), items = { { 14047, 3 } } }
+        P.mail.open()
+        for _ = 1, 6 do P.mail.clickTake(1) end
+        P.eq(#P.mail.list(), 0, "every mail was taken")
+        P.wait(A.MailSummary.IDLE + 1)
+        P.mail.close()
+      end
+      -- The text is drawn in runs, and the renderer spaces them its own way: compare without spaces.
+      local function squash(t) return (P.Ids.plain(t or ""):gsub("%s+", "")) end
+      local function drawn(t, why)
+        P.expect(squash(P.text()):find(squash(t), 1, true), why .. ": \"" .. squash(t) .. "\" is not drawn")
+      end
+      local function closedLine(where)
+        local f = MT.Frame()
+        if not P.expect(f and f:IsShown(), where .. ": the summary toast shows after the collecting") then return end
+        P.expect(not f.open, where .. ": it starts closed")
+        local counts = f.counts
+        P.expect(counts:IsShown(), where .. ": the closed line is shown")
+        local lay = PG.textLayout(counts, counts:GetWidth())
+        P.expect(#lay.lines == 1 and not lay.cut, where .. ": the closed line is one line (" .. #lay.lines .. " lines, cut " .. tostring(lay.cut) .. ")",
+          counts:GetText())
+        local _, size = counts:GetFont()
+        P.expect(counts:GetStringHeight() < 2 * size, where .. ": the closed line is one font high, not wrapped (" ..
+          counts:GetStringHeight() .. " for a " .. size .. " font)")
+        P.expect(f:GetHeight() <= 40, where .. ": the closed strip is one line tall (" .. f:GetHeight() .. ")")
+        local l, b, w, h = counts:GetRect()
+        local L, B, W, H = f:GetRect()
+        P.expect(l >= L - 0.5 and l + w <= L + W + 0.5 and b >= B - 0.5 and b + h <= B + H + 0.5,
+          where .. ": the closed line stays inside the toast")
+        local shown = P.Ids.plain(counts:GetText())
+        drawn(shown, where .. ": the closed line is drawn whole")
+        P.expect(squash(shown):find(squash(A.L["sold"]), 1, true), where .. ": the closed line counts the sale", shown)
+        local folded = false
+        for n = 1, 6 do if shown:find(P.Ids.plain(A.L["+%s more"]:format(n)), 1, true) then folded = true end end
+        P.expect(folded, where .. ": the counts that do not fit are folded into \"+N more\"", shown)
+        P.look(where .. " toast", { f })
+        return f
+      end
+      local function card(f, where)
+        P.click(f)
+        P.expect(f.open, where .. ": a click opens the card")
+        local rows = MT.Rows(A.MailSummary.Summary())
+        P.eq(#rows, 6, where .. ": the card has a row for each of the six kinds")
+        for _, r in ipairs(rows) do
+          drawn(r[1], where .. ": the card lists the row, which the closed line folded away")
+        end
+        P.look(where .. " card", { f })
+        P.rightClick(f)
+        P.expect(not f:IsShown(), where .. ": a right-click closes it")
+        P.wait(1)
+      end
+
+      P.step("the default text size")
+      collect()
+      local f = closedLine("default text")
+      if f then card(f, "default text") end
+
+      P.step("the largest text size")
+      P.textSize("largest")
+      collect()
+      f = closedLine("largest text")
+      if f then card(f, "largest text") end
+
+      P.step("back to the default size on the same toast")
+      P.textSize("normal")
+      collect()
+      f = closedLine("default text again")
+      if f then card(f, "default text again") end
+    end,
+  },
 }

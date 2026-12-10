@@ -9,7 +9,7 @@ local function bugReport(P)
   local d = AHLedgerBugReport
   if not P.expect(d and d:IsShown(), "the bug report dialog opens") then return end
   local report = d.edit:GetText()
-  P.expect(report:find("AHLedger bug report", 1, true), "the copyable report identifies the add-on")
+  P.expect(report:find("Forever Auctionator Ledger bug report", 1, true), "the copyable report identifies the add-on")
   P.expect(report:find(P.A.Version(), 1, true), "the report includes the installed version")
   P.see(P.A.LINKS.discord, "the report dialog shows the Discord invite")
   P.look("bug report", { d })
@@ -62,6 +62,11 @@ return {
       P.look("about links")
       P.click(settings.aboutBug)
       bugReport(P)
+      -- A player expects Escape on the report to close only the report (FAL-354: with nothing focused it closes the
+      -- Ledger window too). Reopen Settings when the window went, so the rest of the journey runs.
+      P.expect(P.window():IsShown(), "Escape on the bug report leaves the Ledger window open")
+      P.open("settings")
+      P.eq(P.view().page, "settings", "the player reopens Settings")
       -- The website link is published in the install README, not in the game window.
       P.step("find the website from the install README")
       local readme = assert(io.open("README.md", "r"))
@@ -89,7 +94,7 @@ return {
   {
     name = "command-pages",
     title = "The commands listed in Help open their pages and dialogs",
-    covers = {},
+    covers = { "fal-330-sniper-command" },
     features = { "Commands and bug reports" },
     boot = { pro = false },
     run = function(P)
@@ -115,6 +120,7 @@ return {
         P.slash("/fal " .. (tool == "snipe" and "sniper" or tool))
         P.eq(P.view().page, "goldmaking", "the command opens the tools page")
         P.eq(A.DB.Get().settings.goldTab, tool == "snipe" and "sniper" or tool, "the command picks " .. (tool == "snipe" and "sniper" or tool))
+        P.eq(P.view().trade, tool, "the " .. tool .. " tab is the one showing after /fal " .. (tool == "snipe" and "sniper" or tool))
       end
       P.slash("/fal pro off")
       P.eq(P.pro(), false, "/fal pro off switches back")
@@ -142,6 +148,76 @@ return {
       for _, cmd in ipairs({ "ledger", "activity", "market", "bags", "stats", "options", "export", "restore", "bug", "setup" }) do
         P.expect(chatSince(P, mark, cmd), "unknown command usage lists " .. cmd)
       end
+    end,
+  },
+  {
+    name = "bug-report",
+    title = "A player picks where and what in /fal bug and copies one line or a filled-in GitHub link",
+    covers = { "fal-347-bug-report" },
+    features = { "Commands and bug reports" },
+    boot = { pro = false, size = "1100x700" },
+    run = function(P)
+      local A, L = P.A, P.A.L
+      local mark = P.mark()
+      P.step("open the report from the Bags page")
+      P.open("bags")
+      P.slash("/fal bug")
+      local d = AHLedgerBugReport
+      if not P.expect(d and d:IsShown(), "/fal bug opens the report dialog") then return end
+      local function report() return d.edit:GetText() end
+      P.expect(report():find("Area: bags", 1, true), "the area starts on the page that is open")
+      P.eq(d.area.frame:GetText(), A.Modules.Label("bags"), "the area menu reads the open page")
+      seeText(P, L["Nothing is sent. No names, realms or gold amounts are in it."])
+      P.look("bug report on the Bags page")
+
+      P.step("pick where, what, and say it in a few words")
+      P.choose(d.area.frame, A.Modules.Label("sniper"))
+      P.eq(d.area.frame:GetText(), A.Modules.Label("sniper"), "the area menu shows the pick")
+      P.expect(report():find("Area: sniper", 1, true) and report():find("\nsniper: module on", 1, true),
+        "picking Sniper puts its facts in the report")
+      P.choose(d.problem.frame, L["A button, key or menu does nothing"])
+      P.expect(report():find("Problem: Does nothing", 1, true), "picking what happens changes the report")
+      P.type(d.said.edit, "Buy key does nothing")
+      P.expect(report():find("What happened: Buy key does nothing", 1, true), "the typed words are in the report")
+      P.look("bug report picked")
+
+      P.step("copy the Discord line or the GitHub link")
+      local line = d.discord.edit:GetText()
+      P.expect(not line:find("\n", 1, true)
+        and line:find("Area: sniper | Problem: Does nothing | What happened: Buy key does nothing", 1, true),
+        "the Discord box holds one line with the picks and words", line:sub(1, 160))
+      local url = d.github.edit:GetText()
+      P.expect(url:find(A.BugReport.ISSUE_URL, 1, true) == 1 and url:find("&steps=Buy%20key%20does%20nothing", 1, true)
+        and url:find("&version=" .. A.Version(), 1, true),
+        "the GitHub box holds the issue link already filled in", url:sub(1, 200))
+      P.expect(#url <= A.BugReport.URL_MAX and #line <= A.BugReport.DISCORD_MAX, "both copy boxes stay within what Discord and GitHub accept")
+      P.click(d.github.edit)
+      P.type(d.github.edit, "typed over")
+      P.eq(d.github.edit:GetText(), url, "typing into the link box puts the link back")
+      P.type(d.discord.edit, "typed over")
+      P.eq(d.discord.edit:GetText(), line, "typing into the Discord box puts the line back")
+      P.type(d.edit, "typed over")
+      P.eq(d.edit:GetText(), d.text, "typing into the report puts the report back")
+
+      P.step("no names, realms or gold amounts, and nothing sent")
+      local who = A.Util.Char() or ""
+      for _, part in ipairs({ who, who:match("^[^-]+") or "", who:match("%-(.+)$") or "" }) do
+        if #part >= 3 then
+          for what, text in pairs({ report = report(), discord = line, github = url }) do
+            P.expect(not text:find(part, 1, true), "the " .. what .. " leaves out the character name and realm")
+          end
+        end
+      end
+      P.eq(P.calls(nil, mark + 1), 0, "the report spends, posts or cancels nothing")
+
+      P.step("reopened, the words start empty on the page then open")
+      P.escape()
+      P.expect(not d:IsShown(), "Escape closes the report")
+      P.open("ledger")
+      P.slash("/fal bug")
+      P.eq(d.said:GetText(), "", "a reopened report starts with no words")
+      P.expect(report():find("Area: ledger", 1, true), "a reopened report presets the page that is open")
+      P.expect(not report():find("What happened", 1, true), "the earlier words are gone")
     end,
   },
   {
