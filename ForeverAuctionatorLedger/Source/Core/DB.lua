@@ -625,6 +625,44 @@ local function repairKind(db)
   end
 end
 
+-- A cancel fee that is a purchase's price (FAL-305): the recorder took the money drop of an AH purchase made within
+-- seconds of a cancel as the fee. A failure whose fee equals the price of one purchase within FEE_BUY_WINDOW seconds,
+-- or the sum of the purchases of one item by one character in that window (a commodity buy over several price tiers
+-- records one purchase per tier), loses the fee, and so does its posting's cancelFee. Idempotent: a cleared fee is not
+-- looked at again.
+local FEE_BUY_WINDOW = 60
+local function boughtFee(f, purchases)
+  local sums = {}
+  for _, b in ipairs(type(purchases) == "table" and purchases or {}) do
+    if type(b) == "table" and type(b.price) == "number" and math.abs((b.t or 0) - (f.t or 0)) <= FEE_BUY_WINDOW then
+      if b.price == f.fee then return true end
+      if b.itemID then
+        local k = tostring(b.char) .. "/" .. b.itemID
+        sums[k] = (sums[k] or 0) + b.price
+        if sums[k] == f.fee then return true end
+      end
+    end
+  end
+  return false
+end
+
+local function clearBuyFees(db)
+  local function fix(failures, purchases, postings)
+    for _, f in ipairs(type(failures) == "table" and failures or {}) do
+      if type(f) == "table" and f.kind == "cancelled" and type(f.fee) == "number" and f.fee > 0
+         and boughtFee(f, purchases) then
+        f.fee = nil
+        local p = f.postingId and type(postings) == "table" and postings[f.postingId]
+        if type(p) == "table" then p.cancelFee = nil end
+      end
+    end
+  end
+  fix(db.failures, db.purchases, db.postings)
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" then fix(m.failures, m.purchases, m.postings) end
+  end
+end
+
 -- "Unexplained (restricted)" lines in ± pairs (FAL-288): a 0 balance read at a loading screen booked the whole balance
 -- out at one restriction's end, and the next end booked it back plus whatever changed in between. A pair is a
 -- character's next such line, within 10 minutes, that gives back at least what the one before took and at most a
@@ -700,6 +738,7 @@ local STEPS = {
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
+  { "cancelFeeBuy", function(db) clearBuyFees(db) end },
 }
 
 function DB.Remigrate(db)
