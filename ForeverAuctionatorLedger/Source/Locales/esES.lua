@@ -2360,7 +2360,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["cancelled listings"] = "anuncios cancelados"
   L["Deposits paid on posts"] = "Dep. al publicar"
   L["Deposits refunded on sales"] = "Dep. devueltos"
-  L["Total fees (cut, deposits lost, cancel fees)"] = "Costes totales (comisión, depósitos perdidos, cancelación)"
+  L["Total fees (cut, deposits lost, cancel fees)"] = "Costes totales (comisión, depósitos, cancelación)"
   L["Where the fees go"] = "A dónde van las comisiones"
   L["Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs."] = "Los porcentajes son sobre las ventas brutas. Los depósitos pagados se reembolsan cuando el objeto se vende; solo los anuncios caducados y cancelados los pierden."
   L["Gross sales %s"] = "Ventas brutas %s"
