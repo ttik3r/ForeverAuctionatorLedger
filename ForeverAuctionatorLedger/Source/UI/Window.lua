@@ -381,13 +381,14 @@ end
 
 -- Open the standalone window on one of the nav pages (UI.PAGES keys). Returns false for an unknown page.
 function UI.OpenPage(key)
-  local mod = key == "sniper" and "sniper" or A.Modules.ForPage(UI.PageKey(key))
+  local sniper = key == "sniper"
+  local mod = sniper and "sniper" or A.Modules.ForPage(UI.PageKey(key))
   if mod and not A.Modules.On(mod) then A.Modules.Tell(mod); return true end
   key = UI.PageKey(key)
   local f = UI.GetWindow()
   if not (f and f.view and f.view:HasPage(key)) then return false end -- SetPage builds the page, and only when the mode shows it
   f:Show()
-  f.view:SetPage(key)
+  if sniper then f.view:SetTrade("snipe") else f.view:SetPage(key) end
   return true
 end
 

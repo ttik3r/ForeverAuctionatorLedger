@@ -139,6 +139,99 @@ function UI.AddMarkEntries(root, itemID)
   end)
 end
 
+-- Is the Auction House window open?
+function UI.AHOpen()
+  return type(AuctionHouseFrame) == "table" and AuctionHouseFrame:IsShown() == true
+end
+
+-- Searches the Auction House for an item by its exact name on Auctionator's Shopping tab (the AH must be open). A search
+-- that cannot run says why in chat; it never opens another window.
+function UI.SearchOnAH(name)
+  if not UI.AHOpen() then return A.Print(L["can't search the Auction House: %s"]:format(L["Auction House closed"])) end
+  if type(name) ~= "string" or name == "" then return A.Print(L["nothing to search for yet: the item name is not loaded"]) end
+  local ok, why = A.History.SearchExact({ name })
+  if not ok then A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
+end
+
+-- After a shopping list change: what happened on Auctionator's side, when it is not in sync yet.
+local function shoppingSyncNote(why)
+  if not why then return end
+  if why == A.History.WAIT_AH then
+    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(A.Shopping.LIST_NAME))
+  end
+  A.Print(L["shopping list not saved: %s"]:format(tostring(why)))
+end
+
+-- Puts the item on the Ledger's shopping list (Ledger/Shopping.lua), or takes it off when it is on it. name: the item's
+-- exact name when the caller has it. An item whose name is not loaded yet is not added (its placeholder is for chat only).
+function UI.ToggleShoppingItem(itemID, name)
+  local db, S = A.DB.Get(), A.Shopping
+  local real = A.Market.NameOf(itemID) or name
+  local label = real or L["item %s"]:format(itemID)
+  if S.Has(db, itemID) then
+    local _, why = S.Remove(db, itemID)
+    A.Print(L["%s taken off the shopping list"]:format(label))
+    return shoppingSyncNote(why)
+  end
+  local added, why = S.Add(db, itemID, real)
+  if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
+  shoppingSyncNote(why)
+end
+
+-- Is the item on the Market watch? An empty watchlist shows (and pinning starts from) the default list, so that counts.
+function UI.ItemWatched(itemID)
+  local key, W, st = tostring(itemID), A.Watch, UI.Settings()
+  if #W.All(st) == 0 then return A.Market.IsPinned(A.Market.DefaultWatchlist(A.DB.Get(), time(), 10), key) end
+  return W.GroupOf(st, key) ~= nil
+end
+
+-- The entries every item row's right-click menu shares, in this order: Add to / Remove from the shopping list, Add to /
+-- Remove from Market watch, Search on the AH now (greyed out while the Auction House is closed), Open in Market, a
+-- divider and the Keep / Ignore marks (UI.AddMarkEntries). root: the MenuUtil root of UI.OpenMenu. opts.name: the item's
+-- name when the caller has it. Nothing is added for a row without an item ID. The shopping list and Market entries are
+-- left out while their module is off.
+function UI.AddItemEntries(root, itemID, opts)
+  if type(itemID) ~= "number" then return end
+  local name = (opts and opts.name) or A.Market.NameOf(itemID)
+  if A.Modules.On("shopping") then
+    local on = A.Shopping.Has(A.DB.Get(), itemID)
+    root:CreateButton(on and L["Remove from shopping list"] or L["Add to shopping list"], function()
+      UI.ToggleShoppingItem(itemID, name)
+    end)
+  end
+  local market = A.Modules.On("market")
+  if market then
+    local key = tostring(itemID)
+    local pinned = UI.ItemWatched(itemID)
+    root:CreateButton(pinned and L["Remove from Market watch"] or L["Add to Market watch"], function()
+      A.Market.TogglePin(UI.Settings(), key, A.DB.Get(), time())
+      A.Data.Changed()
+    end)
+  end
+  local open = UI.AHOpen()
+  local search = root:CreateButton(open and L["Search on the AH now"] or L["Search on the AH now (Auction House closed)"], function()
+    UI.SearchOnAH(name)
+  end)
+  if not open and search and search.SetEnabled then search:SetEnabled(false) end
+  if market then
+    root:CreateButton(L["Open in Market"], function() UI.OpenItem(itemID) end)
+  end
+  root:CreateDivider()
+  UI.AddMarkEntries(root, itemID)
+end
+
+-- The shared item menu on its own: a title with the item's name, then UI.AddItemEntries. Rows whose list has no menu of its
+-- own open this one on right-click (UI.CreateList).
+function UI.OpenItemMenu(owner, itemID, name)
+  if type(itemID) ~= "number" then return end
+  name = name or A.Market.NameOf(itemID)
+  UI.OpenMenu(owner, function(_, root)
+    root:CreateTitle(name or L["item %s"]:format(itemID))
+    UI.AddItemEntries(root, itemID, { name = name })
+  end)
+end
+
 -- Scrollable, selectable text box with the CSV .
 local exportFrame
 function UI.ShowExport(text, caption)

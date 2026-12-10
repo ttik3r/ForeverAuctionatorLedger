@@ -12,7 +12,7 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "ahVisits", "version" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "shopping", "ahVisits", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -248,17 +248,25 @@ local function canon(v, out)
     out[#out + 1] = tostring(v)
   end
 end
-local SKIP = { id = true, postingId = true, imp = true }
+local SKIP = { id = true, postingId = true, imp = true, mailT = true }
 -- A Journalator record is its import key (a hash of what Journalator logged: time, item, count, amounts,
 -- character, occurrence), so the fields the importer and its relink derive (state, ah, soldQty, endT, depositLost,
 -- the links) never make two copies of it differ.
+-- The FAL-306 clamp is read the same way on both sides, so an export from before it matches the clamped save and
+-- the other way round: a sale by its mail time (mailT, else t), a posting's endT no later than its auction's end.
 local function identity(rec, isPosting)
   if rec.src == "journalator" and type(rec.key) == "string" then return "src=journalator,key=" .. rec.key end
   local out = {}
   local keys = {}
   for k in pairs(rec) do if not SKIP[k] and not (isPosting and k == "state") then keys[#keys + 1] = k end end
   table.sort(keys)
-  for _, k in ipairs(keys) do out[#out + 1] = k .. "="; canon(rec[k], out); out[#out + 1] = "," end
+  local endOf = isPosting and A.Match.EndOf(rec)
+  for _, k in ipairs(keys) do
+    local v = rec[k]
+    if k == "t" and not isPosting and rec.mailT ~= nil then v = rec.mailT
+    elseif k == "endT" and endOf and type(v) == "number" and v > endOf then v = endOf end
+    out[#out + 1] = k .. "="; canon(v, out); out[#out + 1] = ","
+  end
   return table.concat(out)
 end
 
@@ -411,6 +419,18 @@ function X.Merge(db, data)
   -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
   local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
   fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys"); fill("kept"); fill("ignoredItems")
+  -- the shopping list is an array: entries of items not on it yet are appended
+  if type(data.shopping) == "table" then
+    db.shopping = db.shopping or {}
+    local have = {}
+    for _, e in ipairs(db.shopping) do have[e.itemID] = true end
+    for _, e in ipairs(data.shopping) do
+      if type(e) == "table" and type(e.itemID) == "number" and type(e.name) == "string" and not have[e.itemID] then
+        have[e.itemID] = true
+        db.shopping[#db.shopping + 1] = { itemID = e.itemID, name = e.name }
+      end
+    end
+  end
   -- Separate saves can mark the same item differently. Preserve Ignore if they disagree.
   if db.kept and db.ignoredItems then for id in pairs(db.ignoredItems) do db.kept[id] = nil end end
   if type(db.settings) == "table" then

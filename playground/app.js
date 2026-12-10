@@ -143,6 +143,7 @@ async function start() {
   lua.global.set('__read', (p) => files.get(p) ?? undefined);
   lua.global.set('__emit', (...a) => emit(...a));
   lua.global.set('__measure', measure);
+  if (params.get("locale")) lua.global.set("__locale", params.get("locale"));
   try {
     await lua.doString(files.get('playground/wow/load.lua'));
     // The add-ons' files: the Lua side walks their .toc and XML includes and names what it still lacks, until nothing new.

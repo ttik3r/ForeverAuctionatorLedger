@@ -1001,14 +1001,16 @@ function S.FitWidth(b, minW, pad)
 end
 
 -- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
--- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). dd.frame is the button and
--- dd.Update() redraws its label (call it when the value changed elsewhere).
+-- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). An item { title = text } is a
+-- heading in the menu, not a choice. dd.frame is the button and dd.Update() redraws its label (call it when the value
+-- changed elsewhere).
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, it in ipairs(opts.items()) do
-        root:CreateRadio(it.text, function() return opts.get() == it.value end, function() opts.set(it.value) end)
+        if it.title then root:CreateTitle(it.title)
+        else root:CreateRadio(it.text, function() return opts.get() == it.value end, function() opts.set(it.value) end) end
       end
     end)
   end)
@@ -1017,7 +1019,7 @@ function S.Dropdown(parent, opts)
   function dd.Update()
     local cur = opts.get()
     for _, it in ipairs(opts.items()) do
-      if it.value == cur then b:SetText(it.text); return end
+      if it.value ~= nil and it.value == cur then b:SetText(it.text); return end
     end
     b:SetText("")
   end
@@ -1297,7 +1299,7 @@ function S.SearchBox(parent, placeholder, onChange, delay)
 end
 
 -- A read-only one-line field holding text to copy (a link): clicking selects all, so Ctrl+C copies it, and typing
--- puts the text back. box.edit is the EditBox.
+-- puts the text back. box.edit is the EditBox; box:SetValue(text) changes the text it holds.
 function S.LinkBox(parent, w, text)
   local f = CreateFrame("Frame", nil, parent)
   f:SetSize(w, S.theme.btnH)
@@ -1319,7 +1321,14 @@ function S.LinkBox(parent, w, text)
   e:SetScript("OnTextChanged", function(self, user)
     if user then self:SetText(text); self:HighlightText() end
   end)
+  e.readOnly = true -- typing puts the text back; the layout scan lets its one line run past the box (it scrolls)
   f.edit = e
+  function f:SetValue(t)
+    text = t
+    e:SetMaxLetters(0) -- no cap: a GitHub link runs to thousands of characters
+    e:SetText(t)
+    e:SetCursorPosition(0)
+  end
   S.Track(f, function(self) followHeight(self, S.theme.btnH) end)
   return f
 end
