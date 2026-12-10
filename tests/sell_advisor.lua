@@ -471,6 +471,13 @@ return function(A, eq, fresh, NOW)
   eq(keep.total, 30, "worth its vendor price there"); eq(got.total, 1000, "and out of the bag total")
   SA.Regroup(A.DB.Get())
   eq(SA.KeepGroup(got) and SA.KeepGroup(got).items[1].itemID, KNIFE, "a regroup keeps the tool kept")
+  -- Ignore still applies to a tool (FAL-294): it leaves every list, Keep group included; unignored, a pass brings it back
+  A.IgnoredItems.Set(A.DB.Get(), KNIFE, true); drain()
+  local inItems = false
+  for _, it in ipairs(got.items) do if it.itemID == KNIFE then inItems = true end end
+  eq(SA.KeepGroup(got) == nil and not inItems, true, "an ignored tool: in no list, not even Keep")
+  A.IgnoredItems.Set(A.DB.Get(), KNIFE, false); SA.Scan(); drain()
+  eq(SA.KeepGroup(got) and SA.KeepGroup(got).items[1].itemID, KNIFE, "unignored, the tool is kept again")
   line = 186
   SA.Scan(); drain()
   eq(SA.KeepGroup(got), nil, "a miner's Skinning Knife: not kept")
