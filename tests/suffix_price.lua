@@ -202,6 +202,119 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse, Enum = savedAH, savedEnum
 
+  -- # FAL-358: held stock, Capital, Results, Flips, loot and purchases price random-suffix gear at its own version
+  eq(H.VersionKey and H.VersionKey(BEAR), GR, "version key of the Bear link")
+  eq(H.VersionKey and H.VersionKey(OWL), GR_NONE, "version key of a suffix nobody priced")
+  eq(H.VersionKey and H.VersionKey(PLAIN), nil, "no version key without a suffix")
+  eq(H.VersionKey and H.VersionKey(ID), nil, "no version key for an item id")
+  eq(H.PriceKey and H.PriceKey(ID, GR), GR, "a version with prices is priced at its own key")
+  eq(H.PriceKey and H.PriceKey(ID, GR_NONE), BASE, "a version without prices: the item id's key")
+  local CH, I, M = A.Util.Char(), A.Inventory, A.Market
+
+  -- ## the bag scan keeps the versions; a snapshot that only changes them bumps the stamp
+  fresh(); local db0 = A.DB.Get()
+  local slots = { [0] = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = OWL },
+    { itemID = ID, stackCount = 1, hyperlink = PLAIN } } }
+  local counts, versions = A.InventoryRecorder.Count({ 0 }, function(b) return slots[b] and #slots[b] or 0 end,
+    function(b, s) return slots[b][s] end)
+  eq(counts[ID], 3, "bag count of the item, every version")
+  eq(versions and versions[ID] and versions[ID][GR], 1, "bag scan: the Bear version")
+  eq(versions and versions[ID] and versions[ID][GR_NONE], 1, "bag scan: the Owl version")
+  I.Set(db0, CH, "bags", counts, NOW, versions)
+  local stored = db0.inv[CH].versions and db0.inv[CH].versions.bags
+  eq(stored and stored[ID] and stored[ID][GR], 1, "the snapshot keeps the Bear version")
+  local stamp = I.Stamp()
+  I.Set(db0, CH, "bags", counts, NOW, versions)
+  eq(I.Stamp(), stamp, "the same snapshot again: no new stamp")
+  I.Set(db0, CH, "bags", counts, NOW, { [ID] = { [GR] = 2 } })
+  eq(I.Stamp() ~= stamp, true, "a snapshot whose versions changed: a new stamp")
+  I.Set(db0, CH, "bags", counts, NOW, versions)
+
+  -- ## net worth: the Bear at its version's price, the Owl and the plain one at the item id's
+  local function held(key) return M.HeldValue(tostring(key), NOW, db0) end
+  eq((held(GR) or 0) > (held(BASE) or 0), true, "the Bear's after-cut value is above the item id's")
+  local worth, unpricedN = I.Value(db0, CH, held, NOW)
+  eq(worth, held(GR) + 2 * held(BASE), "net worth prices each version")
+  eq(unpricedN, 0, "nothing unpriced")
+  local oldInv = { [CH] = { t = {}, bags = { [ID] = 3 } } }
+  eq((I.Value({ inv = oldInv, postings = {} }, CH, held, NOW)), 3 * held(BASE), "a snapshot without versions: the item id's price")
+  eq((I.Value(db0, CH, function(key) return ({ [ID] = 400 })[key] end, NOW)), 1200, "a version without a value of its own: the item id's")
+
+  -- ## Stats > Capital and Results' aging stock
+  local values = { [ID] = 520, [GR] = 50000 }
+  local function valueOf(key) return values[key] end
+  db0.loot = { { t = NOW - 30 * 86400, char = CH, itemID = ID, qty = 1, source = "mob", vk = GR },
+    { t = NOW - 29 * 86400, char = CH, itemID = ID, qty = 2, source = "mob" } }
+  local C = A.Capital.Compute(db0, nil, NOW, nil, { valueOf = valueOf, latestOf = valueOf,
+    costOf = function() return 100, "manual" end, nameOf = function() return "Knight's Legguards" end })
+  local row = C.rows[1]
+  local cut = C.cut
+  local function net(v) return v - math.floor(v * cut) end
+  eq(row and row.held, 3, "Capital: three units held")
+  eq(row and row.value, net(50000) + 2 * net(520), "Capital: value after the cut, each version at its price")
+  eq(row and row.marketValue, 50000 + 2 * 520, "Capital: market value, each version at its price")
+  eq(C.chars[1] and C.chars[1].value, net(50000) + 2 * net(520), "Capital: the character's value")
+  local ag = A.Results.Aging(db0, nil, NOW, nil, { valueOf = valueOf, nameOf = function() return "Knight's Legguards" end })
+  eq(ag.rows[1] and ag.rows[1].qty, 3, "aging: three units from the loot")
+  eq(ag.value, 50000 + 2 * 520, "aging: the Bear loot at the Bear's price, the rest at the item id's")
+  db0.loot = {}
+
+  -- ## Flips: an open lot bought as a Bear is valued at the Bear's price
+  fresh(); db0 = A.DB.Get()
+  db0.purchases[1] = { id = A.DB.NextId(), t = NOW - 86400, itemID = ID, itemName = "Knight's Legguards", qty = 1,
+    price = 10000, unit = 10000, char = CH, house = "R-A", link = BEAR }
+  db0.purchases[2] = { id = A.DB.NextId(), t = NOW - 86400, itemID = ID, itemName = "Knight's Legguards", qty = 1,
+    price = 300, unit = 300, char = CH, house = "R-A" }
+  local F = A.Flips.Compute(db0, "all", nil, NOW, { valueOf = valueOf })
+  local lotValue = {}
+  for _, p in ipairs(F.open) do lotValue[p.link or "none"] = p.value end
+  eq(lotValue[BEAR], 50000, "open lot bought as a Bear: the Bear's value")
+  eq(lotValue.none, 520, "open lot without a link: the item id's value")
+
+  -- ## gold per hour: looted Bear at the Bear's price
+  db0.loot = { { t = NOW - 60, char = CH, itemID = ID, qty = 1, source = "mob", vk = GR },
+    { t = NOW - 50, char = CH, itemID = ID, qty = 1, source = "mob", vk = GR_NONE } }
+  local gph = A.Sessions.GoldPerHour(db0, { start = NOW - 3600, stop = NOW, char = CH }, nil, NOW)
+  eq(gph.itemValue, 50000 + 520, "session loot: the Bear at its price, the Owl at the item id's")
+  eq(A.Sessions.DefaultPrice(ID, GR), 50000, "default price of the Bear version")
+  eq(A.Sessions.DefaultPrice(ID, GR_NONE), 520, "default price of an unpriced version: the item id's")
+
+  -- ## the loot window records the slot's version
+  do
+    local saved = { GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists }
+    fresh(); db0 = A.DB.Get()
+    function GetNumLootItems() return 1 end
+    function GetLootSlotType() return 1 end
+    function GetLootSlotLink() return BEAR end
+    function GetLootSlotInfo() return "icon", "name", 1 end
+    function GetLootSourceInfo() return "Creature-0-1-2-3-4-5", 1 end
+    function UnitExists() return false end
+    A.CaptureRec.Reset()
+    A.Events.Dispatch("LOOT_READY")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    local last = db0.loot[#db0.loot]
+    eq(last and last.vk, GR, "the loot record keeps the Bear version")
+    GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists = unpack(saved)
+    A.CaptureRec.Reset()
+  end
+  local _, _, chatLink = A.Loot.ParseChat("You receive loot: " .. BEAR .. ".")
+  eq(chatLink, BEAR, "the chat loot line gives its link")
+
+  -- ## a Sniper purchase's market price is its version's
+  fresh(); db0 = A.DB.Get()
+  local tag = { score = 1 }
+  A.Purchase.StashSnipe(ID, tag, BEAR)
+  A.Events.Dispatch("ITEM_PURCHASED", ID)
+  local pend = db0.pendingPurchase[#db0.pendingPurchase]
+  eq(pend and pend.mkt, 50000, "purchase event: the Bear's market price")
+  eq(pend and pend.link, BEAR, "purchase event keeps the hit's link")
+  eq(tag.link, nil, "the saved tag does not carry the link")
+  local rec = A.Purchase.Record({ itemName = "Knight's Legguards", qty = 1, price = 20000, t = time(), itemID = ID })
+  eq(rec.link, BEAR, "purchase record takes the event's link"); eq(rec.mkt, 50000, "and its market price")
+  A.Events.Dispatch("ITEM_PURCHASED", ID)
+  pend = db0.pendingPurchase[#db0.pendingPurchase]
+  eq(pend and pend.mkt, 520, "a purchase outside the Sniper: the item id's market price")
+
   Auctionator, GetItemInfo, C_Item, A.History = saveA, saveInfo, saveCItem, live
   fresh(); A.Data.Changed(); A.ItemStats.Invalidate()
 end

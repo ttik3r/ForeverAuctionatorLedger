@@ -226,11 +226,12 @@ function F.SaleFlip(saleId, db)
   return matched(db, F.SameChar(db)).bySale[saleId]
 end
 
--- Market value per unit (copper) of an item id, nil when unknown. opts.valueOf overrides (tests).
-local function marketValue(itemID, now, opts)
-  if opts and opts.valueOf then return opts.valueOf(itemID) end
-  if not (itemID and A.Market and A.Market.ValueOf) then return nil end
-  local ok, v = pcall(A.Market.ValueOf, tostring(itemID), now)
+-- Market value per unit (copper) of an item id or a version's own price key (Market.PriceKey), nil when unknown.
+-- opts.valueOf overrides (tests).
+local function marketValue(key, now, opts)
+  if opts and opts.valueOf then return opts.valueOf(key) end
+  if not (key and A.Market and A.Market.ValueOf) then return nil end
+  local ok, v = pcall(A.Market.ValueOf, tostring(key), now)
   return ok and v and v.value or nil
 end
 
@@ -253,9 +254,10 @@ end
 --   range  key or { start, stop } as Query.Filter; flips are the ones SOLD in the range
 --   char   nil = every character; else flips sold by it and positions bought by it
 --   opts   { sameChar = bool (default: settings.flipsSameChar), extra = Query filter table (realm, tagMatch,
---            search), valueOf = fn(itemID) -> copper per unit (tests) }
+--            search), valueOf = fn(key) -> copper per unit (key: the item id, or a version's own price key) }
 -- flips: newest sale first. open: oldest first, { itemID, itemName, link, qty, buyUnit, deposits, cost, t, age,
--- char, value (unit, nil unknown), unrealised (nil unknown) }.
+-- char, value (unit, nil unknown), unrealised (nil unknown), priceKey (Market.LinkPriceKey of the link: random-suffix
+-- gear is valued at its own version's price, else at the item id's) }.
 function F.Compute(db, range, char, now, opts)
   opts = opts or {}
   now = now or time()
@@ -315,16 +317,21 @@ function F.Compute(db, range, char, now, opts)
   for _, lot in ipairs(R.lots) do
     if lot.rem > 0 and (not char or lot.char == char) and not IG.Is(db, lot.itemID) and passes(lot.rec) then
       local id = lot.itemID
-      local value
+      local value, pkey
       if id then
-        if values[id] == nil then values[id] = marketValue(id, now, opts) or false end
-        value = values[id] or nil
+        pkey = A.Market.LinkPriceKey(id, lot.link)
+        if values[pkey] == nil then values[pkey] = marketValue(pkey, now, opts) or false end
+        if not values[pkey] and pkey ~= id then
+          if values[id] == nil then values[id] = marketValue(id, now, opts) or false end
+          values[pkey] = values[id]
+        end
+        value = values[pkey] or nil
       end
       local cost = lot.unit * lot.rem
       local dep = lot.dep
       local p = { itemID = id, itemName = lot.itemName, link = lot.link, qty = lot.rem, buyUnit = round(lot.unit),
         deposits = round(dep), cost = round(cost), t = lot.t, age = math.max(0, now - lot.t), char = lot.char,
-        buyAH = lot.rec.ah, value = value, purchaseId = lot.rec.id }
+        buyAH = lot.rec.ah, value = value, purchaseId = lot.rec.id, priceKey = pkey }
       if value then
         p.unrealised = round(value * lot.rem * (1 - A.Util.Cut("faction")) - cost - dep)
         S.unrealised = S.unrealised + p.unrealised
