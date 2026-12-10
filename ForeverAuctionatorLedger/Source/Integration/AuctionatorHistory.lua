@@ -212,19 +212,14 @@ function H.DisenchantPrice(link, itemID)
   return nil
 end
 
--- Vendor sell price (copper, per unit): what a vendor pays for the item. The client's sellPrice
--- (GetItemInfo, 11th return) decides whenever it is known, and 0 there means the item has no sell
--- value (Blinding Powder and other vendor-bought reagents), whatever else says otherwise.
--- Auctionator's GetVendorPriceByItemID only fills in when the client has no sell price yet.
--- nil when unknown or zero.
+-- Vendor sell price (copper, per unit): what a vendor pays for the item, the client's sellPrice (GetItemInfo,
+-- 11th return); 0 there means the item has no sell value (Blinding Powder and other vendor-bought reagents).
+-- nil when unknown (the client has not loaded the item yet: GetItemInfo asks the server, and the price is there
+-- after GET_ITEM_INFO_RECEIVED) or zero. Auctionator's GetVendorPriceByItemID is never used: it answers from its
+-- vendor price cache, what merchants charge (4-5 times what they pay), so it is no sell price.
 function H.VendorPrice(itemID, link)
   local ok, sell = pcall(sellPriceOf, link or itemID)
-  local v = ok and type(sell) == "number" and sell or nil
-  if v == nil and type(itemID) == "number" then
-    local okA, r = pcall(apiByItem, "GetVendorPriceByItemID", itemID)
-    if okA then v = r end
-  end
-  if type(v) == "number" and v > 0 then return v end
+  if ok and type(sell) == "number" and sell > 0 then return sell end
   return nil
 end
 

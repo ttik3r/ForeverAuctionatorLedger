@@ -75,16 +75,17 @@ return function(A, eq, fresh, NOW)
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
 
-  -- ## Vendor price wrapper: the client's sellPrice when known, else Auctionator
+  -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
   local H = A.History
   eq(H.VendorPrice(100, nil), nil, "no source, no price")
   local saveA, saveGI = Auctionator, GetItemInfo
   GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 777 end
   eq(H.VendorPrice(100, nil), 777, "GetItemInfo fallback")
-  Auctionator = { API = { v1 = { GetVendorPriceByItemID = function(_, id) return id == 100 and 5000 or nil end } } }
+  -- Auctionator's vendor price cache holds what a merchant charges: 4x the 777 a vendor pays here
+  Auctionator = { API = { v1 = { GetVendorPriceByItemID = function(_, id) return id == 100 and 4 * 777 or nil end } } }
   eq(H.VendorPrice(100, nil), 777, "the client's sell price decides when known")
   GetItemInfo = function() return nil end
-  eq(H.VendorPrice(100, nil), 5000, "Auctionator fills in when the client has no sell price")
+  eq(H.VendorPrice(100, nil), nil, "client has not loaded the item: unknown, never Auctionator's merchant price")
   GetItemInfo = function() return "Thing", nil, nil, nil, nil, nil, nil, nil, nil, nil, 0 end
   eq(H.VendorPrice(100, nil), nil, "a sell price of 0 is no vendor price, whatever Auctionator has")
   Auctionator, GetItemInfo = saveA, saveGI
