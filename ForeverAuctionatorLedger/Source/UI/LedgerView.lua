@@ -1,10 +1,11 @@
 -- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Bags,
 -- Stats), the global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode
--- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Plan, Market, Activity, Sniper,
--- Crafts, Disenchant, Vendor, Bags, Stats), with the range buttons and Filters only where the destination uses them.
--- Switching the mode on lands on the Ledger page (with its From your tools card); switching it off returns to the
--- ledger page that was open. A goldmaking tool whose module is off shows the Ledger page. Activity, Stats and Bags
--- are tabs in both modes: Bags is one page (UI/BagsColumns.lua) that both navs open, so its state is the same in either.
+-- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Activity, Plan, Market, Sniper,
+-- Crafts, Disenchant, Vendor, Crates, Bags, Stats), with the range buttons and Filters only where the destination
+-- uses them. Switching the mode on lands on the Ledger page (with its From your tools card); switching it off returns
+-- to the ledger page that was open. A goldmaking tool whose module is off shows the Ledger page. Activity, Stats and
+-- Bags are tabs in both modes: Bags is one page (UI/BagsColumns.lua) that both navs open, so its state is the same in
+-- either.
 -- The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
 -- logo, and with opts.placeGear the settings cog in its title bar, in both modes).
 local A = AHLedger
@@ -24,7 +25,7 @@ local ADDON_TITLE = "Forever Auctionator Ledger"
 -- Goldmaking pages).
 local PAGES = {
   { key = "ledger", name = "ledger", label = L["Ledger"], make = "CreateLedgerPage", modes = { ledger = true, gob = true } },
-  { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true } },
+  { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true, gob = true } },
   { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
   { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },
@@ -58,10 +59,10 @@ local SETTINGS = { key = "settings", label = L["Settings"], make = "CreateSettin
 local HELP = { key = "help", label = L["Help"], make = "CreateHelpPage" }
 local SETUP = { key = "setup", label = L["Setup"], make = "CreateSetupPage", full = true }
 
--- Goblinomics' trading row, in order: Ledger, Plan, Market, then the other Goldmaking tools, then Bags and Stats
--- (UI.GOLD_MODES: key, label). A page joins it only with modes.gob (Activity is a Ledger-mode tab: no tab here). key is
--- what view.tradeTabs is keyed by (the tool's mode key, or the page name for Ledger, Market, Bags and Stats); page is
--- the nav page it opens; mod is the module that must be on (A.Modules) for the tab to show.
+-- Goblinomics' trading row, in order: Ledger, Activity, Plan, Market, then the other Goldmaking tools, then Bags and
+-- Stats (UI.GOLD_MODES: key, label). A page joins it only with modes.gob. key is what view.tradeTabs is keyed by (the
+-- tool's mode key, or the page name for Ledger, Activity, Market, Bags and Stats); page is the nav page it opens; mod
+-- is the module that must be on (A.Modules) for the tab to show.
 local function tradeDestinations()
   local gob = {}
   for _, p in ipairs(PAGES) do if p.modes.gob then gob[p.key] = true end end
@@ -70,6 +71,7 @@ local function tradeDestinations()
     if gob[key] then list[#list + 1] = { key = key, label = label, page = key, mod = A.Modules.ForPage(key) } end
   end
   page("ledger", L["Ledger"])
+  page("activity", L["Activity"])
   for _, m in ipairs(UI.GOLD_MODES or {}) do
     list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1], mod = A.Modules.ForTool(m[1]) }
     if m[1] == "plan" then page("market", L["Market"]) end
@@ -466,7 +468,7 @@ function UI.CreateLedgerView(parent, opts)
     self.trade = nil
     if A.Mode.Pro() then
       if self.page == "goldmaking" and self.pages.goldmaking then self.trade = UI.GoldMode(self.pages.goldmaking)
-      elseif self.tradeTabs[self.page] then self.trade = self.page end -- Ledger, Market, Bags, Stats; Activity has no tab
+      elseif self.tradeTabs[self.page] then self.trade = self.page end -- Ledger, Activity, Market, Bags, Stats
     end
     for k, tab in pairs(self.tradeTabs) do tab:SetSelected(k == self.trade) end
     local setup = self.page == "setup"
@@ -597,9 +599,8 @@ function UI.CreateLedgerView(parent, opts)
     end)
   end)
   -- Mode switch: the nav, the box and the page follow. The page stays when it is a tab in the new mode too (Ledger,
-  -- Bags, Stats, Market) or no tab at all (Settings, Help); a page that is no tab in the new mode (Activity going to
-  -- Goblinomics, Plan and the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not
-  -- change the mode do nothing.
+  -- Activity, Bags, Stats, Market) or no tab at all (Settings, Help); a page that is no tab in the new mode (Plan and
+  -- the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not change the mode do nothing.
   local function applyMode()
     local pro = A.Mode.Pro()
     gob:SetChecked(pro)
