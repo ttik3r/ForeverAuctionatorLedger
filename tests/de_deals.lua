@@ -873,4 +873,52 @@ return function(A, eq, fresh, NOW)
   DD.ResetCache()
   -- an item with no posting of yours and no vendor price has no known deposit: none is guessed
   eq(DD.ItemMarket(999991, "faction", { db = db, now = NOW }).deposit, nil, "an unknown deposit stays unknown")
+
+  -- ## DD.ItemMarket, unstubbed: DealMath's market of a material from its Auctionator history, its deposit learned from
+  -- your own posting (else the formula from its vendor price), memoised per AH and item
+  do
+    local M, V, IS = A.Market, A.Verdict, A.ItemStats
+    local TRUSTED, OLD = 999981, 999982
+    local today = M.DayOf(NOW, M.Day0())
+    local OLD_AGE = A.DealMath.MAX_AGE + 1
+    local spec = { [TRUSTED] = { low = 1000, age = 0 }, [OLD] = { low = 1000, age = OLD_AGE } }
+    local saved = { H.History, H.AuctionAge, H.VendorPrice, M.CurrentPrice }
+    H.History = function(key, fromDay)
+      local s, out = spec[tonumber(key)], {}
+      if not s then return out end
+      for i = 13, 0, -1 do -- 30 and 20 listed on alternate days: 10 bought every other day
+        local day = today - s.age - i
+        if not fromDay or day >= fromDay then
+          out[#out + 1] = { day = day, t = M.DayStart(day), low = s.low, high = s.low, available = i % 2 == 0 and 20 or 30 }
+        end
+      end
+      return out
+    end
+    H.AuctionAge = function(id) local s = spec[tonumber(id)]; return s and s.age or nil end
+    H.VendorPrice = function(id) return spec[id] and 50 or nil end
+    M.CurrentPrice = function(key) local s = spec[tonumber(key)]; return s and s.age == 0 and s.low or nil end
+    H.Bump(); IS.Invalidate()
+    local db3 = { postings = {}, sales = {} }
+    local ctx = { db = db3, now = NOW }
+    local m = DD.ItemMarket(TRUSTED, "faction", ctx)
+    eq(m.ok, true, "a material with two weeks of steady prices has a trusted market")
+    eq(m.sell ~= nil and m.sell > 0 and m.sell <= 1000, true, "it sells at or under its latest price: " .. tostring(m.sell))
+    eq(m.deposit, V.FormulaDeposit(50, A.SellChance.HORIZON_DURATION, "faction"), "no posting of yours: the deposit from its vendor price")
+    eq(rawequal(DD.ItemMarket(TRUSTED, "faction", ctx), m), true, "the market is memoised per AH and item")
+    eq(rawequal(DD.ItemMarket(TRUSTED, "blackwater", ctx), m), false, "another AH is its own market")
+    local old = DD.ItemMarket(OLD, "faction", ctx)
+    eq(old.ok == false and old.reason, "stale", "a material last listed " .. OLD_AGE .. " days ago has no trusted market")
+    -- a posting of yours: its deposit per unit, scaled to the 24 h post the sell chance prices
+    local dur = A.SellChance.HORIZON_DURATION
+    db3.postings[1] = { itemID = TRUSTED, qty = 2, deposit = 600, duration = dur, ah = "faction", t = NOW - 3600 }
+    IS.Invalidate()
+    near(DD.ItemMarket(TRUSTED, "faction", { db = db3, now = NOW }).deposit, 300, "your own posting's deposit per unit")
+    -- what a disenchant brings with the real markets: the trusted material counts, the old one is untrusted
+    local v, mats, untrusted = DD.Worth({ mats = { { TRUSTED, 1, 1 }, { OLD, 1, 1 } } }, "faction",
+      function(id, ah) return DD.ItemMarket(id, ah, ctx) end)
+    eq(v ~= nil and v > 0 and untrusted == 1 and mats[2].reason == old.reason, true,
+      "DE value from the real markets: " .. tostring(v) .. ", untrusted " .. tostring(untrusted) .. " (" .. tostring(mats[2].reason) .. ")")
+    H.History, H.AuctionAge, H.VendorPrice, M.CurrentPrice = (table.unpack or unpack)(saved, 1, 4)
+    H.Bump(); IS.Invalidate(); DD.ResetCache()
+  end
 end
