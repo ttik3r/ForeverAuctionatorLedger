@@ -249,7 +249,11 @@ local function canon(v, out)
   end
 end
 local SKIP = { id = true, postingId = true, imp = true }
+-- A Journalator record is its import key (a hash of what Journalator logged: time, item, count, amounts,
+-- character, occurrence), so the fields the importer and its relink derive (state, ah, soldQty, endT, depositLost,
+-- the links) never make two copies of it differ.
 local function identity(rec, isPosting)
+  if rec.src == "journalator" and type(rec.key) == "string" then return "src=journalator,key=" .. rec.key end
   local out = {}
   local keys = {}
   for k in pairs(rec) do if not SKIP[k] and not (isPosting and k == "state") then keys[#keys + 1] = k end end
