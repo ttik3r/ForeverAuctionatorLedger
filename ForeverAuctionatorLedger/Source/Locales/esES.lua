@@ -1815,6 +1815,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Window"] = "Ventana"
   L["Opens on (Ledger mode)"] = "Abre en (modo Libro de cuentas)"
   L["Goblinomics always opens on the Ledger page."] = "Goblinomics siempre abre en la página Libro de cuentas."
+  L["Goblinomics while the Auction House is open"] = "Goblinomics mientras la casa de subastas está abierta"
+  L["Opening the Auction House switches to Goblinomics; closing it switches back, unless you switched yourself in between."] = "Al abrir la casa de subastas se cambia a Goblinomics; al cerrarla se vuelve, salvo que hayas cambiado tú mismo entretanto."
   L["Time range"] = "Periodo"
   L["Gold counting"] = "Recuento de oro"
   L["Include transfers between my characters in gold totals"] = "Incluir transferencias entre mis personajes en los totales de oro"

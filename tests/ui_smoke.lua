@@ -1498,7 +1498,7 @@ do
   end
   -- Which chips fold at a width, worked out from the chips' own widths: a chip stays while it fits the bar's width, less
   -- the More button once any chip folds; the rest fold, in order. Narrowing never unfolds a chip.
-  A.Mode.Set(true); Sk.SetTheme("stone"); ap:SetView("ah")
+  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah") -- Activity has no Goblinomics tab: the switch lands on Ledger, so open it by link
   local function expectedFolded(items, W, moreW)
     local function fitCount(limit)
       local x, n = 0, 0
@@ -2905,7 +2905,7 @@ do
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
 end
 
--- Goblinomics tab bar (AHL-101): Activity, Stats and Market as real tabs next to Plan, and the Ledger page's tiles fit
+-- Goblinomics tab bar (AHL-101, FAL-290): Stats and Market as real tabs next to Plan; Activity opens without one, and the Ledger page's tiles fit
 do
   local Sk = A.UI.Skin
   local function box(f) local l, b, w, h = f:GetRect(); return { l, b, l + w, b + h } end
@@ -2915,8 +2915,8 @@ do
   goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan tab"); tickSeconds(0.4); checkNoErrors("plan tab")
   check((win.titleFS:GetText() or ""):find("Plan", 1, true), "the window title should name Plan, got " .. tostring(win.titleFS:GetText()))
-  -- Activity and Stats are tabs here, with the range dropdown and Filters
-  for _, case in ipairs({ { "Activity", "activity" }, { "Stats", "stats" }, { "Market", "market" } }) do
+  -- Stats and Market are tabs here, with the range dropdown and Filters
+  for _, case in ipairs({ { "Stats", "stats" }, { "Market", "market" } }) do
     click(visibleButton("Plan"), "Plan"); tickSeconds(0.2)
     click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
     check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
@@ -2940,14 +2940,21 @@ do
     sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
-  -- Activity persists on both nav rows.
-  click(visibleButton("Activity"), "Activity tab"); tickSeconds(0.3)
+  -- FAL-290: Activity is a Ledger-mode tab only. In Goblinomics a link or /fal activity shows the page with no tab
+  -- selected (Filters and the range stay); the Ledger tab row has it back.
+  A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity by link in Goblinomics")
+  check(A.Mode.Pro() and view.page == "activity" and view.pages.activity.frame:IsShown(), "Activity should open by link in Goblinomics")
+  check(view.trade == nil, "no Goblinomics tab is selected on Activity")
+  for k, tab in pairs(view.tradeTabs) do check(not tab.selected, "trading tab " .. k .. " is selected on Activity") end
+  check(visible(view.filters) and visible(view.rangeDrop), "Activity keeps Filters and the range in Goblinomics")
+  check((win.titleFS:GetText() or ""):find("Activity", 1, true), "the title should name Activity")
   A.Mode.Set(false); tickSeconds(0.3)
-  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page")
+  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page (a Ledger tab)")
   A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "activity" and view.trade == "activity", "turning Goblinomics on keeps the Activity page")
-  -- AHL-173: the switch keeps the page in both directions; Plan (Goblinomics only) goes to the Ledger page; the title names the mode
-  for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "settings" }) do
+  check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on from Activity (no tab there) goes to the Ledger page")
+  -- AHL-173: the switch keeps the page in both directions when both modes have a tab for it; Plan (Goblinomics only)
+  -- and Activity (Ledger mode only) go to the Ledger page; the title names the mode
+  for _, key in ipairs({ "ledger", "market", "bags", "stats", "settings" }) do
     A.Mode.Set(false); tickSeconds(0.2); A.UI.OpenPage(key); tickSeconds(0.2)
     A.Mode.Set(true); tickSeconds(0.3)
     check(view.page == key, key .. ": off -> on stays on the page, got " .. tostring(view.page))
@@ -5677,6 +5684,28 @@ do
       "rebuilding the window with Goblinomics saved should start on the Ledger page")
     restored.frame:Hide(); table.remove(A.UI.views)
   end
+  do -- FAL-290: a saved opens-on page that is no tab in the mode falls back to the Ledger page
+    local saved = sset.defaultTab
+    sset.defaultTab = "activity"
+    local gobView = A.UI.CreateLedgerView(UIParent, {})
+    check(gobView.page == "ledger", "opens-on Activity is no Goblinomics tab: the window opens on Ledger, got " .. tostring(gobView.page))
+    gobView.frame:Hide(); table.remove(A.UI.views)
+    sset.defaultTab = "stats"
+    gobView = A.UI.CreateLedgerView(UIParent, {})
+    check(gobView.page == "stats", "opens-on Stats is a tab in both modes, got " .. tostring(gobView.page))
+    gobView.frame:Hide(); table.remove(A.UI.views)
+    A.Mode.Set(false)
+    sset.defaultTab = "activity"
+    local ledView = A.UI.CreateLedgerView(UIParent, {})
+    check(ledView.page == "activity", "opens-on Activity is a Ledger tab, got " .. tostring(ledView.page))
+    ledView.frame:Hide(); table.remove(A.UI.views)
+    sset.defaultTab = "goldmaking"
+    ledView = A.UI.CreateLedgerView(UIParent, {})
+    check(ledView.page == "ledger", "opens-on Goldmaking is no Ledger tab: Ledger, got " .. tostring(ledView.page))
+    ledView.frame:Hide(); table.remove(A.UI.views)
+    sset.defaultTab = saved
+    A.Mode.Set(true); tickSeconds(0.2)
+  end
   goTo("Sniper", "goldmaking")
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
@@ -6486,9 +6515,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Ledger, Plan, Market, Activity, the tools, Bags, Stats
+  -- the whole Goblinomics row: Ledger, Plan, Market, the tools, Bags, Stats (Activity is a Ledger-mode tab)
   do
-    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -6497,7 +6526,8 @@ do
       check(l and l > prev, "Goblinomics tab " .. label .. " is out of order")
       prev = l or prev
     end
-    check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
+    check(view.tradeTabs.ledger and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
+    check(view.tradeTabs.activity == nil and not visibleButton("Activity"), "Activity is no Goblinomics tab")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
@@ -7067,7 +7097,7 @@ do
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
     M.Set(t[1], false); tickSeconds(0.2)
     check(not visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " still shown with " .. t[1] .. " off")
-    check(visible(view.tradeTabs.ledger) and visible(view.tradeTabs.plan) and visible(view.tradeTabs.activity), "Ledger, Plan and Activity are core: they stay with " .. t[1] .. " off")
+    check(visible(view.tradeTabs.ledger) and visible(view.tradeTabs.plan), "Ledger and Plan are core: they stay with " .. t[1] .. " off")
     M.Set(t[1], true); tickSeconds(0.2)
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " did not return with " .. t[1] .. " on")
   end
@@ -7112,7 +7142,7 @@ do
   do -- /fal sniper and the tool keys with Sniper off
     A.Mode.Set(true); tickSeconds(0.2)
     M.Set("sniper", false)
-    view:SetTrade("activity"); tickSeconds(0.2)
+    view:SetPage("activity"); tickSeconds(0.2)
     local out = lines(function() PG.slash("/fal sniper"); tickSeconds(0.2) end)
     check(#out == 1 and count(out, offLine("Sniper")) == 1, "/fal sniper with Sniper off should print one line")
     check(view.page == "activity", "/fal sniper with Sniper off must leave the page unchanged")

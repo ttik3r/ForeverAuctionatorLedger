@@ -707,19 +707,22 @@ local function buildSections(add, page)
   add("general", function(b)
     b:key("goblinomics"):check(L["Goblinomics mode"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end)
     b:note(L["On: the Plan page, the trading tools, price advice and the Bags tab in the Auction House panel. Off: the ledger on its own. Your records are the same either way. Also /fal pro on | off."], nil, 22)
+    b:key("ahGoblinomics"):check(L["Goblinomics while the Auction House is open"], function() return st().ahGoblinomics == true end,
+      function(v) st().ahGoblinomics = v and true or nil end)
+    b:note(L["Opening the Auction House switches to Goblinomics; closing it switches back, unless you switched yourself in between."], nil, 22)
     b:head(L["Window"])
     local opens = b:block(function(o)
       local function pages()
         local list = {}
         for _, t in ipairs(UI.PAGES) do
-          if not t.pro and A.Modules.PageOn(t.key) then list[#list + 1] = { value = t.name, text = t.label } end
+          if t.modes.ledger and A.Modules.PageOn(t.key) then list[#list + 1] = { value = t.name, text = t.label } end
         end
         return list
       end
       local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger mode)"], pages, function()
         local v = st().defaultTab
         for _, t in ipairs(UI.PAGES) do
-          if not t.pro and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
+          if t.modes.ledger and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
         end
         return "ledger"
       end, function(v) st().defaultTab = v end)
