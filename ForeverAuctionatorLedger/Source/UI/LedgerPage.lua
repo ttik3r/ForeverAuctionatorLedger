@@ -225,6 +225,14 @@ function UI.CreateLedgerPage(parent, ctx)
       local ap = ctx.Page("activity")
       if ap and self.e then ap:SetView(self.e.other and "other" or "ah") end
     end)
+    r:SetScript("OnEnter", function(self)
+      if not (GameTooltip and self.e) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.name:GetText() or "")
+      GameTooltip:AddLine(A.L["Click: open it in Activity"], 0.8, 0.8, 0.8)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     rrows[i] = r
     return r
   end
@@ -814,7 +822,9 @@ function UI.CreateLedgerPage(parent, ctx)
     local top = RS.changes[1]
     change.changes = RS.changes
     if top then
-      changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold")
+      -- a long item name drops the action (the hover lists it in full)
+      changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
+        S.ItemName(top.itemName or "?", top.itemID, top.link))
     else
       changeTile:SetRanged(range, S.Color("-", "dim"), S.Color(A.L["nothing to fix in this range"], "muted"), "accent")
     end

@@ -703,6 +703,8 @@ function S.Kpi(parent)
   t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
   shadow(t.value)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
+  t.subMeasure = S.Text(t, S.FONT_LABEL) -- the short sub line's width, for MinWidth
+  t.subMeasure:Hide()
   local function place() -- tighter insets on a short tile (layout.kpiH)
     local short = (t:GetHeight() or 0) > 0 and t:GetHeight() < 70
     local pad = t.style == "value" and KPI_PAD.value or (t.style == "dense" or short) and KPI_PAD.short or KPI_PAD.full
@@ -742,10 +744,13 @@ function S.Kpi(parent)
     local row = self:GetParent()
     if row and row.Relayout then row.Relayout() end -- the row gives this tile the width its text needs
   end
-  -- Width that shows the label and the value whole (the tile's insets, 12 left and 8 right, included).
+  -- Width that shows the label, the value and the short sub line (Set's last argument) whole (the tile's insets, 12
+  -- left and 8 right, included).
   function t:MinWidth()
     local function natural(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
-    return math.ceil(math.max(natural(self.label), natural(self.value))) + 21
+    local short = 0
+    if self._shortSub then self.subMeasure:SetText(self._shortSub); short = natural(self.subMeasure) end
+    return math.ceil(math.max(natural(self.label), natural(self.value), short)) + 21
   end
   S.Track(t.accent, function() applyKpi(t) end)
   return t
@@ -996,14 +1001,16 @@ function S.FitWidth(b, minW, pad)
 end
 
 -- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
--- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). dd.frame is the button and
--- dd.Update() redraws its label (call it when the value changed elsewhere).
+-- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). An item { title = text } is a
+-- heading in the menu, not a choice. dd.frame is the button and dd.Update() redraws its label (call it when the value
+-- changed elsewhere).
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, it in ipairs(opts.items()) do
-        root:CreateRadio(it.text, function() return opts.get() == it.value end, function() opts.set(it.value) end)
+        if it.title then root:CreateTitle(it.title)
+        else root:CreateRadio(it.text, function() return opts.get() == it.value end, function() opts.set(it.value) end) end
       end
     end)
   end)
@@ -1012,7 +1019,7 @@ function S.Dropdown(parent, opts)
   function dd.Update()
     local cur = opts.get()
     for _, it in ipairs(opts.items()) do
-      if it.value == cur then b:SetText(it.text); return end
+      if it.value ~= nil and it.value == cur then b:SetText(it.text); return end
     end
     b:SetText("")
   end
@@ -1292,7 +1299,7 @@ function S.SearchBox(parent, placeholder, onChange, delay)
 end
 
 -- A read-only one-line field holding text to copy (a link): clicking selects all, so Ctrl+C copies it, and typing
--- puts the text back. box.edit is the EditBox.
+-- puts the text back. box.edit is the EditBox; box:SetValue(text) changes the text it holds.
 function S.LinkBox(parent, w, text)
   local f = CreateFrame("Frame", nil, parent)
   f:SetSize(w, S.theme.btnH)
@@ -1314,7 +1321,14 @@ function S.LinkBox(parent, w, text)
   e:SetScript("OnTextChanged", function(self, user)
     if user then self:SetText(text); self:HighlightText() end
   end)
+  e.readOnly = true -- typing puts the text back; the layout scan lets its one line run past the box (it scrolls)
   f.edit = e
+  function f:SetValue(t)
+    text = t
+    e:SetMaxLetters(0) -- no cap: a GitHub link runs to thousands of characters
+    e:SetText(t)
+    e:SetCursorPosition(0)
+  end
   S.Track(f, function(self) followHeight(self, S.theme.btnH) end)
   return f
 end

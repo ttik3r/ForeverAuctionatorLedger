@@ -2303,10 +2303,10 @@ do -- settings logic: scale, text size, sections, reset, key strings
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys,about", "Ledger mode lists ten sections, no Goblinomics")
+    eq(keys(SE.VisibleSections()), "general,look,modules,keys,tooltips,chat,people,data,integrations,about", "Ledger mode lists ten sections by sidebar heading, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about", "Goblinomics mode lists Goblinomics after Chat & alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,keys,goblinomics,tooltips,chat,people,data,integrations,about", "Goblinomics mode lists Goblinomics under Tools, after Set up")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -2735,6 +2735,7 @@ dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
+dofile("tests/sale_time.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
@@ -2774,6 +2775,7 @@ dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
 dofile("tests/de_helper.lua")(A, eq, fresh, NOW)
+dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -2894,6 +2896,27 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(#AHLEDGER_DB.other, 4, "send records gold and postage once")
   A.Events.Dispatch("MAIL_FAILED")
   eq(#AHLEDGER_DB.other, 2, "failed send retracts its records")
+  -- FAL-329: a take the server has to refuse books nothing, and the retry that gets through books once
+  local rawMoney, cap = GetMoney, A.MailHelper.GoldCap()
+  GetMoney = function() return cap - 100 end
+  inbox[1] = { subject = "Tip", money = 200, daysLeft = 19 }
+  hooks.TakeInboxMoney(1); hooks.AutoLootMailItem(1)
+  eq(#AHLEDGER_DB.other, 2, "gold cap: a take past the cap books nothing")
+  GetMoney = function() return cap - 300 end
+  hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 3, "gold cap: the retry with room books once"); eq(AHLEDGER_DB.other[3].amount, 200, "gold cap: its gold")
+  GetMoney = function() return cap - 200 end
+  inbox[1] = { subject = "Tip again", money = 200, daysLeft = 18 }
+  hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 4, "gold cap: gold that fills the wallet to the cap exactly books")
+  GetMoney = function() return 300 end
+  inbox[1] = { subject = "Dues", money = 0, cod = 400, daysLeft = 17 }
+  hooks.TakeInboxItem(1)
+  eq(#AHLEDGER_DB.other, 4, "a C.O.D. above the money on hand books nothing")
+  GetMoney = function() return 400 end
+  hooks.TakeInboxItem(1)
+  eq(#AHLEDGER_DB.other, 5, "the C.O.D. books once it can be paid"); eq(AHLEDGER_DB.other[5].amount, -400, "C.O.D. amount")
+  GetMoney = rawMoney
   GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, GetInboxHeaderInfo, GetInboxInvoiceInfo, hooksecurefunc = nil, nil, nil, nil, nil, nil
   TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail = nil, nil, nil, nil
 

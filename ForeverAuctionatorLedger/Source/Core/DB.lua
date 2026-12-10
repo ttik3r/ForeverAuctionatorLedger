@@ -763,10 +763,16 @@ local STEPS = {
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
   { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
+  -- before relink: Journalator outcomes pair their own imported posts first, so the native relink only takes the
+  -- imported posts left open. After "ah": it redoes the tags of what it pairs.
+  { "journalatorPairs", function(db) A.JImport.Relink(db) end },
   -- after repairKeys: a repaired key is what a record and its posting share (copy: the login load). A cancel it links
   -- copies its posting's cancelFee, which may be a purchase's price (FAL-305): the buy-fee check runs on it again.
   -- Nothing may assume this is the last step: another step can come before or after it.
   { "relink", function(db, copy) A.Match.Relink(db, copy); clearBuyFees(db) end },
+  -- FAL-306: linked sales recorded at their mail time move back to their auction's end, once (Relink clamps the
+  -- sales it links itself, so a relink run after this mark needs no rerun of it)
+  { "saleClamp", function(db) A.Match.ClampSales(db) end },
 }
 
 function DB.Remigrate(db)

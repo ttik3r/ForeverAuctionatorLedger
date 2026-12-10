@@ -110,8 +110,7 @@ local function handler(msg)
     if #lines == 0 then return A.Print(L["no profession cooldowns recorded (open a profession window to record them)"]) end
     for _, line in ipairs(lines) do A.Print(line) end
   elseif cmd == "bug" then
-    A.UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env()))
-    A.Print(L["bug report ready: select all in the box and copy it into your GitHub issue."])
+    A.UI.ShowBugReport(A.BugReport.Env())
   elseif cmd == "log" then
     A.Print(L["debug log: %d lines, %d secret values skipped"]:format(#A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end

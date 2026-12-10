@@ -70,6 +70,17 @@ local function modePass(ctx, cell, pro, opts)
         view:SetTrade(m[1])
         state("goldmaking " .. m[1])
         if opts.hover then ctx.hover(mode .. " goldmaking " .. m[1]) end
+        if m[1] == "plan" and not ctx.PG.realLoaded then
+          -- under a gold to invest: the summary's amounts read in silver and copper, and the costlier actions sit
+          -- under the Over budget line
+          local settings, plan = A.UI.Settings(), view.pages.goldmaking.planView
+          local saved = settings.planInvest
+          settings.planInvest = 9700
+          plan:Refresh()
+          state("goldmaking plan low budget")
+          settings.planInvest = saved
+          plan:Refresh()
+        end
       end
     end
   end
@@ -174,16 +185,35 @@ local function modePass(ctx, cell, pro, opts)
     dialog:Hide()
   end
 
+  -- The bug report, with the longest area and problem labels picked and a typed line
+  A.UI.ShowBugReport(A.BugReport.Env())
+  local bug = AHLedgerBugReport
+  bug.pick.area, bug.pick.problem = "recording", "missing"
+  bug.area.Update(); bug.problem.Update()
+  bug.said:SetText("The sale from the mailbox is missing")
+  bug:Refresh()
+  ctx.tick(1)
+  state("bug report", { bug })
+  bug:Hide()
+
   -- Settings: every section (the cog), then back
   A.UI.ToggleSettings(view)
   ctx.tick(1)
   if view.page ~= "settings" then
     ctx.fail(mode .. " settings", "the cog did not open Settings")
   else
+    local sp = view.pages.settings
     for _, s in ipairs(A.Settings.SECTIONS) do
       if not s.pro or pro then
-        view.pages.settings:Select(s.key)
+        sp:Select(s.key)
         state("settings " .. s.key)
+        -- a long section's Jump to row: its last chip scrolls to the last sub-heading
+        if sp.jump:IsShown() then
+          local last
+          for _, c in ipairs(sp.jump.chips) do if c:IsShown() then last = c end end
+          last:Click()
+          state("settings " .. s.key .. " jumped")
+        end
       end
     end
     if pro then -- every tab of the Goblinomics section
@@ -195,8 +225,7 @@ local function modePass(ctx, cell, pro, opts)
       end
       st.settingsGoblinTab = savedTab
     end
-    -- a search with hits covering the controls, then none
-    local sp = view.pages.settings
+    -- a search with hits grouped under several places covering the controls, then none
     sp.search:SetText("s")
     state("settings search")
     sp.search:SetText("zzzz")

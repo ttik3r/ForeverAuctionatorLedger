@@ -664,6 +664,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   worthList = UI.CreateList(ch, wcols, { id = "stats.worth", minFlex = 130, sortKey = "value", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if ch.worthRows then sortRows(ch.worthRows, k, asc); worthList:SetRows(ch.worthRows) end end,
     onClick = function(r) UI.state.char = r.char; UI.ChangedNow() end,
+    isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
       t:SetText(r.char)
       t:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), 1, 1, 1)
@@ -757,8 +758,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     sortRows(wrows, worthList.sortKey, worthList.sortAsc)
     ch.worthRows = wrows
+    fitWorth() -- before the rows go in: the rows on screen then note their widths, not only the ones the old height showed
     worthList:SetRows(wrows)
-    fitWorth()
 
     ahHead:SetText(A.L["Where it came from: auction house, %s"]:format((UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()]) or UI.Range()))
     local d = data("PerCharacter")

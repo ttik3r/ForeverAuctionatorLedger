@@ -334,10 +334,10 @@ check(not t:find("Open your bags to record net worth", 1, true), "ledger net wor
 do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
   local tx = visibleTexts()
   for _, h in ipairs({ "CASH", "MATS", "GEAR", "CONS", "OTHER" }) do check(tx:find(h, 1, true), "net worth panel lacks the column " .. h) end
-  local function worthRow(char)
+  local function worthRow(char) -- the given character's row, else the first without a breakdown
     for _, e in ipairs(PG.frameOrder()) do
       local d = e.f.d
-      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (not char or d.char == char) then return e.f end
+      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (char and d.char == char or not char and not d.parts) then return e.f end
     end
   end
   local row = worthRow()
@@ -499,6 +499,11 @@ do -- the recent list reaches the page bottom and shows rows
   local shown = 0
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
   check(shown >= 3, "the recent list shows too few rows: " .. shown)
+  -- the row's tooltip names it and where a click goes
+  local r1 = lp.recentRows[1]
+  r1:GetScript("OnEnter")(r1)
+  local tip = tipText(); r1:GetScript("OnLeave")(r1)
+  check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -513,6 +518,78 @@ checkNoErrors("ledger open")
 -- every nav page, in order
 for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goblinomics", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
+end
+
+-- FAL-328: long values fit where a player reaches them through the tabs: two-unit amounts on Stats > Characters, the
+-- aging-stock change on the Ledger tile, a long crate fill and the Plan's summary under a gold, at the smallest window
+-- and the largest text.
+do
+  local SE, Sk = A.Settings, A.UI.Skin
+  local st = A.UI.Settings()
+  local w, h = win:GetSize()
+  local textKey = st.textSize
+  local function fits(fs)
+    local lay = fs and visible(fs) and PG.textLayout(fs, fs:GetWidth())
+    return lay and not lay.cut and lay.h <= fs:GetHeight() + 0.5 or false
+  end
+  local function clickTab(f, name) click(f, name); tickSeconds(0.5) end
+  local function tradeTab(key, label) -- at the largest text the destinations past the window's width fold into More
+    if visible(view.tradeTabs[key]) then return clickTab(view.tradeTabs[key], label) end
+    click(menuEntry(openMenu(view.tradeFlow.more, "trading More menu"), label), "More > " .. label); tickSeconds(0.5)
+  end
+  local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred
+    local fs
+    list.scrollBox:ForEachFrame(function(row)
+      if row.data and pred(row.data) and visible(row) then
+        for i, c in ipairs(list.columns) do if c.key == key then fs = row.cells[i].fs end end
+      end
+    end)
+    return fs
+  end
+
+  clickTab(view.tabs.stats, "Stats")
+  clickTab(view.pages.stats.rows.chars, "Stats Characters")
+  local worth = view.pages.stats.sections.chars.worthList
+  local function underGold(r) return r.gear ~= nil and r.gear < 10000 and r.other < 10000 end -- silver and copper
+  local gear, other = cell(worth, underGold, "gear"), cell(worth, underGold, "other")
+  check(fits(gear) and fits(other), "Stats > Characters: Gear and Other should show silver and copper whole")
+
+  local largest
+  for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
+  win:SetSize(840, 498)
+  SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  for _, pro in ipairs({ false, true }) do
+    if pro then clickTab(view.gob, "Goblinomics switch") end
+    if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end
+    local sub = lp.tiles[5].sub
+    check(sub:GetText():find("Greater Nature Protection Potion", 1, true) and fits(sub),
+      "Ledger: the change tile should show the aging-stock item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+  end
+
+  tradeTab("crates", "Crates")
+  local cr = view.pages.goldmaking.cr
+  clickTab(cr.chips.crates, "Crates view")
+  local fill = cell(cr.list, function(r) return r.crateID == 248704 end, "fillName")
+  check(fill and fill:GetText() == "16 Handful of Copper Bolts" and fits(fill), "Crates: the cheapest fill should fit with its count")
+
+  tradeTab("plan", "Plan")
+  tickWalks()
+  local plan, savedInvest = view.pages.goldmaking.planView, st.planInvest
+  click(plan.box.edit, "Plan invest box")
+  plan.box.edit:SetText("")
+  for ch in ("97s"):gmatch(".") do PG.char(ch) end
+  PG.key("Enter"); tickSeconds(0.5)
+  local divider = cell(plan.list, function(a) return a.divider end, "itemName")
+  check(plan.result.amount == 9700 and #plan.result.steps > 0 and fits(plan.summary) and fits(plan.note),
+    "Plan: the summary under a gold should fit, its note giving way")
+  check(divider and divider:GetText():find("Over budget", 1, true) and fits(divider), "Plan: the Over budget line should fit")
+  st.planInvest = savedInvest
+
+  SE.SetTextSize(st, textKey); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings()
+  win:SetSize(w, h)
+  clickTab(view.gob, "Goblinomics switch off")
+  clickTab(view.tabs.ledger, "Ledger")
+  checkNoErrors("FAL-328 long values")
 end
 
 -- Ledger nav: Bags sits right of Market, opens the Bags page and needs neither the range buttons nor Filters
@@ -904,6 +981,48 @@ local function rowWhere(pred)
     end
   end
   return found
+end
+-- FAL-335: Shift-click on an item row opens that item in Market and leaves the row's shopping list alone
+local function shiftOpensMarket(r, what, listName)
+  check(r, "no row frame for " .. what .. " (shift-click)")
+  if not r then return end
+  local itemID = r._pgData.itemID
+  local before = #(PG.data.shoppingLists[listName] or {})
+  PG.setMods(true); click(r, what .. " (shift)"); PG.setMods(); tickSeconds(0.25); checkNoErrors(what .. " shift-click")
+  check(view.page == "market" and view.pages.market.sel == tostring(itemID), "shift-click on a " .. what .. " should open item " .. tostring(itemID) .. " in Market (page " .. tostring(view.page) .. ", item " .. tostring(view.pages.market.sel) .. ")")
+  check(#(PG.data.shoppingLists[listName] or {}) == before, "shift-click on a " .. what .. " should not add to \"" .. listName .. "\"")
+end
+do -- Stats > Characters and Stats > Capital: a character row click filters to it, and the row shows it is the one picked
+  local sp = view.pages.stats
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
+  for _, e in ipairs({ { "chars", "Characters net worth", function() return sp.sections.chars.worthList end },
+      { "capital", "Capital characters", function() return sp.sections.capital.charList end } }) do
+    sp:Select(e[1]); tickSeconds(0.3)
+    local rows = e[3]().rows or {}
+    check(#rows >= 2, e[2] .. ": the test needs two character rows, not " .. #rows)
+    local function frameOf(d) return rowWhere(function(x) return x == d end) end
+    local r = rows[1] and frameOf(rows[1])
+    if r then
+      local char = rows[1].char
+      click(r, e[2] .. " row"); tickSeconds(0.3)
+      check(A.UI.state.char == char and visibleButton("Filters (1)"), e[2] .. ": the click should filter to " .. tostring(char))
+      -- the count fits on the button at the largest text size in the smallest window
+      local w0, h0 = win:GetSize()
+      win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(2); tickSeconds(0.3)
+      local fb, fs = view.filters, view.filters.fs
+      local tw = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+      check(fb:GetText() == "Filters (1)" and tw + 16 <= fb:GetWidth(), e[2] .. ": \"Filters (1)\" is cut off at the largest text size (" .. tw .. " + the 16 padding in " .. fb:GetWidth() .. ")")
+      A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      rows = e[3]().rows or {}
+      local picked, other
+      for _, d in ipairs(rows) do if d.char == char then picked = frameOf(d) elseif not other then other = frameOf(d) end end
+      check(picked and picked.sel and picked.sel:IsShown(), e[2] .. ": the picked character's row should show as selected")
+      check(not (other and other.sel and other.sel:IsShown()), e[2] .. ": another character's row shows as selected")
+    else check(false, e[2] .. ": no visible character row") end
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+  end
+  A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
 end
 local srcRow = view.pages.ledger.sourceRows[1]
 check(srcRow and visible(srcRow), "no visible source row on the ledger")
@@ -3272,6 +3391,32 @@ do
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Sniper"), "Sniper mode (after plan)")
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
+  click(visibleButton("Plan"), "Plan again")
+  check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  PG.slash("/fal sniper"); tickSeconds(0.2)
+  check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
+    "/fal sniper from Plan must select and show Sniper")
+  -- FAL-346: the (?) comes and goes with the info line; the bar buttons move with it at once, not on the next refresh
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local barButtons = { dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton }
+  dp:SetInfo("")
+  check(not dp.helpButton:IsShown(), "(?) hidden with no info line")
+  dp:SetInfo("First sentence. Second sentence.")
+  check(visible(dp.helpButton), "(?) shown for a two-sentence info line")
+  local hr, shown = rect(dp.helpButton), 0
+  for _, b in ipairs(barButtons) do
+    if visible(b) then
+      shown = shown + 1
+      check(not overlaps(rect(b), hr), "Sniper bar: " .. tostring(textOf(b)) .. " overlaps (?) when the info line appears")
+    end
+  end
+  check(shown > 0, "Sniper bar shows no buttons")
+  dp:SetInfo("")
+  local right = 0
+  for _, b in ipairs(barButtons) do if visible(b) then right = math.max(right, rect(b)[3]) end end
+  check(right > hr[1] + 1, "Sniper bar: buttons leave a gap where the hidden (?) was")
+  dp:Refresh(); tickSeconds(0.2)
 end
 
 -- Goblinomics tab bar (AHL-101, FAL-290): Stats and Market as real tabs next to Plan; Activity opens without one, and the Ledger page's tiles fit
@@ -3483,6 +3628,9 @@ do
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
+  shiftOpensMarket(rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end), "disenchant row", "Ledger Disenchant")
+  goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
   -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
@@ -3626,6 +3774,14 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  -- Shift-click on a vendor deal and a craft-for-vendor row opens Market (VendorDealsList onItemOpen)
+  shiftOpensMarket(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row", VD.LIST_NAME)
+  goTo("Vendor", "goldmaking")
+  click(visibleButton("Craft for vendor"), "Craft for vendor (shift)"); tickSeconds(0.25)
+  shiftOpensMarket(rowWhere(function(d) return d.materials ~= nil end), "craft for vendor row", VD.CRAFT_LIST_NAME)
+  goTo("Vendor", "goldmaking")
+  click(visibleButton("Under the vendor price"), "back to vendor deals (shift)"); tickSeconds(0.25)
+  check(not vd:Craft() and vd.list.frame:IsShown(), "the deals list should be back after the shift-clicks")
   do -- items the client has not loaded: the lists say loading, not "No ... deals"
     local stubbed = C_Item.GetItemInfo
     C_Item.GetItemInfo = function() return nil end
@@ -3690,6 +3846,12 @@ do
   PG.data.shoppingLists[F.WRIT_LIST] = nil
   click(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
   check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row click should list its item")
+  -- Shift-click on a writ row opens its item in Market (CratesList onItemOpen)
+  shiftOpensMarket(rowWhere(function(d) return d.writID ~= nil end), "writ row", F.WRIT_LIST)
+  goTo("Disenchant", "goldmaking")
+  click(visibleButton("Crates"), "Crates mode (after shift)"); tickSeconds(0.3)
+  if not cr:Writs() then click(cr.chips.writs, "Writs view (after shift)"); tickSeconds(0.3) end
+  check(cr:Writs() and cr.writList.frame:IsShown(), "the writs list should be back after the shift-click")
   click(cr.chips.crates, "Crates view"); tickSeconds(0.2)
   check(not cr:Writs() and cr.list.frame:IsShown(), "the crates list should come back")
   H.HomePrice = realHome
@@ -3937,6 +4099,11 @@ local function clickReveal(sp, text)
   local b = visibleButton(text)
   check(b, "missing button: " .. text)
   if b then click(reveal(sp, b), text) end
+end
+-- FAL-299: a settings control or heading is on screen, inside the settings scroll area
+local function inSettingsScroll(f)
+  local sc = view.pages.settings.scroll
+  return f and f:IsVisible() and sc:IsVisible() and f:GetTop() <= sc:GetTop() + 0.5 and f:GetBottom() >= sc:GetBottom() - 0.5 or false
 end
 check(view.pages.settings and view.pages.settings.frame, "settings page missing")
 do -- sections are built on their first visit; the search and the fields set by a section build the rest
@@ -4611,8 +4778,11 @@ do
     local pv = view.pages.goldmaking and view.pages.goldmaking.planView
     check(pv and pv.reserveLink, "the Plan view lacks the Reserve link")
     if pv and pv.reserveLink then
-      pv.reserveLink:GetScript("OnClick")(pv.reserveLink); tickSeconds(0.3)
-      check(sp.section == "goblinomics" and A.DB.Get().settings.settingsGoblinTab == "plan", "the Reserve link should open Goblinomics > Plan")
+      view:SetPage("goldmaking"); view.pages.goldmaking:SetMode("plan"); tickSeconds(0.3)
+      check(visible(pv.reserveLink), "the Plan view's Reserve link is not on screen")
+      click(pv.reserveLink, "Plan Reserve link"); tickSeconds(0.3)
+      check(sp.section == "goblinomics" and A.DB.Get().settings.settingsGoblinTab == "plan" and visibleTexts():find("Gold to keep back", 1, true),
+        "the Reserve link should open Goblinomics > Plan")
     end
     A.Mode.Set(mode0); tickSeconds(0.3)
     open("data")
@@ -6220,8 +6390,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "general,look,modules,tooltips,chat,people,data,integrations,keys,about"
-  local proListed = "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about"
+  local ledgerListed = "general,look,modules,keys,tooltips,chat,people,data,integrations,about"
+  local proListed = "general,look,modules,keys,goblinomics,tooltips,chat,people,data,integrations,about"
 
   -- Ledger mode: nine sections, no Goblinomics; General has the mode switch and a live Opens on
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -7913,25 +8083,61 @@ do
   plain:Hide(); act:Hide(); host:Hide()
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
 end
--- /fal bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
+-- /fal bug (AHL-93, FAL-347): the dialog opens on the open page's area, the player picks where and what through the
+-- dropdowns and types a line, and the report, the Discord line and the GitHub link follow; it fits 820x470 at text 15
 do
   local Sk = A.UI.Skin
   Sk.ApplyTextSize(3)
+  view:SetPage("bags"); tickSeconds(0.3)
   PG.slash("/fal bug"); tickSeconds(0.3)
   local d = _G.AHLedgerBugReport
   check(d and d:IsShown(), "/fal bug did not open the bug report dialog")
-  local text = d and d.edit and textOf(d.edit) or ""
-  check(text:find("AHLedger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  local function text() return d and d.edit and textOf(d.edit) or "" end
+  check(text():find("Forever Auctionator Ledger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  check(text():find("Area: bags", 1, true) ~= nil, "/fal bug on the Bags page should preset the Bags area")
+  check(d.area.frame:GetText() == A.Modules.Label("bags"), "the area dropdown should read Bags, got " .. tostring(d.area.frame:GetText()))
   check(d:GetWidth() <= 820 and d:GetHeight() <= 470, "bug report dialog does not fit 820x470")
   local function inside(child)
     local l, b, w, h = child:GetRect(); local L, B, W, H = d:GetRect()
     return l >= L and b >= B and l + w <= L + W and b + h <= B + H
   end
-  check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
-  check(d.link and d.link:IsShown() and inside(d.link), "the Discord link is outside the bug report dialog")
-  check(d.link and d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
+  for name, f in pairs({ text = d.edit:GetParent(), area = d.area.frame, problem = d.problem.frame, said = d.said,
+    discord = d.discord, github = d.github, link = d.link }) do
+    check(f:IsShown() and inside(f), "the bug report's " .. name .. " box is outside the dialog")
+  end
+  check(d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
+
+  -- Pick the Sniper through the area menu: its heading is there and the report switches to the Sniper's facts.
+  local entries = openMenu(d.area.frame, "bug report area")
+  check(menuEntry(entries, A.L["Goblinomics tools"]) ~= nil, "the area menu has no Goblinomics tools heading")
+  click(menuEntry(entries, A.Modules.Label("sniper")), "area menu Sniper"); tickSeconds(0.3)
+  check(d.area.frame:GetText() == A.Modules.Label("sniper"), "the area dropdown should read Sniper after the pick")
+  check(text():find("Area: sniper", 1, true) and text():find("\nsniper: module on", 1, true), "picking Sniper should add its facts")
+  -- Pick the kind of problem.
+  entries = openMenu(d.problem.frame, "bug report problem")
+  click(menuEntry(entries, A.L["A button, key or menu does nothing"]), "problem menu Does nothing"); tickSeconds(0.3)
+  check(text():find("Problem: Does nothing", 1, true) ~= nil, "picking a problem should change the report")
+  -- Type a line.
+  click(d.said.edit, "bug report words box")
+  d.said.edit:SetText("Buy key does nothing"); PG.fire(d.said.edit, "OnTextChanged", true); tickSeconds(0.5)
+  check(text():find("What happened: Buy key does nothing", 1, true) ~= nil, "the typed line should be in the report")
+  -- The copy boxes: one Discord line, one GitHub link; clicking selects all, typing puts the text back.
+  local line = d.discord.edit:GetText()
+  check(not line:find("\n", 1, true) and line:find("Area: sniper | Problem: Does nothing | What happened: Buy key does nothing", 1, true),
+    "the Discord box should hold one line with the picks and words: " .. line:sub(1, 120))
+  local url = d.github.edit:GetText()
+  check(url:find(A.BugReport.ISSUE_URL, 1, true) == 1 and url:find("&steps=Buy%20key%20does%20nothing", 1, true),
+    "the GitHub box should hold the filled-in issue link: " .. url:sub(1, 160))
+  click(d.github.edit, "GitHub link box")
+  d.github.edit:SetText("typed over"); PG.fire(d.github.edit, "OnTextChanged", true)
+  check(d.github.edit:GetText() == url, "typing in the GitHub box should put the link back")
+  -- Reopened: the words start empty again and the area follows the page.
+  d:Hide(); view:SetPage("ledger"); tickSeconds(0.3)
+  PG.slash("/fal bug"); tickSeconds(0.3)
+  check(d.said:GetText() == "" and text():find("Area: ledger", 1, true), "a reopened report should start empty on the open page's area")
+  checkNoErrors("bug report dialog")
   Sk.ApplyTextSize(0)
-  if d then d:Hide() end
+  d:Hide()
 end
 -- A list's empty-state message wraps inside the list (AHL-107): a long one never runs past its edges
 do
@@ -8060,6 +8266,20 @@ do
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
+  -- FAL-299: its cog lands on Settings > Chat & alerts with the Disenchant helper heading on screen
+  do
+    local cog
+    for _, c in ipairs({ win:GetChildren() }) do if c.icon and c.icon:GetTexture() == A.UI.COG then cog = c end end
+    local main = A.UI.GetWindow()
+    local wasShown = main:IsShown()
+    main:Hide() -- the window would cover the helper
+    click(cog, "Disenchant helper cog"); tickSeconds(0.3)
+    local dsp = main.view.pages.settings
+    check(main:IsShown() and main.view.page == "settings" and dsp.section == "chat" and inSettingsScroll(dsp.anchors.de),
+      "the Disenchant helper cog does not land on Settings > Chat & alerts > Disenchant helper")
+    if not wasShown then main:Hide() end
+    checkNoErrors("disenchant helper cog")
+  end
 
   -- one press, one item
   btn:_click("LeftButton", false)
@@ -8287,7 +8507,8 @@ do
     click(panel.lines[1], "Mail helper AH line"); tickSeconds(0.2)
     check(uses > 0 and uses <= 12 and box:GetText() == "Goldbank", string.format("the AH line did not fill the mail (%d uses, To: %s)", uses, tostring(box:GetText())))
     click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
-    check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "chat", "the cog does not open Settings > Chat & alerts > Mail helper")
+    check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "chat" and inSettingsScroll(win.view.pages.settings.anchors.mail),
+      "the cog does not land on Settings > Chat & alerts > Mail helper")
     check(visibleTexts():find("items go to", 1, true), "Settings > Chat & alerts > Mail helper rows missing")
     checkNoErrors("mail helper settings")
     -- Blizzard-style close: MAIL_CLOSED hides MailFrame only; SendMailFrame keeps its own shown flag
@@ -8363,6 +8584,128 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
   checkNoErrors("gold only")
 end
+-- FAL-329: at the gold cap the server keeps a mail's gold, so Other Activity books none of it, in either mode; with
+-- room, the same press takes it and books it once
+do
+  local MH, pro0 = A.MailHelper, A.Mode.Pro()
+  local win0 = win:IsShown()
+  local view0 = ap.view
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetMoney }
+  -- the mail toast stays off here: the toast block below checks it on its first show
+  local st = A.DB.Get().settings
+  local summary0 = st.mailSummary
+  st.mailSummary = false
+  local cap = MH.GoldCap()
+  local wallet = cap - 100
+  local inbox = { { sender = "Goldbank", subject = "Tip", money = 200 } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i) local m = inbox[i]; return nil, nil, m.sender, m.subject, m.money, 0, 29, false, true end
+  GetMoney = function() return wallet end
+  -- the server, a moment after the take: a take past the cap is refused whole; else the gold moves, the emptied
+  -- mail goes and the inbox updates. Until then the mail stays listed, as in the client.
+  PG.mailTake = function(what, i)
+    local m = inbox[i]
+    if what == "item" or not m or m.money <= 0 or wallet + m.money > cap then return end
+    C_Timer.After(0.2, function()
+      for k, x in ipairs(inbox) do if x == m then table.remove(inbox, k) end end
+      wallet = wallet + m.money
+      PG.fireEvent("MAIL_INBOX_UPDATE")
+    end)
+  end
+  local function press(where)
+    win:Hide()
+    sf:Hide(); inboxF:Show(); mf:Show()
+    PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+    local b = A.UI.MailGoldButton()
+    check(b and b:IsShown(), where .. ": Gold only button not shown")
+    if b then click(b, where .. ": Gold only button") end
+    tickSeconds(MH.GOLD_WAIT * (MH.GOLD_TRIES + 1) + 1)
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); inboxF:Hide(); tickSeconds(0.2)
+    win:Show(); tickSeconds(0.2)
+  end
+  -- the Goldbank rows the Other view lists, in each mode
+  local function tips(where)
+    local seen
+    for _, pro in ipairs({ true, false }) do
+      A.Mode.Set(pro); tickSeconds(0.3)
+      click(visibleButton("Activity"), where .. ": Activity tab"); tickSeconds(0.3)
+      click(ap.viewButtons.other, where .. ": Other view"); tickSeconds(0.3)
+      local n, shown = 0, visibleTexts():find("Goldbank", 1, true) ~= nil
+      for _, r in ipairs(ap.other:Rows()) do
+        if r.kind == "mail" and tostring(r.source):find("Goldbank", 1, true) then n = n + 1 end
+      end
+      check(seen == nil or seen == n, where .. ": the modes list different Goldbank rows")
+      seen = n
+      check(shown == (n > 0), where .. (pro and ", Goblinomics" or ", Ledger") .. ": the Goldbank row is "
+        .. (shown and "drawn" or "not drawn") .. " with " .. n .. " listed")
+    end
+    return seen
+  end
+  press("at the cap")
+  check(MH.goldLast and MH.goldLast.why == "cap", "at the cap: Gold only should stop at the gold cap, stopped: "
+    .. tostring(MH.goldLast and MH.goldLast.why))
+  check(#inbox == 1 and wallet == cap - 100, "at the cap: the gold should stay in the mail")
+  local n = tips("at the cap")
+  check(n == 0, "at the cap: Other Activity books the refused gold (" .. n .. " rows)")
+  wallet = cap - 300
+  press("with room")
+  check(MH.goldLast and MH.goldLast.why == "done" and #inbox == 0, "with room: Gold only should take the gold")
+  n = tips("with room")
+  check(n == 1, "with room: Other Activity should book the gold once, has " .. n .. " rows")
+  PG.mailTake = nil
+  GetInboxNumItems, GetInboxHeaderInfo, GetMoney = unpack(saved, 1, 3)
+  A.Mode.Set(pro0); A.MailSummary.Reset(); st.mailSummary = summary0
+  if view0 and ap.view ~= view0 then click(ap.viewButtons[view0], "Activity view back"); tickSeconds(0.3) end
+  if not win0 then win:Hide() end -- the next block clicks the mail frame under it
+  tickSeconds(0.3)
+  checkNoErrors("FAL-329 gold cap")
+end
+-- FAL-306: a sale mail read days after a 2 h auction shows on Activity at the auction's end, not "now"
+do
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo }
+  local name, fl = "Fadeleaf", "|cff1eff00|Hitem:3818::::::::|h[Fadeleaf]|h|r"
+  local p = A.Posting.Add({ itemID = 3818, link = fl, qty = 1, unit = 4000, duration = 1, deposit = 10 })
+  A.Posting.OnCreated(880306)
+  p.t = time() - 3 * 86400 -- posted three days ago, for 2 h
+  local inbox = { { subject = "Auction successful: " .. name, money = 3810,
+    invoice = { "seller", name, "Bob", 4000, 1, 10, 200, 0, 0, 0, 1, false } } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i) local m = inbox[i]; return nil, nil, "Auction House", m.subject, m.money, 0, 30, nil, true end
+  GetInboxInvoiceInfo = function(i) return unpack(inbox[i].invoice, 1, 12) end
+  MailFrame:Show(); PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.3)
+  inbox = {}; PG.fireEvent("MAIL_CLOSED"); MailFrame:Hide(); tickSeconds(0.3)
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved[1], saved[2], saved[3]
+  checkNoErrors("late sale mail")
+  local winShown = win:IsShown()
+  if not winShown then click(AHLedgerMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
+  -- both modes, through the Activity tab (Goblinomics has it right of Ledger)
+  for _, pro in ipairs({ false, true }) do
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), "Activity tab (pro=" .. tostring(pro) .. ")"); tickSeconds(0.5)
+    check(view.page == "activity", "the Activity tab did not open Activity (pro=" .. tostring(pro) .. ")")
+    local apx = view.pages.activity
+    click(apx.viewButtons.ah, "Auction House view")
+    click(apx.searchBox.edit, "activity search")
+    for ch in name:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local row = rowWhere(function(d) return d.itemName == name and d.kind == "sold" end)
+    check(row, "the late sale is not on the Activity list (pro=" .. tostring(pro) .. ")")
+    if row then
+      local when
+      for i, col in ipairs(apx.feed.columns) do if col.key == "t" then when = row.cells[i].fs:GetText() end end
+      when = when and when:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      check(when == A.Util.Ago(time() - (p.t + 2 * 3600)) and when ~= A.L["now"],
+        "the late sale's When should be the auction's end (2d ago), shows " .. tostring(when) .. " (pro=" .. tostring(pro) .. ")")
+    end
+    for _ in name:gmatch(".") do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  A.Mode.Set(false); tickSeconds(0.3)
+  if not winShown then win:Hide(); tickSeconds(0.2) end -- the next block clicks the mail frame under it
+  checkNoErrors("late sale on Activity")
+end
 -- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
 -- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
 -- update, so Activity shows the full sale (buyer, cut) and no estimate.
@@ -8410,6 +8753,14 @@ do
     check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
     check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
     GameTooltip:Hide()
+    -- the pointer leaves for another frame: a refresh of the button must not take over that frame's tooltip
+    PG.fire(b, "OnLeave")
+    GameTooltip:SetOwner(mf, "ANCHOR_RIGHT"); GameTooltip:SetText("Another frame's tip"); GameTooltip:Show()
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+    U_.RefreshMailGold()
+    check(GameTooltip:IsShown() and tipText():find("Another frame's tip", 1, true) and not tipText():find("Gold only", 1, true),
+      "gold e2e: a button refresh replaced another frame's tooltip: " .. tipText())
+    GameTooltip:Hide()
     check(#PG.chat == chat0, "gold e2e: a chat line appeared: " .. tostring(PG.chat[#PG.chat]))
     -- Activity: the full sale, from the invoice
     win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
@@ -8442,6 +8793,59 @@ do
   inboxF:Hide()
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney = unpack(saved, 1, 5)
   checkNoErrors("gold e2e")
+end
+-- FAL-339: an expiry mail read at the mailbox closes the Journalator post that ran out, not a native post of the same
+-- item and quantity still running; Activity shows the imported post's lost deposit.
+do
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo }
+  local item = "Plausible Smoke Pearl"
+  local db, char, now = A.DB.Get(), A.Util.Char(), time()
+  local runID, impID = A.DB.NextId(), A.DB.NextId()
+  db.postings[runID] = { id = runID, t = now - 2 * 3600, state = "open", itemName = item, qty = 4, remaining = 4, unit = 30,
+    deposit = 12, duration = 3, char = char, house = "Normal-Alliance" } -- 24 hours: still running
+  db.postings[impID] = { id = impID, t = now - 30 * 3600, state = "imported", remaining = 0, src = "journalator",
+    itemName = item, qty = 4, unit = 30, deposit = 8, char = char, house = "Normal-Alliance" }
+  local inbox = { { subject = "Auction expired: " .. item .. " (4)", daysLeft = 29.99 } }
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Auction House", m.subject, 0, 0, m.daysLeft, true, false
+  end
+  GetInboxInvoiceInfo = function() return nil end
+  sf:Hide(); inboxF:Show(); mf:Show()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+  PG.fireEvent("MAIL_CLOSED"); mf:Hide(); inboxF:Hide(); tickSeconds(0.2)
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = unpack(saved, 1, 3)
+  check(db.postings[runID].state == "open" and db.postings[runID].remaining == 4,
+    "expiry e2e: the expiry mail closed the native post still running")
+  check(db.postings[impID].state == "expired", "expiry e2e: the imported post that ran out did not expire")
+  win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
+  local asrch = visibleSearch()
+  check(asrch, "expiry e2e: the Activity search box is not on screen")
+  if asrch then
+    click(asrch, "activity search (expiry e2e)")
+    for ch in item:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.5)
+  end
+  local row = rowWhere(function(d) return d.kind == "expired" and d.itemName == item end)
+  check(row, "expiry e2e: Activity shows no row for the expiry")
+  if row then
+    local x, y = row:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find("Deposit lost " .. A.Util.Coins(8, true), 1, true),
+      "expiry e2e: the tooltip should show the imported post's lost deposit (8c): " .. tip)
+    check(not tip:find("Deposit lost " .. A.Util.Coins(12, true), 1, true), "expiry e2e: the tooltip shows the running post's deposit")
+    PG.mouseMove(2, 2); GameTooltip:Hide()
+  end
+  if asrch then
+    click(asrch, "clear activity search (expiry e2e)")
+    for _ in item:gmatch(".") do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  checkNoErrors("expiry e2e")
 end
 -- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
 -- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
@@ -8632,8 +9036,12 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   for _, r in ipairs(sp.index) do if r.text == "Text size" and r.section == "look" then found = r end end
   check(found, "the settings search index has no 'Text size' under Look")
   sp:Select("general"); tickSeconds(0.2)
+  -- a hit row by "Place: label", the place being the bar it sits under
   local function hit(label)
-    for _, r in ipairs(sp.hits.rows) do if r:IsShown() and r.text:GetText() == label then return r end end
+    local place, text = label:match("^(.-): (.*)$")
+    for _, r in ipairs(sp.hits.rows) do
+      if r:IsShown() and r.rec.text == text and SE.SearchPlace(r.rec) == place then return r end
+    end
   end
   click(sp.search.edit, "settings search box")
   check(PG.focus == sp.search.edit, "clicking the settings search box did not focus it")
@@ -8670,10 +9078,12 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
     Sk.SetTheme(skin); sp.search:SetText("s"); tickSeconds(0.3)
     local shown = 0
-    for _, r in ipairs(sp.hits.rows) do
-      if r:IsShown() then
-        shown = shown + 1
-        check(r:GetBottom() >= sp.hits:GetBottom() - 0.5 and r:GetRight() <= sp.hits:GetRight() + 0.5, skin .. ": a search hit spills out of the panel")
+    for _, list in ipairs({ sp.hits.rows, sp.hits.bars }) do
+      for _, r in ipairs(list) do
+        if r:IsShown() then
+          if list == sp.hits.rows or r.place.sec then shown = shown + 1 end
+          check(r:GetBottom() >= sp.hits:GetBottom() - 0.5 and r:GetRight() <= sp.hits:GetRight() + 0.5, skin .. ": a search hit spills out of the panel")
+        end
       end
     end
     check(shown > 0 and sp.hits.more:GetText():find("^Showing " .. shown .. " of "), skin .. ": the cut hits are not counted")
@@ -8681,6 +9091,199 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   end
   sp:ClearSearch()
   checkNoErrors("settings search")
+
+  -- ## FAL-299: the sidebar under its headings, the Jump to row of a long section, the search grouped by place
+  do
+    local left = sp.rows.general:GetParent()
+    local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    -- the sidebar top to bottom, headings in brackets; every item inside the panel and clear of the next
+    local function sidebar(where)
+      local items = {}
+      for _, g in ipairs(SE.SECTION_GROUPS) do
+        local h = sp.groupHeads[g.key].text
+        if h:IsVisible() then items[#items + 1] = { "[" .. h:GetText() .. "]", h } end
+      end
+      for k, row in pairs(sp.rows) do if row:IsVisible() then items[#items + 1] = { k, row } end end
+      table.sort(items, function(a, b) return a[2]:GetTop() > b[2]:GetTop() end)
+      local keys = {}
+      for i, it in ipairs(items) do
+        keys[i] = it[1]
+        local f, nx = it[2], items[i + 1]
+        check(f:GetBottom() >= left:GetBottom() - 0.5 and f:GetTop() <= left:GetTop() + 0.5, where .. ": sidebar " .. it[1] .. " is outside its panel")
+        if nx then check(f:GetBottom() >= nx[2]:GetTop() - 0.5, where .. ": sidebar " .. it[1] .. " overlaps " .. nx[1]) end
+      end
+      return table.concat(keys, ",")
+    end
+    local ledgerList = "[Set up],general,look,modules,keys,[Alerts & info],tooltips,chat,[Data],people,data,integrations,about"
+    local goblinList = "[Set up],general,look,modules,keys,[Tools],goblinomics,[Alerts & info],tooltips,chat,[Data],people,data,integrations,about"
+    for _, size in ipairs({ { 840, 498, "large" }, { 1200, 800, "normal" } }) do
+      win:SetSize(size[1], size[2])
+      Sk.ApplyTextSize(SE.TextOffset({ textSize = size[3] })); tickSeconds(0.2)
+      local where = size[1] .. "x" .. size[2] .. " " .. size[3]
+      local got = sidebar(where)
+      check(got == ledgerList, where .. ": the Ledger sidebar reads " .. got)
+      A.Mode.Set(true); tickSeconds(0.3)
+      got = sidebar(where .. " Goblinomics")
+      check(got == goblinList, where .. ": the Goblinomics sidebar reads " .. got)
+      click(sp.rows.goblinomics, "sidebar Goblinomics"); tickSeconds(0.2)
+      check(sp.section == "goblinomics" and not sp.jump:IsVisible(), where .. ": Goblinomics (it has tabs) should open with no Jump to row")
+      A.Mode.Set(false); tickSeconds(0.3)
+      check(size[3] == "large" or sp.rows.general:GetHeight() == 32, where .. ": the sidebar rows shrank with room to spare")
+    end
+    win:SetSize(840, 498)
+    Sk.ApplyTextSize(SE.TextOffset({ textSize = "large" })); tickSeconds(0.2)
+    click(sp.rows.integrations, "sidebar Integrations"); tickSeconds(0.2)
+    check(sp.section == "integrations" and sp.rows.integrations.sel:IsVisible(), "the Integrations row did not open its section")
+
+    -- Jump to: a long section shows its sub-headings as chips above the controls; a chip brings its heading to the top
+    local jump = sp.jump
+    local function chips()
+      local t = {}
+      for _, c in ipairs(jump.chips) do if c:IsVisible() then t[#t + 1] = c end end
+      return t
+    end
+    for _, key in ipairs({ "chat", "data" }) do
+      click(sp.rows[key], "sidebar " .. key); tickSeconds(0.2)
+      local cs = chips()
+      check(jump:IsVisible() and jump.label:IsVisible() and jump.label:GetText() == "Jump to" and #cs >= 3, key .. ": a long section shows no Jump to row")
+      check(sp.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the controls run under the Jump to row")
+      for i, c in ipairs(cs) do
+        check(c:GetText() == c.rec.text and c.rec.fs:GetText() == c.rec.text, key .. ": a chip does not name its sub-heading")
+        check(c:GetLeft() >= jump.label:GetRight() and c:GetRight() <= jump:GetRight() + 0.5 and c:IsEnabled(), key .. ": chip " .. c:GetText() .. " is out of its row")
+        if i > 1 then
+          local p = cs[i - 1]
+          check(p.rec.fs:GetTop() > c.rec.fs:GetTop(), key .. ": the chips are not in page order")
+          check(p:GetRight() <= c:GetLeft() + 0.5 or p:GetBottom() >= c:GetTop() - 0.5, key .. ": chips " .. p:GetText() .. " and " .. c:GetText() .. " overlap")
+        end
+      end
+      for _, i in ipairs({ #cs, 2 }) do
+        local c = cs[i]
+        click(c, key .. " chip " .. c:GetText()); tickSeconds(0.1)
+        local atTop = c.rec.fs:GetTop() >= sp.scroll:GetTop() - 30 or sp.scroll:GetVerticalScroll() >= sp.scroll:GetVerticalScrollRange() - 0.5
+        check(sp.scroll:GetVerticalScroll() > 0 and inSettingsScroll(c.rec.fs) and atTop, key .. ": chip " .. c:GetText() .. " did not bring its heading to the top")
+      end
+      -- a search hides the row; clearing it brings it back
+      sp.search:SetText("a"); tickSeconds(0.1)
+      check(not jump:IsVisible() and sp.hits:IsVisible(), key .. ": the Jump to row shows over the search hits")
+      sp:ClearSearch(); tickSeconds(0.1)
+      check(jump:IsVisible() and sp.scroll:IsVisible() and sp.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the Jump to row did not come back after the search")
+    end
+    click(sp.rows.about, "sidebar About"); tickSeconds(0.2)
+    check(not jump:IsVisible() and sp.scroll:GetTop() >= jump:GetTop() - 2.5, "About (short) shows a Jump to row or leaves its room empty")
+
+    -- the search: a bar per place with its sidebar heading and count, the rows under it with the match in gold and
+    -- their sub-heading; a row lands on its control, a bar opens its place
+    local gold = A.UI.Skin.Color("x", "gold"):match("^|c%x%x(%x%x%x%x%x%x)"):lower()
+    click(sp.search.edit, "settings search box")
+    for ch in ("undo last import"):gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local bar, row = sp.hits.bars[1], hit("Data & backups: Undo last import")
+    check(bar:IsVisible() and plain(bar.text:GetText()) == "Data & backups  Data" and bar.count:GetText() == tostring(bar.place.count),
+      "the hit bar does not read its place, heading and count: " .. plain(bar.text:GetText()) .. " / " .. tostring(bar.count:GetText()))
+    check(row and row.rec.under and plain(row.text:GetText()) == "Undo last import  " .. row.rec.under, "the hit row does not name its sub-heading")
+    check(row and row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8, "the hit row is not indented under its bar")
+    local golden = {}
+    for _, p in ipairs(PG.drawList(true)) do
+      if p.k == "t" and row and p.o == row.text and (p.c or ""):lower() == gold then golden[#golden + 1] = p.s:match("^%s*(.-)%s*$") end
+    end
+    check(table.concat(golden, ",") == "Undo,last,import", "the match is not drawn in gold: " .. table.concat(golden, ","))
+    click(row, "hit Undo last import"); tickSeconds(0.3)
+    check(sp.section == "data" and inSettingsScroll(visibleButton("Undo last import")), "the hit did not land on Undo last import")
+    -- a row inside a module's block (it dims with the module) still names the sub-heading above the block
+    sp.search:SetText("gold only button beside")
+    local goldRow = hit("Chat & alerts: Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are")
+    check(goldRow and plain(goldRow.text:GetText()):find("  Mail helper$"), "a Mail helper row does not name its sub-heading")
+    sp:ClearSearch()
+    sp.search:SetText("undo last import"); tickSeconds(0.2)
+    click(sp.hits.bars[1], "hit bar Data & backups"); tickSeconds(0.3)
+    check(sp.section == "data" and not sp.hits:IsVisible() and sp.scroll:GetVerticalScroll() == 0, "the hit bar did not open Data & backups at its top")
+    -- several places: each row sits under the bar of its own place, the bars in sidebar order
+    sp.search:SetText("price"); tickSeconds(0.2)
+    local items = {}
+    for _, list in ipairs({ sp.hits.bars, sp.hits.rows }) do
+      for _, r in ipairs(list) do if r:IsVisible() then items[#items + 1] = r end end
+    end
+    table.sort(items, function(a, b) return a:GetTop() > b:GetTop() end)
+    local place, bars, order = nil, 0, {}
+    for i, d in ipairs(SE.SECTIONS) do order[d.key] = i end
+    local lastOrder = 0
+    for _, r in ipairs(items) do
+      if r.place then
+        bars = bars + 1
+        place = r.place.place
+        check(order[r.place.section] >= lastOrder, "the hit bars are not in sidebar order")
+        lastOrder = order[r.place.section]
+        local g = SE.SectionGroup(r.place.section)
+        check(plain(r.text:GetText()) == r.place.place .. (g and ("  " .. g) or ""), "bar " .. r.place.place .. " does not name its sidebar heading")
+      else
+        check(place and SE.SearchPlace(r.rec) == place, "hit " .. r.rec.text .. " sits under another place's bar")
+      end
+    end
+    check(bars >= 2, "a query over several places drew " .. bars .. " bar(s)")
+    -- a bar counts every match in its place, also those past the twelve hits kept
+    sp.search:SetText("s"); tickSeconds(0.1)
+    local all, beyond = {}, false
+    for _, rec in ipairs((SE.Search(sp.index, "s", 100000))) do local k = SE.SearchPlace(rec); all[k] = (all[k] or 0) + 1 end
+    for _, b in ipairs(sp.hits.bars) do
+      if b:IsVisible() then
+        local want = all[b.place.place]
+        check(b.count:GetText() == tostring(want), "bar " .. b.place.place .. " counts " .. tostring(b.count:GetText()) .. ", not its " .. tostring(want) .. " matches")
+        if want and want > #b.place.rows + (b.place.sec and 1 or 0) then beyond = true end
+      end
+    end
+    check(beyond, "the query 's' should leave some place with more matches than hits kept")
+    -- a '|' in a label is drawn as it is, not taken for an escape code
+    local fake = { section = "look", text = "Fake|hold row" }
+    sp.index[#sp.index + 1] = fake
+    sp.search:SetText("fake|hold"); tickSeconds(0.1)
+    local drawn = {}
+    for _, h in ipairs(sp.hits.rows) do
+      if h:IsVisible() and h.rec == fake then
+        for _, p in ipairs(PG.drawList(true)) do if p.k == "t" and p.o == h.text then drawn[#drawn + 1] = p.s end end
+      end
+    end
+    check(table.concat(drawn) == "Fake|hold row", "a '|' in a label is drawn as: " .. table.concat(drawn))
+    for i = #sp.index, 1, -1 do if sp.index[i] == fake then table.remove(sp.index, i) end end
+    sp:ClearSearch()
+
+    -- every indexed setting: searching its words finds it, and the hit lands with it on screen
+    local function onScreen(text)
+      local top, bottom = PG.SH - sp.scroll:GetTop(), PG.SH - sp.scroll:GetBottom()
+      for _, p in ipairs(PG.drawList(true)) do
+        if p.k == "t" and p.o and p.o.GetText and plain(p.o:GetText()) == text and p.y >= top and p.y <= bottom then
+          local f = p.o
+          while f and f ~= sp.scroll do f = f:GetParent() end
+          if f then return true end
+        end
+      end
+      return false
+    end
+    for _, pro in ipairs({ false, true }) do
+      A.Mode.Set(pro); tickSeconds(0.3)
+      sp.search:SetText("s"); tickSeconds(0.1) -- builds every section
+      local recs = {}
+      for _, rec in ipairs(sp.index) do if rec.kind ~= "section" and (rec.section == "goblinomics") == pro then recs[#recs + 1] = rec end end
+      for _, rec in ipairs(recs) do
+        sp.search:SetText(rec.text) -- the hits follow each keystroke
+        local r
+        for _, h in ipairs(sp.hits.rows) do if h:IsVisible() and h.rec == rec then r = h end end
+        check(r, "searching \"" .. rec.text .. "\" does not show its hit")
+        if r then
+          click(r, "hit " .. rec.text)
+          check(sp.section == rec.section and onScreen(rec.text), "the hit for \"" .. rec.text .. "\" (" .. rec.section .. ") did not land on it")
+        end
+      end
+    end
+    A.Mode.Set(false); tickSeconds(0.3)
+    sp:ClearSearch()
+
+    -- the links elsewhere land on their row
+    A.UI.OpenSettings("profiles"); tickSeconds(0.3)
+    check(sp.section == "general" and inSettingsScroll(sp.anchors.profiles), "OpenSettings(profiles) does not land on Profiles")
+    A.UI.OpenSettings("mail"); tickSeconds(0.3)
+    check(sp.section == "chat" and inSettingsScroll(sp.anchors.mail), "OpenSettings(mail) does not land on the Mail helper")
+    checkNoErrors("settings groups")
+  end
 
   -- Help: the ? opens it and closes it again
   A.UI.OpenPage("ledger"); tickSeconds(0.3)
@@ -8764,6 +9367,99 @@ do
   db.postings[id] = nil
   A.Data.Changed()
   C_Item.GetItemInfoInstant, C_Item.GetItemIconByID = realInfo, realIcon
+end
+
+do -- FAL-307: Data & backups > Import Journalator history pairs each sale and expiry with the posting it closed, by
+  -- deposit, quantity and price: the cheaper later post sold, the older one expired (oldest-first would swap them)
+  local U, L, now = A.Util, A.L, time()
+  local name = "Pairing Smoke Cloth"
+  local link = "|cffffffff|Hitem:90011::::::::|h[" .. name .. "]|h|r"
+  local T0, H = now - 30 * 3600, 3600
+  local function src() return { character = "Aldric", realm = "Normal", faction = "Alliance" } end
+  local function plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  JOURNALATOR_LOGS = {
+    Posting = {
+      { itemName = name, itemLink = link, buyout = 100, count = 5, deposit = 20, time = T0, source = src() },
+      { itemName = name, itemLink = link, buyout = 80, count = 5, deposit = 16, time = T0 + 600, source = src() },
+    },
+    Invoices = { { invoiceType = "seller", itemName = name, count = 5, value = 400, deposit = 16, consignment = 20,
+      time = T0 + H, source = src(), playerName = "Buyer" } },
+    Failures = { { failedType = "expired", itemName = name, count = 5, time = T0 + 25 * H, source = src() } },
+  }
+  check(win:IsShown(), "the window should still be open for the Journalator import")
+  if A.Mode.Pro() then click(view.gob, "return to Ledger"); tickSeconds(0.3) end
+  click(view.gear, "cog"); tickSeconds(0.3)
+  local sp = view.pages.settings
+  click(sp.rows.data, "settings Data & backups"); tickSeconds(0.3)
+  local jb = visibleButton("Import Journalator history")
+  check(jb and jb:IsEnabled(), "Import Journalator history should be enabled with Journalator's logs")
+  if jb then click(reveal(sp, jb), "Import Journalator history") end
+  for _ = 1, 40 do
+    if not A.JImport.running then break end
+    PG.tick(0.25)
+  end
+  tickSeconds(0.5); checkNoErrors("Journalator import")
+  check(not A.JImport.running, "the Journalator import did not finish")
+
+  for _, pro in ipairs({ false, true }) do
+    local mode = pro and "Goblinomics" or "Ledger"
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle"); tickSeconds(0.3) end
+    click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+    click(view.pages.ledger.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", mode .. ": All activity > did not open Activity")
+    click(visibleSearch(), "Activity search")
+    for ch in name:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local sold = rowWhere(function(d) return d.kind == "sold" and d.itemName == name end)
+    local expiry = rowWhere(function(d) return d.kind == "expired" and d.itemName == name end)
+    check(sold and expiry, mode .. ": the imported sale and expiry must be visible in Activity")
+    if sold and expiry then
+      local cells = {}
+      for _, c in ipairs(sold.cells or {}) do cells[#cells + 1] = c.fs and c.fs:GetText() or "" end
+      local row = plain(table.concat(cells, " "))
+      for _, want in ipairs({ name, " 5 ", plain(U.CoinsShort(80)) }) do
+        check(row:find(want, 1, true), mode .. ": the sale row should show " .. want .. ": " .. row)
+      end
+      local x, y = sold:GetCenter()
+      PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find(name, 1, true) and tip:find(L["Received %s, AH cut %s"]:format(U.Coins(416, true), U.Coins(20, true)), 1, true),
+        mode .. ": the sale tooltip should show its item and the 16c deposit refunded with the gross: " .. tip)
+      x, y = expiry:GetCenter()
+      PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+      tip = tipText()
+      check(tip:find(L["Deposit lost %s"]:format(U.Coins(20, true)), 1, true),
+        mode .. ": the expiry should lose the 20c deposit of the older post it closed: " .. tip)
+      PG.clickFrame(sold, 2); tickSeconds(0.3)
+      check(visibleTexts():find("Keep this item", 1, true), mode .. ": the paired sale should take its post's item (item actions)")
+      PG.key("Escape")
+    end
+    click(visibleSearch(), "clear Activity search")
+    for _ = 1, #name do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+    checkNoErrors(mode .. ": imported Journalator records in Activity")
+  end
+
+  -- Stats > By item: the post hint counts the sold post at or below the sale price and the expired one above it
+  goItems()
+  click(ip.searchBox.edit, "By item search box")
+  for ch in name:gmatch(".") do PG.char(ch) end
+  tickSeconds(0.5)
+  local irow = rowWhere(function(d) return d.itemName == name end)
+  check(irow, "Stats > By item should list the imported item")
+  if irow then
+    local x, y = irow:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = plain(tipText())
+    for _, want in ipairs({ L["~%s to sell"]:format(L["<1h"]), L["at or below"] .. " 100%", L["above"] .. " 0%" }) do
+      check(tip:find(want, 1, true), "the By item post hint should say " .. want .. ": " .. tip)
+    end
+  end
+  click(ip.searchBox.edit, "By item search box")
+  for _ = 1, #name do PG.key("Backspace") end
+  tickSeconds(0.3)
+  JOURNALATOR_LOGS = nil
+  checkNoErrors("Journalator import in the UI")
 end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale
