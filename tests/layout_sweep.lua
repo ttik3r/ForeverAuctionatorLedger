@@ -9,13 +9,13 @@
 -- the item peek, the Auction House panel) and `quiet` a state that is only walked for errors and text (extra ranges).
 --
 -- The matrix is the window at its default size (960x588) and at its minimum (840x498, Window.lua MIN_W x MIN_H), each
--- with Normal text and with the largest text a player can pick (Settings.TEXT_SIZES), in Stone, Classic ("blizzard"),
+-- with Normal text and with the largest text a player can pick (Settings.TEXT_SIZES), in Stone, Classic ("blizzard"), Classic dark,
 -- Terminal and EllesmereUI (in its default colours unless EllesmereUI is attached). The text size is set the way the Look
 -- section does (Settings.SetTextSize, S.ApplyTextSize, RefreshSettings, Data.Changed), so the Settings layouts are the
 -- ones players see.
 local Sweep = {}
 
-Sweep.SKINS = { "stone", "blizzard", "terminal", "ellesmere" }
+Sweep.SKINS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" }
 Sweep.SIZES = { { 960, 588, "960x588" }, { 840, 498, "840x498" } }
 
 function Sweep.textSizes(A)

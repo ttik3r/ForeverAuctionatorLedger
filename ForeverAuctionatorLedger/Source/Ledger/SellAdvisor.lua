@@ -598,6 +598,7 @@ function SA.Regroup(db)
     end
     if not base then items[#items + 1] = it end
   end
+  items = A.IgnoredItems.Filter(db, items) -- an ignored item (Ledger/IgnoredItems.lua) is in no list
   for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) or it.tool == true end
   items = SA.HoldBack(db, items, R.t)
   local N = SA.Group(items)
@@ -700,7 +701,10 @@ function SA.Scan()
   local function finish()
     local items = {}
     for _, it in ipairs(order) do
-      if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
+      -- A mark may have changed since this slot was read in an earlier slice.
+      if not A.IgnoredItems.Is(db, it.itemID) then
+        if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
+      end
     end
     items = SA.HoldBack(db, items, now)
     local R = SA.Group(items)
@@ -715,7 +719,7 @@ function SA.Scan()
     while n < SA.BATCH and i <= #slots do
       local e = SA.ReadSlot(api, slots[i][1], slots[i][2])
       i, n = i + 1, n + 1
-      if e then
+      if e and not A.IgnoredItems.Is(db, e.itemID) then -- an ignored item is in no list, and not counted as skipped
         local p = SA.Plan(e, ctx)
         -- a bound copy and a free one of the same item are priced apart
         local key = e.itemID .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")

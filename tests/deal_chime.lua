@@ -91,6 +91,18 @@ return function(A, eq, fresh, NOW)
   eq(#played, 1, "chime: a listing at the min deal profit chimes")
   A.DB.Get().settings.dealMinProfit = nil
 
+  -- An ignored hit is silent even if it reached the scan's results.
+  reset()
+  C.OnSniper("start"); pass({})
+  local db = A.DB.Get()
+  A.IgnoredItems.Set(db, 1, true, NOW)
+  clock = clock + 10; C.OnSniper("start"); pass({ hit(1, 100, 1) })
+  eq(#played, 0, "chime: an ignored hit is silent")
+  A.IgnoredItems.Set(db, 1, false)
+  pass({ hit(1, 100, 1) })
+  eq(#played, 1, "chime: after unignoring, the same hit is audible")
+  runTimers()
+
   -- AH closed: silent
   reset()
   C.OnSniper("start"); pass({})

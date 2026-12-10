@@ -161,6 +161,9 @@ function UI.CreateLedgerPage(parent, ctx)
   local function cardRowH() return S.RowH(20, S.Fonts.small) end
   local function lineH(font) local _, size = font:GetFont(); return math.ceil((size or 10) * 1.2) end
   -- The lines' texts, and the rows beyond them hidden.
+  -- cardPlaced: how many lines the last placement had room for (nil: not placed yet, show them all). A refresh that
+  -- keeps the same lines must not show again the rows the card dropped for lack of room.
+  local cardPlaced
   local function fillCard()
     for i, line in ipairs(cardLines) do
       local r = cardRow(i)
@@ -173,7 +176,7 @@ function UI.CreateLedgerPage(parent, ctx)
       r:EnableMouse(live)
       r.go:SetShown(live)
       r:GetHighlightTexture():SetAlpha(live and 1 or 0)
-      r:Show()
+      r:SetShown(i <= (cardPlaced or #cardLines))
     end
     for i = #cardLines + 1, #cardRows do cardRows[i]:Hide() end
   end
@@ -662,6 +665,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local n = #cardLines
     local lh = cardRowH()
     local colW = math.max(1, (W - 2 * CARD_PAD - CARD_COL_GAP) / 2)
+    cardPlaced = nil
     fillCard()
     -- rows are as tall as their text needs at the column's width; the card is as tall as its taller column
     local function layout(count)
@@ -696,6 +700,7 @@ function UI.CreateLedgerPage(parent, ctx)
       count = count - 1
     end
     for i = count + 1, #cardRows do cardRows[i]:Hide() end
+    cardPlaced = count
     card:SetShown(count > 0)
     if count == 0 then return 0 end
     place(card, 0, y, W, h)

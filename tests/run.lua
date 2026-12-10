@@ -2298,15 +2298,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys", "Ledger mode lists nine sections, no Goblinomics")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys,about", "Ledger mode lists ten sections, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about", "Goblinomics mode lists Goblinomics after Chat & alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -2376,7 +2376,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
-    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
+    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept and ignored items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
     for _, l in ipairs(lines.clear) do
       eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
     end
@@ -2535,6 +2535,37 @@ do -- Sniper engine
   eq(SN.Start({ 555 }), true, "start only unpriced")
   ok, why = SN.Step(); eq(ok, false, "nothing to search"); eq(why, "done", "finished without search"); eq(#calls, 1, "no extra search")
 
+  -- ignored items (FAL-294) leave the snipe list, the scan and the hits (the entry stays stored)
+  reset(); open()
+  SN.Add(100); SN.Add(200)
+  local dbi = A.DB.Get()
+  A.IgnoredItems.Set(dbi, 200, true, NOW)
+  eq(#SN.List(), 1, "an ignored item is not in the listed snipe list"); eq(SN.List()[1].itemID, 100, "the other one stays")
+  eq(#dbi.sniper, 2, "the entry stays stored")
+  A.IgnoredItems.Set(dbi, 300, true, NOW)
+  ok, why = SN.Add(300)
+  eq(ok == false and why:find("/fal unignore", 1, true) ~= nil, true, "can't add an ignored item; says how to bring it back")
+  eq(#dbi.sniper, 2, "the ignored addition didn't change the list")
+  A.IgnoredItems.Set(dbi, 300, false)
+  eq(SN.Start({ 200, 100 }), true, "start with an ignored item queued")
+  ok = SN.Step(); eq(ok, true, "step"); eq(calls[1], "search:100", "the ignored item is not searched first")
+  rows[100] = { { unitPrice = 600, quantity = 2, auctionID = 12 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  eq(#SN.Hits(), 1, "a hit on the other item")
+  ok, why = SN.Step(); eq(ok, false, "nothing left to search"); eq(why, "done", "the ignored item was dropped from the queue"); eq(#calls, 1, "one search in all")
+  A.IgnoredItems.Set(dbi, 100, true, NOW)
+  eq(#SN.Hits(), 0, "ignoring an item hides its hits at once")
+  eq(#SN.Shown({ { itemID = 100, estProfit = 500 }, { itemID = 300, estProfit = 500 } }), 1, "Shown drops the ignored item's hits")
+  A.IgnoredItems.Set(dbi, 100, false)
+  eq(#SN.Hits(), 1, "no longer ignored: the hit is back")
+  -- ignored while queued: skipped without a search
+  reset(); open()
+  SN.Start({ 100, 200 })
+  ok = SN.Step(); eq(calls[1], "search:100", "first search")
+  A.IgnoredItems.Set(A.DB.Get(), 200, true, NOW)
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  ok, why = SN.Step(); eq(why, "done", "an item ignored mid-scan is skipped"); eq(#calls, 1, "and never searched"); eq(SN.Status().skipped, 1, "counted as skipped")
+
   -- default provider order: Market.FairPrice, then Auctionator price, then nil
   SN.SetValueProvider(nil)
   local oldH, oldMV = A.History, A.Market.FairPrice
@@ -2679,6 +2710,7 @@ dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
 dofile("tests/kept.lua")(A, eq, fresh, NOW)
+dofile("tests/ignored_items.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_guard.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_expiry.lua")(A, eq, fresh, NOW)

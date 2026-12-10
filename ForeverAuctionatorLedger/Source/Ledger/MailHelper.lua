@@ -200,12 +200,19 @@ local function bagnonMatcher()
   end
 end
 
--- No bag addon: the route whose way is the item's best way to sell. A profession tool this character uses stays.
+-- No bag addon: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
+-- uses, an item marked Keep (Kept), and an item with any unit held for Targets (SA.HoldBack's notion; the whole stack
+-- stays, not only the held units). Targets.Held is min(units, held), so the slot's own count tells whether any is held.
 local function verdictMatcher()
   local SA = A.SellAdvisor
-  local ctx = SA.Context(A.DB.Get(), time())
+  local db, now = A.DB.Get(), time()
+  local ctx = SA.Context(db, now)
+  local held = {}
   return function(e)
     if SA.ToolInUse(e, ctx) then return nil end
+    if A.Kept.Is(db, e.itemID) then return nil end
+    if held[e.itemID] == nil then held[e.itemID] = A.Targets.Held(db, e.itemID, e.count or 1, now) > 0 end
+    if held[e.itemID] then return nil end
     local ok, r = pcall(SA.Evaluate, e, ctx)
     local best = ok and type(r) == "table" and r.best
     for i, rt in ipairs(MH.ROUTES) do if rt.way == best then return i end end
@@ -213,7 +220,7 @@ local function verdictMatcher()
   end
 end
 
--- The fallback matcher judges per slot with SellAdvisor.Evaluate: it ignores Targets' held units (the Bags lists only hold those back).
+-- The fallback matcher judges per slot with SellAdvisor.Evaluate, after leaving out tools, kept and held items.
 -- fn(e) -> route index or nil for one bag slot (SellAdvisor.ReadSlot entry), and the source; nil fn when nothing decides.
 function MH.Matcher()
   local src = MH.Source()
@@ -276,7 +283,8 @@ end
 -- ## Scan and lines -----------------------------------------------------------------------------
 
 -- The bags now: { source, decides, attached, recipient, routes = { [i] = { items = {e...}, locked = n } } }. A locked
--- item is held by the client (attached to this mail, or on the cursor) and is not attached again.
+-- item is held by the client (attached to this mail, or on the cursor) and is not attached again. Ignored items
+-- (Ledger/IgnoredItems.lua) are on no route.
 function MH.Scan()
   local SA = A.SellAdvisor
   local match, src = MH.Matcher()
@@ -284,13 +292,14 @@ function MH.Scan()
   for i = 1, #MH.ROUTES do out.routes[i] = { items = {}, locked = 0 } end
   local api = SA.ContainerApi()
   if not (match and api) then return out end
+  local db = A.DB.Get()
   local bags = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
   for _, bag in ipairs(bags) do
     local ok, n = pcall(api.numSlots, bag)
     if ok and type(n) == "number" then
       for slot = 1, n do
         local e = SA.ReadSlot(api, bag, slot)
-        local i = e and not SA.SkipReason(e) and match(e)
+        local i = e and not A.IgnoredItems.Is(db, e.itemID) and not SA.SkipReason(e) and match(e) -- an ignored item is on no route
         if i and out.routes[i] then
           local r = out.routes[i]
           r.items[#r.items + 1] = e

@@ -37,6 +37,7 @@ end
 function Mode.Set(on)
   local s = settings()
   if not s then return false end
+  Mode.switchedByAH = false -- any switch but the Auction House's own is the player's: it stays when the AH closes
   s.goblinomics = on and true or false
   if on then s.goblinHintSeen = true end
   Mode.Notify()
@@ -55,3 +56,23 @@ end
 function Mode.OffHint()
   return L["Goblinomics only: click the goblin to turn it on."]
 end
+
+-- settings.ahGoblinomics ("Goblinomics while the Auction House is open", off by default): opening the AH in Ledger
+-- mode switches to Goblinomics; closing it switches back, but only if this setting made the switch and the player has
+-- not switched since (a manual switch during the visit wins). Nothing is saved: a /reload during a visit forgets it.
+local function ahSwitch()
+  local s = settings()
+  return s ~= nil and s.ahGoblinomics == true
+end
+
+A.Events.Register("AUCTION_HOUSE_SHOW", function()
+  if not ahSwitch() or Mode.Pro() then return end
+  Mode.Set(true)
+  Mode.switchedByAH = true
+end)
+
+A.Events.Register("AUCTION_HOUSE_CLOSED", function()
+  if not Mode.switchedByAH then return end
+  Mode.switchedByAH = false
+  if Mode.Pro() then Mode.Set(false) end
+end)

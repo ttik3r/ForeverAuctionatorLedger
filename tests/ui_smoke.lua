@@ -80,6 +80,15 @@ local function checkNoErrors(stage)
   end
 end
 local function tickSeconds(n) for _ = 1, n * 4 do PG.tick(0.25) end end
+-- The DE and vendor walks run in wall-clock slices per frame, so a slow machine needs more frames: tick in small steps
+-- until no page waits on a walk (bounded), then once more for the pages to repaint.
+local function tickWalks()
+  for _ = 1, 50 do
+    if not A.DEDeals.Pending() then break end
+    PG.tick(0.1)
+  end
+  PG.tick(0.1)
+end
 
 checkNoErrors("load")
 local win = A.UI.GetWindow()
@@ -930,7 +939,7 @@ do
     ln[d] = { day = d, v = 102 + d }
   end
   local sup = {}
-  for d = 1, 30 do sup[d] = { day = d, a = d, up = d % 2 == 0 } end
+  for d = 1, 30 do sup[d] = { day = d, a = 31 - d, up = d % 2 == 0 } end -- full-height bars under the title's corner
   local before = #PG.drawList()
   mv.detail.chart:SetData({ xmin = 1, xmax = 30, points = pp, formatX = tostring,
     price = { mode = "line", ymin = 90, ymax = 150, ticks = { 100, 120, 140 }, format = tostring, pts = pp,
@@ -941,6 +950,24 @@ do
   local ct = visibleTexts()
   check(ct:find("Hist 125", 1, true) and ct:find("Mkt 118", 1, true), "reference tags not drawn")
   check(ct:find("Supply: 30", 1, true), "supply label not drawn")
+  -- the bars title sits in its own strip: no bar, grid line or fill of the chart under its text
+  do
+    local canvas, atoms, under = mv.detail.chart.canvas, 0, 0
+    local list = PG.drawList(true)
+    for _, p in ipairs(list) do
+      if p.k == "t" and p.o and p.o:GetText() == "Supply: 30" then
+        atoms = atoms + 1
+        local l, r = p.x, p.x + PG.measure(p.s, p.sz)
+        local t, b = p.y - p.sz / 2, p.y + p.sz / 2
+        for _, q in ipairs(list) do
+          if q.k == "r" and q.o and q.o.GetParent and q.o:GetParent() == canvas and (q.a or 1) > 0.05
+            and q.x < r and q.x + q.w > l and q.y < b and q.y + q.h > t then under = under + 1 end
+        end
+      end
+    end
+    check(atoms > 0, "supply title not in the draw list")
+    check(under == 0, "the bars title is drawn over " .. under .. " chart region(s)")
+  end
   mv.detail:Refresh()
 end
 -- AH Gold Gains, Your gold and Net worth are no list rows; the detail still draws them (links, the title bar gold)
@@ -1387,10 +1414,13 @@ end
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
+  local TOOLBAR_H -- the bar's one height, whatever the view, width, mode, skin or text size
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function toolbar(where, sessions)
     local bar = rect(ap.bar)
+    TOOLBAR_H = TOOLBAR_H or ap.bar:GetHeight()
+    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
     local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
     if ap.view == "other" then
       frames[#frames + 1] = ap.other.toggle
@@ -1440,39 +1470,131 @@ do
       end
     end
   end
-  -- the type chips (Flips included) share one row whenever they fit between the search and the right-hand buttons
+  -- FAL-301: two fixed rows. Row 1 (view switch, search, Group by, Add entry) and the bar's height never change with
+  -- the view; row 2 holds exactly the current view's chips on one line, and what does not fit folds into More (the
+  -- last chips, in order), which shows selected while a folded chip is.
   Sk.ApplyTextSize(0)
-  for _, size in ipairs({ { 960, 588 }, { 1200, 640 }, { 1560, 700 } }) do
+  local barH, row1Y
+  for _, size in ipairs({ { 960, 588 }, { 1200, 640 }, { 1560, 700 }, { 820, 470 } }) do
     for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
       Sk.SetTheme(skin); win:SetSize(size[1], size[2])
       for _, pro in ipairs({ true, false }) do
-        A.Mode.Set(pro); A.UI.OpenPage("activity"); ap:SetView("ah"); tickSeconds(0.3)
-        local where = string.format("activity %s %dx%d %s", skin, size[1], size[2], pro and "goblinomics" or "ledger")
-        -- the search box gives way to the chips, never below 140 px; if the chips fit one line at that width they share one
-        local chipsW, n = 0, 0
-        for _, it in ipairs(ap.chipFlow.items) do chipsW = chipsW + it.b:GetWidth() + (it.lead or 0); n = n + 1 end
-        chipsW = chipsW + 4 * (n - 1)
-        local left = ap.viewButtons.ah:GetWidth() + 4 + ap.viewButtons.other:GetWidth() + 14
-        local room = ap.bar:GetWidth() - left - 140 - 12 - (ap.groupButton:GetWidth() + 4 + ap.addButton:GetWidth() + 4)
-        local sw = ap.searchBox:GetWidth()
-        check(sw >= 139.5 and sw <= 150.5, where .. ": the search box is " .. sw .. " px wide, outside 140..150")
-        if chipsW <= room then
-          local gl, last = rect(ap.groupButton), rect(pro and ap.flipChip or ap.kindChips.cancelled)
-          check(ap.chipFlow.lines == 1 and last[3] <= gl[1] - 4, where .. ": the chips fit at the minimum search width, so they should share one row left of Group by")
-          if pro then
-            local cr, fr = rect(ap.kindChips.cancelled), rect(ap.flipChip)
-            local gap = fr[1] - cr[3]
-            check(math.abs(gap - 12) < 0.5, where .. ": Flips should sit 12 px past Cancelled (a different kind of filter), got " .. gap)
-            local rr = visible(ap.flipRule) and rect(ap.flipRule)
-            check(rr and math.abs((rr[1] + rr[3]) / 2 - (cr[3] + fr[1]) / 2) < 0.5 and rr[2] >= fr[2] and rr[4] <= fr[4],
-              where .. ": the divider should stand centred in the gap between Cancelled and Flips")
-          else
-            check(not visible(ap.flipRule), where .. ": Ledger mode shows the Flips divider")
+        A.Mode.Set(pro); A.UI.OpenPage("activity")
+        for _, v in ipairs({ "ah", "other" }) do
+          ap:SetView(v); tickSeconds(0.3)
+          local where = string.format("activity %s %dx%d %s %s", skin, size[1], size[2], pro and "goblinomics" or "ledger", v)
+          local bh = ap.bar:GetHeight()
+          local vb = rect(ap.viewButtons.ah)
+          barH = barH or bh; row1Y = row1Y or vb[4]
+          check(math.abs(bh - barH) < 0.5, where .. ": the toolbar height changed (" .. bh .. " vs " .. barH .. ")")
+          check(math.abs(rect(ap.viewButtons.ah)[4] - rect(ap.viewButtons.other)[4]) < 0.5, where .. ": view buttons are not level")
+          local flow = v == "ah" and ap.chipFlow or ap.other.flow
+          local gl, ar = rect(ap.groupButton), rect(ap.addButton)
+          check(math.abs(gl[4] - ar[4]) < 0.5 and math.abs(vb[4] - ar[4]) < 0.5, where .. ": row 1 is not one line")
+          if v == "ah" then check(math.abs(rect(ap.searchBox)[4] - vb[4]) < 3, where .. ": the search box is not on row 1") end
+          local row2Top = rect(ap.bar)[4] - 27
+          local nShown, firstFolded = 0, nil
+          for i, it in ipairs(flow.items) do
+            local shown = visible(it.b)
+            if A.Mode.Pro() or it.b ~= ap.flipChip then
+              if shown then
+                nShown = nShown + 1
+                check(not firstFolded, where .. ": " .. it.label .. " is shown after a folded chip")
+                check(math.abs(rect(it.b)[4] - (row2Top - (22 - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
+              else firstFolded = firstFolded or i end
+            end
+          end
+          check(flow.lines == 1, where .. ": the chips use " .. flow.lines .. " lines")
+          check(visible(flow.more) == (firstFolded ~= nil), where .. ": More shows exactly when a chip folds")
+          if firstFolded then
+            local right = rect(flow.more)[3]
+            check(right <= rect(ap.bar)[3] + 1, where .. ": More leaves the toolbar")
           end
         end
       end
     end
   end
+  -- Which chips fold at a width, worked out from the chips' own widths: a chip stays while it fits the bar's width, less
+  -- the More button once any chip folds; the rest fold, in order. Narrowing never unfolds a chip.
+  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah") -- Activity has no Goblinomics tab: the switch lands on Ledger, so open it by link
+  local function expectedFolded(items, W, moreW)
+    local function fitCount(limit)
+      local x, n = 0, 0
+      for _, it in ipairs(items) do
+        local nx = x + (n > 0 and 4 + (it.lead or 0) or 0) + it.b:GetWidth()
+        if nx > limit then break end
+        x, n = nx, n + 1
+      end
+      return n
+    end
+    local n = fitCount(W)
+    if n < #items then n = fitCount(W - moreW - 4) end
+    local out = {}
+    for i = n + 1, #items do out[#out + 1] = items[i].label end
+    return table.concat(out, ",")
+  end
+  local prevN, widths = 0, {}
+  Sk.ApplyTextSize(4)
+  for width = 1400, 400, -50 do
+    win:SetSize(width, 588); tickSeconds(0.3)
+    local flow, got = ap.chipFlow, {}
+    for _, it in ipairs(flow.hidden) do got[#got + 1] = it.label end
+    got = table.concat(got, ",")
+    local want = expectedFolded(flow.items, ap.bar:GetWidth(), flow.more:GetWidth())
+    check(got == want, "at " .. width .. " the folded chips are [" .. got .. "], expected [" .. want .. "]")
+    check(#flow.hidden >= prevN, "narrowing to " .. width .. " unfolded a chip")
+    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    prevN = #flow.hidden
+    widths[#widths + 1] = prevN
+  end
+  check(widths[1] == 0 and widths[#widths] > 0, "the sweep should go from every chip shown to some folded")
+  -- A folded chip's state shows on More after a plain click, Ctrl-, Shift- and Alt-click on a chip that is on screen, and
+  -- the real More menu lists the folded chips and toggles them, in both views.
+  for _, v in ipairs({ "ah", "other" }) do
+    ap:SetView(v); win:SetSize(400, 588); tickSeconds(0.3)
+    local flow = v == "ah" and ap.chipFlow or ap.other.flow
+    local kinds = v == "ah" and ap.kinds or ap.other.kinds
+    local function moreShows(what)
+      local on = false
+      for _, h in ipairs(flow.hidden) do if h.selected() then on = true end end
+      check(flow.more.selected == (on or false), v .. ": " .. what .. ": More " .. (flow.more.selected and "shows" or "does not show") .. " selected, folded chip is " .. (on and "on" or "off"))
+    end
+    check(#flow.hidden > 0 and flow.more:IsShown(), v .. ": at 400 some chips should fold into More")
+    local shown
+    for _, it in ipairs(flow.items) do if visible(it.b) and not shown then shown = it end end
+    check(shown, v .. ": no chip on screen at 400")
+    local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
+    local function press(sh, ct, al, what)
+      IsShiftKeyDown = function() return sh end; IsControlKeyDown = function() return ct end; IsAltKeyDown = function() return al end
+      click(shown.b, v .. " " .. what); tickSeconds(0.3)
+      IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
+      moreShows(what)
+    end
+    press(false, false, false, "plain click") -- hides the shown chip; the folded ones stay on
+    check(flow.more.selected == true, v .. ": folded chips are on, More should be selected")
+    press(false, true, false, "ctrl-click")   -- only this chip: every folded chip off
+    check(flow.more.selected == false, v .. ": ctrl-click turned every folded chip off, More should not be selected")
+    press(true, false, false, "shift-click")  -- every chip on
+    check(flow.more.selected == true, v .. ": shift-click turned every chip on, More should be selected")
+    press(false, false, true, "alt-click")    -- flips every other chip: the folded ones go off
+    check(flow.more.selected == false, v .. ": alt-click flipped the folded chips off, More should not be selected")
+    -- the real More menu
+    local entries = openMenu(flow.more, v .. " More")
+    for _, h in ipairs(flow.hidden) do
+      check(menuEntry(entries, h.label), v .. ": the More menu does not list the folded chip " .. h.label)
+    end
+    local target = flow.hidden[1]
+    local before = target.selected()
+    local entry = menuEntry(entries, target.label)
+    if entry then click(entry, v .. " More entry " .. target.label) end
+    tickSeconds(0.3)
+    check(target.selected() ~= before, v .. ": picking " .. target.label .. " in More did not toggle it")
+    moreShows("More menu pick")
+    check(flow.more.selected == target.selected() or flow.more.selected == true, v .. ": More should show selected while " .. target.label .. " is on")
+    for k in pairs(kinds) do kinds[k] = true end
+    for _, c in pairs(v == "ah" and ap.kindChips or ap.other.chips) do c:SetSelected(true) end
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0)
   -- Other view: Group by works there too (same control and group list as the Auction House view); Sessions has none
   A.Mode.Set(false); win:SetSize(960, 588); ap:SetView("other"); tickSeconds(0.3)
   local oRows = ap.other:Rows()
@@ -1528,7 +1650,6 @@ do
     l.scrollBox:ForEachFrame(function(row) hit = hit or (row:IsVisible() and row.data ~= nil) end)
     check(hit, where .. ": the " .. want .. " list draws no rows")
   end
-  local wrapped = false
   for _, skin in ipairs({ "stone", "terminal" }) do
     Sk.SetTheme(skin)
     for _, w in ipairs({ 960, 780, 700 }) do
@@ -1536,7 +1657,6 @@ do
       local at = string.format("activity %s %d wide", skin, w)
       -- Goblinomics Activity (the chips may wrap onto a second line) -> Ledger with Activity shown
       A.Mode.Set(true); A.UI.OpenPage("activity"); ap:SetView("ah"); ap:SetGroup("none"); tickSeconds(0.3)
-      wrapped = wrapped or ap.chipFlow.lines > 1
       listUp(at .. " goblinomics")
       A.Mode.Set(false); tickSeconds(0.3); checkNoErrors(at .. " to ledger")
       listUp(at .. " goblinomics -> ledger")
@@ -1565,7 +1685,6 @@ do
       end
     end
   end
-  check(wrapped, "no width wrapped the Goblinomics chips onto a second line")
   Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(false); ap:SetView("ah"); ap:SetGroup("none"); tickSeconds(0.3)
   goTo("Activity", "activity")
 end
@@ -1787,6 +1906,28 @@ if irow then
       check(A.Tags.Has(db, "Smoke tag", { itemID = d.itemID, itemName = d.itemName }), "menu click did not tag the item")
     end
     if PG.menu then PG.menu:Hide() end
+    -- FAL-294: the same menu keeps or ignores the item (the records and totals stay), and each entry turns into its opposite
+    if d.itemID then
+      local function menuClick(text)
+        PG.clickFrame(irow, 2)
+        local es = {}
+        if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+        local e = menuEntry(es, text)
+        check(e, "items menu has no \"" .. text .. "\" entry")
+        if e then PG.clickFrame(e) end
+        if PG.menu then PG.menu:Hide() end
+      end
+      local idb = A.DB.Get()
+      menuClick("Ignore this item")
+      check(A.IgnoredItems.Is(idb, d.itemID), "the menu's Ignore entry did not ignore the item")
+      menuClick("Stop ignoring this item")
+      check(not A.IgnoredItems.Is(idb, d.itemID), "the menu's Stop ignoring entry did not let the item go")
+      menuClick("Keep this item")
+      check(A.Kept.Is(idb, d.itemID), "the menu's Keep entry did not keep the item")
+      menuClick("Stop keeping this item")
+      check(not A.Kept.Is(idb, d.itemID), "the menu's Stop keeping entry did not let the item go")
+      checkNoErrors("items menu keep and ignore")
+    end
     click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
@@ -2430,7 +2571,7 @@ do
     Sk.SetTheme(skin)
     win:SetSize(820, 470); tickSeconds(0.3)
     for _, section in ipairs({ "deals", "craft" }) do
-      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4)
+      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4); tickWalks()
       local where = skin .. " " .. section
       checkNoErrors("vendor large text " .. where)
       local list = section == "craft" and vd.craftList or vd.list
@@ -2782,7 +2923,7 @@ do
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
 end
 
--- Goblinomics tab bar (AHL-101): Activity, Stats and Market as real tabs next to Plan, and the Ledger page's tiles fit
+-- Goblinomics tab bar (AHL-101, FAL-290): Stats and Market as real tabs next to Plan; Activity opens without one, and the Ledger page's tiles fit
 do
   local Sk = A.UI.Skin
   local function box(f) local l, b, w, h = f:GetRect(); return { l, b, l + w, b + h } end
@@ -2792,8 +2933,8 @@ do
   goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan tab"); tickSeconds(0.4); checkNoErrors("plan tab")
   check((win.titleFS:GetText() or ""):find("Plan", 1, true), "the window title should name Plan, got " .. tostring(win.titleFS:GetText()))
-  -- Activity and Stats are tabs here, with the range dropdown and Filters
-  for _, case in ipairs({ { "Activity", "activity" }, { "Stats", "stats" }, { "Market", "market" } }) do
+  -- Stats and Market are tabs here, with the range dropdown and Filters
+  for _, case in ipairs({ { "Stats", "stats" }, { "Market", "market" } }) do
     click(visibleButton("Plan"), "Plan"); tickSeconds(0.2)
     click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
     check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
@@ -2817,14 +2958,21 @@ do
     sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
-  -- Activity persists on both nav rows.
-  click(visibleButton("Activity"), "Activity tab"); tickSeconds(0.3)
+  -- FAL-290: Activity is a Ledger-mode tab only. In Goblinomics a link or /fal activity shows the page with no tab
+  -- selected (Filters and the range stay); the Ledger tab row has it back.
+  A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity by link in Goblinomics")
+  check(A.Mode.Pro() and view.page == "activity" and view.pages.activity.frame:IsShown(), "Activity should open by link in Goblinomics")
+  check(view.trade == nil, "no Goblinomics tab is selected on Activity")
+  for k, tab in pairs(view.tradeTabs) do check(not tab.selected, "trading tab " .. k .. " is selected on Activity") end
+  check(visible(view.filters) and visible(view.rangeDrop), "Activity keeps Filters and the range in Goblinomics")
+  check((win.titleFS:GetText() or ""):find("Activity", 1, true), "the title should name Activity")
   A.Mode.Set(false); tickSeconds(0.3)
-  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page")
+  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page (a Ledger tab)")
   A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "activity" and view.trade == "activity", "turning Goblinomics on keeps the Activity page")
-  -- AHL-173: the switch keeps the page in both directions; Plan (Goblinomics only) goes to the Ledger page; the title names the mode
-  for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "settings" }) do
+  check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on from Activity (no tab there) goes to the Ledger page")
+  -- AHL-173: the switch keeps the page in both directions when both modes have a tab for it; Plan (Goblinomics only)
+  -- and Activity (Ledger mode only) go to the Ledger page; the title names the mode
+  for _, key in ipairs({ "ledger", "market", "bags", "stats", "settings" }) do
     A.Mode.Set(false); tickSeconds(0.2); A.UI.OpenPage(key); tickSeconds(0.2)
     A.Mode.Set(true); tickSeconds(0.3)
     check(view.page == key, key .. ": off -> on stays on the page, got " .. tostring(view.page))
@@ -2967,13 +3115,13 @@ do
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...) if id == 15210 then return nil end return realInfo(id, ...) end
   A.DEDeals.ResetCache(); A.Data.Changed()
-  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2)
+  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2); tickWalks()
   local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
   check(not hasSword(), "an unloaded item should have no row yet")
   check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
   check((de.list.empty:GetText() or ""):find("^Loading item info %(1 left%)"), "while items load the empty text says loading, not No deals: " .. tostring(de.list.empty:GetText()))
   C_Item.GetItemInfo = realInfo
-  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
+  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); tickWalks(); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
   check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
@@ -3023,7 +3171,7 @@ do
     check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the vendor info line is the error: " .. info)
     H.Keys, A.UI.LogOnce = realKeys, realLog
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
-    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4)
+    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
   end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
@@ -3043,7 +3191,7 @@ do
   end
   VD.ResetCache(); A.Data.Changed()
   click(visibleButton("Vendor"), "Vendor mode")
-  tickSeconds(0.4); checkNoErrors("vendor mode")
+  tickSeconds(0.4); tickWalks(); checkNoErrors("vendor mode")
   local vd = dp.vd
   check(A.DB.Get().settings.goldTab == "vendor", "vendor mode not saved")
   check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
@@ -3094,14 +3242,14 @@ do
     local stubbed = C_Item.GetItemInfo
     C_Item.GetItemInfo = function() return nil end
     VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
-    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3); tickWalks()
     check((vd.craftList.empty:GetText() or ""):find("^Loading item info"), "craft for vendor: the empty text should say loading, got " .. tostring(vd.craftList.empty:GetText()))
-    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3)
+    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3); tickWalks()
     check((vd.list.empty:GetText() or ""):find("^Loading item info"), "vendor deals: the empty text should say loading, got " .. tostring(vd.list.empty:GetText()))
     C_Item.GetItemInfo = stubbed
     VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
-    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3)
-    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3); tickWalks()
+    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3); tickWalks()
     check(not (vd.list.empty:GetText() or ""):find("Loading", 1, true) and not (vd.craftList.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once items are loaded")
   end
   C_Item.GetItemInfo = realInfo
@@ -3553,6 +3701,20 @@ do
     check(sset.skin == "terminal", "skin dropdown did not store terminal")
     pickFromDropdown(dropdowns()[1], "Classic")
     check(sset.skin == "blizzard", "skin dropdown did not store Classic")
+    pickFromDropdown(dropdowns()[1], "Classic dark")
+    check(sset.skin == "classicdark", "skin dropdown did not store Classic dark")
+    do -- the selected sidebar label turns dark on the solid gold fill at once, and gold again on another skin
+      local function selColor(skin)
+        local r, g, b = sp.rows[sp.section].name:GetTextColor()
+        local want = skin == "classicdark" and A.UI.Themes.classicdark.selFg or A.UI.Themes[skin].c.gold
+        check(math.abs(r - want[1]) < 0.01 and math.abs(g - want[2]) < 0.01 and math.abs(b - want[3]) < 0.01,
+          skin .. ": selected Settings sidebar label colour after a skin switch from Look")
+      end
+      selColor("classicdark")
+      pickFromDropdown(dropdowns()[1], "Classic")
+      selColor("blizzard")
+      pickFromDropdown(dropdowns()[1], "Classic dark")
+    end
     pickFromDropdown(dropdowns()[1], "Stone")
     check(sset.skin == "stone", "skin dropdown did not store stone")
     pickFromDropdown(dropdowns()[2], "120%")
@@ -3867,6 +4029,33 @@ do
     checkNoErrors("watch groups in settings")
   end
 
+  -- FAL-294: Settings lists the kept and ignored items; Remove lets one go, Clear all asks first
+  do
+    local db = A.DB.Get()
+    A.Kept.Set(db, 4306, true); A.Kept.Set(db, 2318, true)
+    A.IgnoredItems.Set(db, 2589, true); A.IgnoredItems.Set(db, 14047, true); A.IgnoredItems.Set(db, 4306, true)
+    open("people"); tickSeconds(0.3)
+    check(#sp.keptList.items == 1 and sp.keptList.items[1] == 2318 and #sp.ignoredList.items == 3,
+      "Settings lists both item marks and never shows an ignored item as kept")
+    local first = sp.ignoredList.items[1]
+    local row = sp.ignoredList.rows[1]
+    click(reveal(sp, row.del), "remove the first ignored item"); tickSeconds(0.3)
+    check(not A.IgnoredItems.Is(db, first) and #sp.ignoredList.items == 2, "Remove should drop the item from the ignored list")
+    check(A.Kept.Is(db, 2318) and not A.Kept.Is(db, first), "removing an ignored mark does not change the kept list")
+    popups = {}
+    clickReveal(sp, "Clear all ignored items...")
+    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_IGNORED", "Clear all asks before it clears the ignored items")
+    check(A.IgnoredItems.Count(db) == 2, "nothing is cleared before the player accepts")
+    StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"].OnAccept(); tickSeconds(0.3)
+    check(A.IgnoredItems.Count(db) == 0 and #sp.ignoredList.items == 0, "accepting Clear all should empty the ignored list")
+    popups = {}
+    clickReveal(sp, "Clear all kept items...")
+    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_KEPT", "Clear all asks before it clears the kept items")
+    StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"].OnAccept(); tickSeconds(0.3)
+    check(#A.Kept.List(db) == 0 and #sp.keptList.items == 0, "accepting Clear all should empty the kept list")
+    checkNoErrors("kept and ignored lists in settings")
+  end
+
   -- Chat & alerts: price check channels store only what differs from the defaults
   do
     open("chat")
@@ -4141,6 +4330,27 @@ do
     PG.settingsOpened = nil
     clickReveal(sp, "Open Key Bindings"); tickSeconds(0.3)
     checkNoErrors("open key bindings")
+  end
+
+  -- About: the version, the two buttons and the links to copy
+  do
+    open("about")
+    check(sp.aboutVersion and sp.aboutBug and sp.aboutHelp and sp.aboutLinks, "the About section lacks its controls")
+    local ver = A.Version()
+    check(sp.aboutVersion:GetText() == (ver and ("Forever Auctionator Ledger " .. ver) or "Forever Auctionator Ledger"), "About shows the wrong version line: " .. tostring(sp.aboutVersion:GetText()))
+    check(sp.aboutLinks.discord.edit:GetText() == "discord.gg/ah7rYrht85", "About shows the wrong Discord link")
+    check(sp.aboutLinks.issues.edit:GetText() == "github.com/ttik3r/ForeverAuctionatorLedger/issues", "About shows the wrong GitHub link")
+    local box = sp.aboutLinks.discord.edit
+    box:SetText("something else"); PG.fire(box, "OnTextChanged", true)
+    check(box:GetText() == "discord.gg/ah7rYrht85", "typing into a link box should be undone")
+    if _G.AHLedgerBugReport then _G.AHLedgerBugReport:Hide() end
+    click(sp.aboutBug, "About Report a bug"); tickSeconds(0.3)
+    check(_G.AHLedgerBugReport and _G.AHLedgerBugReport:IsShown(), "Report a bug should open the bug report window")
+    _G.AHLedgerBugReport:Hide()
+    click(sp.aboutHelp, "About Help"); tickSeconds(0.3)
+    check(view.page == "help", "Help should open the help page")
+    click(view.gear, "cog back to Settings"); tickSeconds(0.3)
+    open("general")
   end
 
   StaticPopup_Show = realShow
@@ -4957,6 +5167,34 @@ do
         linenRow:GetScript("OnEnter")(linenRow)
         check(tipText():find("Price from another version", 1, true), "the Bags page hover lacks the reason")
         GameTooltip:Hide()
+        -- FAL-294: a right-click opens the Keep / Ignore menu; Ignore takes the item off the page at once, Stop
+        -- ignoring (Settings, /fal unignore) brings it back with the next bag pass
+        do
+          local idb = A.DB.Get()
+          local function menuEntries()
+            local es = {}
+            if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+            return es
+          end
+          PG.clickFrame(linenRow, 2)
+          local es = menuEntries()
+          check(menuEntry(es, "Keep this item") and menuEntry(es, "Ignore this item"), "the Bags page right-click menu lacks Keep and Ignore")
+          local ignore = menuEntry(es, "Ignore this item")
+          if ignore then PG.clickFrame(ignore) end
+          if PG.menu then PG.menu:Hide() end
+          tickSeconds(0.5)
+          check(A.IgnoredItems.Is(idb, 2589), "the Bags page menu did not ignore the item")
+          local function onPage()
+            for _, col in ipairs(cols) do
+              for _, r in ipairs(col.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then return r end end
+            end
+          end
+          check(onPage() == nil, "an ignored item is still on the Bags page")
+          A.IgnoredItems.Set(idb, 2589, false); tickSeconds(1.5)
+          linenRow = nil; findLinen()
+          check(linenRow, "an item let go of is not back on the Bags page")
+          checkNoErrors("bags page keep and ignore menu")
+        end
         -- AHL-150: a plain click peeks at the item beside the window and the page stays
         local pw, ph = win:GetSize()
         local pt = { win:GetPoint(1) }
@@ -5191,7 +5429,9 @@ do
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
         name .. ": ledger source row highlight not on the theme")
       local nav = win.view.tabs.ledger
-      check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
+      local NAV = { stone = "raised", blizzard = "underline", classicdark = "fill", terminal = "underline", ellesmere = "underline" }
+      check(th.nav == NAV[name], name .. ": nav style is " .. tostring(th.nav) .. ", expected " .. tostring(NAV[name]))
+      check(nav.bg:IsShown() == (NAV[name] == "raised" or (NAV[name] == "fill" and nav.selected == true)), name .. ": nav tab look not switched")
       local btn = win.view.filters
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
       check((win.flatChrome and win.flatChrome.bar:IsShown() or false) == (th.chrome.flat and true or false),
@@ -5462,6 +5702,28 @@ do
       "rebuilding the window with Goblinomics saved should start on the Ledger page")
     restored.frame:Hide(); table.remove(A.UI.views)
   end
+  do -- FAL-290: a saved opens-on page that is no tab in the mode falls back to the Ledger page
+    local saved = sset.defaultTab
+    sset.defaultTab = "activity"
+    local gobView = A.UI.CreateLedgerView(UIParent, {})
+    check(gobView.page == "ledger", "opens-on Activity is no Goblinomics tab: the window opens on Ledger, got " .. tostring(gobView.page))
+    gobView.frame:Hide(); table.remove(A.UI.views)
+    sset.defaultTab = "stats"
+    gobView = A.UI.CreateLedgerView(UIParent, {})
+    check(gobView.page == "stats", "opens-on Stats is a tab in both modes, got " .. tostring(gobView.page))
+    gobView.frame:Hide(); table.remove(A.UI.views)
+    A.Mode.Set(false)
+    sset.defaultTab = "activity"
+    local ledView = A.UI.CreateLedgerView(UIParent, {})
+    check(ledView.page == "activity", "opens-on Activity is a Ledger tab, got " .. tostring(ledView.page))
+    ledView.frame:Hide(); table.remove(A.UI.views)
+    sset.defaultTab = "goldmaking"
+    ledView = A.UI.CreateLedgerView(UIParent, {})
+    check(ledView.page == "ledger", "opens-on Goldmaking is no Ledger tab: Ledger, got " .. tostring(ledView.page))
+    ledView.frame:Hide(); table.remove(A.UI.views)
+    sset.defaultTab = saved
+    A.Mode.Set(true); tickSeconds(0.2)
+  end
   goTo("Sniper", "goldmaking")
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
@@ -5509,8 +5771,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "general,look,modules,tooltips,chat,people,data,integrations,keys"
-  local proListed = "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys"
+  local ledgerListed = "general,look,modules,tooltips,chat,people,data,integrations,keys,about"
+  local proListed = "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about"
 
   -- Ledger mode: nine sections, no Goblinomics; General has the mode switch and a live Opens on
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -6271,9 +6533,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Ledger, Plan, Market, Activity, the tools, Bags, Stats
+  -- the whole Goblinomics row: Ledger, Plan, Market, the tools, Bags, Stats (Activity is a Ledger-mode tab)
   do
-    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -6282,7 +6544,8 @@ do
       check(l and l > prev, "Goblinomics tab " .. label .. " is out of order")
       prev = l or prev
     end
-    check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
+    check(view.tradeTabs.ledger and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
+    check(view.tradeTabs.activity == nil and not visibleButton("Activity"), "Activity is no Goblinomics tab")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
@@ -6852,7 +7115,7 @@ do
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
     M.Set(t[1], false); tickSeconds(0.2)
     check(not visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " still shown with " .. t[1] .. " off")
-    check(visible(view.tradeTabs.ledger) and visible(view.tradeTabs.plan) and visible(view.tradeTabs.activity), "Ledger, Plan and Activity are core: they stay with " .. t[1] .. " off")
+    check(visible(view.tradeTabs.ledger) and visible(view.tradeTabs.plan), "Ledger and Plan are core: they stay with " .. t[1] .. " off")
     M.Set(t[1], true); tickSeconds(0.2)
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " did not return with " .. t[1] .. " on")
   end
@@ -6897,7 +7160,7 @@ do
   do -- /fal sniper and the tool keys with Sniper off
     A.Mode.Set(true); tickSeconds(0.2)
     M.Set("sniper", false)
-    view:SetTrade("activity"); tickSeconds(0.2)
+    view:SetPage("activity"); tickSeconds(0.2)
     local out = lines(function() PG.slash("/fal sniper"); tickSeconds(0.2) end)
     check(#out == 1 and count(out, offLine("Sniper")) == 1, "/fal sniper with Sniper off should print one line")
     check(view.page == "activity", "/fal sniper with Sniper off must leave the page unchanged")
@@ -7197,6 +7460,8 @@ do
     return l >= L and b >= B and l + w <= L + W and b + h <= B + H
   end
   check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
+  check(d.link and d.link:IsShown() and inside(d.link), "the Discord link is outside the bug report dialog")
+  check(d.link and d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
   Sk.ApplyTextSize(0)
   if d then d:Hide() end
 end

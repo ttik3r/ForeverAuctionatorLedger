@@ -1,5 +1,5 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
--- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: ten sections on
+-- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: eleven sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
 -- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
@@ -707,19 +707,22 @@ local function buildSections(add, page)
   add("general", function(b)
     b:key("goblinomics"):check(L["Goblinomics mode"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end)
     b:note(L["On: the Plan page, the trading tools, price advice and the Bags tab in the Auction House panel. Off: the ledger on its own. Your records are the same either way. Also /fal pro on | off."], nil, 22)
+    b:key("ahGoblinomics"):check(L["Goblinomics while the Auction House is open"], function() return st().ahGoblinomics == true end,
+      function(v) st().ahGoblinomics = v and true or nil end)
+    b:note(L["Opening the Auction House switches to Goblinomics; closing it switches back, unless you switched yourself in between."], nil, 22)
     b:head(L["Window"])
     local opens = b:block(function(o)
       local function pages()
         local list = {}
         for _, t in ipairs(UI.PAGES) do
-          if not t.pro and A.Modules.PageOn(t.key) then list[#list + 1] = { value = t.name, text = t.label } end
+          if t.modes.ledger and A.Modules.PageOn(t.key) then list[#list + 1] = { value = t.name, text = t.label } end
         end
         return list
       end
       local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger mode)"], pages, function()
         local v = st().defaultTab
         for _, t in ipairs(UI.PAGES) do
-          if not t.pro and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
+          if t.modes.ledger and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
         end
         return "ledger"
       end, function(v) st().defaultTab = v end)
@@ -1218,6 +1221,52 @@ local function buildSections(add, page)
       end })
     page.groupList = groups
     b:reg(function() groups:Set(A.Watch.Groups(st())) end)
+
+    -- Kept (Ledger/Kept.lua) and ignored (Ledger/IgnoredItems.lua) items: one row per item with when it was marked and
+    -- Remove; Clear all asks first (a popup, Core/Settings.lua).
+    local function markList(title, blurb, field, marks, clearLabel, popup, none)
+      b:head(title)
+      b:note(blurb)
+      local list = b:list({ rowH = 26, minH = 24, rows = 8,
+        make = function(row)
+          row.icon = S.Icon(row, 18)
+          row.icon:SetPoint("LEFT", row, "LEFT", 2, 0)
+          row.name = S.Text(row, S.FONT, "LEFT")
+          row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+          row.name:SetWidth(240)
+          row.when = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
+          row.when:SetPoint("LEFT", row, "LEFT", 290, 0)
+          row.when:SetWidth(110)
+          row.del = S.Button(row, L["Remove"], 70, 22, function() marks.Set(A.DB.Get(), row.id, false) end)
+          row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        end,
+        fill = function(row, id)
+          row.id = id
+          row.icon:Set(id)
+          local name = A.Market.NameOf(id)
+          if not name then A.Market.RequestName(id) end
+          row.name:SetText(S.ItemName(name or L["item %s"]:format(id), id))
+          local t = A.DB.Get()[field][id]
+          row.when:SetText(type(t) == "number" and L["marked %s"]:format(A.Util.Ago(time() - t)) or "")
+        end })
+      local empty = b:note("")
+      b:reg(function()
+        local all = marks.List(A.DB.Get())
+        list:Set(all)
+        empty:SetText(#all == 0 and none or "")
+      end)
+      b:action(clearLabel, function()
+        local n = #list.items
+        if n > 0 and StaticPopup_Show then StaticPopup_Show(popup, tostring(n)) end
+      end, { w = 140, enabled = function() return #list.items > 0 end })
+      return list
+    end
+    page.keptList = markList(L["Kept items"],
+      L["Kept items are never suggested for sale. Mark one with a right-click in a Bags list or /fal kept <item>."],
+      "kept", A.Kept, L["Clear all kept items..."], "AHLEDGER_CLEAR_KEPT", L["No kept items."])
+    page.ignoredList = markList(L["Ignored items"],
+      L["Ignored items are hidden from tool lists and advice. Mark one from a row menu or /fal ignore <item>."],
+      "ignoredItems", A.IgnoredItems, L["Clear all ignored items..."], "AHLEDGER_CLEAR_IGNORED", L["No ignored items."])
   end)
 
   -- Data & backups --------------------------------------------------------------
@@ -1499,6 +1548,33 @@ local function buildSections(add, page)
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
       note = function() return L["The Sniper and Disenchant keys are set there, under AddOns."] end })
   end)
+
+  -- About -----------------------------------------------------------------------
+  add("about", function(b)
+    b:head(L["Version"])
+    local version = A.Version()
+    page.aboutVersion = b:note(version and ("Forever Auctionator Ledger " .. version) or "Forever Auctionator Ledger", C.text)
+    b:head(L["Help and feedback"])
+    page.aboutBug = b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env())) end, { w = 200,
+      note = function() return L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] end })
+    page.aboutHelp = b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
+      note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
+    b:head(L["Links"])
+    page.aboutLinks = {}
+    for _, d in ipairs({ { "discord", L["Discord"] }, { "issues", L["GitHub issues"] } }) do
+      local text = label(b, d[2])
+      local box = S.LinkBox(b.f, CONTENT_W - 4, A.LINKS[d[1]])
+      page.aboutLinks[d[1]] = box
+      b:row(function(y)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y - 20)
+        return 20 + box:GetHeight() + 8
+      end)
+    end
+    b:note(L["Click a link, press Ctrl+C to copy it, then paste it into your browser."])
+  end)
 end
 
 -- ## Page -----------------------------------------------------------------------
@@ -1508,8 +1584,9 @@ UI.settingsPages = {}
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
 local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
-  goblinBlocks = true, charList = true, tagList = true, groupList = true, undoButton = true, restoreButtons = true,
-  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true }
+  goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
+  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
+  aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
 
 function UI.CreateSettingsPage(parent, ctx)
   local page = { rows = {}, secs = {}, regs = {}, keys = {}, ctx = ctx }
@@ -1551,7 +1628,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -1760,6 +1837,15 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   scroll:SetScript("OnMouseWheel", function(_, d) page.wheel(d) end)
 
+  -- The sidebar's label colours (the selected one is gold, or dark on a solid gold fill); re-run on a skin change.
+  function page:PaintRows()
+    for k, row in pairs(self.rows) do
+      local c = k == self.section and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
+
   function page:Select(key, keepScroll)
     key = SE.SectionKey(key)
     self.section = key
@@ -1769,9 +1855,8 @@ function UI.CreateSettingsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     for _, d in ipairs(SE.SECTIONS) do
       if d.key == key then title:SetText(d.label); desc:SetText(d.desc) end
     end
