@@ -284,6 +284,8 @@ function pg_key(k) PG.key(k) end
 function pg_slash(s) PG.slash(s) end
 function pg_mode(m) PG.setMode(m) end
 function pg_scan() PG.data.fireScan() end
+-- Runs a chunk for the page's scripted checks (app.js routes the engine's doString here) and returns its first value.
+function pg_eval(code) local chunk, err = load(code) if not chunk then error(err, 0) end return chunk() end
 local function names(csv) local t = {} for n in (csv or ""):gmatch("[^,%s]+") do t[#t + 1] = n end return t end
 function pg_boot(seed, mode, skin, real, addons)
   PG.realDir = "/real/"
