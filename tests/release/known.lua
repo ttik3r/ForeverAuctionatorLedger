@@ -10,8 +10,6 @@ return {
     ticket = "FAL-334", note = "Market's no-matches hint is clipped at the minimum window (the click sweep sees it too)" },
   { kind = "layout", match = "^truncated .*/row/.*  %d+%$ %d+%$  %[", where = "scroll the unsorted list down to the alt",
     ticket = "FAL-349", note = "a list row scrolled into view keeps the columns sized for the first rows (UI/Lists.lua)" },
-  { kind = "expectation", match = "Escape on the bug report leaves the Ledger window open", where = "help%-and%-links",
-    ticket = "FAL-354", note = "Escape on the bug report closes the Ledger window too: UI.ShowBugReport focuses nothing, both are UISpecialFrames" },
   { kind = "expectation", match = "^Market's item detail names Padded Gloves of Fortitude", where = "goblinomics%-deal%-shift%-click",
     ticket = "FAL-355", note = "Market's detail header cuts a long item name at the default window" },
   { kind = "layout", match = "^truncated .*  Padded Gloves of Fortitude  %[", where = "goblinomics%-deal%-shift%-click",
