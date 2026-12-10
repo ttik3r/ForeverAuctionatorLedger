@@ -194,11 +194,6 @@ function P.OnCancel(auctionID)
   pendingCancels[#pendingCancels + 1] = { auctionID = auctionID, t = now }
 end
 
--- What a posting is worth: its unit price (buyout, else bid) x quantity; nil when either is missing.
-local function postValue(p)
-  return p and p.unit and p.qty and p.unit * p.qty or nil
-end
-
 -- A post made within CANCEL_WINDOW whose deposit is `drop` and not yet taken, or nil.
 local function depositPost(drop, now)
   for _, p in pairs(A.DB.Get().postings) do
@@ -220,15 +215,10 @@ function P.OnMoney()
   if dp then depositsSeen[dp] = true; return end
   -- a purchase made just now took this money (FAL-305)
   if A.Purchase and A.Purchase.BuyNear(now, CANCEL_WINDOW) then return end
-  local c = pendingCancels[1]
+  local c = table.remove(pendingCancels, 1)
   for _, p in pairs(A.DB.Get().postings) do
-    if p.auctionID and p.auctionID == c.auctionID then
-      local v = postValue(p)
-      if v and fee > v then return end -- a fee above the posting's value is some other money
-      p.cancelFee = fee; A.Data.Changed(); break
-    end
+    if p.auctionID and p.auctionID == c.auctionID then p.cancelFee = fee; A.Data.Changed(); break end
   end
-  table.remove(pendingCancels, 1)
 end
 
 -- Passive check of the 2/8/24 h duration mapping: an owned auction's timeLeftSeconds against our

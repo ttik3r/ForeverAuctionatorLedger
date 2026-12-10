@@ -121,35 +121,34 @@ return function(A, eq, fresh, NOW)
   -- FAL-305: the money of a purchase made after a cancel is not its fee
   local cd = A.Posting.Add({ itemID = 16, link = "|Hitem:16::|h[Fern]|h", qty = 2, unit = 500, duration = 1 })
   cd.state, cd.auctionID = "open", 904
+  A.DB.Get().pendingPurchase = {}
   money = 100000
   A.Posting.OnCancel(904)
-  A.Purchase.BuyIntent() -- the confirm went out before the money moved
-  money = 97000; A.Posting.OnMoney()
+  A.Purchase.BuyIntent() -- the confirm went out before the money moved; no purchase event yet
+  money = 99700; A.Posting.OnMoney()
   eq(cd.cancelFee, nil, "a drop after a buy confirm is the purchase, not a fee")
-  A.DB.Get().pendingPurchase = {}
   A.DB.Get().pendingPurchase[1] = { t = time(), event = "ITEM_PURCHASED", char = A.Util.Char(), itemID = 20 }
-  money = 96000; A.Posting.OnMoney() -- the purchase event came first this time
+  money = 99400; A.Posting.OnMoney() -- the purchase event came first this time
   eq(cd.cancelFee, nil, "a drop beside a purchase event is the purchase, not a fee")
   A.DB.Get().pendingPurchase = {}
   time = function() return NOW + 600 end -- the buy window is over
   A.Posting.OnCancel(904)
-  money = 95950; A.Posting.OnMoney()
+  money = 99350; A.Posting.OnMoney()
   eq(cd.cancelFee, 50, "a real fee after the purchase still counts")
-  -- a fee above the posting's value (unit x qty) is other money
-  local ce = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 3, unit = 100, duration = 1 })
-  ce.state, ce.auctionID = "open", 905
-  time = function() return NOW + 700 end
-  A.Posting.OnCancel(905)
-  money = 95450; A.Posting.OnMoney()
-  eq(ce.cancelFee, nil, "a drop above the posting's value is not its fee")
-  money = 95400; A.Posting.OnMoney()
-  eq(ce.cancelFee, 50, "the cancel still waits for a plausible fee")
 
   -- the migration clears a fee that is a purchase's price, and the failure that copied it
-  local mdb = { version = 0, settings = {}, postings = { [7] = { cancelFee = 4000 }, [8] = { cancelFee = 4000 } },
-    purchases = { { price = 4000, t = 1000 } },
+  local mdb = { version = 0, settings = {},
+    postings = { [7] = { cancelFee = 4000 }, [8] = { cancelFee = 4000 }, [9] = { cancelFee = 25 }, [10] = { cancelFee = 700 },
+                 [11] = { cancelFee = 600 } },
+    purchases = { { price = 4000, t = 1000 }, { price = 10, t = 2000 },
+                  { price = 300, t = 3000, itemID = 5, char = "A" }, { price = 400, t = 3010, itemID = 5, char = "A" },
+                  { price = 500, t = 4000, itemID = 5, char = "A" }, { price = 100, t = 4005, itemID = 5, char = "B" } },
     failures = { { kind = "cancelled", fee = 4000, t = 1005, postingId = 7 },
                  { kind = "cancelled", fee = 4000, t = 90000, postingId = 8 },
+                 { kind = "cancelled", fee = 25, t = 2005, postingId = 9 },
+                 { kind = "cancelled", fee = 700, t = 3015, postingId = 10 },
+                 { kind = "cancelled", fee = 600, t = 4010, postingId = 11 },
+                 { kind = "cancelled", fee = 350, t = 3016 },
                  { kind = "cancelled", fee = 25, t = 1005 } } }
   AHLEDGER_DB = mdb
   A.DB.Init()
@@ -157,7 +156,13 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_DB.postings[7].cancelFee, nil, "migration: and the posting's copy")
   eq(AHLEDGER_DB.failures[2].fee, 4000, "migration: the same sum far from a purchase stays")
   eq(AHLEDGER_DB.postings[8].cancelFee, 4000, "migration: and its posting")
-  eq(AHLEDGER_DB.failures[3].fee, 25, "migration: another fee stays")
+  eq(AHLEDGER_DB.failures[3].fee, 25, "migration: a fee next to a cheaper purchase stays")
+  eq(AHLEDGER_DB.postings[9].cancelFee, 25, "migration: and its posting")
+  eq(AHLEDGER_DB.failures[4].fee, nil, "migration: a fee that is the sum of two price tiers is cleared")
+  eq(AHLEDGER_DB.postings[10].cancelFee, nil, "migration: and its posting")
+  eq(AHLEDGER_DB.failures[5].fee, 600, "migration: a sum over two characters' purchases is no match")
+  eq(AHLEDGER_DB.failures[6].fee, 350, "migration: a fee between two partial sums stays")
+  eq(AHLEDGER_DB.failures[7].fee, 25, "migration: another fee stays")
   time = realTime
   GetMoney = nil
 
