@@ -1137,6 +1137,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   -- UI/BugReport.lua
   L["Bug report: select all, copy, paste into a GitHub issue"] = "錯誤回報：全選、複製，貼到 GitHub issue"
   L["Select all"] = "全選"
+  L["Questions? Discord:"] = "有問題？Discord："
   -- UI/CanLearnList.lua
   L["Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"] = "沒有可學的：開啟每個角色的專業視窗，讓帳本知道其技能與配方"
   L["Recipe"] = "配方"
@@ -1781,6 +1782,16 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["A key binding, a macro or Enter in Auctionator's price or quantity box still posts."] = "按鍵設定、巨集或在 Auctionator 的價格或數量欄按 Enter 仍會上架。"
   L["Below what a vendor pays: post at %s or more"] = "低於商人收購價：請以 %s 或更高價格上架"
   -- UI/SettingsPage.lua
+  L["About"] = "關於"
+  L["Version, how to report a bug or ask for help, and the Discord."] = "版本、如何回報錯誤或尋求協助，以及 Discord。"
+  L["Version"] = "版本"
+  L["Help and feedback"] = "說明與意見回饋"
+  L["Report a bug"] = "回報錯誤"
+  L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] = "開啟錯誤報告，可複製到 GitHub 問題中。不包含名稱、伺服器和金幣數額。"
+  L["Links"] = "連結"
+  L["Discord"] = "Discord"
+  L["GitHub issues"] = "GitHub 問題"
+  L["Click a link, press Ctrl+C to copy it, then paste it into your browser."] = "點擊連結，按 Ctrl+C 複製，然後貼到瀏覽器中。"
   L["marked %s"] = "標記於%s"
   L["Kept items"] = "保留的物品"
   L["Kept items are never suggested for sale. Mark one with a right-click in a Bags list or /fal kept <item>."] = "保留的物品不會出現在出售建議中。右鍵點擊背包清單中的物品，或使用 /fal kept <物品> 進行標記。"

@@ -1,5 +1,5 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
--- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: ten sections on
+-- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: eleven sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
 -- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
@@ -1514,6 +1514,33 @@ local function buildSections(add, page)
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
       note = function() return L["The Sniper keys are set there, under AddOns."] end })
   end)
+
+  -- About -----------------------------------------------------------------------
+  add("about", function(b)
+    b:head(L["Version"])
+    local version = A.Version()
+    page.aboutVersion = b:note(version and ("Forever Auctionator Ledger " .. version) or "Forever Auctionator Ledger", C.text)
+    b:head(L["Help and feedback"])
+    page.aboutBug = b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env())) end, { w = 200,
+      note = function() return L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] end })
+    page.aboutHelp = b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
+      note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
+    b:head(L["Links"])
+    page.aboutLinks = {}
+    for _, d in ipairs({ { "discord", L["Discord"] }, { "issues", L["GitHub issues"] } }) do
+      local text = label(b, d[2])
+      local box = S.LinkBox(b.f, CONTENT_W - 4, A.LINKS[d[1]])
+      page.aboutLinks[d[1]] = box
+      b:row(function(y)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y - 20)
+        return 20 + box:GetHeight() + 8
+      end)
+    end
+    b:note(L["Click a link, press Ctrl+C to copy it, then paste it into your browser."])
+  end)
 end
 
 -- ## Page -----------------------------------------------------------------------
@@ -1524,7 +1551,8 @@ UI.settingsPages = {}
 -- builds every section.
 local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
-  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true }
+  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
+  aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
 
 function UI.CreateSettingsPage(parent, ctx)
   local page = { rows = {}, secs = {}, regs = {}, keys = {}, ctx = ctx }

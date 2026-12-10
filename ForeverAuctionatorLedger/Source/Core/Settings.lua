@@ -26,7 +26,7 @@ SE.DEFAULT_TEXT_SIZE = "normal"
 SE.FONTS = { { key = "game", label = L["Game default"] }, { key = "ellesmere", label = "EllesmereUI" } }
 
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
--- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
+-- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
 SE.SECTIONS = {
   { key = "general", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = L["Goblinomics mode, what opens first, the time range, how gold is counted and profiles."] },
@@ -48,6 +48,8 @@ SE.SECTIONS = {
     desc = L["The addons the Ledger works with while you play."] },
   { key = "keys", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
     desc = L["Keys for the window and the Sniper."] },
+  { key = "about", label = L["About"], icon = "Interface\\Icons\\INV_Misc_Book_09",
+    desc = L["Version, how to report a bug or ask for help, and the Discord."] },
 }
 SE.DEFAULT_SECTION = "general"
 

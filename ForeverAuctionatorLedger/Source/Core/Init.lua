@@ -5,6 +5,12 @@ local A = AHLedger
 -- The folder name, passed by the client as the first file vararg.
 A.name = (...) or "ForeverAuctionatorLedger"
 
+-- Where a player asks, reports and chats; the Settings About section and the /fal bug dialog show them to copy.
+A.LINKS = {
+  discord = "discord.gg/ah7rYrht85",
+  issues = "github.com/ttik3r/ForeverAuctionatorLedger/issues",
+}
+
 -- The Version field of an addon's .toc (this addon by default), or nil when the client has no metadata API or the
 -- field is empty. Either API may be missing on a client, so each is tried, guarded.
 function A.Version(name)
