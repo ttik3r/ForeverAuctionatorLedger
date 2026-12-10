@@ -168,7 +168,7 @@ function P.FromBuys(rows, ctx)
   return out
 end
 
--- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, profit per craft, canCraft). ctx: { stop,
+-- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, profit per craft, canCraft). ctx: { stop, ignoredItems,
 -- loop = CraftLoop byID ({ [itemID] = { made, sold, profit } }), batch (crafts), knows(recipeID, recipe) -> boolean
 -- (nil = every recipe), chanceOf (itemID -> SellChance.Chance; nil itemID = the prior estimate), hours, cut,
 -- room(itemID) -> units its Targets row is short (nil = no row), demandOf(itemID) -> units you sell within the horizon
@@ -179,39 +179,43 @@ end
 function P.FromCrafts(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
   local batch = math.max(1, num(ctx.batch) or 5)
+  local marks = ctx.ignoredItems
   for _, r in ipairs(rows or {}) do
-    local profit, cost = num(r.profit), num(r.cost)
-    local l = r.itemID and loop[r.itemID]
-    local lp = l and num(l.profit)
-    local per = num(r.recipe and r.recipe.q) or 1
-    local room = r.itemID and ctx.room and ctx.room(r.itemID)
-    local demand = r.itemID and ctx.demandOf and ctx.demandOf(r.itemID)
-    local have = demand and ctx.haveOf and ctx.haveOf(r.itemID) or 0
-    local n = batch
-    if demand then n = math.min(P.CRAFT_MAX, math.ceil((demand - have) / per - 1e-9)) end
-    if room then n = math.min(n, math.ceil(room / per - 1e-9)) end
-    if r.itemID and n >= 1 and profit and profit > 0 and cost and not stop[r.itemID] and not (lp and lp <= 0)
-      and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
-      local held = math.min(n, math.max(0, num(r.canCraft) or 0))
-      local buyN = n - held
-      local ch = ctx.chanceOf(r.itemID)
-      if profit * n * ch.chance > 0 then
-        local function whyIn(L)
-          return L["+%s per craft, %d%% sells within %s, %s%s%s%s"]:format(U.CoinsShort(math.floor(profit + 0.5)),
-            pct(ch.chance), hoursText(hours, L),
-            held > 0 and L["%s of %s from your materials"]:format(held, n) or L["materials %s each"]:format(U.CoinsShort(cost)),
-            lp and L[", made %d sold %d"]:format(l.made or 0, l.sold or 0) or L[", no crafts recorded yet"],
-            demand and L[", you sell %s in %s and have %d"]:format(unitsText(demand), hoursText(hours, L), have)
-              or L[", no sales yet: a batch"],
-            room and L[", %d short of your target"]:format(room) or "")
+    local id = r.itemID
+    if id and not (marks and marks[id] ~= nil) then
+      local profit, cost = num(r.profit), num(r.cost)
+      local l = loop[id]
+      local lp = l and num(l.profit)
+      local per = num(r.recipe and r.recipe.q) or 1
+      local room = ctx.room and ctx.room(id)
+      local demand = ctx.demandOf and ctx.demandOf(id)
+      local have = demand and ctx.haveOf and ctx.haveOf(id) or 0
+      local n = batch
+      if demand then n = math.min(P.CRAFT_MAX, math.ceil((demand - have) / per - 1e-9)) end
+      if room then n = math.min(n, math.ceil(room / per - 1e-9)) end
+      if n >= 1 and profit and profit > 0 and cost and not stop[id] and not (lp and lp <= 0)
+        and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
+        local held = math.min(n, math.max(0, num(r.canCraft) or 0))
+        local buyN = n - held
+        local ch = ctx.chanceOf(id)
+        if profit * n * ch.chance > 0 then
+          local function whyIn(L)
+            return L["+%s per craft, %d%% sells within %s, %s%s%s%s"]:format(U.CoinsShort(math.floor(profit + 0.5)),
+              pct(ch.chance), hoursText(hours, L),
+              held > 0 and L["%s of %s from your materials"]:format(held, n) or L["materials %s each"]:format(U.CoinsShort(cost)),
+              lp and L[", made %d sold %d"]:format(l.made or 0, l.sold or 0) or L[", no crafts recorded yet"],
+              demand and L[", you sell %s in %s and have %d"]:format(unitsText(demand), hoursText(hours, L), have)
+                or L[", no sales yet: a batch"],
+              room and L[", %d short of your target"]:format(room) or "")
+          end
+          out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n,
+            gold = cost * buyN, cost = cost * n, profit = profit * n, chance = ch.chance, slots = 1, source = "crafts",
+            deposit = depositFor(ctx, id, n * per), inferred = ch.confidence == "inferred",
+            confidence = lp and P.Level(ch.confidence) or "low",
+            parts = { { held > 0 and L["Materials, %d of %d on hand"]:format(held, n) or L["Materials"], cost * n } },
+            target = { kind = "craft", recipeID = r.recipeID, itemID = id },
+            why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
         end
-        out[#out + 1] = action({ kind = "craft", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = n,
-          gold = cost * buyN, cost = cost * n, profit = profit * n, chance = ch.chance, slots = 1, source = "crafts",
-          deposit = depositFor(ctx, r.itemID, n * per), inferred = ch.confidence == "inferred",
-          confidence = lp and P.Level(ch.confidence) or "low",
-          parts = { { held > 0 and L["Materials, %d of %d on hand"]:format(held, n) or L["Materials"], cost * n } },
-          target = { kind = "craft", recipeID = r.recipeID, itemID = r.itemID },
-          why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
       end
     end
   end
@@ -354,7 +358,7 @@ end
 function P.Slow(inp)
   local ctx = { stop = inp.stop or {}, chanceOf = inp.chanceOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
     hours = inp.hours, knows = inp.knows, room = inp.room, demandOf = inp.demandOf, haveOf = inp.haveOf,
-    depositOf = inp.depositOf }
+    depositOf = inp.depositOf, ignoredItems = inp.ignoredItems }
   local actions = {}
   local function add(list) for _, a in ipairs(list) do actions[#actions + 1] = a end end
   add(P.FromCrafts(inp.crafts, ctx))
@@ -445,7 +449,7 @@ function P.Inputs(db, now, opts)
     return d or nil
   end
   return {
-    crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours,
+    crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours, ignoredItems = db.ignoredItems,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
     room = function(id) return A.Targets.Room(db, id, now) end,

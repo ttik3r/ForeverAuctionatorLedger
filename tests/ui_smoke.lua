@@ -80,6 +80,15 @@ local function checkNoErrors(stage)
   end
 end
 local function tickSeconds(n) for _ = 1, n * 4 do PG.tick(0.25) end end
+-- The DE and vendor walks run in wall-clock slices per frame, so a slow machine needs more frames: tick in small steps
+-- until no page waits on a walk (bounded), then once more for the pages to repaint.
+local function tickWalks()
+  for _ = 1, 50 do
+    if not A.DEDeals.Pending() then break end
+    PG.tick(0.1)
+  end
+  PG.tick(0.1)
+end
 
 checkNoErrors("load")
 local win = A.UI.GetWindow()
@@ -1879,6 +1888,28 @@ if irow then
       check(A.Tags.Has(db, "Smoke tag", { itemID = d.itemID, itemName = d.itemName }), "menu click did not tag the item")
     end
     if PG.menu then PG.menu:Hide() end
+    -- FAL-294: the same menu keeps or ignores the item (the records and totals stay), and each entry turns into its opposite
+    if d.itemID then
+      local function menuClick(text)
+        PG.clickFrame(irow, 2)
+        local es = {}
+        if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+        local e = menuEntry(es, text)
+        check(e, "items menu has no \"" .. text .. "\" entry")
+        if e then PG.clickFrame(e) end
+        if PG.menu then PG.menu:Hide() end
+      end
+      local idb = A.DB.Get()
+      menuClick("Ignore this item")
+      check(A.IgnoredItems.Is(idb, d.itemID), "the menu's Ignore entry did not ignore the item")
+      menuClick("Stop ignoring this item")
+      check(not A.IgnoredItems.Is(idb, d.itemID), "the menu's Stop ignoring entry did not let the item go")
+      menuClick("Keep this item")
+      check(A.Kept.Is(idb, d.itemID), "the menu's Keep entry did not keep the item")
+      menuClick("Stop keeping this item")
+      check(not A.Kept.Is(idb, d.itemID), "the menu's Stop keeping entry did not let the item go")
+      checkNoErrors("items menu keep and ignore")
+    end
     click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
@@ -2522,7 +2553,7 @@ do
     Sk.SetTheme(skin)
     win:SetSize(820, 470); tickSeconds(0.3)
     for _, section in ipairs({ "deals", "craft" }) do
-      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4)
+      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4); tickWalks()
       local where = skin .. " " .. section
       checkNoErrors("vendor large text " .. where)
       local list = section == "craft" and vd.craftList or vd.list
@@ -3059,13 +3090,13 @@ do
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...) if id == 15210 then return nil end return realInfo(id, ...) end
   A.DEDeals.ResetCache(); A.Data.Changed()
-  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2)
+  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2); tickWalks()
   local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
   check(not hasSword(), "an unloaded item should have no row yet")
   check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
   check((de.list.empty:GetText() or ""):find("^Loading item info %(1 left%)"), "while items load the empty text says loading, not No deals: " .. tostring(de.list.empty:GetText()))
   C_Item.GetItemInfo = realInfo
-  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
+  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); tickWalks(); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
   check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
@@ -3115,7 +3146,7 @@ do
     check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the vendor info line is the error: " .. info)
     H.Keys, A.UI.LogOnce = realKeys, realLog
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
-    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4)
+    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
   end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
@@ -3135,7 +3166,7 @@ do
   end
   VD.ResetCache(); A.Data.Changed()
   click(visibleButton("Vendor"), "Vendor mode")
-  tickSeconds(0.4); checkNoErrors("vendor mode")
+  tickSeconds(0.4); tickWalks(); checkNoErrors("vendor mode")
   local vd = dp.vd
   check(A.DB.Get().settings.goldTab == "vendor", "vendor mode not saved")
   check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
@@ -3186,14 +3217,14 @@ do
     local stubbed = C_Item.GetItemInfo
     C_Item.GetItemInfo = function() return nil end
     VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
-    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3); tickWalks()
     check((vd.craftList.empty:GetText() or ""):find("^Loading item info"), "craft for vendor: the empty text should say loading, got " .. tostring(vd.craftList.empty:GetText()))
-    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3)
+    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3); tickWalks()
     check((vd.list.empty:GetText() or ""):find("^Loading item info"), "vendor deals: the empty text should say loading, got " .. tostring(vd.list.empty:GetText()))
     C_Item.GetItemInfo = stubbed
     VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
-    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3)
-    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3); tickWalks()
+    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3); tickWalks()
     check(not (vd.list.empty:GetText() or ""):find("Loading", 1, true) and not (vd.craftList.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once items are loaded")
   end
   C_Item.GetItemInfo = realInfo
@@ -3971,6 +4002,33 @@ do
     A.Data.Changed(); tickSeconds(0.2)
     check(#sp.groupList.items == before, "deleting the group should drop it from the list")
     checkNoErrors("watch groups in settings")
+  end
+
+  -- FAL-294: Settings lists the kept and ignored items; Remove lets one go, Clear all asks first
+  do
+    local db = A.DB.Get()
+    A.Kept.Set(db, 4306, true); A.Kept.Set(db, 2318, true)
+    A.IgnoredItems.Set(db, 2589, true); A.IgnoredItems.Set(db, 14047, true); A.IgnoredItems.Set(db, 4306, true)
+    open("people"); tickSeconds(0.3)
+    check(#sp.keptList.items == 1 and sp.keptList.items[1] == 2318 and #sp.ignoredList.items == 3,
+      "Settings lists both item marks and never shows an ignored item as kept")
+    local first = sp.ignoredList.items[1]
+    local row = sp.ignoredList.rows[1]
+    click(reveal(sp, row.del), "remove the first ignored item"); tickSeconds(0.3)
+    check(not A.IgnoredItems.Is(db, first) and #sp.ignoredList.items == 2, "Remove should drop the item from the ignored list")
+    check(A.Kept.Is(db, 2318) and not A.Kept.Is(db, first), "removing an ignored mark does not change the kept list")
+    popups = {}
+    clickReveal(sp, "Clear all ignored items...")
+    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_IGNORED", "Clear all asks before it clears the ignored items")
+    check(A.IgnoredItems.Count(db) == 2, "nothing is cleared before the player accepts")
+    StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"].OnAccept(); tickSeconds(0.3)
+    check(A.IgnoredItems.Count(db) == 0 and #sp.ignoredList.items == 0, "accepting Clear all should empty the ignored list")
+    popups = {}
+    clickReveal(sp, "Clear all kept items...")
+    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_KEPT", "Clear all asks before it clears the kept items")
+    StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"].OnAccept(); tickSeconds(0.3)
+    check(#A.Kept.List(db) == 0 and #sp.keptList.items == 0, "accepting Clear all should empty the kept list")
+    checkNoErrors("kept and ignored lists in settings")
   end
 
   -- Chat & alerts: price check channels store only what differs from the defaults
@@ -5063,6 +5121,34 @@ do
         linenRow:GetScript("OnEnter")(linenRow)
         check(tipText():find("Price from another version", 1, true), "the Bags page hover lacks the reason")
         GameTooltip:Hide()
+        -- FAL-294: a right-click opens the Keep / Ignore menu; Ignore takes the item off the page at once, Stop
+        -- ignoring (Settings, /fal unignore) brings it back with the next bag pass
+        do
+          local idb = A.DB.Get()
+          local function menuEntries()
+            local es = {}
+            if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+            return es
+          end
+          PG.clickFrame(linenRow, 2)
+          local es = menuEntries()
+          check(menuEntry(es, "Keep this item") and menuEntry(es, "Ignore this item"), "the Bags page right-click menu lacks Keep and Ignore")
+          local ignore = menuEntry(es, "Ignore this item")
+          if ignore then PG.clickFrame(ignore) end
+          if PG.menu then PG.menu:Hide() end
+          tickSeconds(0.5)
+          check(A.IgnoredItems.Is(idb, 2589), "the Bags page menu did not ignore the item")
+          local function onPage()
+            for _, col in ipairs(cols) do
+              for _, r in ipairs(col.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then return r end end
+            end
+          end
+          check(onPage() == nil, "an ignored item is still on the Bags page")
+          A.IgnoredItems.Set(idb, 2589, false); tickSeconds(1.5)
+          linenRow = nil; findLinen()
+          check(linenRow, "an item let go of is not back on the Bags page")
+          checkNoErrors("bags page keep and ignore menu")
+        end
         -- AHL-150: a plain click peeks at the item beside the window and the page stays
         local pw, ph = win:GetSize()
         local pt = { win:GetPoint(1) }

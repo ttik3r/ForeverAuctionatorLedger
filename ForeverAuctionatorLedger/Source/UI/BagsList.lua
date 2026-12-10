@@ -68,7 +68,7 @@ end
 
 -- Hover of a bag item row: the item, its best way with the stack value and margin, the exact-price flag and the
 -- convert hint (a kept item, a profession tool you use among them: what it is worth at its best way). sell: a click
--- puts the item up for sale (the AH panel's list), else it opens the Ledger. Right-click toggles the keep mark.
+-- puts the item up for sale (the AH panel's list), else it opens the Ledger. Right-click opens the Keep / Ignore menu.
 function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
@@ -100,13 +100,18 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   else
     GameTooltip:AddLine(L["Click to open in the Ledger"], 0.7, 0.7, 0.7)
   end
-  GameTooltip:AddLine(A.Kept.Is(A.DB.Get(), it.itemID) and L["Right-click: stop keeping it"] or L["Right-click: keep it (never suggested for sale)"], 0.7, 0.7, 0.7)
+  GameTooltip:AddLine(L["Right-click: keep it (never suggested for sale) or ignore it (in no list)"], 0.7, 0.7, 0.7)
   GameTooltip:Show()
 end
 
--- Right-click on a bag item row: keep it or let it go. The lists regroup at once (Kept.Set -> SellAdvisor.Regroup).
-function UI.ToggleKept(it)
-  if it and it.itemID then A.Kept.Toggle(A.DB.Get(), it.itemID) end
+-- Right-click on a bag item row: a menu to keep the item (the sell advice never suggests selling it) or ignore it (it
+-- leaves every list). The lists regroup at once (Kept.Set, IgnoredItems.Set -> SellAdvisor.Regroup).
+function UI.OpenMarkMenu(owner, it)
+  if not (it and it.itemID) then return end
+  UI.OpenMenu(owner, function(_, root)
+    root:CreateTitle(A.Market.NameOf(it.itemID) or L["item %s"]:format(it.itemID))
+    UI.AddMarkEntries(root, it.itemID)
+  end)
 end
 
 function UI.CreateBagsList(parent, opts)
@@ -153,7 +158,7 @@ function UI.CreateBagsList(parent, opts)
       if not (it and it.itemID) then return end
       if button == "RightButton" then
         if GameTooltip then GameTooltip:Hide() end
-        return UI.ToggleKept(it)
+        return UI.OpenMarkMenu(self, it)
       end
       -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click, or the AH closed: the Ledger
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then

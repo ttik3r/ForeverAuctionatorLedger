@@ -62,6 +62,7 @@ Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
 Source/Ledger/SellGuard.lua
 Source/Ledger/Kept.lua
+Source/Ledger/IgnoredItems.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/MailHelper.lua
 Source/Ledger/API.lua

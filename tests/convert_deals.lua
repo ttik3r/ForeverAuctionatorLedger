@@ -94,6 +94,10 @@ return function(A, eq, fresh, NOW)
   eq(CV.ForItem(10, t0 + 300).outputID, 101, "a new own recipe is read"); eq(builds, 3, "and rebuilds the index")
   A.Crafting.Add(db, 9, rec(102, 1, { { 10, 1 } }, "Own roll")) -- the same id, another product
   eq(CV.ForItem(10, t0 + 360).outputID, 102, "a changed own recipe is read"); eq(builds, 4, "and rebuilds the index")
+  A.IgnoredItems.Set(db, 102, true, t0 + 360)
+  eq(CV.ForItem(10, t0 + 360).outputID, 100, "the tooltip immediately recommends the best non-ignored product")
+  A.IgnoredItems.Set(db, 102, false)
+  eq(CV.ForItem(10, t0 + 360).outputID, 102, "unignoring restores the better conversion without waiting for its cache")
   db.recipes[9] = nil
   eq(CV.ForItem(10, t0 + 420).outputID, 100, "a removed own recipe is dropped"); eq(builds, 5, "and rebuilds the index")
   C.Chains, CV.Index = savedChains, savedIndex

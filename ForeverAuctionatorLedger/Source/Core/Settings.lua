@@ -41,7 +41,7 @@ SE.SECTIONS = {
   { key = "goblinomics", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
     desc = L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] },
   { key = "people", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = L["Characters left out of totals, item tags and Market watch groups."] },
+    desc = L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] },
   { key = "data", label = L["Data & backups"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
     desc = L["Export, import, backups, archive, price history and erasing your records."] },
   { key = "integrations", label = L["Integrations"], icon = "Interface\\Icons\\INV_Misc_Wrench_01",
@@ -279,7 +279,7 @@ function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
 -- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
 -- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
 -- clearing it changes every total, which a fresh look should not. Tags, the snipe list, Targets with the stock cap (db.targets)
--- and kept items (db.kept) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
+-- and kept and ignored items (db.kept, db.ignoredItems) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
   { key = "watchGroups", label = L["Watch groups and their items"] },
@@ -292,7 +292,7 @@ SE.MADE = {
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
 local SHARED_LINE = L["Price history and archive limits"]
-SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, the snipe list, kept items, Targets and the stock cap"] }
+SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, the snipe list, kept and ignored items, Targets and the stock cap"] }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
 -- remembers (SE.NO_CONTROL).
@@ -559,6 +559,22 @@ if StaticPopupDialogs then
       A.Tags.Delete(A.DB.Get(), data)
       A.Data.Changed()
     end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- Clear all kept / ignored items (Settings > Characters & tags); the text names how many.
+  StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"] = {
+    text = L["Stop keeping these items (%s)? The sell advice may suggest selling them again."],
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
+    OnAccept = function() A.Kept.Clear(A.DB.Get()) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"] = {
+    text = L["Stop ignoring these items (%s)? They show up in the lists again."],
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
+    OnAccept = function() A.IgnoredItems.Clear(A.DB.Get()) end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 

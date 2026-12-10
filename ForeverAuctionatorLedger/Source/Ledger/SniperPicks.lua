@@ -265,8 +265,10 @@ function P.Compute(opts)
   c.heldOf = opts.heldOf or function(id) return P.Held(id, db, now) end
   local rows = {}
   for _, cand in ipairs(cands) do
-    local r = pick(cand, c)
-    if r then rows[#rows + 1] = r else st.held = st.held + 1 end
+    if not A.IgnoredItems.Is(db, cand.itemID) then -- an ignored item (Ledger/IgnoredItems.lua) is no pick
+      local r = pick(cand, c)
+      if r then rows[#rows + 1] = r else st.held = st.held + 1 end
+    end
   end
   st.picked = #rows
   rank(rows)

@@ -247,6 +247,7 @@ function UI.CreateActivityPage(parent, ctx)
           end)
         end
       end
+      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
     end)
   end
   page.RowMenu = rowMenu

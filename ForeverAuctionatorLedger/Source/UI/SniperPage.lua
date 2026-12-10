@@ -437,8 +437,12 @@ function UI.CreateSniperPage(parent, ctx)
     local id, why = resolve(itemBox:GetText())
     if not id then note(why, "orange"); return end
     if inList(id) then note(L["%s is already on the list."]:format(nameOf(id)), "orange"); return end
-    local ok, err = Sn.Add(id)
-    if not ok then note(L["Could not add: %s"]:format(tostring(err)), "red"); return end
+    local ok, err, reason = Sn.Add(id)
+    if not ok then
+      if reason == "ignored" then A.Print(err) end
+      note(L["Could not add: %s"]:format(tostring(err)), "red")
+      return
+    end
     M.RequestName(id)
     settingText, pickedID = true, nil
     itemBox:SetText("")
@@ -448,13 +452,19 @@ function UI.CreateSniperPage(parent, ctx)
   end
 
   local function addMany(btn, ids, what)
-    local added = {}
+    local added, already, ignored = {}, 0, nil
     for _, id in ipairs(ids) do
-      if not inList(id) and Sn.Add(id) then added[#added + 1] = id; M.RequestName(id) end
+      if inList(id) then already = already + 1
+      else
+        local ok, err, reason = Sn.Add(id)
+        if ok then added[#added + 1] = id; M.RequestName(id)
+        elseif reason == "ignored" then ignored = err end
+      end
     end
+    if ignored then A.Print(ignored) end
     local n = #added
     if #ids == 0 then note(L["Nothing %s."]:format(what), "orange")
-    else note(L["Added %d new %s (%d already on the list)."]:format(n, n == 1 and L["item"] or L["items"], #ids - n), n > 0 and "green" or "muted", btn, added) end
+    else note(L["Added %d new %s (%d already on the list)."]:format(n, n == 1 and L["item"] or L["items"], already), n > 0 and "green" or "muted", btn, added) end
     page:RefreshSnipe()
   end
 
@@ -946,7 +956,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif why == "done" then say(scanMsg, L["Scan finished."], "muted")
     elseif why == "throttled" then say(scanMsg, L["The Auction House is busy, click again in a moment."], "orange")
     elseif why == "waiting for results" then say(scanMsg, L["Still waiting for the last search, click again in a moment."], "orange")
-    elseif why == "nothing to scan" then say(scanMsg, L["Nothing to scan: no deals recommended right now and My list is empty."], "orange")
+    elseif why == "nothing to scan" then say(scanMsg, L["Nothing to scan: no recommended deals or eligible My list items."], "orange")
     else say(scanMsg, Sn.ReasonText(why), "red") end
     scanMsg.stale = why == "throttled" or why == "waiting for results" -- past once the AH answers (OnUpdate)
     self:RefreshScan()
@@ -982,7 +992,7 @@ function UI.CreateSniperPage(parent, ctx)
     self:SnipeInfo()
     local empty
     if not st.open then empty = L["Open the Auction House to scan. Recommendations and My list can be looked at anywhere."]
-    elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = L["Nothing to scan: no deals recommended right now and My list is empty."]
+    elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = L["Nothing to scan: no recommended deals or eligible My list items."]
     elseif st.total == 0 then empty = L["Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."]
     elseif st.done then
       empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show risky to see them."] or L["%s low-trust listings hidden. Click Show risky to see them."]):format(hidden)

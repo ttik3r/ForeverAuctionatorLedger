@@ -1098,6 +1098,7 @@ function UI.CreateStatsPage(parent, ctx)
       root:CreateButton(A.L["New tag..."], function()
         if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
       end)
+      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
     end)
   end
 
