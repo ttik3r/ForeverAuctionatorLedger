@@ -53,21 +53,47 @@ end
 
 -- ## Quests ---------------------------------------------------------------------------------
 
-local function questTitle(questID)
+-- Titles read while the quest was still in the log or on its reward dialog, by questID: by QUEST_TURNED_IN the
+-- quest has left the log and GetTitleForQuestID can answer nothing for it.
+local questTitles = {}
+
+local function readableTitle(t)
+  if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
+end
+
+local function apiTitle(questID)
   if C_QuestLog and C_QuestLog.GetTitleForQuestID and questID then
-    local t = safe(C_QuestLog.GetTitleForQuestID, questID)
-    if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
+    return readableTitle(safe(C_QuestLog.GetTitleForQuestID, questID))
   end
 end
 
+local function rememberTitle(questID, title)
+  if title and type(questID) == "number" and A.Util.Readable(questID) then questTitles[questID] = title end
+end
+
+-- QUEST_ACCEPTED(questLogIndex, questID) on classic clients, (questID) on newer ones.
+local function onQuestAccepted(_, first, second)
+  local questID, index = second, first
+  if type(second) ~= "number" then questID, index = first, nil end
+  local title = apiTitle(questID)
+  if not title and index and GetQuestLogTitle then title = readableTitle(safe(GetQuestLogTitle, index)) end
+  rememberTitle(questID, title)
+end
+
 local function onQuestComplete()
-  local title = safe(GetTitle)
-  local reward = safe(GetRewardMoney) or 0
+  local questID = safe(GetQuestID)
+  local title = readableTitle(safe(GetTitle)) or apiTitle(questID)
+  rememberTitle(questID, title)
+  local reward = safe(GetRewardMoney)
+  if not (type(reward) == "number" and A.Util.Readable(reward)) then reward = 0 end
   quest:Complete(title, reward, now())
 end
 
+-- The title, from the quest log first, then what was cached while the quest was open.
 local function onQuestTurnedIn(_, questID, _, money)
-  R.Add(quest:TurnedIn(questTitle(questID), tonumber(money), now()))
+  local cached = type(questID) == "number" and A.Util.Readable(questID) and questTitles[questID] or nil
+  if cached then questTitles[questID] = nil end
+  R.Add(quest:TurnedIn(apiTitle(questID) or cached, tonumber(money), now()))
 end
 
 -- The balance, or nil while it is secret. Every lastMoney write goes through it (the reconcile does arithmetic on it).
@@ -91,18 +117,49 @@ end
 
 -- ## Looting --------------------------------------------------------------------------------
 
-local lootSource, lootSourceT
-local function rememberSource()
-  local name
-  if UnitExists and UnitName and safe(UnitExists, "target") and safe(UnitIsDead, "target") then
-    name = safe(UnitName, "target")
+local lootSource = O.NewLootSource()
+
+-- The name of the unit with this GUID among the ones the player points at (the looted corpse is the target or
+-- under the mouse).
+local function unitNameOf(guid)
+  for _, unit in ipairs({ "target", "mouseover", "focus" }) do
+    if safe(UnitExists, unit) then
+      local g = safe(UnitGUID, unit)
+      if A.Util.Readable(g) and g == guid then
+        return A.Util.ReadableString(safe(UnitName, unit), "loot source name")
+      end
+    end
   end
-  lootSource, lootSourceT = name, now()
 end
 
-local function currentSource()
-  if lootSource and lootSourceT and now() - lootSourceT < 30 then return lootSource end
+-- A node, a container or an opened item has no unit: the title of the tooltip the player is pointing at names it.
+local function tooltipTitle()
+  local tip, line = rawget(_G, "GameTooltip"), rawget(_G, "GameTooltipTextLeft1")
+  if type(tip) ~= "table" or type(line) ~= "table" or not (tip.IsShown and line.GetText) then return nil end
+  if not safe(tip.IsShown, tip) then return nil end
+  local t = A.Util.ReadableString(safe(line.GetText, line), "loot source name")
+  return t ~= "" and t or nil
 end
+
+-- What the loot slot comes from, by name: the corpse (a creature GUID), or the node, container or item (a tooltip).
+-- nil when the client gives none, or the slot has several sources (area looting): the line stays generic. With no
+-- source info at all, the name of a dead target is the best there is.
+local function lootSourceName(slot)
+  local guid, _, guid2 = safe(GetLootSourceInfo, slot)
+  if guid == nil then
+    if UnitExists and UnitName and safe(UnitExists, "target") and safe(UnitIsDead, "target") then
+      return A.Util.ReadableString(safe(UnitName, "target"), "loot source name")
+    end
+    return nil
+  end
+  guid = A.Util.ReadableString(guid, "loot source")
+  if not guid or guid2 ~= nil then return nil end
+  local kind = guid:match("^(%a+)%-")
+  if kind == "Creature" or kind == "Vehicle" or kind == "Pet" then return unitNameOf(guid) end
+  if kind == "GameObject" or kind == "Item" then return tooltipTitle() end
+end
+
+local function currentSource() return lootSource:Get(now()) end
 
 -- While restricted the whole money change is reconciled afterwards, so a chat line is not double counted.
 local function onChatMoney(_, msg)
@@ -114,8 +171,8 @@ end
 -- Money slots of the open loot window (the fallback when no chat line arrives).
 local slotMoney = {}
 local function onLootOpened()
-  rememberSource()
   slotMoney = {}
+  local moneySlot
   local n = safe(GetNumLootItems) or 0
   for i = 1, n do
     local slotType = safe(GetLootSlotType, i)
@@ -123,10 +180,13 @@ local function onLootOpened()
     if isMoney then
       local _, name = safe(GetLootSlotInfo, i)
       local amount = O.ParseMoney(name)
-      if amount then slotMoney[i] = amount end
+      if amount then slotMoney[i] = amount; moneySlot = moneySlot or i end
     end
   end
+  lootSource:Open(n > 0 and lootSourceName(moneySlot or 1) or nil)
 end
+
+local function onLootClosed() lootSource:Close(now()) end
 
 function R.FlushLoot() addAll(loot:Flush(now())) end
 
@@ -231,7 +291,7 @@ end
 local repairCost = 0
 local function readRepairCost()
   local c = safe(GetRepairAllCost)
-  if type(c) == "number" then repairCost = c end
+  if type(c) == "number" and A.Util.Readable(c) then repairCost = c; vendor:RepairCost(c) end
   return repairCost
 end
 
@@ -461,6 +521,7 @@ function R.InstallHooks()
   R.hooked = hooked
 end
 
+A.Events.Register("QUEST_ACCEPTED", onQuestAccepted)
 A.Events.Register("QUEST_COMPLETE", onQuestComplete)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
@@ -470,6 +531,7 @@ A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)
 A.Events.Register("ADDON_ACTION_BLOCKED", onActionRefused)
 A.Events.Register("LOOT_OPENED", onLootOpened)
+A.Events.Register("LOOT_CLOSED", onLootClosed)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("CONFIRM_TALENT_WIPE", onTalentWipe)
 A.Events.Register("MAIL_FAILED", onMailFailed)
