@@ -343,20 +343,56 @@ end
 
 -- ## Trades -----------------------------------------------------------------------------------
 
+O.SERVICE_WINDOW = 60 -- seconds after a trade completed in which a portal, summon or lockpick cast still counts
+local PORTAL_IDS = { [10059] = true, [11416] = true, [11417] = true, [11418] = true, [11419] = true, [11420] = true,
+  [32266] = true, [32267] = true, [33691] = true, [35717] = true, [49360] = true, [49361] = true, [53142] = true }
+local LOCKPICK_ID, SUMMON_ID, PORTAL_REF = 1804, 698, 10059
+
+-- Service of a cast spell: "lockpick" (Pick Lock), "summon" (Ritual of Summoning) or "portal" (a mage portal),
+-- nil for any other spell. Matches by spell ID, else by name (a rank not in the list): the name of the lockpick
+-- or summon spell, or the portal prefix up to and including the colon ("Portal: Stormwind" -> "Portal:").
+-- nameOf(id) -> localized spell name or nil (injected).
+function O.ServiceCast(spellID, nameOf)
+  if type(spellID) ~= "number" then return nil end
+  if spellID == LOCKPICK_ID then return "lockpick" end
+  if spellID == SUMMON_ID then return "summon" end
+  if PORTAL_IDS[spellID] then return "portal" end
+  if type(nameOf) ~= "function" then return nil end
+  local name = nameOf(spellID)
+  if type(name) ~= "string" or name == "" then return nil end
+  if name == nameOf(LOCKPICK_ID) then return "lockpick" end
+  if name == nameOf(SUMMON_ID) then return "summon" end
+  local ref = nameOf(PORTAL_REF)
+  local colon = type(ref) == "string" and (ref:find(":", 1, true) or ref:find("\239\188\154", 1, true))
+  if colon then
+    local last = ref:sub(colon, colon) == ":" and colon or colon + 2 -- a fullwidth colon is 3 bytes
+    if name:sub(1, last) == ref:sub(1, last) then return "portal" end
+  end
+  return nil
+end
+
+-- Service of a trade: "enchant" when the trade window showed an enchantment, else the cast service, else nil.
+function O.TradeService(enchant, cast)
+  if enchant then return "enchant" end
+  return cast
+end
+
 -- Show(partner) opens a trade; Money()/Items() cache the offers (they are gone by the time the window
 -- closes); Complete() (ERR_TRADE_COMPLETE) and Closed() (TRADE_CLOSED) arrive in either order and a
 -- trade records once, only when completed. Both return a list of records or nil.
 function O.NewTradeTracker()
   local t = { active = nil, snap = nil }
-  local function finalize(tr)
+  local function finalize(tr, now)
     tr.done = true
     local out, who = {}, tr.partner or "Unknown"
+    local service = O.TradeService(tr.enchant, tr.cast)
     if (tr.target or 0) > 0 then
-      out[#out + 1] = { kind = "trade", amount = tr.target, source = who, itemCount = tr.targetItems }
+      out[#out + 1] = { kind = "trade", amount = tr.target, source = who, itemCount = tr.targetItems, service = service }
     end
     if (tr.player or 0) > 0 then
-      out[#out + 1] = { kind = "trade", amount = -tr.player, source = who, itemCount = tr.playerItems }
+      out[#out + 1] = { kind = "trade", amount = -tr.player, source = who, itemCount = tr.playerItems, service = service }
     end
+    t.last = #out > 0 and { recs = out, t = now } or nil
     return #out > 0 and out or nil
   end
   function t:Show(partner)
@@ -377,10 +413,31 @@ function O.NewTradeTracker()
     local snap = self.snap
     if snap and not snap.done and now - snap.closedAt <= O.WINDOW then
       self.snap = nil
-      return finalize(snap)
+      return finalize(snap, now)
     end
     local a = self.active
-    if a and not a.done then return finalize(a) end
+    if a and not a.done then return finalize(a, now) end
+  end
+  -- The trade window showed an enchantment in the "will not be traded" slot (stays set for the trade).
+  function t:Enchant()
+    local a = self.active
+    if a and not a.done then a.enchant = true end
+  end
+  -- A service spell succeeded for the player ("lockpick", "portal" or "summon"): counts from Show() to
+  -- O.SERVICE_WINDOW seconds after the trade completed. Tags the open trade, else the records of the last
+  -- completed one (first service wins). Returns those records when it tagged any, else nil.
+  function t:Cast(kind, now)
+    local a = self.active
+    if a and not a.done then a.cast = a.cast or kind; return nil end
+    local s = self.snap
+    if s and not s.done and now - s.closedAt <= O.WINDOW then s.cast = s.cast or kind; return nil end
+    local last = self.last
+    if not (last and now - last.t <= O.SERVICE_WINDOW) then return nil end
+    local tagged
+    for _, rec in ipairs(last.recs) do
+      if rec.service == nil then rec.service = kind; tagged = tagged or {}; tagged[#tagged + 1] = rec end
+    end
+    return tagged
   end
   function t:Closed(now)
     local a = self.active

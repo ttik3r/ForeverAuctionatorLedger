@@ -33,6 +33,22 @@ function U.ReadableString(v, what)
   if type(v) == "string" then return v end
 end
 
+-- Localized spell name (C_Spell.GetSpellInfo, else the older GetSpellInfo), or nil when unknown or secret.
+function U.SpellName(id)
+  if type(id) ~= "number" or not U.Readable(id) then return nil end
+  local C = rawget(_G, "C_Spell")
+  local name
+  if type(C) == "table" and type(C.GetSpellInfo) == "function" then
+    local ok, info = pcall(C.GetSpellInfo, id)
+    if ok and type(info) == "table" then name = info.name end
+  end
+  if name == nil and type(rawget(_G, "GetSpellInfo")) == "function" then
+    local ok, n = pcall(GetSpellInfo, id)
+    if ok then name = n end
+  end
+  if type(name) == "string" and U.Readable(name) and name ~= "" then return name end
+end
+
 -- A Blizzard format global, or the English default; a missing global is logged once.
 function U.Global(name, default)
   local v = rawget(_G, name)

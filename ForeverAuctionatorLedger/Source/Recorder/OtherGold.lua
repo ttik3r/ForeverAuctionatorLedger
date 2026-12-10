@@ -439,10 +439,27 @@ local function countItems(fn)
   return n
 end
 
+-- Slot 7 of the trade window is the "will not be traded" slot; an enchantment there means an enchanting service.
+local function tradeEnchanted(fn)
+  local _, _, _, _, _, ench = safe(fn, 7)
+  return A.Util.ReadableString(ench, "trade enchantment") ~= nil and ench ~= ""
+end
+
 local function readTrade()
   if not trade.active or trade.active.done then return end
   trade:Money(safe(GetPlayerTradeMoney), safe(GetTargetTradeMoney))
   trade:Items(countItems(GetTradePlayerItemInfo), countItems(GetTradeTargetItemInfo))
+  if tradeEnchanted(GetTradePlayerItemInfo) or tradeEnchanted(GetTradeTargetItemInfo) then trade:Enchant() end
+end
+
+-- A lockpick, portal or summon cast of the player tags the trade it belongs to (Other.NewTradeTracker Cast):
+-- one from Show to O.SERVICE_WINDOW seconds after the trade completed. Records already written get the tag too.
+local function onServiceCast(_, unit, _, spellID)
+  if unit ~= "player" or type(spellID) ~= "number" or not A.Util.Readable(spellID) then return end
+  if not (trade.active or trade.snap or trade.last) then return end
+  local kind = O.ServiceCast(spellID, A.Util.SpellName)
+  if not kind then return end
+  if trade:Cast(kind, now()) and A.DB.ready then A.Data.OtherChanged() end
 end
 
 local function onTradeShow()
@@ -590,6 +607,7 @@ A.Events.Register("TRADE_MONEY_CHANGED", readTrade)
 A.Events.Register("TRADE_ACCEPT_UPDATE", readTrade)
 A.Events.Register("TRADE_UPDATE", readTrade)
 A.Events.Register("TRADE_CLOSED", onTradeClosed)
+A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onServiceCast)
 A.Events.Register("UI_INFO_MESSAGE", onUIInfo)
 A.OnReady(function()
   lastMoney = readMoney()
