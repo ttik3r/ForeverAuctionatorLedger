@@ -121,11 +121,12 @@ end
 
 function S.SetAgeProvider(fn) ageProvider = type(fn) == "function" and fn or nil end
 
--- Days since Auctionator last saw the item's price; nil when unknown (never a reason to skip).
-local function ageOf(itemID)
+-- Days since Auctionator last saw the item's price (an item id, or one price key: History.AuctionAge); nil when
+-- unknown (never a reason to skip).
+local function ageOf(itemOrKey)
   local fn = ageProvider or (A.History and A.History.AuctionAge)
   if type(fn) ~= "function" then return nil end
-  local ok, v = pcall(fn, itemID)
+  local ok, v = pcall(fn, itemOrKey)
   if ok and type(v) == "number" and v >= 0 then return v end
   return nil
 end
@@ -509,8 +510,9 @@ end
 
 -- A gear listing's own version (FAL-350): random-suffix gear has a price key per suffix (History.DBKeyForItem), and the
 -- item id's key holds the cheapest listing of any suffix. A listing whose link has a key of its own is judged against
--- that key's value and threshold, and its trust against that key's history; else against the item's (aw). Only with
--- the default value (no provider) on a resale scan (no purpose). Kept per key on aw for the rest of its results.
+-- that key's value and threshold, and its trust against that key's history; else against the item's (aw). nil: that
+-- key's price is older than the Sniper's age limit (MaxAgeDays, as for the item's), so the listing is no hit. Only
+-- with the default value (no provider) on a resale scan (no purpose). Kept per key on aw for the rest of its results.
 local function versionOf(st, aw, link, search)
   if st.purpose or st.valueOf or provider or type(link) ~= "string" then return aw end
   local key = A.History and A.History.DBKeyForItem(link)
@@ -519,18 +521,25 @@ local function versionOf(st, aw, link, search)
   local v = aw.versions[key]
   if v == nil then
     v = false
-    local ok, val = pcall(A.Market.ValueOf, key, nil, nil, st.ah)
-    local value = ok and type(val) == "table" and val.value
-    local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
-    if thr and thr > 0 then
-      v = { itemID = aw.itemID, value = value, threshold = thr }
-      if A.Trust then
-        local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
-        v.trustCtx = okT and ctx or nil
+    local maxAge = aw.entry.mode ~= "max" and S.MaxAgeDays() or 0
+    local age = maxAge > 0 and ageOf(key) or nil
+    if age and age > maxAge then
+      v = "stale"
+    else
+      local ok, val = pcall(A.Market.ValueOf, key, nil, nil, st.ah)
+      local value = ok and type(val) == "table" and val.value
+      local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
+      if thr and thr > 0 then
+        v = { itemID = aw.itemID, value = value, threshold = thr }
+        if A.Trust then
+          local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
+          v.trustCtx = okT and ctx or nil
+        end
       end
     end
     aw.versions[key] = v
   end
+  if v == "stale" then return nil end
   return v or aw
 end
 
@@ -585,7 +594,7 @@ local function results(itemID, commodity, itemKey)
         if buyout and buyout > 0 and r.auctionID then
           local unit = math.floor(buyout / qty)
           local w = versionOf(st, aw, r.itemLink, search)
-          if unit <= w.threshold then
+          if w and unit <= w.threshold then
             addHit(st, makeHit(w, unit, qty, r.auctionID, buyout, false, r.itemLink, w.trustCtx or trustCtx, st.purpose, st.ah))
           end
         end

@@ -44,6 +44,11 @@ return function(A, eq, fresh, NOW)
         local out, e = {}, db[k]
         if e then for d, v in pairs(e.l) do out[#out + 1] = { rawDay = tonumber(d), minSeen = v, maxSeen = e.h[d], available = e.a[d] } end end
         return out
+      end,
+      GetPriceAge = function(self, k)
+        local e, last = db[k], nil
+        for d in pairs(e and e.h or {}) do if not last or tonumber(d) > last then last = tonumber(d) end end
+        return last and today - last
       end },
     Constants = { SCAN_DAY_0 = day0 },
     Utilities = {
@@ -64,8 +69,11 @@ return function(A, eq, fresh, NOW)
   eq(H.DBKeyForItem(PLAIN), BASE, "no suffix: the item id's key")
   eq(H.DBKeyForItem(ID), BASE, "an item id: its key")
   eq(H.IsExact(BEAR), true, "the suffix's own price is exact"); eq(H.IsExact(OWL), false, "the stand-in is not")
-  eq(H.HomePriceOf(ID, BEAR), 50000, "home price of the Bear version"); eq(H.HomePriceOf(ID, OWL), 520, "stand-in price")
-  eq(H.HomePriceOf(ID), 520, "no link: the item id's price")
+  -- through a wrapper, so next's sources (no HomePriceOf) fail these checks rather than stop the file
+  local function homePriceOf(id, link) return H.HomePriceOf and H.HomePriceOf(id, link) end
+  eq(homePriceOf(ID, BEAR), 50000, "home price of the Bear version"); eq(homePriceOf(ID, OWL), 520, "stand-in price")
+  eq(homePriceOf(ID), 520, "no link: the item id's price")
+  eq(H.AuctionAge(GR), 0, "age of one price key: from its scan days")
   Auctionator.Utilities.DBKeyFromLink = function() end -- the item is not loaded: no answer yet
   eq(H.DBKeyForItem(BEAR), BASE, "no answer from Auctionator: the item id's key")
   Auctionator.Utilities.DBKeyFromLink = function() error("changed") end
@@ -118,6 +126,26 @@ return function(A, eq, fresh, NOW)
   eq(rows[2] and rows[2].action, "vendor", "item id row: vendor"); eq(rows[2] and rows[2].count, 2, "plain and Owl copies")
   eq(A.API.v1.GetMarketValue(BEAR), 50000, "addon API: a link's market value is its version's")
   eq(A.API.v1.GetMarketValue(ID), 520, "addon API: an id's is the item id's")
+
+  -- a Targets hold folds back into its own version's row when the marks change (Regroup), never into another version's
+  local saveHeld = A.Targets.Held
+  local held = 2
+  A.Targets.Held = function(_, _, n) return math.min(held, n) end
+  bag = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 3, hyperlink = OWL } }
+  SA.Scan()
+  while #queue > 0 do table.remove(queue, 1)() end
+  local function units(R)
+    local n = {}
+    for _, it in ipairs(R and R.items or {}) do n[it.link] = (n[it.link] or 0) + it.count end
+    return n
+  end
+  local n = units(got)
+  eq(n[BEAR], 1, "held 2 of 4: the one Bear copy"); eq(n[OWL], 3, "and the three Owl copies, one of them held")
+  held = 1
+  SA.Regroup(adb)
+  n = units(got)
+  eq(n[BEAR], 1, "after Regroup: still one Bear copy"); eq(n[OWL], 3, "and three Owl copies, the held one back in its row")
+  A.Targets.Held = saveHeld
   C_Container, SA.after, SA.BATCH, SA.listeners = saveC, realAfter, realBatch, realListeners
 
   -- ## Posting's market price and the chat price check read the link's version
@@ -155,6 +183,21 @@ return function(A, eq, fresh, NOW)
   eq(hits[2], nil, "a Bear listing above half its value: no hit")
   eq(hits[3] and hits[3].value, 520, "a plain listing: the item id's value")
   eq(hits[4] and hits[4].value, 520, "a suffix without prices: the item id's value"); eq(hits[4] and hits[4].inexact, true, "flagged")
+
+  -- a version whose own price is older than the Sniper's age limit is no hit: the item's price is fresh, the Bear's not
+  local saveBear = db[GR]
+  db[GR] = entry(50000)
+  local old = {}
+  for d, p in pairs(db[GR].h) do old[tostring(tonumber(d) - SN.MaxAgeDays() - 10)] = p end
+  db[GR].h, db[GR].l, db[GR].a = old, old, {}
+  SN.SetAgeProvider(nil) -- History.AuctionAge: the item id's age unknown here (not a reason to skip), the key's from its days
+  SN.Start({ ID }); SN.Step()
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = ID })
+  hits = {}
+  for _, h in ipairs(SN.Hits()) do hits[h.auctionID] = h end
+  eq(hits[1], nil, "a stale Bear price: the cheap Bear listing is no hit")
+  eq(hits[3] and hits[3].value, 520, "the plain listing is still judged against the item id's fresh price")
+  db[GR] = saveBear
   SN.Remove(ID)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse, Enum = savedAH, savedEnum

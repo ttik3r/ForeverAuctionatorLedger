@@ -121,10 +121,17 @@ function H.Current(itemID)
 end
 
 -- Age in days of Auctionator's price data for an item id (0 = scanned today), or nil when unknown or the
--- API is missing (Auctionator.API.v1.GetAuctionAgeByItemID). The Sniper skips items whose price is stale.
-function H.AuctionAge(itemID)
-  if type(itemID) ~= "number" then return nil end
-  local ok, v = pcall(apiByItem, "GetAuctionAgeByItemID", itemID)
+-- API is missing (Auctionator.API.v1.GetAuctionAgeByItemID). A string is one price key (DBKeyForItem: a random-suffix
+-- version's own key), read from its scan days (Database:GetPriceAge). The Sniper skips items whose price is stale.
+function H.AuctionAge(itemOrKey)
+  local ok, v
+  if type(itemOrKey) == "number" then
+    ok, v = pcall(apiByItem, "GetAuctionAgeByItemID", itemOrKey)
+  elseif type(itemOrKey) == "string" then
+    local d = databaseOf()
+    if not (d and d.GetPriceAge) then return nil end
+    ok, v = pcall(d.GetPriceAge, d, itemOrKey)
+  end
   if ok and type(v) == "number" and v >= 0 then return v end
   return nil
 end
