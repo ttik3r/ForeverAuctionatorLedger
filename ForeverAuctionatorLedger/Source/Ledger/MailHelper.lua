@@ -283,7 +283,8 @@ end
 -- ## Scan and lines -----------------------------------------------------------------------------
 
 -- The bags now: { source, decides, attached, recipient, routes = { [i] = { items = {e...}, locked = n } } }. A locked
--- item is held by the client (attached to this mail, or on the cursor) and is not attached again.
+-- item is held by the client (attached to this mail, or on the cursor) and is not attached again. Ignored items
+-- (Ledger/IgnoredItems.lua) are on no route.
 function MH.Scan()
   local SA = A.SellAdvisor
   local match, src = MH.Matcher()
@@ -291,13 +292,14 @@ function MH.Scan()
   for i = 1, #MH.ROUTES do out.routes[i] = { items = {}, locked = 0 } end
   local api = SA.ContainerApi()
   if not (match and api) then return out end
+  local db = A.DB.Get()
   local bags = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
   for _, bag in ipairs(bags) do
     local ok, n = pcall(api.numSlots, bag)
     if ok and type(n) == "number" then
       for slot = 1, n do
         local e = SA.ReadSlot(api, bag, slot)
-        local i = e and not SA.SkipReason(e) and match(e)
+        local i = e and not A.IgnoredItems.Is(db, e.itemID) and not SA.SkipReason(e) and match(e) -- an ignored item is on no route
         if i and out.routes[i] then
           local r = out.routes[i]
           r.items[#r.items + 1] = e

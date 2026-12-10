@@ -12,13 +12,14 @@
 --   btn      "raised" (bevelled bronze) | "flat" | "native" (UIPanelButtonTemplate); btnH = height. One style for every
 --            button: a primary action (Skin.ActionButton) is that style highlighted (raised: selected fill, gold text;
 --            flat: accent fill; native: the stock button), so a theme never shows another theme's button
---   nav      "raised" (buttons in an inset bar) | "underline"
+--   nav      "raised" (buttons in an inset bar) | "underline" | "fill" (selected tab gold-filled, text selFg)
+--   headRule thin gold rule under panel headings; goldCheck gold check box edge; sideSel "solid" gold-filled selected sidebar item (text selFg)
 --   badge    "outline" | "fill"
 --   kpiAccent  coloured bar on the left of KPI tiles
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
 --   Optional tokens (fall back to the main panel / border / text / blue / clear / goblin green): side + sideBorder
---   (list panels, role "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row),
+--   (list panels, role "side"), head (section headings), accent (sub-headings), chipOff (an unselected chip's label on a native button; dim), zebra (fill on every other list row),
 --   ring (the Goblinomics switch's lit ring where it is drawn as a line; the portrait medallion keeps its green art).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
@@ -37,7 +38,7 @@ local A = AHLedger
 local L = A.L
 local UI = A.UI
 
-local T = { order = { "stone", "blizzard", "terminal", "ellesmere" } }
+local T = { order = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -100,6 +101,21 @@ T.blizzard = {
     text = { 1, 0.82, 0 }, h = 26, minW = 170, pad = 40, y = 13,
   },
 }
+
+-- Classic dark: Classic's code path (native red buttons, portrait and plaque) with the marble off: flat near-black panels,
+-- gold headings over a thin gold rule, gold check boxes and a gold-filled selected nav tab and sidebar item.
+T.classicdark = {}
+for k, v in pairs(T.blizzard) do T.classicdark[k] = v end
+do
+  local c = {}
+  for k, v in pairs(T.blizzard.c) do c[k] = v end
+  c.bg = hex("0c0c0e"); c.panel = hex("141416"); c.side = hex("101012"); c.border = hex("3a3426"); c.sideBorder = hex("3a3426")
+  c.accent = c.gold; c.chipOff = hex("e6dcc0"); c.navBg = hex("0a0a0c"); c.field = hex("08080a"); c.rowline = { 1, 1, 1, 0.05 }
+  local d = T.classicdark
+  d.name, d.label, d.c = "classicdark", L["Classic dark"], c
+  d.tex = {}
+  d.nav, d.headRule, d.goldCheck, d.sideSel, d.selFg = "fill", true, true, "solid", hex("120f08")
+end
 
 -- Terminal: dense and flat. Near-black blue-grey panels, 1 px low-contrast lines, one cyan accent (selected tab,
 -- chips, headings, chart), compact rows with a faint zebra, a slim title bar and no textures.

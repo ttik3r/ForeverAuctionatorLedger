@@ -50,6 +50,7 @@ local function defaults()
     targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
+    ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
     trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
   }
@@ -63,7 +64,7 @@ local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purc
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
+DB.SKIN_KEYS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
 -- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.
@@ -729,6 +730,7 @@ local function migrate(db, from, init)
   if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
+  if type(db.ignoredItems) ~= "table" then db.ignoredItems = {} end -- items left out of every list (Ledger/IgnoredItems)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
@@ -757,7 +759,7 @@ end
 -- DB.MigrateTargets runs, and a restore migrates them again.
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "craftStock",
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "ignoredItems", "craftStock",
   "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
@@ -1034,6 +1036,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
+  AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart

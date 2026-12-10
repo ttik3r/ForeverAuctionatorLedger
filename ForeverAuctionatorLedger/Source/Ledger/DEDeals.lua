@@ -306,10 +306,11 @@ end
 -- The price-independent part of a key: a candidate { key, kind, itemID, info, itemName, ilvl, y (the yield), id (one row
 -- per id: a plain key and its "g:" key at the same level are one item; nil for a "gr:" key, one of a kind) }, or nil (not
 -- gear, not disenchantable, no level or no yield); nil, "loading", itemID while the client has not loaded the item. The
--- candidate is ctx's scratch table, good until the next call. ctx: { db, infoOf, yields, measuredOf } (see yieldFor).
+-- candidate is ctx's scratch table, good until the next call. ctx: { db, ignoredItems, infoOf, yields, measuredOf }.
 function DD.Candidate(key, ctx)
   local itemID, kind, variantKind, variant = DD.ItemKey(key)
-  if not itemID then return nil end
+  local marks = ctx.ignoredItems
+  if not itemID or (marks and marks[itemID] ~= nil) then return nil end
   local info, loading = ctx.infoOf(itemID)
   if loading then return nil, "loading", itemID end
   if not DD.Disenchantable(info) then return nil end
@@ -709,6 +710,7 @@ function DD.Compute(opts)
   local measuredAll
   local neutral = A.History.Neutral()
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or DD.ItemInfo,
+    ignoredItems = db.ignoredItems and next(db.ignoredItems) and db.ignoredItems or nil,
     priceOf = opts.priceOf or function(key, ah, d) return DD.PriceAt(key, ah, db, now, d, neutral) end,
     maxAge = opts.maxAge or DD.MaxAge(), minProfit = A.Market.MinDealProfit(db.settings), yields = {}, values = {},
     measuredOf = function(_, key) measuredAll = measuredAll or A.Destroy.MeasuredAll(db); return measuredAll[key] end }
@@ -717,7 +719,7 @@ function DD.Compute(opts)
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "de", "disenchant", DD.TTL, now, infoVersion
-  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, ctx.minProfit, o.limit }, ":")
+  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600), tostring(db.destroys), #(db.destroys or {}) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now, o.name) end
