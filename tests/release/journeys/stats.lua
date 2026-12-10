@@ -289,7 +289,7 @@ return {
   {
     name = "stats-char-pick",
     title = "A player picks a character on Stats > Characters and Stats > Capital and sees which one is picked",
-    covers = { "fal-335-char-pick", "fal-335-filters-width" },
+    covers = { "fal-335-char-pick", "fal-335-filters-width", "fal-355-356-cuts" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -462,6 +462,44 @@ return {
         P.expect(shown == nil, "a label that fits shows no tooltip: " .. tostring(shown))
         P.unhover()
       end
+    end,
+  },
+  {
+    name = "stats-capital-width",
+    title = "A player reads Stats > Capital's By character list whole in the smallest window",
+    covers = { "fal-341-capital-width" },
+    features = { "Stats" },
+    boot = { pro = true, size = "840x498" },
+    run = function(P)
+      local page = P.view().pages.stats
+      P.step("open Stats > Capital")
+      P.open("stats")
+      P.click(page.rows.capital)
+      P.eq(page.section, "capital", "Stats > Capital opens")
+      local list = page.sections.capital.charList
+      local big, slow = false, false
+      for _, r in ipairs(list.rows or {}) do
+        big = big or math.abs(r.value or 0) >= 1000 * 10000
+        slow = slow or (r.turnDays or 0) >= 100
+      end
+      P.expect(big and slow, "the world has a character with 1000g of stock and one whose stock takes 100 days to turn")
+
+      P.step("every amount and day count is drawn whole")
+      local cells, shown = { value = true, cost = true, unrealised = true, turnDays = true }, 0
+      list.scrollBox:ForEachFrame(function(row)
+        if not (row:IsVisible() and row.data) then return end
+        shown = shown + 1
+        for i, col in ipairs(list.columns) do
+          local fs = row.cells[i].fs
+          if cells[col.key] and fs:IsVisible() then
+            local lay = P.PG.textLayout(fs, fs:GetWidth())
+            P.expect(not lay.cut, string.format("Capital's %s cell %q for %s is drawn whole (needs %.0f px, has %.0f)",
+              col.key, fs:GetText() or "", tostring(row.data.char), P.PG.textLayout(fs).w, fs:GetWidth()))
+          end
+        end
+      end)
+      P.expect(shown >= 2, "Capital lists at least two characters, not " .. shown)
+      P.look("Stats > Capital at 840x498")
     end,
   },
 }

@@ -542,4 +542,60 @@ return {
       P.notSee(DD.STALE, "the note stays gone once prices are loaded")
     end,
   },
+  {
+    name = "market-no-match-hint",
+    title = "A player's Market search finds nothing and the window says why, whole, at the smallest size",
+    covers = { "fal-334-market-hint" },
+    features = { "How it works" },
+    boot = { pro = false, size = "840x498" },
+    run = function(P)
+      local L = P.A.L
+      P.open("market")
+      local mv = mkt(P)
+      -- The note row under the header, or nil.
+      local function note()
+        local r = mv.results.rows and mv.results.rows[2]
+        return r and r.kind == "note" and r.text or nil
+      end
+      local function search(text)
+        P.click(mv.searchBox.edit)
+        P.type(mv.searchBox.edit, text)
+        P.wait(1)
+      end
+      for _, size in ipairs({ "normal", "largest" }) do
+        P.step("no match in a group at the " .. size .. " text")
+        P.textSize(size)
+        P.click(mv.filtersButton)
+        P.pick(L["Ungrouped"])
+        P.eq(mv:Group(), "ungrouped", "the player is in a group")
+        search("zzqx")
+        P.eq(headerOf(mv), L["No matches in this group"], "the header says there is no match in this group")
+        P.eq(note(), L["Pick All watched to search every item."], "a line under it says how to search every item")
+        P.see(L["No matches in this group"]:upper())
+        P.see(L["Pick All watched to search every item."])
+        P.look("no match in a group, " .. size .. " text")
+        local sel = mv.sel
+        local noteRow
+        mv.results.scrollBox:ForEachFrame(function(row)
+          if row.data and row.data.kind == "note" and row:IsVisible() then noteRow = row end
+        end)
+        if P.expect(noteRow, "the note row is on screen") then
+          P.click(noteRow)
+          P.eq(mv.sel, sel, "a click on the note changes nothing")
+        end
+
+        P.step("no match in All watched at the " .. size .. " text")
+        P.click(mv.filtersButton)
+        P.pick(L["All watched"])
+        P.eq(headerOf(mv), L["No matches"], "the header says there is no match")
+        P.eq(note(), L["Names may still be loading."], "a line under it says names may still be loading")
+        P.see(L["Names may still be loading."])
+        P.look("no match in All watched, " .. size .. " text")
+
+        P.step("clearing the search drops the note at the " .. size .. " text")
+        search("")
+        P.eq(note(), nil, "with no search there is no note")
+      end
+    end,
+  },
 }
