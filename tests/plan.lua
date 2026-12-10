@@ -211,6 +211,20 @@ return function(A, eq, fresh, NOW)
   eq(#sunk.actions, 0, "30 at 50% less half a 20 deposit is 5%: dropped"); eq(sunk.dropped, 1, "and counted")
   eq(sunk.guess, false, "no actions: no guess")
 
+  -- ## Minimum profit: actions that make less than settings.planMinProfit are left out and counted apart
+  eq(P.MinProfit({}), nil, "no minimum profit by default"); eq(P.MinProfit({ planMinProfit = 0 }), nil, "zero is no minimum")
+  eq(P.MinProfit({ planMinProfit = 10000 }), 10000, "minimum profit setting"); eq(P.MinProfit({ planMinProfit = -5 }), nil, "a negative minimum is ignored")
+  local sure = function() return { chance = 1, confidence = "high" } end
+  local small = P.Build({ now = NOW, gold = 1e9, batch = 5, chanceOf = sure, minProfit = 500,
+    crafts = { { recipeID = 24, itemID = 424, cost = 100, profit = 100, canCraft = 0 },
+      { recipeID = 25, itemID = 425, cost = 100, profit = 99, canCraft = 0 },
+      { recipeID = 26, itemID = 426, cost = 10000, profit = 50, canCraft = 0 } } })
+  eq(#small.actions, 1, "5 x 100 = 500 reaches the minimum, 5 x 99 does not"); eq(small.actions[1].itemID, 424, "the one at the minimum")
+  eq(small.small, 1, "the action under the minimum profit is counted"); eq(small.dropped, 1, "one under the minimum return is counted once, as thin")
+  local free = P.Build({ now = NOW, gold = 1e9, batch = 5, chanceOf = sure,
+    crafts = { { recipeID = 25, itemID = 425, cost = 100, profit = 99, canCraft = 0 } } })
+  eq(#free.actions, 1, "no minimum: every paying action stays"); eq(free.small, 0, "and none is counted")
+
   -- ## Relist from mail
   fresh()
   local db, char = A.DB.Get(), A.Util.Char()

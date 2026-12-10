@@ -33,6 +33,22 @@ function U.ReadableString(v, what)
   if type(v) == "string" then return v end
 end
 
+-- Localized spell name (C_Spell.GetSpellInfo, else the older GetSpellInfo), or nil when unknown or secret.
+function U.SpellName(id)
+  if type(id) ~= "number" or not U.Readable(id) then return nil end
+  local C = rawget(_G, "C_Spell")
+  local name
+  if type(C) == "table" and type(C.GetSpellInfo) == "function" then
+    local ok, info = pcall(C.GetSpellInfo, id)
+    if ok and type(info) == "table" then name = info.name end
+  end
+  if name == nil and type(rawget(_G, "GetSpellInfo")) == "function" then
+    local ok, n = pcall(GetSpellInfo, id)
+    if ok then name = n end
+  end
+  if type(name) == "string" and U.Readable(name) and name ~= "" then return name end
+end
+
 -- A Blizzard format global, or the English default; a missing global is logged once.
 function U.Global(name, default)
   local v = rawget(_G, name)
@@ -78,8 +94,9 @@ local function persist()
   local db = AHLEDGER_DB
   if type(db) ~= "table" then return end
   if db.lastChar ~= good.char or db.lastRealm ~= good.realm then
-    -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known
-    if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset = nil, nil end
+    -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known,
+    -- and the relink tie those records to their postings after it
+    if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset, db.applied.relink = nil, nil, nil end
   end
   db.lastChar, db.lastRealm = good.char, good.realm
 end
@@ -159,7 +176,7 @@ function U.Ruleset()
   if found then
     if type(db) == "table" and db.lastRuleset ~= found then
       db.lastRuleset = found
-      if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset = nil, nil end
+      if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset, db.applied.relink = nil, nil, nil end
     end
     return found
   end

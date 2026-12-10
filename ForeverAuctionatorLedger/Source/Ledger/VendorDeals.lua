@@ -150,18 +150,9 @@ function VD.Compute(opts)
   return DD.SharedRows(tool, o)
 end
 
--- The click on a row (a hardware event). AH open: a one-item Sniper scan with VD.Max as the fixed maximum,
--- tagged purpose "vendor" (judged on the vendor price, kept out of the resale outcomes). AH closed: the
--- item goes on the Auctionator shopping list VD.LIST_NAME. Returns "search" | "list", or nil, reason.
+-- The click on a row: the item goes on the Auctionator shopping list VD.LIST_NAME (max = VD.Max), with the AH
+-- open or closed, so it shows on Auctionator's Shopping tab. Returns "list", count, or nil, reason.
 function VD.Act(r)
-  local S = A.Sniper
-  if S.Ready() then
-    local ok, why = S.Start({ { itemID = r.itemID, mode = "max", max = VD.Max(r) } },
-      { valueOf = function() return r.vendor end, purpose = "vendor" })
-    if ok then ok, why = S.Step() end
-    if ok then return "search" end
-    return nil, why
-  end
   local spec = VD.Spec(r)
   if not spec then return nil, L["name not loaded yet"] end
   local n, err = A.History.AddToShoppingList(VD.LIST_NAME, spec)

@@ -44,7 +44,11 @@ local function count(v)
   if v and v == v and v >= 1 and v < 1e6 then return math.floor(v) end
 end
 
-local function changed() if A.Data and A.Data.Changed then A.Data.Changed() end end
+-- db given: the change can move keep units, so the last bag pass regroups at once (SellAdvisor.HoldBack).
+local function changed(db)
+  if db and A.SellAdvisor and A.SellAdvisor.Regroup then A.SellAdvisor.Regroup(db) end
+  if A.Data and A.Data.Changed then A.Data.Changed() end
+end
 
 function T.Store(db)
   local s = db.targets
@@ -111,7 +115,7 @@ function T.AddSet(db, name, dayText)
   local sets, i = T.Store(db).sets, 1
   while sets["s" .. i] do i = i + 1 end
   sets["s" .. i] = { name = n, day = day }
-  changed()
+  changed(db)
   return "s" .. i
 end
 
@@ -123,7 +127,7 @@ function T.EditSet(db, id, name, dayText)
   if name ~= nil then n, why = cleanName(name); if not n then return nil, why end end
   if dayText ~= nil then day, why = A.Phases.ParseDay(dayText); if not day then return nil, why end end
   set.name, set.day = n, day
-  changed()
+  changed(db)
   return true
 end
 
@@ -136,7 +140,7 @@ function T.RemoveSet(db, id)
   for itemID, e in pairs(s.items) do
     if e.set == id then s.items[itemID] = nil; n = n + 1 end
   end
-  changed()
+  changed(db)
   return n
 end
 
@@ -171,7 +175,7 @@ function T.SetKeep(db, itemID, keep, opts)
   if out then e.set = nil elseif set ~= nil then e.set = set or nil end
   if opts.recipe ~= nil then e.recipe = opts.recipe end
   if not e.keep and not e.extra then list[itemID] = nil end
-  changed()
+  changed(db)
   return list[itemID]
 end
 

@@ -1289,6 +1289,73 @@ end
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
+do -- FAL-304: a login relinks the sale and expiry; both modes show the resulting listing count and Activity details.
+  local lp = view.pages.ledger
+  local query = "Relink Smoke"
+  local function ledger()
+    click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+    return tonumber((lp.tiles[4].sub:GetText() or ""):match("(%d+) posting"))
+  end
+  local function activity()
+    click(lp.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", "All activity > did not open Activity")
+    click(visibleSearch(), "Activity search")
+    for ch in query:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+  end
+  local function clearSearch()
+    click(visibleSearch(), "clear Activity search")
+    for _ = 1, #query do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  local function inspect(linked)
+    local expiry = rowWhere(function(d) return d.kind == "expired" and d.itemName == query .. " Wool" end)
+    local sold = rowWhere(function(d) return d.kind == "sold" and d.itemName == query .. " Cloth" end)
+    check(expiry and sold, "the sale and expiry must be visible in Activity")
+    if not expiry or not sold then return end
+    local x, y = expiry:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = tipText()
+    check((tip:find("Deposit lost " .. A.Util.Coins(8, true), 1, true) ~= nil) == linked,
+      "the expiry tooltip should show its deposit only after relinking: " .. tip)
+    PG.clickFrame(sold, 2); tickSeconds(0.3)
+    local menu = visibleTexts()
+    check((menu:find("Keep this item", 1, true) ~= nil) == linked, "only the relinked sale should have item actions")
+    PG.key("Escape")
+  end
+  for _, pro in ipairs({ false, true }) do
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle"); tickSeconds(0.3) end
+    local n = ledger()
+    check(n ~= nil, "On the AH tile must show the posting count")
+    local db, char, now = A.DB.Get(), "Aldric-Normal", time()
+    local postID, importID = A.DB.NextId(), A.DB.NextId()
+    local saleID, failID = A.DB.NextId(), A.DB.NextId()
+    db.postings[postID] = { id = postID, t = now - 10 * 3600, state = "open", itemName = query .. " Cloth", itemID = 90001,
+      qty = 5, remaining = 5, unit = 100, deposit = 10, duration = 3, house = "Normal-Alliance", char = char }
+    db.postings[importID] = { id = importID, t = now - 30 * 3600, state = "imported", remaining = 0, src = "journalator",
+      itemName = query .. " Wool", itemID = 90002, qty = 4, unit = 30, deposit = 8, char = char, house = "Normal-Alliance" }
+    table.insert(db.sales, { id = saleID, t = now - 3600, itemName = query .. " Cloth", qty = 5, gross = 500, cut = 25,
+      depositBack = 10, char = char, house = "Normal-Alliance" })
+    table.insert(db.failures, { id = failID, t = now - 6 * 3600, itemName = query .. " Wool", qty = 4, kind = "expired",
+      char = char, house = "Normal-Alliance" })
+    A.Data.Changed(); tickSeconds(0.5)
+    check(n and ledger() == n + 1, "before relinking, the sale's posting is still on the AH")
+    activity(); inspect(false); clearSearch()
+    ledger()
+    local backup, meta = AHLEDGER_BAK, AHLEDGER_META
+    db.applied.relink = nil; A.DB.Init(); A.Data.Changed(); tickSeconds(0.5)
+    check(n and ledger() == n, "after relinking, the sale's posting is off the AH")
+    activity(); inspect(true); clearSearch()
+    for _, pair in ipairs({ { db.sales, saleID }, { db.failures, failID } }) do
+      for i, r in ipairs(pair[1]) do if r.id == pair[2] then table.remove(pair[1], i); break end end
+    end
+    db.postings[postID], db.postings[importID] = nil, nil
+    AHLEDGER_BAK, AHLEDGER_META = backup, meta
+    A.Data.Changed(); tickSeconds(0.3)
+    checkNoErrors("relink in the UI")
+  end
+  goTo("Activity", "activity")
+end
 do -- Ctrl-click: only that type; Shift-click: every type; Alt-click: flip the others
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   local function mods(sh, ct, al)
@@ -1561,7 +1628,7 @@ do
   end
   -- Which chips fold at a width, worked out from the chips' own widths: a chip stays while it fits the bar's width, less
   -- the More button once any chip folds; the rest fold, in order. Narrowing never unfolds a chip.
-  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah") -- Activity has no Goblinomics tab: the switch lands on Ledger, so open it by link
+  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah")
   local function expectedFolded(items, W, moreW)
     local function fitCount(limit)
       local x, n = 0, 0
@@ -1732,6 +1799,69 @@ do
   end
   Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(false); ap:SetView("ah"); ap:SetGroup("none"); tickSeconds(0.3)
   goTo("Activity", "activity")
+end
+
+-- FAL-332: at the smallest window and the largest text, the AH feed keeps the item and character names whole in both
+-- modes: Unit hides first, then Flip (Goblinomics); at the normal text size every column is back
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local big = 0
+  for _, t in ipairs(A.Settings.TEXT_SIZES) do big = math.max(big, t.offset) end
+  local feed = ap.feed
+  local function colOn(key)
+    for i, c in ipairs(feed.columns) do if c.key == key then return not feed.off[i] and feed.headers[i]:IsVisible() end end
+  end
+  local function clipped(where)
+    local n, rows = 0, 0
+    feed.scrollBox:ForEachFrame(function(row)
+      if row:IsVisible() and row.data ~= nil then
+        rows = rows + 1
+        for i, c in ipairs(feed.columns) do
+          if not feed.off[i] and row.cells[i] and row.cells[i].fs then
+            local fs = row.cells[i].fs
+            local full = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
+            if full > (fs:GetWidth() or 0) + 0.5 then
+              n = n + 1
+              if n <= 3 then fail(string.format("%s: the %s cell %q is clipped (%d of %d px)", where, c.key,
+                fs:GetText() or "", math.floor(fs:GetWidth() or 0), math.ceil(full))) end
+            end
+          end
+        end
+      end
+    end)
+    check(rows > 3, where .. ": the feed draws too few rows (" .. rows .. ")")
+    return n
+  end
+  win:SetSize(840, 498); Sk.ApplyTextSize(big); tickSeconds(0.3)
+  for _, pro in ipairs({ true, false }) do
+    local where = "AH feed at 840x498, text +" .. big .. (pro and ", Goblinomics" or ", Ledger")
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), where .. ": Activity tab"); tickSeconds(0.3)
+    click(ap.viewButtons.ah, where .. ": Auction House view"); tickSeconds(0.3)
+    check(ap.feed.frame:IsVisible() and ap.group == "none", where .. ": the feed is not up")
+    clipped(where)
+    for _, k in ipairs({ "t", "kind", "itemName", "qty", "amount", "char" }) do check(colOn(k), where .. ": the " .. k .. " column hid") end
+    if pro then
+      check(not colOn("unit") and colOn("flipNet"), where .. ": Unit should give way first, Flip stay")
+      local fr = rowWhere(function(d) return d.flip ~= nil end)
+      if fr then
+        local x, y = fr:GetCenter(); PG.mouseMove(x, PG.SH - y); tickSeconds(0.1)
+        check(tipText():find("Flip:", 1, true), where .. ": a flip row's tooltip lost its Flip line")
+        PG.mouseMove(1, 1); GameTooltip:Hide()
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); tickSeconds(0.3)
+  for _, pro in ipairs({ true, false }) do
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), "Activity tab at the normal text size"); tickSeconds(0.3)
+    check(colOn("unit") and (colOn("flipNet") == pro), "at the normal text size the AH feed should show Unit"
+      .. (pro and " and Flip" or "") .. (pro and " (Goblinomics)" or " (Ledger)"))
+  end
+  win:SetSize(w0, h0); A.Mode.Set(false); tickSeconds(0.3)
+  goTo("Activity", "activity")
+  checkNoErrors("FAL-332 feed names")
 end
 
 -- an activity row opens Market
@@ -2011,6 +2141,13 @@ do
   check(not visibleButton("Open the Auction House") and not visibleButton("Scan"), "the window's Sniper page has no Scan button: Scan is on the AH panel")
   check(visibleTexts():find("Open the Auction House to scan", 1, true), "closed AH state not shown")
   check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
+  do -- the view bar and the Recommended list take three quarters of the page; the results get the rest
+    local wOld, hOld = win:GetSize()
+    win:SetSize(wOld, 900); tickSeconds(0.3)
+    local top, H = 26 + 6 + dp.plist.frame:GetHeight(), dp.snipe:GetHeight()
+    check(math.abs(top - math.floor(H * 0.75)) <= 1, string.format("Sniper top area %.0f of %.0f, want 75%%", top, H))
+    win:SetSize(wOld, hOld); tickSeconds(0.3)
+  end
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
     "Recommended shows neither deals nor why there are none")
@@ -2456,6 +2593,39 @@ do
     click(menuEntry(openMenu(tp.picker, "Targets picker (delete)"), "Delete set..."), "Delete set...")
     accept("AHLEDGER_TARGET_DELETE_SET")
     check(not T.Store(db).sets[newID] and tp.set == nil, "Delete set should drop it and go back to All targets")
+    -- FAL-286: the Bags page follows a Targets change at once. Bags is opened, a set is removed on Targets with a click,
+    -- Bags is opened again: the list regrouped from the last pass (Scan is held off, so no bag read can explain it)
+    do
+      local SA, me = A.SellAdvisor, A.Util.Char()
+      click(menuEntry(openMenu(tp.picker, "Targets picker (regroup new)"), "New set..."), "New set... (regroup)")
+      accept("AHLEDGER_TARGET_NEW_SET", "Regroup night 2999-01-01")
+      local rid = tp.set
+      click(tp.add, "Targets Add... (regroup)")
+      accept("AHLEDGER_TARGET_ADD", "2589 7")
+      check(T.Items(db)[2589] and T.Items(db)[2589].set == rid, "the regroup set should hold the item's keep")
+      local realScan, realRes, realInv = SA.Scan, SA.state.result, db.inv
+      db.inv = { [me] = { bags = { [2589] = 5 }, bank = {}, mail = {} } }; A.Data.Changed()
+      local list = SA.HoldBack(db, { { itemID = 2589, count = 5, verdict = { best = "ah", net = 100 } } }, time())
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      SA.state.result, SA.Scan = pass, function() return true end
+      check(pass.total == 0 and SA.KeepGroup(pass), "the seeded pass should hold all 5 back")
+      goTo("Bags", "bags")
+      check(view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should say units are kept before the change")
+      goTo("Crafts", "goldmaking")
+      if not dp.targetsOpen then click(tb, "Targets (n) again"); tickSeconds(0.2) end
+      tp.set = rid; tp:Refresh(); tickSeconds(0.1)
+      click(menuEntry(openMenu(tp.picker, "Targets picker (regroup delete)"), "Delete set..."), "Delete set... (regroup)")
+      accept("AHLEDGER_TARGET_DELETE_SET")
+      check(not T.Store(db).sets[rid] and T.Items(db)[2589] == nil, "removing the set should drop its keep row")
+      check(SA.state.result.total == 500 and SA.KeepGroup(SA.state.result) == nil, "the result should regroup at once: all 5 sell, none held")
+      goTo("Bags", "bags")
+      check(not view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should no longer say units are kept")
+      checkNoErrors("targets regroup bags")
+      SA.Scan, SA.state.result, db.inv = realScan, realRes, realInv
+      goTo("Crafts", "goldmaking")
+      if not dp.targetsOpen then click(tb, "Targets (n) after regroup"); tickSeconds(0.2) end
+    end
     -- a sniper cap row: the box opens empty (not prefilled with the cap) and 0 creates no row
     click(rowWhere(function(d) return d.itemID == free end), "Targets sniper cap row")
     local capAsk = shown[#shown]
@@ -2872,6 +3042,50 @@ do
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
   click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
+  -- Min profit (FAL-318): the box right of Reserve saves a minimum (copper); actions under it leave the plan and the
+  -- note counts them; a minimum nothing reaches says so; an empty box takes it off
+  do
+    check(visibleTexts():find("MIN PROFIT", 1, true), "plan: the Min profit label is not drawn")
+    check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == "0g", "plan: the Min profit box should show, empty, with 0g")
+    local rl, _, rw = pv.reserveLink:GetRect()
+    local ml = pv.minBox:GetRect()
+    check(rl and ml and ml >= rl + rw, "plan: the Min profit box should sit right of Reserve")
+    local before, top = {}, 0
+    for _, a in ipairs(pv.result.actions) do before[#before + 1] = a; if a.profit > top then top = a.profit end end
+    top = math.floor(top)
+    local under = 0
+    for _, a in ipairs(before) do if a.profit < top then under = under + 1 end end
+    check(top > 0 and under > 0, "plan: the dummy data should have actions of different profits")
+    type_(pv.minBox, U.PlainMoney(top))
+    check(db.settings.planMinProfit == top, "plan min profit not saved (" .. tostring(db.settings.planMinProfit) .. ")")
+    check(pv.result.small == under and #pv.result.actions == #before - under, "actions under the minimum should leave the plan")
+    for _, a in ipairs(pv.result.actions) do check(a.profit >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
+    local note = plain(pv.note:GetText())
+    check(note:find(under .. " under " .. plain(U.CoinsShort(top)) .. " profit left out", 1, true) == 1, "the note should count the actions under the minimum: " .. note)
+    -- the smallest window with the largest text: the summary stays whole, the note keeps the Min profit count
+    do
+      local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+      win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
+      check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
+      check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
+      local rl = pv.reserveLink:GetRect()
+      local hl, _, hw = pv.hint:GetRect()
+      check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
+      Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+    end
+    -- a typo keeps the saved minimum and the box shows it again
+    local kept = db.settings.planMinProfit
+    type_(pv.minBox, "lots")
+    check(db.settings.planMinProfit == kept and kept ~= nil, "a typo in Min profit cleared the saved minimum")
+    check(pv.minBox:GetText() == U.PlainMoney(kept), "after a typo the box should show the saved minimum: " .. tostring(pv.minBox:GetText()))
+    type_(pv.minBox, "999999g")
+    check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
+    check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
+      "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
+    type_(pv.minBox, "")
+    check(db.settings.planMinProfit == nil and pv.result.small == 0 and #pv.result.actions == #before, "an empty box takes the minimum off")
+    check(not plain(pv.note:GetText()):find("profit left out", 1, true), "no minimum: the note counts none")
+  end
   -- empty states
   db.settings.planReserve = 1e12; dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Type how much gold to invest.", "no amount: the summary should ask for one, got " .. plain(pv.summary:GetText()))
@@ -3003,21 +3217,16 @@ do
     sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
-  -- FAL-290: Activity is a Ledger-mode tab only. In Goblinomics a link or /fal activity shows the page with no tab
-  -- selected (Filters and the range stay); the Ledger tab row has it back.
-  A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity by link in Goblinomics")
-  check(A.Mode.Pro() and view.page == "activity" and view.pages.activity.frame:IsShown(), "Activity should open by link in Goblinomics")
-  check(view.trade == nil, "no Goblinomics tab is selected on Activity")
-  for k, tab in pairs(view.tradeTabs) do check(not tab.selected, "trading tab " .. k .. " is selected on Activity") end
+  -- FAL-322: Activity is a Goblinomics tab right of Ledger; its tab is selected on the page, Filters and the range stay.
+  click(view.tradeTabs.activity, "Goblinomics Activity tab"); tickSeconds(0.3); checkNoErrors("activity tab in Goblinomics")
+  check(A.Mode.Pro() and view.page == "activity" and view.pages.activity.frame:IsShown(), "the Activity tab should open Activity in Goblinomics")
+  check(view.trade == "activity" and view.tradeTabs.activity.selected, "the Activity tab should be selected on Activity")
+  for k, tab in pairs(view.tradeTabs) do check(k == "activity" or not tab.selected, "trading tab " .. k .. " is selected on Activity") end
   check(visible(view.filters) and visible(view.rangeDrop), "Activity keeps Filters and the range in Goblinomics")
   check((win.titleFS:GetText() or ""):find("Activity", 1, true), "the title should name Activity")
-  A.Mode.Set(false); tickSeconds(0.3)
-  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page (a Ledger tab)")
-  A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on from Activity (no tab there) goes to the Ledger page")
   -- AHL-173: the switch keeps the page in both directions when both modes have a tab for it; Plan (Goblinomics only)
-  -- and Activity (Ledger mode only) go to the Ledger page; the title names the mode
-  for _, key in ipairs({ "ledger", "market", "bags", "stats", "settings" }) do
+  -- goes to the Ledger page; the title names the mode
+  for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "settings" }) do
     A.Mode.Set(false); tickSeconds(0.2); A.UI.OpenPage(key); tickSeconds(0.2)
     A.Mode.Set(true); tickSeconds(0.3)
     check(view.page == key, key .. ": off -> on stays on the page, got " .. tostring(view.page))
@@ -3137,22 +3346,25 @@ do
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "row click did not put the item on the shopping list")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
   end
-  -- AH open: the click is a one-item Sniper search, the page shows its hits in Snipe mode
+  -- AH open: the click still puts the item on the shopping list, sends no Sniper search and stays on Disenchant
   local api, sent = C_AuctionHouse, {}
   local realSend = api.SendSearchQuery
   api.SendSearchQuery = function(key, ...) sent[#sent + 1] = key.itemID; return realSend(key, ...) end
   PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2)
   click(visibleButton("Disenchant"), "Disenchant mode (AH open)"); tickSeconds(0.2)
+  local goldTab = A.DB.Get().settings.goldTab
+  PG.data.shoppingLists["Ledger Disenchant"] = nil
   srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
-  click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant search")
-  check(#sent == 1 and sent[1] == 15210, "row click did not search the item once")
-  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown(), "a search should switch to Snipe to show the hits")
-  tickSeconds(0.6); checkNoErrors("disenchant search results")
-  local hits = A.Sniper.Hits()
-  check(#hits > 0, "no Sniper hits from the disenchant search")
-  for _, h in ipairs(hits) do check(h.itemID == 15210 and h.unitPrice <= sword.de, "hit above the DE value") end
+  check(srow, "no row frame for the green weapon (AH open)")
+  if srow then
+    click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant list (AH open)")
+    local l = PG.data.shoppingLists["Ledger Disenchant"]
+    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true), "AH open: row click did not put the item on the shopping list")
+    check(#sent == 0, "AH open: row click should send no Sniper search")
+    check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: row click should stay on Disenchant")
+    check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
+  end
   api.SendSearchQuery = realSend
-  A.Sniper.Stop()
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
@@ -3218,6 +3430,18 @@ do
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
+    -- the header counts every deal, not just the DD.LIMIT rows kept: "N of M profitable" with M above the rows shown
+    local all, profitable = #de.rows, 0
+    for _, r in ipairs(de.rows) do if r.profit > 0 then profitable = profitable + 1 end end
+    local realLimit = DD.LIMIT
+    DD.LIMIT = 2; DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
+    local want = ("%d of %d profitable"):format(profitable, all)
+    check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
+    check((dp.info:GetText() or ""):find(want, 1, true) and (dp.infoFull or ""):find(want, 1, true),
+      "limit 2: the header should read '" .. want .. "': " .. tostring(dp.info:GetText()))
+    DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
   end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
@@ -3258,11 +3482,13 @@ do
   PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (AH open)"); tickSeconds(0.2)
   frow = rowWhere(function(d) return d.itemID == top.itemID end)
-  click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor search")
-  check(#sent == 1 and sent[1] == top.itemID, "vendor row click did not search the item once")
-  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown(), "a vendor search should switch to Snipe to show the hits")
+  PG.data.shoppingLists[VD.LIST_NAME] = nil
+  click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor list (AH open)")
+  l = PG.data.shoppingLists[VD.LIST_NAME]
+  check(l and #l == 1 and l[1]:find(top.name, 1, true), "AH open: vendor row click did not put the item on the shopping list")
+  check(#sent == 0, "AH open: vendor row click should send no Sniper search")
+  check(A.DB.Get().settings.goldTab == "vendor" and not dp.snipe:IsShown() and vd.frame:IsShown(), "AH open: vendor row click should stay on Vendor")
   api.SendSearchQuery = realSend
-  A.Sniper.Stop()
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("Vendor price", 1, true) and dp:Export():find(top.name, 1, true), "vendor export empty")
@@ -5138,7 +5364,8 @@ do
       checkNoErrors("ah panel bag clicks")
     end
     do -- the window's Bags page: one column per sell way over the same data (UI/BagsColumns.lua)
-      local prevPage, w0, h0, wasShown = view.page, win:GetSize(), win:IsShown()
+      local prevPage, wasShown = view.page, win:IsShown()
+      local w0, h0 = win:GetSize()
       win:Show(); view:SetPage("bags"); tickSeconds(1)
       checkNoErrors("bags page")
       local bp = view.pages.bags
@@ -5751,7 +5978,7 @@ do
     local saved = sset.defaultTab
     sset.defaultTab = "activity"
     local gobView = A.UI.CreateLedgerView(UIParent, {})
-    check(gobView.page == "ledger", "opens-on Activity is no Goblinomics tab: the window opens on Ledger, got " .. tostring(gobView.page))
+    check(gobView.page == "activity", "opens-on Activity is a Goblinomics tab too (FAL-322), got " .. tostring(gobView.page))
     gobView.frame:Hide(); table.remove(A.UI.views)
     sset.defaultTab = "stats"
     gobView = A.UI.CreateLedgerView(UIParent, {})
@@ -6578,9 +6805,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Ledger, Plan, Market, the tools, Bags, Stats (Activity is a Ledger-mode tab)
+  -- the whole Goblinomics row: Ledger, Activity, Plan, Market, the tools, Bags, Stats
   do
-    local full = { "Ledger", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Activity", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -6589,8 +6816,7 @@ do
       check(l and l > prev, "Goblinomics tab " .. label .. " is out of order")
       prev = l or prev
     end
-    check(view.tradeTabs.ledger and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
-    check(view.tradeTabs.activity == nil and not visibleButton("Activity"), "Activity is no Goblinomics tab")
+    check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
@@ -7959,6 +8185,86 @@ do
   inboxF:Hide()
   GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
   checkNoErrors("gold only")
+end
+-- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
+-- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
+-- update, so Activity shows the full sale (buyer, cut) and no estimate.
+do
+  local MH, U_ = A.MailHelper, A.UI
+  local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney }
+  local inbox = {
+    { subject = "Auction successful: Copper Ore (2)", money = 195, daysLeft = 29.5,
+      sale = { "seller", "Copper Ore", "Bob", 200, 1, 0, 5, 0, 0, 0, 2, false } },
+    { subject = "storage", item = true },
+  }
+  local takes, invoiceOut = {}, false
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Auction House", m.subject, m.money or 0, 0, m.daysLeft or 29, m.item, m.opened
+  end
+  GetInboxText = function(i) inbox[i].opened = true; return "", nil, nil, false, inbox[i].sale ~= nil end
+  GetInboxInvoiceInfo = function(i)
+    local m = inbox[i]
+    if m and m.sale and m.opened and invoiceOut then return unpack(m.sale, 1, 12) end
+  end
+  TakeInboxMoney = function(i) takes[#takes + 1] = i; table.remove(inbox, i) end
+  A.Mail.InstallHooks() -- the recorder's take hooks on the mocks above
+  local chat0 = #PG.chat
+  sf:Hide(); inboxF:Show(); mf:Show()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  local b = U_.MailGoldButton()
+  check(b and b:IsShown() and b:IsEnabled() and b:GetText() == "Gold only (1)", "gold e2e: the button before the press: " .. tostring(b and b:GetText()))
+  if b then
+    PG.fire(b, "OnEnter") -- keep hovering through the entire sweep
+    click(b, "Gold only button (e2e)")
+    check(b:GetText() == "Stop" and b:IsEnabled() and MH.GoldRunning(), "gold e2e: the button while taking: " .. tostring(b:GetText()))
+    check(#takes == 0, "gold e2e: the unread sale's gold was taken in the press, before its invoice could load")
+    PG.tick(0.1) -- shorter than the step: still waiting
+    check(#takes == 0 and MH.GoldRunning(), "gold e2e: the gold was taken before the step after the read")
+    invoiceOut = true -- the invoice comes with the next update, before the step runs
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
+    check(#takes == 1 and takes[1] == 1, "gold e2e: the sale's gold taken once, after the invoice: " .. #takes)
+    check(tipText():find("Taking the gold: 1 mail so far.", 1, true), "gold e2e: the status does not count the sale once")
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
+    check(not MH.GoldRunning() and MH.goldLast.why == "done", "gold e2e: the sweep did not finish")
+    check(b:GetText() == "No gold" and b:IsEnabled(), "gold e2e: the button after taking: " .. tostring(b:GetText()))
+    check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
+    check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
+    GameTooltip:Hide()
+    check(#PG.chat == chat0, "gold e2e: a chat line appeared: " .. tostring(PG.chat[#PG.chat]))
+    -- Activity: the full sale, from the invoice
+    win:Show(); goTo("Activity", "activity"); tickSeconds(0.5)
+    local asrch = visibleSearch()
+    check(asrch, "gold e2e: the Activity search box is not on screen")
+    if asrch then
+      click(asrch, "activity search (gold e2e)")
+      for ch in ("Copper Ore"):gmatch(".") do PG.char(ch) end
+      tickSeconds(0.5)
+    end
+    local row = rowWhere(function(d) return d.kind == "sold" and d.itemName == "Copper Ore" and d.qty == 2 end)
+    check(row, "gold e2e: Activity shows no row for the sale")
+    if row then
+      local shown = {}
+      for _, c in ipairs(row.cells) do if c.fs and c.fs:IsVisible() then shown[#shown + 1] = c.fs:GetText() or "" end end
+      shown = table.concat(shown, " ")
+      check(shown:find("Copper Ore", 1, true), "gold e2e: Activity row lacks the item name: " .. shown)
+      check(not shown:lower():find("estimated", 1, true), "gold e2e: the row reads as estimated: " .. shown)
+      PG.fire(row, "OnEnter")
+      local tip = tipText()
+      check(tip:find("Buyer: Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
+        "gold e2e: the row's tooltip lacks buyer or cut: " .. tip)
+      check(not tip:lower():find("estimated", 1, true), "gold e2e: the row's tooltip says estimated: " .. tip)
+      GameTooltip:Hide()
+    end
+    for _ in ("Copper Ore"):gmatch(".") do PG.key("Backspace") end
+    tickSeconds(0.3)
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
+  end
+  inboxF:Hide()
+  GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxText, TakeInboxMoney = unpack(saved, 1, 5)
+  checkNoErrors("gold e2e")
 end
 -- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
 -- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.

@@ -688,7 +688,8 @@ end
 
 -- Every candidate row at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else
 -- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
--- looked at), profitable, measured, loading (items still loading from the server), pending (a walk for the first time or
+-- looked at), rows (every row, the ones past the limit too), profitable, measured (of those rows), loading (items still
+-- loading from the server), pending (a walk for the first time or
 -- for new settings runs: no rows yet; failed: its walks keep failing, DD.MAX_FAILS of them: the last rows or none) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
 -- keys starts at once for a new AH, max age, minimum deal profit or limit, and DD.TTL seconds after the last one for
@@ -697,10 +698,11 @@ end
 DD.TTL = 60
 
 local function countDE(st, r)
+  st.rows = st.rows + 1
   if r.profit > 0 then st.profitable = st.profitable + 1 end
   if r.source == "measured" then st.measured = st.measured + 1 end
 end
-local function newDESt() return { seen = 0, profitable = 0, measured = 0, loading = 0 } end
+local function newDESt() return { seen = 0, rows = 0, profitable = 0, measured = 0, loading = 0 } end
 
 function DD.Compute(opts)
   opts = opts or {}
@@ -733,20 +735,9 @@ function DD.Spec(r)
   return { searchString = r.name, isExact = true, maxPrice = r.de }
 end
 
--- The click on a row (a hardware event). AH open: a one-item Sniper scan of the item with its DE value as
--- the fixed maximum, so listings at or below it become Sniper hits (profit = DE value - price), tagged
--- purpose "de" (judged on the DE value, kept out of the resale outcomes). AH closed: the item goes on the
--- Auctionator shopping list DD.LIST_NAME. Returns "search" | "list", or nil, reason.
+-- The click on a row: the item goes on the Auctionator shopping list DD.LIST_NAME (max = its DE value), with
+-- the AH open or closed, so it shows on Auctionator's Shopping tab. Returns "list", count, or nil, reason.
 function DD.Act(r)
-  local S = A.Sniper
-  if S.Ready() then
-    local keep = 1 - S.Cut()
-    local ok, why = S.Start({ { itemID = r.itemID, mode = "max", max = r.de } },
-      { valueOf = function() return r.de / keep end, purpose = "de" })
-    if ok then ok, why = S.Step() end
-    if ok then return "search" end
-    return nil, why
-  end
   local spec = DD.Spec(r)
   if not spec then return nil, L["name not loaded yet"] end
   local n, err = A.History.AddToShoppingList(DD.LIST_NAME, spec)

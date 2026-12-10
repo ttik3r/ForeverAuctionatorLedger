@@ -195,9 +195,13 @@ function Region:GetCenter() local l, b, w, h = rect(self); if l then return l + 
 function Region:GetWidth() local _, _, w = rect(self); return w or self._w or 0 end
 function Region:GetHeight() local _, _, _, h = rect(self); return h or self._h or 0 end
 function Region:GetSize() return self:GetWidth(), self:GetHeight() end
-function Region:SetWidth(w) self._w = w; PG.touchLayout() end
-function Region:SetHeight(h) self._h = h; PG.touchLayout() end
-function Region:SetSize(w, h) self._w, self._h = w, h; PG.touchLayout() end
+-- The client rejects a size that is not a number (nil included): "bad argument #1 to 'SetWidth'".
+local function size(v, fn, i)
+  if type(v) ~= "number" then error(("bad argument #%d to '%s' (Usage: self:%s)"):format(i, fn, fn), 3) end
+end
+function Region:SetWidth(w) size(w, "SetWidth", 1); self._w = w; PG.touchLayout() end
+function Region:SetHeight(h) size(h, "SetHeight", 1); self._h = h; PG.touchLayout() end
+function Region:SetSize(w, h) size(w, "SetSize", 1); size(h, "SetSize", 2); self._w, self._h = w, h; PG.touchLayout() end
 function Region:IsRectValid() return rect(self) ~= nil end
 
 -- ## visibility

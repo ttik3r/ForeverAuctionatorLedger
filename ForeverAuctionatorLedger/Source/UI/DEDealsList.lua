@@ -11,12 +11,12 @@ local U, Q, M = A.Util, A.Query, A.Market
 
 local AH_LABEL = { faction = L["faction AH"], blackwater = L["Blackwater"] }
 
--- parent: the page frame; anchor: the frame the list sits under; onSearch(): called after a click started
--- a search. Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
+-- parent: the page frame; anchor: the frame the list sits under.
+-- Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
 local EMPTY = L["No disenchantable gear with a price: Auctionator needs prices for the gear and its materials (scan or search them)"]
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 
-function UI.CreateDEDealsList(parent, anchor, onSearch)
+function UI.CreateDEDealsList(parent, anchor)
   local DD = A.DEDeals
   local obj = { rows = {} }
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
@@ -61,8 +61,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
         tip:AddLine((r.staleItem and L["Stale: the item price is older than %d days"] or L["Stale: a material price is older than %d days"]):format(
           DD.MaxAge()), 1, 0.5, 0.25, true)
       end
-      tip:AddLine(A.Sniper.Ready() and L["Click: search the Auction House for it (listings up to the DE value)"]
-        or L["Click: put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME), 0.5, 0.8, 1, true)
+      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME), 0.5, 0.8, 1, true)
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -77,16 +76,11 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
 
   function obj:Click(r)
     local kind, why = DD.Act(r)
-    if kind == "search" then
-      msg = nil
-      if onSearch then onSearch(r) end
-      return
-    end
     if kind == "list" then
       A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)))
       msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)), "green")
     else
-      msg = S.Color((A.Sniper.Ready() and L["Not searched: %s"] or L["Not added: %s"]):format(tostring(why)), "orange")
+      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
     end
     if self.onMessage then self.onMessage(msg) end
   end
@@ -99,13 +93,13 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY)
     local ah = (U.AH() or "faction")
     local text = L["Gear Auctionator has a price for, by profit if disenchanted: the materials at %s prices after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else an estimate), minus the AH price. %d of %d profitable. Click: %s."]:format(
-      AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
-      A.Sniper.Ready() and L["search the AH"] or L["add to a shopping list"])
+      AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, st.rows,
+      L["add to a shopping list"])
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. " " .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     if (st.loading or 0) > 0 then text = text .. " " .. (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading) end
     local short = L["Gear by profit if disenchanted, after the %.0f%% cut: %d of %d profitable. Click: %s."]:format(U.Cut(ah) * 100,
-      st.profitable, #rows, A.Sniper.Ready() and L["search the AH"] or L["add to a shopping list"])
+      st.profitable, st.rows, L["add to a shopping list"])
     if (st.loading or 0) > 0 then short = short .. " " .. (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading) end
     if st.pending then text, short = text .. " " .. PENDING, short .. " " .. PENDING end
     if st.failed then

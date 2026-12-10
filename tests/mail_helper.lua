@@ -243,7 +243,7 @@ return function(A, eq, fresh, NOW)
   rawset(_G, "GetInboxText", function(i) local m = inbox[i]; m.opened = true; return "", nil, nil, false, m.sale ~= nil end)
   rawset(_G, "GetInboxInvoiceInfo", function(i)
     local m = inbox[i]
-    if m and m.sale and m.opened then return unpack(m.sale, 1, 12) end
+    if m and m.sale and m.opened and (not m.late or m.lateOk) then return unpack(m.sale, 1, 12) end
   end)
   rawset(_G, "TakeInboxMoney", function(i)
     takes[#takes + 1] = inbox[i].subject
@@ -298,6 +298,8 @@ return function(A, eq, fresh, NOW)
   eq(#live(), 1, "gold only: the answer swaps the wait for one short step")
   eq(live()[1].sec, MH.GOLD_STEP, "gold only: the short step after an answer")
   elapse()
+  eq(table.concat(takes, ","), "gold and bags", "gold only: an unread sale is read first, its gold waits a step")
+  elapse()
   eq(table.concat(takes, ","), "gold and bags,Auction successful: Silk Cloth", "gold only: then the next mail")
   serverAnswer()
   elapse()
@@ -325,7 +327,7 @@ return function(A, eq, fresh, NOW)
 
   -- at the gold cap the server refuses too: the chat line says why
   takes, printed, answer = {}, {}, false
-  rawset(_G, "GetMoney", function() return MH.GOLD_CAP - 5000 end)
+  rawset(_G, "GetMoney", function() return MH.GoldCap() - 5000 end)
   inbox = stocked()
   MH.GoldStart()
   for _ = 1, MH.GOLD_TRIES + 2 do elapse() end
@@ -341,7 +343,7 @@ return function(A, eq, fresh, NOW)
   inbox = { sold(29.9), sold(29.8), sold(29.7) }
   local refills = { sold(29.6), sold(29.5), sold(29.4), sold(29.3) }
   MH.GoldStart()
-  for _ = 1, 10 do
+  for _ = 1, 20 do
     serverAnswer()
     if #inbox < 3 and #refills > 0 then inbox[#inbox + 1] = table.remove(refills, 1) end
     elapse()
@@ -349,6 +351,16 @@ return function(A, eq, fresh, NOW)
   eq(#takes, 7, "gold only: every refilled sale taken")
   eq(MH.goldLast.why, "done", "gold only: refills are not a refusal")
   eq(#printed, 0, "gold only: no chat line for refills")
+
+  -- a sale read on one step, then passed by a mail that moved above it: it is counted once when it comes back
+  takes, printed = {}, {}
+  inbox = { sold(29.9) }
+  MH.GoldStart()
+  inbox[2] = { subject = "gift", sender = "Friend", money = 1000 }
+  for _ = 1, 10 do serverAnswer(); elapse() end
+  eq(#takes, 2, "gold only: both mails taken")
+  eq(MH.goldLast.why, "done", "gold only: passed-by sale: done")
+  eq(MH.goldLast.mails, 2, "gold only: a mail read, passed by another and back counts once")
 
   -- the mail frame goes away without MAIL_CLOSED: the next step stops and takes nothing
   takes = {}
@@ -429,9 +441,42 @@ return function(A, eq, fresh, NOW)
   MH.GoldStart()
   serverAnswer()
   elapse()
+  serverAnswer()
+  elapse()
   eq(MH.goldLast.why, "done", "gold only: the unread sale taken")
   A.Events.Dispatch("MAIL_CLOSED")
   eq(saleRows(), byHand, "gold only: an unread sale taken by the button records the same row as one opened by hand")
+
+  -- the invoice of a just-read sale may come only with the next update: the gold is taken after it, so the row is
+  -- the full sale, not an estimate from the gold taken
+  fresh()
+  takes = {}
+  inbox = { unread() }
+  inbox[1].late = true
+  A.Events.Dispatch("MAIL_SHOW")
+  MH.GoldStart()
+  eq(#takes, 0, "gold only: an unread sale is read first, its gold not taken in the same step")
+  eq(MH.GoldRunning(), true, "gold only: still running after the read")
+  inbox[1].lateOk = true -- the invoice arrives with the update
+  A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  elapse()
+  eq(#takes, 1, "gold only: the gold is taken on the next step")
+  serverAnswer()
+  elapse()
+  eq(MH.goldLast.why, "done", "gold only: the late-invoice sale taken")
+  eq(MH.goldLast.mails, 1, "gold only: the read step is not a second mail")
+  A.Events.Dispatch("MAIL_CLOSED")
+  eq(saleRows(), byHand, "gold only: a sale whose invoice came late is recorded with buyer and cut, not estimated")
+
+  -- the gold cap is the client's MAX_MONEY, else the retail cap
+  local rawMax = rawget(_G, "MAX_MONEY")
+  rawset(_G, "MAX_MONEY", nil)
+  eq(MH.GoldCap(), 99999999999, "gold cap: 9,999,999g 99s 99c without MAX_MONEY")
+  rawset(_G, "MAX_MONEY", 5000000)
+  eq(MH.GoldCap(), 5000000, "gold cap: the client's MAX_MONEY")
+  rawset(_G, "MAX_MONEY", "x")
+  eq(MH.GoldCap(), 99999999999, "gold cap: an unreadable MAX_MONEY falls back")
+  rawset(_G, "MAX_MONEY", rawMax)
 
   for k, v in pairs(rawG) do if k ~= "A_Print" then rawset(_G, k, v) end end
   A.Print = rawG.A_Print
