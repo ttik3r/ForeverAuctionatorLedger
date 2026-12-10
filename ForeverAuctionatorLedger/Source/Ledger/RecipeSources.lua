@@ -124,25 +124,21 @@ function RS.Chars(db)
   return out
 end
 
--- fn(row) -> true when char knows the row's recipe: our scans (knownRecipes, the recipe cache's knowers) or
--- Mastercraft's list of char's recipes.
+-- fn(row) -> true when char knows the row's recipe: our scans (knownRecipes, the recipe cache's knowers).
 function RS.Knower(db, char)
   local own = type(db.knownRecipes) == "table" and db.knownRecipes[char]
   own = type(own) == "table" and own or nil
-  local mc = A.Mastercraft and A.Mastercraft.CharData and A.Mastercraft.CharData(char)
   return function(row)
     local id = row.spell
     if not id then return false end
     if own and own[id] then return true end
     local rec = type(db.recipes) == "table" and db.recipes[id]
-    if type(rec) == "table" and type(rec.kb) == "table" and rec.kb[char] then return true end
-    local list = mc and mc.known and row.prof and mc.known[row.prof]
-    return type(list) == "table" and list[id] == true
+    return type(rec) == "table" and type(rec.kb) == "table" and rec.kb[char] == true
   end
 end
 
 -- char's skill in prof (Crafting.Skill), memoised in skills = { [char] = { [prof] = skill or false } } when given:
--- without a reading of our own it asks Mastercraft, which rebuilds the character's data on every call.
+-- a missing skill is looked up once per character and profession.
 local function skillOf(db, char, prof, skills)
   if not skills then return A.Crafting.Skill(db, char, prof) end
   local per = skills[char]

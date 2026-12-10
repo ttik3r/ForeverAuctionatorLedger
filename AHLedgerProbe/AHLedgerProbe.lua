@@ -413,44 +413,6 @@ local function guildBankProbe()
   log("guildbank", { money = try(GetGuildBankMoney), playerMoney = money() })
 end
 
--- Mastercraft: loaded?, folder name, globals, MastercraftDB layout.
-local function layout(t, depth)
-  local o, n = {}, 0
-  for k, v in pairs(t) do
-    n = n + 1
-    if n > 25 then o["..."] = "more"; break end
-    if type(v) == "table" and depth > 1 then o[tostring(k)] = layout(v, depth - 1) else o[tostring(k)] = type(v) end
-  end
-  return o
-end
-
-local function mastercraftProbe()
-  local r = { folders = {}, globals = {} }
-  local AO = C_AddOns
-  local getInfo = (AO and AO.GetAddOnInfo) or GetAddOnInfo
-  local isLoaded = (AO and AO.IsAddOnLoaded) or IsAddOnLoaded
-  local meta = (AO and AO.GetAddOnMetadata) or GetAddOnMetadata
-  local num = (AO and AO.GetNumAddOns and AO.GetNumAddOns()) or (GetNumAddOns and GetNumAddOns()) or 0
-  r.addonsScanned = num
-  for i = 1, num do
-    local info = try(getInfo, i)
-    local name = info and info[1]
-    if type(name) == "table" then name = name.name end
-    if type(name) == "string" and name:lower():find("mastercraft") then
-      local loaded = try(isLoaded, name)
-      local sv = try(meta, name, "SavedVariables")
-      local ver = try(meta, name, "Version")
-      r.folders[#r.folders + 1] = { name = name, loaded = loaded and loaded[1], savedVariables = sv and sv[1],
-        version = ver and ver[1] }
-    end
-  end
-  for k, v in pairs(_G) do
-    if type(k) == "string" and k:lower():find("^mastercraft") then r.globals[k] = type(v) end
-  end
-  if type(MastercraftDB) == "table" then r.dbKeys = layout(MastercraftDB, 2) else r.dbKeys = type(MastercraftDB) end
-  log("mastercraft", r)
-end
-
 -- Tradeskill (open a profession window first): what the client gives the level up planner (AHL-65):
 -- skill levels, the skill-up colour of each recipe (relativeDifficulty / skillType), any numeric thresholds
 -- in the recipe info, numSkillUps and cooldowns, through C_TradeSkillUI and the classic GetTradeSkill* API.
@@ -1286,18 +1248,34 @@ local function mailEntry(e, ...)
 end
 for _, e in ipairs({ "MAIL_INBOX_UPDATE", "UPDATE_PENDING_MAIL", "MAIL_SHOW", "MAIL_CLOSED" }) do H[e] = mailEntry end
 
--- ### The Disenchant button (FAL-291): a visible secure button the player clicks himself. Retargeted only out of combat.
+-- ### The Disenchant button (FAL-291): a visible secure button the player clicks himself. Its action is the Disenchant
+-- spell with the item as the spell's target (type "spell" plus target-bag / target-slot), never a macro with /use, so a
+-- failed cast cannot equip the item. It acts only out of combat: blanked on PLAYER_REGEN_DISABLED, hidden for the fight by
+-- a visibility state driver, armed again on PLAYER_REGEN_ENABLED. Attributes set in PreClick apply to the click under
+-- way, so a click on a stale slot is blanked: the label moves to the new pick and only the next press acts on it.
 local DE_SPELL_ID = 13262
 local DE_SKIP_LOC = { INVTYPE_BAG = true, INVTYPE_QUIVER = true, INVTYPE_AMMO = true, INVTYPE_TABARD = true,
   INVTYPE_BODY = true, INVTYPE_RELIC = true, INVTYPE_NON_EQUIP_IGNORE = true }
+local DE_QUALITY = { [2] = "Uncommon", [3] = "Rare", [4] = "Epic" }
 local deBtn, deTarget, deRec, deClickGt, deNeedsRetarget
+local deOn = false -- the button is in use (denext without off)
+local deEpic = false -- /ahlprobe denext epic: epics may be picked too
+local deHold = false -- a click was blanked: PostClick arms the new pick for the next press
+local deSkipUp = false -- the press that was blanked on its down click is also blanked on its release
 
 local function isDE(spellID, name) return spellID == DE_SPELL_ID or name == "Disenchant" end
 
--- the lowest-quality uncommon..epic armor or weapon in the bags (bound items can be disenchanted too), or nil
+local function isKept(itemID)
+  local k = AHLEDGER_DB and AHLEDGER_DB.kept
+  return type(k) == "table" and k[itemID] ~= nil
+end
+
+-- the lowest-quality uncommon..rare armor or weapon in the bags (epic only with /ahlprobe denext epic; bound items can be
+-- disenchanted too; items the Ledger marks Kept are never picked), or nil; and what was skipped
 local function deFind()
   local CC = C_Container
   local best
+  local skipped = { kept = 0, epic = 0 }
   for b = 0, 5 do
     local n = (CC and CC.GetContainerNumSlots and CC.GetContainerNumSlots(b))
       or (GetContainerNumSlots and GetContainerNumSlots(b)) or 0
@@ -1308,16 +1286,49 @@ local function deFind()
         local r = try((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, info.itemID)
         local loc, class = r and r[4], r and r[6] -- itemID, type, subType, equipLoc, icon, classID, subClassID
         if (class == 2 or class == 4) and type(loc) == "string" and loc ~= "" and not DE_SKIP_LOC[loc] then
-          best = { bag = b, slot = s, itemID = info.itemID, link = info.hyperlink, count = info.stackCount,
-            quality = q, bound = info.isBound, equipLoc = loc }
+          if isKept(info.itemID) then
+            skipped.kept = skipped.kept + 1
+          elseif q == 4 and not deEpic then
+            skipped.epic = skipped.epic + 1
+          else
+            best = { bag = b, slot = s, itemID = info.itemID, link = info.hyperlink, count = info.stackCount,
+              quality = q, bound = info.isBound and true or false, equipLoc = loc }
+          end
         end
       end
     end
   end
-  return best
+  return best, skipped
 end
 
-local function deRetarget(why)
+-- never called in combat
+local function deBlank()
+  deBtn:SetAttribute("type", nil)
+  deBtn:SetAttribute("spell", nil)
+  deBtn:SetAttribute("target-bag", nil)
+  deBtn:SetAttribute("target-slot", nil)
+end
+
+local function deArm(t)
+  deBtn:SetAttribute("type", "spell")
+  deBtn:SetAttribute("spell", spellName(DE_SPELL_ID) or DE_SPELL_ID)
+  deBtn:SetAttribute("target-bag", t.bag)
+  deBtn:SetAttribute("target-slot", t.slot)
+end
+
+local function deLabel(t, skipped)
+  if t then
+    return "Disenchant: " .. (t.link or t.itemID) .. " (" .. (DE_QUALITY[t.quality] or t.quality) .. ", "
+      .. (t.bound and "bound" or "not bound") .. ")"
+  end
+  local why = "nothing to disenchant"
+  if skipped and skipped.epic > 0 then why = why .. " (epics: /ahlprobe denext epic)" end
+  if skipped and skipped.kept > 0 then why = why .. " (" .. skipped.kept .. " kept)" end
+  return "Disenchant: " .. why
+end
+
+-- Picks the next item and writes it on the label. With `hold` the button stays blank (PostClick arms it).
+local function deRetarget(why, hold)
   if not deBtn then return end
   if InCombatLockdown() then
     deNeedsRetarget = true
@@ -1325,16 +1336,11 @@ local function deRetarget(why)
     return
   end
   deNeedsRetarget = false
-  local t = deFind()
+  local t, skipped = deFind()
   deTarget = t
-  if t then
-    deBtn:SetAttribute("macrotext", "/cast " .. (spellName(DE_SPELL_ID) or "Disenchant") .. "\n/use " .. t.bag .. " " .. t.slot)
-    deBtn.label:SetText("Disenchant: " .. (t.link or t.itemID))
-  else
-    deBtn:SetAttribute("macrotext", "")
-    deBtn.label:SetText("Disenchant: nothing to disenchant")
-  end
-  dayLog("de", "de_target", { why = why, target = t })
+  deBtn.label:SetText(deLabel(t, skipped))
+  if t and not hold then deArm(t) else deBlank() end
+  dayLog("de", "de_target", { why = why, target = t, skipped = skipped, armed = t ~= nil and not hold })
 end
 
 local function deResult(rec)
@@ -1347,32 +1353,52 @@ end
 
 local function deCreate()
   local b = CreateFrame("Button", "AHLedgerProbeDEButton", UIParent, "SecureActionButtonTemplate")
-  b:SetSize(260, 40)
+  b:SetSize(340, 44)
   b:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
   b:SetFrameStrata("DIALOG")
   b:RegisterForClicks("AnyDown", "AnyUp")
-  b:SetAttribute("type", "macro")
   local bg = b:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
   bg:SetColorTexture(0, 0, 0, 0.8)
   b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   b.label:SetPoint("CENTER")
+  b.label:SetWidth(330)
   b:SetScript("PreClick", function(_, button, down)
-    -- out of combat the target is checked just before the click and moved if the bags changed
-    local stale
-    if deTarget and not InCombatLockdown() then
-      local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(deTarget.bag, deTarget.slot)
-      if not (type(info) == "table" and info.itemID == deTarget.itemID and info.hyperlink == deTarget.link) then
-        stale = true
-        deRetarget("stale_preclick")
+    local combat = InCombatLockdown()
+    local stale, blanked
+    if combat then
+      -- attributes cannot change now; the button was blanked before the fight and is hidden during it
+      blanked = not deBtn:GetAttribute("type")
+    else
+      if down then deSkipUp = false end
+      if deSkipUp then
+        -- the release of a press that was already blanked on its down click
+        deSkipUp, blanked = false, true
+      elseif deTarget then
+        local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(deTarget.bag, deTarget.slot)
+        if not (type(info) == "table" and info.itemID == deTarget.itemID and info.hyperlink == deTarget.link) then
+          stale, blanked = true, true
+          if down then deSkipUp = true end
+        end
+      else
+        blanked = true
+      end
+      if blanked then
+        -- this click does nothing; the new pick is shown now and armed after the click, for the next press
+        deHold = true
+        if stale then deRetarget("stale_preclick", true) else deBlank() end
       end
     end
-    if not deRec or now() - deRec.gt > 3 then deRec = { gt = now(), target = deTarget, before = bagCounts() } end
-    dayLog("de", "de_preclick", { button = button, down = down, combat = InCombatLockdown(), stale = stale, target = deTarget })
+    if not blanked and (not deRec or now() - deRec.gt > 3) then deRec = { gt = now(), target = deTarget, before = bagCounts() } end
+    dayLog("de", "de_preclick", { button = button, down = down, combat = combat, stale = stale, blanked = blanked, target = deTarget })
   end)
   b:SetScript("PostClick", function(_, button, down)
     deClickGt = now()
-    dayLog("de", "de_postclick", { button = button, down = down, combat = InCombatLockdown() })
+    if deHold and not InCombatLockdown() then
+      deHold = false
+      if deTarget then deArm(deTarget) end
+    end
+    dayLog("de", "de_postclick", { button = button, down = down, combat = InCombatLockdown(), armed = deBtn:GetAttribute("type") })
   end)
   b:SetScript("OnEnter", function(self)
     if not (GameTooltip and deTarget) then return end
@@ -1386,11 +1412,16 @@ local function deCreate()
   return b
 end
 
--- /ahlprobe denext | off
+-- /ahlprobe denext | denext epic | denext off
 local function deCmd(arg)
-  if InCombatLockdown() then print("AHLP: leave combat first, then /ahlprobe denext" .. (arg == "off" and " off" or "")); return end
+  if InCombatLockdown() then print("AHLP: leave combat first, then /ahlprobe denext" .. (arg ~= "" and (" " .. arg) or "")); return end
   if arg == "off" then
-    if deBtn then deBtn:Hide() end
+    deOn = false
+    if deBtn then
+      if UnregisterStateDriver then pcall(UnregisterStateDriver, deBtn, "visibility") end
+      deBlank()
+      deBtn:Hide()
+    end
     dayLog("de", "de_off", {})
     print("AHLP: Disenchant button hidden")
     return
@@ -1401,16 +1432,29 @@ local function deCmd(arg)
     print("AHLP: Disenchant is not known by this character")
     return
   end
+  deEpic = arg == "epic"
   deBtn = deBtn or deCreate()
+  deOn = true
   deBtn:Show()
+  local driver = type(RegisterStateDriver) == "function" and pcall(RegisterStateDriver, deBtn, "visibility", "[combat] hide; show")
+  deHold, deSkipUp = false, false
   deRetarget("command")
+  dayLog("de", "de_on", { epic = deEpic, hiddenInCombat = driver or false })
   print(deTarget and "AHLP: click the Disenchant button yourself (nothing is cast until you click it)"
-    or "AHLP: no disenchantable item in the bags (uncommon or better armor or weapon)")
+    or "AHLP: no disenchantable item in the bags (uncommon or rare armor or weapon; epics need /ahlprobe denext epic)")
 end
 
-H.BAG_UPDATE_DELAYED = function() if deBtn and deNeedsRetarget then deRetarget("bags") end end
-H.PLAYER_REGEN_ENABLED = H.BAG_UPDATE_DELAYED
+H.BAG_UPDATE_DELAYED = function() if deBtn and deOn and deNeedsRetarget then deRetarget("bags") end end
 H.LOOT_CLOSED = H.BAG_UPDATE_DELAYED
+-- Entering combat: PLAYER_REGEN_DISABLED fires just before the lockdown, so the action is blanked there (attributes of a
+-- secure frame cannot change in combat); the visibility driver also hides the button for the whole fight. Back out of
+-- combat the button is armed again with a fresh pick.
+H.PLAYER_REGEN_DISABLED = function()
+  if not (deBtn and deOn) then return end
+  local ok = pcall(deBlank)
+  dayLog("de", "de_combat_blank", { ok = ok, lockdown = InCombatLockdown(), typeNow = deBtn:GetAttribute("type") })
+end
+H.PLAYER_REGEN_ENABLED = function() if deBtn and deOn then deRetarget("regen_enabled") end end
 H.LOOT_OPENED = function(e, ...)
   lootCtx(e, ...)
   if deBtn and deClickGt and now() - deClickGt < 30 then
@@ -1664,7 +1708,6 @@ local topics = {
   owned = function() ownedProbe("manual") end,
   zone = zoneProbe,
   rules = rulesProbe,
-  mastercraft = mastercraftProbe,
   guildbank = guildBankProbe,
   loot = lootProbe,
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
@@ -1673,7 +1716,7 @@ local topics = {
   glyphs = glyphProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
-local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail", "calendar" }
+local ALL = { "api", "rules", "zone", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
   local ok, err = pcall(topics[t])
@@ -1722,6 +1765,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().day = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off] | day | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | day | events | dump | clear | chat on|off")
   end
 end

@@ -14,7 +14,7 @@ local R = {}
 PG.real = R
 
 -- Files holding what the addon reads (the probe's own save is not read by anything).
-R.FILES = { "ForeverAuctionatorLedger.lua", "Auctionator.lua", "Mastercraft.lua", "Journalator.lua", "Journalator_Statistics.lua" }
+R.FILES = { "ForeverAuctionatorLedger.lua", "Auctionator.lua", "Journalator.lua", "Journalator_Statistics.lua" }
 R.REQUIRED = { ["ForeverAuctionatorLedger.lua"] = true, ["Auctionator.lua"] = true }
 -- Auctionator counts price history days from 2020-01-01 00:00 UTC.
 R.DAY0 = 1577836800
@@ -336,7 +336,7 @@ local function build(dir)
   local char, name, realm, faction = identity(db)
   local m = { name = name, realm = realm, faction = faction, base = savedAt(db) + 600, gold = latestGold(db, char) }
 
-  local items, byName = timed("item names", harvestNames, { db, rawget(_G, "MastercraftDB") })
+  local items, byName = timed("item names", harvestNames, { db })
   local vendorCache = type(AUCTIONATOR_VENDOR_PRICE_CACHE) == "table" and AUCTIONATOR_VENDOR_PRICE_CACHE or {}
   local function vendorOf(id)
     local v = vendorCache[id] or vendorCache[tostring(id)]

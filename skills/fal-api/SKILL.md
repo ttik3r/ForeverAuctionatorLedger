@@ -57,7 +57,7 @@ end
 | `GetSaleRate(item, period)` | units sold / (sold + expired), 0..1 (a cancel is no failure), or `nil` |
 | `GetLastSold(item)` | `unitPrice, time`, or `nil` |
 | `GetLastBought(item)` | `unitPrice, time`, or `nil` |
-| `GetCostBasis(item)` | `copperPerUnit, source` (`"override"`, `"purchases"`, `"crafted"`, `"mastercraft"`), or `nil` |
+| `GetCostBasis(item)` | `copperPerUnit, source` (`"override"`, `"purchases"`, `"crafted"`), or `nil` |
 | `GetProfitPerUnit(item, period)` | `copper, percentOfCost` (average sell - AH cut - cost basis), or `nil` without a cost or sales |
 | `GetPostHint(item)` | `{ price, low, high, n, hours, posted, atOrBelow, above, chance, horizon, confidence }` from the last 90 days of the player's own sales and postings, or `nil` without sales |
 | `GetMarketValue(item)` | `copper, { source, days, volatility, volume }` (14-day median of daily closes at the player's faction AH), or `nil` without a price |

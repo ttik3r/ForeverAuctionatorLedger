@@ -46,15 +46,12 @@ return function(A, eq, fresh, NOW)
   eq(v.outputID, 102, "the more valuable conversion is the verdict"); eq(v.gain, 95, "its gain per raw unit (190 - 95)")
   prices[102] = nil
 
-  -- alts' recipes and Mastercraft's are in the index (Crafting.AllRecipes)
+  -- every cached recipe, alts' included, is in the index (Crafting.AllRecipes)
   fresh()
   local db = A.DB.Get()
-  db.recipes = { [7] = rec(100, 1, { { 10, 2 } }, "Alt bolt") } -- cached while an alt had the profession open
-  local MC, savedRecipes = A.Mastercraft, A.Mastercraft and A.Mastercraft.Recipes
-  A.Mastercraft.Recipes = function() return { [8] = rec(103, 1, { { 10, 4 } }, "MC roll") } end
+  db.recipes = { [7] = rec(100, 1, { { 10, 2 } }, "Alt bolt"), [8] = rec(103, 1, { { 10, 4 } }, "Roll") } -- cached while alts had the professions open
   local all = CV.Index(C.AllRecipes(db))
-  A.Mastercraft.Recipes = savedRecipes
-  eq(#all[10], 2, "the cached recipe and Mastercraft's both convert the cloth")
+  eq(#all[10], 2, "both cached recipes convert the cloth")
 
   -- tooltip text
   eq(A.Tooltip.ConvertText(nil), nil, "no verdict, no line")
@@ -76,22 +73,21 @@ return function(A, eq, fresh, NOW)
   fresh()
   db = A.DB.Get()
   prices = { [10] = 100, [100] = 260 }
-  local mcTable = { [8] = rec(100, 1, { { 10, 2 } }, "MC bolt") }
-  local savedChains, savedIndex, savedMC = C.Chains, CV.Index, A.Mastercraft.Recipes
+  db.recipes = { [8] = rec(100, 1, { { 10, 2 } }, "Own bolt") }
+  local savedChains, savedIndex = C.Chains, CV.Index
   C.Chains = function() return sellOf, sellOf end
-  A.Mastercraft.Recipes = function() return mcTable end
   local builds = 0
   CV.Index = function(r) builds = builds + 1; return savedIndex(r) end
   local t0 = NOW
-  eq(CV.ForItem(10, t0).gain, 28, "the verdict from a Mastercraft recipe")
+  eq(CV.ForItem(10, t0).gain, 28, "the verdict from a cached recipe")
   eq(CV.ForItem(10, t0 + 60).gain, 28, "same verdict a minute later"); eq(CV.ForItem(10, t0 + 120).gain, 28, "and two")
   eq(builds, 1, "no change: the index is built once across calls more than 5 s apart")
   prices[100] = 190
   eq(CV.ForItem(10, t0 + 180), nil, "a price change shows in the verdict")
   eq(builds, 1, "a price change does not rebuild the index (it holds no prices)")
   prices[100] = 260
-  mcTable = { [8] = rec(100, 1, { { 10, 1 } }, "MC bolt") } -- a Mastercraft reload: a new parse
-  eq(CV.ForItem(10, t0 + 240).qty, 1, "a Mastercraft reload is read"); eq(builds, 2, "and rebuilds the index")
+  db.recipes[8] = rec(100, 1, { { 10, 1 } }, "Own bolt") -- an edited recipe: a new table
+  eq(CV.ForItem(10, t0 + 240).qty, 1, "an edited recipe is read"); eq(builds, 2, "and rebuilds the index")
   prices[101], prices[102] = 1000, 2000
   db.recipes = db.recipes or {}
   A.Crafting.Add(db, 9, rec(101, 1, { { 10, 1 } }, "Own roll"))
@@ -100,59 +96,7 @@ return function(A, eq, fresh, NOW)
   eq(CV.ForItem(10, t0 + 360).outputID, 102, "a changed own recipe is read"); eq(builds, 4, "and rebuilds the index")
   db.recipes[9] = nil
   eq(CV.ForItem(10, t0 + 420).outputID, 100, "a removed own recipe is dropped"); eq(builds, 5, "and rebuilds the index")
-  C.Chains, CV.Index, A.Mastercraft.Recipes = savedChains, savedIndex, savedMC
-
-  -- the same with the real Mastercraft.Recipes: off (one shared empty table) and on (a re-walk that finds the same
-  -- recipes keeps the table; a change to the saved table, edited in place as Mastercraft does, shows after its TTL)
-  do
-    local MCm, savedDB = A.Mastercraft, MastercraftDB
-    local savedTime, clock = time, NOW
-    time = function() return clock end
-    local builds2 = 0
-    CV.Index = function(r) builds2 = builds2 + 1; return savedIndex(r) end
-    C.Chains = function() return sellOf, sellOf end
-    fresh(); MCm.Recheck()
-    db = A.DB.Get()
-    db.recipes = { [9] = rec(100, 1, { { 10, 2 } }, "Own bolt") }
-    prices = { [10] = 100, [100] = 260 }
-    A.DB.Get().settings.useMastercraft = false
-    eq(MCm.Recipes(), MCm.Recipes(), "Mastercraft off: the same empty table every call")
-    for i = 0, 5 do eq(CV.ForItem(10, NOW + i * 60) ~= nil, true, "off: verdict " .. i); clock = NOW + (i + 1) * 60 end
-    eq(builds2, 1, "Mastercraft off, calls 60 s apart: the index is built once")
-
-    A.DB.Get().settings.useMastercraft = nil
-    MastercraftDB = { recipes = { P = { Cooking = { list = {
-      { id = 20, output = 100, name = "MC bolt", learned = true, reagents = { { itemID = 10, qty = 1 } } } } } } } }
-    MCm.Recheck(); builds2 = 0; clock = NOW + 1000
-    local t1 = clock
-    eq(CV.ForItem(10, t1).recipeID, 20, "Mastercraft on: its recipe is the verdict")
-    for i = 1, 5 do clock = t1 + i * 60; CV.ForItem(10, clock) end
-    eq(builds2, 1, "Mastercraft on, unchanged, calls 60 s apart: the index is built once")
-    MastercraftDB.recipes.P.Cooking.list[1].reagents[1].qty = 3 -- in place, as Mastercraft does
-    clock = t1 + 6 * 60
-    eq(CV.ForItem(10, clock).recipeID, 9, "the changed saved table is read after the TTL (the own 2-cloth bolt now wins)")
-    eq(builds2, 2, "and rebuilds the index once")
-    clock = t1 + 7 * 60; CV.ForItem(10, clock)
-    eq(builds2, 2, "then it stays built")
-    -- each field the re-walk compares, changed alone in place, gives a new table after the TTL; unchanged keeps it
-    local cooking = MastercraftDB.recipes.P.Cooking
-    local e = cooking.list[1]
-    local function changed(what, edit)
-      local before = MCm.Recipes()
-      clock = clock + 11; edit()
-      local after = MCm.Recipes()
-      eq(rawequal(after, before), false, "Mastercraft: a changed " .. what .. " gives a new parse")
-      clock = clock + 11
-      eq(rawequal(MCm.Recipes(), after), true, "Mastercraft: then the same " .. what .. " keeps it")
-    end
-    changed("output", function() e.output = 101 end)
-    changed("output count", function() e.outputQty = 2 end)
-    changed("name", function() e.name = "MC bolt II" end)
-    changed("reagent item", function() e.reagents[1].itemID = 11 end)
-    changed("profession", function() MastercraftDB.recipes.P.Tailoring, MastercraftDB.recipes.P.Cooking = cooking, nil end)
-    CV.Index, C.Chains = savedIndex, savedChains
-    time, MastercraftDB = savedTime, savedDB; MCm.Recheck()
-  end
+  C.Chains, CV.Index = savedChains, savedIndex
 
   -- ## Craft for vendor
   fresh(); VD.ResetCache()
@@ -229,12 +173,10 @@ return function(A, eq, fresh, NOW)
     VD.ResetCache()
   end
 
-  -- alts' and Mastercraft's recipes come through Crafting.AllRecipes
-  db.recipes = { [20] = rec(100, 1, { { 10, 4 } }, "Alt bolt") }
-  A.Mastercraft.Recipes = function() return { [21] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "MC pair") } end
+  -- every cached recipe, alts' included, comes through Crafting.AllRecipes
+  db.recipes = { [20] = rec(100, 1, { { 10, 4 } }, "Alt bolt"), [21] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "Pair") }
   rows = VD.CraftCompute({ db = db, now = NOW, buyOf = buyOf, infoOf = infoOf })
-  A.Mastercraft.Recipes = savedRecipes
-  eq(#rows, 2, "the cached alt recipe and Mastercraft's are both craft deals")
+  eq(#rows, 2, "both cached recipes are craft deals")
 
   -- client requests stay within VD.REQUEST_BUDGET; unpriced recipes ask for nothing
   VD.ResetCache()

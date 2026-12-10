@@ -178,7 +178,7 @@ function VD.Specs(rows)
 end
 
 -- ## Craft for vendor (AHL-67) -----------------------------------------------------------------------
--- Cached recipes (ours and Mastercraft's, alts' included) whose product a vendor pays more for than the
+-- Cached recipes (alts' included) whose product a vendor pays more for than the
 -- materials cost on the AH: revenue = vendor sell price x units per craft (a vendor sale has no cut), cost
 -- from the Crafting buy chain, both through Crafting.Breakdown. A recipe with an unpriced material or an
 -- output no vendor buys is no row. Nothing is scanned; item facts come from VD.ItemInfo, within

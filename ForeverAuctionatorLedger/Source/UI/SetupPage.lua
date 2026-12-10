@@ -24,7 +24,7 @@ local MODES = {
 }
 local QUESTIONS = { L["Who sells on the auction house?"], L["Who disenchants?"] }
 local HINTS = { mode = L["Click a card, or press its number"], alts = L["Click a name, or press its number"],
-  addons = L["Click a tile to switch it"], data = L["Click a tile to switch it"] }
+  data = L["Click a tile to switch it"] }
 
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
@@ -200,7 +200,7 @@ function UI.CreateSetupPage(parent, ctx)
   end)
   local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, 22, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
-  tip(usual, L["Ledger mode, no alts, Mastercraft on and the imports that have something to add, for whatever is not answered yet."])
+  tip(usual, L["Ledger mode, no alts and the imports that have something to add, for whatever is not answered yet."])
   local hint = S.Text(foot, S.FONT_SMALL, "RIGHT", C.dim)
 
   local function stepFrame(key)
@@ -414,10 +414,6 @@ function UI.CreateSetupPage(parent, ctx)
   local addonsF = stepFrame("addons")
   local addonTiles = {
     tile(addonsF),
-    tile(addonsF, function()
-      Setup.SetMastercraft(not A.Mastercraft.Enabled())
-      page:Refresh()
-    end),
     tile(addonsF),
   }
   local addonsNote = wrapped(addonsF, S.FONT_SMALL, C.muted)
@@ -460,17 +456,8 @@ function UI.CreateSetupPage(parent, ctx)
     local found = A.History.Available()
     addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and shopping lists."],
       status = found and L["Found"] or L["Not installed"], tone = found and "good" or "bad" })
-    local MC = A.Mastercraft
-    if MC.Installed() then
-      local on = MC.Enabled()
-      addonTiles[2]:Set({ name = MC.NAME or "Mastercraft", desc = L["Known recipes and material costs for Crafts."],
-        status = on and L["On"] or L["Off"], tone = on and "on" or "off", lit = on, switch = true })
-    else
-      addonTiles[2]:Set({ name = MC.NAME or "Mastercraft", desc = L["Known recipes and material costs for Crafts."],
-        status = L["Not installed"], dim = true })
-    end
     local bag = bagName()
-    addonTiles[3]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],
+    addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],
       status = bag and L["Found"] or L["Not installed"], tone = bag and "good" or nil, dim = not bag })
     addonsNote:SetText(L["Add-ons installed later are picked up by themselves (Settings > Integrations)."])
     layoutTiles(addonsF, addonTiles, addonsNote, addonsGo)
@@ -525,7 +512,6 @@ function UI.CreateSetupPage(parent, ctx)
     { key = "addons", label = L["Add-ons"], step = "addons", value = function()
         local out = {}
         if A.History.Available() then out[#out + 1] = "Auctionator" end
-        if A.Mastercraft.Installed() and A.Mastercraft.Enabled() then out[#out + 1] = A.Mastercraft.NAME or "Mastercraft" end
         local bag = bagName()
         if bag then out[#out + 1] = bag end
         return #out > 0 and table.concat(out, ", ") or L["None found"]
@@ -749,7 +735,7 @@ function UI.CreateSetupPage(parent, ctx)
       layoutAlts()
     elseif step == "addons" then
       title:SetText(L["Add-ons"])
-      sub:SetText(L["Add-ons the Ledger keeps reading from. Lit ones are on."])
+      sub:SetText(L["Add-ons the Ledger keeps reading from."])
       layoutAddons()
     elseif step == "data" then
       title:SetText(L["Past records"])
@@ -766,7 +752,7 @@ function UI.CreateSetupPage(parent, ctx)
     usual:SetShown(step ~= "start")
     skip:SetShown(not self.running and self.active and true or false)
     local h = HINTS[step]
-    if (step == "addons" and not A.Mastercraft.Installed()) or (step == "data" and not self.dataSwitch) then h = nil end
+    if step == "data" and not self.dataSwitch then h = nil end
     hint:SetText(h or "")
     hint:ClearAllPoints()
     hint:SetPoint("RIGHT", usual:IsShown() and usual or skip, "LEFT", -12, 0)
