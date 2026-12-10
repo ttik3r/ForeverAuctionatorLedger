@@ -1516,7 +1516,7 @@ do
   end
   -- Which chips fold at a width, worked out from the chips' own widths: a chip stays while it fits the bar's width, less
   -- the More button once any chip folds; the rest fold, in order. Narrowing never unfolds a chip.
-  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah") -- Activity has no Goblinomics tab: the switch lands on Ledger, so open it by link
+  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah")
   local function expectedFolded(items, W, moreW)
     local function fitCount(limit)
       local x, n = 0, 0
@@ -1966,6 +1966,13 @@ do
   check(not visibleButton("Open the Auction House") and not visibleButton("Scan"), "the window's Sniper page has no Scan button: Scan is on the AH panel")
   check(visibleTexts():find("Open the Auction House to scan", 1, true), "closed AH state not shown")
   check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
+  do -- the view bar and the Recommended list take three quarters of the page; the results get the rest
+    local wOld, hOld = win:GetSize()
+    win:SetSize(wOld, 900); tickSeconds(0.3)
+    local top, H = 26 + 6 + dp.plist.frame:GetHeight(), dp.snipe:GetHeight()
+    check(math.abs(top - math.floor(H * 0.75)) <= 1, string.format("Sniper top area %.0f of %.0f, want 75%%", top, H))
+    win:SetSize(wOld, hOld); tickSeconds(0.3)
+  end
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
     "Recommended shows neither deals nor why there are none")
@@ -2997,21 +3004,16 @@ do
     sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
-  -- FAL-290: Activity is a Ledger-mode tab only. In Goblinomics a link or /fal activity shows the page with no tab
-  -- selected (Filters and the range stay); the Ledger tab row has it back.
-  A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity by link in Goblinomics")
-  check(A.Mode.Pro() and view.page == "activity" and view.pages.activity.frame:IsShown(), "Activity should open by link in Goblinomics")
-  check(view.trade == nil, "no Goblinomics tab is selected on Activity")
-  for k, tab in pairs(view.tradeTabs) do check(not tab.selected, "trading tab " .. k .. " is selected on Activity") end
+  -- FAL-322: Activity is a Goblinomics tab right of Ledger; its tab is selected on the page, Filters and the range stay.
+  click(view.tradeTabs.activity, "Goblinomics Activity tab"); tickSeconds(0.3); checkNoErrors("activity tab in Goblinomics")
+  check(A.Mode.Pro() and view.page == "activity" and view.pages.activity.frame:IsShown(), "the Activity tab should open Activity in Goblinomics")
+  check(view.trade == "activity" and view.tradeTabs.activity.selected, "the Activity tab should be selected on Activity")
+  for k, tab in pairs(view.tradeTabs) do check(k == "activity" or not tab.selected, "trading tab " .. k .. " is selected on Activity") end
   check(visible(view.filters) and visible(view.rangeDrop), "Activity keeps Filters and the range in Goblinomics")
   check((win.titleFS:GetText() or ""):find("Activity", 1, true), "the title should name Activity")
-  A.Mode.Set(false); tickSeconds(0.3)
-  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page (a Ledger tab)")
-  A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on from Activity (no tab there) goes to the Ledger page")
   -- AHL-173: the switch keeps the page in both directions when both modes have a tab for it; Plan (Goblinomics only)
-  -- and Activity (Ledger mode only) go to the Ledger page; the title names the mode
-  for _, key in ipairs({ "ledger", "market", "bags", "stats", "settings" }) do
+  -- goes to the Ledger page; the title names the mode
+  for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "settings" }) do
     A.Mode.Set(false); tickSeconds(0.2); A.UI.OpenPage(key); tickSeconds(0.2)
     A.Mode.Set(true); tickSeconds(0.3)
     check(view.page == key, key .. ": off -> on stays on the page, got " .. tostring(view.page))
@@ -5132,7 +5134,8 @@ do
       checkNoErrors("ah panel bag clicks")
     end
     do -- the window's Bags page: one column per sell way over the same data (UI/BagsColumns.lua)
-      local prevPage, w0, h0, wasShown = view.page, win:GetSize(), win:IsShown()
+      local prevPage, wasShown = view.page, win:IsShown()
+      local w0, h0 = win:GetSize()
       win:Show(); view:SetPage("bags"); tickSeconds(1)
       checkNoErrors("bags page")
       local bp = view.pages.bags
@@ -5745,7 +5748,7 @@ do
     local saved = sset.defaultTab
     sset.defaultTab = "activity"
     local gobView = A.UI.CreateLedgerView(UIParent, {})
-    check(gobView.page == "ledger", "opens-on Activity is no Goblinomics tab: the window opens on Ledger, got " .. tostring(gobView.page))
+    check(gobView.page == "activity", "opens-on Activity is a Goblinomics tab too (FAL-322), got " .. tostring(gobView.page))
     gobView.frame:Hide(); table.remove(A.UI.views)
     sset.defaultTab = "stats"
     gobView = A.UI.CreateLedgerView(UIParent, {})
@@ -6572,9 +6575,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Ledger, Plan, Market, the tools, Bags, Stats (Activity is a Ledger-mode tab)
+  -- the whole Goblinomics row: Ledger, Activity, Plan, Market, the tools, Bags, Stats
   do
-    local full = { "Ledger", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Activity", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -6583,8 +6586,7 @@ do
       check(l and l > prev, "Goblinomics tab " .. label .. " is out of order")
       prev = l or prev
     end
-    check(view.tradeTabs.ledger and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
-    check(view.tradeTabs.activity == nil and not visibleButton("Activity"), "Activity is no Goblinomics tab")
+    check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }

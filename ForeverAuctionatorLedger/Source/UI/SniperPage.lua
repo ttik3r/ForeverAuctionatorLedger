@@ -46,7 +46,8 @@ local INFO_MIN = 320 -- least width for the help text beside the buttons; narrow
 local MODES = { { "plan", L["Plan"] }, { "snipe", L["Sniper"] }, { "crafts", L["Crafts"] }, { "de", L["Disenchant"] },
   { "vendor", L["Vendor"] }, { "crates", L["Crates"] } }
 UI.GOLD_MODES = MODES
-local EDITOR_H = 158
+local EDITOR_H = 158 -- before the first layout; ArrangeSnipe then sizes it from TOP_SHARE
+local TOP_SHARE = 0.75 -- of the Snipe page's height for the view bar and the Recommended list or My list editor
 local CALIB_H = 14
 local PCT_CHOICES = { 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95 }
 UI.SNIPER_PCT_CHOICES = PCT_CHOICES
@@ -918,17 +919,18 @@ function UI.CreateSniperPage(parent, ctx)
   page.rlist = rlist
 
   -- Snipe mode fits its height and width: the item box gives up width (down to 140 px) so the add message
-  -- keeps 160 px, and the editor (and the Recommended list in its place) gives up rows (down to two) so the
-  -- results keep their header and three rows.
+  -- keeps 160 px; the view bar and the editor (or the Recommended list in its place) take TOP_SHARE of the
+  -- height, giving up rows (down to two) so the results keep their header and three rows.
   function page:ArrangeSnipe()
     local W, Hgt = sn:GetWidth() or 0, sn:GetHeight() or 0
     if W <= 0 or Hgt <= 0 then return end
     local btns = addBtn:GetWidth() + wlBtn:GetWidth() + 12
     itemBox:SetWidth(math.max(140, math.min(270, W - btns - 12 - 160)))
-    local others = 26 + 6 + 26 + 6 + 6 + CALIB_H + 2
+    local top = 26 + 6 + 26 + 6
+    local others = top + 6 + CALIB_H + 2
     local resultsMin = rlist.headerH + 3 * rlist.rowH + 8
     local editorMin = elist.headerH + 2 * elist.rowH + 8
-    local h = math.max(editorMin, math.min(EDITOR_H, Hgt - others - resultsMin))
+    local h = math.max(editorMin, math.min(math.floor(Hgt * TOP_SHARE) - top, Hgt - others - resultsMin))
     elist.frame:SetHeight(h)
     slot:SetHeight(26 + 6 + h)
   end
