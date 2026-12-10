@@ -433,6 +433,26 @@ do
   for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
   win:SetSize(840, 498)
   SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  do -- FAL-342: a Fees label too long for the row (ruRU at this size) is cut, keeps the bar its room, and shows in full on hover
+    clickTab(view.pages.stats.rows.fees, "Stats Fees")
+    local fees = view.pages.stats.sections.fees
+    local tot = fees.rows.tot
+    local text = tot.label:GetText()
+    local long = text .. text .. text
+    tot.label:SetText(long)
+    Sk.ApplyTextSize(SE.TextOffset(st)); tickSeconds(0.3)
+    for key, r in pairs(fees.rows) do
+      local fill = r.bar.fill
+      check(r.bar:GetWidth() >= 39 and (not visible(fill) or fill:GetRight() <= r.bar:GetRight() + 0.5) and fits(r.value),
+        "Stats > Fees: the " .. key .. " bar should keep its room and its fill stay off the value at the largest text")
+      check(r.label:GetRight() < r.bar:GetLeft(), "Stats > Fees: the " .. key .. " label should end before its bar")
+    end
+    local hx, hy = tot.label:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+    check(PG.hover == tot and visible(GameTooltip) and tipText():find(long, 1, true), "Stats > Fees: hovering a cut label should show it whole")
+    PG.mouseMove(1, 1); tickSeconds(0.25)
+    tot.label:SetText(text); Sk.ApplyTextSize(SE.TextOffset(st)); tickSeconds(0.3)
+  end
   for _, pro in ipairs({ false, true }) do
     if pro then clickTab(view.gob, "Goblinomics switch") end
     if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end

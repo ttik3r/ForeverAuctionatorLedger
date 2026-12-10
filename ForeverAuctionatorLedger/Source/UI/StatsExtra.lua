@@ -549,19 +549,29 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     r.value:SetWidth(100)
     r.bar = H.span(r, 12)
     r.bar:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+    -- a label cut short to leave the bar its room shows in full on hover
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self) if self.cut then tip(self, (self.label:GetText():gsub("^%s+", ""))) end end)
+    r:SetScript("OnLeave", hideTip)
     fs.rows[d[1]] = r
   end
-  -- the bars start after the widest label at the current text size
+  -- the bars start after the widest label at the current text size, but a label never takes the bar's last
+  -- FMIN_BAR px: right of the bar sit the value and the percent (180 px), left of it the label and a 14 px gap
+  local FMIN_BAR = 40
   local function fPlace()
     local w = 0
     for _, r in pairs(fs.rows) do w = math.max(w, math.ceil(r.label:GetUnboundedStringWidth())) end
+    local room = (fs:GetWidth() or 0) - 180 - 14 - FMIN_BAR
+    if room > 0 and w > room then w = math.floor(room) end
     for _, r in pairs(fs.rows) do
       r.label:SetWidth(w + 2)
+      r.cut = r.label:GetUnboundedStringWidth() > w + 2
       r.bar:SetPoint("LEFT", r, "LEFT", w + 14, 0)
     end
   end
   fPlace()
   S.OnTextSize(fPlace)
+  fs:HookScript("OnSizeChanged", fPlace)
   local fnote = note(fs)
   fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
   fnote:SetText(A.L["Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs."])

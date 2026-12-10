@@ -2336,7 +2336,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["cancelled listings"] = "отменённые лоты"
   L["Deposits paid on posts"] = "Залоги уплачены"
   L["Deposits refunded on sales"] = "Залоги возвращены"
-  L["Total fees (cut, deposits lost, cancel fees)"] = "Всего сборов (комиссия, потерянные залоги, сборы за отмену)"
+  L["Total fees (cut, deposits lost, cancel fees)"] = "Всего сборов (комиссия, залоги, отмены)"
   L["Where the fees go"] = "Куда уходят сборы"
   L["Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs."] = "Проценты от валовых продаж. Уплаченный залог возвращается при продаже предмета; теряют его только истёкшие и отменённые лоты."
   L["Gross sales %s"] = "Валовые продажи %s"
