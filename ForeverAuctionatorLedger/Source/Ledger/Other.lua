@@ -3,7 +3,8 @@
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
 -- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "respec" | "transfer" | "other"
--- ("other": unexplained change after an addon restriction).
+-- ("other": unexplained change after an addon restriction, or "Unattributed": a change no recorder explains, with
+-- `detail` = what was open: a facility ("Bank", "Guild bank", "Barber", "Stable master") or the NPC's name).
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
 local A = AHLedger
@@ -82,7 +83,9 @@ end
 -- The fallback sources a record stores in English (the stored text is never changed), by the player's language.
 local SOURCE_TEXT = { Unknown = L["Unknown"], Quest = L["Quest"], Loot = L["Loot"], Vendor = L["Vendor"], Repair = L["Repair"],
   ["Talent respec"] = L["Talent respec"], Riding = L["Riding"], ["group share"] = L["group share"],
-  Buyback = L["Buyback"], ["Unexplained (restricted)"] = L["Unexplained (restricted)"] }
+  Buyback = L["Buyback"], ["Unexplained (restricted)"] = L["Unexplained (restricted)"], Unattributed = L["Unattributed"] }
+-- The facilities an Unattributed line names (stored in English as its detail; an NPC's name is shown as it is).
+local DETAIL_TEXT = { Bank = L["Bank"], ["Guild bank"] = L["Guild bank"], Barber = L["Barber"], ["Stable master"] = L["Stable master"] }
 
 -- A record's source as shown: the stored English fallback or form ("Buyback: item", "Repair \195\151 3", and for mail
 -- "To Bob: subject", "COD to Bob: subject", "Postage to Bob") in the player's language; anything else (an item, a quest
@@ -91,6 +94,8 @@ function O.SourceText(source, kind)
   if type(source) ~= "string" then return source end
   local direct = SOURCE_TEXT[source]
   if direct then return direct end
+  local detail = source:match("^Unattributed: (.+)$")
+  if detail then return L["Unattributed"] .. ": " .. (DETAIL_TEXT[detail] or detail) end
   local item = source:match("^Buyback: (.+)$")
   if item then return L["Buyback: %s"]:format(item) end
   local n = source:match("^Repair \195\151 (%d+)$")
@@ -644,6 +649,96 @@ function O.NewRespecTracker()
   return r
 end
 
+-- Money no tracker explains (a dual spec bought from a trainer, a bank or bag slot, a barber, a stable, a guild bank
+-- fee...). Money(delta, now, detail, wall) takes a change nothing declared (wall: its time() for the record); Claim(amount, now) is what another recorder
+-- booked (loot, quest, mail, trade, an AH mail). The two meet in either order: a claim made up to O.PENDING seconds
+-- before the change, or up to O.UNATTRIBUTED_HOLD after it, takes the same amount off it. Settle(now) returns the
+-- records for what nobody claimed once the hold is over, at or above O.UNATTRIBUTED_MIN copper. `detail` (a value,
+-- or a function read only when a change is kept) is what the player had open.
+O.UNATTRIBUTED_MIN = 10000 -- copper: a smaller change is rounding or timing noise and never shows
+O.UNATTRIBUTED_HOLD = O.LOOT_WINDOW + 0.5 -- seconds, as the restricted reconcile waits past the loot window
+
+-- Takes up to |amount| of the same sign off the entries, oldest first; returns what is left of amount.
+local function takeSame(list, amount)
+  local sign, i = amount > 0 and 1 or -1, 1
+  while i <= #list and amount ~= 0 do
+    local e = list[i]
+    if (e.amount > 0) == (sign > 0) then
+      local n = math.min(math.abs(e.amount), math.abs(amount))
+      e.amount, amount = e.amount - sign * n, amount - sign * n
+    end
+    if e.amount == 0 then table.remove(list, i) else i = i + 1 end
+  end
+  return amount
+end
+
+function O.NewUnattributedTracker()
+  local u = { pending = {}, claims = {} }
+  local function pruneClaims(now) prunePending(u.claims, now) end
+  -- Every change waits, however small: a claim for it (the loot chat line after its PLAYER_MONEY) must find it,
+  -- not linger and eat the next change. Settle applies the threshold. True when the change is kept.
+  function u:Money(delta, now, detail, wall)
+    if type(delta) ~= "number" or delta == 0 then return false end
+    pruneClaims(now)
+    local rest = takeSame(self.claims, delta)
+    if rest == 0 then return false end
+    if type(detail) == "function" then detail = detail() end
+    self.pending[#self.pending + 1] = { amount = rest, t = now, detail = detail, wall = wall }
+    return true
+  end
+  function u:Claim(amount, now)
+    if type(amount) ~= "number" or amount == 0 then return end
+    pruneClaims(now)
+    local rest = takeSame(self.pending, amount)
+    if rest ~= 0 then self.claims[#self.claims + 1] = { amount = rest, t = now } end
+  end
+  -- A claim taken back (a mail send that failed): it no longer waits for a change. Only claims still waiting are
+  -- dropped; one that already met a change stays met (no money moved for a failed send, so it met none).
+  function u:Unclaim(amount, now)
+    if type(amount) ~= "number" or amount == 0 then return end
+    pruneClaims(now)
+    takeSame(self.claims, amount)
+  end
+  function u:Settle(now)
+    local out
+    for i = #self.pending, 1, -1 do
+      local e = self.pending[i]
+      if now - e.t >= O.UNATTRIBUTED_HOLD then
+        table.remove(self.pending, i)
+        if math.abs(e.amount) >= O.UNATTRIBUTED_MIN then
+          out = out or {}
+          table.insert(out, 1, { kind = "other", amount = e.amount, source = "Unattributed", detail = e.detail, t = e.wall })
+        end
+      end
+    end
+    return out
+  end
+  return u
+end
+
+-- What the player has open that can take their gold: the NPC's gossip window, the bank, the guild bank, the barber,
+-- the stable. Open(key, name, now) / Close(key, now); Get(now) answers the newest one still open, or closed within
+-- O.OPEN_GRACE seconds (a service closes its window as it charges), as { name = ... } (name nil when unreadable), or nil.
+O.OPEN_GRACE = 2 -- seconds
+function O.NewOpenTracker()
+  local o = { list = {} }
+  function o:Open(key, name, now)
+    for i = #self.list, 1, -1 do if self.list[i].key == key then table.remove(self.list, i) end end
+    self.list[#self.list + 1] = { key = key, name = name, t = now }
+  end
+  function o:Close(key, now)
+    for _, e in ipairs(self.list) do if e.key == key and not e.closedAt then e.closedAt = now end end
+  end
+  function o:Get(now)
+    for i = #self.list, 1, -1 do
+      local e = self.list[i]
+      if e.closedAt and now - e.closedAt > O.OPEN_GRACE then table.remove(self.list, i)
+      else return e end
+    end
+  end
+  return o
+end
+
 -- Trainer purchase label: "Riding" for riding skills (the name holds the word Riding, from the Blizzard
 -- global RIDING when the client has it), else the service name.
 function O.TrainerSource(name)
@@ -672,7 +767,8 @@ function O.Rows(db, range, char, now, kinds, limit, extra)
       local kind = O.Kind(r, own)
       if not kinds or kinds[kind] then
         local amt = r.amount or 0
-        out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "", source = r.source or "",
+        out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "",
+          source = (r.source == "Unattributed" and r.detail) and ("Unattributed: " .. r.detail) or r.source or "",
           amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
           manual = r.manual, edited = r.edited, orig = r.orig }
       end

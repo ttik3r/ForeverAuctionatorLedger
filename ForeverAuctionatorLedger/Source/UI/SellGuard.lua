@@ -88,7 +88,8 @@ local function deposit(f, vendor, ah)
   return SG.FormulaDeposit(vendor, f.duration or A.SellChance.HORIZON_DURATION, ah, f.qty) or 0
 end
 
--- SellGuard.Check for a form, or nil (no item, no price, no vendor price).
+-- SellGuard.Check for a form, or nil (no item, no price, no vendor price). An unknown vendor price (the client has not
+-- loaded the item: GetItemInfo asks the server) blocks nothing; a read after it arrives has it.
 local function evaluate(f)
   if not (f.itemID and num(f.price) and f.price > 0) then return nil end
   local vendor = A.History.VendorPrice(f.itemID, f.link)

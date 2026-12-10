@@ -288,7 +288,7 @@ return function(A, eq, fresh, NOW)
     H.History = function() return {} end
     eq(H.VendorPrice(5530), nil, "no sell price: no vendor price, whatever Auctionator has")
     eq(H.VendorPrice(2589), 13, "client sell price")
-    eq(H.VendorPrice(9999), 100, "uncached item: Auctionator fills in")
+    eq(H.VendorPrice(9999), nil, "uncached item: unknown, never Auctionator's merchant price")
     local db = A.DB.Get()
     local v = SA.Evaluate({ itemID = 5530 }, SA.Context(db, NOW, "faction"))
     eq(v and v.best, "ah", "Blinding Powder: AH, not vendor"); eq(v and v.options.vendor, nil, "Blinding Powder: no vendor option")

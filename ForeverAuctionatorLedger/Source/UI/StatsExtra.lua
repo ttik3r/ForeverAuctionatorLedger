@@ -549,19 +549,29 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     r.value:SetWidth(100)
     r.bar = H.span(r, 12)
     r.bar:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+    -- a label cut short to leave the bar its room shows in full on hover
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self) if self.cut then tip(self, (self.label:GetText():gsub("^%s+", ""))) end end)
+    r:SetScript("OnLeave", hideTip)
     fs.rows[d[1]] = r
   end
-  -- the bars start after the widest label at the current text size
+  -- the bars start after the widest label at the current text size, but a label never takes the bar's last
+  -- FMIN_BAR px: right of the bar sit the value and the percent (180 px), left of it the label and a 14 px gap
+  local FMIN_BAR = 40
   local function fPlace()
     local w = 0
     for _, r in pairs(fs.rows) do w = math.max(w, math.ceil(r.label:GetUnboundedStringWidth())) end
+    local room = (fs:GetWidth() or 0) - 180 - 14 - FMIN_BAR
+    if room > 0 and w > room then w = math.floor(room) end
     for _, r in pairs(fs.rows) do
       r.label:SetWidth(w + 2)
+      r.cut = r.label:GetUnboundedStringWidth() > w + 2
       r.bar:SetPoint("LEFT", r, "LEFT", w + 14, 0)
     end
   end
   fPlace()
   S.OnTextSize(fPlace)
+  fs:HookScript("OnSizeChanged", fPlace)
   local fnote = note(fs)
   fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
   fnote:SetText(A.L["Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs."])
@@ -664,6 +674,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   worthList = UI.CreateList(ch, wcols, { id = "stats.worth", minFlex = 130, sortKey = "value", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if ch.worthRows then sortRows(ch.worthRows, k, asc); worthList:SetRows(ch.worthRows) end end,
     onClick = function(r) UI.state.char = r.char; UI.ChangedNow() end,
+    isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
       t:SetText(r.char)
       t:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), 1, 1, 1)
@@ -1032,7 +1043,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local d = c.Crafts
       if not d then return "-", "dim" end
       if #d.items == 0 then return "-", "dim" end
-      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsShort(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
+      -- one coin unit ("62s/h", not "62s 87c/h"): the section list's 84 px headline box holds it in every locale
+      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 

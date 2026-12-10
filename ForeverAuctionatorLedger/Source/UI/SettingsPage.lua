@@ -209,9 +209,11 @@ function Body:check(label, get, set, enabled, indent)
     end
   end)
   self:row(function(y)
-    cb:SetLabel(label) -- re-measures the wrapped label: a text size change can leave the height stale
     cb:ClearAllPoints()
     cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", indent, y)
+    -- re-measures the wrapped label once the button sits in the page (FAL-336: measured before its first anchor, the
+    -- label reads as one line and the next row draws over its second); a text size change can leave it stale too
+    cb:SetLabel(label)
     return math.max(28, cb:GetHeight() + 6)
   end)
   return cb
@@ -1564,8 +1566,8 @@ local function buildSections(add, page)
     local version = A.Version()
     page.aboutVersion = b:note(version and ("Forever Auctionator Ledger " .. version) or "Forever Auctionator Ledger", C.text)
     b:head(L["Help and feedback"])
-    page.aboutBug = b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env())) end, { w = 200,
-      note = function() return L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] end })
+    page.aboutBug = b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Env()) end, { w = 200,
+      note = function() return L["Pick where the bug is, then copy one line for Discord or a GitHub link with the form filled in. Names, realms and gold amounts are left out."] end })
     page.aboutHelp = b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
       note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
     b:head(L["Links"])

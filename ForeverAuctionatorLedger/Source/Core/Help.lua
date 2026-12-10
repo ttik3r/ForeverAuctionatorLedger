@@ -87,9 +87,9 @@ H.TOPICS = {
   } },
   { key = "bugs", title = L["Reporting a bug"], q = {
     { q = L["How do I report a bug?"],
-      a = L["Type /fal bug. A window shows a plain report. Copy it and paste it into a GitHub issue."] },
+      a = L["Type /fal bug, or use Report a bug in Settings > About. Pick where the bug is and what happens, add a few words, then copy one box: the line for Discord #bugs, or the GitHub link, which opens the issue form filled in."] },
     { q = L["What is in the report?"],
-      a = L["Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] },
+      a = L["Addon and game version, your other auction, mail and bag addons, a few settings, record counts, facts about the part you picked and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] },
     { q = L["Is anything sent?"],
       a = L["No. You copy the report yourself."] },
     { q = L["Is there a Discord?"],
