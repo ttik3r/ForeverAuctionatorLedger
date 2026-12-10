@@ -278,6 +278,8 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
+  -- As wide as its label, which grows to "Filters (2)" with both picked and with the text size.
+  S.FitWidth(filters, 70)
   view.filters = filters
 
   -- The global range: one dropdown named after the current range lists every range, in both modes. It is as wide as
@@ -568,6 +570,9 @@ function UI.CreateLedgerView(parent, opts)
     end
     local n = (UI.state.char and 1 or 0) + (UI.state.ah and 1 or 0)
     filters:SetText(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
+    local filtersW = filters:GetWidth()
+    filters.fit()
+    if filters:GetWidth() ~= filtersW then fitNav() end -- the Goblinomics trading row takes what is left
     filters:SetSelected(n > 0)
     refreshGold(db, time())
     local page = self.pages[self.page]

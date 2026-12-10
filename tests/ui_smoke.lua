@@ -3776,6 +3776,25 @@ if charEntry then
   check(A.UI.state.char == name, "filters menu did not set the character")
   tickSeconds(0.3); checkNoErrors("filter")
   check(view.filters:GetText() == "Filters (1)", "Filters button should show the active count")
+  -- At the largest text size, pick an auction house too: "Filters (2)" fits its button (FAL-337)
+  local largest = 0
+  for _, t in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, t.offset) end
+  A.UI.Skin.ApplyTextSize(largest); tickSeconds(0.3)
+  entries = openMenu(view.filters, "filters menu (auction house)")
+  local ahEntry
+  for _, k in ipairs({ "Alliance", "Horde", "Blackwater" }) do ahEntry = ahEntry or menuEntry(entries, A.L[k]) end
+  check(ahEntry, "filters menu lists no auction house for the picked character")
+  if ahEntry then
+    click(ahEntry, "filters auction house"); tickSeconds(0.3); checkNoErrors("filter auction house")
+    local fs = view.filters.fs
+    check(view.filters:GetText() == "Filters (2)", "Filters button should count both filters")
+    check(fs:GetStringWidth() <= view.filters:GetWidth() - 8,
+      string.format("Filters (2) needs %.0f px in a %.0f px button at the largest text size", fs:GetStringWidth(), view.filters:GetWidth()))
+    entries = openMenu(view.filters, "filters menu (all auction houses)")
+    click(menuEntry(entries, "All available"), "filters all auction houses")
+    check(A.UI.state.ah == nil, "All available did not clear the auction house")
+  end
+  A.UI.Skin.ApplyTextSize(0); tickSeconds(0.3)
   entries = openMenu(view.filters, "filters menu again")
   click(menuEntry(entries, "All characters"), "filters all characters")
   check(A.UI.state.char == nil, "All characters did not clear the filter")

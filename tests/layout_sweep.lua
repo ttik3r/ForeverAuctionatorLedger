@@ -63,6 +63,19 @@ local function modePass(ctx, cell, pro, opts)
       end
     end
   end
+  -- Both filters picked (a character and an auction house): the nav's Filters button reads "Filters (2)"
+  do
+    local db, realm = A.DB.Get(), A.Util.Ruleset()
+    local char = A.Query.Chars(db, realm)[1]
+    local ah = char and A.Query.AuctionHouses(db, realm, char)[1]
+    if ah and openPage("ledger", "ledger filters") then
+      A.UI.state.char, A.UI.state.ah = char, ah
+      A.UI.ChangedNow()
+      state("ledger filters set")
+      A.UI.state.char, A.UI.state.ah = nil, nil
+      A.UI.ChangedNow()
+    end
+  end
   if pro then
     for _, m in ipairs(A.UI.GOLD_MODES or {}) do
       local mod = A.Modules.ForTool(m[1])
