@@ -49,15 +49,13 @@ local function isDesc(f, anc)
   return false
 end
 
--- A disabled button gets OnEnter/OnLeave only with motion scripts on while disabled (Button:SetMotionScriptsWhileDisabled).
-local function motion(f) return not (f._cname == "Button" and f._enabled == false and not f._motionDisabled) end
 function PG.updateHover()
   local t = PG.hit(PG.mx or -1, PG.my or -1)
   if t ~= PG.hover then
     local old = PG.hover
     PG.hover = t
-    if old and motion(old) then PG.fire(old, "OnLeave", false) end
-    if t and motion(t) then PG.fire(t, "OnEnter", true) end
+    if old then PG.fire(old, "OnLeave", false) end
+    if t then PG.fire(t, "OnEnter", true) end
     PG.touch()
   end
   PG.hoverVer = PG.version
