@@ -3857,6 +3857,23 @@ check(not view.pages.settings.frame:IsShown(), "settings should not show before 
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
 check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
+-- FAL-336: a wrapped check label is measured once its button sits in the page, so on a section's first visit (the
+-- terminal skin wraps Chat & alerts' long labels to two lines) no row below draws over the label's second line
+do
+  local sp = view.pages.settings
+  local sec0 = sp.section
+  check(rawget(sp.secs, "chat") == nil, "Chat & alerts should be built by this visit, not before")
+  A.UI.Skin.SetTheme("terminal"); tickSeconds(0.3)
+  click(sp.rows.chat, "settings Chat & alerts"); tickSeconds(0.2)
+  local bad = {}
+  for _, f in ipairs(dofile("tests/layout_scan.lua").findings(PG, { sp.frame }, {}, false)) do
+    bad[#bad + 1] = f[1] .. " " .. tostring(f[2]) .. " / " .. tostring(f[3])
+  end
+  check(#bad == 0, "Chat & alerts on its first visit, terminal skin: " .. table.concat(bad, "; "))
+  A.UI.Skin.SetTheme("stone"); tickSeconds(0.3)
+  click(sp.rows[sec0], "settings " .. tostring(sec0)); tickSeconds(0.2)
+  checkNoErrors("FAL-336 wrapped checks")
+end
 do
   local built = 0
   for _ in pairs(view.pages.settings.secs) do built = built + 1 end
