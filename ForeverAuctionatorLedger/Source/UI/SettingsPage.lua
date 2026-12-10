@@ -946,7 +946,7 @@ local function buildSections(add, page)
       o:note(L["At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) whose name holds the word."])
       local function alts()
         local list = { { value = "", text = L["None"] } }
-        for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = name } end
+        for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = MH.ClassName(name) } end
         return list
       end
       for i, rt in ipairs(MH.ROUTES) do

@@ -6,7 +6,8 @@
 -- With none of them, the sell verdict picks (route 1 takes the items best posted on the AH, route 2 the ones best
 -- disenchanted) unless settings.mailNoFallback. Soulbound, quest and openable items are never on a route.
 -- Fill(i) only fills the Send Mail frame: To: gets the alt and up to 12 of the route's items are attached; the player
--- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua, with the
+-- presses Send, then Fill again attaches the rest. FillTo(i) and SetTo(name) only write To: (FAL-362), for a mail the
+-- player fills by hand. Nothing here sends mail. The panel is UI/MailHelper.lua, with the To: alt menu and the
 -- Inbox's Gold only button (FAL-283, "Gold only" at the end of this file).
 local A = AHLedger
 local L = A.L
@@ -92,6 +93,27 @@ function MH.Alts(db)
   for i = 1, #MH.ROUTES do local a = MH.Alt(i); if a then add(a .. "-" .. realm) end end
   table.sort(out)
   return out
+end
+
+-- The class colour code ("|cffrrggbb") of a character on this realm, from db.classes (Recorder/Gold.lua), or nil.
+-- name: "Name" (this realm) or "Name-Realm".
+function MH.ClassColor(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  local t = db and db.classes
+  local file = type(t) == "table" and t[name:find("-", 1, true) and name or (name .. "-" .. A.Util.Realm())]
+  local c = type(file) == "string" and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[file]
+  if type(c) ~= "table" then return nil end
+  if type(c.colorStr) == "string" and #c.colorStr == 8 then return "|c" .. c.colorStr end
+  if type(c.r) ~= "number" or type(c.g) ~= "number" or type(c.b) ~= "number" then return nil end
+  local function byte(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+  return string.format("|cff%02x%02x%02x", byte(c.r), byte(c.g), byte(c.b))
+end
+
+-- The name in its class colour, or as it is when the class is unknown.
+function MH.ClassName(name)
+  local c = MH.ClassColor(name)
+  return c and (c .. name .. "|r") or name
 end
 
 -- ## Bag addons ------------------------------------------------------------------------------
@@ -328,8 +350,9 @@ function MH.Line(i, scan)
     local more = r.locked < n and scan.attached < maxAttach()
     return L["%d of %d %s items attached, press Send"]:format(r.locked, n, word), more and "fill" or nil
   end
-  if n == 0 then return L["No %s items for %s"]:format(word, alt), nil end
-  return (n == 1 and L["Send %d %s item to %s"] or L["Send %d %s items to %s"]):format(n, word, alt), "fill"
+  local who = MH.ClassName(alt)
+  if n == 0 then return L["No %s items for %s"]:format(word, who), nil end
+  return (n == 1 and L["Send %d %s item to %s"] or L["Send %d %s items to %s"]):format(n, word, who), "fill"
 end
 
 -- The short form of MH.Line for the panel's button (the tooltip shows the full line).
@@ -342,6 +365,12 @@ function MH.Label(i, scan)
   if r.locked > 0 and MH.SameName(scan.recipient, alt) then return L["%d/%d %s attached"]:format(r.locked, n, word) end
   if n == 0 then return (rt.way == "ah" and L["None for %s"] or L["None to %s"]):format(word) end
   return L["Send %d %s"]:format(n, word)
+end
+
+-- The alt the To: button of route i writes: its alt, or nil when none is picked or it is the character playing.
+function MH.ToAlt(i)
+  local alt = MH.Alt(i)
+  return alt and not isSelf(alt) and alt or nil
 end
 
 -- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the
@@ -379,6 +408,23 @@ function MH.Fill(i)
     end
   end
   return n
+end
+
+-- Only To: becomes name; the attachments and the rest of the mail stay as they are. Returns true, or nil and why.
+function MH.SetTo(name)
+  if not MH.SendOpen() then return nil, L["Send Mail is not open"] end
+  local box = sendBox()
+  if not box then return nil, L["no Send Mail frame"] end
+  box:SetText(name)
+  return true
+end
+
+-- To: becomes the alt of route i, nothing attached (the paper plane beside its line).
+function MH.FillTo(i)
+  local alt = MH.Alt(i)
+  if not alt then return nil, L["no alt"] end
+  if isSelf(alt) then return nil, L["you are that alt"] end
+  return MH.SetTo(alt)
 end
 
 -- ## Gold only (FAL-283) ------------------------------------------------------------------------
