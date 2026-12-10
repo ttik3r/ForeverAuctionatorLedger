@@ -200,11 +200,12 @@ local function bagnonMatcher()
   end
 end
 
--- No bag addon: the route whose way is the item's best way to sell.
+-- No bag addon: the route whose way is the item's best way to sell. A profession tool this character uses stays.
 local function verdictMatcher()
   local SA = A.SellAdvisor
   local ctx = SA.Context(A.DB.Get(), time())
   return function(e)
+    if SA.ToolInUse(e, ctx) then return nil end
     local ok, r = pcall(SA.Evaluate, e, ctx)
     local best = ok and type(r) == "table" and r.best
     for i, rt in ipairs(MH.ROUTES) do if rt.way == best then return i end end

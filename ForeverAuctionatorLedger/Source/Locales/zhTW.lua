@@ -1104,6 +1104,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Skipped %s"] = "已略過 %s"
   L["Kept x%d%s"] = "保留 x%d%s"
   L["Held for Targets x%d%s"] = "為目標保留 x%d%s"
+  L["Profession tool x%d%s"] = "專業工具 x%d%s"
   L["worth %s at %s"] = "值 %s（%s）"
   L["%s x%d: %s"] = "%s x%d：%s"
   L["+%s over %s"] = "+%s，高於 %s"

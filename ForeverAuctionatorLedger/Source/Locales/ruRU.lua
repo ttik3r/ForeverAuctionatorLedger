@@ -1104,6 +1104,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Skipped %s"] = "Пропущено: %s"
   L["Kept x%d%s"] = "Оставлено x%d%s"
   L["Held for Targets x%d%s"] = "Отложено для Целей x%d%s"
+  L["Profession tool x%d%s"] = "Инструмент профессии x%d%s"
   L["worth %s at %s"] = "стоит %s: %s"
   L["%s x%d: %s"] = "%s x%d: %s"
   L["+%s over %s"] = "+%s сверх %s"
