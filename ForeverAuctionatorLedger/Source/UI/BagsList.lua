@@ -67,8 +67,8 @@ local function ahOpen()
 end
 
 -- Hover of a bag item row: the item, its best way with the stack value and margin, the exact-price flag and the
--- convert hint (a kept item: what it is worth at its best way). sell: a click puts the item up for sale (the AH
--- panel's list), else it opens the Ledger.
+-- convert hint (a kept item, a profession tool you use among them: what it is worth at its best way). sell: a click
+-- puts the item up for sale (the AH panel's list), else it opens the Ledger. Right-click opens the Keep / Ignore menu.
 function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
@@ -77,7 +77,7 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not shown then GameTooltip:SetText(name or "?") end
   local v = it.verdict
   if it.kept or it.held then
-    GameTooltip:AddLine((it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
+    GameTooltip:AddLine((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
       v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""), 0.5, 0.75, 1)
   else
     GameTooltip:AddLine(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)

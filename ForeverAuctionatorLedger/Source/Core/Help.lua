@@ -64,6 +64,9 @@ H.TOPICS = {
       link = { settings = "goblinomics", tab = "sniper" } },
     { q = L["Does it buy on its own?"],
       a = L["Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it."] },
+    { q = L["What stops a buy that costs too much?"],
+      a = L["Buy safety checks your available gold, your per-purchase cap, and your bag space. By default, a higher price requires a separate press of Buy in the confirmation window."],
+      link = { settings = "goblinomics", tab = "sniper" } },
     { q = L["What does it suggest?"],
       a = L["Items seen today at or below your buy share of the usual price, that sell often and make a profit after the AH cut."],
       link = { settings = "goblinomics", tab = "picks" } },
@@ -89,6 +92,8 @@ H.TOPICS = {
       a = L["Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] },
     { q = L["Is anything sent?"],
       a = L["No. You copy the report yourself."] },
+    { q = L["Is there a Discord?"],
+      a = L["Yes: discord.gg/ah7rYrht85. Bugs go in #bugs, questions in #help and ideas in #suggestions."] },
   } },
   { key = "commands", title = L["Commands"], q = {
     { q = L["Opening things"],

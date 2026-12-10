@@ -62,6 +62,17 @@ return function(A, eq, fresh, NOW)
   eq(s.decides, true, "the verdict decides")
   eq(ids(s.routes[1].items), "101", "items best posted go on the AH route")
   eq(ids(s.routes[2].items), "102", "items best disenchanted go on the Disenchant route; soulbound skipped")
+  -- a profession tool this character uses stays in the bags (FAL-311)
+  local oldGP, oldGPI = GetProfessions, GetProfessionInfo
+  local line = 393
+  GetProfessions = function() return 1 end
+  GetProfessionInfo = function() return "Prof", 1, 75, 150, 2, 0, line end
+  bag[5], best[7005] = { id = 7005, name = "Skinning Knife" }, "ah"
+  eq(ids(MH.Scan().routes[1].items), "101", "a skinner's Skinning Knife is not mailed with the AH items")
+  line = 186
+  eq(ids(MH.Scan().routes[1].items), "101,7005", "a miner's goes with the AH items")
+  bag[5], best[7005] = nil, nil
+  GetProfessions, GetProfessionInfo = oldGP, oldGPI
   MH.SetFallback(false)
   s = MH.Scan()
   eq(s.decides, false, "fallback off: nothing decides")
