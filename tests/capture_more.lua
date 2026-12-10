@@ -533,11 +533,12 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3001, "Roll") .. ".")
     clock = clock + 4
     eq(A.CaptureRec.tracker:Flush(clock)[1].gather, "fish", "chat line inside the window's tie keeps its gather kind")
-    clock = clock + 25 -- 30 s after the window closed, still inside the 30 s source rule
+    clock = clock + 1 -- 6 s after the window: past the tie, still inside the 30 s source rule
     A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3002, "Roll") .. ".")
     clock = clock + 4
     local late = A.CaptureRec.tracker:Flush(clock)[1]
-    eq(late.itemID, 3002, "late chat line flushed"); eq(late.gather, nil, "chat line well after the window: no gather kind")
+    eq(late.itemID, 3002, "late chat line flushed"); eq(late.gather, nil, "chat line past the window's tie: no gather kind")
+    eq(late.source, "node", "chat line past the tie still takes the 30 s source")
     classes[6358] = nil
     -- two slots of one window: one zone read, one gather decision per slot
     rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" }, { link = link(2447, "Peacebloom"), guid = "Creature-0-1-2-3-4-5" } })
