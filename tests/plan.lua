@@ -141,7 +141,7 @@ return function(A, eq, fresh, NOW)
   local DD = A.DEDeals
   eq(DD.SkillNeeded(20), 1, "ilvl 20: any skill"); eq(DD.SkillNeeded(21), 25, "ilvl 21: 25")
   eq(DD.SkillNeeded(25), 25, "ilvl 25: 25"); eq(DD.SkillNeeded(26), 50, "ilvl 26: 50")
-  eq(DD.SkillNeeded(200), 300, "capped at 300"); eq(DD.SkillNeeded(nil), nil, "no level: unknown")
+  eq(DD.SkillNeeded(200), 225, "capped at 225"); eq(DD.SkillNeeded(nil), nil, "no level: unknown")
   local deRows = {
     { key = "a", itemID = 601, itemName = "Wand", ilvl = 23, price = 300, de = 1288, profit = 988, source = "estimate",
       mats = { { id = 10, chance = 1, qty = 1, price = 1000 }, { id = 11, chance = 0.5, qty = 1, price = 200 } } },

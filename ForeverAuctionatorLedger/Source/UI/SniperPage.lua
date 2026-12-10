@@ -282,7 +282,7 @@ function UI.CreateSniperPage(parent, ctx)
   local ccols = {
     { key = "itemName", title = L["Product"], weight = 30, firstAsc = true, kind = "item" },
     { key = "cost", title = L["Materials"], width = 88, align = "RIGHT", text = function(r) return money(r.cost) end },
-    { key = "sell", title = L["Sells for"], width = 88, align = "RIGHT", text = function(r) return money(r.sell) end },
+    { key = "sell", title = L["Expected"], width = 88, align = "RIGHT", text = function(r) return money(r.sell) end },
     { key = "profit", title = L["Profit"], width = 88, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
     { key = "margin", title = L["Margin"], width = 60, align = "RIGHT",
       text = function(r) return r.margin and S.Color(pct(r.margin), r.profit >= 0 and "green" or "red") or pct(nil) end },
@@ -301,6 +301,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip:AddLine(" ")
       tip:AddLine((d.recipe.p and (d.recipe.p .. ": ") or "") .. L["%s materials, %s per craft"]:format(#d.recipe.r, d.recipe.q), 0.8, 0.8, 0.8)
       if #names > 0 then tip:AddLine(L["Prices from %s"]:format(table.concat(names, ", ")), 0.6, 0.6, 0.6) end
+      if d.chance then tip:AddLine(L["%d%% sells within a day; the deposit is lost when it does not"]:format(math.floor(d.chance * 100 + 0.5)), 0.6, 0.6, 0.6, true) end
     end,
     emptyText = L["No recipes cached yet: open each profession window once"] })
   clist.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -1197,8 +1198,9 @@ function UI.CreateSniperPage(parent, ctx)
 
   local craftChains = A.Crafting.Chains
 
-  -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; second value: every priced recipe.
-  -- The rows and the total are kept while nothing they read moved: data version, Auctionator / candle stamp,
+  -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; then the count of every recipe that
+  -- makes money and of the recipes there is not enough data for (Crafting.Rows).
+  -- The rows and the counts are kept while nothing they read moved: data version, Auctionator / candle stamp,
   -- character and scope, the minimum, the sort, the inventory stamp (units held move with it) and 10 s of the
   -- clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
   local craftMemo
@@ -1209,28 +1211,24 @@ function UI.CreateSniperPage(parent, ctx)
     local key = table.concat({ A.Data.version, A.History and A.History.Stamp() or 0, A.Inventory.Stamp(), db.nextId or 0, tostring(UI.state.char),
       tostring(extra.realm), tostring(extra.ah), tostring(extra.faction), tostring(extra.search), tostring(extra.tagMatch),
       tostring(min), tostring(deal), tostring(clist.sortKey), tostring(clist.sortAsc), math.floor(now / 10) }, "|")
-    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo.rows, craftMemo.total end
+    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo.rows, craftMemo.total, craftMemo.noData end
     local items = Q.Items(db, "all", UI.state.char, now, extra, "net", false)
-    local buy, sell = craftChains(db)
-    local all = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
+    local markets = { db = db, now = now }
+    local all, st = A.Crafting.Rows(db, (craftChains(db)), items, heldOfID, function(id) return M.NameOf(id) end,
+      function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end)
     local rows = Q.Sort(A.Crafting.AtLeast(all, min), clist.sortKey, clist.sortAsc)
-    craftMemo = { db = db, key = key, rows = rows, total = #all }
-    return rows, #all
+    craftMemo = { db = db, key = key, rows = rows, total = #all, noData = st.noData }
+    return rows, #all, st.noData
   end
 
-  -- The Breakdown of a Crafts row: the same prices and cut as the row's profit, plus units held and the
-  -- deposit of a 24 h posting (your own, else the formula).
+  -- The Breakdown of a Crafts row: the same prices, cut and deal math as the row's profit (Crafting.Rows), plus units
+  -- held and your crafting pace.
   function page:CraftBreakdown(row)
-    local db = A.DB.Get()
-    local V = A.Verdict
-    local learned = A.Data.Memo(db, "learnedDeposits", function() return V.LearnedDeposits(db.postings) end)
-    local buy, sell = craftChains(db)
-    return A.Crafting.Breakdown(row.recipe, buy, row.cutRatio, sell, { heldOf = heldOfID,
-      unitsPerHour = A.CraftLoop.UnitsPerHour(db, row.itemID, time()),
-      depositOf = function(id)
-        local dep = V.Deposit(learned[id], A.History and A.History.VendorPrice(id), V.DEFAULT_DURATION)
-        return dep and math.floor(dep) or nil
-      end })
+    local db, now = A.DB.Get(), time()
+    local markets = { db = db, now = now }
+    return A.Crafting.Breakdown(row.recipe, (craftChains(db)), row.cutRatio, nil, { heldOf = heldOfID,
+      unitsPerHour = A.CraftLoop.UnitsPerHour(db, row.itemID, now),
+      market = function(id) return A.DEDeals.ItemMarket(id, row.ah, markets) end })
   end
 
   function page:OpenCraft(row)
@@ -1247,13 +1245,22 @@ function UI.CreateSniperPage(parent, ctx)
     local n = A.Crafting.Count(A.DB.Get())
     local min, deal = A.Crafting.Floor(UI.Settings())
     local where = L["open each profession window to add more"]
-    local full = L["%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes."]:format(
+    local full = L["%d recipes (%s). Materials at the current price; the product at the price it sells for, times its chance to sell within a day after the cut, less the deposit when it does not. The list asks for %d crafts of the top profitable recipes."]:format(
       n, where, A.Crafting.Batch(UI.Settings()))
-    if min == 0 then return full, L["%d recipes by profit."]:format(n) end
-    local at = U.CoinsShort(min)
-    return full .. L[" Recipes under %s profit per craft are hidden (%s)."]:format(at,
-        deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"]),
-      L["%d of %d recipes make %s+ per craft."]:format( #self.rows, self.craftTotal or #self.rows, at)
+    local short
+    if min == 0 then
+      short = L["%d recipes by profit."]:format(#self.rows)
+    else
+      local at = U.CoinsShort(min)
+      full = full .. L[" Recipes under %s profit per craft are hidden (%s)."]:format(at,
+        deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
+      short = L["%d of %d recipes make %s+ per craft."]:format(#self.rows, self.craftTotal or #self.rows, at)
+    end
+    if (self.craftNoData or 0) > 0 then
+      local more = L["Not enough data for %d more (scan the AH)."]:format(self.craftNoData)
+      full, short = full .. " " .. more, short .. " " .. more
+    end
+    return full, short
   end
 
   function page:Refresh()
@@ -1311,10 +1318,12 @@ function UI.CreateSniperPage(parent, ctx)
       return
     end
     if crafts then
-      self.rows, self.craftTotal = self:CraftRows()
+      self.rows, self.craftTotal, self.craftNoData = self:CraftRows()
       local min, deal = A.Crafting.Floor(UI.Settings())
       minProfit:SetLabel(L["Min profit: %s"]:format(min > 0 and U.CoinsShort(min) or L["any"]) .. (deal and L[" (all deals)"] or ""))
       minProfit:SetSelected(min > 0)
+      clist:SetEmptyText(A.Crafting.Count(A.DB.Get()) == 0 and L["No recipes cached yet: open each profession window once"]
+        or L["No cached recipe makes money at today's prices"])
       clist:SetRows(self.rows)
       local open
       for _, r in ipairs(self.rows) do if r.recipeID == self.craftRecipe then open = r end end

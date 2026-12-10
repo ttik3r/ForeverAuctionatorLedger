@@ -179,12 +179,19 @@ return function(A, eq, fresh, NOW)
     [1] = rec(100, 1, { { 10, 4 } }, "Bolt"),            -- cost 400, vendor 500
     [3] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "Pair"), -- cost 500, vendor 1400
   }
+  local DM = A.DealMath
+  local savedQuality = DM.Quality
+  DM.Quality = function() return { ok = true } end -- DealMath trusts the materials' AH prices
   local function craftRows() return (VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })) end
   eq(#craftRows(), 2, "both crafts pay off")
   db.recipes = crafts
   local sell = { [100] = 500, [102] = 700 }
+  -- DEDeals.ItemMarket, stubbed: the product sells within the day at its price
+  local function marketOf(id)
+    return { q = { ok = true }, ok = sell[id] ~= nil, sell = sell[id], demand = math.huge, listed = 0, deposit = 0 }
+  end
   local function resaleRows()
-    return A.Crafting.Rows(db, buyOf, {}, function() return 0 end, nil, function(id) return sell[id], "market" end)
+    return A.Crafting.Rows(db, buyOf, {}, function() return 0 end, nil, marketOf)
   end
   eq(#resaleRows(), 2, "both products in Crafts")
   I.Set(db, 100, true)
@@ -195,6 +202,7 @@ return function(A, eq, fresh, NOW)
   eq(#rows == 1 and rows[1].recipeID == 3, true, "an ignored product's craft is no deal")
   I.Set(db, 100, false)
   eq(#craftRows(), 2, "let go: the craft is back")
+  DM.Quality = savedQuality
 
   -- ## Sniper picks: an ignored item is no pick
   fresh()

@@ -1,6 +1,7 @@
--- Sniper page, Vendor mode (AHL-74): items the AH sells under the price a vendor pays (profit = vendor price
--- - AH price), and armor and weapons priced up to a margin over that vendor price (loss = AH price - vendor
--- price, the cost of using the item and then selling it to a vendor). Ledger/VendorDeals.lua has the rules.
+-- Sniper page, Vendor mode (AHL-74, FAL-344): items the AH sells under the price a vendor pays (profit = vendor price
+-- - AH price), and with settings.vendorGear armor and weapons priced up to a margin over that vendor price (loss = AH
+-- price - vendor price, the cost of using the item and then selling it to a vendor), from listings Auctionator saw
+-- within a day. Ledger/VendorDeals.lua has the rules; the info line counts the older listings.
 -- One click on a row: AH open, a one-item Sniper search with VendorDeals.Max as the maximum (the page switches
 -- to Snipe to show the hits); AH closed, the item goes on the Auctionator shopping list "Ledger Vendor".
 -- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
@@ -32,8 +33,7 @@ function UI.CreateVendorDealsList(parent, anchor)
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
   local function ageText(r)
     if r.age == nil then return S.Color("-", "dim") end
-    local t = r.age < 1 and L["today"] or L["%dd"]:format(r.age)
-    return r.stale and S.Color(t .. " !", "orange") or t
+    return r.age < 1 and L["today"] or L["%dd"]:format(r.age)
   end
   local function kindText(r)
     return r.kind == "under" and S.Color(L["under vendor"], "green") or S.Color(L["use, then vendor"], "orange")
@@ -60,9 +60,6 @@ function UI.CreateVendorDealsList(parent, anchor)
       else
         tip:AddLine(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
           VD.Margin() * 100, U.Coins(-r.profit, true)), 0.8, 0.8, 0.8, true)
-      end
-      if r.stale then
-        tip:AddLine(L["Stale: the item price is older than %d days"]:format(A.Sniper.MaxAgeDays()), 1, 0.5, 0.25, true)
       end
       tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME), 0.5, 0.8, 1, true)
     end,
@@ -194,12 +191,19 @@ function UI.CreateVendorDealsList(parent, anchor)
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY)
-    local text = L["Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s."]:format(
-      VD.Margin() * 100, st.under, st.use, L["add to a shopping list"])
+    local text = L["Items the AH sells under the vendor price, from listings Auctionator saw within a day (profit = vendor price - AH price, no AH cut): %d deals. Click: %s."]:format(
+      st.under, L["add to a shopping list"])
+    local short = L["Items under the vendor price: %d deals. Click: %s."]:format(st.under, L["add to a shopping list"])
+    if VD.GearOn() then
+      text = text .. " " .. L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
+      short = short .. " " .. L["Gear to use, then vendor: %d."]:format(st.use)
+    end
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. " " .. L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["Items under the vendor price (%d) and gear to use, then vendor (%d). Click: %s."]:format(st.under, st.use,
-      L["add to a shopping list"])
+    if (st.stale or 0) > 0 then
+      text = text .. " " .. L["Not enough data for %d more: their listings were last seen over a day ago (an auction lasts 24 h at most). A fresh AH scan updates them."]:format(st.stale)
+      short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(st.stale)
+    end
     if (st.loading or 0) > 0 then
       local more = " " .. (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
       text, short = text .. more, short .. more
@@ -223,6 +227,10 @@ function UI.CreateVendorDealsList(parent, anchor)
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. " " .. L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     local short = L["%d of %d recipes pay off at a vendor. Click a row: its materials on the shopping list."]:format(st.rows, st.seen)
+    if (st.noData or 0) > 0 then
+      local more = " " .. L["Not enough data for %d more (scan the AH)."]:format(st.noData)
+      text, short = text .. more, short .. more
+    end
     if (st.loading or 0) > 0 then
       local more = " " .. (st.loading == 1 and L["%d more product is loading."] or L["%d more products are loading."]):format(st.loading)
       text, short = text .. more, short .. more
@@ -263,9 +271,9 @@ function UI.CreateVendorDealsList(parent, anchor)
     local lines = {}
     for _, r in ipairs(self.rows) do
       lines[#lines + 1] = { r.itemName, r.ilvl or "", r.price, r.vendor, r.profit, string.format("%.1f", r.margin * 100),
-        r.kind == "under" and "under vendor" or "use then vendor", r.age or "", r.stale and "stale" or "" }
+        r.kind == "under" and "under vendor" or "use then vendor", r.age or "" }
     end
-    return Q.CSV({ "Item", "Item level", "AH price", "Vendor price", "Profit", "Margin %", "Kind", "Price age days", "Stale" }, lines)
+    return Q.CSV({ "Item", "Item level", "AH price", "Vendor price", "Profit", "Margin %", "Kind", "Price age days" }, lines)
   end
 
   return obj

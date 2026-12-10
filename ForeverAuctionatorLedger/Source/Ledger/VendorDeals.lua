@@ -1,10 +1,12 @@
--- Vendor deals (AHL-74), pure Lua: items on the AH that are cheaper than an NPC vendor pays for them.
+-- Vendor deals (AHL-74, FAL-344), pure Lua: items on the AH that are cheaper than an NPC vendor pays for them.
 -- Two kinds of row:
 --   "under"  the AH price is under the vendor sell price: profit = vendor price - AH price (no AH cut:
---            a vendor sale has no fee).
+--            a vendor sale has no fee), at least 1c and the minimum deal profit.
 --   "use"    armor and weapons priced up to a margin over the vendor price (settings.vendorMargin, default
---            20%; settings.vendorGear, on by default): using the item and then selling it to a vendor
---            loses (AH price - vendor price) a unit. Shown as a negative profit.
+--            20%; only with settings.vendorGear, off by default since FAL-344: these rows lose money): using the
+--            item and then selling it to a vendor loses (AH price - vendor price) a unit. Shown as a negative profit.
+-- Both need a listing Auctionator saw within DEDeals.LISTING_DAYS (an auction runs 24 h at most: an older one is gone);
+-- an older one is counted (st.stale), never a row (docs/deal-math.md, "Disenchant, Vendor and Crafts").
 -- Candidates and prices come as in Ledger/DEDeals.lua: Auctionator's keys (History.Keys; nothing is
 -- scanned), plus our records and the Sniper's hits. The vendor price is the 11th return of GetItemInfo;
 -- 0 means no vendor buys the item, so it is no deal.
@@ -25,7 +27,7 @@ function VD.Margin()
   local m = A.DB.Get().settings.vendorMargin
   return type(m) == "number" and m or VD.MARGIN_DEFAULT
 end
-function VD.GearOn() return A.DB.Get().settings.vendorGear ~= false end
+function VD.GearOn() return A.DB.Get().settings.vendorGear == true end
 
 -- Item facts: the entry DD.LoadInfo keeps for the session (shared with the Enchanting walk), or nil, true
 -- while the client has not loaded the item. Tests replace VD.ItemInfo.
@@ -61,9 +63,11 @@ function VD.Candidate(key, ctx)
 end
 
 -- The row of a candidate at its price, or nil (no AH price, priced neither under the vendor nor within the margin of it,
--- or an under-vendor profit below ctx.minProfit). Use rows are a loss on purpose: ctx.minProfit leaves them alone.
+-- or an under-vendor profit below 1c or ctx.minProfit). Use rows are a loss on purpose: ctx.minProfit leaves them alone.
+-- A row whose listing is older than DEDeals.LISTING_DAYS (ctx.ageOf, default DEDeals.ListingAge) is ctx's scratch table
+-- with noData = "stale", true: counted, never a row.
 -- worst: as DEDeals.RowOf (a row that ranks after it is ctx's scratch table with profit, margin, itemName and kind, true).
--- ctx: { ah, priceOf(key, ah, c), maxAge, gear, margin, minProfit }.
+-- ctx: { ah, now, neutral, priceOf(key, ah, c), ageOf(c, ctx, priceAge), gear, margin, minProfit }.
 function VD.RowOf(c, ctx, worst)
   local info = c.info
   local price, priceAge = ctx.priceOf(c.key, ctx.ah, c)
@@ -73,26 +77,29 @@ function VD.RowOf(c, ctx, worst)
   elseif ctx.gear and VD.IsGear(info) and price <= info.vendor * (1 + ctx.margin) then kind = "use"
   else return nil end
   local profit = info.vendor - price
-  if kind == "under" and profit < (ctx.minProfit or 0) then return nil end
+  if kind == "under" and profit < math.max(1, ctx.minProfit or 0) then return nil end
+  local age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
+  local s = ctx.scratch or {}
+  ctx.scratch = s
+  if not (age and age <= DD.LISTING_DAYS) then s.noData = "stale"; return s, true end
+  s.noData = nil
   if worst then
-    local s = ctx.scratch or {}
-    ctx.scratch = s
     s.profit, s.margin, s.itemName, s.kind = profit, profit / price, c.itemName, kind
     if not VD.Before(s, worst) then return s, true end
   end
-  local maxAge = ctx.maxAge or 0
-  local stale = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
   return { key = c.key, itemID = c.itemID, name = info.name, itemName = c.itemName, link = info.link,
     quality = info.quality, ilvl = info.ilvl, classID = info.classID, ah = ctx.ah, kind = kind,
-    price = price, age = priceAge, vendor = info.vendor, profit = profit, margin = profit / price, stale = stale }
+    price = price, age = age, vendor = info.vendor, profit = profit, margin = profit / price }
 end
 
 -- One row for an item key, or nil (VD.Candidate, then VD.RowOf); nil, "loading" while the client has not loaded the
--- item. ctx: { db, now, ah, infoOf, priceOf, maxAge, gear, margin, minProfit }.
+-- item; nil, "stale" for a listing too old (VD.RowOf). ctx: as VD.RowOf's plus { db, infoOf }.
 function VD.Evaluate(key, ctx)
   local c, why = VD.Candidate(key, ctx)
   if not c then return nil, why end
-  return (VD.RowOf(c, ctx))
+  local r, lite = VD.RowOf(c, ctx)
+  if lite then return nil, r.noData end
+  return r
 end
 
 -- Best profit first (under-vendor rows before use rows), then the higher margin, then by name.
@@ -117,13 +124,18 @@ function VD.Spec(r)
 end
 
 -- Memoised as in Ledger/DEDeals.lua (DEDeals.SharedRows, its handlers told "vendor"): the page's call (no db, now, keys,
--- infoOf or priceOf) walks Auctionator's keys again at once when the AH, the max age, the margin and gear setting, the
--- minimum deal profit or the limit change, and VD.TTL seconds after the last walk when Auctionator's data
--- (History.Stamp) or the hour change. Records and the Sniper's hits add only their own items, items that arrive
--- re-evaluate only the keys that were loading.
+-- infoOf or priceOf) walks Auctionator's keys again at once when the AH, the margin and gear setting, the minimum deal
+-- profit or the limit change, and VD.TTL seconds after the last walk when Auctionator's data (History.Stamp) or the
+-- hour change. Records and the Sniper's hits add only their own items, items that arrive re-evaluate only the keys
+-- that were loading. opts: { db, now, ah, keys, infoOf, priceOf, ageOf, gear, margin, limit }. Returns rows,
+-- { seen, under, use, stale (VD.RowOf), loading, pending, failed }.
 VD.TTL = 60
-local function countVD(st, r) if r.kind == "under" then st.under = st.under + 1 else st.use = st.use + 1 end end
-local function newVDSt() return { seen = 0, under = 0, use = 0, loading = 0 } end
+local function countVD(st, r)
+  if r.noData then st.stale = st.stale + 1
+  elseif r.kind == "under" then st.under = st.under + 1
+  else st.use = st.use + 1 end
+end
+local function newVDSt() return { seen = 0, under = 0, use = 0, loading = 0, stale = 0 } end
 
 function VD.Compute(opts)
   opts = opts or {}
@@ -132,18 +144,18 @@ function VD.Compute(opts)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute (or the walk it starts) may still make
   local neutral = A.History.Neutral()
-  local ctx = { now = now, ah = opts.ah or U.AH() or "faction",
+  local ctx = { now = now, ah = opts.ah or U.AH() or "faction", neutral = neutral,
     ignoredItems = db.ignoredItems and next(db.ignoredItems) and db.ignoredItems or nil,
     infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
     priceOf = opts.priceOf or function(key, ah, d) return DD.PriceAt(key, ah, db, now, d, neutral) end,
-    maxAge = opts.maxAge or A.Sniper.MaxAgeDays(), gear = opts.gear == nil and VD.GearOn() or opts.gear,
+    ageOf = opts.ageOf, gear = opts.gear == nil and VD.GearOn() or opts.gear,
     margin = opts.margin or VD.Margin(), minProfit = A.Market.MinDealProfit(db.settings) }
   local o = { cand = function(key) return VD.Candidate(key, ctx) end, row = function(c, worst) return VD.RowOf(c, ctx, worst) end,
     before = VD.Before, count = countVD, newSt = newVDSt, limit = opts.limit or VD.LIMIT }
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, DD.InfoVersion()
-  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
+  o.hard = table.concat({ tostring(db), ctx.ah, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now, o.name) end
@@ -174,12 +186,15 @@ end
 -- Cached recipes (alts' included) whose product a vendor pays more for than the
 -- materials cost on the AH: revenue = vendor sell price x units per craft (a vendor sale has no cut), cost
 -- from the Crafting buy chain, both through Crafting.Breakdown. A recipe with an unpriced material or an
--- output no vendor buys is no row. Nothing is scanned; item facts come from VD.ItemInfo, within
--- VD.REQUEST_BUDGET unloaded items per call, and only for recipes whose materials are all priced.
+-- output no vendor buys is no row; one that pays off on a material priced from the AH's data (Crafting.AH_SOURCES)
+-- that DealMath does not trust (DealMath.Quality: old, thin or volatile) is counted (st.noData), never a row (FAL-344).
+-- Nothing is scanned; item facts come from VD.ItemInfo, within VD.REQUEST_BUDGET unloaded items per call, and only
+-- for recipes whose materials are all priced.
 VD.CRAFT_LIST_NAME = "Ledger Craft Vendor"
 
--- One row for a recipe, or nil; nil, "loading" while the product is not loaded.
--- ctx: { infoOf, buyOf, minProfit (the least profit per craft) }.
+-- One row for a recipe, or nil; nil, "loading" while the product is not loaded; nil, "noData" for a would-be row on
+-- an untrusted material. ctx: { infoOf, buyOf, trusted(itemID) -> true when DealMath trusts its price data, minProfit
+-- (the least profit per craft; 1c at least) }.
 -- Row: { recipeID, recipe, itemID, name, itemName, link, quality, profession, q, vendor (per unit), revenue,
 -- cost, profit, margin, materials = { { itemID, qty, unit, source, maxUnit } } } where maxUnit is the most
 -- one unit of that material may cost, the other materials as priced, for the craft to break even.
@@ -191,9 +206,10 @@ function VD.CraftEvaluate(id, rec, ctx)
   if loading then return nil, "loading" end
   if not info or not (info.vendor > 0) then return nil end
   B = C.Breakdown(rec, ctx.buyOf, 0, function() return info.vendor, "vendor" end)
-  if not (B.profit and B.profit > 0 and B.profit >= (ctx.minProfit or 0)) then return nil end
+  if not (B.profit and B.profit >= math.max(1, ctx.minProfit or 0)) then return nil end
   local mats = {}
   for _, l in ipairs(B.reagents) do
+    if C.AH_SOURCES[l.source] and not ctx.trusted(l.itemID) then return nil, "noData" end
     mats[#mats + 1] = { itemID = l.itemID, qty = l.qty, unit = l.unit, source = l.source,
       maxUnit = l.unit + math.floor(B.profit / l.qty) }
   end
@@ -211,11 +227,12 @@ function VD.CraftRank(rows)
 end
 
 -- Rows for every recipe (memoised as VD.Compute: the call without db, now, recipes, infoOf or buyOf reuses
--- them while the records, recipes, AH, Auctionator's database, items loaded and the hour stay).
--- Returns rows, { seen, rows, loading }.
+-- them while the records, recipes, AH, Auctionator's database, items loaded and the hour stay). opts: { db, now,
+-- recipes, infoOf, buyOf, trusted (default: DealMath.Quality of the material at the home AH is ok), limit }.
+-- Returns rows, { seen, rows, loading, noData }.
 function VD.CraftCompute(opts)
   opts = opts or {}
-  if not (A.Modules.On("vendor") and A.Modules.On("crafts")) then return {}, { seen = 0, rows = 0, loading = 0 } end
+  if not (A.Modules.On("vendor") and A.Modules.On("crafts")) then return {}, { seen = 0, rows = 0, loading = 0, noData = 0 } end
   local C = A.Crafting
   local shared = not (opts.db or opts.now or opts.recipes or opts.infoOf or opts.buyOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
@@ -232,6 +249,7 @@ function VD.CraftCompute(opts)
   local priced = {} -- one price lookup per material across the recipes
   local ctx = { minProfit = A.Market.MinDealProfit(db.settings),
     infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
+    trusted = opts.trusted or function(itemID) return A.DealMath.Quality(tostring(itemID), now).ok end,
     buyOf = function(itemID)
       local e = priced[itemID]
       if e == nil then
@@ -241,12 +259,13 @@ function VD.CraftCompute(opts)
       end
       return e[1] or nil, e[2]
     end }
-  local rows, st, loading = {}, { seen = 0, rows = 0, loading = 0 }, {}
+  local rows, st, loading = {}, { seen = 0, rows = 0, loading = 0, noData = 0 }, {}
   for id, rec in pairs(opts.recipes or C.AllRecipes(db)) do
     if not A.IgnoredItems.Is(db, rec.o) then -- an ignored product (Ledger/IgnoredItems.lua) is no deal
       st.seen = st.seen + 1
       local r, why = VD.CraftEvaluate(id, rec, ctx)
       if r then rows[#rows + 1] = r
+      elseif why == "noData" then st.noData = st.noData + 1
       elseif why == "loading" and not loading[rec.o] then loading[rec.o] = true; st.loading = st.loading + 1 end
     end
   end

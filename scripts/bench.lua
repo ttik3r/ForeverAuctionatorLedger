@@ -446,9 +446,9 @@ do
         if A.DEDeals.TableYield(q, ilvl, class) then combos[q .. ":" .. ilvl .. ":" .. class] = true; n = n + 1 end
       end
       local distinct = 0; for _ in pairs(combos) do distinct = distinct + 1 end
-      print(string.format("  DE: %d deals (%d seen); Vendor: %d under + %d use; yield memo: %d distinct yields over %d gear keys (%.2f%% hits)",
-        dst.profitable, dst.seen, vst.under, vst.use, distinct, n, 100 * (1 - distinct / n)))
-      assert(dst.profitable > 0 and vst.under > 0, "both walks find deals")
+      print(string.format("  DE: %d deals + %d without enough data (%d seen); Vendor: %d under + %d use + %d stale; yield memo: %d distinct yields over %d gear keys (%.2f%% hits)",
+        dst.rows, dst.stale + dst.thin, dst.seen, vst.under, vst.use, vst.stale, distinct, n, 100 * (1 - distinct / n)))
+      assert(dst.rows + dst.stale + dst.thin > 0 and vst.under + vst.stale > 0, "both walks find would-be deals")
     end
     limit("DE + Vendor walk 59k keys, cold info", WALK_COLD_MS, total)
     limit("DE + Vendor walk 59k keys, longest frame", WALK_FRAME_MS, worst)
