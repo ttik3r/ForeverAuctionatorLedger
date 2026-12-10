@@ -123,6 +123,13 @@ local function readMoney()
   if type(m) == "number" and A.Util.Readable(m) then return m end
 end
 
+-- The baseline the next change is measured from: GetMoney can read 0 at PLAYER_LOGIN and OnReady, and a 0 there would
+-- book the whole balance as the first change. 0 is unknown; the next PLAYER_MONEY starts over.
+local function baseline()
+  local m = readMoney()
+  return m and m > 0 and m or nil
+end
+
 local lastMoney
 R.restricted = false
 
@@ -271,6 +278,7 @@ end
 
 -- what: see Other.MailTake. Runs after the Blizzard call (hooksecurefunc); the mail is still listed until
 -- the next MAIL_INBOX_UPDATE.
+local ahClaimed = {} -- AH mails whose money claimed a change, until the inbox updates
 local function onTake(what, index)
   if not A.DB.ready or type(index) ~= "number" then return end
   local ok, m = pcall(readMail, index)
@@ -278,9 +286,12 @@ local function onTake(what, index)
   for _, rec in ipairs(O.MailTake(m, what)) do
     if not mailSeen:Seen(m.key .. "|" .. rec.amount, now()) then R.Add(rec) end
   end
-  -- AH mail is the AH recorder's; its money still explains the balance change
+  -- AH mail is the AH recorder's; its money still explains the balance change. Once per mail: a second call before
+  -- the inbox updates is the same take (another opener, a second hook); after an update an identical mail at that
+  -- index is the next one (Postal's open-all).
   if (what == "money" or what == "all") and m.money > 0 and O.IsAHMail(m.subject, m.invoiceType)
-      and not restricted and not pending and not mailSeen:Seen(m.key .. "|ah|" .. m.money, now()) then
+      and not restricted and not pending and not ahClaimed[m.key] then
+    ahClaimed[m.key] = true
     unattributed:Claim(m.money, now())
   end
 end
@@ -307,7 +318,8 @@ local function onMailFailed()
     for i = #list, 1, -1 do
       if list[i] == rec then table.remove(list, i); break end
     end
-    if heldRecs[rec] then held = held - rec.amount; heldRecs[rec] = nil end
+    if heldRecs[rec] then held = held - rec.amount; heldRecs[rec] = nil
+    else unattributed:Unclaim(rec.amount, now()) end
   end
   lastSend = nil
   A.Data.OtherChanged()
@@ -624,7 +636,8 @@ A.Events.Register("QUEST_COMPLETE", onQuestComplete)
 A.Events.Register("QUEST_REMOVED", onQuestRemoved)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
-A.Events.Register("PLAYER_LOGIN", function() lastMoney = readMoney() end)
+A.Events.Register("PLAYER_LOGIN", function() lastMoney = baseline() end)
+A.Events.Register("MAIL_INBOX_UPDATE", function() if next(ahClaimed) then ahClaimed = {} end end)
 A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
 A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)
@@ -656,6 +669,6 @@ A.Events.Register("PET_STABLE_SHOW", function() openNow:Open("stable", "Stable m
 A.Events.Register("PET_STABLE_CLOSED", function() openNow:Close("stable", now()) end)
 A.Events.Register("UI_INFO_MESSAGE", onUIInfo)
 A.OnReady(function()
-  lastMoney = readMoney()
+  lastMoney = baseline()
   R.InstallHooks()
 end)

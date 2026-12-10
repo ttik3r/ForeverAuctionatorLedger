@@ -611,12 +611,13 @@ end
 function O.NewUnattributedTracker()
   local u = { pending = {}, claims = {} }
   local function pruneClaims(now) prunePending(u.claims, now) end
-  -- true when the change is kept to wait for claims
+  -- Every change waits, however small: a claim for it (the loot chat line after its PLAYER_MONEY) must find it,
+  -- not linger and eat the next change. Settle applies the threshold. True when the change is kept.
   function u:Money(delta, now, detail, wall)
     if type(delta) ~= "number" or delta == 0 then return false end
     pruneClaims(now)
     local rest = takeSame(self.claims, delta)
-    if math.abs(rest) < O.UNATTRIBUTED_MIN then return false end
+    if rest == 0 then return false end
     if type(detail) == "function" then detail = detail() end
     self.pending[#self.pending + 1] = { amount = rest, t = now, detail = detail, wall = wall }
     return true
@@ -626,6 +627,13 @@ function O.NewUnattributedTracker()
     pruneClaims(now)
     local rest = takeSame(self.pending, amount)
     if rest ~= 0 then self.claims[#self.claims + 1] = { amount = rest, t = now } end
+  end
+  -- A claim taken back (a mail send that failed): it no longer waits for a change. Only claims still waiting are
+  -- dropped; one that already met a change stays met (no money moved for a failed send, so it met none).
+  function u:Unclaim(amount, now)
+    if type(amount) ~= "number" or amount == 0 then return end
+    pruneClaims(now)
+    takeSame(self.claims, amount)
   end
   function u:Settle(now)
     local out

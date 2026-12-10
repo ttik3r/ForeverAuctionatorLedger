@@ -16,8 +16,9 @@ return function(A, eq, fresh, NOW)
     eq(u:Settle(200), nil, "tracker: booked once")
 
     u = O.NewUnattributedTracker()
-    eq(u:Money(-(O.UNATTRIBUTED_MIN - 1), 100), false, "tracker: one copper under the threshold is not kept")
-    eq(u:Money(O.UNATTRIBUTED_MIN - 1, 100), false, "tracker: a gain under the threshold is not kept")
+    eq(u:Money(-(O.UNATTRIBUTED_MIN - 1), 100), true, "tracker: a change under the threshold waits for its claim")
+    eq(u:Money(O.UNATTRIBUTED_MIN - 1, 100), true, "tracker: a gain under the threshold waits too")
+    eq(u:Settle(100 + O.UNATTRIBUTED_HOLD), nil, "tracker: under the threshold nothing is booked")
     eq(u:Money(-O.UNATTRIBUTED_MIN, 100), true, "tracker: exactly the threshold is kept")
     eq(u:Money(0, 100), false, "tracker: no change")
 
@@ -37,6 +38,10 @@ return function(A, eq, fresh, NOW)
     u = O.NewUnattributedTracker()
     u:Claim(-3 * GOLD, 100)
     eq(u:Money(-3 * GOLD, 100 + O.PENDING + 1), true, "tracker: an old claim is forgotten")
+    -- a claim taken back no longer explains a change
+    u = O.NewUnattributedTracker()
+    u:Claim(-3 * GOLD, 100); u:Unclaim(-3 * GOLD, 100.5)
+    eq(u:Money(-3 * GOLD, 101), true, "tracker: an unclaimed claim explains nothing")
     -- partial: postage and gold in one drop, a claim for part of it leaves the rest above the threshold
     u = O.NewUnattributedTracker()
     u:Money(-5 * GOLD, 100); u:Claim(-2 * GOLD, 100.5)
@@ -107,6 +112,21 @@ return function(A, eq, fresh, NOW)
   pm(-GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
   eq(lines(), "other:Unattributed:" .. -GOLD .. ":nil", "1 gold exactly is recorded")
 
+  -- a small change meets its own claim: the loot chat line after its PLAYER_MONEY does not eat the next change
+  reset()
+  pm(5000); OG.Add({ kind = "loot", amount = 5000, source = "Loot" }); advance(1)
+  pm(12000); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "loot:Loot:5000:nil;other:Unattributed:12000:nil", "a 50s loot's claim leaves the next 1.2g gain whole")
+
+  -- GetMoney reading 0 at login is no baseline: the first change does not book the whole balance
+  reset()
+  local real = money
+  money = 0; A.Events.Dispatch("PLAYER_LOGIN"); money = real
+  pm(5 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 0, "a 0 read at login: the next change starts over")
+  pm(-5 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -5 * GOLD .. ":nil", "after that, changes are measured again")
+
   -- what was open
   reset()
   A.Events.Dispatch("GOSSIP_SHOW"); pm(-30 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
@@ -155,8 +175,8 @@ return function(A, eq, fresh, NOW)
   -- AH mail money (the AH recorder books it) explains the change through the mail hook
   reset()
   local hooks = {}
-  local rawHook, rawHeader, rawInvoice, rawTake = hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney
-  TakeInboxMoney = function() end
+  local rawHook, rawHeader, rawInvoice, rawTake, rawSend = hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney, SendMail
+  TakeInboxMoney, SendMail = function() end, function() end
   hooksecurefunc = function(owner, name, fn) hooks[name] = fn end
   GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction successful: Linen Cloth", 95 * GOLD, 0 end
   GetInboxInvoiceInfo = function() return "seller" end
@@ -166,7 +186,21 @@ return function(A, eq, fresh, NOW)
   hooks.TakeInboxMoney(1); advance(0.2) -- hooked twice by the client: still one claim
   pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
   eq(#db.other, 1, "a second change is not explained by the same mail taken twice")
-  hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney = rawHook, rawHeader, rawInvoice, rawTake
+  -- two identical AH mails, one after the other at the same index (an open-all): each claims its own change
+  reset(); A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  hooks.TakeInboxMoney(1); pm(95 * GOLD); A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  hooks.TakeInboxMoney(1); pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(#db.other, 0, "the second identical AH mail after an inbox update claims its change too")
+  -- a send that failed takes its claim back with its records
+  reset()
+  local rawMoney, rawCOD, rawPrice = GetSendMailMoney, GetSendMailCOD, GetSendMailPrice
+  GetSendMailMoney, GetSendMailCOD, GetSendMailPrice = function() return 10 * GOLD end, function() return 0 end, function() return 30 end
+  hooks.SendMail("Bob", "Gift"); advance(0.2)
+  A.Events.Dispatch("MAIL_FAILED")
+  pm(-10 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "other:Unattributed:" .. -10 * GOLD .. ":nil", "a failed send's records and claims are gone")
+  GetSendMailMoney, GetSendMailCOD, GetSendMailPrice = rawMoney, rawCOD, rawPrice
+  hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney, SendMail = rawHook, rawHeader, rawInvoice, rawTake, rawSend
 
   -- a quest reward found by the money change is the quest's
   reset()
