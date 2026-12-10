@@ -363,6 +363,8 @@ local function skillTooLow(ctx, item)
   return need ~= nil and skill < need
 end
 
+SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character cannot disenchant
+
 -- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true

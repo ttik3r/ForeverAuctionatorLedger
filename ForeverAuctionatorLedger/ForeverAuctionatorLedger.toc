@@ -65,6 +65,7 @@ Source/Ledger/Kept.lua
 Source/Ledger/IgnoredItems.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/MailHelper.lua
+Source/Ledger/DEHelper.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua
@@ -156,6 +157,7 @@ Source/UI/BagsColumns.lua
 Source/UI/AHPanel.lua
 Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua
+Source/UI/DEHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/MailToast.lua
 Source/UI/SettingsPage.lua

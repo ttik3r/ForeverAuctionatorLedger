@@ -75,6 +75,8 @@ T("PGMenuTemplate", function(f)
 end)
 
 -- ## buttons
+-- A click on a secure button does its action from its attributes: the mock logs what the client would cast, never casts.
+T("SecureActionButtonTemplate", function(b) b._secure = true end)
 local function buttonLook(b)
   local t = b:CreateTexture(nil, "BACKGROUND")
   t:SetAllPoints(); t._btnbg = true

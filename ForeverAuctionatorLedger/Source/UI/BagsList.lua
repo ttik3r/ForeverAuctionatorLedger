@@ -154,6 +154,7 @@ function UI.CreateBagsList(parent, opts)
     r.name:SetWordWrap(false)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(self, button)
+      if self.e and self.e.g and self.e.g.action == "de" then return UI.OpenDisenchant() end -- the Disenchant header opens the helper
       local it = self.e and self.e.it
       if not (it and it.itemID) then return end
       if button == "RightButton" then
@@ -170,7 +171,12 @@ function UI.CreateBagsList(parent, opts)
     end)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
-      if it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name, ahOpen()) end
+      if self.e and self.e.g and self.e.g.action == "de" and GameTooltip then
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(L["Disenchant helper"], 1, 0.82, 0)
+        GameTooltip:AddLine(L["Click: open the Disenchant helper"], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+      elseif it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name, ahOpen()) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     bl.rows[i] = r
@@ -240,7 +246,7 @@ function UI.CreateBagsList(parent, opts)
           r.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[e.g.action], e.g.label, GREY, e.g.count))
           local gt = U.CoinsShort(e.g.total)
           r.amount:SetText(e.g.action == SA.KEEP and S.Color(gt, "muted") or ("|cffffd100" .. gt .. "|r")) -- kept: outside the total
-          r:EnableMouse(false)
+          r:EnableMouse(e.g.action == "de") -- the Disenchant header opens the helper
         elseif e then
           local it = e.it
           e.name = nameOf(it)
