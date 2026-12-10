@@ -449,6 +449,9 @@ do
 
   tradeTab("plan", "Plan")
   tickWalks()
+  -- the dummy data's cheap deals (vendor ones) make copper: under Plan's 1g minimum nothing would fit 97s
+  local minNet = A.Plan.MIN_NET
+  A.Plan.MIN_NET = 0
   local plan, savedInvest = view.pages.goldmaking.planView, st.planInvest
   click(plan.box.edit, "Plan invest box")
   plan.box.edit:SetText("")
@@ -459,6 +462,7 @@ do
     "Plan: the summary under a gold should fit, its note giving way")
   check(divider and divider:GetText():find("Over budget", 1, true) and fits(divider), "Plan: the Over budget line should fit")
   st.planInvest = savedInvest
+  A.Plan.MIN_NET = minNet
 
   SE.SetTextSize(st, textKey); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings()
   win:SetSize(w, h)
@@ -3124,6 +3128,9 @@ do
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
+  -- the dummy data's vendor deals make copper, under Plan's 1g minimum: drop it to reach the Vendor routing
+  local minNet = A.Plan.MIN_NET
+  A.Plan.MIN_NET = 0; dp:RefreshPlan(); tickSeconds(0.2)
   local vdAction
   for _, a in ipairs(pv.result.actions) do if a.kind == "vendor" then vdAction = a end end
   check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")
@@ -3132,6 +3139,7 @@ do
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
+  A.Plan.MIN_NET = minNet; dp:RefreshPlan(); tickSeconds(0.2)
   for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
@@ -3178,7 +3186,7 @@ do
   Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
   -- a row click only selects (the detail fills, the tool stays closed); only the detail's button opens it; a second click clears
   check(not pv.go:IsEnabled(), "nothing selected: the detail button should be disabled")
-  local want = { hit = "sniper", craft = "crafts" }
+  local want = { hit = "sniper", craft = "crafts", de = "de", vendor = "vendor" }
   local prow = rowWhere(function(d) return d.kind ~= nil and d.target ~= nil end)
   check(prow, "plan has no action row to select")
   if prow then
