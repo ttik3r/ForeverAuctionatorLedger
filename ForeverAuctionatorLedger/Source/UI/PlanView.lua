@@ -179,6 +179,15 @@ function UI.CreatePlanView(parent, ctx, opts)
     goBtn:SetLabel(A.L["Open in %s"]:format(k.tool))
   end
 
+  -- The note beside the summary gives way when the summary needs its room (amounts in silver and copper, a large
+  -- text size).
+  local noteText = ""
+  local function fitNote()
+    sumNote:SetText(noteText)
+    local room = (bar:GetWidth() or 0) - 2 * (PAD + 4) - 12 - sumNote:GetUnboundedStringWidth()
+    if sumText:GetUnboundedStringWidth() > room then sumNote:SetText("") end
+  end
+
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
@@ -247,6 +256,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     else list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -top) end
     list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(DETAIL_W + gap), 0)
     view.sf = sf
+    fitNote()
   end
   view.layout = layout
 
@@ -275,7 +285,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     if #res.rest > 0 then
       local gold = false
       for _, a in ipairs(res.rest) do if a.blocked == "gold" then gold = true end end
-      rows[#rows + 1] = { divider = true, noIcon = true, text = gold
+      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = gold
         and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
         or A.L["No bag space · %d more"]:format(#res.rest) }
       for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
@@ -339,7 +349,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     modulesLink:SetShown(not any)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
-      sumNote:SetText("")
+      noteText = ""
       if listMsg then rows = {}; self.rows = rows end
     else
       local back = T.gold + T.net
@@ -347,10 +357,11 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      sumNote:SetText(guess and A.L["Sell chances are guesses: no sales of yours yet"]
+      noteText = guess and A.L["Sell chances are guesses: no sales of yours yet"]
         or res.dropped > 0 and A.L["%d under %s left out · Expected: profit x chance to sell"]:format(res.dropped, pct(P.MIN_RETURN))
-        or A.L["Expected: each profit weighted by its chance to sell"])
+        or A.L["Expected: each profit weighted by its chance to sell"]
     end
+    fitNote()
     list:SetEmptyText(listMsg or "")
     list:SetRows(rows)
     -- the selection follows the action (kind + target); it goes when the action left the plan

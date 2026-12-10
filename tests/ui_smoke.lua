@@ -214,10 +214,10 @@ check(not t:find("Open your bags to record net worth", 1, true), "ledger net wor
 do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
   local tx = visibleTexts()
   for _, h in ipairs({ "CASH", "MATS", "GEAR", "CONS", "OTHER" }) do check(tx:find(h, 1, true), "net worth panel lacks the column " .. h) end
-  local function worthRow(char)
+  local function worthRow(char) -- the given character's row, else the first without a breakdown
     for _, e in ipairs(PG.frameOrder()) do
       local d = e.f.d
-      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (not char or d.char == char) then return e.f end
+      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (char and d.char == char or not char and not d.parts) then return e.f end
     end
   end
   local row = worthRow()
@@ -393,6 +393,78 @@ checkNoErrors("ledger open")
 -- every nav page, in order
 for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goblinomics", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
+end
+
+-- FAL-328: long values fit where a player reaches them through the tabs: two-unit amounts on Stats > Characters, the
+-- aging-stock change on the Ledger tile, a long crate fill and the Plan's summary under a gold, at the smallest window
+-- and the largest text.
+do
+  local SE, Sk = A.Settings, A.UI.Skin
+  local st = A.UI.Settings()
+  local w, h = win:GetSize()
+  local textKey = st.textSize
+  local function fits(fs)
+    local lay = fs and visible(fs) and PG.textLayout(fs, fs:GetWidth())
+    return lay and not lay.cut and lay.h <= fs:GetHeight() + 0.5 or false
+  end
+  local function clickTab(f, name) click(f, name); tickSeconds(0.5) end
+  local function tradeTab(key, label) -- at the largest text the destinations past the window's width fold into More
+    if visible(view.tradeTabs[key]) then return clickTab(view.tradeTabs[key], label) end
+    click(menuEntry(openMenu(view.tradeFlow.more, "trading More menu"), label), "More > " .. label); tickSeconds(0.5)
+  end
+  local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred
+    local fs
+    list.scrollBox:ForEachFrame(function(row)
+      if row.data and pred(row.data) and visible(row) then
+        for i, c in ipairs(list.columns) do if c.key == key then fs = row.cells[i].fs end end
+      end
+    end)
+    return fs
+  end
+
+  clickTab(view.tabs.stats, "Stats")
+  clickTab(view.pages.stats.rows.chars, "Stats Characters")
+  local worth = view.pages.stats.sections.chars.worthList
+  local function underGold(r) return r.gear ~= nil and r.gear < 10000 and r.other < 10000 end -- silver and copper
+  local gear, other = cell(worth, underGold, "gear"), cell(worth, underGold, "other")
+  check(fits(gear) and fits(other), "Stats > Characters: Gear and Other should show silver and copper whole")
+
+  local largest
+  for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
+  win:SetSize(840, 498)
+  SE.SetTextSize(st, largest.key); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings(); tickSeconds(0.3)
+  for _, pro in ipairs({ false, true }) do
+    if pro then clickTab(view.gob, "Goblinomics switch") end
+    if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end
+    local sub = lp.tiles[5].sub
+    check(sub:GetText():find("Greater Nature Protection Potion", 1, true) and fits(sub),
+      "Ledger: the change tile should show the aging-stock item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+  end
+
+  tradeTab("crates", "Crates")
+  local cr = view.pages.goldmaking.cr
+  clickTab(cr.chips.crates, "Crates view")
+  local fill = cell(cr.list, function(r) return r.crateID == 248704 end, "fillName")
+  check(fill and fill:GetText() == "16 Handful of Copper Bolts" and fits(fill), "Crates: the cheapest fill should fit with its count")
+
+  tradeTab("plan", "Plan")
+  tickWalks()
+  local plan, savedInvest = view.pages.goldmaking.planView, st.planInvest
+  click(plan.box.edit, "Plan invest box")
+  plan.box.edit:SetText("")
+  for ch in ("97s"):gmatch(".") do PG.char(ch) end
+  PG.key("Enter"); tickSeconds(0.5)
+  local divider = cell(plan.list, function(a) return a.divider end, "itemName")
+  check(plan.result.amount == 9700 and #plan.result.steps > 0 and fits(plan.summary) and fits(plan.note),
+    "Plan: the summary under a gold should fit, its note giving way")
+  check(divider and divider:GetText():find("Over budget", 1, true) and fits(divider), "Plan: the Over budget line should fit")
+  st.planInvest = savedInvest
+
+  SE.SetTextSize(st, textKey); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings()
+  win:SetSize(w, h)
+  clickTab(view.gob, "Goblinomics switch off")
+  clickTab(view.tabs.ledger, "Ledger")
+  checkNoErrors("FAL-328 long values")
 end
 
 -- Ledger nav: Bags sits right of Market, opens the Bags page and needs neither the range buttons nor Filters
