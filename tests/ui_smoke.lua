@@ -1689,6 +1689,69 @@ do
   goTo("Activity", "activity")
 end
 
+-- FAL-332: at the smallest window and the largest text, the AH feed keeps the item and character names whole in both
+-- modes: Unit hides first, then Flip (Goblinomics); at the normal text size every column is back
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local big = 0
+  for _, t in ipairs(A.Settings.TEXT_SIZES) do big = math.max(big, t.offset) end
+  local feed = ap.feed
+  local function colOn(key)
+    for i, c in ipairs(feed.columns) do if c.key == key then return not feed.off[i] and feed.headers[i]:IsVisible() end end
+  end
+  local function clipped(where)
+    local n, rows = 0, 0
+    feed.scrollBox:ForEachFrame(function(row)
+      if row:IsVisible() and row.data ~= nil then
+        rows = rows + 1
+        for i, c in ipairs(feed.columns) do
+          if not feed.off[i] and row.cells[i] and row.cells[i].fs then
+            local fs = row.cells[i].fs
+            local full = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
+            if full > (fs:GetWidth() or 0) + 0.5 then
+              n = n + 1
+              if n <= 3 then fail(string.format("%s: the %s cell %q is clipped (%d of %d px)", where, c.key,
+                fs:GetText() or "", math.floor(fs:GetWidth() or 0), math.ceil(full))) end
+            end
+          end
+        end
+      end
+    end)
+    check(rows > 3, where .. ": the feed draws too few rows (" .. rows .. ")")
+    return n
+  end
+  win:SetSize(840, 498); Sk.ApplyTextSize(big); tickSeconds(0.3)
+  for _, pro in ipairs({ true, false }) do
+    local where = "AH feed at 840x498, text +" .. big .. (pro and ", Goblinomics" or ", Ledger")
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), where .. ": Activity tab"); tickSeconds(0.3)
+    click(ap.viewButtons.ah, where .. ": Auction House view"); tickSeconds(0.3)
+    check(ap.feed.frame:IsVisible() and ap.group == "none", where .. ": the feed is not up")
+    clipped(where)
+    for _, k in ipairs({ "t", "kind", "itemName", "qty", "amount", "char" }) do check(colOn(k), where .. ": the " .. k .. " column hid") end
+    if pro then
+      check(not colOn("unit") and colOn("flipNet"), where .. ": Unit should give way first, Flip stay")
+      local fr = rowWhere(function(d) return d.flip ~= nil end)
+      if fr then
+        local x, y = fr:GetCenter(); PG.mouseMove(x, PG.SH - y); tickSeconds(0.1)
+        check(tipText():find("Flip:", 1, true), where .. ": a flip row's tooltip lost its Flip line")
+        PG.mouseMove(1, 1); GameTooltip:Hide()
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); tickSeconds(0.3)
+  for _, pro in ipairs({ true, false }) do
+    A.Mode.Set(pro); tickSeconds(0.3)
+    click(visibleButton("Activity"), "Activity tab at the normal text size"); tickSeconds(0.3)
+    check(colOn("unit") and (colOn("flipNet") == pro), "at the normal text size the AH feed should show Unit"
+      .. (pro and " and Flip" or "") .. (pro and " (Goblinomics)" or " (Ledger)"))
+  end
+  win:SetSize(w0, h0); A.Mode.Set(false); tickSeconds(0.3)
+  goTo("Activity", "activity")
+  checkNoErrors("FAL-332 feed names")
+end
+
 -- an activity row opens Market
 local arow = rowWhere(function(d) return d.itemName ~= nil end)
 check(arow, "no activity row")
