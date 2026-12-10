@@ -5806,6 +5806,64 @@ do
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
 end
+
+-- FAL-350: random-suffix gear on the AH panel's Bags tab is priced per suffix. The Bear version has an Auctionator price
+-- of its own (50000) and sells on the AH; the plain copy is priced from the item id's (520, any suffix's cheapest
+-- listing), under its vendor price.
+do
+  local panel = A.UI.AHPanelFrame()
+  local ID, GR = 7455, "gr:7455:7"
+  local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
+  local PLAIN = "|cff1eff00|Hitem:7455::::::::|h[Knight's Legguards]|h|r"
+  local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+  local saved = { C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID,
+    adb.db[GR], adb.db[tostring(ID)] }
+  local own = { [GR] = 50000, [tostring(ID)] = 520 }
+  local today = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
+  for k, p in pairs(own) do adb.db[k] = { m = p, h = {}, l = {} } end
+  function adb:GetPrice(k) if own[k] then return own[k] end return saved[4](self, k) end
+  function adb:GetPriceHistory(k)
+    if not own[k] then return saved[5](self, k) end
+    local out = {}
+    for d = today, today - 4, -1 do out[#out + 1] = { rawDay = d, minSeen = own[k], maxSeen = own[k], available = 3 } end
+    return out
+  end
+  v1.GetAuctionPriceByItemID = function(c, id) if own[tostring(id)] then return own[tostring(id)] end return saved[6](c, id) end
+  U.DBKeyFromLink = function(link, cb) cb(link:find("of the Bear", 1, true) and { GR, tostring(ID) } or { tostring(ID) }) end
+  C_Item.GetItemInfo = function(item, ...)
+    local isOurs = item == ID or (type(item) == "string" and item:find("item:" .. ID .. ":", 1, true))
+    if not isOurs then return saved[2](item, ...) end
+    local name = type(item) == "string" and item:match("%[(.-)%]") or "Knight's Legguards"
+    return name, type(item) == "string" and item or PLAIN, 2, 30, 25, "Armor", "Mail", 1, "INVTYPE_LEGS", 134583, 500, 4, 3
+  end
+  local slots = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = PLAIN } }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
+  A.History.Bump(); A.ItemStats.Invalidate()
+  check(panel and panel:IsShown(), "AH panel not shown for the suffix gear check")
+  if panel and panel:IsShown() then
+    click(panel.tabs[2], "AH panel Bags tab (suffix gear)")
+    tickSeconds(1)
+    checkNoErrors("ah panel bags suffix gear")
+    local R = A.SellAdvisor.state.result
+    local ways = {}
+    for _, g in ipairs(R and R.groups or {}) do
+      for _, it in ipairs(g.items) do if it.itemID == ID then ways[#ways + 1] = g.action .. ":" .. tostring(it.link == BEAR) end end
+    end
+    table.sort(ways)
+    check(table.concat(ways, ",") == "ah:true,vendor:false", "suffix gear rows: want the Bear copy on the AH and the plain one at the vendor, got " .. table.concat(ways, ","))
+    panel.bags:Render()
+    local shown = false
+    for _, r in ipairs(panel.bags.rows) do
+      if r:IsShown() and r.e and r.e.it and r.e.it.link == BEAR and (r.amount:GetText() or ""):find(A.Util.CoinsShort(r.e.it.total), 1, true) then shown = true end
+    end
+    check(shown, "the Bear row is not on the Bags tab with its own total")
+    click(panel.tabs[1], "AH panel Recent tab (suffix gear)")
+  end
+  C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+  adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
+  A.History.Bump(); A.ItemStats.Invalidate()
+end
 PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
 checkNoErrors("end")

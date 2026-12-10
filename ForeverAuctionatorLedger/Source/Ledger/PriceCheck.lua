@@ -40,13 +40,13 @@ function PC.SetChannel(s, channel, on)
   s.priceCheckChannels[channel] = on
 end
 
--- "!pc [Item Link]" or "!pc Name" -> { itemID = n } | { name = text } | nil
+-- "!pc [Item Link]" or "!pc Name" -> { itemID = n, link } | { name = text } | nil
 function PC.Parse(text)
   if type(text) ~= "string" then return nil end
   local cmd, rest = text:match("^%s*(%S+)%s+(.-)%s*$")
   if not cmd or cmd:lower() ~= "!pc" or rest == "" then return nil end
   local id = rest:match("item:(%d+)")
-  if id then return { itemID = tonumber(id) } end
+  if id then return { itemID = tonumber(id), link = rest:match("|Hitem:.-|h.-|h") } end
   return { name = rest }
 end
 
@@ -110,7 +110,8 @@ local function lookup(req)
   local id = req.itemID or (A.Purchase and A.Purchase.IDForName and A.Purchase.IDForName(req.name))
   if not id then return req.name, nil end
   local name = (A.Market and A.Market.NameOf(id)) or req.name
-  local price = A.History.HomePrice(id)
+  -- a link prices its own version (a random-suffix version's price); a name, the item id's
+  local price = A.History.HomePriceOf(id, req.link)
   local ageSec
   if price and not A.History.Neutral() then
     local days = A.History.AuctionAge(id)

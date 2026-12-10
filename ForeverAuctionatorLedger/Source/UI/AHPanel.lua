@@ -529,10 +529,10 @@ end
 
 local COLOR = { high = "|cff40ff40", medium = "|cffffd100", low = "|cffff8040", stale = "|cff9d9d9d" }
 
-local function homePrice(itemID)
+local function homePrice(itemID, link)
   local H = A.History
-  if not (H and H.HomePrice) then return nil end
-  local ok, p = pcall(H.HomePrice, itemID)
+  if not (H and H.HomePriceOf) then return nil end
+  local ok, p = pcall(H.HomePriceOf, itemID, link)
   return ok and type(p) == "number" and p > 0 and p or nil
 end
 
@@ -593,7 +593,7 @@ local function updateHint(f, db, now, char, extra)
   local text, advice
   if selected and selected.itemID then
     local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
-    local market = homePrice(selected.itemID)
+    local market = homePrice(selected.itemID, selected.link)
     local ok, h = pcall(A.ItemStats.Hint, db, item, now)
     if ok and h then text = hintText(h, market)
     elseif ok then text = "|cffffd100" .. A.L["Post at"] .. "|r " .. GREY .. A.L["no sales recorded"] .. "|r" end

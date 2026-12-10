@@ -258,14 +258,44 @@ function H.Has(key)
   return d ~= nil and type(d.db[key]) == "table"
 end
 
--- db key for an item id or item link (basic key; gear variants are not resolved here).
+-- Auctionator's keys for a link (Utilities.DBKeyFromLink), when it answers at once (the item is loaded): { versionKey,
+-- basicKey } for gear with a version of its own ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"), { basicKey }
+-- for the rest. A module-level catcher, not a closure per call; a late answer (the item loading later) lands in
+-- keysOut, which the next call clears first.
+local keysOut
+local function catchKeys(keys) keysOut = keys end
+local function keysFromLink(link)
+  keysOut = nil
+  Auctionator.Utilities.DBKeyFromLink(link, catchKeys)
+  return keysOut
+end
+
+-- db key for an item id or item link. A link of gear with a version of its own gets that version's key (random-suffix
+-- gear: "gr:<id>:<suffix>") when Auctionator's database holds a price for it, as Auctionator prices the link itself
+-- (GetAuctionPriceByItemLink: the first of its keys with a price). Without one it gets the basic key, the item id, which
+-- holds the cheapest listing of any version; H.IsExact(link) answers false for that. An id, or a link of an item the
+-- client has not loaded yet, gets the basic key.
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end
   if type(itemOrLink) ~= "string" then return nil end
+  local d = database()
+  if d then
+    local ok, keys = pcall(keysFromLink, itemOrLink)
+    local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
+    if type(k) == "string" and type(d.db[k]) == "table" then return k end
+  end
   local ok, key = pcall(basicKey, itemOrLink)
   if ok and key then return key end
   local id = itemOrLink:match("item:(%d+)")
   return id
+end
+
+-- The home market price (H.HomePrice) of an item as its link prices it: the price of the link's own version
+-- (H.DBKeyForItem) when that differs from the item id's, else the item id's. link may be nil.
+function H.HomePriceOf(itemID, link)
+  local key = link and H.DBKeyForItem(link)
+  if key and key ~= tostring(itemID) then return H.HomePrice(nil, key) end
+  return H.HomePrice(itemID)
 end
 
 -- Ask Auctionator to call fn after its full and incremental scans (public API).

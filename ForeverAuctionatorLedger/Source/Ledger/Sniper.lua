@@ -465,7 +465,7 @@ function S.Step()
         if not sok then
           st.failed = st.failed + 1
         else
-          st.awaiting = { itemID = e.itemID, value = value, threshold = thr, t = now() }
+          st.awaiting = { itemID = e.itemID, entry = e, value = value, threshold = thr, t = now() }
           fire("progress")
           return true, "searching " .. e.itemID
         end
@@ -507,6 +507,33 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
     inexact = inexact }
 end
 
+-- A gear listing's own version (FAL-350): random-suffix gear has a price key per suffix (History.DBKeyForItem), and the
+-- item id's key holds the cheapest listing of any suffix. A listing whose link has a key of its own is judged against
+-- that key's value and threshold, and its trust against that key's history; else against the item's (aw). Only with
+-- the default value (no provider) on a resale scan (no purpose). Kept per key on aw for the rest of its results.
+local function versionOf(st, aw, link, search)
+  if st.purpose or st.valueOf or provider or type(link) ~= "string" then return aw end
+  local key = A.History and A.History.DBKeyForItem(link)
+  if not key or key == tostring(aw.itemID) then return aw end
+  aw.versions = aw.versions or {}
+  local v = aw.versions[key]
+  if v == nil then
+    v = false
+    local ok, val = pcall(A.Market.ValueOf, key, nil, nil, st.ah)
+    local value = ok and type(val) == "table" and val.value
+    local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
+    if thr and thr > 0 then
+      v = { itemID = aw.itemID, value = value, threshold = thr }
+      if A.Trust then
+        local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
+        v.trustCtx = okT and ctx or nil
+      end
+    end
+    aw.versions[key] = v
+  end
+  return v or aw
+end
+
 local function results(itemID, commodity, itemKey)
   local st = scan
   local aw = st and st.awaiting
@@ -535,11 +562,12 @@ local function results(itemID, commodity, itemKey)
     end
   end
   local trustCtx
+  local search = { listed = listed, listings = depth }
   if A.Trust and #list > 0 then
     if st.purpose then
-      trustCtx = { search = { listed = listed, listings = depth } } -- judged on the DE value: no resale context
+      trustCtx = { search = search } -- judged on the DE value: no resale context
     else
-      local ok, ctx = pcall(A.Trust.Context, itemID, time(), { listed = listed, listings = depth }, st.ah)
+      local ok, ctx = pcall(A.Trust.Context, itemID, time(), search, st.ah)
       trustCtx = ok and ctx or nil
     end
   end
@@ -556,8 +584,9 @@ local function results(itemID, commodity, itemKey)
         local buyout = tonumber(r.buyoutAmount)
         if buyout and buyout > 0 and r.auctionID then
           local unit = math.floor(buyout / qty)
-          if unit <= aw.threshold then
-            addHit(st, makeHit(aw, unit, qty, r.auctionID, buyout, false, r.itemLink, trustCtx, st.purpose, st.ah))
+          local w = versionOf(st, aw, r.itemLink, search)
+          if unit <= w.threshold then
+            addHit(st, makeHit(w, unit, qty, r.auctionID, buyout, false, r.itemLink, w.trustCtx or trustCtx, st.purpose, st.ah))
           end
         end
       end
