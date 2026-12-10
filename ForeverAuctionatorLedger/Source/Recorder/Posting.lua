@@ -194,12 +194,12 @@ function P.OnCancel(auctionID)
   pendingCancels[#pendingCancels + 1] = { auctionID = auctionID, t = now }
 end
 
--- A post made within CANCEL_WINDOW whose deposit is `drop` and not yet taken, or nil.
 -- What a posting is worth: its unit price (buyout, else bid) x quantity; nil when either is missing.
 local function postValue(p)
   return p and p.unit and p.qty and p.unit * p.qty or nil
 end
 
+-- A post made within CANCEL_WINDOW whose deposit is `drop` and not yet taken, or nil.
 local function depositPost(drop, now)
   for _, p in pairs(A.DB.Get().postings) do
     if (p.state == "pending" or p.state == "open") and p.deposit == drop and not depositsSeen[p]
