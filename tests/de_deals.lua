@@ -140,6 +140,7 @@ return function(A, eq, fresh, NOW)
     for i, r in ipairs(top) do got[i] = r.key end
     eq(table.concat(got, ","), table.concat(want, ","), "limit 10: the first 10 rows of the full ranking, in order")
     eq(topSt.profitable, profitable, "limit 10: rows past the limit still count as profitable")
+    eq(topSt.rows, #all, "limit 10: st.rows counts every row, so the header's \"profitable of rows\" never reads more profitable than rows")
     eq(top[10].mats ~= nil and top[10].deFaction ~= nil, true, "a kept row is a whole row")
   end
 
@@ -278,8 +279,12 @@ return function(A, eq, fresh, NOW)
   db.candles["101"] = {}
   for i = 0, 19 do db.candles["101"][day - i] = { c = 5000, a = 5 } end
   kind = DD.Act({ itemID = 101, name = "Gear B", itemName = "Gear B", de = 900 })
-  eq(kind, "search", "AH open: Sniper search"); eq(sent[1], 101, "the item is searched")
-  eq(#sent, 1, "one search for one click")
+  eq(kind, "list", "AH open: the click still puts it on the shopping list"); eq(#sent, 0, "a click sends no Sniper search")
+  -- a Sniper scan with the disenchant purpose (Sniper.Start opts.purpose)
+  local S = A.Sniper
+  local okStart = S.Start({ { itemID = 101, mode = "max", max = 900 } }, { valueOf = function() return 900 / (1 - S.Cut()) end, purpose = "de" })
+  eq(okStart and S.Step() and sent[1], 101, "the purpose scan searches the item")
+  eq(#sent, 1, "one search for one step")
   -- a listing at or below the DE value becomes a hit, its profit is the DE value minus the price
   C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
   C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
