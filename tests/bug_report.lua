@@ -4,6 +4,30 @@ return function(A, eq, fresh, NOW)
   local function has(s, part) return s:find(part, 1, true) ~= nil end
   local function decode(s) return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
   local function param(url, key) return decode(url:match("[?&]" .. key .. "=([^&]*)") or "") end
+  -- True when s is well-formed UTF-8 (no cut character, no stray continuation byte).
+  local function utf8ok(s)
+    local i, n = 1, #s
+    while i <= n do
+      local c = s:byte(i)
+      local len = c < 0x80 and 1 or (c >= 0xC2 and c <= 0xDF) and 2 or (c >= 0xE0 and c <= 0xEF) and 3
+        or (c >= 0xF0 and c <= 0xF4) and 4 or nil
+      if not len or i + len - 1 > n then return false end
+      for j = i + 1, i + len - 1 do
+        local b = s:byte(j)
+        if b < 0x80 or b > 0xBF then return false end
+      end
+      i = i + len
+    end
+    return true
+  end
+  -- Names, realms, gold and item names of the fixture below: none may reach the text, the Discord line or the link.
+  local LEAKS = { "Arthas", "Area52", "Jaina", "Proudmoore", "123456", "Silk Cloth" }
+  local function noLeaks(r, what)
+    for _, shape in ipairs({ "text", "discord", "url" }) do
+      local s = shape == "url" and decode(r.url) or r[shape]
+      for _, leak in ipairs(LEAKS) do eq(s:find(leak, 1, true), nil, what .. ": " .. shape .. " leaks " .. leak) end
+    end
+  end
   local function build(db, env)
     env = env or {}
     env.version = env.version or "1.2.3"
@@ -29,12 +53,7 @@ return function(A, eq, fresh, NOW)
   eq(has(r.text, "Area: general | Problem: Other"), true, "no picks read as area general, problem other")
 
   -- Privacy: no character name, realm, gold amount or item name from the fixture appears in any shape.
-  for _, shape in ipairs({ "text", "discord", "url" }) do
-    local s = shape == "url" and decode(r.url) or r[shape]
-    for _, leak in ipairs({ "Arthas", "Area52", "Jaina", "Proudmoore", "123456", "Silk Cloth" }) do
-      eq(s:find(leak, 1, true), nil, shape .. " leaks " .. leak)
-    end
-  end
+  noLeaks(r, "no picks")
   eq(has(r.text, "No names, realms or gold amounts are included. Review before posting."), true,
     "report carries the privacy header")
 
@@ -96,11 +115,12 @@ return function(A, eq, fresh, NOW)
   eq(has(cr, "crates: module off"), true, "an off module's facts say it is off")
   eq(has(cr, "Modules off: crates"), true, "the modules-off line names it")
   A.Modules.Set("crates", true)
-  -- Every area builds without a failed fact on a fresh save.
+  -- Every area and problem builds without a failed fact on a fresh save, and leaks nothing.
   for _, a in ipairs(BR.Areas()) do
     for _, p in ipairs(BR.PROBLEMS) do
       local out = build(db, { area = a.key, problem = p.key })
       eq(out.text:find("failed:", 1, true), nil, "facts fail for area " .. a.key .. ", problem " .. p.key)
+      noLeaks(out, a.key .. "/" .. p.key)
     end
   end
 
@@ -136,12 +156,48 @@ return function(A, eq, fresh, NOW)
   eq(has(param(url, "report"), "Area: market | Problem: Wrong number"), true, "the link fills the report")
   eq(has(param(url, "report"), "\nAddon 1.2.3"), true, "the report keeps one fact per line")
   eq(url:find("[^%w%-%._~%%:/?&=]"), nil, "the link has no unescaped characters")
-  -- A long report: errors and facts are cut until the link fits.
+  -- Characters with a meaning in a link are escaped: the typed text comes back whole and adds no field.
+  local marks = build(db, { text = "Bought 5 & sold 3 #2 + tax = 0 100%" })
+  eq(param(marks.url, "steps"), "Bought 5 & sold 3 #2 + tax = 0 100%", "& # + = % in the typed text survive the link")
+  eq(marks.url:find("[#+ ]"), nil, "the link has no raw # + or space")
+  eq(select(2, marks.url:gsub("&", "")), 4, "the link has exactly the title, version, steps and report fields")
+  -- A long report: the generic lines go first, then errors, and the picked area's facts stay.
   local errs = {}
-  for i = 1, 20 do errs[i] = { t = NOW, event = "E", msg = "Foo.lua:" .. i .. ": " .. string.rep("long error text ", 14) } end
+  for i = 1, 20 do errs[i] = { t = NOW, event = "E", msg = "Foo.lua:" .. i .. ": " .. string.rep("\229\148\174", 80) } end
   local big = build(db, { area = "tooltip", problem = "slow", text = string.rep("words ", 50), errors = errs })
   eq(#big.url <= BR.URL_MAX, true, "a long report's link fits (" .. #big.url .. ")")
-  eq(has(param(big.url, "report"), "Area: tooltip"), true, "the cut link keeps the picks")
+  local bigReport = param(big.url, "report")
+  eq(has(bigReport, "Area: tooltip"), true, "the cut link keeps the picks")
+  eq(has(bigReport, "\ntooltip: "), true, "the cut link keeps the picked area's facts")
+  eq(has(bigReport, "\nSlow: "), true, "the cut link keeps the problem's facts")
+  eq(has(bigReport, "Look: ") or has(bigReport, "Records: "), false, "the cut link drops the generic lines first")
   eq(has(big.text, "Errors (20 kinds):"), true, "the dialog text keeps every error kind count")
   eq(select(2, big.text:gsub("\n  Foo%.lua", "")), BR.ERROR_KINDS, "the dialog text lists the newest kinds only")
+
+  -- Cuts never split a UTF-8 character.
+  eq(BR.Cut("a\208\191\209\128", 2), "a", "a cut inside a 2-byte character backs up before it")
+  eq(BR.Cut("a\229\148\174", 3), "a", "a cut inside a 3-byte character backs up before it")
+  eq(BR.Cut("\229\148\174\229\148\174", 3), "\229\148\174", "a cut at a character's end keeps it")
+  eq(BR.Cut("abcdef", 4), "abcd", "ASCII cuts at the byte")
+  eq(BR.Cut("abc", 10), "abc", "a short text is not cut")
+  -- Russian and Chinese typed text and errors, long enough for every cap: the title (70), the typed text (300), an
+  -- error (240), the Discord line (1900) and the link. The prefixes put the title and typed-text caps inside a
+  -- character (asserted first, so the case keeps testing what it says).
+  local ru = "x" .. string.rep("\208\191\209\128\208\190\208\180\208\176\208\182\208\176", 40) -- "продажа"
+  local zh = "xy" .. string.rep("\229\148\174\229\135\186\230\178\161\232\174\176\229\189\149", 40) -- "售出没记录"
+  for name, said in pairs({ ruRU = ru, zhCN = zh }) do
+    eq(utf8ok(said:sub(1, 70)) or utf8ok(said:sub(1, BR.TEXT_MAX)), false, name .. ": a byte cut would split a character")
+    local errsU = {}
+    for i = 1, 6 do errsU[i] = { t = NOW, event = "E", msg = "Foo.lua:" .. i .. ": " .. zh } end
+    local addons = {}
+    for i = 1, 40 do addons[i] = "SomeAddon" .. i .. " 1.0" end
+    local u = build(db, { area = "sniper", problem = "error", text = said, errors = errsU, addons = addons })
+    eq(#u.discord <= BR.DISCORD_MAX, true, name .. ": the Discord line fits")
+    eq(#u.url <= BR.URL_MAX, true, name .. ": the link fits")
+    for what, s in pairs({ text = u.text, discord = u.discord, title = u.title, steps = param(u.url, "steps"),
+      report = param(u.url, "report"), error = param(u.url, "error"), urltitle = param(u.url, "title") }) do
+      eq(utf8ok(s), true, name .. ": the " .. what .. " is valid UTF-8")
+    end
+    eq(u.discord:sub(-3), "...", name .. ": the Discord line was cut")
+  end
 end

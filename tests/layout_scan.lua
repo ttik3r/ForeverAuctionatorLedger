@@ -207,9 +207,9 @@ function Scan.findings(PG, roots, names, private)
             local box = width
             local lay = PG.textLayout(o, box)
             local cut = lay.cut or lay.w > box + TOL or lay.h > height + TOL
-            -- A one-line edit box scrolls its text in the client (the cursor moves along it), so it never cuts it.
+            -- A read-only copy box (Skin.LinkBox) holds a long line on purpose and scrolls it in the client.
             local owner = o._parent
-            local scrolls = owner and owner._ctype == "EditBox" and owner._fs == o and not owner._multi
+            local scrolls = owner and owner._ctype == "EditBox" and owner._fs == o and rawget(owner, "readOnly")
             if cut and not scrolls and not tooltipName(o, names or {}) then
               add("truncated", o, nil, string.format("  [needs %.0f, box %.0f, %d lines of height %.0f in %.0f]", PG.textLayout(o).w, width, #lay.lines, lay.h, height))
             end

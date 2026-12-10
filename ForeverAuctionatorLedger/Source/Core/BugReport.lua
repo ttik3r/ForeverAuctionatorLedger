@@ -62,6 +62,18 @@ function BR.AreaFor(page, trade)
   return page and A.Modules.ForPage(page) or "general"
 end
 
+-- The first n bytes of s or fewer, never ending inside a UTF-8 character (a continuation byte, 0x80-0xBF, would
+-- start what is left).
+function BR.Cut(s, n)
+  if #s <= n then return s end
+  while n > 0 do
+    local b = s:byte(n + 1)
+    if b < 0x80 or b > 0xBF then break end
+    n = n - 1
+  end
+  return s:sub(1, n)
+end
+
 -- Scrubs error text: item links and coin textures become <item>/<money>, money amounts become <money>, file paths
 -- reduce to file:line, and Name-Realm pairs become <char>.
 function BR.Scrub(text)
@@ -76,14 +88,14 @@ function BR.Scrub(text)
 end
 
 -- What the player typed, on one line: an item they linked reads "[Name] (item 1234)", other codes go, and it is
--- capped at BR.TEXT_MAX characters.
+-- capped at BR.TEXT_MAX bytes.
 function BR.Clean(text)
   text = tostring(text or "")
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
   text = text:gsub("|Hitem:(%d+)[^|]*|h(.-)|h", "%2 (item %1)")
   text = text:gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", "")
   text = text:gsub("||", "|"):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-  if #text > BR.TEXT_MAX then text = text:sub(1, BR.TEXT_MAX) .. "..." end
+  if #text > BR.TEXT_MAX then text = BR.Cut(text, BR.TEXT_MAX) .. "..." end
   return text
 end
 
@@ -396,7 +408,7 @@ local function errorLines(errors, now, max)
   for i = #errors, 1, -1 do
     local e = errors[i]
     local msg = BR.Scrub(e.msg)
-    if #msg > 240 then msg = msg:sub(1, 240) .. "..." end
+    if #msg > 240 then msg = BR.Cut(msg, 240) .. "..." end
     local g = seen[msg]
     if g then g.n = g.n + 1 else
       g = { msg = msg, n = 1, t = e.t, event = e.event }
@@ -421,22 +433,26 @@ local function enc(s)
   return (tostring(s):gsub("[^%w%-%._~]", function(c) return string.format("%%%02X", c:byte()) end))
 end
 
--- The GitHub link: the form's title, steps, version, report and error fields. Lines go from the end of the error
--- list, then of the report, then the typed text shortens, until it fits BR.URL_MAX.
-local function issueURL(title, steps, version, report, errors)
-  report, errors = { unpack(report) }, { unpack(errors) }
+-- The GitHub link: the form's title, steps, version, report and error fields. Until it fits BR.URL_MAX, report lines
+-- go in the order of drop (the generic ones), then error lines from the end, then the report lines of later (the
+-- picked area's own facts last). With them all gone the link is far below the limit: the typed text is capped.
+local function issueURL(title, steps, version, report, errors, drop, later)
+  local gone, errs = {}, { unpack(errors) }
   local function build()
+    local lines = {}
+    for i, l in ipairs(report) do if not gone[i] then lines[#lines + 1] = l end end
     local parts = { BR.ISSUE_URL, "&title=", enc(title), "&version=", enc(version) }
     if steps ~= "" then parts[#parts + 1] = "&steps=" .. enc(steps) end
-    parts[#parts + 1] = "&report=" .. enc(table.concat(report, "\n"))
-    if #errors > 0 then parts[#parts + 1] = "&error=" .. enc(table.concat(errors, "\n")) end
+    parts[#parts + 1] = "&report=" .. enc(table.concat(lines, "\n"))
+    if #errs > 0 then parts[#parts + 1] = "&error=" .. enc(table.concat(errs, "\n")) end
     return table.concat(parts)
   end
-  local url = build()
-  while #url > BR.URL_MAX and (#errors > 0 or #report > 1 or #steps > 40) do
-    if #errors > 0 then errors[#errors] = nil
-    elseif #report > 1 then report[#report] = nil
-    else steps = steps:sub(1, math.floor(#steps / 2)) .. "..." end
+  local url, d, l = build(), 1, 1
+  while #url > BR.URL_MAX do
+    if drop[d] then gone[drop[d]] = true; d = d + 1
+    elseif #errs > 0 then errs[#errs] = nil
+    elseif later[l] then gone[later[l]] = true; l = l + 1
+    else break end
     url = build()
   end
   return url
@@ -454,22 +470,25 @@ function BR.Build(db, env)
   local problem = find(BR.PROBLEMS, env.problem) or BR.PROBLEMS[#BR.PROBLEMS]
   local said = BR.Clean(env.text)
 
-  local facts = {}
-  local function add(line) if line then facts[#facts + 1] = line end end
+  -- generic[i]: fact i says nothing about the picked area or problem, so a too-long link drops it first.
+  local facts, generic = {}, {}
+  local function add(line, isGeneric)
+    if line then facts[#facts + 1] = line; generic[#facts] = isGeneric end
+  end
   local game = "Game " .. (env.build or "unknown") .. " " .. (env.locale or "unknown")
   add("Addon " .. (env.version or "unknown") .. " | " .. game .. " | " .. (s.goblinomics and "Goblinomics" or "Ledger mode")
     .. " | open " .. (env.page or "none"))
   local addons = env.auctionator and ("Auctionator " .. (env.auctionatorVersion or "unknown")) or "Auctionator not loaded"
   if env.addons and #env.addons > 0 then addons = addons .. " | " .. table.concat(env.addons, ", ") end
-  add(addons)
+  add(addons, true)
   add("Look: skin " .. (s.skin or "default") .. ", text size " .. (s.textSize or "normal") .. ", scale "
-    .. tostring(s.scale or 1))
+    .. tostring(s.scale or 1), true)
   local off = {}
   for _, m in ipairs(A.Modules.LIST) do if not A.Modules.On(m.key) then off[#off + 1] = m.key end end
-  add("Modules off: " .. (#off > 0 and table.concat(off, ", ") or "none"))
+  add("Modules off: " .. (#off > 0 and table.concat(off, ", ") or "none"), true)
   local counts = {}
   for _, k in ipairs(LISTS) do counts[#counts + 1] = k .. " " .. #(db[k] or {}) end
-  add("Schema " .. tostring(db.version) .. " | Records: " .. table.concat(counts, ", "))
+  add("Schema " .. tostring(db.version) .. " | Records: " .. table.concat(counts, ", "), true)
   if FACTS[area] then add(factLine(area, FACTS[area], db, s, now)) end
   if PROBLEM_FACTS[problem.key] and PROBLEM_FACTS[problem.key] ~= FACTS[area] then
     add(factLine(problem.en, PROBLEM_FACTS[problem.key], db, s, now))
@@ -488,17 +507,22 @@ function BR.Build(db, env)
   for _, line in ipairs(facts) do discord[#discord + 1] = line end
   discord[#discord + 1] = "Errors: " .. (kinds == 0 and "none" or table.concat(errs, " ; ", 1, math.min(3, #errs)))
   local line = table.concat(discord, " | ")
-  if #line > BR.DISCORD_MAX then line = line:sub(1, BR.DISCORD_MAX - 3) .. "..." end
+  if #line > BR.DISCORD_MAX then line = BR.Cut(line, BR.DISCORD_MAX - 3) .. "..." end
 
   local title = "[" .. (areaDef and area or "general") .. "] " .. problem.en
-  if said ~= "" then title = title .. ": " .. (#said > 70 and (said:sub(1, 70) .. "...") or said) end
-  local report = { where }
-  for _, l in ipairs(facts) do report[#report + 1] = l end
+  if said ~= "" then title = title .. ": " .. (#said > 70 and (BR.Cut(said, 70) .. "...") or said) end
+  -- The report field: where, then the facts (fact i is line i + 1); the drop orders for a too-long link.
+  local report, drop, later = { where }, {}, {}
+  for i, l in ipairs(facts) do
+    report[i + 1] = l
+    if generic[i] then drop[#drop + 1] = i + 1 end
+  end
+  for i = #facts, 1, -1 do if not generic[i] then later[#later + 1] = i + 1 end end
   return {
     text = table.concat(text, "\n"),
     discord = line,
     title = title,
-    url = issueURL(title, said, env.version or "", report, errs),
+    url = issueURL(title, said, env.version or "", report, errs, drop, later),
   }
 end
 

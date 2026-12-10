@@ -1321,6 +1321,7 @@ function S.LinkBox(parent, w, text)
   e:SetScript("OnTextChanged", function(self, user)
     if user then self:SetText(text); self:HighlightText() end
   end)
+  e.readOnly = true -- typing puts the text back; the layout scan lets its one line run past the box (it scrolls)
   f.edit = e
   function f:SetValue(t)
     text = t
