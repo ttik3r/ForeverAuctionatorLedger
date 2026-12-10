@@ -569,7 +569,8 @@ function Tooltip:Show()
     fs:SetFontObject(ln.header and "GameTooltipHeaderText" or "GameTooltipText")
     fs.rt:SetFontObject("GameTooltipText")
     fs._wrap = ln.wrap and true or false
-    fs:SetWidth(nil); fs:SetText(ln.text); fs:SetTextColor(ln.r, ln.g, ln.b)
+    fs._w = nil; PG.touchLayout() -- no fixed width (SetWidth takes numbers only)
+    fs:SetText(ln.text); fs:SetTextColor(ln.r, ln.g, ln.b)
     fs.rt:SetText(ln.right or ""); fs.rt:SetTextColor(ln.rr or 1, ln.rg or 1, ln.rb or 1)
     local w = fs:GetStringWidth()
     if ln.wrap and w > 260 then w = 260; fs:SetWidth(260) end

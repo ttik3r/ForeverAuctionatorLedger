@@ -5093,7 +5093,8 @@ do
       checkNoErrors("ah panel bag clicks")
     end
     do -- the window's Bags page: one column per sell way over the same data (UI/BagsColumns.lua)
-      local prevPage, w0, h0, wasShown = view.page, win:GetSize(), win:IsShown()
+      local prevPage, wasShown = view.page, win:IsShown()
+      local w0, h0 = win:GetSize()
       win:Show(); view:SetPage("bags"); tickSeconds(1)
       checkNoErrors("bags page")
       local bp = view.pages.bags
