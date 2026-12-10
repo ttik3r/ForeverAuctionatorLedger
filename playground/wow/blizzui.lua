@@ -53,7 +53,6 @@ function Button:GetDisabledTexture() return self._dt end
 function Button:GetNormalFontObject() return self._nfont and (type(self._nfont) == "string" and _G[self._nfont] or self._nfont) end
 function Button:GetHighlightFontObject() return self._hfont end
 function Button:GetDisabledFontObject() return self._dfont end
-function Button:SetMotionScriptsWhileDisabled(b) self._motionDisabled = b end
 function Button:SetFormattedText(fmt, ...) self:SetText(string.format(fmt, ...)) end
 function Button:GetButtonState() return PG.pressed == self and "PUSHED" or (self._enabled == false and "DISABLED" or "NORMAL") end
 function Button:SetButtonState() end

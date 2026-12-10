@@ -6,13 +6,14 @@
 -- frame. Hover a line for its items; the cog opens Settings > Chat & alerts > Mail helper.
 -- Gold only button (FAL-283): beside the Inbox tab, on that tab only, while the module and settings.mailGold are on. A
 -- press takes the gold of every mail (MH.GoldStart: items, letters and C.O.D. mail stay); a press while it runs stops
--- it. Drag it anywhere: the spot is saved (settings.mailGoldPos), the same Settings block puts it back.
+-- it. With no gold in the mail it is greyed out (FAL-351), its tooltip and drag still working. Drag it anywhere: the
+-- spot is saved (settings.mailGoldPos), the same Settings block puts it back.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
 local MH = A.MailHelper
 
-local W, LINE_H, LINE_GAP, TOP = 180, 24, 4, 26
+local W, LINE_H, LINE_GAP, TOP, LINE_X = 180, 24, 4, 26, 12 -- LINE_X: each side of a line, from the panel's edge
 local GOLD_W, GOLD_H = 130, 24
 local panel, failed, hooked
 local goldBtn, goldFailed
@@ -98,7 +99,7 @@ local function build()
   f.lines = {}
   for i = 1, #MH.ROUTES do
     local b = CreateFrame("Button", nil, inset, "UIPanelButtonTemplate")
-    b:SetSize(W - 24, LINE_H)
+    b:SetHeight(LINE_H)
     b:SetNormalFontObject(UI.Skin.Fonts.normal)
     b:SetHighlightFontObject(UI.Skin.Fonts.base)
     b:SetDisabledFontObject(UI.Skin.Fonts.disable)
@@ -117,7 +118,10 @@ local function build()
       UI.RefreshMailHelper()
     end)
     b.route = i
-    b:SetPoint("TOPLEFT", inset, "TOPLEFT", 6, -6 - (i - 1) * (LINE_H + LINE_GAP))
+    -- equal margins from the panel's edges (the inset sits 4 from the left and 6 from the right: FAL-351)
+    local y = -TOP - 6 - (i - 1) * (LINE_H + LINE_GAP)
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", LINE_X, y)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LINE_X, y)
     b:HookScript("OnEnter", lineEnter)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.lines[i] = b
@@ -128,12 +132,16 @@ end
 function UI.RefreshMailHelper()
   if not (panel and panel:IsShown()) then return end
   scan = MH.Scan()
+  local widest = 0
   for i, b in ipairs(panel.lines) do
     local text, action = MH.Label(i, scan), select(2, MH.Line(i, scan))
     b.action = action
     b:SetText(text)
     b:SetEnabled(action ~= nil)
+    widest = math.max(widest, b:GetTextWidth() or 0)
   end
+  -- a longer translation or a bigger text size widens the panel, the lines keep their margins
+  panel:SetWidth(math.max(W, math.ceil(widest) + 24 + 2 * LINE_X))
 end
 
 -- In front of the mail frame, at the Ledger's scale.
@@ -175,6 +183,7 @@ local function buildGold()
   b:SetDisabledFontObject(UI.Skin.Fonts.disable)
   b:SetText(L["Gold only"])
   b:SetMovable(true)
+  if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end -- the tooltip while greyed out
   b:SetClampedToScreen(true)
   b:RegisterForDrag("LeftButton")
   b:SetScript("OnDragStart", b.StartMoving)
@@ -199,8 +208,9 @@ function UI.RefreshMailGold()
   if MH.GoldRunning() then goldBtn:SetText(L["Stop"])
   else
     scan = MH.GoldScan()
-    goldBtn:SetText(scan.n > 0 and L["Gold only (%d)"]:format(scan.n) or L["No gold"])
+    goldBtn:SetText(scan.n > 0 and L["Gold only (%d)"]:format(scan.n) or L["Gold Only Open"])
   end
+  goldBtn:SetEnabled(scan == nil or scan.n > 0) -- running (Stop) or gold to take
   -- a longer translation or a bigger text size widens it
   goldBtn:SetWidth(math.max(GOLD_W, math.ceil(goldBtn:GetTextWidth() or 0) + 24))
   if GameTooltip and GameTooltip:GetOwner() == goldBtn and GameTooltip:IsShown() then goldEnter(goldBtn, scan) end

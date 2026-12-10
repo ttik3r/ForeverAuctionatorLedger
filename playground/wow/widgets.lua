@@ -148,6 +148,9 @@ function Button:Enable() self._enabled = true; PG.touch() end
 function Button:Disable() self._enabled = false; PG.touch() end
 function Button:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
 function Button:IsEnabled() return self._enabled end
+-- WoW runs a disabled button's OnEnter and OnLeave only with motion scripts on while disabled (PG.updateHover)
+function Button:SetMotionScriptsWhileDisabled(b) self._motionDisabled = b and true or false end
+function Button:GetMotionScriptsWhileDisabled() return self._motionDisabled == true end
 function Button:LockHighlight() self._locked = true; PG.touch() end
 function Button:UnlockHighlight() self._locked = false; PG.touch() end
 function Button:RegisterForClicks(...)
