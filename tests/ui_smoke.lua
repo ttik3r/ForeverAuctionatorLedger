@@ -7255,6 +7255,26 @@ do
       end
       view:SetTrade("ledger"); tickSeconds(0.3)
     end
+    -- FAL-290: rows the card had no room for stay hidden when a refresh brings the same lines again (fillCard once showed
+    -- them again, at their old places over the other rows)
+    do
+      local many = {}
+      for i = 1, 40 do many[i] = { key = "k" .. i, label = "Line " .. i, text = "text of line " .. i } end
+      A.ToolsCard.Lines = function() return many end
+      local w0, h0 = win:GetSize()
+      win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(4)
+      view:SetTrade("ledger"); view:Refresh(); tickSeconds(0.3)
+      local function shownRows()
+        local n = 0
+        for _, r in ipairs(lp.cardRows) do if visible(r) then n = n + 1 end end
+        return n
+      end
+      local placed = shownRows()
+      check(placed > 0 and placed < #many, "the card should drop lines it has no room for at 840x498 Large, shows " .. placed .. " of " .. #many)
+      lp:RefreshCard(); tickSeconds(0.1)
+      check(shownRows() == placed, "a refresh with the same lines showed " .. shownRows() .. " card rows again, " .. placed .. " had room")
+      A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+    end
     A.ToolsCard.Lines = realLines
     view:SetTrade("bags"); tickSeconds(0.3)
     for _, col in ipairs(view.pages.bags.columns.cols) do

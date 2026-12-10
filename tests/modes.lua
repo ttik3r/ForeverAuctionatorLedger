@@ -282,4 +282,23 @@ return function(A, eq, fresh, NOW)
   closeAH(); eq(Mode.Pro(), false, "no stale switch left over")
   Mode.Set(false)
   fresh()
+
+  -- FAL-314: a profile switch, a settings reset or an import during the visit is the player's: closing does not flip back
+  local P = A.Profiles
+  for _, case in ipairs({
+    { "a profile switch", function() P.Create("Other", "copy"); eq(P.Switch("Other"), true, "switch profile") end },
+    { "a settings reset", function() A.Settings.ResetNow(false) end },
+    { "an import", function() eq(A.Export.Import(A.Export.Build(AHLEDGER_DB, NOW), "replace") ~= nil, true, "import") end },
+    { "a plain Notify", function() Mode.Notify() end },
+  }) do
+    fresh()
+    local s = AHLEDGER_DB.settings
+    s.ahGoblinomics = true
+    openAH(); eq(Mode.Pro(), true, case[1] .. ": the AH switched on")
+    case[2]()
+    eq(Mode.Pro(), true, case[1] .. ": Goblinomics is still on, so a stale AH switch would turn it off")
+    closeAH()
+    eq(Mode.Pro(), true, case[1] .. " during the visit: closing the AH leaves the mode alone")
+  end
+  fresh()
 end
