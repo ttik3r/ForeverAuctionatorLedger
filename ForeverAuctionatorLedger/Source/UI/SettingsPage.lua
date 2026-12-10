@@ -293,18 +293,23 @@ local function subHeight(c)
 end
 
 -- Lay out a label-left, control-right cell: the control (ctlW by ctlH) at the right edge, the label and its sub line
--- in the rest. A short label is centred on the control, a long one starts at its top. Returns the height.
+-- in the rest. A short label is centred on the control, a long one starts at its top. Returns the height. The label
+-- is anchored before it is measured: a string not placed yet measures as one unwrapped line.
 local function placeCell(self, c, x, y, cw, ctlW, ctlH)
   local lw = labelWidth(cw, ctlW)
   c.lbl:SetWidth(lw)
-  if c.sub then c.sub:SetWidth(lw) end
+  c.lbl:ClearAllPoints()
+  c.lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5)
+  if c.sub then
+    c.sub:SetWidth(lw)
+    c.sub:ClearAllPoints()
+    c.sub:SetPoint("TOPLEFT", c.lbl, "BOTTOMLEFT", 0, -2)
+  end
   local lh = math.ceil(c.lbl:GetStringHeight() or 0)
   local sh = subHeight(c)
   local lift = math.max(0, math.floor((ctlH - lh - sh) / 2))
   local inner = math.max(ctlH, lh + sh)
-  c.lbl:ClearAllPoints()
-  c.lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5 - lift)
-  if c.sub then c.sub:ClearAllPoints(); c.sub:SetPoint("TOPLEFT", c.lbl, "BOTTOMLEFT", 0, -2) end
+  if lift > 0 then c.lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5 - lift) end
   c.ctl:ClearAllPoints()
   c.ctl:SetPoint("TOPRIGHT", self.f, "TOPLEFT", x + cw - SLOT, y - 4)
   return inner + 9
@@ -391,18 +396,18 @@ function Body:check(label, get, set, enabled, wide)
     end
   end)
   local c = addCell(self, nil, cb, function(c, x, y, cw)
+    cb:ClearAllPoints() -- placed before it is measured (see placeCell)
+    cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y - 1)
     cb:SetWrapWidth(cw - SLOT + 3) -- the box (3 px in from the button's edge) ends where every control does; this
     -- re-measures the wrapped label too: a text size change can leave the height stale
     cb:SetLabel(label)
-    cb:ClearAllPoints()
-    cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y - 1)
     local h = cb:GetHeight()
     if c.sub then
       c.sub:SetWidth(labelWidth(cw, ctlWidth(cw, CTRL_W))) -- clear of the control column, as in placeCell
       c.sub:ClearAllPoints()
-      c.sub:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - h + 3)
+      c.sub:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - h) -- under the button, not inside its padding
       local sh = subHeight(c)
-      if sh > 0 then h = h - 4 + sh end
+      if sh > 0 then h = h - 2 + sh end
     end
     return h + 3
   end, wide)
@@ -546,8 +551,9 @@ function Body:segments(text, options, get, set, shown)
     if lbl then
       x0 = math.min(220, math.floor(w * 0.36))
       lbl:SetWidth(x0 - 10)
+      lbl:ClearAllPoints() -- placed before it is measured (see placeCell)
+      lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5)
       lh = math.ceil(lbl:GetStringHeight() or 0)
-      lbl:ClearAllPoints()
       lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5 - math.max(0, math.floor((rh - lh) / 2)))
     end
     local bw = math.floor((w - x0 - gap * (n - 1)) / n)
