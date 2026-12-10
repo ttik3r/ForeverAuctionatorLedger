@@ -79,7 +79,7 @@ end
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
   skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
-  goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
+  goblinomics = { "general" }, ahGoblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },

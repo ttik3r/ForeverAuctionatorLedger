@@ -16,29 +16,40 @@ local Q = A.Query
 
 local ADDON_TITLE = "Forever Auctionator Ledger"
 
--- pro: only in Goblinomics mode (A.Mode). name: what settings.defaultTab and the slash commands call the page.
+-- modes: the modes where the page is a nav tab ({ ledger = true, gob = true }). Ledger mode lists its tabs from here;
+-- Goblinomics draws its trading row (tradeDestinations) from the same flags, with the Goldmaking page standing for its
+-- tools. A page that is no tab in the mode still opens through links and slash commands (UI.PageShown), without a tab.
+-- name: what settings.defaultTab and the slash commands call the page.
 -- PAGE_ALIAS: other names that open a page (/fal desk and /fal sniper are the old names of the Ledger and
 -- Goldmaking pages).
 local PAGES = {
-  { key = "ledger", name = "ledger", label = L["Ledger"], make = "CreateLedgerPage" },
-  { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage" },
-  { key = "market", name = "market", label = L["Market"], make = "CreateMarketView" },
-  { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage" },
-  { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", pro = true },
-  { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage" },
+  { key = "ledger", name = "ledger", label = L["Ledger"], make = "CreateLedgerPage", modes = { ledger = true, gob = true } },
+  { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true } },
+  { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
+  { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
+  { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },
+  { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage", modes = { ledger = true, gob = true } },
 }
 UI.PAGES = PAGES
 UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
--- Can the page be opened in the current mode and with its module on (A.Modules)? The ledger pages always can (in
--- Goblinomics through links and slash commands, without their tabs).
+-- Can the page be opened in the current mode and with its module on (A.Modules)? A page that is a Ledger-mode tab can
+-- always (in Goblinomics through links and slash commands, without a tab); a Goblinomics-only page needs the mode.
 function UI.PageShown(key)
   key = UI.PageKey(key)
   for _, p in ipairs(PAGES) do
-    if p.key == key then return (not p.pro or A.Mode.Pro()) and A.Modules.PageOn(key) end
+    if p.key == key then return (p.modes.ledger or A.Mode.Pro()) and A.Modules.PageOn(key) end
   end
   return key == "settings" or key == "setup" or key == "help"
+end
+-- Is the page a nav tab in the current mode (and can it be opened)? Settings, Help and Setup are no tabs.
+function UI.PageTab(key)
+  key = UI.PageKey(key)
+  for _, p in ipairs(PAGES) do
+    if p.key == key then return p.modes[A.Mode.Pro() and "gob" or "ledger"] == true and A.Modules.PageOn(key) end
+  end
+  return false
 end
 -- Not nav tabs: Settings is opened by the cog button (UI.ToggleSettings), Help by the ? beside it (UI.ToggleHelp,
 -- UI/HelpPage.lua), Setup by UI.OpenSetup (UI/SetupPage.lua).
@@ -47,21 +58,24 @@ local SETTINGS = { key = "settings", label = L["Settings"], make = "CreateSettin
 local HELP = { key = "help", label = L["Help"], make = "CreateHelpPage" }
 local SETUP = { key = "setup", label = L["Setup"], make = "CreateSetupPage", full = true }
 
--- Goblinomics' trading row, in order: Ledger, Plan, Market, Activity, then the other Goldmaking tools, then Bags and
--- Stats (UI.GOLD_MODES: key, label). key is what view.tradeTabs is keyed by (the tool's mode key, or the page name for
--- Ledger, Market, Activity, Bags and Stats); page is the nav page it opens; mod is the module that must be on
+-- Goblinomics' trading row, in order: Ledger, Plan, Market, then the other Goldmaking tools, then Bags and Stats
+-- (UI.GOLD_MODES: key, label). A page joins it only with modes.gob (Activity is a Ledger-mode tab: no tab here). key is
+-- what view.tradeTabs is keyed by (the tool's mode key, or the page name for Ledger, Market, Bags and Stats); page is the nav page it opens; mod is the module that must be on
 -- (A.Modules) for the tab to show.
 local function tradeDestinations()
-  local list = { { key = "ledger", label = L["Ledger"], page = "ledger" } }
+  local gob = {}
+  for _, p in ipairs(PAGES) do if p.modes.gob then gob[p.key] = true end end
+  local list = {}
+  local function page(key, label)
+    if gob[key] then list[#list + 1] = { key = key, label = label, page = key, mod = A.Modules.ForPage(key) } end
+  end
+  page("ledger", L["Ledger"])
   for _, m in ipairs(UI.GOLD_MODES or {}) do
     list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1], mod = A.Modules.ForTool(m[1]) }
-    if m[1] == "plan" then
-      list[#list + 1] = { key = "market", label = L["Market"], page = "market", mod = A.Modules.ForPage("market") }
-      list[#list + 1] = { key = "activity", label = L["Activity"], page = "activity" }
-    end
+    if m[1] == "plan" then page("market", L["Market"]) end
   end
-  list[#list + 1] = { key = "bags", label = L["Bags"], page = "bags", mod = A.Modules.ForPage("bags") }
-  list[#list + 1] = { key = "stats", label = L["Stats"], page = "stats", mod = A.Modules.ForPage("stats") }
+  page("bags", L["Bags"])
+  page("stats", L["Stats"])
   return list
 end
 -- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
@@ -118,7 +132,7 @@ function UI.CreateLedgerView(parent, opts)
 
   local tabOrder = {}
   for _, p in ipairs(PAGES) do
-    if not p.pro then
+    if p.modes.ledger then
       local tab = S.NavTab(nav, p.label, function() view:SetPage(p.key) end)
       view.tabs[p.key] = tab
       tabOrder[#tabOrder + 1] = { key = p.key, tab = tab }
@@ -434,10 +448,10 @@ function UI.CreateLedgerView(parent, opts)
   syncTrade()
   layoutNav(S.theme) -- tabs only for pages that the mode and the modules show
 
-  -- The page a view opens on in Ledger mode: settings.defaultTab, else the Ledger page.
+  -- The page a view opens on: settings.defaultTab when it is a tab in the current mode, else the Ledger page.
   local function defaultPage()
     local want = UI.PageKey(UI.Settings().defaultTab)
-    return has(want) and UI.PageShown(want) and want or "ledger"
+    return has(want) and UI.PageTab(want) and want or "ledger"
   end
 
   local function titleFor(key)
@@ -452,7 +466,7 @@ function UI.CreateLedgerView(parent, opts)
     self.trade = nil
     if A.Mode.Pro() then
       if self.page == "goldmaking" and self.pages.goldmaking then self.trade = UI.GoldMode(self.pages.goldmaking)
-      elseif self.tradeTabs[self.page] then self.trade = self.page end -- Market, Activity, Stats
+      elseif self.tradeTabs[self.page] then self.trade = self.page end -- Ledger, Market, Bags, Stats; Activity has no tab
     end
     for k, tab in pairs(self.tradeTabs) do tab:SetSelected(k == self.trade) end
     local setup = self.page == "setup"
@@ -582,19 +596,20 @@ function UI.CreateLedgerView(parent, opts)
       if view.dirty then view:Refresh() end
     end)
   end)
-  -- Mode switch: the nav, the box and the page follow. The page stays when both modes have it (Ledger, Activity,
-  -- Bags, Stats, Market, Settings); a Goblinomics-only page (Plan and the other tools) goes to the Ledger page.
-  -- Notifications that do not change the mode do nothing.
+  -- Mode switch: the nav, the box and the page follow. The page stays when it is a tab in the new mode too (Ledger,
+  -- Bags, Stats, Market) or no tab at all (Settings, Help); a page that is no tab in the new mode (Activity going to
+  -- Goblinomics, Plan and the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not change the mode do nothing.
   local function applyMode()
     local pro = A.Mode.Pro()
     gob:SetChecked(pro)
     if pro == view.pro then return end
     view.pro = pro
     layoutNav(S.theme)
-    if view.page == "goldmaking" then
-      view:SetPage("ledger") -- a Goblinomics-only page: the Ledger page
+    local p = view.page
+    if p and p ~= "settings" and p ~= "help" and p ~= "setup" and not UI.PageTab(p) then
+      view:SetPage("ledger") -- no tab in this mode: the Ledger page
     else
-      if view.prev and not UI.PageShown(view.prev) then view.prev = nil end -- Settings: its back button goes to the ledger page
+      if view.prev and not UI.PageTab(view.prev) then view.prev = nil end -- Settings: its back button goes to the ledger page
       if view.page then view:Refresh() end -- the page stays: the mode's default range and the Ledger tools card follow
     end
     view:SyncChrome()

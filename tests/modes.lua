@@ -260,4 +260,26 @@ return function(A, eq, fresh, NOW)
   DB.ApplyData({ version = 2, records = {} })
   eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
   fresh()
+
+  -- FAL-290: Goblinomics while the Auction House is open (settings.ahGoblinomics, off by default)
+  local function openAH() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
+  local function closeAH() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
+  eq(AHLEDGER_DB.settings.ahGoblinomics, nil, "the AH switch is off in a fresh save")
+  openAH(); eq(Mode.Pro(), false, "off: opening the AH leaves Ledger mode"); closeAH(); eq(Mode.Pro(), false, "off: closing changes nothing")
+  Mode.Set(true); openAH(); closeAH(); eq(Mode.Pro(), true, "off: a manual Goblinomics stays through a visit")
+  Mode.Set(false)
+  AHLEDGER_DB.settings.ahGoblinomics = true
+  openAH(); eq(Mode.Pro(), true, "on: opening the AH switches to Goblinomics")
+  closeAH(); eq(Mode.Pro(), false, "on: closing the AH switches back")
+  closeAH(); eq(Mode.Pro(), false, "a second close does nothing")
+  Mode.Set(true); openAH(); closeAH(); eq(Mode.Pro(), true, "on: already in Goblinomics before the visit, it stays")
+  Mode.Set(false)
+  openAH(); Mode.Set(false); Mode.Set(true); closeAH()
+  eq(Mode.Pro(), true, "a manual switch during the visit wins: nothing switches back")
+  Mode.Set(false)
+  openAH(); Mode.Set(false); openAH(); closeAH()
+  eq(Mode.Pro(), false, "a switch off and a re-open during the visit: the AH switches again and back")
+  closeAH(); eq(Mode.Pro(), false, "no stale switch left over")
+  Mode.Set(false)
+  fresh()
 end

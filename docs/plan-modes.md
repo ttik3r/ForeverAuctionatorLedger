@@ -10,8 +10,10 @@ The title-bar switch selects the workspace.
 
 | Mode | Nav tabs |
 |---|---|
-| Ledger (default) | **Ledger** · Activity · Market · Stats |
-| Goblinomics | **Ledger** · Plan · Market · Activity · Sniper · Crafts · Disenchant · Vendor · Bags · Stats |
+| Ledger (default) | **Ledger** · Activity · Bags · Market · Stats (Farming joins with FAL-285) |
+| Goblinomics | **Ledger** · Plan · Market · Sniper · Crafts · Disenchant · Vendor · Crates · Bags · Stats |
+
+Each page lists the modes where it is a tab (`UI.PAGES[i].modes`, FAL-290). A page that is no tab in the mode still opens through links and slash commands (Activity in Goblinomics: the Ledger page's Recent activity link, `/fal activity`, item links); the window shows it with no tab selected.
 
 | Original rollout surface | Ledger mode | Trading features |
 |---|---|---|
@@ -143,6 +145,6 @@ Decisions on the open questions:
 
 1. Existing saves that already use goldmaking start with Goblinomics ON: a non-empty `db.sniper`, any `db.craftStock` target, `defaultTab` Sniper, or a saved Sniper mode (`sniperMode`). Every other save, and every fresh save, starts OFF.
 2. Keep the name "Goblinomics".
-3. Ledger mode is accounting only: Stats leaves out the five trading sections (Flips, Capital, Crafts, Blackwater, Phases; 17 of 22 sections remain), Activity has no Flip column or chip, and the item tooltip has no Flips line. It also hides the AH panel Bags tab and price-advice bands. Goblinomics shows all of them. If your selected Stats section is hidden in Ledger mode, Stats shows Overview until you pick another section or return to Goblinomics.
+3. Ledger and Goblinomics each have their own tabs (FAL-290; this replaces the single `pro` flag): Activity is a Ledger-mode tab only, the Goblinomics row has no Activity, and Ledger mode has Bags next to Activity. Switching modes keeps the page when it is a tab in both, else lands on the Ledger page; a saved opens-on page that is no tab in the mode opens Ledger. Ledger mode is accounting only: Stats leaves out the five trading sections (Flips, Capital, Crafts, Blackwater, Phases; 17 of 22 sections remain), Activity has no Flip column or chip, and the item tooltip has no Flips line. It also hides the AH panel Bags tab and price-advice bands. Goblinomics shows all of them. If your selected Stats section is hidden in Ledger mode, Stats shows Overview until you pick another section or return to Goblinomics.
 4. Desk becomes the Ledger page with its extras behind `Details` (slice 2).
 5. Watchlist groups live in settings, so "Reset settings" clears them.

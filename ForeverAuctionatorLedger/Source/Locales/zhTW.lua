@@ -1781,6 +1781,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Window"] = "視窗"
   L["Opens on (Ledger mode)"] = "開啟於（帳本模式）"
   L["Goblinomics always opens on the Ledger page."] = "Goblinomics 一律開啟於帳本頁面。"
+  L["Goblinomics while the Auction House is open"] = "拍賣場開啟時使用 Goblinomics"
+  L["Opening the Auction House switches to Goblinomics; closing it switches back, unless you switched yourself in between."] = "開啟拍賣場時切換到 Goblinomics；關閉時切換回來，除非期間你自己切換過。"
   L["Time range"] = "時間範圍"
   L["Gold counting"] = "金幣計算"
   L["Include transfers between my characters in gold totals"] = "金幣總計包含我的角色之間的轉移"
