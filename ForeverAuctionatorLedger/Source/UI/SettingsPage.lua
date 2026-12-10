@@ -1520,7 +1520,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -1729,6 +1729,15 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   scroll:SetScript("OnMouseWheel", function(_, d) page.wheel(d) end)
 
+  -- The sidebar's label colours (the selected one is gold, or dark on a solid gold fill); re-run on a skin change.
+  function page:PaintRows()
+    for k, row in pairs(self.rows) do
+      local c = k == self.section and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
+
   function page:Select(key, keepScroll)
     key = SE.SectionKey(key)
     self.section = key
@@ -1738,9 +1747,8 @@ function UI.CreateSettingsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     for _, d in ipairs(SE.SECTIONS) do
       if d.key == key then title:SetText(d.label); desc:SetText(d.desc) end
     end
