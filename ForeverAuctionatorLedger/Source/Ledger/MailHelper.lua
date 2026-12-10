@@ -200,35 +200,18 @@ local function bagnonMatcher()
   end
 end
 
--- Bag units per itemID, to ask Targets how many of them are held.
-local function bagUnits(SA)
-  local n, api = {}, SA.ContainerApi()
-  if not api then return n end
-  local bags = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
-  for _, bag in ipairs(bags) do
-    local ok, slots = pcall(api.numSlots, bag)
-    if ok and type(slots) == "number" then
-      for slot = 1, slots do
-        local e = SA.ReadSlot(api, bag, slot)
-        if e and e.itemID then n[e.itemID] = (n[e.itemID] or 0) + (e.count or 1) end
-      end
-    end
-  end
-  return n
-end
-
 -- No bag addon: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
 -- uses, an item marked Keep (Kept), and an item with any unit held for Targets (SA.HoldBack's notion; the whole stack
--- stays, not only the held units).
+-- stays, not only the held units). Targets.Held is min(units, held), so the slot's own count tells whether any is held.
 local function verdictMatcher()
   local SA = A.SellAdvisor
   local db, now = A.DB.Get(), time()
   local ctx = SA.Context(db, now)
-  local units, held = bagUnits(SA), {}
+  local held = {}
   return function(e)
     if SA.ToolInUse(e, ctx) then return nil end
     if A.Kept.Is(db, e.itemID) then return nil end
-    if held[e.itemID] == nil then held[e.itemID] = A.Targets.Held(db, e.itemID, units[e.itemID] or 0, now) > 0 end
+    if held[e.itemID] == nil then held[e.itemID] = A.Targets.Held(db, e.itemID, e.count or 1, now) > 0 end
     if held[e.itemID] then return nil end
     local ok, r = pcall(SA.Evaluate, e, ctx)
     local best = ok and type(r) == "table" and r.best
