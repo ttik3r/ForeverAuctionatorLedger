@@ -1,5 +1,7 @@
 -- Extra capture, pure logic (no frames, no Blizzard calls); Recorder/Capture.lua feeds it. Unverified on Forever.
---   db.loot     = { {t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName?} }
+--   db.loot     = { {t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName?,
+--                    zone?, subzone?, guid? (source GUID), gather? = "herb"|"ore"|"skin"|"fish"|"cloth"|"chest"} }
+--                 (zone, subzone, guid and gather are on records from FAL-289 on; older ones have none)
 --   db.sessions = { {start, stop, seen, char, zones = {names}, played?, playedLevel?} }
 --   db.crafts   = { {t, char, recipeID, itemID, qty, reagents = { {itemID, qty} }} }
 --   db.owned    = { [char] = { t, list = { {auctionID, itemID, qty, buyout, timeLeftSeconds, status} } } }
@@ -30,6 +32,75 @@ function Loot.SourceKind(guid, name)
   end
 end
 
+-- ## Gather kind -----------------------------------------------------------------------------
+-- What a loot came from by the player's trade: herb, ore, skin, fish, cloth or chest. Decided per record.
+
+Loot.GATHER_WINDOW = 3 -- seconds: a gather cast this soon before the loot window opened is that window's cast
+-- Spell IDs by kind (every rank). Any other rank is found by name: it equals the name of the reference ID.
+Loot.GATHER_SPELLS = {
+  herb = { 2366, 2368, 3570, 11993 },
+  ore = { 2575, 2576, 3564, 10248 },
+  skin = { 8613, 8617, 8618, 10768 },
+  fish = { 7620, 7731, 7732, 18248, 131474 },
+}
+local GATHER_REF = { herb = 2366, ore = 2575, skin = 8613, fish = 7620 }
+local gatherIDs
+local refNames = {} -- [nameOf] = { [spell name] = kind }
+
+-- "herb" | "ore" | "skin" | "fish" for a cast spell, nil when it is no gather spell. nameOf(id) -> localized
+-- spell name or nil (injected; the names of the reference IDs are read once per nameOf).
+function Loot.GatherCast(spellID, nameOf)
+  if type(spellID) ~= "number" then return nil end
+  if not gatherIDs then
+    gatherIDs = {}
+    for kind, ids in pairs(Loot.GATHER_SPELLS) do for _, id in ipairs(ids) do gatherIDs[id] = kind end end
+  end
+  if gatherIDs[spellID] then return gatherIDs[spellID] end
+  if type(nameOf) ~= "function" then return nil end
+  local names = refNames[nameOf]
+  if not names then
+    names = {}
+    for kind, id in pairs(GATHER_REF) do
+      local n = nameOf(id)
+      if type(n) == "string" and n ~= "" then names[n] = kind end
+    end
+    if next(names) then refNames[nameOf] = names end -- not cached while the client knows no name yet
+  end
+  local n = nameOf(spellID)
+  return type(n) == "string" and names[n] or nil
+end
+
+-- The kind of the last gather cast ({kind, t}) when it is at most GATHER_WINDOW seconds before now, else nil.
+function Loot.RecentCast(last, now)
+  if type(last) == "table" and type(last.t) == "number" and type(now) == "number"
+    and now >= last.t and now - last.t <= Loot.GATHER_WINDOW then
+    return last.kind
+  end
+end
+
+-- Item class numbers (Enum when the client has it): Trade Goods, and its Herb / Metal & Stone / Cloth subclasses.
+local function tradeGoods()
+  local class, sub = Enum and Enum.ItemClass, Enum and Enum.ItemTradeGoodsSubclass
+  return (class and class.Tradegoods) or 7, (sub and sub.Herb) or 9, (sub and sub.MetalStone) or 7, (sub and sub.Cloth) or 5
+end
+
+-- Gather kind of one loot. ctx = { fishing = bool, cast = "herb"|"ore"|"skin"|"fish"|nil,
+-- source = "mob"|"node"|"container"|"item"|nil, classID?, subclassID? }. First match wins: fishing loot, the
+-- gather cast, a container, the item class (herb, ore, cloth); else nil.
+function Loot.GatherKind(ctx)
+  if type(ctx) ~= "table" then return nil end
+  if ctx.fishing then return "fish" end
+  if ctx.cast then return ctx.cast end
+  if ctx.source == "container" then return "chest" end
+  local goods, herb, ore, cloth = tradeGoods()
+  if ctx.classID == goods then
+    if ctx.subclassID == herb then return "herb" end
+    if ctx.subclassID == ore then return "ore" end
+    if ctx.subclassID == cloth then return "cloth" end
+  end
+  return nil
+end
+
 local lootPats
 function Loot.ResetPatterns() lootPats = nil end
 
@@ -54,6 +125,15 @@ function Loot.ParseChat(msg)
   if id then return id, 1 end
 end
 
+-- Optional fields of a loot record (old records have none): copied only when set.
+local EXTRA = { "zone", "subzone", "guid", "gather" }
+local function withExtra(rec, extra)
+  if type(extra) == "table" then
+    for _, k in ipairs(EXTRA) do if extra[k] ~= nil then rec[k] = extra[k] end end
+  end
+  return rec
+end
+
 -- Merges the two capture paths. Slot(): the loot window (has the source); Chat(): the chat line (fallback).
 -- A chat line waits WINDOW seconds for a slot of the same item and quantity; Flush() returns the unmatched.
 -- Slot() returns a record or nil; Chat() returns nothing.
@@ -67,25 +147,25 @@ function Loot.NewTracker()
       if e.itemID == itemID and e.qty == qty then table.remove(list, i); return e end
     end
   end
-  function l:Slot(itemID, qty, source, sourceName, now)
+  function l:Slot(itemID, qty, source, sourceName, now, extra)
     if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return nil end
     prune(self.chat, now); prune(self.slots, now)
     take(self.chat, itemID, qty) -- the chat line of this slot
     self.slots[#self.slots + 1] = { itemID = itemID, qty = qty, t = now }
-    return { t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }
+    return withExtra({ t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }, extra)
   end
-  function l:Chat(itemID, qty, source, sourceName, now)
+  function l:Chat(itemID, qty, source, sourceName, now, extra)
     if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return end
     prune(self.slots, now)
     if take(self.slots, itemID, qty) then return end -- the slot already recorded it
-    self.chat[#self.chat + 1] = { itemID = itemID, qty = qty, source = source, sourceName = sourceName, t = now }
+    self.chat[#self.chat + 1] = { itemID = itemID, qty = qty, source = source, sourceName = sourceName, t = now, extra = extra }
   end
   function l:Flush(now)
     local out = {}
     for i = #self.chat, 1, -1 do
       local e = self.chat[i]
       if now - e.t >= Loot.WINDOW then
-        table.insert(out, 1, { t = e.t, itemID = e.itemID, qty = e.qty, source = e.source, sourceName = e.sourceName })
+        table.insert(out, 1, withExtra({ t = e.t, itemID = e.itemID, qty = e.qty, source = e.source, sourceName = e.sourceName }, e.extra))
         table.remove(self.chat, i)
       end
     end

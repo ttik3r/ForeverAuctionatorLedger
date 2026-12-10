@@ -518,18 +518,19 @@ function MH.GoldStep()
   if not mailboxOpen() then return MH.GoldStop("closed") end
   local e = MH.GoldScan().list[1]
   if not e then return MH.GoldStop("done") end
-  local readNow = gold.read and sameMail(e, gold.read) -- read on the last step: take it now, not a new try
+  local readNow = sameMail(e, gold.read)
   gold.read = nil
-  if not readNow then
-    if sameMail(e, gold.last) then gold.tries = gold.tries + 1
-    else gold.last, gold.tries, gold.mails = e, 1, gold.mails + 1 end
-    if gold.tries > MH.GOLD_TRIES then return MH.GoldStop(MH.OverCap(e.money) and "cap" or "refused") end
-    if openInvoice(e) then
-      gold.read, gold.waiting = e, true
-      goldWait(MH.GOLD_STEP)
-      return goldChanged()
-    end
+  local retry = sameMail(e, gold.last)
+  local tries = retry and gold.tries + 1 or 1
+  if tries > MH.GOLD_TRIES then return MH.GoldStop(MH.OverCap(e.money) and "cap" or "refused") end
+  if not readNow and openInvoice(e) then
+    gold.read, gold.waiting = e, true
+    goldWait(MH.GOLD_STEP)
+    return goldChanged()
   end
+  -- Count the take, not the read: another mail can move ahead of a just-read sale.
+  if not retry then gold.mails = gold.mails + 1 end
+  gold.last, gold.tries = e, tries
   gold.waiting = true
   goldWait(MH.GOLD_WAIT)
   pcall(takeMoney(), e.i)
