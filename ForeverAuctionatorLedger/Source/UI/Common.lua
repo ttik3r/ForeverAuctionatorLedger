@@ -153,20 +153,30 @@ function UI.SearchOnAH(name)
   if not ok then A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
 end
 
--- Puts the item on the Ledger's shopping list (Ledger/Shopping.lua), or takes it off when it is on it.
+-- After a shopping list change: what happened on Auctionator's side, when it is not in sync yet.
+local function shoppingSyncNote(why)
+  if not why then return end
+  if why == A.History.WAIT_AH then
+    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(A.Shopping.LIST_NAME))
+  end
+  A.Print(L["shopping list not saved: %s"]:format(tostring(why)))
+end
+
+-- Puts the item on the Ledger's shopping list (Ledger/Shopping.lua), or takes it off when it is on it. name: the item's
+-- exact name when the caller has it. An item whose name is not loaded yet is not added (its placeholder is for chat only).
 function UI.ToggleShoppingItem(itemID, name)
   local db, S = A.DB.Get(), A.Shopping
-  name = name or A.Market.NameOf(itemID) or L["item %s"]:format(itemID)
+  local real = A.Market.NameOf(itemID) or name
+  local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
     local _, why = S.Remove(db, itemID)
-    A.Print(L["%s taken off the shopping list"]:format(name))
-    if why then A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
-    return
+    A.Print(L["%s taken off the shopping list"]:format(label))
+    return shoppingSyncNote(why)
   end
-  local added, why = S.Add(db, itemID, A.Market.NameOf(itemID) or name)
-  if added == nil then return A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
-  A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(name))
-  if why then A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
+  local added, why = S.Add(db, itemID, real)
+  if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
+  shoppingSyncNote(why)
 end
 
 -- Is the item on the Market watch? An empty watchlist shows (and pinning starts from) the default list, so that counts.

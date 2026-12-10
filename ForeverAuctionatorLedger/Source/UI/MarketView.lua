@@ -359,7 +359,7 @@ function UI.CreateMarketView(parent, ctx)
       else
         root:CreateButton(L["Pin to watchlist"], function() self:TogglePin(d.key) end)
       end
-      if d.itemID then root:CreateDivider(); UI.AddItemEntries(root, d.itemID, { name = d.displayName }) end
+      if d.itemID then root:CreateDivider(); UI.AddItemEntries(root, d.itemID, { name = d.name }) end
     end)
   end
 

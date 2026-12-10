@@ -31,6 +31,7 @@ return function(A, eq, fresh, NOW)
   eq(#pushes, 1, "an add pushes the list to Auctionator")
   eq(pushes[1].list, "Ledger Shopping", "to the Ledger Shopping list")
   eq(pushes[1].opts.remove, true, "with remove = true: what is no longer wanted leaves it")
+  eq(pushes[1].opts.background, true, "as a background push: it never makes Auctionator open its Shopping tab while the AH is open")
   eq(#pushes[1].specs, 1, "one spec"); eq(pushes[1].specs[1].searchString, "Linen Cloth", "searched by its name")
   eq(pushes[1].specs[1].isExact, true, "exactly"); eq(pushes[1].specs[1].maxPrice, nil, "with no price cap")
   eq(Sh.Add(db, 100), false, "adding twice changes nothing"); eq(#pushes, 1, "and pushes nothing")
@@ -77,6 +78,36 @@ return function(A, eq, fresh, NOW)
   Sh.Remove(db, 101); Sh.Add(db, 101)
   eq(#pushes, n, "no shopping list API: nothing is pushed"); eq(Sh.Has(db, 101), true, "the list works without it")
   canCreate = true
+
+  -- ## While the AH is open a push that would create the list waits, and runs once the AH closes
+  local ahWait, timers, realTimer = true, {}, C_Timer
+  C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+  H.UpdateShoppingList = function(list, specs, opts)
+    if ahWait and opts.background then return nil, H.WAIT_AH end
+    pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
+    return #specs
+  end
+  Sh.Remove(db, 101)
+  ok, why = Sh.Add(db, 101)
+  eq(ok, true, "the item goes on the Ledger's list while the AH is open"); eq(why, H.WAIT_AH, "and the reason says the push waits")
+  eq(Sh.pending, true, "the push is pending")
+  n = #pushes
+  ahWait = false
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  eq(#pushes, n, "not on the close event itself: a frame later, once the AH frame is hidden")
+  for _, fn in ipairs(timers) do fn() end
+  eq(#pushes, n + 1, "the waiting push runs once the AH closed")
+  eq(pushes[#pushes].specs[#pushes[#pushes].specs].searchString, "Silk Cloth", "with the item added while it was open")
+  eq(Sh.pending, false, "nothing waits any more")
+  timers = {}
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); for _, fn in ipairs(timers) do fn() end
+  eq(#pushes, n + 1, "a close with nothing waiting pushes nothing")
+  C_Timer = realTimer
+  H.UpdateShoppingList = function(list, specs, opts)
+    if pushError then return nil, pushError end
+    pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
+    return #specs
+  end
 
   -- ## Saved data: backups, export and merge import
   Sh.Clear(db); Sh.Add(db, 100); Sh.Add(db, 101)

@@ -209,11 +209,21 @@ local function checkItemMenu(f, what, itemID, o)
     end
   end
   if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
-  -- shopping list: add, then the entry says Remove, then remove
-  local before = #PG.chat
+  -- shopping list: add, then the entry says Remove, then remove. With the AH open the Auctionator list is not created:
+  -- Auctionator opens its Shopping tab and searches every list CreateShoppingList makes, replacing what the player views
+  local before, opened = #PG.chat, 0
+  local create = api.CreateShoppingList
+  api.CreateShoppingList = function(c, n, s) if A.UI.AHOpen() then opened = opened + 1 end return create(c, n, s) end
   pickEntry(f, what, "Add to shopping list")
-  check(A.Shopping.Has(db, itemID) and listHas(), what .. ": Add to shopping list did not put the item on \"" .. SHOP .. "\"")
-  check(PG.chat[#PG.chat] and PG.chat[#PG.chat]:find("added to the shopping list", 1, true) and #PG.chat > before, what .. ": no chat line for the add")
+  api.CreateShoppingList = create
+  local said = table.concat(PG.chat, "\n", before + 1)
+  check(said:find("added to the shopping list", 1, true), what .. ": no chat line for the add")
+  if o.ah then
+    check(A.Shopping.Has(db, itemID) and opened == 0 and not listHas(), what .. ": with the AH open, Add must leave the Auctionator list for when the AH closes (" .. opened .. " list creations opened its Shopping tab)")
+    check(said:find("updates when you close the Auction House", 1, true), what .. ": the chat should say the Auctionator list follows when the AH closes: " .. said)
+  else
+    check(A.Shopping.Has(db, itemID) and listHas(), what .. ": Add to shopping list did not put the item on \"" .. SHOP .. "\"")
+  end
   check(menuEntry(rightClickMenu(f, what), "Remove from shopping list") and not menuEntry(itemMenuRows(), "Add to shopping list"), what .. ": the entry should now say Remove")
   PG.closeMenu()
   pickEntry(f, what, "Remove from shopping list")
@@ -963,6 +973,16 @@ if itemRow and itemRow._pgData.itemID then -- FAL-321: the Market row's own menu
   check(menuEntry(es, "Pin to group") or menuEntry(es, "Move to group"), "the Market row menu lost its group entry")
   PG.closeMenu()
   checkItemMenu(itemRow, "Market row", itemRow._pgData.itemID, { skipWatch = true })
+end
+do -- an item whose name the client has not loaded is not put on the shopping list under its chat placeholder
+  local realNameOf, n = A.Market.NameOf, #PG.chat
+  A.Market.NameOf = function() return nil end
+  A.UI.ToggleShoppingItem(987654)
+  A.Market.NameOf = realNameOf
+  local said = table.concat(PG.chat, "\n", n + 1)
+  check(not A.Shopping.Has(A.DB.Get(), 987654) and not (PG.data.shoppingLists["Ledger Shopping"] and table.concat(PG.data.shoppingLists["Ledger Shopping"]):find("item 987654", 1, true)),
+    "an item with no name yet must not go on the shopping list as \"item 987654\"")
+  check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
 if itemRow then -- AHL-167: the Market trend, summary and footer identify the same period as the dropdown.
   local Sk, key = A.UI.Skin, mv.sel
@@ -3441,7 +3461,25 @@ do
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
     PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show()
     checkItemMenu(srow, "Disenchant row (AH open)", 15210, {})
-    if not wasOpen then AuctionHouseFrame:Hide() end
+    -- an add made while the AH is open reaches Auctionator once the AH closes: only then is "Ledger Shopping" created
+    local v1, SHOP = Auctionator.API.v1, "Ledger Shopping"
+    local create, whileOpen, made = v1.CreateShoppingList, 0, 0
+    v1.CreateShoppingList = function(c, n, s)
+      if n == SHOP then made = made + 1; if A.UI.AHOpen() then whileOpen = whileOpen + 1 end end
+      return create(c, n, s)
+    end
+    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to shopping list"); tickSeconds(0.2)
+    check(A.Shopping.pending and made == 0 and not PG.data.shoppingLists[SHOP], "AH open: the add should wait for the AH to close")
+    AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
+    check(A.Shopping.pending, "the waiting push runs a frame after AUCTION_HOUSE_CLOSED, once the AH frame is hidden")
+    PG.tick(0.1) -- one frame
+    local l = PG.data.shoppingLists[SHOP]
+    check(made == 1 and whileOpen == 0 and l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and not A.Shopping.pending,
+      "after the AH closed the waiting add should create \"" .. SHOP .. "\" with the item (" .. made .. " creations, " .. whileOpen .. " while open)")
+    v1.CreateShoppingList = create
+    A.Shopping.Remove(A.DB.Get(), 15210)
+    check(PG.data.shoppingLists[SHOP] == nil, "taking the last item off with the AH closed deletes the list")
+    if wasOpen then AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2) end
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)

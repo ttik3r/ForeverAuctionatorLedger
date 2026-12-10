@@ -2661,6 +2661,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Search on the AH now"] = "Buscar ahora en la CS"
   L["Search on the AH now (Auction House closed)"] = "Buscar ahora en la CS (casa de subastas cerrada)"
   L["Auction House closed"] = "casa de subastas cerrada"
+  L["%s: not added to the shopping list: %s"] = "%s: no se añadió a la lista de la compra: %s"
+  L["Auctionator's \"%s\" list updates when you close the Auction House"] = "La lista \"%s\" de Auctionator se actualiza al cerrar la casa de subastas"
   L["%s added to the shopping list (/fal shopping opens it)"] = "%s añadido a la lista de la compra (/fal shopping la abre)"
   L["%s taken off the shopping list"] = "%s quitado de la lista de la compra"
   L["Right-click: shopping list, Market watch, keep or ignore"] = "Clic derecho: lista de la compra, seguimiento del Mercado, guardar o ignorar"

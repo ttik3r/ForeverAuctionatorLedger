@@ -2661,6 +2661,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Search on the AH now"] = "Искать на аукционе сейчас"
   L["Search on the AH now (Auction House closed)"] = "Искать на аукционе сейчас (аукцион закрыт)"
   L["Auction House closed"] = "аукцион закрыт"
+  L["%s: not added to the shopping list: %s"] = "%s: не добавлен в список покупок: %s"
+  L["Auctionator's \"%s\" list updates when you close the Auction House"] = "Список Auctionator \"%s\" обновится, когда вы закроете аукцион"
   L["%s added to the shopping list (/fal shopping opens it)"] = "%s добавлен в список покупок (/fal shopping открывает его)"
   L["%s taken off the shopping list"] = "%s убран из списка покупок"
   L["Right-click: shopping list, Market watch, keep or ignore"] = "Правый клик: список покупок, наблюдение за Рынком, оставить или игнорировать"

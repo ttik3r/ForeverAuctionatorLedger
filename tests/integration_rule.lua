@@ -153,6 +153,24 @@ return function(A, eq, fresh, NOW)
   AuctionatorTabs_Cancelling = saved.canc
   AUCTIONATOR_POSTING_HISTORY, hooksecurefunc, GetItemInfo, C_Item, AuctionHouseFrame = saved.posts, saved.hook, saved.gii, saved.ci, saved.ah
 
+  -- ## a Lua error inside Auctionator: the player's reason has no file position, /fal bug keeps the whole error
+  do
+    local prev = A.ErrorLog[#A.ErrorLog] -- the log keeps its last 20: compare entries, not its length
+    Auctionator = { API = { v1 = { MultiSearchExact = function() error("attempt to index a nil value") end } } }
+    local n, why = H.SearchExact({ "Thing" })
+    eq(n, nil, "a failing Auctionator search reports failure")
+    eq(why, "attempt to index a nil value", "the reason has no Lua file and line")
+    local last = A.ErrorLog[#A.ErrorLog]
+    eq(last ~= prev and last.event == "Auctionator MultiSearchExact" and last.msg:find("%.lua:%d+: attempt to index a nil value") ~= nil, true,
+      "the whole error, file and line included, is kept for /fal bug")
+    Auctionator.API.v1.MultiSearchExact = nil
+    prev = A.ErrorLog[#A.ErrorLog]
+    n, why = H.SearchExact({ "Thing" })
+    eq(why, A.L["Auctionator search is not available"], "the Ledger's own reason reads as it is")
+    eq(A.ErrorLog[#A.ErrorLog], prev, "and is not logged as an error")
+    Auctionator = saved.Auctionator
+  end
+
   -- ## the wrappers moved here answer from the internals when they are there
   do
     Auctionator = { Utilities = { CreatePaddedMoneyString = function(c) return "<" .. c .. ">" end } }

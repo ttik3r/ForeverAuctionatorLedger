@@ -50,23 +50,43 @@ end
 
 -- Puts the list on Auctionator's side: an empty list is deleted (or, when Auctionator cannot delete one, emptied), otherwise the list holds exactly the entries (what the
 -- player removed leaves it, DeleteShoppingListItem when Auctionator has it). Without Auctionator's shopping list API
--- nothing happens. Returns true (in sync, or no API), or nil and a reason.
+-- nothing happens. A background push: while the Auction House is open the list is never created, recreated or
+-- deleted (Auctionator's Shopping tab would open and search it, replacing what the player is looking at); the push
+-- waits (S.pending) and runs again when the Auction House closes. Returns true (in sync, or no API), or nil and a
+-- reason (A.History.WAIT_AH while it waits).
 function S.Sync(db)
   local H = A.History
-  if not (H and H.CanCreateShoppingList()) then return true end
+  if not (H and H.CanCreateShoppingList()) then S.pending = false; return true end
   local specs = S.Specs(db)
+  local ok, why
   if #specs == 0 then
-    local ok, why = H.DeleteShoppingList(S.LIST_NAME)
-    if ok ~= nil then return true end
-    -- Auctionator cannot delete a list: empty it entry by entry instead
-    local n, why2 = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true })
-    if n then return true end
-    return nil, why2 or why
+    local done, delWhy = H.DeleteShoppingList(S.LIST_NAME, { background = true })
+    if done ~= nil then ok = true
+    elseif delWhy == H.WAIT_AH then why = delWhy
+    else
+      -- Auctionator cannot delete a list: empty it entry by entry instead
+      local n, why2 = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true, background = true })
+      if n then ok = true else why = why2 or delWhy end
+    end
+  else
+    local n, upWhy = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true, background = true })
+    if n then ok = true else why = upWhy end
   end
-  local n, why = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true })
-  if not n then return nil, why end
-  return true
+  S.pending = why == H.WAIT_AH
+  if ok then return true end
+  return nil, why
 end
+
+-- A push that waited for the Auction House runs once it closes (a frame later, so the AH frame is hidden by then); a
+-- failure then is said in chat.
+local function retry()
+  if not (S.pending and A.DB.ready) then return end
+  local ok, why = S.Sync(A.DB.Get())
+  if not ok and why ~= A.History.WAIT_AH then A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
+end
+A.Events.Register("AUCTION_HOUSE_CLOSED", function()
+  if C_Timer and C_Timer.After then C_Timer.After(0, retry) else retry() end
+end)
 
 local function changed(db)
   version = version + 1

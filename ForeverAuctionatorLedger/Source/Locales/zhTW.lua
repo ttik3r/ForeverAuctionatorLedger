@@ -2661,6 +2661,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Search on the AH now"] = "立即在拍賣場搜尋"
   L["Search on the AH now (Auction House closed)"] = "立即在拍賣場搜尋（拍賣場已關閉）"
   L["Auction House closed"] = "拍賣場已關閉"
+  L["%s: not added to the shopping list: %s"] = "%s：未加入購物清單：%s"
+  L["Auctionator's \"%s\" list updates when you close the Auction House"] = "Auctionator 的「%s」清單將在你關閉拍賣場後更新"
   L["%s added to the shopping list (/fal shopping opens it)"] = "%s 已加入購物清單（/fal shopping 可開啟）"
   L["%s taken off the shopping list"] = "%s 已從購物清單移除"
   L["Right-click: shopping list, Market watch, keep or ignore"] = "右鍵：購物清單、市場關注、保留或忽略"
