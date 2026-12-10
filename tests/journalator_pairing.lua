@@ -356,4 +356,25 @@ return function(A, eq, fresh, NOW)
     J.Relink(d)
     eq(pearls[1].state .. d.failures[1].postingId, "sold" .. pearls[2].id, "native close: a second relink changes nothing")
   end
+
+  -- ## At login the Journalator pairing runs before the native relink: an imported sale keeps the post it refunded,
+  -- and an unlinked recorded sale of the same item takes the post left open
+  do
+    fresh()
+    J.Import({ { id = "Logs-5", logs = {
+      Posting = { post("Opal", 100, 5, 20, T0), post("Opal", 100, 5, 10, T0 + 600) },
+      Invoices = { sale("Opal", 5, 500, 20, 25, T0 + 2 * H) }, Failures = {} } } })
+    local d = AHLEDGER_DB
+    local opals = postsOf(d).Opal
+    spoil(d)
+    local js = d.sales[1]
+    local mine = { id = A.DB.NextId(), t = T0 + H, char = opals[1].char, house = opals[1].house, itemName = "Opal",
+      qty = 5, gross = 500, cut = 25, depositBack = 0 }
+    d.sales[#d.sales + 1] = mine
+    A.DB.Remigrate()
+    A.DB.Init()
+    eq(js.postingId, opals[1].id, "login order: the imported sale keeps the post whose deposit it refunded")
+    eq(mine.postingId, opals[2].id, "login order: the recorded sale takes the other post")
+    eq(opals[1].state .. opals[2].state, "soldsold", "login order: both posts sold")
+  end
 end

@@ -720,6 +720,16 @@ function DB.DropRestrictedPairs(list)
   return plan and applyPlan(list, plan) or 0
 end
 
+-- One "before migration" safety copy per migrate run, for any step that deletes records (Match.Relink,
+-- restrictedPairs): the first to ask takes it, before it drops anything, so it holds what every later step of the
+-- run drops too; a second copy would replace it with a state that already lacks the first step's records.
+local migrationCopied = false
+function DB.MigrationCopy()
+  if migrationCopied then return end
+  migrationCopied = true
+  DB.Safety("before migration")
+end
+
 -- Once per save (db.restrictedFixed, not a STEPS mark: DB.Remigrate after an import or merge would run it again over
 -- lines the fixed recorder wrote). It deletes records, so at login a safety copy comes first when there is something
 -- to drop; a restore or replace-import (DB.ApplyData) took its own copy of the data before it, which this must keep.
@@ -734,7 +744,7 @@ local function restrictedPairs(db, copy)
     any = any or plans[i] ~= nil
   end
   if any then
-    if copy then DB.Safety("before migration") end
+    if copy then DB.MigrationCopy() end
     for i, list in ipairs(lists) do
       if plans[i] then applyPlan(list, plans[i]) end
     end
@@ -751,7 +761,13 @@ local STEPS = {
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
   { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
-  { "journalatorPairs", function(db) A.JImport.Relink(db) end }, -- after "ah": it redoes the tags of what it pairs
+  -- before relink: Journalator outcomes pair their own imported posts first, so the native relink only takes the
+  -- imported posts left open. After "ah": it redoes the tags of what it pairs.
+  { "journalatorPairs", function(db) A.JImport.Relink(db) end },
+  -- after repairKeys: a repaired key is what a record and its posting share (copy: the login load). A cancel it links
+  -- copies its posting's cancelFee, which may be a purchase's price (FAL-305): the buy-fee check runs on it again.
+  -- Nothing may assume this is the last step: another step can come before or after it.
+  { "relink", function(db, copy) A.Match.Relink(db, copy); clearBuyFees(db) end },
 }
 
 function DB.Remigrate(db)
@@ -762,6 +778,7 @@ end
 -- init: the login load (DB.Init), not DB.ApplyData
 local function migrate(db, from, init)
   from = from or db.version or VERSION
+  migrationCopied = false
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
@@ -786,7 +803,7 @@ local function migrate(db, from, init)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
-    if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
+    if not db.applied[step[1]] then step[2](db, init); db.applied[step[1]] = true end
   end
   if not db.restrictedFixed then restrictedPairs(db, init) end
   if not db.candlesCompact then
@@ -794,6 +811,7 @@ local function migrate(db, from, init)
     DB.CompactCandles(db.candlesBW)
     db.candlesCompact = true
   end
+  migrationCopied = false -- the run is over: a copy asked for outside migrate() is its own
   db.version = VERSION
 end
 
@@ -812,7 +830,7 @@ end
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
   "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "ignoredItems", "craftStock",
-  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "version" }
+  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "twinsFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
