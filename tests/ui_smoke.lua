@@ -3171,22 +3171,25 @@ do
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "row click did not put the item on the shopping list")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
   end
-  -- AH open: the click is a one-item Sniper search, the page shows its hits in Snipe mode
+  -- AH open: the click still puts the item on the shopping list, sends no Sniper search and stays on Disenchant
   local api, sent = C_AuctionHouse, {}
   local realSend = api.SendSearchQuery
   api.SendSearchQuery = function(key, ...) sent[#sent + 1] = key.itemID; return realSend(key, ...) end
   PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2)
   click(visibleButton("Disenchant"), "Disenchant mode (AH open)"); tickSeconds(0.2)
+  local goldTab = A.DB.Get().settings.goldTab
+  PG.data.shoppingLists["Ledger Disenchant"] = nil
   srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
-  click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant search")
-  check(#sent == 1 and sent[1] == 15210, "row click did not search the item once")
-  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown(), "a search should switch to Snipe to show the hits")
-  tickSeconds(0.6); checkNoErrors("disenchant search results")
-  local hits = A.Sniper.Hits()
-  check(#hits > 0, "no Sniper hits from the disenchant search")
-  for _, h in ipairs(hits) do check(h.itemID == 15210 and h.unitPrice <= sword.de, "hit above the DE value") end
+  check(srow, "no row frame for the green weapon (AH open)")
+  if srow then
+    click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant list (AH open)")
+    local l = PG.data.shoppingLists["Ledger Disenchant"]
+    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true), "AH open: row click did not put the item on the shopping list")
+    check(#sent == 0, "AH open: row click should send no Sniper search")
+    check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: row click should stay on Disenchant")
+    check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
+  end
   api.SendSearchQuery = realSend
-  A.Sniper.Stop()
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
@@ -3252,6 +3255,18 @@ do
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
+    -- the header counts every deal, not just the DD.LIMIT rows kept: "N of M profitable" with M above the rows shown
+    local all, profitable = #de.rows, 0
+    for _, r in ipairs(de.rows) do if r.profit > 0 then profitable = profitable + 1 end end
+    local realLimit = DD.LIMIT
+    DD.LIMIT = 2; DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
+    local want = ("%d of %d profitable"):format(profitable, all)
+    check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
+    check((dp.info:GetText() or ""):find(want, 1, true) and (dp.infoFull or ""):find(want, 1, true),
+      "limit 2: the header should read '" .. want .. "': " .. tostring(dp.info:GetText()))
+    DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
   end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
@@ -3292,11 +3307,13 @@ do
   PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (AH open)"); tickSeconds(0.2)
   frow = rowWhere(function(d) return d.itemID == top.itemID end)
-  click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor search")
-  check(#sent == 1 and sent[1] == top.itemID, "vendor row click did not search the item once")
-  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown(), "a vendor search should switch to Snipe to show the hits")
+  PG.data.shoppingLists[VD.LIST_NAME] = nil
+  click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor list (AH open)")
+  l = PG.data.shoppingLists[VD.LIST_NAME]
+  check(l and #l == 1 and l[1]:find(top.name, 1, true), "AH open: vendor row click did not put the item on the shopping list")
+  check(#sent == 0, "AH open: vendor row click should send no Sniper search")
+  check(A.DB.Get().settings.goldTab == "vendor" and not dp.snipe:IsShown() and vd.frame:IsShown(), "AH open: vendor row click should stay on Vendor")
   api.SendSearchQuery = realSend
-  A.Sniper.Stop()
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("Vendor price", 1, true) and dp:Export():find(top.name, 1, true), "vendor export empty")
