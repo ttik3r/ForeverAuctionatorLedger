@@ -331,7 +331,7 @@ function P.FromDE(rows, ctx)
   local DD = A.DEDeals
   for _, r in ipairs(rows or {}) do
     if #out >= P.DE_LIMIT then break end
-    local need = DD.SkillNeeded(r.ilvl)
+    local need = DD.SkillNeeded(r.ilvl, r.quality)
     if r.itemID and num(r.price) and r.price > 0 and (num(r.profit) or 0) > 0 and not r.stale and need and need <= skill then
       local w, sum, conf, best, known, yields = 0, 0, nil, 0, false, {}
       for _, mat in ipairs(r.mats or {}) do
