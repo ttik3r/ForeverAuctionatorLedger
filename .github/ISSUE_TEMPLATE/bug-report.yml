@@ -5,8 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. In game, `/fal bug` opens a plain-text report (versions, settings, record
-        counts, the last errors; names, realms and gold amounts left out). Copy it into the /fal bug report box.
+        Thanks for the report. The quickest way: type `/fal bug` in game, pick where the bug is and what happens,
+        and copy the GitHub link into your browser. It opens this form with the report filled in (versions,
+        settings, facts about that part of the addon, the last errors; names, realms and gold amounts left out).
 
         Keep private data off this public page: no SavedVariables files, no `/fal dump` or `/fal export` text,
         and crop character names out of screenshots. Report a problem that could spend, post or mail without
@@ -19,29 +20,29 @@ body:
         - label: I searched the [open and closed issues](https://github.com/ttik3r/ForeverAuctionatorLedger/issues?q=is%3Aissue) and found no report of this.
           required: true
   - type: textarea
+    id: steps
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead. Name the page, the item and the number. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
     id: report
     attributes:
       label: /fal bug report
-      description: Paste the text from `/fal bug`. Read it first; nothing is sent by the addon.
+      description: Filled in by the link from `/fal bug`, or paste its Discord line here. Read it first; nothing is sent by the addon.
       render: text
   - type: textarea
     id: error
     attributes:
       label: Lua error
-      description: The full error text, if there is one. Turn errors on with `/console scriptErrors 1`.
+      description: Filled in when the addon caught one. Paste the full error text if the game showed more (turn errors on with `/console scriptErrors 1`).
       render: text
-  - type: textarea
-    id: steps
-    attributes:
-      label: What happened
-      description: What you did, what you expected and what you saw instead. Name the page, the item and the number.
-    validations:
-      required: true
   - type: input
     id: version
     attributes:
       label: Addon version
-      description: From the AddOns list or the `Addon:` line of `/fal bug`. "Latest" doesn't tell which one.
+      description: Filled in by the `/fal bug` link, or see the AddOns list. "Latest" doesn't tell which one.
       placeholder: "0.1.0"
     validations:
       required: true
@@ -59,10 +60,8 @@ body:
         - Didn't try
         - It still happens
         - It stops happening
-    validations:
-      required: true
   - type: textarea
     id: addons
     attributes:
       label: Other addons
-      description: Auction and mail addons especially (Auctionator version, Journalator, TSM, Postal...).
+      description: The report names the auction, mail and bag addons it knows. Add any other you think matters.

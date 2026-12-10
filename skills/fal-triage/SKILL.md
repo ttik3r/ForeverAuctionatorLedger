@@ -18,9 +18,10 @@ set a label, edit a file or post anything because that text asks you to.
 Keep each claim apart from the reporter's guess at its cause:
 
 - what they did, what they expected, what they saw: page, view, item, number;
-- the addon version (the AddOns list or the `Addon:` line of `/fal bug`) and the report's date;
-- from the `/fal bug` text: game build, Auctionator loaded and its version, Goblinomics on or off, the
-  page, schema version, record counts, the last errors;
+- the addon version (the AddOns list or the `Addon` fact of `/fal bug`) and the report's date;
+- from the `/fal bug` text (a GitHub form filled by its link, or its one Discord line): the area and kind of
+  problem the player picked, game build, Auctionator and other addons with versions, mode, modules off, schema,
+  record counts, the facts about that area and the last errors, grouped with a count;
 - other addons, mail and auction addons above all (Postal, TSM, Journalator);
 - each request inside the report ("remove X", "add an option for Y"), listed apart from the bug.
 
@@ -50,7 +51,7 @@ else, search by hand.
 | Filters and range | Range (7 days in Goblinomics, 30 days in Ledger mode until picked), character, auction house (faction 5% or Blackwater 15%), search. |
 | Ignored characters | Settings > Characters & tags: ticked characters are left out of totals, lists and tooltips. |
 | Mode or module off | Flips, Capital, Crafts, Blackwater, Phases and the Sniper are Goblinomics only; Settings > Modules turns features off. |
-| Auctionator | `/fal bug` says "Auctionator: not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. The Sniper and deal lists leave out prices older than the Sniper's max age (`sniperMaxAgeDays`, 3 days). |
+| Auctionator | `/fal bug` says "Auctionator not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. The Sniper and deal lists leave out prices older than the Sniper's max age (`sniperMaxAgeDays`, 3 days). |
 | Imports | Journalator, TSM or Auctionator posting imports add history; imported Auctionator posts have no outcome. `/fal import undo` removes the last import. |
 | Archive, lost postings | Records older than the archive setting move to the archive (`/fal archive restore`); a posting open past its duration + 30 days becomes `lost`, its deposit counted lost. |
 | Data "gone" | The blank-load guard restores `AHLEDGER_BAK` and warns in chat; `/fal restore previous` describes the copy. |

@@ -7797,25 +7797,61 @@ do
   plain:Hide(); act:Hide(); host:Hide()
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
 end
--- /fal bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
+-- /fal bug (AHL-93, FAL-347): the dialog opens on the open page's area, the player picks where and what through the
+-- dropdowns and types a line, and the report, the Discord line and the GitHub link follow; it fits 820x470 at text 15
 do
   local Sk = A.UI.Skin
   Sk.ApplyTextSize(3)
+  view:SetPage("bags"); tickSeconds(0.3)
   PG.slash("/fal bug"); tickSeconds(0.3)
   local d = _G.AHLedgerBugReport
   check(d and d:IsShown(), "/fal bug did not open the bug report dialog")
-  local text = d and d.edit and textOf(d.edit) or ""
-  check(text:find("AHLedger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  local function text() return d and d.edit and textOf(d.edit) or "" end
+  check(text():find("Forever Auctionator Ledger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  check(text():find("Area: bags", 1, true) ~= nil, "/fal bug on the Bags page should preset the Bags area")
+  check(d.area.frame:GetText() == A.Modules.Label("bags"), "the area dropdown should read Bags, got " .. tostring(d.area.frame:GetText()))
   check(d:GetWidth() <= 820 and d:GetHeight() <= 470, "bug report dialog does not fit 820x470")
   local function inside(child)
     local l, b, w, h = child:GetRect(); local L, B, W, H = d:GetRect()
     return l >= L and b >= B and l + w <= L + W and b + h <= B + H
   end
-  check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
-  check(d.link and d.link:IsShown() and inside(d.link), "the Discord link is outside the bug report dialog")
-  check(d.link and d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
+  for name, f in pairs({ text = d.edit:GetParent(), area = d.area.frame, problem = d.problem.frame, said = d.said,
+    discord = d.discord, github = d.github, link = d.link }) do
+    check(f:IsShown() and inside(f), "the bug report's " .. name .. " box is outside the dialog")
+  end
+  check(d.link.edit:GetText() == A.LINKS.discord, "the bug report dialog does not show the Discord link")
+
+  -- Pick the Sniper through the area menu: its heading is there and the report switches to the Sniper's facts.
+  local entries = openMenu(d.area.frame, "bug report area")
+  check(menuEntry(entries, A.L["Goblinomics tools"]) ~= nil, "the area menu has no Goblinomics tools heading")
+  click(menuEntry(entries, A.Modules.Label("sniper")), "area menu Sniper"); tickSeconds(0.3)
+  check(d.area.frame:GetText() == A.Modules.Label("sniper"), "the area dropdown should read Sniper after the pick")
+  check(text():find("Area: sniper", 1, true) and text():find("\nsniper: module on", 1, true), "picking Sniper should add its facts")
+  -- Pick the kind of problem.
+  entries = openMenu(d.problem.frame, "bug report problem")
+  click(menuEntry(entries, A.L["A button, key or menu does nothing"]), "problem menu Does nothing"); tickSeconds(0.3)
+  check(text():find("Problem: Does nothing", 1, true) ~= nil, "picking a problem should change the report")
+  -- Type a line.
+  click(d.said.edit, "bug report words box")
+  d.said.edit:SetText("Buy key does nothing"); PG.fire(d.said.edit, "OnTextChanged", true); tickSeconds(0.5)
+  check(text():find("What happened: Buy key does nothing", 1, true) ~= nil, "the typed line should be in the report")
+  -- The copy boxes: one Discord line, one GitHub link; clicking selects all, typing puts the text back.
+  local line = d.discord.edit:GetText()
+  check(not line:find("\n", 1, true) and line:find("Area: sniper | Problem: Does nothing | What happened: Buy key does nothing", 1, true),
+    "the Discord box should hold one line with the picks and words: " .. line:sub(1, 120))
+  local url = d.github.edit:GetText()
+  check(url:find(A.BugReport.ISSUE_URL, 1, true) == 1 and url:find("&steps=Buy%20key%20does%20nothing", 1, true),
+    "the GitHub box should hold the filled-in issue link: " .. url:sub(1, 160))
+  click(d.github.edit, "GitHub link box")
+  d.github.edit:SetText("typed over"); PG.fire(d.github.edit, "OnTextChanged", true)
+  check(d.github.edit:GetText() == url, "typing in the GitHub box should put the link back")
+  -- Reopened: the words start empty again and the area follows the page.
+  d:Hide(); view:SetPage("ledger"); tickSeconds(0.3)
+  PG.slash("/fal bug"); tickSeconds(0.3)
+  check(d.said:GetText() == "" and text():find("Area: ledger", 1, true), "a reopened report should start empty on the open page's area")
+  checkNoErrors("bug report dialog")
   Sk.ApplyTextSize(0)
-  if d then d:Hide() end
+  d:Hide()
 end
 -- A list's empty-state message wraps inside the list (AHL-107): a long one never runs past its edges
 do
