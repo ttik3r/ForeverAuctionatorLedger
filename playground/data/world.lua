@@ -557,8 +557,9 @@ function D.extend(db, c)
   parts.mat = db.worth[alt][unixToday] - parts.gear - parts.other
   db.inv[alt].worth = parts
 
-  -- A long-named batch bought last month is still in the bank and tops the aging-stock suggestions.
-  local stock, qty = byId[13458], 160
+  -- A long-named batch bought last month is still in the bank and tops the aging-stock suggestions. It puts the main
+  -- character's stock over a thousand gold and over 100 days to turn: 4-digit gold and 3-digit days in Stats > Capital.
+  local stock, qty = byId[13458], 200
   db.inv[MAIN[1]].bank[stock.id] = qty
   db.purchases[#db.purchases + 1] = stamp({ itemID = stock.id, itemName = stock.name, link = linkOf(stock),
     char = MAIN[1], qty = qty, unit = stock.base, price = stock.base * qty, ah = "faction" }, NOW - 45 * DAY, "Normal-Alliance")

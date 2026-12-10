@@ -30,10 +30,11 @@ function UI.BuildCapital(page, ctx, section, H)
   local cs = section("capital")
   cs.Data = data
 
-  -- ## Totals (left) and per character (right)
+  -- ## Totals (left) and per character (right). The character list takes the room its columns need, at least half
+  -- and at most 60% of the section (place): 4-digit gold and 3-digit days need more than half at the smallest window,
+  -- and the totals' labels wrap.
   local tot = CreateFrame("Frame", nil, cs)
   tot:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
-  tot:SetPoint("TOPRIGHT", cs, "TOP", -8, 0)
   H.subheading(tot, L["Stock held"], 0, 0)
   local kv, _, kvFit = H.kvRows(tot, {
     { key = "held", label = L["Held (bags, bank, mail, auctions)"] },
@@ -49,7 +50,7 @@ function UI.BuildCapital(page, ctx, section, H)
   buckets:SetWordWrap(true)
 
   local byChar = CreateFrame("Frame", nil, cs)
-  byChar:SetPoint("TOPLEFT", cs, "TOP", 8, 0)
+  byChar:SetPoint("TOPLEFT", tot, "TOPRIGHT", 16, 0)
   byChar:SetPoint("TOPRIGHT", cs, "TOPRIGHT", 0, 0)
   H.subheading(byChar, L["By character"], 0, 0)
   local charList = UI.CreateList(byChar, {
@@ -134,6 +135,9 @@ function UI.BuildCapital(page, ctx, section, H)
     list.frame:SetHeight(list.headerH + n * list.rowH + 6) -- the list's content sits 3 px inside top and bottom
   end
   local function place()
+    local w = cs:GetWidth() or 0
+    local charW = math.min(math.floor(w * 0.6) - 8, math.max(math.floor(w / 2) - 8, charList:NeedWidth()))
+    tot:SetWidth(math.max(1, w - charW - 16))
     local kvEnd = kvFit(22)
     buckets:ClearAllPoints()
     buckets:SetPoint("TOPLEFT", tot, "TOPLEFT", 2, -(kvEnd + 4))
