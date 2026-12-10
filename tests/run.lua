@@ -2892,6 +2892,27 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(#AHLEDGER_DB.other, 4, "send records gold and postage once")
   A.Events.Dispatch("MAIL_FAILED")
   eq(#AHLEDGER_DB.other, 2, "failed send retracts its records")
+  -- FAL-329: a take the server has to refuse books nothing, and the retry that gets through books once
+  local rawMoney, cap = GetMoney, A.MailHelper.GoldCap()
+  GetMoney = function() return cap - 100 end
+  inbox[1] = { subject = "Tip", money = 200, daysLeft = 19 }
+  hooks.TakeInboxMoney(1); hooks.AutoLootMailItem(1)
+  eq(#AHLEDGER_DB.other, 2, "gold cap: a take past the cap books nothing")
+  GetMoney = function() return cap - 300 end
+  hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 3, "gold cap: the retry with room books once"); eq(AHLEDGER_DB.other[3].amount, 200, "gold cap: its gold")
+  GetMoney = function() return cap - 200 end
+  inbox[1] = { subject = "Tip again", money = 200, daysLeft = 18 }
+  hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 4, "gold cap: gold that fills the wallet to the cap exactly books")
+  GetMoney = function() return 300 end
+  inbox[1] = { subject = "Dues", money = 0, cod = 400, daysLeft = 17 }
+  hooks.TakeInboxItem(1)
+  eq(#AHLEDGER_DB.other, 4, "a C.O.D. above the money on hand books nothing")
+  GetMoney = function() return 400 end
+  hooks.TakeInboxItem(1)
+  eq(#AHLEDGER_DB.other, 5, "the C.O.D. books once it can be paid"); eq(AHLEDGER_DB.other[5].amount, -400, "C.O.D. amount")
+  GetMoney = rawMoney
   GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, GetInboxHeaderInfo, GetInboxInvoiceInfo, hooksecurefunc = nil, nil, nil, nil, nil, nil
   TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail = nil, nil, nil, nil
 

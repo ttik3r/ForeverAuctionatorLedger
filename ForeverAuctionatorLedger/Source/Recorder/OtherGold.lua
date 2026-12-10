@@ -258,14 +258,24 @@ local function readMail(i)
     key = table.concat({ i, sender or "", subject, money or 0, cod or 0 }, "|") }
 end
 
+-- A take the server has to refuse moves no gold, so it books nothing (FAL-329): gold past the gold cap, or a C.O.D.
+-- above the money on hand. have: the money before the take (the hook runs before the server's answer), nil when
+-- unreadable (then it books as before).
+local function refused(rec, have)
+  if not have then return false end
+  if rec.amount > 0 then return A.MailHelper.OverCap(rec.amount, have) end
+  return have < -rec.amount
+end
+
 -- what: see Other.MailTake. Runs after the Blizzard call (hooksecurefunc); the mail is still listed until
--- the next MAIL_INBOX_UPDATE.
+-- the next MAIL_INBOX_UPDATE. A refused take is not marked seen, so the retry that gets through still books.
 local function onTake(what, index)
   if not A.DB.ready or type(index) ~= "number" then return end
   local ok, m = pcall(readMail, index)
   if not (ok and m) then return end
+  local have = readMoney()
   for _, rec in ipairs(O.MailTake(m, what)) do
-    if not mailSeen:Seen(m.key .. "|" .. rec.amount, now()) then R.Add(rec) end
+    if not refused(rec, have) and not mailSeen:Seen(m.key .. "|" .. rec.amount, now()) then R.Add(rec) end
   end
 end
 

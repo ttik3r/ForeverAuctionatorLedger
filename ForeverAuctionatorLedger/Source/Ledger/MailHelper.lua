@@ -489,11 +489,14 @@ local function sameMail(a, b)
   return not (a.days and b.days) or math.abs(a.days - b.days) <= DAY_MINUTE
 end
 
--- Taking this gold would go past the gold cap.
-local function overCap(e)
-  if type(GetMoney) ~= "function" then return false end
-  local ok, have = pcall(GetMoney)
-  return ok and number(have) and have + e.money > MH.GoldCap() or false
+-- Taking money copper would go past the gold cap: the server refuses such a take whole. have: the money on hand
+-- (GetMoney() when nil). False when either is unreadable.
+function MH.OverCap(money, have)
+  if have == nil and type(GetMoney) == "function" then
+    local ok, v = pcall(GetMoney)
+    have = ok and v or nil
+  end
+  return number(have) and number(money) and have + money > MH.GoldCap() or false
 end
 
 -- An unread AH sale mail: read it, as opening it by hand does, so the client loads its invoice and the ledger
@@ -520,7 +523,7 @@ function MH.GoldStep()
   if not readNow then
     if sameMail(e, gold.last) then gold.tries = gold.tries + 1
     else gold.last, gold.tries, gold.mails = e, 1, gold.mails + 1 end
-    if gold.tries > MH.GOLD_TRIES then return MH.GoldStop(overCap(e) and "cap" or "refused") end
+    if gold.tries > MH.GOLD_TRIES then return MH.GoldStop(MH.OverCap(e.money) and "cap" or "refused") end
     if openInvoice(e) then
       gold.read, gold.waiting = e, true
       goldWait(MH.GOLD_STEP)
