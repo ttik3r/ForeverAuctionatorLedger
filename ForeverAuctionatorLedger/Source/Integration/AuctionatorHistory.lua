@@ -425,7 +425,7 @@ end
 function H.SearchExact(names)
   local ok, err = pcall(function()
     local fn = Auctionator.API.v1.MultiSearchExact
-    if type(fn) ~= "function" then error(L["Auctionator search is not available"]) end
+    if type(fn) ~= "function" then error(L["Auctionator search is not available"], 0) end
     fn(CALLER, names)
   end)
   if not ok then return nil, tostring(err) end
@@ -530,7 +530,7 @@ function H.SellItem(itemID, bag, slot)
   end
   local ok, err = pcall(function()
     local link = C_Item.GetItemLink(loc)
-    if type(link) ~= "string" then error(L["item not loaded yet"]) end
+    if type(link) ~= "string" then error(L["item not loaded yet"], 0) end
     AuctionatorTabs_Selling:Click()
     AuctionatorBagCacheFrame:CacheLinkInfo(link, function()
       local fired, why = pcall(function()
@@ -602,7 +602,7 @@ local function deleteList(listName)
   local fn = Auctionator.API.v1.DeleteShoppingList
   if type(fn) == "function" then return fn(CALLER, listName) end
   local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
-  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"]) end
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"], 0) end
   lm:Delete(listName)
 end
 

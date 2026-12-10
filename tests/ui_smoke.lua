@@ -237,6 +237,14 @@ local function checkItemMenu(f, what, itemID, o)
     pickEntry(f, what, "Search on the AH now")
     api.MultiSearchExact = old
     check(searched and searched[1] == name, what .. ": Search on the AH now did not search \"" .. tostring(name) .. "\"")
+    -- without Auctionator's search the chat gives the reason alone, no Lua file and line
+    api.MultiSearchExact = nil
+    local n = #PG.chat
+    pickEntry(f, what, "Search on the AH now")
+    api.MultiSearchExact = old
+    local said = table.concat(PG.chat, "\n", n + 1)
+    check(said:find("can't search the Auction House: Auctionator search is not available", 1, true) and not said:find(".lua:", 1, true),
+      what .. ": a search Auctionator cannot run should say why without a file position: " .. said)
   end
   if o.open then
     pickEntry(f, what, "Open in Market")
