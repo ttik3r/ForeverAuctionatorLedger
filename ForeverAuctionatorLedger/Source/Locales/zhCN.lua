@@ -1686,6 +1686,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Quick (2 days)"] = "快速（2天）"
   L["Week (7 days)"] = "一周（7天）"
   L["Reserve"] = "保留金"
+  L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."] = "目前没有利润达到%s或以上的。降低最低利润，或在狙击中扫描。"
+  L["%d under %s profit left out"] = "%d个利润低于%s的已排除"
   L["Scan the AH in Sniper to find buys"] = "在狙击中扫描拍卖行以找到可买的"
   L["Open Sniper"] = "打开狙击"
   L["Action"] = "操作"

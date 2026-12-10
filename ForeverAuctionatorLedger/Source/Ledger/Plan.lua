@@ -25,7 +25,9 @@
 -- chances weighted by their share of the DE value (the prior estimate without priced materials).
 -- Items flagged by Results' stop posting are never bought or crafted. One purchase per item: a Sniper hit wins over
 -- a disenchant or vendor deal of the item, and of those two the better net stays.
--- An action whose expected return is under P.MIN_RETURN is dropped (P.Pays): a thinner margin is price noise.
+-- An action whose expected return is under P.MIN_RETURN is dropped (P.Pays): a thinner margin is price noise. An
+-- action whose profit (if everything sells) is under the player's minimum (settings.planMinProfit, P.MinProfit) is
+-- left out too: not worth the time at that amount.
 -- Rank: actions that need no gold first, by net; then net per gold, ties by net. Fill: in rank order within the amount
 -- (settings.planInvest, else the gold on hand less the reserve) and the free bag slots (unknown = no cap); an action
 -- that does not fit is skipped and a cheaper one after it may still fill.
@@ -78,6 +80,12 @@ function P.Hours(horizon) return P.HORIZONS[horizon or P.DEFAULT_HORIZON].hours 
 -- The amount typed in Invest (copper), nil when none is set.
 function P.Invest(s)
   local v = num(s and s.planInvest)
+  return (v and v > 0) and math.floor(v) or nil
+end
+
+-- The least profit (copper, if everything sells) an action needs to stay in the plan, nil when none is set.
+function P.MinProfit(s)
+  local v = num(s and s.planMinProfit)
   return (v and v > 0) and math.floor(v) or nil
 end
 
@@ -366,9 +374,10 @@ function P.Slow(inp)
 end
 
 -- Adds the buy, disenchant and vendor actions (they change without a new record), keeps one purchase per item (a
--- Sniper hit wins; of a disenchant and a vendor deal of the item the better net), drops the actions P.Pays refuses,
--- ranks and fills. slow: P.Slow result (not changed). Returns P.Fill's result plus actions (ranked), caps, dropped
--- (actions under P.MIN_RETURN) and guess (true when every action's chance is the prior estimate).
+-- Sniper hit wins; of a disenchant and a vendor deal of the item the better net), drops the actions P.Pays refuses
+-- and those under inp.minProfit, ranks and fills. slow: P.Slow result (not changed). Returns P.Fill's result plus
+-- actions (ranked), caps, dropped (actions under P.MIN_RETURN), small (the others under inp.minProfit) and guess
+-- (true when every action's chance is the prior estimate).
 function P.Finish(slow, inp)
   local buys = P.FromBuys(inp.buys, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf })
   local bought, deals = {}, {}
@@ -379,13 +388,16 @@ function P.Finish(slow, inp)
   end
   for _, a in ipairs(P.FromDE(inp.de, { skill = inp.deSkill, chanceOf = inp.chanceOf, hours = inp.hours, cut = inp.cut })) do deal(a) end
   for _, a in ipairs(P.FromVendor(inp.vendor)) do deal(a) end
-  local actions, dropped, guess = {}, 0, true
+  local actions, dropped, small, guess = {}, 0, 0, true
+  local minProfit = inp.minProfit
   local function add(a)
-    if P.Pays(a) then
+    if not P.Pays(a) then
+      dropped = dropped + 1
+    elseif minProfit and a.profit < minProfit then
+      small = small + 1
+    else
       actions[#actions + 1] = a
       if not a.inferred then guess = false end
-    else
-      dropped = dropped + 1
     end
   end
   for _, a in ipairs(slow.actions) do add(a) end
@@ -394,12 +406,12 @@ function P.Finish(slow, inp)
   P.Rank(actions)
   local caps = { gold = inp.gold, slots = inp.slots }
   local R = P.Fill(actions, caps)
-  R.actions, R.caps, R.dropped, R.guess = actions, caps, dropped, #actions > 0 and guess
+  R.actions, R.caps, R.dropped, R.small, R.guess = actions, caps, dropped, small, #actions > 0 and guess
   return R
 end
 
 -- Everything at once. inp: { buys, crafts, de, vendor, stop, chanceOf, knows, deSkill, loop, batch, cut, hours, room,
--- demandOf, haveOf, depositOf, gold, slots }.
+-- demandOf, haveOf, depositOf, gold, slots, minProfit }.
 function P.Build(inp)
   inp = inp or {}
   return P.Finish(P.Slow(inp), inp)
@@ -468,9 +480,9 @@ end
 -- vendor() -> VendorDeals.Compute rows and key (the caller's own filters). The slow inputs and actions are cached per
 -- data version (A.Data.Memo) and per character, range, hour, horizon, craft batch, resale AH, inventory stamp
 -- (Targets' rooms and the crafts' have count what you hold) and key; gold, the amount, reserve, free slots, the buy
--- list and the disenchant and vendor deals are read on every refresh, so a new amount only re-ranks. Returns
--- P.Finish's result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan may spend; nil =
--- unknown), horizon.
+-- list and the disenchant and vendor deals are read on every refresh, so a new amount or minimum profit only
+-- re-ranks. Returns P.Finish's result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan
+-- may spend; nil = unknown), horizon.
 function P.Refresh(db, now, opts)
   local s, char = opts.settings or db.settings or {}, opts.char or U.Char()
   local range, horizon, ah = opts.range or "30d", P.Horizon(s), A.Sniper.ResaleAH()
@@ -485,7 +497,7 @@ function P.Refresh(db, now, opts)
   end)
   local inp = {}
   for k, v in pairs(base.inp) do inp[k] = v end
-  inp.now, inp.reserve, inp.amount = now, P.Reserve(s), P.Amount(s, opts.gold)
+  inp.now, inp.reserve, inp.amount, inp.minProfit = now, P.Reserve(s), P.Amount(s, opts.gold), P.MinProfit(s)
   inp.gold, inp.slots = inp.amount, P.FreeSlots(db, char)
   inp.buys = A.Modules.On("sniper") and opts.buys and opts.buys(inp.hours) or nil
   inp.de = A.Modules.On("disenchant") and opts.de and opts.de() or nil

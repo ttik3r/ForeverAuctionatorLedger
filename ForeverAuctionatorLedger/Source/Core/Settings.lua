@@ -119,6 +119,7 @@ SE.NO_CONTROL = {
   statsSection = "the Stats page's own section",
   planInvest = "typed on the Plan page, with Quick and Week",
   planHorizon = "Quick and Week on the Plan page",
+  planMinProfit = "the Min profit box on the Plan page, right of Reserve",
   marketInd = "the Market chart's own toggles",
   marketGroup = "the Market page's own view state",
   marketMode = "the Market page's own view state",
