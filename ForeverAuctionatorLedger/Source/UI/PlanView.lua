@@ -57,8 +57,21 @@ function UI.CreatePlanView(parent, ctx, opts)
   view.reserveLink = reserveLink
   local minLabel = S.Label(f, A.L["Min profit"])
   local minBox = S.SearchBox(f, "0g")
-  minBox:SetWidth(70)
   view.minBox = minBox
+  -- the box fits an amount in gold, silver and copper (and the saved amount) at the current text size: the edit sits
+  -- 8 px in from each side of the box, and its own text insets come on top
+  local minMeasure = S.Text(f, S.FONT)
+  minMeasure:Hide()
+  local MIN_SAMPLE, MIN_W, MIN_MAX = "99g 99s 99c", 70, 160
+  local function fitMinBox()
+    local w = 0
+    for _, t in ipairs({ MIN_SAMPLE, minBox.shown or "" }) do
+      minMeasure:SetText(t)
+      w = math.max(w, minMeasure:GetUnboundedStringWidth())
+    end
+    local l, r = minBox.edit:GetTextInsets()
+    minBox:SetWidth(math.min(MIN_MAX, math.max(MIN_W, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
+  end
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -218,6 +231,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
+    fitMinBox()
     minBox:ClearAllPoints()
     minBox:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
     minLabel:ClearAllPoints()
@@ -349,6 +363,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
     bannerText:SetText(idle and A.L["%s unused. Scan the AH in Sniper to find buys"]:format(money(idle)) or A.L["Scan the AH in Sniper to find buys"])
     banner:SetShown(any and noScan or false)
+    local minP = P.MinProfit(s)
+    minBox.shown = minP and U.PlainMoney(minP) or ""
     layout()
     -- top row
     quick:SetSelected(horizon == "quick")
@@ -356,8 +372,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     local invest = P.Invest(s)
     box.shown = invest and U.PlainMoney(invest) or ""
     if not box.edit:HasFocus() then box:SetText(box.shown) end
-    local minP = P.MinProfit(s)
-    minBox.shown = minP and U.PlainMoney(minP) or ""
     if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
     local default = P.Budget(gold, P.Reserve(s))
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")

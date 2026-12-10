@@ -3100,6 +3100,37 @@ do
       check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
+    -- FAL-348: an amount in gold, silver and copper shows whole once the box loses focus, in the smallest window at
+    -- the normal and the largest text size, and the box still leaves Reserve and the hint their room
+    do
+      local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+      local kept = db.settings.planMinProfit
+      local fs = pv.minBox:CreateFontString(nil, "OVERLAY", Sk.FONT)
+      fs:Hide()
+      for _, amount in ipairs({ "3g 55s 26c", "99g 99s 99c" }) do
+        type_(pv.minBox, amount)
+        for _, ts in ipairs({ 0, 4 }) do
+          win:SetSize(840, 498); Sk.ApplyTextSize(ts); tickSeconds(0.3)
+          local where = amount .. ", text +" .. ts
+          check(not pv.minBox.edit:HasFocus() and pv.minBox:GetText() == amount, "Min profit should show " .. where .. ", got " .. pv.minBox:GetText())
+          fs:SetText(pv.minBox:GetText())
+          local il, ir = pv.minBox.edit:GetTextInsets()
+          local room = pv.minBox.edit:GetWidth() - il - ir
+          check(fs:GetUnboundedStringWidth() <= room + 0.5,
+            ("Min profit clips %s: text %.0f px, room %.0f px"):format(where, fs:GetUnboundedStringWidth(), room))
+          local bl, _, bw = pv.minBox:GetRect()
+          local fl, _, fw = pv.frame:GetRect()
+          local rl = pv.reserveLink:GetRect()
+          local hl, _, hw = pv.hint:GetRect()
+          check(bl + bw <= fl + fw + 0.5, "Min profit box leaves the page: " .. where)
+          check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
+          local _, _, ww = pv.week:GetRect()
+          check(pv.week:GetRect() + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+        end
+        Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      end
+      db.settings.planMinProfit = kept; dp:RefreshPlan(); tickSeconds(0.2)
+    end
     -- a typo keeps the saved minimum and the box shows it again
     local kept = db.settings.planMinProfit
     type_(pv.minBox, "lots")

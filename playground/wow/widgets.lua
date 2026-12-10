@@ -201,6 +201,7 @@ end
 function EditBox:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
 function EditBox:IsEnabled() if self._enabled == nil then return true end return self._enabled end
 function EditBox:SetTextInsets(l, r, t, b) self._ins = { l, r, t, b }; self:_anchorFS() end
+function EditBox:GetTextInsets() local i = self._ins or { 6, 6, 0, 0 }; return i[1], i[2], i[3], i[4] end
 function EditBox:SetMultiLine(b) self._multi = b and true or false; self:_anchorFS() end
 function EditBox:IsMultiLine() return self._multi end
 function EditBox:SetFontObject(o) self._fs:SetFontObject(o) end
