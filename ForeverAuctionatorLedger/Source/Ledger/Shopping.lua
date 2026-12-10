@@ -1,0 +1,124 @@
+-- The Ledger's own shopping list (FAL-321): items the player collects from the right-click menu of any item row, kept in
+-- AHLEDGER_DB.shopping and mirrored to the Auctionator shopping list "Ledger Shopping" so they show on its Shopping tab.
+--   AHLEDGER_DB.shopping = { { itemID = n, name = "Exact name" }, ... }   -- in the order they were added
+-- Account-wide, outside settings (neither Reset touches it), in backups and the export string. It is a separate list from the
+-- Targets list ("Ledger Targets" is rewritten whenever Targets refresh): the two never mix.
+-- Nothing here buys or posts. An item is searched by its exact name with no price cap; the Auctionator list is only a list.
+local A = AHLedger
+local L = A.L
+local S = {}
+A.Shopping = S
+
+S.LIST_NAME = "Ledger Shopping"
+
+-- Changes with every add, remove and clear: the window and the menus read it to know when to paint again.
+local version = 0
+function S.Version() return version end
+
+local function store(db)
+  if type(db.shopping) ~= "table" then db.shopping = {} end
+  return db.shopping
+end
+
+-- The entries in the order they were added. Shared with the save: callers must not modify it.
+function S.Items(db)
+  return store(db)
+end
+
+function S.Count(db) return #store(db) end
+
+local function indexOf(db, itemID)
+  for i, e in ipairs(store(db)) do if e.itemID == itemID then return i end end
+end
+
+function S.Has(db, itemID)
+  return type(itemID) == "number" and indexOf(db, itemID) ~= nil
+end
+
+-- Auctionator's spec for an entry: its exact name, no price cap. nil while the name is unknown (a placeholder name
+-- would search for nothing).
+function S.Spec(e)
+  if type(e.name) ~= "string" or e.name == "" then return nil end
+  return { searchString = e.name, isExact = true }
+end
+
+function S.Specs(db)
+  local specs = {}
+  for _, e in ipairs(store(db)) do specs[#specs + 1] = S.Spec(e) end
+  return specs
+end
+
+-- Puts the list on Auctionator's side: an empty list is deleted (or, when Auctionator cannot delete one, emptied), otherwise the list holds exactly the entries (what the
+-- player removed leaves it, DeleteShoppingListItem when Auctionator has it). Without Auctionator's shopping list API
+-- nothing happens. Returns true (in sync, or no API), or nil and a reason.
+function S.Sync(db)
+  local H = A.History
+  if not (H and H.CanCreateShoppingList()) then return true end
+  local specs = S.Specs(db)
+  if #specs == 0 then
+    local ok, why = H.DeleteShoppingList(S.LIST_NAME)
+    if ok ~= nil then return true end
+    -- Auctionator cannot delete a list: empty it entry by entry instead
+    local n, why2 = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true })
+    if n then return true end
+    return nil, why2 or why
+  end
+  local n, why = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true })
+  if not n then return nil, why end
+  return true
+end
+
+local function changed(db)
+  version = version + 1
+  local ok, why = S.Sync(db)
+  if A.Data and A.Data.Changed then A.Data.Changed() end
+  return ok, why
+end
+
+-- Puts the item on the list. name: its exact name (nil: the client's name for it). Returns true (added) or false (it was
+-- on it already), then a reason when the Auctionator side could not be written (the Ledger's list is kept anyway);
+-- nil and a reason when the item has no name yet.
+function S.Add(db, itemID, name)
+  if type(itemID) ~= "number" then return nil, L["nothing to put on a shopping list for %s"]:format(L["this row"]) end
+  if indexOf(db, itemID) then return false end
+  name = name or A.Market.NameOf(itemID)
+  if type(name) ~= "string" or name == "" then return nil, L["name not loaded yet"] end
+  local list = store(db)
+  list[#list + 1] = { itemID = itemID, name = name }
+  local _, why = changed(db)
+  return true, why
+end
+
+-- Takes the item off the list. Returns whether it was on it, then the Auctionator side's reason when it failed.
+function S.Remove(db, itemID)
+  local i = type(itemID) == "number" and indexOf(db, itemID)
+  if not i then return false end
+  table.remove(store(db), i)
+  local _, why = changed(db)
+  return true, why
+end
+
+-- On the list: off it; else on it. Returns true (now on it), false (now off it), or nil and a reason.
+function S.Toggle(db, itemID, name)
+  if S.Has(db, itemID) then
+    S.Remove(db, itemID)
+    return false
+  end
+  local ok, why = S.Add(db, itemID, name)
+  if ok == nil then return nil, why end
+  return true
+end
+
+-- Drops every entry (and Auctionator's list); returns how many there were.
+function S.Clear(db)
+  local n = S.Count(db)
+  if n == 0 then return 0 end
+  db.shopping = {}
+  changed(db)
+  return n
+end
+
+-- /fal shopping: opens the window.
+function S.Slash()
+  if A.UI and A.UI.OpenShopping then A.UI.OpenShopping() else A.Print(L["window not available"]) end
+end

@@ -50,6 +50,8 @@ M.LIST = {
   { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = L["Auction House panel"],
     note = L["The Ledger panel beside the Auction House: recent posts, undercuts and price advice."],
     uses = { { "bags", L["no Bags tab"] } } },
+  { key = "shopping", group = "around", label = L["Shopping list"],
+    note = L["The Add to shopping list entry of the item menu and the Shopping list window. The list is kept."] },
   { key = "sellguard", group = "around", label = L["Sell protection"],
     note = L["Blocks Post while a post pays less than a vendor after the AH cut and deposit. Alt-click it to post anyway."] },
   { key = "minimap", group = "around", label = L["Minimap button"],

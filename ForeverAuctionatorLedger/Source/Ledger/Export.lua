@@ -12,7 +12,7 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "ahVisits", "version" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "shopping", "ahVisits", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -407,6 +407,18 @@ function X.Merge(db, data)
   -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
   local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
   fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys"); fill("kept"); fill("ignoredItems")
+  -- the shopping list is an array: entries of items not on it yet are appended
+  if type(data.shopping) == "table" then
+    db.shopping = db.shopping or {}
+    local have = {}
+    for _, e in ipairs(db.shopping) do have[e.itemID] = true end
+    for _, e in ipairs(data.shopping) do
+      if type(e) == "table" and type(e.itemID) == "number" and type(e.name) == "string" and not have[e.itemID] then
+        have[e.itemID] = true
+        db.shopping[#db.shopping + 1] = { itemID = e.itemID, name = e.name }
+      end
+    end
+  end
   -- Separate saves can mark the same item differently. Preserve Ignore if they disagree.
   if db.kept and db.ignoredItems then for id in pairs(db.ignoredItems) do db.kept[id] = nil end end
   if type(db.settings) == "table" then

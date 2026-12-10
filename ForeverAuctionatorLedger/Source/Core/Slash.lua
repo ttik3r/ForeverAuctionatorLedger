@@ -58,6 +58,7 @@ end
 local function usage()
   A.Print(L["/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm"])
   A.Print(L["ignore [<item>|clear] | unignore <item> (hide or show items in tool lists)"])
+  A.Print(L["shopping (open the Shopping list window)"])
 end
 
 -- /fal new without a window: the newest release's notes in chat.
@@ -170,6 +171,9 @@ local function handler(msg)
     A.Kept.Slash(arg)
   elseif cmd == "ignore" or cmd == "unignore" then
     A.IgnoredItems.Slash(arg, cmd == "unignore")
+  elseif cmd == "shopping" then
+    if not A.Modules.On("shopping") then return A.Modules.Tell("shopping") end
+    A.Shopping.Slash()
   elseif cmd == "craftlist" or cmd == "levelup" then
     if not A.Modules.On("crafts") then return A.Modules.Tell("crafts") end
     if cmd == "craftlist" then A.CraftStock.SlashList(arg) else A.LevelUp.Slash(arg) end

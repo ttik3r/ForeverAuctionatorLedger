@@ -428,6 +428,9 @@ function Dropdown:_build()
     local e = { kind = kind, text = text, isSel = isSel, set = setSel, data = data, kids = {} }
     local function kid(k) return function(_, t, a, b, d) local c = mk(k, t, a, b, d); e.kids[#e.kids + 1] = c; return c end end
     e.CreateRadio, e.CreateCheckbox, e.CreateButton = kid("radio"), kid("check"), kid("button")
+    -- real MenuUtil elements: SetEnabled(false) greys an entry out and stops its click; SetTooltip(fn) is its hover text
+    e.SetEnabled = function(self, on) e.disabled = on == false; return self end
+    e.SetTooltip = function(self, fn) e.tooltip = fn; return self end
     e.CreateTitle = function(_, t) local c = mk("title", t); e.kids[#e.kids + 1] = c; return c end
     e.CreateDivider = function() e.kids[#e.kids + 1] = mk("divider") end
     return e
@@ -493,10 +496,12 @@ function PG.openMenu(owner, entries, afterPick)
     r:Show(); r:ClearAllPoints()
     r:SetPoint("TOPLEFT", m, "TOPLEFT", 3, -3 - (i - 1) * rowH); r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -3, -3 - (i - 1) * rowH)
     r.txt:SetText(e.kind == "divider" and "------------" or (e.text or ""))
+    if r.txt.SetTextColor then if e.disabled then r.txt:SetTextColor(0.5, 0.5, 0.5) else r.txt:SetTextColor(1, 1, 1) end end
     local sel = e.isSel and e.isSel(e.data)
     r.mark:SetText(e.submenu and ">" or (sel and (e.kind == "radio" and "\226\151\143" or "x") or ""))
     r.txt:SetFontObject(e.kind == "title" and "GameFontNormal" or "GameFontHighlight")
     r:SetScript("OnClick", function()
+      if e.disabled then return end
       PG.closeMenu()
       if e.set then PG.safecall(e.set, e.data) end
       if afterPick then afterPick() end
