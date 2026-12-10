@@ -409,7 +409,7 @@ end
 local function ctlWidth(cw, max) return math.min(max, math.floor(cw * 0.45)) end
 
 -- A cell with a skin dropdown (a button that opens the menu) on the right. enabled: fn() -> false dims it, no clicks.
--- wide: as in addCell (a choice too long for half a line).
+-- wide: as in addCell, with a control up to twice as wide (choices too long for half a line).
 function Body:dropdown(text, items, get, set, fmt, enabled, wide)
   local lbl = label(self, text)
   local base = type(items) == "function" and items or function() return items end
@@ -439,7 +439,7 @@ function Body:dropdown(text, items, get, set, fmt, enabled, wide)
     end
   end)
   addCell(self, lbl, dd.frame, function(c, x, y, cw)
-    local w = ctlWidth(cw, CTRL_W)
+    local w = ctlWidth(cw, wide and CTRL_W * 2 or CTRL_W)
     dd.frame:SetWidth(w)
     return placeCell(self, c, x, y, cw, w, dd.frame:GetHeight())
   end, wide)
