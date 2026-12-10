@@ -108,7 +108,7 @@ watchlists, so you can switch any time.
 ## What it does
 
 - **Real profit.** The AH cut and deposits come from the game, not fixed percentages. Each sale's profit uses what
-  you paid for the item: your purchases, a manual cost, your crafts' reagents, or Mastercraft.
+  you paid for the item: your purchases, a manual cost, or your crafts' reagents.
 - **Sell advice.** One sell chance everywhere, from your own posting history. Item tooltips say AH, VENDOR or
   DISENCHANT, and Post is blocked while a post pays less than a vendor would.
 - **Flips, crafts and results.** Flips match sales to the units you bought on the AH; Stats shows each craft's
@@ -175,7 +175,6 @@ agent, install the `fal-api` skill. In Claude Code:
 - [Auctionator](https://github.com/Auctionator/Auctionator) by plusmouse and its contributors: the prices,
   shopping lists and auction house tabs this addon plugs into. It is a separate addon and is not included.
 - [Journalator](https://github.com/Auctionator/Journalator): its history can be imported.
-- Mastercraft by Shadowblade: an optional source of item costs.
 - [TradeSkillMaster](https://tradeskillmaster.com): its Accounting export can be imported.
 - Recipe sources are built from [wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT, Nakroma),
   [pfQuest](https://github.com/shagu/pfQuest) (MIT, Shagu) and the game's own tables as exported by Wago.

@@ -3414,7 +3414,7 @@ do
   click(sp.rows.integrations, "settings Integrations")
   do
     local t3 = visibleTexts()
-    for _, w in ipairs({ "Auctionator", "Mastercraft", "Not installed", "Use Mastercraft data" }) do
+    for _, w in ipairs({ "Auctionator", "Find one-time imports" }) do
       check(t3:find(w, 1, true), "Integrations is missing " .. w)
     end
     for _, w in ipairs({ "Journalator history", "TSM Accounting", "Undo last import", "posting history" }) do
@@ -3688,7 +3688,7 @@ end
 -- AHL-175: the nine-section Settings structure
 do
   local sp = view.pages.settings
-  local P, MC = A.Prices, A.Mastercraft
+  local P = A.Prices
   local popups = {}
   local realShow = StaticPopup_Show
   StaticPopup_Show = function(which, text, _, data) popups[#popups + 1] = { which = which, text = text, data = data } end
@@ -3837,15 +3837,6 @@ do
     sset.priceCheck = nil; A.Data.Changed(); tickSeconds(0.3)
     local whisper = checkBox("Whispers")
     check(whisper and not whisper:IsEnabled(), "channel check boxes should grey out while price checks are off")
-  end
-
-  -- Integrations: Mastercraft reflects whether it is installed
-  do
-    open("integrations")
-    local mc = sp.mastercraftCheck
-    local installed = MC.Installed()
-    check(mc and mc:IsEnabled() == (installed and true or false), "Use Mastercraft data enabled state must follow the install state")
-    check(not installed and not mc:GetChecked() or installed, "Use Mastercraft data must show unchecked when Mastercraft is missing")
   end
 
   -- Data & backups: restore buttons ask first

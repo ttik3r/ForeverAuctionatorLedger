@@ -345,7 +345,7 @@ local function craftsOf(list)
 end
 
 -- What the reagents of one craft cost when it was made (copper, the record's `cost`): each reagent at its cost
--- basis (Cost.Basis: what you paid, your crafts of it, Mastercraft), else at its price then (priceFn, default
+-- basis (Cost.Basis: what you paid, your crafts of it), else at its price then (priceFn, default
 -- Sessions.DefaultPrice). nil when a reagent has neither, or without reagents.
 function Crafts.CostAtCraft(reagents, db, priceFn)
   if not (reagents and reagents[1]) then return nil end

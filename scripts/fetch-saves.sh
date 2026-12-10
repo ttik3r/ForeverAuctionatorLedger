@@ -31,7 +31,7 @@ dest=${env_dest:-${FAL_SAVES_DEST:-$local_dir/saves}}
 link="$root/playground/data/real"
 # what the playground and scripts/real_smoke.lua read, then the probe's save (kept for AHLedgerProbe work)
 required=(ForeverAuctionatorLedger.lua Auctionator.lua)
-optional=(Mastercraft.lua Journalator.lua Journalator_Statistics.lua AHLedgerProbe.lua)
+optional=(Journalator.lua Journalator_Statistics.lua AHLedgerProbe.lua)
 
 # playground/data/real -> <dest>/latest. Never replaces a real folder or file, never links where git would track it.
 link_latest() {

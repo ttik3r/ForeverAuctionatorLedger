@@ -21,7 +21,7 @@ Keep each claim apart from the reporter's guess at its cause:
 - the addon version (the AddOns list or the `Addon:` line of `/fal bug`) and the report's date;
 - from the `/fal bug` text: game build, Auctionator loaded and its version, Goblinomics on or off, the
   page, schema version, record counts, the last errors;
-- other addons, mail and auction addons above all (Postal, TSM, Journalator, Mastercraft);
+- other addons, mail and auction addons above all (Postal, TSM, Journalator);
 - each request inside the report ("remove X", "add an option for Y"), listed apart from the bug.
 
 With no version and no way to tell what they saw, stop and ask for it (step 5). Don't rebuild a report
@@ -55,8 +55,8 @@ else, search by hand.
 | Archive, lost postings | Records older than the archive setting move to the archive (`/fal archive restore`); a posting open past its duration + 30 days becomes `lost`, its deposit counted lost. |
 | Data "gone" | The blank-load guard restores `AHLEDGER_BAK` and warns in chat; `/fal restore previous` describes the copy. |
 | Forever client | Secret values and restricted states are skipped on purpose (`/fal log` counts them; a restricted stretch is one "Unexplained (restricted)" line). Retail or Classic behaviour proves nothing here. |
-| Another addon | Tooltip lines, prices or mail handling drawn by TSM, Journalator, Auctionator or Mastercraft, not by this addon. |
-| Works as designed | `docs/design.md` and `docs/features.md` have the rule: net counts the AH cut, deposits lost and cancel fees; a cancel is no failure in the sale rate; the red "!" is the stop-posting flag (5 closed units in 30 days, deposits lost above the profit before deposits or sell-through under 25%); cost basis is override, then purchases, crafts, Mastercraft; market value is the 14-day median of daily closes; the AH cut is learned from your own invoices. |
+| Another addon | Tooltip lines, prices or mail handling drawn by TSM, Journalator or Auctionator, not by this addon. |
+| Works as designed | `docs/design.md` and `docs/features.md` have the rule: net counts the AH cut, deposits lost and cancel fees; a cancel is no failure in the sale rate; the red "!" is the stop-posting flag (5 closed units in 30 days, deposits lost above the profit before deposits or sell-through under 25%); cost basis is override, then purchases, crafts; market value is the 14-day median of daily closes; the AH cut is learned from your own invoices. |
 
 ## 4. Reproduce, then give a verdict
 

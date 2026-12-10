@@ -2,7 +2,7 @@
 -- sale rate takes to turn it and which items sit under their break-even. Pure Lua (offline tests).
 --   Held      bags, bank and mail snapshots (Inventory) plus units still listed on the AH, per character
 --             (char nil = every character not ignored)
---   Cost      Cost.Basis per unit (manual, purchases, crafts, Mastercraft); nil = unknown
+--   Cost      Cost.Basis per unit (manual, purchases, crafts); nil = unknown
 --   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict
 --             (Market.HeldValue, what the net worth item columns use too)
 --   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
