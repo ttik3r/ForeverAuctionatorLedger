@@ -963,7 +963,15 @@ local function buildSections(add, page)
     b:needs("sniper", function(o)
       o:key("dealChime"):check(L["Chime when a new deal shows up (Auction House open: a new Sniper listing or recommendation)"],
         function() return A.Chime.Enabled(st()) end, function(v) st().dealChime = v and true or false end)
+      o:key("flashOnDeal"):check(L["Flash the taskbar icon with the chime (when the game is in the background)"],
+        function() return A.Chime.FlashOn(st()) end, function(v) st().flashOnDeal = v and true or nil end)
     end)
+    b:head(L["Windows"])
+    local WF = UI.WindowFade
+    b:key("fadeMoving"):check(L["Fade Ledger windows while your character moves"],
+      function() return WF.Enabled(st()) end, function(v) st().fadeMoving = v and true or nil; WF.Update() end)
+    b:key("fadeMovingPct"):dropdown(L["Opacity while moving"], choices(WF.PCT_CHOICES, function(n) return n .. "%" end),
+      function() return WF.Pct(st()) end, function(v) st().fadeMovingPct = v; WF.Update() end)
     b:head(L["Price checks"])
     b:key("priceCheck"):check(L["Answer !pc price checks in chat (/fal pc on | off)"],
       function() return PC.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
@@ -1815,6 +1823,7 @@ function UI.ApplyAll()
   S.ApplyTextSize(SE.TextOffset(s))
   UI.ApplyWindow()
   UI.ApplyScale()
+  UI.WindowFade.Update() -- the reset, restore, profile or import may have turned the fade on or off, or moved its percent
   local skin = UI.Themes.Get(A.Ellesmere.SkinName(s.skin or A.DB.DEFAULT_SKIN)).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RefreshSettings()

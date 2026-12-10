@@ -892,6 +892,7 @@ function UI.UpdateAHPanel()
     local ok, res = pcall(build)
     if ok then
       panel = res
+      UI.WindowFade.Watch(panel)
       panel:SetScript("OnSizeChanged", function(self) applyMode(self); render(self) end)
       panel:SetScript("OnShow", function()
         applyMode(panel)
