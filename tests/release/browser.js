@@ -169,6 +169,14 @@ return true`;
     if (status.startsWith('Running')) {
       try {
         await install();
+        // Scripted checks run Lua through doString many times over: the page must keep its Lua state (FAL-352)
+        const stack = await page.evaluate(async () => {
+          const lua = window.pg.state.lua, top = lua.global.getTop();
+          for (let i = 0; i < 100; i++) await lua.doString('return 1');
+          return { grew: lua.global.getTop() - top, alive: await lua.doString('return type(_G) .. " " .. type(pg_frame)') };
+        });
+        expect(stack.grew === 0 && stack.alive === 'table function',
+          `100 doString calls grew the Lua stack by ${stack.grew} and left ${stack.alive}`);
 
         // ---- how to act: real mouse on the canvas, the slash box, the mode radios ---------------------------------------
         const toPage = async (x, y) => {
