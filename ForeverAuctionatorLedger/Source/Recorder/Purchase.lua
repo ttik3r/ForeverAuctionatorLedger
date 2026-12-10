@@ -142,6 +142,21 @@ local function onPurchaseEvent(event, arg)
   end
 end
 
+-- A purchase is under way or just done: a Confirm or PlaceBid went out (BuyIntent) or a purchase event came, within
+-- `window` seconds of `now`. The money it takes is the purchase's, never a cancel fee (FAL-305).
+local lastBuyIntent
+function P.BuyIntent() lastBuyIntent = time() end
+
+function P.BuyNear(now, window)
+  if lastBuyIntent and now - lastBuyIntent >= 0 and now - lastBuyIntent <= window then return true end
+  local me = A.Util.Char()
+  for i = #A.DB.Get().pendingPurchase, 1, -1 do
+    local e = A.DB.Get().pendingPurchase[i]
+    if e.char == me and math.abs(now - (e.t or 0)) <= window then return true end
+  end
+  return false
+end
+
 function P.RememberCommodity(itemID)
   if type(itemID) == "number" then commodityID = itemID end
 end
@@ -152,8 +167,12 @@ A.Events.Register("ITEM_PURCHASED", onPurchaseEvent)
 function P.InstallHooks()
   if C_AuctionHouse and hooksecurefunc then
     for _, fn in ipairs({ "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase" }) do
-      pcall(hooksecurefunc, C_AuctionHouse, fn, function(id) P.RememberCommodity(id) end)
+      pcall(hooksecurefunc, C_AuctionHouse, fn, function(id)
+        P.RememberCommodity(id)
+        if fn == "ConfirmCommoditiesPurchase" then P.BuyIntent() end
+      end)
     end
+    pcall(hooksecurefunc, C_AuctionHouse, "PlaceBid", function() P.BuyIntent() end)
   end
 end
 

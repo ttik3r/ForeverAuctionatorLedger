@@ -82,7 +82,7 @@ return function(A, eq, fresh, NOW)
   fresh()
   local money = 100000
   GetMoney = function() return money end
-  local cp = A.Posting.Add({ itemID = 9, link = "|Hitem:9::|h[Bud]|h", qty = 2, unit = 10, duration = 1, deposit = 6 })
+  local cp = A.Posting.Add({ itemID = 9, link = "|Hitem:9::|h[Bud]|h", qty = 2, unit = 1000, duration = 1, deposit = 6 })
   cp.state = "open"; cp.auctionID = 888
   A.Posting.OnCancel(888)
   money = 99800
@@ -100,8 +100,8 @@ return function(A, eq, fresh, NOW)
   -- AHL-162: two cancels before either fee lands each get their own fee, in order
   local realTime = time
   time = function() return NOW + 60 end -- the cancel above, which cost nothing, has expired
-  local ca = A.Posting.Add({ itemID = 12, link = "|Hitem:12::|h[Root]|h", qty = 1, unit = 10, duration = 1 })
-  local cb = A.Posting.Add({ itemID = 13, link = "|Hitem:13::|h[Stem]|h", qty = 1, unit = 10, duration = 1 })
+  local ca = A.Posting.Add({ itemID = 12, link = "|Hitem:12::|h[Root]|h", qty = 1, unit = 1000, duration = 1 })
+  local cb = A.Posting.Add({ itemID = 13, link = "|Hitem:13::|h[Stem]|h", qty = 1, unit = 1000, duration = 1 })
   ca.state, ca.auctionID, cb.state, cb.auctionID = "open", 901, "open", 902
   money = 100000
   A.Posting.OnCancel(901); A.Posting.OnCancel(902)
@@ -110,7 +110,7 @@ return function(A, eq, fresh, NOW)
   eq(ca.cancelFee, 300, "two cancels: first fee to the first cancel")
   eq(cb.cancelFee, 500, "two cancels: second fee to the second cancel")
   -- cancel, then repost: the repost's deposit is not a fee; a real fee after it still is
-  local cc = A.Posting.Add({ itemID = 14, link = "|Hitem:14::|h[Twig]|h", qty = 1, unit = 10, duration = 1 })
+  local cc = A.Posting.Add({ itemID = 14, link = "|Hitem:14::|h[Twig]|h", qty = 1, unit = 1000, duration = 1 })
   cc.state, cc.auctionID = "open", 903
   A.Posting.OnCancel(903)
   A.Posting.Add({ itemID = 15, link = "|Hitem:15::|h[Bark]|h", qty = 1, unit = 10, duration = 1, deposit = 40 })
@@ -118,6 +118,46 @@ return function(A, eq, fresh, NOW)
   eq(cc.cancelFee, nil, "repost after a cancel: its deposit is not a fee")
   money = 99010; A.Posting.OnMoney()
   eq(cc.cancelFee, 150, "repost after a cancel: the fee after it still counts")
+  -- FAL-305: the money of a purchase made after a cancel is not its fee
+  local cd = A.Posting.Add({ itemID = 16, link = "|Hitem:16::|h[Fern]|h", qty = 2, unit = 500, duration = 1 })
+  cd.state, cd.auctionID = "open", 904
+  money = 100000
+  A.Posting.OnCancel(904)
+  A.Purchase.BuyIntent() -- the confirm went out before the money moved
+  money = 97000; A.Posting.OnMoney()
+  eq(cd.cancelFee, nil, "a drop after a buy confirm is the purchase, not a fee")
+  A.DB.Get().pendingPurchase = {}
+  A.DB.Get().pendingPurchase[1] = { t = time(), event = "ITEM_PURCHASED", char = A.Util.Char(), itemID = 20 }
+  money = 96000; A.Posting.OnMoney() -- the purchase event came first this time
+  eq(cd.cancelFee, nil, "a drop beside a purchase event is the purchase, not a fee")
+  A.DB.Get().pendingPurchase = {}
+  time = function() return NOW + 600 end -- the buy window is over
+  A.Posting.OnCancel(904)
+  money = 95950; A.Posting.OnMoney()
+  eq(cd.cancelFee, 50, "a real fee after the purchase still counts")
+  -- a fee above the posting's value (unit x qty) is other money
+  local ce = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 3, unit = 100, duration = 1 })
+  ce.state, ce.auctionID = "open", 905
+  time = function() return NOW + 700 end
+  A.Posting.OnCancel(905)
+  money = 95450; A.Posting.OnMoney()
+  eq(ce.cancelFee, nil, "a drop above the posting's value is not its fee")
+  money = 95400; A.Posting.OnMoney()
+  eq(ce.cancelFee, 50, "the cancel still waits for a plausible fee")
+
+  -- the migration clears a fee that is a purchase's price, and the failure that copied it
+  local mdb = { version = 0, settings = {}, postings = { [7] = { cancelFee = 4000 }, [8] = { cancelFee = 4000 } },
+    purchases = { { price = 4000, t = 1000 } },
+    failures = { { kind = "cancelled", fee = 4000, t = 1005, postingId = 7 },
+                 { kind = "cancelled", fee = 4000, t = 90000, postingId = 8 },
+                 { kind = "cancelled", fee = 25, t = 1005 } } }
+  AHLEDGER_DB = mdb
+  A.DB.Init()
+  eq(AHLEDGER_DB.failures[1].fee, nil, "migration: fee equal to a purchase beside it is cleared")
+  eq(AHLEDGER_DB.postings[7].cancelFee, nil, "migration: and the posting's copy")
+  eq(AHLEDGER_DB.failures[2].fee, 4000, "migration: the same sum far from a purchase stays")
+  eq(AHLEDGER_DB.postings[8].cancelFee, 4000, "migration: and its posting")
+  eq(AHLEDGER_DB.failures[3].fee, 25, "migration: another fee stays")
   time = realTime
   GetMoney = nil
 
