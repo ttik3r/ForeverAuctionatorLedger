@@ -8145,6 +8145,8 @@ end
 -- room, the same press takes it and books it once
 do
   local MH, pro0 = A.MailHelper, A.Mode.Pro()
+  local win0 = win:IsShown()
+  local view0 = ap.view
   local mf, sf, inboxF = MailFrame, SendMailFrame, InboxFrame
   local saved = { GetInboxNumItems, GetInboxHeaderInfo, GetMoney }
   -- the mail toast stays off here: the toast block below checks it on its first show
@@ -8211,6 +8213,8 @@ do
   PG.mailTake = nil
   GetInboxNumItems, GetInboxHeaderInfo, GetMoney = unpack(saved, 1, 3)
   A.Mode.Set(pro0); A.MailSummary.Reset(); st.mailSummary = summary0
+  if view0 and ap.view ~= view0 then click(ap.viewButtons[view0], "Activity view back"); tickSeconds(0.3) end
+  if not win0 then win:Hide() end -- the next block clicks the mail frame under it
   tickSeconds(0.3)
   checkNoErrors("FAL-329 gold cap")
 end
