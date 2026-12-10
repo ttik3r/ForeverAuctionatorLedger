@@ -1737,6 +1737,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."] = "План использует Снайпер, Ремесло, Распыление и Торговца. Включите один из них, чтобы начать."
   L["Type how much gold to invest."] = "Введите, сколько золота вложить."
   L["Nothing fits %s. The cheapest action costs %s."] = "В %s ничего не помещается. Самое дешёвое действие стоит %s."
+  L["Nothing fits %s: every action would put more than a quarter of it on one item."] = "В %s ничего не помещается: каждое действие вложило бы больше четверти суммы в один предмет."
+  L["Nothing fits: no bag space left."] = "Ничего не помещается: в сумках нет места."
   L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."] = "Сейчас ничего не возвращает %s или больше. Сканируйте в Снайпере или проверьте Ремесло."
   L["No prices steady enough to plan on. Scan in Auctionator, then look again."] = "Нет достаточно устойчивых цен для плана. Сканируйте в Auctionator и посмотрите снова."
   L["%s%s in, %s back within %s · %s%s · %s"] = "%s%s в деле, %s за %s · %s%s · %s"

@@ -1737,6 +1737,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."] = "Plan usa Francotirador, Fabricación, Desencantar y Vendedor. Activa uno para empezar."
   L["Type how much gold to invest."] = "Escribe cuánto oro invertir."
   L["Nothing fits %s. The cheapest action costs %s."] = "Nada cabe en %s. La acción más barata cuesta %s."
+  L["Nothing fits %s: every action would put more than a quarter of it on one item."] = "Nada cabe en %s: cada acción pondría más de un cuarto en un solo objeto."
+  L["Nothing fits: no bag space left."] = "Nada cabe: no queda espacio en las bolsas."
   L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."] = "Nada devuelve %s o más ahora. Escanea en Francotirador o revisa Fabricación."
   L["No prices steady enough to plan on. Scan in Auctionator, then look again."] = "No hay precios lo bastante estables para planificar. Escanea en Auctionator y vuelve a mirar."
   L["%s%s in, %s back within %s · %s%s · %s"] = "%s%s inv., %s vuelve en %s · %s%s · %s"

@@ -327,11 +327,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     local rows = {}
     for _, a in ipairs(res.steps) do rows[#rows + 1] = a end
     if #res.rest > 0 then
-      local gold, share = false, false
-      for _, a in ipairs(res.rest) do gold, share = gold or a.blocked == "gold", share or a.blocked == "share" end
-      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = gold
+      local why = P.Blocked(res)
+      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = why == "gold"
         and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
-        or share and A.L["Over a quarter of the amount on one item · %d more"]:format(#res.rest)
+        or why == "share" and A.L["Over a quarter of the amount on one item · %d more"]:format(#res.rest)
         or A.L["No bag space · %d more"]:format(#res.rest) }
       for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
     end
@@ -383,7 +382,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     elseif amount and amount <= 0 then
       msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]
     elseif #res.steps == 0 and #res.rest > 0 then
-      msg = A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
+      local why = P.Blocked(res)
+      msg = why == "gold" and A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
+        or why == "share" and A.L["Nothing fits %s: every action would put more than a quarter of it on one item."]:format(money(amount or 0))
+        or A.L["Nothing fits: no bag space left."]
     elseif #res.steps == 0 then
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
         or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."]:format(money(minP))

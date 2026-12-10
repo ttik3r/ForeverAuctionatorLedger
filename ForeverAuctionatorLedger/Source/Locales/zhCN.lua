@@ -1737,6 +1737,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."] = "计划使用狙击、制造、分解和商人。开启其中一个即可开始。"
   L["Type how much gold to invest."] = "输入要投资的金币数。"
   L["Nothing fits %s. The cheapest action costs %s."] = "%s放不下任何操作。最便宜的操作需要%s。"
+  L["Nothing fits %s: every action would put more than a quarter of it on one item."] = "%s放不下任何操作：每个操作都会在单件物品上投入超过四分之一。"
+  L["Nothing fits: no bag space left."] = "放不下任何操作：背包没有空间了。"
   L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."] = "目前没有回报%s或更多的操作。在狙击中扫描，或查看制造。"
   L["No prices steady enough to plan on. Scan in Auctionator, then look again."] = "没有足够稳定的价格可供规划。在 Auctionator 中扫描后再看。"
   L["%s%s in, %s back within %s · %s%s · %s"] = "投入%s%s，%s内收回%s · %s%s · %s"

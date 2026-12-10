@@ -185,5 +185,50 @@ return function(A, eq, fresh, NOW)
   local nDE = 0
   for _, a in ipairs(R.actions) do if a.kind == "de" then nDE = nDE + 1 end end
   eq(nDE, 1, "pattern shared demand: of three disenchants into a material that sells 1 a day, one stays (got " .. nDE .. ")")
+  -- a disenchant the plan leaves out (a vendor deal of the same item nets more) yields nothing: the next one sells the material
+  R, of = plan({ canDE = true, prices = { ["47"] = { lows = rep(30000, 14), avail = { 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } } },
+    de = deRows, vendor = { { key = "v471", itemID = 471, kind = "under", price = G, vendor = 5 * G, profit = 4 * G } } })
+  eq(of[471] and of[471].kind, "vendor", "shared demand: the vendor deal of the first item wins over its disenchant")
+  eq(of[472] and of[472].kind, "de", "shared demand: so the second disenchant has the material's demand")
   db.canDE = nil
+
+  -- Crafts the plan leaves out (under Min profit here) make no units the buys of the item queue behind
+  local function only(R2, kind) local n = 0; for _, a in ipairs(R2.actions) do if a.kind == kind then n = n + 1 end end; return n end
+  local mkt = { ["48"] = { lows = dip, avail = falling } }
+  local craft48 = { { recipeID = 48, itemID = 48, itemName = "Craft", cost = 20000, canCraft = 0 } }
+  local knower = A.Crafting.Knower
+  A.Crafting.Knower = function() return nil end -- every recipe known
+  local Rb, ofb = plan({ prices = mkt, buys = { buyRow(48, 50000, 30) } })
+  local Rc, ofc = plan({ prices = mkt, crafts = craft48 })
+  eq(ofb[48] ~= nil and ofc[48] ~= nil and ofc[48].profit < ofb[48].profit, true, "queue: the buy alone and the craft alone both pay, the buy more")
+  if ofb[48] and ofc[48] then
+    db.settings.planMinProfit = math.floor((ofc[48].profit + ofb[48].profit) / 2)
+    local Rm, ofm = plan({ prices = mkt, buys = { buyRow(48, 50000, 30) }, crafts = craft48 })
+    eq(only(Rm, "craft"), 0, "queue: the craft is under Min profit")
+    eq(ofm[48] and ofm[48].kind == "buy" and ofm[48].qty, ofb[48].qty, "queue: the buy is sized as if the left-out craft made nothing")
+    db.settings.planMinProfit = nil
+  end
+
+  -- An item both crafted and on the buy list, with prices too old to trust, counts once as left out
+  local stale49 = { ["49"] = { lows = rep(100000, 14), age = 10 } }
+  local craft49 = { { recipeID = 49, itemID = 49, itemName = "Stale", cost = 20000, canCraft = 0 } }
+  eq(select(1, plan({ prices = stale49, crafts = craft49 })).noData, 1, "noData: the craft alone counts the item")
+  eq(select(1, plan({ prices = stale49, buys = { buyRow(49, 50000, 3) } })).noData, 1, "noData: the buy alone counts the item")
+  eq(select(1, plan({ prices = stale49, crafts = craft49, buys = { buyRow(49, 50000, 3) } })).noData, 1,
+    "noData: crafted and on the buy list, the item counts once")
+  A.Crafting.Knower = knower
+
+  -- Nothing funded because each action would put over a quarter of the amount on its item: the reason is the share
+  local Rs = P.Fill(P.Rank({ { kind = "hit", itemID = 1, gold = 5 * G, net = 2 * G, profit = 2 * G, slots = 1, days = 1 },
+    { kind = "hit", itemID = 2, gold = 4 * G, net = 2 * G, profit = 2 * G, slots = 1, days = 1 } }),
+    { gold = 10 * G, slots = 10, share = 10 * G * P.MAX_SHARE })
+  eq(#Rs.steps, 0, "share: neither 5g nor 4g fits a quarter of 10g")
+  eq(Rs.cheapest, nil, "share: no action is over budget, so there is no cheapest")
+  eq(P.Blocked(Rs), "share", "share: the empty plan names the quarter cap, not a cheapest action")
+  eq(P.Blocked(P.Fill({ { kind = "hit", itemID = 3, gold = G, net = G, profit = G, slots = 2 } }, { gold = 10 * G, slots = 1 })), "slots",
+    "slots: an action that needs more bag space than is free")
+  eq(P.Blocked(P.Fill({ { kind = "hit", itemID = 4, gold = 20 * G, net = G, profit = G, slots = 1 },
+    { kind = "hit", itemID = 5, gold = 4 * G, net = G, profit = G, slots = 1 } }, { gold = 10 * G, share = 2.5 * G })), "gold",
+    "gold: an action over budget names the budget (with its cheapest)")
+  eq(P.Blocked({ rest = {} }), nil, "nothing left out: no reason")
 end
