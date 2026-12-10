@@ -200,6 +200,8 @@ function M.RecordSale(info)
     ah = (p and p.ah) or A.Util.AHFromCut(info.gross, info.cut),
     moneyMismatch = info.moneyMismatch,
   }
+  -- a posting that knows no AH (imported from Journalator) takes the one the sale's cut names
+  if p and p.ah == nil then p.ah = rec.ah end
   A.DB.Stamp(rec)
   table.insert(db.sales, rec)
   A.Debug("sale recorded: " .. tostring(rec.itemName) .. " x" .. tostring(rec.qty))
@@ -298,13 +300,15 @@ local function byTime(a, b)
   return (a.id or 0) < (b.id or 0)
 end
 
--- Gives record r the posting p it belongs to; share is the deposit share of a failure.
+-- Gives record r the posting p it belongs to; share is the deposit share of a failure. A sale and its posting
+-- share an AH: the posting's, else the one the sale's cut names (an imported posting knows none).
 local function link(r, p, share)
   r.postingId = p.id
   r.itemID = r.itemID or p.itemID
   r.link = r.link or p.link
   r.house = p.house or r.house
-  r.ah = p.ah or r.ah
+  r.ah = p.ah or r.ah or (not r.kind and A.Util.AHFromCut(r.gross, r.cut) or nil)
+  if p.ah == nil and not r.kind then p.ah = r.ah end
   if r.kind then
     r.depositLost = r.depositLost or share
     if r.kind == "cancelled" and not r.fee then r.fee = p.cancelFee end
