@@ -348,4 +348,120 @@ return {
       end
     end,
   },
+  {
+    name = "stats-crafts-per-hour",
+    title = "The Stats list shows Crafts gold per hour in one coin unit, whole in the smallest window at the largest text",
+    covers = { "fal-338-gph-header" },
+    features = { "Stats" },
+    boot = { pro = true, size = "840x498", text = "largest" },
+    run = function(P)
+      local A = P.A
+      local suffix = A.L["%s/h"]:gsub("^%%s", "")
+      local page = P.view().pages.stats
+      local compute = A.CraftLoop.Compute
+      local function coins(s, icon) -- how many times the coin icon is drawn in the text
+        local n = 0
+        for _ in s:gmatch("|T[^|]*" .. icon .. "[^|]*|t") do n = n + 1 end
+        return n
+      end
+
+      P.open("stats")
+      P.eq(P.window():GetWidth(), 840, "the window is at its smallest width")
+      P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
+      local head = page.rows.crafts.head
+      P.eq(head:GetWidth(), 84, "the Crafts headline box in the section list is 84 px wide")
+      for _, case in ipairs({
+        { 6287, "+", "Silver", "silver, with its copper left out" },
+        { -6287, "-", "Silver", "a loss in silver" },
+        { 87, "+", "Copper", "copper alone" },
+        { 99990000, "+", "Gold", "four-digit gold" },
+      }) do
+        local v, sign, icon, what = case[1], case[2], case[3], case[4]
+        P.step("crafting earns " .. v .. " copper an hour: " .. what)
+        P.click(page.rows.money) -- the Crafts figure is worked out again when the report opens
+        P.game("the crafting sessions earn " .. v .. " copper an hour", function()
+          A.CraftLoop.Compute = function(...)
+            local R = compute(...)
+            if R and #R.items > 0 then R.perHour = v end
+            return R
+          end
+          A.UI.ChangedNow()
+        end)
+        P.click(page.rows.crafts)
+        P.eq(page.section, "crafts", "the Crafts entry opens its report")
+        local text = (head:GetText() or ""):gsub("^|c%x%x%x%x%x%x%x%x", ""):gsub("|r$", "")
+        P.expect(text:sub(1, 1) == sign and text:sub(-#suffix) == suffix,
+          "the Crafts headline is a signed amount per hour: " .. text)
+        P.expect(coins(text, icon) == 1, "the headline shows its " .. icon:lower() .. " unit once: " .. text)
+        P.expect(coins(text, "Gold") + coins(text, "Silver") + coins(text, "Copper") == 1,
+          "the headline shows one coin unit, not two (" .. P.Ids.plain(text) .. ")")
+        local lay = P.PG.textLayout(head, head:GetWidth())
+        P.expect(not lay.cut and lay.lines and #lay.lines == 1 and lay.w <= head:GetWidth() + 0.5,
+          "the Crafts headline fits its box whole (needs " .. lay.w .. " of " .. head:GetWidth() .. ")")
+        P.look("stats list crafts " .. v)
+      end
+      A.CraftLoop.Compute = compute
+    end,
+  },
+  {
+    name = "stats-fees-bars",
+    title = "Stats > Fees keeps each bar clear of its amount at the largest text, and a label cut for the bar shows whole on hover",
+    covers = { "fal-342-fees-bar" },
+    features = { "Stats" },
+    boot = { pro = true, size = "840x498", text = "largest" },
+    run = function(P)
+      local A = P.A
+      local view = P.view()
+      local page = view.pages.stats
+      local order = { "cut", "lost", "exp", "can", "paid", "back", "fee", "tot" }
+      local function visible(f) return f and f:IsVisible() end
+      -- every bar has its room, its fill stays off the amount and every label ends before its bar
+      local function clear(fees, where)
+        for _, key in ipairs(order) do
+          local r = fees.rows[key]
+          local fill = r.bar.fill
+          P.expect(r.bar:GetWidth() >= 39, where .. ": the " .. key .. " bar keeps its room (" .. r.bar:GetWidth() .. " px)")
+          P.expect(not visible(fill) or fill:GetRight() <= r.bar:GetRight() + 0.5,
+            where .. ": the " .. key .. " bar's fill stays inside its bar")
+          P.expect(r.bar:GetRight() <= r.value:GetLeft() + 0.5, where .. ": the " .. key .. " bar ends before its amount")
+          local lay = P.PG.textLayout(r.value, r.value:GetWidth())
+          P.expect(not lay.cut and lay.w <= r.value:GetWidth() + 0.5, where .. ": the " .. key .. " amount shows whole")
+          P.expect(r.label:GetRight() < r.bar:GetLeft(), where .. ": the " .. key .. " label ends before its bar")
+        end
+      end
+
+      P.step("open Stats > Fees in the smallest window at the largest text")
+      P.open("stats")
+      P.click(page.rows.fees)
+      P.eq(page.section, "fees", "the Fees entry opens its report")
+      P.eq(P.window():GetWidth(), 840, "the window is at its smallest width")
+      P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
+      local fees = page.sections.fees
+      clear(fees, "this language")
+      P.look("stats fees")
+
+      P.step("a label too long for its row, as in a long translation")
+      local tot = fees.rows.tot
+      local text = tot.label:GetText()
+      local long = text .. " " .. text .. " " .. text
+      -- the cut is the point: the label gives way so the bar keeps its room, and the layout check reports it
+      P.allow("layout", "truncated AHLedgerWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
+      P.game("the Total label is three times as long", function() tot.label:SetText(long) end)
+      P.textSize(A.Settings.TextSize(A.UI.Settings()).key) -- the labels are laid out again
+      clear(fees, "a long label")
+      P.expect(tot.cut, "the Total label no longer fits beside its bar and is cut")
+      P.look("stats fees long label")
+      local tip = P.hover(tot.label)
+      P.expect(tip and tip:find(long, 1, true), "hovering the cut label shows it whole: " .. tostring(tip))
+      P.unhover()
+      P.expect(P.tooltip() == nil, "moving away closes the tooltip")
+      local cutKey
+      for _, key in ipairs(order) do if not fees.rows[key].cut then cutKey = key; break end end
+      if cutKey then
+        local shown = P.hover(fees.rows[cutKey].label)
+        P.expect(shown == nil, "a label that fits shows no tooltip: " .. tostring(shown))
+        P.unhover()
+      end
+    end,
+  },
 }

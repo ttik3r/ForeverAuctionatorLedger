@@ -1084,7 +1084,7 @@ return {
       local row = knifeRow()
       if P.expect(row ~= nil, "the tool appears in the Keep group") then
         local tip = P.hover(row)
-        P.expect(tip and tip:find("Profession tool x1", 1, true) and tip:find("keep it", 1, true) and not tip:find("Sell to a vendor", 1, true), "the tooltip says it is a profession tool the player keeps", tip)
+        P.expect(tip and tip:find("Profession tool x1", 1, true) and tip:find("keep or ignore", 1, true) and not tip:find("Sell to a vendor", 1, true), "the tooltip says it is a profession tool the player keeps", tip)
         P.unhover()
       end
 
