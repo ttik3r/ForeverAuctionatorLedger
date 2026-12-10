@@ -1032,7 +1032,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local d = c.Crafts
       if not d then return "-", "dim" end
       if #d.items == 0 then return "-", "dim" end
-      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsShort(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
+      -- one coin unit ("62s/h", not "62s 87c/h"): the section list's 84 px headline box holds it in every locale
+      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 
