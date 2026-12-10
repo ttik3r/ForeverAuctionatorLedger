@@ -1503,7 +1503,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Gold only: %s."] = "Solo oro: %s."
   L["Stop"] = "Parar"
   L["Gold only (%d)"] = "Solo oro (%d)"
-  L["No gold"] = "Sin oro"
+  L["Gold Only Open"] = "Abrir solo oro"
   L["No bag addon found."] = "No se encontró addon de bolsas."
   L["Click: pick the alt in Settings"] = "Clic: elegir el alter en Ajustes"
   L["Click: fill the mail (To: and up to 12 items). You press Send."] = "Clic: rellenar el correo (Para: y hasta 12 objetos). Tú pulsas Enviar."

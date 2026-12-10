@@ -1503,7 +1503,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Gold only: %s."] = "僅金幣：%s。"
   L["Stop"] = "停止"
   L["Gold only (%d)"] = "僅金幣 (%d)"
-  L["No gold"] = "無金幣"
+  L["Gold Only Open"] = "只開金幣"
   L["No bag addon found."] = "未找到背包插件。"
   L["Click: pick the alt in Settings"] = "點擊：在設定中選擇分身"
   L["Click: fill the mail (To: and up to 12 items). You press Send."] = "點擊：填寫郵件（收件人與最多 12 個物品）。由你按下寄送。"

@@ -8616,6 +8616,19 @@ do
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
     check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
+    -- FAL-351: each line sits as far from the panel's left edge as from its right, at every text size; a text size
+    -- change refits the open panel by itself
+    local off0 = U_.Skin.textOffset or 0
+    for _, offset in ipairs({ 0, 4 }) do
+      U_.Skin.ApplyTextSize(offset)
+      for _, line in ipairs(panel.lines) do
+        local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
+        check(math.abs(left - right) <= 1, string.format("Mail helper line off-centre (text %d): %.1f left, %.1f right", offset, left, right))
+        local fs = line:GetFontString()
+        check(not PG.textLayout(fs, fs:GetWidth()).cut, string.format("Mail helper label cut at text %d: %s", offset, line:GetText()))
+      end
+    end
+    U_.Skin.ApplyTextSize(off0)
     check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
@@ -8707,7 +8720,37 @@ do
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
     check(#takes == 1 and takes[1] == 1 and itemTakes == 0, string.format("Gold only took %d mails, %d items", #takes, itemTakes))
     check(#inbox == 1 and not MH.GoldRunning(), "Gold only did not finish with the stored mail left")
-    check(b:GetText() == "No gold", "Gold only label after taking: " .. tostring(b:GetText()))
+    -- FAL-351: no gold left, the button greys out and reads Gold Only Open; it stays enabled, so hover and drag work
+    local function greyed()
+      local desat = false
+      for _, r in ipairs({ b:GetRegions() }) do if r:GetObjectType() == "Texture" and r:IsDesaturated() then desat = true end end
+      return b:IsEnabled() and desat and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable
+    end
+    check(b:GetText() == "Gold Only Open" and greyed(), "Gold only after taking: greyed-out Gold Only Open, got " .. tostring(b:GetText()))
+    do -- the pointer over the greyed-out button still shows its tooltip
+      local gx, gy = b:GetCenter()
+      PG.mouseMove(4, 4); GameTooltip:Hide() -- the press above left the pointer on it
+      PG.mouseMove(gx, PG.SH - gy); PG.tick(0)
+      check(GameTooltip:IsShown() and GameTooltip:GetOwner() == b and tipText():find("No gold in your mail", 1, true),
+        "hovering the greyed-out Gold only button shows no tooltip saying there is no gold")
+      PG.mouseMove(4, 4); PG.tick(0); GameTooltip:Hide()
+    end
+    local chatN = #PG.chat
+    click(b, "greyed-out Gold only button")
+    check(not MH.GoldRunning() and #takes == 1 and #PG.chat == chatN, "a press on the greyed-out Gold only button did something")
+    do -- a real drag of the greyed-out button saves its spot
+      local gx, gy = b:GetCenter()
+      PG.mouseDown(gx, PG.SH - gy, 1); PG.mouseMove(gx + 20, PG.SH - gy + 15); PG.mouseMove(gx + 40, PG.SH - gy + 30)
+      PG.mouseUp(gx + 40, PG.SH - gy + 30, 1); tickSeconds(0.2)
+      local p = U_.Settings().mailGoldPos
+      check(p and p.point and greyed(), "dragging the greyed-out Gold only button did not save its spot")
+      U_.ResetMailGoldPosition()
+    end
+    inbox[#inbox + 1] = { subject = "Auction successful: Linen Cloth", money = 1200 }
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
+    check(b:GetText() == "Gold only (1)" and not greyed() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.normal,
+      "gold arriving should bring back Gold only (1), not greyed out: " .. tostring(b:GetText()))
+    table.remove(inbox); PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
     -- the Send Mail tab hides it; dragged away, the spot is saved and comes back
     inboxF:Hide(); sf:Show(); tickSeconds(0.2)
     check(not b:IsShown(), "Gold only button shown on the Send Mail tab")
@@ -8899,7 +8942,7 @@ do
     check(tipText():find("Taking the gold: 1 mail so far.", 1, true), "gold e2e: the status does not count the sale once")
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
     check(not MH.GoldRunning() and MH.goldLast.why == "done", "gold e2e: the sweep did not finish")
-    check(b:GetText() == "No gold" and b:IsEnabled(), "gold e2e: the button after taking: " .. tostring(b:GetText()))
+    check(b:GetText() == "Gold Only Open" and b:IsEnabled() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable, "gold e2e: the button after taking: " .. tostring(b:GetText()))
     check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
     check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
     GameTooltip:Hide()

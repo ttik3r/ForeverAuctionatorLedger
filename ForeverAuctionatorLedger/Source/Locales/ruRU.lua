@@ -1503,7 +1503,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Gold only: %s."] = "Только золото: %s."
   L["Stop"] = "Стоп"
   L["Gold only (%d)"] = "Только золото (%d)"
-  L["No gold"] = "Нет золота"
+  L["Gold Only Open"] = "Открыть только золото"
   L["No bag addon found."] = "Аддон сумок не найден."
   L["Click: pick the alt in Settings"] = "Клик: выбрать твинка в Настройках"
   L["Click: fill the mail (To: and up to 12 items). You press Send."] = "Клик: заполнить письмо (Кому: и до 12 предметов). Отправляете вы сами."
