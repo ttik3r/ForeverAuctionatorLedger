@@ -80,6 +80,15 @@ local function checkNoErrors(stage)
   end
 end
 local function tickSeconds(n) for _ = 1, n * 4 do PG.tick(0.25) end end
+-- The DE and vendor walks run in wall-clock slices per frame, so a slow machine needs more frames: tick in small steps
+-- until no page waits on a walk (bounded), then once more for the pages to repaint.
+local function tickWalks()
+  for _ = 1, 50 do
+    if not A.DEDeals.Pending() then break end
+    PG.tick(0.1)
+  end
+  PG.tick(0.1)
+end
 
 checkNoErrors("load")
 local win = A.UI.GetWindow()
@@ -2406,7 +2415,7 @@ do
     Sk.SetTheme(skin)
     win:SetSize(820, 470); tickSeconds(0.3)
     for _, section in ipairs({ "deals", "craft" }) do
-      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4)
+      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4); tickWalks()
       local where = skin .. " " .. section
       checkNoErrors("vendor large text " .. where)
       local list = section == "craft" and vd.craftList or vd.list
@@ -2943,13 +2952,13 @@ do
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...) if id == 15210 then return nil end return realInfo(id, ...) end
   A.DEDeals.ResetCache(); A.Data.Changed()
-  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2)
+  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2); tickWalks()
   local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
   check(not hasSword(), "an unloaded item should have no row yet")
   check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
   check((de.list.empty:GetText() or ""):find("^Loading item info %(1 left%)"), "while items load the empty text says loading, not No deals: " .. tostring(de.list.empty:GetText()))
   C_Item.GetItemInfo = realInfo
-  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
+  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); tickWalks(); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
   check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
@@ -2999,7 +3008,7 @@ do
     check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the vendor info line is the error: " .. info)
     H.Keys, A.UI.LogOnce = realKeys, realLog
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
-    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4)
+    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
   end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
@@ -3019,7 +3028,7 @@ do
   end
   VD.ResetCache(); A.Data.Changed()
   click(visibleButton("Vendor"), "Vendor mode")
-  tickSeconds(0.4); checkNoErrors("vendor mode")
+  tickSeconds(0.4); tickWalks(); checkNoErrors("vendor mode")
   local vd = dp.vd
   check(A.DB.Get().settings.goldTab == "vendor", "vendor mode not saved")
   check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
@@ -3070,14 +3079,14 @@ do
     local stubbed = C_Item.GetItemInfo
     C_Item.GetItemInfo = function() return nil end
     VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
-    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3); tickWalks()
     check((vd.craftList.empty:GetText() or ""):find("^Loading item info"), "craft for vendor: the empty text should say loading, got " .. tostring(vd.craftList.empty:GetText()))
-    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3)
+    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3); tickWalks()
     check((vd.list.empty:GetText() or ""):find("^Loading item info"), "vendor deals: the empty text should say loading, got " .. tostring(vd.list.empty:GetText()))
     C_Item.GetItemInfo = stubbed
     VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
-    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3)
-    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3); tickWalks()
+    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3); tickWalks()
     check(not (vd.list.empty:GetText() or ""):find("Loading", 1, true) and not (vd.craftList.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once items are loaded")
   end
   C_Item.GetItemInfo = realInfo
