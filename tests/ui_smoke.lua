@@ -1489,7 +1489,7 @@ do
   end
   -- Which chips fold at a width, worked out from the chips' own widths: a chip stays while it fits the bar's width, less
   -- the More button once any chip folds; the rest fold, in order. Narrowing never unfolds a chip.
-  A.Mode.Set(true); Sk.SetTheme("stone"); ap:SetView("ah")
+  A.Mode.Set(true); A.UI.OpenPage("activity"); Sk.SetTheme("stone"); ap:SetView("ah") -- Activity has no Goblinomics tab: the switch lands on Ledger, so open it by link
   local function expectedFolded(items, W, moreW)
     local function fitCount(limit)
       local x, n = 0, 0
