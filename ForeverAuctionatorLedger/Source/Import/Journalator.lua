@@ -217,7 +217,8 @@ end
 --   postings: state ("sold" | "expired" | "cancelled" of the last outcome, else "imported"), soldQty, endT (when
 --     the last units went) and ah (from a sale of theirs); remaining stays 0 (never open, nothing to match).
 --   sales: ah (from their cut); failures: ah (from their postings) and depositLost (the deposit share of the
---     units, as Match does, when a posting gives it); both: link and itemID from the posting when they have none.
+--     units, as Match does, when a posting gives it, else cleared); both: link and itemID from the posting when
+--     they have none.
 -- postings, sales, failures: record arrays, any order; failures carry kind. Returns { [outcome] = its first
 -- posting }; an outcome holds one link, so a sale that drew on several postings links the first and sets the state
 -- of them all.
@@ -225,45 +226,66 @@ function J.Pair(postings, sales, failures)
   local links, events, buckets, order = {}, {}, {}, {}
   for _, p in ipairs(postings) do order[#order + 1] = p end
   table.sort(order, byTimeKey)
-  for _, p in ipairs(order) do
+  for i, p in ipairs(order) do
     p.state, p.soldQty, p.endT, p.ah = "imported", nil, nil, nil
     local k = tostring(p.char) .. "|" .. tostring(p.itemName)
-    local list = buckets[k]
-    if not list then list = { lo = 1 }; buckets[k] = list end
-    list[#list + 1] = { rec = p, rem = p.qty or 0 }
+    local bk = buckets[k]
+    if not bk then bk = { posts = {}, nextAdd = 1, avail = 0 }; buckets[k] = bk end
+    bk.posts[#bk.posts + 1] = { rec = p, rem = p.qty or 0, i = i }
   end
   for _, r in ipairs(sales) do events[#events + 1] = { rec = r, sale = true, kind = "sold", picks = {} } end
-  for _, r in ipairs(failures) do events[#events + 1] = { rec = r, kind = r.kind, picks = {} } end
+  for _, r in ipairs(failures) do
+    r.depositLost = nil -- set again below where the pairing covers the units
+    events[#events + 1] = { rec = r, kind = r.kind, picks = {} }
+  end
   table.sort(events, function(a, b) return byTimeKey(a.rec, b.rec) end)
+
+  -- Per char+item the postings still open and in reach of the outcome form a time-ordered linked list (bk.head ..
+  -- bk.tail) with the units they hold (bk.avail). Outcomes come oldest first, so a posting enters the list when it
+  -- is not after the outcome, and leaves it for good when it is used up or too old: each posting is touched a few
+  -- times in all, and an outcome scans only the open postings in reach (none at all when they cannot cover it).
+  local function unlink(bk, e)
+    if e.prv then e.prv.nxt = e.nxt else bk.head = e.nxt end
+    if e.nxt then e.nxt.prv = e.prv else bk.tail = e.prv end
+    e.nxt, e.prv = nil, nil
+  end
 
   for _, e in ipairs(events) do
     local r, q = e.rec, e.rec.qty or 0
-    local list = buckets[tostring(r.char) .. "|" .. tostring(r.itemName)]
-    if list and q > 0 then
-      local lo = list.lo -- outcomes come oldest first: what is used up or too old for this one is for every later one
-      while list[lo] and (list[lo].rem == 0 or r.t - list[lo].rec.t > PAIR_SPAN) do lo = lo + 1 end
-      list.lo = lo
-      local best, bestScore, bestFits
-      for i = lo, #list do
-        local b = list[i]
-        if b.rec.t > r.t then break end
+    local bk = buckets[tostring(r.char) .. "|" .. tostring(r.itemName)]
+    if bk and q > 0 then
+      local ps = bk.posts
+      while ps[bk.nextAdd] and ps[bk.nextAdd].rec.t <= r.t do
+        local b = ps[bk.nextAdd]
+        bk.nextAdd = bk.nextAdd + 1
         if b.rem > 0 then
-          local score, fits = rank(r, e.sale, q, b)
-          if not bestScore or score < bestScore then best, bestScore, bestFits = b, score, fits end
+          b.prv = bk.tail
+          if bk.tail then bk.tail.nxt = b else bk.head = b end
+          bk.tail = b
+          bk.avail = bk.avail + b.rem
         end
       end
+      while bk.head and r.t - bk.head.rec.t > PAIR_SPAN do
+        bk.avail = bk.avail - bk.head.rem
+        unlink(bk, bk.head)
+      end
       local picks
-      if best and bestFits then
-        picks = { best }
-      elseif best then
-        local cand, total = {}, 0
-        for i = lo, #list do
-          local b = list[i]
-          if b.rec.t > r.t then break end
-          if b.rem > 0 then cand[#cand + 1] = { b = b, score = rank(r, e.sale, q, b), i = i }; total = total + b.rem end
+      if bk.avail >= q then
+        local best, bestScore, bestFits
+        local b = bk.head
+        while b do
+          local score, fits = rank(r, e.sale, q, b)
+          if not bestScore or score < bestScore then best, bestScore, bestFits = b, score, fits end
+          if score == 0 then break end -- nothing ranks above this (the scan is oldest first)
+          b = b.nxt
         end
-        if total >= q then
-          table.sort(cand, function(x, y) if x.score ~= y.score then return x.score < y.score end return x.i < y.i end)
+        if bestFits then
+          picks = { best }
+        else -- no single posting holds q units, but all of them together do: the best ranked first
+          local cand = {}
+          b = bk.head
+          while b do cand[#cand + 1] = { b = b, score = rank(r, e.sale, q, b) }; b = b.nxt end
+          table.sort(cand, function(x, y) if x.score ~= y.score then return x.score < y.score end return x.b.i < y.b.i end)
           picks = {}
           for _, c in ipairs(cand) do picks[#picks + 1] = c.b end
         end
@@ -275,9 +297,10 @@ function J.Pair(postings, sales, failures)
           local p = b.rec
           if p.deposit and (p.qty or 0) > 0 then share = (share or 0) + p.deposit * n / p.qty end
           b.rem, need = b.rem - n, need - n
+          bk.avail = bk.avail - n
           p.state = e.kind
           if e.sale then p.soldQty = (p.soldQty or 0) + n end
-          if b.rem == 0 then p.endT = r.t end
+          if b.rem == 0 then p.endT = r.t; unlink(bk, b) end
           e.picks[#e.picks + 1] = p
         end
       end
@@ -311,25 +334,31 @@ end
 -- oldest posting first and linked a sale to its first posting only, which left sales and failures on the wrong post
 -- (a different deposit, quantity or price), posts with no outcome and no AH tag, and posts marked sold or expired
 -- with nothing linked to them. Only records with src = "journalator" are read or changed, live and archived; ours
--- are never touched. Also puts the other-activity lists in time order (an import left them out of it). Running it
--- again changes nothing.
+-- are never touched, and neither is a posting that a record of another origin closed (a recorded sale or failure
+-- of ours can close an imported post that was still up when it was imported): it keeps its state and its tags and
+-- no imported outcome is paired with it. Also puts the other-activity lists in time order (an import left them out
+-- of it). Running it again changes nothing.
 function J.Relink(db)
   db = db or A.DB.Get()
-  local posts, sales, fails = {}, {}, {}
+  local cand, sales, fails, claimed = {}, {}, {}, {}
   local function gather(m)
     for _, p in pairs(type(m.postings) == "table" and m.postings or {}) do
-      if type(p) == "table" and p.src == "journalator" then posts[#posts + 1] = p end
+      if type(p) == "table" and p.src == "journalator" then cand[#cand + 1] = p end
     end
     for _, r in ipairs(type(m.sales) == "table" and m.sales or {}) do
-      if r.src == "journalator" then sales[#sales + 1] = r end
+      if r.src == "journalator" then sales[#sales + 1] = r elseif r.postingId then claimed[r.postingId] = true end
     end
     for _, r in ipairs(type(m.failures) == "table" and m.failures or {}) do
-      if r.src == "journalator" then fails[#fails + 1] = r end
+      if r.src == "journalator" then fails[#fails + 1] = r elseif r.postingId then claimed[r.postingId] = true end
     end
   end
   gather(db)
   local months = type(db.archive) == "table" and db.archive or {}
   for _, m in pairs(months) do if type(m) == "table" then gather(m) end end
+  local posts = {}
+  for _, p in ipairs(cand) do
+    if not claimed[p.id] then posts[#posts + 1] = p end
+  end
   if #posts + #sales + #fails > 0 then
     local links = J.Pair(posts, sales, fails)
     for _, list in ipairs({ sales, fails }) do

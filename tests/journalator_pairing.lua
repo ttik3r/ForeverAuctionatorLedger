@@ -301,4 +301,59 @@ return function(A, eq, fresh, NOW)
     spoil(d)
     eq(X.Import(new, "merge").total, 0, "merge of a relinked export into an old save adds nothing")
   end
+
+  -- ## The deposit tells two posts of one price and quantity apart: the refund is the later post's
+  do
+    fresh()
+    J.Import({ { id = "Logs-2", logs = {
+      Posting = { post("Ruby", 100, 5, 20, T0), post("Ruby", 100, 5, 10, T0 + 600) },
+      Invoices = { sale("Ruby", 5, 500, 10, 25, T0 + H) }, Failures = {} } } })
+    local d = AHLEDGER_DB
+    local ruby = postsOf(d).Ruby
+    local s = d.sales[1]
+    eq(s.postingId, ruby[2].id, "deposit: the sale is the post whose deposit it refunded")
+    eq(ruby[2].state, "sold", "deposit: that post is sold")
+    eq(ruby[1].state, "imported", "deposit: the other post is not")
+  end
+
+  -- ## A failure the relink cannot pair any more loses its link and its lost deposit
+  do
+    fresh()
+    J.Import({ { id = "Logs-3", logs = {
+      Posting = { post("Garnet", 100, 5, 40, T0) }, Invoices = {},
+      Failures = { fail("expired", "Garnet", 5, T0 + 25 * H) } } } })
+    local d = AHLEDGER_DB
+    local f = d.failures[1]
+    eq(f.depositLost, 40, "unlinked failure: paired it holds the deposit")
+    f.t = T0 + 40 * 86400 -- logged after the mail's life: no longer this post's
+    J.Relink(d)
+    eq(f.postingId, nil, "unlinked failure: no link")
+    eq(f.depositLost, nil, "unlinked failure: no lost deposit either")
+    eq(f.ah, nil, "unlinked failure: no AH")
+    eq(postsOf(d).Garnet[1].state, "imported", "unlinked failure: the post has no outcome")
+  end
+
+  -- ## A post that a recorded (not imported) sale closed keeps that, and imported outcomes pair with the others
+  do
+    fresh()
+    J.Import({ { id = "Logs-4", logs = {
+      Posting = { post("Pearl", 100, 5, 20, T0), post("Pearl", 100, 5, 20, T0 + 600) }, Invoices = {},
+      Failures = { fail("expired", "Pearl", 5, T0 + 25 * H) } } } })
+    local d = AHLEDGER_DB
+    local pearls = postsOf(d).Pearl
+    local mine = { id = A.DB.NextId(), t = T0 + H, char = pearls[1].char, house = pearls[1].house, itemName = "Pearl", qty = 5,
+      gross = 500, cut = 25, depositBack = 20, postingId = pearls[1].id, ah = "faction" }
+    d.sales[#d.sales + 1] = mine
+    pearls[1].state, pearls[1].soldQty, pearls[1].endT, pearls[1].ah = "sold", 5, T0 + H, "faction"
+    J.Relink(d)
+    eq(mine.postingId, pearls[1].id, "native close: the recorded sale keeps its link")
+    eq(pearls[1].state, "sold", "native close: the post stays sold")
+    eq(pearls[1].soldQty, 5, "native close: soldQty kept")
+    eq(pearls[1].endT, T0 + H, "native close: endT kept")
+    eq(pearls[1].ah, "faction", "native close: ah kept")
+    eq(d.failures[1].postingId, pearls[2].id, "native close: the imported expiry is the other post's")
+    eq(pearls[2].state, "expired", "native close: the other post expired")
+    J.Relink(d)
+    eq(pearls[1].state .. d.failures[1].postingId, "sold" .. pearls[2].id, "native close: a second relink changes nothing")
+  end
 end
