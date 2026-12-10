@@ -3427,14 +3427,20 @@ do
     check(#sent == 0, "AH open: row click should send no Sniper search")
     check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: row click should stay on Disenchant")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
-    -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
-    PG.setMods(true); click(srow, "disenchant row (shift)"); PG.setMods(); tickSeconds(0.2); checkNoErrors("disenchant shift-click")
-    check(view.page == "market", "shift-click on a disenchant row should open Market")
-    check(#PG.data.shoppingLists["Ledger Disenchant"] == 1, "shift-click should not add to the shopping list again")
-    goTo("Disenchant", "goldmaking")
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  do -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
+    local before = #(PG.data.shoppingLists["Ledger Disenchant"] or {})
+    local r = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
+    check(r, "no row frame for the green weapon (shift-click)")
+    if r then
+      PG.setMods(true); click(r, "disenchant row (shift)"); PG.setMods(); tickSeconds(0.2); checkNoErrors("disenchant shift-click")
+      check(view.page == "market", "shift-click on a disenchant row should open Market")
+      check(#(PG.data.shoppingLists["Ledger Disenchant"] or {}) == before, "shift-click should not add to the shopping list")
+    end
+    goTo("Disenchant", "goldmaking")
+  end
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
   -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
