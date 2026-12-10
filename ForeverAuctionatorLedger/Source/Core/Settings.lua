@@ -52,10 +52,10 @@ SE.SECTIONS = {
 SE.DEFAULT_SECTION = "general"
 
 -- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
-SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", profiles = "general" }
+SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", de = "chat", profiles = "general" }
 
 -- A section name that also names a block inside its section: the page scrolls to the block.
-SE.BLOCK_ALIAS = { mail = "mail", profiles = "profiles" }
+SE.BLOCK_ALIAS = { mail = "mail", de = "de", profiles = "profiles" }
 
 -- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab. module: the module
 -- (A.Modules) the tab's settings belong to; they grey out, with a banner, while it is off.
@@ -83,7 +83,7 @@ SE.WHERE = {
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
-  mailExpiryDays = { "chat" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" }, flashOnDeal = { "chat" }, fadeMoving = { "chat" }, fadeMovingPct = { "chat" },
+  mailExpiryDays = { "chat" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" }, flashOnDeal = { "chat" }, fadeMoving = { "chat" }, fadeMovingPct = { "chat" },
   priceCheckChannels = { "chat" }, debug = { "chat" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
@@ -133,6 +133,7 @@ SE.NO_CONTROL = {
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
+  dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
   mailGoldPos = "the Gold only button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
@@ -306,7 +307,7 @@ local RESET_WHAT = {
   data = L["Data & backups: price recording"],
 }
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Gold only button positions"]
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true }
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
 local function made(k)

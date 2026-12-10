@@ -259,6 +259,13 @@ function Frame:SetScript(name, fn)
 end
 function Frame:GetScript(name) return self._scripts and self._scripts[name] end
 function Frame:HasScript() return true end
+-- Attributes. A secure frame's change in combat is what the client blocks (ADDON_ACTION_BLOCKED), so the mock errors on it.
+function Frame:SetAttribute(k, v)
+  if self._secure and InCombatLockdown() then error("ADDON_ACTION_BLOCKED: SetAttribute(" .. tostring(k) .. ") on a secure frame in combat", 2) end
+  self._attrs = self._attrs or {}
+  self._attrs[k] = v
+end
+function Frame:GetAttribute(k) return self._attrs and self._attrs[k] end
 function Frame:HookScript(name, fn)
   self._hooks = self._hooks or {}
   self._hooks[name] = self._hooks[name] or {}

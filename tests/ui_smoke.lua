@@ -7288,6 +7288,140 @@ do
   Sk.ApplyTextSize(0); Sk.SetTheme(theme0); win:SetSize(w0, h0)
   A.Mode.Set(mode0); A.UI.OpenSettings("general"); tickSeconds(0.3)
 end
+-- Disenchant helper (FAL-291): the secure button points at one bag slot out of combat only, a stale slot never acts,
+-- and the Bags page and its Disenchant header open the window
+do
+  local SA, DH, UIx = A.SellAdvisor, A.DEHelper, A.UI
+  local db = A.DB.Get()
+  local C = C_Container
+  local saved = { n = C.GetContainerNumSlots, info = C.GetContainerItemInfo, link = C.GetContainerItemLink, result = SA.state.result,
+    canDE = db.canDE, destroys = db.destroys }
+  db.canDE = { [A.Util.Char()] = true }
+  db.destroys = {}
+  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. "]|h|r" end
+  local bag = { [1] = 10, [2] = 20 }
+  C.GetContainerNumSlots = function(b) return b == 0 and 3 or 0 end
+  C.GetContainerItemInfo = function(b, n)
+    local id = b == 0 and bag[n]
+    return id and { itemID = id, stackCount = 1, hyperlink = lnk(id), isLocked = false } or nil
+  end
+  C.GetContainerItemLink = function(b, n) local id = b == 0 and bag[n]; return id and lnk(id) or nil end
+  local function it(id, net) return { itemID = id, link = lnk(id), count = 1, verdict = { best = "de", net = net, options = { de = { eligible = true, net = net } } } } end
+  SA.state.result = { groups = { { action = "de", label = "Disenchant", count = 2, total = 14000, items = {} } },
+    items = { it(10, 5000), it(20, 9000) }, total = 14000, unpriced = 0, skipped = {}, t = PG.now and PG.now() or 0 }
+  local clicks0 = #PG.secureClicks
+
+  -- opens out of combat, armed with the best pick: a spell cast on a bag slot (type spell, target-bag, target-slot), never a macro
+  check(UIx.OpenDisenchant() == true, "the Disenchant helper did not open")
+  tickSeconds(0.5)
+  local win, btn = UIx.DisenchantFrame(), UIx.DisenchantButton()
+  checkNoErrors("disenchant helper open")
+  check(win and win:IsShown() and btn, "the Disenchant helper window is not shown")
+  check(btn:GetAttribute("type") == "spell" and btn:GetAttribute("macrotext") == nil, "the button is not a plain spell cast")
+  check(btn:GetAttribute("target-bag") == 0 and btn:GetAttribute("target-slot") == 2, "the button does not point at the best item")
+  check(btn:GetAttribute("spell") ~= nil, "the button has no spell")
+  check(btn.text:GetText():find("Helper Item 20", 1, true), "the label does not name the next item: " .. tostring(btn.text:GetText()))
+  check(btn.text:GetText():find("Rare", 1, true) and btn.text:GetText():find("Not soulbound", 1, true), "the label lacks the quality and bound state")
+  check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
+  check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
+  check(win.more:GetText() == "", "no 'more' line for two items")
+
+  -- one press, one item
+  btn:_click("LeftButton", false)
+  check(#PG.secureClicks == clicks0 + 1 and PG.secureClicks[#PG.secureClicks]["target-slot"] == 2, "a press did not act on the pick")
+  checkNoErrors("disenchant helper press")
+
+  -- combat: blanked before the lockdown, nothing changes during it, armed again after
+  PG.fireEvent("PLAYER_REGEN_DISABLED")
+  PG.inCombat = true
+  check(btn:GetAttribute("type") == nil and btn:GetAttribute("spell") == nil and btn:GetAttribute("target-bag") == nil
+    and btn:GetAttribute("target-slot") == nil, "the button was not blanked on entering combat")
+  bag[2] = nil
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5) -- a bag update in combat must not touch the attributes (the mock errors on one)
+  PG.fireEvent("PLAYER_REGEN_DISABLED")
+  local n = #PG.secureClicks
+  btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+  check(#PG.secureClicks == n, "a press in combat acted")
+  check(select(2, pcall(UIx.OpenDisenchant)) == false, "the window opened in combat")
+  UIx.CloseDisenchant()
+  check(win:IsShown(), "the window closed in combat")
+  checkNoErrors("disenchant helper combat")
+  PG.inCombat = false
+  PG.fireEvent("PLAYER_REGEN_ENABLED"); tickSeconds(0.5)
+  check(btn:GetAttribute("type") == "spell" and btn:GetAttribute("target-slot") == 1, "the button is not armed again after combat, on what is left")
+  checkNoErrors("disenchant helper after combat")
+
+  -- a slot that changed behind the label (no bag event yet): the press does nothing, the label moves, the next press acts
+  bag[1] = 30
+  n = #PG.secureClicks
+  btn:_click("LeftButton", true); btn:_click("LeftButton", false) -- one press: a down and an up
+  check(#PG.secureClicks == n, "a press on a stale slot acted")
+  check(UIx.DisenchantTarget() == nil and btn:GetAttribute("type") == nil, "a stale pick is still armed")
+  bag[1] = 10; bag[2] = 20
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+  check(btn:GetAttribute("target-slot") == 2, "the button did not follow the bags")
+  btn:_click("LeftButton", true)
+  check(#PG.secureClicks == n + 1 and PG.secureClicks[#PG.secureClicks]["target-slot"] == 2, "the press after a blanked one did not act")
+  -- the item left the slot between the label and the press
+  bag[2] = nil
+  n = #PG.secureClicks
+  btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+  check(#PG.secureClicks == n, "a press on an emptied slot acted")
+  check(btn.text:GetText():find("Helper Item 10", 1, true), "the label did not move to the next item after a blanked press")
+  tickSeconds(0.5)
+  check(btn:GetAttribute("target-slot") == 1, "the next press is not armed on the next item")
+  checkNoErrors("disenchant helper stale")
+
+  -- kept items leave the list
+  A.Kept.Set(db, 10, true)
+  UIx.RefreshDisenchant()
+  check(btn:GetAttribute("type") == nil and btn.text:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
+  A.Kept.Set(db, 10, false)
+  UIx.RefreshDisenchant()
+  check(btn:GetAttribute("type") == "spell", "the item is not offered again once released")
+
+  -- entry points: the Bags page's header button and its Disenchant column header open the window
+  UIx.CloseDisenchant()
+  check(not win:IsShown(), "the window did not close")
+  local host = CreateFrame("Frame", nil, UIParent)
+  host:SetSize(700, 300)
+  host:SetPoint("CENTER")
+  local bc = UIx.CreateBagsColumns(host)
+  bc.frame:SetAllPoints(host)
+  bc:Render()
+  check(bc.de:GetText():find("Disenchant (2)", 1, true), "the Bags header button lacks the count: " .. tostring(bc.de:GetText()))
+  bc.de:Click()
+  check(win:IsShown(), "the Bags header button did not open the helper")
+  UIx.CloseDisenchant()
+  local head = bc.cols[3].head
+  head._scripts.OnMouseUp(head, "LeftButton")
+  check(win:IsShown(), "the Disenchant column header did not open the helper")
+  UIx.CloseDisenchant()
+  local list = UIx.CreateBagsList(host, { total = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") })
+  list.frame:SetAllPoints(host)
+  list:Render()
+  local row = list.rows[1]
+  check(row and row.e and row.e.g and row.e.g.action == "de", "the AH panel's list has no Disenchant group header")
+  if row then
+    row._scripts.OnClick(row, "LeftButton")
+    check(win:IsShown(), "the AH panel's Disenchant group header did not open the helper")
+    UIx.CloseDisenchant()
+  end
+
+  -- the module off: nothing opens and the button stays blank
+  A.Modules.Set("disenchant", false)
+  tickSeconds(0.5)
+  check(btn:GetAttribute("type") == nil, "the button is armed with the Disenchant module off")
+  check(UIx.OpenDisenchant() == false and not win:IsShown(), "the helper opened with the module off")
+  A.Modules.Set("disenchant", true)
+  tickSeconds(0.5)
+  checkNoErrors("disenchant helper entry points")
+
+  C.GetContainerNumSlots, C.GetContainerItemInfo, C.GetContainerItemLink = saved.n, saved.info, saved.link
+  SA.state.result, db.canDE, db.destroys = saved.result, saved.canDE, saved.destroys
+  host:Hide()
+  UIx.RefreshDisenchant()
+end
 -- Mail helper (AHL-187): the panel beside Send Mail shows only on the Send Mail tab, moves and remembers where
 do
   local MH, U_, M = A.MailHelper, A.UI, A.Modules

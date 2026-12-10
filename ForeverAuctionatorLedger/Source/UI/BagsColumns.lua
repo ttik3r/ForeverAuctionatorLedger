@@ -10,6 +10,8 @@
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
 --   bc = UI.CreateBagsColumns(parent)
 --   bc.frame        the widget's frame: the host anchors, shows and hides it
+--   bc.bar          the bar over the columns: the grand total (bc.total) and the "Disenchant (N)" button (bc.de, opens
+--                   the Disenchant helper, UI/DEHelper.lua; the Disenchant column's header opens it too)
 --   bc.cols         the three columns { action, frame, head, body, rows, empty, group, offset }
 --   bc:Render()     redraw from SellAdvisor's last pass
 --   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
@@ -49,9 +51,12 @@ function UI.CreateBagsColumns(parent)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bc.bar = bar
+  bc.de = S.Button(bar, L["Disenchant (%d)"]:format(0), 110, 20, function() UI.OpenDisenchant() end)
+  S.FitWidth(bc.de, 110)
+  bc.de:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
   bc.total = fs(bar)
   bc.total:SetPoint("LEFT", bar, "LEFT", 8, 0)
-  bc.total:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+  bc.total:SetPoint("RIGHT", bc.de, "LEFT", -8, 0)
   local foot = CreateFrame("Frame", nil, f)
   foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -160,6 +165,18 @@ function UI.CreateBagsColumns(parent)
     head.name:SetPoint("LEFT", head, "LEFT", 8, 0)
     head.name:SetPoint("RIGHT", head.amount, "LEFT", -6, 0)
     col.head = head
+    if action == "de" then -- the Disenchant header opens the helper
+      head:EnableMouse(true)
+      head:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then UI.OpenDisenchant() end end)
+      head:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Disenchant helper"], 1, 0.82, 0)
+        GameTooltip:AddLine(L["Click: open the Disenchant helper"], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+      end)
+      head:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
     local body = CreateFrame("Frame", nil, p)
     body:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 0)
     body:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -INSET, INSET)
@@ -337,6 +354,7 @@ function UI.CreateBagsColumns(parent)
       end
     end
 
+    self.de:SetLabel(L["Disenchant (%d)"]:format(UI.DisenchantCount()))
     if SA.state.running and not R then
       self.total:SetText(S.Color(L["Reading bags..."], "dim"))
     elseif not R then
