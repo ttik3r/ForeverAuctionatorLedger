@@ -6,8 +6,9 @@
 -- frame. Hover a line for its items; the cog opens Settings > Chat & alerts > Mail helper.
 -- Gold only button (FAL-283): beside the Inbox tab, on that tab only, while the module and settings.mailGold are on. A
 -- press takes the gold of every mail (MH.GoldStart: items, letters and C.O.D. mail stay); a press while it runs stops
--- it. With no gold in the mail it is greyed out (FAL-351), its tooltip and drag still working. Drag it anywhere: the
--- spot is saved (settings.mailGoldPos), the same Settings block puts it back.
+-- it. With no gold in the mail it is drawn greyed out and a press does nothing (FAL-351); it stays enabled, so its
+-- tooltip and drag work as ever. Drag it anywhere: the spot is saved (settings.mailGoldPos), the same Settings block
+-- puts it back.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -61,12 +62,19 @@ local function lineEnter(self)
   else GameTooltip:AddLine(L["Click: fill the mail (To: and up to 12 items). You press Send."], 0.7, 0.7, 0.7, true) end
   GameTooltip:Show()
 end
+-- The label's full width: GetTextWidth can return the width cut to the button.
+local function labelWidth(b)
+  local fs = b:GetFontString()
+  if not fs then return 0 end
+  return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
+end
 
 local function build()
   local f = UI.MailPanel(L["Ledger Mail"], TOP)
   local inset = f.Inset or f
   if f.CloseButton then f.CloseButton:SetScript("OnClick", function() dismissed = true; UI.UpdateMailHelper() end) end
   f:SetWidth(W)
+  UI.Skin.OnTextSize(function() UI.RefreshMailHelper() end) -- the panel fits its labels at the new size
   f:SetHeight(TOP + 6 + #MH.ROUTES * (LINE_H + LINE_GAP) - LINE_GAP + 6 + 6)
   f:EnableMouse(true)
   f:SetMovable(true)
@@ -138,7 +146,7 @@ function UI.RefreshMailHelper()
     b.action = action
     b:SetText(text)
     b:SetEnabled(action ~= nil)
-    widest = math.max(widest, b:GetTextWidth() or 0)
+    widest = math.max(widest, labelWidth(b))
   end
   -- a longer translation or a bigger text size widens the panel, the lines keep their margins
   panel:SetWidth(math.max(W, math.ceil(widest) + 24 + 2 * LINE_X))
@@ -183,12 +191,13 @@ local function buildGold()
   b:SetDisabledFontObject(UI.Skin.Fonts.disable)
   b:SetText(L["Gold only"])
   b:SetMovable(true)
-  if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end -- the tooltip while greyed out
+  UI.Skin.OnTextSize(function() UI.RefreshMailGold() end)
   b:SetClampedToScreen(true)
   b:RegisterForDrag("LeftButton")
   b:SetScript("OnDragStart", b.StartMoving)
   b:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailGoldPos") end)
-  b:SetScript("OnClick", function()
+  b:SetScript("OnClick", function(self)
+    if self.grey then return end -- no gold to take
     if MH.GoldRunning() then MH.GoldStop()
     else
       local ok, why = MH.GoldStart()
@@ -201,6 +210,19 @@ local function buildGold()
   b:Hide()
   return b
 end
+-- No gold: the label in the disabled font, the art desaturated and no hover glow. The button stays enabled: a disabled
+-- one gets no drag in the client.
+local function setGrey(b, on)
+  if b.grey == on then return end
+  b.grey = on
+  b:SetNormalFontObject(on and UI.Skin.Fonts.disable or UI.Skin.Fonts.normal)
+  b:SetHighlightFontObject(on and UI.Skin.Fonts.disable or UI.Skin.Fonts.base)
+  for _, r in ipairs({ b:GetRegions() }) do
+    if r.SetDesaturated and r:GetObjectType() == "Texture" then r:SetDesaturated(on) end
+  end
+  local hl = b:GetHighlightTexture()
+  if hl then hl:SetAlpha(on and 0 or 1) end
+end
 
 function UI.RefreshMailGold()
   if not (goldBtn and goldBtn:IsShown()) then return end
@@ -210,9 +232,9 @@ function UI.RefreshMailGold()
     scan = MH.GoldScan()
     goldBtn:SetText(scan.n > 0 and L["Gold only (%d)"]:format(scan.n) or L["Gold Only Open"])
   end
-  goldBtn:SetEnabled(scan == nil or scan.n > 0) -- running (Stop) or gold to take
+  setGrey(goldBtn, scan ~= nil and scan.n == 0)
   -- a longer translation or a bigger text size widens it
-  goldBtn:SetWidth(math.max(GOLD_W, math.ceil(goldBtn:GetTextWidth() or 0) + 24))
+  goldBtn:SetWidth(math.max(GOLD_W, math.ceil(labelWidth(goldBtn)) + 24))
   if GameTooltip and GameTooltip:GetOwner() == goldBtn and GameTooltip:IsShown() then goldEnter(goldBtn, scan) end
 end
 MH.OnGold = function() UI.RefreshMailGold() end
