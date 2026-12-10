@@ -1686,6 +1686,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Quick (2 days)"] = "Быстро (2 дня)"
   L["Week (7 days)"] = "Неделя (7 дней)"
   L["Reserve"] = "Резерв"
+  L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."] = "Сейчас ничего не приносит %s прибыли или больше. Снизьте мин. прибыль или сканируйте в Снайпере."
+  L["%d under %s profit left out"] = "%d с прибылью ниже %s не учтено"
   L["Scan the AH in Sniper to find buys"] = "Сканируйте аукцион в Снайпере, чтобы найти покупки"
   L["Open Sniper"] = "Открыть Снайпер"
   L["Action"] = "Действие"

@@ -2827,6 +2827,45 @@ do
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
   click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
+  -- Min profit (FAL-318): the box right of Reserve saves a minimum (copper); actions under it leave the plan and the
+  -- note counts them; a minimum nothing reaches says so; an empty box takes it off
+  do
+    check(visibleTexts():find("MIN PROFIT", 1, true), "plan: the Min profit label is not drawn")
+    check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == "0g", "plan: the Min profit box should show, empty, with 0g")
+    local rl, _, rw = pv.reserveLink:GetRect()
+    local ml = pv.minBox:GetRect()
+    check(rl and ml and ml >= rl + rw, "plan: the Min profit box should sit right of Reserve")
+    local before, top = {}, 0
+    for _, a in ipairs(pv.result.actions) do before[#before + 1] = a; if a.profit > top then top = a.profit end end
+    top = math.floor(top)
+    local under = 0
+    for _, a in ipairs(before) do if a.profit < top then under = under + 1 end end
+    check(top > 0 and under > 0, "plan: the dummy data should have actions of different profits")
+    type_(pv.minBox, U.PlainMoney(top))
+    check(db.settings.planMinProfit == top, "plan min profit not saved (" .. tostring(db.settings.planMinProfit) .. ")")
+    check(pv.result.small == under and #pv.result.actions == #before - under, "actions under the minimum should leave the plan")
+    for _, a in ipairs(pv.result.actions) do check(a.profit >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
+    local note = plain(pv.note:GetText())
+    check(note:find(under .. " under " .. plain(U.CoinsShort(top)) .. " profit left out", 1, true) == 1, "the note should count the actions under the minimum: " .. note)
+    -- the smallest window with the largest text: the summary stays whole, the note keeps the Min profit count
+    do
+      local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+      win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
+      check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
+      check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
+      local rl = pv.reserveLink:GetRect()
+      local hl, _, hw = pv.hint:GetRect()
+      check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
+      Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+    end
+    type_(pv.minBox, "999999g")
+    check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
+    check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
+      "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
+    type_(pv.minBox, "")
+    check(db.settings.planMinProfit == nil and pv.result.small == 0 and #pv.result.actions == #before, "an empty box takes the minimum off")
+    check(not plain(pv.note:GetText()):find("profit left out", 1, true), "no minimum: the note counts none")
+  end
   -- empty states
   db.settings.planReserve = 1e12; dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Type how much gold to invest.", "no amount: the summary should ask for one, got " .. plain(pv.summary:GetText()))
