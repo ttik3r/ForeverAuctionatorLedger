@@ -153,7 +153,7 @@ return {
       P.open("settings")
       local page = P.view().pages.settings
       P.type(page.search.edit, "New blank profile")
-      P.click({ pattern = "^General: New blank profile", within = page.hits })
+      P.click({ pattern = "^New blank profile", within = page.hits })
       P.see("Trade profile")
       P.click("Use")
       P.eq(A.Profiles.Active(), "Trade profile", "the player switched to the saved profile")

@@ -117,7 +117,7 @@ return {
   {
     name = "mail-gold-cap",
     title = "Gold only stops at the current gold cap, not the old cap",
-    covers = { "fal-303-mail-gold" },
+    covers = { "fal-303-mail-gold", "fal-329-gold-cap" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -141,7 +141,7 @@ return {
       local cash = GetMoney()
       P.click(gold)
       P.wait(8)
-      P.eq(P.A.MailHelper.GoldCap(), maxMoney, "Gold only uses the 9,999,999g 99s 99c limit")
+      P.eq(P.A.MailHelper.GoldCap(cash), maxMoney, "Gold only uses the 9,999,999g 99s 99c limit once the wallet is past 214,748g (MailHelper.lua:401-408; without MAX_MONEY the classic 2147483647 applies only to a smaller wallet)")
       P.eq(GetMoney(), cash, "a refused take does not change the wallet")
       P.see("Gold only (1)")
       local letter = findMail(P, "Gold to leave for later")

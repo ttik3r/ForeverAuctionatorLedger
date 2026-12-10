@@ -49,7 +49,12 @@ return {
       P.open("settings")
       local settings = P.view().pages.settings
       P.click(settings.rows.general)
-      P.click({ text = L["Run setup again"], within = settings.scroll })
+      local again = { text = L["Run setup again"], within = settings.scroll }
+      for _ = 1, 30 do
+        if P.has(again) then break end
+        P.wheel(settings.scroll, -2)
+      end
+      P.click(again)
       P.eq(P.view().page, "setup", "Run setup again reopens the wizard")
       local page = P.view().pages.setup
       P.click(page.cards[2])

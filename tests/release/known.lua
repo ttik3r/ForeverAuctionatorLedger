@@ -4,10 +4,6 @@
 --   { kind = "<finding kind>", match = "<Lua pattern on the message>", where = "<optional pattern on the place>",
 --     ticket = "FAL-123", note = "why" }
 return {
-  { kind = "expectation", match = "only the successfully collected mail contributes to Other gold", where = "mail%-gold%-cap",
-    ticket = "FAL-329", note = "Other gold records a mail take the gold cap refused" },
-  { kind = "expectation", match = "uncollected gold is not income", where = "mail%-gold%-cap",
-    ticket = "FAL-329", note = "Other gold records a mail take the gold cap refused" },
   { kind = "expectation", match = "the command picks sniper", where = "command%-pages",
     ticket = "FAL-330", note = "/fal sniper does not select the Sniper tool" },
   { kind = "expectation", match = "the chart draws once for a resize gesture", where = "ledger%-live%-refresh",
@@ -26,8 +22,8 @@ return {
     ticket = "FAL-337", note = "Activity Filters button truncated at minimum size and largest text" },
   { kind = "layout", match = "covered AHLedgerWindow/value / AHLedgerWindow/bar/fill", where = "goblinomics/stats/fees",
     ticket = "FAL-342", note = "Stats > Fees: the bar fill (200 px fallback width) draws over the value text in ruRU at minimum size, largest text" },
-  { kind = "overlap", match = "Button Frame1/Button2 'Targets %(%d+%)' / Button Frame1/Button1 '%(%?%)'", where = "^monkey:%d+",
-    ticket = "FAL-346", note = "Sniper bar: SetInfo shows the (?) button after ArrangeBar ran, so Targets stays anchored to the bar edge under it" },
+  { kind = "overlap", match = "Button Frame1/Button%d+ '[^']+' / Button Frame1/Button%d+ '%(%?%)'", where = "^monkey:%d+",
+    ticket = "FAL-346", note = "Sniper bar: SetInfo shows the (?) button after ArrangeBar ran, so the bar buttons (Targets, Min profit) stay anchored to the bar edge under it" },
   { kind = "layout", match = "truncated AHLedgerWindow/row/cell[57]/FontString1", where = "scroll the unsorted list down to the alt",
     ticket = "FAL-349", note = "a list row scrolled into view keeps the columns sized for the first rows (UI/Lists.lua)" },
 }

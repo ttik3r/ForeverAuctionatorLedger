@@ -37,6 +37,44 @@ function H.clickCtl(P, page, f, o)
   return false
 end
 
+-- Is the frame inside the settings scroll area (its rows and headings, not scrolled out of it)?
+function H.inScroll(page, f)
+  local sc = page.scroll
+  return f and f:IsVisible() and sc:IsVisible() and f:GetTop() <= sc:GetTop() + 0.5 and f:GetBottom() >= sc:GetBottom() - 0.5 or false
+end
+
+-- The sidebar top to bottom as the player sees it: the visible headings in brackets (by key) and the visible
+-- sections (by key). Every item must lie in its panel and clear of the next one.
+function H.sidebar(P, page, where)
+  local items = {}
+  for key, head in pairs(page.groupHeads) do
+    if head.text:IsVisible() then items[#items + 1] = { "[" .. key .. "]", head.text } end
+  end
+  for key, row in pairs(page.rows) do
+    if row:IsVisible() then items[#items + 1] = { key, row } end
+  end
+  table.sort(items, function(a, b) return a[2]:GetTop() > b[2]:GetTop() end)
+  local panel = page.rows.general:GetParent()
+  local keys = {}
+  for i, it in ipairs(items) do
+    keys[i] = it[1]
+    local f, nx = it[2], items[i + 1]
+    P.expect(f:GetBottom() >= panel:GetBottom() - 0.5 and f:GetTop() <= panel:GetTop() + 0.5,
+      where .. ": the sidebar item " .. it[1] .. " is outside its panel")
+    if nx then
+      P.expect(f:GetBottom() >= nx[2]:GetTop() - 0.5, where .. ": the sidebar item " .. it[1] .. " overlaps " .. nx[1])
+    end
+  end
+  return table.concat(keys, ",")
+end
+
+-- A hit row of the search list (a setting under its place's bar), by section and label.
+function H.hitRow(page, section, text)
+  for _, r in ipairs(page.hits.rows) do
+    if r:IsShown() and r.rec.section == section and r.rec.text == text then return r end
+  end
+end
+
 -- The settings page, opened through the cog.
 function H.settings(P)
   P.open("settings")
@@ -83,11 +121,14 @@ return {
       P.type(page.search.edit, label)
       P.expect(page.hits:IsShown(), "typing in the search box shows the hits")
       local hit
-      for i, rec in ipairs(page.hitList or {}) do if rec.text == label then hit = i end end
+      for _, row in ipairs(page.hits.rows) do
+        if row:IsShown() and row.rec.text == label and row.rec.section == "look" then hit = row end
+      end
       P.expect(hit ~= nil, "the search finds the Text size setting")
       if hit then
-        P.click(page.hits.rows[hit])
+        P.click(hit)
         P.eq(page.section, "look", "a click on the hit opens its section")
+        P.expect(H.inScroll(page, H.ctl(page, "textSize")), "the click on the hit lands on the Text size setting")
         P.expect(not page.hits:IsShown(), "the hit list closes")
         P.eq(page.search:GetText(), "", "the search box is cleared")
       end
@@ -175,6 +216,218 @@ return {
       H.clickCtl(P, page, pc)
       P.expect(st().priceCheck == nil, "and off")
       P.look("settings chat")
+    end,
+  },
+  {
+    name = "settings-groups",
+    title = "A player finds their way in Settings: sidebar by task, Jump to row, search grouped by place",
+    covers = { "fal-299-settings-groups" },
+    features = { "Setup, profiles and settings" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local L, SE, PG = A.L, A.Settings, P.PG
+      local goldHex = A.UI.Skin.Color("x", "gold"):match("^|c%x%x(%x%x%x%x%x%x)"):lower()
+      local largest
+      for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
+      local ledgerList = "[setup],general,look,modules,keys,[alerts],tooltips,chat,[data],people,data,integrations,about"
+      local goblinList = "[setup],general,look,modules,keys,[tools],goblinomics,[alerts],tooltips,chat,[data],people,data,integrations,about"
+
+      P.step("open Settings")
+      local page = H.settings(P)
+      if not P.expect(page.groupHeads and page.jump and page.hits.bars, "Settings has sidebar headings, a Jump to row and grouped search hits") then return end
+
+      for _, size in ipairs({ { "normal" }, { "smallest window, largest text", 840, 498 } }) do
+        local where = size[1]
+        if size[2] then
+          P.step("resize: " .. where)
+          P.size(size[2], size[3])
+          P.textSize(largest.key)
+        end
+
+        P.step("the sidebar groups the sections by task: " .. where)
+        P.eq(H.sidebar(P, page, where), ledgerList, where .. ": the Ledger sidebar reads")
+        for _, g in ipairs(SE.SECTION_GROUPS) do
+          local head = page.groupHeads[g.key].text
+          P.eq(head:IsVisible(), g.key ~= "tools", where .. ": the " .. g.label .. " heading shows in Ledger mode")
+          if head:IsVisible() then P.eq(P.Ids.plain(head:GetText()), g.label, where .. ": the heading reads " .. g.label) end
+        end
+        P.look("sidebar " .. where)
+        P.mode(true)
+        P.eq(H.sidebar(P, page, where), goblinList, where .. ": the Goblinomics sidebar reads")
+        P.look("sidebar Goblinomics " .. where)
+        P.click(page.rows.goblinomics)
+        P.eq(page.section, "goblinomics", where .. ": the Goblinomics entry opens its section")
+        P.expect(not page.jump:IsVisible(), where .. ": Goblinomics (it has tabs) shows no Jump to row")
+        P.mode(false)
+        P.eq(H.sidebar(P, page, where), ledgerList, where .. ": back in Ledger mode the Tools heading is gone")
+        P.click(page.rows.integrations)
+        P.expect(page.section == "integrations" and page.rows.integrations.sel:IsVisible(), where .. ": the Integrations entry opens it and shows as selected")
+        P.look("integrations " .. where)
+
+        P.step("a long section has a Jump to row: " .. where)
+        local jump = page.jump
+        local function chips()
+          local out = {}
+          for _, c in ipairs(jump.chips) do if c:IsVisible() then out[#out + 1] = c end end
+          return out
+        end
+        if size[2] then
+          for _, key in ipairs({ "chat", "data" }) do
+            P.click(page.rows[key])
+            local cs = chips()
+            P.expect(jump:IsVisible() and jump.label:IsVisible() and #cs >= 3, key .. ": a long section shows a Jump to row of its sub-headings")
+            P.eq(P.Ids.plain(jump.label:GetText()), L["Jump to"], key .. ": the row says what it is")
+            P.expect(page.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the controls start under the Jump to row")
+            for i, c in ipairs(cs) do
+              P.eq(c:GetText(), c.rec.fs:GetText(), key .. ": a chip names its sub-heading")
+              P.expect(c:GetLeft() >= jump.label:GetRight() and c:GetRight() <= jump:GetRight() + 0.5, key .. ": chip " .. c:GetText() .. " lies inside its row")
+              if i > 1 then
+                local prev = cs[i - 1]
+                P.expect(prev.rec.fs:GetTop() > c.rec.fs:GetTop(), key .. ": the chips follow the page order")
+                P.expect(prev:GetRight() <= c:GetLeft() + 0.5 or prev:GetBottom() >= c:GetTop() - 0.5, key .. ": chips " .. prev:GetText() .. " and " .. c:GetText() .. " do not overlap")
+              end
+            end
+            P.look("jump row " .. key)
+            for _, i in ipairs({ #cs, 2 }) do
+              local c = cs[i]
+              local name = c:GetText()
+              P.click(c)
+              local atTop = c.rec.fs:GetTop() >= page.scroll:GetTop() - 30 or page.scroll:GetVerticalScroll() >= page.scroll:GetVerticalScrollRange() - 0.5
+              P.expect(page.scroll:GetVerticalScroll() > 0 and H.inScroll(page, c.rec.fs) and atTop,
+                key .. ": the " .. name .. " chip brings its sub-heading to the top")
+              P.see(name, "the sub-heading " .. name .. " is on screen")
+            end
+            -- the search takes the room, clearing it brings the row back
+            P.type(page.search.edit, "a")
+            P.expect(page.hits:IsShown() and not jump:IsVisible(), key .. ": the Jump to row does not show over the search hits")
+            P.escape()
+            P.expect(jump:IsVisible() and page.scroll:IsVisible() and page.scroll:GetTop() <= jump:GetBottom() + 0.5,
+              key .. ": the Jump to row returns when the search is cleared")
+          end
+        end
+        P.click(page.rows.about)
+        P.expect(not jump:IsVisible() and page.scroll:GetTop() >= jump:GetTop() - 2.5, where .. ": a short section (About) has no Jump to row and no empty room for one")
+
+        P.step("search groups hits by place: " .. where)
+        local label = L["Undo last import"]
+        P.type(page.search.edit, label)
+        local bar = page.hits.bars[1]
+        P.expect(bar:IsShown(), where .. ": a bar names the place of the hit")
+        P.eq(P.Ids.plain(bar.text:GetText()), L["Data & backups"] .. "  " .. L["Data"], where .. ": the bar reads its section and sidebar group")
+        P.eq(bar.count:GetText(), tostring(bar.place.count), where .. ": the bar shows how many hits the place holds")
+        local row = H.hitRow(page, "data", label)
+        P.expect(row ~= nil, where .. ": the search finds " .. label)
+        if row then
+          P.eq(P.Ids.plain(row.text:GetText()), label .. "  " .. tostring(row.rec.under), where .. ": the row names the sub-heading it sits under")
+          P.expect(row.rec.under ~= nil and row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8,
+            where .. ": the row sits indented under its bar")
+          local golden = {}
+          for _, p in ipairs(PG.drawList(true)) do
+            if p.k == "t" and p.o == row.text and (p.c or ""):lower() == goldHex then golden[#golden + 1] = p.s:match("^%s*(.-)%s*$") end
+          end
+          P.eq(table.concat(golden, ","), (label:gsub(" ", ",")), where .. ": the matching words are drawn in gold")
+          P.look("search hits " .. where)
+          P.click(row)
+          P.eq(page.section, "data", where .. ": a click on the row opens its section")
+          P.expect(H.inScroll(page, page.undoButton), where .. ": and shows the " .. label .. " button on screen")
+          P.expect(not page.hits:IsShown(), where .. ": the hit list closes")
+        end
+        P.type(page.search.edit, label)
+        P.click(page.hits.bars[1])
+        P.expect(page.section == "data" and not page.hits:IsShown() and page.scroll:GetVerticalScroll() == 0,
+          where .. ": a click on the bar opens the section at its top")
+
+        -- several places: each row under the bar of its own place, the bars in sidebar order
+        P.type(page.search.edit, "price")
+        local items = {}
+        for _, list in ipairs({ page.hits.bars, page.hits.rows }) do
+          for _, r in ipairs(list) do if r:IsShown() then items[#items + 1] = r end end
+        end
+        table.sort(items, function(a, b) return a:GetTop() > b:GetTop() end)
+        local order = {}
+        for i, d in ipairs(SE.SECTIONS) do order[d.key] = i end
+        local place, bars, last = nil, 0, 0
+        for _, r in ipairs(items) do
+          if r.place then
+            bars = bars + 1
+            place = r.place.place
+            P.expect(order[r.place.section] >= last, where .. ": the bars follow the sidebar order")
+            last = order[r.place.section]
+          else
+            P.expect(place and SE.SearchPlace(r.rec) == place, where .. ": \"" .. r.rec.text .. "\" sits under another place's bar")
+          end
+        end
+        P.expect(bars >= 2, where .. ": a query over several places draws a bar for each (" .. bars .. ")")
+        P.look("search price " .. where)
+
+        -- a bar counts every match of its place, also the ones past the hits kept
+        P.type(page.search.edit, "s")
+        local full, beyond = {}, false
+        for _, rec in ipairs((SE.Search(page.index, "s", 100000))) do
+          local k = SE.SearchPlace(rec)
+          full[k] = (full[k] or 0) + 1
+        end
+        for _, b in ipairs(page.hits.bars) do
+          if b:IsShown() then
+            P.eq(b.count:GetText(), tostring(full[b.place.place]), where .. ": the bar " .. b.place.place .. " counts all its matches")
+            if full[b.place.place] > #b.place.rows + (b.place.sec and 1 or 0) then beyond = true end
+          end
+        end
+        P.expect(beyond, where .. ": a short query leaves a place with more matches than hits shown")
+        P.escape()
+        P.eq(page.search:GetText(), "", where .. ": Escape clears the search box")
+
+        P.step("a hit lands on its setting in every section: " .. where)
+        local pickList = {}
+        for _, d in ipairs(SE.VisibleSections()) do
+          local mine = {}
+          for _, rec in ipairs(page.index) do
+            if rec.section == d.key and rec.kind ~= "section" and not rec.head and #rec.text <= 40 and not (rec.shown and not rec.shown()) then
+              mine[#mine + 1] = rec
+            end
+          end
+          if mine[1] then pickList[#pickList + 1] = mine[#mine > 1 and 2 or 1] end
+          if #mine > 2 then pickList[#pickList + 1] = mine[#mine] end
+        end
+        P.expect(#pickList >= 8, where .. ": the index holds settings in most sections (" .. #pickList .. ")")
+        for _, rec in ipairs(pickList) do
+          P.type(page.search.edit, rec.text)
+          local r
+          for _, h in ipairs(page.hits.rows) do if h:IsShown() and h.rec == rec then r = h end end
+          if P.expect(r, where .. ": searching \"" .. rec.text .. "\" shows its hit") then
+            P.click(r)
+            P.eq(page.section, rec.section, where .. ": the hit for \"" .. rec.text .. "\" opens " .. rec.section)
+            local top, bottom = PG.SH - page.scroll:GetTop(), PG.SH - page.scroll:GetBottom()
+            local seen = false
+            for _, p in ipairs(PG.drawList(true)) do
+              if p.k == "t" and p.o and p.o.GetText and P.Ids.plain(p.o:GetText()) == rec.text and p.y >= top and p.y <= bottom then seen = true end
+            end
+            P.expect(seen, where .. ": \"" .. rec.text .. "\" is on screen after the click")
+          end
+        end
+        P.look("after the hits " .. where)
+      end
+
+      P.step("a Goblinomics setting is found in Goblinomics mode")
+      P.mode(true)
+      local pick
+      for _, rec in ipairs(page.index) do
+        if rec.section == "goblinomics" and rec.kind ~= "section" and not rec.head and #rec.text <= 40 and not pick then pick = rec end
+      end
+      if P.expect(pick, "the index holds a Goblinomics setting") then
+        P.type(page.search.edit, pick.text)
+        local bar = page.hits.bars[1]
+        P.expect(bar and bar:IsShown() and P.Ids.plain(bar.text:GetText()):find(L["Goblinomics"], 1, true) == 1, "the bar of a Goblinomics hit names Goblinomics")
+        local r
+        for _, h in ipairs(page.hits.rows) do if h:IsShown() and h.rec == pick then r = h end end
+        if P.expect(r, "searching \"" .. pick.text .. "\" shows its hit") then
+          P.click(r)
+          P.eq(page.section, "goblinomics", "the Goblinomics hit opens Goblinomics")
+          P.see(pick.text, "the setting is on screen after the click")
+        end
+      end
+      P.mode(false)
     end,
   },
   {

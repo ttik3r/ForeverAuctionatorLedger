@@ -264,6 +264,59 @@ return {
     end,
   },
   {
+    name = "late-sale-dated-at-auction-end",
+    title = "A sale read from the mailbox days later is dated when the auction ended",
+    covers = { "fal-306-sale-time" },
+    features = { "Selling", "What gets counted", "Activity" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local db = P.db()
+      P.step("Finish first login with the usual settings")
+      P.wait(3.5)
+      P.click("Skip setup")
+      P.escape()
+
+      P.step("Post a stack at the Auction House, then log off for days")
+      P.ah(true)
+      local auctionID = P.ahPost(14047, 4, 30000, { deposit = 150 })
+      P.wait(1)
+      local p = auctionID and posting(P, auctionID)
+      if not P.expect(p, "the post is recorded against its auction") then return end
+      P.ah(false)
+      local ends = P.A.Match.EndOf(p)
+      if not P.expect(ends, "the post knows when its auction runs out") then return end
+      P.wait(3 * 86400 + 5 * 3600)
+      local readAt = time()
+      P.expect(readAt > ends + 2 * 86400, "the letter is read more than two days after the auction ended")
+
+      P.step("The sale letter is read from the mailbox")
+      P.mail.add { sender = "Auction House", subject = "Auction successful: Runecloth (4)", money = 120000 - 6000 + 150,
+        invoice = { "seller", "Runecloth", "Mirelle", 120000, 120000, 150, 6000, 0, 0, 0, 4 } }
+      P.escape()
+      P.mail.open()
+      collectMail(P)
+      P.eq(#db.sales, 1, "the sale is recorded once")
+      local sale = db.sales[1]
+      P.eq(sale and sale.t, ends, "the sale is dated when its auction ended")
+      P.expect(sale and sale.mailT and sale.mailT >= readAt and sale.mailT - readAt < 60, "the time the letter was read is kept")
+      P.expect(p.endT and p.endT <= ends, "the auction closes no later than its end")
+
+      P.step("Activity shows the sale at its auction's end")
+      activity(P)
+      local sold = rowsOf(P, P.view().pages.activity.frame, function(d) return d.kind == "sold" and d.itemName == "Runecloth" end)
+      if P.expect(#sold == 1, "the sale is one visible row") then
+        local want = P.A.Util.Ago(readAt - ends)
+        local feed, shown = P.view().pages.activity.feed
+        for i, col in ipairs(feed.columns) do
+          if col.key == "t" then shown = sold[1].cells[i].fs:GetText() end
+        end
+        shown = shown and shown:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        P.eq(shown, want, "the When column shows how long ago the auction ended")
+        P.expect(shown ~= P.A.L["now"], "the sale is not dated at the moment the mail was opened")
+      end
+    end,
+  },
+  {
     name = "sales-find-their-auction",
     title = "A sale or expiry closes the auction with its price and quantity, an imported post included, and Activity shows it",
     covers = { "fal-304-unlinked-sales" },

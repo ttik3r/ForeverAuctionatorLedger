@@ -505,7 +505,9 @@ return {
         P.open("settings")
         local page = P.view().pages.settings
         P.type(page.search.edit, "Recipe sources")
-        P.click({ pattern = "^Modules: Recipe sources", within = page.hits })
+        for _, r in ipairs(page.hits.rows) do
+          if r:IsShown() and r.rec.section == "modules" and r.rec.text == "Recipe sources" then P.click(r); break end
+        end
         P.click("Recipe sources")
         P.eq(P.A.Modules.On("recipes"), false, "the Recipe sources switch is off")
         P.open("crafts")
@@ -524,7 +526,9 @@ return {
         P.open("settings")
         local page = P.view().pages.settings
         P.type(page.search.edit, "Recipe sources")
-        P.click({ pattern = "^Modules: Recipe sources", within = page.hits })
+        for _, r in ipairs(page.hits.rows) do
+          if r:IsShown() and r.rec.section == "modules" and r.rec.text == "Recipe sources" then P.click(r); break end
+        end
         P.click("Recipe sources")
         P.eq(A.Modules.On("recipes"), true, "Recipe sources is back on")
         P.open("crafts")
