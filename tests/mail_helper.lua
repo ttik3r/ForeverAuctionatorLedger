@@ -298,6 +298,8 @@ return function(A, eq, fresh, NOW)
   eq(#live(), 1, "gold only: the answer swaps the wait for one short step")
   eq(live()[1].sec, MH.GOLD_STEP, "gold only: the short step after an answer")
   elapse()
+  eq(table.concat(takes, ","), "gold and bags", "gold only: an unread sale is read first, its gold waits a step")
+  elapse()
   eq(table.concat(takes, ","), "gold and bags,Auction successful: Silk Cloth", "gold only: then the next mail")
   serverAnswer()
   elapse()
@@ -341,7 +343,7 @@ return function(A, eq, fresh, NOW)
   inbox = { sold(29.9), sold(29.8), sold(29.7) }
   local refills = { sold(29.6), sold(29.5), sold(29.4), sold(29.3) }
   MH.GoldStart()
-  for _ = 1, 10 do
+  for _ = 1, 20 do
     serverAnswer()
     if #inbox < 3 and #refills > 0 then inbox[#inbox + 1] = table.remove(refills, 1) end
     elapse()
@@ -427,6 +429,8 @@ return function(A, eq, fresh, NOW)
   inbox = { unread() }
   A.Events.Dispatch("MAIL_SHOW")
   MH.GoldStart()
+  serverAnswer()
+  elapse()
   serverAnswer()
   elapse()
   eq(MH.goldLast.why, "done", "gold only: the unread sale taken")
