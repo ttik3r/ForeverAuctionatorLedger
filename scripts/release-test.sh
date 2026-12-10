@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Manual pre-release gate (skills/fal-release-test/SKILL.md). --quick is a diagnostic, not a release pass.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+case "${CI:-false}:${GITHUB_ACTIONS:-false}" in true:*|*:true) echo 'Release tests run locally, outside CI.' >&2; exit 2;; esac
+quick=()
+case "$#:${1:-}" in
+  0:) label='Release test'
+      if ! git diff --quiet origin/next -- || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/next)" ] ||
+         [ -n "$(git ls-files --others --exclude-standard -- tests/release scripts changes ForeverAuctionatorLedger playground)" ]; then
+        echo 'Run the release gate from a clean checkout of origin/next after fetching. Use --quick for development.' >&2; exit 2
+      fi ;;
+  1:--quick) quick=(--quick); label='Diagnostic (quick matrix)' ;;
+  *) echo 'Usage: scripts/release-test.sh [--quick]' >&2; exit 2 ;;
+esac
+for cmd in lua5.1 luajit; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 2; }; done
+umask 077
+mkdir -p .release-test || exit 2
+out=$(mktemp -d ".release-test/$(date +%Y%m%d-%H%M%S)-XXXXXX") || exit 2
+summary="$out/summary.md"
+printf '# %s\n\nCommit: %s\n\n' "$label" "$(git rev-parse HEAD)" > "$summary"
+failed=0
+step() {
+  local name=$1 start=$SECONDS rc; shift
+  printf '== %s\n' "$name" | tee -a "$out/steps.log"
+  "$@" >> "$out/steps.log" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then printf -- '- PASS'; else failed=1; printf -- '- FAIL'; fi >> "$summary"
+  printf ' %s (%ds)\n' "$name" "$((SECONDS-start))" >> "$summary"
+  return "$rc"
+}
+step 'Changelog coverage' lua5.1 tests/release/run.lua --coverage || { cat "$out/steps.log" >&2; exit 1; }
+step 'Changelog format' scripts/changelog.sh check
+for lua in lua5.1 luajit; do
+  step "Offline tests ($lua)" env LUA="$lua" scripts/test.sh
+  step "Player journeys, sweep, tours, random play and soak ($lua)" lua5.1 tests/release/run.lua \
+    ${quick[@]+"${quick[@]}"} --lua "$lua" --out "$out/engine-$lua"
+done
+step 'UI smoke' lua5.1 tests/ui_smoke.lua
+for loc in enUS esES ruRU zhCN zhTW; do
+  step "Layout ($loc)" env FAL_LOCALE="$loc" lua5.1 scripts/real_smoke.lua --layout-only
+done
+step 'Auctionator integration (when linked)' lua5.1 scripts/addons_smoke.lua
+if [ -n "${FAL_SAVES:-}" ] || [ -d playground/data/real ]; then
+  step 'Local SavedVariables smoke' lua5.1 scripts/real_smoke.lua
+else
+  echo '- SKIP local SavedVariables (not supplied)' >> "$summary"
+fi
+
+browser() (
+  local session="fal-release-$$" fifo="$out/http-ready" port greeting server
+  mkdir "$out/browser" && mkfifo "$fifo" || return 1
+  python3 -u -m http.server 0 --bind 127.0.0.1 > "$fifo" 2> "$out/http.log" & server=$!
+  trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; playwright-cli -s="$session" close >/dev/null 2>&1; rm -f "$fifo"' EXIT
+  trap 'exit 130' INT TERM
+  IFS= read -r greeting < "$fifo" || return 1
+  [[ $greeting =~ port\ ([0-9]+) ]] || return 1; port=${BASH_REMATCH[1]}
+  playwright-cli -s="$session" open "http://127.0.0.1:$port/playground/#$PWD/$out/browser" || return 1
+  playwright-cli -s="$session" --raw run-code --filename=tests/release/browser.js > "$out/browser.json" || return 1
+  python3 - "$out/browser.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f: report = json.load(f)
+print(f"{report['shots']} screenshots, {report['errors']} errors, {report['warns']} missing-API warnings")
+sys.exit(0 if report['errors'] == 0 and report['shots'] > 0 and len(report['skins']) == 5 and
+         all(s['status'].startswith('Running') and not s['errors'] for s in report['skins']) else 1)
+PY
+)
+if command -v playwright-cli >/dev/null && command -v python3 >/dev/null; then
+  step 'Browser playground' browser
+else
+  echo '- SKIP browser playground (requires playwright-cli and python3)' >> "$summary"
+fi
+printf '\nReports and logs: %s\n' "$out" >> "$summary"
+cat "$summary"
+exit "$failed"

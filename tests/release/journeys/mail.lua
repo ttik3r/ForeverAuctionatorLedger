@@ -1,0 +1,214 @@
+local function openOther(P)
+  P.open("activity")
+  P.click(P.view().pages.activity.viewButtons.other)
+  P.look("Other activity")
+end
+
+local function findMail(P, subject)
+  for i, mail in ipairs(P.mail.list()) do
+    if mail.subject == subject then return mail, i end
+  end
+end
+
+return {
+  {
+    name = "mail-gold-only",
+    title = "A player collects auction and letter gold without emptying their mailbox",
+    covers = { "fal-283-mail-gold-only", "fal-303-mail-gold" },
+    features = { "Selling", "What gets counted", "Activity" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local A, gross = P.A, 120000
+      local id, count = 14047, 4
+      local auction = AUCTION_SOLD_MAIL_SUBJECT:format("Runecloth (4)")
+      P.step("Post Runecloth at the auction house")
+      P.ah(true)
+      P.game("the auctioneer quotes a 1s 50c deposit", function()
+        C_AuctionHouse.CalculateCommodityDeposit = function() return 150 end
+      end)
+      P.press("post four Runecloth", C_AuctionHouse.PostCommodity, { itemID = id }, 2, count, gross / count)
+      P.event("AUCTION_HOUSE_AUCTION_CREATED", 501)
+      P.money(-150)
+      P.ah(false)
+      P.escape()
+      P.step("Fill the mailbox and leave one auction sold")
+      P.mail.add { sender = "Lumen", subject = "A letter to keep", body = "See you soon!" }
+      P.mail.add { sender = "Orwen", subject = "Supplies and change", money = 4512, items = { { 2589, 2 } } }
+      P.mail.add { sender = "Tallow", subject = "Pay on delivery", cod = 3300, items = { { 4306, 3 } } }
+      P.mail.add { sender = "Brynn", subject = "Here is your share", money = 9123 }
+      P.ahSell(id, count, gross, 150)
+      local notice = P.db().soldNotices[1]
+      P.expect(notice and notice.itemName == "Runecloth", "the buyer chat notice is recorded before opening the mailbox")
+      P.mail.open()
+      local saleMail = findMail(P, auction)
+      P.expect(saleMail and not saleMail.wasRead, "the auction invoice starts unread")
+      P.see("Gold only (3)")
+      local gold = A.UI.MailGoldButton()
+      P.look("Inbox and Gold only", { MailFrame, gold })
+      local tooltip = P.hover(gold) or ""
+      P.expect(tooltip:find("Items, letters and C.O.D.", 1, true), "the Gold only tooltip explains what stays in the inbox")
+
+      P.step("Stop the sweep and resume it")
+      local cash, bagCount = GetMoney(), C_Item.GetItemCount(2589)
+      local mark = P.mark() + 1
+      P.click(gold)
+      P.see("Stop")
+      P.click(gold)
+      local stopped = GetMoney()
+      P.wait(3)
+      P.eq(GetMoney(), stopped, "no more gold is collected after pressing Stop")
+      P.expect(P.has({ pattern = "^Gold only %(%d+%)$" }), "some eligible mail is still available after stopping")
+      P.click(gold)
+      P.wait(3)
+      P.see("No gold")
+      P.eq(GetMoney() - cash, saleMail and saleMail.money + 4512 + 9123 or 0, "only eligible gold reaches the wallet")
+      P.eq(P.calls("TakeInboxItem", mark) + P.calls("AutoLootMailItem", mark) + P.calls("DeleteInboxItem", mark), 0,
+        "Gold only never takes items or deletes mail")
+      P.eq(C_Item.GetItemCount(2589), bagCount, "the attachment was not picked up")
+      local mixed, cod = findMail(P, "Supplies and change"), findMail(P, "Pay on delivery")
+      P.expect(mixed and mixed.money == 0 and mixed.items[1][1] == 2589 and mixed.items[1][2] == 2, "the mixed mail keeps its entire stack")
+      P.expect(cod and cod.cod == 3300 and cod.items[1][2] == 3, "the C.O.D. mail and its attachments stay in the inbox")
+      P.expect(findMail(P, "A letter to keep"), "the letter stays in the inbox")
+      P.eq(findMail(P, auction), nil, "the collected auction mail leaves the inbox")
+      P.step("Move Gold only and reopen the mailbox")
+      local oldX = gold:GetLeft()
+      P.drag(gold, 120, -42)
+      local newX, newY = gold:GetLeft(), gold:GetTop()
+      P.expect(newX > oldX + 40, "dragging moves the Gold only button")
+      P.mail.close()
+      P.mail.open()
+      P.eq(gold:GetLeft(), newX, "Gold only stays at its moved horizontal position")
+      P.eq(gold:GetTop(), newY, "Gold only stays at its moved vertical position")
+
+      P.step("Read the sale and letter gold in Activity")
+      P.mail.close()
+      P.open("activity")
+      P.see("Runecloth")
+      local saleRow
+      for _, hit in ipairs(P.all({ within = P.view().pages.activity.frame })) do
+        local data = rawget(hit.f, "data")
+        if data and data.kind == "sold" and data.itemName == "Runecloth" then saleRow = hit.f; break end
+      end
+      if P.expect(saleRow, "the Runecloth sale is a visible row") then
+        local tip = P.hover(saleRow) or ""
+        P.expect(tip:find("Buyer: Mirelle", 1, true) and tip:find("AH cut", 1, true), "the sale tooltip shows the buyer and cut")
+      end
+      P.notSee("(estimated)", "Gold only recorded the invoice instead of an estimate")
+      P.look("Auction House activity")
+      local sale = P.db().sales[1]
+      P.eq(#P.db().sales, 1, "the sale was recorded exactly once")
+      P.expect(sale and not sale.provisional and not sale.estimated and sale.buyer == "Mirelle" and sale.qty == count
+        and sale.cut == 6000 and sale.gross == gross and sale.depositBack == 150, "the real invoice supplies quantity, buyer, gross, cut and returned deposit")
+      local posting = sale and P.db().postings[sale.postingId]
+      P.expect(posting and posting.auctionID == 501 and posting.state == "sold", "the invoice closes the player's listed auction")
+      openOther(P)
+      P.see("Orwen: Supplies and change")
+      P.see("Brynn: Here is your share")
+      P.eq(#P.db().other, 2, "the two non-AH takes appear once, with no duplicate of the sale")
+      local bySource = {}
+      for _, r in ipairs(P.db().other) do bySource[r.source] = r.amount end
+      P.eq(bySource["Orwen: Supplies and change"], 4512, "mixed mail gold recorded in Other")
+      P.eq(bySource["Brynn: Here is your share"], 9123, "gift gold recorded in Other")
+      P.open("ledger")
+      P.see("WHERE GOLD CAME FROM")
+      P.look("Ledger after the mailbox")
+    end,
+  },
+  {
+    name = "mail-gold-cap",
+    title = "Gold only stops at the current gold cap, not the old cap",
+    covers = { "fal-303-mail-gold" },
+    features = { "What gets counted", "Activity" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      P.step("Finish first login with the usual settings")
+      P.wait(3.5)
+      P.click("Skip setup")
+      P.step("Collect gold above the old cap")
+      P.money(3000000000 - GetMoney()) -- 300,000g
+      P.mail.add { sender = "Finch", subject = "Lunch money", money = 500 }
+      P.escape()
+      P.mail.open()
+      local gold = P.A.UI.MailGoldButton()
+      P.click(gold)
+      P.wait(3)
+      P.eq(GetMoney(), 3000000500, "the old limit is not this client's cap")
+
+      P.step("Try to collect a letter that would exceed the cap")
+      local maxMoney = 99999999999
+      P.money(maxMoney - 99 - GetMoney())
+      P.mail.add { sender = "Finch", subject = "Gold to leave for later", money = 200 }
+      local cash = GetMoney()
+      P.click(gold)
+      P.wait(8)
+      P.eq(P.A.MailHelper.GoldCap(), maxMoney, "Gold only uses the 9,999,999g 99s 99c limit")
+      P.eq(GetMoney(), cash, "a refused take does not change the wallet")
+      P.see("Gold only (1)")
+      local letter = findMail(P, "Gold to leave for later")
+      P.expect(letter and letter.money == 200, "the uncollected gold stays in the letter")
+      local warned
+      for _, msg in ipairs(P.PG.chat) do if msg:find("you are at the gold cap", 1, true) then warned = true end end
+      P.expect(warned, "chat explains why Gold only stopped")
+      P.look("Inbox after a refused take", { MailFrame, gold })
+      P.mail.close()
+      openOther(P)
+      P.see("Finch: Lunch money")
+      P.notSee("Finch: Gold to leave for later", "uncollected gold is not income")
+      P.eq(#P.db().other, 1, "only the successfully collected mail contributes to Other gold")
+    end,
+  },
+  {
+    name = "mail-kept-stacks",
+    title = "A player fills an alt's mail and keeps marked and target stock in their bags",
+    covers = { "fal-312-mail-kept" },
+    features = { "Selling" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      P.step("Finish first login with the usual settings")
+      P.wait(3.5)
+      P.click("Skip setup")
+      P.step("Choose an AH alt and protect two stacks")
+      -- Starting profile: the player's settings already route AH stock to this alt.
+      P.game("load the player's configured AH alt", function() P.db().settings.mailRoutes = { { alt = "Maribel" } } end)
+      P.slash("/fal kept Linen Cloth")
+      P.slash("/fal keep Silk Cloth 1")
+      P.eq(P.A.MailHelper.Source(), nil, "there is no third-party bag addon")
+      P.eq(P.A.Targets.Held(P.db(), 4306, 14, time()), 1, "Targets holds just one unit of a larger stack")
+      local linen, silk = C_Item.GetItemCount(2589), C_Item.GetItemCount(4306)
+      P.escape()
+      P.mail.open()
+      P.click({ text = "Send Mail", within = MailFrame })
+      P.notSee("Gold only", "Gold only is confined to the Inbox tab")
+      P.see("Ledger Mail")
+      local panel = P.A.UI.MailHelperFrame()
+      if not P.expect(panel, "the mail helper is visible beside Send Mail") then return end
+      P.look("Mail helper beside Send Mail", { panel })
+      local tip = P.hover(panel.lines[1]) or ""
+      P.expect(not tip:find("Linen Cloth", 1, true) and not tip:find("Silk Cloth", 1, true), "the AH route leaves both protected items off its list")
+      P.step("Fill the mail without sending it")
+      local mark = P.mark() + 1
+      P.click(panel.lines[1])
+      P.eq(SendMailNameEditBox:GetText(), "Maribel", "the helper fills the To field")
+      P.expect(GetSendMailItem(1) ~= nil, "the helper attached some eligible stock")
+      for i = 1, ATTACHMENTS_MAX_SEND do
+        local _, id = GetSendMailItem(i)
+        P.expect(id ~= 2589 and id ~= 4306, "no protected item was attached to the mail")
+      end
+      P.eq(C_Item.GetItemCount(2589), linen, "the kept linen stays in the bags")
+      P.eq(C_Item.GetItemCount(4306), silk, "the whole silk stack stays in the bags")
+      P.eq(P.calls("SendMail", mark), 0, "the helper fills but does not send")
+      P.click(panel.cog)
+      P.see("Mail helper")
+      P.look("Settings reached from the Mail helper")
+      local cfg = P.view().pages.settings
+      local check = cfg.keys.mailGold.control
+      if not P.has(check) then P.wheel(cfg.scroll, -3) end
+      P.click(check)
+      P.mail.close()
+      P.escape()
+      P.mail.open()
+      P.expect(not P.A.UI.MailGoldButton() or not P.A.UI.MailGoldButton():IsVisible(), "disabling Gold only hides its Inbox button")
+      P.mail.close()
+    end,
+  },
+}

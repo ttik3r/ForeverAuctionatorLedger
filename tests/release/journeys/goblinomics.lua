@@ -1,0 +1,655 @@
+-- Goblinomics mode journeys: Plan, Sniper (Recommended / My list, buying with its confirms), Crafts, the Disenchant
+-- helper, Vendor and Crates, and switching modes back and forth. A Goblinomics player does all of it through the
+-- window's nav row and the Auction House panel, never through the add-on's functions.
+
+-- ------------------------------------------------------------------------------------------------- helpers
+-- The row of a window list (a Lists.lua list: row.data is the row's data) matching pred, or nil.
+local function rowOf(P, list, pred)
+  for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
+    local d = c.f.data
+    if d and pred(d) then return c.f end
+  end
+end
+
+-- The player's press on a StaticPopup button: the mock shows no popup frame (StaticPopup_Show only calls OnAccept
+-- when the mock auto-accepts), so a journey shows the dialog text itself and runs the dialog's own button handler
+-- as the player's press. Returns { shown = list of { which, text, data } }, restore().
+local function catchPopups(P)
+  local rec = { shown = {} }
+  local real = StaticPopup_Show
+  StaticPopup_Show = function(which, text, text2, data)
+    local d = { which = which, text = text, text2 = text2, data = data }
+    rec.shown[#rec.shown + 1] = d
+    rec.last = d
+    return d
+  end
+  function rec.restore() StaticPopup_Show = real end
+  function rec.press(button, desc)
+    local d = rec.last
+    local dlg = d and StaticPopupDialogs[d.which]
+    if not dlg then P.emit("missing-control", "fail", desc, "no popup is showing"); return end
+    local fn = button == "accept" and dlg.OnAccept or dlg.OnCancel
+    rec.last = nil
+    P.press((button == "accept" and "press " .. (dlg.button1 or "OK") or "press " .. (dlg.button2 or "Cancel"))
+      .. " in the window: " .. (desc or d.which), function() if fn then fn(nil, d.data) end end)
+  end
+  return rec
+end
+
+local function sniperPage(P) return P.view().pages.goldmaking end
+
+return {
+  -- ------------------------------------------------------------------------------------------------ Plan
+  {
+    name = "goblinomics-plan",
+    title = "A Goblinomics player reads the Plan: invest, horizon, a row's reason, and where it points",
+    covers = {},
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      P.step("open the Plan")
+      P.open("plan")
+      P.eq(P.view().page, "goldmaking", "the Plan tab opens the Goldmaking page")
+      P.eq(A.DB.Get().settings.goldTab, "plan", "the Plan tab is remembered as the tool")
+      P.see("ranked by return on the gold you invest")
+      P.see("Quick (2 days)")
+      P.see("Week (7 days)")
+      P.see("Select an action to see why it is here.", "no row is selected at first")
+      P.look("plan")
+
+      P.step("select a row")
+      local dp = sniperPage(P)
+      local first = rowOf(P, dp.planView.list, function(a) return a.step == 1 end)
+      P.expect(first ~= nil, "the Plan has a first funded row")
+      P.click(first)
+      P.notSee("Select an action to see why it is here.", "the selected row's reason replaces the hint")
+      P.see("Open in", "the detail panel offers the tool the action belongs to")
+      P.look("plan row selected")
+      local tip = P.hover(first)
+      P.expect(tip and #tip > 0, "a Plan row has a tooltip with the reason")
+      P.unhover()
+      P.click(first) -- a second click clears it
+      P.see("Select an action to see why it is here.", "a second click clears the selection")
+
+      P.step("horizon and invest")
+      local quickText = P.text()
+      P.click("Week (7 days)")
+      P.eq(A.DB.Get().settings.planHorizon, "week", "Week is saved as the horizon")
+      P.expect(P.text() ~= quickText, "the summary changes with the horizon")
+      P.see("back within 7 days")
+      P.click("Quick (2 days)")
+      P.see("back within 2 days")
+      P.type(dp.planView.box.edit or dp.planView.box, "5g", { enter = true })
+      P.eq(A.DB.Get().settings.planInvest, 50000, "an Invest of 5g is saved in copper")
+      P.see("of 5")
+      P.look("plan 5g")
+
+      P.step("Open Sniper from the no-scan banner")
+      P.click("Open Sniper")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Sniper lands on the Sniper tool")
+      P.see("Open the Auction House to scan")
+      P.step("back to Plan")
+      P.open("plan")
+      P.eq(A.DB.Get().settings.planInvest, 50000, "the Invest of 5g is still saved after leaving the Plan")
+      P.see("5g")
+    end,
+  },
+
+  -- --------------------------------------------------------------------------------------------- Sniper layout
+  {
+    name = "goblinomics-sniper-lists",
+    title = "A Sniper player works with Recommended and My list at three window sizes",
+    covers = { "fal-319-sniper-top-area" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local dp
+      -- the view bar and the shown list (Recommended, or My list with its add row) from the page's top edge
+      local function topShare()
+        local lv = A.DB.Get().settings.sniperView == "list"
+        local list = lv and dp.elist.frame or dp.plist.frame
+        return dp.snipe:GetTop() - list:GetBottom(), dp.snipe:GetHeight()
+      end
+      local function resultsFit() return dp.rlist.frame:GetHeight() >= dp.rlist.headerH + 3 * dp.rlist.rowH - 1 end
+      -- 75% of the page, unless the results would then lose their header and three rows: they come first
+      local function checkShare(label)
+        local top, H = topShare()
+        local want = math.floor(H * 0.75)
+        P.expect(top <= want + 1, string.format("%s: the top area takes %.0f of %.0f, over 75%%", label, top, H))
+        P.expect(top >= want - 1 or dp.rlist.frame:GetHeight() < dp.rlist.headerH + 4 * dp.rlist.rowH,
+          string.format("%s: the top area takes only %.0f of %.0f, want 75%% while the results keep room", label, top, H))
+        P.expect(resultsFit(), label .. ": the results keep their header and three rows")
+      end
+
+      P.step("open the Sniper")
+      P.open("snipe")
+      dp = sniperPage(P)
+      P.see("Recommended (")
+      P.see("My list (")
+      P.expect(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "Sniper opens on Recommended")
+      P.see("Open the Auction House to scan")
+      P.look("sniper recommended")
+
+      P.step("Recommended takes three quarters of the page")
+      checkShare("960x588")
+      P.size(1240, 760)
+      P.settle()
+      checkShare("large window")
+      P.look("sniper recommended large")
+      P.size(840, 498)
+      P.settle()
+      checkShare("small window")
+      P.look("sniper recommended small")
+
+      P.step("My list takes the same share")
+      P.size(1240, 760)
+      P.click({ pattern = "^My list" })
+      P.eq(A.DB.Get().settings.sniperView, "list", "the My list chip is remembered")
+      P.expect(dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list replaces Recommended")
+      checkShare("My list, large window")
+      P.look("sniper my list large")
+      P.size(840, 498)
+      P.settle()
+      P.look("sniper my list small")
+      P.size(960, 588)
+      P.settle()
+      checkShare("My list, 960x588")
+
+      P.step("add to My list")
+      local box = dp.itemBox.edit
+      local n0 = #A.Sniper.List()
+      P.type(box, "Linen Cloth", { enter = true })
+      P.expect(#A.Sniper.List() == n0 + 1, "Enter in the item box adds the item")
+      P.see("Added Linen Cloth")
+      P.type(box, "Linen Cloth")
+      P.click("Add")
+      P.see("already on the list", "adding the same item again is refused")
+      P.expect(#A.Sniper.List() == n0 + 1, "the duplicate is not added")
+      P.type(box, "Zzzz Nothing")
+      P.click("Add")
+      P.see("No item called", "an unknown name is refused with a message")
+      P.type(box, "2592", { enter = true })
+      P.expect(#A.Sniper.List() == n0 + 2, "an item id adds the item")
+      P.look("sniper my list added")
+
+      P.step("change and remove a list entry")
+      local row = rowOf(P, dp.elist, function(e) return e.itemID == 2592 end)
+      P.expect(row ~= nil, "the added item has a row")
+      local pctBtn = P.find({ within = row, kind = "Button", pattern = "of value$" })
+      P.expect(pctBtn ~= nil, "the row has its buy-at menu")
+      if pctBtn then
+        P.choose(pctBtn.f, "85%")
+        local pct
+        for _, e in ipairs(A.Sniper.List()) do if e.itemID == 2592 then pct = e.pct end end
+        P.eq(pct, 0.85, "the buy-at menu saves 85%")
+      end
+      local removes = P.all({ text = "Remove", within = dp.elist.frame })
+      local before = #A.Sniper.List()
+      P.click(removes[1].f)
+      P.expect(#A.Sniper.List() == before - 1, "Remove takes the entry off the list")
+
+      P.step("Recommended settings and the picks")
+      P.click({ pattern = "^Recommended %(" })
+      P.expect(A.DB.Get().settings.sniperView ~= "list", "the Recommended chip is remembered")
+      local before = A.SniperPicks.Compute and #(A.SniperPicks.Compute()) or 0
+      P.click("Recommended settings")
+      P.eq(P.view().page, "settings", "Recommended settings opens Settings")
+      P.click("Sniper")
+      P.choose({ pattern = "^%d+%%$" }, "95%")
+      P.eq(A.Sniper.DefaultPct(), 0.95, "Default buy price takes 95%")
+      P.open("snipe")
+      local after = #(A.SniperPicks.Compute())
+      P.expect(after > before, "a higher buy price brings recommendations (" .. before .. " before, " .. after .. " after)")
+      P.see("Recommended (" .. after .. ")")
+      P.look("sniper recommended after settings")
+      checkShare("Recommended after settings")
+      P.size(1240, 760)
+      P.settle()
+      checkShare("Recommended with deals, large window")
+      P.look("sniper recommended deals large")
+      P.size(840, 498)
+      P.settle()
+      checkShare("Recommended with deals, small window")
+      P.look("sniper recommended deals small")
+      if after > 0 then
+        local pick = rowOf(P, dp.plist, function() return true end)
+        P.expect(pick ~= nil, "Recommended lists its deals")
+        if pick then
+          local t = P.hover(pick)
+          P.expect(t and #t > 0, "a Recommended row has a tooltip")
+          P.unhover()
+        end
+      end
+    end,
+  },
+  {
+    name = "goblinomics-sniper-buy",
+    title = "A player scans the AH, starts a quote, and must approve the higher price before paying",
+    covers = { "fal-293-buy-safety" },
+    features = { "Goblinomics tools", "Selling" },
+    boot = { pro = true },
+    run = function(P)
+      local A, Sn = P.A, P.A.Sniper
+      local function noPayment(mark, why)
+        P.eq(P.calls("ConfirmCommoditiesPurchase", mark + 1), 0, why)
+        P.eq(P.calls("PlaceBid", mark + 1), 0, why)
+      end
+
+      P.step("scan a listing from My list")
+      local start = P.mark()
+      P.ah(true)
+      local panel = A.UI.AHPanelFrame()
+      for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+      P.see("No Sniper hits yet")
+      P.click(panel.scanBtn)
+      P.wait(1)
+      P.eq(Sn.Status().scanned, 1, "one press searches exactly one item")
+      P.look("AH Sniper results", { panel })
+      P.click(panel.open)
+      P.open("snipe")
+      P.see("1 of")
+      local dp = sniperPage(P)
+      local row = rowOf(P, dp.rlist, function(h) return h.rank == 1 and h.commodity end)
+      if not P.expect(row ~= nil, "the scan ranked a commodity listing first") then return end
+      local scannedUnit = row.data.unitPrice
+      local buy = { text = "Buy", within = row }
+      local button = P.find(buy)
+      P.look("sniper listings", { P.window() })
+      noPayment(start, "scanning and opening results do not pay")
+      P.eq(P.calls("StartCommoditiesPurchase", start + 1), 0, "scanning does not even request a purchase quote")
+      if not P.expect(button ~= nil, "the scan shows a Buy button") then return end
+
+      P.step("refuse a buy that exceeds the per-purchase cap")
+      -- Fixture: the player's previously saved max, as if they set it in Settings > Goblinomics > Sniper.
+      local st = A.DB.Get().settings
+      P.game("load a saved 1 copper purchase cap", function() st.sniperSpendCap = 1 end)
+      P.click(button.f)
+      P.see("Not bought:")
+      P.eq(P.calls("StartCommoditiesPurchase", start + 1), 0, "the cap blocks the quote request")
+      noPayment(start, "a refused Buy does not pay")
+      P.game("load saved settings without a cap", function() st.sniperSpendCap = nil end)
+
+      P.step("press Buy to ask the server for a quote")
+      P.eq(Sn.AskMode(), "rise", "the default is to ask when the price went up")
+      local popups = catchPopups(P)
+      P.click(buy)
+      P.eq(P.calls("StartCommoditiesPurchase", start + 1), 1, "Buy requests exactly one quote")
+      P.see("Price quoted:")
+      local quote = Sn.Pending()
+      if not P.expect(quote and quote.status == "confirm", "Buy quotes the commodity and offers Confirm") then popups.restore(); return end
+      P.eq(P.Guard.calls[start + 1].press, true, "the quote needed a player press")
+      P.wait(1)
+      noPayment(start, "waiting for the quote does not pay")
+
+      P.step("read the price, click Confirm, and stop before paying")
+      local unit = scannedUnit + 1
+      P.event("COMMODITY_PRICE_UPDATED", unit, unit * quote.qty)
+      P.wait(1)
+      quote = Sn.Pending()
+      noPayment(start, "an auctioneer quote and timer do not pay")
+      if quote.status == "confirm" then
+        local confirm = { pattern = "^Confirm ", within = dp.rlist.frame }
+        P.expect(P.has(confirm), "the listing offers Confirm at the quoted price")
+        P.click(confirm)
+        noPayment(start, "Confirm at a higher price opens the Buy dialog without paying")
+      end
+      local dialog = popups.last
+      if P.expect(dialog and dialog.which == "AHLEDGER_SNIPER_BUY", "the new price has its own Buy dialog") then
+        P.expect(dialog.text:find("The scan showed", 1, true), "the dialog discloses the price from the scan")
+        P.expect(dialog.text:find(A.Util.Coins(unit * quote.qty, true), 1, true), "the dialog shows the new total")
+        P.wait(1)
+        noPayment(start, "leaving the Buy dialog untouched does not pay")
+        local before = P.mark()
+        popups.press("accept", "accept the new quoted price")
+        P.eq(P.calls("ConfirmCommoditiesPurchase", before + 1), 1, "the dialog's Buy pays once")
+        local paid = P.Guard.calls[before + 1]
+        P.expect(paid and paid.press and paid.name == "ConfirmCommoditiesPurchase", "the paying call belongs to the dialog's Buy press")
+        P.wait(1)
+        P.eq(P.calls("ConfirmCommoditiesPurchase", start + 1), 1, "there is no extra payment after the server answers")
+        P.eq(Sn.Pending(), nil, "the completed purchase no longer shows a confirm")
+        P.look("after buying", { P.window() })
+      end
+      popups.restore()
+      for i = start + 1, P.mark() do
+        local call = P.Guard.calls[i]
+        P.expect(call.press, "guard found an unpressed call to " .. call.name)
+      end
+    end,
+  },
+  {
+    name = "goblinomics-crafts",
+    title = "A crafter reads recipe profits and material prices, then opens Targets and Can learn",
+    covers = { "fal-257-crafts-memo", "fal-313-drop-mastercraft" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      P.step("Craft rankings and detail")
+      -- Keep the memo's ten-second bucket steady while measuring just the clicks, not a timed refresh.
+      local realTime, now = time, time()
+      time = function() return now end
+      P.open("crafts")
+      local dp = sniperPage(P)
+      P.see("recipes by profit")
+      P.see("MATERIALS")
+      P.look("craft rankings")
+      local craft = rowOf(P, dp.clist, function(r) return r.itemID == 4374 end) -- Coarse Dynamite
+        or rowOf(P, dp.clist, function(r) return r.recipe ~= nil end)
+      if not P.expect(craft ~= nil, "known recipes have clickable rows") then time = realTime; return end
+      local name, profit = craft.data.itemName, craft.data.profit
+      local priceRows, rows = A.Crafting.Rows, 0
+      A.Crafting.Rows = function(...) rows = rows + 1; return priceRows(...) end
+      P.click(craft)
+      P.see("AH CUT 5%")
+      P.see("PRICE FROM")
+      P.see(name)
+      P.see("Auctionator")
+      P.eq(dp.craftDetail.bd and dp.craftDetail.bd.profit, profit, "the detail agrees with the profit on the list")
+      P.look("craft detail")
+      P.click("< Crafts")
+      P.see("recipes by profit")
+      P.expect(dp.clist.frame:IsVisible(), "Back shows the recipe list")
+      P.eq(rows, 0, "opening and closing detail does not reprice every recipe")
+      A.Crafting.Rows, time = priceRows, realTime
+
+      P.step("Targets and Can learn")
+      P.click(dp.targetsButton)
+      P.see("All targets")
+      P.see("Ledger Targets")
+      P.look("targets")
+      P.click(dp.learnButton)
+      P.see("recipes you can learn")
+      P.see("PAYS BACK")
+      P.look("can learn")
+      P.click(dp.learnButton)
+      P.expect(dp.clist.frame:IsVisible(), "closing Can learn restores the craft list")
+
+      P.step("only the profession-window command remains")
+      P.slash("/fal craft probe")
+      local chat = P.PG.chat[#P.PG.chat] or ""
+      P.expect(chat:find("recipes cached", 1, true) and chat:find("/fal craft scan", 1, true),
+        "the old probe falls back to showing the supported profession window command")
+      P.open("settings")
+      P.type(P.view().pages.settings.search.edit, "Use Mastercraft data")
+      P.see("No setting matches.")
+    end,
+  },
+  {
+    name = "goblinomics-recipe-sources",
+    title = "A player turns off Recipe sources, reloads, and turns it back on when they want Can learn",
+    covers = { "fal-279-recipe-data-lazy" },
+    features = { "Goblinomics tools", "Setup, profiles and settings" },
+    boot = { pro = true },
+    phases = {
+      function(P)
+        P.step("turn off Recipe sources")
+        P.open("settings")
+        local page = P.view().pages.settings
+        P.type(page.search.edit, "Recipe sources")
+        P.click({ pattern = "^Modules: Recipe sources", within = page.hits })
+        P.click("Recipe sources")
+        P.eq(P.A.Modules.On("recipes"), false, "the Recipe sources switch is off")
+        P.open("crafts")
+        P.expect(not P.has("Can learn"), "the module switch hides Can learn")
+      end,
+      function(P)
+        P.step("log in with the recipe module off")
+        local A = P.A
+        P.eq(A.Modules.On("recipes"), false, "the switch stays off after login")
+        P.eq(A.RecipeData, nil, "no recipe source table was built during login")
+        P.open("crafts")
+        P.see("recipes by profit")
+        P.expect(not P.has("Can learn"), "regular Crafts works but Can learn is not shown")
+        P.eq(A.RecipeData, nil, "visiting Crafts with Recipe sources off still does not allocate the table")
+        P.step("turn on Recipe sources and open Can learn")
+        P.open("settings")
+        local page = P.view().pages.settings
+        P.type(page.search.edit, "Recipe sources")
+        P.click({ pattern = "^Modules: Recipe sources", within = page.hits })
+        P.click("Recipe sources")
+        P.eq(A.Modules.On("recipes"), true, "Recipe sources is back on")
+        P.open("crafts")
+        P.click("Can learn")
+        P.see("recipes you can learn")
+        P.expect(A.RecipeData and next(A.RecipeData.recipes), "the recipe source table is built when needed")
+        P.look("can learn after enabling Recipe sources")
+      end,
+    },
+  },
+  {
+    name = "goblinomics-disenchant-helper",
+    title = "An enchanter opens the Bags helper, casts once per click, and cannot cast in combat",
+    covers = { "fal-291-de-helper" },
+    features = { "Goblinomics tools", "Selling" },
+    boot = { pro = true },
+    run = function(P)
+      local A, PG = P.A, P.PG
+      P.step("open the helper from Bags")
+      P.open("bags")
+      P.wait(1)
+      P.look("Bags")
+      P.click({ pattern = "^Disenchant %(%d+%)$" })
+      local helper, btn = A.UI.DisenchantFrame(), A.UI.DisenchantButton()
+      P.expect(helper and helper:IsVisible(), "the Bags button opens the helper")
+      P.see("Disenchant next")
+      P.see("disenchanted this session")
+      P.see("Faction AH")
+      P.see("Blackwater")
+      P.look("Disenchant helper", { helper })
+      local target = A.UI.DisenchantTarget()
+      if not P.expect(target and btn, "the helper queues a bag item") then return end
+      P.expect(not target.bound, "the helper skips bound gear by default")
+      P.eq(btn:GetAttribute("type"), "spell", "the click is a spell, not a macro")
+      P.eq(btn:GetAttribute("target-slot"), target.slot, "the helper is armed for the shown item")
+
+      P.step("one click disenchants one item")
+      local before = #PG.secureClicks
+      P.wait(1)
+      P.eq(#PG.secureClicks, before, "waiting does not cast anything")
+      P.click(btn)
+      P.eq(#PG.secureClicks, before + 1, "one press yields one secure cast")
+      P.wait(1)
+      P.eq(#PG.secureClicks, before + 1, "the helper does not repeat the cast")
+
+      P.step("nothing is cast in combat")
+      -- The combat event is delivered before secure lockdown, as on the client.
+      P.event("PLAYER_REGEN_DISABLED")
+      P.combat(true)
+      P.see("In combat")
+      P.click(btn)
+      P.eq(#PG.secureClicks, before + 1, "the button cannot cast while in combat")
+      P.combat(false)
+      P.expect(btn:GetAttribute("type") == "spell", "the helper rearms after combat")
+      P.look("Disenchant helper after combat", { helper })
+
+      P.step("the finished cast increments the session count")
+      -- The mock records the secure click but does not run a spell simulation. Deliver the client's cast/loot
+      -- events, then remove just the cast's bag slot as the game would.
+      local count = A.DEHelper.SessionCount(A.DB.Get())
+      P.event("UNIT_SPELLCAST_SENT", "player", target.link, "Cast-Release", 13262)
+      P.event("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-Release", 13262)
+      local bagInfo = C_Container.GetContainerItemInfo
+      local loot = PG.data.linkOf(PG.data.byId[16204]) -- Illusion Dust
+      P.game("the disenchanted item becomes its loot", function()
+        C_Container.GetContainerItemInfo = function(bag, slot)
+          if bag ~= target.bag or slot ~= target.slot then return bagInfo(bag, slot) end
+        end
+        GetNumLootItems = function() return 1 end
+        GetLootSlotLink = function() return loot end
+        GetLootSlotInfo = function() return nil, "Illusion Dust", 2 end
+      end)
+      P.event("LOOT_OPENED", true)
+      P.event("BAG_UPDATE_DELAYED")
+      P.see((count + 1) .. " disenchanted this session")
+      local nextTarget = A.UI.DisenchantTarget()
+      P.expect(not nextTarget or nextTarget.bag ~= target.bag or nextTarget.slot ~= target.slot,
+        "the consumed bag slot is no longer the next item")
+      P.eq(#PG.secureClicks, before + 1, "processing materials does not cast again")
+      P.look("after disenchanting", { helper })
+    end,
+  },
+  {
+    name = "goblinomics-vendor-crates",
+    title = "A trader compares disenchant and vendor deals and checks crate fills and writs",
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      P.step("disenchant deal listings")
+      P.open("de")
+      P.see("Gear by profit if disenchanted")
+      P.see("DE VALUE")
+      P.see("measured")
+      P.look("Disenchant deals")
+      local dp = sniperPage(P)
+      local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
+      if P.expect(de ~= nil, "a profitable disenchant is listed") then
+        local tip = P.hover(de)
+        P.expect(tip and tip:find("Click", 1, true), "the deal explains what clicking it does")
+        P.unhover()
+      end
+      P.step("vendor deals and craft for vendor")
+      P.open("vendor")
+      P.see("Items under the vendor price")
+      P.see("under vendor")
+      P.look("Vendor deals")
+      P.click("Craft for vendor")
+      P.expect(not dp.vd.list.frame:IsVisible(), "Craft for vendor replaces the under-vendor list")
+      P.look("Craft for vendor")
+      P.click("Under the vendor price")
+      P.see("Items under the vendor price")
+      P.step("crate fills and writs")
+      P.open("crates")
+      P.see("crates priced")
+      P.see("CHEAPEST FILL")
+      P.see("PER FAVOR")
+      P.look("Crates")
+      P.click("Writs")
+      P.expect(dp.cr:Writs(), "the Writs chip shows writs instead of crates")
+      P.notSee("CHEAPEST FILL")
+      P.look("Writs")
+    end,
+  },
+  {
+    name = "goblinomics-deal-refresh",
+    title = "A trader sees Disenchant and Vendor give up on unreadable prices, then recover over several frames",
+    covers = { "fal-265-walk-giveup", "fal-268-walk-frame" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local realKeys, realLog, realClock = A.History.Keys, A.UI.LogOnce, debugprofilestop
+      local st = A.DB.Get().settings
+      local pending = "Looking through Auctionator's prices for deals..."
+      for _, spec in ipairs({
+        { key = "de", age = 7, recover = "14 days", text = "Gear by profit if disenchanted" },
+        { key = "vendor", age = 1, recover = "7 days", text = "Items under the vendor price" },
+      }) do
+        P.step(spec.key .. ": a price read fails three times")
+        local attempts, logged = 0, false
+        P.game("Auctionator prices cannot be read", function()
+          -- Use a new hard key so neither view can fall back to an older price snapshot.
+          st.sniperMaxAgeDays = spec.age
+          A.History.Keys = function() attempts = attempts + 1; error("test price reader fault") end
+          A.UI.LogOnce = function(key, message)
+            if key == "deals-walk" and message:find("test price reader fault", 1, true) then logged = true
+            else realLog(key, message) end
+          end
+        end)
+        P.open(spec.key)
+        P.wait(1)
+        P.eq(attempts, 3, "the visible tool stops after three failed walks")
+        P.expect(logged, "the failed walk is recorded")
+        P.see("Couldn't read Auctionator's prices for deals.")
+        P.notSee(pending, "the tool stops promising to finish")
+        P.look("deal prices unavailable")
+        P.wait(2)
+        P.eq(attempts, 3, "time passing does not start an endless retry")
+
+        P.step(spec.key .. ": a deal setting retries and fills the list")
+        A.History.Keys, A.UI.LogOnce = realKeys, realLog
+        P.open("settings")
+        local page = P.view().pages.settings
+        P.type(page.search.edit, "My list: max Auctionator price age")
+        P.click({ pattern = "My list: max Auctionator price age", within = page.hits })
+        P.choose(spec.age == 1 and "1 day" or (spec.age .. " days"), spec.recover)
+        local frameCount, lastFrame, ms = 0, nil, 0
+        -- Give each unit of walk work a deterministic profiler cost: we assert yielding, not machine speed.
+        debugprofilestop = function()
+          local frame = GetTime()
+          if lastFrame ~= frame then lastFrame = frame; frameCount = frameCount + 1 end
+          ms = ms + 0.5
+          return ms
+        end
+        local settle = P.SETTLE
+        P.SETTLE = { 0 }
+        P.open(spec.key)
+        P.see(pending, "the first frame yields instead of doing the whole walk")
+        P.SETTLE = settle
+        P.wait(4)
+        debugprofilestop = realClock
+        P.expect(frameCount > 1, "finishing the deal walk takes more than one frame")
+        P.see(spec.text, "the successful price walk updates the page")
+        P.notSee(pending)
+        P.look("deals after retry")
+      end
+    end,
+  },
+  {
+    name = "goblinomics-profession-tool",
+    title = "A skinner's knife stays in Keep; the same knife gets normal sell advice for a non-skinner",
+    covers = { "fal-311-profession-tools" },
+    features = { "Goblinomics tools", "Selling" },
+    boot = { pro = true },
+    run = function(P)
+      local A, D = P.A, P.PG.data
+      local id, skinning = 7005, true
+      P.step("a skinner inspects their own tool")
+      P.game("the skinner has a Skinning Knife in their backpack", function()
+        local knife = { id = id, name = "Skinning Knife", quality = 1, ilvl = 4, classID = 2, subClassID = 14, vendor = 82 }
+        D.byId[id] = knife
+        local item = { itemID = id, stackCount = 1, hyperlink = D.linkOf(knife), quality = 1 }
+        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+        C_Container.GetContainerItemInfo = function(bag, slot) if bag == 0 and slot == 1 then return item end end
+        GetProfessions = function() if skinning then return 1 end end
+        GetProfessionInfo = function() return "Skinning", nil, 225, 300, 0, 0, 393 end
+      end)
+      P.event("BAG_UPDATE_DELAYED")
+      P.ah(true)
+      local panel = A.UI.AHPanelFrame()
+      for _, tab in ipairs(panel.tabs) do if tab.key == "bags" then P.click(tab); break end end
+      P.wait(1)
+      local function knifeRow()
+        for _, row in ipairs(panel.bags.rows) do
+          if row:IsVisible() and row.e and row.e.it and row.e.it.itemID == id then return row end
+        end
+      end
+      P.see("Keep")
+      P.see("Skinning Knife")
+      P.notSee("Sell to a vendor", "the only bag item is not advised for sale")
+      P.look("the skinner keeps the tool")
+      local row = knifeRow()
+      if P.expect(row ~= nil, "the tool appears in the Keep group") then
+        local tip = P.hover(row)
+        P.expect(tip and tip:find("Profession tool x1", 1, true) and tip:find("keep it", 1, true) and not tip:find("Sell to a vendor", 1, true), "the tooltip says it is a profession tool the player keeps", tip)
+        P.unhover()
+      end
+
+      P.step("a character without Skinning receives ordinary advice")
+      P.game("the same knife is in a non-skinner's backpack", function() skinning = false end)
+      P.event("SKILL_LINES_CHANGED")
+      P.event("BAG_UPDATE_DELAYED")
+      P.wait(1)
+      P.see("Sell to a vendor")
+      P.see("Skinning Knife")
+      row = knifeRow()
+      if P.expect(row ~= nil, "the knife now appears with ordinary vendor advice") then
+        local tip = P.hover(row)
+        P.expect(tip and not tip:find("Profession tool", 1, true), "the non-skinner's knife is not called a profession tool", tip)
+        P.unhover()
+      end
+      P.look("the non-skinner can sell the tool")
+    end,
+  },
+}
