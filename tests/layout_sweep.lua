@@ -180,10 +180,18 @@ local function modePass(ctx, cell, pro, opts)
   if view.page ~= "settings" then
     ctx.fail(mode .. " settings", "the cog did not open Settings")
   else
+    local sp = view.pages.settings
     for _, s in ipairs(A.Settings.SECTIONS) do
       if not s.pro or pro then
-        view.pages.settings:Select(s.key)
+        sp:Select(s.key)
         state("settings " .. s.key)
+        -- a long section's Jump to row: its last chip scrolls to the last sub-heading
+        if sp.jump:IsShown() then
+          local last
+          for _, c in ipairs(sp.jump.chips) do if c:IsShown() then last = c end end
+          last:Click()
+          state("settings " .. s.key .. " jumped")
+        end
       end
     end
     if pro then -- every tab of the Goblinomics section
@@ -195,8 +203,7 @@ local function modePass(ctx, cell, pro, opts)
       end
       st.settingsGoblinTab = savedTab
     end
-    -- a search with hits covering the controls, then none
-    local sp = view.pages.settings
+    -- a search with hits grouped under several places covering the controls, then none
     sp.search:SetText("s")
     state("settings search")
     sp.search:SetText("zzzz")

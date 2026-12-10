@@ -1995,6 +1995,10 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Search settings"] = "Buscar ajustes"
   L["No setting matches."] = "Ningún ajuste coincide."
   L["Showing %d of %d. Type more to narrow it."] = "Mostrando %d de %d. Escribe más para acotar."
+  L["Set up"] = "Configurar"
+  L["Tools"] = "Herramientas"
+  L["Alerts & info"] = "Avisos e información"
+  L["Jump to"] = "Ir a"
   -- UI/SetupPage.lua
   L["Most players"] = "La mayoría"
   L["A record of your auction house gold."] = "Un registro del oro de tu CS."

@@ -19,7 +19,7 @@ local Q, IS, T, M = A.Query, A.ItemStats, A.Tooltip, A.Market
 local CONTENT_W = 500 -- controls area width
 local LABEL_W = 210   -- label column; controls start here
 local CONTROL_W = CONTENT_W - LABEL_W
-local LEFT_W, LIST_ROW, PAD = 230, 32, 14
+local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 26, 14
 local SEARCH_W = 170 -- the search box in the heading
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local DIM = 0.45 -- alpha of settings that do nothing while their module is off
@@ -114,13 +114,15 @@ end
 
 -- Search index (SE.Search): a record for the label of the row about to be added; that row's place(y) stores its
 -- offset in rec.rowY (rowOffset turns it into one from the section's top). No frames: only the text is kept.
+-- rec.under is the sub-heading the row sits below (records.under, set by Body:head). Returns the record.
 function Body:index(text)
   if type(text) ~= "string" or text == "" then return end
-  local rec = { section = self.section, tab = self.tab, text = text, body = self }
   local list = self.records
+  local rec = { section = self.section, tab = self.tab, text = text, body = self, under = list.under }
   list[#list + 1] = rec
   self.indexing = self.indexing or {}
   self.indexing[#self.indexing + 1] = rec
+  return rec
 end
 
 -- A search record's offset from the top of its section: its row's offset plus that of every block it sits in.
@@ -170,11 +172,13 @@ function Body:note(str, color, x)
   return fs
 end
 
--- A sub-heading with room above it (none for the first row).
+-- A sub-heading with room above it (none for the first row). Its search record is marked head (the Jump to row lists
+-- them) and the rows after it record it as the one they sit under.
 function Body:head(str)
   local fs = S.Text(self.f, S.FONT_NORMAL, "LEFT", C.accent)
   fs:SetText(str)
-  self:index(str)
+  local rec = self:index(str)
+  if rec then rec.head, rec.fs, self.records.under = true, fs, str end
   self:row(function(y)
     local top = y < 0 and 10 or 0
     fs.rowY = y
@@ -396,7 +400,7 @@ end
 
 -- One action: a button on the left (at least minW wide), a dim line on its right. note = fn() -> text, shown
 -- live; enabled = fn() -> bool. Returns the button and the line.
-local ACTION_MAX_W = 240
+local ACTION_MAX_W = 272 -- the longest label at the largest text size (ruRU "Measure saved data size") fits
 
 function Body:action(text, onClick, o)
   o = o or {}
@@ -471,7 +475,7 @@ function Body:cycle(text, options, get, set, offKey)
   fit()
   S.OnTextSize(fit)
   local lbl = S.Text(self.f, S.FONT, "LEFT")
-  lbl:SetWordWrap(false)
+  lbl:SetWordWrap(true) -- a long label wraps under itself, the row grows
   lbl:SetText(text)
   local rule = S.Divider(self.f, C.dim, 0.35)
   btn:SetScript("OnEnter", function(self_)
@@ -497,16 +501,17 @@ function Body:cycle(text, options, get, set, offKey)
   self:reg(look)
   self:row(function(y)
     local rh = S.RowH(24)
+    lbl:SetWidth(math.max(40, (self.f:GetWidth() or CONTENT_W) - btn:GetWidth() - 10))
+    local h = math.max(rh, math.ceil(lbl:GetStringHeight() or 0) + 4)
     btn:SetHeight(rh)
     btn:ClearAllPoints()
-    btn:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, y)
+    btn:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, y - math.floor((h - rh) / 2))
     lbl:ClearAllPoints()
-    lbl:SetPoint("LEFT", self.f, "TOPLEFT", 0, y - rh / 2)
-    lbl:SetPoint("RIGHT", btn, "LEFT", -10, 0)
+    lbl:SetPoint("LEFT", self.f, "TOPLEFT", 0, y - h / 2)
     rule:ClearAllPoints()
-    rule:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, y - rh - 4)
-    rule:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, y - rh - 4)
-    return rh + 9
+    rule:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, y - h - 4)
+    rule:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, y - h - 4)
+    return h + 9
   end)
   return btn
 end
@@ -521,7 +526,11 @@ function Body:block(fill, o)
   cb.parent = self
   local blk = { frame = g, body = cb }
   function blk:setShown(on) g:SetShown(on) end
+  -- a Goblinomics tab starts under no sub-heading (a module block's tab only names it for links: it stays under)
+  local under, ownTab = self.records.under, self.section == "goblinomics" and cb.tab ~= self.tab
+  if ownTab then self.records.under = nil end
   fill(cb)
+  if ownTab then self.records.under = under end
   self:row(function(y)
     if not g:IsShown() then return 0 end
     g:ClearAllPoints()
@@ -1593,7 +1602,7 @@ function UI.CreateSettingsPage(parent, ctx)
   -- Sections are built the first time one is shown (page.secs[key], Select), not with the page: the search index and
   -- the controls other code reaches into (LAZY_FIELDS) are what a section leaves on the page, so reading one of those
   -- builds the rest first. The index keeps the sections' order whatever order they were built in.
-  local builders, order, lists, idx = {}, {}, {}, {}
+  local builders, lists, idx = {}, {}, {}
   local building, buildingList
   local ensure, ensureAll
   setmetatable(page, { __index = function(_, k)
@@ -1655,20 +1664,67 @@ function UI.CreateSettingsPage(parent, ctx)
     page.rows[d.key] = row
   end
 
-  -- The list shows the sections of the current mode, packed from the top.
+  -- The sidebar headings (SE.SECTION_GROUPS), each with a rule above it but the first; About has a rule alone.
+  local groupHeads = {}
+  for _, g in ipairs(SE.SECTION_GROUPS) do
+    local fs = S.Text(left, S.FONT_SMALL, "LEFT", C.accent)
+    fs:SetWidth(LEFT_W - 20)
+    fs:SetText(g.label)
+    groupHeads[g.key] = { text = fs, rule = S.Divider(left, C.accent, 0.35) }
+  end
+  local endRule = S.Divider(left, C.accent, 0.35)
+  page.groupHeads = groupHeads
+
+  -- The list shows the sections of the current mode, packed from the top under their headings. The rows give up
+  -- height (down to MIN_LIST_ROW) when the headings would push the list out of the panel: the smallest window with
+  -- the largest text.
   local function layoutList()
-    local shown = {}
-    for i, d in ipairs(SE.VisibleSections()) do
-      local row = page.rows[d.key]
-      shown[d.key] = true
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
-      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
-      row:Show()
+    local list = SE.VisibleSections()
+    local items, prev, fixed = {}, false, 0
+    for _, d in ipairs(list) do
+      if d.group ~= prev then
+        local gh = d.group and groupHeads[d.group]
+        local h = gh and (math.ceil(gh.text:GetStringHeight() or 0) + (#items > 0 and 14 or 8)) or 8
+        items[#items + 1] = { head = gh, h = h, first = #items == 0 }
+        fixed, prev = fixed + h, d.group
+      end
+      items[#items + 1] = { d = d }
     end
-    for k, row in pairs(page.rows) do if not shown[k] then row:Hide() end end
+    local rowH, avail = LIST_ROW, (left:GetHeight() or 0) - 8
+    if avail > 0 then rowH = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((avail - fixed) / #list))) end
+    local y, shown = -4, {}
+    for _, it in ipairs(items) do
+      if it.d then
+        local row = page.rows[it.d.key]
+        shown[row] = true
+        row:SetHeight(rowH)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, y)
+        row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, y)
+        y = y - rowH
+      else
+        local rule = it.head and it.head.rule or endRule
+        if not it.first then
+          rule:ClearAllPoints()
+          rule:SetPoint("TOPLEFT", left, "TOPLEFT", 9, y - 3)
+          rule:SetPoint("TOPRIGHT", left, "TOPRIGHT", -9, y - 3)
+          shown[rule] = true
+        end
+        if it.head then
+          it.head.text:ClearAllPoints()
+          it.head.text:SetPoint("TOPLEFT", left, "TOPLEFT", 11, y - (it.first and 2 or 8))
+          shown[it.head.text] = true
+        end
+        y = y - it.h
+      end
+    end
+    for _, row in pairs(page.rows) do row:SetShown(shown[row] == true) end
+    for _, gh in pairs(groupHeads) do gh.text:SetShown(shown[gh.text] == true); gh.rule:SetShown(shown[gh.rule] == true) end
+    endRule:SetShown(shown[endRule] == true)
   end
   layoutList()
+  left:HookScript("OnSizeChanged", layoutList)
+  S.OnRelayout(layoutList)
 
   -- right: heading and the scrolling controls
   local right = S.Panel(f, { role = "main" })
@@ -1701,7 +1757,7 @@ function UI.CreateSettingsPage(parent, ctx)
   page.content = content
   local sync = S.ScrollIndicator(right, scroll, content, PAD + 3)
 
-  buildSections(function(key, builder) order[#order + 1] = key; builders[key] = builder end, page)
+  buildSections(function(key, builder) builders[key] = builder end, page)
 
   -- Builds one section, hidden; Select shows it and lays it out.
   ensure = function(key)
@@ -1729,74 +1785,114 @@ function UI.CreateSettingsPage(parent, ctx)
     if not ok then logError("section " .. key, err) end
     building = outer
     rawset(page.secs, key, sec)
-    for i = #idx, 1, -1 do idx[i] = nil end -- every section's records, in the sections' order
-    for _, k in ipairs(order) do
-      for _, rec in ipairs(lists[k] or {}) do idx[#idx + 1] = rec end
+    for i = #idx, 1, -1 do idx[i] = nil end -- every section's records, in the list order (SE.SECTIONS)
+    for _, d in ipairs(SE.SECTIONS) do
+      for _, rec in ipairs(lists[d.key] or {}) do idx[#idx + 1] = rec end
     end
   end
-  ensureAll = function() for _, key in ipairs(order) do ensure(key) end end
+  ensureAll = function() for _, d in ipairs(SE.SECTIONS) do ensure(d.key) end end
   setmetatable(page.secs, { __index = function(_, key) ensure(key); return rawget(page.secs, key) end })
 
-  -- Place the rows of the selected section again (after a refresh, a text size or a skin change).
-  function page.layout()
-    local sec = page.secs[page.section]
-    if not sec then return end
-    local h = sec.b:relayout()
-    sec.body:SetHeight(math.max(1, h + 4))
-    content:SetHeight(math.max(h + 12, scroll:GetHeight() or 0))
+  -- Scroll so a search record's row (or sub-heading) is at the top of the scroll area.
+  local function scrollToRec(rec)
     local range = scroll:GetVerticalScrollRange() or 0
-    if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
+    scroll:SetVerticalScroll(math.max(0, math.min(range, -rowOffset(rec) - 4)))
     sync()
-    if page.hits and page.hits:IsShown() then page.layoutHits() end
   end
-  S.OnRelayout(function() if f:IsVisible() then page.layout() end end)
 
-  -- The hit list: one row per hit (pooled, built on first use), as many as fit, and a line for the rest.
+  -- The hit list (SE.SearchPlaces): a bar per place (the section or Goblinomics tab, its sidebar heading, the count;
+  -- a click opens it) with its matching rows under it (the match in gold, the sub-heading in grey; a click lands on
+  -- the row), as many as fit, and a line for the rest. Bars and rows are pooled, built on first use.
   local hits = CreateFrame("Frame", nil, right)
-  hits:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
-  hits:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 0, 0)
+  hits:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -62)
+  hits:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD - 6, 8)
   hits:Hide()
-  hits.rows = {}
+  hits.rows, hits.bars = {}, {}
   hits.more = S.Text(hits, S.FONT_SMALL, "LEFT", C.muted)
   hits.more:SetWordWrap(true)
   page.hits = hits
-  local function hitRow(i)
-    local row = hits.rows[i]
-    if row then return row end
-    row = CreateFrame("Button", nil, hits)
-    row:SetHighlightTexture(WHITE, "ADD")
-    local hl = row:GetHighlightTexture()
+  local HIT_INDENT, COUNT_W = 18, 36
+  local function hitButton(pool, i, bar)
+    local b = pool[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, hits)
+    if bar then
+      b.bg = b:CreateTexture(nil, "BACKGROUND")
+      b.bg:SetAllPoints()
+      S.SetColor(b.bg, C.accent, 0.12)
+      b.count = S.Text(b, S.FONT_SMALL, "RIGHT", C.muted)
+      b.count:SetWidth(COUNT_W - 6)
+      b.count:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    end
+    b:SetHighlightTexture(WHITE, "ADD")
+    local hl = b:GetHighlightTexture()
     if hl then S.SetColor(hl, C.hi) end
-    row.text = S.Text(row, S.FONT, "LEFT")
-    row.text:SetWordWrap(true)
-    row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
-    row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    row:SetScript("OnClick", function(r) page:OpenHit(r.rec) end)
-    hits.rows[i] = row
-    return row
+    b.text = S.Text(b, S.FONT, "LEFT")
+    b.text:SetWordWrap(true)
+    b.text:SetPoint("LEFT", b, "LEFT", bar and 6 or HIT_INDENT, 0)
+    b:SetScript("OnClick", function(r) page:OpenHit(r.rec) end)
+    pool[i] = b
+    return b
+  end
+  -- text with the runs that match the query in gold
+  local function marked(text, words)
+    local out, at = {}, 1
+    for _, r in ipairs(SE.SearchMarks(text, words)) do
+      out[#out + 1] = text:sub(at, r[1] - 1)
+      out[#out + 1] = S.Color(text:sub(r[1], r[2]), "gold")
+      at = r[2] + 1
+    end
+    out[#out + 1] = text:sub(at)
+    return table.concat(out)
   end
   function page.layoutHits()
     local list, n = page.hitList or {}, page.hitCount or 0
-    local room, y, shown = hits:GetHeight() or 0, 0, 0
-    local w = hits:GetWidth() or CONTENT_W
+    local room, w = hits:GetHeight() or 0, hits:GetWidth() or CONTENT_W
     local footH = math.ceil(S.RowH(20, S.Fonts.small))
-    for i, rec in ipairs(list) do
-      local row = hitRow(i)
-      row.rec = rec
-      row.text:SetWidth(w - 12)
-      row.text:SetText(SE.SearchLabel(rec))
-      local h = math.max(S.RowH(26), math.ceil(row.text:GetStringHeight() or 0) + 10)
-      local fits = -y + h + ((i < #list or n > #list) and footH or 0) <= room
-      row:SetShown(fits and shown == i - 1)
-      if row:IsShown() then
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", hits, "TOPLEFT", 0, y)
-        row:SetPoint("TOPRIGHT", hits, "TOPRIGHT", 0, y)
-        row:SetHeight(h)
-        y, shown = y - h, i
+    local words = SE.SearchWords(search:GetText())
+    local entries = {}
+    for _, p in ipairs(SE.SearchPlaces(list)) do
+      entries[#entries + 1] = { place = p }
+      for _, rec in ipairs(p.rows) do entries[#entries + 1] = { rec = rec } end
+    end
+    local y, shown, nb, nr, cut = 0, 0, 0, 0, false
+    local lastBar, yBar -- the last bar shown, while no row is shown under it
+    for i, e in ipairs(entries) do
+      local b, gap
+      if e.place then
+        local p = e.place
+        nb = nb + 1
+        b, gap = hitButton(hits.bars, nb, true), i > 1 and 6 or 0
+        b.place, b.rec = p, p.sec or { section = p.section, tab = p.tab, kind = "section" }
+        b.text:SetWidth(w - 12 - COUNT_W)
+        b.text:SetText(S.Color(p.place, "gold") .. (p.group and ("  " .. S.Color(p.group, "muted")) or ""))
+        b.count:SetText(tostring(#p.rows + (p.sec and 1 or 0)))
+      else
+        local rec = e.rec
+        nr = nr + 1
+        b, gap = hitButton(hits.rows, nr), 0
+        b.rec = rec
+        b.text:SetWidth(w - HIT_INDENT - 6)
+        b.text:SetText(marked(rec.text, words) .. ((rec.under and not rec.head) and ("  " .. S.Color(rec.under, "muted")) or ""))
+      end
+      local h = math.max(S.RowH(26), math.ceil(b.text:GetStringHeight() or 0) + 10)
+      cut = cut or -y + gap + h + ((i < #entries or n > #list) and footH or 0) > room
+      b:SetShown(not cut)
+      if not cut then
+        if e.place then lastBar, yBar = b, y else lastBar = nil end
+        y = y - gap
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", hits, "TOPLEFT", 0, y)
+        b:SetPoint("TOPRIGHT", hits, "TOPRIGHT", 0, y)
+        b:SetHeight(h)
+        y = y - h
+        if not e.place or e.place.sec then shown = shown + 1 end
       end
     end
-    for i = #list + 1, #hits.rows do hits.rows[i]:Hide() end
+    -- a bar whose rows were all cut says nothing on its own unless the place itself matched
+    if lastBar and cut and not lastBar.place.sec then lastBar:Hide(); y = yBar end
+    for i = nb + 1, #hits.bars do hits.bars[i]:Hide() end
+    for i = nr + 1, #hits.rows do hits.rows[i]:Hide() end
     hits.more:ClearAllPoints()
     hits.more:SetPoint("TOPLEFT", hits, "TOPLEFT", 6, y - 6)
     hits.more:SetWidth(w - 12)
@@ -1805,11 +1901,105 @@ function UI.CreateSettingsPage(parent, ctx)
     else hits.more:SetText("") end
   end
 
+  -- Jump to: a long section (three or more sub-headings, taller than the scroll area) gets a row of its sub-headings
+  -- pinned above the scrolling controls; a chip scrolls to its sub-heading. The chips are pooled, built on first use.
+  local JUMP_Y = 60 -- below the heading's rule
+  local jump = CreateFrame("Frame", nil, right)
+  jump:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -JUMP_Y)
+  jump:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD - 6, -JUMP_Y)
+  jump:SetHeight(1)
+  jump:Hide()
+  jump.label = S.Text(jump, S.FONT_SMALL, "LEFT", C.muted)
+  jump.label:SetText(L["Jump to"])
+  jump.rule = S.Divider(jump, C.accent, 0.3)
+  jump.rule:SetPoint("BOTTOMLEFT", jump, "BOTTOMLEFT", 0, 0)
+  jump.rule:SetPoint("BOTTOMRIGHT", jump, "BOTTOMRIGHT", 0, 0)
+  jump.chips = {}
+  page.jump = jump
+  local function chip(i)
+    local b = jump.chips[i]
+    if b then return b end
+    b = S.Button(jump, "", 40, 22, function(c) scrollToRec(c.rec) end)
+    S.FitWidth(b, 40, 14)
+    jump.chips[i] = b
+    return b
+  end
+  local function shownIn(fs, body)
+    local p = fs
+    while p and p ~= body do
+      if not p:IsShown() then return false end
+      p = p:GetParent()
+    end
+    return p == body
+  end
+  -- Shows or hides the row for the selected section (its controls h tall) and puts the scroll area under it.
+  local function layoutJump(h)
+    local sec = rawget(page.secs, page.section or "")
+    local heads = {}
+    if sec and not hits:IsShown() then
+      for _, rec in ipairs(lists[page.section] or {}) do
+        if rec.head and not rec.tab and shownIn(rec.fs, sec.body) then heads[#heads + 1] = rec end
+      end
+    end
+    local on = #heads >= 3 and h > (right:GetHeight() or 0) - JUMP_Y - 10
+    local top = 62
+    if on then
+      local rh = S.RowH(22)
+      local W = jump:GetWidth() or CONTENT_W
+      local x0 = math.ceil(jump.label:GetStringWidth() or 0) + 8
+      local x, line = x0, 0
+      for i, rec in ipairs(heads) do
+        local b = chip(i)
+        b.rec = rec
+        if b:GetText() ~= rec.text then b:SetLabel(rec.text) end
+        b:SetHeight(rh)
+        local bw = b:GetWidth()
+        if x > x0 and x + bw > W then x, line = x0, line + 1 end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", jump, "TOPLEFT", x, -line * (rh + 4))
+        b:Show()
+        x = x + bw + 4
+      end
+      jump.label:ClearAllPoints()
+      jump.label:SetPoint("LEFT", jump, "TOPLEFT", 0, -rh / 2)
+      local jh = (line + 1) * (rh + 4) + 2
+      jump:SetHeight(jh)
+      top = JUMP_Y + jh + 4
+    end
+    for i = (on and #heads or 0) + 1, #jump.chips do jump.chips[i]:Hide() end
+    jump:SetShown(on)
+    scroll:ClearAllPoints()
+    scroll:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -top)
+    scroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD - 6, 8)
+  end
+
+  -- Place the rows of the selected section again (after a refresh, a text size or a skin change).
+  function page.layout()
+    local sec = page.secs[page.section]
+    if not sec then return end
+    local h = sec.b:relayout()
+    sec.body:SetHeight(math.max(1, h + 4))
+    layoutJump(h)
+    content:SetHeight(math.max(h + 12, scroll:GetHeight() or 0))
+    local range = scroll:GetVerticalScrollRange() or 0
+    if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
+    sync()
+    if hits:IsShown() then page.layoutHits() end
+  end
+  S.OnRelayout(function() if f:IsVisible() then page.layout() end end)
+  right:HookScript("OnSizeChanged", function() if f:IsVisible() then page.layout() end end)
+
   function page:ShowSearch(text)
     local on = tostring(text or ""):find("%S") ~= nil
+    local was = hits:IsShown()
     hits:SetShown(on)
     scroll:SetShown(not on)
-    if not on then self.hitList, self.hitCount = nil, nil; return end
+    if not on then
+      self.hitList, self.hitCount = nil, nil
+      if was then self.layout() end -- the Jump to row comes back
+      return
+    end
+    if not was then jump:Hide() end
     self.hitList, self.hitCount = SE.Search(self.index, text) -- builds every section: the index covers them all
     self.layoutHits()
   end
@@ -1824,11 +2014,7 @@ function UI.CreateSettingsPage(parent, ctx)
   function page:OpenHit(rec)
     self:ClearSearch()
     self:Open(rec.section, rec.tab)
-    if rec.kind ~= "section" and rec.rowY then
-      local range = scroll:GetVerticalScrollRange() or 0
-      scroll:SetVerticalScroll(math.max(0, math.min(range, -rowOffset(rec) - 4)))
-      sync()
-    end
+    if rec.kind ~= "section" and rec.rowY then scrollToRec(rec) end
   end
 
   function page.wheel(d)

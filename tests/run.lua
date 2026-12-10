@@ -2303,10 +2303,10 @@ do -- settings logic: scale, text size, sections, reset, key strings
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys,about", "Ledger mode lists ten sections, no Goblinomics")
+    eq(keys(SE.VisibleSections()), "general,look,modules,keys,tooltips,chat,people,data,integrations,about", "Ledger mode lists ten sections by sidebar heading, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about", "Goblinomics mode lists Goblinomics after Chat & alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,keys,goblinomics,tooltips,chat,people,data,integrations,about", "Goblinomics mode lists Goblinomics under Tools, after Set up")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
