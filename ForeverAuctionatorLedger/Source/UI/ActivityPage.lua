@@ -69,6 +69,7 @@ function UI.CreateActivityPage(parent, ctx)
     local kind = S.KINDS[k]
     local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, 22, function()
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
+      page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
     end), k == "cancelled" and 74 or 62)
     S.ChipTip(b)

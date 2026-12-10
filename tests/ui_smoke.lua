@@ -1387,10 +1387,13 @@ end
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
+  local TOOLBAR_H -- the bar's one height, whatever the view, width, mode, skin or text size
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function toolbar(where, sessions)
     local bar = rect(ap.bar)
+    TOOLBAR_H = TOOLBAR_H or ap.bar:GetHeight()
+    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
     local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
     if ap.view == "other" then
       frames[#frames + 1] = ap.other.toggle
@@ -1513,26 +1516,56 @@ do
     local want = expectedFolded(flow.items, ap.bar:GetWidth(), flow.more:GetWidth())
     check(got == want, "at " .. width .. " the folded chips are [" .. got .. "], expected [" .. want .. "]")
     check(#flow.hidden >= prevN, "narrowing to " .. width .. " unfolded a chip")
+    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
     prevN = #flow.hidden
     widths[#widths + 1] = prevN
   end
   check(widths[1] == 0 and widths[#widths] > 0, "the sweep should go from every chip shown to some folded")
-  -- a folded chip's selected state shows on More
-  do
-    win:SetSize(400, 588); tickSeconds(0.3)
-    local flow = ap.chipFlow
-    check(#flow.hidden > 0 and flow.more:IsShown(), "at 400 some chips should fold into More")
-    local it = flow.hidden[#flow.hidden]
-    local function setOn(on)
-      if it.selected() ~= on then it.pick() end
-      tickSeconds(0.3)
+  -- A folded chip's state shows on More after a plain click, Ctrl-, Shift- and Alt-click on a chip that is on screen, and
+  -- the real More menu lists the folded chips and toggles them, in both views.
+  for _, v in ipairs({ "ah", "other" }) do
+    ap:SetView(v); win:SetSize(400, 588); tickSeconds(0.3)
+    local flow = v == "ah" and ap.chipFlow or ap.other.flow
+    local kinds = v == "ah" and ap.kinds or ap.other.kinds
+    local function moreShows(what)
+      local on = false
+      for _, h in ipairs(flow.hidden) do if h.selected() then on = true end end
+      check(flow.more.selected == (on or false), v .. ": " .. what .. ": More " .. (flow.more.selected and "shows" or "does not show") .. " selected, folded chip is " .. (on and "on" or "off"))
     end
-    setOn(false)
-    local selNow = false
-    for _, h in ipairs(flow.hidden) do if h.selected() then selNow = true end end
-    check(flow.more.selected == selNow, "More should be selected exactly while a folded chip is on")
-    setOn(true)
-    check(flow.more.selected == true, "More should show selected while a folded chip is on")
+    check(#flow.hidden > 0 and flow.more:IsShown(), v .. ": at 400 some chips should fold into More")
+    local shown
+    for _, it in ipairs(flow.items) do if visible(it.b) and not shown then shown = it end end
+    check(shown, v .. ": no chip on screen at 400")
+    local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
+    local function press(sh, ct, al, what)
+      IsShiftKeyDown = function() return sh end; IsControlKeyDown = function() return ct end; IsAltKeyDown = function() return al end
+      click(shown.b, v .. " " .. what); tickSeconds(0.3)
+      IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
+      moreShows(what)
+    end
+    press(false, false, false, "plain click") -- hides the shown chip; the folded ones stay on
+    check(flow.more.selected == true, v .. ": folded chips are on, More should be selected")
+    press(false, true, false, "ctrl-click")   -- only this chip: every folded chip off
+    check(flow.more.selected == false, v .. ": ctrl-click turned every folded chip off, More should not be selected")
+    press(true, false, false, "shift-click")  -- every chip on
+    check(flow.more.selected == true, v .. ": shift-click turned every chip on, More should be selected")
+    press(false, false, true, "alt-click")    -- flips every other chip: the folded ones go off
+    check(flow.more.selected == false, v .. ": alt-click flipped the folded chips off, More should not be selected")
+    -- the real More menu
+    local entries = openMenu(flow.more, v .. " More")
+    for _, h in ipairs(flow.hidden) do
+      check(menuEntry(entries, h.label), v .. ": the More menu does not list the folded chip " .. h.label)
+    end
+    local target = flow.hidden[1]
+    local before = target.selected()
+    local entry = menuEntry(entries, target.label)
+    if entry then click(entry, v .. " More entry " .. target.label) end
+    tickSeconds(0.3)
+    check(target.selected() ~= before, v .. ": picking " .. target.label .. " in More did not toggle it")
+    moreShows("More menu pick")
+    check(flow.more.selected == target.selected() or flow.more.selected == true, v .. ": More should show selected while " .. target.label .. " is on")
+    for k in pairs(kinds) do kinds[k] = true end
+    for _, c in pairs(v == "ah" and ap.kindChips or ap.other.chips) do c:SetSelected(true) end
   end
   Sk.ApplyTextSize(0); win:SetSize(w0, h0)
   -- Other view: Group by works there too (same control and group list as the Auction House view); Sessions has none

@@ -37,6 +37,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   for _, k in ipairs(O.KINDS) do if not k.chip then
     local b = S.FitWidth(S.Button(ov.bar, k.label, 62, 22, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
+      page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
     end), 62)
     S.ChipTip(b, under[k.key] and L["With %s"]:format(table.concat(under[k.key], ", ")) or nil)
