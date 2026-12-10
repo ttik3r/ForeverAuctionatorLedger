@@ -71,6 +71,8 @@ end
 -- green / orange / red by the value, for rates),
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
+-- A row with row.span = a column key (a divider line) draws that column's cell up to the row's end, over the cells
+-- right of it.
 -- A bar cell: the percentage takes the width it needs at this text size (34 px at the stock size), the bar (56 px at
 -- most) what is left of the cell.
 local function fitBar(cell)
@@ -83,10 +85,22 @@ end
 local function relayout(list, row)
   if not row.cells then return end
   local h = list.rowH
+  local spanI, endX -- the spanning cell's column, and the right edge of the rightmost column shown
+  if row.data and row.data.span then
+    endX = 0
+    for i, col in ipairs(list.columns) do
+      if not list.off[i] then
+        endX = math.max(endX, (list.x[i] or 0) + (list.w[i] or 0))
+        if col.key == row.data.span then spanI = i end
+      end
+    end
+  end
+  local spanX = spanI and (list.x[spanI] or 0)
   for i, col in ipairs(list.columns) do
     local x, w = list.x[i] or 0, math.max(0, (list.w[i] or 0) - PAD)
+    if i == spanI then w = math.max(0, endX - x - PAD) end
     local cell = row.cells[i]
-    cell.frame:SetShown(not list.off[i])
+    cell.frame:SetShown(not list.off[i] and not (spanX and x > spanX))
     cell.frame:ClearAllPoints()
     cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
     cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), h)

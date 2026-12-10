@@ -81,6 +81,7 @@ local X_ITEMS = {
   { 14343, "Small Brilliant Shard", 3, 22000, 0, nil }, { 16202, "Lesser Eternal Essence", 2, 22000, 0, nil }, { 16203, "Greater Eternal Essence", 2, 38000, 0, nil },
   { 16204, "Illusion Dust", 1, 14000, 0, nil },
   { 4365, "Coarse Dynamite", 1, 160, 1, 120 }, { 4390, "Iron Grenade", 1, 520, 1, 380 }, { 10507, "Solid Dynamite", 1, 1100, 1, 700 },
+  { 4359, "Handful of Copper Bolts", 1, 40, 0, nil }, -- the cheapest fill of a Parts crate: a long name with its count
 }
 -- Gear for the Disenchant and Vendor tabs: key, id, name, quality, base, item level, class (4 armor, 2 weapon), vendor price.
 -- Some sit under the disenchant value (profit), some far above it, a few within a margin of the vendor price.
