@@ -703,6 +703,8 @@ function S.Kpi(parent)
   t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
   shadow(t.value)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
+  t.subMeasure = S.Text(t, S.FONT_LABEL) -- the short sub line's width, for MinWidth
+  t.subMeasure:Hide()
   local function place() -- tighter insets on a short tile (layout.kpiH)
     local short = (t:GetHeight() or 0) > 0 and t:GetHeight() < 70
     local pad = t.style == "value" and KPI_PAD.value or (t.style == "dense" or short) and KPI_PAD.short or KPI_PAD.full
@@ -742,10 +744,13 @@ function S.Kpi(parent)
     local row = self:GetParent()
     if row and row.Relayout then row.Relayout() end -- the row gives this tile the width its text needs
   end
-  -- Width that shows the label and the value whole (the tile's insets, 12 left and 8 right, included).
+  -- Width that shows the label, the value and the short sub line (Set's last argument) whole (the tile's insets, 12
+  -- left and 8 right, included).
   function t:MinWidth()
     local function natural(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
-    return math.ceil(math.max(natural(self.label), natural(self.value))) + 21
+    local short = 0
+    if self._shortSub then self.subMeasure:SetText(self._shortSub); short = natural(self.subMeasure) end
+    return math.ceil(math.max(natural(self.label), natural(self.value), short)) + 21
   end
   S.Track(t.accent, function() applyKpi(t) end)
   return t

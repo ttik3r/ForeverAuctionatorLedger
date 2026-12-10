@@ -550,6 +550,19 @@ function D.extend(db, c)
     inv.t.bags, inv.t.bank, inv.t.mail, inv.t.free = NOW - between(1, 40) * HOUR, NOW - between(1, 5) * DAY, NOW - between(1, 3) * DAY, NOW - 3 * HOUR
     db.inv[ch] = inv
   end
+  -- Only one alt has today's category breakdown (Inventory.RecordWorth); the richer characters above it in Stats >
+  -- Characters show "?" there, and its amounts under a gold read as two units ("95s 74c").
+  local alt = ALTS[3]
+  local parts = { t = NOW, gear = 9574, other = 7459, cons = 0 }
+  parts.mat = db.worth[alt][unixToday] - parts.gear - parts.other
+  db.inv[alt].worth = parts
+
+  -- A long-named batch bought last month is still in the bank and tops the aging-stock suggestions.
+  local stock, qty = byId[13458], 160
+  db.inv[MAIN[1]].bank[stock.id] = qty
+  db.purchases[#db.purchases + 1] = stamp({ itemID = stock.id, itemName = stock.name, link = linkOf(stock),
+    char = MAIN[1], qty = qty, unit = stock.base, price = stock.base * qty, ah = "faction" }, NOW - 45 * DAY, "Normal-Alliance")
+
   do -- the current character carries the bags the mock client has
     local inv = db.inv[MAIN[1]]
     inv.bags = bagCounts()
