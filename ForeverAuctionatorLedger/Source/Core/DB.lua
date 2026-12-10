@@ -52,6 +52,7 @@ local function defaults()
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
     ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
     shopping = {},     -- { { itemID, name } }: the Ledger Shopping list, see Ledger/Shopping
+    -- shoppingPending = true: its push to Auctionator waits for the AH to close or the next login, see Ledger/Shopping
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
     trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
   }
@@ -1107,6 +1108,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
   AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.shopping = old.shopping or AHLEDGER_DB.shopping
+  AHLEDGER_DB.shoppingPending = old.shoppingPending
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart

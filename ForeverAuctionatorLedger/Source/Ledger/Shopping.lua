@@ -52,11 +52,12 @@ end
 -- player removed leaves it, DeleteShoppingListItem when Auctionator has it). Without Auctionator's shopping list API
 -- nothing happens. A background push: while the Auction House is open the list is never created, recreated or
 -- deleted (Auctionator's Shopping tab would open and search it, replacing what the player is looking at); the push
--- waits (S.pending) and runs again when the Auction House closes. Returns true (in sync, or no API), or nil and a
--- reason (A.History.WAIT_AH while it waits).
+-- waits (db.shoppingPending, saved so a /reload or logout with the AH open loses nothing) and runs again when the
+-- Auction House closes or at the next login. Returns true (in sync, or no API), or nil and a reason (A.History.WAIT_AH
+-- while it waits).
 function S.Sync(db)
   local H = A.History
-  if not (H and H.CanCreateShoppingList()) then S.pending = false; return true end
+  if not (H and H.CanCreateShoppingList()) then db.shoppingPending = nil; return true end
   local specs = S.Specs(db)
   local ok, why
   if #specs == 0 then
@@ -72,21 +73,27 @@ function S.Sync(db)
     local n, upWhy = H.UpdateShoppingList(S.LIST_NAME, specs, { remove = true, background = true })
     if n then ok = true else why = upWhy end
   end
-  S.pending = why == H.WAIT_AH
+  db.shoppingPending = why == H.WAIT_AH or nil
   if ok then return true end
   return nil, why
 end
 
--- A push that waited for the Auction House runs once it closes (a frame later, so the AH frame is hidden by then); a
--- failure then is said in chat.
+-- Is a push waiting for the Auction House to close?
+function S.Pending(db) return db.shoppingPending == true end
+
+-- A push that waited for the Auction House runs once it closes (a frame later, so the AH frame is hidden by then), or at
+-- the next login when the game ended with the AH open; a failure then is said in chat.
 local function retry()
-  if not (S.pending and A.DB.ready) then return end
-  local ok, why = S.Sync(A.DB.Get())
+  if not A.DB.ready then return end
+  local db = A.DB.Get()
+  if not db.shoppingPending then return end
+  local ok, why = S.Sync(db)
   if not ok and why ~= A.History.WAIT_AH then A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
 end
 A.Events.Register("AUCTION_HOUSE_CLOSED", function()
   if C_Timer and C_Timer.After then C_Timer.After(0, retry) else retry() end
 end)
+A.Events.Register("PLAYER_LOGIN", retry)
 
 local function changed(db)
   version = version + 1

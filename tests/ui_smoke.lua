@@ -3469,12 +3469,12 @@ do
       return create(c, n, s)
     end
     pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to shopping list"); tickSeconds(0.2)
-    check(A.Shopping.pending and made == 0 and not PG.data.shoppingLists[SHOP], "AH open: the add should wait for the AH to close")
+    check(A.Shopping.Pending(A.DB.Get()) and made == 0 and not PG.data.shoppingLists[SHOP], "AH open: the add should wait for the AH to close")
     AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
-    check(A.Shopping.pending, "the waiting push runs a frame after AUCTION_HOUSE_CLOSED, once the AH frame is hidden")
+    check(A.Shopping.Pending(A.DB.Get()), "the waiting push runs a frame after AUCTION_HOUSE_CLOSED, once the AH frame is hidden")
     PG.tick(0.1) -- one frame
     local l = PG.data.shoppingLists[SHOP]
-    check(made == 1 and whileOpen == 0 and l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and not A.Shopping.pending,
+    check(made == 1 and whileOpen == 0 and l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and not A.Shopping.Pending(A.DB.Get()),
       "after the AH closed the waiting add should create \"" .. SHOP .. "\" with the item (" .. made .. " creations, " .. whileOpen .. " while open)")
     v1.CreateShoppingList = create
     A.Shopping.Remove(A.DB.Get(), 15210)

@@ -14,7 +14,8 @@ return function(A, eq, fresh, NOW)
     pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
     return #specs
   end
-  H.DeleteShoppingList = function(list) deletes[#deletes + 1] = list; return true end
+  local deleteOpts
+  H.DeleteShoppingList = function(list, opts) deletes[#deletes + 1] = list; deleteOpts = opts; return true end
 
   fresh()
   local db = A.DB.Get()
@@ -55,6 +56,7 @@ return function(A, eq, fresh, NOW)
   eq(Sh.Add(db, 100), true, "back on")
   eq(Sh.Clear(db), 2, "clear says how many went"); eq(Sh.Count(db), 0, "empty")
   eq(deletes[#deletes], "Ledger Shopping", "the Auctionator list is deleted with it")
+  eq(deleteOpts and deleteOpts.background, true, "as a background delete: it waits while the AH is open")
   eq(Sh.Clear(db), 0, "clearing an empty list does nothing")
   eq(Sh.Add(db, 100), true, "add"); local before = #deletes
   Sh.Remove(db, 100)
@@ -65,8 +67,9 @@ return function(A, eq, fresh, NOW)
   Sh.Add(db, 100)
   n = #pushes
   Sh.Remove(db, 100)
-  eq(#pushes == n + 1 and #pushes[#pushes].specs == 0 and pushes[#pushes].opts.remove == true, true, "an empty list is emptied with remove = true when it cannot be deleted")
-  H.DeleteShoppingList = function(list) deletes[#deletes + 1] = list; return true end
+  eq(#pushes == n + 1 and #pushes[#pushes].specs == 0 and pushes[#pushes].opts.remove == true and pushes[#pushes].opts.background == true, true,
+    "an empty list is emptied with remove = true (a background push) when it cannot be deleted")
+  H.DeleteShoppingList = function(list, opts) deletes[#deletes + 1] = list; deleteOpts = opts; return true end
 
   -- ## The Ledger's list survives what Auctionator cannot do
   pushError = "no api"
@@ -80,8 +83,10 @@ return function(A, eq, fresh, NOW)
   canCreate = true
 
   -- ## While the AH is open a push that would create the list waits, and runs once the AH closes
-  local ahWait, timers, realTimer = true, {}, C_Timer
+  -- C_Timer stub: frame() runs every callback queued since the last frame (A.Data.Changed coalesces through it too)
+  local ahWait, timers, ran, realTimer = true, {}, 0, C_Timer
   C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+  local function frame() while timers[ran + 1] do ran = ran + 1; timers[ran]() end end
   H.UpdateShoppingList = function(list, specs, opts)
     if ahWait and opts.background then return nil, H.WAIT_AH end
     pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
@@ -90,18 +95,42 @@ return function(A, eq, fresh, NOW)
   Sh.Remove(db, 101)
   ok, why = Sh.Add(db, 101)
   eq(ok, true, "the item goes on the Ledger's list while the AH is open"); eq(why, H.WAIT_AH, "and the reason says the push waits")
-  eq(Sh.pending, true, "the push is pending")
+  eq(Sh.Pending(db), true, "the push is pending"); eq(db.shoppingPending, true, "in the save: a /reload or logout keeps it")
   n = #pushes
   ahWait = false
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   eq(#pushes, n, "not on the close event itself: a frame later, once the AH frame is hidden")
-  for _, fn in ipairs(timers) do fn() end
+  frame()
   eq(#pushes, n + 1, "the waiting push runs once the AH closed")
   eq(pushes[#pushes].specs[#pushes[#pushes].specs].searchString, "Silk Cloth", "with the item added while it was open")
-  eq(Sh.pending, false, "nothing waits any more")
-  timers = {}
-  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); for _, fn in ipairs(timers) do fn() end
+  eq(Sh.Pending(db), false, "nothing waits any more")
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
   eq(#pushes, n + 1, "a close with nothing waiting pushes nothing")
+  -- the game ends with the AH open: the next login pushes what waited
+  Sh.Remove(db, 101)
+  ahWait = true
+  Sh.Add(db, 101)
+  eq(Sh.Pending(db), true, "an add with the AH open waits")
+  n = #pushes
+  ahWait = false
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#pushes, n + 1, "the next login pushes the list that waited"); eq(Sh.Pending(db), false, "and nothing waits after it")
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#pushes, n + 1, "a login with nothing waiting pushes nothing")
+  -- the delete of an emptied list waits too while the AH is open
+  H.DeleteShoppingList = function(list, opts)
+    if ahWait and opts and opts.background then return nil, H.WAIT_AH end
+    deletes[#deletes + 1] = list; return true
+  end
+  ahWait = true
+  local d0 = #deletes
+  Sh.Remove(db, 101)
+  eq(#deletes == d0 and Sh.Pending(db), true, "taking off the last item with the AH open: the delete waits")
+  ahWait = false
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
+  eq(#deletes == d0 + 1 and deletes[#deletes] == "Ledger Shopping" and not Sh.Pending(db), true, "and runs once the AH closed")
+  H.DeleteShoppingList = function(list, opts) deletes[#deletes + 1] = list; deleteOpts = opts; return true end
+  frame()
   C_Timer = realTimer
   H.UpdateShoppingList = function(list, specs, opts)
     if pushError then return nil, pushError end
