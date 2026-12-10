@@ -352,6 +352,16 @@ return function(A, eq, fresh, NOW)
   eq(MH.goldLast.why, "done", "gold only: refills are not a refusal")
   eq(#printed, 0, "gold only: no chat line for refills")
 
+  -- a sale read on one step, then passed by a mail that moved above it: it is counted once when it comes back
+  takes, printed = {}, {}
+  inbox = { sold(29.9) }
+  MH.GoldStart()
+  inbox[2] = { subject = "gift", sender = "Friend", money = 1000 }
+  for _ = 1, 10 do serverAnswer(); elapse() end
+  eq(#takes, 2, "gold only: both mails taken")
+  eq(MH.goldLast.why, "done", "gold only: passed-by sale: done")
+  eq(MH.goldLast.mails, 2, "gold only: a mail read, passed by another and back counts once")
+
   -- the mail frame goes away without MAIL_CLOSED: the next step stops and takes nothing
   takes = {}
   inbox = stocked()
