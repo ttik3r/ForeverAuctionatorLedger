@@ -3284,6 +3284,37 @@ do
       check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
+    -- FAL-348: an amount in gold, silver and copper shows whole once the box loses focus, in the smallest window at
+    -- the normal and the largest text size, and the box still leaves Reserve and the hint their room
+    do
+      local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+      local kept = db.settings.planMinProfit
+      local fs = pv.minBox:CreateFontString(nil, "OVERLAY", Sk.FONT)
+      fs:Hide()
+      for _, amount in ipairs({ "3g 55s 26c", "99g 99s 99c" }) do
+        type_(pv.minBox, amount)
+        for _, ts in ipairs({ 0, 4 }) do
+          win:SetSize(840, 498); Sk.ApplyTextSize(ts); tickSeconds(0.3)
+          local where = amount .. ", text +" .. ts
+          check(not pv.minBox.edit:HasFocus() and pv.minBox:GetText() == amount, "Min profit should show " .. where .. ", got " .. pv.minBox:GetText())
+          fs:SetText(pv.minBox:GetText())
+          local il, ir = pv.minBox.edit:GetTextInsets()
+          local room = pv.minBox.edit:GetWidth() - il - ir
+          check(fs:GetUnboundedStringWidth() <= room + 0.5,
+            ("Min profit clips %s: text %.0f px, room %.0f px"):format(where, fs:GetUnboundedStringWidth(), room))
+          local bl, _, bw = pv.minBox:GetRect()
+          local fl, _, fw = pv.frame:GetRect()
+          local rl = pv.reserveLink:GetRect()
+          local hl, _, hw = pv.hint:GetRect()
+          check(bl + bw <= fl + fw + 0.5, "Min profit box leaves the page: " .. where)
+          check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
+          local _, _, ww = pv.week:GetRect()
+          check(pv.week:GetRect() + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+        end
+        Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+      end
+      db.settings.planMinProfit = kept; dp:RefreshPlan(); tickSeconds(0.2)
+    end
     -- a typo keeps the saved minimum and the box shows it again
     local kept = db.settings.planMinProfit
     type_(pv.minBox, "lots")
@@ -4028,6 +4059,25 @@ if charEntry then
   check(A.UI.state.char == name, "filters menu did not set the character")
   tickSeconds(0.3); checkNoErrors("filter")
   check(view.filters:GetText() == "Filters (1)", "Filters button should show the active count")
+  -- At the largest text size, pick an auction house too: "Filters (2)" fits its button (FAL-337)
+  local largest = 0
+  for _, t in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, t.offset) end
+  A.UI.Skin.ApplyTextSize(largest); tickSeconds(0.3)
+  entries = openMenu(view.filters, "filters menu (auction house)")
+  local ahEntry
+  for _, k in ipairs({ "Alliance", "Horde", "Blackwater" }) do ahEntry = ahEntry or menuEntry(entries, A.L[k]) end
+  check(ahEntry, "filters menu lists no auction house for the picked character")
+  if ahEntry then
+    click(ahEntry, "filters auction house"); tickSeconds(0.3); checkNoErrors("filter auction house")
+    local fs = view.filters.fs
+    check(view.filters:GetText() == "Filters (2)", "Filters button should count both filters")
+    check(fs:GetStringWidth() <= view.filters:GetWidth() - 8,
+      string.format("Filters (2) needs %.0f px in a %.0f px button at the largest text size", fs:GetStringWidth(), view.filters:GetWidth()))
+    entries = openMenu(view.filters, "filters menu (all auction houses)")
+    click(menuEntry(entries, "All available"), "filters all auction houses")
+    check(A.UI.state.ah == nil, "All available did not clear the auction house")
+  end
+  A.UI.Skin.ApplyTextSize(0); tickSeconds(0.3)
   entries = openMenu(view.filters, "filters menu again")
   click(menuEntry(entries, "All characters"), "filters all characters")
   check(A.UI.state.char == nil, "All characters did not clear the filter")
@@ -8878,12 +8928,31 @@ do
   check(f:GetWidth() <= 320, "mail toast: the collapsed strip takes more than 320 units at default text size")
   check(f:GetAlpha() > 0.99, "mail toast: faded in")
   check(not f.open, "mail toast: starts closed")
-  check(f.counts:IsShown() and f.counts:GetText():find("back"), "mail toast: closed line merges expired and cancelled into back")
-  check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
-  inside(f.counts, f, "mail toast: collapsed counts")
+  local full = MT.CountsText(MS.Summary())
+  check(f.counts:IsShown() and full:find("back"), "mail toast: the counts merge expired and cancelled into back")
+  check(full:find("COD") and not full:find("COD paid"), "mail toast: the counts say COD")
+  -- FAL-340: the closed line is one line, the counts that do not fit folded into "+N more"; the same on a reused
+  -- toast (a later show re-measures what the first one laid out), at the default and the largest text size
+  local function oneLine(where)
+    local _, size = f.counts:GetFont()
+    check(f.counts:IsShown() and f.counts:GetStringHeight() < 2 * size, where .. ": the closed line wraps: "
+      .. f.counts:GetStringHeight() .. " for a " .. size .. " font")
+    check(f:GetHeight() <= 40, where .. ": the collapsed strip is taller than one line needs: " .. f:GetHeight())
+    inside(f.counts, f, where .. ": collapsed counts")
+    check(f:GetRight() - f.counts:GetRight() <= 4, where .. ": the invisible frame runs past its text and catches clicks")
+  end
+  oneLine("mail toast")
+  check(f.counts:GetText():find(" more", 1, true), "mail toast: five kinds at the widest fold the last into +N more")
+  for _, ts in ipairs({ A.Settings.TEXT_SIZES[#A.Settings.TEXT_SIZES], A.Settings.TEXT_SIZES[1] }) do
+    PG.clickFrame(f, 2); tickSeconds(0.1)
+    Sk.ApplyTextSize(ts.offset); fill(); MS.Fire(); tickSeconds(0.5)
+    check(MT.Frame() == f and f:IsShown(), "mail toast: a second visit reuses the toast")
+    oneLine(string.format("mail toast reused, text %+d", ts.offset))
+  end
+  PG.clickFrame(f, 2); tickSeconds(0.1)
+  Sk.ApplyTextSize(0); fill(); MS.Fire(); tickSeconds(0.5)
+  oneLine("mail toast reused, text +0")
   local closedH = f:GetHeight()
-  check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
-  check(f:GetRight() - f.counts:GetRight() <= 4, "mail toast: the invisible frame runs past its text and catches clicks")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
