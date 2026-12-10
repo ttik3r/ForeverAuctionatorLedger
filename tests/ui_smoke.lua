@@ -5669,6 +5669,24 @@ do
     check(not A.Mode.Pro() and Sk.theme.name == theme0 and SE.TextSize(A.UI.Settings()).key == size0, "Profiles: switching back did not restore mode, skin and text size")
     Pf.Delete("Smoke"); A.Data.Changed(); tickSeconds(1)
     check(not visibleButton("Use") and not visibleTexts():find("Smoke", 1, true), "Profiles: the deleted profile is still listed")
+    -- fade while moving (FAL-296): a profile switch that turns it on starts the check, and a new percent applies
+    do
+      local WF, W = A.UI.WindowFade, A.UI.GetWindow()
+      local realSpeed = GetUnitSpeed
+      GetUnitSpeed = function() return 5 end
+      check(Pf.Create("Fade", "copy"), "Fade: could not create the profile")
+      local st = A.DB.Get().profiles.Fade
+      st.fadeMoving, st.fadeMovingPct = true, 30
+      W:Show(); tickSeconds(1)
+      check(not WF.Faded() and W:GetAlpha() == 1, "Fade: off in the active profile, the window stays opaque")
+      Pf.Switch("Fade"); tickSeconds(1)
+      check(WF.Faded() and math.abs(W:GetAlpha() - 0.3) < 1e-6, "Fade: a profile switch that turns it on fades the open window")
+      A.DB.Get().settings.fadeMovingPct = 60; A.UI.ApplyAll(); tickSeconds(1)
+      check(math.abs(W:GetAlpha() - 0.6) < 1e-6, "Fade: a changed percent applies while faded")
+      Pf.Switch(first); tickSeconds(1)
+      check(not WF.Faded() and W:GetAlpha() == 1, "Fade: switching back restores the window")
+      Pf.Delete("Fade"); GetUnitSpeed = realSpeed
+    end
     -- window scale and position belong to the profile: no drift across switches
     do
       local W = A.UI.GetWindow()

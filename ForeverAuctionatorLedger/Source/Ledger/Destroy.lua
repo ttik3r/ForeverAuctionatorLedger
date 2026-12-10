@@ -1,7 +1,7 @@
 -- Destroy value of an item: what milling or prospecting it is worth, from measured results
 -- (db.destroys, recorded by Recorder/Destroy.lua) once there are enough casts, else from a small
--- static yield table, priced with Auctionator. Disenchanting is priced by Auctionator itself (adapter
--- H.DisenchantPrice), nothing is tabled here. Pure Lua.
+-- static yield table, priced with Auctionator. Disenchanting is DEDeals.Yield's (ItemStats.Destroy
+-- reads it); only its measured casts are tallied here. Pure Lua.
 --
 -- ALL YIELD DATA BELOW IS UNVERIFIED (written from memory, never checked in game on Forever, and
 -- Forever may not offer Inscription or Jewelcrafting at all): every entry carries verify = true.
@@ -124,20 +124,26 @@ function D.Prune(db, key)
   return n
 end
 
-local function newTally() return { n = 0, units = 0, got = {}, casts = {} } end
+local function newTally() return { n = 0, units = 0, got = {}, casts = {}, lo = {}, hi = {} } end
 local function tally(a, r)
   a.n = a.n + 1; a.units = a.units + r.srcQty
-  for _, e in ipairs(r.results) do a.got[e[1]] = (a.got[e[1]] or 0) + e[2]; a.casts[e[1]] = (a.casts[e[1]] or 0) + 1 end
+  for _, e in ipairs(r.results) do
+    local id, q = e[1], e[2] / r.srcQty -- per unit of the source: the whole quantity for a disenchant
+    a.got[id] = (a.got[id] or 0) + e[2]; a.casts[id] = (a.casts[id] or 0) + 1
+    if not a.lo[id] or q < a.lo[id] then a.lo[id] = q end
+    if not a.hi[id] or q > a.hi[id] then a.hi[id] = q end
+  end
 end
 local function measured(a)
   if not a or a.n == 0 or a.units <= 0 then return nil end
   local per = {}
   for id, q in pairs(a.got) do per[id] = q / a.units end
-  return { n = a.n, per = per, casts = a.casts }
+  return { n = a.n, per = per, casts = a.casts, lo = a.lo, hi = a.hi }
 end
 
 -- Measured yield of a key: casts (n), units out per unit in ({ [itemID] = per }) and the casts that gave
--- each output ({ [itemID] = casts }); nil without casts. One pass over every cast: a caller that asks for
+-- each output ({ [itemID] = casts }), and the least and most of each output one cast gave per unit in (lo, hi: derived
+-- from the casts kept, so older records need no migration); nil without casts. One pass over every cast: a caller that asks for
 -- many keys uses MeasuredAll instead.
 function D.Measured(db, key)
   if not key or type(db) ~= "table" then return nil end
@@ -177,20 +183,7 @@ local function measuredAllCached(db)
   return m.all
 end
 
--- Expected copper per disenchant of an item of this quality and level, from measured casts; nil
--- below MIN_CASTS or without prices. Returns value, n.
-function D.DisenchantValue(db, quality, ilvl, priceOf)
-  local key = D.KeyOf("de", nil, quality, ilvl)
-  local m = key and type(db) == "table" and measuredAllCached(db)[key]
-  if not m or m.n < D.MIN_CASTS then return nil end
-  local v = 0
-  for id, per in pairs(m.per) do
-    local price = priceOf(id)
-    if price and price > 0 then v = v + price * per end
-  end
-  if v <= 0 then return nil end
-  return math.floor(v), m.n
-end
+D.MeasuredAllCached = measuredAllCached
 
 -- ## Static table and value ------------------------------------------------------------------------
 

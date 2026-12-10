@@ -149,6 +149,7 @@ Source/UI/ResultsPanel.lua
 Source/UI/CapitalPanel.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
+Source/UI/WindowFade.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
 Source/UI/BagsList.lua
