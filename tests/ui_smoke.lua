@@ -1413,6 +1413,13 @@ do
     local shown = visibleTexts()
     check(shown:find("Unattributed: Bank", 1, true), "an Unattributed row should show the facility that was open")
     check(shown:find("Unattributed: Zorvash Hellmane", 1, true), "an Unattributed row should show the NPC that was open")
+    local bankRow
+    ap.other.list.scrollBox:ForEachFrame(function(row)
+      if row.data and row.data.source == "Unattributed: Bank" then bankRow = row end
+    end)
+    click(bankRow, "Unattributed Bank row")
+    check(GameTooltip:IsShown() and tipText():find("Unattributed: Bank", 1, true)
+      and tipText():find("Paid", 1, true), "the Bank row should show its source and payment in the tooltip")
     local bare, inn, out = 0, 0, 0
     for _, r in ipairs(ap.other:Rows()) do
       if r.source == "Unattributed" then bare = bare + 1 end
