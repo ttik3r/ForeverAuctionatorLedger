@@ -212,6 +212,56 @@ return {
       end
     end,
   },
+  {
+    name = "goblinomics-plan-min-profit-width",
+    title = "A Min profit in gold, silver and copper shows whole once the box loses focus, at the smallest and largest sizes",
+    covers = { "fal-348-min-profit-width" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local Sk = A.UI.Skin
+      P.open("plan")
+      local pv = sniperPage(P).planView
+      if not P.expect(pv.minBox, "the Plan has a Min profit box") then return end
+      local box, st = pv.minBox, A.DB.Get().settings
+      -- the text as the box draws it, measured in the box's own font
+      local fs = UIParent:CreateFontString(nil, "OVERLAY", Sk.FONT)
+      fs:Hide()
+      local function room()
+        local il, ir = box.edit:GetTextInsets()
+        return box.edit:GetWidth() - il - ir
+      end
+      for _, amount in ipairs({ { "3g 55s 26c", 35526 }, { "99g 99s 99c", 999999 } }) do
+        for _, size in ipairs({ { "normal", 960, 588 }, { "largest", 840, 498 } }) do
+          local where = amount[1] .. ", " .. size[1] .. " text"
+          P.step("Min profit " .. where)
+          P.size(size[2], size[3])
+          P.textSize(size[1])
+          P.type(box.edit, amount[1])
+          P.click(pv.week) -- click away: the box loses focus
+          P.click(pv.quick)
+          P.expect(not box.edit:HasFocus(), "the box lost focus")
+          P.eq(st.planMinProfit, amount[2], "Min profit " .. amount[1] .. " is saved in copper")
+          P.eq(box:GetText(), amount[1], "the box shows " .. amount[1] .. " whole after losing focus")
+          fs:SetText(box:GetText())
+          P.expect(fs:GetUnboundedStringWidth() <= room() + 0.5,
+            string.format("the box cuts off %s (%s): text %.0f px, room %.0f px", amount[1], where, fs:GetUnboundedStringWidth(), room()))
+          local bl, _, bw = box:GetRect()
+          local fl, _, fw = pv.frame:GetRect()
+          P.expect(bl + bw <= fl + fw + 0.5, "the box stays on the page: " .. where)
+          local rl = pv.reserveLink:GetRect()
+          local hl, _, hw = pv.hint:GetRect()
+          P.expect(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
+          local wl, _, ww = pv.week:GetRect()
+          P.expect(wl + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+          P.look("plan, Min profit " .. where)
+        end
+      end
+      P.textSize("normal")
+      P.size(960, 588)
+    end,
+  },
 
   -- --------------------------------------------------------------------------------------------- Sniper layout
   {
@@ -339,6 +389,55 @@ return {
           P.unhover()
         end
       end
+    end,
+  },
+  {
+    name = "goblinomics-sniper-help-overlap",
+    title = "The Sniper and Crafts bar buttons never cover the (?) after a click through Crates",
+    covers = { "fal-346-sniper-help-overlap" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+      local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+      local helpSeen = 0
+      -- the (?) and every bar button on screen: none covers another
+      local function checkBar(label)
+        local dp = sniperPage(P)
+        local help = dp.helpButton
+        if not P.expect(help:IsVisible(), label .. ": the info line shows the (?)") then return end
+        helpSeen = helpSeen + 1
+        local hr, shown = rect(help), 0
+        for _, b in ipairs({ dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton, dp.createButton }) do
+          if b:IsVisible() then
+            shown = shown + 1
+            local br = rect(b)
+            P.expect(not overlaps(br, hr), string.format("%s: %s (%.0f-%.0f) covers the (?) (%.0f-%.0f)", label,
+              P.Ids.label(b), br[1], br[3], hr[1], hr[3]))
+          end
+        end
+        P.expect(shown > 1, label .. ": the bar shows its buttons")
+        P.look(label)
+      end
+
+      P.step("Crates: shift-click its tab, click the first crate")
+      P.open("plan")
+      local view = P.view()
+      P.shiftClick(view.tradeTabs.crates)
+      local dp = sniperPage(P)
+      local crate = rowOf(P, dp.cr.list, function() return true end)
+      if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
+      P.click(crate)
+      P.see("shopping list", "the click on a crate says what it did")
+
+      P.step("Crafts")
+      P.click(view.tradeTabs.crafts)
+      checkBar("Crafts after Crates")
+
+      P.step("Sniper")
+      P.click(view.tradeTabs.snipe)
+      checkBar("Sniper after Crafts")
+      P.expect(helpSeen == 2, "the (?) showed on both tools")
     end,
   },
   {
@@ -796,6 +895,92 @@ return {
       P.click(rowFor(sniperPage(P).vd.list, function(d) return d.kind == "use" end))
       P.eq(#(listItems("Ledger Vendor")), n, "the same item is not added twice")
       P.expect(listItems("Ledger Disenchant") ~= nil, "the Disenchant list is still there")
+    end,
+  },
+  {
+    name = "goblinomics-deal-shift-click",
+    title = "Shift-click on a Disenchant, Vendor or Writs row opens the item in Market, a plain click still fills the shopping list",
+    covers = { "fal-335-shift-click" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local api = Auctionator.API.v1
+      -- every write to a shopping list, by list name (the add-on also keeps its own lists up to date)
+      local writes = {}
+      P.game("Auctionator records the shopping list writes", function()
+        local create = api.CreateShoppingList
+        api.CreateShoppingList = function(caller, name, strings)
+          writes[name] = (writes[name] or 0) + 1
+          return create(caller, name, strings)
+        end
+      end)
+      local function listCount(name)
+        local ok, items = pcall(api.GetShoppingListItems, nil, name)
+        return ok and #items or 0
+      end
+      local market = function() return P.view().pages.market end
+
+      -- One kind of row: Shift-click opens the item in Market and writes no shopping list; back on the tool, a plain
+      -- click on the same kind of row still puts it on the shopping list `listName`.
+      -- label: what the player calls it; open(): gets to the list; pick(): the row to click
+      -- many: the click writes the list once per material
+      local function rowClicks(label, listName, open, pick, many)
+        P.step(label .. ": Shift-click opens Market")
+        open()
+        local row = pick()
+        if not P.expect(row ~= nil, label .. " lists a row to click") then return end
+        local d = row.data
+        local n0, w0 = listCount(listName), writes[listName] or 0
+        P.shiftClick(row)
+        P.eq(P.view().page, "market", "Shift-click on a " .. label .. " row opens the Market page")
+        P.eq(market().sel, tostring(d.itemID), "Market has the clicked " .. label .. " item selected")
+        P.see(d.itemName, "Market's item detail names " .. d.itemName)
+        P.look(label .. " item in Market")
+        P.eq(writes[listName] or 0, w0, "Shift-click does not write the " .. label .. " shopping list")
+        P.eq(listCount(listName), n0, "Shift-click leaves the " .. label .. " shopping list as it was")
+
+        P.step(label .. ": a plain click still fills the shopping list")
+        open()
+        row = pick()
+        if not P.expect(row ~= nil, label .. " still lists the row after coming back") then return end
+        P.click(row)
+        P.eq(P.view().page, "goldmaking", "a plain click stays on the " .. label .. " page")
+        if many then
+          P.expect((writes[listName] or 0) > w0, "a plain click writes the \"" .. listName .. "\" shopping list")
+        else
+          P.eq(writes[listName] or 0, w0 + 1, "a plain click writes the \"" .. listName .. "\" shopping list once")
+        end
+        P.expect(listCount(listName) > n0, "a plain click puts the " .. label .. " row on the \"" .. listName .. "\" list")
+        P.expect(P.view().pages.goldmaking.frame:IsVisible(), "the " .. label .. " page is still showing")
+      end
+
+      rowClicks("Disenchant", "Ledger Disenchant", function() P.open("de") end, function()
+        return rowOf(P, sniperPage(P).de.list, function(d) return d.de and d.profit > 0 and d.itemID and d.name end)
+      end)
+      rowClicks("Vendor", "Ledger Vendor", function() P.open("vendor") end, function()
+        return rowOf(P, sniperPage(P).vd.list, function(d) return d.kind == "under" and d.itemID and d.name end)
+      end)
+      rowClicks("Craft for vendor", "Ledger Craft Vendor", function()
+        P.open("vendor")
+        P.click("Craft for vendor")
+      end, function()
+        return rowOf(P, sniperPage(P).vd.craftList, function(d) return d.itemID and d.itemName end)
+      end, true)
+      rowClicks("Writs", "Ledger Writs", function()
+        P.open("crates")
+        P.click("Writs")
+        -- the client knows a writ's item by name once it has loaded it
+        P.game("the client has loaded the writs' items", function()
+          local D = P.PG.data
+          for _, r in ipairs(sniperPage(P).cr.writRows or {}) do
+            if r.itemID and not D.byId[r.itemID] then
+              D.byId[r.itemID] = { id = r.itemID, name = r.itemName, quality = 1, ilvl = 10, classID = 4, subClassID = 0, vendor = 100 }
+            end
+          end
+        end)
+      end, function()
+        return rowOf(P, sniperPage(P).cr.writList, function(d) return d.itemID and d.itemName end)
+      end)
     end,
   },
   {
