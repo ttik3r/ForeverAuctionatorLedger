@@ -2,6 +2,7 @@
 -- text size choices, section state, the two resets, key-binding strings and the confirm popups.
 -- Pure data and helpers; the UI lives in UI/SettingsPage.lua and UI/Options.lua.
 local A = AHLedger
+local L = A.L
 local SE = {}
 A.Settings = SE
 
@@ -12,59 +13,61 @@ SE.SCALES = { 0.8, 0.9, 1.0, 1.1, 1.2 }
 
 -- Text size: a point offset added to every addon font (UI/Skin.lua S.ApplyTextSize).
 SE.TEXT_SIZES = {
-  { key = "smaller", label = "Smaller", offset = -2 },
-  { key = "small", label = "Small", offset = -1 },
-  { key = "normal", label = "Normal", offset = 0 },
-  { key = "large", label = "Large", offset = 2 },
+  { key = "smaller", label = L["Smaller"], offset = -2 },
+  { key = "small", label = L["Small"], offset = -1 },
+  { key = "normal", label = L["Normal"], offset = 0 },
+  { key = "large", label = L["Large"], offset = 2 },
 }
 SE.DEFAULT_TEXT_SIZE = "normal"
 
 -- Font: the face of every addon font. "ellesmere" is EllesmereUI's UI font while EllesmereUI is loaded
 -- (Integration/Ellesmere.lua), "game" the game's fonts. Missing means EllesmereUI; the choice shows only while
 -- EllesmereUI is loaded.
-SE.FONTS = { { key = "game", label = "Game default" }, { key = "ellesmere", label = "EllesmereUI" } }
+SE.FONTS = { { key = "game", label = L["Game default"] }, { key = "ellesmere", label = "EllesmereUI" } }
 
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
--- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
+-- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
 SE.SECTIONS = {
-  { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = "Goblinomics mode, what opens first, the time range, how gold is counted and profiles." },
-  { key = "look", label = "Look", icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = "Skin, font, window scale and text size." },
-  { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
-    desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
-  { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
-    desc = "The Ledger block on item tooltips: which lines it has and the numbers it uses." },
-  { key = "chat", label = "Chat & alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = "Mail warning and summary, price checks and debug messages." },
-  { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = "Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel." },
-  { key = "people", label = "Characters & tags", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = "Characters left out of totals, item tags and Market watch groups." },
-  { key = "data", label = "Data & backups", icon = "Interface\\Icons\\INV_Misc_Bag_08",
-    desc = "Export, import, backups, archive, price history and erasing your records." },
-  { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-    desc = "The addons the Ledger works with while you play." },
-  { key = "keys", label = "Key bindings", icon = "Interface\\Icons\\INV_Misc_Key_03",
-    desc = "Keys for the window and the Sniper." },
+  { key = "general", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
+    desc = L["Goblinomics mode, what opens first, the time range, how gold is counted and profiles."] },
+  { key = "look", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
+    desc = L["Skin, font, window scale and text size."] },
+  { key = "modules", label = L["Modules"], icon = "Interface\\Icons\\INV_Misc_Rune_01",
+    desc = L["Turn pages, Goblinomics tools and the add-ons around the game on or off."] },
+  { key = "tooltips", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01",
+    desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
+  { key = "chat", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    desc = L["Mail warning and summary, price checks and debug messages."] },
+  { key = "goblinomics", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
+    desc = L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] },
+  { key = "people", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    desc = L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] },
+  { key = "data", label = L["Data & backups"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    desc = L["Export, import, backups, archive, price history and erasing your records."] },
+  { key = "integrations", label = L["Integrations"], icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+    desc = L["The addons the Ledger works with while you play."] },
+  { key = "keys", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
+    desc = L["Keys for the window and the Sniper."] },
+  { key = "about", label = L["About"], icon = "Interface\\Icons\\INV_Misc_Book_09",
+    desc = L["Version, how to report a bug or ask for help, and the Discord."] },
 }
 SE.DEFAULT_SECTION = "general"
 
 -- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
-SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", profiles = "general" }
+SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", de = "chat", profiles = "general" }
 
 -- A section name that also names a block inside its section: the page scrolls to the block.
-SE.BLOCK_ALIAS = { mail = "mail", profiles = "profiles" }
+SE.BLOCK_ALIAS = { mail = "mail", de = "de", profiles = "profiles" }
 
 -- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab. module: the module
 -- (A.Modules) the tab's settings belong to; they grey out, with a banner, while it is off.
 SE.GOBLIN_TABS = {
-  { key = "sniper", label = "Sniper", module = "sniper" },
-  { key = "picks", label = "Recommended", module = "sniper" },
-  { key = "crafts", label = "Crafts", module = "crafts" },
-  { key = "plan", label = "Plan" },
-  { key = "vendor", label = "Vendor", module = "vendor" },
-  { key = "ah", label = "AH panel", module = "ahpanel" },
+  { key = "sniper", label = L["Sniper"], module = "sniper" },
+  { key = "picks", label = L["Recommended"], module = "sniper" },
+  { key = "crafts", label = L["Crafts"], module = "crafts" },
+  { key = "plan", label = L["Plan"] },
+  { key = "vendor", label = L["Vendor"], module = "vendor" },
+  { key = "ah", label = L["AH panel"], module = "ahpanel" },
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"
 
@@ -78,15 +81,18 @@ end
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
   skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
-  goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
+  goblinomics = { "general" }, ahGoblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
-  mailExpiryDays = { "chat" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" },
+  mailExpiryDays = { "chat" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" }, flashOnDeal = { "chat" }, fadeMoving = { "chat" }, fadeMovingPct = { "chat" },
   priceCheckChannels = { "chat" }, debug = { "chat" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
   sniperWheel = { "goblinomics", "sniper" }, dealMinProfit = { "goblinomics" },
+  sniperAfford = { "goblinomics", "sniper" }, sniperReserve = { "goblinomics", "sniper" },
+  sniperSpendCap = { "goblinomics", "sniper" }, sniperBagCheck = { "goblinomics", "sniper" },
+  sniperAsk = { "goblinomics", "sniper" }, sniperAskAbove = { "goblinomics", "sniper" },
   sniperMinVolume = { "goblinomics", "picks" }, sniperMinProfit = { "goblinomics", "picks" },
   sniperScanTop = { "goblinomics", "picks" },
   craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
@@ -96,7 +102,6 @@ SE.WHERE = {
   ignoredChars = { "people" }, watchGroups = { "people" },
   recordPrices = { "data" }, recordAllPrices = { "data" }, candleDays = { "data" }, candleWeeks = { "data" },
   archiveMonths = { "data" },
-  useMastercraft = { "integrations" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
@@ -130,6 +135,8 @@ SE.NO_CONTROL = {
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
+  dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
+  mailGoldPos = "the Gold only button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
 -- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode.
@@ -275,36 +282,35 @@ function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
 -- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
 -- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
 -- clearing it changes every total, which a fresh look should not. Tags, the snipe list, Targets with the stock cap (db.targets)
--- and kept items (db.kept) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
+-- and kept and ignored items (db.kept, db.ignoredItems) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
-  { key = "watchGroups", label = "Watch groups and their items" },
-  { key = "phaseMarkers", label = "Phase markers" },
-  { key = "ignoredChars", label = "Ignored characters" },
-  { key = "goblinomics", label = "Goblinomics mode" },
-  { key = "setupDone", label = "First-time setup done", gone = "First-time setup runs again" },
+  { key = "watchGroups", label = L["Watch groups and their items"] },
+  { key = "phaseMarkers", label = L["Phase markers"] },
+  { key = "ignoredChars", label = L["Ignored characters"] },
+  { key = "goblinomics", label = L["Goblinomics mode"] },
+  { key = "setupDone", label = L["First-time setup done"], gone = L["First-time setup runs again"] },
 }
 
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
-local SHARED_LINE = "Price history and archive limits"
-SE.RESET_ALWAYS = { "Profiles", SHARED_LINE, "Records, price history, tags, the snipe list, kept items, Targets and the stock cap" }
+local SHARED_LINE = L["Price history and archive limits"]
+SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, the snipe list, kept and ignored items, Targets and the stock cap"] }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
 -- remembers (SE.NO_CONTROL).
 local RESET_WHAT = {
-  general = "General: what opens first, time range, how gold is counted",
-  look = "Look: skin, scale, text size",
-  modules = "Modules: all back on",
-  tooltips = "Tooltips: lines, period, thresholds",
-  chat = "Chat & alerts: mail warning, summary and routes, deal chime, price checks, debug",
-  goblinomics = "Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel",
-  data = "Data & backups: price recording",
-  integrations = "Integrations: Use Mastercraft data",
+  general = L["General: what opens first, time range, how gold is counted"],
+  look = L["Look: skin, scale, text size"],
+  modules = L["Modules: all back on"],
+  tooltips = L["Tooltips: lines, period, thresholds"],
+  chat = L["Chat & alerts: mail warning, summary and routes, deal chime and taskbar flash, fade while moving, price checks, debug"],
+  goblinomics = L["Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel"],
+  data = L["Data & backups: price recording"],
 }
-local POSITIONS = "Window size and position, minimap button and Mail helper position"
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true }
-local VIEWS = "What the pages remember: views, sorts, Market selection, Plan amount"
+local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Gold only button positions"]
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true }
+local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
 local function made(k)
   for _, m in ipairs(SE.MADE) do if m.key == k then return m end end
@@ -395,9 +401,9 @@ end
 -- why not (nothing kept, or another profile is active now). Records and every other profile stay as they are.
 function SE.UndoReset()
   local u = SE.UndoInfo()
-  if not u then return nil, "There are no settings to restore." end
+  if not u then return nil, L["There are no settings to restore."] end
   if A.Profiles.Active() ~= u.profile then
-    return nil, "Those settings belong to the profile " .. tostring(u.profile) .. ". Switch back to it in Settings > General to restore them."
+    return nil, L["Those settings belong to the profile %s. Switch back to it in Settings > General to restore them."]:format(tostring(u.profile))
   end
   A.Profiles.Refill(u.settings)
   A.DB.Get().resetUndo = nil
@@ -429,19 +435,19 @@ end
 
 -- Bind key to the action, replacing the keys it had. Returns ok, message.
 function SE.Bind(key)
-  if InCombatLockdown and InCombatLockdown() then return false, "key bindings cannot change in combat" end
-  if not (SetBinding and SaveBindings and GetCurrentBindingSet) then return false, "key bindings not available" end
+  if InCombatLockdown and InCombatLockdown() then return false, L["key bindings cannot change in combat"] end
+  if not (SetBinding and SaveBindings and GetCurrentBindingSet) then return false, L["key bindings not available"] end
   for _, k in ipairs(SE.BoundKeys()) do SetBinding(k) end
   local ok = SetBinding(key, SE.ACTION)
   SaveBindings(GetCurrentBindingSet())
-  if ok == false then return false, "could not bind " .. key end
+  if ok == false then return false, L["could not bind %s"]:format(key) end
   return true
 end
 
 -- Unbind every key of the action. Returns ok, message.
 function SE.Unbind()
-  if InCombatLockdown and InCombatLockdown() then return false, "key bindings cannot change in combat" end
-  if not (SetBinding and SaveBindings and GetCurrentBindingSet) then return false, "key bindings not available" end
+  if InCombatLockdown and InCombatLockdown() then return false, L["key bindings cannot change in combat"] end
+  if not (SetBinding and SaveBindings and GetCurrentBindingSet) then return false, L["key bindings not available"] end
   for _, k in ipairs(SE.BoundKeys()) do SetBinding(k) end
   SaveBindings(GetCurrentBindingSet())
   return true
@@ -459,7 +465,7 @@ function SE.Capture(frame, onChange)
   end
   function cap:Toggle()
     if self.active then return self:Stop() end
-    if InCombatLockdown and InCombatLockdown() then A.Print("key bindings cannot change in combat"); return end
+    if InCombatLockdown and InCombatLockdown() then A.Print(L["key bindings cannot change in combat"]); return end
     self.active = true
     frame:EnableKeyboard(true)
     frame:SetPropagateKeyboardInput(false)
@@ -474,7 +480,7 @@ function SE.Capture(frame, onChange)
     local prev = GetBindingAction and GetBindingAction(str)
     local ok, why = SE.Bind(str)
     if not ok then A.Print(why)
-    elseif prev and prev ~= "" and prev ~= SE.ACTION then A.Print(str .. " was bound to " .. prev .. ", now it opens the ledger") end
+    elseif prev and prev ~= "" and prev ~= SE.ACTION then A.Print(L["%s was bound to %s, now it opens the ledger"]:format(str, prev)) end
     self:Stop()
   end
   function cap:Clear()
@@ -492,16 +498,16 @@ end
 
 if StaticPopupDialogs then
   StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
-    text = "Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Data & backups > Backups.",
+    text = L["Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Data & backups > Backups."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
-    OnAccept = function() A.DB.EraseRecords(); A.Print("all records erased") end,
+    OnAccept = function() A.DB.EraseRecords(); A.Print(L["all records erased"]) end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
   -- Manual cost basis of one item; data = { itemID, name }. Empty text clears the override.
   StaticPopupDialogs["AHLEDGER_SET_COST"] = {
-    text = "Cost per unit of %s (for example 12g 5s, or 12.5 for gold). Leave empty to use your purchases.",
+    text = L["Cost per unit of %s (for example 12g 5s, or 12.5 for gold). Leave empty to use your purchases."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
@@ -510,7 +516,7 @@ if StaticPopupDialogs then
       local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
       local text = box and box:GetText() or ""
       local value = A.Cost.ParseMoney(text)
-      if text:match("%S") and not value then A.Print("not an amount: " .. text); return end
+      if text:match("%S") and not value then A.Print(L["not an amount: %s"]:format(text)); return end
       A.Cost.SetOverride(A.DB.Get(), data, value)
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -518,7 +524,7 @@ if StaticPopupDialogs then
 
   -- New tag; data = { itemID, name } of an item to put in it (optional).
   StaticPopupDialogs["AHLEDGER_NEW_TAG"] = {
-    text = "Name of the new tag (for example Herbs or Flips):",
+    text = L["Name of the new tag (for example Herbs or Flips):"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
@@ -534,7 +540,7 @@ if StaticPopupDialogs then
 
   -- Rename a tag; data = the old name.
   StaticPopupDialogs["AHLEDGER_RENAME_TAG"] = {
-    text = "New name for the tag %s:",
+    text = L["New name for the tag %s:"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
@@ -549,7 +555,7 @@ if StaticPopupDialogs then
 
   -- Delete a tag (the items stay); data = the tag name.
   StaticPopupDialogs["AHLEDGER_DELETE_TAG"] = {
-    text = "Delete the tag %s? The items and their records stay.",
+    text = L["Delete the tag %s? The items and their records stay."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function(_, data)
@@ -559,13 +565,29 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
+  -- Clear all kept / ignored items (Settings > Characters & tags); the text names how many.
+  StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"] = {
+    text = L["Stop keeping these items (%s)? The sell advice may suggest selling them again."],
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
+    OnAccept = function() A.Kept.Clear(A.DB.Get()) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"] = {
+    text = L["Stop ignoring these items (%s)? They show up in the lists again."],
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
+    OnAccept = function() A.IgnoredItems.Clear(A.DB.Get()) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
   -- Profiles (Core/Profiles.lua). New: data = "blank" | "copy"; the new profile becomes the active one.
   local function boxText(self)
     local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
     return box and box:GetText() or ""
   end
   StaticPopupDialogs["AHLEDGER_NEW_PROFILE"] = {
-    text = "Name of the new profile:",
+    text = L["Name of the new profile:"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
@@ -579,7 +601,7 @@ if StaticPopupDialogs then
 
   -- data = the old name.
   StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"] = {
-    text = "New name for the profile %s:",
+    text = L["New name for the profile %s:"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
@@ -593,7 +615,7 @@ if StaticPopupDialogs then
 
   -- data = the profile name.
   StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"] = {
-    text = "Delete the profile %s? Its settings are lost. Records and prices stay.",
+    text = L["Delete the profile %s? Its settings are lost. Records and prices stay."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function(_, data)

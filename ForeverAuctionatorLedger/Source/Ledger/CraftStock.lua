@@ -13,6 +13,7 @@
 -- Reagents for those crafts, merged across items, minus the reagents held (bags, bank, mail; units listed
 -- on the AH are for sale and do not count), go on the shopping list "Ledger Targets" (Targets.Refresh).
 local A = AHLedger
+local L = A.L
 local CS = {}
 A.CraftStock = CS
 
@@ -171,7 +172,7 @@ local function compute(db, now, opts)
     local key, rec = CS.Recipe(db, id, e.recipe, all)
     local held, onAH = inv[id] or 0, listed[id] or 0
     local r = { itemID = id, keep = keep, held = held, listed = onAH, stock = held + onAH, recipe = key }
-    r.name = nameOf(id) or (rec and rec.n) or ("Item " .. id)
+    r.name = nameOf(id) or (rec and rec.n) or L["Item %s"]:format(id)
     r.missing = keep and math.max(0, keep - r.stock) or 0
     local q = rec and tonumber(rec.q) or 1
     r.crafts = r.missing > 0 and math.ceil(r.missing / q - 1e-9) or 0
@@ -231,15 +232,15 @@ function CS.Compute(db, now, opts)
 end
 
 -- Short reason text for the view and the slash command.
-CS.WHY_TEXT = { ["no recipe"] = "no recipe cached", stocked = "stocked", ["no price"] = "price unknown",
-  ["no profit"] = "craft loses money", ["reagents held"] = "reagents held" }
+CS.WHY_TEXT = { ["no recipe"] = L["no recipe cached"], stocked = L["stocked"], ["no price"] = L["price unknown"],
+  ["no profit"] = L["craft loses money"], ["reagents held"] = L["reagents held"] }
 
 function CS.Status(r)
   if r.onList then
-    if r.why == "no profit" or r.why == "no price" then return "extra only (" .. CS.WHY_TEXT[r.why] .. ")" end
-    return "yes"
+    if r.why == "no profit" or r.why == "no price" then return L["extra only (%s)"]:format(CS.WHY_TEXT[r.why]) end
+    return L["yes"]
   end
-  return CS.WHY_TEXT[r.why] or "no"
+  return CS.WHY_TEXT[r.why] or L["no"]
 end
 
 -- ## Slash commands ---------------------------------------------------------------------------------------
@@ -281,17 +282,17 @@ function CS.SlashList(arg)
   arg = arg or ""
   if arg:lower():match("^%s*(.-)%s*$") == "clear" then
     CS.ClearExtras(db)
-    return A.Print("extra crafts cleared from \"" .. A.Targets.LIST_NAME .. "\"")
+    return A.Print(L["extra crafts cleared from \"%s\""]:format(A.Targets.LIST_NAME))
   end
   if arg ~= "" then
     local id, n = CS.ParseCommand(db, arg)
-    if not (id and n) then return A.Print("/fal craftlist <item link, id or name> <crafts> | clear") end
+    if not (id and n) then return A.Print(L["/fal craftlist <item link, id or name> <crafts> | clear"]) end
     local key = CS.Recipe(db, id)
-    if key == nil then return A.Print("no recipe cached for " .. (A.Market.NameOf(id) or ("item " .. id)) .. ": open its profession window first") end
+    if key == nil then return A.Print(L["no recipe cached for %s: open its profession window first"]:format(A.Market.NameOf(id) or L["item %s"]:format(id))) end
     CS.AddCrafts(db, id, n, key, time())
   end
   local items, err, _, skipped = A.Targets.Refresh(true)
-  if not items then return A.Print("shopping list not updated: " .. tostring(err)) end
-  A.Print(string.format("\"%s\": %d items to buy%s", A.Targets.LIST_NAME, items,
-    (skipped or 0) > 0 and string.format(" (%d names still loading)", skipped) or ""))
+  if not items then return A.Print(L["shopping list not updated: %s"]:format(tostring(err))) end
+  A.Print(L["\"%s\": %d items to buy%s"]:format(A.Targets.LIST_NAME, items,
+    (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
 end

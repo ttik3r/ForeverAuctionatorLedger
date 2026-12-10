@@ -1,4 +1,5 @@
 local A = AHLedger
+local L = A.L
 local DB = { ready = false }
 A.DB = DB
 
@@ -49,6 +50,7 @@ local function defaults()
     targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
+    ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
     trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
   }
@@ -62,7 +64,7 @@ local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purc
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
+DB.SKIN_KEYS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
 -- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.
@@ -159,6 +161,7 @@ function DB.MigrateSettings(s)
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
   s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
+  s.useMastercraft = nil -- Mastercraft is no longer read
   migrateWatch(s)
   migrateModules(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in
@@ -622,6 +625,123 @@ local function repairKind(db)
   end
 end
 
+-- A cancel fee that is a purchase's price (FAL-305): the recorder took the money drop of an AH purchase made within
+-- seconds of a cancel as the fee. A failure whose fee equals the price of one purchase within FEE_BUY_WINDOW seconds,
+-- or the sum of a run of one character's purchases of one item in that window, in time order (a commodity buy over
+-- several price tiers records one purchase per tier; mail is read in any order), loses the fee, and so does its
+-- posting's cancelFee. Idempotent: a cleared fee is not looked at again.
+local FEE_BUY_WINDOW = 60
+local function boughtFee(f, purchases)
+  local groups = {}
+  for _, b in ipairs(type(purchases) == "table" and purchases or {}) do
+    if type(b) == "table" and type(b.price) == "number" and math.abs((b.t or 0) - (f.t or 0)) <= FEE_BUY_WINDOW then
+      if b.price == f.fee then return true end
+      if b.itemID then
+        local k = tostring(b.char) .. "/" .. b.itemID
+        local g = groups[k] or {}
+        groups[k] = g
+        g[#g + 1] = b
+      end
+    end
+  end
+  for _, g in pairs(groups) do
+    table.sort(g, function(x, y) return (x.t or 0) < (y.t or 0) end)
+    for first = 1, #g do
+      local sum = 0
+      for last = first, #g do
+        sum = sum + g[last].price
+        if sum == f.fee then return true end
+        if sum > f.fee then break end
+      end
+    end
+  end
+  return false
+end
+
+local function clearBuyFees(db)
+  local function fix(failures, purchases, postings)
+    for _, f in ipairs(type(failures) == "table" and failures or {}) do
+      if type(f) == "table" and f.kind == "cancelled" and type(f.fee) == "number" and f.fee > 0
+         and boughtFee(f, purchases) then
+        f.fee = nil
+        local p = f.postingId and type(postings) == "table" and postings[f.postingId]
+        if type(p) == "table" then p.cancelFee = nil end
+      end
+    end
+  end
+  fix(db.failures, db.purchases, db.postings)
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" then fix(m.failures, m.purchases, m.postings) end
+  end
+end
+
+-- "Unexplained (restricted)" lines in ± pairs (FAL-288): a 0 balance read at a loading screen booked the whole balance
+-- out at one restriction's end, and the next end booked it back plus whatever changed in between. A pair is a
+-- character's next such line, within 10 minutes, that gives back at least what the one before took and at most a
+-- tenth more: both go, and what is left over stays as one line. Returns the plan (index -> false to drop, or the
+-- amount left), or nil when there is nothing to do.
+local RESTRICTED = "Unexplained (restricted)"
+local function restrictedPlan(list)
+  local last, plan = {}, nil
+  for i, r in ipairs(type(list) == "table" and list or {}) do
+    if type(r) == "table" and r.kind == "other" and r.source == RESTRICTED and type(r.amount) == "number" then
+      local c = r.char or ""
+      local j = last[c]
+      local p = j and list[j]
+      local left = p and p.amount < 0 and r.amount + p.amount -- what the second line gives back beyond the first
+      if left and left >= 0 and left * 10 <= -p.amount and (r.t or 0) - (p.t or 0) <= 600 then
+        plan = plan or {}
+        plan[j], plan[i] = false, left ~= 0 and left or false
+        last[c] = nil
+      else
+        last[c] = i
+      end
+    end
+  end
+  return plan
+end
+
+local function applyPlan(list, plan)
+  local count, n = #list, 0
+  for i = 1, count do
+    local left = plan[i]
+    if left == nil or left then
+      if left then list[i].amount = left end
+      n = n + 1; list[n] = list[i]
+    end
+  end
+  for i = count, n + 1, -1 do list[i] = nil end
+  return count - n
+end
+
+-- Applies the fix to one list; returns how many lines went.
+function DB.DropRestrictedPairs(list)
+  local plan = restrictedPlan(list)
+  return plan and applyPlan(list, plan) or 0
+end
+
+-- Once per save (db.restrictedFixed, not a STEPS mark: DB.Remigrate after an import or merge would run it again over
+-- lines the fixed recorder wrote). It deletes records, so at login a safety copy comes first when there is something
+-- to drop; a restore or replace-import (DB.ApplyData) took its own copy of the data before it, which this must keep.
+local function restrictedPairs(db, copy)
+  local lists = { db.other }
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" and type(m.other) == "table" then lists[#lists + 1] = m.other end
+  end
+  local plans, any = {}, false
+  for i, list in ipairs(lists) do
+    plans[i] = restrictedPlan(list)
+    any = any or plans[i] ~= nil
+  end
+  if any then
+    if copy then DB.Safety("before migration") end
+    for i, list in ipairs(lists) do
+      if plans[i] then applyPlan(list, plans[i]) end
+    end
+  end
+  db.restrictedFixed = true
+end
+
 -- Persist a mark for each completed migration. Imports can bring older records back into the save;
 -- merge clears the marks, and restore and replace-import start with fresh defaults.
 local STEPS = {
@@ -630,6 +750,7 @@ local STEPS = {
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
+  { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
 }
 
 function DB.Remigrate(db)
@@ -637,7 +758,8 @@ function DB.Remigrate(db)
   if type(db) == "table" then db.applied = nil end
 end
 
-local function migrate(db, from)
+-- init: the login load (DB.Init), not DB.ApplyData
+local function migrate(db, from, init)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
@@ -659,11 +781,13 @@ local function migrate(db, from)
   if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
+  if type(db.ignoredItems) ~= "table" then db.ignoredItems = {} end -- items left out of every list (Ledger/IgnoredItems)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
   end
+  if not db.restrictedFixed then restrictedPairs(db, init) end
   if not db.candlesCompact then
     DB.CompactCandles(db.candles)
     DB.CompactCandles(db.candlesBW)
@@ -686,8 +810,8 @@ end
 -- DB.MigrateTargets runs, and a restore migrates them again.
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "craftStock",
-  "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "ignoredItems", "craftStock",
+  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
@@ -707,8 +831,7 @@ function DB.RecordAllWarning()
   if keys == 0 then keys = 58525 end
   local daily = keys * (2.39 / 58525)
   local days = A.Prices.DEFAULT_DAYS
-  return string.format("Recording every item can add about %.2f MB per day for %d Auctionator items: " ..
-    "about %.0f MB at the default %d days, before weekly history. Larger saves slow login.",
+  return L["Recording every item can add about %.2f MB per day for %d Auctionator items: about %.0f MB at the default %d days, before weekly history. Larger saves slow login."]:format(
     daily, keys, daily * days, days)
 end
 
@@ -858,11 +981,11 @@ local function checkBlank()
   local prev = DB.BackupInfo().prev
   if prev then
     DB.Restore("prev")
-    warn(string.format("Saved data was empty at login (it held %d records). Restored %d records from the backup taken %s.",
+    warn(L["Saved data was empty at login (it held %d records). Restored %d records from the backup taken %s."]:format(
       before, prev.counts.total, date("%Y-%m-%d %H:%M", prev.t or 0)))
   else
     DB.blank = true
-    warn(string.format("Saved data is empty but it held %d records last session, and there is no backup. Check the SavedVariables file (see the README) before logging out.", before))
+    warn(L["Saved data is empty but it held %d records last session, and there is no backup. Check the SavedVariables file (see the README) before logging out."]:format(before))
   end
 end
 
@@ -911,7 +1034,7 @@ function DB.Init()
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
   if (from or VERSION) < 3 then dropZeroGold(AHLEDGER_DB) end
-  migrate(AHLEDGER_DB, from or VERSION)
+  migrate(AHLEDGER_DB, from or VERSION, true)
   DB.ready = true
   DB.SaveMeta()
   if A.Data then A.Data.Invalidate() end -- the migration edited records in place
@@ -964,6 +1087,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
+  AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart

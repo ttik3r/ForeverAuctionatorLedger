@@ -4,6 +4,7 @@
 -- Rows are rebuilt only when something they depend on changed (res:Refresh compares a signature), never per
 -- frame; selecting an item only repaints the highlight. See docs/design.md, "Market view".
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -42,11 +43,11 @@ end
 -- Columns left to right. prio: the order they are kept in when the pane is narrow; tip: header tooltip, only
 -- where the header alone does not say it.
 local COLS = {
-  { key = "price", title = "Price", w = 62, prio = 1 },
-  { key = "change24", title = "24h", w = 46, prio = 5 },
-  { key = "change", title = "Trend", w = 46, prio = 2, range = true, tip = "Price change over the chosen time range" },
-  { key = "sold", title = "Sold", w = 40, prio = 4, range = true },
-  { key = "net", title = "Net", w = 62, prio = 3, range = true, tip = "Your net on it in the chosen range: sales minus the AH cut and lost deposits" },
+  { key = "price", title = L["Price"], w = 62, prio = 1 },
+  { key = "change24", title = L["24h"], w = 46, prio = 5 },
+  { key = "change", title = L["Trend"], w = 46, prio = 2, range = true, tip = L["Price change over the chosen time range"] },
+  { key = "sold", title = L["Sold"], w = 40, prio = 4, range = true },
+  { key = "net", title = L["Net"], w = 62, prio = 3, range = true, tip = L["Your net on it in the chosen range: sales minus the AH cut and lost deposits"] },
 }
 R.COLS = COLS
 
@@ -77,8 +78,8 @@ R.ClassOf = classOf
 
 -- Category menu: label and Enum.ItemClass id.
 R.CATEGORIES = {
-  { 7, "Trade goods" }, { 0, "Consumables" }, { 4, "Armor" }, { 2, "Weapons" }, { 3, "Gems" },
-  { 9, "Recipes" }, { 1, "Containers" }, { 15, "Miscellaneous" },
+  { 7, L["Trade goods"] }, { 0, L["Consumables"] }, { 4, L["Armor"] }, { 2, L["Weapons"] }, { 3, L["Gems"] },
+  { 9, L["Recipes"] }, { 1, L["Containers"] }, { 15, L["Miscellaneous"] },
 }
 
 local function sortValue(d, key)
@@ -151,7 +152,7 @@ function UI.CreateMarketResults(parent, mv)
     hdr.buttons[key] = b
     return b
   end
-  headerButton("name", "Item", nil, "LEFT")
+  headerButton("name", L["Item"], nil, "LEFT")
   for _, c in ipairs(COLS) do headerButton(c.key, c.title, c.tip, "RIGHT") end
   local hline = hdr:CreateTexture(nil, "ARTWORK")
   hline:SetHeight(1)
@@ -290,7 +291,7 @@ function UI.CreateMarketResults(parent, mv)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         if not shown then GameTooltip:SetText(d.displayName or d.key) end
-        GameTooltip:AddLine(d.pinned and "Right-click: move to a group or unwatch" or "Right-click: pin to the watchlist", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(d.pinned and L["Right-click: move to a group or unwatch"] or L["Right-click: pin to the watchlist"], 0.7, 0.7, 0.7)
         GameTooltip:Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -429,7 +430,7 @@ function UI.CreateMarketResults(parent, mv)
   end
 
   local function groupName(id)
-    for _, g in ipairs(W.Groups(settings())) do if g.id == id then return g.name end end
+    for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
   end
 
   -- Fills sold and net (your records in the range) for the Sold and Net columns.
@@ -480,16 +481,16 @@ function UI.CreateMarketResults(parent, mv)
           if not keep or keep(copy) then add(rowFor(copy, startT, pinnedSet)) end
         end
       end
-      header = "Search results"
-      if #items == 0 then header = inGroup and "No matches in this group (pick All watched to search every item)" or "No matches (names may still be loading)" end
+      header = L["Search results"]
+      if #items == 0 then header = inGroup and L["No matches in this group (pick All watched to search every item)"] or L["No matches (names may still be loading)"] end
     else
       for _, key in ipairs(list) do
         local item = M.Resolve(key, ours)
         if not keep or keep(item) then add(rowFor(item, startT, pinnedSet)) end
       end
-      header = group == "all" and "Watchlist" or (groupName(group) or "Group")
+      header = group == "all" and L["Watchlist"] or (groupName(group) or L["Group"])
       if #items == 0 then
-        header = #list > 0 and "Nothing matches the filters" or (group == "all" and "Nothing pinned yet" or "Nothing in this group yet")
+        header = #list > 0 and L["Nothing matches the filters"] or (group == "all" and L["Nothing pinned yet"] or L["Nothing in this group yet"])
       end
     end
     rows[#rows + 1] = { kind = "header", text = header }

@@ -3,103 +3,109 @@
 -- (a Goblinomics tab or a block of SE.BLOCK_ALIAS) or { page = page key } (A.DB.PAGE_KEYS).
 -- The What's new topic is filled from A.WhatsNew (Core/WhatsNew.lua, generated from CHANGELOG.md).
 local A = AHLedger
+local L = A.L
 local H = {}
 A.Help = H
 
 H.NEW = "new" -- the What's new topic
 
 H.TOPICS = {
-  { key = "start", title = "Getting started", q = {
-    { q = "What does the addon do?",
-      a = "It records what you post, sell, buy, cancel and let expire at the auction house, with the real AH cut and deposits, so you see what you really earned." },
-    { q = "Ledger or Goblinomics?",
-      a = "Ledger is the default: your records, Activity, Market, Bags and Stats. Goblinomics adds trading tools: Plan, Sniper, Crafts, Disenchant and Vendor. Click the goblin logo to switch. Both use the same records.",
+  { key = "start", title = L["Getting started"], q = {
+    { q = L["What does the addon do?"],
+      a = L["It records what you post, sell, buy, cancel and let expire at the auction house, with the real AH cut and deposits, so you see what you really earned."] },
+    { q = L["Ledger or Goblinomics?"],
+      a = L["Ledger is the default: your records, Activity, Market, Bags and Stats. Goblinomics adds trading tools: Plan, Sniper, Crafts, Disenchant and Vendor. Click the goblin logo to switch. Both use the same records."],
       link = { settings = "general" } },
-    { q = "Where do I start?",
-      a = "Open the window with the minimap button or /fal. Post and sell as usual: the addon records it. The Ledger page shows what came in and went out.",
+    { q = L["Where do I start?"],
+      a = L["Open the window with the minimap button or /fal. Post and sell as usual: the addon records it. The Ledger page shows what came in and went out."],
       link = { page = "ledger" } },
-    { q = "Can I turn parts off?",
-      a = "Yes. Modules turns pages, tools, tooltip lines and alerts on or off, with no reload.",
+    { q = L["Can I turn parts off?"],
+      a = L["Yes. Modules turns pages, tools, tooltip lines and alerts on or off, with no reload."],
       link = { settings = "modules" } },
-    { q = "How do I run setup again?",
-      a = "Profiles in Settings > General has Run setup again, or type /fal setup.",
+    { q = L["How do I run setup again?"],
+      a = L["Profiles in Settings > General has Run setup again, or type /fal setup."],
       link = { settings = "general", tab = "profiles" } },
   } },
-  { key = "prices", title = "Where prices come from", q = {
-    { q = "Where do prices come from?",
-      a = "From Auctionator only. The addon never scans the auction house itself. Scan with Auctionator and the prices here update." },
-    { q = "Why is a price missing or old?",
-      a = "Auctionator has not seen that item lately. Scan at the auction house, then look again." },
-    { q = "Is price history kept?",
-      a = "After each Auctionator scan the addon keeps daily prices, then weekly ones, for the Market chart. Data & backups sets how long.",
+  { key = "prices", title = L["Where prices come from"], q = {
+    { q = L["Where do prices come from?"],
+      a = L["From Auctionator only. The addon never scans the auction house itself. Scan with Auctionator and the prices here update."] },
+    { q = L["Why is a price missing or old?"],
+      a = L["Auctionator has not seen that item lately. Scan at the auction house, then look again."] },
+    { q = L["Is price history kept?"],
+      a = L["After each Auctionator scan the addon keeps daily prices, then weekly ones, for the Market chart. Data & backups sets how long."],
       link = { settings = "data" } },
-    { q = "Does anything leave my game?",
-      a = "No. Everything stays in your saved variables. Nothing is sent anywhere." },
+    { q = L["Does anything leave my game?"],
+      a = L["No. Everything stays in your saved variables. Nothing is sent anywhere."] },
   } },
-  { key = "mail", title = "Opening the mailbox", q = {
-    { q = "Why open the mailbox?",
-      a = "Sales, expired and cancelled auctions arrive by mail. They are recorded when you open the mailbox, so open it after you post or sell." },
-    { q = "I use a mail opener addon.",
-      a = "That works. If a mail is taken before its invoice loads, the row is marked (estimated) in Activity and fixed once the invoice can be read.",
+  { key = "mail", title = L["Opening the mailbox"], q = {
+    { q = L["Why open the mailbox?"],
+      a = L["Sales, expired and cancelled auctions arrive by mail. They are recorded when you open the mailbox, so open it after you post or sell."] },
+    { q = L["I use a mail opener addon."],
+      a = L["That works. If a mail is taken before its invoice loads, the row is marked (estimated) in Activity and fixed once the invoice can be read."],
       link = { page = "activity" } },
-    { q = "What is the mail helper?",
-      a = "At the mailbox, a panel beside Send Mail fills a mail to an alt with items from your bags. You still press Send yourself.",
+    { q = L["What is the mail helper?"],
+      a = L["At the mailbox, a panel beside Send Mail fills a mail to an alt with items from your bags. You still press Send yourself."],
       link = { settings = "chat", tab = "mail" } },
   } },
-  { key = "chance", title = "Sell chance badges", q = {
-    { q = "What is sell chance?",
-      a = "The chance a listed unit sells within 24 hours, from the hours you listed the item and its sales in the last 30 days. The same number shows everywhere." },
-    { q = "What does low confidence mean?",
-      a = "Under 3 sales or under 2 hours listed. Treat the number as a rough guess until you have more history." },
-    { q = "What does stale mean?",
-      a = "Nothing was posted or sold for over 3 days, so the number may be out of date." },
-    { q = "What do AH, VENDOR and DISENCHANT mean in tooltips?",
-      a = "The way to sell the item that pays the most after fees and your sell chance.",
+  { key = "chance", title = L["Sell chance badges"], q = {
+    { q = L["What is sell chance?"],
+      a = L["The chance a listed unit sells within 24 hours, from the hours you listed the item and its sales in the last 30 days. The same number shows everywhere."] },
+    { q = L["What does low confidence mean?"],
+      a = L["Under 3 sales or under 2 hours listed. Treat the number as a rough guess until you have more history."] },
+    { q = L["What does stale mean?"],
+      a = L["Nothing was posted or sold for over 3 days, so the number may be out of date."] },
+    { q = L["What do AH, VENDOR and DISENCHANT mean in tooltips?"],
+      a = L["The way to sell the item that pays the most after fees and your sell chance."],
       link = { settings = "tooltips" } },
   } },
-  { key = "sniper", title = "Sniper buying", q = {
-    { q = "Where is the Sniper?",
-      a = "Turn on Goblinomics mode. At the auction house, the panel has a Sniper tab.",
+  { key = "sniper", title = L["Sniper buying"], q = {
+    { q = L["Where is the Sniper?"],
+      a = L["Turn on Goblinomics mode. At the auction house, the panel has a Sniper tab."],
       link = { settings = "goblinomics", tab = "sniper" } },
-    { q = "Does it buy on its own?",
-      a = "Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it." },
-    { q = "What does it suggest?",
-      a = "Items seen today at or below your buy share of the usual price, that sell often and make a profit after the AH cut.",
+    { q = L["Does it buy on its own?"],
+      a = L["Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it."] },
+    { q = L["What stops a buy that costs too much?"],
+      a = L["Buy safety checks your available gold, your per-purchase cap, and your bag space. By default, a higher price requires a separate press of Buy in the confirmation window."],
+      link = { settings = "goblinomics", tab = "sniper" } },
+    { q = L["What does it suggest?"],
+      a = L["Items seen today at or below your buy share of the usual price, that sell often and make a profit after the AH cut."],
       link = { settings = "goblinomics", tab = "picks" } },
-    { q = "Can I use keys or the mouse wheel?",
-      a = "Set the Scan and Buy keys in Key bindings. With the mouse over the results, wheel up buys or confirms and wheel down skips.",
+    { q = L["Can I use keys or the mouse wheel?"],
+      a = L["Set the Scan and Buy keys in Key bindings. With the mouse over the results, wheel up buys or confirms and wheel down skips."],
       link = { settings = "keys" } },
   } },
-  { key = "data", title = "Import and backups", q = {
-    { q = "Can I bring in my old history?",
-      a = "Yes: from Journalator, Auctionator and TSM. Undo last import removes what an import added.",
+  { key = "data", title = L["Import and backups"], q = {
+    { q = L["Can I bring in my old history?"],
+      a = L["Yes: from Journalator, Auctionator and TSM. Undo last import removes what an import added."],
       link = { settings = "data" } },
-    { q = "Are my records backed up?",
-      a = "Two copies are kept: the state at login, and a safety copy before a reset, erase, import or restore. Data & backups can restore them." },
-    { q = "What do backups leave out?",
-      a = "Price history, inventory, gold and recipes. Records, settings and the import log are kept." },
-    { q = "Can I move my data?",
-      a = "Export gives your records and settings as text. Import string reads it back: it keeps a safety copy first, then merges or replaces." },
+    { q = L["Are my records backed up?"],
+      a = L["Two copies are kept: the state at login, and a safety copy before a reset, erase, import or restore. Data & backups can restore them."] },
+    { q = L["What do backups leave out?"],
+      a = L["Price history, inventory, gold and recipes. Records, settings and the import log are kept."] },
+    { q = L["Can I move my data?"],
+      a = L["Export gives your records and settings as text. Import string reads it back: it keeps a safety copy first, then merges or replaces."] },
   } },
-  { key = "bugs", title = "Reporting a bug", q = {
-    { q = "How do I report a bug?",
-      a = "Type /fal bug. A window shows a plain report. Copy it and paste it into a GitHub issue." },
-    { q = "What is in the report?",
-      a = "Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it." },
-    { q = "Is anything sent?",
-      a = "No. You copy the report yourself." },
+  { key = "bugs", title = L["Reporting a bug"], q = {
+    { q = L["How do I report a bug?"],
+      a = L["Type /fal bug. A window shows a plain report. Copy it and paste it into a GitHub issue."] },
+    { q = L["What is in the report?"],
+      a = L["Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] },
+    { q = L["Is anything sent?"],
+      a = L["No. You copy the report yourself."] },
+    { q = L["Is there a Discord?"],
+      a = L["Yes: discord.gg/ah7rYrht85. Bugs go in #bugs, questions in #help and ideas in #suggestions."] },
   } },
-  { key = "commands", title = "Commands", q = {
-    { q = "Opening things",
-      a = "/fal opens the window. /fal ledger, activity, market, bags and stats open a page. /fal options opens Settings. /fal help opens this page." },
-    { q = "Goblinomics",
-      a = "/fal pro on or off switches the mode. /fal plan and /fal sniper open those pages." },
-    { q = "Your data",
-      a = "/fal export, /fal import string, /fal restore and /fal size." },
-    { q = "Everything else",
-      a = "/fal bug for a bug report, /fal new for what changed, /fal setup to run setup again. /fal with any other word lists every command." },
+  { key = "commands", title = L["Commands"], q = {
+    { q = L["Opening things"],
+      a = L["/fal opens the window. /fal ledger, activity, market, bags and stats open a page. /fal options opens Settings. /fal help opens this page."] },
+    { q = L["Goblinomics"],
+      a = L["/fal pro on or off switches the mode. /fal plan and /fal sniper open those pages."] },
+    { q = L["Your data"],
+      a = L["/fal export, /fal import string, /fal restore and /fal size."] },
+    { q = L["Everything else"],
+      a = L["/fal bug for a bug report, /fal new for what changed, /fal setup to run setup again. /fal with any other word lists every command."] },
   } },
-  { key = H.NEW, title = "What's new", q = {} },
+  { key = H.NEW, title = L["What's new"], q = {} },
 }
 
 -- The topics, the What's new one filled from A.WhatsNew (newest release first) on first use.
@@ -108,15 +114,15 @@ function H.Topics()
   if not filled then
     filled = true
     local q = H.Topic(H.NEW).q
-    q[#q + 1] = { q = "Seeing this again", a = "Type /fal new, or click ? beside the cog." }
+    q[#q + 1] = { q = L["Seeing this again"], a = L["Type /fal new, or click ? beside the cog."] }
     local notes = type(A.WhatsNew) == "table" and A.WhatsNew or {}
     for _, r in ipairs(notes) do
       local lines = {}
       for _, item in ipairs(r.items or {}) do lines[#lines + 1] = "- " .. item end
-      q[#q + 1] = { q = "Version " .. tostring(r.version) .. (r.date and r.date ~= "" and (" (" .. r.date .. ")") or ""),
+      q[#q + 1] = { q = L["Version "] .. tostring(r.version) .. (r.date and r.date ~= "" and (" (" .. r.date .. ")") or ""),
         a = table.concat(lines, "\n") }
     end
-    if #notes == 0 then q[#q + 1] = { q = "No release notes yet", a = "Notes show here after an update." } end
+    if #notes == 0 then q[#q + 1] = { q = L["No release notes yet"], a = L["Notes show here after an update."] } end
   end
   return H.TOPICS
 end
@@ -169,7 +175,7 @@ function H.CheckNews(db, version, needsSetup, notes)
   if type(seen) ~= "string" or not listed then db.whatsNewSeen = version; return nil end
   if needsSetup then return nil end
   db.whatsNewSeen = version
-  return "Updated to " .. version .. ". /fal new shows what changed."
+  return L["Updated to %s. /fal new shows what changed."]:format(version)
 end
 
 -- The player opened What's new: no line for this version.

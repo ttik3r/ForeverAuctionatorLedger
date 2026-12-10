@@ -6,6 +6,7 @@
 -- Breakdown's, so they equal the Crafts list row of the same recipe. Above the table, Keep - [n] + sets the
 -- product's target (Ledger/Targets.lua) and the line under it says what you have and where the shortfall goes.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -22,7 +23,7 @@ local function money(v) return v and U.CoinsShort(v) or S.Color("-", "dim") end
 
 local function nameOf(id)
   local n = M.NameOf(id)
-  if not n then M.RequestName(id); n = "Item " .. id end
+  if not n then M.RequestName(id); n = L["Item %s"]:format(id) end
   return n
 end
 
@@ -38,8 +39,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   d.frame = f
 
   -- Head: Back, the product, Open in Market.
-  d.back = S.FitWidth(S.Button(f, "< Crafts", 80, 24, function() onBack() end), 80)
-  d.market = S.FitWidth(S.Button(f, "Open in Market", 110, 24, function() if d.row then onMarket(d.row.itemID) end end), 110)
+  d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, 24, function() onBack() end), 80)
+  d.market = S.FitWidth(S.Button(f, L["Open in Market"], 110, 24, function() if d.row then onMarket(d.row.itemID) end end), 110)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
 
   -- The five tiles with arrows between them, in reading order.
@@ -66,7 +67,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   -- Keep: the product's target. Enter in the box sets it; - and + step it; 0 removes it.
   local T = A.Targets
   local BTN_H = S.Compact("btnH")
-  d.keepLabel = S.Label(f, "KEEP", C.label)
+  d.keepLabel = S.Label(f, L["KEEP"], C.label)
   d.minus = S.Button(f, "-", 26, BTN_H, function() d:SetKeep(d:Keep() - 1) end)
   d.field = S.SearchBox(f, "0")
   d.field:SetWidth(52)
@@ -81,8 +82,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   -- Reagent table.
   d.head = CreateFrame("Frame", nil, f)
   d.cols = {}
-  for _, def in ipairs({ { "name", "Material", "LEFT" }, { "source", "Price from", "LEFT" }, { "held", "Have", "RIGHT" },
-      { "qty", "Qty", "RIGHT" }, { "unit", "Each", "RIGHT" }, { "cost", "Cost", "RIGHT" } }) do
+  for _, def in ipairs({ { "name", L["Material"], "LEFT" }, { "source", L["Price from"], "LEFT" }, { "held", L["Have"], "RIGHT" },
+      { "qty", L["Qty"], "RIGHT" }, { "unit", L["Each"], "RIGHT" }, { "cost", L["Cost"], "RIGHT" } }) do
     local fs = S.Label(d.head, def[2], C.label)
     fs:SetJustifyH(def[3])
     d.cols[def[1]] = fs
@@ -259,37 +260,37 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     f:Show()
     self.title:SetText(rowData.itemName)
     local rec = rowData.recipe
-    local made = bd.outQty == 1 and "1 unit" or (bd.outQty .. " units")
-    local bits = { (rec.p and (rec.p .. ", ") or "") .. #rec.r .. (#rec.r == 1 and " material" or " materials") .. ", makes " .. made .. " per craft" }
-    if rowData.canCraft and rowData.canCraft > 0 then bits[#bits + 1] = rowData.canCraft .. " craftable from what you hold" end
+    local made = bd.outQty == 1 and L["1 unit"] or L["%s units"]:format(bd.outQty)
+    local bits = { (rec.p and (rec.p .. ", ") or "") .. (#rec.r == 1 and L["%s material"] or L["%s materials"]):format(#rec.r) .. ", " .. L["makes %s per craft"]:format(made) }
+    if rowData.canCraft and rowData.canCraft > 0 then bits[#bits + 1] = L["%s craftable from what you hold"]:format(rowData.canCraft) end
     local cutPct = string.format("%.0f%%", bd.cutRatio * 100)
-    self.tiles.price.label:SetText(("Price"):upper())
+    self.tiles.price.label:SetText((L["Price"]):upper())
     self.tiles.price.value:SetText(money(bd.gross and math.floor(bd.gross)))
-    self.tiles.cut.label:SetText(("AH cut " .. cutPct):upper())
+    self.tiles.cut.label:SetText((L["AH cut %s"]:format(cutPct)):upper())
     self.tiles.cut.value:SetText(bd.cutAmt and S.Color("-" .. U.CoinsShort(bd.cutAmt), "red") or money(nil))
-    self.tiles.sell.label:SetText(("Sells for"):upper())
+    self.tiles.sell.label:SetText((L["Sells for"]):upper())
     self.tiles.sell.value:SetText(money(bd.net))
-    self.tiles.cost.label:SetText(("Materials"):upper())
+    self.tiles.cost.label:SetText((L["Materials"]):upper())
     self.tiles.cost.value:SetText(money(bd.cost))
-    self.tiles.profit.label:SetText((bd.margin and ("Profit (" .. string.format("%+.0f%%", bd.margin * 100) .. ")") or "Profit"):upper())
-    self.tiles.profit.value:SetText(bd.profit and S.Signed(bd.profit) or S.Color("unknown", "dim"))
+    self.tiles.profit.label:SetText((bd.margin and L["Profit (%s)"]:format(string.format("%+.0f%%", bd.margin * 100)) or L["Profit"]):upper())
+    self.tiles.profit.value:SetText(bd.profit and S.Signed(bd.profit) or S.Color(L["unknown"], "dim"))
 
     if bd.unitSell then
-      bits[#bits + 1] = (bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell) .. " each, "
-        .. (A.Crafting.SOURCE_LABEL[bd.sellSource] or bd.sellSource)
+      bits[#bits + 1] = L["%s each, %s"]:format((bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell),
+        A.Crafting.SOURCE_LABEL[bd.sellSource] or bd.sellSource)
     end
     if bd.perHour then
-      bits[#bits + 1] = string.format("%s an hour at your pace of %.1f crafts an hour", U.CoinsShort(bd.perHour), bd.craftsPerHour)
+      bits[#bits + 1] = L["%s an hour at your pace of %.1f crafts an hour"]:format(U.CoinsShort(bd.perHour), bd.craftsPerHour)
     end
-    if bd.deposit then bits[#bits + 1] = "deposit " .. U.CoinsShort(bd.deposit) .. " if posted for 24 h, back when it sells" end
+    if bd.deposit then bits[#bits + 1] = L["deposit %s if posted for 24 h, back when it sells"]:format(U.CoinsShort(bd.deposit)) end
     self.note:SetText(table.concat(bits, "; "))
     if bd.profit then
       self.warn:SetText("")
     else
       local names = {}
       for _, id in ipairs(bd.missing) do names[#names + 1] = nameOf(id) end
-      self.warn:SetText("Profit unknown: " .. bd.reason .. (#names > 0 and (" (" .. table.concat(names, ", ") .. ")") or "")
-        .. ". Scan the Auction House or open the item once so Auctionator has a price for it.")
+      self.warn:SetText(L["Profit unknown: %s%s. Scan the Auction House or open the item once so Auctionator has a price for it."]:format(bd.reason,
+        #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or ""))
     end
 
     for i, line in ipairs(bd.reagents) do
@@ -299,7 +300,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       local held = line.held
       r.f.held:SetText(held and S.Color(tostring(held), held >= line.qty and "green" or "dim") or "")
       r.f.qty:SetText(tostring(line.qty))
-      r.f.unit:SetText(line.unit and U.CoinsShort(line.unit) or S.Color("no price", "orange"))
+      r.f.unit:SetText(line.unit and U.CoinsShort(line.unit) or S.Color(L["no price"], "orange"))
       r.f.cost:SetText(line.cost and U.CoinsShort(line.cost) or S.Color("-", "dim"))
     end
     self:ShowKeep()
@@ -330,16 +331,16 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     local keep = self:Keep()
     local have = T.Have(db, now)[id] or 0
     if not self.field.edit:HasFocus() then self.field:SetText(tostring(keep)) end
-    local text = "Have " .. have .. " across your characters."
+    local text = L["Have %s across your characters."]:format(have)
     local short = math.max(0, keep - have)
     if keep == 0 then
-      text = text .. " No target: set Keep and what is short goes on \"" .. T.LIST_NAME .. "\"."
+      text = text .. " " .. L["No target: set Keep and what is short goes on \"%s\"."]:format(T.LIST_NAME)
     elseif short == 0 then
-      text = text .. " Stocked: nothing goes on \"" .. T.LIST_NAME .. "\"."
+      text = text .. " " .. L["Stocked: nothing goes on \"%s\"."]:format(T.LIST_NAME)
     else
       local r = T.Row(db, id, now)
-      text = text .. " Short " .. short .. ": " .. (r and r.onList and ("goes on \"" .. T.LIST_NAME .. "\".")
-        or ("not on \"" .. T.LIST_NAME .. "\" (" .. (r and T.Status(r) or T.WHY_TEXT.ended) .. ")."))
+      text = text .. " " .. (r and r.onList and L["Short %s: goes on \"%s\"."]:format(short, T.LIST_NAME)
+        or L["Short %s: not on \"%s\" (%s)."]:format(short, T.LIST_NAME, r and T.Status(r) or T.WHY_TEXT.ended))
     end
     self.keepNote:SetText(text)
     self.minus:SetEnabled(keep > 0)

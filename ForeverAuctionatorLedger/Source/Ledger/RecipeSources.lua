@@ -11,6 +11,7 @@
 --   AHLEDGER_DB.knownRecipes[char][recipeID] = true: recipes the character has learned, from its profession
 --     window scans (Recorder/Recipes.lua).
 local A = AHLedger
+local L = A.L
 local RS = {}
 A.RecipeSources = RS
 
@@ -123,25 +124,21 @@ function RS.Chars(db)
   return out
 end
 
--- fn(row) -> true when char knows the row's recipe: our scans (knownRecipes, the recipe cache's knowers) or
--- Mastercraft's list of char's recipes.
+-- fn(row) -> true when char knows the row's recipe: our scans (knownRecipes, the recipe cache's knowers).
 function RS.Knower(db, char)
   local own = type(db.knownRecipes) == "table" and db.knownRecipes[char]
   own = type(own) == "table" and own or nil
-  local mc = A.Mastercraft and A.Mastercraft.CharData and A.Mastercraft.CharData(char)
   return function(row)
     local id = row.spell
     if not id then return false end
     if own and own[id] then return true end
     local rec = type(db.recipes) == "table" and db.recipes[id]
-    if type(rec) == "table" and type(rec.kb) == "table" and rec.kb[char] then return true end
-    local list = mc and mc.known and row.prof and mc.known[row.prof]
-    return type(list) == "table" and list[id] == true
+    return type(rec) == "table" and type(rec.kb) == "table" and rec.kb[char] == true
   end
 end
 
 -- char's skill in prof (Crafting.Skill), memoised in skills = { [char] = { [prof] = skill or false } } when given:
--- without a reading of our own it asks Mastercraft, which rebuilds the character's data on every call.
+-- a missing skill is looked up once per character and profession.
 local function skillOf(db, char, prof, skills)
   if not skills then return A.Crafting.Skill(db, char, prof) end
   local per = skills[char]
@@ -246,8 +243,8 @@ function RS.Vendors(row, fac)
 end
 
 local function costText(price, currency, amount)
-  if type(price) == "number" and price > 0 then return " for " .. A.Util.CoinsShort(price) end
-  if currency then return " for " .. (amount and (amount .. " ") or "") .. currency end
+  if type(price) == "number" and price > 0 then return L[" for %s"]:format(A.Util.CoinsShort(price)) end
+  if currency then return L[" for %s"]:format((amount and (amount .. " ") or "") .. currency) end
   return ""
 end
 
@@ -255,38 +252,38 @@ end
 function RS.WhereText(row)
   if row.seen then
     local s = row.seen[1]
-    local where = s.zone and (tostring(s.name or "a vendor") .. " (" .. s.zone .. ")") or tostring(s.name or "a vendor")
-    local more = #row.seen > 1 and string.format(", +%d more", #row.seen - 1) or ""
-    return "Sold by " .. where .. costText(s.price, s.currency, s.amount) .. more, false
+    local where = s.zone and (tostring(s.name or L["a vendor"]) .. " (" .. s.zone .. ")") or tostring(s.name or L["a vendor"])
+    local more = #row.seen > 1 and L[", +%d more"]:format(#row.seen - 1) or ""
+    return L["Sold by %s"]:format(where) .. costText(s.price, s.currency, s.amount) .. more, false
   end
   if row.kind == "vendor" then
     local names = {}
     for _, id in ipairs(RS.Vendors(row, myFaction())) do names[#names + 1] = npcText(id) end
-    local first = names[1] or "a vendor"
-    local more = #names > 1 and string.format(", +%d more", #names - 1) or ""
-    return "Sold by " .. first .. costText(row.cost) .. more, true
+    local first = names[1] or L["a vendor"]
+    local more = #names > 1 and L[", +%d more"]:format(#names - 1) or ""
+    return L["Sold by %s"]:format(first) .. costText(row.cost) .. more, true
   end
   if row.kind == "drop" then
     local m = row.mobs and row.mobs[1]
     local who = m and npcText(m[1])
-    if not who then return "Drops in the world", true end
+    if not who then return L["Drops in the world"], true end
     local n = row.mobCount or #row.mobs
-    return "Drops from " .. who .. string.format(" %.1f%%", m[2]) .. (n > 1 and string.format(", +%d more", n - 1) or ""), true
+    return L["Drops from %s"]:format(who) .. string.format(" %.1f%%", m[2]) .. (n > 1 and L[", +%d more"]:format(n - 1) or ""), true
   end
   if row.kind == "quest" then
     local q = RS.Data().quests[row.quest]
     local who = q and q[1] and npcText(q[1])
-    return who and ("Quest from " .. who) or "Quest reward", true
+    return who and L["Quest from %s"]:format(who) or L["Quest reward"], true
   end
-  return "New in Forever: no vendor seen yet", false
+  return L["New in Forever: no vendor seen yet"], false
 end
 
 -- The source in a word, for a list column too narrow for WhereText (the row's tooltip has the whole line).
 function RS.SourceLabel(row)
-  if row.seen or row.kind == "vendor" then return "Vendor" end
-  if row.kind == "drop" then return "Drop" end
-  if row.kind == "quest" then return "Quest" end
-  return "Not seen yet"
+  if row.seen or row.kind == "vendor" then return L["Vendor"] end
+  if row.kind == "drop" then return L["Drop"] end
+  if row.kind == "quest" then return L["Quest"] end
+  return L["Not seen yet"]
 end
 
 -- Character list for a line: "A, B" or "A, B +3".

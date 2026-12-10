@@ -10,17 +10,19 @@
 --            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
 --   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior
 --            estimate when you never posted the item
---   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
+--   de       ItemStats.Destroy (DEDeals.Yield: measured disenchants, else the table; Auctionator's value only when neither is priced); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
 -- Openable items (lockboxes, junkboxes, clams) are skipped. Bound and quest items are judged first (SA.Plan): a
 -- bound item never goes to the AH, and a soulbound one is disenchanted only when this character can (it cannot
 -- be mailed to an enchanter); a quest item a quest still uses (SA.QuestUse: it starts one, or a quest in the log
 -- asks for it or hands it out) is kept, one no quest uses is priced like the rest without the AH when quest-bound,
 -- and destroyed when the client says no vendor buys it. Any doubt (log not loaded, a quest no objective explains,
--- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) and the units Targets holds back (SA.HoldBack)
--- are priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
--- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, Plan, QuestUse, CanDisenchant and
--- Group are pure (tested offline).
+-- price not cached) gives no verdict. A profession tool this character uses (SA.ToolInUse: a Skinning Knife for a
+-- skinner, a fishing pole for an angler; any tool while its professions are unknown) is kept. Kept items
+-- (Ledger/Kept.lua), those tools and the units Targets holds back (SA.HoldBack) are priced like the rest but listed in
+-- a Keep group after the sell ways, outside the totals. The bag list is built in batches across frames and rebuilt
+-- debounced. TooltipFlags, SkipReason, Plan, QuestUse, ToolSkills, ToolInUse, CanDisenchant and Group are pure (tested
+-- offline).
 local A = AHLedger
 local U = A.Util
 local SA = {}
@@ -33,9 +35,10 @@ SA.DEBOUNCE = 1.0   -- seconds of bag quiet before the list is rebuilt
 
 SA.ACTIONS = { "ah", "vendor", "de" } -- list order
 SA.KEEP = "keep" -- the group of kept items, after the ways (not a way: nothing is sold)
-SA.LABEL = { ah = "AH", vendor = "Vendor", de = "Disenchant" }
-SA.SHORT = { ah = "AH", vendor = "vendor", de = "DE" }
-SA.GROUP_LABEL = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant", keep = "Keep" }
+SA.LABEL = { ah = A.L["AH"], vendor = A.L["Vendor"], de = A.L["Disenchant"] }
+SA.SHORT = { ah = A.L["AH"], vendor = A.L["vendor"], de = A.L["DE"] }
+SA.GROUP_LABEL = { ah = A.L["Post on the AH"], vendor = A.L["Sell to a vendor"], de = A.L["Disenchant"], keep = A.L["Keep"] }
+SA.GROUP_NAME = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant", keep = "Keep" } -- English, for CSV
 SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee", keep = "|cff80c0ff" }
 
 -- ## Item filters -----------------------------------------------------------------------
@@ -78,6 +81,7 @@ end
 -- ## Bound and quest items -------------------------------------------------------------------
 
 SA.QUEST_KEEP = { best = "keep", kept = true, quest = true } -- a quest still uses it
+SA.TOOL_KEEP = { best = "keep", kept = true, tool = true }   -- a profession tool this character uses
 SA.DESTROY = { best = "destroy", destroy = true }             -- a quest item no quest uses, worth nothing
 
 -- Drops pcall's status. Results pass straight through: a table of them would lose trailing values after a leading nil.
@@ -197,11 +201,11 @@ function SA.QuestLogOf(ctx)
   return SA.QuestLogNow()
 end
 
--- How an item is priced. it = { bound, soul, account, quest, starts, openable, classID, itemID, name, link },
+-- How an item is priced. it = { bound, soul, account, quest, starts, openable, classID, subClassID, itemID, name, link },
 -- ctx = SA.Context. Returns { skip = reason, inUse } (not priced: openable, or a quest item a quest uses or whose
 -- use is unknown; inUse = a quest uses it) or { noAH (bound or quest-bound: no AH way), deSelf (disenchanted only
 -- by this character: bound, not account-bound), quest (a quest item no quest uses), why (the skip reason when
--- no way pays) }.
+-- no way pays), tool (a profession tool this character uses: kept, SA.ToolInUse) }.
 function SA.Plan(it, ctx)
   if it.openable then return { skip = "openable" } end
   local p = {}
@@ -212,7 +216,77 @@ function SA.Plan(it, ctx)
   end
   if it.bound or it.quest then p.noAH = true end
   if it.bound then p.deSelf, p.why = not it.account, p.why or "soulbound" end
+  if SA.ToolInUse(it, ctx) then p.tool = true end
   return p
+end
+
+-- ## Profession tools ----------------------------------------------------------------------
+
+-- Profession skill lines are SkillLine.db2 IDs (GetProfessionInfo's 7th value). The WoW: Forever client also has a
+-- tier line under each profession (ParentSkillLineID, build 1.60.1.71309): folded into it here.
+local ALCHEMY, BLACKSMITHING, COOKING, ENCHANTING, ENGINEERING, FISHING, MINING, SKINNING = 171, 164, 185, 333, 202, 356, 186, 393
+SA.SKILL_PARENT = { [2937] = 171, [2938] = 164, [2939] = 185, [2940] = 333, [2941] = 202, [2942] = 129, [2943] = 356,
+  [2944] = 182, [2945] = 165, [2946] = 186, [2947] = 393, [2948] = 197 }
+
+-- The items the Forever client gives a tool category (ItemSparse.db2 TotemCategoryID, build 1.60.1.71309), by item ID:
+-- the professions that use each. The client has no API for an item's tool category and a tool's tooltip names none,
+-- and the class says nothing (the Skinning Knife is a one-hand Miscellaneous weapon, the rods are Trade Goods), so
+-- the list is the data. Shaman totems are class tools, not profession ones. Fishing poles go by their weapon subclass.
+SA.TOOLS = {
+  [2901] = { MINING }, [6206] = { MINING },                                  -- Mining Pick, Rock Chipper
+  [5956] = { BLACKSMITHING }, [285280] = { BLACKSMITHING }, [285281] = { BLACKSMITHING }, -- Blacksmith Hammers
+  [7005] = { SKINNING }, [269716] = { SKINNING },                            -- Skinning Knife, Keen Skinning Knife
+  [6219] = { ENGINEERING }, [10498] = { ENGINEERING },                       -- Arclight Spanner, Gyromatic Micro-Adjustor
+  [6218] = { ENCHANTING }, [6339] = { ENCHANTING }, [11130] = { ENCHANTING }, [11145] = { ENCHANTING },
+  [16207] = { ENCHANTING },                                                  -- Runed Copper to Arcanite Rods
+  [9149] = { ALCHEMY }, [13503] = { ALCHEMY },                               -- Philosopher's Stone, Alchemist's Stone
+  [260811] = { BLACKSMITHING, MINING, SKINNING, ENGINEERING, COOKING },      -- Gnomish Army Knife
+}
+local WEAPON, FISHING_POLE, POLE_USERS = 2, 20, { FISHING }
+
+-- The professions that use an item as their tool ({ skill line, ... }), nil when it is none.
+function SA.ToolSkills(itemID, classID, subClassID)
+  local t = itemID and SA.TOOLS[itemID]
+  if t then return t end
+  if classID == WEAPON and subClassID == FISHING_POLE then return POLE_USERS end
+  return nil
+end
+
+-- The current character's professions as { [skill line] = true } (empty: none learned), every line the client names
+-- (tier lines folded, SA.SKILL_PARENT); nil when the client cannot tell: no API, a call fails, or a profession it
+-- lists has no readable skill line.
+function SA.Professions()
+  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return nil end
+  local idx = { pcall(GetProfessions) } -- true, prof1, prof2, archaeology, fishing, cooking: nil where not learned
+  if not idx[1] then return nil end
+  local have = {}
+  for k = 2, 6 do
+    if idx[k] ~= nil then
+      local line = select(8, pcall(GetProfessionInfo, idx[k])) -- the 7th value after pcall's status; nil when it fails
+      if not readable(line) or type(line) ~= "number" then return nil end
+      have[SA.SKILL_PARENT[line] or line] = true
+    end
+  end
+  return have
+end
+
+-- The professions of a pass: ctx.profs when set (false: unknown), else SA.Professions, read once.
+function SA.ProfessionsOf(ctx)
+  if ctx.profs == nil then ctx.profs = SA.Professions() or false end
+  return ctx.profs or nil
+end
+
+-- Is the item a profession tool this character uses? it = { itemID, classID, subClassID }. A tool also counts while
+-- the character's professions are unknown: selling a tool still in use costs more than keeping one that is not.
+function SA.ToolInUse(it, ctx)
+  local skills = SA.ToolSkills(it.itemID, it.classID, it.subClassID)
+  if not skills then return false end
+  local have = SA.ProfessionsOf(ctx)
+  if not have then return true end
+  for _, s in ipairs(skills) do
+    if have[s] then return true end
+  end
+  return false
 end
 
 -- classID, subClassID of an item (StatsMore.ClassOf, GetItemInfoInstant), nil when unknown.
@@ -289,6 +363,8 @@ local function skillTooLow(ctx, item)
   return need ~= nil and skill < need
 end
 
+SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character cannot disenchant
+
 -- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
@@ -325,15 +401,17 @@ function SA.Evaluate(item, ctx)
 end
 
 -- Tooltip verdict for an item (cached a few seconds), or nil when skipped or worthless: SA.QUEST_KEEP for a quest
--- item a quest uses, SA.DESTROY for one no quest uses that nothing pays for (the client says no vendor buys it:
--- sell price 0, with the Vendor module on). A bound or quest item gets one only in this character's bags or bank.
+-- item a quest uses, SA.TOOL_KEEP for a profession tool this character uses, SA.DESTROY for one no quest uses that
+-- nothing pays for (the client says no vendor buys it: sell price 0, with the Vendor module on). A bound or quest
+-- item gets one only in this character's bags or bank.
 -- item = { itemID, link, name, flags = SA.TooltipFlags result, held = "bags" | "equipped" | nil (not this
 -- character's copy: a link) }.
 function SA.ForItem(item, now)
   if not item.itemID then return nil end
   local f = item.flags or {}
+  local classID, subClassID = classOf(item.itemID)
   local it = { itemID = item.itemID, link = item.link, name = item.name, bound = f.bound, soul = f.soul,
-    account = f.account, quest = f.quest, starts = f.starts, openable = f.openable, classID = classOf(item.itemID) }
+    account = f.account, quest = f.quest, starts = f.starts, openable = f.openable, classID = classID, subClassID = subClassID }
   if (it.bound or it.quest or it.starts or it.classID == SA.QUEST_CLASS) and item.held ~= "bags" then return nil end
   local db = A.DB.Get()
   local ah = U.AH()
@@ -344,6 +422,7 @@ function SA.ForItem(item, now)
     local p = SA.Plan(it, ctx)
     if p.inUse then return SA.QUEST_KEEP end
     if p.skip then return false end
+    if p.tool then return SA.TOOL_KEEP end
     it.noAH, it.deSelf = p.noAH, p.deSelf
     local r = SA.Evaluate(it, ctx)
     if not r and p.quest and A.Modules.On("vendor") and select(11, itemInfo(it)) == 0 then return SA.DESTROY end
@@ -383,7 +462,7 @@ function SA.TypeOf(classID, subClassID)
   if classID == CONSUMABLE and CONSUMABLE_SUB[subClassID] then
     return "0:" .. subClassID, clientName(true, classID, subClassID) or CONSUMABLE_SUB[subClassID]
   end
-  return tostring(classID), clientName(false, classID) or CLASS_NAME[classID] or "Other"
+  return tostring(classID), clientName(false, classID) or CLASS_NAME[classID] or A.L["Other"]
 end
 
 local function byTotal(x, y)
@@ -418,10 +497,10 @@ function SA.Types(g)
 end
 
 -- items: array of { itemID, count, verdict, kept, classID, subClassID }. Returns { groups = { { action, label, items,
--- total, count, types } } in SA.ACTIONS order, then the Keep group (action SA.KEEP: the kept items, priced or not;
--- its total is what they are worth at their best way, left out of R.total). Empty groups are left out, items by
--- total desc, types = typesOf the items. R = { groups, total, unpriced (not kept, no verdict) }. item.total = net x
--- count (0 for a kept item without a verdict).
+-- total, count, types } } in SA.ACTIONS order, then the Keep group (action SA.KEEP: the kept items, priced or not, a
+-- profession tool this character uses among them (kept and tool); its total is what they are worth at their best
+-- way, left out of R.total). Empty groups are left out, items by total desc, types = typesOf the items. R = { groups,
+-- total, unpriced (not kept, no verdict) }. item.total = net x count (0 for a kept item without a verdict).
 function SA.Group(items)
   local by = {}
   for _, a in ipairs(SA.ACTIONS) do by[a] = { action = a, label = SA.GROUP_LABEL[a], items = {}, total = 0, count = 0 } end
@@ -519,7 +598,8 @@ function SA.Regroup(db)
     end
     if not base then items[#items + 1] = it end
   end
-  for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) end
+  items = A.IgnoredItems.Filter(db, items) -- an ignored item (Ledger/IgnoredItems.lua) is in no list
+  for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) or it.tool == true end
   items = SA.HoldBack(db, items, R.t)
   local N = SA.Group(items)
   N.items, N.skipped, N.t, N.ah = items, R.skipped, R.t, R.ah
@@ -621,7 +701,10 @@ function SA.Scan()
   local function finish()
     local items = {}
     for _, it in ipairs(order) do
-      if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
+      -- A mark may have changed since this slot was read in an earlier slice.
+      if not A.IgnoredItems.Is(db, it.itemID) then
+        if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
+      end
     end
     items = SA.HoldBack(db, items, now)
     local R = SA.Group(items)
@@ -636,7 +719,7 @@ function SA.Scan()
     while n < SA.BATCH and i <= #slots do
       local e = SA.ReadSlot(api, slots[i][1], slots[i][2])
       i, n = i + 1, n + 1
-      if e then
+      if e and not A.IgnoredItems.Is(db, e.itemID) then -- an ignored item is in no list, and not counted as skipped
         local p = SA.Plan(e, ctx)
         -- a bound copy and a free one of the same item are priced apart
         local key = e.itemID .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
@@ -647,7 +730,7 @@ function SA.Scan()
           byKey[key].slots = byKey[key].slots + 1
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
-            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID),
+            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true, tool = p.tool,
             noAH = p.noAH, deSelf = p.deSelf, why = p.why }
           byKey[key] = it
           order[#order + 1] = it

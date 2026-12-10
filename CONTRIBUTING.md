@@ -52,6 +52,15 @@ to fix: say so in the pull request.
 Test in the game too when you can: copy `ForeverAuctionatorLedger/` into `Interface/AddOns/`, `/reload`,
 and say in the pull request what you did and saw.
 
+## Translations
+
+Player-facing text goes through `L` (`Source/Core/Locale.lua`): write `L["English text"]`, one double-quoted
+literal, and `L["Sold %s for %s"]:format(name, price)` for a sentence with values in it. The English is the key and
+the fallback. Each language is one file in `Source/Locales/` (esES serves esMX too). `scripts/test.sh
+tests/locales.lua` lists every key a language is missing or no longer needs, and fails when a translation drops or
+reorders a `%s` or a color code. A new key needs a line in every locale file; English in a locale file until
+someone translates it is fine. Debug output, the bug report, exports and slash command words stay English.
+
 ## Commits and pull requests
 
 - One change per pull request; one logical step per commit. Write the subject as what the change does for

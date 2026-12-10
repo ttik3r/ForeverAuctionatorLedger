@@ -32,10 +32,10 @@ local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) 
 
 local function duration(sec)
   if not sec then return dash() end
-  if sec < 90 then return sec .. "s" end
-  if sec < 5400 then return string.format("%d min", math.floor(sec / 60 + 0.5)) end
-  if sec < 129600 then return string.format("%.1f h", sec / 3600) end
-  return string.format("%.1f days", sec / 86400)
+  if sec < 90 then return A.L["%ss"]:format(sec) end
+  if sec < 5400 then return A.L["%d min"]:format(math.floor(sec / 60 + 0.5)) end
+  if sec < 129600 then return A.L["%.1f h"]:format(sec / 3600) end
+  return A.L["%.1f days"]:format(sec / 86400)
 end
 
 local function rateColor(rate) return rate and (rate >= 0.5 and "green" or rate >= 0.25 and "orange" or "red") or "gold" end
@@ -190,7 +190,7 @@ function UI.CreateStatsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -344,7 +344,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   local empty = S.Text(right, S.FONT_DISABLE, "CENTER")
   empty:SetPoint("CENTER", right, "CENTER", 0, 0)
-  empty:SetText("Nothing recorded in this range. Try a longer range or clear the filters.")
+  empty:SetText(A.L["Nothing recorded in this range. Try a longer range or clear the filters."])
 
   -- A section is the scroll child of its own scroll frame over the body. It is as tall as the body (a list anchored
   -- to its bottom fills the rest), taller when what it shows reaches further down (a big text size, the minimum
@@ -420,7 +420,7 @@ function UI.CreateStatsPage(parent, ctx)
   local money = section("money")
   local GROW = 16 -- gold-by-source row (at the least)
   local WROW = 16 -- waterfall row
-  subheading(money, "All gold, by source", 0, 0)
+  subheading(money, A.L["All gold, by source"], 0, 0)
 
   -- Two-sided bar: out grows left of the centre line, in grows right. bar:Set(inFrac, outFrac)
   local function twoSided(parent, h)
@@ -491,11 +491,11 @@ function UI.CreateStatsPage(parent, ctx)
     local h = S.Text(money, S.FONT_DISABLE_SMALL, "RIGHT")
     h:SetPoint("BOTTOMRIGHT", grows[1][key], "TOPRIGHT", 0, 3)
     h:SetWidth(90)
-    h:SetText(({ "In", "Out", "Net" })[i])
+    h:SetText(({ A.L["In"], A.L["Out"], A.L["Net"] })[i])
   end
 
   -- Auction house block: waterfall (left) with the day figures, breakdown (right).
-  local ahHead = subheading(money, "Auction house: where the gold goes", 0, 0)
+  local ahHead = subheading(money, A.L["Auction house: where the gold goes"], 0, 0)
   local mleft = CreateFrame("Frame", nil, money)
   local mright = CreateFrame("Frame", nil, money)
   local wrows = {}
@@ -512,11 +512,11 @@ function UI.CreateStatsPage(parent, ctx)
     r.bar:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
     wrows[i] = r
   end
-  local mrows, _, mFit = kvRows(mright, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
-    { key = "paid", label = "Deposits paid on posts" }, { key = "back", label = "Deposits refunded on sales" },
-    { key = "lost", label = "Deposits lost" }, { key = "fees", label = "Cancel fees" }, { key = "spent", label = "Purchases spent" } }, 0)
-  local drows, _, dFit = kvRows(mleft, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
-    { key = "bw", label = "Best / worst day" } }, 0)
+  local mrows, _, mFit = kvRows(mright, { { key = "gross", label = A.L["Gross sales"] }, { key = "cut", label = A.L["AH cut paid"] },
+    { key = "paid", label = A.L["Deposits paid on posts"] }, { key = "back", label = A.L["Deposits refunded on sales"] },
+    { key = "lost", label = A.L["Deposits lost"] }, { key = "fees", label = A.L["Cancel fees"] }, { key = "spent", label = A.L["Purchases spent"] } }, 0)
+  local drows, _, dFit = kvRows(mleft, { { key = "days", label = A.L["Active days"] }, { key = "avg", label = A.L["Average net per active day"] },
+    { key = "bw", label = A.L["Best / worst day"] } }, 0)
 
   -- Rows are as tall as the text needs, labels as wide as the longest one; everything below follows. The section
   -- scrolls when this is taller than the page (the minimum window, a big text size).
@@ -618,11 +618,11 @@ function UI.CreateStatsPage(parent, ctx)
 
   -- ## Listings: rate bars plus counts ----------------------------------------------
   local lst = section("listings")
-  subheading(lst, "What happens to your listings", 0, 0)
+  subheading(lst, A.L["What happens to your listings"], 0, 0)
   local RROW = 34
   local rbars = {}
-  for i, d in ipairs({ { "sale", "Sale rate", "green" }, { "cancel", "Cancel rate", "orange" },
-    { "expiry", "Expiry rate", "grey" } }) do
+  for i, d in ipairs({ { "sale", A.L["Sale rate"], "green" }, { "cancel", A.L["Cancel rate"], "orange" },
+    { "expiry", A.L["Expiry rate"], "grey" } }) do
     local r = CreateFrame("Frame", nil, lst)
     r:SetHeight(RROW)
     r:SetPoint("TOPLEFT", lst, "TOPLEFT", 0, -(24 + (i - 1) * RROW))
@@ -650,12 +650,12 @@ function UI.CreateStatsPage(parent, ctx)
   lright:SetPoint("TOPLEFT", lst, "TOP", 10, -ly)
   lright:SetPoint("TOPRIGHT", lst, "TOPRIGHT", 0, -ly)
   lright:SetHeight(160)
-  subheading(lleft, "Counts", 0, 0)
-  subheading(lright, "Timing and price", 0, 0)
-  local lrows = kvRows(lleft, { { key = "posts", label = "Postings made" }, { key = "units", label = "Units posted" },
-    { key = "sold", label = "Sold" }, { key = "expired", label = "Expired" }, { key = "cancelled", label = "Cancelled" } }, 24)
-  local trows = kvRows(lright, { { key = "ttl", label = "Average time to sell" }, { key = "timed", label = "Sales with a known post time" },
-    { key = "chg", label = "Median sale price vs listing" }, { key = "priced", label = "Sales compared" } }, 24)
+  subheading(lleft, A.L["Counts"], 0, 0)
+  subheading(lright, A.L["Timing and price"], 0, 0)
+  local lrows = kvRows(lleft, { { key = "posts", label = A.L["Postings made"] }, { key = "units", label = A.L["Units posted"] },
+    { key = "sold", label = A.L["Sold"] }, { key = "expired", label = A.L["Expired"] }, { key = "cancelled", label = A.L["Cancelled"] } }, 24)
+  local trows = kvRows(lright, { { key = "ttl", label = A.L["Average time to sell"] }, { key = "timed", label = A.L["Sales with a known post time"] },
+    { key = "chg", label = A.L["Median sale price vs listing"] }, { key = "priced", label = A.L["Sales compared"] } }, 24)
 
   function lst.Refresh(st)
     local L = st.listings
@@ -667,9 +667,9 @@ function UI.CreateStatsPage(parent, ctx)
     end
     lrows.posts.value:SetText(tostring(L.posts))
     lrows.units.value:SetText(tostring(L.postUnits))
-    lrows.sold.value:SetText(tint(plural(L.soldCount, "sale", "sales"), "green") .. tint("  " .. plural(L.soldQty, "unit", "units"), "muted"))
-    lrows.expired.value:SetText(plural(L.expiredCount, "listing", "listings") .. tint("  " .. plural(L.expiredQty, "unit", "units"), "muted"))
-    lrows.cancelled.value:SetText(plural(L.cancelledCount, "listing", "listings") .. tint("  " .. plural(L.cancelledQty, "unit", "units"), "muted"))
+    lrows.sold.value:SetText(tint(plural(L.soldCount, A.L["sale"], A.L["sales"]), "green") .. tint("  " .. plural(L.soldQty, A.L["unit"], A.L["units"]), "muted"))
+    lrows.expired.value:SetText(plural(L.expiredCount, A.L["listing"], A.L["listings"]) .. tint("  " .. plural(L.expiredQty, A.L["unit"], A.L["units"]), "muted"))
+    lrows.cancelled.value:SetText(plural(L.cancelledCount, A.L["listing"], A.L["listings"]) .. tint("  " .. plural(L.cancelledQty, A.L["unit"], A.L["units"]), "muted"))
     trows.ttl.value:SetText(duration(L.avgTimeToSell))
     trows.timed.value:SetText(tostring(L.timedSales or 0))
     trows.chg.value:SetText(L.medianPriceChange and S.Pct(L.medianPriceChange * 100, 1) or dash())
@@ -724,11 +724,11 @@ function UI.CreateStatsPage(parent, ctx)
     end
     col.none = S.Text(col, S.FONT_DISABLE_SMALL, "LEFT")
     col.none:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -28)
-    col.none:SetText("None")
+    col.none:SetText(A.L["None"])
     return col
   end
-  local depCol = lossColumn("Most deposits lost", false)
-  local canCol = lossColumn("Most cancelled", true)
+  local depCol = lossColumn(A.L["Most deposits lost"], false)
+  local canCol = lossColumn(A.L["Most cancelled"], true)
   local lossSum = textBlock(loss, S.FONT, nil, 0)
   lossSum:ClearAllPoints()
   lossSum:SetPoint("TOPLEFT", loss, "TOPLEFT", 0, -(24 + 5 * LROW + 12))
@@ -755,22 +755,22 @@ function UI.CreateStatsPage(parent, ctx)
     local m, L = st.money, st.listings
     fillLoss(depCol, st.losses.byDeposit, "depositLost", function(d) return out(d.depositLost) end, "red")
     fillLoss(canCol, st.losses.byCancel, "cancels", function(d)
-      return tint(d.cancels .. "x", "orange") .. tint("  " .. plural(d.cancelQty, "unit", "units"), "muted")
+      return tint(d.cancels .. "x", "orange") .. tint("  " .. plural(d.cancelQty, A.L["unit"], A.L["units"]), "muted")
     end, "orange")
-    lossSum:SetText("Deposits lost in total " .. out(m.depositLost) .. "  (expiries " .. out(m.depositLostExpired)
-      .. ", cancels " .. out(m.depositLostCancelled) .. ")   " .. plural(L.expiredCount, "expiry", "expiries") .. ", "
-      .. plural(L.cancelledCount, "cancel", "cancels"))
+    lossSum:SetText(A.L["Deposits lost in total %s  (expiries %s, cancels %s)"]:format(out(m.depositLost), out(m.depositLostExpired), out(m.depositLostCancelled))
+      .. "   " .. plural(L.expiredCount, A.L["expiry"], A.L["expiries"]) .. ", "
+      .. plural(L.cancelledCount, A.L["cancel"], A.L["cancels"]))
   end
 
   -- ## Records: cards ------------------------------------------------------------------
   local rec = section("records")
   local CARD = 40
   local icons = "Interface\\Icons\\"
-  local rdefs = { { "big", "Biggest single sale", true }, { "sold", "Most sold item", true },
-    { "profit", "Most profitable item", true }, { "busy", "Most active day", false, icons .. "INV_Misc_Book_09" },
-    { "streak", "Longest sale streak", false, icons .. "Spell_Nature_Lightning" },
-    { "items", "Distinct items traded", false, icons .. "INV_Misc_Bag_08" },
-    { "chars", "Characters active", false, icons .. "INV_Misc_GroupNeedMore" } }
+  local rdefs = { { "big", A.L["Biggest single sale"], true }, { "sold", A.L["Most sold item"], true },
+    { "profit", A.L["Most profitable item"], true }, { "busy", A.L["Most active day"], false, icons .. "INV_Misc_Book_09" },
+    { "streak", A.L["Longest sale streak"], false, icons .. "Spell_Nature_Lightning" },
+    { "items", A.L["Distinct items traded"], false, icons .. "INV_Misc_Bag_08" },
+    { "chars", A.L["Characters active"], false, icons .. "INV_Misc_GroupNeedMore" } }
   local rrows, rorder = {}, {}
   for i, d in ipairs(rdefs) do
     local r = CreateFrame("Frame", nil, rec)
@@ -816,12 +816,12 @@ function UI.CreateStatsPage(parent, ctx)
     setRecord(rrows.big, big, big and S.ItemName(big.name, big.itemID, big.link),
       big and (tint(big.date .. "  ", "muted") .. inn(big.gross)))
     local ms, mp = R.mostSold, R.mostProfitable
-    setRecord(rrows.sold, ms, ms and S.ItemName(ms.name, ms.itemID, ms.link), ms and plural(ms.qty, "unit", "units"))
+    setRecord(rrows.sold, ms, ms and S.ItemName(ms.name, ms.itemID, ms.link), ms and plural(ms.qty, A.L["unit"], A.L["units"]))
     setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and (S.Signed(mp.value)
-      .. (mp.basis == "net" and tint("  net, no cost known", "muted") or mp.estimated and tint("  estimated", "muted") or "")))
-    setRecord(rrows.busy, nil, R.busiestDay and R.busiestDay.date, R.busiestDay and plural(R.busiestDay.events, "event", "events"))
-    setRecord(rrows.streak, nil, R.streak > 0 and plural(R.streak, "day", "days") or nil,
-      R.streakEnd and tint("ending " .. R.streakEnd, "muted"))
+      .. (mp.basis == "net" and tint("  " .. A.L["net, no cost known"], "muted") or mp.estimated and tint("  " .. A.L["estimated"], "muted") or "")))
+    setRecord(rrows.busy, nil, R.busiestDay and R.busiestDay.date, R.busiestDay and plural(R.busiestDay.events, A.L["event"], A.L["events"]))
+    setRecord(rrows.streak, nil, R.streak > 0 and plural(R.streak, A.L["day"], A.L["days"]) or nil,
+      R.streakEnd and tint(A.L["ending %s"]:format(R.streakEnd), "muted"))
     setRecord(rrows.items, nil, tostring(R.distinctItems))
     setRecord(rrows.chars, nil, tostring(R.activeChars))
   end
@@ -862,7 +862,7 @@ function UI.CreateStatsPage(parent, ctx)
     end
     s.none = S.Text(s, S.FONT_DISABLE, "CENTER")
     s.none:SetPoint("CENTER", area, "CENTER", 0, 0)
-    s.none:SetText("No sales in this range")
+    s.none:SetText(A.L["No sales in this range"])
     local function layout()
       local w = area:GetWidth()
       if not w or w <= 0 then return end
@@ -902,7 +902,7 @@ function UI.CreateStatsPage(parent, ctx)
         slot.label:SetText(every(i) and (n > 10 and string.format("%02d", tonumber(b.label)) or b.label) or "")
         local lc = i == peak and C.gold or C.muted
         slot.label:SetTextColor(lc[1], lc[2], lc[3])
-        slot.count:SetText(n <= 10 and b.count > 0 and plural(b.count, "sale", "sales") or "")
+        slot.count:SetText(n <= 10 and b.count > 0 and plural(b.count, A.L["sale"], A.L["sales"]) or "")
       end
       s.peak = peak
     end
@@ -916,29 +916,29 @@ function UI.CreateStatsPage(parent, ctx)
   end
   -- Timing > "Sales by time of sale": the two charts stacked in the box StatsExtra made.
   local salesBox = page.sections.timing.salesBox
-  local hr = chartSection(salesBox, "Gold sold by hour of day", 24, function(i) return (i - 1) % 3 == 0 end)
+  local hr = chartSection(salesBox, A.L["Gold sold by hour of day"], 24, function(i) return (i - 1) % 3 == 0 end)
   hr:SetPoint("TOPLEFT", salesBox, "TOPLEFT", 0, 0)
   hr:SetPoint("BOTTOMRIGHT", salesBox, "RIGHT", 0, 4)
-  local wk = chartSection(salesBox, "Gold sold by weekday", 7, function() return true end)
+  local wk = chartSection(salesBox, A.L["Gold sold by weekday"], 7, function() return true end)
   wk:SetPoint("TOPLEFT", salesBox, "LEFT", 0, -4)
   wk:SetPoint("BOTTOMRIGHT", salesBox, "BOTTOMRIGHT", 0, 0)
   function page.sections.timing.RefreshSales(st)
-    wk.Fill(st.weekday, "bar = gold sold, text = sales")
+    wk.Fill(st.weekday, A.L["bar = gold sold, text = sales"])
     local p = ST.PeakIndex(st.hour)
-    hr.Fill(st.hour, p and string.format("peak %02d:00, %s", tonumber(st.hour[p].label), plural(st.hour[p].count, "sale", "sales"))
-      or "bar = gold sold")
+    hr.Fill(st.hour, p and A.L["peak %02d:00, %s"]:format(tonumber(st.hour[p].label), plural(st.hour[p].count, A.L["sale"], A.L["sales"]))
+      or A.L["bar = gold sold"])
   end
 
   -- ## Tags: totals per tag ---------------------------------------------------------------
   local tgs = section("tags")
   local tagList = UI.CreateList(tgs, {
-    { key = "name", title = "Tag", weight = 1, nosort = true, text = function(r) return r.name end },
-    { key = "items", drop = 3, title = "Items", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
-    { key = "gross", drop = 2, title = "Gross sales", width = 96, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
-    { key = "net", title = "Net", width = 96, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
-    { key = "profit", title = "Profit", width = 96, align = "RIGHT", nosort = true,
+    { key = "name", title = A.L["Tag"], weight = 1, nosort = true, text = function(r) return r.name end },
+    { key = "items", drop = 3, title = A.L["Items"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
+    { key = "gross", drop = 2, title = A.L["Gross sales"], width = 96, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
+    { key = "net", title = A.L["Net"], width = 96, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = A.L["Profit"], width = 96, align = "RIGHT", nosort = true,
       text = function(r) return r.profitItems > 0 and S.Signed(r.profit) or dash() end },
-    { key = "rate", drop = 1, title = "Sale rate", width = 60, align = "RIGHT", nosort = true,
+    { key = "rate", drop = 1, title = A.L["Sale rate"], width = 60, align = "RIGHT", nosort = true,
       text = function(r) return r.saleRate and string.format("%.0f%%", r.saleRate * 100) or dash() end },
   }, { id = "stats.tags", sortKey = "none", rowH = 26, minFlex = 130, emptyText = "" })
   tagList.frame:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, 0)
@@ -947,8 +947,8 @@ function UI.CreateStatsPage(parent, ctx)
   tagNone:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -26)
   tagNone:SetWidth(460)
   tagNone:SetWordWrap(true)
-  tagNone:SetText("No tags yet. Right-click an item in By item to tag it, or create them in Settings.")
-  local tagLink = UI.SettingsLink(tgs, "Characters & tags", "people")
+  tagNone:SetText(A.L["No tags yet. Right-click an item in By item to tag it, or create them in Settings."])
+  local tagLink = UI.SettingsLink(tgs, A.L["Characters & tags"], "people")
   tagLink:SetPoint("TOPLEFT", tagNone, "BOTTOMLEFT", 0, -6)
   local tagNote = S.Text(tgs, S.FONT_DISABLE_SMALL, "LEFT")
   tagNote:SetWidth(460)
@@ -971,7 +971,7 @@ function UI.CreateStatsPage(parent, ctx)
     tagList.frame:SetShown(#st.tags > 0)
     tagList:SetRows(rows)
     fitTags()
-    tagNote:SetText(#st.tags > 0 and "Profit counts the items of the tag whose cost is known." or "")
+    tagNote:SetText(#st.tags > 0 and A.L["Profit counts the items of the tag whose cost is known."] or "")
   end
 
   -- ## By item: the per-item table (sorting, search, CSV, cost and tags menu) ---------------------
@@ -982,7 +982,7 @@ function UI.CreateStatsPage(parent, ctx)
   ibar:SetPoint("TOPLEFT", its, "TOPLEFT", 0, 0)
   ibar:SetPoint("TOPRIGHT", its, "TOPRIGHT", 0, 0)
   ibar:SetHeight(24)
-  local isearch = S.SearchBox(ibar, "Search items", function(t)
+  local isearch = S.SearchBox(ibar, A.L["Search items"], function(t)
     if t ~= its.search then
       its.search = t
       -- the typing pause can end after the player left By item: the section stays, the table filters when they come back
@@ -1011,27 +1011,27 @@ function UI.CreateStatsPage(parent, ctx)
     return tint(string.format("%+.0f%%", r.profitPct), r.profit >= 0 and "green" or "red")
   end
   local icols = {
-    { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "spark", drop = 5, title = "30d price", width = 64, nosort = true, kind = "spark",
+    { key = "itemName", title = A.L["Item"], weight = 30, firstAsc = true, kind = "item" },
+    { key = "spark", drop = 5, title = A.L["30d price"], width = 64, nosort = true, kind = "spark",
       values = function(r) return its.SparkValues(r) end },
-    { key = "soldQty", title = "Sold", width = 40, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
-    { key = "perDay", title = "/day", width = 40, align = "RIGHT",
+    { key = "soldQty", title = A.L["Sold"], width = 40, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
+    { key = "perDay", title = A.L["/day"], width = 40, align = "RIGHT",
       text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or dash() end },
-    { key = "avgPrice", title = "Avg sell", width = 56, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
-    { key = "avgCost", title = "Avg cost", width = 62, align = "RIGHT", text = cost },
-    { key = "sellChance", drop = 3, title = "Sell chance", width = 76, kind = "bar", value = function(r) return r.sellChance end },
-    { key = "sellThrough", drop = 2, title = "Sell-thru", width = 50, align = "RIGHT", text = function(r)
+    { key = "avgPrice", title = A.L["Avg sell"], width = 56, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
+    { key = "avgCost", title = A.L["Avg cost"], width = 62, align = "RIGHT", text = cost },
+    { key = "sellChance", drop = 3, title = A.L["Sell chance"], width = 76, kind = "bar", value = function(r) return r.sellChance end },
+    { key = "sellThrough", drop = 2, title = A.L["Sell-thru"], width = 50, align = "RIGHT", text = function(r)
         if not r.sellThrough then return dash() end
         local t = string.format("%.0f%%", r.sellThrough * 100)
         return stopOf(r) and tint(t .. " !", "red") or t
       end },
-    { key = "lostDepositRate", drop = 6, title = "Dep. lost", width = 44, align = "RIGHT",
+    { key = "lostDepositRate", drop = 6, title = A.L["Dep. lost"], width = 44, align = "RIGHT",
       text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
-    { key = "depositLost", drop = 1, title = "Deposits lost", width = 64, align = "RIGHT",
+    { key = "depositLost", drop = 1, title = A.L["Deposits lost"], width = 64, align = "RIGHT",
       text = function(r) return r.depositLost > 0 and tint(unit(r.depositLost), "red") or tint("0", "dim") end },
-    { key = "net", title = "Net", width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net, unit) end },
-    { key = "profit", title = "Profit", width = 70, align = "RIGHT", text = profit },
-    { key = "profitPct", drop = 4, title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
+    { key = "net", title = A.L["Net"], width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net, unit) end },
+    { key = "profit", title = A.L["Profit"], width = 70, align = "RIGHT", text = profit },
+    { key = "profitPct", drop = 4, title = A.L["Profit %"], width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
   local ilist = UI.CreateList(its, icols, { id = "stats.items", minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
@@ -1043,23 +1043,23 @@ function UI.CreateStatsPage(parent, ctx)
     onTooltip = function(d, tip)
       if d.avgCost then
         tip:AddLine(" ")
-        tip:AddLine("Cost basis " .. U.CoinsShort(d.avgCost) .. " (" .. A.Cost.SOURCE_LABEL[d.costSource] .. ")", 1, 1, 1)
+        tip:AddLine(A.L["Cost basis %s (%s)"]:format(U.CoinsShort(d.avgCost), A.Cost.SOURCE_LABEL[d.costSource]), 1, 1, 1)
       end
       if d.sellChance then
         tip:AddLine(" ")
-        tip:AddLine(string.format("Sell chance %.0f%% in %d h (%.2f sold per listed unit-day, %s)", d.sellChance * 100,
+        tip:AddLine(A.L["Sell chance %.0f%% in %d h (%.2f sold per listed unit-day, %s)"]:format(d.sellChance * 100,
           d.exposure.horizon, d.exposure.lambda, d.exposure.confidence), 1, 1, 1, true)
       end
       local stop = stopOf(d)
-      if stop then tip:AddLine("Stop posting: " .. stop .. " (last 30 days)", 1, 0.3, 0.3, true) end
+      if stop then tip:AddLine(A.L["Stop posting: %s (last 30 days)"]:format(stop), 1, 0.3, 0.3, true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local text = A.Tooltip.HintText(h)
       if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
       local tags = A.Tags.TagsOf(A.DB.Get(), { itemID = d.itemID, itemName = d.itemName, link = d.link })
-      if #tags > 0 then tip:AddLine("Tags: " .. table.concat(tags, ", "), 0.7, 0.85, 1) end
-      tip:AddLine("Right-click: cost and tags", 0.6, 0.6, 0.6)
+      if #tags > 0 then tip:AddLine(A.L["Tags: %s"]:format(table.concat(tags, ", ")), 0.7, 0.85, 1) end
+      tip:AddLine(A.L["Right-click: cost and tags"], 0.6, 0.6, 0.6)
     end,
-    emptyText = "No items traded in this range" })
+    emptyText = A.L["No items traded in this range"] })
   ilist.frame:SetPoint("TOPLEFT", ibar, "BOTTOMLEFT", 0, -6)
   ilist.frame:SetPoint("BOTTOMRIGHT", its, "BOTTOMRIGHT", 0, 0)
   page.itemList = ilist
@@ -1082,11 +1082,11 @@ function UI.CreateStatsPage(parent, ctx)
   function page:OpenItemMenu(d)
     UI.OpenMenu(UIParent, function(_, root)
       root:CreateTitle(d.itemName)
-      root:CreateButton("Set cost per unit...", function()
+      root:CreateButton(A.L["Set cost per unit..."], function()
         if StaticPopup_Show then StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, name = d.itemName }) end
       end)
       root:CreateDivider()
-      root:CreateTitle("Tags")
+      root:CreateTitle(A.L["Tags"])
       local db = A.DB.Get()
       local item = { itemID = d.itemID, itemName = d.itemName, link = d.link }
       for _, tag in ipairs(A.Tags.List(db)) do
@@ -1095,9 +1095,10 @@ function UI.CreateStatsPage(parent, ctx)
           A.Data.Changed()
         end)
       end
-      root:CreateButton("New tag...", function()
+      root:CreateButton(A.L["New tag..."], function()
         if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
       end)
+      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
     end)
   end
 
@@ -1133,19 +1134,19 @@ function UI.CreateStatsPage(parent, ctx)
     local rows = page:ItemRows()
     ilist:SetRows(rows)
     its.count = #rows
-    icount:SetText(#rows .. (#rows == 1 and " item" or " items"))
+    icount:SetText((#rows == 1 and A.L["%s item"] or A.L["%s items"]):format(#rows))
   end
 
   -- ## Selection and refresh -----------------------------------------------------------
   local function detailText(key, st)
     local m, L, R = st.money, st.listings, st.records
-    if key == "money" then return plural(m.activeDays, "active day", "active days")
-    elseif key == "listings" then return plural(L.posts, "posting", "postings") .. ", " .. plural(L.soldCount, "sale", "sales")
-    elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, "failed listing", "failed listings")
-    elseif key == "records" then return plural(R.distinctItems, "item", "items") .. " traded"
-    elseif key == "chars" then return plural(#st.chars, "character", "characters")
-    elseif key == "tags" then return plural(#st.tags, "tag", "tags")
-    elseif key == "items" then return plural(R.distinctItems, "item", "items") .. " traded" end
+    if key == "money" then return plural(m.activeDays, A.L["active day"], A.L["active days"])
+    elseif key == "listings" then return plural(L.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(L.soldCount, A.L["sale"], A.L["sales"])
+    elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, A.L["failed listing"], A.L["failed listings"])
+    elseif key == "records" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"]))
+    elseif key == "chars" then return plural(#st.chars, A.L["character"], A.L["characters"])
+    elseif key == "tags" then return plural(#st.tags, A.L["tag"], A.L["tags"])
+    elseif key == "items" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"])) end
     return page:ExtraDetail(key, st) or ""
   end
 
@@ -1157,7 +1158,7 @@ function UI.CreateStatsPage(parent, ctx)
     title:SetText(label)
     if not st then subParts = nil; sub:SetText(""); return end
     local rname = UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()] or UI.Range()
-    local scope = UI.state.char or "all characters"
+    local scope = UI.state.char or A.L["all characters"]
     subParts = { tint(rname, "accent"), tint(scope, "muted"), tint(detailText(key, st), "green") }
     fitSub()
   end
@@ -1168,8 +1169,29 @@ function UI.CreateStatsPage(parent, ctx)
     local xt, xc = page:ExtraHead(key)
     if xt then text, color = xt, xc end
     if st.empty and key ~= "blackwater" and key ~= "crafts" and key ~= "results" and key ~= "capital" then text, color = "-", "dim" end
-    page.rows[key].head:SetText(tint(text, color))
+    page.rows[key].headText = tint(text, color)
+    page:PaintRows()
   end
+
+  -- The selected row's colours: gold or dark label, and on a solid gold fill the headline loses its colour codes
+  -- (green, red and gold would vanish on gold) and its coin icons become letters. Re-run on a skin change.
+  function page:PaintRows()
+    local solid = S.theme.sideSel == "solid"
+    for k, row in pairs(self.rows) do
+      local on = k == self.section
+      local c = on and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+      local text = row.headText
+      if text then
+        if on and solid then
+          text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
+        end
+        row.head:SetText(text)
+      end
+      row.head:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
 
   function page:Select(key)
     local wanted = ST.SectionKey(key)
@@ -1182,9 +1204,8 @@ function UI.CreateStatsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     local st = self.stats
     -- markers, raid prep, Blackwater run on prices, not the records in range; Results also shows aging stock,
     -- Capital the stock held now

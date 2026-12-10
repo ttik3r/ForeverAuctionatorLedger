@@ -4,6 +4,7 @@
 -- neither. It wears the window's frame (AHL-199). Open in Market (and Shift-click on a row, UI.ShowItem) opens the
 -- Market page instead; Close, Escape, hiding the window and opening Market close it. See docs/design.md, "Item peek".
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -67,9 +68,9 @@ function UI.CreateItemPeek(win)
   end
   peek.mv = mv
 
-  local close = S.FitWidth(S.Button(bar, "Close", 56, 22, function() peek:Close() end), 56)
+  local close = S.FitWidth(S.Button(bar, L["Close"], 56, 22, function() peek:Close() end), 56)
   close:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  local open = S.FitWidth(S.Button(bar, "Open in Market", 110, 22, function()
+  local open = S.FitWidth(S.Button(bar, L["Open in Market"], 110, 22, function()
     if mv.sel then UI.OpenItem(mv.sel) end
   end), 110)
   open:SetPoint("RIGHT", close, "LEFT", -4, 0)
@@ -77,7 +78,7 @@ function UI.CreateItemPeek(win)
   hint:SetPoint("LEFT", bar, "LEFT", 2, 0)
   hint:SetPoint("RIGHT", open, "LEFT", -8, 0)
   hint:SetWordWrap(false)
-  hint:SetText("Shift-click a row: Market")
+  hint:SetText(L["Shift-click a row: Market"])
   peek.openButton, peek.closeButton = open, close
 
   local det = UI.CreateMarketDetail(body, mv)

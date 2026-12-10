@@ -1,6 +1,7 @@
 -- The addon's Blizzard Options page (Game Menu > Options > AddOns): a small launcher. The real
 -- settings live on the Settings page (UI/SettingsPage.lua).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local SE = A.Settings
 local O = {}
@@ -10,9 +11,10 @@ local NAME = "Forever Auctionator Ledger"
 
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AHLEDGER = NAME
-BINDING_NAME_AHLEDGER_TOGGLE = "Open or close the ledger window"
-BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Goblinomics > Sniper: scan the next item"
-BINDING_NAME_AHLEDGER_SNIPE_BUY = "Goblinomics > Sniper: buy next (press again to confirm)"
+BINDING_NAME_AHLEDGER_TOGGLE = L["Open or close the ledger window"]
+BINDING_NAME_AHLEDGER_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
+BINDING_NAME_AHLEDGER_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
+_G["BINDING_NAME_CLICK AHLedgerDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
 
 local function bindingText(key)
   local ok, txt = pcall(GetBindingText, key)
@@ -36,10 +38,10 @@ function O.Build(panel)
   if ver then
     local v = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     v:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-    v:SetText("Version " .. ver)
+    v:SetText(L["Version %s"]:format(ver))
   end
 
-  local open = redButton(panel, "Open the window", 150)
+  local open = redButton(panel, L["Open the window"], 150)
   open:SetPoint("TOPLEFT", 16, -60)
   open:SetScript("OnClick", function()
     local w = UI.GetWindow()
@@ -48,30 +50,30 @@ function O.Build(panel)
   end)
   local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
   hint:SetPoint("LEFT", open, "RIGHT", 10, 0)
-  hint:SetText("or type /fal")
+  hint:SetText(L["or type /fal"])
 
   local gcb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
   gcb:SetSize(26, 26)
   gcb:SetPoint("TOPLEFT", 12, -106)
   local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
-  gcl:SetText("Goblinomics mode (Plan page, trading tools, Bags tab and price advice)")
+  gcl:SetText(L["Goblinomics mode (Plan page, trading tools, Bags tab and price advice)"])
   gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
   A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
 
   local kl = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   kl:SetPoint("TOPLEFT", 16, -150)
-  kl:SetText("Key binding")
-  local key = redButton(panel, "Not Bound", 170)
+  kl:SetText(L["Key binding"])
+  local key = redButton(panel, L["Not Bound"], 170)
   key:SetPoint("LEFT", kl, "RIGHT", 16, 0)
-  local clear = redButton(panel, "Clear", 70)
+  local clear = redButton(panel, L["Clear"], 70)
   clear:SetPoint("LEFT", key, "RIGHT", 8, 0)
   if clear:GetFontString() then clear:GetFontString():SetTextColor(0.62, 0.62, 0.62) end
 
   local cap
   local function show()
     local keys = SE.BoundKeys()
-    key:SetText(cap and cap.active and "Press a key..." or (keys[1] and bindingText(keys[1]) or "Not Bound"))
+    key:SetText(cap and cap.active and L["Press a key..."] or (keys[1] and bindingText(keys[1]) or L["Not Bound"]))
   end
   cap = SE.Capture(key, show)
   key:SetScript("OnClick", function() cap:Toggle() end)
@@ -110,7 +112,7 @@ function O.Open()
     local ok = pcall(Settings.OpenToCategory, O.categoryID)
     if ok then return end
   end
-  A.Print("options page not available")
+  A.Print(L["options page not available"])
 end
 
 A.OnReady(O.Register)

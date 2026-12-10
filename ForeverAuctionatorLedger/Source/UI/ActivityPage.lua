@@ -5,24 +5,26 @@
 -- selection's in / out / net (Esc or Clear drops it). Right-click: edit a row's quantity / amount, delete
 -- a manual entry. "Add entry" opens the manual entry dialog (UI/ManualEntry.lua).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
 local Q, U = A.Query, A.Util
 
 local GROUPS = {
-  { key = "none", label = "None" }, { key = "type", label = "Type" }, { key = "char", label = "Character" },
-  { key = "day", label = "Day" }, { key = "month", label = "Month" },
+  { key = "none", label = L["None"] }, { key = "type", label = L["Type"] }, { key = "char", label = L["Character"] },
+  { key = "day", label = L["Day"] }, { key = "month", label = L["Month"] },
 }
 UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
-local BAR_H = 24
-local SEARCH_W, SEARCH_MIN = 150, 140 -- the search box's width, and the least it gives way to the chips
+local ROW2_Y = 27 -- the chip row's top: row 1 is 22 px high at y 1, then a 4 px gap
+local BAR_H = ROW2_Y + 22 + 1 -- two fixed rows, whatever the view, width or text size
+local SEARCH_MAX, SEARCH_MIN = 320, 140 -- the search box fills row 1 between the view switch and Group by, within these
 
 local function groupLabel(key)
   for _, g in ipairs(GROUPS) do if g.key == key then return g.label end end
-  return "None"
+  return L["None"]
 end
 
 function UI.CreateActivityPage(parent, ctx)
@@ -31,9 +33,9 @@ function UI.CreateActivityPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- Toolbar: view switch, search, type chips, group by, Add entry. The chips are a Skin.Flow on the line right of the
-  -- search: they wrap onto a second line (the list moves down) and then fold into More, never running under the
-  -- buttons at the right (page:Layout).
+  -- Toolbar, two fixed rows (the list below never moves): row 1 holds the view switch, the search (Auction House view),
+  -- Group by and Add entry; row 2 holds the current view's filter chips, a one-line Skin.Flow whose chips that do not
+  -- fit fold into More (page:Layout). Room for a later Services view sits in the view switch.
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
@@ -41,14 +43,14 @@ function UI.CreateActivityPage(parent, ctx)
   page.bar = bar
 
   -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
-  local viewAH = S.FitWidth(S.Button(bar, "Auction House", 104, 22, function() page:SetView("ah") end), 104)
+  local viewAH = S.FitWidth(S.Button(bar, L["Auction House"], 104, 22, function() page:SetView("ah") end), 104)
   viewAH:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
-  local viewOther = S.FitWidth(S.Button(bar, "Other", 56, 22, function() page:SetView("other") end), 56)
+  local viewOther = S.FitWidth(S.Button(bar, L["Other"], 56, 22, function() page:SetView("other") end), 56)
   viewOther:SetPoint("LEFT", viewAH, "RIGHT", 4, 0)
   page.viewButtons = { ah = viewAH, other = viewOther }
   local ahControls = {}
 
-  local search = S.SearchBox(bar, "Search items", function(t)
+  local search = S.SearchBox(bar, L["Search items"], function(t)
     if t ~= page.search then page.search = t; page:Refresh() end
   end)
   search:SetPoint("LEFT", viewOther, "RIGHT", 14, 0)
@@ -60,13 +62,14 @@ function UI.CreateActivityPage(parent, ctx)
   local ahBar = CreateFrame("Frame", nil, bar)
   ahBar:SetAllPoints(bar)
   ahControls[#ahControls + 1] = ahBar
-  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 2, btnH = 22 })
+  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
   local chips, kindItems = {}, {}
   page.kindChips, page.chipFlow = chips, ahFlow
   for _, k in ipairs(Q.KINDS) do
     local kind = S.KINDS[k]
     local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, 22, function()
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
+      page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
     end), k == "cancelled" and 74 or 62)
     S.ChipTip(b)
@@ -77,6 +80,7 @@ function UI.CreateActivityPage(parent, ctx)
       pick = function()
         page.kinds[k] = not page.kinds[k]
         b:SetSelected(page.kinds[k])
+        page:Layout() -- More shows whether a folded chip is on
         page:Refresh()
       end }
   end
@@ -85,26 +89,27 @@ function UI.CreateActivityPage(parent, ctx)
   local function toggleFlips()
     page.flipsOnly = not page.flipsOnly
     page.flipChip:SetSelected(page.flipsOnly)
+    page:Layout()
     page:Refresh()
   end
-  local flipChip = S.FitWidth(S.Button(ahBar, "Flips", 52, 22, toggleFlips), 52)
+  local flipChip = S.FitWidth(S.Button(ahBar, L["Flips"], 52, 22, toggleFlips), 52)
   page.flipChip = flipChip
   -- lead + rule: a wider gap with a divider sets it apart from the kind chips (a different kind of filter). The rule
   -- is the chip's own texture, so it hides with the chip (Ledger mode, folded into More).
   local flipRule = S.Divider(flipChip, C.border, 0.9)
   flipRule:SetSize(1, 14)
   page.flipRule = flipRule
-  local flipItem = { b = flipChip, label = "Flips", lead = 8, rule = flipRule,
+  local flipItem = { b = flipChip, label = L["Flips"], lead = 8, rule = flipRule,
     selected = function() return page.flipsOnly == true end, pick = toggleFlips }
   local proItems = { unpack(kindItems) }
   proItems[#proItems + 1] = flipItem
 
-  local addBtn = S.FitWidth(S.Button(bar, "Add entry", 76, 22, function() UI.ShowEntryDialog() end), 76)
+  local addBtn = S.FitWidth(S.Button(bar, L["Add entry"], 76, 22, function() UI.ShowEntryDialog() end), 76)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
   addBtn:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Also /fal add sale|purchase|other <item or text> <qty> <gold>", 1, 1, 1, 1, true)
+    GameTooltip:SetText(L["Also /fal add sale|purchase|other <item or text> <qty> <gold>"], 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -129,7 +134,7 @@ function UI.CreateActivityPage(parent, ctx)
 
   -- Row selection (shared by the AH feed and the Other view): page.sel = { [id] = true }.
   page.sel = {}
-  local clearBtn = S.Button(f, "Clear", 50, 18, function() page:ClearSelection() end)
+  local clearBtn = S.Button(f, L["Clear"], 50, 18, function() page:ClearSelection() end)
   clearBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
   clearBtn:Hide()
   page.clearButton = clearBtn
@@ -145,7 +150,7 @@ function UI.CreateActivityPage(parent, ctx)
     self.footRows, self.footText = rows, text
     local s = Q.SumSelected(rows, self.sel)
     if s.n > 0 then
-      footer:SetText(string.format("%d selected \194\183 in %s \194\183 out %s \194\183 net %s", s.n,
+      footer:SetText(L["%d selected \194\183 in %s \194\183 out %s \194\183 net %s"]:format(s.n,
         S.Color(U.CoinsShort(s.inn), "green"), S.Color(U.CoinsShort(s.out), "red"), S.Signed(s.net)))
     else
       footer:SetText(text or "")
@@ -198,28 +203,28 @@ function UI.CreateActivityPage(parent, ctx)
     if d.kind == "sold" then
       local fl = d.flip -- only in Goblinomics (page:Events)
       if fl then
-        tip:AddLine(string.format("Flip: %d of %d units bought on the AH, %s, held %s%s", fl.qty, fl.saleQty,
+        tip:AddLine(L["Flip: %d of %d units bought on the AH, %s, held %s%s"]:format(fl.qty, fl.saleQty,
           (fl.net >= 0 and "+" or "-") .. U.Coins(math.abs(fl.net), true), U.Elapsed(fl.hold),
-          fl.roi and string.format(", ROI %+.0f%%", fl.roi) or ""), 0.4, 1, 0.4)
+          fl.roi and (", " .. L["ROI %+.0f%%"]:format(fl.roi)) or ""), 0.4, 1, 0.4)
       end
-      tip:AddLine("Received " .. U.Coins(d.inn, true) .. ", AH cut " .. U.Coins(d.out, true), 0.8, 0.8, 0.8)
-      if d.buyer then tip:AddLine("Buyer: " .. d.buyer, 0.8, 0.8, 0.8) end
+      tip:AddLine(L["Received %s, AH cut %s"]:format(U.Coins(d.inn, true), U.Coins(d.out, true)), 0.8, 0.8, 0.8)
+      if d.buyer then tip:AddLine(L["Buyer: %s"]:format(d.buyer), 0.8, 0.8, 0.8) end
     elseif d.kind == "bought" and d.seller and d.seller ~= "" then
-      tip:AddLine("Seller: " .. d.seller, 0.8, 0.8, 0.8)
+      tip:AddLine(L["Seller: %s"]:format(d.seller), 0.8, 0.8, 0.8)
     elseif d.kind == "posted" then
-      tip:AddLine("Deposit " .. U.Coins(d.out, true), 0.8, 0.8, 0.8)
+      tip:AddLine(L["Deposit %s"]:format(U.Coins(d.out, true)), 0.8, 0.8, 0.8)
     elseif (d.kind == "expired" or d.kind == "cancelled") and d.depositLost then
-      tip:AddLine("Deposit lost " .. U.Coins(d.depositLost, true), 0.8, 0.8, 0.8)
+      tip:AddLine(L["Deposit lost %s"]:format(U.Coins(d.depositLost, true)), 0.8, 0.8, 0.8)
     end
-    if d.char and d.char ~= "" then tip:AddLine("Character: " .. d.char, 0.8, 0.8, 0.8) end
+    if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
     if d.estimated then
-      tip:AddLine("Estimated at the market price: the invoice was not readable when the mail was taken", 1, 0.82, 0.3)
+      tip:AddLine(L["Estimated at the market price: the invoice was not readable when the mail was taken"], 1, 0.82, 0.3)
     elseif d.provisional then
-      tip:AddLine("Estimated from the mail subject and money: the invoice was not readable when the mail was taken", 1, 0.82, 0.3)
+      tip:AddLine(L["Estimated from the mail subject and money: the invoice was not readable when the mail was taken"], 1, 0.82, 0.3)
     end
-    if d.manual then tip:AddLine("Manual entry (right-click to edit or delete)", 1, 0.82, 0.3) end
+    if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
     if d.edited then
-      tip:AddLine("Edited by hand", 1, 0.82, 0.3)
+      tip:AddLine(L["Edited by hand"], 1, 0.82, 0.3)
       for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:AddLine(line, 0.8, 0.8, 0.8) end
     end
   end
@@ -232,16 +237,17 @@ function UI.CreateActivityPage(parent, ctx)
   -- Right-click menu: edit quantity / amount of any record, delete a manual entry.
   local function rowMenu(row, d)
     UI.OpenMenu(row, function(_, root)
-      root:CreateTitle(d.itemName or d.source or "Entry")
-      if d.itemName then root:CreateButton("Open item", function() goMarket(d) end) end
+      root:CreateTitle(d.itemName or A.Other.SourceText(d.source, d.kind) or L["Entry"])
+      if d.itemName then root:CreateButton(L["Open item"], function() goMarket(d) end) end
       if not d.n then
-        root:CreateButton("Edit quantity / amount...", function() UI.ShowEntryDialog(d.id) end)
+        root:CreateButton(L["Edit quantity / amount..."], function() UI.ShowEntryDialog(d.id) end)
         if d.manual then
-          root:CreateButton("Delete manual entry", function()
+          root:CreateButton(L["Delete manual entry"], function()
             if A.Manual.Delete(A.DB.Get(), d.id) then page.sel[d.id] = nil end
           end)
         end
       end
+      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
     end)
   end
   page.RowMenu = rowMenu
@@ -250,25 +256,25 @@ function UI.CreateActivityPage(parent, ctx)
   local function flipText(r)
     local fl = r.flip
     if not fl then return "" end
-    local d = fl.hold < 3600 and "<1h" or fl.hold < 48 * 3600 and (U.Round(fl.hold / 3600) .. "h") or (U.Round(fl.hold / 86400) .. "d")
-    return S.Color("Flip ", "muted") .. S.Signed(fl.net) .. S.Color(" \194\183 " .. d, "muted")
+    local d = U.HoldText(fl.hold)
+    return S.Color(L["Flip"] .. " ", "muted") .. S.Signed(fl.net) .. S.Color(" \194\183 " .. d, "muted")
   end
 
   local feedCols = {
-    { key = "t", title = "When", width = 76, kind = "text", text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
-    { key = "kind", title = "Type", width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
-    { key = "itemName", title = "Item", weight = 40, firstAsc = true, kind = "item",
+    { key = "t", title = L["When"], width = 76, kind = "text", text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
+    { key = "kind", title = L["Type"], width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
+    { key = "itemName", title = L["Item"], weight = 40, firstAsc = true, kind = "item",
       text = function(r) return S.ItemName(r.itemName, r.itemID, r.link) .. S.Color(A.Manual.Mark(r), "muted") end },
-    { key = "qty", title = "Qty", width = 50, text = function(r) return tostring(r.qty) end },
-    { key = "unit", title = "Unit", width = 104,
+    { key = "qty", title = L["Qty"], width = 50, text = function(r) return tostring(r.qty) end },
+    { key = "unit", title = L["Unit"], width = 104,
       text = function(r) return r.unit and U.CoinsShort(r.unit) or "" end },
-    { key = "amount", title = "Amount", width = 124, text = amount },
-    { key = "flipNet", title = "Flip", width = 130, text = flipText, shown = function() return A.Mode.Pro() end },
-    { key = "char", title = "Character", weight = 22, firstAsc = true,
+    { key = "amount", title = L["Amount"], width = 124, text = amount },
+    { key = "flipNet", title = L["Flip"], width = 130, text = flipText, shown = function() return A.Mode.Pro() end },
+    { key = "char", title = L["Character"], weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
   local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", onSort = function() page:Refresh() end,
-    onTooltip = rowTip, onItemOpen = goMarket, emptyText = "No activity for this filter",
+    onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"],
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end
     end,
@@ -279,15 +285,15 @@ function UI.CreateActivityPage(parent, ctx)
   feed.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
 
   local groupCols = {
-    { key = "name", title = "Group", weight = 40, firstAsc = true,
+    { key = "name", title = L["Group"], weight = 40, firstAsc = true,
       text = function(r) return r.kind and S.Color(S.KINDS[r.kind].label, S.KINDS[r.kind].color) or r.name end },
-    { key = "count", title = "Events", width = 80, text = function(r) return tostring(r.count) end },
-    { key = "inn", title = "In", weight = 18, text = function(r) return S.Color(U.CoinsShort(r.inn), r.inn > 0 and "green" or "muted") end },
-    { key = "out", title = "Out", weight = 18, text = function(r) return S.Color(U.CoinsShort(r.out), r.out > 0 and "red" or "muted") end },
-    { key = "net", title = "Net", weight = 18, text = function(r) return S.Signed(r.net) end },
+    { key = "count", title = L["Events"], width = 80, text = function(r) return tostring(r.count) end },
+    { key = "inn", title = L["In"], weight = 18, text = function(r) return S.Color(U.CoinsShort(r.inn), r.inn > 0 and "green" or "muted") end },
+    { key = "out", title = L["Out"], weight = 18, text = function(r) return S.Color(U.CoinsShort(r.out), r.out > 0 and "red" or "muted") end },
+    { key = "net", title = L["Net"], weight = 18, text = function(r) return S.Signed(r.net) end },
   }
   local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26, id = "activity.groups",
-    onSort = function() page:Refresh() end, emptyText = "No activity for this filter" })
+    onSort = function() page:Refresh() end, emptyText = L["No activity for this filter"] })
   groups.frame:SetAllPoints(feed.frame)
   groups.frame:Hide()
   page.feed, page.groups = feed, groups
@@ -295,37 +301,30 @@ function UI.CreateActivityPage(parent, ctx)
   local other = UI.CreateOtherView(page, f, bar, footer, ctx)
   page.other = other
 
-  -- Lays the toolbar out for the view and mode: the chips start right of the search (the view switch in Other) and keep
-  -- the right-hand buttons' room free; the bar is as tall as the chip lines, the list below moves with it. Which list
-  -- is up is re-derived from the view and group every time (SyncLists), never left to the last transition.
+  -- Lays the toolbar out for the view and mode: row 1 is the same in both views (the search only in the Auction House
+  -- view, where it filters items); row 2 holds the view's chips, folding what does not fit into More. The bar's height is
+  -- fixed. Which list is up is re-derived from the view and group every time (SyncLists), never left to the last transition.
   function page:Layout()
     self:SyncLists()
     local w = bar:GetWidth() or 0
-    local ox = viewAH:GetWidth() + 4 + viewOther:GetWidth()
-    local h
     if self.view == "other" then
       local sessions = other.sessionsOn
       groupBtn:SetShown(not sessions)
-      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6 + (sessions and 0 or groupBtn:GetWidth() + 4))
+      other:Fit(w, ROW2_Y)
     else
       groupBtn:Show()
       local items = A.Mode.Pro() and proItems or kindItems
       if not A.Mode.Pro() then flipChip:Hide() end
-      -- The search box gives up width (SEARCH_W down to SEARCH_MIN) before the chips wrap: it takes what is left
-      -- after the chips on one line and the right-hand buttons.
-      local need = 0
-      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 + (it.lead or 0) end
-      local reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4
-      local left = ox + 14
-      local sw = SEARCH_W
-      if w > 0 then sw = math.max(SEARCH_MIN, math.min(SEARCH_W, w - left - 12 - need - reserve + 4)) end
+      local left = viewAH:GetWidth() + 4 + viewOther:GetWidth() + 14
+      local sw = SEARCH_MAX
+      if w > 0 then
+        sw = math.max(SEARCH_MIN, math.min(SEARCH_MAX, w - left - 12 - groupBtn:GetWidth() - 4 - addBtn:GetWidth() - 4))
+      end
       search:SetWidth(sw)
-      ox = left + sw + 12
       ahFlow:Set(items)
-      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1, reserve = reserve }) + 1
+      ahFlow:Fit(w, { x = 0, y = ROW2_Y })
     end
-    h = math.max(BAR_H, h)
-    if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
+    if math.abs((bar:GetHeight() or 0) - BAR_H) > 0.5 then bar:SetHeight(BAR_H) end
   end
   bar:SetScript("OnSizeChanged", function() page:Layout() end)
   S.OnRelayout(function() page:Layout() end) -- after every button's own text size / skin refit
@@ -358,7 +357,7 @@ function UI.CreateActivityPage(parent, ctx)
   function page:SetGroup(key)
     self.group = key
     self:ClearSelection()
-    groupBtn:SetLabel("Group by: " .. groupLabel(key))
+    groupBtn:SetLabel(L["Group by: %s"]:format(groupLabel(key)))
     self:Layout()
     groups:SetSort(NATURAL, true) -- types in feed order, characters A-Z, days and months newest first
     self:Refresh()
@@ -467,9 +466,9 @@ function UI.CreateActivityPage(parent, ctx)
     list:SetRows(rows)
     local inn, out = 0, 0
     for _, e in ipairs(events) do inn = inn + e.inn; out = out + e.out end
-    self:SetFooter(events, string.format("%d events    In %s    Out %s    Net %s", #events,
+    self:SetFooter(events, L["%d events    In %s    Out %s    Net %s"]:format(#events,
       S.Color(U.CoinsShort(inn), "green"), S.Color(U.CoinsShort(out), "red"), S.Signed(inn - out)))
-    groupBtn:SetLabel("Group by: " .. groupLabel(self.group))
+    groupBtn:SetLabel(L["Group by: %s"]:format(groupLabel(self.group)))
     self:Layout()
   end
 
@@ -481,7 +480,7 @@ function UI.CreateActivityPage(parent, ctx)
     return Q.GroupCSV(rows)
   end
 
-  groupBtn:SetLabel("Group by: None")
+  groupBtn:SetLabel(L["Group by: %s"]:format(L["None"]))
   page.view = "ah"
   viewAH:SetSelected(true)
   page:ApplyMode()

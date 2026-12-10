@@ -10,6 +10,7 @@
 -- snapshot is read, no login line prints, and the stored snapshots are dropped (they would be stale when it comes back).
 -- Read only: nothing here opens, takes or returns mail.
 local A = AHLedger
+local L = A.L
 local ME = {}
 A.MailExpiry = ME
 
@@ -110,13 +111,13 @@ function ME.Due(db, now, days)
   return out
 end
 
--- "1d 4h", "3h 20m", "45m".
-function ME.Left(sec)
+-- "1d 4h", "3h 20m", "45m"; short: the largest unit only ("1d", "3h", "45m").
+function ME.Left(sec, short)
   sec = math.max(0, math.floor(sec or 0))
   local d, h, m = math.floor(sec / DAY), math.floor(sec / 3600) % 24, math.floor(sec / 60) % 60
-  if d > 0 then return d .. "d " .. h .. "h" end
-  if h > 0 then return h .. "h " .. m .. "m" end
-  return math.max(1, m) .. "m"
+  if d > 0 then return short and L["%sd"]:format(d) or L["%sd %sh"]:format(d, h) end
+  if h > 0 then return short and L["%sh"]:format(h) or L["%sh %sm"]:format(h, m) end
+  return L["%sm"]:format(math.max(1, m))
 end
 
 -- Bare name for a character on the current realm, the full key otherwise.
@@ -128,14 +129,14 @@ end
 
 -- "2 mails with items", "1 mail with gold", "3 mails with items or gold".
 function ME.What(d)
-  local kind = d.gold == 0 and "items" or d.items == 0 and "gold" or "items or gold"
-  return d.count .. (d.count == 1 and " mail" or " mails") .. " with " .. kind
+  local kind = d.gold == 0 and L["items"] or d.items == 0 and L["gold"] or L["items or gold"]
+  return (d.count == 1 and L["%s mail with %s"] or L["%s mails with %s"]):format(d.count, kind)
 end
 
 function ME.Line(d)
   local left = ME.Left(d.first)
-  if d.count == 1 then return ME.Name(d.char) .. " has " .. ME.What(d) .. " expiring in " .. left .. "." end
-  return ME.Name(d.char) .. " has " .. ME.What(d) .. " expiring, the first in " .. left .. "."
+  if d.count == 1 then return L["%s has %s expiring in %s."]:format(ME.Name(d.char), ME.What(d), left) end
+  return L["%s has %s expiring, the first in %s."]:format(ME.Name(d.char), ME.What(d), left)
 end
 
 -- Prints the warning lines; returns how many.

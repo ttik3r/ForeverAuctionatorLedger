@@ -4,6 +4,7 @@
 -- settings like tags (shared by every profile; neither reset touches it). Pure apart from Slash.
 --   AHLEDGER_DB.kept = { [itemID] = t }  -- t = when it was marked
 local A = AHLedger
+local L = A.L
 local K = {}
 A.Kept = K
 
@@ -23,6 +24,8 @@ function K.Set(db, itemID, on, t)
   on = on == true
   if K.Is(db, itemID) == on then return false end
   store(db)[itemID] = on and (t or time()) or nil
+  -- Unignoring also regroups, requests a fresh bag pass and notifies the views.
+  if on and A.IgnoredItems.Set(db, itemID, false) then return true end
   if A.SellAdvisor and A.SellAdvisor.Regroup then A.SellAdvisor.Regroup(db) end
   A.Data.Changed()
   return true
@@ -34,10 +37,11 @@ function K.Toggle(db, itemID, t)
   return K.Is(db, itemID)
 end
 
--- Kept item IDs by name (case-insensitive; items whose name the client has not loaded last, by ID).
-function K.List(db)
+-- The IDs of a { [itemID] = t } mark table by name (case-insensitive; items whose name the client has not loaded last,
+-- by ID). Ledger/IgnoredItems.lua sorts its marks the same way.
+function K.SortedIDs(marks)
   local out, names = {}, {}
-  for id in pairs(store(db)) do
+  for id in pairs(marks) do
     out[#out + 1] = id
     local n = A.Market.NameOf(id)
     names[id] = type(n) == "string" and n:lower() or false
@@ -49,6 +53,11 @@ function K.List(db)
     return a < b
   end)
   return out
+end
+
+-- Kept item IDs by name.
+function K.List(db)
+  return K.SortedIDs(store(db))
 end
 
 -- Drop every mark; returns how many there were.
@@ -66,20 +75,20 @@ end
 function K.Slash(arg)
   local db = A.DB.Get()
   arg = (A.Util.ReadableString(arg, "slash") or ""):match("^%s*(.-)%s*$")
-  local function name(id) return A.Market.NameOf(id) or ("item " .. id) end
+  local function name(id) return A.Market.NameOf(id) or L["item %s"]:format(id) end
   if arg == "" then
     local ids = K.List(db)
-    if #ids == 0 then return A.Print("nothing kept. /fal kept <item>, or right-click an item in a Bags list") end
+    if #ids == 0 then return A.Print(L["nothing kept. /fal kept <item>, or right-click an item in a Bags list"]) end
     local names = {}
     for i, id in ipairs(ids) do names[i] = name(id) end
-    return A.Print(string.format("kept (%d): %s", #ids, table.concat(names, ", ")))
+    return A.Print(L["kept (%d): %s"]:format(#ids, table.concat(names, ", ")))
   end
-  if arg:lower() == "clear" then return A.Print(string.format("%d kept items released", K.Clear(db))) end
+  if arg:lower() == "clear" then return A.Print(L["%d kept items released"]:format(K.Clear(db))) end
   local id = A.CraftStock.ResolveItem(db, arg)
-  if not id then return A.Print("/fal kept [<item link, id or name> | clear]") end
+  if not id then return A.Print(L["/fal kept [<item link, id or name> | clear]"]) end
   if K.Toggle(db, id) then
-    A.Print("keeping " .. name(id) .. ": the sell advice won't suggest selling it")
+    A.Print(L["keeping %s: the sell advice won't suggest selling it"]:format(name(id)))
   else
-    A.Print("no longer keeping " .. name(id))
+    A.Print(L["no longer keeping %s"]:format(name(id)))
   end
 end

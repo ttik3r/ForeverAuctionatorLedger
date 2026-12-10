@@ -2,7 +2,7 @@
 -- sale rate takes to turn it and which items sit under their break-even. Pure Lua (offline tests).
 --   Held      bags, bank and mail snapshots (Inventory) plus units still listed on the AH, per character
 --             (char nil = every character not ignored)
---   Cost      Cost.Basis per unit (manual, purchases, crafts, Mastercraft); nil = unknown
+--   Cost      Cost.Basis per unit (manual, purchases, crafts); nil = unknown
 --   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict
 --             (Market.HeldValue, what the net worth item columns use too)
 --   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
@@ -18,6 +18,7 @@
 --             within its 24 h horizon, its prior estimate when you never posted the item). Underwater: market < break-even; at risk = held x (cost + deposit loss - market net).
 --   Age       Results.Aging (open flip lots, dated crafts and loot), its 14/30/60 day buckets.
 local A = AHLedger
+local L = A.L
 local U, Q = A.Util, A.Query
 local CP = {}
 A.Capital = CP
@@ -254,12 +255,13 @@ function CP.Cached(db, char, now, extra)
   return A.Data.Memo(db, key, function() return CP.Compute(db, char, now, extra) end)
 end
 
--- "~14 days" (nil: "-"), "<1 day" under a day.
-function CP.DaysText(d)
+-- "~14 days" (nil: "-"), "<1 day" under a day; short: "~14 d", "<1 d".
+function CP.DaysText(d, short)
   if not d then return "-" end
-  if d < 1 then return "<1 day" end
+  if d < 1 then return short and L["<1 d"] or L["<1 day"] end
   local n = round(d)
-  return "~" .. n .. (n == 1 and " day" or " days")
+  if short then return "~" .. L["%s d"]:format(n) end
+  return "~" .. (n == 1 and L["%s day"] or L["%s days"]):format(n)
 end
 
 -- Ledger page line (Net worth panel): "Stock 1,234g (cost 900g) - ~14 days to turn", over counted items (value
@@ -267,10 +269,10 @@ end
 function CP.Summary(R, fmt)
   if not R or R.qty == 0 then return nil end
   fmt = fmt or U.CoinsShort
-  local function items(n) return n .. (n == 1 and " item" or " items") end
-  if (R.counted or 0) == 0 then return "Stock: " .. items(R.items) .. ", no price and cost known" end
-  local s = "Stock " .. fmt(R.value) .. " (cost " .. fmt(R.cost)
-    .. ((R.uncounted or 0) > 0 and (", " .. R.counted .. " of " .. items(R.items)) or "") .. ")"
-  if R.turnDays then s = s .. " - " .. CP.DaysText(R.turnDays) .. " to turn" end
+  local function items(n) return (n == 1 and L["%s item"] or L["%s items"]):format(n) end
+  if (R.counted or 0) == 0 then return L["Stock: %s, no price and cost known"]:format(items(R.items)) end
+  local s = L["Stock %s (cost %s"]:format(fmt(R.value), fmt(R.cost))
+    .. ((R.uncounted or 0) > 0 and (", " .. L["%s of %s"]:format(R.counted, items(R.items))) or "") .. ")"
+  if R.turnDays then s = s .. " - " .. L["%s to turn"]:format(CP.DaysText(R.turnDays)) end
   return s
 end

@@ -3,14 +3,14 @@
 --   2. weighted average of our own recorded purchases, all time, account-wide
 --   3. "crafted": average reagent cost of our recorded crafts of the item (Crafts.CostOf: the cost recorded on
 --      each craft when it was made; older crafts without one at today's market)
---   4. what Mastercraft recorded as paid (read-only from its saved variables, if loaded)
 -- Pure Lua: runs offline in tests.
 local A = AHLedger
+local L = A.L
 local U, M = A.Util, A.Market
 local Cost = {}
 A.Cost = Cost
 
-Cost.SOURCE_LABEL = { override = "manual", purchases = "purchases", crafted = "crafted", mastercraft = "Mastercraft" }
+Cost.SOURCE_LABEL = { override = L["manual"], purchases = L["purchases"], crafted = L["crafted"] }
 
 -- Stable key for an item: itemID when known, else "n:<name>".
 function Cost.Key(item)
@@ -50,16 +50,6 @@ function Cost.FromCrafts(db, item)
   if ok and type(c) == "number" and c >= 0 then return math.floor(c) end
 end
 
--- Mastercraft's recorded cost per unit (an AH-scan estimate, not a price you paid). Its layout is
--- unverified, so the tolerant adapter (Integration/Mastercraft.lua) does the reading: we pass our likely
--- house keys, it tries every other house too and returns nil when nothing matches.
-function Cost.FromMastercraft(item)
-  if not item.itemID or not (A.Mastercraft and A.Mastercraft.Enabled()) then return nil end
-  local realm = U.Realm()
-  local faction = UnitFactionGroup and UnitFactionGroup("player") or ""
-  return A.Mastercraft.Cost(item.itemID, { realm .. "-" .. faction, (realm:gsub("%s", "")) .. "-" .. faction, U.House() }, faction)
-end
-
 -- Returns copper per unit and its source key (Cost.SOURCE_LABEL), or nil when unknown.
 function Cost.Basis(db, item)
   local c = Cost.Override(db, item)
@@ -68,8 +58,6 @@ function Cost.Basis(db, item)
   if c then return c, "purchases" end
   c = Cost.FromCrafts(db, item)
   if c then return c, "crafted" end
-  c = Cost.FromMastercraft(item)
-  if c then return c, "mastercraft" end
 end
 
 -- Profit of units sold: gross - cut - deposits lost - cost * units. Percent of the cost paid.

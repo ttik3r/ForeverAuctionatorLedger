@@ -61,7 +61,7 @@ A.StatsMore = SM
 SM.MIN_POSTS = 5 -- postings a bucket needs before it can be the best hour / weekday
 SM.NEAR_LOW, SM.NEAR_HIGH = 0.9, 1.1 -- market ratio band counted as "at market"
 SM.TOP_N = 3
-SM.UNKNOWN = "Unknown"
+SM.UNKNOWN = A.L["Unknown"]
 
 local function ratio(a, total) return total > 0 and a / total or nil end
 local function pct(part, whole) return whole > 0 and part / whole or nil end
@@ -255,9 +255,9 @@ function SM.CandleValueAt(db)
 end
 
 local BUCKETS = {
-  { key = "below", label = "Below market (<90%)" },
-  { key = "near", label = "At market (90-110%)" },
-  { key = "above", label = "Above market (>110%)" },
+  { key = "below", label = A.L["Below market (<90%)"] },
+  { key = "near", label = A.L["At market (90-110%)"] },
+  { key = "above", label = A.L["Above market (>110%)"] },
 }
 
 local function bucketKey(r)
@@ -580,8 +580,8 @@ end
 --   (expiry records with lost = true), cancelled = pulled back by you. sellThrough =
 --   Rate.SaleRate(sold, expired + lost); cancelled units do not count against it. nil when nothing resolved.
 SM.TOP_ITEMS = 8
-SM.DURATIONS = { { code = 1, hours = 2, label = "2 hours" }, { code = 2, hours = 8, label = "8 hours" },
-  { code = 3, hours = 24, label = "24 hours" } }
+SM.DURATIONS = { { code = 1, hours = 2, label = A.L["2 hours"] }, { code = 2, hours = 8, label = A.L["8 hours"] },
+  { code = 3, hours = 24, label = A.L["24 hours"] } }
 
 local function newDur() return { sold = 0, expired = 0, cancelled = 0, lost = 0 } end
 local function finishDur(d)
@@ -651,7 +651,7 @@ end
 -- / AH filters (extra) apply to the AH only, as in Activity > Other.
 function SM.GoldFlow(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
-  local rows = { { key = "ah", label = "Auction house", color = "gold", inn = T.inflow, out = T.outflow, net = T.net,
+  local rows = { { key = "ah", label = A.L["Auction house"], color = "gold", inn = T.inflow, out = T.outflow, net = T.net,
     count = T.soldCount + T.purchaseCount + T.postCount + T.cancelFeeCount } }
   local by = {}
   for _, k in ipairs(A.Other.KINDS) do
@@ -667,7 +667,7 @@ function SM.GoldFlow(db, range, char, now, extra)
       b.count = b.count + 1
     end
   end
-  local total = { key = "total", label = "Total", inn = 0, out = 0, net = 0, count = 0 }
+  local total = { key = "total", label = A.L["Total"], inn = 0, out = 0, net = 0, count = 0 }
   local withTransfers = A.Other.IncludeTransfers(db)
   for _, r in ipairs(rows) do
     r.net = r.inn - r.out

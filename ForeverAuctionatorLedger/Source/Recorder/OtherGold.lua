@@ -31,11 +31,19 @@ local function safe(fn, ...)
   return pass(pcall(fn, ...))
 end
 
+-- Addon restrictions (Midnight) hide chat and tooltip payloads (secret values); see "Restrictions" below. From the
+-- start of a restriction until its reconcile ran, the gold other recorders add (loot slots, mail, trades) is held,
+-- so the reconcile leaves it out. This state lives for the session: a /reload in between drops the restriction's
+-- change (the login reads a new balance), it never books it twice.
+local restricted, pending, held = false, false, 0
+local heldRecs = {} -- the records in held, so a record taken back (MAIL_FAILED) leaves it too
+
 function R.Add(rec)
   if not (A.DB.ready and rec and rec.kind and (rec.amount or 0) ~= 0) then return end
   A.DB.Stamp(rec)
   table.insert(A.DB.Get().other, rec)
   A.Data.OtherChanged()
+  if restricted or pending then held = held + rec.amount; heldRecs[rec] = true end
   return rec
 end
 
@@ -45,31 +53,73 @@ end
 
 -- ## Quests ---------------------------------------------------------------------------------
 
-local function questTitle(questID)
+-- Titles read while the quest was still in the log or on its reward dialog, by questID: by QUEST_TURNED_IN the
+-- quest has left the log and GetTitleForQuestID can answer nothing for it. A quest abandoned, or replaced, is
+-- dropped at QUEST_REMOVED, unless its reward dialog was open a moment ago: QUEST_REMOVED can come before the
+-- QUEST_TURNED_IN of that turn-in (questCompleted[questID] = when QUEST_COMPLETE was seen).
+local questTitles, questCompleted = {}, {}
+
+local function readableTitle(t)
+  if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
+end
+
+local function apiTitle(questID)
   if C_QuestLog and C_QuestLog.GetTitleForQuestID and questID then
-    local t = safe(C_QuestLog.GetTitleForQuestID, questID)
-    if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
+    return readableTitle(safe(C_QuestLog.GetTitleForQuestID, questID))
   end
 end
 
+local function rememberTitle(questID, title)
+  if title and type(questID) == "number" and A.Util.Readable(questID) then questTitles[questID] = title end
+end
+
+-- QUEST_ACCEPTED(questLogIndex, questID) on classic clients, (questID) on newer ones.
+local function onQuestAccepted(_, first, second)
+  local questID, index = second, first
+  if type(second) ~= "number" then questID, index = first, nil end
+  local title = apiTitle(questID)
+  if not title and index and GetQuestLogTitle then title = readableTitle(safe(GetQuestLogTitle, index)) end
+  rememberTitle(questID, title)
+end
+
 local function onQuestComplete()
-  local title = safe(GetTitle)
-  local reward = safe(GetRewardMoney) or 0
+  local questID = safe(GetQuestID)
+  local title = readableTitle(safe(GetTitle)) or apiTitle(questID)
+  rememberTitle(questID, title)
+  if type(questID) == "number" and A.Util.Readable(questID) then questCompleted[questID] = now() end
+  local reward = safe(GetRewardMoney)
+  if not (type(reward) == "number" and A.Util.Readable(reward)) then reward = 0 end
   quest:Complete(title, reward, now())
 end
 
+local function onQuestRemoved(_, questID)
+  if type(questID) ~= "number" or not A.Util.Readable(questID) then return end
+  local c = questCompleted[questID]
+  if c and now() - c <= O.WINDOW then return end
+  questTitles[questID], questCompleted[questID] = nil, nil
+end
+
+-- The title, from the quest log first, then what was cached while the quest was open.
 local function onQuestTurnedIn(_, questID, _, money)
-  R.Add(quest:TurnedIn(questTitle(questID), tonumber(money), now()))
+  local ok = type(questID) == "number" and A.Util.Readable(questID)
+  local cached = ok and questTitles[questID] or nil
+  if ok then questTitles[questID], questCompleted[questID] = nil, nil end
+  R.Add(quest:TurnedIn(apiTitle(questID) or cached, tonumber(money), now()))
+end
+
+-- The balance, or nil while it is secret. Every lastMoney write goes through it (the reconcile does arithmetic on it).
+local function readMoney()
+  local m = safe(GetMoney)
+  if type(m) == "number" and A.Util.Readable(m) then return m end
 end
 
 local lastMoney
-local restricted = false -- Midnight: addon restrictions hide chat and tooltip payloads (secret values)
 R.restricted = false
 
 local function onPlayerMoney()
-  if restricted then return end -- reconciled when the restriction ends
-  local m = safe(GetMoney)
-  if type(m) ~= "number" or not A.Util.Readable(m) then return end
+  if restricted or pending then return end -- reconciled when the restriction ends
+  local m = readMoney()
+  if not m then return end
   local gain = lastMoney and (m - lastMoney) or 0
   lastMoney = m
   if gain > 0 then R.Add(quest:Money(gain, now())) end
@@ -78,18 +128,84 @@ end
 
 -- ## Looting --------------------------------------------------------------------------------
 
-local lootSource, lootSourceT
-local function rememberSource()
-  local name
-  if UnitExists and UnitName and safe(UnitExists, "target") and safe(UnitIsDead, "target") then
-    name = safe(UnitName, "target")
+local lootSource = O.NewLootSource()
+
+-- The name of the unit with this GUID among the ones the player points at (the looted corpse is the target or
+-- under the mouse).
+local function unitNameOf(guid)
+  for _, unit in ipairs({ "target", "mouseover", "focus" }) do
+    if safe(UnitExists, unit) then
+      local g = safe(UnitGUID, unit)
+      if A.Util.Readable(g) and g == guid then
+        return A.Util.ReadableString(safe(UnitName, unit), "loot source name")
+      end
+    end
   end
-  lootSource, lootSourceT = name, now()
 end
 
-local function currentSource()
-  if lootSource and lootSourceT and now() - lootSourceT < 30 then return lootSource end
+-- The GUID the tooltip's own data carries, when the client puts one there.
+local function tooltipGuid(tip)
+  if not tip.GetTooltipData then return nil end
+  local data = safe(tip.GetTooltipData, tip)
+  if type(data) == "table" then return A.Util.ReadableString(data.guid, "tooltip guid") end
 end
+
+-- A node or a container has no unit: the title of the tooltip the player is pointing at in the world names it.
+-- The tooltip counts only when it hangs on the world (its owner is UIParent or WorldFrame, not a bag slot or a
+-- button) and, where its data carries a GUID, that GUID is the loot source's. The check cannot tell two world
+-- objects apart when the data has no GUID: a cursor moved onto another object gives its name.
+local function worldObjectName(guid)
+  local tip, line = rawget(_G, "GameTooltip"), rawget(_G, "GameTooltipTextLeft1")
+  if type(tip) ~= "table" or type(line) ~= "table" or not (tip.IsShown and line.GetText and tip.GetOwner) then return nil end
+  if not safe(tip.IsShown, tip) then return nil end
+  local owner = safe(tip.GetOwner, tip)
+  local world = { rawget(_G, "UIParent"), rawget(_G, "WorldFrame") }
+  if owner == nil or not (owner == world[1] or owner == world[2]) then return nil end
+  local g = tooltipGuid(tip)
+  if g and g ~= guid then return nil end
+  local t = A.Util.ReadableString(safe(line.GetText, line), "loot source name")
+  return t ~= "" and t or nil
+end
+
+-- An opened item is found in the bags by its GUID: its name is the item's, whatever the cursor points at.
+local function bagItemName(guid)
+  if not (C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
+  local C = C_Container
+  for bag = 0, NUM_BAG_SLOTS or 4 do
+    local n = safe(C and C.GetContainerNumSlots or GetContainerNumSlots, bag) or 0
+    for slot = 1, n do
+      local loc = safe(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
+      local g = loc and safe(C_Item.GetItemGUID, loc)
+      if A.Util.Readable(g) and g == guid then
+        local info = C and C.GetContainerItemInfo and safe(C.GetContainerItemInfo, bag, slot)
+        local link = type(info) == "table" and A.Util.ReadableString(info.hyperlink, "item link") or nil
+        return link and link:match("%[(.-)%]") or nil
+      end
+    end
+  end
+end
+
+-- What the loot slot comes from, by name: the corpse (a creature GUID), the opened item (found in the bags by its
+-- GUID), or the node or container (the world tooltip, checked above).
+-- nil when the client gives none, or the slot has several sources (area looting): the line stays generic. With no
+-- source info at all, the name of a dead target is the best there is.
+local function lootSourceName(slot)
+  local guid, _, guid2 = safe(GetLootSourceInfo, slot)
+  if guid == nil then
+    if UnitExists and UnitName and safe(UnitExists, "target") and safe(UnitIsDead, "target") then
+      return A.Util.ReadableString(safe(UnitName, "target"), "loot source name")
+    end
+    return nil
+  end
+  guid = A.Util.ReadableString(guid, "loot source")
+  if not guid or guid2 ~= nil then return nil end
+  local kind = guid:match("^(%a+)%-")
+  if kind == "Creature" or kind == "Vehicle" or kind == "Pet" then return unitNameOf(guid) end
+  if kind == "GameObject" then return worldObjectName(guid) end
+  if kind == "Item" then return bagItemName(guid) end
+end
+
+local function currentSource() return lootSource:Get(now()) end
 
 -- While restricted the whole money change is reconciled afterwards, so a chat line is not double counted.
 local function onChatMoney(_, msg)
@@ -101,8 +217,8 @@ end
 -- Money slots of the open loot window (the fallback when no chat line arrives).
 local slotMoney = {}
 local function onLootOpened()
-  rememberSource()
   slotMoney = {}
+  local moneySlot
   local n = safe(GetNumLootItems) or 0
   for i = 1, n do
     local slotType = safe(GetLootSlotType, i)
@@ -110,10 +226,13 @@ local function onLootOpened()
     if isMoney then
       local _, name = safe(GetLootSlotInfo, i)
       local amount = O.ParseMoney(name)
-      if amount then slotMoney[i] = amount end
+      if amount then slotMoney[i] = amount; moneySlot = moneySlot or i end
     end
   end
+  lootSource:Open(n > 0 and lootSourceName(moneySlot or 1) or nil)
 end
+
+local function onLootClosed() lootSource:Close(now()) end
 
 function R.FlushLoot() addAll(loot:Flush(now())) end
 
@@ -172,6 +291,7 @@ local function onMailFailed()
     for i = #list, 1, -1 do
       if list[i] == rec then table.remove(list, i); break end
     end
+    if heldRecs[rec] then held = held - rec.amount; heldRecs[rec] = nil end
   end
   lastSend = nil
   A.Data.OtherChanged()
@@ -217,7 +337,7 @@ end
 local repairCost = 0
 local function readRepairCost()
   local c = safe(GetRepairAllCost)
-  if type(c) == "number" then repairCost = c end
+  if type(c) == "number" and A.Util.Readable(c) then repairCost = c; vendor:RepairCost(c) end
   return repairCost
 end
 
@@ -348,26 +468,57 @@ end
 
 -- ## Restrictions and forbidden actions --------------------------------------------------------
 
--- Restricted: Add the unexplained gold change as one generic "Other" line when the restriction ends.
+local RECHECK, RECHECKS = 3, 10 -- seconds between readings of a 0 or secret balance, and how many
+local rechecks, gen = 0, 0
+-- gen: a newer restriction end cancels the reconcile an older one scheduled
+local function reconcileLater(sec)
+  if not (C_Timer and C_Timer.After) then return false end
+  local g = gen
+  C_Timer.After(sec, function() if g == gen then R.Reconcile() end end)
+  return true
+end
+
+-- Restricted: Add the unexplained gold change as one generic "Other" line when the restriction ends. Gold another
+-- recorder added meanwhile is left out. GetMoney() reads 0 (or a secret) for a while at a loading screen: such a
+-- reading is tried again, and never booked (it would book the whole balance out, and back at the next reading).
 function R.Reconcile()
-  local m = safe(GetMoney)
-  if type(m) ~= "number" or not A.Util.Readable(m) then return end
-  local diff = lastMoney and (m - lastMoney) or 0
-  lastMoney = m
+  if restricted or not pending then return end
+  local m = readMoney()
+  if not m or (m == 0 and (lastMoney or 0) > 0) then
+    if rechecks < RECHECKS and reconcileLater(RECHECK) then rechecks = rechecks + 1; return end
+    pending, held, heldRecs, lastMoney = false, 0, {}, nil -- no trusted reading: the next PLAYER_MONEY starts over
+    return
+  end
+  local diff = lastMoney and (m - lastMoney - held) or 0
+  pending, held, heldRecs, lastMoney = false, 0, {}, m
   if diff ~= 0 then return R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }) end
 end
 
--- ADDON_RESTRICTION_STATE_CHANGED(type, state): state 0 (or false) is inactive. With no payload, ask
--- C_RestrictedActions when it exists.
+-- Restricted while any restriction type is on. Its end waits past the loot window, so a coin taken in the
+-- restriction (a loot slot, or a chat line that comes after) is recorded before the reconcile leaves it out.
 function R.SetRestricted(on)
   on = on and true or false
   if on == restricted then return end
-  if on then lastMoney = lastMoney or safe(GetMoney) end
+  if on then
+    if not pending then
+      held, heldRecs = 0, {}
+      -- a 0 from the login or a loading screen is no baseline: read again (nil when 0 or secret)
+      if (lastMoney or 0) == 0 then
+        local m = readMoney()
+        lastMoney = m and m > 0 and m or nil
+      end
+    end
+  else
+    pending, rechecks, gen = true, 0, gen + 1
+  end
   restricted = on
   R.restricted = on
-  if not on then R.Reconcile() end
+  if not on and not reconcileLater(O.LOOT_WINDOW + 0.5) then R.Reconcile() end
 end
 
+-- ADDON_RESTRICTION_STATE_CHANGED(type, state): state 0 (or false) is inactive. With no payload, ask
+-- C_RestrictedActions when it exists. Types come and go on their own; the last one off ends the restriction.
+local active = {}
 local function onRestriction(_, restrictionType, state)
   local on
   if type(state) == "number" then on = state ~= 0
@@ -376,7 +527,11 @@ local function onRestriction(_, restrictionType, state)
     local s = safe(C_RestrictedActions.GetAddOnRestrictionState, restrictionType)
     if type(s) == "number" then on = s ~= 0 end
   end
-  if on ~= nil then R.SetRestricted(on) end
+  if on == nil then return end
+  local key = restrictionType
+  if key == nil or not A.Util.Readable(key) then key = "?" end
+  active[key] = on or nil
+  R.SetRestricted(next(active) ~= nil)
 end
 
 -- ADDON_ACTION_FORBIDDEN / ADDON_ACTION_BLOCKED(addon, func): a protected call refused for our addon. BLOCKED is the
@@ -412,15 +567,18 @@ function R.InstallHooks()
   R.hooked = hooked
 end
 
+A.Events.Register("QUEST_ACCEPTED", onQuestAccepted)
 A.Events.Register("QUEST_COMPLETE", onQuestComplete)
+A.Events.Register("QUEST_REMOVED", onQuestRemoved)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
-A.Events.Register("PLAYER_LOGIN", function() lastMoney = safe(GetMoney) end)
+A.Events.Register("PLAYER_LOGIN", function() lastMoney = readMoney() end)
 A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
 A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)
 A.Events.Register("ADDON_ACTION_BLOCKED", onActionRefused)
 A.Events.Register("LOOT_OPENED", onLootOpened)
+A.Events.Register("LOOT_CLOSED", onLootClosed)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("CONFIRM_TALENT_WIPE", onTalentWipe)
 A.Events.Register("MAIL_FAILED", onMailFailed)
@@ -434,6 +592,6 @@ A.Events.Register("TRADE_UPDATE", readTrade)
 A.Events.Register("TRADE_CLOSED", onTradeClosed)
 A.Events.Register("UI_INFO_MESSAGE", onUIInfo)
 A.OnReady(function()
-  lastMoney = safe(GetMoney)
+  lastMoney = readMoney()
   R.InstallHooks()
 end)

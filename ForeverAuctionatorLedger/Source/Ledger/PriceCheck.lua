@@ -2,6 +2,7 @@
 -- Off unless settings.priceCheck is on. Pure parts: Parse, Allow, Plain, Format, IsSelf.
 -- The hook (OnChat) reads the chat event args, rate-limits, looks the price up and sends the reply.
 local A = AHLedger
+local L = A.L
 local PC = {}
 A.PriceCheck = PC
 
@@ -79,10 +80,10 @@ end
 -- "[Item]: AH min 1g 23s 45c (Auctionator, 2h ago)" or "[Item]: no price data".
 -- ageSec nil = scan age unknown.
 function PC.Format(name, price, ageSec)
-  local head = "[" .. (name or "Item") .. "]: "
-  if not price then return head .. "no price data" end
-  local tail = ageSec and ("Auctionator, " .. A.Util.Ago(ageSec)) or "Auctionator"
-  return head .. "AH min " .. PC.Plain(price) .. " (" .. tail .. ")"
+  local head = "[" .. (name or L["Item"]) .. "]: "
+  if not price then return head .. L["no price data"] end
+  local tail = ageSec and L["Auctionator, %s"]:format(A.Util.Ago(ageSec)) or "Auctionator"
+  return head .. L["AH min %s (%s)"]:format(PC.Plain(price), tail)
 end
 
 -- me = "Name-Realm" (A.Util.Char()); a same-realm sender arrives as "Name" alone.

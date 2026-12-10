@@ -14,10 +14,11 @@
 --             lines = { { key = "blue"|"orange"|..., pts = { {day, v} } } }  -- indicator lines (colour token of the skin)
 --             refs = { { label, v, key = colour token } } }  -- dashed horizontal lines with a tag on the right axis
 --             vlines = { { day, label } }            -- dashed vertical phase markers with a label at the top (hover text: spec.tooltip)
---   bars  = { title = text inside the panel, mode = "stack"|"signed"|"split"|"supply", ymin, ymax, labels = {top, bottom},
+--   bars  = { title = text in a strip above the bars, mode = "stack"|"signed"|"split"|"supply", ymin, ymax, labels = {top, bottom},
 --             pts = { {day, a, b, line, up} } }   -- stack: a solid, b muted, line 0..1; supply: a bar, coloured by up (green) / down (red)
 --             -- split: two signed parts stacked away from zero, a green / red by sign, b blue
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local C = {}
 A.Chart = C
@@ -235,6 +236,12 @@ function C.Create(parent, opts)
     local barsH = spec.bars and math.floor(total * 0.28) or 0
     local priceH = total - barsH - (spec.bars and GAP or 0)
     local barsTop = TM + priceH + GAP
+    -- a bars title takes a strip off the top of the bars panel (the price panel keeps its height), so no bar runs
+    -- under its text
+    local _, tagSize = UI.Skin.Fonts.label:GetFont()
+    local tagH = math.ceil((tagSize or 11) * 1.2)
+    local strip = spec.bars and spec.bars.title and math.min(math.max(0, tagH + 4 - GAP), math.floor(barsH / 2)) or 0
+    barsTop, barsH = barsTop + strip, barsH - strip
     local xmin, xmax = spec.xmin, spec.xmax
     local n = (xmin and xmax) and (xmax - xmin + 1) or 0
     if n < 1 then return end
@@ -396,13 +403,12 @@ function C.Create(parent, opts)
       rect(grid, LM, barsTop + barsH, plotW, 1, GRID, GRID[4])
       if b.labels then
         -- the bottom tag only when the panel holds two text lines
-        local _, tagSize = UI.Skin.Fonts.label:GetFont()
         label(b.labels[1], LM + plotW + 4, barsTop + 4, "LEFT", rm - 6)
-        if barsH - 8 >= math.ceil((tagSize or 11) * 1.2) then
+        if barsH - 8 >= tagH then
           label(b.labels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
         end
       end
-      if b.title then label(b.title, LM + 6, barsTop + 9, "LEFT", 140) end
+      if b.title then label(b.title, LM + 6, barsTop - (GAP + strip) / 2, "LEFT", 140) end
       local bw = math.max(1, slot * 0.7)
       local px, py
       for _, p in ipairs(b.pts) do
@@ -496,17 +502,17 @@ function C.GoldSpec(db, startT, now, other)
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day)) end,
     tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
-      tip:AddLine("In: " .. U.Coins(p.inn, true), 0.3, 1, 0.3)
-      tip:AddLine("Out: " .. U.Coins(p.out, true), 1, 0.3, 0.3)
+      tip:AddLine(L["In: %s"]:format(U.Coins(p.inn, true)), 0.3, 1, 0.3)
+      tip:AddLine(L["Out: %s"]:format(U.Coins(p.out, true)), 1, 0.3, 0.3)
       if other then
-        tip:AddLine("Auction house: " .. U.SignedMoney(p.ah), 0.8, 0.8, 0.8)
-        tip:AddLine("Other gold: " .. U.SignedMoney(p.other), 0.8, 0.8, 0.8)
+        tip:AddLine(L["Auction house: %s"]:format(U.SignedMoney(p.ah)), 0.8, 0.8, 0.8)
+        tip:AddLine(L["Other gold: %s"]:format(U.SignedMoney(p.other)), 0.8, 0.8, 0.8)
       end
-      tip:AddLine("Day net: " .. U.SignedMoney(p.net), 1, 1, 1)
-      tip:AddLine("Total: " .. U.SignedMoney(p.cum), 1, 0.82, 0)
+      tip:AddLine(L["Day net: %s"]:format(U.SignedMoney(p.net)), 1, 1, 1)
+      tip:AddLine(L["Total: %s"]:format(U.SignedMoney(p.cum)), 1, 0.82, 0)
     end }
   if #series == 0 then
-    spec.message = "No ledger records in this range"
+    spec.message = L["No ledger records in this range"]
     return spec, series
   end
   spec.xmin, spec.xmax = series[1].day, series[#series].day
@@ -523,11 +529,11 @@ function C.GoldSpec(db, startT, now, other)
     pp[i] = { day = p.day, lo = p.cum }
     bp[i] = other and { day = p.day, a = p.ah, b = p.other } or { day = p.day, a = p.net }
   end
-  if #series < 2 then spec.message = "Only one day of records so far" end
+  if #series < 2 then spec.message = L["Only one day of records so far"] end
   local ymin, ymax, ticks = M.Scale(math.min(lo, 0), math.max(hi, 0), 4)
   spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
   spec.bars = { mode = other and "split" or "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
-    title = other and (S.Color("AH", "green") .. "  " .. S.Color("Other", "blue")) or nil,
+    title = other and (S.Color(L["AH"], "green") .. "  " .. S.Color(L["Other"], "blue")) or nil,
     labels = { U.CoinsUnit(math.max(nhi, 0)), U.CoinsUnit(math.min(nlo, 0)) } }
   return spec, series
 end
@@ -543,13 +549,13 @@ function C.WalletSpec(db, char, startT, now, worth)
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day, day0)) end,
     tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
-      tip:AddLine((worth and "Net worth: " or "Gold: ") .. U.Coins(p.value, true), 1, 0.82, 0)
+      tip:AddLine((worth and L["Net worth: %s"] or L["Gold: %s"]):format(U.Coins(p.value, true)), 1, 0.82, 0)
       if worth then
-        tip:AddLine("Gold: " .. U.Coins(p.gold or 0, true), 0.8, 0.8, 0.8)
-        tip:AddLine("Items and auctions: " .. U.Coins(p.items or 0, true), 0.8, 0.8, 0.8)
+        tip:AddLine(L["Gold: %s"]:format(U.Coins(p.gold or 0, true)), 0.8, 0.8, 0.8)
+        tip:AddLine(L["Items and auctions: %s"]:format(U.Coins(p.items or 0, true)), 0.8, 0.8, 0.8)
       end
       if p.change then
-        tip:AddLine("Day change: " .. U.SignedMoney(p.change), p.change >= 0 and 0.3 or 1, p.change >= 0 and 1 or 0.3, 0.3)
+        tip:AddLine(L["Day change: %s"]:format(U.SignedMoney(p.change)), p.change >= 0 and 0.3 or 1, p.change >= 0 and 1 or 0.3, 0.3)
       end
       if p.chars and not char then
         local names = {}
@@ -559,7 +565,7 @@ function C.WalletSpec(db, char, startT, now, worth)
       end
     end }
   if #series == 0 then
-    spec.message = "No gold recorded yet: log in on a character to start the curve"
+    spec.message = L["No gold recorded yet: log in on a character to start the curve"]
     return spec, series
   end
   spec.xmin, spec.xmax = series[1].day, series[#series].day
@@ -572,7 +578,7 @@ function C.WalletSpec(db, char, startT, now, worth)
     pp[i] = { day = p.day, lo = p.value }
     bp[i] = { day = p.day, a = ch }
   end
-  if #series < 2 then spec.message = "Only one day of gold recorded so far" end
+  if #series < 2 then spec.message = L["Only one day of gold recorded so far"] end
   local ymin, ymax, ticks = M.Scale(lo, hi, 4)
   spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
   spec.bars = { mode = "signed", ymin = math.min(clo, 0), ymax = math.max(chi, 0), pts = bp,

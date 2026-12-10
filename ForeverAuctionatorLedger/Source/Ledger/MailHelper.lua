@@ -6,18 +6,22 @@
 -- With none of them, the sell verdict picks (route 1 takes the items best posted on the AH, route 2 the ones best
 -- disenchanted) unless settings.mailNoFallback. Soulbound, quest and openable items are never on a route.
 -- Fill(i) only fills the Send Mail frame: To: gets the alt and up to 12 of the route's items are attached; the player
--- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua.
+-- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua, with the
+-- Inbox's Gold only button (FAL-283, "Gold only" at the end of this file).
 local A = AHLedger
+local L = A.L
 local MH = {}
 A.MailHelper = MH
 
 MH.ROUTES = {
-  { word = "Auction", way = "ah", label = "AH", color = "|cffffd100", none = "for" },
-  { word = "Disenchant", way = "de", label = "Disenchant", color = "|cffa335ee", none = "to" },
+  { word = "Auction", way = "ah", label = L["AH"], color = "|cffffd100" },
+  { word = "Disenchant", way = "de", label = L["Disenchant"], color = "|cffa335ee" },
 }
 MH.MAX_ATTACH = 12 -- ATTACHMENTS_MAX_SEND
-MH.SOURCE_LABEL = { betterbags = "BetterBags categories", baganator = "Baganator categories",
-  bagnon = "Bagnon rules" }
+MH.SOURCE_LABEL = { betterbags = L["BetterBags categories"], baganator = L["Baganator categories"],
+  bagnon = L["Bagnon rules"] }
+-- The bag addons' own names (never translated): the name a sentence puts in front of "Auction category".
+MH.SOURCE_NAME = { betterbags = "BetterBags", baganator = "Baganator", bagnon = "Bagnon" }
 
 local function settings()
   local db = A.DB and A.DB.ready and A.DB.Get()
@@ -196,11 +200,19 @@ local function bagnonMatcher()
   end
 end
 
--- No bag addon: the route whose way is the item's best way to sell.
+-- No bag addon: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
+-- uses, an item marked Keep (Kept), and an item with any unit held for Targets (SA.HoldBack's notion; the whole stack
+-- stays, not only the held units). Targets.Held is min(units, held), so the slot's own count tells whether any is held.
 local function verdictMatcher()
   local SA = A.SellAdvisor
-  local ctx = SA.Context(A.DB.Get(), time())
+  local db, now = A.DB.Get(), time()
+  local ctx = SA.Context(db, now)
+  local held = {}
   return function(e)
+    if SA.ToolInUse(e, ctx) then return nil end
+    if A.Kept.Is(db, e.itemID) then return nil end
+    if held[e.itemID] == nil then held[e.itemID] = A.Targets.Held(db, e.itemID, e.count or 1, now) > 0 end
+    if held[e.itemID] then return nil end
     local ok, r = pcall(SA.Evaluate, e, ctx)
     local best = ok and type(r) == "table" and r.best
     for i, rt in ipairs(MH.ROUTES) do if rt.way == best then return i end end
@@ -208,7 +220,7 @@ local function verdictMatcher()
   end
 end
 
--- The fallback matcher judges per slot with SellAdvisor.Evaluate: it ignores Targets' held units (the Bags lists only hold those back).
+-- The fallback matcher judges per slot with SellAdvisor.Evaluate, after leaving out tools, kept and held items.
 -- fn(e) -> route index or nil for one bag slot (SellAdvisor.ReadSlot entry), and the source; nil fn when nothing decides.
 function MH.Matcher()
   local src = MH.Source()
@@ -271,7 +283,8 @@ end
 -- ## Scan and lines -----------------------------------------------------------------------------
 
 -- The bags now: { source, decides, attached, recipient, routes = { [i] = { items = {e...}, locked = n } } }. A locked
--- item is held by the client (attached to this mail, or on the cursor) and is not attached again.
+-- item is held by the client (attached to this mail, or on the cursor) and is not attached again. Ignored items
+-- (Ledger/IgnoredItems.lua) are on no route.
 function MH.Scan()
   local SA = A.SellAdvisor
   local match, src = MH.Matcher()
@@ -279,13 +292,14 @@ function MH.Scan()
   for i = 1, #MH.ROUTES do out.routes[i] = { items = {}, locked = 0 } end
   local api = SA.ContainerApi()
   if not (match and api) then return out end
+  local db = A.DB.Get()
   local bags = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
   for _, bag in ipairs(bags) do
     local ok, n = pcall(api.numSlots, bag)
     if ok and type(n) == "number" then
       for slot = 1, n do
         local e = SA.ReadSlot(api, bag, slot)
-        local i = e and not SA.SkipReason(e) and match(e)
+        local i = e and not A.IgnoredItems.Is(db, e.itemID) and not SA.SkipReason(e) and match(e) -- an ignored item is on no route
         if i and out.routes[i] then
           local r = out.routes[i]
           r.items[#r.items + 1] = e
@@ -297,7 +311,6 @@ function MH.Scan()
   return out
 end
 
-local function plural(n) return n == 1 and "" or "s" end
 
 -- The route's alt is the character playing: the mailbox refuses mail to yourself.
 local function isSelf(alt) return MH.SameName(A.Util.Char(), alt) end
@@ -309,14 +322,14 @@ function MH.Line(i, scan)
   local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
   local alt = MH.Alt(i)
   local n = #r.items
-  if not alt then return "Pick an alt for " .. word .. " items", "alt" end
-  if isSelf(alt) then return string.format("You are the %s alt: no mail to yourself", word), nil end
+  if not alt then return L["Pick an alt for %s items"]:format(word), "alt" end
+  if isSelf(alt) then return L["You are the %s alt: no mail to yourself"]:format(word), nil end
   if r.locked > 0 and MH.SameName(scan.recipient, alt) then
     local more = r.locked < n and scan.attached < maxAttach()
-    return string.format("%d of %d %s items attached, press Send", r.locked, n, word), more and "fill" or nil
+    return L["%d of %d %s items attached, press Send"]:format(r.locked, n, word), more and "fill" or nil
   end
-  if n == 0 then return string.format("No %s items for %s", word, alt), nil end
-  return string.format("Send %d %s item%s to %s", n, word, plural(n), alt), "fill"
+  if n == 0 then return L["No %s items for %s"]:format(word, alt), nil end
+  return (n == 1 and L["Send %d %s item to %s"] or L["Send %d %s items to %s"]):format(n, word, alt), "fill"
 end
 
 -- The short form of MH.Line for the panel's button (the tooltip shows the full line).
@@ -324,11 +337,11 @@ function MH.Label(i, scan)
   local rt, r = MH.ROUTES[i], scan.routes[i]
   local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
   local alt, n = MH.Alt(i), #r.items
-  if not alt then return "Pick " .. word .. " alt" end
-  if isSelf(alt) then return "Can't send to self" end
-  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return string.format("%d/%d %s attached", r.locked, n, word) end
-  if n == 0 then return "None " .. rt.none .. " " .. word end
-  return string.format("Send %d %s", n, word)
+  if not alt then return L["Pick %s alt"]:format(word) end
+  if isSelf(alt) then return L["Can't send to self"] end
+  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return L["%d/%d %s attached"]:format(r.locked, n, word) end
+  if n == 0 then return (rt.way == "ah" and L["None for %s"] or L["None to %s"]):format(word) end
+  return L["Send %d %s"]:format(n, word)
 end
 
 -- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the
@@ -336,20 +349,20 @@ end
 -- the panel's last scan cannot point a slot at another item. Returns the number attached, or nil and why.
 function MH.Fill(i)
   local alt = MH.Alt(i)
-  if not alt then return nil, "no alt" end
-  if isSelf(alt) then return nil, "you are that alt" end
-  if not MH.SendOpen() then return nil, "Send Mail is not open" end
-  if InCombatLockdown and InCombatLockdown() then return nil, "in combat" end
+  if not alt then return nil, L["no alt"] end
+  if isSelf(alt) then return nil, L["you are that alt"] end
+  if not MH.SendOpen() then return nil, L["Send Mail is not open"] end
+  if InCombatLockdown and InCombatLockdown() then return nil, L["in combat"] end
   local box = sendBox()
-  if not box then return nil, "no Send Mail frame" end
+  if not box then return nil, L["no Send Mail frame"] end
   local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
-  if type(use) ~= "function" then return nil, "no container API" end
+  if type(use) ~= "function" then return nil, L["no container API"] end
   local scan = MH.Scan()
   local attached = scan.attached
   if not MH.SameName(MH.Recipient(), alt) then
     -- another alt's items stay out of this mail: give them back first, or change nothing
     if attached > 0 then
-      if type(ClickSendMailItemButton) ~= "function" then return nil, "take the attachments off first" end
+      if type(ClickSendMailItemButton) ~= "function" then return nil, L["take the attachments off first"] end
       for k = 1, maxAttach() do
         local ok, name = pcall(GetSendMailItem, k)
         if ok and name then pcall(ClickSendMailItemButton, k, true) end
@@ -367,3 +380,180 @@ function MH.Fill(i)
   end
   return n
 end
+
+-- ## Gold only (FAL-283) ------------------------------------------------------------------------
+
+-- The Inbox's Gold only button: one press takes the gold of every mail that holds some and asks no C.O.D. (a
+-- readable C.O.D. of 0: a mail whose C.O.D. cannot be read is skipped). Items, letters and C.O.D. mail stay in the
+-- inbox, so a mailbox kept as storage stays as it is. TakeInboxMoney only, one mail at a time, highest index first
+-- (an emptied mail leaving the inbox moves no mail still to take). An unread AH sale mail is read first
+-- (GetInboxText, as opening it by hand does), so its invoice loads and the ledger records the full sale; its gold
+-- is taken on the next step, once the recorder has had its update to read the invoice (a mail already read is taken
+-- at once). The next take waits for the server's answer (MAIL_INBOX_UPDATE, then GOLD_STEP), or GOLD_WAIT without
+-- one. The same mail (index, gold, sender, subject, daysLeft) picked GOLD_TRIES times in a row is refused by the
+-- server: stop and say so, naming the gold cap when that is why. Closing the mailbox or a second press stops it. The
+-- recorders see each take through their TakeInboxMoney hooks, as with any mail opener.
+MH.GOLD_STEP = 0.3 -- seconds after the server's answer
+MH.GOLD_WAIT = 2 -- seconds without an answer before trying again
+MH.GOLD_TRIES = 3
+-- Copper a character can hold: the client's MAX_MONEY, else the retail cap of 9,999,999g 99s 99c.
+local function number(v) return A.Util.Readable(v) and type(v) == "number" end
+
+function MH.GoldCap()
+  if number(MAX_MONEY) and MAX_MONEY > 0 then return MAX_MONEY end
+  return 99999999999
+end
+
+function MH.GoldOn() return settings().mailGold ~= false end
+function MH.SetGoldOn(on)
+  local s = A.DB.Get().settings
+  if on then s.mailGold = nil else s.mailGold = false end
+end
+
+local function mailboxOpen()
+  local mf = type(MailFrame) == "table" and MailFrame or nil
+  return MH.mailOpen and mf ~= nil and mf:IsVisible() and true or false
+end
+
+-- The Inbox tab is on screen: the Gold only button shows only there.
+function MH.InboxOpen()
+  if not mailboxOpen() then return false end
+  local inbox = type(InboxFrame) == "table" and InboxFrame or nil
+  if inbox then return inbox:IsVisible() and true or false end
+  return MailFrame.selectedTab ~= 2
+end
+
+local function readable(v) if A.Util.Readable(v) then return v end end
+
+-- The mails with gold to take now, highest index first: { n, money, list = { { i, money, sender, subject, days } } }.
+-- Only a readable C.O.D. of 0 counts as none: taking the gold of a C.O.D. mail is never right.
+function MH.GoldScan()
+  local out = { n = 0, money = 0, list = {} }
+  if type(GetInboxNumItems) ~= "function" or type(GetInboxHeaderInfo) ~= "function" then return out end
+  local ok, n = pcall(GetInboxNumItems)
+  if not (ok and number(n)) then return out end
+  for i = n, 1, -1 do
+    local okH, _, _, sender, subject, money, cod, daysLeft = pcall(GetInboxHeaderInfo, i)
+    if okH and number(money) and money > 0 and number(cod) and cod == 0 then
+      out.n, out.money = out.n + 1, out.money + money
+      out.list[#out.list + 1] = { i = i, money = money, sender = readable(sender), subject = readable(subject),
+        days = number(daysLeft) and daysLeft or nil }
+    end
+  end
+  return out
+end
+
+local function takeMoney()
+  if type(TakeInboxMoney) == "function" then return TakeInboxMoney end
+  return type(C_Mail) == "table" and type(C_Mail.TakeInboxMoney) == "function" and C_Mail.TakeInboxMoney or nil
+end
+
+local gold -- the running sweep: { mails, last, tries, waiting, timer }
+
+local function goldChanged() if MH.OnGold then pcall(MH.OnGold) end end
+
+local function goldWait(sec)
+  local g = gold
+  if g.timer then g.timer:Cancel() end
+  g.timer = C_Timer.NewTimer(sec, function() if gold == g then g.timer = nil; MH.GoldStep() end end)
+end
+
+function MH.GoldRunning() return gold ~= nil end
+function MH.GoldTaken() return gold and gold.mails or 0 end
+
+-- End the sweep. why: "done", "refused", "cap" (refused at the gold cap), "closed", or "stopped" (the player's
+-- second press). MH.goldLast keeps it.
+function MH.GoldStop(why)
+  local g = gold
+  if not g then return nil end
+  gold = nil
+  if g.timer then g.timer:Cancel(); g.timer = nil end
+  g.why = why or "stopped"
+  if g.why == "refused" or g.why == "cap" then
+    g.mails = g.mails - 1
+    A.Print(g.why == "cap" and L["Gold only: you are at the gold cap, so the rest of the gold stays in your mail."]
+      or L["Gold only: the mailbox did not hand over the gold. Try again in a moment."])
+  end
+  MH.goldLast = g
+  goldChanged()
+  return g
+end
+
+-- The mail of the last take again: same index, gold, sender and subject, and a daysLeft within a minute. A full
+-- inbox refills its tail, so the same sale again can land in the same slot; it was sent at another time.
+local DAY_MINUTE = 1 / 1440
+local function sameMail(a, b)
+  if not (a and b) or a.i ~= b.i or a.money ~= b.money or a.sender ~= b.sender or a.subject ~= b.subject then
+    return false
+  end
+  return not (a.days and b.days) or math.abs(a.days - b.days) <= DAY_MINUTE
+end
+
+-- Taking this gold would go past the gold cap.
+local function overCap(e)
+  if type(GetMoney) ~= "function" then return false end
+  local ok, have = pcall(GetMoney)
+  return ok and number(have) and have + e.money > MH.GoldCap() or false
+end
+
+-- An unread AH sale mail: read it, as opening it by hand does, so the client loads its invoice and the ledger
+-- records the sale in full (buyer, cut, deposit) instead of estimating it from the gold taken. True when it read
+-- the mail: the invoice may arrive only with the next update, so the caller takes the gold on the next step.
+local function openInvoice(e)
+  if type(GetInboxText) ~= "function" or not (A.Mail and A.Mail.ParseSubject) then return false end
+  if A.Mail.ParseSubject(e.subject) ~= "sold" then return false end
+  if type(GetInboxInvoiceInfo) == "function" then
+    local ok, itype = pcall(GetInboxInvoiceInfo, e.i)
+    if ok and A.Util.Readable(itype) and itype == "seller" then return false end
+  end
+  return (pcall(GetInboxText, e.i))
+end
+
+-- One take: the highest mail with gold, then wait for the server.
+function MH.GoldStep()
+  if not gold then return end
+  if not mailboxOpen() then return MH.GoldStop("closed") end
+  local e = MH.GoldScan().list[1]
+  if not e then return MH.GoldStop("done") end
+  local readNow = gold.read and sameMail(e, gold.read) -- read on the last step: take it now, not a new try
+  gold.read = nil
+  if not readNow then
+    if sameMail(e, gold.last) then gold.tries = gold.tries + 1
+    else gold.last, gold.tries, gold.mails = e, 1, gold.mails + 1 end
+    if gold.tries > MH.GOLD_TRIES then return MH.GoldStop(overCap(e) and "cap" or "refused") end
+    if openInvoice(e) then
+      gold.read, gold.waiting = e, true
+      goldWait(MH.GOLD_STEP)
+      return goldChanged()
+    end
+  end
+  gold.waiting = true
+  goldWait(MH.GOLD_WAIT)
+  pcall(takeMoney(), e.i)
+  goldChanged()
+end
+
+-- The press. Returns true, or nil and why (English, a key of MH.WHY_TEXT for the chat line).
+MH.WHY_TEXT = {
+  ["already taking"] = L["already taking"],
+  ["the mailbox is not open"] = L["the mailbox is not open"],
+  ["this client cannot take mail money"] = L["this client cannot take mail money"],
+  ["no timer"] = L["no timer"],
+  ["no gold in your mail"] = L["no gold in your mail"],
+}
+
+function MH.GoldStart()
+  if gold then return nil, "already taking" end
+  if not mailboxOpen() then return nil, "the mailbox is not open" end
+  if not takeMoney() then return nil, "this client cannot take mail money" end
+  if not (C_Timer and C_Timer.NewTimer) then return nil, "no timer" end
+  if MH.GoldScan().n == 0 then return nil, "no gold in your mail" end
+  gold = { mails = 0, tries = 0 }
+  MH.GoldStep()
+  return true
+end
+
+A.Events.Register("MAIL_INBOX_UPDATE", function()
+  if gold and gold.waiting then gold.waiting = false; goldWait(MH.GOLD_STEP) end
+end)
+A.Events.Register("MAIL_CLOSED", function() MH.GoldStop("closed") end)

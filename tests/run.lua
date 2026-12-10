@@ -21,7 +21,7 @@ function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpac
 -- The .toc is the only list of addon files: load them in its order. Only the UI files below
 -- load offline here (the rest need the WoW frame mock; tests/ui_smoke.lua loads everything).
 do
-  local offlineUI = { ["UI/Common"] = true, ["UI/Themes"] = true, ["UI/Tooltip"] = true }
+  local offlineUI = { ["UI/Common"] = true, ["UI/Themes"] = true, ["UI/Tooltip"] = true, ["UI/WindowFade"] = true }
   for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
     local f = line:match("^Source/(.+)%.lua%s*$")
     if f and (not f:match("^UI/") or offlineUI[f]) then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
@@ -1358,47 +1358,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(none.hasTrades, false, "is no trades"); eq(none.rate, nil, "is no rate"); eq(none.netPerUnit, nil, "is no net")
   db.purchases = {}
   eq(IS.Compute(db, item, nil).netPerUnit, nil, "is net only with buys")
-  -- Cost basis: no source -> unknown; purchases -> mastercraft fallback order; override wins
+  -- Cost basis: no source -> unknown; purchases, then crafts; override wins
   local Co = A.Cost
   eq(Co.Basis(db, item), nil, "cost unknown without source")
   eq(IS.Compute(db, item, nil).cost, nil, "is cost nil"); eq(IS.Compute(db, item, nil).profitPerUnit, nil, "is profit nil without cost")
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
-  local mc, src = Co.Basis(db, item)
-  eq(mc, 55, "cost from mastercraft"); eq(src, "mastercraft", "cost source mastercraft")
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = { cost = 66 } } } }
-  eq(Co.Basis(db, item), 66, "cost from mastercraft table")
-  MastercraftDB = { costs = "garbage" }
-  eq(Co.Basis(db, item), nil, "cost survives bad mastercraft data")
-  -- "Use Mastercraft data" off: Cost basis and every reader behave as if the addon were absent
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } }, prices = { [100] = 7 },
-    recipes = { ["Player-1"] = { Cooking = { list = { { id = 5, output = 100, reagents = { { itemID = 1, qty = 2 } } } } } } } }
-  eq(Co.Basis(db, item), 55, "mastercraft cost when enabled")
-  AHLEDGER_DB.settings.useMastercraft = false
-  eq(A.Mastercraft.Enabled(), false, "mastercraft disabled by setting"); eq(A.Mastercraft.Loaded(), false, "disabled means not loaded")
-  eq(Co.Basis(db, item), nil, "cost basis skips disabled Mastercraft"); eq(A.Mastercraft.Price(100), nil, "no price when disabled")
-  eq(next(A.Mastercraft.Recipes()), nil, "no recipes when disabled"); eq(A.Mastercraft.Installed(), true, "still installed when disabled")
-  AHLEDGER_DB.settings.useMastercraft = nil
-  eq(A.Mastercraft.Loaded(), true, "enabled again")
   -- addon status with the mock client
   eq(select(1, A.Settings.AddonStatus("NoSuchAddon")), "missing", "missing addon status")
-  MastercraftDB = { costs = { ["us-pvp-Alliance"] = { [100] = { { q = 5, c = 190, t = 1 }, { q = 10, c = 350, t = 2 }, { q = 0, c = 9 } } } } }
-  eq(Co.Basis(db, item), 36, "cost from mastercraft 2.x lots (region-type-faction key)")
-  MastercraftDB = { costs = { ["us-pvp-Horde"] = { [100] = { { q = 1, c = 99 } } } } }
-  eq(Co.Basis(db, item), nil, "mastercraft other faction ignored")
-  MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
-    { id = 501, output = 600, outputQty = 2, name = "Stew", learned = true, reagents = { { itemID = 700, qty = 3 } } },
-    { id = 502, output = 601, name = "Unlearned", learned = false, reagents = { { itemID = 700, qty = 1 } } },
-    { id = 503, output = 602, name = "No mats", reagents = {} },
-  } } } } }
-  local mcr = A.Mastercraft.Recipes()
-  eq(mcr[501] and mcr[501].o, 600, "mastercraft recipe output"); eq(mcr[501] and mcr[501].q, 2, "mastercraft recipe qty")
-  eq(mcr[501] and mcr[501].r[1][2], 3, "mastercraft recipe reagent count")
-  eq(mcr[502], nil, "mastercraft unlearned skipped"); eq(mcr[503], nil, "mastercraft recipe without mats skipped")
   local adb = { recipes = { [501] = { n = "Mine", o = 600, q = 1, r = { { 700, 1 } } } } }
-  eq(A.Crafting.AllRecipes(adb)[501].n, "Mine", "own cached recipe wins over mastercraft")
-  eq(A.Crafting.Count({}), 1, "crafting count includes mastercraft recipes")
-  MastercraftDB = { recipes = "garbage" }; eq(next(A.Mastercraft.Recipes()), nil, "mastercraft recipes survive garbage")
-  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
+  eq(A.Crafting.AllRecipes(adb)[501].n, "Mine", "all recipes are our cached ones")
+  eq(A.Crafting.Count(adb), 1, "crafting count is our cached recipes"); eq(A.Crafting.Count({}), 0, "no cached recipes, no count")
   db.purchases[1] = { id = 1, t = NOW - 30, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
   db.purchases[2] = { id = 2, t = NOW - 40 * 86400, qty = 6, price = 480, itemID = 100, itemName = "Foo", char = "A-R" }
   local pc, psrc = Co.Basis(db, item)
@@ -1437,7 +1405,6 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], 10000, "slash sets override")
   A.SlashHandler("cost Silk Cloth clear")
   eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], nil, "slash clears override")
-  MastercraftDB = nil
   db.sales[#db.sales + 1] = { id = 99, t = NOW, qty = 1, gross = 50, cut = 0, itemName = "Baz", char = "A-R" }
   eq(IS.Compute(db, { name = "Baz" }, nil).soldQty, 1, "is name-only match")
   eq(IS.Compute(db, { itemID = 5, name = "Baz" }, nil).soldQty, 1, "is id item matches name-only record")
@@ -1552,7 +1519,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
 
   -- crafting
   do
-    local Cr, MC = A.Crafting, A.Mastercraft
+    local Cr = A.Crafting
     fresh()
     local d7 = AHLEDGER_DB
     eq(Cr.Add(d7, 1, { o = 100, q = 2, r = { { 10, 3 }, { 11, 1 } }, n = "Potion", p = "Alchemy" }), true, "recipe added")
@@ -1574,12 +1541,11 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     -- price chain order and failures
     local calls = {}
     local chain = Cr.PriceChain({
-      mastercraft = function(id) calls[#calls + 1] = "m"; return id == 1 and 111 or nil end,
       auctionator = function(id) calls[#calls + 1] = "a"; if id == 3 then error("boom") end return (id == 1 or id == 2) and 222 or nil end,
       cost = function(id) calls[#calls + 1] = "c"; return id == 4 and 444 or nil end,
       candle = function(id) calls[#calls + 1] = "k"; return id == 5 and 555 or nil end })
-    local p1, s1 = chain(1); eq(p1, 111, "chain prefers Mastercraft"); eq(s1, "mastercraft", "chain source")
-    local p2, s2 = chain(2); eq(p2, 222, "chain falls to Auctionator"); eq(s2, "auctionator", "chain second source")
+    local p1, s1 = chain(1); eq(p1, 222, "chain asks Auctionator first"); eq(s1, "auctionator", "chain source")
+    local p2, s2 = chain(2); eq(p2, 222, "chain second id from Auctionator"); eq(s2, "auctionator", "chain second source")
     eq(select(2, chain(4)), "cost", "chain own cost"); eq(select(2, chain(5)), "candle", "chain own candle"); eq(chain(3), nil, "chain survives a failing source and finds nothing")
     eq(Cr.PriceChain({})(1), nil, "chain without sources")
     -- profit
@@ -1666,29 +1632,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(fl, 2000, "floor: the deal minimum when higher"); eq(fromDeal, true, "floor names the deal minimum")
     fl, fromDeal = Cr.Floor({ craftMinProfit = 5000, dealMinProfit = 2000 })
     eq(fl, 5000, "floor: the craft minimum when higher"); eq(fromDeal, false, "floor names the craft minimum")
-    -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
-    MastercraftDB = nil; Auctionator = nil
+    -- standalone default sources without Auctionator: own cost, then candle
+    Auctionator = nil
     local savedHistory = A.History; A.History = nil
-    eq(MC.Loaded(), false, "Mastercraft not loaded"); eq(MC.Price(100), nil, "no Mastercraft price when absent")
     d7.purchases[1] = { id = 1, t = NOW, qty = 2, price = 60, itemID = 10, itemName = "Mat A", char = "A-R" }
     d7.candles["100"] = { [5] = { c = 777, n = 3 }, [9] = { c = 888, n = 3 } }
     local own = Cr.PriceChain(Cr.DefaultSources(d7))
     local oc, osrc = own(10); eq(oc, 30, "standalone own cost"); eq(osrc, "cost", "standalone cost source")
     local ok2, ksrc = own(100); eq(ok2, 888, "standalone latest candle"); eq(ksrc, "candle", "standalone candle source")
-    -- Mastercraft adapter: guessed layouts, garbage, probe
-    MastercraftDB = { prices = { [100] = 321 } }
-    eq(MC.Loaded(), true, "Mastercraft loaded by its saved variables"); eq(MC.Price(100), 321, "Mastercraft flat price table")
-    MastercraftDB = { market = { ["Realm-Alliance"] = { ["100"] = { marketValue = 654 } } } }
-    eq(MC.Price(100), 654, "Mastercraft per realm table with a value field")
-    MastercraftDB = { prices = "garbage", costs = 5 }; eq(MC.Price(100), nil, "Mastercraft garbage layout")
-    MastercraftDB = { prices = { [100] = { price = -1 } } }; eq(MC.Price(100), nil, "Mastercraft negative price")
     A.History = savedHistory
-    local first = Cr.PriceChain({ mastercraft = Cr.DefaultSources(d7).mastercraft, cost = Cr.DefaultSources(d7).cost })
-    MastercraftDB = { prices = { [10] = 5 } }
-    local fp, fs = first(10); eq(fp, 5, "Mastercraft wins when loaded"); eq(fs, "mastercraft", "Mastercraft source")
-    local probe = table.concat(MC.Probe(), "\n"); eq(probe:find("prices = table", 1, true) ~= nil, true, "probe lists keys")
-    MastercraftDB = nil; eq(MC.Probe()[1]:find("none loaded", 1, true) ~= nil, true, "probe without Mastercraft")
-    eq(MC.Price("x"), nil, "Mastercraft price needs an id")
     -- recipe recorder with fake C_TradeSkillUI
     fresh()
     local RC = A.Recipes
@@ -2346,15 +2298,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys", "Ledger mode lists nine sections, no Goblinomics")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys,about", "Ledger mode lists ten sections, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about", "Goblinomics mode lists Goblinomics after Chat & alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -2424,7 +2376,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
-    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
+    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept and ignored items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
     for _, l in ipairs(lines.clear) do
       eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
     end
@@ -2481,6 +2433,8 @@ end
 
 do -- Sniper engine
   local SN = A.Sniper
+  local savedMoney = GetMoney
+  GetMoney = function() return 1000000 end
   local calls, throttledNow = {}, false
   local rows = {}      -- [itemID] = array of result rows
   C_AuctionHouse = {
@@ -2502,6 +2456,7 @@ do -- Sniper engine
   local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   local function reset()
     close(); fresh(); calls = {}; throttledNow = false; rows = {}
+    AHLEDGER_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
     SN.SetValueProvider(function(id) return values[id] end)
   end
 
@@ -2579,6 +2534,37 @@ do -- Sniper engine
   ok = SN.Step(); eq(ok, true, "step skips 555"); eq(calls[1], "search:100", "search went to 100"); eq(SN.Status().skipped, 1, "one skipped")
   eq(SN.Start({ 555 }), true, "start only unpriced")
   ok, why = SN.Step(); eq(ok, false, "nothing to search"); eq(why, "done", "finished without search"); eq(#calls, 1, "no extra search")
+
+  -- ignored items (FAL-294) leave the snipe list, the scan and the hits (the entry stays stored)
+  reset(); open()
+  SN.Add(100); SN.Add(200)
+  local dbi = A.DB.Get()
+  A.IgnoredItems.Set(dbi, 200, true, NOW)
+  eq(#SN.List(), 1, "an ignored item is not in the listed snipe list"); eq(SN.List()[1].itemID, 100, "the other one stays")
+  eq(#dbi.sniper, 2, "the entry stays stored")
+  A.IgnoredItems.Set(dbi, 300, true, NOW)
+  ok, why = SN.Add(300)
+  eq(ok == false and why:find("/fal unignore", 1, true) ~= nil, true, "can't add an ignored item; says how to bring it back")
+  eq(#dbi.sniper, 2, "the ignored addition didn't change the list")
+  A.IgnoredItems.Set(dbi, 300, false)
+  eq(SN.Start({ 200, 100 }), true, "start with an ignored item queued")
+  ok = SN.Step(); eq(ok, true, "step"); eq(calls[1], "search:100", "the ignored item is not searched first")
+  rows[100] = { { unitPrice = 600, quantity = 2, auctionID = 12 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  eq(#SN.Hits(), 1, "a hit on the other item")
+  ok, why = SN.Step(); eq(ok, false, "nothing left to search"); eq(why, "done", "the ignored item was dropped from the queue"); eq(#calls, 1, "one search in all")
+  A.IgnoredItems.Set(dbi, 100, true, NOW)
+  eq(#SN.Hits(), 0, "ignoring an item hides its hits at once")
+  eq(#SN.Shown({ { itemID = 100, estProfit = 500 }, { itemID = 300, estProfit = 500 } }), 1, "Shown drops the ignored item's hits")
+  A.IgnoredItems.Set(dbi, 100, false)
+  eq(#SN.Hits(), 1, "no longer ignored: the hit is back")
+  -- ignored while queued: skipped without a search
+  reset(); open()
+  SN.Start({ 100, 200 })
+  ok = SN.Step(); eq(calls[1], "search:100", "first search")
+  A.IgnoredItems.Set(A.DB.Get(), 200, true, NOW)
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  ok, why = SN.Step(); eq(why, "done", "an item ignored mid-scan is skipped"); eq(#calls, 1, "and never searched"); eq(SN.Status().skipped, 1, "counted as skipped")
 
   -- default provider order: Market.FairPrice, then Auctionator price, then nil
   SN.SetValueProvider(nil)
@@ -2662,10 +2648,11 @@ do -- Sniper engine
   SN.Buy(chit, 3)
   A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 720, 2160)
   eq(SN.Pending().status, "refused", "increase refused")
-  ok, why = SN.Confirm(); eq(ok, false, "confirm refused"); eq(why, "price too high", "reason price")
-  eq(calls[#calls], "cancelc", "purchase cancelled")
+  eq(SN.Pending().offer, true, "the new price is offered")
+  ok, why = SN.Confirm(); eq(ok, false, "confirm refused"); eq(why, "ask", "the player must press OK at the new price")
   for _, c in ipairs(calls) do eq(c:find("confirmc") == nil, true, "never confirmed") end
   eq(SN.CancelPurchase(), true, "cancel clears"); eq(SN.Pending(), nil, "nothing pending")
+  eq(calls[#calls], "cancelc", "purchase cancelled")
   -- unit price fine but the average over the quantity is not
   SN.Buy(chit, 3); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 690, 2400)
   eq(SN.Pending().status, "refused", "total over threshold refused")
@@ -2706,6 +2693,7 @@ do -- Sniper engine
   C_AuctionHouse, Enum = nil, nil
   reset(); open(); SN.Start({ 100 }); ok, why = SN.Step(); eq(ok, false, "no C_AuctionHouse at all"); eq(why, "search API unavailable", "reason without api")
   close()
+  GetMoney = savedMoney
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/buyers_durations.lua")(A, eq, fresh, NOW)
@@ -2722,6 +2710,7 @@ dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
 dofile("tests/kept.lua")(A, eq, fresh, NOW)
+dofile("tests/ignored_items.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_guard.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_expiry.lua")(A, eq, fresh, NOW)
@@ -2734,6 +2723,7 @@ dofile("tests/blackwater.lua")(A, eq, fresh, NOW)
 dofile("tests/perf.lua")(A, eq, fresh, NOW)
 dofile("tests/phases.lua")(A, eq, fresh, NOW)
 dofile("tests/world_events.lua")(A, eq, fresh, NOW)
+dofile("tests/other_labels.lua")(A, eq, fresh, NOW)
 dofile("tests/capture_more.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_openers.lua")(A, eq, fresh, NOW)
@@ -2742,12 +2732,14 @@ dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
-dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
+dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
 dofile("tests/deal_chime.lua")(A, eq, fresh, NOW)
+dofile("tests/window_fade.lua")(A, eq, fresh, NOW)
 dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_disenchant.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)
@@ -2779,10 +2771,13 @@ dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
 dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
+dofile("tests/de_helper.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
   eq(x:find('<Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
+  eq(x:find('<Binding name="CLICK AHLedgerDEButton:LeftButton" category="ADDONS"></Binding>', 1, true) ~= nil, true,
+    "bindings.xml has Disenchant next click the helper's secure button (no Lua body: a body cannot press it)")
   local win = io.open("ForeverAuctionatorLedger/Source/UI/Window.lua"):read("*a")
   eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
   local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")

@@ -9,13 +9,13 @@
 -- the item peek, the Auction House panel) and `quiet` a state that is only walked for errors and text (extra ranges).
 --
 -- The matrix is the window at its default size (960x588) and at its minimum (840x498, Window.lua MIN_W x MIN_H), each
--- with Normal text and with the largest text a player can pick (Settings.TEXT_SIZES), in Stone, Classic ("blizzard"),
+-- with Normal text and with the largest text a player can pick (Settings.TEXT_SIZES), in Stone, Classic ("blizzard"), Classic dark,
 -- Terminal and EllesmereUI (in its default colours unless EllesmereUI is attached). The text size is set the way the Look
 -- section does (Settings.SetTextSize, S.ApplyTextSize, RefreshSettings, Data.Changed), so the Settings layouts are the
 -- ones players see.
 local Sweep = {}
 
-Sweep.SKINS = { "stone", "blizzard", "terminal", "ellesmere" }
+Sweep.SKINS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" }
 Sweep.SIZES = { { 960, 588, "960x588" }, { 840, 498, "840x498" } }
 
 function Sweep.textSizes(A)
@@ -273,6 +273,55 @@ local function ahPass(ctx, cell)
   end
 end
 
+-- The Disenchant helper window (FAL-291), with a full list (more items than rows), a long name and every "left out" count
+-- in the note. Its size does not depend on the window's; it runs in every cell.
+local function dePass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local SA, UIx, db, C = A.SellAdvisor, A.UI, A.DB.Get(), C_Container
+  local saved = { n = C.GetContainerNumSlots, info = C.GetContainerItemInfo, link = C.GetContainerItemLink,
+    result = SA.state.result, request = SA.Request, canDE = db.canDE, ignored = db.ignoredItems }
+  local NAMES = { [1] = "Spellweave Gloves of the Archmage" }
+  local function link(id, color) return "|cff" .. (color or "0070dd") .. "|Hitem:" .. id .. "::::::::|h[" .. (NAMES[id] or ("Sweep Item " .. id)) .. "]|h|r" end
+  local slots, items = {}, {}
+  local function add(id, net, o)
+    o = o or {}
+    slots[#slots + 1] = { id = id, color = o.color, bound = o.bound }
+    local e = { itemID = id, link = link(id, o.color), count = 1, held = o.held,
+      verdict = { best = o.best or "de", net = net, options = { de = { eligible = true, net = net } } } }
+    items[#items + 1] = e
+  end
+  for i = 1, 12 do add(i, 100000 - i * 1000) end
+  add(21, 5000, { color = "a335ee" })          -- an epic
+  add(22, 5000, { bound = true })              -- soulbound
+  add(23, 5000, { best = "ah" })               -- worth more sold
+  add(24, 5000, { held = true })               -- held back
+  add(25, 5000)                                -- ignored
+  db.canDE = { [A.Util.Char()] = true }
+  db.ignoredItems = { [25] = true }
+  C.GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end
+  C.GetContainerItemInfo = function(b, n)
+    local s = b == 0 and slots[n]
+    return s and { itemID = s.id, stackCount = 1, hyperlink = link(s.id, s.color), isBound = s.bound, isLocked = false } or nil
+  end
+  C.GetContainerItemLink = function(b, n) local s = b == 0 and slots[n]; return s and link(s.id, s.color) or nil end
+  SA.state.result = { groups = { { action = "de", label = "Disenchant", count = 12, total = 1, items = {} } }, items = items,
+    total = 1, unpriced = 0, skipped = {}, t = 0 }
+  SA.Request = function() end -- the real pass would replace the fixture above
+  UIx.OpenDisenchant()
+  ctx.tick(1)
+  local f = UIx.DisenchantFrame()
+  if not (f and f:IsVisible()) then
+    ctx.fail("de helper", "the Disenchant helper did not open")
+  else
+    PG.mouseMove(2, 2)
+    ctx.state({ page = "de helper", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+  end
+  UIx.CloseDisenchant()
+  C.GetContainerNumSlots, C.GetContainerItemInfo, C.GetContainerItemLink = saved.n, saved.info, saved.link
+  SA.state.result, SA.Request, db.canDE, db.ignoredItems = saved.result, saved.request, saved.canDE, saved.ignored
+  ctx.tick(1)
+end
+
 -- opts.hover: also hover the first cell's pages (ctx.hover); opts.extraRanges, opts.picks: see modePass
 function Sweep.run(ctx, opts)
   opts = opts or {}
@@ -296,6 +345,7 @@ function Sweep.run(ctx, opts)
         roundTrip(ctx, cell)
         -- the AH panel does not depend on the window's size
         if size == Sweep.SIZES[1] then ahPass(ctx, cell) end
+        dePass(ctx, cell) -- not size dependent; run in every cell all the same
       end
     end
   end

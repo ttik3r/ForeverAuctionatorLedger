@@ -266,10 +266,11 @@ function F.Compute(db, range, char, now, opts)
   if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range or "all", now) end
 
   local passes = passer(opts.extra)
+  local IG = A.IgnoredItems -- an ignored item (Ledger/IgnoredItems.lua) is in no flip and no open position
   local flips, S = {}, { count = 0, qty = 0, profit = 0, invested = 0, wins = 0, losses = 0, roiSum = 0, roiN = 0, holdSum = 0 }
   local byItem, order = {}, {}
   for _, f in ipairs(R.flips) do
-    if (not start or f.t >= start) and (not stop or f.t < stop) and (not char or f.char == char) and passes(f._rec) then
+    if (not start or f.t >= start) and (not stop or f.t < stop) and (not char or f.char == char) and not IG.Is(db, f.itemID) and passes(f._rec) then
       flips[#flips + 1] = f
       S.count = S.count + 1; S.qty = S.qty + f.qty; S.profit = S.profit + f.net
       S.invested = S.invested + f.cost + f.deposits
@@ -312,7 +313,7 @@ function F.Compute(db, range, char, now, opts)
   S.openCount, S.openQty, S.openCost, S.unrealised = 0, 0, 0, 0
   local anyValue = false
   for _, lot in ipairs(R.lots) do
-    if lot.rem > 0 and (not char or lot.char == char) and passes(lot.rec) then
+    if lot.rem > 0 and (not char or lot.char == char) and not IG.Is(db, lot.itemID) and passes(lot.rec) then
       local id = lot.itemID
       local value
       if id then

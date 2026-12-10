@@ -42,7 +42,7 @@ function V1.GetVersion() return 1 end
 -- Fields (nil when unknown): soldQty, gross, cut, avgSell, minSell, maxSell, expired, cancelled,
 -- depositLost, saleRate (0..1), boughtQty, spent, avgBuy, lastSoldT, lastSoldUnit, lastBoughtT,
 -- lastBoughtUnit, sellChance (SellChance, 0..1, within 24 h), confidence ("low confidence"/
--- "stale"), sellThrough, lostDepositRate, stopPosting (reason text, the last 30 days whatever the period), cost, costSource ("override"|"purchases"|"crafted"|"mastercraft"), profitPerUnit, profitPct.
+-- "stale"), sellThrough, lostDepositRate, stopPosting (reason text in English, the last 30 days whatever the period), cost, costSource ("override"|"purchases"|"crafted"), profitPerUnit, profitPct.
 function V1.GetItemStats(item, p)
   return call(item, p, function(db, it, per)
     local S = stats(db, it, per)
@@ -53,8 +53,8 @@ function V1.GetItemStats(item, p)
       lastSoldT = S.lastSoldT, lastSoldUnit = S.lastSoldUnit, lastBoughtT = S.lastBoughtT,
       lastBoughtUnit = S.lastBoughtUnit, cost = S.cost, costSource = S.costSource,
       profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance,
-      confidence = S.confidence,
-      sellThrough = S.sellThrough, lostDepositRate = S.lostDepositRate, stopPosting = S.stop }
+      confidence = A.SellChance.BadgeCode(S.exposure.confidence, S.exposure.scanOnly),
+      sellThrough = S.sellThrough, lostDepositRate = S.lostDepositRate, stopPosting = S.stopEn }
   end)
 end
 
@@ -79,7 +79,7 @@ function V1.GetLastBought(item)
   end)
 end
 
--- Cost per unit and where it comes from ("override" | "purchases" | "mastercraft"), or nil.
+-- Cost per unit and where it comes from ("override" | "purchases" | "crafted"), or nil.
 function V1.GetCostBasis(item)
   return call(item, "all", function(db, it) return A.Cost.Basis(db, it) end)
 end

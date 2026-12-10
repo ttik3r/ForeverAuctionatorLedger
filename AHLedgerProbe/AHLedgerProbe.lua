@@ -1,4 +1,4 @@
--- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log; chat echo only with /ahlprobe chat on.
+-- AHLedgerProbe: one-off probes. Events go to AHLEDGER_PROBE.log, topic dumps to AHLEDGER_PROBE.dumps; chat echo only with /ahlprobe chat on.
 local ADDON, ns = ...
 local f = CreateFrame("Frame")
 
@@ -64,12 +64,44 @@ local function short(v)
   return tostring(v)
 end
 
+-- Topic dumps (/ahlprobe <topic>) are kept apart from the event ring, so a busy hour of events can't push them out:
+-- AHLEDGER_PROBE.dumps[topic] = { t, lines = { { t, kind, data }, ... } }, the latest run of each topic, at most
+-- DUMP_CAP lines (newest kept).
+local DUMP_CAP = 400
+local kindTopic = {
+  api = "api", api_types = "api", mail_count = "mail", mail = "mail", owned = "owned", owned_auction = "owned",
+  loot_window = "loot", loot_slot = "loot", zone = "zone", rules = "rules", guildbank = "guildbank",
+  tradeskill = "tradeskill", tradeskill_recipe = "tradeskill", tradeskill_info_keys = "tradeskill",
+  tradeskill_classic = "tradeskill", calendar_read = "calendar", calendar_event = "calendar",
+  calendar_month = "calendar", calendar_api = "calendar", calendar_clock = "calendar",
+  calendar_currency = "calendar", calendar_lockouts = "calendar", glyphs = "glyphs", glyphs_error = "glyphs",
+  ui = "ui", ui_blank = "ui",
+}
+
+local function dumpFor(p, topic, fresh)
+  p.dumps = p.dumps or {}
+  local d = p.dumps[topic]
+  if fresh or not d then
+    d = { t = time(), lines = {} }
+    p.dumps[topic] = d
+  end
+  return d
+end
+
 local function log(kind, data, nochat)
   local p = db()
-  local l = p.log
-  l[#l + 1] = { t = time(), kind = kind, data = clean(data) }
-  if #l > LOG_CAP then table.remove(l, 1) end
-  if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(l[#l].data)) end
+  local entry = { t = time(), kind = kind, data = clean(data) }
+  local topic = kindTopic[kind]
+  if topic then
+    local lines = dumpFor(p, topic).lines
+    lines[#lines + 1] = entry
+    if #lines > DUMP_CAP then table.remove(lines, 1) end
+  else
+    local l = p.log
+    l[#l + 1] = entry
+    if #l > LOG_CAP then table.remove(l, 1) end
+  end
+  if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(entry.data)) end
 end
 ns.log = log -- UIWatch.lua
 
@@ -411,44 +443,6 @@ end
 -- Guild bank money (only meaningful with the bank frame open).
 local function guildBankProbe()
   log("guildbank", { money = try(GetGuildBankMoney), playerMoney = money() })
-end
-
--- Mastercraft: loaded?, folder name, globals, MastercraftDB layout.
-local function layout(t, depth)
-  local o, n = {}, 0
-  for k, v in pairs(t) do
-    n = n + 1
-    if n > 25 then o["..."] = "more"; break end
-    if type(v) == "table" and depth > 1 then o[tostring(k)] = layout(v, depth - 1) else o[tostring(k)] = type(v) end
-  end
-  return o
-end
-
-local function mastercraftProbe()
-  local r = { folders = {}, globals = {} }
-  local AO = C_AddOns
-  local getInfo = (AO and AO.GetAddOnInfo) or GetAddOnInfo
-  local isLoaded = (AO and AO.IsAddOnLoaded) or IsAddOnLoaded
-  local meta = (AO and AO.GetAddOnMetadata) or GetAddOnMetadata
-  local num = (AO and AO.GetNumAddOns and AO.GetNumAddOns()) or (GetNumAddOns and GetNumAddOns()) or 0
-  r.addonsScanned = num
-  for i = 1, num do
-    local info = try(getInfo, i)
-    local name = info and info[1]
-    if type(name) == "table" then name = name.name end
-    if type(name) == "string" and name:lower():find("mastercraft") then
-      local loaded = try(isLoaded, name)
-      local sv = try(meta, name, "SavedVariables")
-      local ver = try(meta, name, "Version")
-      r.folders[#r.folders + 1] = { name = name, loaded = loaded and loaded[1], savedVariables = sv and sv[1],
-        version = ver and ver[1] }
-    end
-  end
-  for k, v in pairs(_G) do
-    if type(k) == "string" and k:lower():find("^mastercraft") then r.globals[k] = type(v) end
-  end
-  if type(MastercraftDB) == "table" then r.dbKeys = layout(MastercraftDB, 2) else r.dbKeys = type(MastercraftDB) end
-  log("mastercraft", r)
 end
 
 -- Tradeskill (open a profession window first): what the client gives the level up planner (AHL-65):
@@ -912,6 +906,709 @@ local function spellOf(e, ...)
   return (select(3, ...))
 end
 
+-- ## Day-to-day probes (FAL-2, 2026-12-09). Listen only, apart from the Disenchant button the player clicks himself
+-- (FAL-291). Everything goes to AHLEDGER_PROBE.day (newest DAY_CAP entries, one stream so the order of signals can be
+-- read off), not the capped main log, with GetTime() (gt) and time() (t) on each entry. Every category is also
+-- capped per session, so a chatty one cannot push the others out. No names are saved: a trade partner is only
+-- "present" or "absent", GUIDs are cut to their type unless they are creature or object GUIDs, and system lines are
+-- only matched against the ERR_ strings (the key is logged, never the text).
+local DAY_CAP = 1500
+local DAY_SESSION_CAP = { loot = 300, trade = 300, money = 250, sale = 400, sys = 120, de = 150 }
+local dayCount, dayCapped, dayErrors = {}, {}, 0
+local df = CreateFrame("Frame")
+local H = {} -- event -> handler(event, ...)
+local dayUnit = {} -- events registered for "player" only
+
+local function now() return GetTime and GetTime() or 0 end
+local function r3(x) return math.floor(x * 1000 + 0.5) / 1000 end
+local function first(fn, ...) local r = try(fn, ...); return r and r[1] end
+
+local function dayLog(cat, kind, data)
+  local n = (dayCount[cat] or 0) + 1
+  dayCount[cat] = n
+  local cap = DAY_SESSION_CAP[cat]
+  if cap and n > cap then
+    if dayCapped[cat] then return end
+    dayCapped[cat] = true
+    kind, data = "day_capped", { cat = cat, cap = cap }
+  end
+  local p = db()
+  p.day = p.day or {}
+  local d = p.day
+  d[#d + 1] = { t = time(), gt = r3(now()), cat = cat, kind = kind, data = clean(data) }
+  while #d > DAY_CAP do table.remove(d, 1) end
+  if p.chat then print("|cff66ccffAHLP day|r " .. kind .. ": " .. short(d[#d].data)) end
+end
+
+local nameCache = {}
+local function spellName(id)
+  if type(id) ~= "number" or isSecret(id) then return nil end
+  local n = nameCache[id]
+  if n ~= nil then return n or nil end
+  local r = try(GetSpellInfo, id)
+  n = r and r[1]
+  if type(n) == "table" then n = n.name end
+  if type(n) ~= "string" then
+    r = try(C_Spell and (C_Spell.GetSpellName or C_Spell.GetSpellInfo), id)
+    n = r and r[1]
+    if type(n) == "table" then n = n.name end
+  end
+  if type(n) ~= "string" then n = false end
+  nameCache[id] = n
+  return n or nil
+end
+
+local function presence(v)
+  if isSecret(v) then return "secret" end
+  return (type(v) == "string" and v ~= "") and "present" or "absent"
+end
+
+-- the last player UNIT_SPELLCAST_SUCCEEDED casts (spell id and GetTime only; names are looked up when read)
+local ring = {}
+local lastGather -- the newest gathering cast event: { id, name, event, gt }
+local GATHER = { ["Herb Gathering"] = true, Mining = true, Skinning = true, Fishing = true, Opening = true }
+local GATHER_EVENTS = { UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_CHANNEL_START = true,
+  UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_FAILED = true }
+
+local function portalish(name)
+  return name ~= nil and (name:find("^Portal:") or name:find("^Teleport:") or name:find("^Ritual of")
+    or name:find("^Summon")) and true or false
+end
+
+-- casts within `window` seconds before gt, newest first: { spellID, name, ago, portal }
+local function ringRecent(window, gt, max)
+  local out = {}
+  for i = #ring, 1, -1 do
+    local c = ring[i]
+    local ago = gt - c.gt
+    if ago > window or #out >= max then break end
+    local name = spellName(c.id)
+    out[#out + 1] = { spellID = c.id, name = name, ago = r3(ago), portal = portalish(name) }
+  end
+  return out
+end
+
+-- GUID type prefix; creature and object GUIDs carry no player id, so those may be saved whole
+local SAFE_GUID = { Creature = true, Vehicle = true, GameObject = true }
+local function guidKind(g)
+  if isSecret(g) then return "<secret>" end
+  if type(g) ~= "string" then return type(g) end
+  return g:match("^([^-]+)%-") or "?"
+end
+
+-- ERR_ strings with a prefix as Lua patterns (as matchErr does for ERR_AUCTION)
+local function patternsFor(prefix)
+  local t = {}
+  for k, v in pairs(_G) do
+    if type(k) == "string" and k:find(prefix) and type(v) == "string" then
+      local p = v:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%[%d%$]*[sd]", ".+")
+      t[k] = "^" .. p .. "$"
+    end
+  end
+  return t
+end
+local function matchPatterns(t, msg)
+  for k, p in pairs(t) do
+    if msg:find(p) then return k end
+  end
+end
+
+-- ### Money (FAL-288): GetMoney() and whether it is a secret value, at the moments a restriction or a load could hide it
+local function moneyNow()
+  local r = try(GetMoney)
+  local m = r and r[1]
+  return m, r and r.error
+end
+
+local function moneyEntry(kind, ...)
+  local m, err = moneyNow()
+  dayLog("money", kind, { args = pack(...), secret = secretMask(...), money = m, moneySecret = isSecret(m), err = err })
+end
+
+local function delta(a, b)
+  if type(a) == "number" and type(b) == "number" and not isSecret(a) and not isSecret(b) then return b - a end
+end
+
+-- GOSSIP_CONFIRM / CONFIRM_TALENT_WIPE open a watch: PLAYER_MONEY within WATCH_SECS logs the money after, and the
+-- watch ends with one more entry, so a purchase the player accepts a few seconds later is still caught.
+local WATCH_SECS = 120
+local watch -- { label, before, gt }
+local function startWatch(label)
+  local m = moneyNow()
+  local w = { label = label, before = m, gt = now() }
+  watch = w
+  if C_Timer and C_Timer.After then
+    C_Timer.After(WATCH_SECS, function()
+      if watch ~= w then return end
+      watch = nil
+      local after = moneyNow()
+      dayLog("money", "money_watch_end", { label = label, before = w.before, after = after, delta = delta(w.before, after) })
+    end)
+  end
+end
+
+-- every event that could be a dual-spec or respec purchase: whichever exist on this client are listed by /ahlprobe events
+local DUAL_EVENTS = { "GOSSIP_CONFIRM", "GOSSIP_CONFIRM_CANCEL", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE",
+  "CHARACTER_POINTS_CHANGED", "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "TALENTS_INVOLUNTARILY_RESET",
+  "ACTIVE_PLAYER_SPECIALIZATION_CHANGED", "CONFIRM_TALENT_WIPE" }
+
+local function onDual(e, ...)
+  local m, err = moneyNow()
+  dayLog("money", e, { args = pack(...), secret = secretMask(...), moneyBefore = watch and watch.before or m,
+    money = m, moneySecret = isSecret(m), watch = watch and watch.label, err = err })
+  if e == "GOSSIP_CONFIRM" or e == "CONFIRM_TALENT_WIPE" then startWatch(e) end
+end
+for _, e in ipairs(DUAL_EVENTS) do H[e] = onDual end
+
+H.PLAYER_MONEY = function()
+  if not watch then return end
+  local after = moneyNow()
+  dayLog("money", "money_watch_change", { label = watch.label, before = watch.before, after = after,
+    delta = delta(watch.before, after), afterSecret = isSecret(after), secs = r3(now() - watch.gt) })
+end
+for _, e in ipairs({ "ADDON_RESTRICTION_STATE_CHANGED", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED",
+  "PLAYER_ENTERING_WORLD" }) do H[e] = moneyEntry end
+
+-- ### Trade (FAL-284): TRADE_SHOW .. TRADE_CLOSED
+local tradeOpen, tradeClosedAt, tradePostN = false, nil, 0
+local tradeMsgs
+
+local function tradeDump()
+  local d = {
+    target7 = try(GetTradeTargetItemInfo, 7), player7 = try(GetTradePlayerItemInfo, 7), -- every return, enchant field included
+    targetLink7 = try(GetTradeTargetItemLink, 7), playerLink7 = try(GetTradePlayerItemLink, 7),
+    playerMoney = try(GetPlayerTradeMoney), targetMoney = try(GetTargetTradeMoney),
+  }
+  local pc, tc = 0, 0
+  for i = 1, 6 do
+    if first(GetTradePlayerItemInfo, i) then pc = pc + 1 end
+    if first(GetTradeTargetItemInfo, i) then tc = tc + 1 end
+  end
+  d.playerItems1to6, d.targetItems1to6 = pc, tc
+  return d
+end
+
+local function onTrade(e, ...)
+  local gt = now()
+  if e == "TRADE_SHOW" then
+    tradeOpen, tradeClosedAt, tradePostN = true, nil, 0
+    local pre = ringRecent(60, gt, 10)
+    dayLog("trade", "trade_precast", { window = 60, n = #pre, casts = pre })
+  end
+  local d = { event = e, partner = presence(first(UnitName, "npc")) }
+  if e ~= "TRADE_REQUEST" then -- its argument is the other player's name: never saved
+    d.args, d.secret = pack(...), secretMask(...)
+  end
+  if tradeOpen then
+    local s = tradeDump()
+    for k, v in pairs(s) do d[k] = v end
+  end
+  dayLog("trade", e, d)
+  if e == "TRADE_CLOSED" then
+    tradeOpen, tradeClosedAt = false, gt
+  end
+end
+for _, e in ipairs({ "TRADE_REQUEST", "TRADE_REQUEST_CANCEL", "TRADE_SHOW", "TRADE_CLOSED", "TRADE_UPDATE",
+  "TRADE_ACCEPT_UPDATE", "TRADE_MONEY_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_TARGET_ITEM_CHANGED",
+  "TRADE_POTENTIAL_BIND_ENCHANT", "TRADE_POTENTIAL_REMOVE_TRANSMOG", "PLAYER_TRADE_MONEY" }) do H[e] = onTrade end
+
+-- ERR_TRADE_COMPLETE / ERR_TRADE_CANCELLED ...: the key only
+H.UI_INFO_MESSAGE = function(_, ...)
+  local msg = select(2, ...)
+  if type(msg) ~= "string" or isSecret(msg) then return end
+  tradeMsgs = tradeMsgs or patternsFor("^ERR_TRADE")
+  local key = matchPatterns(tradeMsgs, msg)
+  if key then dayLog("trade", "trade_message", { key = key, open = tradeOpen }) end
+end
+
+-- how the target argument of UNIT_SPELLCAST_SENT looks, without saving a name
+local function castTargetKind(target)
+  if isSecret(target) then return "secret" end
+  if type(target) ~= "string" or target == "" then return "none" end
+  local npc = first(UnitName, "npc")
+  if type(npc) == "string" and not isSecret(npc) and npc == target then return "partner" end
+  local t7, p7 = first(GetTradeTargetItemInfo, 7), first(GetTradePlayerItemInfo, 7)
+  if type(t7) == "string" and not isSecret(t7) and t7 == target then return "target-slot7-item" end
+  if type(p7) == "string" and not isSecret(p7) and p7 == target then return "player-slot7-item" end
+  return "other"
+end
+
+-- ### Loot (FAL-289): what produced this loot window
+local function lootCtx(e, ...)
+  local gt = now()
+  local d = { event = e, args = pack(...), secret = secretMask(...) }
+  local recent = ringRecent(5, gt, 4)
+  d.lastCast = recent[1] -- last SUCCEEDED within 5 s, nil when there was none
+  d.recent = recent
+  if lastGather and gt - lastGather.gt <= 120 then
+    d.gather = { spellID = lastGather.id, name = lastGather.name, event = lastGather.event, ago = r3(gt - lastGather.gt) }
+  end
+  d.fishing = first(IsFishingLoot)
+  local n = first(GetNumLootItems) or 0
+  d.slotCount = n
+  local seen, slots, distinct, shared = {}, {}, 0, 0
+  for i = 1, math.min(type(n) == "number" and n or 0, 40) do
+    local r = try(GetLootSourceInfo, i)
+    local row = {}
+    if r and r.n then
+      for j = 1, r.n, 2 do
+        local g = r[j]
+        local one = { kind = guidKind(g), qty = r[j + 1] }
+        if type(g) == "string" and not isSecret(g) then
+          if SAFE_GUID[one.kind] then one.guid = g end
+          if one.kind == "Creature" or one.kind == "Vehicle" then one.npcID = g:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)%-") end
+          local c = (seen[g] or 0) + 1
+          seen[g] = c
+          if c == 1 then distinct = distinct + 1 elseif c == 2 then shared = shared + 1 end
+        end
+        row[#row + 1] = one
+      end
+    else
+      row = r
+    end
+    slots[i] = row
+  end
+  d.sources = slots
+  d.distinctGuids, d.sharedGuids = distinct, shared -- sharedGuids: guids that more than one slot names
+  local tg = first(UnitGUID, "target")
+  d.targetGuidKind = tg and guidKind(tg) or "none"
+  d.targetDead = first(UnitIsDead, "target")
+  d.zone, d.subZone = first(GetZoneText), first(GetSubZoneText)
+  d.mapID = first(C_Map and C_Map.GetBestMapForUnit, "player")
+  dayLog("loot", "loot_ctx", d)
+end
+H.LOOT_READY = lootCtx
+
+-- ### Own auction signals (FAL-297): the order of signals for one sale, read off the gt of each entry
+local ownedPrev, ownedPrevGt -- [auctionID] = { status, left, itemID }
+local function ownedSnapshot()
+  local AH = C_AuctionHouse
+  if not (AH and AH.GetNumOwnedAuctions and AH.GetOwnedAuctionInfo) then return nil end
+  local ok, n = pcall(AH.GetNumOwnedAuctions)
+  if not ok or type(n) ~= "number" then return nil end
+  local snap = {}
+  for i = 1, n do
+    local ok2, info = pcall(AH.GetOwnedAuctionInfo, i)
+    if ok2 and type(info) == "table" and info.auctionID then
+      snap[info.auctionID] = { status = info.status, left = info.timeLeftSeconds,
+        itemID = type(info.itemKey) == "table" and info.itemKey.itemID or nil }
+    end
+  end
+  return snap, n
+end
+
+local function countOf(t) local c = 0; for _ in pairs(t) do c = c + 1 end; return c end
+
+local function saleLog(kind, d)
+  d.newMail = first(HasNewMail)
+  dayLog("sale", kind, d)
+end
+
+H.OWNED_AUCTIONS_UPDATED = function()
+  local snap, n = ownedSnapshot()
+  if not snap then saleLog("OWNED_AUCTIONS_UPDATED", { err = "no snapshot" }); return end
+  local gt = now()
+  local d = { n = n, prevN = ownedPrev and countOf(ownedPrev), sinceSnapshot = ownedPrevGt and r3(gt - ownedPrevGt) }
+  if ownedPrev then
+    local gone, added, flipped = {}, {}, {}
+    for id, o in pairs(ownedPrev) do
+      local s = snap[id]
+      if not s then
+        if #gone < 20 then gone[#gone + 1] = { id = id, status = o.status, left = o.left, itemID = o.itemID } end
+      elseif s.status ~= o.status and #flipped < 20 then
+        flipped[#flipped + 1] = { id = id, from = o.status, to = s.status, left = s.left }
+      end
+    end
+    for id, s in pairs(snap) do
+      if not ownedPrev[id] and #added < 20 then added[#added + 1] = { id = id, status = s.status, left = s.left } end
+    end
+    d.vanished, d.added, d.statusChanged = gone, added, flipped
+  else
+    d.baseline = true
+  end
+  ownedPrev, ownedPrevGt = snap, gt
+  saleLog("OWNED_AUCTIONS_UPDATED", d)
+end
+
+-- every AUCTION_* event the client has, minus the scan and search noise Auctionator causes
+local SALE_EVENTS = { "AUCTION_HOUSE_AUCTIONS_EXPIRED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_CANCELED",
+  "AUCTION_HOUSE_NEW_BID_RECEIVED", "AUCTION_HOUSE_SHOW_NOTIFICATION", "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
+  "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_MULTISELL_START", "AUCTION_MULTISELL_UPDATE", "AUCTION_MULTISELL_FAILURE",
+  "AUCTION_OWNED_LIST_UPDATE", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_DISABLED" }
+local SALE_SKIP = { "RESULTS", "REPLICATE", "THROTTLED", "BROWSE", "SEARCH", "FAVORITE", "ITEM_LIST", "SORT", "PRICE", "BIDDER" }
+local discovered = "none" -- which C_EventUtils function listed the client's events
+do
+  local C = C_EventUtils
+  local fn = C and (C.GetAllSystemEvents or C.GetAllEvents)
+  discovered = fn and (C.GetAllSystemEvents and "GetAllSystemEvents" or "GetAllEvents") or "none"
+  local r = try(fn)
+  local list = r and r[1]
+  if type(list) == "table" then
+    for _, name in ipairs(list) do
+      if type(name) == "string" and name:find("^AUCTION_") then
+        local skip = false
+        for _, s in ipairs(SALE_SKIP) do if name:find(s, 1, true) then skip = true end end
+        if not skip then SALE_EVENTS[#SALE_EVENTS + 1] = name end
+      end
+    end
+  end
+end
+local function onAuction(e, ...)
+  saleLog(e, { args = pack(...), secret = secretMask(...) })
+end
+for _, e in ipairs(SALE_EVENTS) do
+  if not H[e] then H[e] = onAuction end
+end
+
+H.CHAT_MSG_SYSTEM = function(_, ...)
+  local msg = ...
+  if isSecret(msg) then
+    dayLog("sys", "system_msg", { secret = true })
+  elseif type(msg) == "string" then
+    local key = matchErr(msg)
+    if key then
+      saleLog("system_msg", { key = key, secret = false })
+    elseif msg:lower():find("auction", 1, true) then
+      saleLog("system_msg", { key = false, auctionish = true, secret = false })
+    end
+  end
+end
+
+local function mailEntry(e, ...)
+  local inbox = try(GetInboxNumItems)
+  saleLog(e, { args = pack(...), inbox = inbox })
+end
+for _, e in ipairs({ "MAIL_INBOX_UPDATE", "UPDATE_PENDING_MAIL", "MAIL_SHOW", "MAIL_CLOSED" }) do H[e] = mailEntry end
+
+-- ### The Disenchant button (FAL-291): a visible secure button the player clicks himself. Its action is the Disenchant
+-- spell with the item as the spell's target (type "spell" plus target-bag / target-slot), never a macro with /use, so a
+-- failed cast cannot equip the item. It acts only out of combat: blanked on PLAYER_REGEN_DISABLED, hidden for the fight by
+-- a visibility state driver, armed again on PLAYER_REGEN_ENABLED. Attributes set in PreClick apply to the click under
+-- way, so a click on a stale slot is blanked: the label moves to the new pick and only the next press acts on it.
+local DE_SPELL_ID = 13262
+local DE_SKIP_LOC = { INVTYPE_BAG = true, INVTYPE_QUIVER = true, INVTYPE_AMMO = true, INVTYPE_TABARD = true,
+  INVTYPE_BODY = true, INVTYPE_RELIC = true, INVTYPE_NON_EQUIP_IGNORE = true }
+local DE_QUALITY = { [2] = "Uncommon", [3] = "Rare", [4] = "Epic" }
+local deBtn, deTarget, deRec, deClickGt, deNeedsRetarget
+local deOn = false -- the button is in use (denext without off)
+local deEpic = false -- /ahlprobe denext epic: epics may be picked too
+local deHold = false -- a click was blanked: PostClick arms the new pick for the next press
+local deSkipUp = false -- the press that was blanked on its down click is also blanked on its release
+
+local function isDE(spellID, name) return spellID == DE_SPELL_ID or name == "Disenchant" end
+
+local function isKept(itemID)
+  local k = AHLEDGER_DB and AHLEDGER_DB.kept
+  return type(k) == "table" and k[itemID] ~= nil
+end
+
+-- the lowest-quality uncommon..rare armor or weapon in the bags (epic only with /ahlprobe denext epic; bound items can be
+-- disenchanted too; items the Ledger marks Kept are never picked), or nil; and what was skipped
+local function deFind()
+  local CC = C_Container
+  local best
+  local skipped = { kept = 0, epic = 0 }
+  for b = 0, 5 do
+    local n = (CC and CC.GetContainerNumSlots and CC.GetContainerNumSlots(b))
+      or (GetContainerNumSlots and GetContainerNumSlots(b)) or 0
+    for s = 1, n do
+      local info = CC and CC.GetContainerItemInfo and CC.GetContainerItemInfo(b, s)
+      local q = type(info) == "table" and info.quality
+      if type(q) == "number" and q >= 2 and q <= 4 and info.itemID and not info.isLocked and (not best or q < best.quality) then
+        local r = try((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, info.itemID)
+        local loc, class = r and r[4], r and r[6] -- itemID, type, subType, equipLoc, icon, classID, subClassID
+        if (class == 2 or class == 4) and type(loc) == "string" and loc ~= "" and not DE_SKIP_LOC[loc] then
+          if isKept(info.itemID) then
+            skipped.kept = skipped.kept + 1
+          elseif q == 4 and not deEpic then
+            skipped.epic = skipped.epic + 1
+          else
+            best = { bag = b, slot = s, itemID = info.itemID, link = info.hyperlink, count = info.stackCount,
+              quality = q, bound = info.isBound and true or false, equipLoc = loc }
+          end
+        end
+      end
+    end
+  end
+  return best, skipped
+end
+
+-- never called in combat
+local function deBlank()
+  deBtn:SetAttribute("type", nil)
+  deBtn:SetAttribute("spell", nil)
+  deBtn:SetAttribute("target-bag", nil)
+  deBtn:SetAttribute("target-slot", nil)
+end
+
+local function deArm(t)
+  deBtn:SetAttribute("type", "spell")
+  deBtn:SetAttribute("spell", spellName(DE_SPELL_ID) or DE_SPELL_ID)
+  deBtn:SetAttribute("target-bag", t.bag)
+  deBtn:SetAttribute("target-slot", t.slot)
+end
+
+local function deLabel(t, skipped)
+  if t then
+    return "Disenchant: " .. (t.link or t.itemID) .. " (" .. (DE_QUALITY[t.quality] or t.quality) .. ", "
+      .. (t.bound and "bound" or "not bound") .. ")"
+  end
+  local why = "nothing to disenchant"
+  if skipped and skipped.epic > 0 then why = why .. " (epics: /ahlprobe denext epic)" end
+  if skipped and skipped.kept > 0 then why = why .. " (" .. skipped.kept .. " kept)" end
+  return "Disenchant: " .. why
+end
+
+-- Picks the next item and writes it on the label. With `hold` the button stays blank (PostClick arms it).
+local function deRetarget(why, hold)
+  if not deBtn then return end
+  if InCombatLockdown() then
+    deNeedsRetarget = true
+    dayLog("de", "de_retarget_deferred", { why = why })
+    return
+  end
+  deNeedsRetarget = false
+  local t, skipped = deFind()
+  deTarget = t
+  deBtn.label:SetText(deLabel(t, skipped))
+  if t and not hold then deArm(t) else deBlank() end
+  dayLog("de", "de_target", { why = why, target = t, skipped = skipped, armed = t ~= nil and not hold })
+end
+
+local function deResult(rec)
+  local t = rec.target
+  local delta2 = bagDiff(rec.before, bagCounts())
+  local info = t and C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(t.bag, t.slot)
+  dayLog("de", "de_result", { itemID = t and t.itemID, consumed = t and (delta2[tostring(t.itemID)] or 0) < 0 or nil,
+    slotNow = type(info) == "table" and info.itemID or "empty", delta = delta2 })
+end
+
+local function deCreate()
+  local b = CreateFrame("Button", "AHLedgerProbeDEButton", UIParent, "SecureActionButtonTemplate")
+  b:SetSize(340, 44)
+  b:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
+  b:SetFrameStrata("DIALOG")
+  b:RegisterForClicks("AnyDown", "AnyUp")
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0, 0, 0, 0.8)
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  b.label:SetPoint("CENTER")
+  b.label:SetWidth(330)
+  b:SetScript("PreClick", function(_, button, down)
+    local combat = InCombatLockdown()
+    local stale, blanked
+    if combat then
+      -- attributes cannot change now; the button was blanked before the fight and is hidden during it
+      blanked = not deBtn:GetAttribute("type")
+    else
+      if down then deSkipUp = false end
+      if deSkipUp then
+        -- the release of a press that was already blanked on its down click
+        deSkipUp, blanked = false, true
+      elseif deTarget then
+        local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(deTarget.bag, deTarget.slot)
+        if not (type(info) == "table" and info.itemID == deTarget.itemID and info.hyperlink == deTarget.link) then
+          stale, blanked = true, true
+          if down then deSkipUp = true end
+        end
+      else
+        blanked = true
+      end
+      if blanked then
+        -- this click does nothing; the new pick is shown now and armed after the click, for the next press
+        deHold = true
+        if stale then deRetarget("stale_preclick", true) else deBlank() end
+      end
+    end
+    if not blanked and (not deRec or now() - deRec.gt > 3) then deRec = { gt = now(), target = deTarget, before = bagCounts() } end
+    dayLog("de", "de_preclick", { button = button, down = down, combat = combat, stale = stale, blanked = blanked, target = deTarget })
+  end)
+  b:SetScript("PostClick", function(_, button, down)
+    deClickGt = now()
+    if deHold and not InCombatLockdown() then
+      deHold = false
+      if deTarget then deArm(deTarget) end
+    end
+    dayLog("de", "de_postclick", { button = button, down = down, combat = InCombatLockdown(), armed = deBtn:GetAttribute("type") })
+  end)
+  b:SetScript("OnEnter", function(self)
+    if not (GameTooltip and deTarget) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    if not pcall(GameTooltip.SetBagItem, GameTooltip, deTarget.bag, deTarget.slot) and deTarget.link then
+      pcall(GameTooltip.SetHyperlink, GameTooltip, deTarget.link)
+    end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  return b
+end
+
+-- /ahlprobe denext | denext epic | denext off
+local function deCmd(arg)
+  if InCombatLockdown() then print("AHLP: leave combat first, then /ahlprobe denext" .. (arg ~= "" and (" " .. arg) or "")); return end
+  if arg == "off" then
+    deOn = false
+    if deBtn then
+      if UnregisterStateDriver then pcall(UnregisterStateDriver, deBtn, "visibility") end
+      deBlank()
+      deBtn:Hide()
+    end
+    dayLog("de", "de_off", {})
+    print("AHLP: Disenchant button hidden")
+    return
+  end
+  local known = first(IsPlayerSpell or IsSpellKnown, DE_SPELL_ID)
+  if known == false then
+    dayLog("de", "de_unavailable", { err = "Disenchant not known" })
+    print("AHLP: Disenchant is not known by this character")
+    return
+  end
+  deEpic = arg == "epic"
+  deBtn = deBtn or deCreate()
+  deOn = true
+  deBtn:Show()
+  local driver = type(RegisterStateDriver) == "function" and pcall(RegisterStateDriver, deBtn, "visibility", "[combat] hide; show")
+  deHold, deSkipUp = false, false
+  deRetarget("command")
+  dayLog("de", "de_on", { epic = deEpic, hiddenInCombat = driver or false })
+  print(deTarget and "AHLP: click the Disenchant button yourself (nothing is cast until you click it)"
+    or "AHLP: no disenchantable item in the bags (uncommon or rare armor or weapon; epics need /ahlprobe denext epic)")
+end
+
+H.BAG_UPDATE_DELAYED = function() if deBtn and deOn and deNeedsRetarget then deRetarget("bags") end end
+H.LOOT_CLOSED = H.BAG_UPDATE_DELAYED
+-- Entering combat: PLAYER_REGEN_DISABLED fires just before the lockdown, so the action is blanked there (attributes of a
+-- secure frame cannot change in combat); the visibility driver also hides the button for the whole fight. Back out of
+-- combat the button is armed again with a fresh pick.
+H.PLAYER_REGEN_DISABLED = function()
+  if not (deBtn and deOn) then return end
+  local ok = pcall(deBlank)
+  dayLog("de", "de_combat_blank", { ok = ok, lockdown = InCombatLockdown(), typeNow = deBtn:GetAttribute("type") })
+end
+H.PLAYER_REGEN_ENABLED = function() if deBtn and deOn then deRetarget("regen_enabled") end end
+H.LOOT_OPENED = function(e, ...)
+  lootCtx(e, ...)
+  if deBtn and deClickGt and now() - deClickGt < 30 then
+    dayLog("de", "de_loot_opened", { secsSinceClick = r3(now() - deClickGt), slots = first(GetNumLootItems) })
+  end
+end
+H.UI_ERROR_MESSAGE = function(_, ...)
+  if deBtn and deClickGt and now() - deClickGt < 5 then
+    dayLog("de", "de_error", { args = pack(...), secret = secretMask(...) })
+  end
+end
+H.ADDON_ACTION_BLOCKED = function(e, ...)
+  if deBtn then dayLog("de", "de_" .. e, { args = pack(...), secret = secretMask(...) }) end
+end
+H.ADDON_ACTION_FORBIDDEN = H.ADDON_ACTION_BLOCKED
+
+-- ### Player casts: the ring for the loot and trade context, gathering casts, trade-time casts, the Disenchant cast
+local function onSpell(e, ...)
+  local spellID, target
+  if e == "UNIT_SPELLCAST_SENT" then
+    target, spellID = select(2, ...), select(4, ...)
+  else
+    spellID = select(3, ...)
+  end
+  if type(spellID) ~= "number" or isSecret(spellID) then return end
+  local gt = now()
+  local name = spellName(spellID)
+  if e == "UNIT_SPELLCAST_SUCCEEDED" then
+    ring[#ring + 1] = { id = spellID, gt = gt }
+    if #ring > 40 then table.remove(ring, 1) end
+  end
+  if name and GATHER[name] and GATHER_EVENTS[e] then
+    lastGather = { id = spellID, name = name, event = e, gt = gt }
+    dayLog("loot", "gather_cast", { event = e, spellID = spellID, name = name })
+  end
+  if tradeOpen then
+    if e == "UNIT_SPELLCAST_SENT" or e == "UNIT_SPELLCAST_SUCCEEDED" then
+      dayLog("trade", "trade_cast", { event = e, spellID = spellID, name = name, portal = portalish(name),
+        target = e == "UNIT_SPELLCAST_SENT" and castTargetKind(target) or nil })
+    end
+  elseif tradeClosedAt and e == "UNIT_SPELLCAST_SUCCEEDED" then
+    local ago = gt - tradeClosedAt
+    if ago > 60 then
+      tradeClosedAt = nil
+    elseif tradePostN < 10 then
+      tradePostN = tradePostN + 1
+      dayLog("trade", "trade_postcast", { spellID = spellID, name = name, portal = portalish(name), after = r3(ago) })
+    end
+  end
+  if deBtn and isDE(spellID, name) then
+    dayLog("de", "de_cast", { event = e, spellID = spellID, args = pack(...), secret = secretMask(...),
+      secsSinceClick = deClickGt and r3(gt - deClickGt) or nil })
+    if e == "UNIT_SPELLCAST_SUCCEEDED" then
+      deNeedsRetarget = true
+      local rec = deRec
+      deRec = nil
+      if rec then
+        if C_Timer and C_Timer.After then C_Timer.After(2, function() deResult(rec) end) else deResult(rec) end
+      end
+    end
+  end
+end
+for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
+  "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_START",
+  "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+  H[e] = onSpell
+  dayUnit[e] = true
+end
+
+-- ### Login: which APIs exist, the mail flag poll, the popup names while a money watch is open
+local lastNewMail
+H.PLAYER_LOGIN = function()
+  local api = {}
+  for _, n in ipairs({ "GetTradeTargetItemInfo", "GetTradePlayerItemInfo", "GetTradeTargetItemLink", "GetTradePlayerItemLink",
+    "GetPlayerTradeMoney", "GetTargetTradeMoney", "IsFishingLoot", "GetLootSourceInfo", "HasNewMail", "GetInboxNumItems",
+    "InCombatLockdown", "IsPlayerSpell", "IsSpellKnown", "GetItemInfoInstant", "StaticPopup_Show", "issecretvalue" }) do
+    api[n] = type(_G[n])
+  end
+  api["C_Item.GetItemInfoInstant"] = type(C_Item and C_Item.GetItemInfoInstant)
+  api["C_Container.GetContainerItemInfo"] = type(C_Container and C_Container.GetContainerItemInfo)
+  api["C_Spell.GetSpellName"] = type(C_Spell and C_Spell.GetSpellName)
+  api["C_Timer.NewTicker"] = type(C_Timer and C_Timer.NewTicker)
+  local ev = {}
+  for _, e in ipairs(SALE_EVENTS) do ev[#ev + 1] = e end
+  table.sort(ev)
+  dayLog("sale", "day_loaded", { api = api, eventList = discovered, saleEvents = ev, moneySecret = isSecret((moneyNow())) })
+  if C_Timer and C_Timer.NewTicker and type(HasNewMail) == "function" then
+    lastNewMail = first(HasNewMail)
+    C_Timer.NewTicker(2, function()
+      local v = first(HasNewMail)
+      if v ~= lastNewMail then
+        saleLog("hasnewmail_change", { from = lastNewMail, to = v })
+        lastNewMail = v
+      end
+    end)
+  end
+  if type(StaticPopup_Show) == "function" and type(hooksecurefunc) == "function" then
+    hooksecurefunc("StaticPopup_Show", function(which)
+      if watch then dayLog("money", "popup", { which = type(which) == "string" and which or type(which), label = watch.label }) end
+    end)
+  end
+end
+
+df:SetScript("OnEvent", function(_, e, ...)
+  local h = H[e]
+  if not h then return end
+  local ok, err = pcall(h, e, ...)
+  if not ok and dayErrors < 20 then
+    dayErrors = dayErrors + 1
+    log("probe_error", { topic = "day", event = e, err = tostring(err) })
+  end
+end)
+for e in pairs(H) do
+  local ok
+  if dayUnit[e] then
+    ok = pcall(df.RegisterUnitEvent or df.RegisterEvent, df, e, "player")
+  else
+    ok = pcall(df.RegisterEvent, df, e)
+  end
+  events[e] = events[e] or ok
+end
+
 f:SetScript("OnEvent", function(_, e, ...)
   if e == "PLAYER_LOGIN" then
     db()
@@ -956,6 +1653,8 @@ f:SetScript("OnEvent", function(_, e, ...)
   end
 
   if e:find("^UNIT_SPELLCAST_") then
+    -- profession casts flood the ring (FAL-282): logged only after /ahlprobe casts on
+    if not db().casts then return end
     -- Profession casts only: SENT decides (and snapshots the bags); START and SUCCEEDED follow it.
     local spellID = spellOf(e, ...)
     if not spellID then return end
@@ -1043,7 +1742,6 @@ local topics = {
   owned = function() ownedProbe("manual") end,
   zone = zoneProbe,
   rules = rulesProbe,
-  mastercraft = mastercraftProbe,
   guildbank = guildBankProbe,
   loot = lootProbe,
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
@@ -1052,9 +1750,10 @@ local topics = {
   glyphs = glyphProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
-local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail", "calendar" }
+local ALL = { "api", "rules", "zone", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
+  dumpFor(db(), t, true)
   local ok, err = pcall(topics[t])
   if not ok then log("probe_error", { topic = t, err = tostring(err) }) end
 end
@@ -1085,14 +1784,43 @@ SlashCmdList.AHLPROBE = function(msg)
   elseif cmd == "scan" then
     scanCmd(arg)
   elseif cmd == "dump" then
-    local l = db().log
+    local p = db()
+    local names = {}
+    for topic in pairs(p.dumps or {}) do names[#names + 1] = topic end
+    table.sort(names)
+    for _, topic in ipairs(names) do
+      local d = p.dumps[topic]
+      print("AHLP dump " .. topic .. " (" .. date("%H:%M:%S", d.t) .. ", " .. #d.lines .. " lines)")
+      for i = math.max(1, #d.lines - 19), #d.lines do
+        local e = d.lines[i]
+        print(i, date("%H:%M:%S", e.t), e.kind, short(e.data))
+      end
+    end
+    local l = p.log
+    print("AHLP log (" .. #l .. " entries)")
     for i = math.max(1, #l - 19), #l do
       print(i, date("%H:%M:%S", l[i].t), l[i].kind, short(l[i].data))
     end
+  elseif cmd == "casts" then
+    if arg == "on" or arg == "off" then
+      db().casts = arg == "on"
+      print("AHLP: profession cast logging " .. arg)
+    else
+      print("AHLP: profession cast logging is " .. (db().casts and "on" or "off") .. " (/ahlprobe casts on|off)")
+    end
+  elseif cmd == "denext" then
+    deCmd(arg)
+  elseif cmd == "day" then
+    local l = db().day or {}
+    for i = math.max(1, #l - 19), #l do
+      print(i, date("%H:%M:%S", l[i].t), l[i].gt, l[i].kind, short(l[i].data))
+    end
   elseif cmd == "clear" then
     db().log = {}
+    db().day = {}
+    db().dumps = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | day | events | dump | clear | chat on|off | casts on|off")
   end
 end

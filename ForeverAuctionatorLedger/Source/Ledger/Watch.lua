@@ -4,6 +4,7 @@
 -- ("123", "gr:123:7", "p:55", "n:Name"), stored as strings; an item lives in exactly one group.
 -- Ids are stable strings: "ungrouped" (always present, cannot be renamed or deleted) and "g<n>".
 local A = AHLedger
+local L = A.L
 local W = {}
 A.Watch = W
 
@@ -37,17 +38,22 @@ end
 
 -- Trimmed name, or nil and a reason.
 local function cleanName(name)
-  if type(name) ~= "string" then return nil, "no group name" end
+  if type(name) ~= "string" then return nil, L["no group name"] end
   local n = name:match("^%s*(.-)%s*$")
-  if n == "" then return nil, "the group name is empty" end
+  if n == "" then return nil, L["the group name is empty"] end
   return n
+end
+
+-- Whether a group answers to this lower-cased name: its stored name, or the default group's shown name.
+local function named(g, lo)
+  return g.name:lower() == lo or (g.id == UNGROUPED and L["Ungrouped"]:lower() == lo)
 end
 
 -- Another group (not exceptId) already has this name, compared case-insensitively.
 local function nameTaken(groups, name, exceptId)
   local lo = name:lower()
   for _, g in ipairs(groups) do
-    if g.id ~= exceptId and g.name:lower() == lo then return true end
+    if g.id ~= exceptId and named(g, lo) then return true end
   end
   return false
 end
@@ -67,11 +73,14 @@ function W.Groups(s)
   return ensure(s)
 end
 
+-- The name to show for a group: the default group's stored English name in the player's language.
+function W.GroupName(g) return g.id == UNGROUPED and L["Ungrouped"] or g.name end
+
 -- Id of the group with this name (case-insensitive), or nil.
 function W.Find(s, name)
   local lo = tostring(name):lower()
   for _, g in ipairs(ensure(s)) do
-    if g.name:lower() == lo then return g.id end
+    if named(g, lo) then return g.id end
   end
 end
 
@@ -80,7 +89,7 @@ function W.Create(s, name)
   local groups = ensure(s)
   local n, err = cleanName(name)
   if not n then return nil, err end
-  if nameTaken(groups, n) then return nil, "a group named " .. n .. " already exists" end
+  if nameTaken(groups, n) then return nil, L["a group named %s already exists"]:format(n) end
   local id = nextId(groups)
   groups[#groups + 1] = { id = id, name = n, items = {} }
   return id
@@ -90,11 +99,11 @@ end
 function W.Rename(s, id, name)
   local groups = ensure(s)
   local _, g = find(groups, id)
-  if not g then return nil, "no such group" end
-  if id == UNGROUPED then return nil, "Ungrouped keeps its name" end
+  if not g then return nil, L["no such group"] end
+  if id == UNGROUPED then return nil, L["Ungrouped keeps its name"] end
   local n, err = cleanName(name)
   if not n then return nil, err end
-  if nameTaken(groups, n, id) then return nil, "a group named " .. n .. " already exists" end
+  if nameTaken(groups, n, id) then return nil, L["a group named %s already exists"]:format(n) end
   g.name = n
   return true
 end
@@ -102,9 +111,9 @@ end
 -- Deletes a group; its items move to the end of Ungrouped. Ungrouped cannot be deleted.
 function W.Delete(s, id)
   local groups = ensure(s)
-  if id == UNGROUPED then return nil, "Ungrouped cannot be deleted" end
+  if id == UNGROUPED then return nil, L["Ungrouped cannot be deleted"] end
   local i, g = find(groups, id)
-  if not g then return nil, "no such group" end
+  if not g then return nil, L["no such group"] end
   local _, ungrouped = find(groups, UNGROUPED)
   for _, k in ipairs(g.items) do ungrouped.items[#ungrouped.items + 1] = k end
   table.remove(groups, i)
@@ -115,11 +124,11 @@ end
 -- that is already there changes nothing.
 function W.Add(s, item, id)
   local key = itemKey(item)
-  if not key then return nil, "no item" end
+  if not key then return nil, L["no item"] end
   local groups = ensure(s)
   id = id or UNGROUPED
   local _, target = find(groups, id)
-  if not target then return nil, "no such group" end
+  if not target then return nil, L["no such group"] end
   local gi, ii = locate(groups, key)
   if gi and groups[gi].id == id then return true end
   if gi then table.remove(groups[gi].items, ii) end
@@ -130,15 +139,15 @@ end
 -- Moves a watched item to another group. An item that is not watched is not moved (use Add).
 function W.Move(s, item, id)
   local key = itemKey(item)
-  if not key then return nil, "no item" end
-  if not W.GroupOf(s, key) then return nil, "not on a watchlist" end
+  if not key then return nil, L["no item"] end
+  if not W.GroupOf(s, key) then return nil, L["not on a watchlist"] end
   return W.Add(s, key, id)
 end
 
 -- Takes the item off the watchlist. false when it was not watched.
 function W.Remove(s, item)
   local key = itemKey(item)
-  if not key then return nil, "no item" end
+  if not key then return nil, L["no item"] end
   local gi, ii = locate(ensure(s), key)
   if not gi then return false end
   table.remove(s.watchGroups[gi].items, ii)
@@ -156,7 +165,7 @@ end
 -- Copy of the item keys of one group, or nil and a reason.
 function W.Items(s, id)
   local _, g = find(ensure(s), id)
-  if not g then return nil, "no such group" end
+  if not g then return nil, L["no such group"] end
   local out = {}
   for i, k in ipairs(g.items) do out[i] = k end
   return out

@@ -7,6 +7,7 @@
 -- (marketQuery, marketGroup, marketCat, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a
 -- rebuilt window opens as it was. Watch groups change only through A.Watch.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -32,7 +33,7 @@ end
 
 -- ## Group popups: new, rename, delete. data = { mv, id, key }: key is an item to put in the new group.
 StaticPopupDialogs["AHLEDGER_NEW_GROUP"] = {
-  text = "Name of the new watch group (for example Raid prep):",
+  text = L["Name of the new watch group (for example Raid prep):"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   hasEditBox = true,
@@ -47,7 +48,7 @@ StaticPopupDialogs["AHLEDGER_NEW_GROUP"] = {
 }
 
 StaticPopupDialogs["AHLEDGER_RENAME_GROUP"] = {
-  text = "New name for the watch group %s:",
+  text = L["New name for the watch group %s:"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   hasEditBox = true,
@@ -60,7 +61,7 @@ StaticPopupDialogs["AHLEDGER_RENAME_GROUP"] = {
 }
 
 StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
-  text = "Delete the watch group %s? Its items move to Ungrouped and stay watched.",
+  text = L["Delete the watch group %s? Its items move to Ungrouped and stay watched."],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   OnAccept = function(_, data)
@@ -73,7 +74,7 @@ StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
 }
 
 local function groupName(id)
-  for _, g in ipairs(W.Groups(settings())) do if g.id == id then return g.name end end
+  for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
 end
 
 function UI.CreateMarketView(parent, ctx)
@@ -100,7 +101,7 @@ function UI.CreateMarketView(parent, ctx)
   local res, det = mv.results, mv.detail
 
   -- The one search box: at the top of the filters pane in the three-pane layout, else above the results.
-  local searchBox = S.SearchBox(res.toolbar, "Search items", function(t)
+  local searchBox = S.SearchBox(res.toolbar, L["Search items"], function(t)
     if t == mv.query then return end
     mv.query = t
     settings().marketQuery = t ~= "" and t or nil
@@ -110,11 +111,11 @@ function UI.CreateMarketView(parent, ctx)
   searchBox:SetText(mv.query)
 
   -- Narrow layout: the filters fold into this menu.
-  local filtersButton = S.FitWidth(S.Button(res.toolbar, "Filters", 70, nil, function(self) mv:FiltersMenu(self) end), 70)
+  local filtersButton = S.FitWidth(S.Button(res.toolbar, L["Filters"], 70, nil, function(self) mv:FiltersMenu(self) end), 70)
   mv.filtersButton = filtersButton
 
   -- ## Filters pane ----------------------------------------------------------------
-  local groupsLabel = S.Label(left, "Watch groups")
+  local groupsLabel = S.Label(left, L["Watch groups"])
 
   local content = CreateFrame("Frame", nil, left)
   local scrollBox = CreateFrame("Frame", nil, content, "WowScrollBoxList")
@@ -148,8 +149,7 @@ function UI.CreateMarketView(parent, ctx)
         if not (c and GameTooltip) then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.data.name, 1, 0.82, 0)
-        GameTooltip:AddLine("24h price change of the group's items, summed: " .. U.CoinsShort(c.first) .. " to "
-          .. U.CoinsShort(c.last) .. ".", 1, 1, 1, true)
+        GameTooltip:AddLine(L["24h price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), 1, 1, 1, true)
         GameTooltip:Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -170,14 +170,14 @@ function UI.CreateMarketView(parent, ctx)
   local block = CreateFrame("Frame", nil, left)
   block:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 8)
   block:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
-  local newBtn = S.FitWidth(S.Button(block, "New", 40, nil, function() mv:NewGroup() end), 40, 14)
-  local renBtn = S.FitWidth(S.Button(block, "Rename", 50, nil, function() mv:RenameGroup() end), 50, 14)
-  local delBtn = S.FitWidth(S.Button(block, "Delete", 46, nil, function() mv:DeleteGroup() end), 46, 14)
-  local catBtn = S.Button(block, "All Categories", 80, nil, function(self) mv:CategoryMenu(self) end)
-  local ownedCheck = S.Check(block, "Owned", function(self)
+  local newBtn = S.FitWidth(S.Button(block, L["New"], 40, nil, function() mv:NewGroup() end), 40, 14)
+  local renBtn = S.FitWidth(S.Button(block, L["Rename"], 50, nil, function() mv:RenameGroup() end), 50, 14)
+  local delBtn = S.FitWidth(S.Button(block, L["Delete"], 46, nil, function() mv:DeleteGroup() end), 46, 14)
+  local catBtn = S.Button(block, L["All Categories"], 80, nil, function(self) mv:CategoryMenu(self) end)
+  local ownedCheck = S.Check(block, L["Owned"], function(self)
     self:SetChecked(not self:GetChecked()); mv:SetFilter("fOwned", self:GetChecked())
   end)
-  local soldCheck = S.Check(block, "Sold before", function(self)
+  local soldCheck = S.Check(block, L["Sold before"], function(self)
     self:SetChecked(not self:GetChecked()); mv:SetFilter("fSold", self:GetChecked())
   end)
   local groupFlow = S.Flow(block, { gap = 4, wrap = true })
@@ -200,7 +200,7 @@ function UI.CreateMarketView(parent, ctx)
     end)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
-  hintOn(ownedCheck, "Owned", "Only items you hold (bags, bank, mail or listed on the AH, any character).")
+  hintOn(ownedCheck, L["Owned"], L["Only items you hold (bags, bank, mail or listed on the AH, any character)."])
 
   local function categoryLabel()
     for _, c in ipairs(R.CATEGORIES) do if c[1] == mv.cat then return c[2] end end
@@ -214,7 +214,7 @@ function UI.CreateMarketView(parent, ctx)
     searchBox:SetHeight(sh)
     groupsLabel:ClearAllPoints()
     groupsLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -(8 + sh + 10))
-    catBtn:SetLabel(categoryLabel() or "All Categories")
+    catBtn:SetLabel(categoryLabel() or L["All Categories"])
     renBtn:SetEnabled(self:EditableGroup() ~= nil)
     delBtn:SetEnabled(self:EditableGroup() ~= nil)
     local gap = 6
@@ -246,9 +246,9 @@ function UI.CreateMarketView(parent, ctx)
   function mv:RefreshGroups()
     local s = settings()
     local all = M.Watchlist(s, A.DB.Get(), time())
-    local rows = { { id = "all", name = "All watched", count = #all, change = M.SumChange(all, changeOf) } }
+    local rows = { { id = "all", name = L["All watched"], count = #all, change = M.SumChange(all, changeOf) } }
     for _, g in ipairs(W.Groups(s)) do
-      rows[#rows + 1] = { id = g.id, name = g.name, count = #g.items, change = M.SumChange(g.items, changeOf) }
+      rows[#rows + 1] = { id = g.id, name = W.GroupName(g), count = #g.items, change = M.SumChange(g.items, changeOf) }
     end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
     ownedCheck:SetChecked(self.fOwned)
@@ -310,7 +310,7 @@ function UI.CreateMarketView(parent, ctx)
   -- ## Menus -----------------------------------------------------------------------
   function mv:CategoryMenu(owner)
     UI.OpenMenu(owner, function(_, root)
-      root:CreateRadio("All Categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
+      root:CreateRadio(L["All Categories"], function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
       for _, c in ipairs(R.CATEGORIES) do
         root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
       end
@@ -324,19 +324,19 @@ function UI.CreateMarketView(parent, ctx)
         root:CreateRadio(string.format("%s (%d)", g.name, g.count), function() return self:Group() == g.id end,
           function() self:SetGroup(g.id) end)
       end
-      root:CreateButton("New group...", function() self:NewGroup() end)
+      root:CreateButton(L["New group..."], function() self:NewGroup() end)
       if self:EditableGroup() then
-        root:CreateButton("Rename group...", function() self:RenameGroup() end)
-        root:CreateButton("Delete group...", function() self:DeleteGroup() end)
+        root:CreateButton(L["Rename group..."], function() self:RenameGroup() end)
+        root:CreateButton(L["Delete group..."], function() self:DeleteGroup() end)
       end
       root:CreateDivider()
-      root:CreateRadio("All Categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
+      root:CreateRadio(L["All Categories"], function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
       for _, c in ipairs(R.CATEGORIES) do
         root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
       end
       root:CreateDivider()
-      root:CreateCheckbox("Owned", function() return self.fOwned end, function() self:SetFilter("fOwned", not self.fOwned) end)
-      root:CreateCheckbox("Sold before", function() return self.fSold end, function() self:SetFilter("fSold", not self.fSold) end)
+      root:CreateCheckbox(L["Owned"], function() return self.fOwned end, function() self:SetFilter("fOwned", not self.fOwned) end)
+      root:CreateCheckbox(L["Sold before"], function() return self.fSold end, function() self:SetFilter("fSold", not self.fSold) end)
     end)
   end
 
@@ -346,19 +346,20 @@ function UI.CreateMarketView(parent, ctx)
     local gid = W.GroupOf(s, d.key)
     UI.OpenMenu(row, function(_, root)
       root:CreateTitle(d.displayName or d.key)
-      local sub = root:CreateButton(gid and "Move to group" or "Pin to group")
+      local sub = root:CreateButton(gid and L["Move to group"] or L["Pin to group"])
       for _, g in ipairs(W.Groups(s)) do
-        sub:CreateRadio(g.name, function() return gid == g.id end, function()
+        sub:CreateRadio(W.GroupName(g), function() return gid == g.id end, function()
           M.PinTo(s, d.key, g.id, db, now)
           self:Refresh()
         end)
       end
-      sub:CreateButton("New group...", function() self:NewGroup(d.key) end)
+      sub:CreateButton(L["New group..."], function() self:NewGroup(d.key) end)
       if d.pinned then
-        root:CreateButton("Unwatch", function() self:TogglePin(d.key) end)
+        root:CreateButton(L["Unwatch"], function() self:TogglePin(d.key) end)
       else
-        root:CreateButton("Pin to watchlist", function() self:TogglePin(d.key) end)
+        root:CreateButton(L["Pin to watchlist"], function() self:TogglePin(d.key) end)
       end
+      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
     end)
   end
 
@@ -399,7 +400,7 @@ function UI.CreateMarketView(parent, ctx)
     filtersButton:ClearAllPoints()
     filtersButton:SetPoint("TOPRIGHT", res.toolbar, "TOPRIGHT", 0, 0)
     local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + (self.fOwned and 1 or 0) + (self.fSold and 1 or 0)
-    filtersButton:SetLabel(n > 0 and ("Filters (" .. n .. ")") or "Filters")
+    filtersButton:SetLabel(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
     filtersButton:SetSelected(n > 0)
     res:Arrange(layout == "wide" and 0 or S.theme.btnH)
     if layout == "wide" then self:ArrangeFilters() end

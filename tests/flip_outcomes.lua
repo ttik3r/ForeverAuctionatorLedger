@@ -24,7 +24,8 @@ return function(A, eq, fresh, NOW)
 
   -- ## Sniper purchases carry a snipe tag, others do not (simulated buy flow) --------------------------
   do
-    local oldAPI, oldEnum, oldTime = C_AuctionHouse, Enum, time
+    local oldAPI, oldEnum, oldTime, oldMoney = C_AuctionHouse, Enum, time, GetMoney
+    GetMoney = function() return 1000000 end
     local clock = NOW
     time = function() return clock end
     local rows = {}
@@ -52,6 +53,7 @@ return function(A, eq, fresh, NOW)
     end
     local function record(id, t, qty, price) return P.Record({ itemName = "Item" .. id, qty = qty or 1, price = price or 600, t = t or clock, itemID = id }) end
     fresh(); db = A.DB.Get()
+    db.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
     SN.SetValueProvider(function(id) return values[id] end)
     SN.Add(100, { pct = 0.7 }); SN.Add(200, { pct = 0.7 }); SN.Add(300, { pct = 0.7 })
     rows[100] = { { unitPrice = 600, quantity = 5, auctionID = 11 } }
@@ -103,10 +105,10 @@ return function(A, eq, fresh, NOW)
     SN.Buy(hit, 5); SN.CancelPurchase()
     P.RememberCommodity(300); A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
     eq(record(300).snipe, nil, "cancelled Sniper purchase: the stash is dropped")
-    -- price rose (refused, cancelled by the next press): dropped too
+    -- price rose (refused, then cancelled): dropped too
     hit = scan(300, true)
     SN.Buy(hit, 5); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 5000, 25000)
-    SN.BuyPress()
+    SN.BuyPress(); SN.CancelPurchase()
     P.RememberCommodity(300); A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
     eq(record(300).snipe, nil, "refused Sniper purchase: the stash is dropped")
 
@@ -147,7 +149,7 @@ return function(A, eq, fresh, NOW)
 
     A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
     SN.SetValueProvider(nil)
-    C_AuctionHouse, Enum, time = oldAPI, oldEnum, oldTime
+    C_AuctionHouse, Enum, time, GetMoney = oldAPI, oldEnum, oldTime, oldMoney
   end
 
   -- ## Outcomes per item and class, with shrinkage and stuck aging -------------------------------------

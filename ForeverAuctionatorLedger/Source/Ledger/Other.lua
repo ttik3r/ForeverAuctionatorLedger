@@ -7,24 +7,28 @@
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local O = {}
 A.Other = O
 
 -- chip: the Activity filter chip the kind shows under (default: its own); the row keeps its own type badge.
 O.KINDS = {
-  { key = "quest", label = "Questing", color = "gold" },
-  { key = "loot", label = "Looting", color = "orange" },
-  { key = "mail", label = "Mail", color = "blue", chip = "other" },
-  { key = "trade", label = "Trades", color = "grey" },
-  { key = "vendor", label = "Vendors", color = "green" },
-  { key = "repair", label = "Repairs", color = "orange" },
-  { key = "taxi", label = "Taxis", color = "accent", chip = "other" },
-  { key = "trainer", label = "Trainers", color = "red" },
-  { key = "respec", label = "Respecs", color = "red", chip = "other" },
-  { key = "transfer", label = "Transfers", color = "grey" },
-  { key = "other", label = "Other", color = "grey" },
+  { key = "quest", label = L["Questing"], color = "gold" },
+  { key = "loot", label = L["Looting"], color = "orange" },
+  { key = "mail", label = L["Mail"], color = "blue", chip = "other" },
+  { key = "trade", label = L["Trades"], color = "grey" },
+  { key = "vendor", label = L["Vendors"], color = "green" },
+  { key = "repair", label = L["Repairs"], color = "orange" },
+  { key = "taxi", label = L["Taxis"], color = "accent", chip = "other" },
+  { key = "trainer", label = L["Trainers"], color = "red" },
+  { key = "respec", label = L["Respecs"], color = "red", chip = "other" },
+  { key = "transfer", label = L["Transfers"], color = "grey" },
+  { key = "other", label = L["Other"], color = "grey" },
 }
+-- KIND_LABEL: the label shown; KIND_NAME: the same in English, for CSV exports.
+O.KIND_NAME = { quest = "Questing", loot = "Looting", mail = "Mail", trade = "Trades", vendor = "Vendors",
+  repair = "Repairs", taxi = "Taxis", trainer = "Trainers", respec = "Respecs", transfer = "Transfers", other = "Other" }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
 
@@ -73,6 +77,38 @@ function O.Kind(r, set)
   if r.kind == "transfer" then return "transfer" end
   if r.kind ~= "mail" and r.kind ~= "trade" then return r.kind end
   return O.IsOwn(counterparty(r.source), set) and "transfer" or r.kind
+end
+
+-- The fallback sources a record stores in English (the stored text is never changed), by the player's language.
+local SOURCE_TEXT = { Unknown = L["Unknown"], Quest = L["Quest"], Loot = L["Loot"], Vendor = L["Vendor"], Repair = L["Repair"],
+  ["Talent respec"] = L["Talent respec"], Riding = L["Riding"], ["group share"] = L["group share"],
+  Buyback = L["Buyback"], ["Unexplained (restricted)"] = L["Unexplained (restricted)"] }
+
+-- A record's source as shown: the stored English fallback or form ("Buyback: item", "Repair \195\151 3", and for mail
+-- "To Bob: subject", "COD to Bob: subject", "Postage to Bob") in the player's language; anything else (an item, a quest
+-- or character name, a mail subject) is returned as it is.
+function O.SourceText(source, kind)
+  if type(source) ~= "string" then return source end
+  local direct = SOURCE_TEXT[source]
+  if direct then return direct end
+  local item = source:match("^Buyback: (.+)$")
+  if item then return L["Buyback: %s"]:format(item) end
+  local n = source:match("^Repair \195\151 (%d+)$")
+  if n then return L["Repair × %s"]:format(n) end
+  if kind == "mail" then
+    local who = source:match("^Postage to (.+)$")
+    if who then return L["Postage to %s"]:format(who == "Unknown" and L["Unknown"] or who) end
+    local rest
+    who, rest = source:match("^COD to ([^:]+)(.*)$")
+    if who then return L["COD to %s"]:format(who == "Unknown" and L["Unknown"] or who) .. rest end
+    who, rest = source:match("^To ([^:]+)(.*)$")
+    if who then return L["To %s"]:format(who == "Unknown" and L["Unknown"] or who) .. rest end
+    who, rest = source:match("^(Unknown)(.*)$")
+    if who and (rest == "" or rest:sub(1, 2) == ": ") then return L["Unknown"] .. rest end
+  elseif kind == "trade" and source == "Unknown" then
+    return L["Unknown"]
+  end
+  return source
 end
 
 -- settings.includeTransfers: count transfers in totals and gold flow (default off).
@@ -292,6 +328,19 @@ function O.NewLootTracker()
   return l
 end
 
+-- What the open loot window is looting, for the gold lines: Open(name) when a window opens (nil name: the client
+-- gave none, the earlier window's name is gone), Close(now) when it closes. Get(now) answers while the window is open
+-- and for LOOT_WINDOW seconds after it closes (the chat line can follow the close), never longer.
+function O.NewLootSource()
+  local s = { name = nil, open = false, closedAt = nil }
+  function s:Open(name) self.name, self.open, self.closedAt = name, true, nil end
+  function s:Close(now) if self.open then self.open, self.closedAt = false, now end end
+  function s:Get(now)
+    if self.name and (self.open or (self.closedAt and now - self.closedAt <= O.LOOT_WINDOW)) then return self.name end
+  end
+  return s
+end
+
 -- ## Trades -----------------------------------------------------------------------------------
 
 -- Show(partner) opens a trade; Money()/Items() cache the offers (they are gone by the time the window
@@ -363,37 +412,24 @@ local function prunePending(list, now)
   end
 end
 
--- Takes the pending entry for a money change: an exact expected amount first, then an entry with no
--- expectation, then (when it is the only candidate) any. Returns the entry or nil. `cands` are indexes.
-local function pick(list, cands, amount)
-  for _, i in ipairs(cands) do
-    if list[i].expected == amount then return table.remove(list, i) end
-  end
-  for _, i in ipairs(cands) do
-    if not list[i].expected then return table.remove(list, i) end
-  end
-  if #cands == 1 then return table.remove(list, cands[1]) end
-  return table.remove(list, cands[1]) -- several, none matching: the oldest
-end
-
--- Several declared actions confirmed by one money change: quick sales can arrive as one PLAYER_MONEY
--- (GetMoney already holds both when the first event is handled). Takes the oldest run of two or more
--- candidates whose expected amounts add up to the change; nil when none does or one matches alone.
-local function takeRun(list, cands, amount)
-  for _, i in ipairs(cands) do
-    if list[i].expected == amount then return nil end
-  end
-  local sum = 0
-  for n, i in ipairs(cands) do
-    local e = list[i].expected
-    if not e then return nil end
-    sum = sum + e
-    if sum > amount then return nil end
-    if sum == amount then
-      if n < 2 then return nil end
-      local run = {}
-      for k = n, 1, -1 do table.insert(run, 1, table.remove(list, cands[k])) end
-      return run
+-- Declared actions of one direction (`cands`: indexes, oldest first) whose expected amounts add up to the
+-- change. Money events come in the order of the actions, so a change that covers several (quick sales can
+-- reach one PLAYER_MONEY) starts at the oldest: that run is tried first, then one action of exactly that
+-- amount, then a run that starts later. Returns the first and last position in `cands`, or nil.
+local function findRun(list, cands, amount)
+  for first = 1, #cands do
+    local sum = 0
+    for last = first, #cands do
+      local e = list[cands[last]].expected
+      if not e then break end
+      sum = sum + e
+      if sum > amount then break end
+      if sum == amount then return first, last end
+    end
+    if first == 1 then
+      for k, i in ipairs(cands) do
+        if list[i].expected == amount then return k, k end
+      end
     end
   end
 end
@@ -403,14 +439,52 @@ local function vendorRecord(p, amount)
   return { kind = "vendor", amount = amount, source = p.source or "Vendor" }
 end
 
+-- No declared action or run explains the change. One candidate takes the real change (its price can differ
+-- a little). With several, the actions up to the first one with no expected amount are taken at their expected
+-- amounts (vendor price x quantity) while they fit under the change, and that one takes the rest; with none
+-- of those, the rest is a generic Vendor line. An action is never handed a change its amount does not explain.
+-- Returns the records and the entries they used.
+local function splitChange(list, cands, amount, sign)
+  if #cands == 1 then return { vendorRecord(list[cands[1]], sign * amount) }, { cands[1] } end
+  local out, used, sum = {}, {}, 0
+  for _, i in ipairs(cands) do
+    local p = list[i]
+    if not p.expected then
+      out[#out + 1] = vendorRecord(p, sign * (amount - sum))
+      used[#used + 1] = i
+      return out, used
+    end
+    if sum + p.expected >= amount then break end
+    sum = sum + p.expected
+    out[#out + 1] = vendorRecord(p, sign * p.expected)
+    used[#used + 1] = i
+  end
+  out[#out + 1] = { kind = "vendor", amount = sign * (amount - sum), source = "Vendor" }
+  return out, used
+end
+
+-- Removes the entries at `idx` (ascending) from the list.
+local function removeAll(list, idx)
+  for k = #idx, 1, -1 do table.remove(list, idx[k]) end
+end
+
 -- Merchant window: actions are declared by the hooks (what was sold/bought/repaired) and confirmed by the
 -- PLAYER_MONEY change that follows; the recorded amount is the real change. A change that is the sum of
--- several declared actions records one line per action, each at its expected amount. Money changes inside
--- the window that no action explains are recorded as a generic "Vendor" line. Money() returns a list or nil.
+-- several declared actions records one line per action, each at its expected amount (findRun); one that no
+-- action or run explains is split by the expected amounts (splitChange), the rest a generic "Vendor" line.
+-- Money changes inside the window with nothing pending are a generic "Vendor" line, or a "Repair" when the
+-- merchant repairs and the drop is within the repair-all cost it showed. Money() returns a list or nil.
 function O.NewVendorTracker()
-  local v = { open = false, closedAt = nil, pending = {} }
-  function v:Open(now) self.open, self.closedAt = true, nil end
+  local v = { open = false, closedAt = nil, pending = {}, repairLeft = 0, repaired = false }
+  function v:Open(now) self.open, self.closedAt, self.repairLeft, self.repaired = true, nil, 0, false end
   function v:Close(now) if self.open then self.open, self.closedAt = false, now end end
+  -- The repair-all cost the merchant showed (GetRepairAllCost; 0 when it cannot repair or nothing is damaged).
+  -- Read while the window is open and before any repair was booked in it: later readings can be stale or
+  -- already lowered by the repair. A reading of 0 clears what is left (a repair paid from guild funds books
+  -- nothing here, and the cost falls to 0).
+  function v:RepairCost(cost)
+    if self.open and not self.repaired and type(cost) == "number" then self.repairLeft = math.max(cost, 0) end
+  end
   function v:Active(now)
     return self.open or (self.closedAt ~= nil and now - self.closedAt <= O.MERCHANT_GRACE)
   end
@@ -425,21 +499,39 @@ function O.NewVendorTracker()
       sign = what == "sell" and 1 or -1 }
   end
   function v:Money(delta, now)
+    local out = self:Records(delta, now)
+    for _, r in ipairs(out or {}) do
+      if r.kind == "repair" then
+        self.repaired = true
+        self.repairLeft = math.max(0, self.repairLeft + r.amount)
+      end
+    end
+    return out
+  end
+  function v:Records(delta, now)
     if type(delta) ~= "number" or delta == 0 then return nil end
     prunePending(self.pending, now)
     local sign, cands = delta > 0 and 1 or -1, {}
     for i, p in ipairs(self.pending) do if p.sign == sign then cands[#cands + 1] = i end end
     if #cands > 0 then
-      local run = takeRun(self.pending, cands, math.abs(delta))
-      if run then
-        local out = {}
-        for k, p in ipairs(run) do out[k] = vendorRecord(p, sign * p.expected) end
-        return out
+      local amount = math.abs(delta)
+      local first, last = findRun(self.pending, cands, amount)
+      local out, used = {}, {}
+      if first then
+        for k = first, last do
+          local p = self.pending[cands[k]]
+          out[#out + 1] = vendorRecord(p, sign * p.expected)
+          used[#used + 1] = cands[k]
+        end
+      else
+        out, used = splitChange(self.pending, cands, amount, sign)
       end
-      return { vendorRecord(pick(self.pending, cands, math.abs(delta)), delta) }
+      removeAll(self.pending, used)
+      return out
     end
-    if self:Active(now) then return { { kind = "vendor", amount = delta, source = "Vendor" } } end
-    return nil
+    if not self:Active(now) then return nil end
+    if delta < 0 and -delta <= self.repairLeft then return { { kind = "repair", amount = delta, source = "Repair" } } end
+    return { { kind = "vendor", amount = delta, source = "Vendor" } }
   end
   return v
 end
@@ -572,7 +664,7 @@ end
 function O.CSV(rows)
   local lines = {}
   for _, r in ipairs(rows) do
-    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_LABEL[r.kind] or r.kind, r.source, r.amount, r.char }
+    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_NAME[r.kind] or r.kind, r.source, r.amount, r.char }
   end
   return A.Query.CSV({ "Time", "Type", "Source", "Amount", "Character" }, lines)
 end

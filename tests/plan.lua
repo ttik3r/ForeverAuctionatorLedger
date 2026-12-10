@@ -101,6 +101,13 @@ return function(A, eq, fresh, NOW)
     room = function(id) return id == 403 and 0 or nil end,
     crafts = { { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 0, recipe = { q = 1 } } } })
   eq(#built.actions, 0, "P.Build: a stocked target crafts nothing")
+  local plan = P.Build({ now = NOW, gold = 10000, slots = 99, ignoredItems = { [403] = NOW },
+    chanceOf = function() return { chance = 1, confidence = "high" } end,
+    crafts = {
+      { recipeID = 3, itemID = 403, cost = 100, profit = 60 },
+      { recipeID = 4, itemID = 404, cost = 100, profit = 60 },
+    } })
+  eq(#plan.actions == 1 and plan.actions[1].itemID == 404, true, "Plan funds only the non-ignored product")
   -- Demand: with sales of your own the crafts cover what you sell within the horizon, less what you hold and list
   local demandOf, haveOf = { [411] = 7.2, [412] = 3, [413] = 1000, [414] = 5 }, { [411] = 1, [412] = 3 }
   cctx.demandOf = function(id) return demandOf[id] end
@@ -345,24 +352,15 @@ return function(A, eq, fresh, NOW)
   Cr.Add(db, 52, { o = 802, r = { { 1, 1 } }, p = "Blacksmithing" })
   Cr.Add(db, 53, { o = 803, r = { { 1, 1 } }, p = "Enchanting" })
   Cr.Add(db, 54, { o = 804, r = { { 1, 1 } } })
-  MastercraftDB = {
-    chars = { g1 = { name = "Ann", surname = "Lee", professions = { { name = "Enchanting", skill = 27 }, { name = "Cooking", skill = 1 } } },
-      g2 = { name = "Twin", professions = {} }, g3 = { name = "Twin", professions = {} } },
-    recipes = { g1 = { Enchanting = { list = { { id = 53, learned = true }, { id = 55, learned = false } } } } },
-  }
-  local MC = A.Mastercraft
-  local cd = MC.CharData("Ann Lee-PvP")
-  eq(cd and cd.skills.Enchanting, 27, "Mastercraft skill by First Surname"); eq(cd.known.Enchanting[53], true, "learned recipe")
-  eq(cd.known.Enchanting[55], nil, "unlearned recipe left out"); eq(MC.CharData("Twin-PvP"), nil, "two of that name: none")
-  eq(MC.CharData("Nobody-PvP"), nil, "unknown character: none")
+  db.profSkill = { ["Ann Lee-PvP"] = { Enchanting = { cur = 27, max = 75 }, Cooking = { cur = 1, max = 75 } } }
   local k = Cr.Knower(db, "Ann Lee-PvP")
-  eq(k(53, db.recipes[53]), true, "in Mastercraft's list"); eq(k(55, { p = "Enchanting" }), false, "not in the list")
-  eq(k(51, db.recipes[51]), true, "no list, but a profession the character has")
+  eq(k(53, db.recipes[53]), true, "a profession the character has")
+  eq(k(51, db.recipes[51]), true, "a second profession the character has")
   eq(k(52, db.recipes[52]), false, "a profession the character does not have")
   eq(k(54, db.recipes[54]), true, "no profession on the recipe: stays")
   eq(Cr.Knower(db, "Bob-PvP")(50, db.recipes[50]), true, "seen knowing it")
   eq(Cr.Knower(db, "Cara-PvP")(52, db.recipes[52]), true, "professions unknown: stays")
-  db.profSkill = { ["Cara-PvP"] = { Mining = { cur = 50, max = 75 } } }
+  db.profSkill["Cara-PvP"] = { Mining = { cur = 50, max = 75 } }
   eq(Cr.Knower(db, "Cara-PvP")(52, db.recipes[52]), false, "our own skill readings name the professions")
   -- a whole scan of Cara's Cooking window: Cooking recipes that do not name her are not hers
   A.LevelUp.RecordSkill(db, "Cara-PvP", "Cooking", 10, 75, NOW); A.LevelUp.MarkScanned(db, "Cara-PvP", "Cooking")
@@ -372,11 +370,10 @@ return function(A, eq, fresh, NOW)
   Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" }, "Cara-PvP")
   eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), true, "scanned profession: a recipe naming her is in")
   eq(Cr.Knower(db, "Ann Lee-PvP")(51, db.recipes[51]), true, "another character's scan mark changes nothing")
-  eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 27, "skill from Mastercraft")
+  eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 27, "our own reading")
   db.profSkill["Ann Lee-PvP"] = { Enchanting = { cur = 40, max = 75 } }
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 40, "our own reading wins")
   eq(Cr.Skill(db, "Cara-PvP", "Enchanting"), nil, "no reading: unknown")
-  MastercraftDB = nil
   local sell = Cr.SellChain({ market = function(id) return id == 1 and 344 or 100 end,
     auctionator = function(id) return id == 1 and 153 or 200 end })
   local p, src = sell(1)

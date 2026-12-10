@@ -260,4 +260,45 @@ return function(A, eq, fresh, NOW)
   DB.ApplyData({ version = 2, records = {} })
   eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
   fresh()
+
+  -- FAL-290: Goblinomics while the Auction House is open (settings.ahGoblinomics, off by default)
+  local function openAH() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
+  local function closeAH() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
+  eq(AHLEDGER_DB.settings.ahGoblinomics, nil, "the AH switch is off in a fresh save")
+  openAH(); eq(Mode.Pro(), false, "off: opening the AH leaves Ledger mode"); closeAH(); eq(Mode.Pro(), false, "off: closing changes nothing")
+  Mode.Set(true); openAH(); closeAH(); eq(Mode.Pro(), true, "off: a manual Goblinomics stays through a visit")
+  Mode.Set(false)
+  AHLEDGER_DB.settings.ahGoblinomics = true
+  openAH(); eq(Mode.Pro(), true, "on: opening the AH switches to Goblinomics")
+  closeAH(); eq(Mode.Pro(), false, "on: closing the AH switches back")
+  closeAH(); eq(Mode.Pro(), false, "a second close does nothing")
+  Mode.Set(true); openAH(); closeAH(); eq(Mode.Pro(), true, "on: already in Goblinomics before the visit, it stays")
+  Mode.Set(false)
+  openAH(); Mode.Set(false); Mode.Set(true); closeAH()
+  eq(Mode.Pro(), true, "a manual switch during the visit wins: nothing switches back")
+  Mode.Set(false)
+  openAH(); Mode.Set(false); openAH(); closeAH()
+  eq(Mode.Pro(), false, "a switch off and a re-open during the visit: the AH switches again and back")
+  closeAH(); eq(Mode.Pro(), false, "no stale switch left over")
+  Mode.Set(false)
+  fresh()
+
+  -- FAL-314: a profile switch, a settings reset or an import during the visit is the player's: closing does not flip back
+  local P = A.Profiles
+  for _, case in ipairs({
+    { "a profile switch", function() P.Create("Other", "copy"); eq(P.Switch("Other"), true, "switch profile") end },
+    { "a settings reset", function() A.Settings.ResetNow(false) end },
+    { "an import", function() eq(A.Export.Import(A.Export.Build(AHLEDGER_DB, NOW), "replace") ~= nil, true, "import") end },
+    { "a plain Notify", function() Mode.Notify() end },
+  }) do
+    fresh()
+    local s = AHLEDGER_DB.settings
+    s.ahGoblinomics = true
+    openAH(); eq(Mode.Pro(), true, case[1] .. ": the AH switched on")
+    case[2]()
+    eq(Mode.Pro(), true, case[1] .. ": Goblinomics is still on, so a stale AH switch would turn it off")
+    closeAH()
+    eq(Mode.Pro(), true, case[1] .. " during the visit: closing the AH leaves the mode alone")
+  end
+  fresh()
 end

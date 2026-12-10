@@ -124,6 +124,215 @@ return function(A, eq, fresh, NOW)
   money = money + 7
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
   eq(#A.DB.Get().other, 2, "second reconcile line"); eq(A.DB.Get().other[2].amount, 7, "second reconcile amount")
+
+  -- FAL-288: with timers, the reconcile waits past the loot window and leaves out what other recorders added.
+  do
+    local queue, clock = {}, 5000
+    local realTimer, realGetTime = C_Timer, GetTime
+    C_Timer = { After = function(sec, fn) queue[#queue + 1] = { at = clock + sec, fn = fn } end }
+    GetTime = function() return clock end
+    local function advance(sec) -- run the timers due by then, in order
+      clock = clock + sec
+      local i = 1
+      while i <= #queue do
+        if queue[i].at <= clock then table.remove(queue, i).fn(); i = 1 else i = i + 1 end
+      end
+    end
+    local function unexplained()
+      local n, sum = 0, 0
+      for _, r in ipairs(A.DB.Get().other) do
+        if r.kind == "other" then n = n + 1; sum = sum + r.amount end
+      end
+      return n, sum
+    end
+    local slots = {}
+    GetNumLootItems = function() return #slots end
+    GetLootSlotType = function() return 2 end
+    GetLootSlotInfo = function(i) return "icon", slots[i] end
+    GetLootSlotLink = function() return nil end
+
+    -- A coin from a loot slot during the restriction: recorded as loot once, not again as unexplained.
+    fresh(); money = 1000000
+    A.Events.Dispatch("PLAYER_LOGIN")
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    slots = { "50 Silver" }
+    A.Events.Dispatch("LOOT_OPENED")
+    money = money + 5000
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    advance(1)
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(1) -- the slot flushes before the reconcile
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver") -- a coin after the end, before the reconcile
+    money = money + 100
+    advance(2)
+    local loots = 0
+    for _, r in ipairs(A.DB.Get().other) do if r.kind == "loot" then loots = loots + r.amount end end
+    eq(loots, 5100, "restricted loot: slot and late chat line recorded as loot")
+    eq((unexplained()), 0, "restricted loot: no unexplained line for coins already recorded")
+
+    -- What nothing recorded is still one unexplained line.
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    money = money - 300
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(3)
+    local n, sum = unexplained()
+    eq(n, 1, "unrecorded change: one line"); eq(sum, -300, "unrecorded change: its amount")
+
+    -- GetMoney reads 0 at a loading screen when the restriction ends: not booked; the real reading is.
+    fresh()
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    local real = money - 2000
+    money = 0
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(3)
+    eq((unexplained()), 0, "0 reading: nothing booked yet")
+    money = real
+    advance(3)
+    n, sum = unexplained()
+    eq(n, 1, "0 reading: one line after the real reading"); eq(sum, -2000, "0 reading: the real change only")
+
+    -- A 0 that never clears books nothing, and the next PLAYER_MONEY starts over.
+    fresh()
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    real, money = money, 0
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(60)
+    eq((unexplained()), 0, "lasting 0: nothing booked")
+    money = real
+    A.Events.Dispatch("PLAYER_MONEY")
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    money = money + 40
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(3)
+    n, sum = unexplained()
+    eq(n, 1, "after a lasting 0: tracked again"); eq(sum, 40, "after a lasting 0: from the new baseline")
+
+    -- A 0 baseline (read at login) is read again when the restriction starts, never booked as income.
+    fresh()
+    real, money = money, 0
+    A.Events.Dispatch("PLAYER_LOGIN")
+    money = real
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    money = money + 25
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(3)
+    n, sum = unexplained()
+    eq(n, 1, "0 baseline: one line"); eq(sum, 25, "0 baseline: the change, not the balance")
+
+    -- Two restriction types: the end of one while the other is on is no end.
+    fresh()
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 4, 1)
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    eq(R.restricted, true, "another type still on: restricted")
+    money = money + 9
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 4, 0)
+    eq(R.restricted, false, "last type off: not restricted")
+    advance(3)
+    n, sum = unexplained()
+    eq(n, 1, "two types: one line"); eq(sum, 9, "two types: the whole change")
+
+    -- A restriction that starts again before the reconcile: one line once the last one ends.
+    fresh()
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    money = money + 3
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(1)
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    money = money + 4
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(1.5) -- the first end's timer is due here; a newer end cancelled it
+    eq((unexplained()), 0, "restarted: the older timer books nothing")
+    advance(1)
+    n, sum = unexplained()
+    eq(n, 1, "restarted: one line"); eq(sum, 7, "restarted: both changes")
+
+    C_Timer, GetTime = realTimer, realGetTime
+    GetNumLootItems, GetLootSlotType, GetLootSlotInfo, GetLootSlotLink = nil, nil, nil, nil
+  end
+
+  -- FAL-288 migration: the ± pairs a 0 reading left go; everything else stays.
+  do
+    local U = "Unexplained (restricted)"
+    local list = {
+      { kind = "other", source = U, char = "A", amount = -300000, t = 100 },
+      { kind = "loot", source = "Loot", char = "A", amount = 300000, t = 101 },
+      { kind = "other", source = U, char = "B", amount = 300000, t = 102 }, -- another character
+      { kind = "other", source = U, char = "A", amount = 300000, t = 103 },
+      { kind = "other", source = U, char = "A", amount = -700000, t = 200 }, -- no partner
+      { kind = "other", source = U, char = "A", amount = 120, t = 300 },
+      { kind = "other", source = U, char = "A", amount = -120, t = 301 }, -- gain then loss: real, kept
+      { kind = "other", source = U, char = "A", amount = -50, t = 400 },
+      { kind = "other", source = U, char = "A", amount = 50, t = 1100 }, -- more than 10 minutes later
+      { kind = "other", source = "Manual", char = "A", amount = -7, t = 1200 },
+      { kind = "other", source = "Manual", char = "A", amount = 7, t = 1201 }, -- manual entries stay
+    }
+    eq(A.DB.DropRestrictedPairs(list), 2, "one pair dropped")
+    eq(#list, 9, "nine records left")
+    eq(list[1].kind, "loot", "loot kept"); eq(list[2].char, "B", "other character's line kept")
+    eq(list[3].amount, -700000, "unpaired line kept")
+    eq(A.DB.DropRestrictedPairs(list), 0, "second run drops nothing")
+
+    -- The second line came back with the change in between: both go, the change stays as one line.
+    list = {
+      { kind = "other", source = U, char = "C", amount = -200000, t = 2000 },
+      { kind = "other", source = U, char = "C", amount = 200500, t = 2100 },
+      { kind = "other", source = U, char = "D", amount = -200000, t = 2000 },
+      { kind = "other", source = U, char = "D", amount = 260000, t = 2100 }, -- more than a tenth over: real
+    }
+    eq(A.DB.DropRestrictedPairs(list), 1, "near pair: one line goes")
+    eq(#list, 3, "near pair: three left")
+    eq(list[1].amount, 500, "near pair: the change stays"); eq(list[1].char, "C", "near pair: its character")
+    eq(list[2].amount, -200000, "far pair kept (first)"); eq(list[3].amount, 260000, "far pair kept (second)")
+
+    -- Through DB.Init: live and archived lines, a safety copy first, once per save (Remigrate does not rerun it).
+    local function pair(t) return { { kind = "other", source = U, char = "A", amount = -100000, t = t },
+      { kind = "other", source = U, char = "A", amount = 100000, t = t + 3 } } end
+    fresh()
+    local db = A.DB.Get()
+    db.other = pair(1000)
+    db.other[3] = { kind = "loot", source = "Loot", char = "A", amount = 40, t = 1010 }
+    db.archive = { ["2026-01"] = { other = pair(900) } }
+    db.restrictedFixed = nil
+    A.DB.Init()
+    db = A.DB.Get()
+    eq(#db.other, 1, "Init: live pair gone"); eq(db.other[1] and db.other[1].kind, "loot", "Init: loot kept")
+    eq(#db.archive["2026-01"].other, 0, "Init: archived pair gone")
+    eq(db.restrictedFixed, true, "Init: marked as done")
+    local safety = AHLEDGER_BAK and AHLEDGER_BAK.safety
+    eq(safety and safety.reason, "before migration", "Init: safety copy first")
+    eq(safety and safety.data and safety.data.other and #safety.data.other, 3, "Init: the copy holds the pair")
+    local new = pair(5000)
+    db.other[2], db.other[3] = new[1], new[2]
+    A.DB.Remigrate(db)
+    A.DB.Init()
+    eq(#A.DB.Get().other, 3, "after Remigrate: lines the fixed recorder wrote stay")
+
+    -- Restoring a backup from before the fix: its pairs go, and the copy taken before the restore stays the undo.
+    AHLEDGER_BAK = AHLEDGER_BAK or {}
+    AHLEDGER_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, other = pair(7000) } }
+    eq(A.DB.Restore("prev"), true, "restore: ran")
+    eq(#A.DB.Get().other, 0, "restore: the backup's pair gone")
+    eq(A.DB.Get().restrictedFixed, true, "restore: marked as done")
+    eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before restore", "restore: its copy kept")
+    local undo = AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.data
+    eq(undo and undo.other and #undo.other, 3, "restore: the copy holds the data from before it")
+    AHLEDGER_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, restrictedFixed = true, other = pair(8000) } }
+    A.DB.Restore("prev")
+    eq(#A.DB.Get().other, 2, "restore of a backup from after the fix: its lines stay")
+  end
+
+  -- A secret restriction type is keyed as unknown, not used as a table key.
+  do
+    local secretType = setmetatable({}, { __tostring = function() error("secret") end })
+    local realSecret = issecretvalue
+    issecretvalue = function(v) return v == secretType end
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", secretType, 1)
+    eq(A.OtherGold.restricted, true, "secret type: restricted")
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", secretType, 0)
+    eq(A.OtherGold.restricted, false, "secret type: ends")
+    issecretvalue = realSecret
+  end
   GetMoney = realGetMoney
 
   -- ADDON_ACTION_FORBIDDEN and ADDON_ACTION_BLOCKED are logged for our addon only.

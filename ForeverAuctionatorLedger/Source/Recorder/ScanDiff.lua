@@ -29,6 +29,7 @@
 -- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
 -- per SellChance.Build).
 local A = AHLedger
+local L = A.L
 local H = A.History
 local U = A.Util
 local SD = {}
@@ -50,7 +51,7 @@ SD.FAST, SD.STEADY_R, SD.RARE_R = 1.5, 0.67, 0.25
 SD.MIN_TURNOVER = 0.005 -- floor of a class median: half a percent of the listed units an hour
 SD.FRESH_DAYS = 7
 SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
-SD.NOT_ENOUGH = "Not enough scans"
+SD.NOT_ENOUGH = L["Not enough scans"]
 SD.ROWS_KEEP, SD.FULL_SHARE = 5, 0.8
 SD.state = { running = false, pending = nil, passes = 0, lastT = nil }
 SD.version = 0
@@ -208,18 +209,18 @@ end
 
 -- Rating of a ring's speed against its class median (see the header; med >= MIN_TURNOVER).
 function SD.Rate(s, med)
-  if s.cleared == 0 then return "Rare" end
+  if s.cleared == 0 then return L["Rare"] end
   local r = s.shrunk / med
-  if r >= SD.FAST then return "Fast" end
-  if r >= SD.STEADY_R then return "Steady" end
-  if r >= SD.RARE_R then return "Slow" end
-  return "Rare"
+  if r >= SD.FAST then return L["Fast"] end
+  if r >= SD.STEADY_R then return L["Steady"] end
+  if r >= SD.RARE_R then return L["Slow"] end
+  return L["Rare"]
 end
 
 function SD.Confidence(pairs)
-  if pairs < SD.MED_PAIRS then return "low" end
-  if pairs >= SD.HIGH_PAIRS then return "high" end
-  return "medium"
+  if pairs < SD.MED_PAIRS then return L["low"] end
+  if pairs >= SD.HIGH_PAIRS then return L["high"] end
+  return L["medium"]
 end
 
 -- Speeds of every item with a fresh ring in `house` (last entry within FRESH_DAYS of now): { [itemID] = SD.Speed
@@ -290,7 +291,7 @@ end
 -- "Fast (inferred, low confidence)", short: "Fast (inferred, low)"; "Not enough scans" (s: SD.Get).
 function SD.Text(s, short)
   if not s.confidence then return s.rating end
-  return s.rating .. " (inferred, " .. s.confidence .. (short and ")" or " confidence)")
+  return (short and L["%s (inferred, %s)"] or L["%s (inferred, %s confidence)"]):format(s.rating, s.confidence)
 end
 
 -- ## Recorder

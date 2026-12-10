@@ -1,6 +1,7 @@
 -- Sale rate, sell-through and the "stop posting" flag. Pure Lua: runs offline in tests. The sell chance (exposure
 -- model) lives in SellChance.
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local R = {}
 A.Rate = R
@@ -17,7 +18,7 @@ end
 
 -- t = { sold, expired (units), depositLost, depositBack, gross, cut, cost (copper per unit or nil) }.
 -- Returns { sellThrough = R.SaleRate, lostDepositRate = lost / (lost + returned) (nil without deposits),
--- units = sold + expired, stop = reason text or nil }.
+-- units = sold + expired, stop = reason text or nil (in the player's language), stopEn = the same in English (the API) }.
 -- Stop posting (needs R.STOP_MIN_UNITS closed units): the deposits lost exceed the profit before deposits
 -- (gross - cut - cost x sold; without a cost, gross - cut), or the sell-through is under R.STOP_SELL_THROUGH.
 function R.Flags(t)
@@ -29,9 +30,11 @@ function R.Flags(t)
   if units >= R.STOP_MIN_UNITS then
     local profit = (t.gross or 0) - (t.cut or 0) - (t.cost and t.cost * sold or 0)
     if lost > 0 and lost > profit then
-      out.stop = "deposits lost exceed profit"
+      out.stop, out.stopEn = L["deposits lost exceed profit"], "deposits lost exceed profit"
     elseif out.sellThrough < R.STOP_SELL_THROUGH then
-      out.stop = string.format("sell-through %d%% over %d units", U.Round(out.sellThrough * 100), units)
+      local p = U.Round(out.sellThrough * 100)
+      out.stop = L["sell-through %d%% over %d units"]:format(p, units)
+      out.stopEn = string.format("sell-through %d%% over %d units", p, units)
     end
   end
   return out

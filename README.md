@@ -20,6 +20,7 @@
   <a href="https://www.curseforge.com/wow/addons/forever-auctionator-ledger"><img alt="CurseForge downloads" src="https://img.shields.io/curseforge/dt/1862614?style=flat-square&logo=curseforge&logoColor=white&label=CurseForge&labelColor=2a2118&color=d8a13a"></a>
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&logo=github&logoColor=white&label=release&labelColor=2a2118&color=d8a13a"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&logo=opensourceinitiative&logoColor=white&labelColor=2a2118"></a>
+  <a href="https://discord.gg/ah7rYrht85"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join-d8a13a?style=flat-square&logo=discord&logoColor=white&labelColor=2a2118"></a>
 </p>
 
 <p align="center">
@@ -108,7 +109,7 @@ watchlists, so you can switch any time.
 ## What it does
 
 - **Real profit.** The AH cut and deposits come from the game, not fixed percentages. Each sale's profit uses what
-  you paid for the item: your purchases, a manual cost, your crafts' reagents, or Mastercraft.
+  you paid for the item: your purchases, a manual cost, or your crafts' reagents.
 - **Sell advice.** One sell chance everywhere, from your own posting history. Item tooltips say AH, VENDOR or
   DISENCHANT, and Post is blocked while a post pays less than a vendor would.
 - **Flips, crafts and results.** Flips match sales to the units you bought on the AH; Stats shows each craft's
@@ -140,6 +141,7 @@ Everything stays in the game client: no server, no companion app, nothing sent a
 
 - **Questions:** `/fal help` in the game, or the [docs](https://ttik3r.github.io/ForeverAuctionatorLedger/docs/) on
   the website, with the in-game help's answers.
+- **Chat:** join the [Discord](https://discord.gg/ah7rYrht85) for questions, bug reports and ideas.
 - **Bugs:** run `/fal bug`. It opens a plain-text report (versions, settings, record counts and the last errors;
   names, realms and gold amounts are left out). Nothing is sent: copy it into a
   [bug report](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=bug-report.yml).
@@ -175,7 +177,6 @@ agent, install the `fal-api` skill. In Claude Code:
 - [Auctionator](https://github.com/Auctionator/Auctionator) by plusmouse and its contributors: the prices,
   shopping lists and auction house tabs this addon plugs into. It is a separate addon and is not included.
 - [Journalator](https://github.com/Auctionator/Journalator): its history can be imported.
-- Mastercraft by Shadowblade: an optional source of item costs.
 - [TradeSkillMaster](https://tradeskillmaster.com): its Accounting export can be imported.
 - Recipe sources are built from [wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT, Nakroma),
   [pfQuest](https://github.com/shagu/pfQuest) (MIT, Shagu) and the game's own tables as exported by Wago.

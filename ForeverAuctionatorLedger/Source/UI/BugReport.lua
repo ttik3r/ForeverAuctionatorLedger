@@ -1,5 +1,6 @@
 -- The /fal bug dialog: the report in a read-only, select-all box, drawn with the addon's Skin. Nothing is sent.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 
@@ -7,7 +8,7 @@ local W, H = 780, 440
 local dialog
 
 local function build()
-  local d = S.Dialog("AHLedgerBugReport", W, H, "Bug report: select all, copy, paste into a GitHub issue")
+  local d = S.Dialog("AHLedgerBugReport", W, H, L["Bug report: select all, copy, paste into a GitHub issue"])
 
   local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
   sf:SetPoint("TOPLEFT", d, "TOPLEFT", 12, -38)
@@ -29,11 +30,18 @@ local function build()
   sf:SetScrollChild(eb)
   d.edit = eb
 
-  local selectAll = S.Button(d, "Select all", 110, 22, function()
+  local selectAll = S.Button(d, L["Select all"], 110, 22, function()
     d.edit:SetFocus()
     d.edit:HighlightText()
   end)
   selectAll:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 12, 12)
+
+  local link = S.LinkBox(d, 250, A.LINKS.discord)
+  link:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -12, 11)
+  d.link = link
+  local ask = S.Text(d, S.FONT, "RIGHT", S.C.muted)
+  ask:SetPoint("RIGHT", link, "LEFT", -8, 0)
+  ask:SetText(L["Questions? Discord:"])
 
   dialog = d
   return d

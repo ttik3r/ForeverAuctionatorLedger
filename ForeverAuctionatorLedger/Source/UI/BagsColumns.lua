@@ -10,6 +10,8 @@
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
 --   bc = UI.CreateBagsColumns(parent)
 --   bc.frame        the widget's frame: the host anchors, shows and hides it
+--   bc.bar          the bar over the columns: the grand total (bc.total) and the "Disenchant (N)" button (bc.de, opens
+--                   the Disenchant helper, UI/DEHelper.lua; the Disenchant column's header opens it too)
 --   bc.cols         the three columns { action, frame, head, body, rows, empty, group, offset }
 --   bc:Render()     redraw from SellAdvisor's last pass
 --   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
@@ -17,6 +19,7 @@
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -25,7 +28,7 @@ local U = A.Util
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
-local EMPTY = { ah = "Nothing to post", vendor = "Nothing to sell to a vendor", de = "Nothing to disenchant" }
+local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell to a vendor"], de = L["Nothing to disenchant"] }
 local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
 local PAD, INSET, MAX_ROWS = 4, 2, 60 -- gap around and between the columns, the panel border, most rows a column draws
 local GUTTER = 8 -- the right edge of a row's amount, clear of the scroll marker
@@ -48,9 +51,12 @@ function UI.CreateBagsColumns(parent)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bc.bar = bar
+  bc.de = S.Button(bar, L["Disenchant (%d)"]:format(0), 110, 20, function() UI.OpenDisenchant() end)
+  S.FitWidth(bc.de, 110)
+  bc.de:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
   bc.total = fs(bar)
   bc.total:SetPoint("LEFT", bar, "LEFT", 8, 0)
-  bc.total:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+  bc.total:SetPoint("RIGHT", bc.de, "LEFT", -8, 0)
   local foot = CreateFrame("Frame", nil, f)
   foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -100,7 +106,7 @@ function UI.CreateBagsColumns(parent)
         bc:Render()
       elseif e and e.it and e.it.itemID and button == "RightButton" then
         if GameTooltip then GameTooltip:Hide() end
-        UI.ToggleKept(e.it)
+        UI.OpenMarkMenu(self, e.it)
       elseif e and e.it and e.it.itemID then
         UI.ShowItem(e.it.itemID)
       end
@@ -159,6 +165,18 @@ function UI.CreateBagsColumns(parent)
     head.name:SetPoint("LEFT", head, "LEFT", 8, 0)
     head.name:SetPoint("RIGHT", head.amount, "LEFT", -6, 0)
     col.head = head
+    if action == "de" then -- the Disenchant header opens the helper
+      head:EnableMouse(true)
+      head:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then UI.OpenDisenchant() end end)
+      head:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Disenchant helper"], 1, 0.82, 0)
+        GameTooltip:AddLine(L["Click: open the Disenchant helper"], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+      end)
+      head:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
     local body = CreateFrame("Frame", nil, p)
     body:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 0)
     body:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -INSET, INSET)
@@ -168,7 +186,7 @@ function UI.CreateBagsColumns(parent)
     col.empty:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
     col.empty:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -8)
     if WAY_MODULE[action] then
-      col.settings = UI.SettingsLink(body, "Settings > Modules", "modules")
+      col.settings = UI.SettingsLink(body, L["Settings > Modules"], "modules")
       col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
       col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
       col.settings:Hide()
@@ -276,7 +294,7 @@ function UI.CreateBagsColumns(parent)
       r.bg:Hide()
       r.icon:Show()
       r.icon:Set(it.itemID or it.link, e.name)
-      r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
+      r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
       r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
     end
   end
@@ -319,7 +337,7 @@ function UI.CreateBagsColumns(parent)
         or S.Color("-", "dim"))
       local way = WAY_MODULE[col.action]
       local off = way and not A.Modules.On(way)
-      col.empty:SetText(off and (A.Modules.Label(way) .. " is off") or (not g and EMPTY[col.action] or ""))
+      col.empty:SetText(off and L["%s is off"]:format(A.Modules.Label(way)) or (not g and EMPTY[col.action] or ""))
       col.empty:SetShown(off or not g)
       if col.settings then col.settings:SetShown(off) end
       -- a marker on the column's right edge says there is more above or below
@@ -336,20 +354,21 @@ function UI.CreateBagsColumns(parent)
       end
     end
 
+    self.de:SetLabel(L["Disenchant (%d)"]:format(UI.DisenchantCount()))
     if SA.state.running and not R then
-      self.total:SetText(S.Color("Reading bags...", "dim"))
+      self.total:SetText(S.Color(L["Reading bags..."], "dim"))
     elseif not R then
-      self.total:SetText(S.Color("Bags not read yet", "dim"))
+      self.total:SetText(S.Color(L["Bags not read yet"], "dim"))
     else
-      self.total:SetText(string.format("%s  %s  %s", S.Color("Bags", "gold"), S.Color(U.CoinsShort(R.total), "num"),
-        S.Color("at the best way each" .. (R.ah == "blackwater" and ", Blackwater cut" or ""), "dim")))
+      self.total:SetText(string.format("%s  %s  %s", S.Color(L["Bags"], "gold"), S.Color(U.CoinsShort(R.total), "num"),
+        S.Color(R.ah == "blackwater" and L["at the best way each, Blackwater cut"] or L["at the best way each"], "dim")))
     end
     local parts = {}
     if R then
       parts[1] = UI.BagsSkipped(R)
-      if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
+      if R.unpriced > 0 then parts[#parts + 1] = L["%s without a price"]:format(R.unpriced) end
       local kept = SA.KeepGroup(R)
-      if kept then parts[#parts + 1] = string.format("%d kept, not for sale (/fal kept lists them)", #kept.items) end
+      if kept then parts[#parts + 1] = L["%d kept, not for sale (/fal kept lists them)"]:format(#kept.items) end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
   end
@@ -394,7 +413,7 @@ function UI.CreateBagsPage(parent)
     local R = A.SellAdvisor.state.result
     for _, g in ipairs(R and R.groups or {}) do
       for _, e in ipairs(UI.BagsGroupEntries(g)) do
-        if e.it then lines[#lines + 1] = { g.label, UI.RecordItemName(e.it) or "", e.it.count, e.it.total } end
+        if e.it then lines[#lines + 1] = { A.SellAdvisor.GROUP_NAME[g.action], UI.RecordItemName(e.it) or "", e.it.count, e.it.total } end
       end
     end
     return A.Query.CSV({ "Best way", "Item", "Qty", "Total" }, lines)

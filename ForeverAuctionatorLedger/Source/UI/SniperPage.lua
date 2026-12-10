@@ -32,6 +32,7 @@
 --   over the tool; a craft's detail sets its own target (Keep).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -42,8 +43,8 @@ local BAR_H = 30
 local INFO_MIN = 320 -- least width for the help text beside the buttons; narrower, it goes below them
 -- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
-local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
-  { "vendor", "Vendor" }, { "crates", "Crates" } }
+local MODES = { { "plan", L["Plan"] }, { "snipe", L["Sniper"] }, { "crafts", L["Crafts"] }, { "de", L["Disenchant"] },
+  { "vendor", L["Vendor"] }, { "crates", L["Crates"] } }
 UI.GOLD_MODES = MODES
 local EDITOR_H = 158
 local CALIB_H = 14
@@ -62,6 +63,80 @@ function UI.GoldMode(page)
   return A.Modules.ToolOn(m) and m or nil
 end
 
+-- A confirmation is tied to the quote the player sees. Only this dialog's Buy button approves it.
+local ASK_POPUP = "AHLEDGER_SNIPER_BUY"
+local askShown -- the info the window shows now
+
+local function askText(info)
+  local name = U.ReadableString(info.link, "Sniper item link") or M.NameOf(info.itemID) or L["Item %s"]:format(info.itemID)
+  local text = L["Buy %d × %s for %s total?"]:format(info.qty, name, U.Coins(info.totalPrice, true))
+  if info.reason == "price" then
+    return text .. "\n\n" .. L["The new price is above your buy threshold. The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
+  elseif info.reason == "rise" then
+    return text .. "\n\n" .. L["The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
+  elseif info.reason == "above" then
+    return text .. "\n\n" .. L["This exceeds your confirmation limit of %s."]:format(U.Coins(info.above, true))
+  end
+  return text
+end
+
+local function hideAsk()
+  if not askShown then return end
+  askShown = nil
+  if StaticPopup_Hide then StaticPopup_Hide(ASK_POPUP) end
+end
+
+local ASK_UNAVAILABLE = L["Not bought: the confirmation window is not available."]
+local function showAsk(info)
+  if askShown == info then return true end
+  hideAsk()
+  if StaticPopup_Show and StaticPopupDialogs and StaticPopupDialogs[ASK_POPUP]
+      and StaticPopup_Show(ASK_POPUP, askText(info), nil, info) then
+    askShown = info
+    return true
+  end
+  A.Sniper.CancelPurchase()
+  A.Print(ASK_UNAVAILABLE)
+  return false
+end
+
+local function confirmAsked(info)
+  if askShown ~= info then return end
+  askShown = nil
+  local page = UI.sniperPage
+  if page and A.DB.ready then page:ConfirmAsked(info); return end
+  local ok, why, latest = A.Sniper.Confirm(info)
+  if why == "ask" then showAsk(latest); return end
+  if not ok and latest ~= "wallet" then A.Print(L["Not bought: %s"]:format(A.Sniper.ReasonText(why))) end
+end
+
+if StaticPopupDialogs then
+  StaticPopupDialogs[ASK_POPUP] = {
+    text = "%s",
+    button1 = L["Buy"],
+    button2 = L["Cancel"],
+    OnAccept = function(_, info) if info then confirmAsked(info) end end,
+    OnCancel = function(_, info, reason)
+      if info and info == askShown and reason ~= "override" then
+        askShown = nil
+        A.Sniper.CancelPurchase(true)
+      end
+    end,
+    OnHide = function() askShown = nil end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+end
+
+-- The window does not outlive its quote; a quote above the deal price opens it at once (nothing is paid by that).
+A.Sniper.OnUpdate(function(kind)
+  if kind == "closed" or kind == "start" then hideAsk(); return end
+  if kind ~= "purchase" then return end
+  local info = A.Sniper.AskInfo()
+  if info == askShown then return end
+  if info and (askShown or info.reason == "price") then showAsk(info)
+  else hideAsk() end
+end)
+
 function UI.CreateSniperPage(parent, ctx)
   local page = { rows = {} }
   local Sn = A.Sniper
@@ -76,7 +151,7 @@ function UI.CreateSniperPage(parent, ctx)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(S.Compact("barH"))
   local BTN_H = S.Compact("btnH")
-  local create = S.FitWidth(S.ActionButton(bar, "Create shopping list", 150, BTN_H, function() page:CreateList() end), 150) -- primary action
+  local create = S.FitWidth(S.ActionButton(bar, L["Create shopping list"], 150, BTN_H, function() page:CreateList() end), 150) -- primary action
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
@@ -98,7 +173,7 @@ function UI.CreateSniperPage(parent, ctx)
   local minProfit = S.FitWidth(S.Button(bar, "", 90, BTN_H - 4, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, v in ipairs(A.Crafting.MIN_PROFITS) do
-        root:CreateRadio(v > 0 and (U.CoinsShort(v) .. " or more") or "Any (losses too)",
+        root:CreateRadio(v > 0 and L["%s or more"]:format(U.CoinsShort(v)) or L["Any (losses too)"],
           function() return A.Crafting.MinProfit(UI.Settings()) == v end,
           function() UI.Settings().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end)
       end
@@ -108,7 +183,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.minProfitButton = minProfit
 
   -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
-  local targetsBtn = S.FitWidth(S.Button(bar, "Targets", 90, BTN_H - 4, function()
+  local targetsBtn = S.FitWidth(S.Button(bar, L["Targets"], 90, BTN_H - 4, function()
     page.targetsOpen = not page.targetsOpen
     if page.targetsOpen then page.learnOpen = nil end
     page:Refresh()
@@ -116,7 +191,7 @@ function UI.CreateSniperPage(parent, ctx)
   targetsBtn:Hide()
   page.targetsButton = targetsBtn
   -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
-  local learnBtn = S.FitWidth(S.Button(bar, "Can learn", 90, BTN_H - 4, function()
+  local learnBtn = S.FitWidth(S.Button(bar, L["Can learn"], 90, BTN_H - 4, function()
     page.learnOpen = not page.learnOpen
     if page.learnOpen then page.targetsOpen = nil end
     page:Refresh()
@@ -124,7 +199,7 @@ function UI.CreateSniperPage(parent, ctx)
   learnBtn:Hide()
   page.learnButton = learnBtn
   -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
-  local riskyBtn = S.FitWidth(S.Button(bar, "Show risky", 90, BTN_H - 4, function()
+  local riskyBtn = S.FitWidth(S.Button(bar, L["Show risky"], 90, BTN_H - 4, function()
     local s = UI.Settings()
     s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
     page:RefreshScan()
@@ -204,16 +279,16 @@ function UI.CreateSniperPage(parent, ctx)
   -- Crafts: one row per cached recipe with a known price for its materials and product.
   local function pct(v) return v and string.format("%+.0f%%", v * 100) or S.Color("-", "dim") end
   local ccols = {
-    { key = "itemName", title = "Product", weight = 30, firstAsc = true, kind = "item" },
-    { key = "cost", title = "Materials", width = 88, align = "RIGHT", text = function(r) return money(r.cost) end },
-    { key = "sell", title = "Sells for", width = 88, align = "RIGHT", text = function(r) return money(r.sell) end },
-    { key = "profit", title = "Profit", width = 88, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
-    { key = "margin", title = "Margin", width = 60, align = "RIGHT",
+    { key = "itemName", title = L["Product"], weight = 30, firstAsc = true, kind = "item" },
+    { key = "cost", title = L["Materials"], width = 88, align = "RIGHT", text = function(r) return money(r.cost) end },
+    { key = "sell", title = L["Sells for"], width = 88, align = "RIGHT", text = function(r) return money(r.sell) end },
+    { key = "profit", title = L["Profit"], width = 88, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "margin", title = L["Margin"], width = 60, align = "RIGHT",
       text = function(r) return r.margin and S.Color(pct(r.margin), r.profit >= 0 and "green" or "red") or pct(nil) end },
-    { key = "canCraft", title = "Make", width = 56, align = "RIGHT",
+    { key = "canCraft", title = L["Make"], width = 56, align = "RIGHT",
       text = function(r) return r.canCraft > 0 and S.Color(tostring(r.canCraft), "gold") or S.Color("0", "dim") end },
-    { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "perDay", title = "/day", width = 50, align = "RIGHT", text = perDay },
+    { key = "saleRate", title = L["Sale rate"], width = 100, kind = "bar", value = function(r) return r.saleRate end },
+    { key = "perDay", title = L["/day"], width = 50, align = "RIGHT", text = perDay },
   }
   local clist = UI.CreateList(f, ccols, { id = "sniper.crafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
     isSelected = function(d) return page.focus ~= nil and page.focus(d) == true end,
@@ -223,10 +298,10 @@ function UI.CreateSniperPage(parent, ctx)
       local names = {}
       for _, src in ipairs(d.sources or {}) do names[#names + 1] = A.Crafting.SOURCE_LABEL[src] or src end
       tip:AddLine(" ")
-      tip:AddLine((d.recipe.p and (d.recipe.p .. ": ") or "") .. #d.recipe.r .. " materials, " .. d.recipe.q .. " per craft", 0.8, 0.8, 0.8)
-      if #names > 0 then tip:AddLine("Prices from " .. table.concat(names, ", "), 0.6, 0.6, 0.6) end
+      tip:AddLine((d.recipe.p and (d.recipe.p .. ": ") or "") .. L["%s materials, %s per craft"]:format(#d.recipe.r, d.recipe.q), 0.8, 0.8, 0.8)
+      if #names > 0 then tip:AddLine(L["Prices from %s"]:format(table.concat(names, ", ")), 0.6, 0.6, 0.6) end
     end,
-    emptyText = "No recipes cached yet: open each profession window once" })
+    emptyText = L["No recipes cached yet: open each profession window once"] })
   clist.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
   clist.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   clist.frame:Hide()
@@ -258,7 +333,7 @@ function UI.CreateSniperPage(parent, ctx)
   sn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.snipe = sn
 
-  local function nameOf(id) return M.NameOf(id) or ("Item " .. id) end
+  local function nameOf(id) return M.NameOf(id) or (L["Item %s"]:format(id)) end
   local function linkOf(id)
     if not (C_Item and C_Item.GetItemInfo) then return nil end
     local ok, _, link = pcall(C_Item.GetItemInfo, id)
@@ -277,12 +352,12 @@ function UI.CreateSniperPage(parent, ctx)
   viewBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
   viewBar:SetPoint("TOPRIGHT", sn, "TOPRIGHT", 0, 0)
   viewBar:SetHeight(26)
-  local picksChip = S.FitWidth(S.Button(viewBar, "Recommended", 130, 24, function() page:SetView("picks") end), 130)
-  local listChip = S.FitWidth(S.Button(viewBar, "My list", 90, 24, function() page:SetView("list") end), 90)
+  local picksChip = S.FitWidth(S.Button(viewBar, L["Recommended"], 130, 24, function() page:SetView("picks") end), 130)
+  local listChip = S.FitWidth(S.Button(viewBar, L["My list"], 90, 24, function() page:SetView("list") end), 90)
   picksChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
   page.picksChip, page.listChip = picksChip, listChip
-  local picksSettings = UI.SettingsLink(viewBar, "Recommended settings", "goblinomics", "picks")
+  local picksSettings = UI.SettingsLink(viewBar, L["Recommended settings"], "goblinomics", "picks")
   picksSettings:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
   slot:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -6)
@@ -295,7 +370,7 @@ function UI.CreateSniperPage(parent, ctx)
   addBar:SetPoint("TOPRIGHT", slot, "TOPRIGHT", 0, 0)
   addBar:SetHeight(26)
   local pickedID, settingText -- item id behind a shift-clicked link, valid while the box still shows its name
-  local itemBox = S.SearchBox(addBar, "Item name, id or shift-click an item", function()
+  local itemBox = S.SearchBox(addBar, L["Item name, id or shift-click an item"], function()
     if not settingText then pickedID = nil end
   end, 0) -- no debounce: Add reads pickedID, which has to follow the last keystroke
   itemBox:SetWidth(270)
@@ -322,7 +397,7 @@ function UI.CreateSniperPage(parent, ctx)
   local function resolve(text)
     text = trim(text)
     if pickedID and text ~= "" then return pickedID end
-    if text == "" then return nil, "Type an item name or id, or shift-click an item into the box." end
+    if text == "" then return nil, L["Type an item name or id, or shift-click an item into the box."] end
     local id = U.ItemIDFromLink(text) or tonumber(text:match("^(%d+)$")) or tonumber(text:match("^item:(%d+)"))
     if id then return id end
     if C_Item and C_Item.GetItemIDForItemInfo then
@@ -340,7 +415,7 @@ function UI.CreateSniperPage(parent, ctx)
       end
     end
     if first then return first end
-    return nil, "No item called \"" .. text .. "\" is known yet. Shift-click the item into the box instead."
+    return nil, L["No item called \"%s\" is known yet. Shift-click the item into the box instead."]:format(text)
   end
 
   local function inList(id)
@@ -355,31 +430,41 @@ function UI.CreateSniperPage(parent, ctx)
     say(addMsg, text, color)
     if armed then armed:SetLabel(armed.addLabel) end
     armed, undoIDs = nil, nil
-    if btn and added and #added > 0 then armed, undoIDs = btn, added; btn:SetLabel("Undo add") end
+    if btn and added and #added > 0 then armed, undoIDs = btn, added; btn:SetLabel(L["Undo add"]) end
   end
 
   function page:AddItem()
     local id, why = resolve(itemBox:GetText())
     if not id then note(why, "orange"); return end
-    if inList(id) then note(nameOf(id) .. " is already on the list.", "orange"); return end
-    local ok, err = Sn.Add(id)
-    if not ok then note("Could not add: " .. tostring(err), "red"); return end
+    if inList(id) then note(L["%s is already on the list."]:format(nameOf(id)), "orange"); return end
+    local ok, err, reason = Sn.Add(id)
+    if not ok then
+      if reason == "ignored" then A.Print(err) end
+      note(L["Could not add: %s"]:format(tostring(err)), "red")
+      return
+    end
     M.RequestName(id)
     settingText, pickedID = true, nil
     itemBox:SetText("")
     settingText = false
-    note("Added " .. nameOf(id) .. ".", "green")
+    note(L["Added %s."]:format(nameOf(id)), "green")
     self:RefreshSnipe()
   end
 
   local function addMany(btn, ids, what)
-    local added = {}
+    local added, already, ignored = {}, 0, nil
     for _, id in ipairs(ids) do
-      if not inList(id) and Sn.Add(id) then added[#added + 1] = id; M.RequestName(id) end
+      if inList(id) then already = already + 1
+      else
+        local ok, err, reason = Sn.Add(id)
+        if ok then added[#added + 1] = id; M.RequestName(id)
+        elseif reason == "ignored" then ignored = err end
+      end
     end
+    if ignored then A.Print(ignored) end
     local n = #added
-    if #ids == 0 then note("Nothing " .. what .. ".", "orange")
-    else note(string.format("Added %d new %s (%d already on the list).", n, n == 1 and "item" or "items", #ids - n), n > 0 and "green" or "muted", btn, added) end
+    if #ids == 0 then note(L["Nothing %s."]:format(what), "orange")
+    else note(L["Added %d new %s (%d already on the list)."]:format(n, n == 1 and L["item"] or L["items"], already), n > 0 and "green" or "muted", btn, added) end
     page:RefreshSnipe()
   end
 
@@ -387,7 +472,7 @@ function UI.CreateSniperPage(parent, ctx)
     if not undoIDs then return end
     local n = 0
     for _, id in ipairs(undoIDs) do if Sn.Remove(id) then n = n + 1 end end
-    note(string.format("Removed the %d %s just added.", n, n == 1 and "item" or "items"), "muted")
+    note(L["Removed the %d %s just added."]:format(n, n == 1 and L["item"] or L["items"]), "muted")
     self:RefreshSnipe()
   end
   -- A bulk-add button: adds what ids() returns, or undoes its last add while it reads "Undo add".
@@ -400,10 +485,10 @@ function UI.CreateSniperPage(parent, ctx)
     return b
   end
 
-  local addBtn = S.FitWidth(S.Button(addBar, "Add", 50, 24, function() page:AddItem() end), 50)
+  local addBtn = S.FitWidth(S.Button(addBar, L["Add"], 50, 24, function() page:AddItem() end), 50)
   addBtn:SetPoint("LEFT", itemBox, "RIGHT", 6, 0)
   itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
-  local wlBtn = bulkButton("Add watchlist", 100, function() return Sn.FromWatchlist() end, "pinned on the Market page")
+  local wlBtn = bulkButton(L["Add watchlist"], 100, function() return Sn.FromWatchlist() end, L["pinned on the Market page"])
   wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
   addMsg:SetPoint("LEFT", wlBtn, "RIGHT", 12, 0)
   addMsg:SetPoint("RIGHT", addBar, "RIGHT", 0, 0)
@@ -416,8 +501,8 @@ function UI.CreateSniperPage(parent, ctx)
     return (string.format("%.4f", g):gsub("0+$", ""):gsub("%.$", ""))
   end
   local function threshText(e)
-    if e.mode == "max" then return "Max " .. U.CoinsShort(e.max) end
-    return string.format("%.0f%% of value", e.pct * 100)
+    if e.mode == "max" then return L["Max %s"]:format(U.CoinsShort(e.max)) end
+    return L["%.0f%% of value"]:format(e.pct * 100)
   end
   local function openPct(e, owner)
     UI.OpenMenu(owner, function(_, root)
@@ -435,23 +520,23 @@ function UI.CreateSniperPage(parent, ctx)
     else
       local g = tonumber(text)
       local copper = g and math.floor(g * 10000 + 0.5)
-      local ok, err = false, "type the maximum price in gold, e.g. 1.5"
+      local ok, err = false, L["type the maximum price in gold, e.g. 1.5"]
       if copper and copper >= 1 then ok, err = Sn.Set(e.itemID, { mode = "max", max = copper }) end
-      if not ok then note("Max price not set: " .. tostring(err), "red") end
+      if not ok then note(L["Max price not set: %s"]:format(tostring(err)), "red") end
     end
     page:RefreshSnipe()
   end
   local ecols = {
-    { key = "itemName", title = "Snipe list", weight = 30, firstAsc = true, kind = "item" },
-    { key = "buyAt", title = "Buy at", width = 112, nosort = true, kind = "button",
+    { key = "itemName", title = L["Snipe list"], weight = 30, firstAsc = true, kind = "item" },
+    { key = "buyAt", title = L["Buy at"], width = 112, nosort = true, kind = "button",
       label = threshText, click = openPct },
-    { key = "maxG", title = "Max (gold)", width = 84, nosort = true, kind = "edit", placeholder = "gold",
+    { key = "maxG", title = L["Max (gold)"], width = 84, nosort = true, kind = "edit", placeholder = L["gold"],
       value = function(e) return e.mode == "max" and goldText(e.max) or "" end, commit = commitMax },
-    { key = "value", title = "Market value", width = 110, align = "RIGHT", text = function(e) return money(e.value) end },
-    { key = "thr", title = "Buys up to", width = 100, align = "RIGHT",
-      text = function(e) return e.thr and S.Color(U.CoinsShort(e.thr), "gold") or S.Color("no value", "dim") end },
+    { key = "value", title = L["Market value"], width = 110, align = "RIGHT", text = function(e) return money(e.value) end },
+    { key = "thr", title = L["Buys up to"], width = 100, align = "RIGHT",
+      text = function(e) return e.thr and S.Color(U.CoinsShort(e.thr), "gold") or S.Color(L["no value"], "dim") end },
     { key = "remove", title = "", width = 76, nosort = true, kind = "button",
-      label = function() return "Remove" end,
+      label = function() return L["Remove"] end,
       click = function(e) Sn.Remove(e.itemID); page:RefreshSnipe() end },
   }
   local elist = UI.CreateList(sn, ecols, { id = "sniper.extras", sortKey = "itemName", sortAsc = true, rowH = S.Compact("rowH"),
@@ -461,13 +546,13 @@ function UI.CreateSniperPage(parent, ctx)
     onTooltip = function(d, tip)
       tip:AddLine(" ")
       if d.value then
-        tip:AddLine(string.format("Market value %s (14-day median). %s buys listings up to %s per unit.",
+        tip:AddLine(L["Market value %s (14-day median). %s buys listings up to %s per unit."]:format(
           U.Coins(d.value, true), threshText(d), d.thr and U.Coins(d.thr, true) or "-"), 0.8, 0.8, 0.8, true)
       else
-        tip:AddLine("No market value yet: the scan skips this item until a price history exists, unless it has a fixed maximum.", 0.8, 0.8, 0.8, true)
+        tip:AddLine(L["No market value yet: the scan skips this item until a price history exists, unless it has a fixed maximum."], 0.8, 0.8, 0.8, true)
       end
     end,
-    emptyText = "My list is empty. Type an item name or shift-click an item into the box above, or add your watchlist." })
+    emptyText = L["My list is empty. Type an item name or shift-click an item into the box above, or add your watchlist."] })
   elist.frame:SetPoint("TOPLEFT", addBar, "BOTTOMLEFT", 0, -6)
   elist.frame:SetPoint("TOPRIGHT", addBar, "BOTTOMRIGHT", 0, -6)
   elist.frame:SetHeight(EDITOR_H)
@@ -477,20 +562,20 @@ function UI.CreateSniperPage(parent, ctx)
   local function tagsText(r)
     local t = {}
     if r.flips and r.flips > 0 and r.flipROI then
-      t[#t + 1] = S.Color(string.format("flipped %d, %+.0f%%", r.flips, r.flipROI * 100), r.flipROI > 0 and "green" or "orange")
+      t[#t + 1] = S.Color(L["flipped %d, %+.0f%%"]:format(r.flips, r.flipROI * 100), r.flipROI > 0 and "green" or "orange")
     end
-    if r.held > 0 then t[#t + 1] = S.Color("hold " .. r.held, "muted") end
-    if inList(r.itemID) then t[#t + 1] = S.Color("on My list", "gold") end
+    if r.held > 0 then t[#t + 1] = S.Color(L["hold %s"]:format(r.held), "muted") end
+    if inList(r.itemID) then t[#t + 1] = S.Color(L["on My list"], "gold") end
     return #t > 0 and table.concat(t, ", ") or S.Color("-", "dim")
   end
   local pcols = {
-    { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
-    { key = "current", title = "Price now", width = 84, align = "RIGHT", firstAsc = true, text = function(r) return money(r.current) end },
-    { key = "value", title = "Usual", width = 84, align = "RIGHT", text = function(r) return money(r.value) end },
-    { key = "pct", title = "% of usual", width = 72, align = "RIGHT", firstAsc = true,
+    { key = "itemName", title = L["Item"], weight = 26, firstAsc = true, kind = "item" },
+    { key = "current", title = L["Price now"], width = 84, align = "RIGHT", firstAsc = true, text = function(r) return money(r.current) end },
+    { key = "value", title = L["Usual"], width = 84, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "pct", title = L["% of usual"], width = 72, align = "RIGHT", firstAsc = true,
       text = function(r) return S.Color(string.format("%.0f%%", r.pct * 100), "green") end },
-    { key = "profit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
-    { key = "volume", title = "Listed / day", width = 76, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
+    { key = "profit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "volume", title = L["Listed / day"], width = 76, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
     { key = "tags", title = "", weight = 18, nosort = true, text = tagsText },
   }
   local plist = UI.CreateList(sn, pcols, { id = "sniper.pending", sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"),
@@ -499,17 +584,17 @@ function UI.CreateSniperPage(parent, ctx)
     onItemOpen = function(r) ctx.Go("market", tostring(r.itemID)) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
-      tip:AddLine(string.format("Auctionator saw it today at %s, %.0f%% of its usual %s (median of %d days of prices).",
+      tip:AddLine(L["Auctionator saw it today at %s, %.0f%% of its usual %s (median of %d days of prices)."]:format(
         U.Coins(r.current, true), r.pct * 100, U.Coins(r.value, true), r.days), 0.8, 0.8, 0.8, true)
-      tip:AddLine(string.format("About %.0f listed per day. Sold at the usual price, after the %.0f%% AH cut: %s profit per unit.",
+      tip:AddLine(L["About %.0f listed per day. Sold at the usual price, after the %.0f%% AH cut: %s profit per unit."]:format(
         r.volume, Sn.Cut() * 100, U.Coins(r.profit, true)), 0.8, 0.8, 0.8, true)
       if r.flips and r.flips > 0 and r.flipROI then
-        tip:AddLine(string.format("You flipped it %d %s, average return %+.0f%%%s.", r.flips, r.flips == 1 and "time" or "times",
-          r.flipROI * 100, r.score > r.profit and ": it ranks higher" or ""), 0.8, 0.8, 0.8, true)
+        tip:AddLine(L["You flipped it %d %s, average return %+.0f%%%s."]:format(r.flips, r.flips == 1 and L["time"] or L["times"],
+          r.flipROI * 100, r.score > r.profit and L[": it ranks higher"] or ""), 0.8, 0.8, 0.8, true)
       end
       local keep = A.Targets.SniperKeep(A.DB.Get(), r.itemID, time())
-      tip:AddLine(string.format("You hold %d%s.", r.held, keep and string.format("; the buy list stops at %d", keep) or ""), 0.8, 0.8, 0.8, true)
-      tip:AddLine("The listing may be gone already: Scan searches the top recommendations live, one per click.", 0.5, 0.8, 1, true)
+      tip:AddLine(L["You hold %d%s."]:format(r.held, keep and L["; the buy list stops at %d"]:format(keep) or ""), 0.8, 0.8, 0.8, true)
+      tip:AddLine(L["The listing may be gone already: Scan searches the top recommendations live, one per click."], 0.5, 0.8, 1, true)
     end,
     emptyText = "" })
   plist.frame:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
@@ -518,21 +603,21 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st).
   local function picksEmpty(st)
-    if st.pending then return "Looking through Auctionator's prices for deals..." end
+    if st.pending then return L["Looking through Auctionator's prices for deals..."] end
     if st.seen == 0 then
-      return "No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."
+      return L["No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."]
     end
     local s = UI.Settings()
     local parts = {}
-    local function add(n, text) if n > 0 then parts[#parts + 1] = string.format(text, n) end end
-    add(st.noPrice, "%d without a price")
-    add(st.stale, "%d not seen today (run an Auctionator scan)")
-    add(st.noHistory, "%d with under " .. Picks.MIN_DAYS .. " days of prices")
-    add(st.lowVolume, "%d under " .. Picks.MinVolume(s) .. " listed per day")
-    add(st.notCheap, "%d above " .. string.format("%.0f", Sn.DefaultPct() * 100) .. "%% of the usual price")
-    add(st.lowProfit, "%d under " .. U.CoinsShort(Picks.MinProfit(s)) .. " profit per unit")
-    add(st.held, "%d you already hold enough of (Targets)")
-    return string.format("No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper.",
+    local function add(n, text, a) if n > 0 then parts[#parts + 1] = text:format(n, a) end end
+    add(st.noPrice, L["%d without a price"])
+    add(st.stale, L["%d not seen today (run an Auctionator scan)"])
+    add(st.noHistory, L["%d with under %s days of prices"], Picks.MIN_DAYS)
+    add(st.lowVolume, L["%d under %s listed per day"], Picks.MinVolume(s))
+    add(st.notCheap, L["%d above %s%% of the usual price"], string.format("%.0f", Sn.DefaultPct() * 100))
+    add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
+    add(st.held, L["%d you already hold enough of (Targets)"])
+    return L["No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper."]:format(
       st.seen, table.concat(parts, ", "))
   end
 
@@ -559,9 +644,9 @@ function UI.CreateSniperPage(parent, ctx)
   local function share(v) return v and string.format("%.0f%%", v * 100) or "-" end
   local function vs(v) return v and string.format("%+.0f%%", v * 100) or "-" end
   local function outcome(g)
-    local parts = { string.format("%d bought, %d resold", g.bought, g.sold) }
-    if g.stuck > 0 then parts[#parts + 1] = g.stuck .. " stuck" end
-    if g.pending > 0 then parts[#parts + 1] = g.pending .. " too recent" end
+    local parts = { L["%d bought, %d resold"]:format(g.bought, g.sold) }
+    if g.stuck > 0 then parts[#parts + 1] = L["%s stuck"]:format(g.stuck) end
+    if g.pending > 0 then parts[#parts + 1] = L["%s too recent"]:format(g.pending) end
     return table.concat(parts, ", ")
   end
   local calibCells = {}
@@ -578,15 +663,15 @@ function UI.CreateSniperPage(parent, ctx)
       if not (GameTooltip and cal) then return end
       local g, info = cal.levels[lv], A.Trust.LEVELS[lv]
       GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-      GameTooltip:SetText(info.label .. " trust deals you bought", 1, 0.82, 0)
-      GameTooltip:AddLine(string.format("%d %s: %s units. Resold %s of the units old enough to judge (%d days).", g.lots,
-        g.lots == 1 and "deal" or "deals", outcome(g), share(g.share), A.Outcomes.STUCK_DAYS), 0.8, 0.8, 0.8, true)
+      GameTooltip:SetText(L["%s trust deals you bought"]:format(info.label), 1, 0.82, 0)
+      GameTooltip:AddLine(L["%d %s: %s units. Resold %s of the units old enough to judge (%d days)."]:format(g.lots,
+        g.lots == 1 and L["deal"] or L["deals"], outcome(g), share(g.share), A.Outcomes.STUCK_DAYS), 0.8, 0.8, 0.8, true)
       if g.expected > 0 then
-        GameTooltip:AddLine(string.format("Realised %s vs expected %s on the resold units (%s).", U.CoinsShort(math.floor(g.realised + 0.5)),
+        GameTooltip:AddLine(L["Realised %s vs expected %s on the resold units (%s)."]:format( U.CoinsShort(math.floor(g.realised + 0.5)),
           U.CoinsShort(math.floor(g.expected + 0.5)), vs(g.vs)), 0.8, 0.8, 0.8, true)
       end
       for _, it in ipairs(g.top or {}) do
-        GameTooltip:AddLine(string.format("%s: %s%s", it.name or tostring(it.key), outcome(it), it.vs and (DOT .. vs(it.vs) .. " vs expected") or ""), 1, 1, 1, true)
+        GameTooltip:AddLine(string.format("%s: %s%s", it.name or tostring(it.key), outcome(it), it.vs and (DOT .. L["%s vs expected"]:format(vs(it.vs))) or ""), 1, 1, 1, true)
       end
       GameTooltip:Show()
     end)
@@ -599,9 +684,9 @@ function UI.CreateSniperPage(parent, ctx)
   local function layoutCalibration(cal, tier, room)
     local d = cal.deals
     if tier == 1 then
-      calibHead:SetText(string.format("Deals you bought: %d%sresold %s%srealised vs expected %s", d.lots, DOT, share(d.share), DOT, vs(d.vs)))
+      calibHead:SetText(L["Deals you bought: %d%sresold %s%srealised vs expected %s"]:format(d.lots, DOT, share(d.share), DOT, vs(d.vs)))
     else
-      calibHead:SetText(string.format("Deals %d%sresold %s%s%s vs expected", d.lots, DOT, share(d.share), DOT, vs(d.vs)))
+      calibHead:SetText(L["Deals %d%sresold %s%s%s vs expected"]:format(d.lots, DOT, share(d.share), DOT, vs(d.vs)))
     end
     local used, prev = calibHead:GetStringWidth(), calibHead
     for _, b in ipairs(calibCells) do b:Hide() end
@@ -641,7 +726,7 @@ function UI.CreateSniperPage(parent, ctx)
     local cal = A.Outcomes.Calibration(A.DB.Get(), time())
     self.calibration = cal
     if cal.deals.lots == 0 then
-      calibHead:SetText("Deals you bought: none yet. Sniper buys are followed to their resale here, by trust level.")
+      calibHead:SetText(L["Deals you bought: none yet. Sniper buys are followed to their resale here, by trust level."])
       for _, b in ipairs(calibCells) do b:Hide() end
       return
     end
@@ -658,38 +743,54 @@ function UI.CreateSniperPage(parent, ctx)
   end
   local function buyLabel(h)
     local p = pendingFor(h)
-    if not p then return "Buy" end
-    if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.Coins(p.unitPrice, true)) end
-    if p.status == "refused" then return "Price rose" end
-    if p.status == "sent" then return "Sent..." end
-    return p.kind == "item" and "Checking..." or "Getting price..."
+    if not p then return L["Buy"] end
+    if p.status == "confirm" then return L["Confirm %d\195\151 @ %s"]:format(p.qty, U.Coins(p.unitPrice, true)) end
+    if p.status == "refused" then return p.offer and L["New price: %s"]:format(U.Coins(p.unitPrice, true)) or L["Not bought"] end
+    if p.status == "sent" then return L["Sent..."] end
+    return p.kind == "item" and L["Checking..."] or L["Getting price..."]
   end
   local function buyEnabled(h)
     local p = Sn.Pending()
     if not p then return Sn.Ready() end
     local mine = pendingFor(h)
-    return mine ~= nil and mine.status == "confirm"
+    return mine ~= nil and (mine.status == "confirm" or (mine.status == "refused" and mine.offer == true))
   end
   function page:BuyClick(h)
     local p = pendingFor(h)
     if p then
-      if p.status == "confirm" then
-        local ok, why = Sn.Confirm()
-        if ok then say(scanMsg, "Purchase sent, waiting for the Auction House...", "muted")
-        else say(scanMsg, "Not bought: " .. tostring(why), "red") end
+      if p.status == "confirm" or (p.status == "refused" and p.offer) then
+        local ok, why, info = Sn.Confirm()
+        if why == "ask" then self:Ask(info)
+        elseif ok then say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
+        else say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red") end
+        self:RefreshScan()
       end
       return
     end
     local ok, why = Sn.Buy(h, h.units and h.units > 0 and h.units or h.qty)
     if not ok then
-      say(scanMsg, "Not bought: " .. tostring(why), "red")
+      say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red")
     elseif h.commodity then
       buying = h
-      say(scanMsg, "Getting the current price for " .. h.qty .. " units...", "muted")
+      say(scanMsg, L["Getting the current price for %s units..."]:format(h.qty), "muted")
     else
       buying = h
-      say(scanMsg, "Checking the listing again before the bid...", "muted")
+      say(scanMsg, L["Checking the listing again before the bid..."], "muted")
     end
+    self:RefreshScan()
+  end
+
+  -- The dialog's Buy button is the only press that approves an ask.
+  function page:Ask(info)
+    if showAsk(info) then say(scanMsg, L["Press Buy in the window to pay."], "gold")
+    else say(scanMsg, ASK_UNAVAILABLE, "red") end
+  end
+
+  function page:ConfirmAsked(approval)
+    local ok, why, info = Sn.Confirm(approval)
+    if why == "ask" then self:Ask(info)
+    elseif ok then say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
+    else say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red") end
     self:RefreshScan()
   end
 
@@ -697,15 +798,16 @@ function UI.CreateSniperPage(parent, ctx)
   function page:BuyNext()
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
-    local ok, why = Sn.BuyPress()
-    if not ok then
-      say(scanMsg, "Not bought: " .. tostring(why), "red")
+    local ok, why, info = Sn.BuyPress()
+    if why == "ask" then self:Ask(info)
+    elseif not ok then
+      say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red")
     elseif before and before.status == "confirm" then
-      say(scanMsg, "Purchase sent, waiting for the Auction House...", "muted")
+      say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
     elseif top then
       buying = top
-      say(scanMsg, top.commodity and ("Getting the current price for " .. (top.units or top.qty) .. " units...")
-        or "Checking the listing again before the bid...", "muted")
+      say(scanMsg, top.commodity and (L["Getting the current price for %s units..."]:format(top.units or top.qty))
+        or L["Checking the listing again before the bid..."], "muted")
     end
     self:RefreshScan()
   end
@@ -717,16 +819,17 @@ function UI.CreateSniperPage(parent, ctx)
     if not Sn.Ready() or delta <= 0 then Sn.WheelPress(delta); return false end
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
-    local ok, why = Sn.WheelPress(delta)
-    if not ok then
+    local ok, why, info = Sn.WheelPress(delta)
+    if why == "ask" then self:Ask(info)
+    elseif not ok then
       say(scanMsg, before and before.status == "confirm" and Sn.Pending() and Sn.Pending().status == "confirm"
-        and "Pause on the wheel until the bar fills, then tick again to buy." or ("Not bought: " .. tostring(why)), "orange")
+        and L["Pause on the wheel until the bar fills, then tick again to buy."] or (L["Not bought: %s"]:format(Sn.ReasonText(why))), "orange")
     elseif before and before.status == "confirm" then
-      say(scanMsg, "Purchase sent, waiting for the Auction House...", "muted")
+      say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
     elseif top then
       buying = top
-      say(scanMsg, top.commodity and ("Getting the current price for " .. (top.units or top.qty) .. " units...")
-        or "Checking the listing again before the bid...", "muted")
+      say(scanMsg, top.commodity and (L["Getting the current price for %s units..."]:format(top.units or top.qty))
+        or L["Checking the listing again before the bid..."], "muted")
     end
     self:RefreshScan()
     return true
@@ -744,20 +847,20 @@ function UI.CreateSniperPage(parent, ctx)
   end
   local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red", unknown = "dim" }
   local rcols = {
-    { key = "rank", title = "#", width = 30, align = "RIGHT", firstAsc = true,
+    { key = "rank", title = L["#"], width = 30, align = "RIGHT", firstAsc = true,
       text = function(h) return h.inBudget and S.Color(tostring(h.rank), "gold") or S.Color("-", "dim") end },
-    { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
-    { key = "unitPrice", title = "Unit price", width = 78, align = "RIGHT", firstAsc = true,
+    { key = "itemName", title = L["Item"], weight = 26, firstAsc = true, kind = "item" },
+    { key = "unitPrice", title = L["Unit price"], width = 78, align = "RIGHT", firstAsc = true,
       text = function(h) return U.CoinsShort(h.unitPrice) end },
-    { key = "pctOfValue", title = "% of value", width = 78, align = "RIGHT", firstAsc = true, text = pctText },
-    { key = "trustScore", title = "Trust", width = 78, align = "RIGHT", text = trustText },
-    { key = "qty", title = "Qty", width = 44, align = "RIGHT", text = function(h) return tostring(h.qty) end },
-    { key = "estProfitUnit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
-    { key = "estProfit", title = "Profit total", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
-    { key = "chance", title = "Sells", width = 96, align = "RIGHT",
+    { key = "pctOfValue", title = L["% of value"], width = 78, align = "RIGHT", firstAsc = true, text = pctText },
+    { key = "trustScore", title = L["Trust"], width = 78, align = "RIGHT", text = trustText },
+    { key = "qty", title = L["Qty"], width = 44, align = "RIGHT", text = function(h) return tostring(h.qty) end },
+    { key = "estProfitUnit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
+    { key = "estProfit", title = L["Profit total"], width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
+    { key = "chance", title = L["Sells"], width = 96, align = "RIGHT",
       text = function(h)
         local c = h.confidence == "high" and "green" or (h.confidence == "medium" and "muted" or "orange")
-        return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(h.confidence or "", c)
+        return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(U.ConfText(h.confidence or ""), c)
       end },
     { key = "buy", title = "", width = 150, nosort = true, kind = "button",
       label = buyLabel, enabled = buyEnabled, click = function(h) page:BuyClick(h) end,
@@ -767,10 +870,10 @@ function UI.CreateSniperPage(parent, ctx)
         return Sn.WheelProgress()
       end },
     { key = "cancel", title = "", width = 66, nosort = true, kind = "button",
-      label = function(h) local p = pendingFor(h); return p and p.status ~= "sent" and "Cancel" or nil end,
+      label = function(h) local p = pendingFor(h); return p and p.status ~= "sent" and L["Cancel"] or nil end,
       click = function()
-        Sn.CancelPurchase(); buying = nil
-        say(scanMsg, "Purchase cancelled.", "muted")
+        Sn.CancelPurchase(askShown ~= nil); buying = nil
+        say(scanMsg, L["Purchase cancelled."], "muted")
         page:RefreshScan()
       end },
   }
@@ -781,33 +884,33 @@ function UI.CreateSniperPage(parent, ctx)
     onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
     onTooltip = function(h, tip)
       tip:AddLine(" ")
-      tip:AddLine(string.format("Market value %s, you pay %s per unit (%.0f%%). After the %.0f%% AH cut: %s per unit, %s for %d.",
+      tip:AddLine(L["Market value %s, you pay %s per unit (%.0f%%). After the %.0f%% AH cut: %s per unit, %s for %d."]:format(
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), 0.8, 0.8, 0.8, true)
       if h.inexact then tip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
       if h.chance then
-        tip:AddLine(string.format("Chance to sell within %d h: %.0f%% (%s: %s). Rank = profit per unit x chance = %s.",
-          h.horizon, h.chance * 100, h.confidence, h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
+        tip:AddLine(L["Chance to sell within %d h: %.0f%% (%s: %s). Rank = profit per unit x chance = %s."]:format(
+          h.horizon, h.chance * 100, U.ConfText(h.confidence), h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
       end
       local t = h.trust
       if t then
         local lv = A.Trust.LEVELS[t.level]
-        tip:AddLine(S.Color(string.format("Trust: %s (%d/100)", lv.label, t.score), lv.color))
+        tip:AddLine(S.Color(L["Trust: %s (%d/100)"]:format(lv.label, t.score), lv.color))
         for _, c in ipairs(t.checks) do
           local pts = c.points ~= 0 and string.format("%+d  ", c.points) or ""
           tip:AddLine(S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted"), 1, 1, 1, true)
         end
       end
       if h.flipN and h.flipN > 0 and h.flipROI then
-        tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
+        tip:AddLine(L["Your flips of this item: %d, average ROI %+.0f%%."]:format( h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
       if h.capped then
-        tip:AddLine(string.format("You hold %d and its target is %d (Targets, or the stock cap in Recommended settings): %s.",
+        tip:AddLine(L["You hold %d and its target is %d (Targets, or the stock cap in Recommended settings): %s."]:format(
           Picks.Held(h.itemID), A.Targets.SniperKeep(A.DB.Get(), h.itemID, time()) or 0,
-          h.inBudget and string.format("only %d of these fit", h.units) or "not on the buy list"), 0.8, 0.6, 0.3, true)
-      elseif not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
-      tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second press confirms it."
-        or "Single auction: Buy searches it again, a second press pays the buyout.", 0.6, 0.6, 0.6, true)
+          h.inBudget and L["only %d of these fit"]:format(h.units) or L["not on the buy list"]), 0.8, 0.6, 0.3, true)
+      elseif not h.inBudget then tip:AddLine(L["Outside the budget or no profit after the cut: not on the buy list."], 0.8, 0.6, 0.3, true) end
+      tip:AddLine(h.commodity and L["Commodity: Buy quotes the price, a second press confirms it."]
+        or L["Single auction: Buy searches it again, a second press pays the buyout."], 0.6, 0.6, 0.6, true)
     end,
     emptyText = "" })
   rlist.frame:SetPoint("TOPLEFT", calib, "BOTTOMLEFT", 0, -2)
@@ -850,11 +953,11 @@ function UI.CreateSniperPage(parent, ctx)
     if not Sn.Status().running then buying = nil end
     local ok, why = Sn.ScanPress()
     if ok then say(scanMsg, nil)
-    elseif why == "done" then say(scanMsg, "Scan finished.", "muted")
-    elseif why == "throttled" then say(scanMsg, "The Auction House is busy, click again in a moment.", "orange")
-    elseif why == "waiting for results" then say(scanMsg, "Still waiting for the last search, click again in a moment.", "orange")
-    elseif why == "nothing to scan" then say(scanMsg, "Nothing to scan: no deals recommended right now and My list is empty.", "orange")
-    else say(scanMsg, tostring(why), "red") end
+    elseif why == "done" then say(scanMsg, L["Scan finished."], "muted")
+    elseif why == "throttled" then say(scanMsg, L["The Auction House is busy, click again in a moment."], "orange")
+    elseif why == "waiting for results" then say(scanMsg, L["Still waiting for the last search, click again in a moment."], "orange")
+    elseif why == "nothing to scan" then say(scanMsg, L["Nothing to scan: no recommended deals or eligible My list items."], "orange")
+    else say(scanMsg, Sn.ReasonText(why), "red") end
     scanMsg.stale = why == "throttled" or why == "waiting for results" -- past once the AH answers (OnUpdate)
     self:RefreshScan()
   end
@@ -865,45 +968,45 @@ function UI.CreateSniperPage(parent, ctx)
     if not Sn.Pending() then buying = nil end
     local list2 = Sn.BuyList()
     local hits, hidden, small = list2.rows, list2.hidden or 0, list2.small or 0
-    local smallText = small > 0 and string.format("%d under %s profit hidden", small, U.CoinsShort(list2.minProfit)) or nil
+    local smallText = small > 0 and L["%d under %s profit hidden"]:format(small, U.CoinsShort(list2.minProfit)) or nil
     local showRisky = A.Trust.ShowRisky(UI.Settings())
     riskyBtn:SetSelected(showRisky)
-    riskyBtn:SetLabel(showRisky and "Hide risky" or "Show risky")
+    riskyBtn:SetLabel(showRisky and L["Hide risky"] or L["Show risky"])
     for _, h in ipairs(hits) do h.itemName = nameOf(h.itemID) end
     Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
     self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
     if st.total > 0 then
-      self.scanLine = string.format("%d of %d items searched%s, %d %s%s%s%s", st.scanned + st.failed, st.total,
-        st.recommended > 0 and string.format(" (%d from My list, %d recommended)", st.watched, st.recommended) or "", #hits,
-        #hits == 1 and "listing" or "listings",
-        (hidden > 0 and (", " .. hidden .. " low trust hidden") or "") .. (smallText and (", " .. smallText) or ""),
-        st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
-        (st.stale > 0 and (", " .. st.stale .. " skipped (price older than " .. Sn.MaxAgeDays() .. " d)") or "")
-          .. (st.failed > 0 and (", " .. st.failed .. " failed") or ""))
-        .. (list2.picked > 0 and string.format(". Buy list: %d within budget, cost %s, expected profit %s.", list2.picked,
+      self.scanLine = L["%d of %d items searched%s, %d %s%s%s%s"]:format(st.scanned + st.failed, st.total,
+        st.recommended > 0 and L[" (%d from My list, %d recommended)"]:format(st.watched, st.recommended) or "", #hits,
+        #hits == 1 and L["listing"] or L["listings"],
+        (hidden > 0 and (", " .. L["%s low trust hidden"]:format(hidden)) or "") .. (smallText and (", " .. smallText) or ""),
+        st.skipped > 0 and (", " .. L["%s skipped (no market value)"]:format(st.skipped)) or "",
+        (st.stale > 0 and (", " .. L["%s skipped (price older than %s d)"]:format(st.stale, Sn.MaxAgeDays())) or "")
+          .. (st.failed > 0 and (", " .. L["%s failed"]:format(st.failed)) or ""))
+        .. (list2.picked > 0 and L[". Buy list: %d within budget, cost %s, expected profit %s."]:format(list2.picked,
           U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or "")
     else
       self.scanLine = nil
     end
     self:SnipeInfo()
     local empty
-    if not st.open then empty = "Open the Auction House to scan. Recommendations and My list can be looked at anywhere."
-    elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = "Nothing to scan: no deals recommended right now and My list is empty."
-    elseif st.total == 0 then empty = "Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."
+    if not st.open then empty = L["Open the Auction House to scan. Recommendations and My list can be looked at anywhere."]
+    elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = L["Nothing to scan: no recommended deals or eligible My list items."]
+    elseif st.total == 0 then empty = L["Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."]
     elseif st.done then
-      empty = hidden > 0 and (hidden .. " low-trust " .. (hidden == 1 and "listing" or "listings") .. " hidden. Click Show risky to see them.")
-        or smallText and ("No listings at or below your thresholds: " .. smallText .. " (Settings > Goblinomics > Min profit per deal).")
-        or "No listings at or below your thresholds. Scan again from the AH panel."
-    else empty = "No listings below your thresholds yet. Keep pressing Scan." end
+      empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show risky to see them."] or L["%s low-trust listings hidden. Click Show risky to see them."]):format(hidden)
+        or smallText and L["No listings at or below your thresholds: %s (Settings > Goblinomics > Min profit per deal)."]:format(smallText)
+        or L["No listings at or below your thresholds. Scan again from the AH panel."]
+    else empty = L["No listings below your thresholds yet. Keep pressing Scan."] end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
   end
 
   -- The toolbar's info line in Snipe mode: a message that needs reading (a refusal, an error, a quote), else the
   -- scan's summary, else the last progress message, else what the tool does. The (?) holds the help and the summary.
-  local SNIPE_HELP = "Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan (on the AH panel's Sniper tab, or its key binding) searches My list first, then the top recommendations, one press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing."
-  local SNIPE_SHORT = "Recommends deals from Auctionator's prices. Scan (AH panel) searches My list, then the top recommendations."
+  local SNIPE_HELP = L["Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan (on the AH panel's Sniper tab, or its key binding) searches My list first, then the top recommendations, one press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing."]
+  local SNIPE_SHORT = L["Recommends deals from Auctionator's prices. Scan (AH panel) searches My list, then the top recommendations."]
   function page:SnipeInfo()
     if UI.GoldMode(self) ~= "snipe" then return end
     local msg, c, line = scanMsg._t, scanMsg._c or "muted", self.scanLine
@@ -929,7 +1032,7 @@ function UI.CreateSniperPage(parent, ctx)
     local rows = {}
     for i, r in ipairs(all) do
       r.itemName = M.NameOf(r.itemID)
-      if not r.itemName then M.RequestName(r.itemID); r.itemName = "Item " .. r.itemID end
+      if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
       r.link = linkOf(r.itemID)
       rows[i] = r
     end
@@ -949,8 +1052,8 @@ function UI.CreateSniperPage(parent, ctx)
     self.entries = rows
     local picks, st = self:PickRows()
     self.picks = picks
-    picksChip:SetLabel(string.format("Recommended (%d)", st.picked))
-    listChip:SetLabel(string.format("My list (%d)", #rows))
+    picksChip:SetLabel(L["Recommended (%d)"]:format(st.picked))
+    listChip:SetLabel(L["My list (%d)"]:format(#rows))
     picksChip.fit(); listChip.fit()
     if lv then elist:SetRows(rows) else
       plist:SetRows(picks)
@@ -968,27 +1071,30 @@ function UI.CreateSniperPage(parent, ctx)
   Sn.OnUpdate(function(kind)
     if kind == "purchase" then
       local p = Sn.Pending()
-      if p and p.status == "refused" then say(scanMsg, "Price went up, not bought.", "red")
+      if p and p.status == "refused" and p.offer then
+        say(scanMsg, L["The new price is %s total. Review it before buying."]:format(U.Coins(p.totalPrice, true)), "orange")
+      elseif p and p.status == "refused" then say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(p.why)), "red")
       elseif p and p.status == "confirm" then
-        say(scanMsg, string.format("Price quoted: %d units for %s. Click Confirm to buy.", p.qty, U.Coins(p.totalPrice, true)), "gold")
-      elseif not p and hadPending then say(scanMsg, "Purchase failed or cancelled, nothing bought.", "orange") end
+        local action = askShown and L["Press Buy in the window to pay."] or L["Click Confirm to continue."]
+        say(scanMsg, L["Price quoted: %d units for %s. %s"]:format(p.qty, U.Coins(p.totalPrice, true), action), "gold")
+      elseif not p and hadPending then say(scanMsg, L["Purchase failed or cancelled, nothing bought."], "orange") end
       hadPending = p ~= nil
     elseif kind == "sentTimeout" then
       hadPending = false
-      say(scanMsg, "No answer to the purchase yet: it may still go through. Check your mail.", "orange")
+      say(scanMsg, L["No answer to the purchase yet: it may still go through. Check your mail."], "orange")
     elseif kind == "lateFailed" then
-      say(scanMsg, "The earlier purchase failed, nothing bought.", "orange")
+      say(scanMsg, L["The earlier purchase failed, nothing bought."], "orange")
     elseif kind == "rejected" then
       local r = Sn.LastReject()
-      say(scanMsg, string.format("Not bought: %s %s. Scan again to refresh the listings.", nameOf(r and r.itemID or 0), r and r.reason or "changed"), "orange")
+      say(scanMsg, L["Not bought: %s %s. Scan again to refresh the listings."]:format(nameOf(r and r.itemID or 0), r and r.reason or L["changed"]), "orange")
     elseif kind == "bought" then
       hadPending = false
-      say(scanMsg, "Bought. Scan again to refresh the listings.", "green")
+      say(scanMsg, L["Bought. Scan again to refresh the listings."], "green")
     elseif kind == "closed" then
-      say(scanMsg, "The Auction House closed: scan stopped.", "orange")
+      say(scanMsg, L["The Auction House closed: scan stopped."], "orange")
     elseif kind == "done" then
       local n = #(Sn.Shown(Sn.Hits()))
-      say(scanMsg, string.format("Scan finished: %d %s.", n, n == 1 and "listing" or "listings"), "muted")
+      say(scanMsg, L["Scan finished: %d %s."]:format(n, n == 1 and L["listing"] or L["listings"]), "muted")
     elseif (kind == "progress" or kind == "hits" or kind == "throttle") and scanMsg.stale then
       say(scanMsg, nil) -- the AH answered: "still waiting" or "busy" is past
     end
@@ -1056,8 +1162,8 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts, gear to disenchant and items a vendor pays more for, ranked by expected return (profit times the chance to sell, less the deposit lost when it does not) per gold, and filled in that order until the amount is used. Actions that return under " .. math.floor(P.MIN_RETURN * 100 + 0.5) .. "% are left out. A craft you have sold before is sized to what you sell within the horizon, less what you hold and list; one you have not sold is a craft batch. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
-      "Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest.")
+    self:SetInfo(L["What to do with an amount of gold: buys from your last Sniper scan, crafts, gear to disenchant and items a vendor pays more for, ranked by expected return (profit times the chance to sell, less the deposit lost when it does not) per gold, and filled in that order until the amount is used. Actions that return under %s%% are left out. A craft you have sold before is sized to what you sell within the horizon, less what you hold and list; one you have not sold is a craft batch. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
+      L["Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest."])
   end
 
   local function mode() return UI.GoldMode(page) end
@@ -1138,16 +1244,14 @@ function UI.CreateSniperPage(parent, ctx)
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
     local min, deal = A.Crafting.Floor(UI.Settings())
-    local loaded = A.Mastercraft.Loaded()
-    local where = loaded and "known recipes from Mastercraft plus any profession window you open"
-      or "open each profession window to add more"
-    local full = string.format("%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes.",
+    local where = L["open each profession window to add more"]
+    local full = L["%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes."]:format(
       n, where, A.Crafting.Batch(UI.Settings()))
-    if min == 0 then return full, string.format("%d recipes by profit.", n) end
+    if min == 0 then return full, L["%d recipes by profit."]:format(n) end
     local at = U.CoinsShort(min)
-    return full .. string.format(" Recipes under %s profit per craft are hidden (%s).", at,
-        deal and "Settings > Goblinomics > Min profit per deal" or "Min profit"),
-      string.format("%d of %d recipes make %s+ per craft.", #self.rows, self.craftTotal or #self.rows, at)
+    return full .. L[" Recipes under %s profit per craft are hidden (%s)."]:format(at,
+        deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"]),
+      L["%d of %d recipes make %s+ per craft."]:format( #self.rows, self.craftTotal or #self.rows, at)
   end
 
   function page:Refresh()
@@ -1172,7 +1276,7 @@ function UI.CreateSniperPage(parent, ctx)
     learnBtn:SetSelected(lo)
     riskyBtn:SetShown(m == "snipe" and not tg)
     if hasTargets then
-      targetsBtn:SetLabel("Targets (" .. targets:Count() .. ")")
+      targetsBtn:SetLabel(L["Targets (%s)"]:format(targets:Count()))
       targetsBtn:SetSelected(tg)
     end
     if tg then targets:Show() else targets:Hide() end
@@ -1207,7 +1311,7 @@ function UI.CreateSniperPage(parent, ctx)
     if crafts then
       self.rows, self.craftTotal = self:CraftRows()
       local min, deal = A.Crafting.Floor(UI.Settings())
-      minProfit:SetLabel("Min profit: " .. (min > 0 and U.CoinsShort(min) or "any") .. (deal and " (all deals)" or ""))
+      minProfit:SetLabel(L["Min profit: %s"]:format(min > 0 and U.CoinsShort(min) or L["any"]) .. (deal and L[" (all deals)"] or ""))
       minProfit:SetSelected(min > 0)
       clist:SetRows(self.rows)
       local open
@@ -1226,17 +1330,17 @@ function UI.CreateSniperPage(parent, ctx)
     local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
     local specs, skipped = A.Crafting.ShoppingSpecs(missing, function(id) return M.NameOf(id) end)
     if #specs == 0 then
-      self:SetInfo(S.Color(skipped > 0 and "Material names are not loaded yet, try again in a moment." or "Nothing to buy.", "orange"))
+      self:SetInfo(S.Color(skipped > 0 and L["Material names are not loaded yet, try again in a moment."] or L["Nothing to buy."], "orange"))
       return
     end
     local n, err = H.CreateShoppingList(A.Crafting.LIST_NAME, specs)
     if n then
-      A.Print(string.format("shopping list \"%s\" created in Auctionator with %d materials", A.Crafting.LIST_NAME, n))
-      self:SetInfo(S.Color(string.format("Created the Auctionator shopping list \"%s\" with %d materials%s.", A.Crafting.LIST_NAME, n,
-        skipped > 0 and (", " .. skipped .. " skipped (name not loaded)") or ""), "green"))
+      A.Print(L["shopping list \"%s\" created in Auctionator with %d materials"]:format( A.Crafting.LIST_NAME, n))
+      self:SetInfo(S.Color(L["Created the Auctionator shopping list \"%s\" with %d materials%s."]:format(A.Crafting.LIST_NAME, n,
+        skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green"))
     else
-      A.Print("could not create the shopping list: " .. tostring(err))
-      self:SetInfo(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
+      A.Print(L["could not create the shopping list: %s"]:format(tostring(err)))
+      self:SetInfo(S.Color(L["Could not create the shopping list: %s"]:format(tostring(err)), "red"))
     end
   end
 
@@ -1244,13 +1348,13 @@ function UI.CreateSniperPage(parent, ctx)
     if #specs == 0 then return end
     local n, err, st = H.UpdateShoppingList(name, specs)
     if n then
-      local verb = (st and st.created == 0) and "Updated" or "Created"
-      local extra = st and st.skipped > 0 and string.format(" (%d more items did not fit; delete the list in Auctionator and try again)", st.skipped) or ""
-      A.Print(string.format("shopping list \"%s\" %s in Auctionator with %d items%s", name, verb:lower(), n, extra))
-      self:SetInfo(S.Color(string.format("%s the Auctionator shopping list \"%s\" with %d items%s.", verb, name, n, extra), "green"))
+      local updated = st and st.created == 0
+      local extra = st and st.skipped > 0 and L[" (%d more items did not fit; delete the list in Auctionator and try again)"]:format(st.skipped) or ""
+      A.Print((updated and L["shopping list \"%s\" updated in Auctionator with %d items%s"] or L["shopping list \"%s\" created in Auctionator with %d items%s"]):format(name, n, extra))
+      self:SetInfo(S.Color((updated and L["Updated the Auctionator shopping list \"%s\" with %d items%s."] or L["Created the Auctionator shopping list \"%s\" with %d items%s."]):format(name, n, extra), "green"))
     else
-      A.Print("could not create the shopping list: " .. tostring(err))
-      self:SetInfo(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
+      A.Print(L["could not create the shopping list: %s"]:format(tostring(err)))
+      self:SetInfo(S.Color(L["Could not create the shopping list: %s"]:format(tostring(err)), "red"))
     end
   end
 
@@ -1267,7 +1371,7 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "snipe" then
       for _, h in ipairs(Sn.Hits()) do
         lines[#lines + 1] = { nameOf(h.itemID), h.unitPrice, h.pctOfValue and string.format("%.1f", h.pctOfValue * 100) or "", h.qty, h.estProfitUnit, h.estProfit,
-          h.trust and A.Trust.LEVELS[h.trust.level].label or "", h.trust and h.trust.score or "" }
+          h.trust and (h.trust.level:gsub("^%l", string.upper)) or "", h.trust and h.trust.score or "" }
       end
       return Q.CSV({ "Item", "Unit price", "% of value", "Qty", "Profit per unit", "Profit total", "Trust", "Trust score" }, lines)
     end
@@ -1275,10 +1379,10 @@ function UI.CreateSniperPage(parent, ctx)
       self.planView:Refresh()
       for _, a in ipairs(self.planView.rows) do
         if not a.divider then
-          local why = a.why:gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
-          lines[#lines + 1] = { a.step or "", P.KINDS[a.kind].label, a.itemName, a.qty, a.gold, math.floor(a.profit + 0.5),
+          local why = (a.whyEn or a.why):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
+          lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.profit + 0.5),
             a.cost > 0 and string.format("%.0f", a.profit / a.cost * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
-            a.blocked and P.BLOCKED[a.blocked] or "", why }
+            a.blocked and P.BLOCKED_NAME[a.blocked] or "", why }
         end
       end
       return Q.CSV({ "Step", "Action", "Item", "Qty", "Cost", "Profit", "Return %", "Sells %", "Confidence", "Left out", "Why" }, lines)
@@ -1312,8 +1416,10 @@ local function keyPress(method, engine)
     end
     return
   end
-  local ok, why = engine()
-  if not ok then A.Print(tostring(why)) end
+  local ok, why, info = engine()
+  if why == "ask" then
+    showAsk(info)
+  elseif not ok and info ~= "wallet" then A.Print(A.Sniper.ReasonText(why)) end
 end
 -- Ledger mode hides Goldmaking and the Sniper module off removes the tool, so its keys do nothing there. Bindings.xml
 -- cannot drop a binding, so the keys stay bound and are silent.

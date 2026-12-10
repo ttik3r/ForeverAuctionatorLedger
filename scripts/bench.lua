@@ -18,7 +18,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -268,13 +268,6 @@ bench("Market.Series 1 item all (cands+recs)", function()
   local recs = M.ItemRecords(db, { itemID = 1005, name = "Item 5" }, nil)
   M.Series(A.History.History("1005"), recs, nil, nil, db.candles["1005"]) end)
 bench("Cost.Basis x300 items", function() for i = 1, 300 do A.Cost.Basis(db, { itemID = 1000 + i, name = "Item " .. i }) end end, 3)
-do -- Mastercraft absent in a client with ~60k globals: the _G scan runs once, not per lookup (AHL-178)
-  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = true end
-  A.Mastercraft.Recheck()
-  limit("Cost.Basis x300, no Mastercraft, 60k globals", 100, bench("Cost.Basis x300, no Mastercraft, 60k globals", function()
-    for i = 1, 300 do A.Cost.Basis(db, { itemID = 900000 + i, name = "Unrecorded " .. i }) end end, 3))
-  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = nil end
-end
 bench("Wallet.PerChar", function() A.Wallet.PerChar(db, nil, now) end)
 bench("Wallet.NetWorth all", function() A.Wallet.NetWorth(db, nil, nil, now) end)
 bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
@@ -332,15 +325,15 @@ do
     k = k + 1; tip(1001 + k) end, 5))
   bench("Tooltip (warm, another item)", function() k = k + 1; tip(1001 + k) end, 5)
 end
--- The tooltip's disenchant value on a cache miss with 3000 casts: DisenchantValue plus Value for the item, each from
--- a fresh db table so the Destroy memo is cold. FAL-279: one pass over the casts, not one per lookup.
+-- The tooltip's disenchant value on a cache miss with 3000 casts: ItemStats.DestroyFor (DEDeals.Yield, Value and
+-- PriceAt for the materials, Destroy.Value for the item), the GetItemInfo call stubbed, each from a fresh db table so
+-- the Destroy memo is cold. FAL-279: one pass over the casts, not one per lookup.
 do
   local casts = {}
   for i = 1, 3000 do casts[i] = { t = now, method = "de", srcItemID = 1000 + i, srcQty = 1, q = 2 + i % 3, il = 20 + (i % 12) * 5, results = { { 10940 + i % 4, 1 + i % 3 } } } end
-  local function price() return 1000 end
   limit("Tooltip DE value cold, 3000 casts", 3, bench("Tooltip DE value (cold, 3000 casts)", function()
     local d = { destroys = casts }
-    A.Destroy.DisenchantValue(d, 3, 40, price); A.Destroy.Value(1001, price, d) end, 5))
+    A.ItemStats.DestroyFor(d, { itemID = 1001 }, { quality = 3, ilvl = 40, classID = 4 }, "faction", now) end, 5))
 end
 -- Market search over the 59k Auctionator keys, as MarketResults:Build calls it (the default search index over the
 -- whole key list, item names from the client): "na" matches every gear key (the worst case), "name2000" a handful.

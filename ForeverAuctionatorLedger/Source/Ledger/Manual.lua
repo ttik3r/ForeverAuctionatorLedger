@@ -7,6 +7,7 @@
 --   purchase -> db.purchases { itemName, qty, price = amount paid, unit }
 --   other    -> db.other     { kind = "other", source = text, amount (+in / -out), itemCount = qty }
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local M = {}
 A.Manual = M
@@ -49,16 +50,16 @@ function M.Parse(text)
   local w = {}
   for x in rest:gmatch("%S+") do w[#w + 1] = x end
   local n = #w
-  if n < 2 then return nil, "need <item or text> <qty> <gold>" end
+  if n < 2 then return nil, L["need <item or text> <qty> <gold>"] end
   local k = n
   local first = w[n]:gsub("^%-", "")
   if isSuffixed(first) then
     while k > 1 and isSuffixed((w[k - 1]:gsub("^%-", ""))) do k = k - 1 end
   end
   local amount = M.ParseGold(table.concat(w, " ", k, n), true)
-  if not amount then return nil, "not an amount: " .. table.concat(w, " ", k, n) end
+  if not amount then return nil, L["not an amount: %s"]:format(table.concat(w, " ", k, n)) end
   local qty = w[k - 1] and w[k - 1]:match("^%d+$") and tonumber(w[k - 1])
-  if not qty or qty < 1 then return nil, "need a whole quantity before the gold" end
+  if not qty or qty < 1 then return nil, L["need a whole quantity before the gold"] end
   local nameEnd = k - 2
   local name = nameEnd >= 1 and table.concat(w, " ", 1, nameEnd) or nil
   local itemID
@@ -66,7 +67,7 @@ function M.Parse(text)
     itemID = U.ItemIDFromLink(link)
     name = name or U.NameFromLink(link)
   end
-  if not name or name == "" then return nil, "need an item name or text" end
+  if not name or name == "" then return nil, L["need an item name or text"] end
   return { name = name, link = link, itemID = itemID, qty = qty, amount = amount }
 end
 
@@ -81,11 +82,11 @@ end
 -- Fields typed into the dialog (name text, qty text, gold text) -> same table as Parse.
 function M.FromFields(text, qty, gold)
   local name, link, itemID = entryName(text)
-  if not name then return nil, "need an item name or text" end
+  if not name then return nil, L["need an item name or text"] end
   local q = tonumber(qty)
-  if not q or q < 1 or q ~= math.floor(q) then return nil, "quantity must be a whole number" end
+  if not q or q < 1 or q ~= math.floor(q) then return nil, L["quantity must be a whole number"] end
   local amount = M.ParseGold(gold, true)
-  if not amount then return nil, "not an amount: " .. tostring(gold) end
+  if not amount then return nil, L["not an amount: %s"]:format(tostring(gold)) end
   return { name = name, link = link, itemID = itemID, qty = q, amount = amount }
 end
 
@@ -105,10 +106,10 @@ end
 -- Sales and purchases need a positive amount; other takes either sign. Returns the record or nil, why.
 function M.Add(db, kind, f, t)
   local listName = M.LIST[kind]
-  if not listName then return nil, "type must be sale, purchase or other" end
-  if type(f) ~= "table" or not f.name or not f.qty or not f.amount then return nil, "incomplete entry" end
-  if kind ~= "other" and f.amount <= 0 then return nil, "the amount must be more than 0" end
-  if kind == "other" and f.amount == 0 then return nil, "the amount must not be 0" end
+  if not listName then return nil, L["type must be sale, purchase or other"] end
+  if type(f) ~= "table" or not f.name or not f.qty or not f.amount then return nil, L["incomplete entry"] end
+  if kind ~= "other" and f.amount <= 0 then return nil, L["the amount must be more than 0"] end
+  if kind == "other" and f.amount == 0 then return nil, L["the amount must not be 0"] end
   local rec
   if kind == "sale" then
     rec = { itemName = f.name, link = f.link, itemID = f.itemID, qty = f.qty, gross = f.amount, cut = 0, depositBack = 0 }
@@ -153,7 +154,7 @@ function M.Editable(db, id)
   if not r then return nil end
   local field = M.AMOUNT_FIELD[name]
   return { rec = r, list = name, qty = r.qty or r.itemCount, amount = field and r[field] or nil, field = field,
-    manual = r.manual == true, name = r.itemName or r.source or "?" }
+    manual = r.manual == true, name = r.itemName or A.Other.SourceText(r.source, r.kind) or "?" }
 end
 
 local function setField(r, field, value)
@@ -174,25 +175,25 @@ end
 -- field to its original clears the mark). Returns the record or nil, why.
 function M.Edit(db, id, changes)
   local r, name = M.Find(db, id)
-  if not r then return nil, "record not found" end
+  if not r then return nil, L["record not found"] end
   changes = changes or {}
   local field = M.AMOUNT_FIELD[name]
   local qtyField = name == "other" and "itemCount" or "qty"
   if changes.qty ~= nil and (changes.qty < 0 or changes.qty ~= math.floor(changes.qty) or (changes.qty == 0 and name ~= "other")) then
-    return nil, "quantity must be a whole number"
+    return nil, L["quantity must be a whole number"]
   end
   if changes.amount ~= nil then
-    if not field then return nil, "this record has no amount to edit" end
+    if not field then return nil, L["this record has no amount to edit"] end
     if name == "other" then
-      if changes.amount == 0 then return nil, "the amount must not be 0" end
+      if changes.amount == 0 then return nil, L["the amount must not be 0"] end
     elseif changes.amount < 0 then
-      return nil, "the amount must not be negative"
+      return nil, L["the amount must not be negative"]
     end
   end
   local any = false
   if changes.name ~= nil and r.manual then
     local newName, link, itemID = entryName(changes.name)
-    if not newName then return nil, "need an item name or text" end
+    if not newName then return nil, L["need an item name or text"] end
     if name == "other" then
       any = setField(r, "source", newName)
     elseif r.itemName ~= newName or r.link ~= link or r.itemID ~= itemID then
@@ -217,8 +218,8 @@ end
 -- Delete a manual record. Returns true, or false, why.
 function M.Delete(db, id)
   local r, name, holder, key = M.Find(db, id)
-  if not r then return false, "record not found" end
-  if not r.manual then return false, "only manual entries can be deleted" end
+  if not r then return false, L["record not found"] end
+  if not r.manual then return false, L["only manual entries can be deleted"] end
   if name == "postings" then holder[key] = nil else table.remove(holder, key) end
   changed()
   return true
@@ -228,11 +229,11 @@ end
 function M.OrigLines(orig)
   local out = {}
   if type(orig) ~= "table" then return out end
-  if orig.qty ~= nil then out[#out + 1] = "Quantity was " .. orig.qty end
-  if orig.itemCount ~= nil then out[#out + 1] = "Quantity was " .. orig.itemCount end
+  if orig.qty ~= nil then out[#out + 1] = L["Quantity was %s"]:format(orig.qty) end
+  if orig.itemCount ~= nil then out[#out + 1] = L["Quantity was %s"]:format(orig.itemCount) end
   for _, f in ipairs({ "gross", "price", "deposit", "amount" }) do
     if orig[f] ~= nil then
-      out[#out + 1] = "Amount was " .. (orig[f] < 0 and "-" or "") .. U.Coins(math.abs(orig[f]), true)
+      out[#out + 1] = L["Amount was %s"]:format((orig[f] < 0 and "-" or "") .. U.Coins(math.abs(orig[f]), true))
     end
   end
   return out
@@ -240,8 +241,8 @@ end
 
 -- Mark appended to a row's item / source text: " (manual)", " (edited)", " (estimated)" or "".
 function M.Mark(d)
-  if d.manual then return " (manual)" end
-  if d.provisional then return " (estimated)" end
-  if d.edited then return " (edited)" end
+  if d.manual then return L[" (manual)"] end
+  if d.provisional then return L[" (estimated)"] end
+  if d.edited then return L[" (edited)"] end
   return ""
 end

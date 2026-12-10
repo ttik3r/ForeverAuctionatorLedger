@@ -1,8 +1,7 @@
 -- AHL-178: Auctionator (and, AHL-233, EllesmereUI) is reached only from Source/Integration, and every wrapper degrades
--- when the internal it reads is missing. Also: a missing Mastercraft costs no scan of the global table per lookup.
+-- when the internal it reads is missing.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
-  local MC = A.Mastercraft
   -- a pristine adapter: earlier tests replace functions on A.History (Day0, Current ...) and never restore them
   local H
   do
@@ -208,29 +207,4 @@ return function(A, eq, fresh, NOW)
     Auctionator, AUCTIONATOR_POSTING_HISTORY = saved.Auctionator, saved.posts
   end
 
-  -- ## Mastercraft absent: the global table is scanned once, not per lookup; ADDON_LOADED looks again
-  do
-    local function clear()
-      MastercraftDB, MastercraftData, Mastercraft_DB, MastercraftForeverDB = nil, nil, nil, nil
-      C_AddOns, IsAddOnLoaded = nil, nil
-    end
-    fresh(); clear()
-    local db = A.DB.Get()
-    local realPairs, scans = pairs, 0
-    pairs = function(t, ...) if t == _G then scans = scans + 1 end return realPairs(t, ...) end
-    MC.Recheck()
-    for i = 1, 200 do A.Cost.Basis(db, { itemID = 900000 + i, name = "Unrecorded " .. i }) end
-    eq(MC.Installed(), false, "mc cache: absent")
-    eq(scans, 1, "mc cache: 200 cost lookups scan the globals once")
-    MastercraftForeverDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } } -- arrives later, found by the scan
-    eq(MC.Installed(), false, "mc cache: absence is kept until an addon loads")
-    eq(scans, 1, "mc cache: no rescan without an event")
-    A.Events.Dispatch("ADDON_LOADED", "Mastercraft")
-    eq(MC.Installed(), true, "mc cache: ADDON_LOADED looks again")
-    eq(A.Cost.Basis(db, { itemID = 100, name = "Foo" }), 55, "mc cache: cost read after the recheck")
-    for _ = 1, 50 do MC.Installed(); A.Cost.Basis(db, { itemID = 100, name = "Foo" }) end
-    eq(scans, 2, "mc cache: the found name is kept too")
-    pairs = realPairs
-    clear(); MC.Recheck()
-  end
 end

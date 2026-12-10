@@ -4,6 +4,7 @@
 -- window's nav, cog and gold readout are hidden (UI/LedgerView.lua) and its row of steps sits where the nav was.
 -- Every answer applies at once; closing the window counts as Skip setup.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -14,16 +15,16 @@ local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's 
 local MAX_CHIPS = 7 -- alts with a chip of their own; the rest are in More...
 
 local MODES = {
-  { pro = false, title = "Ledger", badge = "Most players", desc = "A record of your auction house gold.",
-    bullets = { "What you sold, bought, posted and lost", "Gold from mail", "Profit per item" },
-    tabs = { "Ledger", "Activity", "Market", "Stats" } },
-  { pro = true, title = "Goblinomics", desc = "The Ledger plus gold-making tools.",
-    bullets = { "Price advice for what you post", "What to buy, craft and disenchant", "Sniper, craft and vendor lists" },
-    tabs = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts..." } },
+  { pro = false, title = L["Ledger"], badge = L["Most players"], desc = L["A record of your auction house gold."],
+    bullets = { L["What you sold, bought, posted and lost"], L["Gold from mail"], L["Profit per item"] },
+    tabs = { L["Ledger"], L["Activity"], L["Market"], L["Stats"] } },
+  { pro = true, title = "Goblinomics", desc = L["The Ledger plus gold-making tools."],
+    bullets = { L["Price advice for what you post"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
+    tabs = { L["Ledger"], L["Plan"], L["Market"], L["Activity"], L["Sniper"], L["Crafts..."] } },
 }
-local QUESTIONS = { "Who sells on the auction house?", "Who disenchants?" }
-local HINTS = { mode = "Click a card, or press its number", alts = "Click a name, or press its number",
-  addons = "Click a tile to switch it", data = "Click a tile to switch it" }
+local QUESTIONS = { L["Who sells on the auction house?"], L["Who disenchants?"] }
+local HINTS = { mode = L["Click a card, or press its number"], alts = L["Click a name, or press its number"],
+  data = L["Click a tile to switch it"] }
 
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
@@ -189,17 +190,17 @@ function UI.CreateSetupPage(parent, ctx)
   local footRule = S.Divider(foot, C.border, 1)
   footRule:SetPoint("TOPLEFT", foot, "TOPLEFT", 0, 0)
   footRule:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
-  local back = S.FitWidth(S.Button(foot, "Back", 70, 22, function() page:Back() end), 70)
+  local back = S.FitWidth(S.Button(foot, L["Back"], 70, 22, function() page:Back() end), 70)
   back:SetPoint("LEFT", foot, "LEFT", PAD, 0)
-  local skip = S.FitWidth(S.Button(foot, "Skip setup", 90, 22, function() page:Skip() end), 90)
+  local skip = S.FitWidth(S.Button(foot, L["Skip setup"], 90, 22, function() page:Skip() end), 90)
   skip:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
   tip(skip, function()
-    if Setup.First() then return "Skip setup: what you picked stays, the rest keeps the usual settings. /fal setup opens it again." end
-    return "Skip setup: profile " .. A.Profiles.Active() .. " keeps the usual settings. /fal setup opens it again."
+    if Setup.First() then return L["Skip setup: what you picked stays, the rest keeps the usual settings. /fal setup opens it again."] end
+    return L["Skip setup: profile %s keeps the usual settings. /fal setup opens it again."]:format(A.Profiles.Active())
   end)
-  local usual = S.FitWidth(S.Button(foot, "Use the usual for the rest", 170, 22, function() page:Usual() end), 170)
+  local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, 22, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
-  tip(usual, "Ledger mode, no alts, Mastercraft on and the imports that have something to add, for whatever is not answered yet.")
+  tip(usual, L["Ledger mode, no alts and the imports that have something to add, for whatever is not answered yet."])
   local hint = S.Text(foot, S.FONT_SMALL, "RIGHT", C.dim)
 
   local function stepFrame(key)
@@ -287,10 +288,10 @@ function UI.CreateSetupPage(parent, ctx)
   page.cards = cards
   local modeNote = S.Text(modeF, S.FONT_SMALL, "LEFT", C.muted)
   modeNote:SetPoint("TOPLEFT", cards[1], "BOTTOMLEFT", 0, -10)
-  modeNote:SetText("Switch any time with the goblin logo on the window.")
+  modeNote:SetText(L["Switch any time with the goblin logo on the window."])
   local copyLabel = S.Text(modeF, S.FONT_SMALL, "LEFT", C.text)
   copyLabel:SetPoint("TOPLEFT", modeNote, "BOTTOMLEFT", 0, -16)
-  copyLabel:SetText("Or copy the settings of:")
+  copyLabel:SetText(L["Or copy the settings of:"])
   local copyPool = {}
   local function layoutMode()
     local w = math.max(120, math.floor(((modeF:GetWidth() or 0) - 16) / 2))
@@ -339,7 +340,7 @@ function UI.CreateSetupPage(parent, ctx)
     for i = 1, MAX_CHIPS do
       r.chips[i] = S.FitWidth(S.Button(altsF, "", 60, 22, function(self) page:PickAlt(route, self.alt) end), 60)
     end
-    r.more = S.FitWidth(S.Button(altsF, "More...", 70, 22, function(self)
+    r.more = S.FitWidth(S.Button(altsF, L["More..."], 70, 22, function(self)
       UI.OpenMenu(self, function(_, root)
         for i = MAX_CHIPS + 1, #alts do
           local name = alts[i]
@@ -347,11 +348,11 @@ function UI.CreateSetupPage(parent, ctx)
         end
       end)
     end), 70)
-    r.notYet = S.FitWidth(S.Button(altsF, "Not yet", 70, 22, function() page:PickAlt(route, nil) end), 70)
+    r.notYet = S.FitWidth(S.Button(altsF, L["Not yet"], 70, 22, function() page:PickAlt(route, nil) end), 70)
     rows[route] = r
   end
   local altsHow = wrapped(altsF, S.FONT_SMALL, C.muted)
-  local altsGo = S.FitWidth(S.ActionButton(altsF, "Continue", 100, 24, function() page:Next() end), 100)
+  local altsGo = S.FitWidth(S.ActionButton(altsF, L["Continue"], 100, 24, function() page:Next() end), 100)
   local function keyLabel(n, text) return S.Color(tostring(n), "dim") .. "  " .. text end
   local function layoutAlts()
     alts = MH.Alts(A.DB.Get())
@@ -379,11 +380,11 @@ function UI.CreateSetupPage(parent, ctx)
       for i = MAX_CHIPS + 1, #alts do if alts[i] == cur then inMore = true end end
       r.more:SetShown(#alts > MAX_CHIPS)
       if #alts > MAX_CHIPS then
-        r.more:SetLabel(inMore and cur or "More...")
+        r.more:SetLabel(inMore and cur or L["More..."])
         r.more:SetSelected(inMore)
         items[#items + 1] = r.more
       end
-      r.notYet:SetLabel(keyLabel(shown + 1, "Not yet"))
+      r.notYet:SetLabel(keyLabel(shown + 1, L["Not yet"]))
       r.notYet:SetSelected(state.answered[route] and not cur)
       items[#items + 1] = r.notYet
       local x = 0
@@ -398,9 +399,9 @@ function UI.CreateSetupPage(parent, ctx)
       y = y + 22 + 20
     end
     local src = MH.Source()
-    local bag = src and MH.SOURCE_LABEL[src] and MH.SOURCE_LABEL[src]:match("^%S+")
-    altsHow:SetText(bag and ("At the mailbox, items in your " .. bag .. " Auction category are offered for mail to the AH alt, Disenchant ones to the disenchanter. Settings > Mail helper changes it.")
-      or "At the mailbox, items to sell are offered for mail to the AH alt, items to disenchant to the disenchanter. Settings > Mail helper changes it.")
+    local bag = src and MH.SOURCE_NAME[src]
+    altsHow:SetText(bag and L["At the mailbox, items in your %s Auction category are offered for mail to the AH alt, Disenchant ones to the disenchanter. Settings > Mail helper changes it."]:format(bag)
+      or L["At the mailbox, items to sell are offered for mail to the AH alt, items to disenchant to the disenchanter. Settings > Mail helper changes it."])
     altsGo:ClearAllPoints()
     altsGo:SetPoint("TOPRIGHT", altsF, "TOPRIGHT", 0, -y)
     altsHow:ClearAllPoints()
@@ -413,23 +414,19 @@ function UI.CreateSetupPage(parent, ctx)
   local addonsF = stepFrame("addons")
   local addonTiles = {
     tile(addonsF),
-    tile(addonsF, function()
-      Setup.SetMastercraft(not A.Mastercraft.Enabled())
-      page:Refresh()
-    end),
     tile(addonsF),
   }
   local addonsNote = wrapped(addonsF, S.FONT_SMALL, C.muted)
-  local addonsGo = S.FitWidth(S.ActionButton(addonsF, "Continue", 100, 24, function() page:Next() end), 100)
+  local addonsGo = S.FitWidth(S.ActionButton(addonsF, L["Continue"], 100, 24, function() page:Next() end), 100)
 
   local dataF = stepFrame("data")
   local function flip(key) return function() state.imports[key] = not state.imports[key]; page:Refresh() end end
   local dataTiles = { tile(dataF, flip("journalator")), tile(dataF, flip("posting")), tile(dataF) }
   page.dataTiles = dataTiles
-  local paste = S.FitWidth(S.Button(dataTiles[3], "Paste CSV...", 90, 22, function() UI.ShowTSMImport() end), 90)
+  local paste = S.FitWidth(S.Button(dataTiles[3], L["Paste CSV..."], 90, 22, function() UI.ShowTSMImport() end), 90)
   paste:SetPoint("BOTTOMLEFT", dataTiles[3], "BOTTOMLEFT", 12, 10)
   local dataNote = wrapped(dataF, S.FONT_SMALL, C.muted)
-  local dataGo = S.FitWidth(S.ActionButton(dataF, "Continue", 100, 24, function() page:Next() end), 100)
+  local dataGo = S.FitWidth(S.ActionButton(dataF, L["Continue"], 100, 24, function() page:Next() end), 100)
 
   local function layoutTiles(parent, tiles, note, go)
     local W = math.max(300, parent:GetWidth() or 0)
@@ -452,64 +449,55 @@ function UI.CreateSetupPage(parent, ctx)
 
   local function bagName()
     local src = MH.Source()
-    return src and MH.SOURCE_LABEL[src] and MH.SOURCE_LABEL[src]:match("^%S+")
+    return src and MH.SOURCE_NAME[src]
   end
 
   local function layoutAddons()
     local found = A.History.Available()
-    addonTiles[1]:Set({ name = "Auctionator", desc = "Required. Prices, price history and shopping lists.",
-      status = found and "Found" or "Not installed", tone = found and "good" or "bad" })
-    local MC = A.Mastercraft
-    if MC.Installed() then
-      local on = MC.Enabled()
-      addonTiles[2]:Set({ name = MC.NAME or "Mastercraft", desc = "Known recipes and material costs for Crafts.",
-        status = on and "On" or "Off", tone = on and "on" or "off", lit = on, switch = true })
-    else
-      addonTiles[2]:Set({ name = MC.NAME or "Mastercraft", desc = "Known recipes and material costs for Crafts.",
-        status = "Not installed", dim = true })
-    end
+    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and shopping lists."],
+      status = found and L["Found"] or L["Not installed"], tone = found and "good" or "bad" })
     local bag = bagName()
-    addonTiles[3]:Set({ name = bag or "Bag add-on", desc = "Its Auction and Disenchant categories feed the mail helper.",
-      status = bag and "Found" or "Not installed", tone = bag and "good" or nil, dim = not bag })
-    addonsNote:SetText("Add-ons installed later are picked up by themselves (Settings > Integrations).")
+    addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],
+      status = bag and L["Found"] or L["Not installed"], tone = bag and "good" or nil, dim = not bag })
+    addonsNote:SetText(L["Add-ons installed later are picked up by themselves (Settings > Integrations)."])
     layoutTiles(addonsF, addonTiles, addonsNote, addonsGo)
   end
 
-  local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
+  local function plural(n, one, many) return (n == 1 and one or many):format(n) end
 
   local function layoutData()
     local J = A.JImport
-    local jt = { name = "Journalator", desc = "Its auction history: sales, buys and failed auctions." }
+    local jt = { name = "Journalator", desc = L["Its auction history: sales, buys and failed auctions."] }
     if not J.Available() then
-      jt.status, jt.dim = "Not installed", true
+      jt.status, jt.dim = L["Not installed"], true
     else
       local st, count = page.jcount, nil
-      if st == nil then count = "Counting..."
-      elseif st == false then count = "Count not available"
+      if st == nil then count = L["Counting..."]
+      elseif st == false then count = L["Count not available"]
       else
         local n = Setup.NewRecords(st)
-        count = n > 0 and plural(n, "new record", "new records") or ((st.dup or 0) > 0 and "Already imported" or "Nothing to import")
+        count = n > 0 and plural(n, L["%s new record"], L["%s new records"]) or ((st.dup or 0) > 0 and L["Already imported"] or L["Nothing to import"])
       end
       local usable = not (type(st) == "table" and Setup.NewRecords(st) == 0)
       local on = usable and state.imports.journalator
-      jt.status, jt.tone, jt.lit, jt.switch, jt.count = on and "On" or "Off", on and "on" or "off", on, usable, count
+      jt.status, jt.tone, jt.lit, jt.switch, jt.count = on and L["On"] or L["Off"], on and "on" or "off", on, usable, count
       jt.dim = not usable
     end
     dataTiles[1]:Set(jt)
-    local pt = { name = "Posting history", desc = "The posts Auctionator remembers, as past postings." }
+    local pt = { name = L["Posting history"], desc = L["The posts Auctionator remembers, as past postings."] }
     if not A.AuctionatorPosts.Available() then
-      pt.status, pt.dim = "Not installed", true
+      pt.status, pt.dim = L["Not installed"], true
     else
       local n = page.pcount or 0
       local on = n > 0 and state.imports.posting
-      pt.status, pt.tone, pt.lit, pt.switch = on and "On" or "Off", on and "on" or "off", on, n > 0
-      pt.count = n > 0 and plural(n, "past post", "past posts") or "Nothing to import"
+      pt.status, pt.tone, pt.lit, pt.switch = on and L["On"] or L["Off"], on and "on" or "off", on, n > 0
+      pt.count = n > 0 and plural(n, L["%s past post"], L["%s past posts"]) or L["Nothing to import"]
       pt.dim = n == 0
     end
     dataTiles[2]:Set(pt)
     page.dataSwitch = jt.switch or pt.switch
-    dataTiles[3]:Set({ name = "TSM Accounting", desc = "Paste a TSM Accounting CSV export. TSM itself is not needed." })
-    dataNote:SetText("Settings > Data & backups can undo the last import.")
+    dataTiles[3]:Set({ name = "TSM Accounting", desc = L["Paste a TSM Accounting CSV export. TSM itself is not needed."] })
+    dataNote:SetText(L["Settings > Data & backups can undo the last import."])
     layoutTiles(dataF, dataTiles, dataNote, dataGo)
   end
 
@@ -517,22 +505,21 @@ function UI.CreateSetupPage(parent, ctx)
   local startF = stepFrame("start")
   local sumRows = {}
   local SUMMARY = {
-    { key = "mode", label = "Mode", step = "mode",
-      value = function() return A.Mode.Pro() and "Goblinomics" or "Ledger" end },
-    { key = "ah", label = "AH alt", step = "alts", value = function() return MH.Alt(1) or "Not yet" end },
-    { key = "de", label = "Disenchanter", step = "alts", value = function() return MH.Alt(2) or "Not yet" end },
-    { key = "addons", label = "Add-ons", step = "addons", value = function()
+    { key = "mode", label = L["Mode"], step = "mode",
+      value = function() return A.Mode.Pro() and "Goblinomics" or L["Ledger"] end },
+    { key = "ah", label = L["AH alt"], step = "alts", value = function() return MH.Alt(1) or L["Not yet"] end },
+    { key = "de", label = L["Disenchanter"], step = "alts", value = function() return MH.Alt(2) or L["Not yet"] end },
+    { key = "addons", label = L["Add-ons"], step = "addons", value = function()
         local out = {}
         if A.History.Available() then out[#out + 1] = "Auctionator" end
-        if A.Mastercraft.Installed() and A.Mastercraft.Enabled() then out[#out + 1] = A.Mastercraft.NAME or "Mastercraft" end
         local bag = bagName()
         if bag then out[#out + 1] = bag end
-        return #out > 0 and table.concat(out, ", ") or "None found"
+        return #out > 0 and table.concat(out, ", ") or L["None found"]
       end },
-    { key = "imports", label = "Imports", step = "data", value = function()
+    { key = "imports", label = L["Imports"], step = "data", value = function()
         local out = {}
         for _, it in ipairs(Setup.ImportList(state)) do out[#out + 1] = it.label end
-        return #out > 0 and table.concat(out, ", ") or "None"
+        return #out > 0 and table.concat(out, ", ") or L["None"]
       end },
   }
   for i, d in ipairs(SUMMARY) do
@@ -542,7 +529,7 @@ function UI.CreateSetupPage(parent, ctx)
     r.k:SetPoint("LEFT", r, "LEFT", 0, 0)
     r.v = S.Text(r, S.FONT, "LEFT", C.text)
     r.v:SetPoint("LEFT", r, "LEFT", 110, 0)
-    r.change = S.FitWidth(S.Button(r, "Change", 64, 20, function() page:Go(d.step) end), 64)
+    r.change = S.FitWidth(S.Button(r, L["Change"], 64, 20, function() page:Go(d.step) end), 64)
     r.change:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.v:SetPoint("RIGHT", r.change, "LEFT", -8, 0)
     r.div = S.Divider(r, C.border, 0.6)
@@ -556,7 +543,7 @@ function UI.CreateSetupPage(parent, ctx)
   local goDesc = wrapped(goBox, S.FONT_SMALL, C.muted)
   goDesc:SetPoint("TOPLEFT", goBox, "TOPLEFT", 14, -14)
   goDesc:SetPoint("RIGHT", goBox, "RIGHT", -14, 0)
-  local goBtn = S.FitWidth(S.ActionButton(goBox, "Open the Ledger", 160, 28, function() page:Start() end), 160)
+  local goBtn = S.FitWidth(S.ActionButton(goBox, L["Open the Ledger"], 160, 28, function() page:Start() end), 160)
   goBtn:SetPoint("TOPLEFT", goDesc, "BOTTOMLEFT", 0, -12)
   local progress = {}
   for i = 1, #Setup.IMPORTS do
@@ -566,7 +553,7 @@ function UI.CreateSetupPage(parent, ctx)
     progress[i] = fs
   end
   local startNote = S.Text(startF, S.FONT_SMALL, "LEFT", C.dim)
-  startNote:SetText("Every option is in Settings  \194\183  /fal setup opens this again")
+  startNote:SetText(L["Every option is in Settings  \194\183  /fal setup opens this again"])
 
   local function layoutStart()
     local W = math.max(300, startF:GetWidth() or 0)
@@ -587,10 +574,10 @@ function UI.CreateSetupPage(parent, ctx)
     end
     local pro = A.Mode.Pro()
     local n = #Setup.ImportList(state)
-    local where = pro and "Plan" or "the Ledger"
-    goDesc:SetText(page.running and "Importing. The window can close; the imports go on."
-      or (n > 0 and ("Runs the imports, then opens " .. where .. ".") or ("Opens " .. where .. ".")))
-    goBtn:SetLabel(page.running and "Close" or (pro and "Open Plan" or "Open the Ledger"))
+    goDesc:SetText(page.running and L["Importing. The window can close; the imports go on."]
+      or (n > 0 and (pro and L["Runs the imports, then opens Plan."] or L["Runs the imports, then opens the Ledger."])
+        or (pro and L["Opens Plan."] or L["Opens the Ledger."])))
+    goBtn:SetLabel(page.running and L["Close"] or (pro and L["Open Plan"] or L["Open the Ledger"]))
     for i, fs in ipairs(progress) do fs:SetText(page.lines[i] or "") end
     goBox:ClearAllPoints()
     goBox:SetPoint("TOPLEFT", startF, "TOPLEFT", left + 24, 0)
@@ -667,7 +654,7 @@ function UI.CreateSetupPage(parent, ctx)
     local ok, why = Setup.CopyFrom(name)
     if not ok then return A.Print(why) end
     self.active = false
-    A.Print("copied the settings of profile " .. name .. ".")
+    A.Print(L["copied the settings of profile %s."]:format(name))
     landing()()
   end
   function page:Start()
@@ -734,30 +721,30 @@ function UI.CreateSetupPage(parent, ctx)
     local name = A.Profiles.Active()
     if step == "mode" then
       if first then
-        title:SetText("Welcome to Forever Auctionator Ledger")
-        sub:SetText("How should the window work? Click one.")
+        title:SetText(L["Welcome to Forever Auctionator Ledger"])
+        sub:SetText(L["How should the window work? Click one."])
       else
-        title:SetText("Setting up profile " .. name)
-        sub:SetText("Records and prices are shared by every profile. Only the settings here are new. Click one.")
+        title:SetText(L["Setting up profile %s"]:format(name))
+        sub:SetText(L["Records and prices are shared by every profile. Only the settings here are new. Click one."])
       end
       layoutMode()
     elseif step == "alts" then
-      title:SetText("Alts for this profile")
-      sub:SetText(first and "The characters the ledger has seen on this realm. Click one in each row."
-        or ("Which alts " .. name .. " mails to. Click one in each row."))
+      title:SetText(L["Alts for this profile"])
+      sub:SetText(first and L["The characters the ledger has seen on this realm. Click one in each row."]
+        or L["Which alts %s mails to. Click one in each row."]:format(name))
       layoutAlts()
     elseif step == "addons" then
-      title:SetText("Add-ons")
-      sub:SetText("Add-ons the Ledger keeps reading from. Lit ones are on.")
+      title:SetText(L["Add-ons"])
+      sub:SetText(L["Add-ons the Ledger keeps reading from."])
       layoutAddons()
     elseif step == "data" then
-      title:SetText("Past records")
-      sub:SetText("One-time imports into the Ledger. They run when you finish setup.")
+      title:SetText(L["Past records"])
+      sub:SetText(L["One-time imports into the Ledger. They run when you finish setup."])
       layoutData()
     else
-      title:SetText("You're set")
-      sub:SetText(first and "Every pick works now, no reload."
-        or ("Profile " .. name .. " is ready. Records and prices are the same as on your other profiles."))
+      title:SetText(L["You're set"])
+      sub:SetText(first and L["Every pick works now, no reload."]
+        or L["Profile %s is ready. Records and prices are the same as on your other profiles."]:format(name))
       layoutStart()
     end
     local isFirst = index(step) == 1
@@ -765,7 +752,7 @@ function UI.CreateSetupPage(parent, ctx)
     usual:SetShown(step ~= "start")
     skip:SetShown(not self.running and self.active and true or false)
     local h = HINTS[step]
-    if (step == "addons" and not A.Mastercraft.Installed()) or (step == "data" and not self.dataSwitch) then h = nil end
+    if step == "data" and not self.dataSwitch then h = nil end
     hint:SetText(h or "")
     hint:ClearAllPoints()
     hint:SetPoint("RIGHT", usual:IsShown() and usual or skip, "LEFT", -12, 0)
