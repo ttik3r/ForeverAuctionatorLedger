@@ -674,6 +674,15 @@ do
   check(seen:find("ALL GOLD NET", 1, true) or seen:find("All gold net", 1, true), "overview shows no All gold net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
+  -- The same three Unattributed entries exercised in Activity > Other below add -61g 50s
+  -- to the restricted entries' +8g 50s. Find the rendered net on the Other row.
+  local drawn, otherY = PG.drawList(), nil
+  for _, p in ipairs(drawn) do if p.k == "t" and p.s == "Other" then otherY = p.y end end
+  local otherNet
+  for _, p in ipairs(drawn) do
+    if p.k == "t" and p.y == otherY and p.s == "-53" then otherNet = p.s end
+  end
+  check(otherNet, "Stats > Money should display the Other net of -53g")
   -- headers are not selectable; old keys open Timing
   check(#sp.headers == 4, "stats list should have 4 group headers")
   for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
@@ -1576,6 +1585,42 @@ do
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
   for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
   click(ap.other.chips.other, "Other chip on")
+  do -- FAL-308: money no recorder explained shows as "Unattributed" (with what was open) under the Other chip, in the totals
+    local oldCtrl, oldShift = IsControlKeyDown, IsShiftKeyDown
+    IsControlKeyDown = function() return true end
+    click(ap.other.chips.other, "Other chip solo (Unattributed)")
+    IsControlKeyDown = oldCtrl
+    local amountHead
+    for _, b in ipairs(ap.other.list.headers) do if b.col.key == "amount" then amountHead = b end end
+    click(amountHead, "Amount header (Unattributed)")
+    if ap.other.list.sortAsc ~= true then click(amountHead, "Amount header again (Unattributed)") end
+    tickSeconds(0.3); checkNoErrors("unattributed rows")
+    check(ap.other.list.sortKey == "amount" and ap.other.list.sortAsc == true, "the Amount header should sort the largest outflow first")
+    local shown = visibleTexts()
+    check(shown:find("Unattributed: Bank", 1, true), "an Unattributed row should show the facility that was open")
+    check(shown:find("Unattributed: Zorvash Hellmane", 1, true), "an Unattributed row should show the NPC that was open")
+    local bankRow
+    ap.other.list.scrollBox:ForEachFrame(function(row)
+      if row.data and row.data.source == "Unattributed: Bank" then bankRow = row end
+    end)
+    click(bankRow, "Unattributed Bank row")
+    check(GameTooltip:IsShown() and tipText():find("Unattributed: Bank", 1, true)
+      and tipText():find("Paid", 1, true), "the Bank row should show its source and payment in the tooltip")
+    local bare, inn, out = 0, 0, 0
+    for _, r in ipairs(ap.other:Rows()) do
+      if r.source == "Unattributed" then bare = bare + 1 end
+      if r.source:find("^Unattributed") then inn, out = inn + r.inn, out + r.out end
+    end
+    check(bare == 1 and inn == 35000 and out == 650000, "Unattributed rows should be 1 gain of 3g 50s and 65g out, not " .. inn .. "/" .. out)
+    local t = A.Other.Totals(ap.other:Rows())
+    check(visibleTexts():find(t.count .. " events", 1, true), "the Other footer should count the Unattributed rows")
+    IsShiftKeyDown = function() return true end
+    click(visibleButton("Looting"), "Looting chip shift (Unattributed)")
+    IsShiftKeyDown = oldShift
+    click(amountHead, "Amount header (Unattributed restore)")
+    ap.other.list.sortKey, ap.other.list.sortAsc = "t", false
+    tickSeconds(0.3)
+  end
   -- Sessions: the last play sessions with gold per hour
   local sdb = A.DB.Get()
   local sT = time() - 7200
