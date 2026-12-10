@@ -197,4 +197,60 @@ return function(A, eq, fresh, NOW)
 
     for _, k in ipairs(names) do _G[k] = saved[k] end
   end
+  -- ## Quest titles: the log title, else the one cached while the quest was open, else "Quest"
+  do
+    fresh()
+    local names = { "GetTime", "GetQuestID", "GetTitle", "GetRewardMoney", "GetQuestLogTitle", "C_QuestLog", "issecretvalue" }
+    local saved = {}
+    for _, n in ipairs(names) do saved[n] = _G[n] end
+    local clock, openID, openTitle, reward, logTitles, secret = 2000, nil, nil, 0, {}, nil
+    GetTime = function() return clock end
+    GetQuestID = function() return openID end
+    GetTitle = function() return openTitle end
+    GetRewardMoney = function() return reward end
+    GetQuestLogTitle = function(i) return ({ [3] = "Boars Again" })[i] end
+    C_QuestLog = { GetTitleForQuestID = function(id) return logTitles[id] end }
+    issecretvalue = function(v) return secret ~= nil and rawequal(v, secret) end
+    local function turnIn(id, money)
+      clock = clock + 100
+      local n = #AHLEDGER_DB.other
+      A.Events.Dispatch("QUEST_TURNED_IN", id, 100, money)
+      local rec = AHLEDGER_DB.other[n + 1]
+      eq(#AHLEDGER_DB.other, n + 1, "quest title: one record for quest " .. id)
+      eq(rec and rec.amount, money, "quest title: total kept for quest " .. id)
+      eq(rec and rec.kind, "quest", "quest title: kind of quest " .. id)
+      return rec and rec.source
+    end
+
+    -- the log has already lost the quest at turn-in; the reward dialog named it (its reward money read as 0)
+    openID, openTitle, reward = 7001, "The Lost Ledger", 0
+    A.Events.Dispatch("QUEST_COMPLETE")
+    eq(turnIn(7001, 4500), "The Lost Ledger", "quest title: the title read at the reward dialog")
+
+    -- accepted on a classic client (index, questID): the log title is cached
+    A.Events.Dispatch("QUEST_ACCEPTED", 3, 7002)
+    eq(turnIn(7002, 1200), "Boars Again", "quest title: the title cached when the quest was accepted")
+
+    -- accepted on a newer client (questID): the API answers then, not at turn-in
+    logTitles[7003] = "Wolves Again"
+    A.Events.Dispatch("QUEST_ACCEPTED", 7003)
+    logTitles[7003] = nil
+    eq(turnIn(7003, 800), "Wolves Again", "quest title: cached from GetTitleForQuestID at accept")
+
+    -- the log still answers at turn-in: its title wins
+    logTitles[7004] = "Fresh Title"
+    A.Events.Dispatch("QUEST_ACCEPTED", 7004)
+    logTitles[7004] = "Newer Title"
+    eq(turnIn(7004, 300), "Newer Title", "quest title: GetTitleForQuestID first")
+
+    -- the dialog title is a secret value and nothing else knows the quest: generic, never the secret
+    openID, openTitle = 7005, "Hidden Title"; secret = openTitle
+    A.Events.Dispatch("QUEST_COMPLETE")
+    eq(turnIn(7005, 250), "Quest", "quest title: a secret title is not stored"); secret = nil
+
+    -- a quest turned in twice does not reuse a cached title for another quest
+    eq(turnIn(7001, 90), "Quest", "quest title: the cache is used once per quest")
+
+    for _, k in ipairs(names) do _G[k] = saved[k] end
+  end
 end

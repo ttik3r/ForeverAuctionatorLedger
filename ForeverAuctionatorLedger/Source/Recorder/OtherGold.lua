@@ -53,21 +53,47 @@ end
 
 -- ## Quests ---------------------------------------------------------------------------------
 
-local function questTitle(questID)
+-- Titles read while the quest was still in the log or on its reward dialog, by questID: by QUEST_TURNED_IN the
+-- quest has left the log and GetTitleForQuestID can answer nothing for it.
+local questTitles = {}
+
+local function readableTitle(t)
+  if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
+end
+
+local function apiTitle(questID)
   if C_QuestLog and C_QuestLog.GetTitleForQuestID and questID then
-    local t = safe(C_QuestLog.GetTitleForQuestID, questID)
-    if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
+    return readableTitle(safe(C_QuestLog.GetTitleForQuestID, questID))
   end
 end
 
+local function rememberTitle(questID, title)
+  if title and type(questID) == "number" and A.Util.Readable(questID) then questTitles[questID] = title end
+end
+
+-- QUEST_ACCEPTED(questLogIndex, questID) on classic clients, (questID) on newer ones.
+local function onQuestAccepted(_, first, second)
+  local questID, index = second, first
+  if type(second) ~= "number" then questID, index = first, nil end
+  local title = apiTitle(questID)
+  if not title and index and GetQuestLogTitle then title = readableTitle(safe(GetQuestLogTitle, index)) end
+  rememberTitle(questID, title)
+end
+
 local function onQuestComplete()
-  local title = safe(GetTitle)
-  local reward = safe(GetRewardMoney) or 0
+  local questID = safe(GetQuestID)
+  local title = readableTitle(safe(GetTitle)) or apiTitle(questID)
+  rememberTitle(questID, title)
+  local reward = safe(GetRewardMoney)
+  if not (type(reward) == "number" and A.Util.Readable(reward)) then reward = 0 end
   quest:Complete(title, reward, now())
 end
 
+-- The title, from the quest log first, then what was cached while the quest was open.
 local function onQuestTurnedIn(_, questID, _, money)
-  R.Add(quest:TurnedIn(questTitle(questID), tonumber(money), now()))
+  local cached = type(questID) == "number" and A.Util.Readable(questID) and questTitles[questID] or nil
+  if cached then questTitles[questID] = nil end
+  R.Add(quest:TurnedIn(apiTitle(questID) or cached, tonumber(money), now()))
 end
 
 -- The balance, or nil while it is secret. Every lastMoney write goes through it (the reconcile does arithmetic on it).
@@ -495,6 +521,7 @@ function R.InstallHooks()
   R.hooked = hooked
 end
 
+A.Events.Register("QUEST_ACCEPTED", onQuestAccepted)
 A.Events.Register("QUEST_COMPLETE", onQuestComplete)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
