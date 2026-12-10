@@ -83,7 +83,8 @@ The deep advisor: what to do with an amount of gold.
   marginal rule of the [newsvendor model](https://en.wikipedia.org/wiki/Newsvendor_model). Units you hold and list, and
   the crafts the plan keeps, come first in the queue.
 - **Shared demand**: disenchants into the same material queue behind each other; each deal's material sells after the
-  units the kept deals before it yield. A craft or disenchant the plan leaves out takes no place in the queue.
+  units the plan already lists of it (its kept buys) and the kept deals before it yield. A craft, buy or disenchant
+  the plan leaves out takes no place in the queue.
 - **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts`; `ret = net / cost`.
 - **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ MIN_NET = 1g`. Below that is price noise or pennies.
 - **Rank**: actions that need no gold first, by net; then `net / gold / days`, the expected return per gold per day

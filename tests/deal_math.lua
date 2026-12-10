@@ -190,6 +190,18 @@ return function(A, eq, fresh, NOW)
     de = deRows, vendor = { { key = "v471", itemID = 471, kind = "under", price = G, vendor = 5 * G, profit = 4 * G } } })
   eq(of[471] and of[471].kind, "vendor", "shared demand: the vendor deal of the first item wins over its disenchant")
   eq(of[472] and of[472].kind, "de", "shared demand: so the second disenchant has the material's demand")
+  -- a Sniper buy of the material and a disenchant into it share the material's demand: the disenchant sells behind the buy
+  local mat47 = { ["47"] = { lows = rep(30000, 14), avail = { 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } } }
+  local _, ofBuy = plan({ prices = mat47, buys = { buyRow(47, 5000, 3) } })
+  local _, ofDE = plan({ canDE = true, prices = mat47, de = { deRows[1] } })
+  local _, ofBoth = plan({ canDE = true, prices = mat47, buys = { buyRow(47, 5000, 3) }, de = { deRows[1] } })
+  eq(ofBuy[47] ~= nil and ofDE[471] ~= nil, true, "shared demand: the material's buy alone and the disenchant alone are both in the plan")
+  if ofBuy[47] and ofDE[471] then
+    eq(ofBoth[47] and ofBoth[47].qty, ofBuy[47].qty, "shared demand: the buy comes first in the material's queue")
+    eq(ofBoth[471] == nil or ofBoth[471].chance < ofDE[471].chance - 1e-9, true,
+      "shared demand: the disenchant's material sells behind the bought units (chance " .. tostring(ofDE[471].chance) .. " alone, "
+      .. tostring(ofBoth[471] and ofBoth[471].chance) .. " with the buy)")
+  end
   db.canDE = nil
 
   -- Crafts the plan leaves out (under Min profit here) make no units the buys of the item queue behind
