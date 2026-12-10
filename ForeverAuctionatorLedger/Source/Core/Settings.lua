@@ -529,10 +529,14 @@ function SE.ResetSection(s, section)
 end
 
 -- A section's reset, live, with the same undo copy as the Danger block's (Restore settings from before the reset).
+-- A section that is a module (its power switch in the sidebar, Tooltips) also turns that module back on, its default.
 function SE.ResetSectionNow(section)
   local d = A.DB.Get()
   d.resetUndo = { t = time(), profile = A.Profiles.Active(), settings = copy(d.settings) }
   SE.ResetSection(d.settings, section)
+  for _, def in ipairs(SE.SECTIONS) do
+    if def.key == section and def.module then A.Modules.Set(def.module, true) end
+  end
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()

@@ -2236,10 +2236,12 @@ function UI.CreateSettingsPage(parent, ctx)
   page.doneBtn = S.FitWidth(S.ActionButton(footer, L["Done"], 80, 24, function()
     if ctx and ctx.CloseSettings then ctx.CloseSettings() end
   end), 80)
+  local resetCount = {} -- section -> #SE.SectionResetKeys; SE.WHERE and the kept keys are fixed at load
   local function layoutFooter()
     local rh = S.RowH(24)
     local key = page.section
-    local canReset = key and #SE.SectionResetKeys(key) > 0
+    if key and not resetCount[key] then resetCount[key] = #SE.SectionResetKeys(key) end
+    local canReset = key and resetCount[key] > 0
     page.resetBtn:SetShown(canReset and true or false)
     if canReset then
       local text = L["Reset %s"]:format(sectionLabel(key))

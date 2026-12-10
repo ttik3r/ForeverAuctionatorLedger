@@ -4739,6 +4739,19 @@ do
     check(last and not last:IsEnabled(), "the Tooltips rows stay live with the module off")
     click(row.power, "Tooltips power switch on"); tickSeconds(0.3)
     check(A.Modules.On("tooltip") and row.power:GetChecked() and row.name:GetAlpha() == 1 and last:IsEnabled(), "the power switch did not bring Tooltips back")
+    -- Reset Tooltips also turns the module back on, so the power switch lights again
+    local undoT, tipKeys = A.DB.Get().resetUndo, {}
+    for _, k in ipairs(SE.SectionResetKeys("tooltips")) do tipKeys[k] = sset[k] end
+    click(row.power, "Tooltips power switch off again"); tickSeconds(0.3)
+    popups = {}
+    click(sp.resetBtn, "Reset Tooltips"); tickSeconds(0.2)
+    local pt = lastPopup()
+    check(pt and pt.which == "AHLEDGER_RESET_SECTION" and pt.data and pt.data.key == "tooltips", "Reset Tooltips did not ask first")
+    check(not A.Modules.On("tooltip"), "Reset Tooltips turned Tooltips on before Accept")
+    if pt then StaticPopupDialogs[pt.which].OnAccept(nil, pt.data); tickSeconds(0.3) end
+    check(A.Modules.On("tooltip") and row.power:GetChecked() and row.name:GetAlpha() == 1 and last:IsEnabled(), "Reset Tooltips left the Tooltips power switch off")
+    for _, k in ipairs(SE.SectionResetKeys("tooltips")) do sset[k] = tipKeys[k] end
+    A.DB.Get().resetUndo = undoT; A.Data.Changed(); tickSeconds(0.2)
 
     -- a cog shows its less common rows and hides them again
     sset.settingsExpand = nil
@@ -4818,6 +4831,13 @@ do
     local p = lastPopup()
     check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask first")
     check(sset.debug == true and sset.textSize == "small", "Reset Chat & alerts changed settings before Accept")
+    if p then
+      -- Cancel (the dialog's second button) runs no reset and keeps no undo copy
+      local dlg = StaticPopupDialogs[p.which]
+      if dlg.OnCancel then dlg.OnCancel(nil, p.data) end
+      tickSeconds(0.2)
+      check(sset.debug == true and sset.textSize == "small" and db.resetUndo == undo0, "Cancel on Reset Chat & alerts changed settings or the undo copy")
+    end
     if p then
       local want = {}
       for k, v in pairs(sset) do want[k] = v end
