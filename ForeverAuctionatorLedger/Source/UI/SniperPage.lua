@@ -259,14 +259,18 @@ function UI.CreateSniperPage(parent, ctx)
     self.infoFull = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     local line = short or oneLine(text)
     info:SetText(line)
-    self:ArrangeBar()
-    -- one line: the last sentences go until it fits (the (?) holds them all)
-    local cut = false
-    while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.$") do
-      line, cut = line:gsub("%s+[^.]-%.$", ""), true
-      info:SetText(line)
-    end
-    help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
+    -- one line: the last sentences go until it fits (the (?) holds them all). Showing or hiding the (?) moves the
+    -- buttons and so the room the line has: arrange again, and cut again, until the (?) stays as it is (two passes).
+    local cut, had
+    repeat
+      had = help:IsShown()
+      self:ArrangeBar()
+      while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.$") do
+        line, cut = line:gsub("%s+[^.]-%.$", ""), true
+        info:SetText(line)
+      end
+      help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
+    until help:IsShown() == had
   end
   bar:SetScript("OnSizeChanged", function() page:ArrangeBar() end)
   S.OnRelayout(function() page:ArrangeBar() end)
@@ -1002,7 +1006,7 @@ function UI.CreateSniperPage(parent, ctx)
       empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show risky to see them."] or L["%s low-trust listings hidden. Click Show risky to see them."]):format(hidden)
         or smallText and L["No listings at or below your thresholds: %s (Settings > Goblinomics > Min profit per deal)."]:format(smallText)
         or L["No listings at or below your thresholds. Scan again from the AH panel."]
-    else empty = L["No listings below your thresholds yet. Keep pressing Scan."] end
+    else empty = L["No listings below your thresholds yet. Keep pressing Scan on the AH panel's Sniper tab or the Scan key."] end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
   end

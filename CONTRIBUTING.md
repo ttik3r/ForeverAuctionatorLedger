@@ -5,9 +5,9 @@ ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3
 
 ## Reporting a bug or an idea
 
-- Bug: run `/fal bug` in game, copy the report and open a
-  [bug report](../../issues/new?template=bug-report.yml). Read the report before posting: names, realms and
-  gold amounts are left out, but it is your text.
+- Bug: run `/fal bug` in game, pick where the bug is and what happens, and copy the GitHub link into your
+  browser: it opens a filled-in [bug report](../../issues/new?template=bug-report.yml). Read it before posting:
+  names, realms and gold amounts are left out, but it is your text.
 - Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.
 - A security problem goes privately, never in an issue: see [SECURITY.md](SECURITY.md).
 

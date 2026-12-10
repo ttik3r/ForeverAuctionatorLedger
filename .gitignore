@@ -26,3 +26,6 @@ dist/
 /site/node_modules/
 /site/dist/
 /site/.astro/
+
+# Release test reports (scripts/release-test.sh, tests/release/run.lua)
+/.release-test/
