@@ -150,8 +150,8 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) PG.addChat(tostring(text))
 ChatFrame1 = DEFAULT_CHAT_FRAME
 
 -- ## misc client globals
--- The client's locale: PG.locale, else FAL_LOCALE from the environment (headless runs), else enUS.
-PG.locale = PG.locale or (type(os) == "table" and os.getenv and os.getenv("FAL_LOCALE")) or "enUS"
+-- The client's locale: PG.locale, else ?locale= in the browser (__locale), else FAL_LOCALE from the environment (headless runs), else enUS.
+PG.locale = PG.locale or __locale or (type(os) == "table" and os.getenv and os.getenv("FAL_LOCALE")) or "enUS"
 GetLocale = function() return PG.locale end
 GetRealmName = function() return "Normal" end
 UnitName = function() return "Aldric" end

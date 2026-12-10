@@ -4,7 +4,7 @@
 -- One AH per pass (ctx.ah: the one you are at, faction when none is open); every input is read at it.
 --   market   Market.ValueOf at that AH (home: Auctionator and our candles; Blackwater: our Blackwater candles)
 --   cut      U.Cut of that AH (learned from your sale invoices, else the known rate)
---   vendor   History.VendorPrice (the client's sell price, else Auctionator); none when the bag slot has hasNoValue
+--   vendor   History.VendorPrice (the client's sell price; unknown until it loads); none when the bag slot has hasNoValue
 --   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for): the client's own
 --            (Util.GameDeposit) while that AH is open, else learned from your newest posting of the item
 --            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
@@ -365,6 +365,10 @@ end
 
 SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character cannot disenchant
 
+-- Items priced before the client had loaded them (GetItemInfo came back empty and asked the server; no sell price
+-- yet, so no vendor way). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
+SA.waiting = {}
+
 -- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
@@ -374,6 +378,7 @@ function SA.Evaluate(item, ctx)
   local id = item.itemID
   -- hasNoValue in the bag slot: no vendor will buy it, whatever price a source reports
   local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
+  if vendor == nil and not item.noValue and id and itemInfo(item) == nil then SA.waiting[id] = true end
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
   local value = not item.noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
   local learned = id and ctx.deposits[id]
@@ -416,7 +421,9 @@ function SA.ForItem(item, now)
   local db = A.DB.Get()
   local ah = U.AH()
   local flags = (it.bound and (it.account and "a" or "b") or "") .. (it.quest and "q" or "") .. (it.starts and "s" or "")
-  local key = "sa|" .. A.ItemStats.ItemKey(item) .. "|" .. tostring(ah) .. "|" .. flags
+  -- the price key, not the id: two random-suffix versions of one item are priced apart (History.DBKeyForItem)
+  local pk = A.History and A.History.DBKeyForItem(item.link or item.itemID) or A.ItemStats.ItemKey(item)
+  local key = "sa|" .. pk .. "|" .. tostring(ah) .. "|" .. flags
   return A.ItemStats.Cached(key, now, function()
     local ctx = SA.Context(db, now, ah)
     local p = SA.Plan(it, ctx)
@@ -592,7 +599,9 @@ function SA.Regroup(db)
     local base
     if it.held then
       for _, b in ipairs(items) do
-        if b.itemID == it.itemID and b.noAH == it.noAH and b.deSelf == it.deSelf then base = b; break end
+        if b.itemID == it.itemID and b.priceKey == it.priceKey and b.noAH == it.noAH and b.deSelf == it.deSelf then
+          base = b; break
+        end
       end
       if base then base.count = base.count + it.count else it.held = nil end
     end
@@ -721,8 +730,10 @@ function SA.Scan()
       i, n = i + 1, n + 1
       if e and not A.IgnoredItems.Is(db, e.itemID) then -- an ignored item is in no list, and not counted as skipped
         local p = SA.Plan(e, ctx)
-        -- a bound copy and a free one of the same item are priced apart
-        local key = e.itemID .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
+        -- a bound copy and a free one of the same item are priced apart, and so are two random-suffix versions of it
+        -- (History.DBKeyForItem: each its own price key when Auctionator has prices for it)
+        local priceKey = not p.skip and (A.History and A.History.DBKeyForItem(e.link or e.itemID) or tostring(e.itemID))
+        local key = priceKey and priceKey .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
         if p.skip then
           skip(p.skip, 1)
         elseif byKey[key] then
@@ -731,7 +742,7 @@ function SA.Scan()
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
             classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true, tool = p.tool,
-            noAH = p.noAH, deSelf = p.deSelf, why = p.why }
+            noAH = p.noAH, deSelf = p.deSelf, why = p.why, priceKey = priceKey }
           byKey[key] = it
           order[#order + 1] = it
         end
@@ -784,6 +795,17 @@ end)
 for _, ev in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
   A.Events.Register(ev, function() SA.QuestLogChanged(); SA.Request() end)
 end
+
+-- An item SA.Evaluate priced before the client had loaded it arrived: the cached tooltip verdicts go and the bag
+-- list is built again, now with its vendor price. True when it was one of those.
+function SA.ItemLoaded(itemID)
+  if not (itemID and SA.waiting[itemID]) then return false end
+  SA.waiting[itemID] = nil
+  A.ItemStats.Invalidate()
+  SA.Request()
+  return true
+end
+A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID) SA.ItemLoaded(itemID) end)
 
 A.Modules.Subscribe(function(key)
   if key == nil or key == "bags" or key == "vendor" or key == "disenchant" then SA.Request() end

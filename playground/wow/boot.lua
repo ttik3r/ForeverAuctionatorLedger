@@ -169,7 +169,8 @@ function PG.ensureAH()
   local f = CreateFrame("Frame", "AuctionHouseFrame", UIParent, "ButtonFrameTemplate")
   f:SetSize(800, 540); f:SetPoint("CENTER", -130, 20); f:SetFrameStrata("HIGH"); f:EnableMouse(true)
   f:SetTitle("Auction House")
-  f.CloseButton:SetScript("OnClick", function() f:Hide() end)
+  -- closing the auctioneer: the client fires AUCTION_HOUSE_CLOSED (the shopping list's waiting push listens for it)
+  f.CloseButton:SetScript("OnClick", function() f:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end)
   f:Hide()
   table.insert(UISpecialFrames, "AuctionHouseFrame")
   local tabs, contents, prev = {}, {}, nil
@@ -228,7 +229,8 @@ function PG.setMode(mode)
     -- the Blizzard-like frame (wow/auctionhouse.lua, with add-ons) fires the auctioneer events itself
     if not f._pgEvents then PG.fireEvent("AUCTION_HOUSE_SHOW") end
   else
-    if AuctionHouseFrame then AuctionHouseFrame:Hide() end
+    local f = AuctionHouseFrame
+    if f and f:IsShown() then f:Hide(); if not f._pgEvents then PG.fireEvent("AUCTION_HOUSE_CLOSED") end end
     if A and A.UI and A.UI.GetWindow then
       local w = A.UI.GetWindow()
       if w and not w:IsShown() then A.UI.Toggle() end
@@ -284,6 +286,8 @@ function pg_key(k) PG.key(k) end
 function pg_slash(s) PG.slash(s) end
 function pg_mode(m) PG.setMode(m) end
 function pg_scan() PG.data.fireScan() end
+-- Runs a chunk for the page's scripted checks (app.js routes the engine's doString here) and returns its first value.
+function pg_eval(code) local chunk, err = load(code) if not chunk then error(err, 0) end return chunk() end
 local function names(csv) local t = {} for n in (csv or ""):gmatch("[^,%s]+") do t[#t + 1] = n end return t end
 function pg_boot(seed, mode, skin, real, addons)
   PG.realDir = "/real/"

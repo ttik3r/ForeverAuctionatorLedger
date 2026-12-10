@@ -248,7 +248,7 @@ function UI.CreateActivityPage(parent, ctx)
           end)
         end
       end
-      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
+      if d.itemID then root:CreateDivider(); UI.AddItemEntries(root, d.itemID, { name = d.itemName }) end
     end)
   end
   page.RowMenu = rowMenu
@@ -276,7 +276,7 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "char", title = L["Character"], weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
-  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", minFlex = FEED_FLEX,
+  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", minFlex = FEED_FLEX, ownMenu = true,
     onSort = function() page:Refresh() end,
     onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"],
     onClick = function(d, button, row)

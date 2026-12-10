@@ -50,6 +50,7 @@ local function create()
         root:CreateTitle("Forever Auctionator Ledger")
         root:CreateButton(L["Ledger"], function() UI.Toggle() end)
         root:CreateButton(L["Disenchant helper"], function() UI.OpenDisenchant() end)
+        if A.Modules.On("shopping") then root:CreateButton(L["Shopping list"], function() UI.OpenShopping() end) end
         root:CreateButton(L["Settings"], function() UI.ToggleSettings() end)
       end)
       return

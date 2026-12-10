@@ -11,6 +11,15 @@ A.History = H
 
 local CALLER = "ForeverAuctionatorLedger"
 
+-- The reason a failed Auctionator call gives the player: the error text without the "file.lua:123: " a Lua error starts
+-- with. A Lua error (one that had that prefix) is kept whole in A.ErrorLog for /fal bug, as `what`.
+local function reason(what, err)
+  local full = tostring(err)
+  local short = full:gsub("^[^\n]-%.lua:%d+: ", ""):gsub("^%[string .-%]:%d+: ", "")
+  if short ~= full and A.LogError then A.LogError("Auctionator " .. what, full) end
+  return short
+end
+
 -- Per-item calls run through pcall(fn, args) with these module-level functions, not closures made per call
 -- (they run once per item key while rows and tooltips draw). A missing API errors inside pcall: no answer.
 local function apiByItem(name, arg) return Auctionator.API.v1[name](CALLER, arg) end
@@ -112,10 +121,17 @@ function H.Current(itemID)
 end
 
 -- Age in days of Auctionator's price data for an item id (0 = scanned today), or nil when unknown or the
--- API is missing (Auctionator.API.v1.GetAuctionAgeByItemID). The Sniper skips items whose price is stale.
-function H.AuctionAge(itemID)
-  if type(itemID) ~= "number" then return nil end
-  local ok, v = pcall(apiByItem, "GetAuctionAgeByItemID", itemID)
+-- API is missing (Auctionator.API.v1.GetAuctionAgeByItemID). A string is one price key (DBKeyForItem: a random-suffix
+-- version's own key), read from its scan days (Database:GetPriceAge). The Sniper skips items whose price is stale.
+function H.AuctionAge(itemOrKey)
+  local ok, v
+  if type(itemOrKey) == "number" then
+    ok, v = pcall(apiByItem, "GetAuctionAgeByItemID", itemOrKey)
+  elseif type(itemOrKey) == "string" then
+    local d = databaseOf()
+    if not (d and d.GetPriceAge) then return nil end
+    ok, v = pcall(d.GetPriceAge, d, itemOrKey)
+  end
   if ok and type(v) == "number" and v >= 0 then return v end
   return nil
 end
@@ -212,19 +228,14 @@ function H.DisenchantPrice(link, itemID)
   return nil
 end
 
--- Vendor sell price (copper, per unit): what a vendor pays for the item. The client's sellPrice
--- (GetItemInfo, 11th return) decides whenever it is known, and 0 there means the item has no sell
--- value (Blinding Powder and other vendor-bought reagents), whatever else says otherwise.
--- Auctionator's GetVendorPriceByItemID only fills in when the client has no sell price yet.
--- nil when unknown or zero.
+-- Vendor sell price (copper, per unit): what a vendor pays for the item, the client's sellPrice (GetItemInfo,
+-- 11th return); 0 there means the item has no sell value (Blinding Powder and other vendor-bought reagents).
+-- nil when unknown (the client has not loaded the item yet: GetItemInfo asks the server, and the price is there
+-- after GET_ITEM_INFO_RECEIVED) or zero. Auctionator's GetVendorPriceByItemID is never used: it answers from its
+-- vendor price cache, what merchants charge (4-5 times what they pay), so it is no sell price.
 function H.VendorPrice(itemID, link)
   local ok, sell = pcall(sellPriceOf, link or itemID)
-  local v = ok and type(sell) == "number" and sell or nil
-  if v == nil and type(itemID) == "number" then
-    local okA, r = pcall(apiByItem, "GetVendorPriceByItemID", itemID)
-    if okA then v = r end
-  end
-  if type(v) == "number" and v > 0 then return v end
+  if ok and type(sell) == "number" and sell > 0 then return sell end
   return nil
 end
 
@@ -258,14 +269,44 @@ function H.Has(key)
   return d ~= nil and type(d.db[key]) == "table"
 end
 
--- db key for an item id or item link (basic key; gear variants are not resolved here).
+-- Auctionator's keys for a link (Utilities.DBKeyFromLink), when it answers at once (the item is loaded): { versionKey,
+-- basicKey } for gear with a version of its own ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"), { basicKey }
+-- for the rest. A module-level catcher, not a closure per call; a late answer (the item loading later) lands in
+-- keysOut, which the next call clears first.
+local keysOut
+local function catchKeys(keys) keysOut = keys end
+local function keysFromLink(link)
+  keysOut = nil
+  Auctionator.Utilities.DBKeyFromLink(link, catchKeys)
+  return keysOut
+end
+
+-- db key for an item id or item link. A link of gear with a version of its own gets that version's key (random-suffix
+-- gear: "gr:<id>:<suffix>") when Auctionator's database holds a price for it, as Auctionator prices the link itself
+-- (GetAuctionPriceByItemLink: the first of its keys with a price). Without one it gets the basic key, the item id, which
+-- holds the cheapest listing of any version; H.IsExact(link) answers false for that. An id, or a link of an item the
+-- client has not loaded yet, gets the basic key.
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end
   if type(itemOrLink) ~= "string" then return nil end
+  local d = database()
+  if d then
+    local ok, keys = pcall(keysFromLink, itemOrLink)
+    local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
+    if type(k) == "string" and type(d.db[k]) == "table" then return k end
+  end
   local ok, key = pcall(basicKey, itemOrLink)
   if ok and key then return key end
   local id = itemOrLink:match("item:(%d+)")
   return id
+end
+
+-- The home market price (H.HomePrice) of an item as its link prices it: the price of the link's own version
+-- (H.DBKeyForItem) when that differs from the item id's, else the item id's. link may be nil.
+function H.HomePriceOf(itemID, link)
+  local key = link and H.DBKeyForItem(link)
+  if key and key ~= tostring(itemID) then return H.HomePrice(nil, key) end
+  return H.HomePrice(itemID)
 end
 
 -- Ask Auctionator to call fn after its full and incremental scans (public API).
@@ -408,7 +449,7 @@ function H.CreateShoppingList(listName, specs)
   end
   if #strings == 0 then return nil, L["Auctionator could not build any search strings"] end
   local ok, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("CreateShoppingList", err) end
   return #strings
 end
 
@@ -425,10 +466,10 @@ end
 function H.SearchExact(names)
   local ok, err = pcall(function()
     local fn = Auctionator.API.v1.MultiSearchExact
-    if type(fn) ~= "function" then error(L["Auctionator search is not available"]) end
+    if type(fn) ~= "function" then error(L["Auctionator search is not available"], 0) end
     fn(CALLER, names)
   end)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("MultiSearchExact", err) end
   return true
 end
 
@@ -530,7 +571,7 @@ function H.SellItem(itemID, bag, slot)
   end
   local ok, err = pcall(function()
     local link = C_Item.GetItemLink(loc)
-    if type(link) ~= "string" then error(L["item not loaded yet"]) end
+    if type(link) ~= "string" then error(L["item not loaded yet"], 0) end
     AuctionatorTabs_Selling:Click()
     AuctionatorBagCacheFrame:CacheLinkInfo(link, function()
       local fired, why = pcall(function()
@@ -541,10 +582,10 @@ function H.SellItem(itemID, bag, slot)
         Auctionator.EventBus:RegisterSource(SELL_SOURCE, "ForeverAuctionatorLedger")
         Auctionator.EventBus:Fire(SELL_SOURCE, Auctionator.Selling.Events.BagItemClicked, info)
       end)
-      if not fired then A.Print(L["could not put it up for sale: %s"]:format(tostring(why))) end
+      if not fired then A.Print(L["could not put it up for sale: %s"]:format(reason("Selling", why))) end
     end)
   end)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("Selling", err) end
   return true
 end
 
@@ -602,7 +643,7 @@ local function deleteList(listName)
   local fn = Auctionator.API.v1.DeleteShoppingList
   if type(fn) == "function" then return fn(CALLER, listName) end
   local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
-  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"]) end
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"], 0) end
   lm:Delete(listName)
 end
 
@@ -734,7 +775,7 @@ function H.AddToShoppingList(listName, spec)
     local exists = listExists(listName)
     if exists == nil then exists = not (not okL and missingListError(existing)) end
     if exists then
-      return nil, L["Auctionator could not read the shopping list \"%s\""]:format(listName) .. (okL and "" or (": " .. tostring(existing)))
+      return nil, L["Auctionator could not read the shopping list \"%s\""]:format(listName) .. (okL and "" or (": " .. reason("GetShoppingListItems", existing)))
     end
     existing = nil
   end
@@ -750,7 +791,7 @@ function H.AddToShoppingList(listName, spec)
   end
   strings[#strings + 1] = str
   local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
-  if not okC then return nil, tostring(err) end
+  if not okC then return nil, reason("CreateShoppingList", err) end
   return #strings
 end
 
@@ -769,6 +810,6 @@ function H.DeleteShoppingList(listName, opts)
   if not exists then return false end
   if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
   local ok, err = pcall(deleteList, listName)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("DeleteShoppingList", err) end
   return true
 end

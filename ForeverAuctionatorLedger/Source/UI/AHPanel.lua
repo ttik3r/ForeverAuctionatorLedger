@@ -212,9 +212,16 @@ end
 -- Click: a sell-side row with the item in the bags puts it up for sale (Alt-click: search instead); every other row searches
 -- the item (a craft: its materials) on the AH. Shift-click: the shopping list; Ctrl-click: the Ledger window. A click that
 -- cannot do its job says why in the chat; it never opens the window.
-local function rowClick(self)
+local function rowClick(self, button)
   local e = self.e
   if not e then return end
+  if button == "RightButton" then
+    if e.itemID then
+      if GameTooltip then GameTooltip:Hide() end
+      UI.OpenItemMenu(self, e.itemID, nameOf(e))
+    end
+    return
+  end
   if IsControlKeyDown and IsControlKeyDown() then
     if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end
     return
@@ -249,6 +256,7 @@ local function rowEnter(self)
     GameTooltip:AddLine(A.L["Shift-click: add %s to the shopping list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()), 0.7, 0.7, 0.7)
   end
   GameTooltip:AddLine(A.L["Ctrl-click: open it in the Ledger"], 0.7, 0.7, 0.7)
+  if e.itemID then GameTooltip:AddLine(A.L["Right-click: the item menu"], 0.7, 0.7, 0.7) end
   GameTooltip:Show()
 end
 
@@ -358,6 +366,7 @@ local function build()
     r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
     r.amount:SetWordWrap(false)
     r.kind:SetPoint("RIGHT", r.amount, "LEFT", -4, 0) -- a long second line (a craft's materials) truncates before the amount
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", rowClick)
     r:SetScript("OnEnter", rowEnter)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -529,10 +538,10 @@ end
 
 local COLOR = { high = "|cff40ff40", medium = "|cffffd100", low = "|cffff8040", stale = "|cff9d9d9d" }
 
-local function homePrice(itemID)
+local function homePrice(itemID, link)
   local H = A.History
-  if not (H and H.HomePrice) then return nil end
-  local ok, p = pcall(H.HomePrice, itemID)
+  if not (H and H.HomePriceOf) then return nil end
+  local ok, p = pcall(H.HomePriceOf, itemID, link)
   return ok and type(p) == "number" and p > 0 and p or nil
 end
 
@@ -593,7 +602,7 @@ local function updateHint(f, db, now, char, extra)
   local text, advice
   if selected and selected.itemID then
     local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
-    local market = homePrice(selected.itemID)
+    local market = homePrice(selected.itemID, selected.link)
     local ok, h = pcall(A.ItemStats.Hint, db, item, now)
     if ok and h then text = hintText(h, market)
     elseif ok then text = "|cffffd100" .. A.L["Post at"] .. "|r " .. GREY .. A.L["no sales recorded"] .. "|r" end
