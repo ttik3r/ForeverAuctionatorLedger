@@ -29,6 +29,8 @@
 --   Marginal(demand, days, k, listed) -> chance the k-th unit you list sells within `days` (Sold(k) - Sold(k - 1))
 --   EV(units, sold, sellNet, cost, deposit, reposts) -> expected copper: sold x sellNet - (units - sold) x deposit x
 --       reposts - cost (an unsold unit is worth nothing at the horizon: the conservative reading)
+--   Market(q, own, mult) -> the item's market: q, own (your sell chance when it rests on postings of yours), demand,
+--       listed, sell, buySell, ok, reason (q's, "noDemand" or "thin")
 local A = AHLedger
 local DM = {}
 A.DealMath = DM
