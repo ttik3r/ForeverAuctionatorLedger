@@ -106,7 +106,8 @@ function S.CleanupMirror(db)
 end
 
 -- Any other named list (FAL-366: a Market watch group): the same push, whose waiting state is kept per list name in
--- db.shoppingLists[name] = specs (saved too), so several lists wait at once without overwriting each other. A newer send for the same name replaces its waiting specs. A name pushed or queued is kept in
+-- db.shoppingLists[name] = specs (saved too), so several lists wait at once without overwriting each other. A newer send
+-- for the same name replaces its waiting specs. A name pushed or queued is kept in
 -- db.shoppingSent[name] = true: the Ledger owns that list from then on (S.WasSent). Same return as S.Push.
 function S.SendList(db, listName, specs)
   local ok, why = S.Push(listName, specs)
