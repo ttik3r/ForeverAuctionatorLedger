@@ -93,8 +93,8 @@ local function handler(msg)
     elseif arg == "" then want = not A.Mode.Pro()
     else return A.Print(L["/fal pro on | off (empty toggles)"]) end
     A.Mode.Set(want)
-    A.Print(want and L["Goblinomics mode on: the window keeps your page and adds the Goblinomics tools row; the Auction House panel adds the tool tabs and price advice."]
-      or L["Goblinomics mode off: the ledger pages only, staying on your page (the Ledger page if you were on a Goblinomics-only one). Your records and settings are kept."])
+    A.Print(want and L["Goblinomics mode on: trading tools in the window, tool tabs and price advice on the AH panel."]
+      or L["Goblinomics mode off: the ledger pages only. Your records and settings are kept."])
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false

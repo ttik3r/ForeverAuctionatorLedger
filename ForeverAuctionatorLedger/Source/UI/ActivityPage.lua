@@ -219,9 +219,9 @@ function UI.CreateActivityPage(parent, ctx)
     end
     if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
     if d.estimated then
-      tip:AddLine(L["Estimated at the market price: the invoice was not readable when the mail was taken"], 1, 0.82, 0.3)
+      tip:AddLine(L["Estimated at the market price (invoice not readable)"], 1, 0.82, 0.3)
     elseif d.provisional then
-      tip:AddLine(L["Estimated from the mail subject and money: the invoice was not readable when the mail was taken"], 1, 0.82, 0.3)
+      tip:AddLine(L["Estimated from the mail (invoice not readable)"], 1, 0.82, 0.3)
     end
     if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
     if d.edited then

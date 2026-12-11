@@ -1048,8 +1048,11 @@ function UI.CreateStatsPage(parent, ctx)
       end
       if d.sellChance then
         tip:AddLine(" ")
-        tip:AddLine(A.L["Sell chance %.0f%% in %d h (%.2f sold per listed unit-day, %s)"]:format(d.sellChance * 100,
-          d.exposure.horizon, d.exposure.lambda, d.exposure.confidence), 1, 1, 1, true)
+        tip:AddLine(A.L["Sell chance %.0f%% in %d h (%s)"]:format(d.sellChance * 100,
+          d.exposure.horizon, d.exposure.confidence), 1, 1, 1, true)
+        if A.Mode.Pro() then
+          tip:AddLine(A.L["Rate: %.2f sold per listed unit-day"]:format(d.exposure.lambda), 0.6, 0.6, 0.6)
+        end
       end
       local stop = stopOf(d)
       if stop then tip:AddLine(A.L["Stop posting: %s (last 30 days)"]:format(stop), 1, 0.3, 0.3, true) end

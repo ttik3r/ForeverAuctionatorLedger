@@ -468,7 +468,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     days.Set(d.weekdays, d.bestWeekday)
     hours.hint:SetText(d.bestHour and A.L["best %s, %s"]:format(d.bestHour.label, pctText(d.bestHour.saleRate)) or A.L["no hour has enough postings yet"])
     days.hint:SetText(d.bestWeekday and A.L["best %s, %s"]:format(d.bestWeekday.label, pctText(d.bestWeekday.saleRate)) or A.L["no weekday has enough postings yet"])
-    btNote:SetText(A.L["Bar = share of posted units that sold. Number under a bar = postings. Dimmed bars have fewer than %s postings."]:format(d.minPosts)
+    btNote:SetText(A.L["Bar: share of posted units that sold. Number: postings.\nDimmed: under %s postings."]:format(d.minPosts)
       .. (d.unattributedSales > 0 and ("  " .. A.L["%s sales without a recorded posting are not counted."]:format(d.unattributedSales)) or ""))
   end
 
@@ -490,7 +490,6 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   mkNote:SetPoint("TOPLEFT", mkList.frame, "BOTTOMLEFT", 2, -12)
   local mkExplain = note(mk)
   mkExplain:SetPoint("TOPLEFT", mkNote, "BOTTOMLEFT", 0, -10)
-  mkExplain:SetText(A.L["Each sale and each expired listing is compared with the market value on that day (your own recorded daily close). Sale rate = units sold / (units sold + units that expired) in that price band; a cancel is not a failure."])
   -- Undercut regret (PriceCurve.Regret): only with enough resolved postings on both sides.
   local mkRegret = S.Text(mk, S.FONT, "LEFT", C.text)
   mkRegret:SetPoint("RIGHT", mk, "RIGHT", -2, 0)
@@ -501,6 +500,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   function mk.Refresh()
     local d = data("VsMarket")
     mkList:SetRows(d.buckets)
+    local explain = A.L["Sales and expired listings, by your price vs that day's market value.\nCancels don't count."]
+    if A.Mode.Pro() then explain = explain .. "\n" .. A.L["Sale rate = sold / (sold + expired)"] end
+    mkExplain:SetText(explain)
     if d.priced + d.unpriced == 0 then
       mkNote:SetText(A.L["No sales in this range."])
     else
@@ -579,7 +581,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   fs:HookScript("OnSizeChanged", fPlace)
   local fnote = note(fs)
   fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
-  fnote:SetText(A.L["Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs."])
+  fnote:SetText(A.L["Percent of gross sales.\nA deposit comes back when the item sells; expired and cancelled listings lose it."])
 
   function fs.Refresh()
     local d = data("Fees")
@@ -640,7 +642,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   csList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
   local csNote = textBlock(cs, nil, "foot", 6)
   csList.frame:SetPoint("BOTTOMRIGHT", csNote, "TOPRIGHT", 0, 0)
-  csNote:SetText(A.L["Click a category to show or hide its subcategories. Item types come from the client; unknown items are grouped as Unknown."])
+  csNote:SetText(A.L["Click a category to show or hide its subcategories."])
   function cs.Refresh()
     cs.data = data("Categories")
     csList:SetRows(catRows(cs.data))
@@ -826,7 +828,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     return list
   end
   local flBest, flWorst = flList(A.L["Best items"], false, "best"), flList(A.L["Worst items"], true, "worst")
-  flNote:SetText(A.L["A flip is a sale of units bought on the AH earlier (oldest purchase first). Profit = sale minus AH cut, purchase price and deposits lost on relists in between. ROI = profit over what the units cost."])
+  flNote:SetText(A.L["A flip: selling units you bought on the AH (oldest first).\nProfit = sale - AH cut - price paid - deposits lost\nROI = profit / cost"])
   local function holdText(sec)
     if not sec then return "-" end
     if sec < 3600 then return A.L["<1 h"] end
@@ -891,7 +893,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"] })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
-  cfNote:SetText(A.L["Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus what the reagents cost when you crafted (sold units beyond what you crafted are not counted); ~ marks an estimate: crafts recorded before costs were kept take their reagents at today's prices. Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute."])
+  cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and auctions.\nProfit = sales - AH cut - reagent cost at craft time\n~ = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
   cfList.frame:SetPoint("RIGHT", cf, "RIGHT", 0, 0)
   cfList.frame:SetPoint("BOTTOM", cfNote, "TOP", 0, 10)
   function cf.Refresh()
@@ -975,7 +977,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local bwEmpty = note(bw)
   bwEmpty:SetPoint("TOPLEFT", bwPremium, "BOTTOMLEFT", 2, 0)
   bwEmpty:SetText(A.L["Visit a Blackwater auctioneer and scan to collect prices."])
-  bwNote:SetText(A.L["Profit per unit from the last 14 days of daily closes (median), after the AH cut of the side you sell on (5% home, 15% Blackwater); deposits are not counted. Data: high = 3+ days with prices on both sides, medium = 3+ days on each side, low = fewer. Blackwater has less volume, so a listed price is not a guaranteed sale."])
+  bwNote:SetText(A.L["Profit per unit = 14-day median - AH cut where you sell (5% home, 15% Blackwater)\nData: high = 3+ days priced on both sides, medium = 3+ on each, low = fewer.\nBlackwater sells less, so a listing may not sell."])
   function bw.Refresh()
     local d = bwData()
     local rows = {}

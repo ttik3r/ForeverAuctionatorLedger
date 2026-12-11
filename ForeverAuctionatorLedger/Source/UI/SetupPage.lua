@@ -195,12 +195,12 @@ function UI.CreateSetupPage(parent, ctx)
   local skip = S.FitWidth(S.Button(foot, L["Skip setup"], 90, 22, function() page:Skip() end), 90)
   skip:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
   tip(skip, function()
-    if Setup.First() then return L["Skip setup: what you picked stays, the rest keeps the usual settings. /fal setup opens it again."] end
-    return L["Skip setup: profile %s keeps the usual settings. /fal setup opens it again."]:format(A.Profiles.Active())
+    if Setup.First() then return L["What you picked stays; the rest is the usual.\n/fal setup opens it again."] end
+    return L["Profile %s keeps the usual settings.\n/fal setup opens it again."]:format(A.Profiles.Active())
   end)
   local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, 22, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
-  tip(usual, L["Ledger mode, no alts and the imports that have something to add, for whatever is not answered yet."])
+  tip(usual, L["For what you haven't answered: Ledger mode, no alts, and any imports with data."])
   local hint = S.Text(foot, S.FONT_SMALL, "RIGHT", C.dim)
 
   local function stepFrame(key)
@@ -400,8 +400,8 @@ function UI.CreateSetupPage(parent, ctx)
     end
     local src = MH.Source()
     local bag = src and MH.SOURCE_NAME[src]
-    altsHow:SetText(bag and L["At the mailbox, items in your %s Auction category are offered for mail to the AH alt, Disenchant ones to the disenchanter. Settings > Mail helper changes it."]:format(bag)
-      or L["At the mailbox, items to sell are offered for mail to the AH alt, items to disenchant to the disenchanter. Settings > Mail helper changes it."])
+    altsHow:SetText(bag and L["At the mailbox, your %s Auction items go to the AH alt, Disenchant ones to the disenchanter.\nChange it in Settings > Mail helper."]:format(bag)
+      or L["At the mailbox, items to sell go to the AH alt, items to disenchant to the disenchanter.\nChange it in Settings > Mail helper."])
     altsGo:ClearAllPoints()
     altsGo:SetPoint("TOPRIGHT", altsF, "TOPRIGHT", 0, -y)
     altsHow:ClearAllPoints()

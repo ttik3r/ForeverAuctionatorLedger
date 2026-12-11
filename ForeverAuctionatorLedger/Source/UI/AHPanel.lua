@@ -410,7 +410,7 @@ local function build()
   f.cancelBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(A.L["Opens Auctionator's Cancelling tab. Its scan checks live prices. Cancelling loses the deposit."], 1, 1, 1, 1, true)
+    GameTooltip:SetText(A.L["Opens Auctionator's Cancelling tab.\nCancelling loses the deposit."], 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f.cancelBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

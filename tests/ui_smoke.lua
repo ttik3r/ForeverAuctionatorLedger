@@ -4020,7 +4020,7 @@ do
   Sk.SetTheme("stone"); Sk.ApplyTextSize(0); win:SetSize(w, h)
   view.gob:GetScript("OnEnter")(view.gob)
   local tip = tipText()
-  check(tip:find("keeps your page", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip describes page retention, not a Goblinomics-only Bags tab")
+  check(tip:find("Your records stay the same", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip says records stay the same, not a Goblinomics-only Bags tab")
   view.gob:GetScript("OnLeave")(view.gob)
   A.UI.OpenPage("stats"); A.Mode.Set(true); view:SetTrade("plan"); tickSeconds(0.3)
   check(view.page == "goldmaking" and view.trade == "plan", "Plan is open before switching Goblinomics off")
@@ -4221,7 +4221,7 @@ do
     local shown = false
     for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
     check(not shown and (de.stats.stale or 0) >= 1, "a listing last seen 3 days ago should be no disenchant row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
       "the disenchant info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     A.DEDeals.ResetCache(); A.Data.Changed()
@@ -4364,7 +4364,7 @@ do
     local shown = false
     for _, r in ipairs(vd.rows) do if r.itemID == top.itemID then shown = true end end
     check(not shown and (vd.stats.stale or 0) >= 1, "a vendor listing last seen 3 days ago should be no row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
       "the vendor info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     VD.ResetCache(); A.Data.Changed()
@@ -7689,7 +7689,7 @@ do
       check(MH.Alt(1) == first, "Setup: key 1 should pick the first alt as AH alt")
       SP:Key(math.min(#MH.Alts(A.DB.Get()), 7) + 1); tickSeconds(0.2)
       check(MH.Alt(2) == nil, "Setup: the Not yet key should leave the disenchanter empty")
-      check(visibleTexts():find("Settings > Mail helper changes it.", 1, true), "Setup: the mail helper line is missing")
+      check(visibleTexts():find("Change it in Settings > Mail helper.", 1, true), "Setup: the mail helper line is missing")
       click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
     end
     check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
@@ -9121,7 +9121,7 @@ do
   for _, g in ipairs(M.GROUPS) do check(t:find(g.label, 1, true), "Modules is missing the heading " .. g.label) end
   for _, m in ipairs(M.LIST) do
     check(t:find(m.label, 1, true), "Modules is missing the switch " .. m.label)
-    check(t:find(m.note, 1, true), "Modules is missing the note of " .. m.label)
+    check(t:find((m.note:gsub("\n", "")), 1, true), "Modules is missing the note of " .. m.label)
   end
   check(not visibleButton("Activity") or visibleButton("Activity") == view.tabs.activity, "Activity is core, not a switch")
   check(sp.scroll:GetVerticalScrollRange() > 0, "the Modules section should scroll to reach its last switch")
@@ -10499,7 +10499,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     check(sp.section == "data" and inSettingsScroll(visibleButton("Undo last import")), "the hit did not land on Undo last import")
     -- a row inside a module's block (it dims with the module) is under its tab's bar
     sp.search:SetText("gold only button beside")
-    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are")
+    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox (takes just the gold)")
     check(goldRow, "a Mail helper row is not under the Chat & alerts > Mail helper bar")
     sp:ClearSearch()
     sp.search:SetText("undo last import"); tickSeconds(0.2)

@@ -177,7 +177,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
       tip:AddLine(" ")
       tip:AddDoubleLine(L["On \"%s\""]:format(T.LIST_NAME), T.Status(r), 0.75, 0.75, 0.75, 1, 1, 1)
       local how = r.kind == "craft" and L["Its materials go on the list while the craft profits."]
-        or r.kind == "cap" and L["No target of its own: the Sniper's stock cap (Settings > Goblinomics > Recommended). The Sniper buys up to it."]
+        or r.kind == "cap" and L["No target of its own: the Sniper buys up to its stock cap."]
         or r.ended and L["The set has ended: move its day (Edit set) to use it again."]
         or L["The units short go on the list."]
       tip:AddLine(how, 0.8, 0.8, 0.8, true)
@@ -191,7 +191,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   note:SetWordWrap(true)
   note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 8)
   note:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 8)
-  note:SetText(L["What is short goes on one Auctionator shopping list, \"%s\": a craft's materials while it profits, other items themselves. Sniper cap rows are the Sniper's limit for items with no target."]:format(T.LIST_NAME))
+  note:SetText(L["What you're short goes on the shopping list \"%s\".\nCrafts add their materials while they profit.\nSniper cap rows: the Sniper's limit for items with no target."]:format(T.LIST_NAME))
   p.note = note
   list.frame:SetPoint("BOTTOM", note, "TOP", 0, 8)
 
