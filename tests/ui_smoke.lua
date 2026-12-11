@@ -320,9 +320,9 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has five tabs, Bags right of Market; trading navigation is separate.
+-- The Ledger nav has six tabs, Crafts between Market and Bags; trading navigation is separate.
 do
-  local order, last = { "ledger", "activity", "market", "bags", "stats" }, -1
+  local order, last = { "ledger", "activity", "market", "crafts", "bags", "stats" }, -1
   for _, key in ipairs(order) do
     local tab = view.tabs[key]
     check(tab, "nav tab " .. key .. " missing")
@@ -3918,6 +3918,54 @@ do
   check(view.page == "goldmaking" and view.trade == "plan", "Plan is open before switching Goblinomics off")
   A.Mode.Set(false); tickSeconds(0.3)
   check(view.page == "ledger", "Plan -> off lands on the Ledger page, got " .. tostring(view.page))
+  -- FAL-375: Crafts is a Ledger-mode tab too, between Market and Bags, on the same page and tool as in Goblinomics;
+  -- the mode switch keeps it in both directions, and the tab goes with the Crafts module.
+  do
+    goTo("Ledger", "ledger")
+    local tab = view.tabs.crafts
+    check(visible(tab), "Ledger mode: the Crafts tab should show")
+    check(tab and tab:GetLeft() > view.tabs.market:GetLeft() and tab:GetLeft() < view.tabs.bags:GetLeft(), "Ledger mode: Crafts should sit between Market and Bags")
+    click(tab, "Ledger mode Crafts tab"); tickSeconds(0.3); checkNoErrors("Crafts tab in Ledger mode")
+    local gm = view.pages.goldmaking
+    check(not A.Mode.Pro() and view.page == "goldmaking" and view.trade == "crafts" and visible(gm.clist.frame), "the Ledger-mode Crafts tab should open Crafts")
+    check(tab.selected and not view.tabs.ledger.selected and not view.tabs.market.selected, "the Crafts tab should be the selected Ledger tab")
+    check(visible(view.filters) and not visible(view.rangeDrop), "Crafts in Ledger mode: Filters show and the range does not, as in Goblinomics")
+    check((win.titleFS:GetText() or ""):find("Crafts", 1, true), "Crafts in Ledger mode: the title should name Crafts")
+    click(view.gob, "Goblinomics on with Crafts open"); tickSeconds(0.3); checkNoErrors("Crafts: off -> on")
+    check(A.Mode.Pro() and view.page == "goldmaking" and view.trade == "crafts" and view.tradeTabs.crafts.selected and visible(gm.clist.frame),
+      "off -> on with Crafts open should stay on Crafts")
+    click(view.gob, "Goblinomics off with Crafts open"); tickSeconds(0.3); checkNoErrors("Crafts: on -> off")
+    check(not A.Mode.Pro() and view.page == "goldmaking" and view.trade == "crafts" and tab.selected and visible(gm.clist.frame),
+      "on -> off with Crafts open should stay on Crafts")
+    A.UI.OpenPage("settings"); tickSeconds(0.2); view:CloseSettings(); tickSeconds(0.2)
+    check(view.page == "goldmaking" and view.trade == "crafts", "closing Settings should go back to Crafts in Ledger mode")
+    A.Modules.Set("crafts", false); tickSeconds(0.3)
+    check(not visible(tab) and view.page ~= "goldmaking", "Crafts module off: the Ledger-mode tab goes and the page hands over")
+    view:SetTrade("crafts"); tickSeconds(0.2)
+    check(view.page ~= "goldmaking", "Crafts module off: the Ledger-mode Crafts destination should not open")
+    A.Modules.Set("crafts", true); tickSeconds(0.3)
+    check(visible(tab), "Crafts module on: the Ledger-mode tab returns")
+    -- a Goblinomics-only tool never opens in Ledger mode
+    A.Mode.Set(true); view:SetTrade("snipe"); A.Mode.Set(false); tickSeconds(0.3)
+    check(view.page == "ledger", "Sniper -> off lands on the Ledger page, got " .. tostring(view.page))
+    A.UI.OpenPage("goldmaking"); tickSeconds(0.2)
+    check(view.page == "ledger", "Ledger mode should not open the Goldmaking page on Sniper")
+    -- the Ledger tabs fold into More when the row runs out of room
+    local inset0 = view.navInset or 0
+    view:SetNavInset(inset0 + 560); tickSeconds(0.3)
+    local flow = view.ledgerFlow
+    check(visible(flow.more) and #flow.hidden > 0, "a narrow Ledger tab row should fold into More")
+    local folded
+    for _, it in ipairs(flow.hidden) do if it.entry.key == "crafts" then folded = it end end
+    check(folded and not visible(tab), "Crafts should be folded into More")
+    if folded then
+      click(menuEntry(openMenu(flow.more, "Ledger More menu"), folded.label), "Ledger More > Crafts"); tickSeconds(0.3)
+      check(view.page == "goldmaking" and view.trade == "crafts", "More > Crafts should open Crafts")
+    end
+    view:SetNavInset(inset0); tickSeconds(0.3)
+    check(visible(tab) and not visible(flow.more), "the Ledger tabs should return at normal width")
+    checkNoErrors("Crafts in Ledger mode")
+  end
   A.Mode.Set(true); tickSeconds(0.3)
   A.UI.OpenPage("ledger"); tickSeconds(0.2)
 
@@ -7591,7 +7639,8 @@ do
         for _, b in ipairs({view.gear, view.filters, view.rangeDrop}) do
           if visible(b) and b:GetParent() ~= win then frames[#frames + 1] = b end
         end
-        if pro and visible(view.tradeFlow.more) then frames[#frames + 1] = view.tradeFlow.more end
+        local more = pro and view.tradeFlow.more or view.ledgerFlow.more
+        if visible(more) then frames[#frames + 1] = more end
         for _, t in pairs(pro and view.tradeTabs or view.tabs) do if visible(t) then frames[#frames + 1] = t end end
         local where = skin .. (pro and " on" or " off")
         if os.getenv("NAVDBG") then
