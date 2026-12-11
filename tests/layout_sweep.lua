@@ -76,7 +76,7 @@ local function modePass(ctx, cell, pro, opts)
       A.UI.ChangedNow()
     end
   end
-  do -- Goblinomics: every Goldmaking tool; Ledger mode: its Ledger-mode tools (Crafts)
+  do -- Goblinomics: every Goldmaking tool; Ledger mode: its Ledger-mode tools (Crates)
     for _, m in ipairs(A.UI.GOLD_MODES or {}) do
       local mod = A.Modules.ForTool(m[1])
       if (pro or A.UI.LedgerTool(m[1])) and (mod == nil or A.Modules.On(mod)) then
@@ -237,8 +237,8 @@ local function modePass(ctx, cell, pro, opts)
     ctx.tick(1)
   end
 
-  -- Craft detail: the first Crafts row opened (both modes; needs a recipe in the data)
-  if A.Modules.ToolOn("crafts") then
+  -- Craft detail: the first Crafts row opened (Goblinomics: Crafts is no Ledger-mode tab; needs a recipe in the data)
+  if pro and A.Modules.ToolOn("crafts") then
     view:SetTrade("crafts")
     ctx.tick(1)
     local dp = view.pages.goldmaking
