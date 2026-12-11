@@ -694,6 +694,197 @@ return {
     end,
   },
 
+  {
+    name = "goblinomics-plan-top-row",
+    title = "The Plan's top row reads Invest, Min profit, Quick, Week and the gold on hand; an empty Invest plans with all of it",
+    covers = { "fal-367-plan-top-row" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    phases = {
+      function(P)
+        P.step("an earlier version kept 50g back from the Plan")
+        P.game("the saved settings hold a Plan reserve of 50g", function() P.db().settings.planReserve = 500000 end)
+      end,
+      function(P)
+        local A = P.A
+        local U = A.Util
+        P.step("open the Plan after the update")
+        P.open("plan")
+        P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
+        local pv = sniperPage(P).planView
+        local gold = GetMoney()
+        P.eq(A.DB.Get().settings.planReserve, nil, "the old reserve is gone from the settings")
+        P.eq(A.DB.Get().settings.planInvest, nil, "Invest is empty")
+        P.eq(pv.result.amount, gold, "an empty Invest plans with all the gold on hand, nothing kept back")
+        P.eq(pv.box.edit.placeholder:GetText(), U.PlainMoney(gold), "the empty Invest box offers the gold on hand")
+
+        P.step("read the top row from left to right")
+        local function right(f) local l, _, w = f:GetRect(); return l + w end
+        local investLabel
+        for _, r in ipairs({ pv.frame:GetRegions() }) do
+          if r.GetText and P.Ids.plain(r:GetText() or ""):upper() == "INVEST" then investLabel = r end
+        end
+        if not P.expect(investLabel, "the Invest label is drawn") then return end
+        local order = { { "Invest label", investLabel }, { "Invest box", pv.box }, { "Min profit box", pv.minBox },
+          { "Quick", pv.quick }, { "Week", pv.week }, { "gold on hand", pv.hint } }
+        for i = 2, #order do
+          P.expect(order[i][2]:GetLeft() >= right(order[i - 1][2]) - 0.5, order[i][1] .. " sits right of " .. order[i - 1][1])
+        end
+        P.expect(math.abs(right(pv.hint) - right(pv.frame)) <= 3, "the gold on hand sits at the right end")
+        P.expect(pv.hint:GetText():find("on hand", 1, true), "the right end says the gold is on hand", pv.hint:GetText())
+        P.notSee("Reserve", "the top row has no Reserve")
+        P.look("plan top row")
+
+        P.step("amounts take gold, silver and copper, and silver rolls over")
+        P.type(pv.box.edit, "1050s", { enter = true })
+        P.eq(A.DB.Get().settings.planInvest, 105000, "1050s is saved as 10g 50s")
+        P.eq(pv.box:GetText(), "10g 50s", "the box shows 10g 50s")
+        P.eq(pv.result.amount, 105000, "the Plan invests the typed amount")
+        P.type(pv.box.edit, "", { enter = true })
+        P.eq(A.DB.Get().settings.planInvest, nil, "an empty box clears the amount")
+        P.eq(pv.result.amount, gold, "and the Plan is back to all the gold on hand")
+
+        P.step("the smallest window folds Quick and Week under the boxes")
+        P.size(840, 498)
+        P.textSize("largest")
+        local ml, _, mw = pv.minBox:GetRect()
+        local ql, qb, _, qh = pv.quick:GetRect()
+        local _, mb = pv.minBox:GetRect()
+        P.expect(ql >= ml + mw - 0.5 or qb + qh <= mb + 0.5, "Quick never sits on the Min profit box")
+        P.expect(right(pv.week) <= right(pv.frame) + 0.5, "Week stays on the page")
+        P.expect(pv.hint:GetText() == "" or right(pv.hint) <= right(pv.frame) + 0.5, "the gold on hand stays on the page")
+        P.look("plan top row, smallest")
+        P.textSize("normal")
+        P.size(960, 588)
+
+        P.step("Settings has no Plan reserve")
+        P.open("settings")
+        P.type(P.view().pages.settings.search.edit, "reserve")
+        P.see("No setting matches.", "nothing in Settings keeps gold back from the Plan")
+      end,
+    },
+  },
+  {
+    name = "goblinomics-plan-scan-hint",
+    title = "An empty Plan says to scan the AH in Sniper for new buys",
+    covers = { "fal-372-plan-scan-hint" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local HINT = "scan the AH in Sniper for new buys"
+      P.step("a Min profit nothing reaches")
+      P.open("plan")
+      P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
+      local pv = sniperPage(P).planView
+      P.type(pv.minBox.edit, "9999g", { enter = true })
+      P.eq(#pv.result.steps, 0, "nothing reaches 9999g")
+      P.see("Lower Min profit, or " .. HINT .. ".", "the empty plan says where new buys come from")
+      P.look("plan, nothing reaches the minimum")
+      P.type(pv.minBox.edit, "", { enter = true })
+
+      P.step("only Sniper on, and no scan yet")
+      P.game("modules off in the saved settings", function()
+        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+      end)
+      P.open("snipe")
+      P.open("plan")
+      P.eq(#pv.result.steps, 0, "there is nothing to invest in")
+      P.see("Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts.",
+        "the empty plan names the scan as the way to new buys")
+      P.see("Scan the AH in Sniper", "the banner points at the scan")
+      P.look("plan, nothing to invest in")
+      P.click("Open Sniper")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Sniper lands on the Sniper tool")
+    end,
+  },
+  {
+    name = "goblinomics-plan-picks",
+    title = "With no Sniper scan the Plan buys Recommended deals one unit each, its Profit matches the summary, and a sold-out deal leaves",
+    covers = { "fal-364-plan-picks" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local DAYS, ID = 14, 7077
+      local function planRows(pv)
+        local out = {}
+        for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
+          local d = c.f.data
+          if d and not d.divider and d.itemID then out[#out + 1] = { d = d, row = c.f } end
+        end
+        return out
+      end
+      local function pickRow(pv)
+        for _, r in ipairs(planRows(pv)) do if r.d.itemID == ID then return r end end
+      end
+      local function cellText(pv, row, key)
+        for i, col in ipairs(pv.list.columns) do
+          if col.key == key then local c = row.cells and row.cells[i]; return c and c.fs and P.Ids.plain(c.fs:GetText() or "") or "" end
+        end
+        return ""
+      end
+
+      P.step("the player keeps to buying: Disenchant, Vendor and Crafts are off")
+      P.game("modules off in the saved settings", function()
+        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+      end)
+      P.step("Auctionator sees one real dip")
+      -- usual 28g, 15g today, steady for two weeks, about four units a day leave short listings
+      auctionatorPrices(P, ID, { lows = dipToday(280000, DAYS, 150000), listed = listedFalling(60, 4, DAYS) })
+      auctionatorScanned(P)
+      P.wait(65) -- the add-on reads Auctionator's prices again after a minute
+      P.open("snipe")
+      P.see("Recommended (1)", "Sniper recommends the dip")
+
+      P.step("the Plan buys the Recommended deal without a scan")
+      P.open("plan")
+      P.wait(2)
+      local pv = sniperPage(P).planView
+      P.eq(A.Sniper.Status().total, 0, "there is no Sniper scan this session")
+      local r = pickRow(pv)
+      if not P.expect(r, "the Plan lists the Recommended deal") then return end
+      P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
+      P.eq(r.d.gold, 150000, "at the price Auctionator saw")
+      local tip = P.hover(r.row) or ""
+      P.expect(tip:find("as Auctionator saw it today, not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
+      P.unhover()
+      P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
+      P.look("plan with a Recommended deal")
+
+      P.step("Profit is the expected profit the summary adds up")
+      local sum = 0
+      for _, x in ipairs(planRows(pv)) do
+        if x.d.step then sum = sum + math.floor(x.d.net + 0.5) end
+        local want = P.Ids.plain(A.UI.Skin.Signed(math.floor(x.d.net + 0.5), A.Util.CoinsShort)):gsub("%s", "")
+        P.eq(cellText(pv, x.row, "profit"):gsub("%s", ""), want, tostring(x.d.itemName) .. ": the Profit cell shows the expected profit")
+        P.expect(x.d.net < x.d.profit or x.d.chance >= 1, tostring(x.d.itemName) .. ": expected profit is under the profit if everything sells")
+      end
+      P.expect(math.abs(sum - math.floor(pv.result.totals.net + 0.5)) <= #planRows(pv), "the funded rows' Profit adds up to the summary (" .. sum .. " against " .. pv.result.totals.net .. ")")
+
+      P.step("a click opens the deal in Sniper Recommended")
+      P.click(r.row)
+      P.see("Open in Sniper", "the detail offers Sniper")
+      P.click("Open in Sniper")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "the click lands on Sniper")
+      P.expect(sniperPage(P).plist.frame:IsVisible(), "on the Recommended list")
+      P.expect(rowOf(P, sniperPage(P).plist, function(d) return d.itemID == ID end), "the deal's row is on screen")
+
+      P.step("the deal sells out at the next scan")
+      P.game("this morning's scan record shows the dip sold out", function()
+        local db, now = A.DB.Get(), time()
+        local house = A.ScanDiff.House(A.Sniper.ResaleAH())
+        db.scanDiff = db.scanDiff or {}
+        db.scanDiff[house] = db.scanDiff[house] or {}
+        db.scanDiff[house][ID] = { { now - 3600, 6, 150000 }, { now - 60, 0 } }
+      end)
+      P.open("plan")
+      P.wait(2)
+      P.expect(pickRow(pv) == nil, "a deal sold out since Auctionator saw it leaves the Plan")
+      P.look("plan after the deal sold out")
+    end,
+  },
+
   -- --------------------------------------------------------------------------------------------- Sniper layout
   {
     name = "goblinomics-sniper-lists",
