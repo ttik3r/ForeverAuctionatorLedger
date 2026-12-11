@@ -33,7 +33,6 @@ local PAD = 8
 local KINDS = P.KINDS
 local CONF = { high = "green", medium = "orange", low = "red" }
 
-local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
 
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
@@ -49,10 +48,18 @@ function UI.CreatePlanView(parent, ctx, opts)
   f:Hide()
 
   -- ## Top row: Invest, Min profit, Quick | Week, the gold on hand
+  -- A box saves settings[key] (copper; empty = none, and 0 too except for Min profit, where 0 means no floor):
+  -- UI.MoneyBox reads it on Enter or when the box loses focus; a typo keeps the saved amount.
+  local function save(key)
+    return function(v)
+      UI.Settings()[key] = v and (v > 0 or key == "planMinProfit") and v or nil
+      view:Refresh()
+    end
+  end
   local investLabel = S.Label(f, A.L["Invest"])
-  local box = S.SearchBox(f, "0g")
+  local box = UI.MoneyBox(f, "0g", save("planInvest"))
   local minLabel = S.Label(f, A.L["Min profit"])
-  local minBox = S.SearchBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT))
+  local minBox = UI.MoneyBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT), save("planMinProfit"))
   local quick = S.Button(f, A.L["Quick (2 days)"], 110, nil, function() view:SetHorizon("quick") end)
   local week = S.Button(f, A.L["Week (7 days)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
@@ -60,20 +67,6 @@ function UI.CreatePlanView(parent, ctx, opts)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
   view.box, view.minBox, view.quick, view.week, view.hint = box, minBox, quick, week, hint
-  -- a box fits an amount in gold, silver and copper (and what it shows or offers) at the current text size: the edit
-  -- sits 8 px in from each side of the box, and its own text insets come on top
-  local measure = S.Text(f, S.FONT)
-  measure:Hide()
-  local SAMPLE, BOX_MAX = "99g 99s 99c", 160
-  local function fitBox(b, minW)
-    local w = 0
-    for _, t in ipairs({ SAMPLE, b.shown or "", b.edit.placeholder:GetText() or "" }) do
-      measure:SetText(t)
-      w = math.max(w, measure:GetUnboundedStringWidth())
-    end
-    local l, r = b.edit:GetTextInsets()
-    b:SetWidth(math.min(BOX_MAX, math.max(minW, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
-  end
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -229,8 +222,8 @@ function UI.CreatePlanView(parent, ctx, opts)
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
     local nf, sf = fh("normal"), fh("small")
-    fitBox(box, 110)
-    fitBox(minBox, 70)
+    UI.FitMoneyBox(box, 110)
+    UI.FitMoneyBox(minBox, 70)
     -- Quick | Week (and the gold on hand) go to a second line when the row is too narrow for both boxes and them
     local boxesW = investLabel:GetUnboundedStringWidth() + 8 + box:GetWidth() + 12 + minLabel:GetUnboundedStringWidth() + 8 + minBox:GetWidth()
     local fold = boxesW + 12 + quick:GetWidth() + 4 + week:GetWidth() > (f:GetWidth() or 0) - 4
@@ -313,28 +306,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     UI.Settings().planHorizon = h == "week" and "week" or nil
     self:Refresh()
   end
-
-  -- A money box saved in settings[key] (copper; empty = none, and 0 too except for Min profit, where 0 means no floor) when Enter is pressed or it loses focus.
-  local function moneyBox(b, key)
-    local function commit()
-      local text = trim(b:GetText())
-      if text == b.shown then return end
-      local v = A.Cost.ParseMoney(text)
-      -- a typo keeps the saved amount and puts it back in the box; an empty box clears it
-      if text ~= "" and not v then
-        A.Print(A.L["not an amount: %s"]:format(text))
-        b:SetText(b.shown or "")
-        return
-      end
-      -- Min profit keeps a typed 0 (no floor); an empty box is the default
-      UI.Settings()[key] = v and (v > 0 or key == "planMinProfit") and v or nil
-      view:Refresh()
-    end
-    b.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
-    b.edit:HookScript("OnEditFocusLost", commit)
-  end
-  moneyBox(box, "planInvest")
-  moneyBox(minBox, "planMinProfit")
 
   -- ## Refresh
   -- Every action in display order: funded rows, the divider, the rest. Sets a.key (selection follows the action).

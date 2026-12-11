@@ -104,6 +104,19 @@ local function modePass(ctx, cell, pro, opts)
           settings.planInvest = saved
           plan:Refresh()
         end
+        if m[1] == "snipe" then
+          -- FAL-421: Recommended with Min profit and Max price at their widest, then My list, where the boxes go
+          local settings, page = A.UI.Settings(), view.pages.goldmaking
+          local minKept, maxKept, viewKept = settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView
+          settings.sniperMinProfit, settings.sniperMaxPrice = 999999, 999999
+          page:Refresh()
+          state("goldmaking snipe filters set")
+          settings.sniperView = "list"
+          page:Refresh()
+          state("goldmaking snipe my list")
+          settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView = minKept, maxKept, viewKept
+          page:Refresh()
+        end
       end
     end
   end

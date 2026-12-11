@@ -28,7 +28,10 @@
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
 --                   the first walk at once: a Scan needs its result now.
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
---   MinVolume(s) / MinProfit(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
+--   MinVolume(s) / MinProfit(s) / ScanTop(s)   the settings with their defaults (s = db.settings). MinProfit is the
+--                   Sniper tab's Min profit box.
+--   MaxPrice(s)     the Sniper tab's Max price box (copper per unit, nil = no limit): the Recommended view hides the
+--                   rows priced above it; the picks themselves and what Scan searches stay as they are.
 -- Score = profit per unit, x (1 + the item's realised flip ROI, capped at 1) when you flipped it 2 or more
 -- times at a profit (Flips.ItemROI): items you have resold well before rank higher.
 local A = AHLedger
@@ -44,7 +47,6 @@ P.DEFAULT_MIN_PROFIT = 10000      -- copper per unit after the cut (1g)
 P.DEFAULT_SCAN_TOP = 50
 P.FLIP_MIN = 2                    -- realised flips before an item's flip ROI boosts its score
 P.VOLUME_CHOICES = { 1, 3, 5, 10, 25, 50 }
-P.PROFIT_CHOICES = { 1000, 5000, 10000, 50000, 100000, 500000 }
 P.SCAN_CHOICES = { 25, 50, 100, 200 }
 
 local function num(v, lo, hi) return type(v) == "number" and v >= lo and v <= hi end
@@ -62,6 +64,11 @@ end
 function P.ScanTop(s)
   local v = s and s.sniperScanTop
   return num(v, 1, 1000) and math.floor(v) or P.DEFAULT_SCAN_TOP
+end
+
+function P.MaxPrice(s)
+  local v = s and s.sniperMaxPrice
+  return num(v, 1, 1e12) and math.floor(v) or nil
 end
 
 local function settings()

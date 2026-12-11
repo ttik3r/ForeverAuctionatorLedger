@@ -136,6 +136,49 @@ function UI.FilterHint(o)
   return out[1] and table.concat(out, "; ") or nil
 end
 
+-- A money box (Plan's Invest and Min profit, the Sniper's Min profit and Max price): an S.SearchBox read with
+-- Cost.ParseMoney ("2g", "50s", "1g 50s", "12.5"). box.shown is the saved amount as text, which the owner sets and the
+-- box shows while it is not edited. onValue(copper, or nil for an empty box) runs on Enter and when the box loses focus,
+-- and with live also after each pause in typing (S.SearchBox's delay) while the text is an amount. A typo prints on
+-- Enter or focus loss and puts box.shown back.
+function UI.MoneyBox(parent, placeholder, onValue, live)
+  local b
+  local function apply(text, final)
+    text = ((text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if text == b.shown then return end
+    local v = A.Cost.ParseMoney(text)
+    if text ~= "" and not v then
+      if final then
+        A.Print(L["not an amount: %s"]:format(text))
+        b:SetText(b.shown or "")
+      end
+      return
+    end
+    onValue(v)
+  end
+  b = UI.Skin.SearchBox(parent, placeholder, live and function(text) apply(text) end or nil)
+  b.edit:HookScript("OnEnterPressed", function(e) apply(b:GetText(), true); e:ClearFocus() end)
+  b.edit:HookScript("OnEditFocusLost", function() apply(b:GetText(), true) end)
+  return b
+end
+
+-- A money box's width at the current text size: room for "99g 99s 99c", what it shows (box.shown) and its
+-- placeholder, at least minW and at most 160 px. The edit sits 8 px in from each side, and its own text insets come on top.
+function UI.FitMoneyBox(b, minW)
+  local S = UI.Skin
+  if not b.measure then
+    b.measure = S.Text(b, S.FONT)
+    b.measure:Hide()
+  end
+  local w = 0
+  for _, t in ipairs({ "99g 99s 99c", b.shown or "", b.edit.placeholder:GetText() or "" }) do
+    b.measure:SetText(t)
+    w = math.max(w, b.measure:GetUnboundedStringWidth())
+  end
+  local l, r = b.edit:GetTextInsets()
+  b:SetWidth(math.min(160, math.max(minW, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
+end
+
 -- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
 -- CreateButton, CreateTitle, CreateDivider.
 function UI.OpenMenu(owner, gen)

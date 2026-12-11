@@ -12,7 +12,8 @@
 --     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
 --     a click, key press or wheel tick, one purchase each. Each hit carries a trust score (Ledger/Trust.lua,
 --     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" (toolbar) is on
---     (settings.sniperShowRisky). The toolbar's info line carries the scan's summary and messages. Above the
+--     (settings.sniperShowRisky). The toolbar's info line carries the scan's summary and messages; on Recommended
+--     the toolbar opens with Min profit and Max price (settings.sniperMinProfit / sniperMaxPrice). Above the
 --     results, the deals you bought through the Sniper and how
 --     they resold, per trust level of the hit (Ledger/Outcomes.lua calibration; top items on hover);
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
@@ -207,6 +208,23 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   riskyBtn:Hide()
   page.riskyButton = riskyBtn
+  -- Snipe, Recommended view only: Min profit (settings.sniperMinProfit, SniperPicks.MinProfit: profit per unit after the
+  -- AH cut; empty = the default, 0 = any profit) and Max price (settings.sniperMaxPrice, SniperPicks.MaxPrice: price now
+  -- per unit; empty = no limit) open the bar on the left. The list follows them as you type (UI.MoneyBox live).
+  local Picks = A.SniperPicks
+  local function saveFilter(key)
+    return function(v)
+      UI.Settings()[key] = v and (v > 0 or key == "sniperMinProfit") and v or nil
+      page:RefreshSnipe()
+    end
+  end
+  local minLabel = S.Label(bar, L["Min profit"])
+  local minBox = UI.MoneyBox(bar, U.PlainMoney(Picks.DEFAULT_MIN_PROFIT), saveFilter("sniperMinProfit"), true)
+  local maxLabel = S.Label(bar, L["Max price"])
+  local maxBox = UI.MoneyBox(bar, L["any"], saveFilter("sniperMaxPrice"), true)
+  page.minProfitBox, page.maxPriceBox = minBox, maxBox
+  local filters = { minLabel, minBox, maxLabel, maxBox }
+  for _, w in ipairs(filters) do w:Hide() end
   -- Disenchant only (Disenchant helper module): opens the Disenchant helper (UI/DEHelper.lua), as the Bags page's
   -- Disenchant button does.
   local helperBtn = S.FitWidth(S.Button(bar, L["Disenchant helper"], 90, BTN_H - 4, function() UI.OpenDisenchant() end), 90)
@@ -217,14 +235,32 @@ function UI.CreateSniperPage(parent, ctx)
   function page:ArrangeBar()
     if self.arranging then return end
     self.arranging = true
+    local filtersOn = minBox:IsShown()
     local reserve = create:IsShown() and (create:GetWidth() + 8) or 0
     local ih = math.max(math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3, help:GetHeight())
-    local h = math.max(ih, create:IsShown() and create:GetHeight() or 0)
+    local h = math.max(ih, create:IsShown() and create:GetHeight() or 0, filtersOn and minBox:GetHeight() or 0)
     local top = -math.floor((h - ih) / 2) -- the info line and the (?) sit centred beside the button
     help:ClearAllPoints()
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
+    -- the Min profit and Max price boxes come first on the left; the info line starts after them
+    local left = 8 -- the page edge is the window's border: keep the text off it
+    if filtersOn then
+      UI.FitMoneyBox(minBox, 70)
+      UI.FitMoneyBox(maxBox, 70)
+      local y = -math.floor(h / 2)
+      minLabel:ClearAllPoints()
+      minLabel:SetPoint("LEFT", bar, "TOPLEFT", left, y)
+      minBox:ClearAllPoints()
+      minBox:SetPoint("LEFT", minLabel, "RIGHT", 8, 0)
+      maxLabel:ClearAllPoints()
+      maxLabel:SetPoint("LEFT", minBox, "RIGHT", 12, 0)
+      maxBox:ClearAllPoints()
+      maxBox:SetPoint("LEFT", maxLabel, "RIGHT", 8, 0)
+      left = left + minLabel:GetUnboundedStringWidth() + 8 + minBox:GetWidth() + 12 + maxLabel:GetUnboundedStringWidth() + 8
+        + maxBox:GetWidth() + 12
+    end
     info:ClearAllPoints()
-    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
+    info:SetPoint("TOPLEFT", bar, "TOPLEFT", left, top)
     -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Show risky; the info line takes
     -- what is left, at least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
     -- right-aligned, and the buttons after it follow there.
@@ -234,7 +270,7 @@ function UI.CreateSniperPage(parent, ctx)
     for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - 8 - self.INFO_MIN then
+        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - self.INFO_MIN then
           infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
         elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
@@ -270,9 +306,10 @@ function UI.CreateSniperPage(parent, ctx)
     repeat
       had = help:IsShown()
       self:ArrangeBar()
-      -- a sentence ends in "." or "..." (a status such as "Looking through Auctionator's prices for deals...")
-      while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.+$") do
-        line, cut = line:gsub("%s+[^.]-%.+$", ""), true
+      -- a sentence ends in "." or "..." (a status such as "Looking through Auctionator's prices for deals...") followed
+      -- by a space; the dot of an amount ("4.8g") is not an end
+      while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s") do
+        line, cut = line:match("^(.*%.)%s"), true
         info:SetText(line)
       end
       help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
@@ -357,7 +394,6 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- The two views share the top of the page: Recommended (the default) and My list. The calibration line and the
   -- results below are the same for both.
-  local Picks = A.SniperPicks
   local function listView() return UI.Settings().sniperView == "list" end
   local viewBar = CreateFrame("Frame", nil, sn)
   viewBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
@@ -368,8 +404,17 @@ function UI.CreateSniperPage(parent, ctx)
   picksChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
   page.picksChip, page.listChip = picksChip, listChip
-  local picksSettings = UI.SettingsLink(viewBar, L["Recommended settings"], "goblinomics", "picks")
+  -- Opens Settings at Recommended: the limits there (min listed per day, stock cap, searches per scan) shape the picks.
+  local picksSettings = UI.SettingsLink(viewBar, L["Recommended limits"], "goblinomics", "picks")
   picksSettings:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
+  page.picksSettings = picksSettings
+  picksSettings:HookScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(L["Opens Settings > Goblinomics > Recommended: min listed per day, stock cap, recommendations searched per scan."], 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  picksSettings:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
   slot:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -6)
   slot:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
@@ -612,9 +657,10 @@ function UI.CreateSniperPage(parent, ctx)
   plist.frame:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 0, 0)
   page.plist = plist
 
-  -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st).
-  local function picksEmpty(st)
-    if st.pending then return L["Looking through Auctionator's prices for deals..."] end
+  -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st). `waiting`: a Min profit just
+  -- raised hid every row before the walk at the new minimum is done.
+  local function picksEmpty(st, waiting)
+    if st.pending or waiting then return L["Looking through Auctionator's prices for deals..."] end
     if st.seen == 0 then
       return L["No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."]
     end
@@ -633,9 +679,9 @@ function UI.CreateSniperPage(parent, ctx)
     local hint = ""
     if st.lowProfit > 0 then hint = "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
     if st.notCheap > 0 then
-      hint = hint .. "\n" .. L["Current max price: %s%% of the usual price"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
+      hint = hint .. "\n" .. L["Current Default buy price: %s%% of the usual price"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
     end
-    return L["No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper."]:format(
+    return L["No deals right now. Looked at %d items: %s. Lower Min profit, change Recommended limits, or change \"Default buy price\" in Settings > Goblinomics > Sniper."]:format(
       st.seen, table.concat(parts, ", ")) .. hint
   end
 
@@ -923,7 +969,7 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine(L["Your flips of this item: %d, average ROI %+.0f%%."]:format( h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
       if h.capped then
-        tip:AddLine(L["You hold %d, target %d: %s.\nChange the target in Targets, or the stock cap in Recommended settings."]:format(
+        tip:AddLine(L["You hold %d, target %d: %s.\nChange the target in Targets, or the stock cap in Recommended limits."]:format(
           Picks.Held(h.itemID), A.Targets.SniperKeep(A.DB.Get(), h.itemID, time()) or 0,
           h.inBudget and L["only %d of these fit"]:format(h.units) or L["not on the buy list"]), 0.8, 0.6, 0.3, true)
       elseif not h.inBudget then tip:AddLine(L["Outside the budget or no profit after the cut: not on the buy list."], 0.8, 0.6, 0.3, true) end
@@ -1024,14 +1070,16 @@ function UI.CreateSniperPage(parent, ctx)
   end
 
   -- The toolbar's info line in Snipe mode: a message that needs reading (a refusal, an error, a quote), else the
-  -- scan's summary, else the last progress message, else what the tool does. The (?) holds the help and the summary.
+  -- scan's summary, else the last progress message, else nothing. The (?) holds what the tool does, the help and the
+  -- summary.
   local SNIPE_HELP = L["Deals from Auctionator's prices: at or under your share of the usual price, listed often, profitable after the AH cut, and you hold few.\nScan (AH panel or its key) searches My list, then the top deals, one item per press.\nOver the results: wheel up buys, wheel down skips.\nRank = profit x chance to sell, within your budget"]
-  local SNIPE_SHORT = L["Deals from Auctionator's prices. Scan on the AH panel."]
   function page:SnipeInfo()
     if UI.GoldMode(self) ~= "snipe" then return end
     local msg, c, line = scanMsg._t, scanMsg._c or "muted", self.scanLine
-    local show = (msg and c ~= "muted" and S.Color(msg, c)) or line or (msg and S.Color(msg, c)) or SNIPE_SHORT
-    self:SetInfo(SNIPE_HELP .. (line and ("\n\n" .. line) or ""), show)
+    local show = (msg and c ~= "muted" and S.Color(msg, c)) or line or (msg and S.Color(msg, c)) or ""
+    local filters = L["Min profit: per unit after the AH cut (empty: %s). Max price: price now per unit (empty: no limit). Both narrow Recommended as you type."]:format(
+      U.CoinsShort(Picks.DEFAULT_MIN_PROFIT))
+    self:SetInfo(SNIPE_HELP .. "\n\n" .. filters .. (line and ("\n\n" .. line) or ""), show)
   end
 
   function page:EditorRows()
@@ -1046,17 +1094,35 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, elist.sortKey, elist.sortAsc)
   end
 
-  -- Recommended rows: a copy of SniperPicks.Compute (its memo keeps the rank order ScanIDs reads), sorted by the header.
+  -- Recommended rows: a copy of SniperPicks.Compute (its memo keeps the rank order ScanIDs reads), less the rows above
+  -- Max price, sorted by the header. Rows under a Min profit raised since the last walk go at once (the walk at the new
+  -- minimum follows); a lowered one brings its rows when that walk is done. Also returns the rows above Max price and
+  -- the rows waiting on that walk.
   function page:PickRows()
     local all, st = Picks.Compute()
-    local rows = {}
-    for i, r in ipairs(all) do
-      r.itemName = M.NameOf(r.itemID)
-      if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
-      r.link = linkOf(r.itemID)
-      rows[i] = r
+    local s = UI.Settings()
+    local minP, maxP = Picks.MinProfit(s), Picks.MaxPrice(s)
+    local rows, over, waiting = {}, 0, 0
+    for _, r in ipairs(all) do
+      if maxP and r.current > maxP then over = over + 1
+      elseif r.profit < minP then waiting = waiting + 1
+      else
+        r.itemName = M.NameOf(r.itemID)
+        if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
+        r.link = linkOf(r.itemID)
+        rows[#rows + 1] = r
+      end
     end
-    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st
+    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st, over, waiting
+  end
+
+  -- Min profit and Max price show on Recommended alone; a box you are typing in keeps its text. True when the saved
+  -- text changed (the box fits it: page:ArrangeBar).
+  local function fillBox(box, v)
+    local was = box.shown
+    box.shown = v and U.PlainMoney(v) or ""
+    if not box.edit:HasFocus() then box.edit:SetText(box.shown) end
+    return box.shown ~= was
   end
 
   function page:RefreshSnipe()
@@ -1068,16 +1134,30 @@ function UI.CreateSniperPage(parent, ctx)
     picksChip:SetSelected(not lv)
     listChip:SetSelected(lv)
     picksSettings:SetShown(not lv)
+    local s = UI.Settings()
+    local changed = fillBox(minBox, s.sniperMinProfit and Picks.MinProfit(s))
+    changed = fillBox(maxBox, Picks.MaxPrice(s)) or changed
+    local filtersOn = not lv and not self.targetsOpen
+    if minBox:IsShown() ~= filtersOn then
+      for _, w in ipairs(filters) do w:SetShown(filtersOn) end
+      changed = true
+    end
+    if changed then self:ArrangeBar() end
     local rows = self:EditorRows()
     self.entries = rows
-    local picks, st = self:PickRows()
+    local picks, st, over, waiting = self:PickRows()
     self.picks = picks
-    picksChip:SetLabel(L["Recommended (%d)"]:format(st.picked))
+    picksChip:SetLabel(L["Recommended (%d)"]:format(math.max(0, st.picked - over - waiting)))
     listChip:SetLabel(L["My list (%d)"]:format(#rows))
     picksChip.fit(); listChip.fit()
     if lv then elist:SetRows(rows) else
       plist:SetRows(picks)
-      plist:SetEmptyText(picksEmpty(st))
+      if over > 0 and #picks == 0 and waiting == 0 then
+        plist:SetEmptyText(L["No deals at or under your Max price: %d hidden."]:format(over) .. "\n"
+          .. L["Current Max price: %s"]:format(U.CoinsShort(Picks.MaxPrice(s))))
+      else
+        plist:SetEmptyText(picksEmpty(st, waiting > 0))
+      end
       plist.empty:SetShown(#picks == 0)
     end
     self:RefreshCalibration()
@@ -1315,6 +1395,7 @@ function UI.CreateSniperPage(parent, ctx)
     learnBtn:SetSelected(lo)
     helperBtn:SetShown(m == "de" and A.Modules.On("disenchant"))
     riskyBtn:SetShown(m == "snipe" and not tg)
+    for _, w in ipairs(filters) do w:SetShown(m == "snipe" and not tg and not listView()) end
     if hasTargets then
       targetsBtn:SetLabel(L["Targets (%s)"]:format(targets:Count()))
       targetsBtn:SetSelected(tg)

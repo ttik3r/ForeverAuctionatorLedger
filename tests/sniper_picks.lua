@@ -105,6 +105,11 @@ return function(A, eq, fresh, NOW)
   eq(P.MinProfit({}), 10000, "settings: min profit default 1g")
   eq(A.Targets.Cap(A.DB.Get()), 20, "settings: stock cap default")
   eq(P.ScanTop({ sniperScanTop = 0 }), 50, "settings: scan top below 1 falls back to the default")
+  eq(P.MinProfit({ sniperMinProfit = 0 }), 0, "settings: Min profit 0 means any profit")
+  eq(P.MaxPrice({}), nil, "settings: no Max price is no limit")
+  eq(P.MaxPrice({ sniperMaxPrice = 0 }), nil, "settings: a Max price of 0 is no limit")
+  eq(P.MaxPrice({ sniperMaxPrice = 500.7 }), 500, "settings: Max price is whole copper")
+  eq(P.MaxPrice({ sniperMaxPrice = "5g" }), nil, "settings: a Max price that is not a number is no limit")
 
   -- ## Buy list: the stock cap (room) limits units across rows; DE and vendor hits are never capped
   local function hit(id, unit, qty, commodity, extra)

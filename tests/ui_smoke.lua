@@ -2989,8 +2989,8 @@ do
     local ptext = dp.plist.empty:GetText() or ""
     check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
       "Recommended: the empty list should show the current min profit: " .. ptext)
-    check(ptext:find("\n" .. A.L["Current max price: %s%% of the usual price"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
-      "Recommended: the empty list should show the current max price: " .. ptext)
+    check(ptext:find("\n" .. A.L["Current Default buy price: %s%% of the usual price"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
+      "Recommended: the empty list should show the current Default buy price: " .. ptext)
     Snp.Status = function() local r = statusKept(); r.open, r.total, r.done = true, 3, true; return r end
     Snp.BuyList = function() return { rows = {}, hidden = 0, small = 2, minProfit = 12345, picked = 0, spent = 0, expected = 0 } end
     dp:RefreshScan()
@@ -2998,6 +2998,76 @@ do
     check(rtext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(12345)), 1, true),
       "Sniper results: the empty list should show the current min profit: " .. rtext)
     SP.Compute, Snp.Status, Snp.BuyList = computeKept, statusKept, buyKept
+    dp:RefreshSnipe()
+  end
+  do -- FAL-421: Min profit and Max price open the toolbar on Recommended; the list follows them as you type
+    local SP, U, s = A.SniperPicks, A.Util, A.DB.Get().settings
+    local computeKept, minKept, maxKept = SP.Compute, s.sniperMinProfit, s.sniperMaxPrice
+    local prices = { 10000, 20000, 50000, 100000 } -- profit 120000 - price: 11g, 10g, 7g, 2g
+    SP.Compute = function() -- honours Min profit as the walk does
+      local rows, low = {}, 0
+      for i, p in ipairs(prices) do
+        if 120000 - p < SP.MinProfit(A.DB.Get().settings) then low = low + 1 else
+          rows[#rows + 1] = { itemID = 9200 + i, key = tostring(9200 + i), current = p, safe = 150000, value = 150000, volume = 20,
+            pct = p / 150000, profit = 120000 - p, days = 5, held = 0, score = 120000 - p }
+        end
+      end
+      return rows, { seen = #prices, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
+        lowProfit = low, held = 0, picked = #rows }
+    end
+    s.sniperMinProfit, s.sniperMaxPrice = nil, nil
+    dp:RefreshSnipe(); tickSeconds(0.2)
+    local minBox, maxBox = dp.minProfitBox, dp.maxPriceBox
+    local function ids()
+      local t = {}
+      for _, r in ipairs(dp.picks) do t[#t + 1] = r.itemID - 9200 end
+      table.sort(t)
+      return table.concat(t, ",")
+    end
+    local function typeIn(box, text, enter)
+      click(box.edit, "sniper filter box")
+      box.edit:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      if enter then PG.key("Enter") end
+      tickSeconds(0.3); checkNoErrors("sniper filter " .. text)
+    end
+    local function chip(n) return textOf(dp.picksChip) == A.L["Recommended (%d)"]:format(n) end
+    check(visible(minBox) and visible(maxBox) and visibleTexts():find("MIN PROFIT", 1, true) and visibleTexts():find("MAX PRICE", 1, true),
+      "Recommended: the Min profit and Max price boxes should open the toolbar")
+    check(minBox:GetRight() < maxBox:GetLeft() and maxBox:GetRight() <= dp.info:GetLeft() + 1, "the boxes should come first on the toolbar, Min profit then Max price")
+    check(not visibleTexts():find("Scan on the AH panel.", 1, true) and (dp.infoFull or ""):find("Max price: price now per unit", 1, true),
+      "the toolbar should drop the description; the (?) keeps it and explains the boxes")
+    check(ids() == "1,2,3,4" and chip(4), "no filter: all four deals, got " .. ids())
+    typeIn(maxBox, "5g") -- no Enter: the list follows after a pause in typing
+    check(s.sniperMaxPrice == 50000 and ids() == "1,2,3" and chip(3), "Max price 5g while typing: deals priced 5g or less, got " .. ids() .. " " .. tostring(textOf(dp.picksChip)))
+    typeIn(maxBox, "5s", true)
+    local ptext = dp.plist.empty:GetText() or ""
+    check(#dp.picks == 0 and chip(0) and visible(dp.plist.empty) and ptext:find(A.L["No deals at or under your Max price: %d hidden."]:format(4), 1, true)
+      and ptext:find("\n" .. A.L["Current Max price: %s"]:format(U.CoinsShort(500)), 1, true), "Max price 5s: the empty list should name it: " .. ptext)
+    typeIn(maxBox, "", true)
+    check(s.sniperMaxPrice == nil and ids() == "1,2,3,4" and chip(4), "an empty Max price should show every deal, got " .. ids())
+    typeIn(minBox, "8g", true)
+    check(s.sniperMinProfit == 80000 and ids() == "1,2" and chip(2), "Min profit 8g: the deals making 8g or more, got " .. ids())
+    typeIn(minBox, "20g", true)
+    ptext = dp.plist.empty:GetText() or ""
+    check(#dp.picks == 0 and ptext:find("\n" .. A.L["Current min profit: %s"]:format(U.CoinsShort(200000)), 1, true),
+      "Min profit 20g: the empty list should name it: " .. ptext)
+    click(minBox.edit, "sniper Min profit typo"); PG.char("x"); PG.key("Enter"); tickSeconds(0.3) -- "20gx" is no amount
+    check(s.sniperMinProfit == 200000 and minBox:GetText() == U.PlainMoney(200000), "a typo should keep Min profit, got " .. tostring(s.sniperMinProfit))
+    typeIn(minBox, "8g", true)
+    -- My list: the boxes go; back on Recommended they show the saved amounts and the list keeps them
+    click(dp.listChip, "My list"); tickSeconds(0.2)
+    check(not visible(minBox) and not visible(maxBox) and not visibleTexts():find("MAX PRICE", 1, true), "My list should not show Min profit or Max price")
+    click(dp.picksChip, "Recommended"); tickSeconds(0.2)
+    check(visible(minBox) and minBox:GetText() == "8g" and ids() == "1,2", "Recommended should keep Min profit 8g, got " .. tostring(minBox:GetText()))
+    -- Recommended limits: the button names what it opens
+    check(textOf(dp.picksSettings) == "Recommended limits", "the view bar's button should read Recommended limits")
+    local hx, hy = dp.picksSettings:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+    check(visible(GameTooltip) and tipText():find("Opens Settings > Goblinomics > Recommended", 1, true),
+      "Recommended limits: the tooltip should say it opens Settings: " .. tipText())
+    PG.mouseMove(1, 1); tickSeconds(0.25)
+    SP.Compute, s.sniperMinProfit, s.sniperMaxPrice = computeKept, minKept, maxKept
     dp:RefreshSnipe()
   end
   click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
@@ -4136,6 +4206,8 @@ do
       check(A.Sniper.HitsVersion() == scanKept, "plan: a pick's Open in Sniper should keep the current scan")
       -- a long Recommended list: Open in Sniper scrolls to the item, last by score
       count = 40
+      local sniperMinKept = db.settings.sniperMinProfit
+      db.settings.sniperMinProfit = 0 -- the stub's rows past the ninth make 35s: Recommended hides rows under its Min profit
       dp:SetMode("plan"); tickSeconds(0.2)
       dp:PlanGo({ target = { kind = "pick", itemID = 9140 } }); tickSeconds(0.3)
       local lf, shown = dp.plist.frame, false
@@ -4146,6 +4218,7 @@ do
       end)
       check(shown, "plan: Open in Sniper should scroll Sniper > Recommended to the item")
       count = 1
+      db.settings.sniperMinProfit = sniperMinKept
       db.settings.sniperView = viewKept
       dp:SetMode("plan"); tickSeconds(0.3)
     end
@@ -4876,7 +4949,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.riskyButton, dp.minProfitBox, dp.maxPriceBox, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
           dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
@@ -8135,7 +8208,7 @@ do
   check(sp.section == "goblinomics" and sset.settingsSection == "goblinomics", "Goblinomics section not selected")
   local tabs = {
     { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
-    { "Recommended", { "Min listed per day", "Min profit per unit", "Don't buy above", "Recommendations searched" }, "picks" },
+    { "Recommended", { "Min listed per day", "Don't buy above", "Recommendations searched" }, "picks" },
     { "Crafts", { "Crafts per shopping list" }, "crafts" },
     { "Vendor", { "use-then-vendor margin", "List gear to use then vendor" }, "vendor" },
     { "AH panel", { "Post hint" }, "ah" },
@@ -8152,6 +8225,8 @@ do
           check(t:find(w:lower(), 1, true) ~= nil == (other == tab), "control '" .. w .. "' visibility on sub-tab " .. tab[1])
         end
       end
+      -- FAL-421: Sniper picks' min profit is the Min profit box on the Sniper tab, no Settings control
+      if tab[3] == "picks" then check(not t:find("min profit per unit", 1, true), "Recommended settings should not offer a min profit: " .. t) end
       local gap = topGap(sp.secs.goblinomics)
       check(gap and gap < 8, "sub-tab " .. tab[1] .. ": first row should be the tab strip")
     end
