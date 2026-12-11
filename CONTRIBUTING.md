@@ -33,7 +33,9 @@ Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 ## Setup and checks
 
 Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the tests too
-(`LUA=luajit scripts/test.sh`). Everything runs from the repo root, offline, without the game.
+(`LUA=luajit scripts/test.sh`, or both side by side: `LUA="lua5.1 luajit"`). Test files run in parallel, one per
+core (`-j N` sets the count); only a failing file prints its output. Everything runs from the repo root, offline,
+without the game.
 
 | Check | Command | When |
 | --- | --- | --- |

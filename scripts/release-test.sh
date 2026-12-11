@@ -36,8 +36,8 @@ step() {
 }
 step 'Changelog coverage' lua5.1 tests/release/run.lua --coverage || { cat "$out/steps.log" >&2; exit 1; }
 step 'Changelog format' scripts/changelog.sh check
+step "Offline tests (lua5.1 and luajit)" env LUA="lua5.1 luajit" scripts/test.sh
 for lua in lua5.1 luajit; do
-  step "Offline tests ($lua)" env LUA="$lua" scripts/test.sh
   step "Player journeys, sweep, tours, random play and soak ($lua)" lua5.1 tests/release/run.lua \
     ${quick[@]+"${quick[@]}"} --lua "$lua" --out "$out/engine-$lua"
 done

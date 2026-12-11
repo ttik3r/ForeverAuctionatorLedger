@@ -33,7 +33,8 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     if: github.event.pull_request.draft != true
-    # tests/ui_smoke.lua alone takes about 3 minutes under Lua 5.1; the cap only stops a hung run.
+    # scripts/test.sh runs both interpreters in one pool, one file per core, the longest first (ui_smoke and
+    # ui_layout, a few minutes each under Lua 5.1). The cap only stops a hung run.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -46,11 +47,8 @@ jobs:
       - name: Syntax
         run: find ForeverAuctionatorLedger AHLedgerProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
-      - name: Tests
-        run: scripts/test.sh
-
-      - name: Tests (LuaJIT)
-        run: LUA=luajit scripts/test.sh
+      - name: Tests (Lua 5.1 and LuaJIT, side by side)
+        run: LUA="lua5.1 luajit" scripts/test.sh
 
       - name: Changelog fragments
         run: scripts/changelog.sh check
