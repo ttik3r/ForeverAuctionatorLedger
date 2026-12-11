@@ -229,6 +229,108 @@ function I.RecordWorth(db, char, value, t, parts)
   end
 end
 
+-- What chars hold, by place, valued now and N days ago (Bags page, Storage view; the Ledger home's held stock).
+-- chars: the character names to count (the caller leaves ignored ones out). priceOf(key) and priceThenOf(key, days):
+-- copper per unit after the AH cut, or nil; key as I.Split gives it (a version without a price of its own takes the item
+-- id's). windows: days, e.g. { 1, 3, 7 }. Every win[d] = { now, before } counts only the units with a price both now and
+-- d days ago, so now - before is what holding them gained or lost; win[d].missing (top level) counts the items left out
+-- for want of an old price. Items without a price now count in unpriced and stay listed in locs at value 0.
+-- R = { value, unpriced, win = { [d] = { now, before, missing } }, chars = { [c] = { value, win } },
+--   items = { [itemID] = { count, value, win } } (every char and place), unread = { [c] = { bank = true, mail = true } }
+--   (that place never read), locs = { [loc] = { count, value, win, items = { { itemID, count, value, chars = { [c] = n },
+--   win } } (value desc, then itemID) } } }
+function I.Storage(db, chars, priceOf, priceThenOf, windows)
+  local function newWin(missing)
+    local w = {}
+    for _, d in ipairs(windows) do w[d] = { now = 0, before = 0, missing = missing and 0 or nil } end
+    return w
+  end
+  local R = { value = 0, unpriced = 0, win = newWin(true), chars = {}, items = {}, unread = {}, locs = {} }
+  local nowCache, thenCache = {}, {}
+  local function nowOf(key, id)
+    local p = nowCache[key]
+    if p == nil then p = priceOf(key) or false; nowCache[key] = p end
+    if not (p and p > 0) and key ~= id then return nowOf(id, id) end
+    return p and p > 0 and p or nil
+  end
+  local function thenOf(key, id, d)
+    local c = thenCache[d]
+    if not c then c = {}; thenCache[d] = c end
+    local p = c[key]
+    if p == nil then p = priceThenOf(key, d) or false; c[key] = p end
+    if not (p and p > 0) and key ~= id then return thenOf(id, id, d) end
+    return p and p > 0 and p or nil
+  end
+  local function addWin(w, d, now, before) w[d].now = w[d].now + now; w[d].before = w[d].before + before end
+  -- the current row (one item in one place), its char, item and place totals, and what its units lacked a price for
+  local row, cw, iw, lw, short
+  local function add(key, n, id)
+    local p = nowOf(key, id)
+    if not p then short.unpriced = true; return end
+    local v = p * n
+    row.value, cw.value, iw.value, lw.value, R.value = row.value + v, cw.value + v, iw.value + v, lw.value + v, R.value + v
+    for _, d in ipairs(windows) do
+      local q = thenOf(key, id, d)
+      if q then
+        local b = q * n
+        addWin(row.win, d, v, b); addWin(cw.win, d, v, b); addWin(iw.win, d, v, b); addWin(lw.win, d, v, b); addWin(R.win, d, v, b)
+      else
+        short[d] = true
+      end
+    end
+  end
+  local rows = {}
+  for _, loc in ipairs(I.LOCS) do
+    R.locs[loc] = { count = 0, value = 0, win = newWin(), items = {} }
+    rows[loc] = {}
+  end
+  local unpricedSeen, missingSeen = {}, {}
+  for _, c in ipairs(chars) do
+    local inv = db.inv and db.inv[c]
+    if type(inv) == "table" then
+      cw = R.chars[c] or { value = 0, win = newWin() }
+      R.chars[c] = cw
+      local t = inv.t or {}
+      for _, loc in ipairs(I.LOCS) do
+        if loc ~= "bags" and not t[loc] then
+          R.unread[c] = R.unread[c] or {}
+          R.unread[c][loc] = true
+        end
+        lw = R.locs[loc]
+        local vers = I.VersionsAt(inv, loc) or {}
+        for id, n in pairs(inv[loc] or {}) do
+          row = rows[loc][id]
+          if not row then
+            row = { itemID = id, count = 0, value = 0, chars = {}, win = newWin() }
+            rows[loc][id] = row
+            lw.items[#lw.items + 1] = row
+          end
+          iw = R.items[id] or { count = 0, value = 0, win = newWin() }
+          R.items[id] = iw
+          row.count, row.chars[c], iw.count, lw.count = row.count + n, (row.chars[c] or 0) + n, iw.count + n, lw.count + n
+          short = {}
+          I.Split(id, n, vers[id], add)
+          if short.unpriced then unpricedSeen[id] = true end
+          for _, d in ipairs(windows) do
+            if short[d] then missingSeen[d] = missingSeen[d] or {}; missingSeen[d][id] = true end
+          end
+        end
+      end
+    end
+  end
+  for _ in pairs(unpricedSeen) do R.unpriced = R.unpriced + 1 end
+  for d, ids in pairs(missingSeen) do
+    for _ in pairs(ids) do R.win[d].missing = R.win[d].missing + 1 end
+  end
+  for _, loc in ipairs(I.LOCS) do
+    table.sort(R.locs[loc].items, function(x, y)
+      if x.value ~= y.value then return x.value > y.value end
+      return x.itemID < y.itemID
+    end)
+  end
+  return R
+end
+
 -- Short name for lists: "Aldric" when every character is on one realm, else "Aldric-Realm".
 function I.ShortName(char, allChars)
   local name, realm = char:match("^(.-)%-(.+)$")
