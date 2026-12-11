@@ -384,10 +384,10 @@ function UI.CreatePlanView(parent, ctx, opts)
         or A.L["Nothing fits: no bag space left."]
     elseif #res.steps == 0 then
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
-        or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."]:format(money(minP))
-        or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."]:format(pct(P.MIN_RETURN))
+        or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan the AH in Sniper for new buys."]:format(money(minP))
+        or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan the AH in Sniper for new buys, or check Crafts."]:format(pct(P.MIN_RETURN))
         or res.noData > 0 and A.L["No prices steady enough to plan on. Scan in Auctionator, then look again."]
-        or A.L["Nothing to invest in right now. Scan in Sniper, or check Crafts."]
+        or A.L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."]
       listMsg = msg
     end
     modulesLink:SetShown(not any)
