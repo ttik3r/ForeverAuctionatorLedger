@@ -357,9 +357,12 @@ return function(A, eq, fresh, NOW)
   db.sessions = { { start = 1, char = "Aldric-Stonehand", zones = {} } }
   db.owned["Aldric-Stonehand"] = { t = 5, list = {} }
   db.owned["Aldric Stonehand-Normal-Alliance"] = { t = 9, list = { { auctionID = 1 } } }
+  db.classes = { ["Aldric-Stonehand"] = "MAGE" }
   A.DB.RepairKeys(db)
   eq(db.sessions[1].char, "Aldric Stonehand-Normal-Alliance", "session character repaired")
   eq(db.owned["Aldric-Stonehand"], nil, "bad owned key merged"); eq(#db.owned["Aldric Stonehand-Normal-Alliance"].list, 1, "newer owned snapshot kept")
+  eq(db.classes["Aldric-Stonehand"], nil, "bad classes key merged")
+  eq(db.classes["Aldric Stonehand-Normal-Alliance"], "MAGE", "the class moves to the repaired name")
 
   -- ## Respec
   local rt = O.NewRespecTracker()

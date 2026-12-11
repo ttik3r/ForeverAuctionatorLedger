@@ -7,7 +7,8 @@
 -- Mail helper puts it back beside the mail frame. Hover a line for its items; the cog opens Settings > Chat & alerts >
 -- Mail helper.
 -- To: alt menu (FAL-362): an arrow beside Send Mail's To: box, while the module is on, lists this realm's alts
--- (MH.Alts) in their class colours; a pick writes To: (MH.SetTo).
+-- (MH.Alts) in their class colours; a pick writes To: (MH.SetTo). Postal's BlackBook button takes the spot right of
+-- the To: box, so while that button is shown the arrow sits right of it (FAL-369).
 -- Gold only button (FAL-283): beside the Inbox tab, on that tab only, while the module and settings.mailGold are on. A
 -- press takes the gold of every mail (MH.GoldStart: items, letters and C.O.D. mail stay); a press while it runs stops
 -- it. With no gold in the mail it is drawn greyed out and a press does nothing (FAL-351); it stays enabled, so its
@@ -220,7 +221,6 @@ end
 local function buildToMenu(box)
   local b = CreateFrame("Button", nil, box)
   b:SetSize(22, 22)
-  b:SetPoint("LEFT", box, "RIGHT", 2, 0)
   b:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
   b:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
   b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
@@ -228,6 +228,14 @@ local function buildToMenu(box)
   b:SetScript("OnEnter", toMenuEnter)
   b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   return b
+end
+
+-- Postal's BlackBook button (Postal_BlackBookButton, LEFT on the To: box's RIGHT, 2 px up) while it is shown, else the box.
+local function placeToMenu(b, box)
+  local bb = rawget(_G, "Postal_BlackBookButton")
+  b:ClearAllPoints()
+  if type(bb) == "table" and bb.IsShown and bb:IsShown() then b:SetPoint("LEFT", bb, "RIGHT", 0, -2)
+  else b:SetPoint("LEFT", box, "RIGHT", 2, 0) end
 end
 
 -- Shown with the module on; it sits on the To: box, so it leaves with the Send Mail tab.
@@ -246,6 +254,7 @@ local function updateToMenu()
     end
   end
   if not toMenu then return end
+  placeToMenu(toMenu, box)
   toMenu:Show()
 end
 
