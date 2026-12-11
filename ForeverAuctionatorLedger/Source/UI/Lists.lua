@@ -419,7 +419,16 @@ end
 
 local function layoutColumns(list)
   local width = list.content:GetWidth()
-  if not width or width <= 0 then return end
+  if not width or width <= 0 then
+    -- No room yet (built hidden, rect not resolved): the client sends OnSizeChanged only on a size change, so a list
+    -- shown at the size it already reported never hears of it (FAL-124: a blank feed with no headers). Try again each
+    -- frame it is on screen until it has a width.
+    list.waitWidth = list.waitWidth or function(content)
+      if (content:GetWidth() or 0) > 0 then content:SetScript("OnUpdate", nil); layoutColumns(list) end
+    end
+    list.content:SetScript("OnUpdate", list.waitWidth)
+    return
+  end
   local sc, grown = textScale(), (S.textOffset or 0) > 0
   local cols, pref, need, least, wOf, cw = list.columns, list.pref, list.need, list.least, list.wOf, list.cw
   local saved = colStore(list)
