@@ -1127,6 +1127,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["at the best way each, Blackwater cut"] = "лучшим способом для каждого, комиссия Blackwater"
   L["at the best way each"] = "лучшим способом для каждого"
   L["%s without a price"] = "%s без цены"
+  L["%s without a price %s ago"] = "%s без цены %s назад"
+  L["no old price"] = "нет старой цены"
   L["%d kept, not for sale (/fal kept lists them)"] = "Оставлено: %d, не на продажу (/fal kept покажет их)"
   L["72h"] = "72 ч"
   L["Sell action"] = "Способ продажи"

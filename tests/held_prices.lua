@@ -8,6 +8,7 @@ return function(A, eq, fresh, NOW)
     ["10"] = { { day = day - 9, low = 500 }, { day = day - 3, low = 800 }, { day = day, low = 1000 } },
     ["11"] = { { day = day - 1, low = 300 } },
     ["12"] = {},
+    ["13"] = { { day = day - 40, low = 900 }, { day = day, low = 1000 } },
   }
   local reads = 0
   A.History = { Day0 = real and real.Day0, Stamp = function() return 1 end,
@@ -25,6 +26,8 @@ return function(A, eq, fresh, NOW)
   eq(before(11, 1), cut(300), "yesterday's price")
   eq(before(11, 3), nil, "the first price is newer than the window")
   eq(before(12, 1), nil, "no history: nil")
+  eq(before(13, 7), nil, "the newest price before the window is months old: nil, not a 7d change against it")
+  eq(before(10, 6), nil, "the newest price is 3 days older than asked, past HELD_STALE_DAYS: nil")
   local n = reads
   before(10, 1); before(10, 7)
   eq(reads, n, "a key's history is read once per pair")

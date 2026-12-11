@@ -82,7 +82,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   GameTooltip:AddDoubleLine(L["Price now"], now and U.CoinsShort(now) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
   for _, d in ipairs(WINDOWS) do
     local was, w = prices.thenOf(it.itemID, d), it.wins and it.wins[d]
-    local right = was and U.CoinsShort(was) or "-"
+    local right = was and U.CoinsShort(was) or S.Color(L["no old price"], "dim")
     if w and w.before > 0 then
       local diff = w.now - w.before
       right = right .. "  " .. S.Color(string.format("%s%s %s", diff > 0 and "+" or "", U.CoinsShort(diff), A.Market.PctText(pctOf(w))),
@@ -398,9 +398,12 @@ function UI.CreateBagsColumns(parent)
       local id = it.itemID
       if id then
         local key = M.LinkPriceKey(id, it.link)
-        local now = c.nowOf(key) or (key ~= id and c.nowOf(id)) or nil
-        local before = now and (c.thenOf(key, win) or (key ~= id and c.thenOf(id, win)) or nil)
+        -- both prices from one key: a version priced today against the item id's old price is a change that never was
+        local now = c.nowOf(key)
+        if not now and key ~= id then key, now = id, c.nowOf(id) end
+        local before = now and c.thenOf(key, win)
         if now and before then w = { now = now * (it.count or 1), before = before * (it.count or 1) } end
+        if now and not before then by.missing = (by.missing or 0) + 1 end
       end
       by[it] = w
     end
@@ -584,11 +587,14 @@ function UI.CreateBagsColumns(parent)
         r.tag:SetText(GREY .. L["x%s"]:format(it.count) .. (who and (" · " .. who) or "") .. "|r")
         r.tag:SetWidth(math.ceil(r.tag:GetStringWidth() or 0) + 8) -- with the gap to the amount
         r.amount:SetText(it.total > 0 and U.CoinsShort(it.total) or S.Color("-", "dim"))
-        if not col.narrow and it.total > 0 then r.pct:SetText(pctText(pctOf(it.win))) end
+        if not col.narrow and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
       else
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
         r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
-        if not col.narrow then r.pct:SetText(pctText(pctOf(sellWin(it, win)))) end
+        if not col.narrow then
+          local w = sellWin(it, win)
+          r.pct:SetText(w and pctText(pctOf(w)) or (it.itemID and it.total > 0 and S.Color("-", "dim")) or "")
+        end
       end
     end
   end
@@ -717,6 +723,8 @@ function UI.CreateBagsColumns(parent)
         parts[1] = L["%d characters"]:format(#c.chars)
       end
       if c.R.unpriced > 0 then parts[#parts + 1] = L["%s without a price"]:format(c.R.unpriced) end
+      local missing = c.R.win[win].missing
+      if missing > 0 then parts[#parts + 1] = L["%s without a price %s ago"]:format(missing, WINDOW_LABEL[win]) end
     else
       self.de:SetLabel(L["Disenchant (%d)"]:format(UI.DisenchantCount()))
       if SA.state.running and not R then
@@ -736,6 +744,8 @@ function UI.CreateBagsColumns(parent)
       if R then
         parts[1] = UI.BagsSkipped(R)
         if R.unpriced > 0 then parts[#parts + 1] = L["%s without a price"]:format(R.unpriced) end
+        local _, by = sellPrices(win)
+        if (by.missing or 0) > 0 then parts[#parts + 1] = L["%s without a price %s ago"]:format(by.missing, WINDOW_LABEL[win]) end
         local kept = SA.KeepGroup(R)
         if kept then parts[#parts + 1] = L["%d kept, not for sale (/fal kept lists them)"]:format(#kept.items) end
       end

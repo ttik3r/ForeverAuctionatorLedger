@@ -1127,6 +1127,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["at the best way each, Blackwater cut"] = "各用最佳賣法，Blackwater 手續費"
   L["at the best way each"] = "各用最佳賣法"
   L["%s without a price"] = "%s 沒有價格"
+  L["%s without a price %s ago"] = "%s 在 %s 前沒有價格"
+  L["no old price"] = "沒有舊價格"
   L["%d kept, not for sale (/fal kept lists them)"] = "%d 個保留，不出售（/fal kept 會列出）"
   L["72h"] = "72小時"
   L["Sell action"] = "出售方式"

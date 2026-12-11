@@ -247,30 +247,32 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows)
   end
   local R = { value = 0, unpriced = 0, win = newWin(true), chars = {}, items = {}, unread = {}, locs = {} }
   local nowCache, thenCache = {}, {}
+  -- the price now and the key it came from: a version without a price of its own takes the item id's
   local function nowOf(key, id)
     local p = nowCache[key]
     if p == nil then p = priceOf(key) or false; nowCache[key] = p end
     if not (p and p > 0) and key ~= id then return nowOf(id, id) end
-    return p and p > 0 and p or nil
+    if p and p > 0 then return p, key end
   end
-  local function thenOf(key, id, d)
+  -- the price d days ago of that same key (never another key's: a version priced today against the item id's old
+  -- price would show a change that never happened)
+  local function thenOf(key, d)
     local c = thenCache[d]
     if not c then c = {}; thenCache[d] = c end
     local p = c[key]
     if p == nil then p = priceThenOf(key, d) or false; c[key] = p end
-    if not (p and p > 0) and key ~= id then return thenOf(id, id, d) end
     return p and p > 0 and p or nil
   end
   local function addWin(w, d, now, before) w[d].now = w[d].now + now; w[d].before = w[d].before + before end
   -- the current row (one item in one place), its char, item and place totals, and what its units lacked a price for
   local row, cw, iw, lw, short
   local function add(key, n, id)
-    local p = nowOf(key, id)
+    local p, used = nowOf(key, id)
     if not p then short.unpriced = true; return end
     local v = p * n
     row.value, cw.value, iw.value, lw.value, R.value = row.value + v, cw.value + v, iw.value + v, lw.value + v, R.value + v
     for _, d in ipairs(windows) do
-      local q = thenOf(key, id, d)
+      local q = thenOf(used, d)
       if q then
         local b = q * n
         addWin(row.win, d, v, b); addWin(cw.win, d, v, b); addWin(iw.win, d, v, b); addWin(lw.win, d, v, b); addWin(R.win, d, v, b)

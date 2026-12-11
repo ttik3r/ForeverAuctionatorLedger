@@ -1127,6 +1127,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["at the best way each, Blackwater cut"] = "de la mejor forma cada uno, comisión de Blackwater"
   L["at the best way each"] = "de la mejor forma cada uno"
   L["%s without a price"] = "%s sin precio"
+  L["%s without a price %s ago"] = "%s sin precio hace %s"
+  L["no old price"] = "sin precio anterior"
   L["%d kept, not for sale (/fal kept lists them)"] = "%d guardados, no se venden (/fal kept los lista)"
   L["72h"] = "72 h"
   L["Sell action"] = "Acción de venta"
