@@ -699,7 +699,7 @@ function P.Inputs(db, now, opts)
   if A.Modules.On("crafts") then okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now) end
   local char = opts.char or U.Char()
   local canDE = type(db.canDE) == "table" and db.canDE[char]
-  local deSkill = canDE ~= false and (A.Crafting.Skill(db, char, A.DEDeals.PROFESSION) or (canDE and 1)) or nil
+  local deSkill = canDE ~= false and (A.DEDeals.Skill(db, char) or (canDE and 1)) or nil
   local V, H = A.Verdict, A.History
   local learned = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
   local deposits = {}

@@ -1286,7 +1286,7 @@ local function buildSections(add, page)
       g:key("sniperShowRisky"):check(L["Show low-trust (risky) listings"],
         function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
       g:key("sniperWheel"):check(L["Mouse wheel over the results buys (up) or skips (down)"],
-        function() return st().sniperWheel ~= false end,
+        function() return st().sniperWheel == true end,
         function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
       -- Buy guards (Ledger/Sniper.lua): a money field stores copper, empty = off (cap) or none (reserve)
       local function moneyField(body, key, text, default)
