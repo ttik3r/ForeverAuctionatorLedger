@@ -2906,4 +2906,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Δ %s"] = "Δ %s"
   L["Δ: the gold its records made plus what its held stock gained or lost in value."] = "Δ: золото, записанное персонажем, плюс рост или падение стоимости его запасов."
   L["← out"] = "← расход"
+  -- UI/BagsColumns.lua
+  L["Change in percent"] = "Изменение в процентах"
+  L["Click to show or hide it beside the amounts. The gold change in the headline stays."] = "Нажмите, чтобы показать или скрыть его рядом с суммами. Изменение в золоте в заголовке остаётся."
 end)

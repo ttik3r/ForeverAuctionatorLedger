@@ -170,6 +170,7 @@ function DB.MigrateSettings(s)
   if s.farmingView ~= "mobs" then s.farmingView = nil end -- Farming page view: Gathering (default) or Mobs & Drops
   if s.bagsView ~= "stash" then s.bagsView = nil end -- Bags page view: Sell action (default) or Stash
   if s.bagsWindow ~= 1 and s.bagsWindow ~= 3 then s.bagsWindow = nil end -- Bags change window in days: 7 (default), 1 or 3
+  if s.bagsNoPct ~= true then s.bagsNoPct = nil end -- Bags % change: shown (default) or hidden by the % chip
   if type(s.bagsChar) ~= "string" then s.bagsChar = nil end
   -- the Ledger home layout per mode (DeskData.Layout): nil = the mode's default
   if s.homeLedger ~= "simple" and s.homeLedger ~= "detailed" then s.homeLedger = nil end

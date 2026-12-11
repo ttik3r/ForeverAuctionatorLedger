@@ -2906,4 +2906,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Δ %s"] = "Δ %s"
   L["Δ: the gold its records made plus what its held stock gained or lost in value."] = "Δ：其記錄賺到的金幣，加上其存貨價值的漲跌。"
   L["← out"] = "← 支出"
+  -- UI/BagsColumns.lua
+  L["Change in percent"] = "百分比變化"
+  L["Click to show or hide it beside the amounts. The gold change in the headline stays."] = "點擊以在金額旁顯示或隱藏。標題列中的金幣變化保留。"
 end)
