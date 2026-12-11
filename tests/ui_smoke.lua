@@ -7686,17 +7686,29 @@ do
     end
     check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
-  do -- FAL-365: Shopping list at the right end of the trading row opens and closes the Shopping list window
+  do -- FAL-365/371: Shopping list at the right end of the nav row opens and closes the Shopping list window, both modes
     local shop, sw0 = view.shopBtn, A.UI.ShoppingFrame()
     if sw0 then sw0:Hide() end
-    check(visible(shop) and shop.icon:GetTexture(), "Goblinomics should show the Shopping list button")
+    check(visible(shop) and tostring(shop.icon:GetTexture()):find("Tracking\\Auctioneer", 1, true), "Goblinomics should show the Shopping list button with the auctioneer icon")
     if shop then
       shop:GetScript("OnEnter")(shop)
       check(tipText():find("Shopping list", 1, true) and tipText():find("/fal shopping", 1, true), "the Shopping list button's tooltip should name it: " .. tipText())
       shop:GetScript("OnLeave")(shop)
     end
+    -- a themed button like Filters and the range: same frame and height, the icon inside its face
     local _, _, bw, bh = shop:GetRect()
-    check(bw and math.abs(bw - bh) < 0.5, "the Shopping list button should be square")
+    local _, _, _, fh = view.filters:GetRect()
+    check(bh and fh and math.abs(bh - fh) < 0.5 and bw > bh, "the Shopping list button should be a button as tall as Filters, got " .. tostring(bw) .. "x" .. tostring(bh))
+    check(shop.bg and shop.edge and shop.Restyle, "the Shopping list button should use the theme's button look")
+    local il, ib, iw, ih = shop.icon:GetRect()
+    local bl, bb = shop:GetRect()
+    check(il and il > bl and ib > bb and il + iw < bl + bw and ib + ih < bb + bh, "the Shopping list icon should sit inside the button's face")
+    PG.fire(shop, "OnMouseDown", "LeftButton")
+    local pl, pb = shop.icon:GetRect()
+    check(shop.mode == "flat" or (pl > il and pb < ib), "the Shopping list icon should sink while the button is pressed")
+    PG.fire(shop, "OnMouseUp", "LeftButton")
+    local ul, ub = shop.icon:GetRect()
+    check(ul == il and ub == ib, "the Shopping list icon should come back up on release")
     local sl, stats = shop and shop:GetRect(), view.tradeTabs.stats
     local more = view.tradeFlow.more
     local lastTab = visible(more) and more or stats
@@ -7718,7 +7730,27 @@ do
     A.Modules.Set("shopping", true); tickSeconds(0.2)
     check(visible(shop), "the Shopping list button should return with the shopping module on")
     A.Mode.Set(false); tickSeconds(0.2)
-    check(not visible(shop), "Ledger mode has no Shopping list button")
+    check(visible(shop), "Ledger mode should show the Shopping list button too")
+    do
+      local sl2, _, sw2 = shop:GetRect()
+      local nl2, _, nw2 = view.nav:GetRect()
+      check(sl2 and sl2 + sw2 <= nl2 + nw2 + 0.5, "Ledger mode: the Shopping list button should stay inside the nav")
+      check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= sl2, "Ledger mode: Filters should sit left of the Shopping list button")
+      local leftmost = visible(view.rangeDrop) and view.rangeDrop or visible(view.filters) and view.filters or shop
+      for key, tb in pairs(view.tabs) do
+        if visible(tb) then
+          local tl2, _, tw2 = tb:GetRect()
+          check(tl2 + tw2 <= leftmost:GetRect(), "Ledger mode: the " .. key .. " tab runs under the controls on the right")
+        end
+      end
+    end
+    click(shop, "Shopping list button, Ledger mode"); tickSeconds(0.2); checkNoErrors("Shopping list button, Ledger mode")
+    check(A.UI.ShoppingFrame() and A.UI.ShoppingFrame():IsShown(), "Ledger mode: the Shopping list button should open the Shopping list window")
+    click(shop, "Shopping list button again, Ledger mode"); tickSeconds(0.2)
+    check(not A.UI.ShoppingFrame():IsShown(), "Ledger mode: a second click should close the Shopping list window")
+    A.Modules.Set("shopping", false); tickSeconds(0.2)
+    check(not visible(shop), "Ledger mode: the Shopping list button should hide with the shopping module off")
+    A.Modules.Set("shopping", true); tickSeconds(0.2)
     A.Mode.Set(true); tickSeconds(0.2)
     check(visible(shop), "the Shopping list button should return with Goblinomics")
     checkNoErrors("Shopping list button modes")

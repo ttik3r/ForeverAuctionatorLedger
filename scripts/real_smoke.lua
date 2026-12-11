@@ -158,11 +158,13 @@ local function checkGeometry(where)
       end
     end
   end
-  -- overlap only between controls that carry a label (hit areas laid over a tile are not labels)
+  -- overlap only between controls that carry a label (hit areas laid over a tile are not labels); the nav's Shopping
+  -- list button carries an icon instead and is counted with them
   local labelled = {}
+  local shop = win.view and win.view.shopBtn
   for _, c in ipairs(list) do
     local text = c.f._fs and c.f._fs.GetText and c.f._fs:GetText()
-    if c.f._cname == "EditBox" or (text and text ~= "") then labelled[#labelled + 1] = c end
+    if c.f._cname == "EditBox" or (text and text ~= "") or c.f == shop then labelled[#labelled + 1] = c end
   end
   list = labelled
   for i = 1, #list do
