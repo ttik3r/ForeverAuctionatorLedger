@@ -161,7 +161,7 @@ end
 -- FAL-341: at the smallest window and the normal text size, Stats > Capital's per-character list shows its money and
 -- day cells whole for a character holding over a thousand gold of stock (the potion batch in playground/data/world.lua)
 -- whose stock takes over 100 days to turn. Run in this process's locale below (Capital) and, through `--capital`
--- child runs at the end of this file, in every locale the toc loads: ruRU's day unit is the widest.
+-- child runs from tests/ui_layout.lua, in every locale the toc loads: ruRU's day unit is the widest.
 local function capitalCharsWhole(where)
   local Sk, pro = A.UI.Skin, A.Mode.Pro()
   local w0, h0 = win:GetSize()
@@ -10165,51 +10165,6 @@ do -- FAL-307: Data & backups > Import Journalator history pairs each sale and e
   tickSeconds(0.3)
   JOURNALATOR_LOGS = nil
   checkNoErrors("Journalator import in the UI")
-end
-
--- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale
--- the toc loads (FAL_LOCALE, see playground/wow/shims.lua) plus enUS, side by side. Each prints its layout line; a
--- failing one prints its findings (each once, with its text). Beside them, each translated locale runs the Capital
--- check (capitalCharsWhole, `--capital`), which this process ran in enUS.
-do
-  local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")
-  local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
-  local locales = { "enUS" }
-  for code in __read("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):gmatch("Source[/\\]Locales[/\\](%w+)%.lua") do
-    locales[#locales + 1] = code
-  end
-  local base, jobs = os.tmpname(), {}
-  for _, code in ipairs(locales) do
-    local out = base .. "." .. code
-    jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " scripts/real_smoke.lua --layout-only --list-layout > "
-      .. q(out) .. " 2>&1; echo $? > " .. q(out .. ".rc") .. ") &"
-    if code ~= "enUS" then
-      jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " tests/ui_smoke.lua --capital > " .. q(out .. ".capital")
-        .. " 2>&1; echo $? > " .. q(out .. ".capital.rc") .. ") &"
-    end
-  end
-  os.execute(table.concat(jobs, " ") .. " wait")
-  for _, code in ipairs(locales) do
-    local out = base .. "." .. code
-    local log, rc = __read(out) or "", tonumber(__read(out .. ".rc") or "")
-    say(code .. ": " .. (log:match("layout: [^\n]*") or "no layout line"))
-    if rc ~= 0 then
-      local skipped = 0
-      for line in log:gmatch("[^\n]+") do
-        if line:find("new layout finding", 1, true) then skipped = skipped + 1 else say("  " .. line) end
-      end
-      if skipped > 0 then say(("  (%d per-cell 'new layout finding' lines left out)"):format(skipped)) end
-    end
-    check(rc == 0, code .. ": generated layout sweep failed")
-    os.remove(out); os.remove(out .. ".rc")
-    if code ~= "enUS" then
-      local clog, crc = __read(out .. ".capital") or "", tonumber(__read(out .. ".capital.rc") or "")
-      if crc ~= 0 then say(code .. " Capital:\n" .. clog) end
-      check(crc == 0, code .. ": the Capital check failed")
-      os.remove(out .. ".capital"); os.remove(out .. ".capital.rc")
-    end
-  end
-  os.remove(base)
 end
 
 if #PG.warnOrder == 0 then say("missing-API warnings: none")

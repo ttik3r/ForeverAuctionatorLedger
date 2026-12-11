@@ -42,8 +42,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 if [ "$SKIP_TESTS" -eq 0 ]; then
-  lua5.1 tests/run.lua
-  lua5.1 tests/ui_smoke.lua
+  scripts/test.sh tests/run.lua tests/ui_smoke.lua tests/ui_layout.lua || exit 1
 fi
 
 STAGE=$(mktemp -d)

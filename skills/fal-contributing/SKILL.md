@@ -26,7 +26,7 @@ description: How to change Forever Auctionator Ledger - branch, test, changelog 
 ## Checks
 
 ```sh
-scripts/test.sh                      # every test file (LUA=luajit scripts/test.sh without Lua 5.1)
+scripts/test.sh                      # every test file, one per core (LUA=luajit without Lua 5.1; -j N)
 scripts/test.sh tests/<file>.lua     # one file
 luac5.1 -p <file>.lua                # or: luajit -bl <file>.lua > /dev/null
 scripts/changelog.sh check

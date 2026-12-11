@@ -7,11 +7,16 @@ name: CI
 # one top-level folder; the zip is not kept). Tests is a check next requires (docs/RELEASING.md, "Repository
 # settings").
 #
-# Runs are kept few: a draft pull request runs nothing (the job is skipped, and a draft cannot merge); marking it
+# Runs are kept few: a draft pull request runs nothing (the jobs are skipped, and a draft cannot merge); marking it
 # ready for review runs it, and so does each push after that, a newer push cancelling the older run. Pushes to
 # next run nothing: every change reaches next by a pull request that passed here. main moves only by
-# fast-forward to a release branch this has run on. Free on a public repository: one standard Linux runner, no
+# fast-forward to a release branch this has run on. Free on a public repository: standard Linux runners, no
 # artifacts, no cache.
+#
+# The work is split into jobs that run side by side on separate runners, each a few minutes: the unit files under
+# both interpreters with the syntax, changelog and package checks; ui_smoke under each interpreter; the layout
+# matrix, one job per locale under Lua 5.1 and enUS under LuaJIT. The job named Tests waits for them all and fails
+# when any of them did not pass: it is the one check next requires.
 
 on:
   push:
@@ -29,12 +34,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
-    name: Tests
+  units:
+    name: Units and checks
     runs-on: ubuntu-latest
     if: github.event.pull_request.draft != true
-    # tests/ui_smoke.lua alone takes about 3 minutes under Lua 5.1; the cap only stops a hung run.
-    timeout-minutes: 25
+    timeout-minutes: 15 # the cap only stops a hung run
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -46,14 +50,71 @@ jobs:
       - name: Syntax
         run: find ForeverAuctionatorLedger AHLedgerProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
-      - name: Tests
-        run: scripts/test.sh
-
-      - name: Tests (LuaJIT)
-        run: LUA=luajit scripts/test.sh
+      - name: Unit tests (Lua 5.1 and LuaJIT)
+        run: |
+          files=()
+          for f in tests/*.lua; do case "$f" in tests/ui_smoke.lua|tests/ui_layout.lua) ;; *) files+=("$f") ;; esac; done
+          LUA="lua5.1 luajit" scripts/test.sh "${files[@]}"
 
       - name: Changelog fragments
         run: scripts/changelog.sh check
 
       - name: Package
         run: scripts/package.sh --skip-tests
+
+  ui:
+    name: UI smoke (${{ matrix.lua }})
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: [lua5.1, luajit]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install ${{ matrix.lua }}
+        run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.lua }}
+
+      - name: UI smoke
+        run: LUA=${{ matrix.lua }} scripts/test.sh tests/ui_smoke.lua
+
+  layout:
+    name: Layout (${{ matrix.locale }}, ${{ matrix.lua }})
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: [lua5.1]
+        locale: [enUS, esES, ruRU, zhCN, zhTW]
+        include:
+          - { lua: luajit, locale: enUS }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install ${{ matrix.lua }}
+        run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.lua }}
+
+      - name: Layout sweep and Capital check
+        run: ${{ matrix.lua }} tests/ui_layout.lua ${{ matrix.locale }}
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    needs: [units, ui, layout]
+    if: always() && github.event.pull_request.draft != true
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

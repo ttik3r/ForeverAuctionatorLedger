@@ -51,11 +51,8 @@ jobs:
       - name: Syntax
         run: find ForeverAuctionatorLedger AHLedgerProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
-      - name: Tests
-        run: scripts/test.sh
-
-      - name: Tests (LuaJIT)
-        run: LUA=luajit scripts/test.sh
+      - name: Tests (Lua 5.1 and LuaJIT, side by side)
+        run: LUA="lua5.1 luajit" scripts/test.sh
 
       - name: Changelog fragments
         run: scripts/changelog.sh check
