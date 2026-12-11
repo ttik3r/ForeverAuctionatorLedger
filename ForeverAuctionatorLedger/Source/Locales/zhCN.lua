@@ -2701,6 +2701,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%d items sent to Auctionator's \"%s\" shopping list"] = "已将 %d 件物品发送到 Auctionator 的“%s”购物清单"
   L["%d skipped: item names not loaded yet"] = "已跳过 %d 件：物品名称尚未加载"
   L["that name is used by the Ledger's own list"] = "该名称已被 Ledger 自己的清单使用"
+  L["Replace your Auctionator list %s?"] = "替换你的 Auctionator 清单 %s？"
   L["Right-click: shopping list, Market watch, keep or ignore"] = "右键：购物清单、市场关注、保留或忽略"
   L["Right-click: the item menu"] = "右键：物品菜单"
   L["Take every item off the shopping list? The Auctionator list \"%s\" is deleted with it."] = "清空购物清单中的所有物品？Auctionator 清单 \"%s\" 也会一并删除。"

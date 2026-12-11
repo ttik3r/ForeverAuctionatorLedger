@@ -31,7 +31,7 @@ local Q, U = A.Query, A.Util
 local PANEL_W, GAP = 250, 0
 local MAX_ROWS, ROW_H = 30, 34
 local BTN_H = 22
-local LIST_NAME = "Ledger" -- shopping list of the Recent and Undercut rows shift-clicked
+local LIST_NAME = UI.AH_LIST_NAME -- shopping list of the Recent and Undercut rows shift-clicked
 
 -- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
 local KIND = {

@@ -2701,6 +2701,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%d items sent to Auctionator's \"%s\" shopping list"] = "Отправлено предметов: %d, в список покупок \"%s\" Auctionator"
   L["%d skipped: item names not loaded yet"] = "пропущено: %d (названия предметов ещё не загружены)"
   L["that name is used by the Ledger's own list"] = "это название занято собственным списком Ledger"
+  L["Replace your Auctionator list %s?"] = "Заменить ваш список Auctionator %s?"
   L["Right-click: shopping list, Market watch, keep or ignore"] = "Правый клик: список покупок, наблюдение за Рынком, оставить или игнорировать"
   L["Right-click: the item menu"] = "Правый клик: меню предмета"
   L["Take every item off the shopping list? The Auctionator list \"%s\" is deleted with it."] = "Убрать все предметы из списка покупок? Список Auctionator \"%s\" будет удалён вместе с ним."

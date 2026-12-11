@@ -158,6 +158,10 @@ return function(A, eq, fresh, NOW)
       if ahOpen and opts and opts.background then return nil, H.WAIT_AH end
       lists[list] = nil; return true
     end
+    local realExists, realShow = H.ShoppingListExists, StaticPopup_Show
+    H.ShoppingListExists = function(list) return lists[list] ~= nil end
+    local asked
+    StaticPopup_Show = function(which, text, _, data) asked = { which = which, text = text, data = data } end
     fresh(); db = A.DB.Get()
     local function joined() return table.concat(said, "\n") end
 
@@ -176,8 +180,34 @@ return function(A, eq, fresh, NOW)
     said = {}
     A.UI.SendToShoppingList("Empty", { "999" })
     eq(lists["Empty"], nil, "a group with no named item creates no list"); eq(#said, 1, "and says so")
-    A.UI.SendToShoppingList("Ledger Shopping", { "100" })
-    eq(lists["Ledger Shopping"], nil, "a group cannot take over the Ledger Shopping list's name")
+    -- every list the Ledger fills on its own is refused, whatever group carries its name
+    for _, own in ipairs({ "Ledger Shopping", "Ledger Targets", "Ledger", "Ledger Crafts", "Ledger Disenchant", "Ledger Vendor",
+      "Ledger Craft Vendor", "AHLedger Level up" }) do
+      said = {}
+      A.UI.SendToShoppingList(own, { "100" })
+      eq(lists[own], nil, "a group cannot take over the Ledger's own list " .. own)
+      eq(joined():find("used by the Ledger's own list", 1, true) ~= nil, true, "the chat says why for " .. own)
+    end
+    eq(asked, nil, "a list name new to Auctionator asks nothing")
+
+    -- a list the player made in Auctionator is replaced only after a yes; once sent, the name is the Ledger's
+    lists["Mine"] = { "Hand Picked" }
+    A.UI.SendToShoppingList("Mine", { "100" })
+    eq(table.concat(lists["Mine"], ","), "Hand Picked", "the player's own list is untouched before the confirm")
+    eq(asked and asked.which, "AHLEDGER_REPLACE_LIST", "the player is asked first"); eq(asked and asked.text, "Mine", "naming the list")
+    local dialog = StaticPopupDialogs and StaticPopupDialogs.AHLEDGER_REPLACE_LIST
+    if dialog then dialog.OnAccept(nil, asked.data) else A.UI.SendToShoppingList(asked.data.name, asked.data.keys, true) end
+    eq(table.concat(lists["Mine"], ","), "Linen Cloth", "a yes replaces it with the group's items")
+    asked = nil
+    A.UI.SendToShoppingList("Mine", { "101" })
+    eq(asked, nil, "a list the Ledger sent before is updated without asking again")
+    eq(table.concat(lists["Mine"], ","), "Silk Cloth", "and holds the new items")
+    lists["Theirs"] = { "Hand Picked" }
+    H.ShoppingListExists = function() return nil end
+    A.UI.SendToShoppingList("Theirs", { "100" })
+    eq(asked and asked.text, "Theirs", "a list Auctionator cannot say exists is asked about too")
+    eq(table.concat(lists["Theirs"], ","), "Hand Picked", "and left alone without a yes")
+    H.ShoppingListExists = function(list) return lists[list] ~= nil end
 
     -- AH open: the lists wait, each under its own name, and are pushed when the AH closes
     ahOpen = true; said = {}
@@ -207,6 +237,7 @@ return function(A, eq, fresh, NOW)
     eq(lists["Group D"], nil, "no shopping list API: nothing is pushed")
     canCreate = true
     A.Print, C_Timer = realPrint, realTimer2
+    H.ShoppingListExists, StaticPopup_Show = realExists, realShow
     H.UpdateShoppingList = function(list, specs, opts)
       if pushError then return nil, pushError end
       pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }

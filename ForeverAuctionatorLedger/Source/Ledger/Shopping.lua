@@ -83,7 +83,8 @@ end
 
 -- Any other named list (FAL-366: a Market watch group): the same push, whose waiting state is kept per list name in
 -- db.shoppingLists[name] = specs (saved too), so several lists wait at once without overwriting each other or the Ledger
--- Shopping list. A newer send for the same name replaces its waiting specs. Same return as S.Push.
+-- Shopping list. A newer send for the same name replaces its waiting specs. A name pushed or queued is kept in
+-- db.shoppingSent[name] = true: the Ledger owns that list from then on (S.WasSent). Same return as S.Push.
 function S.SendList(db, listName, specs)
   local ok, why = S.Push(listName, specs)
   if why == A.History.WAIT_AH then
@@ -92,8 +93,28 @@ function S.SendList(db, listName, specs)
   elseif db.shoppingLists then
     db.shoppingLists[listName] = nil
   end
+  if ok or why == A.History.WAIT_AH then
+    db.shoppingSent = db.shoppingSent or {}
+    db.shoppingSent[listName] = true
+  end
   if ok then return true end
   return nil, why
+end
+
+-- Has S.SendList written (or queued) the named list before? A name it has not is the player's, if Auctionator has it.
+function S.WasSent(db, listName)
+  return type(db.shoppingSent) == "table" and db.shoppingSent[listName] == true
+end
+
+-- Is it the name of a list the Ledger fills on its own (Ledger Shopping, Targets, Crafts, Disenchant, Vendor, Craft
+-- Vendor, Level up, the AH panel's "Ledger")? S.SendList never takes one of those.
+function S.OwnList(listName)
+  if listName == S.LIST_NAME then return true end
+  for _, key in ipairs({ "Targets", "Crafting", "DEDeals", "LevelUp", "VendorDeals" }) do
+    local m = A[key]
+    if m and (listName == m.LIST_NAME or listName == m.CRAFT_LIST_NAME) then return true end
+  end
+  return A.UI ~= nil and listName == A.UI.AH_LIST_NAME
 end
 
 -- Is a push waiting for the Auction House to close?
