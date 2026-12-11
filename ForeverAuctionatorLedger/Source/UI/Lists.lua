@@ -231,10 +231,10 @@ UI.ChatBoxActive = chatBoxActive
 -- not truncate while there is room. SetRows starts afresh (a text size change runs one), so the widths follow the
 -- current rows and text size, not their history; a row drawn later (scrolled into view, or a list filled while it had
 -- no room on screen) adds its values and lays the columns out again when a width grew. True when the width grew.
-local function noteWidth(list, i, col, fs)
+local function noteWidth(list, i, col, fs, pad)
   local tw = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
   if tw <= 0 then return false end
-  local need = math.ceil(tw) + (col.align == "RIGHT" and PAD + 2 or PAD + PAD / 2) + 1
+  local need = math.ceil(tw) + (pad or (col.align == "RIGHT" and PAD + 2 or PAD + PAD / 2)) + 1
   if need <= (list.fit[i] or 0) then return false end
   list.fit[i] = need
   return need > (list.w[i] or 0)
@@ -297,7 +297,12 @@ local function initRow(list, row, data)
   for i, col in ipairs(list.columns) do
     local cell = row.cells[i]
     fillCell(cell, col, data)
-    if col.width and (col.kind or "text") == "text" then grew = noteWidth(list, i, col, cell.fs) or grew end
+    if col.width and (col.kind or "text") == "text" then grew = noteWidth(list, i, col, cell.fs) or grew
+    elseif col.width and col.kind == "button" and cell.btn:IsShown() then
+      -- the label (a Sniper Confirm names the units and the exact price) plus the button's 12 px text margins and
+      -- the cell's 2 px inset
+      grew = noteWidth(list, i, col, cell.btn.fs, 26) or grew
+    end
   end
   if grew and not list.filling then list:Reflow() end
 end
