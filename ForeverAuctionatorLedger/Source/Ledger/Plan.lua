@@ -644,8 +644,8 @@ end
 -- ({ t, 0 }): the units Auctionator saw are gone.
 function P.SeenOf(db, ah, now)
   local rings = type(db.scanDiff) == "table" and db.scanDiff[A.ScanDiff.House(ah)] or {}
-  local day = os.date("%Y-%m-%d", now)
-  local function today(t) return t ~= nil and os.date("%Y-%m-%d", t) == day end
+  local day = date("%Y-%m-%d", now)
+  local function today(t) return t ~= nil and date("%Y-%m-%d", t) == day end
   return function(id)
     local ring = type(rings[id]) == "table" and rings[id] or {}
     local last = ring[#ring]

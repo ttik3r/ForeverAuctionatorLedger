@@ -516,12 +516,21 @@ return function(A, eq, fresh, NOW)
   db.scanDiff = { [house] = { [761] = { { NOW - 2 * DAY, 5, G }, { NOW, 0 } }, [762] = { { NOW - 2 * DAY, 5, G }, { NOW, 4, G } },
     [764] = { { NOW - 2 * 3600, 5, G }, { NOW - 3600, 0 } }, [765] = { { NOW - 2 * DAY, 0 }, { NOW - 2 * 3600, 4, G } },
     [766] = { { NOW - 2 * DAY, 5, G }, { NOW - DAY, 0 } } } }
-  local seenOf = P.SeenOf(db, "faction", NOW)
-  eq(seenOf(761), P.GONE, "sold out at the last scan: gone"); eq(seenOf(762), 0, "seen at this moment")
-  eq(seenOf(764), P.GONE, "seen earlier today, sold out since: gone")
-  eq(seenOf(765), 2 * 3600, "sold out days ago, seen again today: its age")
-  eq(seenOf(766), nil, "sold out yesterday: not today's news, Auctionator's price stands")
-  eq(seenOf(763), nil, "never scanned: unknown"); eq(P.SeenOf(db, "faction", NOW + 30)(762), 30, "seconds since the sighting")
+  -- the game has no os library, only date and time (FAL-387)
+  local realOs = os
+  os = nil
+  local okSeen, seen = pcall(function()
+    local f = P.SeenOf(db, "faction", NOW)
+    return { f(761), f(762), f(764), f(765), f(766), f(763), P.SeenOf(db, "faction", NOW + 30)(762) }
+  end)
+  os = realOs
+  eq(okSeen, true, "SeenOf runs without the os library, as in the game (" .. tostring(not okSeen and seen or "") .. ")")
+  seen = okSeen and seen or {}
+  eq(seen[1], P.GONE, "sold out at the last scan: gone"); eq(seen[2], 0, "seen at this moment")
+  eq(seen[3], P.GONE, "seen earlier today, sold out since: gone")
+  eq(seen[4], 2 * 3600, "sold out days ago, seen again today: its age")
+  eq(seen[5], nil, "sold out yesterday: not today's news, Auctionator's price stands")
+  eq(seen[6], nil, "never scanned: unknown"); eq(seen[7], 30, "seconds since the sighting")
   DM.Quality = function() return steady end -- restored below
   local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
     picks = function() return { { itemID = 762, itemName = "Pick", current = G } } end })
