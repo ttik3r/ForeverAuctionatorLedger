@@ -305,8 +305,9 @@ function F.Mobs(loot, coins, opts)
       kt[#kt + 1] = corpse.t
     end
     local runs, secs = {}, 0
-    for _, ev in pairs(m.ev) do
+    for char, ev in pairs(m.ev) do
       for _, r in ipairs(runsOf(ev)) do
+        r.char = char
         r.secs = r.last - r.start + F.PAD
         r.gph, r.last = gph(r.value, r.secs), nil
         secs = secs + r.secs

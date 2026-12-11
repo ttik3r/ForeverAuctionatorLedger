@@ -54,6 +54,7 @@ local function pricer(db, now)
     return v
   end
 end
+UI.FarmPricer = pricer -- the Ledger home prices today's farming the same way
 
 -- A heading over a list: the title (uppercase, gold) and a dim note on the right.
 local function heading(parent, title, note)

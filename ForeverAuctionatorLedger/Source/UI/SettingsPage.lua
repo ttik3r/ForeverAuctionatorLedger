@@ -18,7 +18,7 @@ local SE = A.Settings
 local Q, IS, T, M = A.Query, A.ItemStats, A.Tooltip, A.Market
 
 local DEFAULT_W = 500 -- body width before the first layout
-local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 26, 14
+local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 24, 14
 local SEARCH_W = 170 -- the search box in the heading
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local DIM = 0.45 -- alpha of settings that do nothing while their module is off
@@ -1053,6 +1053,23 @@ local function buildSections(add, page)
     b:gap(6)
     b:action(L["Reset window"], function() UI.ResetWindow() end,
       { w = 140, note = function() return L["Puts the window back at its default place and size."] end })
+  end)
+
+  -- Home page (FAL-402): the Ledger page's layout per mode (DeskData.Layout), each a pick of two with a line on what
+  -- it shows; Same layout in both modes makes it one pick.
+  add("home", function(b)
+    local DD = A.DeskData
+    page.homeSame = b:key("homeSame"):check(L["Same layout in both modes"], function() return st().homeSame == true end,
+      function(v) DD.SetSame(st(), v, A.Mode.Pro()) end, nil, true)
+    local options = { { key = "simple", label = L["Simple"] }, { key = "detailed", label = L["Detailed"] } }
+    page.homePicks = {}
+    for _, m in ipairs({ { false, L["Ledger mode"], "homeLedger" }, { true, L["Goblinomics mode"], "homeGob" } }) do
+      local pro = m[1]
+      page.homePicks[m[3]] = b:key(m[3]):segments(m[2], options, function() return DD.Layout(st(), pro) end,
+        function(v) DD.SetLayout(st(), pro, v) end)
+    end
+    b:note(L["Simple"] .. ": " .. L["Three tiles, net worth, the profit chart and where gold came from."])
+    b:note(L["Detailed"] .. ": " .. L["Five tiles, wealth with held stock, sources by colour and linked hover."])
   end)
 
   -- Modules (both modes) --------------------------------------------------------------
