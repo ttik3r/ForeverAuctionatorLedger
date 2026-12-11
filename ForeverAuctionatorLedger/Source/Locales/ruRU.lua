@@ -2824,4 +2824,5 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Best source"] = "Лучший источник"
   L["Last visit"] = "Последний визит"
   L["No kills recorded that dropped \"%s\"."] = "Нет записанных убийств, с которых упало «%s»."
+  L["Last scan %s"] = "Скан %s назад"
 end)

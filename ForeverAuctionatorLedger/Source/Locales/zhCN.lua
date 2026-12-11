@@ -2824,4 +2824,5 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Best source"] = "最佳来源"
   L["Last visit"] = "上次访问"
   L["No kills recorded that dropped \"%s\"."] = "没有掉落“%s”的击杀记录。"
+  L["Last scan %s"] = "上次扫描 %s前"
 end)

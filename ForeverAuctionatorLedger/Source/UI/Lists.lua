@@ -408,11 +408,11 @@ end
 -- Fixed columns get, in order of what fits next to MIN_FLEX px (opts.minFlex) for the flexible columns (the item
 -- name): their preferred width (the stock width grown with the text, the whole header words, the widest value
 -- shown); something between that and their needed width (header pieces, the widest value; a bar or sparkline down
--- to 70% of its width); above the normal text size, the needed width with the columns that have col.drop
--- hidden (highest first, never the sorted column); the needed width with the flexible columns down to half their
--- room; something between that and the least width (the header pieces: values truncate; col.minWidth px, grown
--- with the text, for a column whose header is no measure of its content, such as an untitled button); the least
--- widths scaled down.
+-- to 70% of its width); above the normal text size (at any size with opts.dropAnySize), the needed width with the
+-- columns that have col.drop hidden (highest first, never the sorted column); the needed width with the flexible
+-- columns down to half their room; something between that and the least width (the header pieces: values truncate;
+-- col.minWidth px, grown with the text, for a column whose header is no measure of its content, such as an untitled
+-- button); the least widths scaled down.
 local function sumOn(list, t)
   local n = 0
   for i = 1, #list.columns do
@@ -468,9 +468,10 @@ local function layoutColumns(list)
   end
   local minFlex = flex and math.floor((list.opts.minFlex or MIN_FLEX) * sc + 0.5) or 0
   local room = width - minFlex
-  -- above the normal text size, hide the droppable columns (highest col.drop first, never the one the list is sorted
-  -- by) while even the least widths do not fit
-  while grown and sumOn(list, need) > room do
+  -- above the normal text size (any size with opts.dropAnySize), hide the droppable columns (highest col.drop first,
+  -- never the one the list is sorted by) while even the least widths do not fit
+  local dropping = grown or list.opts.dropAnySize
+  while dropping and sumOn(list, need) > room do
     local worst
     for i, c in ipairs(cols) do
       if not list.off[i] and c.drop and c.key ~= list.sortKey and (not worst or c.drop > cols[worst].drop) then worst = i end
@@ -815,7 +816,8 @@ end
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
 -- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
--- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
+-- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); dropAnySize:
+-- col.drop columns hide at every text size, not only above the normal one (a list whose fixed columns can outgrow it).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
@@ -961,9 +963,10 @@ function UI.CreateList(parent, columns, opts)
   function list:Reflow() layoutColumns(self) end
   -- The frame width that shows the columns on at their needed width (layoutColumns: header pieces, the widest value
   -- the rows on screen showed) next to opts.minFlex px for the flexible ones, for a page that can give the list room.
-  -- Above the normal text size only the columns without col.drop count: the list hides those rather than ask for room.
+  -- Above the normal text size (any size with opts.dropAnySize) only the columns without col.drop count: the list
+  -- hides those rather than ask for room.
   function list:NeedWidth()
-    local grown, n, flex = (S.textOffset or 0) > 0, 0, false
+    local grown, n, flex = (S.textOffset or 0) > 0 or self.opts.dropAnySize, 0, false
     for i, c in ipairs(self.columns) do
       if not self.off[i] and not (grown and c.drop) then
         if self.need[i] then n = n + self.need[i] else flex = true end

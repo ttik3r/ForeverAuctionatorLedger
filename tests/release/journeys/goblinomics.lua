@@ -1036,7 +1036,7 @@ return {
         if not P.expect(help:IsVisible(), label .. ": the info line shows the (?)") then return end
         helpSeen = helpSeen + 1
         local hr, shown = rect(help), 0
-        for _, b in ipairs({ dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton, dp.createButton }) do
+        for _, b in ipairs({ dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton, dp.deHelperButton, dp.createButton }) do
           if b:IsVisible() then
             shown = shown + 1
             local br = rect(b)
@@ -1930,6 +1930,48 @@ return {
         P.unhover()
       end
       P.look("the non-skinner can sell the tool")
+    end,
+  },
+  {
+    name = "goblinomics-de-info-line-and-helper",
+    title = "Disenchant's bar at the smallest window and largest text: the info line fits while the deals load, and the Disenchant helper button opens the helper",
+    covers = { "fal-378-info-line", "fal-378-de-helper-button" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local dp = sniperPage(P)
+      P.step("open Disenchant at the smallest window and the largest text, before its first walk ends")
+      P.size(840, 498)
+      P.textSize("largest")
+      P.open("de")
+      local info = dp.info
+      P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5,
+        string.format("the info line fits: %.0f px of text in %.0f px (%s)", info:GetUnboundedStringWidth(), info:GetWidth(), info:GetText() or ""))
+      P.look("Disenchant while it looks through the prices")
+      local tip = P.hover("(?)")
+      P.expect(tip and tip:find("Looking through Auctionator's prices for deals...", 1, true), "the (?) says the deals are still loading", tip)
+      P.unhover()
+
+      P.step("the walk ends")
+      P.wait(3)
+      P.see("deals")
+      P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5, "the info line fits once the deals are counted: " .. (info:GetText() or ""))
+      P.look("Disenchant with its deals counted")
+
+      P.step("open the Disenchant helper from the Disenchant bar")
+      local UI = P.A.UI
+      local btn = dp.deHelperButton
+      if P.expect(btn:IsVisible(), "the Disenchant bar shows the Disenchant helper button") then
+        P.see("Disenchant helper")
+        P.click(btn)
+        P.expect(UI.DisenchantFrame() and UI.DisenchantFrame():IsShown(), "the button opens the Disenchant helper")
+        P.look("the Disenchant helper", { UI.DisenchantFrame() }) -- its own window, over the main one
+        P.game("the player closes the Disenchant helper", function() UI.CloseDisenchant() end)
+      end
+      P.open("snipe")
+      P.expect(not btn:IsVisible(), "the Disenchant helper button is Disenchant's only")
+      P.textSize("normal")
+      P.size(960, 588)
     end,
   },
 }

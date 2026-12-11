@@ -2824,4 +2824,5 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Best source"] = "Mejor fuente"
   L["Last visit"] = "Última visita"
   L["No kills recorded that dropped \"%s\"."] = "No hay muertes registradas que soltaran \"%s\"."
+  L["Last scan %s"] = "Último escaneo hace %s"
 end)

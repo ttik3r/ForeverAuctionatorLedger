@@ -126,23 +126,27 @@ function UI.CreateFarmingPage(parent, ctx)
   local function placeTip(d, tip)
     local p = d.place
     tip:AddLine(" ")
+    tip:AddLine(zoneName(p.zone) .. (d.sub and (" \194\187 " .. subName(p.subzone)) or ""), C.gold[1], C.gold[2], C.gold[3], true)
     tip:AddDoubleLine(L["Gathers"], tostring(p.gathers), 0.8, 0.8, 0.8, 1, 1, 1)
     tip:AddDoubleLine(L["Time"], minutes(p.secs), 0.8, 0.8, 0.8, 1, 1, 1)
     tip:AddDoubleLine(L["Gold/hour"], money(p.gph), 0.8, 0.8, 0.8, 1, 1, 1)
     if p.few then tip:AddLine(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS), C.muted[1], C.muted[2], C.muted[3], true) end
   end
-  -- The name alone, so a narrow column truncates only the place's name (its tooltip has it whole); the "few" flag
-  -- sits in the Gathers column, which grows to fit it.
+  -- The name alone (the tooltip names the zone and subzone whole); the "few" flag sits in the Gathers column.
   local function whereText(d)
     local name = d.sub and ("   " .. subName(d.place.subzone)) or zoneName(d.place.zone)
     return d.sub and S.Color(name, "muted") or name
   end
+  -- Where is a fixed column, so it grows to the longest place name the rows show (UI/Lists.lua list.fit); What, the
+  -- top item, takes the room left, down to an icon, and abbreviates its name (the row's tooltip is that item's).
+  -- When the fixed columns don't fit, at any text size (dropAnySize), Each hides first, then From (it names the gather).
   local placeCols = {
-    { key = "arrow", title = "", width = 36, minWidth = 36, kind = "button", nosort = true, -- a 22 px button after the cell padding
+    -- a 26 px button after the cell padding: minWidth scales with the text, and at the smaller sizes it keeps room for "+"
+    { key = "arrow", title = "", width = 40, minWidth = 40, kind = "button", nosort = true,
       label = function(d) if not d.sub and #d.place.subs > 0 then return page.open[d.place.zone] and "-" or "+" end end,
       click = function(d) page:Toggle(d.place.zone) end },
-    { key = "where", title = L["Where"], weight = 40, firstAsc = true, text = whereText },
-    { key = "from", title = L["From"], width = 64, firstAsc = true, drop = 2, text = function(d)
+    { key = "where", title = L["Where"], width = 110, firstAsc = true, text = whereText },
+    { key = "from", title = L["From"], width = 64, firstAsc = true, drop = 1, text = function(d)
       if d.sub then return KIND_LABEL[d.place.kind] or "" end
       local n = #d.place.subs
       return n == 1 and L["1 source"] or L["%d sources"]:format(n)
@@ -152,11 +156,11 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "gathers", title = L["Gathers"], width = 56, align = "RIGHT", text = function(d)
       return (d.place.few and (S.Color(L["few"], "orange") .. " ") or "") .. tostring(d.place.gathers)
     end },
-    { key = "each", title = L["Each"], width = 60, align = "RIGHT", drop = 1, text = function(d) return money(d.place.value / d.place.gathers) end },
+    { key = "each", title = L["Each"], width = 60, align = "RIGHT", drop = 2, text = function(d) return money(d.place.value / d.place.gathers) end },
     { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.place.gph) end },
   }
-  local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 150,
-    emptyText = L["Nothing gathered with this filter yet."],
+  local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 40,
+    dropAnySize = true, emptyText = L["Nothing gathered with this filter yet."],
     onSort = function() page:Refresh() end,
     onClick = function(d, button) if button ~= "RightButton" then page:Select(d.place.zone, d.sub and d.place.subzone or nil) end end,
     isSelected = function(d)
@@ -190,10 +194,13 @@ function UI.CreateFarmingPage(parent, ctx)
   sparkCap:SetPoint("LEFT", right, "LEFT", 10, 0)
   page.detailTitle, page.spark, page.sparkCaption = dTitle, spark, sparkCap
 
+  -- six figures (placed by page:Layout); a value such as a long subzone name takes a second line
   local stats = {}
   for i = 1, 6 do
     local lab = S.Label(right, "", C.muted)
     local val = S.Text(right, S.FONT_SMALL, "LEFT", C.text)
+    val:SetWordWrap(true)
+    val:SetMaxLines(2)
     val:SetPoint("TOPLEFT", lab, "BOTTOMLEFT", 0, -1)
     stats[i] = { label = lab, value = val }
   end
@@ -203,8 +210,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local tabs = {}
   for i, td in ipairs(tabDefs) do
     local b = S.FitWidth(S.Button(right, td[2], 60, 20, function() page:SetTab(td[1]) end), 60)
-    if i == 1 then b:SetPoint("TOPLEFT", stats[4].value, "BOTTOMLEFT", 0, -6)
-    else b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end
+    if i > 1 then b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end -- the first one: page:Layout
     tabs[td[1]] = b
   end
   page.detailTabs = tabs
@@ -372,17 +378,26 @@ function UI.CreateFarmingPage(parent, ctx)
     if self.view ~= "mobs" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     kpiRow:SetHeight(S.KpiHeight("dense"))
     for _, h in ipairs({ whereHead, mobHead, findHead, recHead }) do h:Fit() end
-    -- the six figures: three columns across the detail pane, two rows under the title and the sparkline
+    -- the six figures: three columns across the detail pane, two rows under the title and the sparkline; each row as
+    -- tall as its tallest value, then the tabs
     local W = right:GetWidth() or 0
     local colW = math.max(60, math.floor((W - 20) / 3))
-    local top = -(7 + math.max(math.ceil(dTitle:GetStringHeight() or 14), 22 + math.ceil(sparkCap:GetStringHeight() or 10))) - 4
-    for i, s in ipairs(stats) do
-      s.label:ClearAllPoints()
-      if i <= 3 then s.label:SetPoint("TOPLEFT", right, "TOPLEFT", 10 + (i - 1) * colW, top)
-      else s.label:SetPoint("TOPLEFT", stats[i - 3].value, "BOTTOMLEFT", 0, -4) end
-      s.label:SetWidth(colW - 6)
-      s.value:SetWidth(colW - 6)
+    local y = -(7 + math.max(math.ceil(dTitle:GetStringHeight() or 14), 22 + math.ceil(sparkCap:GetStringHeight() or 10))) - 4
+    for r = 0, 1 do
+      local rowH = 0
+      for c = 1, 3 do
+        local s = stats[r * 3 + c]
+        s.label:ClearAllPoints()
+        s.label:SetPoint("TOPLEFT", right, "TOPLEFT", 10 + (c - 1) * colW, y)
+        s.label:SetWidth(colW - 6)
+        s.value:SetWidth(colW - 6)
+        rowH = math.max(rowH, math.ceil(s.label:GetStringHeight() or 0) + 1 + math.ceil(s.value:GetStringHeight() or 0))
+      end
+      y = y - rowH - (r == 0 and 4 or 6)
     end
+    local first = tabs[tabDefs[1][1]]
+    first:ClearAllPoints()
+    first:SetPoint("TOPLEFT", right, "TOPLEFT", 10, y)
   end
   bar:SetScript("OnSizeChanged", function() page:Layout() end)
   right:HookScript("OnSizeChanged", function() page:Layout() end)
@@ -525,7 +540,6 @@ function UI.CreateFarmingPage(parent, ctx)
       return
     end
     dTitle:SetText(zoneName(s.zone) .. (s.sub and S.Color(" \194\187 " .. subName(s.sub), "muted") or ""))
-    self:Layout() -- a zone and subzone can take the title's second line
     local series = {}
     for i, tr in ipairs(sc.trips) do series[i] = tr.gph end
     spark:SetData(series)
@@ -547,6 +561,7 @@ function UI.CreateFarmingPage(parent, ctx)
       st.label:SetText(figures[i][1]:upper())
       st.value:SetText(figures[i][2])
     end
+    self:Layout() -- a zone and subzone can take the title's second line, a long value its figure's
     local list = detailLists[self.tab]
     if self.tab == "items" then
       local rows = {}
