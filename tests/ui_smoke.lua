@@ -495,13 +495,13 @@ do
   end
   fp.searchBox:SetText(""); tickSeconds(0.2)
   do -- FAL-400: empty Farming lists name the picked character and the range
-    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3); fp:Refresh()
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.05); fp:Refresh()
     local want = "\nCurrent filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
     check(#fp.mobs.rows == 0 and (fp.mobs.empty:GetText() or ""):find(want, 1, true), "the empty mobs list should name the filters: " .. tostring(fp.mobs.empty:GetText()))
-    click(visibleButton("Gathering"), "Gathering view (filtered)"); tickSeconds(0.2); fp:Refresh()
+    click(visibleButton("Gathering"), "Gathering view (filtered)"); tickSeconds(0.05); fp:Refresh()
     check(#fp.places.rows == 0 and (fp.places.empty:GetText() or ""):find(want, 1, true), "the empty places list should name the filters: " .. tostring(fp.places.empty:GetText()))
-    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
-    click(visibleButton("Mobs & Drops"), "Mobs & Drops view (unfiltered)"); tickSeconds(0.2)
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.05)
+    click(visibleButton("Mobs & Drops"), "Mobs & Drops view (unfiltered)"); tickSeconds(0.05)
   end
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
@@ -783,9 +783,9 @@ do -- the recent list reaches the page bottom and shows rows
   check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- FAL-400: with a character picked that has no records, the empty recent list names the filter
-  A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+  A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); view:Refresh()
   check(visibleTexts():find("Current filters: Nobody-Nowhere", 1, true), "the empty recent list should name the picked character")
-  A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+  A.UI.state.char = nil; A.UI.ChangedNow(); view:Refresh()
   check(not visibleTexts():find("Current filters", 1, true), "the recent list shows rows again without the filter")
 end
 do -- where gold came from: the AH row first, the total under the rows
@@ -1198,18 +1198,16 @@ do
     end
   end
   do -- FAL-400: with a character picked that has no records, the empty lists name the filter and the range
-    local pro = A.Mode.Pro()
-    A.Mode.Set(true)
-    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.05)
     local want = "Current filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
     for _, k in ipairs({ "crafts", "results" }) do
-      click(sp.rows[k], "stats " .. k .. " (filtered)"); tickSeconds(0.3)
+      click(sp.rows[k], "stats " .. k .. " (filtered)"); tickSeconds(0.05)
       check(visibleTexts():find(want, 1, true), "Stats " .. k .. " should name the filters in its empty lists: " .. want)
     end
-    A.UI.state.char = nil; A.Mode.Set(pro); A.UI.ChangedNow(); tickSeconds(0.3)
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.05)
   end
   do -- Results: the four parts
-    click(sp.rows.results, "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
+    click(sp.rows.results, "stats results"); tickSeconds(0.05); checkNoErrors("stats results")
     local t = visibleTexts()
     for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
       check(t:find(h, 1, true), "Results is missing " .. h)
@@ -1827,13 +1825,6 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
-do -- FAL-400: an empty feed names the picked character, the search and the range
-  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
-  local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
-  check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
-  A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
-  check(feedCount() == all, "without filters the feed shows its rows again")
-end
 do -- the chips, the search and the sort work on the events already built; a data change builds them again
   local Q, F = A.Query, A.Flips
   local realActivity, realFlip, builds, flips = Q.Activity, F.SaleFlip, 0, 0
@@ -2267,6 +2258,14 @@ do
   check(A.DB.Get().settings.activityView == nil, "AH view should be the default setting")
 end
 
+do -- FAL-400: an empty feed names the picked character, the search and the range
+  local n0 = feedCount()
+  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
+  local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
+  check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
+  A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
+  check(feedCount() == n0, "without filters the feed shows its rows again")
+end
 -- Activity toolbar (AHL-103): in both views the chips, the view switch, the search and the right-hand buttons stay inside
 -- the toolbar and never overlap, at 960x588 and at 820x470 with text 15, Blizzard, Stone and Terminal; the list sits below it.
 do
