@@ -1502,15 +1502,19 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     W.Prune(g, NOW + 900 * 86400); eq(next(g.gold["A-R"]), nil, "wallet prune")
     -- recorder
     fresh(); GetMoney = function() return 4242 end
-    A.Gold.OnLogin("PLAYER_LOGIN", false, false)
+    -- the client's order: PLAYER_LOGIN (no payload), then PLAYER_ENTERING_WORLD (isInitialLogin, isReloadingUi)
+    A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", true, false)
     eq(AHLEDGER_DB.gold["Hero-Realm"][math.floor(NOW / 86400)], 4242, "gold snapshot on login")
     eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
-    AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
+    AHLEDGER_DB.sessionStart = NOW - 99
+    A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true)
     eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, false)
+    eq(AHLEDGER_DB.sessionStart, NOW - 99, "a loading screen keeps the session")
     -- a 0 read while loading or logging out keeps the day's real balance; PLAYER_MONEY's 0 is real
     local today = math.floor(NOW / 86400)
     GetMoney = function() return 0 end
-    A.Gold.OnLogin("PLAYER_LOGIN", false, true); A.Events.Dispatch("PLAYER_ENTERING_WORLD"); A.Events.Dispatch("PLAYER_LOGOUT")
+    A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true); A.Events.Dispatch("PLAYER_LOGOUT")
     eq(AHLEDGER_DB.gold["Hero-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
     A.Events.Dispatch("PLAYER_MONEY")
     eq(AHLEDGER_DB.gold["Hero-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
@@ -2981,6 +2985,17 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   lt:Slot(50, "Wolf", 300)
   eq(lt:Chat(50, false, "Wolf", 300.5) ~= nil, true, "chat after slot records")
   eq(#lt:Flush(310), 0, "slot dropped when chat arrived after it")
+  -- in a group the slot shows the corpse's whole coin and the line the player's share: only the share books (FAL-379)
+  lt:Slot(600, "Wolf", 400)
+  eq(lt:Chat(120, true, "Wolf", 400.3).amount, 120, "group share recorded")
+  eq(#lt:Flush(410), 0, "the slot's whole coin is not booked beside the share")
+  eq(lt:Chat(150, true, "Wolf", 500).source, "group share", "share line before its slot")
+  lt:Slot(750, "Wolf", 500.2)
+  eq(#lt:Flush(510), 0, "a slot after the share line is not booked either")
+  lt:Slot(90, "Wolf", 600); lt:Slot(91, "Boar", 600.1)
+  lt:Chat(30, true, "Wolf", 600.2)
+  fl = lt:Flush(610)
+  eq(#fl, 1, "one share line confirms one slot"); eq(fl[1].amount, 91, "the other slot is the fallback")
 
   -- quests: TURNED_IN, fallback attribution window, dedupe both orders
   local qt = O.NewQuestTracker()

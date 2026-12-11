@@ -1,4 +1,4 @@
--- Wallet snapshots (gold over time) and the session start. PLAYER_MONEY, login, entering the world and
+-- Wallet snapshots (gold over time) and the session start. PLAYER_MONEY, entering the world and
 -- logout write the current character's money into AHLEDGER_DB.gold[char][day]; see Ledger/Wallet.lua.
 -- GetMoney() can read 0 while the client loads or logs out, so outside PLAYER_MONEY a 0 is not
 -- written (it would replace the day's real balance and drop the character's net worth).
@@ -29,17 +29,16 @@ function G.RecordClass()
   db.classes[char] = file
 end
 
--- A fresh login starts a new session; /reload keeps it.
-function G.OnLogin(_, _, isReloadingUi)
+-- PLAYER_ENTERING_WORLD (isInitialLogin, isReloadingUi; PLAYER_LOGIN carries no payload): a fresh login starts a new
+-- session, /reload keeps it, a loading screen within the session changes nothing.
+function G.OnEnterWorld(_, isInitialLogin, isReloadingUi)
   if not A.DB.ready then return end
-  local db = A.DB.Get()
-  A.DeskData.StartSession(db, time(), isReloadingUi)
+  if isInitialLogin or isReloadingUi then A.DeskData.StartSession(A.DB.Get(), time(), isReloadingUi) end
   G.Snapshot()
   G.RecordClass()
 end
 
-A.Events.Register("PLAYER_LOGIN", G.OnLogin)
-A.Events.Register("PLAYER_ENTERING_WORLD", function() G.Snapshot(); G.RecordClass() end)
+A.Events.Register("PLAYER_ENTERING_WORLD", G.OnEnterWorld)
 A.Events.Register("PLAYER_MONEY", function() G.Snapshot(true) end)
 A.Events.Register("PLAYER_LOGOUT", function() G.Snapshot() end)
 A.OnReady(function()

@@ -200,6 +200,18 @@ return function(A, eq, fresh, NOW)
   hooks.TakeInboxMoney(1); pm(95 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2) -- the same mail, room now
   eq(lines(), "mail:Bob:" .. -150 * GOLD .. ":nil", "a refused AH take at the cap leaves no claim that skips the retry")
   reset(); money = money0; A.Events.Dispatch("PLAYER_MONEY"); reset()
+  -- two identical gold mails from an alt, taken at the same index by an open-all: the inbox updated in between, so the
+  -- second is another mail and books too (FAL-379); the same take hooked twice before the update still books once
+  GetInboxHeaderInfo = function() return nil, nil, "Altone", "Gold", 10 * GOLD, 0 end
+  GetInboxInvoiceInfo = function() return nil end
+  hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1); pm(10 * GOLD); A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  hooks.TakeInboxMoney(1); pm(10 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  local mails, others = 0, 0
+  for _, r in ipairs(db.other) do
+    if r.kind == "mail" and r.amount == 10 * GOLD then mails = mails + 1 elseif r.kind == "other" then others = others + 1 end
+  end
+  eq(mails, 2, "both identical gold mails are booked"); eq(others, 0, "and nothing is left Unattributed")
+  reset()
   -- a send that failed takes its claim back with its records
   reset()
   local rawMoney, rawCOD, rawPrice = GetSendMailMoney, GetSendMailCOD, GetSendMailPrice
