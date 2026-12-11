@@ -465,6 +465,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   -- Ledger/DEDeals.lua
   L["measured %s"] = "實測 %s"
   L["estimate"] = "估計"
+  L["Auctionator, materials not priced"] = "Auctionator，材料無價格"
   L["Couldn't read Auctionator's prices for deals. Switch AH, change the deal settings or reload to try again."] = "無法讀取 Auctionator 的好價價格。切換拍賣場、修改好價設定或重載後再試。"
   L["Couldn't refresh the deals, these are from the last look."] = "無法更新好價，這些是上次查看的結果。"
   L["name not loaded yet"] = "名稱尚未載入"

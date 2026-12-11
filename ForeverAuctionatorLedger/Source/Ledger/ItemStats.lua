@@ -346,14 +346,14 @@ end
 -- else the static table, priced at the AH in use (DEDeals.PriceAt); the tooltip, the bag advisor and the disenchant
 -- deals all read it. Auctionator's own disenchant price only stands in when neither gives a priced yield. Milling and
 -- prospecting: the table and the casts, priced with Auctionator. Returns { de (before the AH cut, unrounded: Verdict
--- applies the cut), net (after the cut: the deals' value), source ("measured" | "estimate" | "auctionator"), deN (casts
+-- applies the cut), net (after the cut: the deals' value), source ("measured" | "estimate" | "auctionator"; then mats are the unpriced yield, for the tooltip), deN (casts
 -- measured), mats = { { id, chance, qty, low, high, price } } (DE), yield (mill / prospect) } or nil when none applies.
 -- The cache miss of IS.Destroy: the value of item (itemID, link) whose client facts are info = { quality, ilvl,
 -- classID, subclassID, equipLoc } (nil: not known), at AH ah, from db d.
 function IS.DestroyFor(d, item, info, ah, now)
   local H, DD, D = A.History, A.DEDeals, A.Destroy
   local function priceOf(id) return H and H.HomePrice(id) or nil end
-  local de, net, source, deN, mats
+  local de, net, source, deN, mats, unpricedMats
   if d and info and DD.Disenchantable(info) and type(info.ilvl) == "number" then
     local y = DD.Yield(d, info.quality, info.ilvl, info.classID, function(_, k) return D.MeasuredAllCached(d)[k] end)
     if y then
@@ -361,11 +361,14 @@ function IS.DestroyFor(d, item, info, ah, now)
         return DD.PriceAt(k, a2, d, now, { kind = "item", itemID = tonumber(k) })
       end)
       if val then de, net, source, mats = gross, val, y.source, ms; deN = y.source == "measured" and y.n or nil end
+      unpricedMats = not val and ms or nil -- shown beside Auctionator's value below
     end
   end
   if not de then -- no yield with a price: Auctionator's own estimate
     local own = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
-    if own then de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator" end
+    if own then de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator"
+      mats = unpricedMats -- the materials and chances, none priced: the value stays Auctionator's
+    end
   end
   local yield = item.itemID and D.Value(item.itemID, priceOf, d) or nil
   if not de and not yield then return false end
