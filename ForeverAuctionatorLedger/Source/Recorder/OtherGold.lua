@@ -17,10 +17,11 @@ local vendor = O.NewVendorTracker()
 local taxi = O.NewCostTracker("taxi", "Flight")
 local trainer = O.NewCostTracker("trainer", "Training")
 local respec = O.NewRespecTracker()
+local gossip = O.NewGossipTracker(function() return R.OpenDetail() end)
 local unattributed = O.NewUnattributedTracker()
 local openNow = O.NewOpenTracker()
 local hookSeen = O.NewDedupe(0.1) -- a global and its C_ twin both fire for one call
-R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer, R.respec = quest, loot, trade, vendor, taxi, trainer, respec
+R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer, R.respec, R.gossip = quest, loot, trade, vendor, taxi, trainer, respec, gossip
 
 local function now() return GetTime and GetTime() or time() end
 
@@ -132,10 +133,29 @@ local function baseline()
 end
 
 local lastMoney
+local seen -- the balance at the restriction's last PLAYER_MONEY (its baseline before the first one)
 R.restricted = false
 
+-- Inside a restriction the reconcile books the whole change, but a spend a hook declared with its cost (a flight, a
+-- trainer service such as Riding, a respec, a paid gossip such as a dual spec, a merchant buy such as a mount) is still
+-- booked under its own name (FAL-416): the balance stays readable. Its record joins the held gold the reconcile
+-- leaves out. Only exact declared costs take a change here: loot coins are the loot slot's to record.
+local function routeRestricted()
+  local m = readMoney()
+  if not m or m == 0 then return end
+  local gain = seen and (m - seen) or 0
+  seen = m
+  if gain == 0 then return end
+  local t = now()
+  for _, tr in ipairs({ taxi, trainer, respec, gossip }) do
+    local recs = tr:Money(gain, t)
+    if recs then return addAll(recs) end
+  end
+  addAll(vendor:Money(gain, t, true))
+end
+
 local function onPlayerMoney()
-  if restricted or pending then return end -- reconciled when the restriction ends
+  if restricted or pending then return routeRestricted() end -- the rest is reconciled when the restriction ends
   local m = readMoney()
   if not m then return end
   local gain = lastMoney and (m - lastMoney) or 0
@@ -344,7 +364,7 @@ end
 -- Unattributed (see below), unless `explained` (a quest reward already took it).
 function R.RouteMoney(gain, explained)
   local t = now()
-  for _, tr in ipairs({ taxi, trainer, respec, vendor }) do
+  for _, tr in ipairs({ taxi, trainer, respec, gossip, vendor }) do
     local recs = tr:Money(gain, t)
     if recs then
       for _, rec in ipairs(recs) do R.Add(rec, true) end
@@ -440,6 +460,15 @@ local function onPickupInventory()
   end
 end
 
+-- The merchant item at index is a mount (its item class), read from its ID or link.
+local function isMount(index)
+  local item = safe(GetMerchantItemID, index) or safe(GetMerchantItemLink, index)
+  if item == nil or not A.Util.Readable(item) then return false end
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
+  local _, _, _, _, _, classID, subclassID = safe(instant, item)
+  return O.IsMountItem(classID, subclassID)
+end
+
 local function onBuyMerchantItem(index, quantity)
   if not vendor.open or type(index) ~= "number" then return end
   if hookSeen:Seen("buy|" .. index .. "|" .. tostring(quantity), now()) then return end
@@ -456,6 +485,7 @@ local function onBuyMerchantItem(index, quantity)
   stack = tonumber(stack) or 1
   local expected = type(price) == "number" and price > 0 and math.ceil(price * quantity / math.max(stack, 1)) or nil
   if expected == nil and price ~= nil then return end -- paid in currency/honor, no gold
+  if isMount(index) then return vendor:Declare("mount", O.MountSource(name), expected, now()) end
   vendor:Declare("buy", O.ItemSource(name, quantity), expected, now())
 end
 
@@ -500,7 +530,33 @@ local function onTalentWipe(_, cost)
   respec:Confirm(A.Util.Readable(cost) and cost or nil, now())
 end
 
+-- GOSSIP_CONFIRM(gossipID, text, cost): an option that costs gold, confirmed in a dialog (a dual spec at a class trainer).
+local function onGossipConfirm(_, _, _, cost)
+  if type(cost) == "number" and A.Util.Readable(cost) then gossip:Confirm(cost, now()) end
+end
+local function onGossipCancel() gossip:Cancel() end
+
+-- The player's talent groups (GetNumTalentGroups on Classic clients): one more than before is a dual spec learned.
+-- What the client reports up to DUAL_WINDOW after login or a reload is the baseline: the talents may load late.
+local talentGroups, talentsFrom
+local function readTalentGroups()
+  local n = safe(rawget(_G, "GetNumTalentGroups"))
+  if n == nil and C_SpecializationInfo then n = safe(C_SpecializationInfo.GetNumSpecGroups) end
+  if type(n) == "number" and A.Util.Readable(n) and n > 0 then return n end
+end
+
+local function onTalentsChanged()
+  local n = readTalentGroups()
+  if not n then return end
+  local t = now()
+  local grew = talentGroups and n > talentGroups and t >= (talentsFrom or 0)
+  talentGroups = n
+  if not grew then return end
+  if gossip:Grew(t) then A.Data.OtherChanged() else unattributed:Name("Dual spec", t) end
+end
+
 local function onMerchantShow()
+  gossip:Cancel()
   vendor:Open(now())
   readRepairCost()
 end
@@ -605,6 +661,7 @@ function R.SetRestricted(on)
         local m = readMoney()
         lastMoney = m and m > 0 and m or nil
       end
+      seen = lastMoney
     end
   else
     pending, rechecks, gen = true, 0, gen + 1
@@ -670,7 +727,10 @@ A.Events.Register("QUEST_COMPLETE", onQuestComplete)
 A.Events.Register("QUEST_REMOVED", onQuestRemoved)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
-A.Events.Register("PLAYER_LOGIN", function() lastMoney = baseline() end)
+A.Events.Register("PLAYER_LOGIN", function()
+  lastMoney = baseline()
+  talentGroups, talentsFrom = readTalentGroups(), now() + O.DUAL_WINDOW
+end)
 A.Events.Register("MAIL_INBOX_UPDATE", function()
   mailSeen:Clear()
   if next(ahClaimed) then ahClaimed = {} end
@@ -683,6 +743,11 @@ A.Events.Register("LOOT_OPENED", onLootOpened)
 A.Events.Register("LOOT_CLOSED", onLootClosed)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("CONFIRM_TALENT_WIPE", onTalentWipe)
+A.Events.Register("GOSSIP_CONFIRM", onGossipConfirm)
+A.Events.Register("GOSSIP_CONFIRM_CANCEL", onGossipCancel)
+for _, e in ipairs({ "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "LEARNED_SPELL_IN_TAB" }) do
+  A.Events.Register(e, onTalentsChanged)
+end
 A.Events.Register("MAIL_FAILED", onMailFailed)
 A.Events.Register("MERCHANT_SHOW", onMerchantShow)
 A.Events.Register("MERCHANT_UPDATE", readRepairCost)
@@ -708,5 +773,6 @@ A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onServiceCast)
 A.Events.Register("UI_INFO_MESSAGE", onUIInfo)
 A.OnReady(function()
   lastMoney = baseline()
+  talentGroups = talentGroups or readTalentGroups()
   R.InstallHooks()
 end)

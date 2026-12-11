@@ -4,7 +4,8 @@
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
 -- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "respec" | "transfer" | "other"
 -- ("other": unexplained change after an addon restriction, or "Unattributed": a change no recorder explains, with
--- `detail` = what was open: a facility ("Bank", "Guild bank", "Barber", "Stable master") or the NPC's name).
+-- `detail` = what was open: a facility ("Bank", "Guild bank", "Barber", "Stable master") or the NPC's name; or a big
+-- spend with its own name: "Dual spec", "Mount: <item>").
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
 local A = AHLedger
@@ -83,7 +84,8 @@ end
 -- The fallback sources a record stores in English (the stored text is never changed), by the player's language.
 local SOURCE_TEXT = { Unknown = L["Unknown"], Quest = L["Quest"], Loot = L["Loot"], Vendor = L["Vendor"], Repair = L["Repair"],
   ["Talent respec"] = L["Talent respec"], Riding = L["Riding"], ["group share"] = L["group share"],
-  Buyback = L["Buyback"], ["Unexplained (restricted)"] = L["Unexplained (restricted)"], Unattributed = L["Unattributed"] }
+  Buyback = L["Buyback"], ["Unexplained (restricted)"] = L["Unexplained (restricted)"], Unattributed = L["Unattributed"],
+  ["Dual spec"] = L["Dual spec"], Mount = L["Mount"] }
 -- The facilities an Unattributed line names (stored in English as its detail; an NPC's name is shown as it is).
 local DETAIL_TEXT = { Bank = L["Bank"], ["Guild bank"] = L["Guild bank"], Barber = L["Barber"], ["Stable master"] = L["Stable master"] }
 
@@ -98,6 +100,8 @@ function O.SourceText(source, kind)
   if detail then return L["Unattributed"] .. ": " .. (DETAIL_TEXT[detail] or detail) end
   local item = source:match("^Buyback: (.+)$")
   if item then return L["Buyback: %s"]:format(item) end
+  item = source:match("^Mount: (.+)$")
+  if item then return L["Mount: %s"]:format(item) end
   local n = source:match("^Repair \195\151 (%d+)$")
   if n then return L["Repair × %s"]:format(n) end
   if kind == "mail" then
@@ -494,6 +498,20 @@ function O.ItemSource(name, qty)
   return name
 end
 
+-- A mount bought from a vendor: "Mount: <item>", "Mount" with no name. IsMountItem(classID, subclassID): the item class
+-- of a mount (Miscellaneous, Mount; GetItemInfoInstant's 6th and 7th values).
+function O.MountSource(name)
+  if type(name) ~= "string" or name == "" then return "Mount" end
+  return "Mount: " .. name
+end
+
+function O.IsMountItem(classID, subclassID)
+  local E = rawget(_G, "Enum")
+  local misc = E and E.ItemClass and E.ItemClass.Miscellaneous or 15
+  local mount = E and E.ItemMiscellaneousSubclass and E.ItemMiscellaneousSubclass.Mount or 5
+  return classID == misc and subclassID == mount
+end
+
 local function prunePending(list, now)
   for i = #list, 1, -1 do
     if now - list[i].t > O.PENDING then table.remove(list, i) end
@@ -524,6 +542,7 @@ end
 
 local function vendorRecord(p, amount)
   if p.what == "repair" then return { kind = "repair", amount = amount, source = p.source or "Repair" } end
+  if p.what == "mount" then return { kind = "other", amount = amount, source = p.source or "Mount" } end
   return { kind = "vendor", amount = amount, source = p.source or "Vendor" }
 end
 
@@ -576,7 +595,7 @@ function O.NewVendorTracker()
   function v:Active(now)
     return self.open or (self.closedAt ~= nil and now - self.closedAt <= O.MERCHANT_GRACE)
   end
-  -- what: "sell" (money in) | "buy" | "buyback" | "repair" (money out); expected: copper or nil.
+  -- what: "sell" (money in) | "buy" | "mount" (a mount bought: kind other) | "buyback" | "repair" (money out); expected: copper or nil.
   function v:Declare(what, source, expected, now)
     if not self:Active(now) then return end
     if expected ~= nil and (type(expected) ~= "number" or expected <= 0) then
@@ -586,8 +605,10 @@ function O.NewVendorTracker()
     self.pending[#self.pending + 1] = { what = what, source = source, expected = expected, t = now,
       sign = what == "sell" and 1 or -1 }
   end
-  function v:Money(delta, now)
-    local out = self:Records(delta, now)
+  -- declaredOnly: only declared actions whose amounts add up to the change take it (no split, no generic line), as
+  -- inside an addon restriction, where a change can be loot the loot slot records.
+  function v:Money(delta, now, declaredOnly)
+    local out = self:Records(delta, now, declaredOnly)
     for _, r in ipairs(out or {}) do
       if r.kind == "repair" then
         self.repaired = true
@@ -596,7 +617,7 @@ function O.NewVendorTracker()
     end
     return out
   end
-  function v:Records(delta, now)
+  function v:Records(delta, now, declaredOnly)
     if type(delta) ~= "number" or delta == 0 then return nil end
     prunePending(self.pending, now)
     local sign, cands = delta > 0 and 1 or -1, {}
@@ -611,13 +632,15 @@ function O.NewVendorTracker()
           out[#out + 1] = vendorRecord(p, sign * p.expected)
           used[#used + 1] = cands[k]
         end
+      elseif declaredOnly then
+        return nil
       else
         out, used = splitChange(self.pending, cands, amount, sign)
       end
       removeAll(self.pending, used)
       return out
     end
-    if not self:Active(now) then return nil end
+    if declaredOnly or not self:Active(now) then return nil end
     if delta < 0 and -delta <= self.repairLeft then return { { kind = "repair", amount = delta, source = "Repair" } } end
     return { { kind = "vendor", amount = delta, source = "Vendor" } }
   end
@@ -666,6 +689,44 @@ function O.NewRespecTracker()
     return { { kind = "respec", amount = delta, source = "Talent respec" } }
   end
   return r
+end
+
+-- Paid gossip: GOSSIP_CONFIRM carries a cost (on Classic clients the dual spec a class trainer sells, FAL-416).
+-- Confirm(cost, now) waits RESPEC_WINDOW (the player answers a dialog) for the drop of exactly that cost; Money(delta,
+-- now) books it as Unattributed with what was open (detail(): read when it books, nil = none), the same line as before.
+-- Grew(now): the player's talent groups grew, so a second spec was learned. The gossip spend booked up to DUAL_WINDOW
+-- before is renamed "Dual spec" (returned, so the caller can redraw); one still waiting is booked as "Dual spec".
+O.DUAL_WINDOW = 10 -- seconds between the gold leaving and the second talent group showing, in either order
+function O.NewGossipTracker(detail)
+  local g = { pending = nil, booked = nil, grew = nil }
+  function g:Confirm(cost, now)
+    if type(cost) == "number" and cost > 0 then self.pending = { cost = cost, t = now } end
+  end
+  function g:Cancel() self.pending = nil end -- the dialog was declined, or the player moved on to a merchant
+  function g:Grew(now)
+    local b = self.booked
+    self.booked = nil
+    if b and now - b.t <= O.DUAL_WINDOW then
+      b.rec.source, b.rec.detail = "Dual spec", nil
+      return b.rec
+    end
+    self.grew = now
+  end
+  function g:Money(delta, now)
+    local p = self.pending
+    if not p or type(delta) ~= "number" or delta >= 0 then return nil end
+    if now - p.t > O.RESPEC_WINDOW then self.pending = nil; return nil end
+    if p.cost ~= -delta then return nil end
+    self.pending = nil
+    if self.grew and now - self.grew <= O.DUAL_WINDOW then
+      self.grew = nil
+      return { { kind = "other", amount = delta, source = "Dual spec" } }
+    end
+    local rec = { kind = "other", amount = delta, source = "Unattributed", detail = detail and detail() or nil }
+    self.booked = { rec = rec, t = now }
+    return { rec }
+  end
+  return g
 end
 
 -- Money no tracker explains (a dual spec bought from a trainer, a bank or bag slot, a barber, a stable, a guild bank
@@ -718,6 +779,17 @@ function O.NewUnattributedTracker()
     pruneClaims(now)
     takeSame(self.claims, amount)
   end
+  -- Name(source, now): the largest drop still waiting (of at least UNATTRIBUTED_MIN) is booked under that name: a dual
+  -- spec whose gossip confirm the client did not send. Only while it waits, so the growth has to come within the hold.
+  function u:Name(source, now)
+    local best
+    for _, e in ipairs(self.pending) do
+      local big = e.amount <= -O.UNATTRIBUTED_MIN and now - e.t <= O.DUAL_WINDOW
+      if big and (not best or e.amount < best.amount) then best = e end
+    end
+    if best then best.source, best.detail = source, nil end
+    return best ~= nil
+  end
   function u:Settle(now)
     local out
     for i = #self.pending, 1, -1 do
@@ -726,7 +798,7 @@ function O.NewUnattributedTracker()
         table.remove(self.pending, i)
         if math.abs(e.amount) >= O.UNATTRIBUTED_MIN then
           out = out or {}
-          table.insert(out, 1, { kind = "other", amount = e.amount, source = "Unattributed", detail = e.detail, t = e.wall })
+          table.insert(out, 1, { kind = "other", amount = e.amount, source = e.source or "Unattributed", detail = e.detail, t = e.wall })
         end
       end
     end
