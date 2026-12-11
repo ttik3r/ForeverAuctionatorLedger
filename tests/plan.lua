@@ -268,10 +268,8 @@ return function(A, eq, fresh, NOW)
   for _, a in ipairs(picks) do byId[a.itemID] = a end
   eq(#picks, 4, "the flooded, stop-posting, live-hit and unpriced picks are left out"); eq(pcounts.noData, 1, "the flooded one is counted")
   eq(byId[701].kind, "buy", "a pick is a buy"); eq(byId[701].source, "picks", "from the picks"); eq(byId[701].target.kind, "pick", "a click opens its Recommended row")
-  eq(byId[701].qty, 3, "at most the units listed today, though the deep market takes more"); eq(byId[701].gold, 3 * G, "per unit at the price Auctionator saw")
-  eq(byId[704].qty, 1, "listed units unknown: one unit")
-  local viaBuys = P.FromBuys({ { itemID = 702, unitPrice = G, qty = 10, units = 10, commodity = true, score = 30 } }, { stop = {}, cut = 0.05, hours = 48, marketOf = pctx.marketOf })
-  eq(byId[702].qty, viaBuys[1].qty, "the marginal rule stops the units as for a live buy"); eq(byId[702].qty < 10, true, "before the listed units")
+  eq(byId[701].qty, 1, "one unit, the listing Auctionator saw, though 3 are listed"); eq(byId[701].gold, G, "at the price Auctionator saw")
+  eq(byId[702].qty, 1, "one unit of a slow market too"); eq(byId[704].qty, 1, "listed units unknown: one unit")
   eq(byId[701].seen, 3 * 3600, "seen: seconds since Auctionator saw the price"); eq(byId[702].seen, nil, "nil: today")
   eq(byId[701].why:find("not checked live", 1, true) ~= nil, true, "the why says it was not checked live")
   eq(byId[701].why:find("3h ago", 1, true) ~= nil, true, "and when Auctionator saw it"); eq(byId[702].why:find("today", 1, true) ~= nil, true, "or today")
@@ -294,6 +292,14 @@ return function(A, eq, fresh, NOW)
   local live = P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(712) },
     buys = { { itemID = 712, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } } })
   eq(#live.actions, 1, "an item with a live hit gets no pick"); eq(live.actions[1].source, "sniper", "the hit")
+  -- an item the current scan searched gets no pick: bought (its hit gone, the units in the mail) or nothing cheap found
+  local searched = P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(713), pick(714) },
+    searched = { [713] = true } })
+  eq(#searched.actions, 1, "the searched item's pick is left out"); eq(searched.actions[1].itemID, 714, "the other stays")
+  -- an item ScanDiff saw sold out since is left out
+  local gone = P.FromPicks({ pick(715), pick(716) }, { cut = 0.05, hours = 48, marketOf = fm,
+    seenOf = function(id) return id == 715 and P.GONE or nil end })
+  eq(#gone, 1, "the sold-out pick is left out"); eq(gone[1].itemID, 716, "the other stays")
 
   -- Min profit compares the expected net, not the profit if everything sells
   local slowM = market({ demand = 1, listed = 10 })
@@ -324,6 +330,10 @@ return function(A, eq, fresh, NOW)
   for i = 1, 8 do many[i] = pick(750 + i, 15000); manyMk[750 + i] = deep end
   local function stepsAt(gold) return #P.Build({ now = NOW, gold = gold, cut = 0.05, hours = 48, marketOf = function(id) return manyMk[id] end, picks = many }).steps end
   eq(stepsAt(10 * G), 6, "10g funds 6 of the 1.5g picks"); eq(stepsAt(50 * G), 8, "50g funds all 8")
+  -- a quarter of the amount on one item: a 1.5g pick needs 6g
+  local quarter = P.Build({ now = NOW, gold = 4 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } })
+  eq(#quarter.steps, 0, "4g: over a quarter on the pick"); eq(quarter.rest[1] and quarter.rest[1].blocked, "share", "and says why")
+  eq(#P.Build({ now = NOW, gold = 6 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } }).steps, 1, "6g: the pick fits its quarter")
 
   -- ## Concentration: at most P.MAX_SHARE of the amount on one item
   local spread = P.Build({ now = NOW, gold = 10 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
@@ -498,9 +508,14 @@ return function(A, eq, fresh, NOW)
 
   -- ## Recommended picks through P.Refresh and when Auctionator saw them
   local house = A.ScanDiff.House("faction")
-  db.scanDiff = { [house] = { [761] = { { NOW - 2 * DAY, 5, G }, { NOW, 0 } }, [762] = { { NOW - 2 * DAY, 5, G }, { NOW, 4, G } } } }
+  db.scanDiff = { [house] = { [761] = { { NOW - 2 * DAY, 5, G }, { NOW, 0 } }, [762] = { { NOW - 2 * DAY, 5, G }, { NOW, 4, G } },
+    [764] = { { NOW - 2 * 3600, 5, G }, { NOW - 3600, 0 } }, [765] = { { NOW - 2 * DAY, 0 }, { NOW - 2 * 3600, 4, G } },
+    [766] = { { NOW - 2 * DAY, 5, G }, { NOW - DAY, 0 } } } }
   local seenOf = P.SeenOf(db, "faction", NOW)
-  eq(seenOf(761), nil, "the last sighting with units is from days ago: not today"); eq(seenOf(762), 0, "seen at this moment")
+  eq(seenOf(761), P.GONE, "sold out at the last scan: gone"); eq(seenOf(762), 0, "seen at this moment")
+  eq(seenOf(764), P.GONE, "seen earlier today, sold out since: gone")
+  eq(seenOf(765), 2 * 3600, "sold out days ago, seen again today: its age")
+  eq(seenOf(766), nil, "sold out yesterday: not today's news, Auctionator's price stands")
   eq(seenOf(763), nil, "never scanned: unknown"); eq(P.SeenOf(db, "faction", NOW + 30)(762), 30, "seconds since the sighting")
   DM.Quality = function() return steady end -- restored below
   local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
@@ -508,5 +523,23 @@ return function(A, eq, fresh, NOW)
   local got
   for _, a in ipairs(picked.actions) do if a.itemID == 762 then got = a end end
   eq(got ~= nil and got.source, "picks", "Refresh reads the picks into the plan"); eq(got and got.seen, 0, "with when Auctionator saw them")
+  local function refreshAt(invest, extra)
+    db.settings.planInvest = invest
+    local res = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
+      picks = function() return { { itemID = 762, itemName = "Pick", current = G }, { itemID = 764, itemName = "Gone", current = G } } end,
+      searched = extra })
+    db.settings.planInvest = nil
+    local n = 0
+    for _, a in ipairs(res.steps) do if a.source == "picks" then n = n + 1 end end
+    return res, n
+  end
+  local r0, n0 = refreshAt(0)
+  eq(r0.amount, 5000000, "Invest 0: the gold on hand"); eq(n0, 1, "and the pick is funded, the sold-out one is not")
+  local r1, n1 = refreshAt(1)
+  eq(r1.amount, 1, "Invest 1c: one copper"); eq(n1, 0, "funds no pick"); eq(r1.left.why.gold, 1, "the pick is over what is left")
+  local rc, nc = refreshAt(99999999999)
+  eq(rc.amount, 99999999999, "Invest at the gold cap"); eq(nc, 1, "funds the pick"); eq(rc.left.gold > 0, true, "and leaves the rest unused")
+  local _, ns = refreshAt(nil, function() return { [762] = true } end)
+  eq(ns, 0, "the item the scan searched: no pick through Refresh either")
   DM.Quality = quality
 end

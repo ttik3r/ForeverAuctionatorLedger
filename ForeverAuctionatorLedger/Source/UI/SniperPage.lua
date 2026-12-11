@@ -1107,9 +1107,10 @@ function UI.CreateSniperPage(parent, ctx)
     elseif (kind == "progress" or kind == "hits" or kind == "throttle") and scanMsg.stale then
       say(scanMsg, nil) -- the AH answered: "still waiting" or "busy" is past
     end
-    -- a closed window does no work (the Ledger view refreshes the page on open); progress changes no plan input
+    -- a closed window does no work (the Ledger view refreshes the page on open); a search sent (progress) takes its
+    -- item's Recommended deal out of the plan (Sniper.Searched)
     if f:IsVisible() then page:RefreshScan() end
-    if kind ~= "progress" and f:IsVisible() and page.plan:IsShown() then page:RefreshPlan() end
+    if f:IsVisible() and page.plan:IsShown() then page:RefreshPlan() end
   end)
   Picks.Subscribe(function() if sn:IsVisible() then page:RefreshSnipe() end end) -- a finished walk: the new picks
   -- Item names arrive in bursts while browsing: refresh once, 0.5 s after the first one the list waits for.
@@ -1136,6 +1137,7 @@ function UI.CreateSniperPage(parent, ctx)
     crafts = function() return page:PlanCrafts() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
     picks = function() return (A.SniperPicks.Compute()) end,
+    searched = function() return Sn.Searched() end,
     de = function() return (A.DEDeals.Compute({ plan = true })) end,
     vendor = function() return (A.VendorDeals.Compute({})) end,
     scanned = function() return #Sn.Hits() > 0 end,

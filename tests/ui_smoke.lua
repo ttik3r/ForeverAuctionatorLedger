@@ -3644,8 +3644,9 @@ do
     SP.Compute = function()
       local rows = {}
       for i = 1, count do
-        rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = prices[i], safe = 30000, value = 30000,
-          volume = 20, pct = prices[i] / 30000, profit = 28500 - prices[i], days = 5, held = 0, score = 28500 - prices[i] }
+        local p = prices[i] or 25000 -- past the plan's own picks: a long Recommended list for Open in Sniper to scroll
+        rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 30000, value = 30000,
+          volume = 20, pct = p / 30000, profit = 28500 - p, days = 5, held = 0, score = 28500 - p }
       end
       return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
         lowProfit = 0, held = 0, picked = count }
@@ -3688,6 +3689,18 @@ do
       check(dp.mode == "snipe" and db.settings.sniperView == nil and dp.plist.frame:IsVisible(),
         "plan: a pick's Open in Sniper should show Sniper > Recommended, got mode " .. tostring(dp.mode))
       check(A.Sniper.HitsVersion() == scanKept, "plan: a pick's Open in Sniper should keep the current scan")
+      -- a long Recommended list: Open in Sniper scrolls to the item, last by score
+      count = 40
+      dp:SetMode("plan"); tickSeconds(0.2)
+      dp:PlanGo({ target = { kind = "pick", itemID = 9140 } }); tickSeconds(0.3)
+      local lf, shown = dp.plist.frame, false
+      dp.plist.scrollBox:ForEachFrame(function(row)
+        if row.data and row.data.itemID == 9140 and visible(row) and row:GetTop() <= lf:GetTop() + 1 and row:GetBottom() >= lf:GetBottom() - 1 then
+          shown = true
+        end
+      end)
+      check(shown, "plan: Open in Sniper should scroll Sniper > Recommended to the item")
+      count = 1
       db.settings.sniperView = viewKept
       dp:SetMode("plan"); tickSeconds(0.3)
     end

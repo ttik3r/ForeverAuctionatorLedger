@@ -6,7 +6,8 @@
 -- panel's button opens the tool (opts.go).
 --   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
 --     actions whose expected net is less are left out), the Quick | Week switch and, on the right, the gold on hand;
---     Quick | Week and the gold on hand fold to a second line when the row is too narrow. The boxes read 2g, 50s, 1g 50s or 12.5.
+--     Quick | Week and the gold on hand fold to a second line when the row is too narrow. The boxes read 2g, 50s,
+--     1g 50s or 12.5.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
 --     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN, under Min
 --     profit, prices too thin or unsteady to trust: Plan's noData).
@@ -38,7 +39,8 @@ local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12)
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
 
 -- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { crafts() ->
--- Crafting rows, buys(hours) -> Sniper buy list rows, picks() -> Sniper Recommended rows, de() -> Disenchant deal rows, vendor() -> Vendor deal rows,
+-- Crafting rows, buys(hours) -> Sniper buy list rows, picks() -> Sniper Recommended rows, searched() -> the items the
+-- Sniper scan searched, de() -> Disenchant deal rows, vendor() -> Vendor deal rows,
 -- scanned() -> true when the Sniper has a scan, go(action) opens the action's tool, openSniper() }.
 function UI.CreatePlanView(parent, ctx, opts)
   local view = { sel = nil }
@@ -364,7 +366,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local horizon = P.Horizon(s)
     self.horizon = horizon
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
-      crafts = opts.crafts, buys = opts.buys, picks = opts.picks, de = opts.de, vendor = opts.vendor,
+      crafts = opts.crafts, buys = opts.buys, picks = opts.picks, searched = opts.searched, de = opts.de, vendor = opts.vendor,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
     local rows = build(res)
