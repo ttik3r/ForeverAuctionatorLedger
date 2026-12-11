@@ -1883,7 +1883,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Low supply below (avg listed)"] = "低供应量低于（平均在售）"
   L["Sell verdict"] = "出售建议"
   L["Lines"] = "行"
-  L["Vendor price"] = "商人价格"
   L["Hide the vendor sell price line"] = "隐藏商人售价行"
   L["1 day"] = "1 天"
   L["Mail warning: expiring within"] = "邮件警告：即将过期于"

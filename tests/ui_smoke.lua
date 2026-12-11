@@ -5438,6 +5438,18 @@ do
     local last = checkBox("Last sold and last bought under Auctionator's prices")
     check(hide and hide:IsEnabled() and hide:GetAlpha() == 1, "Hide the vendor sell price line should stay live with the Tooltips module off")
     check(last and not last:IsEnabled(), "the Ledger lines should grey out with the Tooltips module off")
+    -- FAL-392: the check sits under the What shows heading (above the gated rows), no Vendor price heading, and toggles with the module off
+    check(not visibleTexts():find("Vendor price", 1, true), "no Vendor price heading on the Tooltips tab")
+    local wsHead
+    for _, e in ipairs(PG.frameOrder()) do
+      if visible(e.f) and textOf(e.f) == "What shows" and e.f:GetTop() then wsHead = e.f end
+    end
+    check(wsHead and hide and hide:GetTop() < wsHead:GetTop() and hide:GetTop() > last:GetTop(), "the hide-sell-price check sits under What shows, before the gated rows")
+    local before = A.Tooltip.Config().hideSellPrice
+    click(hide, "Hide the vendor sell price line")
+    check(A.Tooltip.Config().hideSellPrice == not before, "toggling the sell price check with the Tooltips module off sets hideSellPrice")
+    click(hide, "Hide the vendor sell price line")
+    check(A.Tooltip.Config().hideSellPrice == before, "toggling it back restores hideSellPrice")
     A.Modules.Set("tooltip", true)
     A.Modules.Set("mailhelper", false); open("mail")
     local reset = visibleButton("Reset panel position")
