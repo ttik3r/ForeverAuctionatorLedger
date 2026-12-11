@@ -506,4 +506,97 @@ return {
       P.look("Stats > Capital at 840x498")
     end,
   },
+  {
+    name = "stats-filters-prices",
+    title = "A player scans, picks characters in Filters and reads Capital, Buyers, Money and Market's Sold",
+    covers = { "fal-383-stats-numbers" },
+    features = { "Stats", "Market" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+      P.open("stats")
+      local page = P.view().pages.stats
+
+      P.step("an Auctionator scan reprices Capital at once")
+      section(P, page, "capital")
+      local before = page.sections.capital.Data().value
+      P.scan()
+      P.wait(1)
+      P.open("ledger"); P.open("stats")
+      local want = A.Capital.Compute(P.db(), nil, time(), A.UI.Extra()).value
+      P.expect(want ~= before, "the scan moved the stock's market value (" .. tostring(before) .. ")")
+      P.eq(page.sections.capital.Data().value, want, "Capital shows the stock at the scan's prices")
+      P.look("stats capital after a scan")
+
+      P.step("the Buyers and Durations entries follow a character picked in Filters")
+      section(P, page, "overview")
+      local function view() return P.db(), A.UI.Range(), A.UI.state.char, time(), A.UI.Extra() end
+      local function buyers() return tostring(A.StatsMore.Buyers(view()).distinct) end
+      local function best()
+        local b
+        for _, r in ipairs(A.StatsMore.ByDuration(view()).durations) do
+          if r.sellThrough and (not b or r.sellThrough > b.sellThrough) then b = r end
+        end
+        return b and A.L["%s h"]:format(b.hours) or "-"
+      end
+      local differs = false
+      for _, range in ipairs(A.Market.RANGES) do
+        if range.key == "7d" or range.key == "all" then
+          pickRange(P, range)
+          local allBuyers = plain(page.rows.buyers.head:GetText())
+          for _, char in ipairs(A.Query.Chars(P.db(), A.Util.Ruleset())) do
+            P.choose(P.view().filters, char)
+            P.eq(page.section, "overview", "picking a character keeps Overview open")
+            P.eq(plain(page.rows.buyers.head:GetText()), buyers(), "the Buyers entry counts " .. char .. "'s buyers")
+            P.eq(plain(page.rows.durations.head:GetText()), best(), "the Durations entry is " .. char .. "'s best duration")
+            differs = differs or buyers() ~= allBuyers
+          end
+          P.choose(P.view().filters, A.L["All characters"])
+        end
+      end
+      P.expect(differs, "a character's buyer count differs from the account's, so the entry had to change")
+
+      P.step("a character with quest gold and no AH record reads Money and Overview")
+      local quester = "Questa-" .. A.Util.Ruleset()
+      P.game("Questa hands in a quest for 12g 34s", function()
+        local db = P.db()
+        db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 60, char = quester, kind = "quest", amount = 123400, source = "Quest" }
+        A.Data.Changed()
+      end)
+      P.choose(P.view().filters, quester)
+      section(P, page, "money")
+      P.expect(page.stats.empty, "Questa has no AH record in the range")
+      P.see(A.L["All gold, by source"], "Money shows the all-gold table")
+      P.notSee(A.L["Nothing recorded in this range. Try a longer range or clear the filters."], "Money does not say Nothing recorded")
+      section(P, page, "overview")
+      P.eq(page.overview and page.overview.allNet, 123400, "Overview's All gold net is the quest gold")
+      P.look("stats overview with only quest gold")
+      P.click(page.rows.fees)
+      P.see(A.L["Nothing recorded in this range. Try a longer range or clear the filters."], "an AH-only report still says Nothing recorded")
+      P.choose(P.view().filters, A.L["All characters"])
+
+      P.step("Market's Sold column follows the character picked in Filters")
+      P.open("market")
+      local mv = P.view().pages.market
+      local function sold()
+        local out = {}
+        for _, r in ipairs(mv.results.rows or {}) do if r.kind == "item" then out[r.key] = r.sold or 0 end end
+        return out
+      end
+      local all = sold()
+      local fewer, more = false, false
+      for _, char in ipairs(A.Query.Chars(P.db(), A.Util.Ruleset())) do
+        P.choose(P.view().filters, char)
+        for key, n in pairs(sold()) do
+          if n < (all[key] or 0) then fewer = true end
+          if n > (all[key] or 0) then more = true end
+        end
+      end
+      P.choose(P.view().filters, A.L["All characters"])
+      P.expect(fewer, "a character picked sells fewer of some watched item than the account")
+      P.expect(not more, "no character sells more of an item than the account")
+      P.look("market after the Filters picks")
+    end,
+  },
 }

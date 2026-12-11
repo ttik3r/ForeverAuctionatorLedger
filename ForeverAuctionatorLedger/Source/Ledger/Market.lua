@@ -287,14 +287,19 @@ local function matching(list, item, name)
   return out
 end
 
--- Our records for an item at or after startT: { sales, purchases, failures }.
-function M.ItemRecords(db, item, startT, baseName)
+-- Our records for an item at or after startT: { sales, purchases, failures }. char (nil = every character not
+-- ignored) and extra (realm, AH, faction as Query.Filter) narrow them as the page's Filters do.
+function M.ItemRecords(db, item, startT, baseName, char, extra)
   db = A.Archive.View(db, startT)
   local name = baseName or item.name
+  local match = Q.Matcher(extra)
   local function pick(list)
     local out = {}
     for _, r in ipairs(matching(list or {}, item, name)) do
-      if (not startT or (r.t or 0) >= startT) and not Q.IsIgnored(r.char) then out[#out + 1] = r end
+      if (not startT or (r.t or 0) >= startT) and (char and r.char == char or not char and not Q.IsIgnored(r.char))
+        and (not match or match(r)) then
+        out[#out + 1] = r
+      end
     end
     return out
   end

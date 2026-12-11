@@ -440,9 +440,9 @@ function UI.CreateMarketResults(parent, mv)
     for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
   end
 
-  -- Fills sold and net (your records in the range) for the Sold and Net columns.
-  local function history(db, item, startT)
-    local St = M.ItemStats(M.ItemRecords(db, item, startT, item.name))
+  -- Fills sold and net (your records in the range, for the character and filters picked) for the Sold and Net columns.
+  local function history(db, item, startT, extra)
+    local St = M.ItemStats(M.ItemRecords(db, item, startT, item.name, UI.state.char, extra))
     item.sold = St.soldQty > 0 and St.soldQty or nil
     item.net = St.hasTrades and St.net or nil
   end
@@ -462,12 +462,13 @@ function UI.CreateMarketResults(parent, mv)
       for _, k in ipairs(list) do inGroup[tostring(k)] = true end
     end
     local keep = filterOf(db, now)
+    local extra = mv.Extra()
 
     local rows = {}
 
     local items = {}
     local function add(item)
-      history(db, item, startT)
+      history(db, item, startT, extra)
       items[#items + 1] = item
     end
     local q = mv.query or ""

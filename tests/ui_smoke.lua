@@ -1173,6 +1173,23 @@ do
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(not visibleTexts():find("Craft stocks", 1, true), "Stats > Crafts still has the old craft stocks box")
   end
+  do -- FAL-383: the Buyers headline follows a new character pick without the section being opened
+    click(sp.rows.overview, "stats Overview before a character pick"); tickSeconds(0.2)
+    local db = A.DB.Get()
+    local function head() return ((sp.rows.buyers.headText or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    local function want() return tostring(A.StatsMore.Buyers(db, A.UI.Range(), A.UI.state.char, time(), A.UI.Extra()).distinct) end
+    check(head() == want(), "Stats: the Buyers headline " .. head() .. " should be the account's " .. want())
+    local pick
+    for _, c in ipairs(A.Query.Chars(db, A.Util.Ruleset())) do
+      A.UI.state.char = c
+      if want() ~= head() and want() ~= "0" then pick = c; break end
+    end
+    check(pick, "Stats: the playground data has no character with a buyer count of its own")
+    sp:Refresh(); tickSeconds(0.2)
+    check(sp.section == "overview" and head() == want(), "Stats: the Buyers headline should follow the character picked: " .. head() .. " vs " .. want())
+    A.UI.state.char = nil
+    sp:Refresh(); tickSeconds(0.2)
+  end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
@@ -1180,6 +1197,26 @@ do
     click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
   end
   check(sp.stats.empty, "stats should be empty for an unknown character")
+  do -- FAL-383: a character with gold from quests or loot but no AH record still gets Money's all-gold table
+    local db = A.DB.Get()
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 3600, char = "Quester-Nowhere", kind = "quest", amount = 123400, source = "Quest" }
+    A.Data.Changed()
+    A.UI.state.char = "Quester-Nowhere"
+    sp:Refresh(); tickSeconds(0.3)
+    click(sp.rows.money, "stats Money with only quest gold"); tickSeconds(0.2); checkNoErrors("stats money other gold only")
+    check(sp.stats.empty and sp.sections.money:IsShown(), "Stats > Money should show the quest gold of a character without AH records")
+    local t = visibleTexts()
+    check(t:find("All gold, by source", 1, true) and not t:find("Nothing recorded in this range", 1, true),
+      "Stats > Money should show All gold, by source and no Nothing recorded")
+    click(sp.rows.overview, "stats Overview with only quest gold"); tickSeconds(0.2); checkNoErrors("stats overview other gold only")
+    check(sp.sections.overview:IsShown() and sp.overview and sp.overview.allNet == 123400, "Stats > Overview should show the All gold net of the quest gold")
+    click(sp.rows.fees, "stats Fees with only quest gold"); tickSeconds(0.2)
+    check(not sp.sections.fees:IsShown() and visibleTexts():find("Nothing recorded in this range", 1, true), "Stats > Fees has no AH record to show")
+    table.remove(db.other)
+    A.Data.Changed()
+    A.UI.state.char = "Nobody-Nowhere"
+    sp:Refresh(); tickSeconds(0.3)
+  end
   do -- Phases stays usable with no records: markers and their empty states; raid prep is a target set now
     click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
     check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")

@@ -125,6 +125,9 @@ local function matcher(extra)
   end
 end
 
+-- The record test of extra (realm, AH, faction, tags, search) as Filter applies it; nil when extra narrows nothing.
+Q.Matcher = matcher
+
 -- Is the list ordered by time (oldest first)? Checked once per data version (A.Data.version) and
 -- list; the recorder appends in time order, so the sales / purchases / failures lists and the
 -- posting list are sorted unless an import added older records.
