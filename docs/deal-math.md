@@ -86,7 +86,11 @@ The deep advisor: what to do with an amount of gold.
   units the plan already lists of it (its kept buys) and the kept deals before it yield. A craft, buy or disenchant
   the plan leaves out takes no place in the queue.
 - **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts`; `ret = net / cost`.
-- **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ MIN_NET = 1g`. Below that is price noise or pennies.
+- **Candidates**: the last Sniper scan's buys, then the Sniper Recommended deals of items without a live hit (per unit at
+  the price Auctionator saw, at most the units listed today, the same marginal rule; not checked live), crafts, disenchants
+  and vendor deals.
+- **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor). Below
+  that is price noise or pennies.
 - **Rank**: actions that need no gold first, by net; then `net / gold / days`, the expected return per gold per day
   the gold stays tied up (`days = min(horizon, units / D)`).
 - **Concentration**: at most `MAX_SHARE = 25%` of the amount on one item, a fixed cap in place of

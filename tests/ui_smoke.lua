@@ -684,9 +684,9 @@ do
 
   tradeTab("plan", "Plan")
   tickWalks()
-  -- the dummy data's cheap deals (vendor ones) make copper: under Plan's 1g minimum nothing would fit 97s
-  local minNet = A.Plan.MIN_NET
-  A.Plan.MIN_NET = 0
+  -- the dummy data's cheap deals (vendor ones) make copper: under Plan's default 1g Min profit nothing would fit 97s
+  local minProfit0 = st.planMinProfit
+  st.planMinProfit = 0
   local plan, savedInvest = view.pages.goldmaking.planView, st.planInvest
   click(plan.box.edit, "Plan invest box")
   plan.box.edit:SetText("")
@@ -697,7 +697,7 @@ do
     "Plan: the summary under a gold should fit, its note giving way")
   check(divider and divider:GetText():find("Over budget", 1, true) and fits(divider), "Plan: the Over budget line should fit")
   st.planInvest = savedInvest
-  A.Plan.MIN_NET = minNet
+  st.planMinProfit = minProfit0
 
   SE.SetTextSize(st, textKey); Sk.ApplyTextSize(SE.TextOffset(st)); A.UI.RefreshSettings()
   win:SetSize(w, h)
@@ -3386,7 +3386,8 @@ do
   check(plain(pv.hint:GetText()):find("Starts at your gold minus your reserve (", 1, true), "plan: the hint should name the gold on hand")
   check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick (2 days)")
   check(not dp.homeRow and not dp.planRail and not dp.minutesBox and not dp.reserveBox, "the Home tiles, rail and minutes box are gone")
-  check(not pv.banner:IsShown() == (#A.Sniper.Hits() > 0), "the no-scan banner shows exactly when Sniper has no listings")
+  check(pv.banner:IsShown() == (#A.Sniper.Hits() == 0 or (pv.result.left.gold or 0) > 0),
+    "the banner shows exactly when Sniper has no listings or gold stays unused")
   -- everything of the plan stays inside the page frame
   local fl, fb, fw = dp.frame:GetRect()
   for _, e in ipairs(PG.frameOrder()) do
@@ -3429,20 +3430,29 @@ do
   -- note counts them; a minimum nothing reaches says so; an empty box takes it off
   do
     check(visibleTexts():find("MIN PROFIT", 1, true), "plan: the Min profit label is not drawn")
-    check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == "0g", "plan: the Min profit box should show, empty, with 0g")
+    check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == plain(U.PlainMoney(A.Plan.DEFAULT_MIN_PROFIT)),
+      "plan: the Min profit box should show, empty, with the default " .. U.PlainMoney(A.Plan.DEFAULT_MIN_PROFIT))
     local rl, _, rw = pv.reserveLink:GetRect()
     local ml = pv.minBox:GetRect()
     check(rl and ml and ml >= rl + rw, "plan: the Min profit box should sit right of Reserve")
+    -- a typed 0 is no floor at all: the dummy data's copper-making deals come in
+    type_(pv.minBox, "0")
+    check(db.settings.planMinProfit == 0 and pv.minBox:GetText() == "0g" and A.Plan.MinProfit(db.settings) == nil,
+      "plan: a typed 0 in Min profit should be saved as no floor, got " .. tostring(db.settings.planMinProfit) .. " / " .. tostring(pv.minBox:GetText()))
     local before, top = {}, 0
-    for _, a in ipairs(pv.result.actions) do before[#before + 1] = a; if a.profit > top then top = a.profit end end
+    for _, a in ipairs(pv.result.actions) do before[#before + 1] = a; if a.net > top then top = a.net end end
     top = math.floor(top)
-    local under = 0
-    for _, a in ipairs(before) do if a.profit < top then under = under + 1 end end
+    local under, tiny = 0, 0
+    for _, a in ipairs(before) do
+      if a.net < top then under = under + 1 end
+      if a.net < A.Plan.DEFAULT_MIN_PROFIT then tiny = tiny + 1 end
+    end
+    check(tiny > 0, "plan: Min profit 0 should let in an action under the default 1g")
     check(top > 0 and under > 0, "plan: the dummy data should have actions of different profits")
     type_(pv.minBox, U.PlainMoney(top))
     check(db.settings.planMinProfit == top, "plan min profit not saved (" .. tostring(db.settings.planMinProfit) .. ")")
     check(pv.result.small == under and #pv.result.actions == #before - under, "actions under the minimum should leave the plan")
-    for _, a in ipairs(pv.result.actions) do check(a.profit >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
+    for _, a in ipairs(pv.result.actions) do check(a.net >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
     local note = plain(pv.note:GetText())
     check(note:find(under .. " under " .. plain(U.CoinsShort(top)) .. " profit left out", 1, true) == 1, "the note should count the actions under the minimum: " .. note)
     -- the smallest window with the largest text: the summary stays whole, the note keeps the Min profit count
@@ -3497,8 +3507,95 @@ do
     check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
       "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
     type_(pv.minBox, "")
-    check(db.settings.planMinProfit == nil and pv.result.small == 0 and #pv.result.actions == #before, "an empty box takes the minimum off")
-    check(not plain(pv.note:GetText()):find("profit left out", 1, true), "no minimum: the note counts none")
+    check(db.settings.planMinProfit == nil and pv.minBox:GetText() == "" and A.Plan.MinProfit(db.settings) == A.Plan.DEFAULT_MIN_PROFIT,
+      "an empty box goes back to the default Min profit")
+    check(pv.result.small == tiny and #pv.result.actions == #before - tiny, "the default leaves out the actions under 1g")
+    for _, a in ipairs(pv.result.actions) do check(a.net >= A.Plan.DEFAULT_MIN_PROFIT, "an action under the default stayed: " .. tostring(a.itemName)) end
+  end
+  -- FAL-364: Sniper Recommended deals fund the plan without a scan, the Profit column is the expected net the
+  -- summary and Return use, a bigger amount funds more steps and the banner names what is left out
+  do
+    local SP, DMq = A.SniperPicks, A.DealMath
+    local computeKept, qualityKept = SP.Compute, DMq.Quality
+    local investKept, minKept = db.settings.planInvest, db.settings.planMinProfit
+    local modKept = {}
+    for _, k in ipairs({ "crafts", "disenchant", "vendor" }) do modKept[k] = M.On(k); M.Set(k, false) end
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+    DMq.Quality = function(key, ...)
+      local id = tonumber(key)
+      if id and id >= 9101 and id <= 9109 then return steady end
+      return qualityKept(key, ...)
+    end
+    local prices = { 12000, 12000, 12000, 12000, 12000, 12000, 12000, 12000, 20000 }
+    local count = 1
+    SP.Compute = function()
+      local rows = {}
+      for i = 1, count do
+        rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = prices[i], safe = 30000, value = 30000,
+          volume = 20, pct = prices[i] / 30000, profit = 28500 - prices[i], days = 5, held = 0, score = 28500 - prices[i] }
+      end
+      return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
+        lowProfit = 0, held = 0, picked = count }
+    end
+    local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred
+      local fs
+      list.scrollBox:ForEachFrame(function(row)
+        if row.data and pred(row.data) and visible(row) then
+          for i, c in ipairs(list.columns) do if c.key == key then fs = row.cells[i].fs end end
+        end
+      end)
+      return fs
+    end
+    local function refresh() A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan picks") end
+    local function steps(res)
+      local n = 0
+      for _, a in ipairs(res.steps) do if a.source == "picks" then n = n + 1 end end
+      return n
+    end
+    type_(pv.minBox, "")
+    type_(pv.box, "7g")
+    refresh()
+    local one
+    for _, a in ipairs(pv.result.actions) do if a.source == "picks" then one = a end end
+    check(one and #pv.result.steps == 1 and one.target.kind == "pick", "plan: a Recommended deal should be the plan's one step without any scan")
+    if one then
+      local net, profit = math.floor(one.net + 0.5), math.floor(one.profit + 0.5)
+      check(net < profit, "plan: a pick's expected net should be under its profit if everything sells")
+      local profitCell = cell(pv.list, function(a) return a.source == "picks" end, "profit")
+      local text = plain(profitCell and profitCell:GetText() or "")
+      check(text:find(plain(U.CoinsUnit(net)), 1, true) and not text:find(plain(U.CoinsUnit(profit)), 1, true),
+        "plan: the Profit cell should show the expected net " .. plain(U.CoinsUnit(net)) .. ", got " .. text)
+      check(plain(pv.summary:GetText()):find(plain(U.CoinsShort(net)), 1, true), "plan: the summary should show the same net: " .. plain(pv.summary:GetText()))
+      click(rowWhere(function(d) return d.source == "picks" end), "pick row"); tickSeconds(0.3)
+      check(plain(pv.why:GetText()):find("not checked live", 1, true), "plan: the detail should say the pick was not checked live: " .. plain(pv.why:GetText()))
+      -- Open in Sniper: the Recommended list with the item, and the scan the Sniper holds stays
+      local viewKept, scanKept = db.settings.sniperView, A.Sniper.HitsVersion()
+      db.settings.sniperView = "list"
+      click(pv.go, "pick: Open in Sniper"); tickSeconds(0.3)
+      check(dp.mode == "snipe" and db.settings.sniperView == nil and dp.plist.frame:IsVisible(),
+        "plan: a pick's Open in Sniper should show Sniper > Recommended, got mode " .. tostring(dp.mode))
+      check(A.Sniper.HitsVersion() == scanKept, "plan: a pick's Open in Sniper should keep the current scan")
+      db.settings.sniperView = viewKept
+      dp:SetMode("plan"); tickSeconds(0.3)
+    end
+    count = 8
+    refresh()
+    local at7 = steps(pv.result)
+    check(at7 == 5 and pv.banner:IsShown(), "plan: 7g should fund 5 of the 8 picks, got " .. at7)
+    check(plain(pv.bannerFull):find("unused: 3 over what is left", 1, true), "plan: the banner should count the 3 over what is left: " .. plain(pv.bannerFull))
+    type_(pv.box, "12g")
+    check(steps(pv.result) == 8 and steps(pv.result) > at7, "plan: a bigger amount should fund more steps, got " .. steps(pv.result))
+    -- under the default Min profit a pick is counted; Min profit 0 lets it in
+    count = 9
+    refresh()
+    local function has9() for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then return true end end end
+    check(not has9() and pv.result.small == 1, "plan: a pick netting under 1g should be left out and counted under Min profit")
+    type_(pv.minBox, "0")
+    check(has9() and pv.result.small == 0, "plan: Min profit 0 should let the sub-1g pick in")
+    SP.Compute, DMq.Quality = computeKept, qualityKept
+    db.settings.planInvest, db.settings.planMinProfit = investKept, minKept
+    for k, v in pairs(modKept) do M.Set(k, v) end
+    refresh()
   end
   -- empty states
   db.settings.planReserve = 1e12; dp:RefreshPlan(); tickSeconds(0.2)
@@ -3515,9 +3612,9 @@ do
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
-  -- the dummy data's vendor deals make copper, under Plan's 1g minimum: drop it to reach the Vendor routing
-  local minNet = A.Plan.MIN_NET
-  A.Plan.MIN_NET = 0; dp:RefreshPlan(); tickSeconds(0.2)
+  -- the dummy data's vendor deals make copper, under Plan's default 1g Min profit: set it to 0 to reach the Vendor routing
+  local minProfit0 = db.settings.planMinProfit
+  db.settings.planMinProfit = 0; dp:RefreshPlan(); tickSeconds(0.2)
   local vdAction
   for _, a in ipairs(pv.result.actions) do if a.kind == "vendor" then vdAction = a end end
   check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")
@@ -3526,7 +3623,7 @@ do
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
-  A.Plan.MIN_NET = minNet; dp:RefreshPlan(); tickSeconds(0.2)
+  db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)
   for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
@@ -3573,7 +3670,7 @@ do
   Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
   -- a row click only selects (the detail fills, the tool stays closed); only the detail's button opens it; a second click clears
   check(not pv.go:IsEnabled(), "nothing selected: the detail button should be disabled")
-  local want = { hit = "sniper", craft = "crafts", de = "de", vendor = "vendor" }
+  local want = { hit = "sniper", pick = "sniper", craft = "crafts", de = "de", vendor = "vendor" }
   local prow = rowWhere(function(d) return d.kind ~= nil and d.target ~= nil end)
   check(prow, "plan has no action row to select")
   if prow then

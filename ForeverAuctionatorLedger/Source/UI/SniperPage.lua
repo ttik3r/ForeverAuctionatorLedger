@@ -1134,6 +1134,7 @@ function UI.CreateSniperPage(parent, ctx)
   local planView = UI.CreatePlanView(f, ctx, {
     crafts = function() return page:CraftRows() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
+    picks = function() return (A.SniperPicks.Compute()) end,
     de = function() return (A.DEDeals.Compute({})) end,
     vendor = function() return (A.VendorDeals.Compute({})) end,
     scanned = function() return #Sn.Hits() > 0 end,
@@ -1143,8 +1144,9 @@ function UI.CreateSniperPage(parent, ctx)
   planView.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.planView, page.plan = planView, planView.frame
 
-  -- The selected action's tool: the Sniper hit, the craft row, the Disenchant row or the Vendor row (nothing is
-  -- bought, crafted or posted from here).
+  -- The selected action's tool: the Sniper hit, the Recommended row (a deal not checked live: Scan searches the top
+  -- recommendations), the craft row, the Disenchant row or the Vendor row (nothing is bought, crafted or posted from
+  -- here, and the current scan stays).
   function page:PlanGo(a)
     local t = a and a.target
     if not t then return end
@@ -1153,6 +1155,10 @@ function UI.CreateSniperPage(parent, ctx)
       self.focus = function(h) return h.itemID == t.itemID and (t.auctionID == nil or h.auctionID == t.auctionID) end
       rlist:RefreshSelection()
       rlist:ScrollTo(self.focus)
+    elseif t.kind == "pick" then
+      self:SetMode("snipe")
+      self:SetView("picks")
+      self.plist:ScrollTo(function(r) return r.itemID == t.itemID end)
     elseif t.kind == "craft" then
       self:SetMode("crafts")
       self.focus = function(r) return r.recipeID == t.recipeID end
@@ -1170,7 +1176,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo(L["What to do with an amount of gold: buys from your last Sniper scan, crafts, gear to disenchant and items a vendor pays more for, ranked by expected return (profit times the chance to sell, less the deposit lost when it does not) per gold, and filled in that order until the amount is used. Actions that return under %s%% are left out. A craft you have sold before is sized to what you sell within the horizon, less what you hold and list; one you have not sold is a craft batch. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
+    self:SetInfo(L["What to do with an amount of gold: buys from your last Sniper scan and Sniper Recommended deals (marked by when Auctionator saw them), crafts, gear to disenchant and items a vendor pays more for, ranked by expected return (profit times the chance to sell, less the deposit lost when it does not) per gold, and filled in that order until the amount is used. Profit is the expected one: each profit weighted by its chance to sell. Actions that make under Min profit (1g unless you set it; 0 lets every action in) or return under %s%% are left out. A craft you have sold before is sized to what you sell within the horizon, less what you hold and list; one you have not sold is a craft batch. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
       L["Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest."])
   end
 
