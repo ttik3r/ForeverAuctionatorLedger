@@ -47,7 +47,7 @@ SE.SECTIONS = {
     desc = L["Keys for the window and the Sniper."] },
   { key = "goblinomics", group = "tools", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
     desc = L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] },
-  { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01",
+  { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01", module = "tooltip",
     desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
   { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = L["Mail warning and summary, price checks and debug messages."] },
@@ -75,7 +75,7 @@ SE.DEFAULT_SECTION = "general"
 -- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
 SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", de = "chat", profiles = "general" }
 
--- A section name that also names a block inside its section: the page scrolls to the block.
+-- A section name that also names a tab inside its section: the page opens that tab.
 SE.BLOCK_ALIAS = { mail = "mail", de = "de", profiles = "profiles" }
 
 -- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab. module: the module
@@ -89,22 +89,52 @@ SE.GOBLIN_TABS = {
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"
 
+-- Tabs of the long sections, in order (the first is the default). Goblinomics keeps its tab in settings.settingsGoblinTab,
+-- the others for the session. module: as in SE.GOBLIN_TABS.
+SE.TABS = {
+  general = { { key = "general", label = L["General"] }, { key = "profiles", label = L["Profiles"] } },
+  goblinomics = SE.GOBLIN_TABS,
+  chat = { { key = "alerts", label = L["Alerts"] }, { key = "mail", label = L["Mail helper"], module = "mailhelper" },
+    { key = "de", label = L["Disenchant helper"], module = "disenchant" } },
+  people = { { key = "chars", label = L["Characters"] }, { key = "tags", label = L["Tags"] },
+    { key = "groups", label = L["Market watch groups"] }, { key = "kept", label = L["Kept items"] },
+    { key = "ignored", label = L["Ignored items"] } },
+  data = { { key = "export", label = L["Export"] }, { key = "import", label = L["Import"] }, { key = "backups", label = L["Backups"] },
+    { key = "prices", label = L["Price history"] }, { key = "danger", label = L["Danger"] } },
+}
+
+-- The tab of section to show for key: key when the section has it, else its first tab (nil: no tabs).
+function SE.Tab(section, key)
+  if section == "goblinomics" then return SE.GoblinTab(key) end
+  local tabs = SE.TABS[section]
+  if not tabs then return nil end
+  for _, t in ipairs(tabs) do if t.key == key then return key end end
+  return tabs[1].key
+end
+
+-- The tab entry of section named key, or nil.
+function SE.TabDef(section, key)
+  for _, t in ipairs(SE.TABS[section] or {}) do if t.key == key then return t end end
+end
+
 function SE.GoblinTab(key)
   for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == key then return key end end
   return SE.DEFAULT_GOBLIN_TAB
 end
 
--- Where the player changes every settings key the addon reads: { section, tab } (no tab: above the Goblinomics tabs). The Settings page tags the
+-- Where the player changes every settings key the addon reads: { section, tab } (no tab: above the tabs of a section
+-- that has them, or a section with none). The Settings page tags the
 -- control it builds for each key; tests check that the page and this table agree and that the source reads no
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
   skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
-  goblinomics = { "general" }, ahGoblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
-  includeTransfers = { "general" }, flipsSameChar = { "general" },
+  goblinomics = { "general", "general" }, ahGoblinomics = { "general", "general" }, defaultTab = { "general", "general" },
+  range = { "general", "general" }, includeTransfers = { "general", "general" }, flipsSameChar = { "general", "general" },
+  settingsExpand = { "general", "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
-  mailExpiryDays = { "chat" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" }, flashOnDeal = { "chat" }, fadeMoving = { "chat" }, fadeMovingPct = { "chat" },
-  priceCheckChannels = { "chat" }, debug = { "chat" },
+  mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" },
+  priceCheckChannels = { "chat", "alerts" }, debug = { "chat", "alerts" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
   sniperWheel = { "goblinomics", "sniper" }, dealMinProfit = { "goblinomics" },
@@ -116,9 +146,9 @@ SE.WHERE = {
   craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
   vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
   priceAdvice = { "goblinomics", "ah" },
-  ignoredChars = { "people" }, watchGroups = { "people" },
-  recordPrices = { "data" }, recordAllPrices = { "data" }, candleDays = { "data" }, candleWeeks = { "data" },
-  archiveMonths = { "data" },
+  ignoredChars = { "people", "chars" }, watchGroups = { "people", "groups" },
+  recordPrices = { "data", "prices" }, recordAllPrices = { "data", "prices" }, candleDays = { "data", "prices" }, candleWeeks = { "data", "prices" },
+  archiveMonths = { "data", "backups" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
@@ -159,12 +189,14 @@ SE.NO_CONTROL = {
   mailGoldPos = "the Gold only button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
--- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode.
+-- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode. A tab (or a section
+-- name that names one, SE.BLOCK_ALIAS) comes back valid for its section; none keeps the tab the page shows.
 function SE.Target(section, tab)
   local block = SE.BLOCK_ALIAS[section]
   section = SE.SectionKey(section)
-  if section ~= "goblinomics" then return section, tab or block end
-  return section, SE.GoblinTab(tab)
+  if section == "goblinomics" then return section, SE.GoblinTab(tab) end
+  tab = tab or block
+  return section, tab and SE.Tab(section, tab) or nil
 end
 
 -- Sections shown in the list now: the Goblinomics one only while that mode is on.
@@ -205,9 +237,12 @@ function SE.SearchWords(query)
   return words
 end
 
--- The key of the place a record sits in: its section, and its tab inside Goblinomics.
+-- The tab a record names a place by: its tab inside a section that has tabs (SE.TABS), else none.
+local function placeTab(rec) return SE.TABS[rec.section] and rec.tab or nil end
+
+-- The key of the place a record sits in: its section, and its tab in a section that has tabs.
 function SE.SearchPlaceKey(rec)
-  return rec.section .. "\0" .. (rec.section == "goblinomics" and rec.tab or "")
+  return rec.section .. "\0" .. (placeTab(rec) or "")
 end
 
 function SE.Search(index, query, max)
@@ -237,17 +272,16 @@ function SE.Search(index, query, max)
   return hits, n, counts
 end
 
--- The place a record sits in: "Section", or "Goblinomics > Tab".
+-- The place a record sits in: "Section", or "Section > Tab".
 function SE.SearchPlace(rec)
   local where = rec.section
   for _, d in ipairs(SE.SECTIONS) do if d.key == rec.section then where = d.label end end
-  if rec.section == "goblinomics" and rec.tab then
-    for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == rec.tab then where = where .. " > " .. t.label end end
-  end
+  local t = placeTab(rec) and SE.TabDef(rec.section, rec.tab)
+  if t then where = where .. " > " .. t.label end
   return where
 end
 
--- Hits grouped by place (section, or Goblinomics tab), in the order each place first comes: { section, tab, place
+-- Hits grouped by place (section, or a section's tab), in the order each place first comes: { section, tab, place
 -- (SE.SearchPlace), group (the sidebar heading or nil), sec (the place's own record when it matched), rows (the
 -- row records, in order), count (every match there, from SE.Search's counts, kept or not) }.
 function SE.SearchPlaces(hits, counts)
@@ -256,7 +290,7 @@ function SE.SearchPlaces(hits, counts)
     local key = SE.SearchPlaceKey(rec)
     local p = byKey[key]
     if not p then
-      p = { section = rec.section, tab = rec.section == "goblinomics" and rec.tab or nil, place = SE.SearchPlace(rec),
+      p = { section = rec.section, tab = placeTab(rec), place = SE.SearchPlace(rec),
         group = SE.SectionGroup(rec.section), rows = {}, count = counts and counts[key] }
       byKey[key] = p
       out[#out + 1] = p
@@ -474,6 +508,38 @@ function SE.ResetNow(everything)
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()
   if everything then A.Profiles.CheckSetup() end
+end
+
+-- The keys a page's own reset (the Reset button under a Settings section) clears: those SE.WHERE puts in the section,
+-- less what Reset settings keeps (what you made, the page memory, the shared data settings).
+function SE.SectionResetKeys(section)
+  local out = {}
+  for k, w in pairs(SE.WHERE) do
+    if w[1] == section and not SE.ResetKeeps(k, false) then out[#out + 1] = k end
+  end
+  table.sort(out)
+  return out
+end
+
+-- Back to defaults for one section, in place; the other sections keep their settings.
+function SE.ResetSection(s, section)
+  for _, k in ipairs(SE.SectionResetKeys(section)) do s[k] = nil end
+  A.DB.MigrateSettings(s)
+  return s
+end
+
+-- A section's reset, live, with the same undo copy as the Danger block's (Restore settings from before the reset).
+-- A section that is a module (its power switch in the sidebar, Tooltips) also turns that module back on, its default.
+function SE.ResetSectionNow(section)
+  local d = A.DB.Get()
+  d.resetUndo = { t = time(), profile = A.Profiles.Active(), settings = copy(d.settings) }
+  SE.ResetSection(d.settings, section)
+  for _, def in ipairs(SE.SECTIONS) do
+    if def.key == section and def.module then A.Modules.Set(def.module, true) end
+  end
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else A.Mode.Notify(); A.Modules.Notify() end
+  A.Data.Changed()
 end
 
 -- The copy the last reset kept, or nil.

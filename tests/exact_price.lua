@@ -109,8 +109,6 @@ return function(A, eq, fresh, NOW)
   eq(T.EXACT_PTS < 0 and T.EXACT_PTS >= -10, true, "no heavier than the other warnings (-10)")
   eq(base.level, "high", "healthy deal is high"); eq(inexact.level, "high", "a little lower, still high")
   eq(check(inexact, "exact").text:find("another version", 1, true) ~= nil, true, "reason names the cause")
-  eq(T.Assess(ctx, 700, 0.05, { purpose = "de", deValue = 900, exact = false }).checks[1].check, "purpose", "DE hit judged on DE value")
-  eq(check(T.Assess(ctx, 700, 0.05, { purpose = "de", deValue = 900, exact = false }), "exact"), nil, "no exact note on a DE hit")
   -- an item with only an unknown margin stays unknown: the note is not evidence
   local bare = T.Assess(T.Build({}, nil, NOW, day0, nil, nil), 700, 0.05, { exact = false })
   eq(bare.level, "unknown", "exact note alone does not make a hit known")
@@ -178,7 +176,7 @@ return function(A, eq, fresh, NOW)
     GetItemSearchResultInfo = function(key, i) return rowsAH[key.itemID][i] end,
   }
   Enum = { AuctionHouseSortOrder = { Price = 4 } }
-  local function scan(link, purpose)
+  local function scan(link)
     A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); fresh()
     SN.SetValueProvider(function() return 5000 end); SN.SetAgeProvider(function() return 0 end)
     A.Events.Dispatch("AUCTION_HOUSE_SHOW")

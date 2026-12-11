@@ -63,6 +63,7 @@ return function(A, eq, fresh, NOW)
     gold = { ["Ann-PvE"] = { [1] = 5 }, ["Ann-Normal"] = { [1] = 7, [2] = 1 } },
     inv = { ["Ann-PvE"] = { bags = { [1] = 3 }, t = { bags = 9 } } },
     worth = { ["Bo-RP-PvP"] = { [1] = 2 } },
+    classes = { ["Ann-PvE"] = "PRIEST", ["Ann-Normal"] = "MAGE", ["Bo-RP-PvP"] = "ROGUE" },
     settings = { ignoredChars = { ["Ann-PvE"] = true } },
     lastChar = "Ann-PvE", lastRealm = "PvE",
   }
@@ -74,6 +75,8 @@ return function(A, eq, fresh, NOW)
   eq(db.gold["Ann-PvE"], nil, "old gold key gone"); eq(db.gold["Ann-Normal"][1], 7, "gold merged, max per day")
   eq(db.gold["Ann-Normal"][2], 1, "gold keeps other days")
   eq(db.inv["Ann-Normal"].bags[1], 3, "inv moved"); eq(db.worth["Bo-RPPvP"][1], 2, "worth moved")
+  eq(db.classes["Ann-PvE"], nil, "old classes key gone"); eq(db.classes["Ann-Normal"], "MAGE", "classes: the canonical key's class stays")
+  eq(db.classes["Bo-RPPvP"], "ROGUE", "classes moved to the canonical key"); eq(db.classes["Bo-RP-PvP"], nil, "old RP-PvP classes key gone")
   eq(db.settings.ignoredChars["Ann-Normal"], true, "ignored moved"); eq(db.settings.ignoredChars["Ann-PvE"], nil, "ignored old gone")
   eq(db.lastChar, "Ann-Normal", "lastChar canonical"); eq(db.lastRealm, "Normal", "lastRealm canonical")
   eq(DB.MigrateRuleset(db), 0, "second run changes nothing")

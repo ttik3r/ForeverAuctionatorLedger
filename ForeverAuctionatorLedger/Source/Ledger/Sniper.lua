@@ -17,13 +17,12 @@
 --   SetValueProvider(fn|nil)             fn(itemID, ah) -> copper|nil; default Market.FairPrice at the resale AH, else Auctionator
 --   Start(list, opts) / Step() / Stop()  scan: Step = one search per click; list nil = the snipe list, then the top
 --                                        recommendations not on it (SniperPicks.ScanIDs); opts.valueOf overrides the
---                                        value provider, opts.purpose = "de" marks a disenchant-deal scan
---                                        (Ledger/DEDeals.lua), opts.purpose = "vendor" a vendor-deal scan
---                                        (Ledger/VendorDeals.lua): its hits carry the purpose and are judged on
---                                        the DE value or the vendor price (Trust.Assess opts), their tags too
+--                                        value provider
 --   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending); Status().watched and
 --                                        .recommended split the queue into snipe-list items and recommendations
+--   Searched()                           { [itemID] = true } of the items the current scan sent a live search for
+--                                        (a bought hit's item stays in it); Plan funds no Recommended deal of them
 --   Buy(hit, qty) / Confirm(approved) / CancelPurchase(skip) / Pending()   buying (start, then confirm)
 --   Buy guards (FAL-293, settings sniperAfford / sniperReserve / sniperSpendCap / sniperBagCheck / sniperAsk /
 --                        sniperAskAbove): CanAfford, WithinCap, FitsBags and AskReason are the pure decisions, CheckBuy
@@ -35,8 +34,8 @@
 --   SnipeTag(hit)                        the context a Sniper purchase stashes: { score, level, why =
 --                                        { [check] = points } (non-zero ones), resell (unit value the
 --                                        profit is estimated at), profit (per unit after the cut), cut, ah,
---                                        purpose ("de", "vendor" or nil), unit (item purchases: the unit price paid,
---                                        set at the confirm; Recorder/Purchase matches the mail on it) }
+--                                        unit (item purchases: the unit price paid, set at the confirm;
+--                                        Recorder/Purchase matches the mail on it) }
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
 --   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
 --                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter);
@@ -53,9 +52,9 @@
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, ah (the resale AH: the AH open when the scan
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
---        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de", "vendor" or nil),
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore,
 --        inexact (true when Auctionator's price is not for this exact item version: History.IsExact == false;
---        never set on a disenchant or vendor purpose hit; adds the Trust "exact" note) }
+--        adds the Trust "exact" note) }
 local A = AHLedger
 local L = A.L
 local S = {}
@@ -354,7 +353,7 @@ function S.HitsVersion() return hitsVersion end
 local function unstash(p) if p and p.snipe and A.Purchase then A.Purchase.DropSnipe(p.itemID, p.snipe) end end
 
 -- list: entries or item ids (default: the saved snipe list, then the top recommendations that are not on it).
--- opts: { valueOf, purpose = "de" | "vendor" }.
+-- opts: { valueOf }.
 function S.Start(list, opts)
   local ok, why = guard()
   if not ok then return false, why end
@@ -374,8 +373,7 @@ function S.Start(list, opts)
   if pending and pending.status ~= "sent" then unstash(pending) end
   pending = nil
   scan = { queue = queue, idx = 0, hits = {}, scanned = 0, skipped = 0, stale = 0, failed = 0, done = false,
-    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil, watched = watched or #queue, ah = S.ResaleAH(),
-    purpose = (opts.purpose == "de" or opts.purpose == "vendor") and opts.purpose or nil }
+    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil, watched = watched or #queue, ah = S.ResaleAH() }
   hitsVersion = hitsVersion + 1
   fire("start") -- not "progress": the Plan tab's buy rows and the Scan 0/N button must reset on a new scan
   return true
@@ -396,6 +394,14 @@ function S.Stop()
 end
 
 function S.Status() return copyStatus() end
+
+function S.Searched()
+  local out = {}
+  for _, e in ipairs(scan and scan.queue or {}) do
+    if e.searched then out[e.itemID] = true end
+  end
+  return out
+end
 
 function S.Hits()
   local out = {}
@@ -466,6 +472,7 @@ function S.Step()
         if not sok then
           st.failed = st.failed + 1
         else
+          e.searched = true
           st.awaiting = { itemID = e.itemID, entry = e, value = value, threshold = thr, t = now() }
           fire("progress")
           return true, "searching " .. e.itemID
@@ -488,33 +495,28 @@ local function addHit(st, h)
   hitsVersion = hitsVersion + 1
 end
 
--- purpose "de": the value is the DE value before the cut, so the after-cut value is what disenchanting
--- fetches. purpose "vendor": the vendor price, paid in full (no AH cut). Trust judges the margin against it.
-local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustCtx, purpose, ah)
-  local cut = purpose == "vendor" and 0 or S.Cut(ah)
-  local keep = A.Market.AfterCut(aw.value, nil, cut)
-  local profitUnit = keep - unit
-  local inexact = not purpose and A.History and A.History.IsExact(link or aw.itemID) == false or nil
+local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustCtx, ah)
+  local cut = S.Cut(ah)
+  local profitUnit = A.Market.AfterCut(aw.value, nil, cut) - unit
+  local inexact = A.History and A.History.IsExact(link or aw.itemID) == false or nil
   local trust
   if A.Trust and trustCtx then
-    local opts = purpose and { purpose = purpose, deValue = keep } or (inexact and { exact = false }) or nil
-    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut, opts)
+    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut, inexact and { exact = false } or nil)
     trust = ok and v or nil
   end
   return { ah = ah, cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
-    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, purpose = purpose,
-    inexact = inexact }
+    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, inexact = inexact }
 end
 
 -- A gear listing's own version (FAL-350): random-suffix gear has a price key per suffix (History.DBKeyForItem), and the
 -- item id's key holds the cheapest listing of any suffix. A listing whose link has a key of its own is judged against
 -- that key's value and threshold, and its trust against that key's history; else against the item's (aw). nil: that
 -- key's price is older than the Sniper's age limit (MaxAgeDays, as for the item's), so the listing is no hit. Only
--- with the default value (no provider) on a resale scan (no purpose). Kept per key on aw for the rest of its results.
+-- with the default value (no provider). Kept per key on aw for the rest of its results.
 local function versionOf(st, aw, link, search)
-  if st.purpose or st.valueOf or provider or type(link) ~= "string" then return aw end
+  if st.valueOf or provider or type(link) ~= "string" then return aw end
   local key = A.History and A.History.DBKeyForItem(link)
   if not key or key == tostring(aw.itemID) then return aw end
   aw.versions = aw.versions or {}
@@ -573,12 +575,8 @@ local function results(itemID, commodity, itemKey)
   local trustCtx
   local search = { listed = listed, listings = depth }
   if A.Trust and #list > 0 then
-    if st.purpose then
-      trustCtx = { search = search } -- judged on the DE value: no resale context
-    else
-      local ok, ctx = pcall(A.Trust.Context, itemID, time(), search, st.ah)
-      trustCtx = ok and ctx or nil
-    end
+    local ok, ctx = pcall(A.Trust.Context, itemID, time(), search, st.ah)
+    trustCtx = ok and ctx or nil
   end
   for _, r in ipairs(list) do
     if not r.containsOwnerItem then
@@ -587,7 +585,7 @@ local function results(itemID, commodity, itemKey)
       if commodity then
         local unit = tonumber(r.unitPrice)
         if unit and unit > 0 and unit <= aw.threshold and r.auctionID then
-          addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx, st.purpose, st.ah))
+          addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx, st.ah))
         end
       else
         local buyout = tonumber(r.buyoutAmount)
@@ -595,7 +593,7 @@ local function results(itemID, commodity, itemKey)
           local unit = math.floor(buyout / qty)
           local w = versionOf(st, aw, r.itemLink, search)
           if w and unit <= w.threshold then
-            addHit(st, makeHit(w, unit, qty, r.auctionID, buyout, false, r.itemLink, w.trustCtx or trustCtx, st.purpose, st.ah))
+            addHit(st, makeHit(w, unit, qty, r.auctionID, buyout, false, r.itemLink, w.trustCtx or trustCtx, st.ah))
           end
         end
       end
@@ -751,7 +749,7 @@ function S.SnipeTag(hit)
     if c.points ~= 0 then why = why or {}; why[c.check] = c.points end
   end
   return { score = t and t.score, level = t and t.level or "unknown", why = why, resell = hit.value,
-    profit = hit.estProfitUnit, cut = hit.cut, ah = hit.ah or A.Util.AH(), purpose = hit.purpose }
+    profit = hit.estProfitUnit, cut = hit.cut, ah = hit.ah or A.Util.AH() }
 end
 
 -- The pending purchase's tag with Recorder/Purchase (again at the confirm: the time is the latest press), and the hit's

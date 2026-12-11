@@ -34,16 +34,31 @@ function V.FormulaDeposit(vendor, duration, ah, qty)
 end
 
 -- Newest own posting of each item with a deposit: { [itemID] = { base, duration } }, base = deposit per
--- unit normalised to a 2 h faction post. postings: any array or map of posting records.
+-- unit normalised to a 2 h faction post. postings: any array or map of posting records. Kept for the last postings
+-- table asked about and fed only the postings added since (Util.LearnPostings), so a post at the AH does not walk
+-- the year again; another table starts over. A Blackwater base follows the learned rates when they move. The result
+-- is shared: callers only read it.
+local memo = {} -- LearnPostings memo + out, at, bwScale
+local NO_POSTINGS = {}
 function V.LearnedDeposits(postings)
-  local out, at = {}, {}
+  postings = postings or NO_POSTINGS
   local bwScale = rate("blackwater") / rate("faction") -- read once: the rates are learned, not constants
-  for _, p in pairs(postings or {}) do
+  local out, at = memo.out, memo.at
+  A.Util.LearnPostings(memo, postings, function()
+    out, at = {}, {}
+    memo.out, memo.at, memo.bwScale = out, at, bwScale
+  end, function(p)
     local m = V.DURATION_MULT[p.duration]
     if p.itemID and m and (p.deposit or 0) > 0 and (p.qty or 0) > 0 and (p.t or 0) >= (at[p.itemID] or -1) then
-      out[p.itemID] = { base = p.deposit / p.qty / m / (p.ah == "blackwater" and bwScale or 1), duration = p.duration }
+      local raw = p.deposit / p.qty / m
+      local bw = p.ah == "blackwater"
+      out[p.itemID] = { base = raw / (bw and memo.bwScale or 1), duration = p.duration, raw = bw and raw or nil }
       at[p.itemID] = p.t or 0
     end
+  end)
+  if memo.bwScale ~= bwScale then
+    memo.bwScale = bwScale
+    for _, e in pairs(out) do if e.raw then e.base = e.raw / bwScale end end
   end
   return out
 end

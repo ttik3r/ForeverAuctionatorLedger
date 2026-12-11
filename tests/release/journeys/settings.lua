@@ -37,6 +37,17 @@ function H.clickCtl(P, page, f, o)
   return false
 end
 
+-- Opens the shut cogs that hide the setting key (Body:gear: a less common setting under its parent row), outer first.
+function H.cog(P, page, key)
+  local f = H.ctl(page, key)
+  for i = #page.gears, 1, -1 do
+    local g = page.gears[i]
+    local p = f
+    while p and p ~= g.block.frame do p = p:GetParent() end
+    if p and not g.block.frame:IsShown() then H.clickCtl(P, page, g.cog) end
+  end
+end
+
 -- Is the frame inside the settings scroll area (its rows and headings, not scrolled out of it)?
 function H.inScroll(page, f)
   local sc = page.scroll
@@ -86,6 +97,77 @@ function H.section(P, page, key)
   P.click(page.rows[key])
   return page.section == key
 end
+
+-- The check rows (name left, box right) the player sees in the open Settings page, top to bottom.
+function H.checkRows(P, page)
+  local rows = {}
+  for _, e in ipairs(P.PG.frameOrder()) do
+    local f = e.f
+    if f.box and f.tick and f.fs and H.inScroll(page, f) then
+      local p = f
+      while p and p ~= page.scroll do p = p:GetParent() end
+      if p then rows[#rows + 1] = f end
+    end
+  end
+  table.sort(rows, function(a, b)
+    if math.abs(a:GetTop() - b:GetTop()) > 1 then return a:GetTop() > b:GetTop() end
+    return a:GetLeft() < b:GetLeft()
+  end)
+  return rows
+end
+
+-- Each row has its name left of its box on one line, whole and inside the page; returns the number of columns
+-- (distinct left edges) and of rows that share a line with another.
+function H.rowGeometry(P, page, rows, where)
+  local lefts, paired = {}, 0
+  local right = page.scroll:GetRight()
+  for i, f in ipairs(rows) do
+    local label = f.fs:GetText()
+    P.expect(f.fs:GetRight() <= f.box:GetLeft() + 0.5 and f.fs:GetLeft() < f.box:GetLeft(),
+      where .. ": the name of " .. label .. " is not left of its box")
+    local mid = (f.box:GetTop() + f.box:GetBottom()) / 2
+    P.expect(mid <= f.fs:GetTop() + 0.5 and mid >= f.fs:GetBottom() - 0.5,
+      where .. ": the name of " .. label .. " is not on the box's line")
+    P.expect(f.box:GetRight() <= right + 0.5 and f:GetLeft() >= page.scroll:GetLeft() - 0.5,
+      where .. ": the row of " .. label .. " runs off the settings page")
+    P.expect(not P.PG.textLayout(f.fs, f.fs:GetWidth()).cut, where .. ": the name of " .. label .. " is cut", label)
+    local seen = false
+    for _, x in ipairs(lefts) do if math.abs(x - f:GetLeft()) < 1 then seen = true end end
+    if not seen then lefts[#lefts + 1] = f:GetLeft() end
+    local nx = rows[i + 1]
+    if nx and math.abs(nx:GetTop() - f:GetTop()) < 1 then
+      paired = paired + 1
+      P.expect(f:GetRight() <= nx:GetLeft() + 0.5, where .. ": " .. label .. " overlaps " .. nx.fs:GetText())
+    elseif nx then
+      P.expect(nx:GetTop() <= f:GetBottom() + 0.5, where .. ": " .. nx.fs:GetText() .. " overlaps " .. label)
+    end
+  end
+  return #lefts, paired
+end
+
+-- Answers the popup a press asks for: runs `press` with the popup shown held back, then the accept or cancel
+-- handler the way the client does. Returns the popup's name and data.
+function H.popup(P, which, answer, press)
+  local show, pending = StaticPopup_Show
+  P.game("the game holds back its popup window", function()
+    StaticPopup_Show = function(id, text, _, data) pending = { id = id, text = text, data = data } end
+  end)
+  press()
+  P.game("the popup window is allowed again", function() StaticPopup_Show = show end)
+  if not P.expect(pending and pending.id == which, "the press asks first (" .. which .. ")") then return end
+  local dialog = StaticPopupDialogs[which]
+  if answer == "accept" then
+    P.press("press Accept", dialog.OnAccept, nil, pending.data)
+  elseif answer == "cancel" then
+    P.expect(dialog.button2 ~= nil, "the popup offers Cancel")
+    P.press("press Cancel", function()
+      if dialog.OnCancel then dialog.OnCancel(nil, pending.data, "clicked") end
+      if dialog.OnHide then dialog.OnHide(nil, pending.data) end
+    end)
+  end
+  return pending
+end
+
 return {
   {
     name = "settings-walk",
@@ -155,14 +237,14 @@ return {
       H.section(P, page, "goblinomics")
       P.see(A.L["Min profit per deal"], "the Goblinomics section has its settings")
       P.look("settings goblinomics")
-      local tabs = page.goblinTabs or {}
-      P.expect(#tabs == #SE.GOBLIN_TABS, "a button per Goblinomics tab")
-      for i, t in ipairs(SE.GOBLIN_TABS) do
-        if tabs[i] then
-          P.click(tabs[i])
-          P.eq(st().settingsGoblinTab, t.key, "the " .. t.key .. " tab opens")
-          P.look("settings goblinomics " .. t.key)
-        end
+      local bar = page.tabBars.goblinomics
+      local n = 0
+      for _ in pairs(bar and bar.buttons or {}) do n = n + 1 end
+      P.eq(n, #SE.GOBLIN_TABS, "a button per Goblinomics tab")
+      for _, t in ipairs(SE.GOBLIN_TABS) do
+        P.settingsTab(t.key)
+        P.eq(st().settingsGoblinTab, t.key, "the " .. t.key .. " tab opens")
+        P.look("settings goblinomics " .. t.key)
       end
       H.section(P, page, "general")
       H.clickCtl(P, page, H.ctl(page, "goblinomics"))
@@ -273,14 +355,17 @@ return {
           return out
         end
         if size[2] then
-          for _, key in ipairs({ "chat", "data" }) do
+          -- the long pages at this size, each on its tab (a hit click earlier may have left another tab open)
+          for _, at in ipairs({ { "chat", "alerts" }, { "general", "general" }, { "tooltips" } }) do
+            local key = at[1]
             P.click(page.rows[key])
+            if at[2] then P.settingsTab(at[2]) end
             local cs = chips()
             P.expect(jump:IsVisible() and jump.label:IsVisible() and #cs >= 3, key .. ": a long section shows a Jump to row of its sub-headings")
             P.eq(P.Ids.plain(jump.label:GetText()), L["Jump to"], key .. ": the row says what it is")
             P.expect(page.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the controls start under the Jump to row")
             for i, c in ipairs(cs) do
-              P.eq(c:GetText(), c.rec.fs:GetText(), key .. ": a chip names its sub-heading")
+              P.eq(c:GetText(), c.rec.text, key .. ": a chip names its sub-heading (drawn in small caps)")
               P.expect(c:GetLeft() >= jump.label:GetRight() and c:GetRight() <= jump:GetRight() + 0.5, key .. ": chip " .. c:GetText() .. " lies inside its row")
               if i > 1 then
                 local prev = cs[i - 1]
@@ -306,21 +391,23 @@ return {
               key .. ": the Jump to row returns when the search is cleared")
           end
         end
-        P.click(page.rows.about)
-        P.expect(not jump:IsVisible() and page.scroll:GetTop() >= jump:GetTop() - 2.5, where .. ": a short section (About) has no Jump to row and no empty room for one")
+        P.click(page.rows.integrations)
+        -- the scroll area starts right under the heading's rule (62 px below the top of the right pane)
+        P.expect(not jump:IsVisible() and page.scroll:GetParent():GetTop() - page.scroll:GetTop() <= 62.5, where .. ": a short section (Integrations) has no Jump to row and no empty room for one")
 
         P.step("search groups hits by place: " .. where)
         local label = L["Undo last import"]
         P.type(page.search.edit, label)
         local bar = page.hits.bars[1]
         P.expect(bar:IsShown(), where .. ": a bar names the place of the hit")
-        P.eq(P.Ids.plain(bar.text:GetText()), L["Data & backups"] .. "  " .. L["Data"], where .. ": the bar reads its section and sidebar group")
+        P.eq(P.Ids.plain(bar.text:GetText()), L["Data & backups"] .. " > " .. L["Import"] .. "  " .. L["Data"], where .. ": the bar reads its section, tab and sidebar group")
         P.eq(bar.count:GetText(), tostring(bar.place.count), where .. ": the bar shows how many hits the place holds")
         local row = H.hitRow(page, "data", label)
         P.expect(row ~= nil, where .. ": the search finds " .. label)
         if row then
-          P.eq(P.Ids.plain(row.text:GetText()), label .. "  " .. tostring(row.rec.under), where .. ": the row names the sub-heading it sits under")
-          P.expect(row.rec.under ~= nil and row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8,
+          -- a tab starts under no sub-heading, so the row is the setting's label alone
+          P.eq(P.Ids.plain(row.text:GetText()), label, where .. ": the row names the setting")
+          P.expect(row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8,
             where .. ": the row sits indented under its bar")
           local golden = {}
           for _, p in ipairs(PG.drawList(true)) do
@@ -538,6 +625,7 @@ return {
       local function general()
         page = H.settings(P)
         H.section(P, page, "general")
+        P.settingsTab("profiles")
       end
       local function row(name)
         for _, r in ipairs(page.profileList.rows) do
@@ -628,28 +716,36 @@ return {
           P.eq(page.section, "chat", "the Chat & alerts entry opens it")
           P.look("settings chat first visit " .. key)
 
-          -- Each check's row holds its whole label (two lines or more), and the next check starts below the label.
-          local checks = {}
-          local function walk(f)
-            if f.box and f.fs and f:IsShown() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
-            for _, c in ipairs({ f:GetChildren() }) do walk(c) end
-          end
-          walk(rawget(page.secs, "chat").body)
-          table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
-          P.expect(#checks >= 5, "Chat & alerts lists its checkboxes (" .. #checks .. ")")
-          local wrapped = 0
-          for i, f in ipairs(checks) do
-            local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
-            local name = P.Ids.plain(f.fs:GetText())
-            if #lay.lines > 1 then wrapped = wrapped + 1 end
-            P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
-            local nx = checks[i + 1]
-            if nx and nx:GetLeft() < f:GetRight() then
-              P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
-                key .. ": the check under \"" .. name .. "\" starts below its last line")
+          -- Each check's row holds its whole label (two lines or more), and the next check starts below the label, on
+          -- every tab of the section.
+          local wrapped, total = 0, 0
+          for ti, t in ipairs(A.Settings.TABS.chat) do
+            if ti > 1 then P.settingsTab(t.key) end
+            local checks = {}
+            local function walk(f)
+              if f.box and f.fs and f:IsVisible() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
+              for _, c in ipairs({ f:GetChildren() }) do walk(c) end
+            end
+            walk(rawget(page.secs, "chat").body)
+            table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
+            total = total + #checks
+            for i, f in ipairs(checks) do
+              local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
+              local name = P.Ids.plain(f.fs:GetText())
+              if #lay.lines > 1 then wrapped = wrapped + 1 end
+              P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
+              local nx = checks[i + 1]
+              if nx and nx:GetLeft() < f:GetRight() then
+                P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
+                  key .. ": the check under \"" .. name .. "\" starts below its last line")
+              end
             end
           end
-          P.expect(wrapped >= 1, key .. ": at least one label wraps to two lines at 960x588, so the test reaches the wrapped case")
+          P.expect(total >= 5, "Chat & alerts lists its checkboxes (" .. total .. ")")
+          -- Chinese labels all fit on one line at this width; the other locales reach the wrapped case.
+          if not GetLocale():find("^zh") then
+            P.expect(wrapped >= 1, key .. ": at least one label wraps to two lines at 960x588, so the test reaches the wrapped case")
+          end
           -- the next client opens Settings on Look, so its Chat & alerts is again a first visit
           H.section(P, page, "look")
         end
@@ -740,10 +836,12 @@ return {
       P.step("flash and fade are opt-in")
       P.eq(A.Chime.FlashOn(settings), false, "the flash starts off")
       P.eq(fade.Enabled(settings), false, "fading starts off")
+      H.cog(P, page, "flashOnDeal")
       H.clickCtl(P, page, flash)
       P.eq(A.Chime.FlashOn(settings), true, "the Flash checkbox turns the taskbar flash on")
       H.clickCtl(P, page, move)
       P.eq(fade.Enabled(settings), true, "the Fade checkbox turns fading on")
+      H.cog(P, page, "fadeMovingPct")
       H.reach(P, page, opacity)
       P.choose(opacity, "60%")
       P.eq(fade.Pct(settings), 60, "the requested opacity is saved")
@@ -901,6 +999,235 @@ return {
       P.event("TIME_PLAYED_MSG", 7200, 1400)
       P.eq(P.A.CaptureRec.Session().played, nil, "a late reply does not change the session")
       RequestTimePlayed = saved
+    end,
+  },
+  {
+    name = "settings-density-rows",
+    title = "A player sees each setting as one row (name left, control right), two columns when wide, tabs and cogs",
+    covers = { "fal-299-settings-density" },
+    features = { "Setup, profiles and settings" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local page = H.settings(P)
+
+      P.step("a wide window: rows go two to a line")
+      P.size(1280, 800)
+      H.section(P, page, "general")
+      P.settingsTab("general")
+      local rows = H.checkRows(P, page)
+      P.expect(#rows >= 3, "General shows its check rows", #rows)
+      local cols, paired = H.rowGeometry(P, page, rows, "General at 1280x800")
+      P.eq(cols, 2, "General at 1280x800 has two columns of rows")
+      P.expect(paired >= 1, "two rows share a line at 1280x800")
+      P.look("settings general wide")
+      H.section(P, page, "tooltips")
+      cols = H.rowGeometry(P, page, H.checkRows(P, page), "Tooltips at 1280x800")
+      P.eq(cols, 2, "Tooltips at 1280x800 has two columns of rows")
+
+      P.step("the smallest window: one row to a line")
+      P.size(840, 498)
+      for _, place in ipairs({ { "general", "general" }, { "tooltips" }, { "chat", "alerts" }, { "data", "prices" } }) do
+        H.section(P, page, place[1])
+        if place[2] then P.settingsTab(place[2]) end
+        local where = table.concat(place, " > ") .. " at 840x498"
+        local n, together = H.rowGeometry(P, page, H.checkRows(P, page), where)
+        P.eq(n, 1, where .. " has one column of rows")
+        P.eq(together, 0, where .. " has no two rows on one line")
+      end
+      P.look("settings tooltips small")
+
+      P.step("a section's tabs switch the rows")
+      P.size(1280, 800)
+      H.section(P, page, "chat")
+      local bar = page.tabBars.chat
+      for _, key in ipairs({ "mail", "de", "alerts" }) do
+        P.expect(bar.buttons[key] and bar.buttons[key]:IsVisible(), "Chat & alerts shows its " .. key .. " tab")
+      end
+      P.settingsTab("mail")
+      P.eq(A.UI.Settings().settingsChatTab or page:TabOf("chat"), "mail", "the Mail helper tab is the open one")
+      P.expect(bar.buttons.mail.selected and not bar.buttons.alerts.selected, "the Mail helper tab is lit, Alerts is not")
+      P.expect(H.inScroll(page, H.ctl(page, "mailGold")), "the mail gold row shows on the Mail helper tab")
+      P.expect(not H.ctl(page, "dealChime"):IsVisible(), "the deal chime row is hidden on the Mail helper tab")
+      P.settingsTab("alerts")
+      P.expect(bar.buttons.alerts.selected and not bar.buttons.mail.selected, "the Alerts tab is lit after its click")
+      P.expect(H.inScroll(page, H.ctl(page, "dealChime")), "the deal chime row shows on the Alerts tab")
+      P.expect(not H.ctl(page, "mailGold"):IsVisible(), "the mail gold row is hidden on the Alerts tab")
+      P.look("settings chat alerts")
+
+      P.step("a cog shows the rows behind it")
+      local flash = H.ctl(page, "flashOnDeal")
+      P.expect(not flash:IsVisible(), "Flash on a deal sits behind a cog on the deal chime row")
+      local cogs = #page.gears
+      P.expect(cogs >= 1, "the Alerts tab has cogs")
+      H.cog(P, page, "flashOnDeal")
+      P.expect(H.inScroll(page, flash), "the cog shows Flash on a deal")
+      P.expect(flash.fs:GetLeft() < flash.box:GetLeft(), "the revealed row has its name left of its box")
+      P.look("settings alerts with a cog open")
+      for _, g in ipairs(page.gears) do
+        local p = flash
+        while p and p ~= g.block.frame do p = p:GetParent() end
+        if p and g.block.frame:IsShown() then H.clickCtl(P, page, g.cog) end
+      end
+      P.expect(not flash:IsVisible(), "a second click on the cog hides Flash on a deal again")
+
+      P.step("Expand less common settings shows them all, with no cogs")
+      local function visibleCogs()
+        local n = 0
+        for _, g in ipairs(page.gears) do if g.cog:IsVisible() then n = n + 1 end end
+        return n
+      end
+      P.expect(visibleCogs() > 0, "cogs are drawn before Expand is on")
+      H.section(P, page, "general")
+      P.settingsTab("general")
+      local ex = page.expandCheck
+      P.expect(ex and ex:IsVisible() and not ex:GetChecked(), "General lists Expand less common settings, off")
+      H.clickCtl(P, page, ex)
+      P.expect(ex:GetChecked(), "the Expand switch turns on")
+      H.section(P, page, "chat")
+      P.settingsTab("alerts")
+      P.expect(H.inScroll(page, flash), "with Expand on, Flash on a deal shows")
+      P.eq(visibleCogs(), 0, "with Expand on, no cog is drawn")
+      H.section(P, page, "general")
+      P.settingsTab("general")
+      H.clickCtl(P, page, ex)
+      P.expect(not ex:GetChecked(), "the Expand switch turns off")
+      H.section(P, page, "chat")
+      P.settingsTab("alerts")
+      P.expect(visibleCogs() > 0, "the cogs come back with Expand off")
+      P.expect(not flash:IsVisible(), "Flash on a deal is behind its cog again")
+    end,
+  },
+  {
+    name = "settings-footer",
+    title = "A player resets one Settings page after being asked, reloads the UI and closes Settings with Done",
+    covers = { "fal-299-settings-density" },
+    features = { "Setup, profiles and settings" },
+    boot = { pro = false },
+    run = function(P)
+      local A, L = P.A, P.A.L
+      local SE = A.Settings
+      local st = function() return A.DB.Get().settings end
+      local page = H.settings(P)
+
+      P.step("a changed setting on two pages")
+      H.section(P, page, "chat")
+      P.settingsTab("alerts")
+      local dbg = H.ctl(page, "debug")
+      H.clickCtl(P, page, dbg)
+      P.eq(st().debug, true, "Debug messages is on")
+      H.section(P, page, "modules")
+      H.clickCtl(P, page, page.moduleRows.bags.check)
+      P.eq(A.Modules.On("bags"), false, "the Bags module is off on the Modules page")
+
+      P.step("the footer sits under the page, Reset first and Done last")
+      H.section(P, page, "chat")
+      for _, size in ipairs({ { 1280, 800 }, { 840, 498 } }) do
+        P.size(size[1], size[2])
+        local where = "footer at " .. size[1] .. "x" .. size[2]
+        P.expect(page.resetBtn:IsVisible() and page.reloadBtn:IsVisible() and page.doneBtn:IsVisible(), where .. " shows Reset, Reload UI and Done")
+        P.eq(page.resetBtn:GetText(), L["Reset %s"]:format(L["Chat & alerts"]), where .. ": the Reset button names the page")
+        P.expect(page.resetBtn:GetRight() <= page.reloadBtn:GetLeft() + 0.5, where .. ": Reset is left of Reload UI")
+        P.expect(page.reloadBtn:GetRight() < page.doneBtn:GetLeft(), where .. ": Done is right of Reload UI")
+        P.expect(page.resetBtn:GetTop() <= page.scroll:GetBottom() + 0.5, where .. ": the footer sits under the settings")
+        local win = P.window()
+        P.expect(page.doneBtn:GetRight() <= win:GetRight() and page.resetBtn:GetBottom() >= win:GetBottom(), where .. ": the footer is inside the window")
+        for _, b in ipairs({ page.resetBtn, page.reloadBtn, page.doneBtn }) do
+          P.expect(not P.PG.textLayout(b.fs or b.text or b, b:GetWidth()).cut, where .. ": " .. tostring(b:GetText()) .. " is cut")
+        end
+      end
+      P.size(1280, 800)
+      P.look("settings footer")
+
+      P.step("Reset asks first and Cancel changes nothing")
+      local undo = A.DB.Get().resetUndo
+      local asked = H.popup(P, "AHLEDGER_RESET_SECTION", "cancel", function() P.click(page.resetBtn) end)
+      P.expect(asked and asked.data and asked.data.key == "chat", "Reset on Chat & alerts asks about that page")
+      P.eq(st().debug, true, "Cancel keeps Debug messages on")
+      P.eq(A.DB.Get().resetUndo, undo, "Cancel keeps no undo copy")
+      P.eq(A.Modules.On("bags"), false, "Cancel keeps the Bags module off")
+
+      P.step("Accept resets this page and keeps the other")
+      H.popup(P, "AHLEDGER_RESET_SECTION", "accept", function() P.click(page.resetBtn) end)
+      P.expect(not st().debug, "Accept puts Debug messages back to off")
+      P.eq(A.Modules.On("bags"), false, "the Modules page keeps its Bags setting")
+      H.section(P, page, "modules")
+      P.expect(not page.moduleRows.bags.check:GetChecked(), "the Modules page still shows Bags off")
+
+      P.step("Reload UI reloads once")
+      local reloads, real = 0, ReloadUI
+      P.game("the game's reload is noted instead of run", function() ReloadUI = function() reloads = reloads + 1 end end)
+      P.click(page.reloadBtn)
+      P.game("the game's reload is put back", function() ReloadUI = real end)
+      P.eq(reloads, 1, "Reload UI asks the game to reload once")
+
+      P.step("Done closes Settings")
+      P.click(page.doneBtn)
+      P.expect(P.view().page ~= "settings", "Done leaves the Settings page")
+      P.expect(not page.frame:IsShown(), "the Settings page is hidden after Done")
+      P.open("settings")
+      P.eq(P.view().page, "settings", "the cog opens Settings again")
+      -- put the world back for the other journeys' sake
+      H.section(P, page, "modules")
+      H.clickCtl(P, page, page.moduleRows.bags.check)
+    end,
+  },
+  {
+    name = "settings-tooltips-switch",
+    title = "A player turns the Tooltips module off and on from its sidebar row and the item tooltip follows",
+    covers = { "fal-299-settings-density" },
+    features = { "Setup, profiles and settings" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local LINEN = 2589
+      local page = H.settings(P)
+      local row = page.rows.tooltips
+      local post
+      -- The mock tooltip does not dispatch the game's item post call: the world fills it, then runs the add-on's hook.
+      local function hoverLinen()
+        P.game("the game shows the item tooltip", function()
+          GameTooltip.IsForbidden = function() return false end
+          if not post then
+            local processor, enums = TooltipDataProcessor, Enum
+            TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
+            Enum = { TooltipDataType = { Item = 0 } }
+            A.Tooltip.Install()
+            TooltipDataProcessor, Enum = processor, enums
+          end
+          local tip = GameTooltip
+          P.PG.fire(tip, "OnTooltipCleared")
+          tip:Hide()
+          tip:SetOwner(UIParent, "ANCHOR_RIGHT")
+          local data = { id = LINEN, hyperlink = select(2, C_Item.GetItemInfo(LINEN)) }
+          tip:SetHyperlink(data.hyperlink)
+          tip.GetItem = function() return C_Item.GetItemNameByID(LINEN), data.hyperlink end
+          post(tip, data)
+          P.PG.fire(tip, "OnTooltipCleared")
+          A.Tooltip.Process(tip, data)
+        end)
+        return P.tooltip() or ""
+      end
+
+      P.step("Tooltips is on: the row is lit and the item tooltip has the Ledger block")
+      P.expect(row.power:IsVisible() and row.power:GetChecked() and row.name:GetAlpha() == 1, "the Tooltips row has a lit on switch")
+      P.expect(hoverLinen():find("Ledger", 1, true), "an item tooltip carries the Ledger block")
+
+      P.step("the switch turns it off")
+      P.click(row.power)
+      P.eq(A.Modules.On("tooltip"), false, "the switch turns the Tooltips module off")
+      P.expect(not row.power:GetChecked(), "the switch shows off")
+      P.expect(row.name:GetAlpha() < 1, "the Tooltips row dims while it is off")
+      local tip = hoverLinen()
+      P.expect(not tip:find("Ledger", 1, true), "an item tooltip has no Ledger block while Tooltips are off", tip)
+      P.click(row)
+      P.look("settings tooltips off")
+
+      P.step("the switch turns it back on")
+      P.click(row.power)
+      P.eq(A.Modules.On("tooltip"), true, "the switch turns Tooltips back on")
+      P.expect(row.power:GetChecked() and row.name:GetAlpha() == 1, "the row is lit again")
+      P.expect(hoverLinen():find("Ledger", 1, true), "the item tooltip has its Ledger block again")
     end,
   },
 }

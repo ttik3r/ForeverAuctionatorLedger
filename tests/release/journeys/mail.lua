@@ -390,8 +390,9 @@ return {
         local widest = 0
         P.expect(#panel.lines > 0, where .. ": the panel has lines")
         for i, line in ipairs(panel.lines) do
-          local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
-          P.expect(math.abs(left - right) <= 1, string.format("%s: line %d is off-centre (%.1f from the left edge, %.1f from the right)",
+          -- the row is the line and its paper plane (FAL-362), with equal margins from the panel's edges
+          local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line.to:GetRight()
+          P.expect(math.abs(left - right) <= 1, string.format("%s: row %d is off-centre (%.1f from the left edge, %.1f from the right)",
             where, i, left, right))
           local fs = line:GetFontString()
           P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, where .. ": line " .. i .. " shows its label whole", line:GetText())
@@ -417,6 +418,98 @@ return {
       P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, "the Gold Only Open label is whole at the largest text size")
       P.look("Inbox at the largest text size", { MailFrame, gold })
       P.textSize("normal")
+      P.mail.close()
+    end,
+  },
+  {
+    name = "mail-to-alt",
+    title = "Ledger Mail's paper plane and the arrow beside To: put an alt in To: in one click and attach nothing",
+    covers = { "fal-362-mail-to-button" },
+    features = { "Selling" },
+    boot = { pro = false },
+    run = function(P)
+      local A, PG = P.A, P.PG
+      -- nothing goes into the mail: no attachment, no item moved, no mail sent
+      local function nothingAttached(mark, why)
+        for i = 1, ATTACHMENTS_MAX_SEND do
+          if GetSendMailItem(i) then P.emit("expectation", "fail", why, "attachment slot " .. i .. " holds an item") end
+        end
+        P.eq(P.calls("ClickSendMailItemButton", mark) + P.calls("UseContainerItem", mark) + P.calls("PickupContainerItem", mark)
+          + P.calls("SendMail", mark), 0, why .. ": nothing is attached and nothing is sent")
+      end
+
+      P.step("the player has an AH alt and opens Send Mail")
+      -- the alts the ledger has seen on this realm: Brynna, Cassiel, Dunmar and Elowen; Brynna takes the AH stock
+      P.game("load the player's AH alt", function() P.db().settings.mailRoutes = { { alt = "Brynna" } } end)
+      P.escape()
+      P.mail.open()
+      P.click({ text = "Send Mail", within = MailFrame })
+      local panel = A.UI.MailHelperFrame()
+      if not P.expect(panel and panel:IsVisible(), "the Ledger Mail panel is beside Send Mail") then return end
+      local plane, noAlt = panel.lines[1].to, panel.lines[2].to
+      if not P.expect(plane and noAlt, "each Ledger Mail row has a paper plane") then return end
+      P.type(SendMailNameEditBox, "Someone")
+      P.look("Ledger Mail with its paper planes", { SendMailFrame, panel })
+
+      P.step("the paper plane on the AH row")
+      P.expect(plane:IsEnabled(), "the plane of the row with an alt can be pressed")
+      P.expect(not noAlt:IsEnabled(), "the plane of the row without an alt is greyed out")
+      local tip = P.hover(plane) or ""
+      P.expect(tip:find("To: Brynna", 1, true), "the plane names the alt it fills in", tip)
+      P.expect(tip:find("nothing attached", 1, true), "the plane says it attaches nothing", tip)
+      P.unhover()
+      local mark = P.mark() + 1
+      P.click(plane)
+      P.eq(SendMailNameEditBox:GetText(), "Brynna", "one click puts the alt in To:")
+      nothingAttached(mark, "the paper plane")
+
+      P.step("the greyed-out plane does nothing")
+      P.type(SendMailNameEditBox, "Someone")
+      mark = P.mark() + 1
+      P.click(noAlt)
+      P.eq(SendMailNameEditBox:GetText(), "Someone", "To: keeps what the player typed")
+      nothingAttached(mark, "the greyed-out plane")
+
+      P.step("the arrow beside To: lists the alts in their class colours")
+      P.game("Cassiel, a mage, has logged in once", function()
+        P.db().classes["Cassiel-" .. A.Util.Realm()] = "MAGE"
+        rawset(_G, "RAID_CLASS_COLORS", RAID_CLASS_COLORS or { MAGE = { r = 0.25, g = 0.78, b = 0.92, colorStr = "ff3fc7eb" } })
+      end)
+      local arrow = A.UI.MailToMenuButton()
+      if not P.expect(arrow and arrow:IsVisible(), "an arrow sits beside the To: box") then return end
+      local bl, _, bw = SendMailNameEditBox:GetRect()
+      P.expect(arrow:GetLeft() >= bl + bw and arrow:GetLeft() - (bl + bw) <= 4, "the arrow is just right of the To: box")
+      tip = P.hover(arrow) or ""
+      P.expect(tip:find("Pick an alt for To:", 1, true), "the arrow says what it does", tip)
+      P.unhover()
+      P.click(arrow)
+      local names = {}
+      for _, e in ipairs(P.menu()) do names[#names + 1] = e.label end
+      local listed = table.concat(names, ",")
+      P.expect(listed:find("Brynna,Cassiel,Dunmar,Elowen", 1, true), "the menu lists this realm's alts by name", listed)
+      P.expect(not listed:find("Aldric", 1, true), "the menu leaves out the character playing", listed)
+      local raw
+      for _, e in ipairs(P.menu()) do if e.label == "Cassiel" then raw = e.row.txt:GetText() end end
+      local c = RAID_CLASS_COLORS.MAGE
+      P.expect(raw and raw:find("|c" .. (c.colorStr or ""), 1, true), "Cassiel shows in the mage colour", raw)
+      P.look("To: alt menu", { SendMailFrame, PG.menu })
+      mark = P.mark() + 1
+      P.pick("Cassiel")
+      P.eq(SendMailNameEditBox:GetText(), "Cassiel", "picking an alt puts it in To:")
+      nothingAttached(mark, "the alt menu")
+
+      P.step("with Postal, the arrow moves right of Postal's contact button")
+      local bb
+      P.game("Postal shows its contact button beside To:", function()
+        bb = CreateFrame("Button", "Postal_BlackBookButton", SendMailFrame)
+        bb:SetSize(25, 25); bb:SetPoint("LEFT", SendMailNameEditBox, "RIGHT", -2, 2)
+        P.mail.close(); P.mail.open()
+      end)
+      P.click({ text = "Send Mail", within = MailFrame })
+      local bbl, _, bbw = bb:GetRect()
+      P.expect(arrow:GetLeft() >= bbl + bbw and arrow:GetLeft() - (bbl + bbw) <= 4, "the arrow sits just right of Postal's button, not over it")
+      P.look("To: arrow beside Postal", { SendMailFrame })
+      P.game("Postal is gone", function() bb:Hide(); rawset(_G, "Postal_BlackBookButton", nil) end)
       P.mail.close()
     end,
   },

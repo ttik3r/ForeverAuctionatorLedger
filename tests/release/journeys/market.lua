@@ -598,4 +598,98 @@ return {
       end
     end,
   },
+  {
+    name = "market-watch-send",
+    title = "A right-click on a watch group sends exactly its items to an Auctionator shopping list named after it",
+    covers = { "fal-366-watch-shopping" },
+    features = { "How it works", "Selling" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local pop = popups(P)
+      local W, s = A.Watch, P.db().settings
+      local SEND = "Send to Auctionator shopping list"
+      local lists = P.PG.data.shoppingLists -- Auctionator's side
+      local function send(groupName)
+        P.rightClick({ text = groupName, within = mkt(P).groupList })
+        P.expect(P.menuOpen(), "a right-click on " .. groupName .. " opens its menu")
+        return P.pick(SEND)
+      end
+      -- the item names on an Auctionator list, sorted
+      local function namesOn(list)
+        local out = {}
+        for _, e in ipairs(list or {}) do out[#out + 1] = e:match('^"?([^";]+)') end
+        table.sort(out)
+        return table.concat(out, ",")
+      end
+      local function namesOf(keys)
+        local out, seen = {}, {}
+        for _, k in ipairs(keys) do
+          local n = A.Market.NameOf(tonumber(k))
+          if n and not seen[n] then seen[n] = true; out[#out + 1] = n end
+        end
+        table.sort(out)
+        return table.concat(out, ",")
+      end
+      local function said(from) return table.concat(P.PG.chat, "\n", from + 1) end
+
+      P.step("send a watch group")
+      P.open("market")
+      local g1 = W.Groups(s)[1]
+      for _, g in ipairs(W.Groups(s)) do if g.id == "g1" then g1 = g end end
+      local name = W.GroupName(g1)
+      local items = W.Items(s, g1.id)
+      if not P.expect(#items > 1, "the generated data has a watch group with several items") then return end
+      P.eq(lists[name], nil, "Auctionator has no list called " .. name .. " yet")
+      local chat = #P.PG.chat
+      send(name)
+      P.eq(namesOn(lists[name]), namesOf(items), "the list " .. name .. " holds exactly the group's items")
+      P.expect(said(chat):find(#items .. " items sent to Auctionator's \"" .. name .. "\" shopping list", 1, true), "the chat says what was sent", said(chat))
+      P.eq(A.Shopping.Count(P.db()), 0, "the Ledger Shopping list is left alone")
+      P.look("watch group sent")
+
+      P.step("move one item out of the group and send it again")
+      local moved = items[1]
+      P.click({ text = name, within = mkt(P).groupList })
+      P.rightClick({ text = A.Market.NameOf(tonumber(moved)), within = mkt(P).results.frame })
+      P.pick("Ungrouped")
+      local left = W.Items(s, g1.id)
+      P.eq(#left, #items - 1, "the group holds one item fewer")
+      send(name)
+      P.eq(namesOn(lists[name]), namesOf(left), "sending again updates the list: the moved item left it")
+
+      P.step("All watched and an item whose name the client has not loaded yet")
+      P.game("the saved watchlist holds an item the client has not loaded yet", function() W.Add(s, "190001") end)
+      chat = #P.PG.chat
+      send("All watched")
+      local all = A.Market.Watchlist(s, P.db(), time())
+      P.eq(namesOn(lists["All watched"]), namesOf(all), "All watched goes to a list of its own, with every loaded item")
+      P.expect(said(chat):find("1 skipped: item names not loaded yet", 1, true), "the chat counts the item it skipped", said(chat))
+
+      P.step("a list of the player's own with the same name is replaced only on a yes")
+      P.game("the player made an Auctionator list called Ungrouped", function() lists["Ungrouped"] = { '"Copper Ore";0;0;0;0;0;0;0;0;;#;;' } end)
+      send("Ungrouped")
+      local ask = pop.last()
+      P.expect(ask and ask.which == "AHLEDGER_REPLACE_LIST", "the player is asked before their list is replaced")
+      P.eq(namesOn(lists["Ungrouped"]), "Copper Ore", "the player's list is unchanged until they say yes")
+      pop.accept("AHLEDGER_REPLACE_LIST")
+      P.eq(namesOn(lists["Ungrouped"]), namesOf(W.Items(s, W.UNGROUPED)), "after the yes it holds the Ungrouped items")
+      local asked = #pop.shown
+      send("Ungrouped")
+      P.eq(#pop.shown, asked, "sending it again asks no more: the list is the Ledger's now")
+
+      P.step("with the Auction House open a new list waits until it closes")
+      P.game("the player deletes the list " .. name .. " in Auctionator", function() lists[name] = nil end)
+      P.ah(true)
+      P.open("market")
+      chat = #P.PG.chat
+      send(name)
+      P.eq(lists[name], nil, "the list is not made while the Auction House is open (Auctionator would open and search it)")
+      P.expect(said(chat):find("updates when you close the Auction House", 1, true), "the chat says when it updates", said(chat))
+      P.ah(false)
+      P.wait(1)
+      P.eq(namesOn(lists[name]), namesOf(W.Items(s, g1.id)), "closing the Auction House updates the list")
+      pop.restore()
+    end,
+  },
 }

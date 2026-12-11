@@ -210,6 +210,7 @@ function M.Edit(db, id, changes)
   end
   if any then
     if name == "purchases" and r.qty and r.qty > 0 then r.unit = math.floor((r.price or 0) / r.qty) end
+    if name == "postings" then U.PostingsEdited() end -- the deposit learners start over (Util.LearnPostings)
     changed()
   end
   return r

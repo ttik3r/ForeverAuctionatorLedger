@@ -1223,8 +1223,10 @@ end
 -- Check button for toolbars, headers and the Settings page: a small box (field colours, the gold token as the tick)
 -- and a label that fits it. b:SetChecked(on) / b:GetChecked() only draw; onClick(b) decides what a click means. The
 -- width follows the label through text size and skin changes; font defaults to S.Fonts.base. wrapW: the button is
--- that wide and the label wraps inside it (the height follows the lines).
-function S.Check(parent, text, onClick, font, wrapW)
+-- that wide and the label wraps inside it (the height follows the lines); b:SetWrapWidth(w, pad) changes it, pad
+-- keeping that much room free left of the box. boxRight (with wrapW): a settings row, the label on the left in the
+-- text colour and the box at the right edge.
+function S.Check(parent, text, onClick, font, wrapW, boxRight)
   local b = CreateFrame("Button", nil, parent)
   b._ahlOwnText = true
   font = font or S.Fonts.base
@@ -1243,11 +1245,17 @@ function S.Check(parent, text, onClick, font, wrapW)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b.box, "RIGHT", 5, 0)
   b.fs:SetJustifyH("LEFT")
+  local padR = 0
   if wrapW then
     b.box:ClearAllPoints()
-    b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
     b.fs:ClearAllPoints()
-    b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -4)
+    if boxRight then
+      b.box:SetPoint("TOPRIGHT", b, "TOPRIGHT", -3, -4)
+      b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -4)
+    else
+      b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
+      b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -4)
+    end
     b.fs:SetWidth(wrapW - 26)
     b.fs:SetWordWrap(true)
   end
@@ -1255,7 +1263,7 @@ function S.Check(parent, text, onClick, font, wrapW)
   local function look()
     b.tick:SetShown(b.checked and true or false)
     b.box.edge.SetColor(S.theme.goldCheck and C.gold or C.fieldEdge)
-    local c = b.checked and C.text or C.muted
+    local c = (b.checked or boxRight) and C.text or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
     if not wrapW then followHeight(b, S.theme.btnH) end
   end
@@ -1263,6 +1271,7 @@ function S.Check(parent, text, onClick, font, wrapW)
     local fs = b.fs
     if wrapW then
       b:SetWidth(wrapW)
+      b.fs:SetWidth(wrapW - 26 - padR)
       b:SetHeight(math.max(S.theme.btnH, math.ceil(fs:GetStringHeight() or 0) + 8))
       return
     end
@@ -1272,6 +1281,7 @@ function S.Check(parent, text, onClick, font, wrapW)
   function b:SetChecked(on) self.checked = on and true or false; look() end
   function b:GetChecked() return self.checked and true or false end
   function b:SetLabel(t) self:SetText(t); fit() end
+  function b:SetWrapWidth(w, pad) wrapW, padR = w, pad or 0; fit() end
   S.OnTextSize(fit)
   S.Track(b, function() look(); fit() end)
   b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)

@@ -251,6 +251,47 @@ return function(A, eq, fresh, NOW)
   A.Posting.OnCreated(1)
   eq(#Q.PostingList(db), before + 1, "a confirmed posting appears without a manual invalidate")
   eq(#Q.OpenPostings(db), 20, "and in the open index")
+  -- FAL-363: the list a step a frame (Query.PostingListSteps) is Q.PostingList's, in (t, id) order however the ids
+  -- came; it is kept, and a trade record between the steps drops it
+  do
+    local function byPair(db)
+      local out = {}
+      for _, p in pairs(db.postings) do if p.state ~= "pending" and not Q.NoOutcome(p) then out[#out + 1] = p end end
+      table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+      return out
+    end
+    local function same(got, want, what)
+      local ok = #got == #want
+      for i = 1, #want do if not rawequal(got[i], want[i]) then ok = false end end
+      eq(ok, true, what)
+    end
+    local old = Q.PostingList(db)[1].t - 86400
+    for _, id in ipairs({ 900002, 900001, 900003 }) do -- an import: an old time on new ids, two of them tied
+      db.postings[id] = { id = id, t = id == 900003 and old + 60 or old, itemID = 7, qty = 1, state = "sold" }
+    end
+    A.Data.Changed()
+    eq(Q.PostingListKept(db), false, "a trade record leaves the posting list to build")
+    local steps = Q.PostingListSteps(db)
+    for _, fn in ipairs(steps) do fn() end
+    eq(Q.PostingListKept(db), true, "the steps keep the posting list")
+    local pl = Q.PostingList(db)
+    same(pl, byPair(db), "the steps' list is in (t, id) order with the imported posts first")
+    eq(pl[1].id .. "," .. pl[2].id .. "," .. pl[3].id, "900001,900002,900003", "a tie on time goes by id")
+    eq(#Q.ColdPostingSteps(db, { "all", "today" }, NOW), 0, "no steps left once the lists are kept")
+    A.Data.Changed()
+    steps = Q.PostingListSteps(db)
+    steps[1]()
+    A.Posting.Add({ itemID = 1, link = "[x]|h[Rosecap]|h", qty = 1, unit = 1, duration = 1, deposit = 1 })
+    A.Posting.OnCreated(1)
+    steps[2](); steps[3]()
+    eq(Q.PostingListKept(db), false, "a record between the steps drops their build")
+    same(Q.PostingList(db), byPair(db), "the list built at once after it has the new posting")
+    db.postings[900001].t = old + 0.5 -- a time that does not pack: the whole list sorts by the pair
+    A.Data.Changed()
+    same(Q.PostingList(db), byPair(db), "a fractional time keeps the (t, id) order")
+    for _, id in ipairs({ 900001, 900002, 900003 }) do db.postings[id] = nil end
+    A.Data.Changed()
+  end
 
   -- ## Records recorded later show up (version moves with every record)
   db = build(60, 30)

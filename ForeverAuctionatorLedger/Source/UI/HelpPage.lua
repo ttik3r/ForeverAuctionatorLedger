@@ -20,9 +20,8 @@ local function linkText(link)
   end
   local where = link.settings
   for _, d in ipairs(SE.SECTIONS) do if d.key == link.settings then where = d.label end end
-  if link.settings == "goblinomics" and link.tab then
-    for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == link.tab then where = L["%s > %s"]:format(where, t.label) end end
-  end
+  local t = link.tab and SE.TabDef(link.settings, link.tab)
+  if t then where = L["%s > %s"]:format(where, t.label) end
   return L["Settings > %s"]:format(where)
 end
 

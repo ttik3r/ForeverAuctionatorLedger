@@ -33,7 +33,7 @@ H.TOPICS = {
       a = L["Auctionator has not seen that item lately. Scan at the auction house, then look again."] },
     { q = L["Is price history kept?"],
       a = L["After each Auctionator scan the addon keeps daily prices, then weekly ones, for the Market chart. Data & backups sets how long."],
-      link = { settings = "data" } },
+      link = { settings = "data", tab = "prices" } },
     { q = L["Does anything leave my game?"],
       a = L["No. Everything stays in your saved variables. Nothing is sent anywhere."] },
   } },
@@ -77,7 +77,7 @@ H.TOPICS = {
   { key = "data", title = L["Import and backups"], q = {
     { q = L["Can I bring in my old history?"],
       a = L["Yes: from Journalator, Auctionator and TSM. Undo last import removes what an import added."],
-      link = { settings = "data" } },
+      link = { settings = "data", tab = "import" } },
     { q = L["Are my records backed up?"],
       a = L["Two copies are kept: the state at login, and a safety copy before a reset, erase, import or restore. Data & backups can restore them."] },
     { q = L["What do backups leave out?"],
@@ -140,11 +140,7 @@ function H.LinkValid(link)
     for _, d in ipairs(SE.SECTIONS) do if d.key == link.settings then known = true end end
     if not known then return false end
     if link.tab == nil then return true end
-    if link.settings == "goblinomics" then
-      for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == link.tab then return true end end
-      return false
-    end
-    return SE.BLOCK_ALIAS[link.tab] ~= nil
+    return SE.TabDef(link.settings, link.tab) ~= nil
   end
   if link.page then
     for _, k in ipairs(A.DB.PAGE_KEYS) do if k == link.page then return true end end

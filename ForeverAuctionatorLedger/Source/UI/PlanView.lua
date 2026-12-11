@@ -4,16 +4,20 @@
 -- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (2 days) or Week (7 days)
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
---   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = none: actions that make less are
---     left out), the Quick | Week switch and, on the right, the gold on hand; Quick | Week and the gold on hand fold to
---     a second line when the row is too narrow. The boxes read 2g, 50s, 1g 50s or 12.5.
+--   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
+--     actions whose expected net is less are left out), the Quick | Week switch and, on the right, the gold on hand;
+--     Quick | Week and the gold on hand fold to a second line when the row is too narrow. The boxes read 2g, 50s,
+--     1g 50s or 12.5.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
---     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN or
---     Plan.MIN_NET, under Min profit, prices too thin or unsteady to trust: Plan's noData).
---   * No-scan banner: the gold the plan leaves unused and the way to Sniper.
+--     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN, under Min
+--     profit, prices too thin or unsteady to trust: Plan's noData).
+--   * Unused banner: shown when gold stays unused or there is no live Sniper scan: the unused gold with the reasons
+--     counted (over what is left, over a quarter of the amount on one item, no bag space, under Min profit, under
+--     the return, prices too thin or unsteady), the way to a live scan and the Open Sniper button.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
 --     the plan's own. Return is the expected return (Plan's ret); Sells is the expected share of the units sold
---     within the horizon.
+--     within the horizon. Profit is the expected net (what Return and the summary use); the detail adds what it
+--     makes if everything sells.
 --   * Detail panel (fixed width, on the right): why the selected row is there and what it costs and brings.
 -- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
 -- (in that order) before the Item column gives way.
@@ -35,7 +39,8 @@ local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12)
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
 
 -- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { crafts() ->
--- Crafting rows, buys(hours) -> Sniper buy list rows, de() -> Disenchant deal rows, vendor() -> Vendor deal rows,
+-- Crafting rows, buys(hours) -> Sniper buy list rows, picks() -> Sniper Recommended rows, searched() -> the items the
+-- Sniper scan searched, de() -> Disenchant deal rows, vendor() -> Vendor deal rows,
 -- scanned() -> true when the Sniper has a scan, go(action) opens the action's tool, openSniper() }.
 function UI.CreatePlanView(parent, ctx, opts)
   local view = { sel = nil }
@@ -47,7 +52,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   local investLabel = S.Label(f, A.L["Invest"])
   local box = S.SearchBox(f, "0g")
   local minLabel = S.Label(f, A.L["Min profit"])
-  local minBox = S.SearchBox(f, "0g")
+  local minBox = S.SearchBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT))
   local quick = S.Button(f, A.L["Quick (2 days)"], 110, nil, function() view:SetHorizon("quick") end)
   local week = S.Button(f, A.L["Week (7 days)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
@@ -85,7 +90,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   -- ## Table
   local banner = S.Panel(f, { role = "side" })
   local bannerText = S.Text(banner, S.FONT, "LEFT", C.gold)
-  bannerText:SetText(A.L["Scan the AH in Sniper to find buys"])
+  bannerText:SetWordWrap(false)
   local bannerBtn = S.FitWidth(S.Button(banner, A.L["Open Sniper"], 96, nil, function() if opts.openSniper then opts.openSniper() end end), 96)
   view.banner, view.bannerButton = banner, bannerBtn
   banner:Hide()
@@ -111,7 +116,7 @@ function UI.CreatePlanView(parent, ctx, opts)
         return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color(A.L["on hand"], a.blocked and "dim" or "muted")
       end },
     { key = "profit", title = A.L["Profit"], width = 84, align = "RIGHT", nosort = true,
-      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
+      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.net + 0.5)), "dim") or S.Signed(math.floor(a.net + 0.5), unit)) end },
     { key = "ret", drop = 2, title = A.L["Return"], width = 56, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, a.ret and pct(a.ret) or "-") end },
     { key = "chance", drop = 3, title = A.L["Sells"], width = 50, align = "RIGHT", nosort = true,
@@ -178,7 +183,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     add(A.L["Chance"], nil, true)
     add(A.L["Sells within %s"]:format(P.HORIZONS[view.horizon or "quick"].label), pct(a.chance))
     add(A.L["Confidence"], S.Color(U.ConfText(a.confidence), CONF[a.confidence]))
-    add(A.L["Expected"], S.Signed(math.floor(a.net + 0.5)) .. (a.ret and S.Color(" " .. pct(a.ret), "muted") or ""))
     if a.deposit > 0 then add(A.L["Deposit if unsold"], S.Color("-" .. money(a.deposit), "red")) end
     add("", nil)
     add(A.L["If it sells"], nil, true)
@@ -188,7 +192,8 @@ function UI.CreatePlanView(parent, ctx, opts)
       add(A.L["AH cut"], S.Color("-" .. money(a.cut), "red"))
       add(A.L["Sells for"], money(a.sale - a.cut))
     end
-    add(A.L["Profit"], S.Signed(math.floor(a.profit + 0.5)) .. (a.cost > 0 and S.Color(" " .. pct(a.profit / a.cost), "muted") or ""))
+    add(A.L["Profit"], S.Signed(math.floor(a.net + 0.5)) .. (a.ret and S.Color(" " .. pct(a.ret), "muted") or ""))
+    add(A.L["If everything sells"], S.Signed(math.floor(a.profit + 0.5)))
     dLeft:SetText(table.concat(L, "\n"))
     dRight:SetText(table.concat(R, "\n"))
     goBtn:SetLabel(A.L["Open in %s"]:format(k.tool))
@@ -209,6 +214,15 @@ function UI.CreatePlanView(parent, ctx, opts)
     for _, t in ipairs({ view.noteFull or "", view.noteShort or "", "" }) do
       sumNote:SetText(t)
       if sumNote:GetUnboundedStringWidth() <= room then return end
+    end
+  end
+
+  -- The banner text (view.bannerFull) in the room left of the button; a text too long drops to view.bannerShort.
+  local function fitBanner()
+    local room = (banner:GetWidth() or 0) - bannerBtn:GetWidth() - PAD * 2 - 10
+    for _, t in ipairs({ view.bannerFull or "", view.bannerShort or "", "" }) do
+      bannerText:SetText(t)
+      if bannerText:GetUnboundedStringWidth() <= room then return end
     end
   end
 
@@ -282,6 +296,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     bannerText:SetPoint("LEFT", banner, "LEFT", PAD + 2, 0)
     bannerBtn:ClearAllPoints()
     bannerBtn:SetPoint("RIGHT", banner, "RIGHT", -PAD, 0)
+    bannerText:SetPoint("RIGHT", bannerBtn, "LEFT", -8, 0)
     list.frame:ClearAllPoints()
     if banner:IsShown() then list.frame:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -gap)
     else list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -top) end
@@ -289,6 +304,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     view.sf = sf
     fitHint()
     fitNote()
+    fitBanner()
   end
   view.layout = layout
 
@@ -298,7 +314,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     self:Refresh()
   end
 
-  -- A money box saved in settings[key] (copper; empty or 0 = none) when Enter is pressed or it loses focus.
+  -- A money box saved in settings[key] (copper; empty = none, and 0 too except for Min profit, where 0 means no floor) when Enter is pressed or it loses focus.
   local function moneyBox(b, key)
     local function commit()
       local text = trim(b:GetText())
@@ -310,7 +326,8 @@ function UI.CreatePlanView(parent, ctx, opts)
         b:SetText(b.shown or "")
         return
       end
-      UI.Settings()[key] = v and v > 0 and v or nil
+      -- Min profit keeps a typed 0 (no floor); an empty box is the default
+      UI.Settings()[key] = v and (v > 0 or key == "planMinProfit") and v or nil
       view:Refresh()
     end
     b.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
@@ -349,7 +366,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local horizon = P.Horizon(s)
     self.horizon = horizon
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
-      crafts = opts.crafts, buys = opts.buys, de = opts.de, vendor = opts.vendor,
+      crafts = opts.crafts, buys = opts.buys, picks = opts.picks, searched = opts.searched, de = opts.de, vendor = opts.vendor,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
     local rows = build(res)
@@ -357,13 +374,29 @@ function UI.CreatePlanView(parent, ctx, opts)
     local any = M.On("sniper") or M.On("crafts") or M.On("disenchant") or M.On("vendor")
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
     local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
-    bannerText:SetText(idle and A.L["%s unused. Scan the AH in Sniper to find buys"]:format(money(idle)) or A.L["Scan the AH in Sniper to find buys"])
-    banner:SetShown(any and noScan or false)
-    local minP, invest, default = P.MinProfit(s), P.Invest(s), P.Budget(gold)
-    minBox.shown = minP and U.PlainMoney(minP) or ""
+    local minP = P.MinProfit(s)
+    local why = res.left.why or {}
+    local reasons = {}
+    for _, t in ipairs({
+      { why.gold, A.L["%d over what is left"] }, { why.share, A.L["%d over a quarter of the amount on one item"] },
+      { why.slots, A.L["%d with no bag space"] }, { minP and res.small, A.L["%d under Min profit %s"], minP and money(minP) },
+      { res.dropped, A.L["%d under %s return"], pct(P.MIN_RETURN) },
+      { res.noData, A.L["%d with prices too thin or unsteady"] } }) do
+      if (t[1] or 0) > 0 then reasons[#reasons + 1] = t[2]:format(t[1], t[3]) end
+    end
+    local unused = idle and A.L["%s unused: "]:format(money(idle))
+      .. (#reasons > 0 and table.concat(reasons, " · ") or A.L["no other deal found"]) or nil
+    local scanHint = A.L["Scan the AH in Sniper for live listings"]
+    view.bannerFull = unused and (noScan and (unused .. " · " .. scanHint) or unused) or A.L["Scan the AH in Sniper to find buys"]
+    view.bannerShort = unused or scanHint
+    banner:SetShown(any and (idle or noScan) and true or false)
+    local rawMin = tonumber(s.planMinProfit)
+    minBox.shown = rawMin and rawMin >= 0 and U.PlainMoney(rawMin) or ""
+    local invest, default = P.Invest(s), P.Budget(gold)
     box.shown = invest and U.PlainMoney(invest) or ""
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     layout()
+    fitBanner()
     -- top row
     quick:SetSelected(horizon == "quick")
     week:SetSelected(horizon == "week")
@@ -384,10 +417,10 @@ function UI.CreatePlanView(parent, ctx, opts)
         or A.L["Nothing fits: no bag space left."]
     elseif #res.steps == 0 then
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
-        or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."]:format(money(minP))
-        or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."]:format(pct(P.MIN_RETURN))
+        or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan the AH in Sniper for new buys."]:format(money(minP))
+        or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan the AH in Sniper for new buys, or check Crafts."]:format(pct(P.MIN_RETURN))
         or res.noData > 0 and A.L["No prices steady enough to plan on. Scan in Auctionator, then look again."]
-        or A.L["Nothing to invest in right now. Scan in Sniper, or check Crafts."]
+        or A.L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."]
       listMsg = msg
     end
     modulesLink:SetShown(not any)
@@ -401,7 +434,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      local why = res.dropped > 0 and A.L["%d under %s return or %s expected left out"]:format(res.dropped, pct(P.MIN_RETURN), money(P.MIN_NET))
+      local why = res.dropped > 0 and A.L["%d under %s return left out"]:format(res.dropped, pct(P.MIN_RETURN))
         or A.L["Expected: each profit weighted by its chance to sell"]
       local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
       local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady left out"]:format(res.noData) or nil
@@ -418,6 +451,11 @@ function UI.CreatePlanView(parent, ctx, opts)
     self.sel = sel and sel.key or nil
     list:RefreshSelection()
     self:ShowDetail(sel)
+  end
+
+  -- a finished Recommended walk brings new picks: the plan shows them when the page is open
+  if A.SniperPicks and A.SniperPicks.Subscribe then
+    A.SniperPicks.Subscribe(function() if f:IsVisible() then view:Refresh() end end)
   end
 
   -- a closed window does no work: the page refreshes (and lays out) the plan when it opens

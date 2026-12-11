@@ -53,6 +53,12 @@ function D.TradeMemo(db, key, build)
   return v
 end
 
+-- The value D.TradeMemo holds for key this trade version, or nil; builds nothing.
+function D.TradePeek(db, key)
+  local m = tradeMemos[db]
+  return m and m.v == D.tradeVersion and m.vals[key] or nil
+end
+
 -- Run the listeners now (the frame's coalesced call).
 local pending = false
 function D.Flush()

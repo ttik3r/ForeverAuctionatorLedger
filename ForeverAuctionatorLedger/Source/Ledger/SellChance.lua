@@ -131,13 +131,14 @@ function SC.Each(db, now, ah, fn)
 end
 
 -- The parts of SC.Build(db, now, ah) that every AH shares, as steps (fn()) for a caller that spreads its work over
--- frames (DEDeals' walk): the window's posting list, then the outcomes, both kept for the trade version. A build
--- after them is the pass over the postings only.
+-- frames (DEDeals' walk): the window's posting list (Query.PostingListSteps, three steps), then the outcomes, both kept
+-- for the trade version. A build after them is the pass over the postings only.
 function SC.Steps(db, now)
   db = db or A.DB.Get()
   local startT = now - SC.WINDOW_DAYS * 86400
-  return { function() A.Query.PostingList(A.Archive.View(db, startT), startT) end,
-    function() outcomesOf(A.Archive.View(db, startT)) end }
+  local steps = A.Query.PostingListSteps(A.Archive.View(db, startT), startT)
+  steps[#steps + 1] = function() outcomesOf(A.Archive.View(db, startT)) end
+  return steps
 end
 
 -- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, closed (postings sold out, cancelled or ended),
@@ -285,8 +286,8 @@ end
 -- opts: { budget (copper; nil = no limit), db, now, hours, ah (see Build), build,
 --   roi = fn(itemID) -> { avgROI, flips } | nil,
 --   room = fn(itemID) -> units you may still buy (the Sniper's stock cap) | nil (no cap). A commodity takes at most
---   the room left, a single auction only when its whole quantity fits; rows filled earlier use the room up.
---   Disenchant and vendor hits (h.purpose) are never capped; a row the room cut short gets capped = true. }
+--   the room left, a single auction only when its whole quantity fits; rows filled earlier use the room up; a row
+--   the room cut short gets capped = true. }
 function SC.BuyList(hits, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -323,7 +324,7 @@ function SC.BuyList(hits, opts)
   local remaining = opts.budget or math.huge
   local roomLeft = {}
   local function roomOf(r)
-    if not opts.room or r.purpose then return math.huge end
+    if not opts.room then return math.huge end
     local left = roomLeft[r.itemID]
     if left == nil then left = opts.room(r.itemID) or math.huge; roomLeft[r.itemID] = left end
     return left
@@ -349,7 +350,7 @@ function SC.BuyList(hits, opts)
       r.cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
       r.expected = r.score * units
       remaining = remaining - r.cost
-      if opts.room and not r.purpose then roomLeft[r.itemID] = roomOf(r) - units end
+      if opts.room then roomLeft[r.itemID] = roomOf(r) - units end
       spent, expected, picked = spent + r.cost, expected + r.expected, picked + 1
       r.rank, r.inBudget = picked, true
     else
