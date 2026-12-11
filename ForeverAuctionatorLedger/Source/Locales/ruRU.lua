@@ -458,7 +458,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["your cost"] = "ваша стоимость"
   L["your history"] = "ваша история"
   L["vendor price"] = "цена торговца"
-  L["realistic price"] = "реальная цена"
   L["no price for %s material"] = "нет цены для %s мат."
   L["no price for %s materials"] = "нет цены для %s мат."
   L["no sale price"] = "нет цены продажи"
@@ -2868,4 +2867,5 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["down %s over the trips"] = "спад %s за выходы"
   L["Best source"] = "Лучший источник"
   L["Last visit"] = "Последний визит"
+  L["Last scan %s"] = "Скан %s назад"
 end)

@@ -1,5 +1,5 @@
--- The Farming tab (FAL-285): Gathering by zone and subzone, Mobs & Drops, the Drop finder and recipe drops, read off
--- the loot the client reports.
+-- The Farming tab (FAL-285, FAL-390): Gathering by zone and subzone, then Mobs & Drops (the mobs by gold per hour, their
+-- loot and runs, who dropped an item, Find loot and the Classic drop data), read off the loot the client reports.
 local SPELL_HERB = 2366 -- Herb Gathering
 local DREAMFOIL, SANSAM, DUST, ESSENCE = 13463, 13464, 10940, 10998
 local VILEBRANCH = "Vilebranch Hideskinner" -- killed for Warlord's Halberd's plans, a recipe the game's data says it can drop
@@ -93,8 +93,8 @@ end
 return {
   {
     name = "farming-tab",
-    title = "/fal farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per kill and the Drop finder",
-    covers = { "fal-285-farming-tab" },
+    title = "/fal farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per hour, their loot, and Find loot with the Classic drop data",
+    covers = { "fal-285-farming-tab", "fal-390-mobs-loot" },
     features = { "What gets counted" },
     boot = { pro = false, size = "840x498", data = "empty" },
     run = function(P)
@@ -165,41 +165,97 @@ return {
       fits(P, "Gathering")
       P.look("Farming > Gathering")
 
-      P.step("Mobs & Drops ranks the mobs by gold per kill")
+      P.step("Mobs & Drops ranks the mobs by gold per hour")
       P.click("Mobs & Drops")
       P.expect(fp.view == "mobs", "Mobs & Drops is shown")
-      for _, s in ipairs({ "MOBS BY GOLD PER KILL", "DROP FINDER", "RECIPE DROPS" }) do P.see(s, "Mobs & Drops shows " .. s) end
+      for _, s in ipairs({ "LOOTED", "COIN", "GOLD PER HOUR", "BEST MOB", "WHERE TO FARM", "FIND LOOT", "Open world" }) do
+        P.see(s, "Mobs & Drops shows " .. s)
+      end
+      P.see("needs 20+ kills", "no mob has 20 kills, so the Best mob tile says what it needs")
       local mobs = rowsOf(P, fp.mobs)
       P.eq(#mobs, 3, "the three mobs killed are listed")
       local merc, bandit = rowWith(P, fp.mobs, "Venture Co. Mercenary"), rowWith(P, fp.mobs, "Defias Bandit")
       if not P.expect(merc and bandit, "the Mercenary and the Bandit are listed") then return end
-      P.expect(merc.top > bandit.top, "the Mercenary, worth more a kill, ranks above the Bandit")
-      local perKill = (5 * worth(DUST) + worth(ESSENCE)) / 4
-      P.expect(merc.text:find(plainOf(P, U.CoinsShort(math.floor(perKill + 0.5))), 1, true), "the Mercenary's row shows its gold per kill", merc.text)
-      P.expect(merc.text:find("4", 1, true) and merc.text:find("40", 1, true), "the row shows 4 kills and level 40", merc.text)
-      P.expect(bandit.text:find("Westfall", 1, true), "the Bandit's row shows its zone, Westfall", bandit.text)
+      P.expect(merc.top > bandit.top, "the Mercenary, worth more an hour, ranks above the Bandit")
+      local mercM
+      for _, m in ipairs((fp:MobList())) do if m.name == "Venture Co. Mercenary" then mercM = m end end
+      -- four kills about 20 s apart are one run: the time between the first and last, plus the minute counted for the first
+      local mercValue = 5 * worth(DUST) + worth(ESSENCE)
+      P.expect(mercM and mercM.value == mercValue and mercM.secs >= 120 and mercM.secs < 150,
+        "the Mercenary's one run takes about 2 minutes and holds its loot's worth", mercM and (mercM.value .. " in " .. mercM.secs .. " s"))
+      local mercGph = mercM and mercValue * 3600 / mercM.secs or 0
+      local mercMoney = plainOf(P, U.CoinsShort(math.floor(mercGph + 0.5)))
+      P.expect(merc.text:find(mercMoney, 1, true), "the Mercenary's row shows its gold per hour", merc.text)
+      P.expect(merc.text:find(" 4 2 min ", 1, true), "the row shows 4 kills over 2 min", merc.text)
+      P.expect(merc.text:find("few kills", 1, true), "under 20 kills the row is flagged \"few kills\"", merc.text)
 
-      P.step("the Drop finder names the mobs that dropped an item, and how often")
+      P.step("a mob row opens the mob: its zone, figures, loot and runs")
+      P.click(bandit.frame)
+      local title = plainOf(P, fp.mobHead.title:GetText())
+      P.expect(title:find("Defias Bandit", 1, true) and title:find("Westfall", 1, true), "the detail names the Bandit and its zone, Westfall", title)
+      P.eq(plainOf(P, fp.mobHead.stats[1].label:GetText()), "KILLS", "the first figure is the kills")
+      P.expect(plainOf(P, fp.mobHead.stats[1].value:GetText()):find("^2"), "the Bandit was killed twice", fp.mobHead.stats[1].value:GetText())
+      local dustName = C_Item.GetItemNameByID(DUST)
+      P.eq(#rowsOf(P, fp.mobLoot), 1, "the Bandit's Loot lists its one item")
+      local bDust = rowWith(P, fp.mobLoot, dustName)
+      P.expect(bDust and bDust.text:find("100%", 1, true), "the Bandit dropped Strange Dust on every kill, 100%", bDust and bDust.text)
+      P.click(merc.frame)
+      P.expect(plainOf(P, fp.mobHead.title:GetText()):find("Stranglethorn Vale", 1, true), "the Mercenary's detail names Stranglethorn Vale", fp.mobHead.title:GetText())
+      local mDust, mEss = rowWith(P, fp.mobLoot, dustName), rowWith(P, fp.mobLoot, C_Item.GetItemNameByID(ESSENCE))
+      P.expect(mDust and mDust.text:find("75%", 1, true), "the Mercenary dropped Strange Dust on 3 of its 4 kills, 75%", mDust and mDust.text)
+      P.expect(mEss and mEss.text:find("25%", 1, true), "and an essence on 1 of 4, 25%", mEss and mEss.text)
+      P.click(fp.mobTabs.runs)
+      local runs = rowsOf(P, fp.runs)
+      P.eq(#runs, 1, "Runs lists the Mercenary's one run")
+      P.expect(runs[1] and runs[1].text:find(mercMoney, 1, true), "the run shows its gold per hour", runs[1] and runs[1].text)
+      P.click(fp.mobTabs.loot)
+
+      P.step("an item of the loot names the mobs that dropped it, and how often")
+      mDust = rowWith(P, fp.mobLoot, dustName)
+      if mDust then P.click(mDust.frame) end
+      P.expect(plainOf(P, fp.mobHead.title:GetText()) == dustName, "the detail names Strange Dust", fp.mobHead.title:GetText())
+      local who = {}
+      for _, r in ipairs(rowsOf(P, fp.itemDrops)) do if r.data.mob then who[#who + 1] = r end end
+      P.eq(#who, 2, "two mobs dropped Strange Dust")
+      local first, second = who[1] and who[1].text or "", who[2] and who[2].text or ""
+      P.expect(first:find("Defias Bandit", 1, true) and first:find("2 of 2", 1, true) and first:find("100%", 1, true),
+        "the best rate comes first: the Bandit dropped it on 2 of 2 kills, 100%", first)
+      P.expect(second:find("Venture Co. Mercenary", 1, true) and second:find("3 of 4", 1, true) and second:find("75%", 1, true),
+        "then the Mercenary: Strange Dust on 3 of its 4 kills, 75%", second)
+      if who[2] then P.click(who[2].frame) end
+      P.expect(fp.pick and fp.pick.kind == "mob" and fp.pick.name == "Venture Co. Mercenary", "the Mercenary's row opens the Mercenary")
+
+      P.step("Find loot searches what was looted, then the Classic data for what never was")
       P.type(fp.searchBox.edit, "strange dust")
       P.wait(0.5)
-      local finds = rowsOf(P, fp.finds)
-      P.eq(#finds, 2, "two mobs dropped Strange Dust")
-      local first, second = finds[1] and finds[1].text or "", finds[2] and finds[2].text or ""
-      P.expect(first:find("Defias Bandit", 1, true) and first:find("2 of 2 kills", 1, true) and first:find("100%", 1, true),
-        "the best rate comes first: the Bandit dropped it on 2 of 2 kills, 100%", first)
-      P.expect(second:find("Venture Co. Mercenary", 1, true) and second:find("3 of 4 kills", 1, true) and second:find("75%", 1, true),
-        "then the Mercenary: Strange Dust on 3 of its 4 kills, 75%", second)
+      local found = {}
+      for _, r in ipairs(rowsOf(P, fp.loot)) do if r.data.itemID and not r.data.classic then found[#found + 1] = r end end
+      P.eq(#found, 1, "the search lists the one looted item it matches")
+      P.expect(found[1] and found[1].text:find(dustName .. " 7", 1, true), "Strange Dust, looted 7 times off both mobs", found[1] and found[1].text)
       P.type(fp.searchBox.edit, "no such thing")
       P.wait(0.5)
-      P.eq(#rowsOf(P, fp.finds), 0, "an item no mob dropped lists no mob")
-      P.see("No kills recorded that dropped", "the finder says nothing was dropped")
-      P.type(fp.searchBox.edit, "strange dust")
+      P.eq(#rowsOf(P, fp.loot), 0, "an item nobody looted and the Classic data does not know lists nothing")
+      P.see("No loot matches \"no such thing\".", "Find loot says nothing matches")
+      P.type(fp.searchBox.edit, "staff of jordan")
+      P.wait(0.5)
+      P.see("NOT LOOTED YET - CLASSIC DATA", "a never-looted item sits under the Classic header")
+      local staff = rowWith(P, fp.loot, "Staff of Jordan")
+      if P.expect(staff and staff.data.classic, "the Classic data lists Staff of Jordan", staff and staff.text) then P.click(staff.frame) end
+      P.expect(plainOf(P, fp.mobHead.title:GetText()) == "Staff of Jordan", "the detail names Staff of Jordan", fp.mobHead.title:GetText())
+      P.eq(plainOf(P, fp.mobHead.stats[1].value:GetText()), "never", "it was never looted")
+      P.see("CLASSIC DROP DATA", "the detail shows the Classic drop data")
+      local world = rowWith(P, fp.itemDrops, "World drop: ")
+      P.expect(world and world.text:find("^World drop: %d+ mobs, level %d+%-%d+$"), "Staff of Jordan is a world drop: its mob count and levels", world and world.text)
+      P.type(fp.searchBox.edit, "")
       P.wait(0.5)
 
-      P.step("the recipes the killed mobs can drop")
-      local recipe = rowWith(P, fp.recipes, C_Item.GetItemNameByID(HALBERD))
-      P.expect(recipe and recipe.text:find(VILEBRANCH, 1, true), "the recipe list names the Hideskinner, which dropped no recipe yet", recipe and recipe.text)
-      P.expect(recipe and recipe.text:find("5.0%", 1, true), "it shows the original game's drop chance", recipe and recipe.text)
+      P.step("a mob's loot lists the recipes it can drop")
+      local vile = rowWith(P, fp.mobs, VILEBRANCH)
+      if P.expect(vile, "the Hideskinner is listed") then P.click(vile.frame) end
+      P.see("CAN ALSO DROP (CLASSIC DATA)", "the Hideskinner's loot has the recipes it can drop under their own header")
+      local recipe = rowWith(P, fp.mobLoot, C_Item.GetItemNameByID(HALBERD))
+      P.expect(recipe and recipe.data.classic, "the loot names Warlord's Halberd's plans, which the Hideskinner dropped none of yet", recipe and recipe.text)
+      P.expect(recipe and recipe.text:find("4.96%", 1, true), "it shows the original game's drop chance at two decimals", recipe and recipe.text)
       fits(P, "Mobs & Drops")
       P.look("Farming > Mobs & Drops")
     end,

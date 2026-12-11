@@ -207,6 +207,11 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   riskyBtn:Hide()
   page.riskyButton = riskyBtn
+  -- Disenchant only (Disenchant helper module): opens the Disenchant helper (UI/DEHelper.lua), as the Bags page's
+  -- Disenchant button does.
+  local helperBtn = S.FitWidth(S.Button(bar, L["Disenchant helper"], 90, BTN_H - 4, function() UI.OpenDisenchant() end), 90)
+  helperBtn:Hide()
+  page.deHelperButton = helperBtn
   page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
 
   function page:ArrangeBar()
@@ -220,13 +225,13 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    -- from the right: Create, (?), Min profit, Targets, Can learn, Show risky; the info line takes what is left, at
-    -- least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
+    -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Show risky; the info line takes
+    -- what is left, at least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
     -- right-aligned, and the buttons after it follow there.
     local edge, infoEdge, row2H = help, nil, nil
     local width = bar:GetWidth() or 0
     local used = reserve + (help:IsShown() and help:GetWidth() or 0)
-    for _, b in ipairs({ minProfit, targetsBtn, learnBtn, riskyBtn }) do
+    for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
         if not row2H and width > 0 and used + 6 + b:GetWidth() > width - 8 - self.INFO_MIN then
@@ -265,8 +270,9 @@ function UI.CreateSniperPage(parent, ctx)
     repeat
       had = help:IsShown()
       self:ArrangeBar()
-      while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.$") do
-        line, cut = line:gsub("%s+[^.]-%.$", ""), true
+      -- a sentence ends in "." or "..." (a status such as "Looking through Auctionator's prices for deals...")
+      while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.+$") do
+        line, cut = line:gsub("%s+[^.]-%.+$", ""), true
         info:SetText(line)
       end
       help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
@@ -300,8 +306,7 @@ function UI.CreateSniperPage(parent, ctx)
     onClick = function(d) page:OpenCraft(d) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onTooltip = function(d, tip)
-      local names = {}
-      for _, src in ipairs(d.sources or {}) do names[#names + 1] = A.Crafting.SOURCE_LABEL[src] or src end
+      local names = A.Crafting.NamedSources(d.sources)
       tip:AddLine(" ")
       tip:AddLine((d.recipe.p and (d.recipe.p .. ": ") or "") .. L["%s materials, %s per craft"]:format(#d.recipe.r, d.recipe.q), 0.8, 0.8, 0.8)
       if #names > 0 then tip:AddLine(L["Prices from %s"]:format(table.concat(names, ", ")), 0.6, 0.6, 0.6) end
@@ -1308,6 +1313,7 @@ function UI.CreateSniperPage(parent, ctx)
     targetsBtn:SetShown(hasTargets)
     learnBtn:SetShown(crafts and A.Modules.On("recipes"))
     learnBtn:SetSelected(lo)
+    helperBtn:SetShown(m == "de" and A.Modules.On("disenchant"))
     riskyBtn:SetShown(m == "snipe" and not tg)
     if hasTargets then
       targetsBtn:SetLabel(L["Targets (%s)"]:format(targets:Count()))

@@ -3,7 +3,4 @@
 -- fixed: delete the entry). Keep the list short: a real bug gets a ticket and a fix, not a long stay here.
 --   { kind = "<finding kind>", match = "<Lua pattern on the message>", where = "<optional pattern on the place>",
 --     ticket = "FAL-123", note = "why" }
-return {
-  { kind = "layout", match = "^truncated .*/row/.*  %d+%$ %d+%$  %[", where = "scroll the unsorted list down to the alt",
-    ticket = "FAL-349", note = "a list row scrolled into view keeps the columns sized for the first rows (UI/Lists.lua)" },
-}
+return {}

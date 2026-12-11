@@ -458,7 +458,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["your cost"] = "你的成本"
   L["your history"] = "你的历史"
   L["vendor price"] = "商人价格"
-  L["realistic price"] = "实际售价"
   L["no price for %s material"] = "%s 种材料没有价格"
   L["no price for %s materials"] = "%s 种材料没有价格"
   L["no sale price"] = "没有售价"
@@ -2868,4 +2867,5 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["down %s over the trips"] = "各趟下降%s"
   L["Best source"] = "最佳来源"
   L["Last visit"] = "上次访问"
+  L["Last scan %s"] = "上次扫描 %s前"
 end)

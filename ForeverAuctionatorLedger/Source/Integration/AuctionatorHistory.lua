@@ -1,5 +1,5 @@
 -- The one place that touches Auctionator (AHL-178). Public calls go through Auctionator.API.v1; the
--- internals (Auctionator.Database, Constants, Config, EventBus, FullScan / IncrementalScan, Utilities,
+-- internals (Auctionator.Database, Constants, Config, EventBus, FullScan / IncrementalScan, Utilities, SavedState,
 -- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorSellingFrame, AuctionatorBagCacheFrame and the saved variable
 -- AUCTIONATOR_POSTING_HISTORY) are read only here. Every call is pcall-guarded and has a fallback
 -- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
@@ -396,6 +396,23 @@ function H.RegisterForScanComplete(fn)
     return #events
   end)
   return ok and n > 0
+end
+
+-- When Auctionator last started a scan (time()): the latest of its full scan (TimeOfLastReplicateScan, or
+-- TimeOfLastGetAllScan at the legacy AH) and its summary scan (TimeOfLastBrowseScan) in Auctionator.SavedState.
+-- nil when it never scanned or the table changed.
+local SCAN_TIMES = { "TimeOfLastReplicateScan", "TimeOfLastGetAllScan", "TimeOfLastBrowseScan" }
+local function lastScanOf()
+  local s, last = Auctionator.SavedState, nil
+  for _, k in ipairs(SCAN_TIMES) do
+    local t = s[k]
+    if type(t) == "number" and t > 0 and (not last or t > last) then last = t end
+  end
+  return last
+end
+function H.LastScanTime()
+  local ok, t = pcall(lastScanOf)
+  return ok and t or nil
 end
 
 -- One scan row: a C_AuctionHouse browse result ({ itemKey = { itemID, ... }, totalQuantity, minPrice }) from the

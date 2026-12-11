@@ -377,6 +377,71 @@ do
     check(fp.detailLists.what.frame:IsShown(), "the What to gather tab shows its list")
     click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
   end
+  -- FAL-378: at the smallest windows, every zone and subzone name shows whole in Where (the column grows to the longest
+  -- one; What gives up the room), the row's tooltip names the place whole, and a detail figure (a long best source)
+  -- takes a second line above the tabs instead of being cut
+  do
+    local Sk = A.UI.Skin
+    local w0, h0 = win:GetSize()
+    local function cut(fs) return fs:IsVisible() and (fs:GetText() or "") ~= "" and PG.textLayout(fs, fs:GetWidth()).cut end
+    for _, size in ipairs({ { 960, 588, 0 }, { 840, 498, 2 } }) do
+      local tag = string.format("Farming at %dx%d text %d", size[1], size[2], size[3])
+      win:SetSize(size[1], size[2]); Sk.ApplyTextSize(size[3]); tickSeconds(0.3)
+      for _, p in ipairs(fp:Data().G.places) do if #p.subs > 0 then fp.open[p.zone] = true end end
+      fp:RefreshPlaces(); tickSeconds(0.3)
+      local where, shown = fp.places.columns, 0
+      for i, col in ipairs(where) do if col.key == "where" then where = i end end
+      fp.places.scrollBox:ForEachFrame(function(row)
+        if not (row:IsVisible() and row.data) then return end
+        shown = shown + 1
+        local fs = row.cells[where].fs
+        check(not cut(fs), string.format("%s: Where %q is cut (%.0f px wide, needs %.0f)", tag, fs:GetText() or "", fs:GetWidth(), PG.textLayout(fs).w))
+      end)
+      check(shown > 3, tag .. ": too few place rows shown: " .. shown)
+      for _, p in ipairs(fp:Data().G.places) do
+        fp:Select(p.zone); tickSeconds(0.25)
+        for i, s in ipairs(fp.stats) do
+          check(not cut(s.value), string.format("%s: %s figure %d %q is cut", tag, p.zone, i, s.value:GetText() or ""))
+        end
+        local tab = fp.detailTabs.items
+        local low = math.huge
+        for _, s in ipairs(fp.stats) do if s.value:IsVisible() then low = math.min(low, s.value:GetBottom()) end end
+        check(tab:GetTop() <= low, string.format("%s: %s: the detail tabs overlap the figures", tag, p.zone))
+      end
+    end
+    local srow = rowWhere(function(d) return d.sub == true end)
+    check(srow, "an open zone lists a subzone row")
+    if srow then
+      local p = srow._pgData.place
+      srow:GetScript("OnEnter")(srow)
+      check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
+      GameTooltip:Hide()
+    end
+    -- a long place name at the smallest window and the normal text size: Where shows it whole and the other columns
+    -- keep their text (Each, then From, hides rather than cut: the list's dropAnySize); What, the item, abbreviates by design
+    win:SetSize(840, 498); Sk.ApplyTextSize(0); tickSeconds(0.3)
+    local longSub
+    for _, p in ipairs(fp:Data().G.places) do
+      if #p.subs > 0 then fp.open[p.zone] = true; longSub = longSub or p.subs[1] end
+    end
+    local was = longSub.subzone
+    longSub.subzone = "The Temple of Atal'Hakkar"
+    fp:RefreshPlaces(); tickSeconds(0.3)
+    local rows = 0
+    fp.places.scrollBox:ForEachFrame(function(row)
+      if not (row:IsVisible() and row.data) then return end
+      rows = rows + 1
+      for i, col in ipairs(fp.places.columns) do
+        local fs = col.key ~= "what" and row.cells[i] and (row.cells[i].fs or row.cells[i].btn and row.cells[i].btn.fs)
+        if fs then check(not cut(fs), string.format("Farming at 840x498, long place: %s %q is cut", col.key, fs:GetText() or "")) end
+      end
+    end)
+    check(rows > 3, "Farming at 840x498, long place: too few place rows shown: " .. rows)
+    longSub.subzone = was
+    fp.open = {}
+    win:SetSize(w0, h0); Sk.ApplyTextSize(0); tickSeconds(0.3)
+    fp:RefreshPlaces(); tickSeconds(0.25)
+  end
   click(visibleButton("Mining"), "Mining chip"); tickSeconds(0.2)
   check(fp.kind == "ore", "the Mining chip picks ore")
   for _, p in ipairs(fp:Data().G.places) do check(p.kinds.ore == p.gathers, "Mining shows only ore gathers, " .. p.zone) end
@@ -2093,6 +2158,9 @@ do -- FAL-304: a login relinks the sale and expiry; both modes show the resultin
   goTo("Activity", "activity")
 end
 do -- Ctrl-click: only that type; Shift-click: every type; Alt-click: flip the others
+  -- the feed again with every type on: the range moves with the playground clock, so an event at its edge can have
+  -- fallen out since the count above (the smoke run's earlier steps tick the clock)
+  all = feedCount()
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   local function mods(sh, ct, al)
     IsShiftKeyDown = function() return sh end; IsControlKeyDown = function() return ct end; IsAltKeyDown = function() return al end
@@ -3302,6 +3370,37 @@ do
     st.craftMinProfit = nil; st.dealMinProfit = nil; dp:Refresh()
     check(#dp.rows == before and not dp.minProfitButton:GetText():find("(all deals)", 1, true), "both minimums off bring every recipe back")
   end
+  -- fal-price-source-line: a Crafts row tooltip names only the sources other than Auctionator's data (its price, the
+  -- market value, the realistic price): none on an all-Auctionator recipe, "your cost" for a material priced at it
+  do
+    local assumed = { auctionator = true, market = true, realistic = true }
+    local arow = rowWhere(function(d)
+      if not (d.recipe and d.sources and #d.sources > 0) then return false end
+      for _, s in ipairs(d.sources) do if not assumed[s] then return false end end
+      return true
+    end)
+    check(arow, "the dummy recipes have a craft priced from Auctionator alone")
+    if arow then
+      arow:GetScript("OnEnter")(arow); local tip = tipText(); GameTooltip:Hide()
+      check(tip:find("per craft", 1, true) and not tip:find("Prices from", 1, true),
+        "an all-Auctionator craft's tooltip should have no Prices from line: " .. tip)
+      local rec, H, Mk, Cost = arow._pgData.recipe, A.History, A.Market, A.Cost
+      local mat, realHome, realFair, realBasis = rec.r[1][1], H.HomePrice, Mk.FairPrice, Cost.Basis
+      H.HomePrice = function(id, ...) if id == mat then return nil end return realHome(id, ...) end
+      Mk.FairPrice = function(id, ...) if id == mat then return nil end return realFair(id, ...) end
+      Cost.Basis = function(db, q, ...) if q and q.itemID == mat then return 1, "purchases" end return realBasis(db, q, ...) end
+      A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (a material at your cost)"); tickSeconds(0.4)
+      local crow2 = rowWhere(function(d) return d.recipe == rec end)
+      check(crow2, "the craft with a material at your cost should still be a row")
+      if crow2 then
+        crow2:GetScript("OnEnter")(crow2); tip = tipText(); GameTooltip:Hide()
+        check(tip:find("\nPrices from your cost", 1, true) and not tip:find("Auctionator", 1, true) and not tip:find("realistic", 1, true),
+          "a craft with a material at your cost should list only that source: " .. tip)
+      end
+      H.HomePrice, Mk.FairPrice, Cost.Basis = realHome, realFair, realBasis
+      A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (prices back)"); tickSeconds(0.4)
+    end
+  end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
     -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Open in Market goes to Market
@@ -4191,6 +4290,12 @@ do
   local right = 0
   for _, b in ipairs(barButtons) do if visible(b) then right = math.max(right, rect(b)[3]) end end
   check(right > hr[1] + 1, "Sniper bar: buttons leave a gap where the hidden (?) was")
+  -- FAL-378: a last sentence that ends in "..." (a status such as "Looking through Auctionator's prices for deals...")
+  -- goes too when the line does not fit, as one that ends in "." does
+  dp:SetInfo("Gear that makes money.", "Gear that makes money. " .. string.rep("Looking through prices ", 60) .. "for deals...")
+  check(dp.info:GetUnboundedStringWidth() <= dp.info:GetWidth() and dp.info:GetText() == "Gear that makes money.",
+    "Sniper bar: a long last sentence ending in ... is cut, got " .. tostring(dp.info:GetText()):sub(1, 60))
+  check(visible(dp.helpButton), "(?) shown when the info line was cut")
   dp:Refresh(); tickSeconds(0.2)
 end
 
@@ -4757,7 +4862,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.riskyButton, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
           dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
@@ -8276,6 +8381,75 @@ do
     s.goldTab, s.settingsGoblinTab = keep.goldTab, keep.settingsGoblinTab
     s.goblinHintSeen = true; A.Mode.Notify(); tickSeconds(0.3)
     checkNoErrors("goblinomics hint")
+  end
+
+  -- Last scan: how long ago Auctionator last started a scan (any of its full and summary scan times), in small type
+  -- right of the medallion and of the first-run pointer while that shows; minutes under an hour, else whole hours;
+  -- read again when the window shows and every 15 s; empty when Auctionator never scanned. It covers no nav tab and
+  -- not the title, stays in the window top, its text unclipped: each skin, both window sizes, normal and the
+  -- largest text size, with and without the pointer.
+  do
+    local s, st = A.UI.Settings(), Auctionator.SavedState
+    local keep = { st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan, s.goldTab, s.settingsGoblinTab }
+    local function scanned(full, legacy, browse)
+      local now = time()
+      st.TimeOfLastReplicateScan = full and now - full
+      st.TimeOfLastGetAllScan = legacy and now - legacy
+      st.TimeOfLastBrowseScan = browse and now - browse
+      win:Hide(); win:Show(); tickSeconds(0.2)
+    end
+    local function shows() local ls = win.lastScan; return visible(ls) and ls.text:GetText() or "" end
+    scanned(3 * 3600, nil, 10 * 60)
+    check(shows() == "Last scan 10 min", "last scan: the latest of the scans in minutes, got " .. shows())
+    scanned(nil, 2 * 3600 + 59 * 60, 5 * 3600)
+    check(shows() == "Last scan 2 h", "last scan: a legacy full scan in whole hours, got " .. shows())
+    scanned(76 * 3600, nil, nil)
+    check(shows() == "Last scan 76 h", "last scan: 76 hours, got " .. shows())
+    st.TimeOfLastReplicateScan = time() - 30; tickSeconds(16)
+    check(shows() == "Last scan 0 min", "last scan: not read again while the window shows, got " .. shows())
+    scanned(nil, nil, nil)
+    check(shows() == "", "last scan: shown with no scan, got " .. shows())
+    scanned(76 * 3600, nil, nil)
+    local largest = 0
+    for _, t in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, t.offset) end
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin)
+      for _, size in ipairs({ { 960, 588 }, { 840, 498 } }) do
+        for _, text in ipairs({ 0, largest }) do
+          for _, hint in ipairs({ true, false }) do
+            Sk.ApplyTextSize(text); win:SetSize(size[1], size[2])
+            A.Mode.Set(false); s.goldTab, s.settingsGoblinTab = nil, nil
+            s.goblinHintSeen = not hint or nil; A.Mode.Notify(); tickSeconds(0.3)
+            local where = string.format("last scan %s %dx%d text %+d%s", skin, size[1], size[2], text, hint and " with the pointer" or "")
+            local ls = win.lastScan
+            check(shows() == "Last scan 76 h", where .. ": not shown, got " .. shows())
+            check((visible(win.gobHint) and true or false) == hint, where .. ": the pointer is not as set up")
+            local r, gr, cr = rect(ls), rect(win.gob), rect(win.gear)
+            local edge = gr[3]
+            if win.gob.portrait then edge = (gr[1] + gr[3]) / 2 + win.gob.ringTex:GetWidth() / 2 end
+            if hint then edge = rect(win.gobHint)[3] end
+            check(r[1] >= edge and r[3] < cr[1], string.format("%s: not between the medallion or pointer (%.0f) and the cog (%.0f): %.0f..%.0f", where, edge, cr[1], r[1], r[3]))
+            check(r[4] <= win:GetTop(), where .. ": pokes above the window top")
+            check(ls.text:GetStringWidth() <= ls:GetWidth() + 0.5 and ls.text:GetStringHeight() <= ls:GetHeight(), where .. ": text clipped")
+            for _, set in ipairs({ win.view.tabs, win.view.tradeTabs or {} }) do
+              for k, tab in pairs(set) do
+                if visible(tab) then check(not overlaps(r, rect(tab)), string.format("%s: covers the %s tab", where, k)) end
+              end
+            end
+            local ts = win.titleFS
+            local tw = ts:GetText() ~= "" and ts:GetStringWidth() or 0
+            local host = win.plaque and win.plaque:IsShown() and win or win.TitleContainer or win
+            local tl = win.titleFlat and ts:GetLeft() or (host:GetLeft() + host:GetWidth() / 2 - tw / 2)
+            check(tw == 0 or tl >= r[3], string.format("%s: the title (%.0f..%.0f) starts under the last scan (right edge %.0f)", where, tl, tl + tw, r[3]))
+            if win.plaque and win.plaque:IsShown() then check(not overlaps(r, rect(win.plaque)), where .. ": draws over the plaque") end
+          end
+        end
+      end
+    end
+    st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan = keep[1], keep[2], keep[3]
+    s.goldTab, s.settingsGoblinTab, s.goblinHintSeen = keep[4], keep[5], true
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24); A.Mode.Notify(); tickSeconds(0.3)
+    checkNoErrors("last scan")
   end
 
   -- Auction House panel: the header switch, the Bags tab in both modes and no advice in Ledger mode
