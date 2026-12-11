@@ -1303,6 +1303,52 @@ if itemRow then -- AHL-167: the Market trend, summary and footer identify the sa
   A.UI.Settings().range = saved; A.Mode.Set(false); tickSeconds(0.3); goTo("Market", "market"); mv:Select(key)
   tickSeconds(0.3)
 end
+if itemRow then -- FAL-360: a drag of the window's resize grip restacks the Market detail header, as a refresh does
+  local Sk, key, det = A.UI.Skin, mv.sel, mv.detail
+  local w0, h0 = win:GetSize()
+  local function drag(dx, dy) -- the real grip, a few mouse steps; dy > 0 drags down
+    local gx, gy = win.grip:GetCenter()
+    local sx, sy = gx, PG.SH - gy
+    PG.mouseDown(sx, sy, 1); PG.tick(0.05)
+    for i = 1, 4 do PG.mouseMove(sx + dx * i / 4, sy + dy * i / 4); PG.tick(0.05) end
+    PG.mouseUp(sx + dx, sy + dy, 1); tickSeconds(0.3)
+  end
+  -- every line of the header whole, inside it, and the name, price, value and range lines each under the one above
+  local function headWhole(where)
+    local head, col = det.head, {}
+    for _, r in ipairs({ head:GetRegions() }) do
+      if r.GetText and visible(r) and (r:GetText() or "") ~= "" then
+        local lay = PG.textLayout(r, r:GetWidth())
+        check(not lay.cut and lay.h <= r:GetHeight() + 0.5,
+          where .. ": the detail header line '" .. r:GetText() .. "' is cut at width " .. math.floor(r:GetWidth()))
+        check(r:GetBottom() >= head:GetBottom() - 0.5, where .. ": '" .. r:GetText() .. "' hangs below the detail header")
+        if math.abs(r:GetLeft() - (head:GetLeft() + 54)) < 1 then col[#col + 1] = r end
+      end
+    end
+    table.sort(col, function(a, b) return a:GetTop() > b:GetTop() end)
+    for i = 2, #col do -- 2 px: a line box's leading may touch the next one; a line left unstacked overlaps by a whole line
+      check(col[i]:GetTop() <= col[i - 1]:GetBottom() + 2,
+        where .. ": '" .. col[i]:GetText() .. "' overlaps '" .. col[i - 1]:GetText() .. "' in the detail header")
+    end
+  end
+  local set = A.DB.Get().settings
+  local size0, point0 = set.windowSize, { win:GetPoint(1) }
+  Sk.ApplyTextSize(4); win:SetSize(1280, 760); tickSeconds(0.3)
+  -- the selected item, a long name that wraps to two lines in the narrow pane (FAL-355), and Your gold's fitted title
+  for _, k in ipairs({ key, "gr:15150:2", A.Market.WALLET_KEY }) do
+    mv:Select(k); tickSeconds(0.3)
+    check(mv.sel == k, "Market: could not select " .. k)
+    headWhole("Market " .. k .. " at 1280x760")
+    drag(-440, -262)
+    check(math.abs(win:GetWidth() - 840) < 1, "the grip drag did not narrow the window to 840, got " .. win:GetWidth())
+    headWhole("Market " .. k .. " dragged to 840x498")
+    drag(440, 262)
+    headWhole("Market " .. k .. " dragged back to 1280x760")
+  end
+  Sk.ApplyTextSize(0); set.windowSize = size0
+  win:SetSize(w0, h0); win:ClearAllPoints(); win:SetPoint(unpack(point0)); mv:Select(key); tickSeconds(0.3)
+  checkNoErrors("FAL-360 detail header resize")
+end
 click(visibleButton("Line"), "Line button")
 check(visibleButton("Candles"), "mode did not switch to Candles")
 tickSeconds(0.5); checkNoErrors("candles")
