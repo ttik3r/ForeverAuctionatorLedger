@@ -49,6 +49,7 @@ return {
       P.open("settings")
       local settings = P.view().pages.settings
       P.click(settings.rows.general)
+      P.settingsTab("profiles")
       local again = { text = L["Run setup again"], within = settings.scroll }
       for _ = 1, 30 do
         if P.has(again) then break end

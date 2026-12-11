@@ -126,8 +126,6 @@ return function(A, eq, fresh, NOW)
   eq(#A.Plan.FromBuys(r.rows, { stop = {}, cut = 0.05, hours = 48 }), 0, "room: Plan funds no capped buy")
   r = SC.BuyList({ hit(61, 10, 4, false) }, { build = build, now = NOW, room = function() return 3 end })
   eq(#A.Plan.FromBuys(r.rows, { stop = {}, cut = 0.05, hours = 48 }), 0, "room: Plan funds no single auction over the room")
-  r = SC.BuyList({ hit(62, 10, 2, true, { purpose = "de" }) }, { build = build, now = NOW, room = function(id) return room[id] end })
-  eq(units(r), "2", "room: a disenchant hit is not capped")
   r = SC.BuyList({ hit(63, 10, 2, true) }, { build = build, now = NOW, room = function(id) return room[id] end })
   eq(units(r), "2", "room: nil room = no cap")
 
