@@ -1552,6 +1552,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Amount received in gold (before the AH cut)"] = "收到的金币金额（扣除拍卖行手续费前）"
   -- UI/MarketDetail.lua
   L["Not enough history — raise Auctionator's price history days"] = "历史不足——请增加Auctionator的价格历史天数"
+  L["Showing the last 7 days: %s has under 2 priced days"] = "显示最近7天：%s 内有价格的天数不足2天"
+  L["Showing all history: %s has under 2 priced days"] = "显示全部历史：%s 内有价格的天数不足2天"
   L["Line"] = "折线"
   L["Pin"] = "固定"
   L["Avg buy"] = "平均买价"

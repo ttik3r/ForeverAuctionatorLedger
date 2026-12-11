@@ -1552,6 +1552,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Amount received in gold (before the AH cut)"] = "Полученная сумма в золоте (до комиссии аукциона)"
   -- UI/MarketDetail.lua
   L["Not enough history — raise Auctionator's price history days"] = "Мало истории — увеличьте число дней истории цен в Auctionator"
+  L["Showing the last 7 days: %s has under 2 priced days"] = "Показаны последние 7 дней: в периоде %s меньше 2 дней с ценой"
+  L["Showing all history: %s has under 2 priced days"] = "Показана вся история: в периоде %s меньше 2 дней с ценой"
   L["Line"] = "Линия"
   L["Pin"] = "Закрепить"
   L["Avg buy"] = "Ср. покупка"

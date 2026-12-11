@@ -10941,6 +10941,127 @@ do -- FAL-307: Data & backups > Import Journalator history pairs each sale and e
   checkNoErrors("Journalator import in the UI")
 end
 
+-- FAL-396: a range with under two priced days (Today, 24 hours) widens the Market chart to the last 7 days and says so;
+-- the plot runs to the chart's right edge unless a value axis is drawn there, with no empty 0 / 1 axis; a note instead of
+-- the price panel spans the whole chart, the axis column included, and wraps evenly and uncut
+do -- last, because it moves the mock clock past events that sit at the edge of a range
+  A.Mode.Set(false); goTo("Market", "market")
+  local firstItem = rowWhere(function(d) return d.kind == "item" end)
+  if firstItem then mv:Select(firstItem._pgData.key) end
+  tickSeconds(0.3)
+  local det, ch = mv.detail, mv.detail.chart
+  local range0 = A.UI.Settings().range -- nil when never picked: the default follows the mode
+  local names = { ["1d"] = "24 hours", ["7d"] = "7 days", ["30d"] = "30 days", ["90d"] = "90 days", all = "All time" }
+  local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+  -- what the chart drew: where the plot ends and starts, and its texts
+  local function drawn(where)
+    local plotRight, plotTop, tags = 0, -1e9, {}
+    for _, r in ipairs({ ch.canvas:GetRegions() }) do
+      if r:IsShown() then
+        if r._cname == "FontString" then
+          local t = r:GetText()
+          if t and t ~= "" then tags[#tags + 1] = r end
+        elseif (r:GetWidth() or 0) > 100 then
+          plotRight = math.max(plotRight, r:GetRight()); plotTop = math.max(plotTop, r:GetTop())
+        end
+      end
+    end
+    check(plotRight > 0, where .. ": the chart drew no plot")
+    local axis = {}
+    for _, r in ipairs(tags) do
+      if r:GetLeft() >= plotRight - 1 then axis[#axis + 1] = r:GetText() end
+    end
+    return plotRight, plotTop, tags, axis
+  end
+  local function textOf(tags, text) for _, r in ipairs(tags) do if r:GetText() == text then return r end end end
+  local function plotEdge(where)
+    local plotRight, _, _, axis = drawn(where)
+    if #axis == 0 then
+      check(ch.frame:GetRight() - plotRight <= 12, where .. ": an empty strip of " .. math.floor(ch.frame:GetRight() - plotRight) .. " px at the right of the plot")
+    end
+  end
+  -- the note instead of the price panel: across the whole chart (or wrapped evenly), uncut, and no axis without data
+  local function messageEdge(where, bars)
+    local plotRight, _, tags, axis = drawn(where)
+    local right = ch.frame:GetRight()
+    local r = textOf(tags, ch.spec.message)
+    check(r, where .. ": the note is not drawn")
+    if r then
+      local lay = PG.textLayout(r, r:GetWidth())
+      check(r:GetLeft() >= ch.frame:GetLeft() and r:GetRight() <= right + 0.5, where .. ": the note leaves the chart")
+      check(not lay.cut, where .. ": the note is cut off")
+      if #lay.lines == 1 then
+        check(r:GetRight() >= right - 12, where .. ": the note does not span the chart (" .. r:GetLeft() .. "-" .. r:GetRight() .. " of " .. ch.frame:GetLeft() .. "-" .. right .. ")")
+      else
+        check(lay.lines[#lay.lines].w >= lay.lines[1].w * 0.4, where .. ": the note wraps unevenly (" .. lay.lines[#lay.lines].w .. " after " .. lay.lines[1].w .. ")")
+      end
+    end
+    if bars then check(#axis > 0, where .. ": the volume scale is missing")
+    else
+      check(#axis == 0, where .. ": an axis with no data beside the note: " .. table.concat(axis, " "))
+      check(right - plotRight <= 12, where .. ": an empty strip of " .. math.floor(right - plotRight) .. " px beside the note")
+    end
+  end
+
+  -- the real UI: every range, Supply on and off
+  for _, supply in ipairs({ true, false }) do
+    if A.Indicators.Config(A.DB.Get().settings).supply ~= supply then click(visibleButton("Supply"), "Supply toggle") end
+    for _, r in ipairs({ "1d", "7d", "30d", "90d", "all" }) do
+      click(menuEntry(openMenu(view.rangeDrop, "range menu"), names[r]), "range " .. names[r]); tickSeconds(0.4)
+      plotEdge("market range " .. r .. " supply " .. tostring(supply))
+    end
+  end
+
+  -- one day of range, many days of history: the chart widens, says why, and the header keeps the range
+  click(menuEntry(openMenu(view.rangeDrop, "range menu"), names["1d"]), "range 24 hours"); tickSeconds(0.3)
+  local sel0, widened = mv.sel, 0
+  for _, small in ipairs({ false, true }) do -- and at the smallest window with the largest text
+    if small then Sk.ApplyTextSize(4); win:SetSize(840, 498); tickSeconds(0.3) end
+    for _, row in ipairs(mv.results.rows or {}) do
+      if row.kind == "item" then
+        local where = "market item " .. tostring(row.key) .. " 1d" .. (small and " smallest window" or "")
+        mv:Select(row.key); tickSeconds(0.3)
+        plotEdge(where)
+        if #(A.History.History(row.key) or {}) >= 2 then
+          widened = widened + 1
+          local spec = ch.spec
+          check(not spec.message, where .. ": a range with days of history beyond it draws no chart: " .. tostring(spec.message))
+          check(spec.price and #spec.price.pts >= 2, where .. ": the chart has under two price points")
+          check(spec.note and spec.note:find(view.rangeDrop:GetText(), 1, true) and not spec.note:find("Auctionator", 1, true),
+            where .. ": the note does not name the range: " .. tostring(spec.note))
+          local plotRight, plotTop, tags = drawn(where)
+          local r = spec.note and textOf(tags, spec.note)
+          check(r, where .. ": the range note is not drawn")
+          if r then
+            check(r:GetLeft() >= ch.frame:GetLeft() and r:GetRight() <= ch.frame:GetRight() + 0.5 and not PG.textLayout(r, r:GetWidth()).cut,
+              where .. ": the range note leaves the chart or is cut off")
+            check(r:GetBottom() >= plotTop - 0.5, where .. ": the range note covers the plot")
+          end
+        end
+      end
+    end
+  end
+  check(widened > 0, "no item with days of history to check the widened chart on")
+
+  -- a note instead of the price panel (the whole history has under two days): across the chart, no stray axis
+  local hint = A.L["Not enough history \226\128\148 raise Auctionator's price history days"] .. " " .. A.L["(now %s)"]:format(21)
+  local none = { { day = 1, a = 0, b = 0 } }
+  for _, small in ipairs({ false, true }) do
+    if small then Sk.ApplyTextSize(4); win:SetSize(840, 498) else Sk.ApplyTextSize(0); win:SetSize(w0, h0) end
+    tickSeconds(0.3)
+    local where = "the Auctionator hint" .. (small and " at the smallest window" or "")
+    ch:SetData({ xmin = 1, xmax = 1, points = { { day = 1 } }, formatX = tostring, message = hint,
+      bars = { mode = "stack", ymin = 0, ymax = 1, pts = none, labels = { "1", "0" } } })
+    tickSeconds(0.3); messageEdge(where .. ", empty volume")
+    ch:SetData({ xmin = 1, xmax = 1, points = { { day = 1 } }, formatX = tostring, message = hint,
+      bars = { mode = "stack", ymin = 0, ymax = 5, pts = { { day = 1, a = 5, b = 0 } }, labels = { "5", "0" } } })
+    tickSeconds(0.3); messageEdge(where .. ", with sales", true)
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0)
+  mv:Select(sel0)
+  A.UI.Settings().range = range0; view:Refresh(); tickSeconds(0.4)
+  det:Refresh(); tickSeconds(0.3); checkNoErrors("FAL-396 chart edge")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
