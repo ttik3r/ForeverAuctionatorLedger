@@ -28,10 +28,6 @@
 --       own = SellChance.Chance result ({ sold, hours, posts, chance, confidence }) or nil
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
---       opts.purpose = "de" (a disenchant-deal scan, Ledger/DEDeals.lua) or "vendor" (a vendor-deal scan,
---       Ledger/VendorDeals.lua); opts.deValue = its value per unit after the cut (the DE value, or the vendor price):
---       a "purpose" note and the margin against that value only, no bait check; the resale checks do not apply
---       to an item bought to be disenchanted or for a vendor
 --       opts.exact = false: the market value is not for this exact version (see the exact check)
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
@@ -370,52 +366,27 @@ local function exactNote()
   return "warn", T.EXACT_PTS, L["Price from another version: Auctionator has no data for this exact suffix, the market value is from another one."]
 end
 
--- A value deal (a disenchant deal or a vendor deal): the purpose value after the cut (deValue, per unit) over
--- the price. A price far below the usual resale price is the point of such a deal, so there is no bait check.
-local VALUE_TEXT = {
-  de = { note = L["Bought to disenchant: judged on the DE value; bait, price history, trend, supply, sell chance, market floor and your resale record do not apply."],
-    unknown = L["Disenchant margin: unknown, no DE value."],
-    none = L["No disenchant margin: the materials fetch %s after the cut."],
-    ok = L["Disenchant margin: the materials fetch %s after the cut, %s a unit over the price."] },
-  vendor = { note = L["Bought for a vendor: judged on the vendor price; bait, price history, trend, supply, sell chance, market floor and your resale record do not apply."],
-    unknown = L["Vendor margin: unknown, no vendor price."],
-    none = L["No vendor margin: a vendor pays %s, no more than the price."],
-    ok = L["Vendor margin: a vendor pays %s, %s a unit over the price."] },
-}
-local function valueMargin(price, value, t)
-  if not (type(value) == "number" and value > 0) then return "unknown", 0, t.unknown end
-  local m = value - price
-  if m <= 0 then return "bad", T.MARGIN_NONE_PTS, string.format(t.none, coins(value)) end
-  return "ok", T.MARGIN_OK_PTS, string.format(t.ok, coins(value), coins(m))
-end
-
 -- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction; opts see the header.
 function T.Assess(ctx, price, cut, opts)
   cut = cut or A.Util.Cut(nil)
-  local t = type(opts) == "table" and VALUE_TEXT[opts.purpose] or nil
-  local resell = t and opts.deValue or T.Resell(ctx)
+  local resell = T.Resell(ctx)
   local checks, score, bads, known = {}, T.BASE, 0, false
   local function add(name, status, points, text)
     checks[#checks + 1] = { check = name, status = status, points = points, text = text }
     score = score + points
     if status == "bad" then bads = bads + 1 end
-    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "purpose" and name ~= "exact" then known = true end
+    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "exact" then known = true end
   end
-  if t then
-    add("purpose", "ok", 0, t.note)
-    add("margin", valueMargin(price, opts.deValue, t))
-  else
-    add("history", history(ctx))
-    add("margin", margin(ctx, price, cut, resell))
-    add("pushed", pushed(ctx))
-    add("trend", trend(ctx))
-    add("flood", flood(ctx))
-    add("seller", seller(ctx))
-    add("fresh", fresh(ctx))
-    add("floor", floor(ctx, price))
-    add("record", record(ctx))
-    if type(opts) == "table" and opts.exact == false then add("exact", exactNote()) end
-  end
+  add("history", history(ctx))
+  add("margin", margin(ctx, price, cut, resell))
+  add("pushed", pushed(ctx))
+  add("trend", trend(ctx))
+  add("flood", flood(ctx))
+  add("seller", seller(ctx))
+  add("fresh", fresh(ctx))
+  add("floor", floor(ctx, price))
+  add("record", record(ctx))
+  if type(opts) == "table" and opts.exact == false then add("exact", exactNote()) end
   score = math.max(0, math.min(100, score))
   local level
   if bads > 0 then level, score = "low", math.min(score, T.MEDIUM - 1)

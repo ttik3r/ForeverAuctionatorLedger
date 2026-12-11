@@ -377,37 +377,11 @@ return function(A, eq, fresh, NOW)
   C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
     SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end, IsThrottledMessageSystemReady = function() return true end }
   A.Events.Dispatch("AUCTION_HOUSE_SHOW")
-  -- the gear's resale history makes a DE-value listing look like bait to the resale checks
-  db.candles["101"] = {}
-  for i = 0, 19 do db.candles["101"][day - i] = { c = 5000, a = 5 } end
   kind = DD.Act({ itemID = 101, name = "Gear B", itemName = "Gear B", de = 900 })
   eq(kind, "list", "AH open: the click still puts it on the shopping list"); eq(#sent, 0, "a click sends no Sniper search")
-  -- a Sniper scan with the disenchant purpose (Sniper.Start opts.purpose)
-  local S = A.Sniper
-  local okStart = S.Start({ { itemID = 101, mode = "max", max = 900 } }, { valueOf = function() return 900 / (1 - S.Cut()) end, purpose = "de" })
-  eq(okStart and S.Step() and sent[1], 101, "the purpose scan searches the item")
-  eq(#sent, 1, "one search for one step")
-  -- a listing at or below the DE value becomes a hit, its profit is the DE value minus the price
-  C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
-  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
-    return ({ { auctionID = 1, quantity = 1, buyoutAmount = 800 }, { auctionID = 2, quantity = 1, buyoutAmount = 950 } })[i]
-  end
-  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 101 })
-  local hits = A.Sniper.Hits()
-  eq(#hits, 1, "only the listing under the DE value is a hit")
-  eq(hits[1] and math.abs(hits[1].estProfitUnit - 100) <= 1, true, "hit profit = DE value - price")
-  eq(hits[1] and hits[1].purpose, "de", "the hit carries the disenchant purpose")
-  eq(hits[1] and hits[1].trustLevel ~= "low", true, "a DE hit with a margin over the DE value is not low trust")
-  local margin
-  for _, c in ipairs(hits[1] and hits[1].trust.checks or {}) do if c.check == "margin" then margin = c end end
-  eq(margin and margin.status, "ok", "DE hit: margin judged against the DE value")
-  local bl = A.Sniper.BuyList({ budget = 100000 })
-  eq(bl.hidden == 0 and #bl.rows == 1, true, "the DE hit stays on the buy list")
-  eq(A.Sniper.SnipeTag(hits[1]).purpose, "de", "a DE buy is tagged with its purpose")
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse, Enum = savedCAH, savedEnum
   Auctionator = savedAuc
-  db.candles["101"] = nil
 
   -- ## The page's Compute: reused while nothing changed; an unloaded item is asked for once and its row
   -- appears once it arrives

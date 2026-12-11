@@ -217,30 +217,11 @@ return function(A, eq, fresh, NOW)
   C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
     SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end, IsThrottledMessageSystemReady = function() return true end }
   A.Events.Dispatch("AUCTION_HOUSE_SHOW")
-  local day = A.Market.DayOf(NOW)
-  db.candles["300"] = {}
-  for i = 0, 19 do db.candles["300"][day - i] = { c = 5000, a = 5 } end
   kind = VD.Act({ itemID = 300, name = "Gear", itemName = "Gear", vendor = 1000, price = 800, kind = "under" })
   eq(kind, "list", "AH open: the click still puts it on the shopping list"); eq(#sent, 0, "a click sends no Sniper search")
-  -- a Sniper scan with the vendor purpose (Sniper.Start opts.purpose)
-  local S = A.Sniper
-  local okStart = S.Start({ { itemID = 300, mode = "max", max = 1000 } }, { valueOf = function() return 1000 end, purpose = "vendor" })
-  eq(okStart and S.Step() and sent[1], 300, "the purpose scan searches the item")
-  eq(#sent, 1, "one search for one step")
-  C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
-  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
-    return ({ { auctionID = 1, quantity = 1, buyoutAmount = 800 }, { auctionID = 2, quantity = 1, buyoutAmount = 1500 } })[i]
-  end
-  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 300 })
-  local hits = A.Sniper.Hits()
-  eq(#hits, 1, "only the listing at or under the vendor price is a hit")
-  eq(hits[1] and hits[1].estProfitUnit, 200, "vendor hit profit = vendor - price, no AH cut")
-  eq(hits[1] and hits[1].purpose, "vendor", "the hit carries the vendor purpose")
-  eq(A.Sniper.SnipeTag(hits[1]).purpose, "vendor", "a vendor buy is tagged with its purpose")
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse, Enum = savedCAH, savedEnum
   Auctionator = savedAuc
-  db.candles["300"] = nil
   -- ## Request budget: 200 uncached keys, at most VD.REQUEST_BUDGET client requests per Compute -----------
   do
     local loaded, asked = {}, {}
