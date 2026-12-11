@@ -56,12 +56,12 @@ return function(A, eq, fresh, NOW)
   DD.StartSession(d2, 900, true)
   eq(d2.sessionStart, 500, "reload keeps the session")
   db.sessionStart = 111
-  A.Gold.OnLogin(nil, nil, false)
-  eq(db.sessionStart, NOW, "Gold.OnLogin starts the session")
+  A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", true, false)
+  eq(db.sessionStart, NOW, "a fresh login starts the session")
   db.sessionStart = 111
-  A.Gold.OnLogin(nil, nil, true)
-  eq(db.sessionStart, 111, "Gold.OnLogin on reload keeps it")
-  db.gold = {} -- Gold.OnLogin took a snapshot; the sources tests below set their own
+  A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true)
+  eq(db.sessionStart, 111, "a /reload keeps it")
+  db.gold = {} -- entering the world took a snapshot; the sources tests below set their own
 
   -- ## Other gold counts in the tiles (vendor, quest, repair); transfers only with the setting on
   local function other(t, kind, amount, source)

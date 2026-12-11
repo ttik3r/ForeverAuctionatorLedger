@@ -250,7 +250,9 @@ function Sessions.DefaultPrice(itemID, vk)
 end
 
 -- Fills the results of several sessions in one pass over the other-activity and loot records (not one pass per
--- session). list: { { s = session, r = result } }. Only a session's character and time span count.
+-- session). list: { { s = session, r = result } }. Only a session's character and time span count. Items looted from
+-- an item (source "item": disenchant, prospect, mill, an opened box) are left out: what went in was already loot or
+-- bought, so counting what came out would count it twice.
 local function fillSessions(db, list, priceFn, now)
   if #list == 0 then return end
   priceFn = priceFn or Sessions.DefaultPrice
@@ -278,7 +280,7 @@ local function fillSessions(db, list, priceFn, now)
   local cache, M = {}, A.Market
   for _, l in ipairs(A.Archive.LootList(db)) do
     local t = l.t or 0
-    if t >= lo and t <= hi then
+    if t >= lo and t <= hi and l.source ~= "item" then
       for _, e in ipairs(list) do
         if l.char == e.s.char and t >= e.from and t <= e.to then
           local qty = l.qty or 1
