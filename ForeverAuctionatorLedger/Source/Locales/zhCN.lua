@@ -1474,6 +1474,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["nothing to fix in this range"] = "此范围内无需调整"
   -- UI/LedgerView.lua
   L["Activity"] = "动态"
+  L["Opens the Shopping list window. Also /fal shopping."] = "打开购物清单窗口。也可用 /fal shopping。"
   L["Settings"] = "设置"
   L["Help"] = "帮助"
   L["Setup"] = "初始设置"
