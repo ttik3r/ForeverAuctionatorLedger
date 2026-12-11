@@ -197,12 +197,12 @@ end
 
 -- ## Mail -------------------------------------------------------------------------------------
 
--- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice). A player's mail (canReply true) is
--- never AH mail, whatever its subject. An outbid mail returns the player's own bid: no income either.
+-- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice). A player's mail (canReply set, see
+-- Mail.AHSubject) is never AH mail, whatever its subject. An outbid mail returns the player's own bid: no income either.
 local outbidPat
 function O.IsAHMail(subject, invoiceType, canReply)
   if invoiceType == "seller" or invoiceType == "buyer" then return true end
-  if canReply == true then return false end
+  if U.Readable(canReply) and canReply then return false end
   if A.Mail and A.Mail.ParseSubject(subject) ~= nil then return true end
   outbidPat = outbidPat or U.PatternFromGlobal(U.Global("AUCTION_OUTBID_MAIL_SUBJECT", "Outbid on %s"))
   subject = U.ReadableString(subject, "mail subject")

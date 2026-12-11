@@ -22,9 +22,10 @@ function MS.Reset()
   if timer then timer:Cancel(); timer = nil end
 end
 
--- Kind, item name and count of a mail header h ({ sender, subject, money, cod, invoiceType, item, itemCount }).
+-- Kind, item name and count of a mail header h ({ sender, subject, money, cod, invoiceType, item, itemCount,
+-- canReply }). A player's mail (canReply, Mail.AHSubject) never reads as AH mail, whatever its subject.
 function MS.Classify(h)
-  local kind, name, count = A.Mail.ParseSubject(h.subject or "")
+  local kind, name, count = A.Mail.AHSubject(h.subject or "", h.canReply)
   if kind then return kind, name, count or 1 end
   if h.invoiceType == "seller" then return "sold" end
   if h.invoiceType == "buyer" then return "won" end
@@ -127,7 +128,7 @@ end
 -- Hook: a take call on inbox index i (runs after the call; the mail is still in the inbox until the server answers).
 function MS.OnTake(what, i)
   if type(i) ~= "number" then return end
-  local ok, _, _, sender, subject, money, cod, daysLeft = pcall(GetInboxHeaderInfo, i)
+  local ok, _, _, sender, subject, money, cod, daysLeft, _, _, _, _, canReply = pcall(GetInboxHeaderInfo, i)
   if not ok or not (U.Readable(subject) and U.Readable(money) and U.Readable(cod) and U.Readable(daysLeft)) then return end
   if type(subject) ~= "string" then return end
   sender = U.Readable(sender) and type(sender) == "string" and sender or nil
@@ -144,7 +145,7 @@ function MS.OnTake(what, i)
   -- identity: sender, subject and daysLeft (fractional, fixed until the inbox reloads)
   local key = table.concat({ tostring(sender), subject, tostring(daysLeft) }, "|")
   local h = { sender = sender, subject = subject, money = tonumber(money) or 0, cod = tonumber(cod) or 0,
-    invoiceType = invoiceType, item = item, itemCount = itemCount }
+    invoiceType = invoiceType, item = item, itemCount = itemCount, canReply = canReply }
   if MS.Note(what, key, h) then schedule() end
 end
 

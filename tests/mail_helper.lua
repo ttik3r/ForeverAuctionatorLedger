@@ -278,7 +278,7 @@ return function(A, eq, fresh, NOW)
     local cod = m.cod
     if cod == nil then cod = 0 elseif cod == "none" then cod = nil end
     return nil, nil, m.sender or "Auction House", m.subject or "mail", m.money or 0, cod, m.daysLeft or 29, m.item ~= nil,
-      m.opened
+      m.opened, false, false, m.canReply
   end)
   -- an AH sale's invoice loads once the mail is read (GetInboxText), as in the client
   rawset(_G, "GetInboxText", function(i) local m = inbox[i]; m.opened = true; return "", nil, nil, false, m.sale ~= nil end)
@@ -487,6 +487,18 @@ return function(A, eq, fresh, NOW)
   eq(MH.goldLast.why, "done", "gold only: the unread sale taken")
   A.Events.Dispatch("MAIL_CLOSED")
   eq(saleRows(), byHand, "gold only: an unread sale taken by the button records the same row as one opened by hand")
+  -- FAL-380: a player's mail (canReply) with a sale subject is not opened like an AH sale: its gold is taken at once
+  fresh()
+  takes = {}
+  inbox = { { sender = "Griefer", subject = "Auction successful: Copper Ore (2)", money = 195, daysLeft = 29.5, canReply = true } }
+  A.Events.Dispatch("MAIL_SHOW")
+  MH.GoldStart()
+  eq(inbox[1].opened, nil, "gold only: a player's mail with a sale subject is not read as an AH sale")
+  eq(#takes, 1, "gold only: its gold is taken in the first step")
+  serverAnswer()
+  elapse()
+  A.Events.Dispatch("MAIL_CLOSED")
+  eq(saleRows(), "", "gold only: a player's mail with a sale subject records no sale")
 
   -- the invoice of a just-read sale may come only with the next update: the gold is taken after it, so the row is
   -- the full sale, not an estimate from the gold taken

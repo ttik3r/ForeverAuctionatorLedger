@@ -60,11 +60,11 @@ function M.ParseSubject(subject)
   end
 end
 
--- The subject of AH mail: ParseSubject's kind, name and count, or nil on mail a player can answer (canReply true).
--- A player can type an AH subject but can't send mail that cannot be answered; a client that does not say
--- (canReply nil) is trusted.
+-- The subject of AH mail: ParseSubject's kind, name and count, or nil on mail a player can answer (canReply set:
+-- any readable true value). A player can type an AH subject but can't send mail that cannot be answered; a client
+-- that does not say (canReply nil or secret) is trusted.
 function M.AHSubject(subject, canReply)
-  if canReply == true then return nil end
+  if A.Util.Readable(canReply) and canReply then return nil end
   return M.ParseSubject(subject)
 end
 

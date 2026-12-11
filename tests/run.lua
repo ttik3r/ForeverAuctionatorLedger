@@ -3056,6 +3056,10 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
     "an outbid refund is the player's bid coming back, not mail income")
   recs = O.MailTake({ sender = "Griefer", subject = "Auction successful: Silk Cloth (17)", money = 5000, cod = 0, canReply = true }, "money")
   eq(#recs, 1, "a player's gold under an AH subject is mail income")
+  eq(#O.MailTake({ sender = "Griefer", subject = "Auction expired: Silk Cloth", money = 5000, cod = 0, canReply = 1 }, "money"), 1,
+    "any true canReply (1 too) marks a player's mail")
+  eq(A.Mail.AHSubject("Auction expired: Silk Cloth", 1), nil, "Mail.AHSubject: canReply 1 is a player's mail")
+  eq(A.Mail.AHSubject("Auction expired: Silk Cloth", false), "expired", "Mail.AHSubject: the AH's own mail parses")
   recs = O.MailSend("Bob", "Gold", 20000, 0, 30)
   eq(#recs, 2, "send gold and postage"); eq(recs[1].amount, -20000, "send gold out"); eq(recs[2].amount, -30, "postage out")
   eq(#O.MailSend("Bob", "Axe", 5000, 7000, 30), 1, "cod send has no gold, only postage")

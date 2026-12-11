@@ -186,14 +186,20 @@ local function expireCancels(now)
   while pendingCancels[1] and now - pendingCancels[1].t > CANCEL_WINDOW do table.remove(pendingCancels, 1) end
 end
 
--- Also marks the cancelled posting (cancelT), so its "Auction canceled" mail closes it and not an older twin of
--- the same item and quantity (Match.fit).
+-- Also marks the cancelled posting with its cancel order (cancelN: one more than any open posting's), so the
+-- "Auction canceled" mails close the cancelled postings in the order they were cancelled, and not an older twin of
+-- the same item and quantity (Match.fit). A counter, not the time: a mass cancel sends several in one second.
 function P.OnCancel(auctionID)
   if not A.DB.ready then return end
   local m, now = money(), time()
+  local hit, last = nil, 0
   for _, p in pairs(A.DB.Get().postings) do
-    if p.auctionID and p.auctionID == auctionID and p.state == "open" then p.cancelT = now; break end
+    if p.state == "open" then
+      if p.cancelN and p.cancelN > last then last = p.cancelN end
+      if p.auctionID and p.auctionID == auctionID then hit = p end
+    end
   end
+  if hit and not hit.cancelN then hit.cancelN = last + 1 end
   if not m then return end
   expireCancels(now)
   if not pendingCancels[1] then cancelBase = m end
