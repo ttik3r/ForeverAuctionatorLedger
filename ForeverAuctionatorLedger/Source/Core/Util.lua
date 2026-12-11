@@ -307,63 +307,108 @@ local function learnCuts(db)
   return out
 end
 
+-- Feeds a learner the postings it has not seen yet, in one walk of `postings` when only postings were added since its
+-- last call: each(p) for every posting with an id above the highest id it saw, when the count and the sum of the ids
+-- grew by exactly those (A.DB.NextId hands ids out in order). Anything else (a removal, a restored archive month,
+-- another postings table, an edit: U.PostingsEdited) starts over: reset(), then each(p) for every posting.
+-- memo: the learner's own table (the walk keeps postings, n, top, sum and epoch in it). Returns true when each ran.
+local postingsEpoch = 0
+function U.PostingsEdited() postingsEpoch = postingsEpoch + 1 end
+function U.LearnPostings(memo, postings, reset, each)
+  local seenTop = memo.postings == postings and memo.epoch == postingsEpoch and memo.top or nil
+  local n, top, sum = 0, 0, 0
+  if seenTop then
+    local fresh, freshSum = {}, 0
+    for _, p in pairs(postings) do
+      n = n + 1
+      local id = p.id
+      if type(id) == "number" then
+        sum = sum + id
+        if id > top then top = id end
+        if id > seenTop then fresh[#fresh + 1] = p; freshSum = freshSum + id end
+      end
+    end
+    if n - memo.n == #fresh and sum - memo.sum == freshSum then
+      for i = 1, #fresh do each(fresh[i]) end
+      memo.n, memo.top, memo.sum = n, math.max(top, seenTop), sum
+      return #fresh > 0
+    end
+    n, top, sum = 0, 0, 0
+  end
+  reset()
+  for _, p in pairs(postings) do
+    n = n + 1
+    local id = p.id
+    if type(id) == "number" then sum = sum + id; if id > top then top = id end end
+    each(p)
+  end
+  memo.postings, memo.n, memo.top, memo.sum, memo.epoch = postings, n, top, sum, postingsEpoch
+  return true
+end
+
 -- Deposit share of the vendor price per 2 h block, per AH, from the newest recorded postings with a vendor price
--- big enough that the game's rounding stays under half a percent. One pass, no sort: each AH keeps its newest
--- U.RATE_SAMPLE usable postings, and the vendor price (once per item) is only asked for a posting newer than the
--- oldest one kept.
+-- big enough that the game's rounding stays under half a percent. No sort: each AH keeps its newest U.RATE_SAMPLE
+-- usable postings (keep[ah], l.oldest the slot of the oldest once full), and the vendor price (once per item and
+-- pass) is only asked for a posting newer than the oldest one kept. New postings are added to what is kept
+-- (U.LearnPostings), so a post at the AH does not walk the year again.
 local function newerThan(t, id, e) return t > e.t or (t == e.t and id > e.id) end
-local function learnDeposits(db)
-  local keep, vendorOf = { faction = {}, blackwater = {} }, {}
-  local H = A.History
+local function keepDeposit(keep, vendorOf, p)
   local N = U.RATE_SAMPLE
-  for _, p in pairs(db.postings or {}) do
-    local l, blocks = keep[p.ah], U.DEPOSIT_MULT[p.duration]
-    if l and blocks and type(p.itemID) == "number" and type(p.deposit) == "number" and p.deposit > 0
-       and type(p.qty) == "number" and p.qty > 0 and not p.imported then
-      local t, id = p.t or 0, p.id or 0
-      if #l < N or newerThan(t, id, l[l.oldest]) then
-        local vendor = vendorOf[p.itemID]
-        if vendor == nil then
-          local ok, v = false, nil
-          if H and H.VendorPrice then ok, v = pcall(H.VendorPrice, p.itemID) end
-          vendor = ok and type(v) == "number" and v or false
-          vendorOf[p.itemID] = vendor
-        end
-        if vendor and vendor * blocks >= 400 then
-          local e = { t = t, id = id, v = p.deposit / (p.qty * vendor * blocks) }
-          if #l < N then l[#l + 1] = e else l[l.oldest] = e end
-          if #l == N then
-            local o = 1
-            for i = 2, N do if newerThan(l[o].t, l[o].id, l[i]) then o = i end end
-            l.oldest = o
-          end
+  local l, blocks = keep[p.ah], U.DEPOSIT_MULT[p.duration]
+  if l and blocks and type(p.itemID) == "number" and type(p.deposit) == "number" and p.deposit > 0
+     and type(p.qty) == "number" and p.qty > 0 and not p.imported then
+    local t, id = p.t or 0, p.id or 0
+    if #l < N or newerThan(t, id, l[l.oldest]) then
+      local vendor = vendorOf[p.itemID]
+      if vendor == nil then
+        local H = A.History
+        local ok, v = false, nil
+        if H and H.VendorPrice then ok, v = pcall(H.VendorPrice, p.itemID) end
+        vendor = ok and type(v) == "number" and v or false
+        vendorOf[p.itemID] = vendor
+      end
+      if vendor and vendor * blocks >= 400 then
+        local e = { t = t, id = id, v = p.deposit / (p.qty * vendor * blocks) }
+        if #l < N then l[#l + 1] = e else l[l.oldest] = e end
+        if #l == N then
+          local o = 1
+          for i = 2, N do if newerThan(l[o].t, l[o].id, l[i]) then o = i end end
+          l.oldest = o
         end
       end
     end
   end
-  local out = {}
-  for ah, l in pairs(keep) do
-    local vals = {}
-    for i = 1, #l do vals[i] = l[i].v end
-    out[ah] = rateMedian(vals)
+end
+local NO_POSTINGS = {}
+local dep = {} -- U.LearnPostings memo, plus db, v (data version read), keep, rates
+local function depositRates()
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  if not db then return nil end
+  local v = A.Data and A.Data.version
+  if dep.db == db and dep.v == v then return dep.rates end
+  if dep.db ~= db then dep.postings = nil end
+  dep.db, dep.v = db, v
+  local vendorOf = {}
+  local fed = U.LearnPostings(dep, db.postings or NO_POSTINGS,
+    function() dep.keep = { faction = {}, blackwater = {} } end,
+    function(p) keepDeposit(dep.keep, vendorOf, p) end)
+  if fed or not dep.rates then
+    local out = {}
+    for ah, l in pairs(dep.keep) do
+      local vals = {}
+      for i = 1, #l do vals[i] = l[i].v end
+      out[ah] = rateMedian(vals)
+    end
+    dep.rates = out
   end
-  return out
+  return dep.rates
 end
 
--- What the learned rates depend on, cheap to read: a new sale or posting changes it, any other record does not.
+-- What the learned cut depends on, cheap to read: a new sale changes it, any other record does not.
 local function salesSig(db)
   local sales = db.sales or {}
   local last = sales[#sales]
   return #sales .. ":" .. tostring(last and last.id)
-end
-local function postingsSig(db)
-  local n, top = 0, 0
-  for _, p in pairs(db.postings or {}) do
-    n = n + 1
-    local id = p.id
-    if type(id) == "number" and id > top then top = id end
-  end
-  return n .. ":" .. top
 end
 
 -- Learned rates per database, rebuilt only when sig(db) changes; sig is read at most once per data version.
@@ -390,7 +435,7 @@ end
 -- Deposit share of the vendor price per 2 h at an AH kind (nil = faction).
 function U.DepositRate(ah)
   if ah ~= "blackwater" then ah = "faction" end
-  local r = learned("dep", postingsSig, learnDeposits)
+  local r = depositRates()
   return r and r[ah] or U.DEPOSIT_RATE_DEFAULT[ah]
 end
 

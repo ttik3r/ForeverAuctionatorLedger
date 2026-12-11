@@ -168,6 +168,7 @@ local function build()
     for d = 0, DAYS - 1 do db.gold[c][math.floor(NOW / 86400) - d] = rnd(1e6, 1e9); db.worth[c][math.floor(NOW / 86400) - d] = rnd(1e6, 1e9) end
   end
   db.watchlist = nil
+  db.nextId = nid -- what A.DB.NextId hands out next: a new record never reuses an id built above (FAL-370)
   if ARCH > 0 then A.Archive.Run(db, ARCH, NOW) end
   return db
 end
