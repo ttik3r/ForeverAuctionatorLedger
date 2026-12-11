@@ -143,8 +143,9 @@ Same recorder (`Recorder/OtherGold.lua`), all hooks via `hooksecurefunc`, every 
 
 ## Unattributed gold (FAL-308): to confirm in game
 `Recorder/OtherGold.lua` books a `PLAYER_MONEY` change of 1 gold or more that no record explains as "Unattributed". Unverified on Forever, every event is optional:
-- Buy a dual spec at the class trainer, a bank or bag slot, a barber change, a stable slot, and take or put gold in a guild bank. Each should give one line "Unattributed: <NPC, Bank, Guild bank, Barber or Stable master>" in Activity > Other, 2 to 3 s after the purchase, with the right amount. Which of `GOSSIP_SHOW`, `BANKFRAME_OPENED`, `GUILDBANKFRAME_OPENED`, `BARBER_SHOP_OPEN` and `PET_STABLE_SHOW` the client has, and that `UnitName("npc")` names the NPC while the gossip window is open.
-- Dual spec: no event of its own is confirmed. The probe (`/ahlprobe`) lists `GOSSIP_CONFIRM`, `CONFIRM_TALENT_WIPE` and the talent group events with the money before and after; until it names one, a dual spec shows as Unattributed with the trainer's name.
+- Buy a bank or bag slot, a barber change, a stable slot, and take or put gold in a guild bank. Each should give one line "Unattributed: <NPC, Bank, Guild bank, Barber or Stable master>" in Activity > Other, 2 to 3 s after the purchase, with the right amount. Which of `GOSSIP_SHOW`, `BANKFRAME_OPENED`, `GUILDBANKFRAME_OPENED`, `BARBER_SHOP_OPEN` and `PET_STABLE_SHOW` the client has, and that `UnitName("npc")` names the NPC while the gossip window is open.
+- Dual spec (FAL-416): Blizzard's Classic gossip code sends `GOSSIP_CONFIRM(gossipID, text, cost)` for a paid option, and `GetNumTalentGroups()` goes from 1 to 2 once it is learned. To confirm on Forever: a dual spec gives one "Dual spec" line of 50g, also when bought while flagged in combat. Without either signal it stays Unattributed with the trainer's name.
+- Mount (FAL-416): a mount bought from a vendor gives "Mount: <item>". To confirm that `GetMerchantItemID` and `GetItemInfoInstant` give class 15, subclass 5 for it.
 - No double count: loot a corpse, take mail gold, finish a quest, trade gold and post, buy and sell at the AH. None of them should leave an Unattributed line next to its own.
 
 ## Measured destroy yields (AHL-28): to confirm in game

@@ -37,5 +37,6 @@ is a sale counted on the day its mail was taken.
 
 - **Unattributed**: money no recorder explains, above a small threshold, with what was open (FAL-308; the recorder
   books it as kind `other`, source "Unattributed", 1 gold or more).
-- **Dual spec**, **bank or bag slots**, **barber**, **stable** and other NPC services: none seen yet; they show as
-  Unattributed with the NPC or facility that was open until the probe (FAL-2) names an event for each.
+- **Dual spec** (FAL-416): kind `other`, source "Dual spec", from `GOSSIP_CONFIRM`'s cost and the talent groups
+  growing (unconfirmed on Forever). **Bank or bag slots**, **barber**, **stable** and other NPC services: none seen
+  yet; they show as Unattributed with the NPC or facility that was open until the probe (FAL-2) names an event for each.
