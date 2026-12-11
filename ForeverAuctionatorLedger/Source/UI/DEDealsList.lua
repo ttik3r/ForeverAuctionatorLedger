@@ -13,7 +13,7 @@ local AH_LABEL = { faction = L["faction AH"], blackwater = L["Blackwater"] }
 
 -- parent: the page frame; anchor: the frame the list sits under.
 -- Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
-local EMPTY = L["No gear makes money disenchanted: Auctionator needs fresh prices for the gear and its materials (scan or search them)"]
+local EMPTY = L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."]
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 
 function UI.CreateDEDealsList(parent, anchor)
@@ -44,7 +44,7 @@ function UI.CreateDEDealsList(parent, anchor)
       tip:AddLine(" ")
       tip:AddLine(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
         U.Cut(r.ah) * 100), 1, 0.82, 0)
-      tip:AddLine(L["Each material at the price it sells for, times its chance to sell within a day; the deposit is lost when it does not."],
+      tip:AddLine(L["Value = material price x chance to sell in a day - deposit lost"],
         0.8, 0.8, 0.8, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
@@ -93,26 +93,26 @@ function UI.CreateDEDealsList(parent, anchor)
     self:Sort()
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY)
     local ah = (U.AH() or "faction")
-    local text = L["Gear that makes money disenchanted at the %s: each material at the price it sells for within a day, less the deposit when it does not, after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else Classic's table), minus the AH price. %d deals. Click: %s."]:format(
+    local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Click: %s."]:format(
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.rows, L["add to a shopping list"])
     local min = A.Market.MinDealProfit()
-    if min > 0 then text = text .. " " .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then text = text .. "\n" .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     local short = L["Gear that makes money disenchanted, after the %.0f%% cut: %d deals. Click: %s."]:format(U.Cut(ah) * 100,
       st.rows, L["add to a shopping list"])
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then
-      text = text .. " " .. L["Not enough data for %d more: %d listings last seen over a day ago (an auction lasts 24 h at most), %d with materials whose prices are too thin, old or volatile to trust. A fresh AH scan updates them."]:format(
+      text = text .. "\n" .. L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(
         noData, st.stale, st.thin)
       short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(noData)
     end
     if (st.loading or 0) > 0 then
       local more = (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
-      text, short = text .. " " .. more, short .. " " .. more
+      text, short = text .. "\n" .. more, short .. " " .. more
     end
-    if st.pending then text, short = text .. " " .. PENDING, short .. " " .. PENDING end
+    if st.pending then text, short = text .. "\n" .. PENDING, short .. " " .. PENDING end
     if st.failed then
       local note = #rows > 0 and DD.STALE or DD.FAILED
-      text, short = text .. " " .. note, short .. " " .. note
+      text, short = text .. "\n" .. note, short .. " " .. note
     end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short

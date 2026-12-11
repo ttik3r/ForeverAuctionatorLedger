@@ -77,9 +77,11 @@ function UI.BuildCounterparties(page, ctx, section, H)
     end })
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)
   ilist.frame:SetPoint("BOTTOMRIGHT", ibox, "BOTTOMRIGHT", 0, 0)
-  duNote:SetText(L["Units by the duration of the posting. Sell-through = sold / (sold + expired + lost); cancelled units are left out. Lost = never resolved. Item cells show the same rate. Sales without a matching posting are not counted per duration."])
   function du.Refresh()
     local d = data("ByDuration")
+    local note = L["Units by posting duration.\nSell-through: the share that sold. Cancels don't count.\nLost: never resolved.\nSales with no matching posting are left out."]
+    if A.Mode.Pro() then note = note .. "\n" .. L["Sell-through = sold / (sold + expired + lost)"] end
+    duNote:SetText(note)
     local rows = {}
     for i, r in ipairs(d.durations) do rows[i] = r end
     local u = d.unknown
@@ -120,7 +122,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     return list
   end
   local bl, sl = partyList(L["Top buyers"], false, L["Gross"], "buyers"), partyList(L["Top sellers"], true, L["Spent"], "sellers")
-  byNote:SetText(L["Buyers come from your sales, sellers from your purchases. Share is of the gross (buyers) or spend (sellers) from named players. Your own characters and blank names are left out."])
+  byNote:SetText(L["Buyers from your sales, sellers from your purchases.\nShare: of the gold with named players. Your own characters are left out."])
   function by.Refresh()
     bl:SetRows(data("Buyers").rows)
     sl:SetRows(data("Sellers").rows)

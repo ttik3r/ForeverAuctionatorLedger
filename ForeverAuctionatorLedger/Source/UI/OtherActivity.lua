@@ -173,8 +173,9 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       self.sessions:SetRows(rows)
       local net, hrs = 0, 0
       for _, r in ipairs(rows) do net, hrs = net + r.net, hrs + r.hours end
-      footer:SetText(L["%d sessions    Net %s    %s    Gold per hour = looted gold + item value at market - repairs"]:format(
-        #rows, S.Signed(math.floor(net)), hours(hrs)))
+      local text = L["%d sessions    Net %s    %s"]:format(#rows, S.Signed(math.floor(net)), hours(hrs))
+      if A.Mode.Pro() then text = text .. "    " .. L["Gold per hour = (looted gold + items at market - repairs) / hours"] end
+      footer:SetText(text)
       return
     end
     local rows = self:Rows()

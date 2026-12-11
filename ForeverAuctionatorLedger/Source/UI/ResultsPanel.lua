@@ -193,7 +193,7 @@ function UI.BuildResults(page, ctx, section, H)
       if not GameTooltip then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(L["Aging stock"], rgb(C.gold))
-      GameTooltip:AddLine(L["Open flip lots and held stock (bags, bank, mail, auctions) older than %s days. Held units are dated by your newest recorded crafts and loot of the item."]:format(A.Results.AGE_DAYS), 1, 1, 1, true)
+      GameTooltip:AddLine(L["Flip lots and held stock older than %s days.\nHeld units date from your newest craft or loot of the item."]:format(A.Results.AGE_DAYS), 1, 1, 1, true)
       for i = 1, math.min(6, #ag.rows) do
         local r2 = ag.rows[i]
         GameTooltip:AddDoubleLine(L["%s x%d (%d days)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
