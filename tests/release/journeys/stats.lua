@@ -510,7 +510,7 @@ return {
     name = "stats-filters-prices",
     title = "A player scans, picks characters in Filters and reads Capital, Buyers, Money and Market's Sold",
     covers = { "fal-383-stats-numbers" },
-    features = { "Stats", "Market" },
+    features = { "Stats" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
