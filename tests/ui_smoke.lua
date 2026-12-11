@@ -6447,6 +6447,9 @@ do
   check(panel and panel:IsShown(), "AH panel not shown when the AH opened")
   checkNoErrors("ah mode")
   if panel and ah then
+    -- FAL-411: Bags is the top tab and the one the panel opens on
+    check(panel.tabs[1].key == "bags" and panel.bags.frame:IsShown() and not panel.list:IsShown(), "AH panel should open on its Bags tab, the top one")
+    click(panel.tabs[2], "Recent tab")
     check(panel:GetParent() == UIParent, "AH panel must be parented to UIParent")
     local al, ab, aw, ah3 = ah:GetRect()
     local pl, pb, pw, ph = panel:GetRect()
@@ -6677,7 +6680,48 @@ do
     end
     checkNoErrors("undercut tab")
     A.DB.Get().owned[ownedChar] = nil
-    click(panel.tabs[1], "Recent tab")
+    do -- FAL-411: the small ribbon right of the X swaps the list for the shopping list, in both modes, and back
+      local rib, db, Sh, api = panel.shopTab, A.DB.Get(), A.Shopping, Auctionator.API.v1
+      local savedList, wasPro = db.shopping, A.Mode.Pro()
+      db.shopping = {}
+      for _, pro in ipairs({ false, true }) do
+        A.Mode.Set(pro); tickSeconds(0.3)
+        local mode = pro and "Goblinomics" or "Ledger"
+        check(rib:IsShown(), mode .. ": no shopping list ribbon on the AH panel")
+        local rl, rb, rw, rh = rib:GetRect()
+        local pl, _, pw = panel:GetRect()
+        local xl, xb, xw, xh = panel.CloseButton:GetRect()
+        check(math.abs(rl - (pl + pw)) < 1 and rl >= xl + xw - 0.5 and rb < xb + xh and rb + rh > xb and rw < 32,
+          mode .. ": the shopping ribbon should hang off the panel's edge right of the X, smaller than the side tabs")
+        rib:GetScript("OnEnter")(rib)
+        check(tipText():find("Shopping list", 1, true) and tipText():find("click again to go back", 1, true), mode .. ": shopping ribbon tooltip")
+        GameTooltip:Hide()
+        click(rib, mode .. " shopping ribbon")
+        check(panel.section.name:GetText() == "Shopping list" and panel.empty:IsShown()
+          and panel.empty:GetText():find("Nothing on the shopping list", 1, true), mode .. ": the ribbon did not show the empty shopping list")
+        Sh.Add(db, 2589, "Linen Cloth"); Sh.SetQty(db, 2589, 3); tickSeconds(0.5)
+        local r = panel.rows[1]
+        check(r:IsShown() and r.name:GetText():find("Linen Cloth", 1, true) and r.kind:GetText():find("x3", 1, true)
+          and not panel.empty:IsShown() and panel.section.desc:GetText():find("Total", 1, true), mode .. ": the shopping list row is missing")
+        local oldExact, oldAdv, searched, terms = api.MultiSearchExact, api.MultiSearchAdvanced, nil, nil
+        api.MultiSearchExact = function(_, names) searched = names end
+        api.MultiSearchAdvanced = function(_, t) terms = t end
+        click(r, mode .. " shopping row")
+        click(panel.shopSearch, mode .. " shopping Search on AH")
+        api.MultiSearchExact, api.MultiSearchAdvanced = oldExact, oldAdv
+        check(searched and searched[1] == "Linen Cloth" and not win:IsShown(), mode .. ": a shopping row click should search the item")
+        check(terms and #terms == 1, mode .. ": Search on AH did not search the shopping list")
+        Sh.Clear(db); tickSeconds(0.5)
+        click(rib, mode .. " shopping ribbon again")
+        check(panel.section.name:GetText() == "Undercut" and not panel.shopSearch:IsShown(), mode .. ": the ribbon did not bring the Undercut tab back")
+        checkNoErrors(mode .. " shopping ribbon")
+      end
+      A.Modules.Set("shopping", false); tickSeconds(0.3)
+      check(not rib:IsShown(), "the shopping ribbon stays with the Shopping list module off")
+      A.Modules.Set("shopping", true)
+      db.shopping = savedList; A.Mode.Set(wasPro); tickSeconds(0.3)
+    end
+    click(panel.tabs[2], "Recent tab")
     A.Data.Changed(); tickSeconds(0.5)
     -- X hides it until the next visit; the Ledger tab at the end of the AH tab row and /fal panel bring it back
     click(panel.CloseButton, "AH panel X")
@@ -6876,7 +6920,7 @@ do
     check(label == "Waiting..." or label:match("^Scan %d+/%d+$"), "AH panel Scan label does not follow the scan: " .. tostring(label))
     checkNoErrors("ah panel scan")
     Sn.Stop(); tickSeconds(0.3)
-    click(panel.tabs[1], "AH panel Recent tab")
+    click(panel.tabs[2], "AH panel Recent tab")
   end
   A.DB.Get().sniper = list
   A.Mode.Set(pro); tickSeconds(0.2)
@@ -6909,7 +6953,7 @@ do
   end
   check(panel and panel:IsShown(), "AH panel not shown for the Bags tab")
   if panel and panel:IsShown() then
-    click(panel.tabs[2], "AH panel Bags tab")
+    click(panel.tabs[1], "AH panel Bags tab")
     tickSeconds(1)
     checkNoErrors("ah panel bags")
     check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "Bags tab not shown")
@@ -7061,7 +7105,7 @@ do
         -- Ledger mode keeps the Bags tab, selected, and its click still sells
         local wasPro = A.Mode.Pro()
         A.Mode.Set(false); tickSeconds(0.5)
-        check(panel.tabs[2]:IsShown() and panel.bags.frame:IsShown(), "Ledger mode: the Bags tab should stay shown and selected")
+        check(panel.tabs[1]:IsShown() and panel.bags.frame:IsShown(), "Ledger mode: the Bags tab should stay shown and selected")
         row = bagRow()
         check(row ~= nil, "Ledger mode: the Linen Cloth bag row is missing")
         if row then
@@ -7071,7 +7115,7 @@ do
         A.Mode.Set(wasPro); tickSeconds(0.3)
       end
       -- the other tabs' rows: sell-side rows with the item in the bags sell, everything else keeps its action
-      click(panel.tabs[1], "AH panel Recent tab")
+      click(panel.tabs[2], "AH panel Recent tab")
       local r1 = panel.rows[1]
       local function rowOf(e)
         r1.e = e
@@ -7108,13 +7152,13 @@ do
       click(panel.tabs[3], "AH panel Undercut tab")
       press({ itemID = 2589, itemName = "Linen Cloth", qty = 3 })
       check(#fired == 1, "an Undercut row with the item in the bags should go to the Selling tab")
-      click(panel.tabs[1], "AH panel Recent tab again")
+      click(panel.tabs[2], "AH panel Recent tab again")
       Auctionator.API.v1.MultiSearchExact = search
       check(posted == 0, "nothing may be posted, bought or cancelled from a click")
       for _, i in ipairs(Auctionator.EventBus.listeners) do if i == listener then table.remove(Auctionator.EventBus.listeners, _) break end end
       AuctionatorTabs_Selling, AuctionatorBagCacheFrame, ItemLocation, C_AuctionHouse = saved.tab, saved.cache, saved.loc, saved.cah
       C_Item.GetItemLink, Auctionator.Groups = saved.link, saved.groups
-      click(panel.tabs[2], "AH panel Bags tab again"); tickSeconds(0.3)
+      click(panel.tabs[1], "AH panel Bags tab again"); tickSeconds(0.3)
       checkNoErrors("ah panel bag clicks")
     end
     do -- the window's Bags page: one column per sell way over the same data (UI/BagsColumns.lua)
@@ -7438,22 +7482,22 @@ do
     tickSeconds(3)
     check(A.SellAdvisor.state.result ~= R, "bag change did not rebuild the list")
     checkNoErrors("ah panel bags rebuild")
-    click(panel.tabs[1], "AH panel Recent tab")
+    click(panel.tabs[2], "AH panel Recent tab")
     check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "Recent tab not restored")
     do -- the Bags module off: the panel's Bags tab goes with it and no bag pass runs anywhere
-      click(panel.tabs[2], "AH panel Bags tab (module)"); tickSeconds(0.5)
+      click(panel.tabs[1], "AH panel Bags tab (module)"); tickSeconds(0.5)
       check(panel.bags.frame:IsShown(), "the Bags tab should open with the module on")
       local scans, realScan = 0, A.SellAdvisor.Scan
       A.SellAdvisor.Scan = function(...) scans = scans + 1; return realScan(...) end
       A.Modules.Set("bags", false); tickSeconds(0.5)
-      check(not panel.tabs[2]:IsShown() and panel.list:IsShown() and not panel.bags.frame:IsShown(), "Bags off: the tab goes and the panel falls back to Recent")
+      check(not panel.tabs[1]:IsShown() and panel.list:IsShown() and not panel.bags.frame:IsShown(), "Bags off: the tab goes and the panel falls back to Recent")
       scans = 0
       A.Data.Changed(); AuctionHouseFrame:Hide(); tickSeconds(0.3); AuctionHouseFrame:Show(); tickSeconds(0.5)
       view:SetPage("goldmaking"); tickSeconds(0.5); view:SetPage("ledger"); tickSeconds(0.3)
       check(scans == 0, "Bags off: SellAdvisor.Scan was called " .. scans .. " times")
       checkNoErrors("ah panel bags off")
       A.Modules.Set("bags", true); tickSeconds(0.5)
-      check(panel.tabs[2]:IsShown(), "Bags on again: the tab returns")
+      check(panel.tabs[1]:IsShown(), "Bags on again: the tab returns")
       A.SellAdvisor.Scan = realScan
     end
   end
@@ -7496,7 +7540,7 @@ do
   A.History.Bump(); A.ItemStats.Invalidate()
   check(panel and panel:IsShown(), "AH panel not shown for the suffix gear check")
   if panel and panel:IsShown() then
-    click(panel.tabs[2], "AH panel Bags tab (suffix gear)")
+    click(panel.tabs[1], "AH panel Bags tab (suffix gear)")
     tickSeconds(1)
     checkNoErrors("ah panel bags suffix gear")
     local R = A.SellAdvisor.state.result
@@ -7512,7 +7556,7 @@ do
       if r:IsShown() and r.e and r.e.it and r.e.it.link == BEAR and (r.amount:GetText() or ""):find(A.Util.CoinsShort(r.e.it.total), 1, true) then shown = true end
     end
     check(shown, "the Bear row is not on the Bags tab with its own total")
-    click(panel.tabs[1], "AH panel Recent tab (suffix gear)")
+    click(panel.tabs[2], "AH panel Recent tab (suffix gear)")
   end
   C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
   adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
@@ -8485,25 +8529,25 @@ do
     check(panel and panel:IsShown(), "AH panel not shown for the mode checks")
     if panel then
       A.Mode.Set(true); tickSeconds(0.2)
-      check(panel.gob:GetChecked() and panel.tabs[2]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
-      click(panel.tabs[2], "AH Bags tab"); tickSeconds(0.3)
+      check(panel.gob:GetChecked() and panel.tabs[1]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
+      click(panel.tabs[1], "AH Bags tab"); tickSeconds(0.3)
       check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
-      check(panel.tabs[2]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
-      do -- top to bottom: Recent, Bags, Undercut
-        local _, yr = panel.tabs[1]:GetRect()
-        local _, yb = panel.tabs[2]:GetRect()
+      check(panel.tabs[1]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
+      do -- top to bottom: Bags, Recent, Undercut (FAL-411)
+        local _, yb = panel.tabs[1]:GetRect()
+        local _, yr = panel.tabs[2]:GetRect()
         local _, yu = panel.tabs[3]:GetRect()
-        check(panel.tabs[2].key == "bags" and panel.tabs[3].key == "undercut" and panel.tabs[3]:IsShown() and yr > yb and yb > yu,
-          "AH panel: Ledger mode tabs should read Recent, Bags, Undercut from the top")
+        check(panel.tabs[1].key == "bags" and panel.tabs[3].key == "undercut" and panel.tabs[3]:IsShown() and yb > yr and yr > yu,
+          "AH panel: Ledger mode tabs should read Bags, Recent, Undercut from the top")
       end
       check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "AH panel: a selected Bags tab should stay selected in Ledger mode")
       for i = 4, #panel.tabs do check(not panel.tabs[i]:IsShown(), "AH panel: tool tab " .. panel.tabs[i].text .. " shown in Ledger mode") end
-      click(panel.tabs[1], "AH Recent tab"); tickSeconds(0.3)
+      click(panel.tabs[2], "AH Recent tab"); tickSeconds(0.3)
       win:Show(); tickSeconds(0.1)
       click(view.gob, "nav Goblinomics switch on from the AH"); tickSeconds(0.3)
-      check(panel.gob:GetChecked() and panel.tabs[2]:IsShown(), "the nav switch did not reach the AH panel")
+      check(panel.gob:GetChecked() and panel.tabs[1]:IsShown(), "the nav switch did not reach the AH panel")
       A.Mode.Set(false); tickSeconds(0.2)
     end
     PG.setMode("normal"); tickSeconds(0.5)
@@ -8708,7 +8752,7 @@ do
         check(panel.gob:GetHeight() >= math.ceil(select(2, panel.gob.fs:GetFont()) or 11), where .. ": the Goblinomics switch is too short for its text")
       end
     end
-    click(panel.tabs[1], "AH panel Recent"); A.UI.AHPanelSelect(nil)
+    click(panel.tabs[2], "AH panel Recent"); A.UI.AHPanelSelect(nil)
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); ahf:SetHeight(h0); tickSeconds(0.3)
   end
   PG.setMode("normal"); tickSeconds(0.5)
@@ -8823,7 +8867,7 @@ do
     A.Modules.Set("crafts", true); tickSeconds(0.2)
     check(byKey.crafts:IsShown(), "the Crafts tab did not come back with its module on")
     api.MultiSearchExact, A.Print = oldSearch, oldPrint
-    click(panel.tabs[1], "AH panel Recent")
+    click(panel.tabs[2], "AH panel Recent")
     check(not panel.toolBar:IsShown(), "tool buttons stayed on the Recent tab")
   end
   PG.setMode("normal"); tickSeconds(0.5)
