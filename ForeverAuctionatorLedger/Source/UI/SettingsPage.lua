@@ -1113,14 +1113,6 @@ local function buildSections(add, page)
       g:note(L["Same value as the control on the Crafts page."])
     end)
 
-    tab("plan", function(g)
-      local reserves = { { value = 0, text = L["Nothing"] } }
-      for _, gold in ipairs({ 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }) do reserves[#reserves + 1] = { value = gold * 10000, text = gold .. "g" } end
-      g:key("planReserve"):dropdown(L["Gold to keep back (Plan starts at your gold less this)"], reserves, function() return A.Plan.Reserve(st()) end,
-        function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
-      g:note(L["Invest and Quick / Week stay on the Plan page."])
-    end)
-
     tab("vendor", function(g)
       local margins = {}
       for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end

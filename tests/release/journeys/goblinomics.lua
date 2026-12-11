@@ -120,9 +120,10 @@ return {
       local pv = sniperPage(P).planView
       P.see("MIN PROFIT", "the Min profit label is drawn on the Plan's top row")
       if not P.expect(pv.minBox and P.has(pv.minBox.edit), "the Min profit box is on screen") then return end
-      local rl, _, rw = pv.reserveLink:GetRect()
+      local bl, _, bw = pv.box:GetRect()
       local ml = pv.minBox:GetRect()
-      P.expect(rl and ml and ml >= rl + rw, "the Min profit box sits right of Reserve")
+      P.expect(bl and ml and ml >= bl + bw, "the Min profit box sits right of Invest")
+      P.expect(pv.reserveLink == nil, "the Plan has no Reserve link")
       P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is set at first")
       P.notSee("profit left out", "with no minimum the note counts nothing")
       local rows0 = planRows(pv)
@@ -247,14 +248,15 @@ return {
           fs:SetText(box:GetText())
           P.expect(fs:GetUnboundedStringWidth() <= room() + 0.5,
             string.format("the box cuts off %s (%s): text %.0f px, room %.0f px", amount[1], where, fs:GetUnboundedStringWidth(), room()))
-          local bl, _, bw = box:GetRect()
+          local bl, bb, bw = box:GetRect()
           local fl, _, fw = pv.frame:GetRect()
           P.expect(bl + bw <= fl + fw + 0.5, "the box stays on the page: " .. where)
-          local rl = pv.reserveLink:GetRect()
           local hl, _, hw = pv.hint:GetRect()
-          P.expect(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
           local wl, _, ww = pv.week:GetRect()
-          P.expect(wl + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+          local ql, qb, _, qh = pv.quick:GetRect()
+          P.expect(qb + qh <= bb + 0.5 or bl + bw <= ql + 0.5, "the box runs under Quick: " .. where)
+          P.expect(wl + ww <= fl + fw + 0.5, "Week leaves the page: " .. where)
+          P.expect(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "the hint runs under Week or off the page: " .. where)
           P.look("plan, Min profit " .. where)
         end
       end

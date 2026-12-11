@@ -1395,6 +1395,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(bar.avgCost, nil, "items no cost"); eq(bar.profit, nil, "items no profit without cost")
   eq(Co.ParseMoney("12g 5s 3c"), 120503, "parse g s c"); eq(Co.ParseMoney("12.5"), 125000, "parse plain gold")
   eq(Co.ParseMoney("5s"), 500, "parse silver"); eq(Co.ParseMoney("abc"), nil, "parse junk")
+  eq(Co.ParseMoney("1050s"), 105000, "silver rolls over: 1050s is 10g 50s"); eq(Co.ParseMoney("250c"), 250, "copper rolls over: 250c is 2s 50c")
+  eq(Co.ParseMoney("1g 150s 5c"), 25005, "rollover adds up across units"); eq(Co.ParseMoney("5b"), nil, "b is no unit")
   local pi, pv = Co.ParseCommand("|cffffffff|Hitem:100::::::::|h[Foo Bar]|h|r 3g 50s")
   eq(pi.itemID, 100, "cmd id"); eq(pv, 35000, "cmd value")
   pi, pv = Co.ParseCommand("Silk Cloth 2")

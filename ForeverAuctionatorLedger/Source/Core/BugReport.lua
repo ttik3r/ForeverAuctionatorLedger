@@ -151,7 +151,6 @@ end
 FACTS.plan = function(f, db, s)
   local P = A.Plan or {}
   f("horizon", try(P.Horizon, s))
-  f("reserve", isset(s.planReserve ~= nil))
   f("invest", isset(try(P.Invest, s) ~= nil))
   f("min profit", isset(try(P.MinProfit, s) ~= nil))
   f("free slots known", onoff(try(P.FreeSlots, db, char()) ~= nil))

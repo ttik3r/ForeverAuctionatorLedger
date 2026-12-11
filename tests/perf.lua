@@ -407,7 +407,7 @@ return function(A, eq, fresh, NOW)
     eq(again.caps.gold, 5000, "the typed amount reaches the caps")
     db.settings.planInvest = nil
     again = P.Refresh(db, NOW, opts)
-    eq(again.caps.gold, P.Budget(2e6, P.Reserve(db.settings)), "new gold reaches the caps")
+    eq(again.caps.gold, P.Budget(2e6), "new gold reaches the caps")
     eq(#again.actions, #first.actions, "same candidates after a re-rank")
     A.Data.Changed()
     eq(measure(function() P.Refresh(db, NOW, opts) end) > 0 and builds == 2, true, "a new record rebuilds the plan inputs")
