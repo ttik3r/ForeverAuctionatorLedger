@@ -657,6 +657,42 @@ function M.HeldValue(key, now, db)
   return v and v > 0 and M.AfterCut(v) or nil
 end
 
+-- How many days older than asked an old price may be: no priced day within it counts as no old price, so a 7d change
+-- never compares with a price from months back.
+M.HELD_STALE_DAYS = 2
+
+-- The two price callbacks of Inventory.Storage (FAL-385): priceOf(key) = today's price of one unit after the faction AH
+-- cut (Auctionator's current price), priceThenOf(key, days) = the price on the newest priced day at or before `days`
+-- days ago and at most HELD_STALE_DAYS older (Auctionator's daily low, History.History), after the same cut. Nil
+-- without a price. key is a number or a key string (M.PriceKey). Each key's history is read once per pair, so make a
+-- new pair per pass.
+function M.HeldPrices(now)
+  now = now or time()
+  local H = A.History
+  local today = M.DayOf(now, M.Day0())
+  local hist = {}
+  local function priceOf(key)
+    local p = M.CurrentPrice(tostring(key))
+    return p and p > 0 and M.AfterCut(p) or nil
+  end
+  local function priceThenOf(key, days)
+    if not H then return nil end
+    key = tostring(key)
+    local list = hist[key]
+    if not list then list = H.History(key) or {}; hist[key] = list end
+    local want, low = today - days, nil
+    for i = #list, 1, -1 do
+      local d = list[i].day
+      if d <= want then
+        if d >= want - M.HELD_STALE_DAYS then low = list[i].low end
+        break
+      end
+    end
+    return low and low > 0 and M.AfterCut(low) or nil
+  end
+  return priceOf, priceThenOf
+end
+
 -- ## Scaling ------------------------------------------------------------------
 
 local function niceStep(raw)

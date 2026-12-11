@@ -42,9 +42,10 @@ local nameOf = UI.RecordItemName
 -- The entries of one sell-way group below its header, in drawn order: { sub = type, indent } for each type
 -- sub-header (types by subtotal, only when SellAdvisor.Types splits the group) and { it = item, indent } for
 -- the items, indented under a sub-header.
-function UI.BagsGroupEntries(g, out)
+-- always: the sub-headers show even for a group of few items or one type (the Bags page's columns).
+function UI.BagsGroupEntries(g, out, always)
   out = out or {}
-  local types = A.SellAdvisor.Types(g)
+  local types = always and g.types or A.SellAdvisor.Types(g)
   for _, t in ipairs(types or { g }) do
     if types then out[#out + 1] = { sub = t, indent = INDENT } end
     for _, it in ipairs(t.items) do out[#out + 1] = { it = it, indent = types and INDENT or 0 } end
