@@ -289,6 +289,7 @@ return {
       P.open("settings")
       local page = P.view().pages.settings
       P.click(page.rows.data)
+      P.click(page.tabBars.data.buttons.import) -- FAL-299 split Data & backups into tabs
       local target = { text = P.A.L["Import string..."], within = page.scroll }
       while not P.has(target) do
         local before = page.scroll:GetVerticalScroll()

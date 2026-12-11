@@ -2,10 +2,12 @@ local function records(P)
   return P.A.DB.Counts(P.A.DB.Get()).total
 end
 
-local function dataPage(P)
+-- Settings > Data & backups on its tab (export, import, backups, prices, danger).
+local function dataPage(P, tab)
   P.open("settings")
   local page = P.view().pages.settings
   P.click(page.rows.data)
+  P.settingsTab(tab)
   return page
 end
 
@@ -185,23 +187,24 @@ return {
       local initial = records(P)
       P.expect(initial > 0, "the Ledger has records to move")
       P.step("export a string from Data & backups")
-      local page = dataPage(P)
+      local page = dataPage(P, "export")
       P.look("Data & backups")
       clickAction(P, page, "Export string...")
       local text = copyExport(P)
       P.step("erase asks first; a safety copy can bring the records back")
+      page = dataPage(P, "danger")
       local accept = popupPress(P, "AHLEDGER_ERASE_ALL", function() clickAction(P, page, "Erase all records...") end)
       P.eq(records(P), initial, "opening Erase all records changes nothing")
       if accept then accept() end
       P.eq(records(P), 0, "the confirmation erases the records")
-      page = dataPage(P)
+      page = dataPage(P, "backups")
       accept = popupPress(P, "AHLEDGER_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
       P.eq(records(P), 0, "opening Restore safety copy changes nothing")
       if accept then accept() end
       P.eq(records(P), initial, "the safety copy restores the erased records")
 
       P.step("a valid export merges without adding duplicates")
-      page = dataPage(P)
+      page = dataPage(P, "import")
       clickAction(P, page, "Import string...")
       local d = AHLedgerDataImportFrame
       P.expect(d and d:IsShown(), "Import string opens the paste dialog")
@@ -217,7 +220,7 @@ return {
       P.step("replacement needs two presses and saves a safety copy")
       P.slash("/fal add sale Release test item 1 2g")
       P.eq(records(P), initial + 1, "the current Ledger now holds one more sale than the export")
-      clickAction(P, dataPage(P), "Import string...")
+      clickAction(P, dataPage(P, "import"), "Import string...")
       paste(P, d, text)
       P.click(d.replace)
       P.expect(P.Ids.text(d.replace) == L["Click again to replace"], "Replace shows its confirmation label")
@@ -225,13 +228,13 @@ return {
       P.click(d.replace)
       P.eq(records(P), initial, "the second press replaces the Ledger with the export")
       P.escape()
-      page = dataPage(P)
+      page = dataPage(P, "backups")
       accept = popupPress(P, "AHLEDGER_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
       if accept then accept() end
       P.eq(records(P), initial + 1, "the safety copy restores the extra sale")
       local previous = A.DB.BackupInfo().prev
       if P.expect(previous ~= nil, "the generated save has a previous-session copy") then
-        page = dataPage(P)
+        page = dataPage(P, "backups")
         accept = popupPress(P, "AHLEDGER_RESTORE_BACKUP", function() P.click(page.restoreButtons.prev) end)
         if accept then accept() end
         P.eq(records(P), previous.counts.total, "the previous-session copy replaces the current records")
@@ -253,13 +256,14 @@ return {
       P.click(page.rows.look)
       P.choose(page.keys.skin.control, A.UI.Themes.terminal.label)
       P.eq(settings().skin, "terminal", "there is a skin choice to reset")
-      page = dataPage(P)
+      page = dataPage(P, "prices")
       P.step("measure saved data size")
       clickAction(P, page, "Measure saved data size")
       P.wheel(page.scroll, -2)
       P.see(L["Estimated SavedVariables size (a sample of each part, not exact):"])
 
       P.step("reset settings is inert until confirmed")
+      page = dataPage(P, "danger")
       clickAction(P, page, "Reset settings...")
       local d = AHLedgerResetDialog
       P.expect(d and d:IsShown(), "reset opens a confirmation dialog")
@@ -278,12 +282,12 @@ return {
       local toast = AHLedgerResetToast
       P.expect(toast and toast:IsShown(), "the window offers a quick way back")
       P.click(toast.ok)
-      page = dataPage(P)
+      page = dataPage(P, "danger")
       clickAction(P, page, "Restore settings from before the reset")
       P.eq(A.UI.Skin.theme.name, "terminal", "Data & backups restores the chosen skin")
 
       P.step("reset everything starts setup; the toast can restore")
-      page = dataPage(P)
+      page = dataPage(P, "danger")
       clickAction(P, page, "Reset everything I made...")
       P.expect(d:IsShown(), "Reset everything also asks for confirmation")
       P.eq(settings().skin, "terminal", "nothing changes before the confirm press")
@@ -358,7 +362,7 @@ return {
       P.expect(A.JImport.Available(), "Journalator's saved logs are there to import")
 
       P.step("import its history from Data & backups")
-      local page = dataPage(P)
+      local page = dataPage(P, "import")
       clickAction(P, page, "Import Journalator history")
       P.wait(5)
       P.eq(A.JImport.running, false, "the import finishes")
@@ -406,7 +410,7 @@ return {
       function(P)
         P.step("import Journalator history")
         journalator(P)
-        local page = dataPage(P)
+        local page = dataPage(P, "import")
         clickAction(P, page, "Import Journalator history")
         P.wait(5)
         P.eq(P.A.JImport.running, false, "the import finishes")

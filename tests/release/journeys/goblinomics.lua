@@ -38,6 +38,20 @@ end
 
 local function sniperPage(P) return P.view().pages.goldmaking end
 
+-- Auctionator last saw item id's listing `days` days ago (nil: what the generated data says).
+local function auctionatorLastSaw(P, id, days)
+  P.ages = P.ages or {}
+  if not P.agesPatched then
+    local api = Auctionator.API.v1
+    local real = api.GetAuctionAgeByItemID
+    api.GetAuctionAgeByItemID = function(caller, item)
+      if type(item) == "number" and P.ages[item] then return P.ages[item] end
+      return real(caller, item)
+    end
+    P.agesPatched = true
+  end
+  P.ages[id] = days
+end
 -- ---------------------------------------------------------------------------- Auctionator's prices (the server's side)
 -- The price history Auctionator holds for one item, set before the player looks. o.lows and o.listed run oldest first
 -- and end `o.ago` days before today (default 0): the lowest price and the quantity listed each day. o.now is today's
@@ -60,17 +74,7 @@ local function auctionatorPrices(P, id, o)
     local day = A_.Market.DayOf(time(), A_.Market.Day0())
     for i, low in ipairs(o.lows) do db.candles[key][day - (o.ago or 0) - (n - i)] = { c = low, a = o.listed[i] } end
   end
-  P.ages = P.ages or {}
-  if not P.agesPatched then
-    local api = Auctionator.API.v1
-    local real = api.GetAuctionAgeByItemID
-    api.GetAuctionAgeByItemID = function(caller, item)
-      if type(item) == "number" and P.ages[item] then return P.ages[item] end
-      return real(caller, item)
-    end
-    P.agesPatched = true
-  end
-  P.ages[id] = o.age
+  auctionatorLastSaw(P, id, o.age)
 end
 -- Auctionator has new prices: its listeners run, as after one of its scans.
 local function auctionatorScanned(P)
@@ -189,10 +193,17 @@ return {
       local ml = pv.minBox:GetRect()
       P.expect(bl and ml and ml >= bl + bw, "the Min profit box sits right of Invest")
       P.expect(pv.reserveLink == nil, "the Plan has no Reserve link")
-      P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is set at first")
+      -- FAL-364 (#287): an empty box is the default 1g minimum; 0 is no minimum
+      P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is typed at first")
+      P.wait(1) -- the disenchant actions join the plan a moment after the page opens
+      local rowsDefault = #planRows(pv)
+      P.see("profit left out", "the default 1g minimum leaves the smallest actions out and counts them")
+      P.type(pv.minBox.edit, "0", { enter = true })
+      P.eq(A.DB.Get().settings.planMinProfit, 0, "a typed 0 is saved: no minimum")
       P.notSee("profit left out", "with no minimum the note counts nothing")
       local rows0 = planRows(pv)
-      local MIN = 30000 -- 3g: one action makes more, two make less
+      P.expect(#rows0 > rowsDefault, "with no minimum the actions under 1g come back")
+      local MIN = 30000 -- 3g: a few actions make more, most make less
       local under = 0
       for _, r in ipairs(rows0) do if r.profit < MIN then under = under + 1 end end
       if not P.expect(under > 0 and under < #rows0, "the Plan has actions on both sides of 3g (" .. under .. " of " .. #rows0 .. " under it)") then return end
@@ -206,7 +217,8 @@ return {
       for _, r in ipairs(rows1) do
         P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
       end
-      P.see(under .. " under 3", "the note counts what the minimum left out")
+      -- the note counts every action the minimum left out, some of which have no row (FAL-364)
+      P.see(pv.result.small .. " under 3", "the note counts what the minimum left out")
       P.see("profit left out", "the note says they were left out")
       P.look("plan with a minimum")
 
@@ -226,9 +238,11 @@ return {
       P.see("profit or more right now.", "the summary says why the plan is empty")
       P.look("plan, nothing reaches the minimum")
 
-      P.step("an empty box takes the minimum off")
+      P.step("an empty box goes back to the default minimum, 0 takes it off")
       P.type(pv.minBox.edit, "", { enter = true })
       P.eq(A.DB.Get().settings.planMinProfit, nil, "an empty box clears the saved minimum")
+      P.eq(#planRows(pv), rowsDefault, "the default 1g minimum is back")
+      P.type(pv.minBox.edit, "0", { enter = true })
       P.eq(#planRows(pv), #rows0, "every action is back in the plan")
       P.notSee("profit left out", "no minimum: the note counts none")
       P.look("plan without a minimum again")
@@ -443,7 +457,9 @@ return {
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
       P.see("3 with prices too thin or unsteady left out", "the note counts the three items left out for their prices")
-      P.see("under 10% return or", "the note counts what was under the return or the 1g")
+      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first
+      P.see("profit left out", "the note counts what made under the 1g minimum")
+      P.see("under 10% return left out", "the note counts what was under the return")
       P.look("plan quick", { P.window() })
 
       P.step("Week: more of the market's units fit")
@@ -461,7 +477,9 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
-      P.see("3 with prices too thin or unsteady left out")
+      -- the week's longer summary leaves room for the short note only: the Min profit count (FAL-364)
+      P.see("profit left out", "the short note counts what made under the 1g minimum")
+      P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
 
       P.step("an amount of 10g: one item would take more than a quarter of it")
@@ -673,6 +691,197 @@ return {
       end
       P.textSize("normal")
       P.size(960, 588)
+    end,
+  },
+
+  {
+    name = "goblinomics-plan-top-row",
+    title = "The Plan's top row reads Invest, Min profit, Quick, Week and the gold on hand; an empty Invest plans with all of it",
+    covers = { "fal-367-plan-top-row" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    phases = {
+      function(P)
+        P.step("an earlier version kept 50g back from the Plan")
+        P.game("the saved settings hold a Plan reserve of 50g", function() P.db().settings.planReserve = 500000 end)
+      end,
+      function(P)
+        local A = P.A
+        local U = A.Util
+        P.step("open the Plan after the update")
+        P.open("plan")
+        P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
+        local pv = sniperPage(P).planView
+        local gold = GetMoney()
+        P.eq(A.DB.Get().settings.planReserve, nil, "the old reserve is gone from the settings")
+        P.eq(A.DB.Get().settings.planInvest, nil, "Invest is empty")
+        P.eq(pv.result.amount, gold, "an empty Invest plans with all the gold on hand, nothing kept back")
+        P.eq(pv.box.edit.placeholder:GetText(), U.PlainMoney(gold), "the empty Invest box offers the gold on hand")
+
+        P.step("read the top row from left to right")
+        local function right(f) local l, _, w = f:GetRect(); return l + w end
+        local investLabel
+        for _, r in ipairs({ pv.frame:GetRegions() }) do
+          if r.GetText and P.Ids.plain(r:GetText() or ""):upper() == "INVEST" then investLabel = r end
+        end
+        if not P.expect(investLabel, "the Invest label is drawn") then return end
+        local order = { { "Invest label", investLabel }, { "Invest box", pv.box }, { "Min profit box", pv.minBox },
+          { "Quick", pv.quick }, { "Week", pv.week }, { "gold on hand", pv.hint } }
+        for i = 2, #order do
+          P.expect(order[i][2]:GetLeft() >= right(order[i - 1][2]) - 0.5, order[i][1] .. " sits right of " .. order[i - 1][1])
+        end
+        P.expect(math.abs(right(pv.hint) - right(pv.frame)) <= 3, "the gold on hand sits at the right end")
+        P.expect(pv.hint:GetText():find("on hand", 1, true), "the right end says the gold is on hand", pv.hint:GetText())
+        P.notSee("Reserve", "the top row has no Reserve")
+        P.look("plan top row")
+
+        P.step("amounts take gold, silver and copper, and silver rolls over")
+        P.type(pv.box.edit, "1050s", { enter = true })
+        P.eq(A.DB.Get().settings.planInvest, 105000, "1050s is saved as 10g 50s")
+        P.eq(pv.box:GetText(), "10g 50s", "the box shows 10g 50s")
+        P.eq(pv.result.amount, 105000, "the Plan invests the typed amount")
+        P.type(pv.box.edit, "", { enter = true })
+        P.eq(A.DB.Get().settings.planInvest, nil, "an empty box clears the amount")
+        P.eq(pv.result.amount, gold, "and the Plan is back to all the gold on hand")
+
+        P.step("the smallest window folds Quick and Week under the boxes")
+        P.size(840, 498)
+        P.textSize("largest")
+        local ml, _, mw = pv.minBox:GetRect()
+        local ql, qb, _, qh = pv.quick:GetRect()
+        local _, mb = pv.minBox:GetRect()
+        P.expect(ql >= ml + mw - 0.5 or qb + qh <= mb + 0.5, "Quick never sits on the Min profit box")
+        P.expect(right(pv.week) <= right(pv.frame) + 0.5, "Week stays on the page")
+        P.expect(pv.hint:GetText() == "" or right(pv.hint) <= right(pv.frame) + 0.5, "the gold on hand stays on the page")
+        P.look("plan top row, smallest")
+        P.textSize("normal")
+        P.size(960, 588)
+
+        P.step("Settings has no Plan reserve")
+        P.open("settings")
+        P.type(P.view().pages.settings.search.edit, "reserve")
+        P.see("No setting matches.", "nothing in Settings keeps gold back from the Plan")
+      end,
+    },
+  },
+  {
+    name = "goblinomics-plan-scan-hint",
+    title = "An empty Plan says to scan the AH in Sniper for new buys",
+    covers = { "fal-372-plan-scan-hint" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local HINT = "scan the AH in Sniper for new buys"
+      P.step("a Min profit nothing reaches")
+      P.open("plan")
+      P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
+      local pv = sniperPage(P).planView
+      P.type(pv.minBox.edit, "9999g", { enter = true })
+      P.eq(#pv.result.steps, 0, "nothing reaches 9999g")
+      P.see("Lower Min profit, or " .. HINT .. ".", "the empty plan says where new buys come from")
+      P.look("plan, nothing reaches the minimum")
+      P.type(pv.minBox.edit, "", { enter = true })
+
+      P.step("only Sniper on, and no scan yet")
+      P.game("modules off in the saved settings", function()
+        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+      end)
+      P.open("snipe")
+      P.open("plan")
+      P.eq(#pv.result.steps, 0, "there is nothing to invest in")
+      P.see("Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts.",
+        "the empty plan names the scan as the way to new buys")
+      P.see("Scan the AH in Sniper", "the banner points at the scan")
+      P.look("plan, nothing to invest in")
+      P.click("Open Sniper")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Sniper lands on the Sniper tool")
+    end,
+  },
+  {
+    name = "goblinomics-plan-picks",
+    title = "With no Sniper scan the Plan buys Recommended deals one unit each, its Profit matches the summary, and a sold-out deal leaves",
+    covers = { "fal-364-plan-picks" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local DAYS, ID = 14, 7077
+      local function planRows(pv)
+        local out = {}
+        for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
+          local d = c.f.data
+          if d and not d.divider and d.itemID then out[#out + 1] = { d = d, row = c.f } end
+        end
+        return out
+      end
+      local function pickRow(pv)
+        for _, r in ipairs(planRows(pv)) do if r.d.itemID == ID then return r end end
+      end
+      local function cellText(pv, row, key)
+        for i, col in ipairs(pv.list.columns) do
+          if col.key == key then local c = row.cells and row.cells[i]; return c and c.fs and P.Ids.plain(c.fs:GetText() or "") or "" end
+        end
+        return ""
+      end
+
+      P.step("the player keeps to buying: Disenchant, Vendor and Crafts are off")
+      P.game("modules off in the saved settings", function()
+        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+      end)
+      P.step("Auctionator sees one real dip")
+      -- usual 28g, 15g today, steady for two weeks, about four units a day leave short listings
+      auctionatorPrices(P, ID, { lows = dipToday(280000, DAYS, 150000), listed = listedFalling(60, 4, DAYS) })
+      auctionatorScanned(P)
+      P.wait(65) -- the add-on reads Auctionator's prices again after a minute
+      P.open("snipe")
+      P.see("Recommended (1)", "Sniper recommends the dip")
+
+      P.step("the Plan buys the Recommended deal without a scan")
+      P.open("plan")
+      P.wait(2)
+      local pv = sniperPage(P).planView
+      P.eq(A.Sniper.Status().total, 0, "there is no Sniper scan this session")
+      local r = pickRow(pv)
+      if not P.expect(r, "the Plan lists the Recommended deal") then return end
+      P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
+      P.eq(r.d.gold, 150000, "at the price Auctionator saw")
+      local tip = P.hover(r.row) or ""
+      P.expect(tip:find("as Auctionator saw it today, not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
+      P.unhover()
+      P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
+      P.look("plan with a Recommended deal")
+
+      P.step("Profit is the expected profit the summary adds up")
+      local sum = 0
+      for _, x in ipairs(planRows(pv)) do
+        if x.d.step then sum = sum + math.floor(x.d.net + 0.5) end
+        local want = P.Ids.plain(A.UI.Skin.Signed(math.floor(x.d.net + 0.5), A.Util.CoinsShort)):gsub("%s", "")
+        P.eq(cellText(pv, x.row, "profit"):gsub("%s", ""), want, tostring(x.d.itemName) .. ": the Profit cell shows the expected profit")
+        P.expect(x.d.net < x.d.profit or x.d.chance >= 1, tostring(x.d.itemName) .. ": expected profit is under the profit if everything sells")
+      end
+      P.expect(math.abs(sum - math.floor(pv.result.totals.net + 0.5)) <= #planRows(pv), "the funded rows' Profit adds up to the summary (" .. sum .. " against " .. pv.result.totals.net .. ")")
+
+      P.step("a click opens the deal in Sniper Recommended")
+      P.click(r.row)
+      P.see("Open in Sniper", "the detail offers Sniper")
+      P.click("Open in Sniper")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "the click lands on Sniper")
+      P.expect(sniperPage(P).plist.frame:IsVisible(), "on the Recommended list")
+      P.expect(rowOf(P, sniperPage(P).plist, function(d) return d.itemID == ID end), "the deal's row is on screen")
+
+      P.step("the deal sells out at the next scan")
+      P.game("this morning's scan record shows the dip sold out", function()
+        local db, now = A.DB.Get(), time()
+        local house = A.ScanDiff.House(A.Sniper.ResaleAH())
+        db.scanDiff = db.scanDiff or {}
+        db.scanDiff[house] = db.scanDiff[house] or {}
+        db.scanDiff[house][ID] = { { now - 3600, 6, 150000 }, { now - 60, 0 } }
+      end)
+      P.open("plan")
+      P.wait(2)
+      P.expect(pickRow(pv) == nil, "a deal sold out since Auctionator saw it leaves the Plan")
+      P.look("plan after the deal sold out")
     end,
   },
 
@@ -1137,7 +1346,8 @@ return {
     run = function(P)
       P.step("disenchant deal listings")
       P.open("de")
-      P.see("Gear by profit if disenchanted")
+      P.wait(3) -- the walk over Auctionator's prices runs over a few frames
+      P.see("Gear that makes money disenchanted")
       P.see("DE VALUE")
       P.see("measured")
       P.look("Disenchant deals")
@@ -1179,7 +1389,7 @@ return {
     run = function(P)
       local A = P.A
       local DD = A.DEDeals
-      local function header() return P.text():match("(%d+) of (%d+) profitable") end
+      local function header() return tonumber(oneLine(P.text()):match("cut: (%d+) deals")) end
       local function shown(list)
         local n = 0
         for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do if c.f.data and c.f.data.itemID then n = n + 1 end end
@@ -1188,11 +1398,10 @@ return {
 
       P.step("read the header with every deal listed")
       P.open("de")
+      P.wait(3)
       local dp = sniperPage(P)
-      local good, all = header()
-      if not P.expect(good and all, "the Disenchant header reads \"N of M profitable\"") then return end
-      good, all = tonumber(good), tonumber(all)
-      P.expect(good > 0 and all > good, "some deals are profitable and some are not (" .. good .. " of " .. all .. ")")
+      local all = header()
+      if not P.expect(all, "the Disenchant header reads \"N deals\"") then return end
       P.eq(#dp.de.rows, all, "the list keeps a row for every deal")
       local limit = 10
       P.expect(all > limit, "the list holds more deals than the limit this journey sets (" .. all .. ")")
@@ -1208,13 +1417,198 @@ return {
       P.open("de")
       P.wait(1)
       P.eq(shown(dp.de.list), limit, "the list now shows only " .. limit .. " rows")
-      local good2, all2 = header()
-      P.eq(tonumber(good2), good, "the header still counts every profitable deal")
-      P.eq(tonumber(all2), all, "the header still counts every deal, not the " .. limit .. " rows")
+      P.eq(header(), all, "the header still counts every deal, not the " .. limit .. " rows")
       P.look("Disenchant deals, past the limit")
       local tip = P.hover("(?)")
-      P.expect(tip and tip:find(good .. " of " .. all .. " profitable", 1, true), "the header's help counts every deal too", tip)
+      P.expect(tip and tip:find(all .. " deals", 1, true), "the header's help counts every deal too", tip)
       P.unhover()
+    end,
+  },
+  {
+    name = "goblinomics-de-deals-money",
+    title = "Disenchant lists only gear that makes money; an old listing or a thin material is counted, not listed",
+    covers = { "fal-344-de-deals" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      -- Raider Shortsword: a disenchant deal on the generated market, priced by its item id; Lesser Astral Essence is one of its materials
+      local SWORD, ESSENCE = 15210, 10998
+      local function rows() return sniperPage(P).de.rows end
+      local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
+      local function header() return tonumber(oneLine(P.text()):match("cut: (%d+) deals")) end
+      local function lookAgain()
+        auctionatorScanned(P)
+        P.wait(65) -- the add-on reads Auctionator's prices again after a minute
+        P.open("crafts")
+        P.open("de")
+        P.wait(3)
+      end
+
+      P.step("the Disenchant list holds only deals")
+      P.open("de")
+      P.wait(3) -- the walk over Auctionator's prices runs over a few frames
+      local n = header()
+      if not P.expect(n and n > 0, "the header counts the deals (\"N deals\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each deal the header counts")
+      for _, r in ipairs(rows()) do
+        P.expect(r.profit > 0, "a listed gear makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.notSee("profitable", "the header no longer counts gear that loses money")
+      P.notSee("Not enough data", "every listing is fresh and every material trusted")
+      local sword = rowFor(SWORD)
+      if not P.expect(sword, "Raider Shortsword is a deal") then return end
+      P.look("disenchant deals")
+
+      P.step("a row's materials are priced at what they sell for within a day")
+      local tip = P.hover(rowOf(P, sniperPage(P).de.list, function(r) return r.itemID == SWORD end))
+      P.expect(tip and tip:find("chance to sell within a day", 1, true), "the tooltip says how the materials are priced", tip)
+      P.expect(tip and tip:find("%d+%% sell"), "each material shows its chance to sell", tip)
+      P.unhover()
+
+      P.step("Auctionator last saw the Raider Shortsword two days ago")
+      auctionatorLastSaw(P, SWORD, 2)
+      lookAgain()
+      P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone from the list")
+      P.eq(header(), n - 1, "the header counts one deal fewer")
+      P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
+      local help = P.hover("(?)")
+      P.expect(help and help:find("Not enough data for 1 more: 1 listings last seen over a day ago", 1, true), "the help says the listing is old", help)
+      P.unhover()
+      P.look("disenchant with an old listing")
+
+      P.step("the listing is fresh again, but Lesser Astral Essence has only two days of prices")
+      auctionatorLastSaw(P, SWORD, nil)
+      auctionatorPrices(P, ESSENCE, { lows = { 1900, 1880 }, listed = { 40, 38 } })
+      lookAgain()
+      P.expect(not rowFor(SWORD), "the sword pays only on the essence, whose price is too thin to trust: not listed")
+      P.see("Not enough data for", "the header counts gear it cannot trust")
+      help = oneLine(P.hover("(?)") or "")
+      local thin = tonumber(help:match("(%d+) with materials whose prices are too thin"))
+      P.expect(thin and thin >= 1, "the help counts gear that pays only on a thin material", help)
+      P.expect(help:find(" 0 listings last seen over a day ago", 1, true), "no listing is old any more", help)
+      P.unhover()
+      for _, r in ipairs(rows()) do
+        P.expect(r.profit > 0, "a listed gear still makes money: " .. tostring(r.itemName))
+      end
+      P.look("disenchant with a thin material")
+    end,
+  },
+  {
+    name = "goblinomics-vendor-deals-money",
+    title = "Vendor lists only items under the vendor price; an old listing is counted, and gear to use then vendor waits for its setting",
+    covers = { "fal-344-vendor-deals" },
+    features = { "Goblinomics tools", "Setup, profiles and settings" },
+    boot = { pro = true },
+    run = function(P)
+      local SWORD = 15210 -- Raider Shortsword, listed under its vendor price on the generated market
+      local function rows() return sniperPage(P).vd.rows end
+      local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
+      local function header() return tonumber(oneLine(P.text()):match("Items under the vendor price: (%d+) deals")) end
+      local function useRows()
+        local out = {}
+        for _, r in ipairs(rows()) do if r.kind ~= "under" then out[#out + 1] = r end end
+        return out
+      end
+      local function setGear()
+        P.open("settings")
+        local page = P.view().pages.settings
+        P.type(page.search.edit, "List gear to use then vendor")
+        P.click({ pattern = "List gear to use then vendor", within = page.hits })
+        P.click("List gear to use then vendor")
+        P.open("vendor")
+        P.wait(3)
+      end
+
+      P.step("Vendor lists only what you can buy under a vendor's price")
+      P.open("vendor")
+      P.wait(3)
+      local n = header()
+      if not P.expect(n and n > 0, "the header counts the deals (\"N deals\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each deal")
+      for _, r in ipairs(rows()) do
+        P.expect(r.kind == "under" and r.profit > 0, "a listed item makes money at a vendor: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.notSee("use, then vendor", "gear that loses money is off by default")
+      P.notSee("Gear to use, then vendor")
+      if not P.expect(rowFor(SWORD), "Raider Shortsword is under its vendor price") then return end
+      P.look("vendor deals")
+
+      P.step("Auctionator last saw the Raider Shortsword two days ago")
+      auctionatorLastSaw(P, SWORD, 2)
+      auctionatorScanned(P)
+      P.wait(65)
+      P.open("crafts")
+      P.open("vendor")
+      P.wait(3)
+      P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone")
+      P.eq(header(), n - 1, "the header counts one deal fewer")
+      P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
+      local tip = P.hover("(?)")
+      P.expect(tip and tip:find("their listings were last seen over a day ago", 1, true), "the help says why it is not listed", tip)
+      P.unhover()
+      P.look("vendor with an old listing")
+
+      P.step("the player turns on gear to use, then vendor")
+      setGear()
+      local use = useRows()
+      P.expect(#use > 0, "gear to use then vendor is listed with its setting on")
+      for _, r in ipairs(use) do
+        P.expect(r.profit <= 0, "a use-then-vendor row shows its loss: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.see("use, then vendor")
+      P.see("Gear to use, then vendor: " .. #use .. ".", "the header counts them apart from the deals")
+      P.eq(header(), n - 1, "the deal count leaves them out")
+      P.look("vendor with gear to use")
+
+      P.step("and turns it off again")
+      setGear()
+      P.eq(#useRows(), 0, "the setting off hides the losing rows again")
+      P.notSee("use, then vendor")
+    end,
+  },
+  {
+    name = "goblinomics-crafts-money",
+    title = "Crafts lists only recipes that make money, and counts a craft whose product price is too thin to trust",
+    covers = { "fal-344-crafts" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local GRENADE, DAYS = 4390, 14 -- Iron Grenade: the generated character knows it, and it loses money at today's prices
+      local function rows() return sniperPage(P).rows or {} end
+      local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
+      local function lookAgain()
+        auctionatorScanned(P)
+        P.wait(65)
+        P.open("market")
+        P.open("crafts")
+      end
+
+      P.step("Crafts lists only recipes that make money")
+      P.open("crafts")
+      local n = tonumber(oneLine(P.text()):match("(%d+) recipes by profit"))
+      if not P.expect(n and n > 0, "the header counts the recipes (\"N recipes by profit\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each recipe the header counts")
+      for _, r in ipairs(rows()) do
+        P.expect((r.profit or 0) > 0, "a listed recipe makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.expect(not rowFor(GRENADE), "Iron Grenade loses money: not listed")
+      P.notSee("Not enough data")
+      P.look("crafts that make money")
+
+      P.step("Iron Grenade sells for 9g today, but Auctionator has two days of its prices")
+      auctionatorPrices(P, GRENADE, { recorded = true, lows = { 90000, 91000 }, listed = { 100, 98 } })
+      lookAgain()
+      P.expect(not rowFor(GRENADE), "a product price too thin to trust is not listed")
+      P.see("Not enough data for 1 more (scan the AH).", "the header counts the craft that would pay at today's price")
+      P.look("crafts with a thin product")
+
+      P.step("two weeks of steady prices: Iron Grenade is a craft")
+      auctionatorPrices(P, GRENADE, { recorded = true, lows = steadyLows(90000, DAYS), listed = listedFalling(100, 4, DAYS) })
+      lookAgain()
+      local g = rowFor(GRENADE)
+      P.expect(g and g.profit > 0, "with trusted prices Iron Grenade is listed with its profit")
+      P.notSee("Not enough data", "nothing is left to count")
+      P.look("crafts with a trusted product")
     end,
   },
   {
@@ -1261,6 +1655,7 @@ return {
       local function clickRow(label, key, listName, lst, pickRow, maxOf, ahOpen)
         P.step(label .. (ahOpen and " with the AH open" or " with the AH shut"))
         P.open(key)
+        P.wait(3) -- the walk over Auctionator's prices runs over a few frames
         dp = sniperPage(P)
         local row = pickRow()
         if not P.expect(row ~= nil, label .. " lists a deal to click") then return end
@@ -1301,17 +1696,25 @@ return {
             if d.de and d.profit > 0 then n = n + 1; return n == skip + 1 end
           end)
         end, function(d) return d.de end, ahOpen)
-        -- Vendor: an item under the vendor price, then (AH open) a gear row to use then vendor
+        -- Vendor: an item under the vendor price; with the AH open, another so the list grows (gear to use then vendor
+        -- loses money and is off by default)
         clickRow("Vendor", "vendor", "Ledger Vendor", sniperPage(P).vd, function()
-          return rowFor(sniperPage(P).vd.list, function(d) return d.kind == (ahOpen and "use" or "under") end)
-        end, function(d) return d.kind == "under" and d.vendor or d.price end, ahOpen)
+          local n = 0
+          return rowFor(sniperPage(P).vd.list, function(d)
+            if d.kind == "under" then n = n + 1; return n == skip + 1 end
+          end)
+        end, function(d) return d.vendor end, ahOpen)
       end
 
       P.step("a second click on the same row does not duplicate it")
       P.open("vendor")
+      P.wait(3)
       local list = listItems("Ledger Vendor")
       local n = #list
-      P.click(rowFor(sniperPage(P).vd.list, function(d) return d.kind == "use" end))
+      local seen = 0
+      P.click(rowFor(sniperPage(P).vd.list, function(d)
+        if d.kind == "under" then seen = seen + 1; return seen == 2 end
+      end))
       P.eq(#(listItems("Ledger Vendor")), n, "the same item is not added twice")
       P.expect(listItems("Ledger Disenchant") ~= nil, "the Disenchant list is still there")
     end,
@@ -1346,6 +1749,7 @@ return {
       local function rowClicks(label, listName, open, pick, many)
         P.step(label .. ": Shift-click opens Market")
         open()
+        P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
         local row = pick()
         if not P.expect(row ~= nil, label .. " lists a row to click") then return end
         local d = row.data
@@ -1360,6 +1764,7 @@ return {
 
         P.step(label .. ": a plain click still fills the shopping list")
         open()
+        P.wait(3)
         row = pick()
         if not P.expect(row ~= nil, label .. " still lists the row after coming back") then return end
         P.click(row)
@@ -1414,14 +1819,14 @@ return {
       local st = A.DB.Get().settings
       local pending = "Looking through Auctionator's prices for deals..."
       for _, spec in ipairs({
-        { key = "de", age = 7, recover = "14 days", text = "Gear by profit if disenchanted" },
-        { key = "vendor", age = 1, recover = "7 days", text = "Items under the vendor price" },
+        { key = "de", fail = 3, recover = "1s", text = "Gear that makes money disenchanted" },
+        { key = "vendor", fail = 4, recover = "2s", text = "Items under the vendor price" },
       }) do
         P.step(spec.key .. ": a price read fails three times")
         local attempts, logged = 0, false
         P.game("Auctionator prices cannot be read", function()
           -- Use a new hard key so neither view can fall back to an older price snapshot.
-          st.sniperMaxAgeDays = spec.age
+          st.dealMinProfit = spec.fail
           A.History.Keys = function() attempts = attempts + 1; error("test price reader fault") end
           A.UI.LogOnce = function(key, message)
             if key == "deals-walk" and message:find("test price reader fault", 1, true) then logged = true
@@ -1442,9 +1847,13 @@ return {
         A.History.Keys, A.UI.LogOnce = realKeys, realLog
         P.open("settings")
         local page = P.view().pages.settings
-        P.type(page.search.edit, "My list: max Auctionator price age")
-        P.click({ pattern = "My list: max Auctionator price age", within = page.hits })
-        P.choose(spec.age == 1 and "1 day" or (spec.age .. " days"), spec.recover)
+        P.type(page.search.edit, "Min profit per deal")
+        P.click({ pattern = "Min profit per deal", within = page.hits })
+        local field
+        for _, c in ipairs(P.all({ kind = "EditBox", within = P.window() })) do
+          if c.f ~= page.search.edit then field = c.f; break end
+        end
+        P.type(field, spec.recover, { enter = true })
         local frameCount, lastFrame, ms = 0, nil, 0
         -- Give each unit of walk work a deterministic profiler cost: we assert yielding, not machine speed.
         debugprofilestop = function()

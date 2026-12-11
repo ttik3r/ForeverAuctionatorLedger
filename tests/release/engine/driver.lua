@@ -359,6 +359,17 @@ function Driver.new(ctx)
       P.slash("/fal " .. key)
     end
   end
+  -- A tab of the open Settings section by its key (Settings.TABS), clicked as a player does: its button, or the
+  -- More menu when the button did not fit the row.
+  function P.settingsTab(key)
+    local page = P.view().pages.settings
+    local bar = page.tabBars[page.section]
+    local b = bar and bar.buttons[key]
+    if not b then return P.emit("missing-control", "fail", "settings tab " .. key, "the " .. tostring(page.section) .. " section has no tab " .. key) end
+    if b:IsVisible() then return P.click(b) end
+    P.click(bar.flow.more)
+    return P.pick(A.Settings.TabDef(page.section, key).label)
+  end
   function P.ah(open)
     if open then
       act("open the Auction House", false, PG.setMode, "ah")
