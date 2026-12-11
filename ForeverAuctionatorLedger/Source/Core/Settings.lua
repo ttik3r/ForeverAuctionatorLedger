@@ -162,6 +162,7 @@ SE.NO_CONTROL = {
   vendorView = "the Vendor list's own view switch",
   cratesView = "the Crates list's own view switch",
   activityView = "the Activity page's own view switch",
+  farmingView = "the Farming page's own view switch",
   columns = "list column widths, hidden columns and column order (drag a header edge, right-click a header; Reset columns there)",
   statsSection = "the Stats page's own section",
   planInvest = "typed on the Plan page, with Quick and Week",

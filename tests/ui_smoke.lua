@@ -320,9 +320,9 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has six tabs, Crafts between Market and Bags; trading navigation is separate.
+-- The Ledger nav has seven tabs, Farming after Activity, Crafts between Market and Bags; trading navigation is separate.
 do
-  local order, last = { "ledger", "activity", "market", "crafts", "bags", "stats" }, -1
+  local order, last = { "ledger", "activity", "farming", "market", "crafts", "bags", "stats" }, -1
   for _, key in ipairs(order) do
     local tab = view.tabs[key]
     check(tab, "nav tab " .. key .. " missing")
@@ -331,6 +331,114 @@ do
     last = l or last
   end
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
+end
+
+-- FAL-285 / FAL-71: the Farming tab through clicks: the Gathering view (tiles, a place row selects, only the arrow opens
+-- it, a subzone row, the detail tabs, a gather kind chip), then Mobs & Drops (chips, a suggestion fills the Drop finder)
+do
+  local savedRange = A.UI.Settings().range
+  A.UI.SetRange("all"); A.UI.ChangedNow()
+  goTo("Farming", "farming")
+  local fp = view.pages.farming
+  check(fp.view == "gathering", "Farming should open on Gathering")
+  local t = visibleTexts()
+  for _, s in ipairs({ "GATHERS", "VALUE GOT", "GOLD PER HOUR", "BEST PLACE", "WHERE", "Items got", "Trips", "What to gather" }) do
+    check(t:find(s, 1, true), "Farming Gathering should show " .. s)
+  end
+  check(#fp.places.rows > 0 or (fp.places.data and #fp.places.data > 0) or rowWhere(function(d) return d.place ~= nil end),
+    "the playground's loot should list gathering places")
+  local zrow = rowWhere(function(d) return d.place ~= nil and not d.sub and #d.place.subs > 0 end)
+  check(zrow, "a zone row with subzones")
+  if zrow then
+    local zone = zrow._pgData.place.zone
+    click(zrow, "zone row"); tickSeconds(0.2)
+    check(fp.sel and fp.sel.zone == zone and fp.sel.sub == nil, "a row click selects the zone")
+    check(not fp.open[zone], "a row click does not open the zone")
+    check((fp.detailTitle:GetText() or ""):find(zone, 1, true), "the detail names the selected zone")
+    local arrow
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f._cname == "Button" and f._fs and f._fs:GetText() == "+" and visible(f) and f:GetParent() and f:GetParent():GetParent() == zrow then arrow = f end
+    end
+    click(arrow, "zone arrow"); tickSeconds(0.2)
+    check(fp.open[zone] == true, "the arrow opens the zone")
+    local srow = rowWhere(function(d) return d.sub == true and d.place.zone == zone end)
+    check(srow, "the open zone lists its subzones")
+    if srow then
+      local sub = srow._pgData.place.subzone
+      click(srow, "subzone row"); tickSeconds(0.2)
+      check(fp.sel.sub == sub, "a subzone row selects the subzone")
+      check(visibleTexts():find("ITEM", 1, true), "a subzone's figures name its item")
+    end
+    click(visibleButton("Trips"), "Trips tab"); tickSeconds(0.2)
+    check(fp.detailLists.trips.frame:IsShown() and not fp.detailLists.items.frame:IsShown(), "the Trips tab shows the trips")
+    click(visibleButton("What to gather"), "What to gather tab"); tickSeconds(0.2)
+    check(fp.detailLists.what.frame:IsShown(), "the What to gather tab shows its list")
+    click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
+  end
+  click(visibleButton("Mining"), "Mining chip"); tickSeconds(0.2)
+  check(fp.kind == "ore", "the Mining chip picks ore")
+  for _, p in ipairs(fp:Data().G.places) do check(p.kinds.ore == p.gathers, "Mining shows only ore gathers, " .. p.zone) end
+  click(visibleButton("All"), "All chip"); tickSeconds(0.2)
+  check(fp.kind == nil, "All shows every gather kind")
+  checkNoErrors("farming gathering")
+
+  click(visibleButton("Mobs & Drops"), "Mobs & Drops view"); tickSeconds(0.3)
+  check(fp.view == "mobs" and A.DB.Get().settings.farmingView == "mobs", "the Mobs & Drops view is shown and remembered")
+  t = visibleTexts()
+  for _, s in ipairs({ "MOBS BY GOLD PER KILL", "DROP FINDER", "RECIPE DROPS", "Open world", "Type an item to see which mobs dropped it" }) do
+    check(t:find(s, 1, true), "Mobs & Drops should show " .. s)
+  end
+  check(not visible(fp.kindChips.all), "the gather chips hide in Mobs & Drops")
+  check(rowWhere(function(d) return d.mob ~= nil and d.kills ~= nil end), "the playground's mob loot should list mobs")
+  click(fp.worldChip, "Open world chip"); tickSeconds(0.2)
+  check(rowWhere(function(d) return d.mob ~= nil and d.kills ~= nil and d.mob.inst end) == nil, "Open world hides instance mobs")
+  click(fp.worldChip, "Open world chip again"); tickSeconds(0.2)
+  local sug = fp.suggest[1]
+  check(visible(sug) and sug.query, "a suggestion chip from the mobs' drops")
+  if visible(sug) then
+    click(sug, "suggestion chip"); tickSeconds(0.3)
+    check(fp.searchBox:GetText() == sug.query, "the suggestion fills the Drop finder")
+    check(rowWhere(function(d) return d.rate ~= nil end), "the Drop finder lists the mobs that dropped " .. tostring(sug.query))
+    check(visibleTexts():find("kills", 1, true), "Dropped on reads N of M kills")
+  end
+  fp.searchBox:SetText("zzzz-no-such-item"); tickSeconds(0.3)
+  check(visibleTexts():find("No kills recorded that dropped", 1, true), "an unknown item shows the no-match text")
+  fp.searchBox:SetText(""); tickSeconds(0.2)
+  click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
+  check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
+  checkNoErrors("farming mobs")
+  do -- new records rebuild the shown page at most every few seconds; a pick rebuilds it at once
+    A.UI.ChangedNow(); tickSeconds(0.5)
+    local c0 = fp.cache
+    check(c0 and c0.v == A.Data.version, "a pick rebuilds the Farming data at once")
+    A.Data.OtherChanged(); tickSeconds(1)
+    check(fp.cache == c0, "a loot pickup does not rebuild the Farming data at once")
+    tickSeconds(5)
+    check(fp.cache ~= c0 and fp.cache.v == A.Data.version, "the Farming data catches up with new records within a few seconds")
+    local c1 = fp.cache
+    A.Data.OtherChanged(); tickSeconds(0.5)
+    click(visibleButton("Mining"), "Mining chip"); tickSeconds(0.5)
+    check(fp.cache ~= c1 and fp.cache.v == A.Data.version, "a gather chip rebuilds at once, new records included")
+    click(visibleButton("All"), "All chip"); tickSeconds(0.5)
+  end
+  do -- /fal farming in Goblinomics mode opens the page with no tab and says it is a Ledger-mode tab
+    local oldPrint, printed, wasPro = A.Print, {}, A.Mode.Pro()
+    A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    A.Mode.Set(false); tickSeconds(0.3)
+    PG.slash("/fal farming"); tickSeconds(0.3)
+    local ledgerHint = #printed
+    A.Mode.Set(true); tickSeconds(0.3); printed = {}
+    PG.slash("/fal farming"); tickSeconds(0.3)
+    A.Print = oldPrint
+    check(ledgerHint == 0, "/fal farming says nothing in Ledger mode")
+    check(view.page == "farming" and visible(fp.frame), "/fal farming opens the Farming page in Goblinomics mode")
+    check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal farming in Goblinomics mode names it a Ledger-mode tab, got " .. tostring(printed[1]))
+    A.Mode.Set(wasPro); tickSeconds(0.3)
+  end
+  checkNoErrors("farming refresh and slash")
+  A.UI.SetRange(savedRange); A.UI.ChangedNow()
+  goTo("Ledger", "ledger")
 end
 
 -- Ledger (default page): search, five tiles, net worth | profit curve | where gold came from, recent list to the bottom
@@ -759,7 +867,7 @@ end
 do
   goTo("Ledger", "ledger")
   local prev = -1
-  for _, label in ipairs({ "Ledger", "Activity", "Market", "Bags", "Stats" }) do
+  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Bags", "Stats" }) do
     local b = visibleButton(label)
     check(b, "Ledger nav tab " .. label .. " is missing")
     local l = b and b:GetRect()
@@ -7376,7 +7484,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Market,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
   -- a stored Goblinomics section falls back to General in Ledger mode
   sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)
@@ -8831,9 +8939,9 @@ do
   end
   checkNoErrors("modules trading tabs")
 
-  -- Ledger mode: the page tabs follow Market, Bags and Stats; Ledger and Activity stay
+  -- Ledger mode: the page tabs follow Farming, Market, Bags and Stats; Ledger and Activity stay
   A.Mode.Set(false); tickSeconds(0.2); goTo("Ledger", "ledger")
-  for _, k in ipairs({ "market", "bags", "stats" }) do
+  for _, k in ipairs({ "farming", "market", "bags", "stats" }) do
     check(visible(view.tabs[k]), "nav tab " .. k .. " should show with its module on")
     M.Set(k, false); tickSeconds(0.2)
     check(not visible(view.tabs[k]), "nav tab " .. k .. " still shown with the module off")
@@ -8845,7 +8953,7 @@ do
   end
 
   -- a way in to a page that is off: one chat line, the window stays where it is
-  for _, k in ipairs({ "market", "bags", "stats" }) do
+  for _, k in ipairs({ "farming", "market", "bags", "stats" }) do
     M.Set(k, false)
     local label = M.Label(k)
     local out = lines(function() PG.slash("/fal " .. k); tickSeconds(0.1) end)
@@ -9046,7 +9154,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Bags,Stats", "Opens on should drop Market, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Bags,Stats", "Opens on should drop Market, got " .. table.concat(names, ","))
   end
   M.Set("market", true)
   click(sp.rows.modules, "settings Modules last"); tickSeconds(0.2)

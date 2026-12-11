@@ -405,8 +405,9 @@ end
 -- shown); something between that and their needed width (header pieces, the widest value; a bar or sparkline down
 -- to 70% of its width); above the normal text size, the needed width with the columns that have col.drop
 -- hidden (highest first, never the sorted column); the needed width with the flexible columns down to half their
--- room; something between that and the least width (the header pieces: values truncate); the least widths scaled
--- down.
+-- room; something between that and the least width (the header pieces: values truncate; col.minWidth px, grown
+-- with the text, for a column whose header is no measure of its content, such as an untitled button); the least
+-- widths scaled down.
 local function sumOn(list, t)
   local n = 0
   for i = 1, #list.columns do
@@ -446,6 +447,10 @@ local function layoutColumns(list)
         pref[i], need[i], least[i] = base, base, part
       elseif c.width then
         local word, part = headerNeed(list, list.headers[i])
+        if c.minWidth then
+          local m = math.floor(c.minWidth * sc + 0.5)
+          word, part = math.max(word, m), math.max(part, m)
+        end
         local base, fit = math.floor(c.width * sc + 0.5), list.fit[i]
         pref[i] = math.max(base, word, fit or 0)
         -- a bar or a sparkline draws in less room; a text value needs its width

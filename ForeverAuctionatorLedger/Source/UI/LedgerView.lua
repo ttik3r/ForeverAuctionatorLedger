@@ -26,6 +26,7 @@ local ADDON_TITLE = "Forever Auctionator Ledger"
 local PAGES = {
   { key = "ledger", name = "ledger", label = L["Ledger"], make = "CreateLedgerPage", modes = { ledger = true, gob = true } },
   { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true, gob = true } },
+  { key = "farming", name = "farming", label = L["Farming"], make = "CreateFarmingPage", modes = { ledger = true } },
   { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
   { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },

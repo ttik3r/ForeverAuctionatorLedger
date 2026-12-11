@@ -160,6 +160,36 @@ local function modePass(ctx, cell, pro, opts)
     ap:SetView(saved or "ah")
   end
 
+  -- Farming (FAL-285, FAL-71): Gathering with a place open and a subzone picked, each detail tab, then Mobs & Drops
+  -- with the Drop finder filled
+  if openPage("farming", "farming") then
+    local fp = view.pages.farming
+    local savedView, savedRange = A.UI.Settings().farmingView, A.UI.Settings().range
+    A.UI.SetRange("all"); A.UI.ChangedNow()
+    fp:SetView("gathering")
+    state("farming gathering")
+    local G = fp:Data().G
+    local z = G.places[1]
+    if z then
+      fp:Toggle(z.zone)
+      if z.subs[1] then fp:Select(z.zone, z.subs[1].subzone) end
+      for _, tab in ipairs({ "items", "trips", "what" }) do
+        fp:SetTab(tab)
+        state("farming gathering " .. tab)
+      end
+      fp:SetTab("items")
+      fp:Toggle(z.zone)
+    end
+    fp:SetView("mobs")
+    if fp.view ~= "mobs" then ctx.fail(mode .. " farming mobs", "Farming did not switch to Mobs & Drops") end
+    state("farming mobs")
+    local q = fp.suggest[1] and fp.suggest[1].query
+    if q then fp:Find(q); state("farming mobs drop finder") end
+    fp:Find("")
+    fp:SetView(savedView == "mobs" and "mobs" or "gathering")
+    A.UI.SetRange(savedRange); A.UI.ChangedNow()
+  end
+
   -- Market: the busiest items
   local picks = {}
   if openPage("market", "market") then

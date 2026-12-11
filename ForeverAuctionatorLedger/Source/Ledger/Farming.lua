@@ -1,0 +1,364 @@
+-- Farming (FAL-285, FAL-71): what your own loot says about gathering and about mobs, for the Farming tab
+-- (UI/FarmingPage.lua). Pure over the loot records (db.loot and its archive, Ledger/Capture.lua) and the coin loot
+-- (db.other kind "loot"); prices and names come in as functions, so it runs offline in tests.
+--
+-- Gathering: a gather is one node, fishing catch or chest: the loot records of one window (one source GUID, else the
+-- same place within GATHER_JOIN seconds) whose items have a gather kind. A break of BREAK seconds or more between two
+-- gathers of a character starts a new trip. A gather's time is the time since the gather before it in its trip (PAD
+-- for a trip's first), so the time of a place is the sum over its gathers and gold per hour = value / time. Places
+-- are zones, each split into its subzones (the game does not tell the node's name).
+-- Mobs: a kill is one corpse looted (one source GUID). Coin looted from a mob with no item of the same mob within
+-- COIN_JOIN seconds is a kill of its own. Per kill = (coin + the drops' value) / kills. Loot without a source GUID
+-- (read from chat only) cannot be tied to a corpse and is left out of the mobs.
+--
+-- API
+--   Gathering(loot, opts) -> G   opts: price(itemID, vk) -> copper a unit, kind (nil = every gather kind). G = {
+--       gathers, secs, value, gph, best (the place of the most gold per hour with FEW gathers or more, or nil),
+--       places = { place } by gold per hour, best first }; place = { zone, gathers, secs, value, gph, few, top (item id
+--       of the most value), kinds (gather kind -> gathers), subs = { sub } by gold per hour }; sub = { zone, subzone,
+--       kind (its most gathered kind), gathers, secs, value, gph, few, top }
+--   Scope(G, zone, subzone) -> the detail of a place or one of its subzones (subzone nil = the whole zone): { gathers,
+--       secs, value, gph, items = { { itemID, qty, value, each, share } } by value, trips = { { start, secs, gathers,
+--       value, gph } } oldest first, best (the subzone of the most value, zone only), top, last (the last trip's start) }
+--   WhatToGather(G, here, opts) -> { here = rows, elsewhere = rows }   rows { itemID, price, perDay, gold } by gold a
+--       day: the items gathered in `here` (a Scope), then up to ELSEWHERE others gathered anywhere. opts: price(itemID)
+--       -> copper a unit, demand(itemID) -> units the market takes a day (nil = unknown)
+--   Mobs(loot, coins, opts) -> { mob } by gold per kill   coins: coin loot records { t, char, amount, source };
+--       opts: price(itemID, vk). mob = { name, kills, coin, value, perKill, few, level (the newest recorded), zone (where
+--       most of its loot was), inst (looted in an instance), drops = { [itemID] = { qty, kills, value } } }
+--   DropFinder(mobs, query, nameOf, price) -> { { mob, name, n, m, rate, perKill } } by rate: the mobs that dropped an
+--       item whose name holds query (lower case): n of m kills dropped one, perKill = the matching drops' value / m
+--   Suggest(mobs, nameOf, n) -> up to n item names dropped on the most kills
+--   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
+--       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
+local A = AHLedger
+local F = {}
+A.Farming = F
+
+F.BREAK = 15 * 60     -- seconds without a gather that end a trip
+F.PAD = 60            -- seconds counted for a trip's first gather
+F.GATHER_JOIN = 5     -- seconds: records of one place without a source GUID join one gather
+F.COIN_JOIN = 5       -- seconds: coin and items of the same mob looted this close are one corpse
+F.FEW_GATHERS = 10    -- a place with fewer gathers is flagged and cannot be the best place
+F.FEW_KILLS = 20      -- a mob with fewer kills is faded and flagged
+F.ELSEWHERE = 4       -- What to gather: items from other places listed under this place's own
+F.KINDS = { "herb", "ore", "skin", "cloth", "fish", "chest" }
+
+local function gph(value, secs) return secs > 0 and value * 3600 / secs or 0 end
+local function byGph(a, b)
+  if a.gph ~= b.gph then return a.gph > b.gph end
+  return (a.subzone or a.zone or "") < (b.subzone or b.zone or "")
+end
+local function topOf(items)
+  local top, best
+  for id, e in pairs(items) do
+    if not best or e.value > best or (e.value == best and id < top) then top, best = id, e.value end
+  end
+  return top
+end
+local function addItem(items, id, qty, value)
+  local e = items[id]
+  if not e then e = { qty = 0, value = 0 }; items[id] = e end
+  e.qty, e.value = e.qty + qty, e.value + value
+end
+
+-- The gathers of the loot (time order), each { t, char, zone, subzone, kind, secs, trip, value, items }.
+local function gathers(loot, price, kind)
+  local out, state = {}, {}
+  for _, r in ipairs(loot or {}) do
+    local t = r.t
+    if r.gather and (not kind or r.gather == kind) and type(r.itemID) == "number" and type(t) == "number" then
+      local c = r.char or ""
+      local st = state[c]
+      if not st then st = {}; state[c] = st end
+      local key = r.guid or ((r.zone or "") .. "\0" .. (r.subzone or ""))
+      local g = st.g
+      if not (g and g.key == key and t - g.last <= F.GATHER_JOIN) then
+        local trip
+        if st.trip and t - st.t < F.BREAK then trip = st.trip else trip = { start = t } end
+        g = { key = key, t = t, last = t, char = c, zone = r.zone or "", subzone = r.subzone or "", kind = r.gather,
+          secs = trip == st.trip and (t - st.t) or F.PAD, trip = trip, value = 0, items = {} }
+        st.g, st.trip, st.t = g, trip, t
+        out[#out + 1] = g
+      end
+      g.last = t
+      local qty = type(r.qty) == "number" and r.qty or 1
+      local v = qty * (price(r.itemID, r.vk) or 0)
+      g.value = g.value + v
+      addItem(g.items, r.itemID, qty, v)
+    end
+  end
+  return out
+end
+
+local function newPlace(zone, subzone)
+  return { zone = zone, subzone = subzone, gathers = 0, secs = 0, value = 0, items = {}, kinds = {}, list = {} }
+end
+local function addGather(p, g)
+  p.gathers, p.secs, p.value = p.gathers + 1, p.secs + g.secs, p.value + g.value
+  p.kinds[g.kind] = (p.kinds[g.kind] or 0) + 1
+  for id, e in pairs(g.items) do addItem(p.items, id, e.qty, e.value) end
+  p.list[#p.list + 1] = g
+end
+local function finish(p)
+  p.gph, p.few, p.top = gph(p.value, p.secs), p.gathers < F.FEW_GATHERS, topOf(p.items)
+  local kind, n = nil, 0
+  for k, c in pairs(p.kinds) do if c > n or (c == n and k < kind) then kind, n = k, c end end
+  p.kind = kind
+  return p
+end
+
+function F.Gathering(loot, opts)
+  opts = opts or {}
+  local price = opts.price or function() return 0 end
+  local list = gathers(loot, price, opts.kind)
+  local G = { gathers = 0, secs = 0, value = 0, places = {}, list = list }
+  local byZone = {}
+  for _, g in ipairs(list) do
+    G.gathers, G.secs, G.value = G.gathers + 1, G.secs + g.secs, G.value + g.value
+    local z = byZone[g.zone]
+    if not z then z = newPlace(g.zone); z.bySub = {}; z.subs = {}; byZone[g.zone] = z; G.places[#G.places + 1] = z end
+    addGather(z, g)
+    local s = z.bySub[g.subzone]
+    if not s then s = newPlace(g.zone, g.subzone); z.bySub[g.subzone] = s; z.subs[#z.subs + 1] = s end
+    addGather(s, g)
+  end
+  G.gph = gph(G.value, G.secs)
+  for _, z in ipairs(G.places) do
+    finish(z)
+    for _, s in ipairs(z.subs) do finish(s) end
+    table.sort(z.subs, byGph)
+    if not z.few and (not G.best or z.gph > G.best.gph) then G.best = z end
+  end
+  table.sort(G.places, byGph)
+  return G
+end
+
+function F.Scope(G, zone, subzone)
+  local z
+  for _, p in ipairs(G.places) do if p.zone == zone then z = p end end
+  if not z then return nil end
+  local p = z
+  if subzone then p = z.bySub[subzone] end
+  if not p then return nil end
+  local S = { gathers = p.gathers, secs = p.secs, value = p.value, gph = p.gph, top = p.top, items = {}, trips = {} }
+  for id, e in pairs(p.items) do
+    S.items[#S.items + 1] = { itemID = id, qty = e.qty, value = e.value, each = e.qty > 0 and e.value / e.qty or 0,
+      share = p.value > 0 and e.value / p.value or 0 }
+  end
+  table.sort(S.items, function(a, b)
+    if a.value ~= b.value then return a.value > b.value end
+    return a.itemID < b.itemID
+  end)
+  local at = {}
+  for _, g in ipairs(p.list) do
+    local tr = at[g.trip]
+    if not tr then tr = { start = g.t, secs = 0, gathers = 0, value = 0 }; at[g.trip] = tr; S.trips[#S.trips + 1] = tr end
+    tr.secs, tr.gathers, tr.value = tr.secs + g.secs, tr.gathers + 1, tr.value + g.value
+  end
+  for _, tr in ipairs(S.trips) do tr.gph = gph(tr.value, tr.secs) end
+  S.last = #S.trips > 0 and S.trips[#S.trips].start or nil
+  if not subzone then
+    local best
+    for _, s in ipairs(z.subs) do if not best or s.value > best.value then best = s end end
+    S.best = best and best.subzone
+  end
+  return S
+end
+
+function F.WhatToGather(G, here, opts)
+  opts = opts or {}
+  local price, demand = opts.price or function() return nil end, opts.demand or function() return nil end
+  local mine, seen = {}, {}
+  for _, it in ipairs(here and here.items or {}) do mine[it.itemID] = true end
+  local out = { here = {}, elsewhere = {} }
+  local function row(id)
+    local p, d = price(id), demand(id)
+    return { itemID = id, price = p, perDay = d, gold = (p or 0) * (d or 0) }
+  end
+  for _, g in ipairs(G.list) do
+    for id in pairs(g.items) do
+      if not seen[id] then
+        seen[id] = true
+        local list = mine[id] and out.here or out.elsewhere
+        list[#list + 1] = row(id)
+      end
+    end
+  end
+  local function sort(list)
+    table.sort(list, function(a, b)
+      if a.gold ~= b.gold then return a.gold > b.gold end
+      return a.itemID < b.itemID
+    end)
+  end
+  sort(out.here); sort(out.elsewhere)
+  for i = #out.elsewhere, F.ELSEWHERE + 1, -1 do out.elsewhere[i] = nil end
+  return out
+end
+
+function F.Mobs(loot, coins, opts)
+  opts = opts or {}
+  local price = opts.price or function() return 0 end
+  local mobs, byName = {}, {}
+  local function mobOf(name)
+    local m = byName[name]
+    if not m then
+      m = { name = name, kills = 0, coin = 0, value = 0, drops = {}, zones = {}, corpses = {}, times = {} }
+      byName[name] = m
+      mobs[#mobs + 1] = m
+    end
+    return m
+  end
+  for _, r in ipairs(loot or {}) do
+    if r.source == "mob" and type(r.sourceName) == "string" and r.guid and type(r.itemID) == "number" then
+      local m = mobOf(r.sourceName)
+      local corpse = m.corpses[r.guid]
+      if not corpse then corpse = {}; m.corpses[r.guid] = corpse; m.kills = m.kills + 1 end
+      local c = r.char or ""
+      local times = m.times[c]
+      if not times then times = {}; m.times[c] = times end
+      times[#times + 1] = r.t or 0
+      local qty = type(r.qty) == "number" and r.qty or 1
+      local v = qty * (price(r.itemID, r.vk) or 0)
+      m.value = m.value + v
+      local d = m.drops[r.itemID]
+      if not d then d = { qty = 0, kills = 0, value = 0 }; m.drops[r.itemID] = d end
+      d.qty, d.value = d.qty + qty, d.value + v
+      if not corpse[r.itemID] then corpse[r.itemID] = true; d.kills = d.kills + 1 end
+      if r.zone then m.zones[r.zone] = (m.zones[r.zone] or 0) + 1 end
+      if type(r.level) == "number" and (r.t or 0) >= (m.levelT or -1) then m.level, m.levelT = r.level, r.t or 0 end
+      if r.inst then m.inst = true end
+    end
+  end
+  -- coin: a corpse of its own unless items of the same mob were looted within COIN_JOIN seconds. Each character's
+  -- item times are sorted once and each coin finds its nearest one by binary search: O((n + c) log n), so a long
+  -- grind of one mob stays cheap.
+  for _, m in ipairs(mobs) do
+    for _, times in pairs(m.times) do table.sort(times) end
+  end
+  local function near(times, t)
+    local lo, hi = 1, #times -- the first time at or after t - COIN_JOIN
+    while lo <= hi do
+      local mid = math.floor((lo + hi) / 2)
+      if times[mid] < t - F.COIN_JOIN then lo = mid + 1 else hi = mid - 1 end
+    end
+    return times[lo] ~= nil and times[lo] <= t + F.COIN_JOIN
+  end
+  for _, r in ipairs(coins or {}) do
+    local m = type(r.source) == "string" and byName[r.source] or nil
+    if m and type(r.amount) == "number" and r.amount > 0 then
+      m.coin = m.coin + r.amount
+      local times = m.times[r.char or ""]
+      if not (times and near(times, r.t or 0)) then m.kills = m.kills + 1 end
+    end
+  end
+  for _, m in ipairs(mobs) do
+    m.perKill = m.kills > 0 and (m.coin + m.value) / m.kills or 0
+    m.few = m.kills < F.FEW_KILLS
+    local zone, n = nil, 0
+    for z, c in pairs(m.zones) do if c > n or (c == n and z < zone) then zone, n = z, c end end
+    m.zone = zone
+    m.corpses, m.times, m.zones, m.levelT = nil, nil, nil, nil
+  end
+  table.sort(mobs, function(a, b)
+    if a.perKill ~= b.perKill then return a.perKill > b.perKill end
+    return a.name < b.name
+  end)
+  return mobs
+end
+
+function F.DropFinder(mobs, query, nameOf)
+  query = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
+  local out = {}
+  if query == "" then return out end
+  local match = {}
+  local function matches(id)
+    local hit = match[id]
+    if hit == nil then
+      local name = nameOf(id)
+      hit = type(name) == "string" and name:lower():find(query, 1, true) ~= nil
+      match[id] = hit
+    end
+    return hit
+  end
+  for _, m in ipairs(mobs) do
+    local n, value, best, bestKills = 0, 0, nil, -1
+    for id, d in pairs(m.drops) do
+      if matches(id) then
+        n = math.max(n, d.kills)
+        value = value + d.value
+        if d.kills > bestKills or (d.kills == bestKills and id < best) then best, bestKills = id, d.kills end
+      end
+    end
+    if best and m.kills > 0 then
+      out[#out + 1] = { mob = m, itemID = best, n = n, m = m.kills, rate = n / m.kills, perKill = value / m.kills }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.rate ~= b.rate then return a.rate > b.rate end
+    return a.mob.name < b.mob.name
+  end)
+  return out
+end
+
+function F.Suggest(mobs, nameOf, n)
+  local kills = {}
+  for _, m in ipairs(mobs) do
+    for id, d in pairs(m.drops) do kills[id] = (kills[id] or 0) + d.kills end
+  end
+  local ids = {}
+  for id in pairs(kills) do ids[#ids + 1] = id end
+  table.sort(ids, function(a, b)
+    if kills[a] ~= kills[b] then return kills[a] > kills[b] end
+    return a < b
+  end)
+  local out = {}
+  for _, id in ipairs(ids) do
+    local name = nameOf(id)
+    if type(name) == "string" and name ~= "" then out[#out + 1] = name end
+    if #out >= (n or 3) then break end
+  end
+  return out
+end
+
+-- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }.
+local recipeIndex
+local function recipesByMob()
+  if recipeIndex then return recipeIndex end
+  local RS = A.RecipeSources
+  local D = RS and RS.Data()
+  recipeIndex = {}
+  if not D then return recipeIndex end
+  for id in pairs(D.recipes) do
+    local row = RS.Static(id)
+    for _, e in ipairs(row and row.mobs or {}) do
+      local npc = D.npcs[e[1]]
+      local name = npc and npc[1]
+      if name then
+        local l = recipeIndex[name]
+        if not l then l = {}; recipeIndex[name] = l end
+        l[#l + 1] = { itemID = id, pct = e[2] }
+      end
+    end
+  end
+  return recipeIndex
+end
+
+function F.RecipeDrops(mobs, price, index)
+  index = index or recipesByMob()
+  local out = {}
+  for _, m in ipairs(mobs) do
+    for _, e in ipairs(index[m.name] or {}) do
+      local p = price(e.itemID)
+      local d = m.drops[e.itemID]
+      out[#out + 1] = { itemID = e.itemID, mob = m, pct = e.pct, price = p, perKill = (p or 0) * e.pct / 100,
+        n = d and d.kills or 0, m = m.kills }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.perKill ~= b.perKill then return a.perKill > b.perKill end
+    if a.itemID ~= b.itemID then return a.itemID < b.itemID end
+    return a.mob.name < b.mob.name
+  end)
+  return out
+end

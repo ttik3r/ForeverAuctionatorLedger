@@ -127,7 +127,7 @@ function Loot.ParseChat(msg)
 end
 
 -- Optional fields of a loot record (old records have none): copied only when set.
-local EXTRA = { "zone", "subzone", "guid", "gather", "vk" }
+local EXTRA = { "zone", "subzone", "guid", "gather", "vk", "level", "inst" }
 local function withExtra(rec, extra)
   if type(extra) == "table" then
     for _, k in ipairs(EXTRA) do if extra[k] ~= nil then rec[k] = extra[k] end end
