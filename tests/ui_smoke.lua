@@ -6721,11 +6721,11 @@ do
       check(#after == nAll - #t1.items and not after[1].open, "closing a type group should hide its items")
       check(cols[1].rows[2].e.sub == ag.types[2], "the next type group should follow a closed one")
       check(cols[1].rows[1].chev._rot ~= 0, "a closed group's chevron should turn")
-      check(#bc:Entries("vendor") == #vg.items, "closing a group in one column changed another")
+      check(#bc:Entries("vendor") == #vg.items + #vg.types, "closing a group in one column changed another")
       click(cols[1].rows[1], "AH column first type group again"); tickSeconds(0.1)
       check(#bc:Entries("ah") == nAll, "opening the type group again should bring its items back")
       local ve = bc:Entries("vendor")
-      check(#ve == 1 and ve[1].it and not ve[1].sub, "a one-item way is drawn without a type group")
+      check(#ve == 2 and ve[1].sub and ve[2].it and ve[2].indent > 0, "a one-item way keeps its type group on the Bags page")
       -- a way with nothing in it keeps its column and shows one dim line
       check(cols[3].group == nil and cols[3].empty:IsShown() and cols[3].empty:GetText() == "Nothing to disenchant", "the empty disenchant column lacks its line")
       check(not (cols[3].rows[1] and cols[3].rows[1]:IsShown()) and not cols[1].empty:IsShown(), "empty line shown with items, or rows without any")
@@ -6904,6 +6904,80 @@ do
       for _, r in ipairs(c1.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == id then seen = r end end
       check(seen and c1.offset > 0 and bc.collapsed["ah:" .. lastType.key] == nil, "Focus should open the item's type group and scroll it into view")
       win:SetSize(w0, h0); tickSeconds(0.4)
+      do -- FAL-385: Stash (what is held in the bags, bank and mail), reached through the view switch, the character
+        -- dropdown and the window switch
+        local idb, M = A.DB.Get(), A.Market
+        local savedInv, savedHeld = idb.inv, M.HeldPrices
+        local me, alt = A.Util.Char(), "Goldbank-" .. (A.Util.Char():match("%-(.+)$") or "Realm")
+        local both = { me, alt }
+        local MY, ALT = A.Inventory.ShortName(me, both), A.Inventory.ShortName(alt, both)
+        idb.inv = {
+          [me] = { bags = { [2589] = 40, [2592] = 10 }, bank = { [2589] = 20 }, mail = {}, t = { bags = time() - 60, bank = time() - 7200, mail = time() - 86400 } },
+          [alt] = { bags = { [2589] = 10 }, t = { bags = time() - 300 } },
+        }
+        local nowP = { [2589] = 1000, [2592] = 500 }
+        local thenP = { [1] = { [2589] = 1100, [2592] = 450 }, [3] = { [2589] = 1000 }, [7] = { [2589] = 1250, [2592] = 400 } }
+        M.HeldPrices = function() return function(k) return nowP[tonumber(k)] end, function(k, d) return thenP[d][tonumber(k)] end end
+        A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
+        local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+        local function rowOf(col, id)
+          for _, r in ipairs(col.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == id then return r end end
+        end
+        check(bc:View() == "sell" and bc.viewButtons.sell.selected and bc.de:IsShown() and not bc.dropdown.frame:IsShown(), "Sell action should be the default view")
+        check(bc.windowButtons[7].selected and bc:Window() == 7, "7d should be the default window")
+        click(bc.viewButtons.stash, "Bags Stash switch"); tickSeconds(0.3)
+        checkNoErrors("stash view")
+        check(bc:View() == "stash" and A.UI.Settings().bagsView == "stash", "the Stash switch should show and save the view")
+        for i, want in ipairs({ "Bags", "Bank", "Mail" }) do
+          check(cols[i].frame:IsShown() and plain(cols[i].head.name:GetText()):find(want, 1, true), "Stash column " .. i .. " header lacks " .. want)
+        end
+        check(not bc.de:IsShown() and bc.dropdown.frame:IsShown(), "Stash hides Disenchant and shows the character dropdown")
+        local linen, wool = rowOf(cols[1], 2589), rowOf(cols[1], 2592)
+        check(linen and wool, "Stash lists the bag items")
+        check(cols[1].rows[1].e.sub and cols[3].rows[1] and cols[3].rows[1].e.note, "type sub-headers show in Stash, even for one type")
+        check(linen and plain(linen.tag:GetText()):find("x50", 1, true) and plain(linen.tag:GetText()):find("2 characters", 1, true), "a row held by two characters says so: " .. tostring(linen and linen.tag:GetText()))
+        check(wool and plain(wool.tag:GetText()):find(MY, 1, true), "a row held by one character names it: " .. tostring(wool and wool.tag:GetText()))
+        check(linen and plain(linen.pct:GetText()) == "-20.0%", "7d change of the linen row: " .. tostring(linen and linen.pct:GetText()))
+        check(wool and plain(wool.pct:GetText()) == "+25.0%", "7d change of the wool row: " .. tostring(wool and wool.pct:GetText()))
+        check(cols[1].rows[1].pct:GetText() ~= "", "a type sub-header shows its change")
+        check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
+        local tot = plain(bc.total:GetText())
+        check(tot:find("Stash", 1, true) and tot:find("after the AH cut", 1, true) and tot:find("▼", 1, true) and tot:find("7d", 1, true), "the Stash headline: " .. tot)
+        check(cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note):find("Not read yet: " .. ALT, 1, true), "All characters says which banks were not read")
+        check(plain(bc.note:GetText()):find("2 characters", 1, true), "the Stash footer counts the characters: " .. plain(bc.note:GetText()))
+        linen:GetScript("OnEnter")(linen)
+        local tip = tipText()
+        check(tip:find("Price now", 1, true) and tip:find("24h ago", 1, true) and tip:find("72h ago", 1, true) and tip:find("7d ago", 1, true)
+          and tip:find(MY, 1, true) and tip:find(ALT, 1, true), "the Stash row tooltip: " .. tip)
+        GameTooltip:Hide()
+        -- one character
+        local es = openMenu(bc.dropdown.frame, "Stash character dropdown")
+        check(menuEntry(es, "All characters") and menuEntry(es, MY) and menuEntry(es, ALT), "the dropdown lists All characters and each character")
+        PG.clickFrame(menuEntry(es, ALT)); if PG.menu then PG.menu:Hide() end
+        tickSeconds(0.3)
+        check(bc:Char() == alt and A.UI.Settings().bagsChar == alt, "picking a character should show and save it")
+        check(cols[2].empty:IsShown() and cols[2].empty:GetText() == ALT .. "'s bank has not been read yet. Open the bank once on " .. ALT .. ".", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
+        check(cols[3].empty:GetText() == ALT .. "'s mailbox has not been read yet. Open a mailbox once on " .. ALT .. ".", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
+        linen = rowOf(cols[1], 2589)
+        check(linen and plain(linen.tag:GetText()) == "x10", "one character picked: no holder tag, " .. tostring(linen and linen.tag:GetText()))
+        check(rowOf(cols[1], 2592) == nil, "one character picked: only theirs")
+        check(plain(bc.note:GetText()):find("Bags read 5m ago", 1, true) and plain(bc.note:GetText()):find("Bank never read", 1, true), "the footer says when each place was read: " .. plain(bc.note:GetText()))
+        click(bc.windowButtons[1], "Bags 24h switch"); tickSeconds(0.3)
+        check(bc:Window() == 1 and A.UI.Settings().bagsWindow == 1, "the 24h switch should show and save the window")
+        linen = rowOf(cols[1], 2589)
+        check(linen and plain(linen.pct:GetText()) == "-9.1%", "24h change of the linen row: " .. tostring(linen and linen.pct:GetText()))
+        check(plain(bc.total:GetText()):find("24h", 1, true), "the headline names the window: " .. plain(bc.total:GetText()))
+        -- the window switch works in Sell action too
+        click(bc.viewButtons.sell, "Bags Sell action switch"); tickSeconds(0.3)
+        check(bc:View() == "sell" and A.UI.Settings().bagsView == nil and bc.de:IsShown() and plain(cols[1].head.name:GetText()):find("Post on the AH", 1, true), "the Sell action switch brings the ways back")
+        check(plain(bc.total:GetText()):find("24h", 1, true), "Sell action's headline shows the window too: " .. plain(bc.total:GetText()))
+        checkNoErrors("stash view switch")
+        click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)
+        check(A.UI.Settings().bagsWindow == nil, "7d is the default and is not saved")
+        A.UI.Settings().bagsChar = nil
+        idb.inv, M.HeldPrices = savedInv, savedHeld
+        A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
+      end
       view:SetPage(prevPage ~= "bags" and prevPage or "ledger"); tickSeconds(0.5)
       if not wasShown then win:Hide() end
       R = A.SellAdvisor.state.result

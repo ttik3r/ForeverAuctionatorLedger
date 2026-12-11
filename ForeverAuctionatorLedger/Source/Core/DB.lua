@@ -168,6 +168,9 @@ function DB.MigrateSettings(s)
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
   if s.farmingView ~= "mobs" then s.farmingView = nil end -- Farming page view: Gathering (default) or Mobs & Drops
+  if s.bagsView ~= "stash" then s.bagsView = nil end -- Bags page view: Sell action (default) or Stash
+  if s.bagsWindow ~= 1 and s.bagsWindow ~= 3 then s.bagsWindow = nil end -- Bags change window in days: 7 (default), 1 or 3
+  if type(s.bagsChar) ~= "string" then s.bagsChar = nil end -- Bags Stash character: all (default) or one
   s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
   s.useMastercraft = nil -- Mastercraft is no longer read
   migrateWatch(s)

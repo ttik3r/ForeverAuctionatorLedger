@@ -237,6 +237,20 @@ local function modePass(ctx, cell, pro, opts)
     ctx.tick(1)
   end
 
+  -- Bags Stash view (FAL-385): the columns with the holder tags, % and notes, with the generated data's characters
+  if openPage("bags", "bags stash") then
+    local bc = view.pages.bags.columns
+    local was = { A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsChar }
+    bc:SetView("stash")
+    ctx.tick(1)
+    state("bags stash")
+    bc:SetWindow(1)
+    ctx.tick(1)
+    state("bags stash 24h")
+    A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsChar = was[1], was[2], was[3]
+    bc:Render()
+  end
+
   -- Craft detail: the first Crafts row opened (both modes; needs a recipe in the data)
   if A.Modules.ToolOn("crafts") then
     view:SetTrade("crafts")
