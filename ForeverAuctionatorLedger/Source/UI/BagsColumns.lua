@@ -41,6 +41,7 @@ local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell to a vend
 local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
 local PAD, INSET, MAX_ROWS = 4, 2, 60 -- gap around and between the columns, the panel border, most rows a column draws
 local GUTTER = 8 -- the right edge of a row's amount, clear of the scroll marker
+local NAME_MIN = 40 -- the least a Stash item name keeps beside its "xN · holder" tag
 local GREY = "|cff9d9d9d"
 local INDENT = 10 -- the items under a type sub-header sit this far in (as in UI.BagsGroupEntries)
 local WINDOWS = { 1, 3, 7 } -- days; the change window switch
@@ -363,7 +364,7 @@ function UI.CreateBagsColumns(parent)
     self:Render()
   end
 
-  bc.dropdown = S.Dropdown(row2, { width = 130,
+  bc.dropdown = S.Dropdown(row2, { width = 130, fit = true,
     items = function()
       local list, me = knownChars(), U.Char()
       local out = { { value = "", text = L["All characters"] } }
@@ -583,10 +584,21 @@ function UI.CreateBagsColumns(parent)
       r.icon:Set(it.itemID or it.link, e.name)
       if stash then
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link))
-        local who = not col.narrow and not bc.stash.char and holderTag(it)
-        r.tag:SetText(GREY .. L["x%s"]:format(it.count) .. (who and (" · " .. who) or "") .. "|r")
-        r.tag:SetWidth(math.ceil(r.tag:GetStringWidth() or 0) + 8) -- with the gap to the amount
         r.amount:SetText(it.total > 0 and U.CoinsShort(it.total) or S.Color("-", "dim"))
+        -- the tag gets what is left after the icon, the amount, the % and a name of at least NAME_MIN; the holder part
+        -- goes first when it does not fit (the tooltip keeps it), then "xN" truncates rather than run over the name
+        local rw = r:GetWidth() or 0
+        local room = rw > 0 and (rw - (r.x or 0) - 20 - (r.amount:GetStringWidth() or 0)
+          - (col.narrow and 0 or bc.pctW) - GUTTER - 6 - NAME_MIN) or math.huge -- not laid out yet: no cap
+        local count = L["x%s"]:format(it.count)
+        local who = not col.narrow and not bc.stash.char and holderTag(it)
+        local tw = 0
+        for _, text in ipairs(who and { count .. " · " .. who, count } or { count }) do
+          r.tag:SetText(GREY .. text .. "|r")
+          tw = math.ceil(r.tag:GetStringWidth() or 0) + 8 -- with the gap to the amount
+          if tw <= room then break end
+        end
+        r.tag:SetWidth(math.max(0, math.min(tw, room)))
         if not col.narrow and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
       else
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
