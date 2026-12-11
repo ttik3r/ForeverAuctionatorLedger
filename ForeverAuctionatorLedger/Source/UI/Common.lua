@@ -153,11 +153,11 @@ function UI.SearchOnAH(name)
   if not ok then A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
 end
 
--- After a shopping list change: what happened on Auctionator's side, when it is not in sync yet.
+-- After sending a named list: what happened on Auctionator's side, when it is not in sync yet.
 local function shoppingSyncNote(why, listName)
   if not why then return end
   if why == A.History.WAIT_AH then
-    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(listName or A.Shopping.LIST_NAME))
+    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(listName))
   end
   A.Print(L["shopping list not saved: %s"]:format(tostring(why)))
 end
@@ -169,20 +169,18 @@ function UI.ToggleShoppingItem(itemID, name)
   local real = A.Market.NameOf(itemID) or name
   local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
-    local _, why = S.Remove(db, itemID)
-    A.Print(L["%s taken off the shopping list"]:format(label))
-    return shoppingSyncNote(why)
+    S.Remove(db, itemID)
+    return A.Print(L["%s taken off the shopping list"]:format(label))
   end
   local added, why = S.Add(db, itemID, real)
   if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
   A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
-  shoppingSyncNote(why)
 end
 
 UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
 
 -- Sends item keys (a Market watch group's) to the Auctionator shopping list called listName, holding exactly those items
--- (A.Shopping.SendList: same deferred push as the Ledger Shopping list). Only items whose real name is loaded go on it;
+-- (A.Shopping.SendList: its push waits for the AH to close). Only items whose real name is loaded go on it;
 -- the chat line says how many were skipped. Nothing else is touched, and nothing is bought or posted. A name the Ledger
 -- fills on its own is refused; a list of that name the Ledger has not written before is the player's, so it is replaced
 -- only after a confirm (confirmed: the player said yes).

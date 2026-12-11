@@ -509,6 +509,18 @@ function H.SearchExact(names)
   return true
 end
 
+-- The same search for terms with more than a name (MultiSearchAdvanced; the AH must be open): each term is
+-- { searchString = exact name, isExact = true, quantity = n }. Returns true, or nil and a reason.
+function H.SearchAdvanced(terms)
+  local ok, err = pcall(function()
+    local fn = Auctionator.API.v1.MultiSearchAdvanced
+    if type(fn) ~= "function" then error(L["Auctionator search is not available"], 0) end
+    fn(CALLER, terms)
+  end)
+  if not ok then return nil, reason("MultiSearchAdvanced", err) end
+  return true
+end
+
 -- Puts a bag item up for sale on Auctionator's Selling tab: the item in the sell slot, the prices Auctionator's own.
 -- The same steps as Auctionator's bag-click hook (Source_ModernAH/Selling/Hooks.lua SelectOwnItem): open the tab
 -- (AuctionatorTabs_Selling:Click(), as its MultiSearch API does for Shopping), then fire BagItemClicked on its event

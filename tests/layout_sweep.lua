@@ -437,30 +437,44 @@ end
 local SHOPPING_NAMES = { "Spellweave Gloves of the Archmage", "Linen Cloth", "Elixir of the Mongoose", "Thorium Bar", "Runecloth",
   "Cenarion Hold Dragonscale Leggings of the Whale", "Wool Cloth", "Mageweave Cloth", "Silk Cloth", "Arcane Crystal", "Black Lotus", "Gromsblood" }
 
--- The Shopping list window (FAL-321): empty, then with more items than rows (names of every length). Its size does not depend
--- on the window's; it runs in every cell.
+-- The Shopping list window (FAL-321, FAL-373): empty, then with more items than rows (names of every length), each with a
+-- quantity box, a unit price and a total (the widest prices and quantities, one with no price), and the footer's list total and
+-- Search on AH with the Auction House closed and open. Its size does not depend on the window's; it runs in every cell.
 local function shoppingPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
   local Sh, UIx, db = A.Shopping, A.UI, A.DB.Get()
-  local saved, savedName, savedUpdate, savedCan = db.shopping, A.Market.NameOf, A.History.UpdateShoppingList, A.History.CanCreateShoppingList
-  A.History.CanCreateShoppingList = function() return false end -- the list stays on our side: nothing is pushed to Auctionator
+  local saved, savedName, savedPrice = db.shopping, A.Market.NameOf, A.History.HomePriceOf
   local LONG = SHOPPING_NAMES
   A.Market.NameOf = function(id) return LONG[id - 900] end
-  db.shopping = {}
-  for state = 1, 2 do
-    if state == 2 then for i = 1, #LONG do Sh.Add(db, 900 + i) end end
-    UIx.OpenShopping()
-    ctx.tick(1)
-    local f = UIx.ShoppingFrame()
-    if not (f and f:IsVisible()) then
-      ctx.fail("shopping list", "the Shopping list window did not open")
-    else
-      PG.mouseMove(2, 2)
-      ctx.state({ page = state == 1 and "shopping list (empty)" or "shopping list", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
-    end
-    UIx.CloseShopping()
+  A.History.HomePriceOf = function(id)
+    local i = id - 900
+    if i % 4 == 0 then return nil end -- no price: a dash
+    if i % 3 == 0 then return 99999990000 end -- the widest unit price (with a small quantity: the totals stay within what a player can hold)
+    return i % 2 == 0 and 12345 or 1234567
   end
-  db.shopping, A.Market.NameOf, A.History.UpdateShoppingList, A.History.CanCreateShoppingList = saved, savedName, savedUpdate, savedCan
+  db.shopping = {}
+  local ahWas = AuctionHouseFrame and AuctionHouseFrame:IsShown()
+  for state = 1, 2 do
+    if state == 2 then
+      for i = 1, #LONG do Sh.Add(db, 900 + i); Sh.SetQty(db, 900 + i, (i % 3 == 0 or i % 2 ~= 0) and i or 9999) end
+    end
+    for _, ah in ipairs({ false, true }) do
+      if PG.ensureAH then PG.ensureAH() end
+      if AuctionHouseFrame then if ah then AuctionHouseFrame:Show() else AuctionHouseFrame:Hide() end end
+      UIx.OpenShopping()
+      ctx.tick(1)
+      local f = UIx.ShoppingFrame()
+      if not (f and f:IsVisible()) then
+        ctx.fail("shopping list", "the Shopping list window did not open")
+      else
+        PG.mouseMove(2, 2)
+        ctx.state({ page = (state == 1 and "shopping list (empty)" or "shopping list") .. (ah and " (AH open)" or ""), skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+      end
+      UIx.CloseShopping()
+    end
+  end
+  if AuctionHouseFrame then AuctionHouseFrame:SetShown(ahWas and true or false) end
+  db.shopping, A.Market.NameOf, A.History.HomePriceOf = saved, savedName, savedPrice
   ctx.tick(1)
 end
 
