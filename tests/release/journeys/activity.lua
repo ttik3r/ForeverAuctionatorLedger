@@ -411,7 +411,8 @@ J[#J + 1] = {
     local pg = activity(P)
     P.click(pg.viewButtons.other)
     P.click(pg.other.toggle)
-    P.see("Gold per hour")
+    P.expect(pg.other.sessionsOn, "the Sessions button opens the sessions list")
+    P.see(" sessions    Net ") -- the Sessions footer; its gold-per-hour formula is Goblinomics-only (fal-lean-text)
     local sessions = pg.other.sessions
     local before = listRows(P, sessions)[1]
     if not P.expect(before and before.d.open, "the newest session is the current one") then return end
@@ -666,7 +667,8 @@ J[#J + 1] = {
 
     P.step("disenchant: the dust does not raise the session's items")
     P.click(pg.other.toggle)
-    P.see("Gold per hour")
+    P.expect(pg.other.sessionsOn, "the Sessions button opens the sessions list")
+    P.see(" sessions    Net ")
     local before = listRows(P, pg.other.sessions)[1]
     if not P.expect(before and before.d.open, "the newest session is the current one") then return end
     local loots = #P.db().loot
