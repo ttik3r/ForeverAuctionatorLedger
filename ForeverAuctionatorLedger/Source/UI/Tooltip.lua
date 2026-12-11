@@ -591,6 +591,9 @@ local lastDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the las
 local pending = setmetatable({}, { __mode = "k" }) -- tooltips waiting for the block: the post call's data (false: none)
 local onUpdateHooked = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
+-- Frame (GetTime) and item id of the last deferred block, and the item id whose block goes on at once: its owner
+-- re-set the tooltip in the same frame the deferred block went on, so a deferred block would never be drawn.
+local addedT, addedID, refill = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 
 local function readable(v)
   return not issecretvalue or not issecretvalue(v)
@@ -615,10 +618,16 @@ function T.HideSellPrice()
   return A.DB.ready and T.Config().hideSellPrice or false
 end
 
+local function onCleared(self)
+  if done[self] and addedT[self] ~= nil and GetTime and addedT[self] == GetTime() then refill[self] = addedID[self] end
+  done[self] = nil; lastDone[self] = nil; pending[self] = nil
+end
+
 local function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
-  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil; pending[self] = nil end)
+  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", onCleared)
+  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil end)
 end
 
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
@@ -779,16 +788,25 @@ end
 -- The block waits for the tooltip's next OnUpdate, so it comes after every line other addons add while the
 -- tooltip is set (their post calls, their hooks on SetBagItem and the like). A hooked OnUpdate runs after the
 -- tooltip's own, so GameTooltip's timed refresh gets its block back in the same frame. A tooltip whose
--- OnUpdate cannot be hooked gets the block at once.
+-- OnUpdate cannot be hooked gets the block at once, and so does one whose owner re-sets it every frame after
+-- the tooltip's OnUpdate (the profession window's crafted item icon, TradeSkillItem_OnEnter in its OnUpdate):
+-- once a re-set wipes the deferred block in the frame it went on, that item gets it in the post call until the
+-- tooltip hides or shows another item.
 local function runPending(tooltip)
   local data = pending[tooltip]
   if data == nil then return end
   pending[tooltip] = nil
   if data and showsOther(tooltip, data) then return end
   safeProcess(tooltip, data or nil)
+  if done[tooltip] and data and readable(data.id) then addedT[tooltip], addedID[tooltip] = GetTime and GetTime(), data.id end
 end
 
 local function deferProcess(tooltip, data)
+  local id = refill[tooltip]
+  if id ~= nil then
+    if data and readable(data.id) and data.id == id then return safeProcess(tooltip, data) end
+    refill[tooltip] = nil
+  end
   if onUpdateHooked[tooltip] == nil then
     onUpdateHooked[tooltip] = tooltip.HookScript and pcall(tooltip.HookScript, tooltip, "OnUpdate", runPending) or false
   end

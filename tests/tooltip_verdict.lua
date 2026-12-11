@@ -197,6 +197,39 @@ return function(A, eq, fresh, NOW)
       AddDoubleLine = function(_, l, r) plain[#plain + 1] = l .. "|" .. r end }
     post(tt2, { id = 100 })
     eq(table.concat(plain, "\n"):find("Ledger", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
+
+    -- An owner that re-sets the tooltip every frame after the tooltip's own OnUpdate (the profession window's
+    -- crafted item icon): the deferred block would be wiped before it is drawn, so that item gets it at once.
+    local frame, saveGT = 1, GetTime
+    GetTime = function() return frame end
+    local function fill(id)
+      for k in pairs(texts) do texts[k] = nil end
+      scripts.OnTooltipCleared(tt)
+      texts[1] = "Foo"
+      post(tt, { id = id })
+      tt:AddLine("Other addon")
+    end
+    local function blocks() local c = 0; for _, l in ipairs(texts) do if l:find("Ledger", 1, true) then c = c + 1 end end; return c end
+    if scripts.OnHide then scripts.OnHide(tt) end
+    fill(100) -- OnEnter
+    for f = 2, 4 do
+      frame = f
+      scripts.OnUpdate(tt) -- the tooltip's own OnUpdate, then ours
+      fill(100) -- the icon's OnUpdate re-sets it
+      eq(blocks(), 1, "re-set every frame: the block is on the tooltip when drawn, frame " .. f)
+    end
+    tt.GetItem = function() return "Bar", "|cffffffff|Hitem:200::::::::70:::::|h[Bar]|h|r" end
+    fill(200)
+    tt.GetItem = FOO
+    fill(100)
+    eq(blocks(), 0, "after another item, the block waits for the next frame again")
+    if scripts.OnHide then scripts.OnHide(tt) end
+    frame = 10; fill(100)
+    frame = 11; scripts.OnUpdate(tt)
+    frame = 20; fill(100); scripts.OnUpdate(tt) -- a bag's timed refresh: re-set inside the tooltip's own OnUpdate
+    eq(blocks() == 1 and find("Ledger") > find("Other addon"), true,
+      "timed refresh keeps the block last: " .. table.concat(texts, "\n"))
+    GetTime = saveGT
   end
 
   -- ## Every tooltip setting has a reader: building tooltips (with and without Shift, both line placements of the
