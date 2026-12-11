@@ -10,8 +10,8 @@
 -- three ways, the default) or Stash (what is held, in the Bags, Bank and Mail columns: Inventory.Storage, with a
 -- character dropdown); a second switch picks the change window (24h, 72h, 7d) in both. The % is today's price against
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
--- hides the % on the rows, the type and column headers and the headline (the gold change stays) and gives its width to
--- the names. settings.bagsView, bagsWindow, bagsNoPct and bagsChar keep the choices.
+-- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
+-- gives its width to the names. settings.bagsView, bagsWindow, bagsNoPct and bagsChar keep the choices.
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
@@ -73,8 +73,9 @@ local function fs(parent, color)
 end
 
 -- Hover of a Stash item: the item, where it is held, its price now, the price and the held units' gain or loss at
--- each window, and each character's units when several hold it. it = a Stash row item (units, value, win by window,
--- chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the characters (for short names).
+-- each window (the % too unless the Bags % chip hides it), and each character's units when several hold it. it = a
+-- Stash row item (units, value, win by window, chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the
+-- characters (for short names).
 function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
@@ -82,14 +83,14 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   if not shown then shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
   if not shown then GameTooltip:SetText(name or "?") end
   GameTooltip:AddLine(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), 1, 0.82, 0)
-  local now = prices.priceOf(it.itemID)
+  local now, showPct = prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
   GameTooltip:AddDoubleLine(L["Price now"], now and U.CoinsShort(now) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
   for _, d in ipairs(WINDOWS) do
     local was, w = prices.thenOf(it.itemID, d), it.wins and it.wins[d]
     local right = was and U.CoinsShort(was) or S.Color(L["no old price"], "dim")
     if w and w.before > 0 then
       local diff = w.now - w.before
-      right = right .. "  " .. S.Color(string.format("%s%s %s", diff > 0 and "+" or "", U.CoinsShort(diff), A.Market.PctText(pctOf(w))),
+      right = right .. "  " .. S.Color((diff > 0 and "+" or "") .. U.CoinsShort(diff) .. (showPct and " " .. A.Market.PctText(pctOf(w)) or ""),
         diff > 0 and "green" or diff < 0 and "red" or "dim")
     end
     GameTooltip:AddDoubleLine(L["%s ago"]:format(WINDOW_LABEL[d]), right, 0.7, 0.7, 0.7, 1, 1, 1)
@@ -687,10 +688,10 @@ function UI.CreateBagsColumns(parent)
       local g = not stash and groupOf(col.action) or nil
       local loc = I.LOCS[col.index]
       col.group = g
-      -- a column too narrow for a % beside its value drops the % and the holder's name; its width comes from the
-      -- weights, not the frame, which follows the window a relayout later
+      -- a column too narrow for a % beside its value drops the % and the holder's name (with the % hidden it needs one %
+      -- width less); its width comes from the weights, not the frame, which follows the window a relayout later
       local total = (cols:GetWidth() or 0) - PAD * 2 - INSET * 2 * 3
-      col.narrow = total > 0 and (selected and total or total * WEIGHTS[col.index] / 3.35) < 4 * bc.pctW + 60
+      col.narrow = total > 0 and (selected and total or total * WEIGHTS[col.index] / 3.35) < (bc.showPct and 4 or 3) * bc.pctW + 60
       col.noPct = col.narrow or not bc.showPct
       col.head:SetHeight(hh)
       local entries, msg = self:Entries(stash and loc or col.action)

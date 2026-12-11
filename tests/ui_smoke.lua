@@ -7443,6 +7443,10 @@ do
         check(not tot:find("%%") and tot:find("%-%d") and tot:find("24h", 1, true), "the headline keeps the gold change without the %: " .. tot)
         A.DB.MigrateSettings(A.UI.Settings())
         check(A.UI.Settings().bagsNoPct == true, "the hidden % survives the settings pass of a /reload")
+        linen:GetScript("OnEnter")(linen)
+        local tipOff = tipText()
+        GameTooltip:Hide()
+        check(tipOff:find("24h ago", 1, true) and tipOff:find("%-%d") and not tipOff:find("%%"), "the Stash row tooltip keeps the gold change without the %: " .. tipOff)
         -- the window switch works in Sell action too
         click(bc.viewButtons.sell, "Bags Sell action switch"); tickSeconds(0.3)
         check(bc:View() == "sell" and A.UI.Settings().bagsView == nil and bc.de:IsShown() and plain(cols[1].head.name:GetText()):find("Post on the AH", 1, true), "the Sell action switch brings the ways back")
