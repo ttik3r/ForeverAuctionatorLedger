@@ -290,7 +290,7 @@ function drawStyled(p) {
   ctx.fillStyle = col; ctx.strokeStyle = col;
   switch (p.s) {
     case 'star': ctx.fillStyle = '#ffd24a'; drawStar(x, y, w, h); break;
-    case 'arrow': { ctx.beginPath(); const up = !p.flip; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
+    case 'arrow': case 'arrowdown': { ctx.beginPath(); const up = !p.flip && p.s === 'arrow'; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
     case 'plus': case 'minus': {
       const m = Math.min(w, h), cx = x + w / 2, cy = y + h / 2, r = m * 0.42;
       ctx.fillStyle = '#7a1410'; ctx.strokeStyle = '#d8b04a'; ctx.lineWidth = 1.2;
@@ -314,6 +314,14 @@ function drawStyled(p) {
         ctx.lineTo(cx + Math.cos(a0) * rad, cy + Math.sin(a0) * rad); ctx.lineTo(cx + Math.cos(a1) * rad, cy + Math.sin(a1) * rad);
       }
       ctx.closePath(); ctx.arc(cx, cy, R * 0.32, 0, Math.PI * 2, true); ctx.fill('evenodd'); break;
+    }
+    case 'paperplane': { // Media/PaperPlane.tga tinted by the vertex colour: the polygons of scripts/paper_plane.lua (y up)
+      const pt = (u, v) => [x + u * w, y + (1 - v) * h];
+      const tri = (a, b, c) => { ctx.beginPath(); ctx.moveTo(...pt(...a)); ctx.lineTo(...pt(...b)); ctx.lineTo(...pt(...c)); ctx.closePath(); ctx.fill(); };
+      const TIP = [0.94, 0.86], WING = [0.06, 0.50], KEEL = [0.44, 0.40], TAIL = [0.60, 0.10];
+      tri(TIP, WING, KEEL);
+      tri(TIP, KEEL, TAIL);
+      ctx.fillStyle = 'rgba(0,0,0,.38)'; tri(TIP, KEEL, TAIL); break;
     }
     case 'slate': drawSlate(p); break;
     case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;

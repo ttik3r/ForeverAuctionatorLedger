@@ -946,7 +946,7 @@ local function buildSections(add, page)
       o:note(L["At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) whose name holds the word."])
       local function alts()
         local list = { { value = "", text = L["None"] } }
-        for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = name } end
+        for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = MH.ClassName(name) } end
         return list
       end
       for i, rt in ipairs(MH.ROUTES) do
@@ -1111,14 +1111,6 @@ local function buildSections(add, page)
       g:key("craftMinProfit"):dropdown(L["Min profit per craft"], choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and L["Any"] or A.Util.CoinsShort(v) end),
         function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
       g:note(L["Same value as the control on the Crafts page."])
-    end)
-
-    tab("plan", function(g)
-      local reserves = { { value = 0, text = L["Nothing"] } }
-      for _, gold in ipairs({ 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }) do reserves[#reserves + 1] = { value = gold * 10000, text = gold .. "g" } end
-      g:key("planReserve"):dropdown(L["Gold to keep back (Plan starts at your gold less this)"], reserves, function() return A.Plan.Reserve(st()) end,
-        function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
-      g:note(L["Invest and Quick / Week stay on the Plan page."])
     end)
 
     tab("vendor", function(g)

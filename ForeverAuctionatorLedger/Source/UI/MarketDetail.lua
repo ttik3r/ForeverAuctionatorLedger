@@ -35,6 +35,7 @@ function UI.CreateMarketDetail(parent, mv)
   head:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
   head:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
   head:SetHeight(96)
+  det.head = head
   -- Line height of a font object at the current text size.
   local function lineH(key) local _, size = S.Fonts[key]:GetFont(); return math.ceil(size or 12) + 4 end
   local hicon = S.Icon(head, 34)
@@ -83,6 +84,22 @@ function UI.CreateMarketDetail(parent, mv)
   end
   layoutHead()
   S.OnRelayout(layoutHead)
+  -- A wallet, net worth or gold view's title, fitted to the name's width (nil for an item, whose name wraps).
+  local fitTitle
+  local function setTitle(title)
+    fitTitle = title
+    UI.FitRangeHeader(nameFS, nameFS:GetWidth(), title, range())
+  end
+  -- A resize of the pane (the window's grip) refits the title and restacks the wrapped lines; layoutHead sets only
+  -- the height, so a width that did not change stops there.
+  local headW
+  head:SetScript("OnSizeChanged", function(_, w)
+    w = math.floor((w or 0) + 0.5)
+    if w == headW or w <= 0 then return end
+    headW = w
+    if fitTitle then setTitle(fitTitle) end
+    layoutHead()
+  end)
 
   -- Stats strip: six label / value pairs, one row, or two rows of three in a narrow pane.
   local footer = S.Panel(right)
@@ -362,7 +379,7 @@ function UI.CreateMarketDetail(parent, mv)
       local worth = sel == M.WORTH_KEY
       local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now, worth)
       chart:SetData(spec)
-      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(worth and L["Net worth"] or L["Your gold"], "gold"), range())
+      setTitle(S.Color(worth and L["Net worth"] or L["Your gold"], "gold"))
       hicon.tex:SetTexture(worth and "Interface\\Icons\\INV_Misc_Gem_Variety_01" or "Interface\\Icons\\INV_Misc_Bag_08")
       local R = A.Wallet.Summary(series)
       priceFS:SetText(R and U.CoinsShort(R.last) or S.Color(L["no data"], "dim"))
@@ -391,7 +408,7 @@ function UI.CreateMarketDetail(parent, mv)
     if sel == M.GOLD_KEY then
       local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
-      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(L["AH Gold Gains"], "gold"), range())
+      setTitle(S.Color(L["AH Gold Gains"], "gold"))
       hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
       local cum = series[#series] and series[#series].cum or 0
       priceFS:SetText(S.Signed(cum))
@@ -415,6 +432,7 @@ function UI.CreateMarketDetail(parent, mv)
     local item = resolve(sel, mv.ours or {})
     local spec, points, recs = self:ItemSpec(db, now, item, startT)
     chart:SetData(spec)
+    fitTitle = nil
     nameFS:SetText(coloredName(item, item.displayName))
     hicon:Set(item.itemID or item.link, item.name or item.displayName)
     pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and L["Unpin"] or L["Pin"])

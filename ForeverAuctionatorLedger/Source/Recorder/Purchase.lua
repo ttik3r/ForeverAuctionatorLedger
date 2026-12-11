@@ -7,6 +7,9 @@
 -- character within SNIPE_MATCH seconds as its `snipe` field, once; a tag that names the unit price paid
 -- (single auctions, set at the confirm) only goes to a record at that unit price, so a manual buy that
 -- claimed the stash of a refused Sniper bid stays untagged. Purchases made outside the Sniper carry no tag.
+-- The stash also keeps the hit's link: the purchase event prices its market price (`mkt`) for that version of the item
+-- (random-suffix gear) and keeps the link for the purchase record. A purchase record's `link` is the invoice mail's
+-- item link, else that one; purchases without either have none.
 local A = AHLedger
 local P = {}
 A.Purchase = P
@@ -28,19 +31,30 @@ function P.IDForName(name)
   return ok and type(id) == "number" and id or nil
 end
 
+-- The version a link names (History.VersionKey: random-suffix gear), nil for none.
+local function versionOf(link)
+  local H = A.History
+  return type(link) == "string" and H and H.VersionKey and H.VersionKey(link) or nil
+end
+
 -- The newest purchase event of this character (within KEEP) that matches the item: by item id when
--- the invoice mail gave one (from its attached link), else by remembered id whose name agrees.
+-- the invoice mail gave one (from its attached link), else by remembered id whose name agrees. With the
+-- invoice's link, an event of that link's version (or one without a link) comes before a newer one of
+-- another version of the item. Second result: whether the event's version can be the record's (false
+-- for another version: its market price and link are not this purchase's).
 local function findEvent(db, info)
   local me, now = A.Util.Char(), info.t or time()
-  local best
+  local hasLink = type(info.link) == "string"
+  local vk = hasLink and versionOf(info.link)
+  local best, bestFits
   for _, e in ipairs(db.pendingPurchase or {}) do
     if e.itemID and e.char == me and now - e.t <= KEEP
-       and (info.itemID and e.itemID == info.itemID or (not info.itemID and nameOfID(e.itemID) == info.itemName))
-       and (not best or e.t >= best.t) then
-      best = e
+       and (info.itemID and e.itemID == info.itemID or (not info.itemID and nameOfID(e.itemID) == info.itemName)) then
+      local fits = not (hasLink and e.link) or versionOf(e.link) == vk
+      if not best or (fits and not bestFits) or (fits == bestFits and e.t >= best.t) then best, bestFits = e, fits end
     end
   end
-  return best
+  return best, bestFits
 end
 
 -- Item id: from the mail's link when present, else the event match, else the client cache by name.
@@ -65,11 +79,13 @@ function P.MarketUnit(itemName, t)
 end
 
 local snipes = {} -- [itemID] = tag stashed by the Sniper, tag.t = when
+local snipeLinks = setmetatable({}, { __mode = "k" }) -- [tag] = the hit's item link (not saved with the tag)
 
-function P.StashSnipe(itemID, tag)
+function P.StashSnipe(itemID, tag, link)
   if type(itemID) ~= "number" or type(tag) ~= "table" then return end
   tag.t = time()
   snipes[itemID] = tag
+  snipeLinks[tag] = type(link) == "string" and link or nil
 end
 
 -- Drops the stash of an item (only that tag when given: a newer stash of the item stays).
@@ -104,16 +120,17 @@ local function takeSnipe(db, itemID, t, unit)
   return s
 end
 
--- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional)
+-- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional), link (optional)
 function P.Record(info)
   local db = A.DB.Get()
-  local ev = findEvent(db, info)
+  local ev, fits = findEvent(db, info)
   local rec = {
     itemName = info.itemName, qty = info.qty, price = info.price,
     unit = info.qty > 0 and math.floor(info.price / info.qty) or info.price,
     seller = info.seller, t = info.t,
     itemID = resolveID(ev, info),
-    mkt = info.mkt or (ev and ev.mkt),
+    mkt = info.mkt or (ev and fits and ev.mkt) or nil,
+    link = info.link or (ev and fits and ev.link) or nil,
   }
   rec.snipe = takeSnipe(db, rec.itemID, info.t or time(), rec.unit)
   A.DB.Stamp(rec)
@@ -135,8 +152,10 @@ local function onPurchaseEvent(event, arg)
     id, commodityID = commodityID, nil
   end
   local list, now = A.DB.Get().pendingPurchase, time()
+  local snipe = claimSnipe(id, now)
+  local link = snipe and snipeLinks[snipe]
   table.insert(list, { t = now, event = event, char = A.Util.Char(), itemID = id,
-    mkt = A.Posting and A.Posting.Market(id), snipe = claimSnipe(id, now) })
+    mkt = A.Posting and A.Posting.Market(id, link), snipe = snipe, link = link })
   for i = #list, 1, -1 do
     if now - list[i].t > KEEP then table.remove(list, i) end
   end

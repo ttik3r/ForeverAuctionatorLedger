@@ -1,12 +1,12 @@
 -- The Plan page of Goblinomics (AHL-105, AHL-194): "I have this much gold, what do I do with it?" Mounted by the
 -- Goldmaking page as its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts, gear to disenchant and
 -- vendor deals ranked by expected return on the gold and filled within the amount you type in Invest
--- (settings.planInvest, copper; empty = your gold less the reserve) for the horizon Quick (2 days) or Week (7 days)
+-- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (2 days) or Week (7 days)
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
---   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand, the Reserve link (Settings) and the
---     Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor): actions whose expected
---     net is less are left out.
+--   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
+--     actions whose expected net is less are left out), the Quick | Week switch and, on the right, the gold on hand;
+--     Quick | Week and the gold on hand fold to a second line when the row is too narrow. The boxes read 2g, 50s, 1g 50s or 12.5.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
 --     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN, under Min
 --     profit, prices too thin or unsteady to trust: Plan's noData).
@@ -46,35 +46,31 @@ function UI.CreatePlanView(parent, ctx, opts)
   view.frame = f
   f:Hide()
 
-  -- ## Top row: Invest, Quick | Week, hint
+  -- ## Top row: Invest, Min profit, Quick | Week, the gold on hand
   local investLabel = S.Label(f, A.L["Invest"])
   local box = S.SearchBox(f, "0g")
-  box:SetWidth(110)
+  local minLabel = S.Label(f, A.L["Min profit"])
+  local minBox = S.SearchBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT))
   local quick = S.Button(f, A.L["Quick (2 days)"], 110, nil, function() view:SetHorizon("quick") end)
   local week = S.Button(f, A.L["Week (7 days)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
   S.FitWidth(week, 110)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
-  view.box, view.quick, view.week, view.hint = box, quick, week, hint
-  local reserveLink = UI.SettingsLink(f, A.L["Reserve"], "goblinomics", "plan")
-  view.reserveLink = reserveLink
-  local minLabel = S.Label(f, A.L["Min profit"])
-  local minBox = S.SearchBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT))
-  view.minBox = minBox
-  -- the box fits an amount in gold, silver and copper (and the saved amount) at the current text size: the edit sits
-  -- 8 px in from each side of the box, and its own text insets come on top
-  local minMeasure = S.Text(f, S.FONT)
-  minMeasure:Hide()
-  local MIN_SAMPLE, MIN_W, MIN_MAX = "99g 99s 99c", 70, 160
-  local function fitMinBox()
+  view.box, view.minBox, view.quick, view.week, view.hint = box, minBox, quick, week, hint
+  -- a box fits an amount in gold, silver and copper (and what it shows or offers) at the current text size: the edit
+  -- sits 8 px in from each side of the box, and its own text insets come on top
+  local measure = S.Text(f, S.FONT)
+  measure:Hide()
+  local SAMPLE, BOX_MAX = "99g 99s 99c", 160
+  local function fitBox(b, minW)
     local w = 0
-    for _, t in ipairs({ MIN_SAMPLE, minBox.shown or "" }) do
-      minMeasure:SetText(t)
-      w = math.max(w, minMeasure:GetUnboundedStringWidth())
+    for _, t in ipairs({ SAMPLE, b.shown or "", b.edit.placeholder:GetText() or "" }) do
+      measure:SetText(t)
+      w = math.max(w, measure:GetUnboundedStringWidth())
     end
-    local l, r = minBox.edit:GetTextInsets()
-    minBox:SetWidth(math.min(MIN_MAX, math.max(MIN_W, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
+    local l, r = b.edit:GetTextInsets()
+    b:SetWidth(math.min(BOX_MAX, math.max(minW, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
   end
 
   -- ## Summary bar
@@ -202,12 +198,10 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
-  -- The hint in the room left of Reserve and Min profit: the long text, else the gold on hand alone, else nothing.
+  -- The gold on hand right of Quick | Week (an empty Invest box plans with all of it), dropped when there is no room.
   local function fitHint()
     local gold = view.gold
-    hint:SetText(gold and A.L["Starts at your gold minus your reserve (%s on hand)"]:format(money(gold))
-      or A.L["Gold on hand unknown"])
-    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(A.L["%s on hand"]:format(money(gold))) end
+    hint:SetText(gold and A.L["%s on hand"]:format(money(gold)) or A.L["Gold on hand unknown"])
     if hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText("") end
   end
 
@@ -233,25 +227,28 @@ function UI.CreatePlanView(parent, ctx, opts)
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
     local nf, sf = fh("normal"), fh("small")
-    local topH = bh
+    fitBox(box, 110)
+    fitBox(minBox, 70)
+    -- Quick | Week (and the gold on hand) go to a second line when the row is too narrow for both boxes and them
+    local boxesW = investLabel:GetUnboundedStringWidth() + 8 + box:GetWidth() + 12 + minLabel:GetUnboundedStringWidth() + 8 + minBox:GetWidth()
+    local fold = boxesW + 12 + quick:GetWidth() + 4 + week:GetWidth() > (f:GetWidth() or 0) - 4
+    local topH = fold and 2 * bh + gap or bh
+    local y1, y2 = -math.floor(bh / 2), -(bh + gap + math.floor(bh / 2))
     investLabel:ClearAllPoints()
-    investLabel:SetPoint("LEFT", f, "TOPLEFT", 2, -math.floor(topH / 2))
+    investLabel:SetPoint("LEFT", f, "TOPLEFT", 2, y1)
     box:ClearAllPoints()
     box:SetPoint("LEFT", investLabel, "RIGHT", 8, 0)
+    minLabel:ClearAllPoints()
+    minLabel:SetPoint("LEFT", box, "RIGHT", 12, 0)
+    minBox:ClearAllPoints()
+    minBox:SetPoint("LEFT", minLabel, "RIGHT", 8, 0)
     quick:ClearAllPoints()
-    quick:SetPoint("LEFT", box, "RIGHT", 12, 0)
+    if fold then quick:SetPoint("LEFT", f, "TOPLEFT", 2, y2) else quick:SetPoint("LEFT", minBox, "RIGHT", 12, 0) end
     week:ClearAllPoints()
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
-    fitMinBox()
-    minBox:ClearAllPoints()
-    minBox:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
-    minLabel:ClearAllPoints()
-    minLabel:SetPoint("RIGHT", minBox, "LEFT", -8, 0)
-    reserveLink:ClearAllPoints()
-    reserveLink:SetPoint("RIGHT", minLabel, "LEFT", -12, 0)
-    hint:SetPoint("RIGHT", reserveLink, "LEFT", -8, 0)
+    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, fold and y2 or y1)
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(topH + gap))
@@ -393,17 +390,16 @@ function UI.CreatePlanView(parent, ctx, opts)
     banner:SetShown(any and (idle or noScan) and true or false)
     local rawMin = tonumber(s.planMinProfit)
     minBox.shown = rawMin and rawMin >= 0 and U.PlainMoney(rawMin) or ""
+    local invest, default = P.Invest(s), P.Budget(gold)
+    box.shown = invest and U.PlainMoney(invest) or ""
+    box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     layout()
     fitBanner()
     -- top row
     quick:SetSelected(horizon == "quick")
     week:SetSelected(horizon == "week")
-    local invest = P.Invest(s)
-    box.shown = invest and U.PlainMoney(invest) or ""
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
-    local default = P.Budget(gold, P.Reserve(s))
-    box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg

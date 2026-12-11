@@ -49,9 +49,9 @@ return function(A, eq, fresh)
   -- A registered key must still be read: NO_CONTROL keys anywhere, WHERE keys by code other than the registry
   -- (Core/Settings.lua) and the page that edits them. These WHERE keys are read through a helper or a table the
   -- scan cannot follow (A.Modules, the tooltip Config, watch groups, the ignored list, price check channels, the font
-  -- (Settings.Font), and planReserve and mailSummary, which Plan.lua and MailSummary.lua read from a settings table passed in).
+  -- (Settings.Font), and mailSummary, which MailSummary.lua reads from a settings table passed in).
   local INDIRECT = { modules = true, tooltip = true, ignoredChars = true, watchGroups = true, priceCheckChannels = true,
-    font = true, planReserve = true, mailSummary = true }
+    font = true, mailSummary = true }
   for k in pairs(both) do
     if not SE.WHERE[k] then
       local seen

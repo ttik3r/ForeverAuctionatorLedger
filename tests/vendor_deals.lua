@@ -23,8 +23,8 @@ return function(A, eq, fresh, NOW)
   local function priceOf(key) return prices[key], ages[key] end
   local keys = { "200", "201", "202", "203", "204", "205" }
   local db = A.DB.Get()
-  local function run(extra)
-    local o = { db = db, now = NOW, ah = "faction", keys = keys, infoOf = function(id) return items[id] end, priceOf = priceOf, maxAge = 3 }
+  local function run(extra) -- use rows on (settings.vendorGear; off by default)
+    local o = { db = db, now = NOW, ah = "faction", keys = keys, infoOf = function(id) return items[id] end, priceOf = priceOf, gear = true }
     for k, v in pairs(extra or {}) do o[k] = v end
     local rows, st = VD.Compute(o)
     local by = {}
@@ -68,15 +68,27 @@ return function(A, eq, fresh, NOW)
   eq(by[203] ~= nil and by[203].kind == "use", true, "a 30% margin admits the weapon at 130")
   rows, by = run({ margin = 0.05 })
   eq(by[202], nil, "a 5% margin rejects the armor at 110")
-  eq(VD.Margin(), VD.MARGIN_DEFAULT, "default margin"); eq(VD.GearOn(), true, "gear on by default")
-  db.settings.vendorMargin = 0.5; db.settings.vendorGear = false
-  eq(VD.Margin(), 0.5, "margin read from settings"); eq(VD.GearOn(), false, "gear read from settings")
+  eq(VD.Margin(), VD.MARGIN_DEFAULT, "default margin")
+  eq(VD.GearOn(), false, "gear off by default (FAL-344: a use row loses money)")
+  local plain, plainSt = VD.Compute({ db = db, now = NOW, ah = "faction", keys = keys, infoOf = function(id) return items[id] end, priceOf = priceOf })
+  eq(#plain == 2 and plainSt.use == 0 and plainSt.under == 2, true, "by default only the under rows show")
+  db.settings.vendorMargin = 0.5; db.settings.vendorGear = true
+  eq(VD.Margin(), 0.5, "margin read from settings"); eq(VD.GearOn(), true, "gear read from settings")
   db.settings.vendorMargin, db.settings.vendorGear = nil, nil
 
-  -- ## Stale prices flag the row (the Sniper's max age)
-  ages["200"] = 5
+  -- ## A listing older than DD.LISTING_DAYS is gone (an auction runs 24 h at most): counted (st.stale), never a row
+  -- (FAL-344: most under rows were listings last seen days ago)
+  ages["200"] = DD.LISTING_DAYS
   rows, by = run()
-  eq(by[200].stale, true, "old price is stale"); ages["200"] = 0
+  eq(by[200] and by[200].age, DD.LISTING_DAYS, "a listing seen within a day is a row")
+  ages["200"], ages["202"] = DD.LISTING_DAYS + 1, DD.LISTING_DAYS + 1
+  rows, by, st = run()
+  eq(by[200] == nil and by[202] == nil and st.stale, 2, "older listings, under and use, are no rows, counted as stale")
+  eq(st.under, 1, "the fresh under row stays")
+  ages["200"], ages["202"] = nil, 0
+  rows, by, st = run()
+  eq(by[200] == nil and st.stale, 1, "a listing of unknown age is no row either")
+  ages["200"] = 0
 
   -- ## Rank: profit first, then margin, then name
   local tie = VD.Rank({ { itemName = "b", profit = 10, margin = 0.1 }, { itemName = "a", profit = 10, margin = 0.5 }, { itemName = "c", profit = 50, margin = 0.01 } })

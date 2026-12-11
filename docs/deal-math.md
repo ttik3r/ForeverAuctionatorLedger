@@ -75,6 +75,30 @@ A screener: one item at a time, no portfolio. An item is picked when, in this or
 `price`, no flood, and a profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason
 an item was left out.
 
+## Disenchant, Vendor and Crafts
+
+Screeners of things bought for a use other than resale (`DEDeals.lua`, `VendorDeals.lua`, `Crafting.lua`). A row fits
+the settings and makes money on data good enough to trust; a would-be deal on data that is not is counted ("not
+enough data"), never shown.
+
+- **Listing**: an auction runs 24 h at most, so a listing Auctionator last saw over `LISTING_DAYS = 1` day ago is gone
+  (`stale`).
+- **Disenchant value**: per material, `u = chance × qty` units a disenchant yields, sold within `SELL_DAYS = 1` with
+  `p = Sold(u) / u` (at most your own sell chance): `worth = u × (p × net − (1 − p) × deposit)`, `net` the sell price
+  after the cut. A material without trusted data counts as nothing; a deal only at its price today is counted (`thin`).
+  `profit = DE value − price ≥ max(1c, minimum deal profit)`.
+- **Skill** to disenchant, Classic's table: 1 up to item level 20 (25 for rare gear), 25 more per 5 levels, 225 above 60.
+- **Vendor**: `vendor price − AH price ≥ max(1c, minimum deal profit)`: no cut, no deposit, no resale risk. Using an
+  item and then selling it to a vendor loses `AH price − vendor price` a unit: off by default (Settings).
+- **Crafts**: a material priced from the AH's data needs trusted data; the product sells at the sell price with
+  `p = Sold(q) / q` of its `q` units (at most your own), `expected = p × net − (1 − p) × deposit`, and
+  `profit = expected − cost ≥ 1c`: a loss is never listed. A recipe counts as not enough data only when it would pay at
+  today's prices, at least the minimum profit per craft.
+- **Plan** sees more than these lists, and weighs it at its own horizon: every recipe with its materials priced, and
+  the gear with a fresh listing that would pay to disenchant once every material unit sold (a plan row, never shown in
+  the Disenchant list). It takes a disenchant's profit when every unit sells and applies its own chance, shared between
+  the deals, so no sell chance is taken twice.
+
 ## Plan
 
 The deep advisor: what to do with an amount of gold.
@@ -129,3 +153,15 @@ with 29% losers and 0.50×, after.
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
 after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several
 days, a loss on some; the new one funded 3 buys.
+
+**Disenchant, Vendor and Crafts**, on the same save: Disenchant 4,153 rows before, every one on a listing over a day old
+or untrusted materials; 3 after, none. Vendor under-price 2,862 rows, 90% on listings over a day old; 281 after, 2,581
+counted stale. Use then vendor 6,940 rows, each a loss; off by default after (1,095 when on). Crafts 60 rows, 80%
+losses and 92% with a loss or untrusted data; 5 after, none.
+
+Against your own outcomes, the day before each event: on 424 sales, today's low as the price (the screeners' before)
+came in 14% under the realised price (median error 0.188 log) and over it by more than 10% in 6%; the sell price 30%
+under (0.357), over by more than 10% in 1%, 13 sales not enough data. On 332 closed postings, "every unit sells" (the
+screeners' before) scores a Brier of 0.157 and the new chance 0.177 on the 321 with data: calibrated from 0.8 up (0.94
+said, 0.87 sold, 210 postings), too low under 0.2 (0.08 said, 0.62 sold, 24 postings, 23 capped by your own sell
+chance). The save holds no sales of disenchanting materials, so the DE value itself has no outcomes to check.

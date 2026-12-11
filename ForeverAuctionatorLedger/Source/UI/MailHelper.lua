@@ -1,9 +1,13 @@
--- Mail helper panel (AHL-187): a small frame beside the mailbox's Send Mail tab with one button per route ("Send 14
--- Auction"; the tooltip has the full line and the items; Ledger/MailHelper.lua). A click fills the mail: To: and up to 12 of the route's items;
--- the player presses Send, then clicks the line again for the rest. Shown only while the mailbox is open on its
--- Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until the mailbox is opened again.
--- Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Chat & alerts > Mail helper puts it back beside the mail
--- frame. Hover a line for its items; the cog opens Settings > Chat & alerts > Mail helper.
+-- Mail helper panel (AHL-187): a small frame beside the mailbox's Send Mail tab with one row per route: a button
+-- ("Send 14 Auction"; the tooltip has the full line and the items; Ledger/MailHelper.lua) and a paper plane. A click on
+-- the button fills the mail: To: and up to 12 of the route's items; the player presses Send, then clicks the line again
+-- for the rest. The paper plane writes only To: (FAL-362, MH.FillTo), for a mail the player fills by hand. Shown only
+-- while the mailbox is open on its Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until
+-- the mailbox is opened again. Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Chat & alerts >
+-- Mail helper puts it back beside the mail frame. Hover a line for its items; the cog opens Settings > Chat & alerts >
+-- Mail helper.
+-- To: alt menu (FAL-362): an arrow beside Send Mail's To: box, while the module is on, lists this realm's alts
+-- (MH.Alts) in their class colours; a pick writes To: (MH.SetTo).
 -- Gold only button (FAL-283): beside the Inbox tab, on that tab only, while the module and settings.mailGold are on. A
 -- press takes the gold of every mail (MH.GoldStart: items, letters and C.O.D. mail stay); a press while it runs stops
 -- it. With no gold in the mail it is drawn greyed out and a press does nothing (FAL-351); it stays enabled, so its
@@ -14,9 +18,11 @@ local L = A.L
 local UI = A.UI
 local MH = A.MailHelper
 
-local W, LINE_H, LINE_GAP, TOP, LINE_X = 180, 24, 4, 26, 12 -- LINE_X: each side of a line, from the panel's edge
+local W, LINE_H, LINE_GAP, TOP, LINE_X = 208, 24, 4, 26, 12 -- LINE_X: each side of a row, from the panel's edge
+local TO_GAP, PLANE = 4, 14 -- between a line and its paper plane (a LINE_H square), and the plane's size
 local GOLD_W, GOLD_H = 130, 24
 local panel, failed, hooked
+local toMenu, toMenuFailed
 local goldBtn, goldFailed
 local dismissed = false
 local scan
@@ -62,6 +68,23 @@ local function lineEnter(self)
   else GameTooltip:AddLine(L["Click: fill the mail (To: and up to 12 items). You press Send."], 0.7, 0.7, 0.7, true) end
   GameTooltip:Show()
 end
+
+-- The paper plane: To: becomes the route's alt, or the tooltip says why it cannot.
+local function toEnter(self)
+  if not GameTooltip then return end
+  local alt = MH.ToAlt(self.route)
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  if alt then
+    GameTooltip:SetText(L["To: %s"]:format(MH.ClassName(alt)), 1, 0.82, 0)
+    GameTooltip:AddLine(L["Click: fill only To:, nothing attached. You add the items and press Send."], 0.7, 0.7, 0.7, true)
+  else
+    GameTooltip:SetText((MH.Line(self.route, scan or MH.Scan())), 1, 0.82, 0, 1, true)
+  end
+  GameTooltip:Show()
+end
+
+local function mailError(ok, why) if not ok then A.Print(L["Mail helper: %s."]:format(tostring(why))) end end
+
 -- The label's full width: GetTextWidth can return the width cut to the button.
 local function labelWidth(b)
   local fs = b:GetFontString()
@@ -129,9 +152,21 @@ local function build()
     -- equal margins from the panel's edges (the inset sits 4 from the left and 6 from the right: FAL-351)
     local y = -TOP - 6 - (i - 1) * (LINE_H + LINE_GAP)
     b:SetPoint("TOPLEFT", f, "TOPLEFT", LINE_X, y)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LINE_X, y)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(LINE_X + LINE_H + TO_GAP), y)
     b:HookScript("OnEnter", lineEnter)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    local to = CreateFrame("Button", nil, inset, "UIPanelButtonTemplate")
+    to:SetSize(LINE_H, LINE_H)
+    to:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LINE_X, y)
+    to.icon = to:CreateTexture(nil, "OVERLAY")
+    to.icon:SetSize(PLANE, PLANE)
+    to.icon:SetPoint("CENTER")
+    to.icon:SetTexture(UI.PAPER_PLANE)
+    to.route = i
+    to:SetScript("OnClick", function(self) mailError(MH.FillTo(self.route)) end)
+    to:HookScript("OnEnter", toEnter)
+    to:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b.to = to
     f.lines[i] = b
   end
   return f
@@ -147,9 +182,71 @@ function UI.RefreshMailHelper()
     b:SetText(text)
     b:SetEnabled(action ~= nil)
     widest = math.max(widest, labelWidth(b))
+    local can = MH.ToAlt(i) ~= nil
+    b.to:SetEnabled(can)
+    b.to.icon:SetDesaturated(not can)
+    if can then b.to.icon:SetVertexColor(1, 0.82, 0) else b.to.icon:SetVertexColor(0.5, 0.5, 0.5) end
   end
-  -- a longer translation or a bigger text size widens the panel, the lines keep their margins
-  panel:SetWidth(math.max(W, math.ceil(widest) + 24 + 2 * LINE_X))
+  -- a longer translation or a bigger text size widens the panel, the rows keep their margins
+  panel:SetWidth(math.max(W, math.ceil(widest) + 24 + 2 * LINE_X + LINE_H + TO_GAP))
+end
+
+-- ## To: alt menu (FAL-362) ---------------------------------------------------------------------
+
+local function toBox() return type(SendMailNameEditBox) == "table" and SendMailNameEditBox or nil end
+
+local function toMenuEnter(self)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText(L["Pick an alt for To:"], 1, 0.82, 0)
+  GameTooltip:Show()
+end
+
+-- Read when it opens, so an alt picked or seen since is in it.
+local function openToMenu(self)
+  UI.OpenMenu(self, function(_, root)
+    root:CreateTitle(L["Send to"])
+    local alts = MH.Alts(A.DB.Get())
+    for _, name in ipairs(alts) do
+      root:CreateButton(MH.ClassName(name), function() mailError(MH.SetTo(name)) end)
+    end
+    if #alts == 0 then
+      local none = root:CreateButton(L["No alts on this realm seen yet."], function() end)
+      if none and none.SetEnabled then none:SetEnabled(false) end
+    end
+  end)
+end
+
+local function buildToMenu(box)
+  local b = CreateFrame("Button", nil, box)
+  b:SetSize(22, 22)
+  b:SetPoint("LEFT", box, "RIGHT", 2, 0)
+  b:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+  b:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
+  b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+  b:SetScript("OnClick", openToMenu)
+  b:SetScript("OnEnter", toMenuEnter)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  return b
+end
+
+-- Shown with the module on; it sits on the To: box, so it leaves with the Send Mail tab.
+local function updateToMenu()
+  local box = toBox()
+  if not (box and A.Modules.On("mailhelper")) then
+    if toMenu then toMenu:Hide() end
+    return
+  end
+  if not toMenu and not toMenuFailed then
+    local ok, res = pcall(buildToMenu, box)
+    if ok then toMenu = res
+    else
+      toMenuFailed = true
+      UI.LogOnce("mailtomenu", "could not build the To: alt menu: " .. tostring(res))
+    end
+  end
+  if not toMenu then return end
+  toMenu:Show()
 end
 
 -- In front of the mail frame, at the Ledger's scale.
@@ -263,6 +360,7 @@ end
 -- Show or hide to match the Send Mail tab, the module and the X (and the Gold only button to match the Inbox tab).
 function UI.UpdateMailHelper()
   updateGold()
+  updateToMenu()
   local on = MH.SendOpen() and A.Modules.On("mailhelper") and not dismissed
   if not on then
     if panel then panel:Hide() end
@@ -296,6 +394,7 @@ end
 
 function UI.MailHelperFrame() return panel end
 function UI.MailGoldButton() return goldBtn end
+function UI.MailToMenuButton() return toMenu end
 
 local pending = false
 local function throttled()

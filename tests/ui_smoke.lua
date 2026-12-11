@@ -648,6 +648,32 @@ do
       A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
     end
   end
+  -- FAL-349: a row the wheel scrolls into view sizes the columns too (the list is not re-sorted, so no SetRows runs)
+  clickTab(view.tabs.stats, "Stats")
+  clickTab(view.pages.stats.rows.chars, "Stats Characters")
+  local function twoUnits(r) return underGold(r) and r.gear >= 100 and r.other >= 100 end -- silver and copper in both
+  check(cell(worth, twoUnits, "gear") == nil, "Stats > Characters: the alt under a gold should start below the fold at 840x498")
+  do -- the mouse wheel over the list, one notch per row
+    local x, y = worth.scrollBox:GetCenter()
+    for _ = 1, #worth.rows do PG.wheel(x, PG.SH - y, -1); tickSeconds(0.1) end
+  end
+  -- every column the list shows has the row's value whole; a droppable column the room cannot hold at this text size
+  -- goes, as when SetRows lays the columns out
+  local row
+  worth.scrollBox:ForEachFrame(function(r) if r.data and twoUnits(r.data) and visible(r) then row = r end end)
+  check(row, "Stats > Characters: the wheel did not bring the alt under a gold into view")
+  if row then
+    for i, c in ipairs(worth.columns) do
+      local fs = row.cells[i].fs
+      if not worth.off[i] and fs:GetText() and fs:GetText() ~= "" then
+        check(fits(fs), string.format("Stats > Characters: %s scrolled into view should show whole: %q in %.0f px",
+          c.key, fs:GetText(), fs:GetWidth()))
+      end
+    end
+    local gearAt
+    for i, c in ipairs(worth.columns) do if c.key == "gear" then gearAt = i end end
+    check(gearAt and not worth.off[gearAt], "Stats > Characters: the Gear column should stay at 840x498")
+  end
   do -- FAL-342: a Fees label too long for the row (ruRU at this size) is cut, keeps the bar its room, and shows in full on hover
     clickTab(view.pages.stats.rows.fees, "Stats Fees")
     local fees = view.pages.stats.sections.fees
@@ -1276,6 +1302,52 @@ if itemRow then -- AHL-167: the Market trend, summary and footer identify the sa
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
   A.UI.Settings().range = saved; A.Mode.Set(false); tickSeconds(0.3); goTo("Market", "market"); mv:Select(key)
   tickSeconds(0.3)
+end
+if itemRow then -- FAL-360: a drag of the window's resize grip restacks the Market detail header, as a refresh does
+  local Sk, key, det = A.UI.Skin, mv.sel, mv.detail
+  local w0, h0 = win:GetSize()
+  local function drag(dx, dy) -- the real grip, a few mouse steps; dy > 0 drags down
+    local gx, gy = win.grip:GetCenter()
+    local sx, sy = gx, PG.SH - gy
+    PG.mouseDown(sx, sy, 1); PG.tick(0.05)
+    for i = 1, 4 do PG.mouseMove(sx + dx * i / 4, sy + dy * i / 4); PG.tick(0.05) end
+    PG.mouseUp(sx + dx, sy + dy, 1); tickSeconds(0.3)
+  end
+  -- every line of the header whole, inside it, and the name, price, value and range lines each under the one above
+  local function headWhole(where)
+    local head, col = det.head, {}
+    for _, r in ipairs({ head:GetRegions() }) do
+      if r.GetText and visible(r) and (r:GetText() or "") ~= "" then
+        local lay = PG.textLayout(r, r:GetWidth())
+        check(not lay.cut and lay.h <= r:GetHeight() + 0.5,
+          where .. ": the detail header line '" .. r:GetText() .. "' is cut at width " .. math.floor(r:GetWidth()))
+        check(r:GetBottom() >= head:GetBottom() - 0.5, where .. ": '" .. r:GetText() .. "' hangs below the detail header")
+        if math.abs(r:GetLeft() - (head:GetLeft() + 54)) < 1 then col[#col + 1] = r end
+      end
+    end
+    table.sort(col, function(a, b) return a:GetTop() > b:GetTop() end)
+    for i = 2, #col do -- 2 px: a line box's leading may touch the next one; a line left unstacked overlaps by a whole line
+      check(col[i]:GetTop() <= col[i - 1]:GetBottom() + 2,
+        where .. ": '" .. col[i]:GetText() .. "' overlaps '" .. col[i - 1]:GetText() .. "' in the detail header")
+    end
+  end
+  local set = A.DB.Get().settings
+  local size0, point0 = set.windowSize, { win:GetPoint(1) }
+  Sk.ApplyTextSize(4); win:SetSize(1280, 760); tickSeconds(0.3)
+  -- the selected item, a long name that wraps to two lines in the narrow pane (FAL-355), and Your gold's fitted title
+  for _, k in ipairs({ key, "gr:15150:2", A.Market.WALLET_KEY }) do
+    mv:Select(k); tickSeconds(0.3)
+    check(mv.sel == k, "Market: could not select " .. k)
+    headWhole("Market " .. k .. " at 1280x760")
+    drag(-440, -262)
+    check(math.abs(win:GetWidth() - 840) < 1, "the grip drag did not narrow the window to 840, got " .. win:GetWidth())
+    headWhole("Market " .. k .. " dragged to 840x498")
+    drag(440, 262)
+    headWhole("Market " .. k .. " dragged back to 1280x760")
+  end
+  Sk.ApplyTextSize(0); set.windowSize = size0
+  win:SetSize(w0, h0); win:ClearAllPoints(); win:SetPoint(unpack(point0)); mv:Select(key); tickSeconds(0.3)
+  checkNoErrors("FAL-360 detail header resize")
 end
 click(visibleButton("Line"), "Line button")
 check(visibleButton("Candles"), "mode did not switch to Candles")
@@ -2863,7 +2935,32 @@ do
   check(dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "crafts list should replace the Sniper panel")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
-  -- Min profit hides recipes under it; off brings every row back (losses too)
+  -- FAL-344: the sale column is what a craft is expected to bring (its chance to sell within a day, the deposit lost
+  -- when it does not), and a craft that loses money at that is no row
+  check(visibleTexts():find("EXPECTED", 1, true), "the crafts list should head its sale column Expected")
+  do
+    local loss
+    for _, r in ipairs(dp.rows) do if not (r.profit and r.profit >= 1) then loss = r end end
+    check(not loss, "a craft that loses money should be no row: " .. tostring(loss and loss.itemName))
+  end
+  -- FAL-344: a product whose price data DealMath does not trust is no row: the info line counts it as not enough data
+  do
+    local DM, realQ = A.DealMath, A.DealMath.Quality
+    local first = dp.rows[1]
+    DM.Quality = function(key, ...)
+      if first and key == tostring(first.itemID) then return { ok = false, reason = "stale" } end
+      return realQ(key, ...)
+    end
+    A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (untrusted product)"); tickSeconds(0.4)
+    local gone = true
+    for _, r in ipairs(dp.rows) do if first and r.recipeID == first.recipeID then gone = false end end
+    check(first and gone, "a craft whose product has too little data should be no row")
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true), "the crafts info line should count the craft without enough data: " .. tostring(dp.info:GetText()))
+    DM.Quality = realQ
+    A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (data back)"); tickSeconds(0.4)
+    check(first and dp.rows[1] and dp.rows[1].recipeID == first.recipeID, "the craft is back once its data is trusted")
+  end
+  -- Min profit hides recipes under it; off brings every row back
   do
     local before, st, below = #dp.rows, A.DB.Get().settings, 0
     for _, r in ipairs(dp.rows) do if r.profit < 100 then below = below + 1 end end
@@ -2893,12 +2990,14 @@ do
     check(dp.craftRecipe and cd.frame:IsShown() and not dp.clist.frame:IsShown(), "a crafts row click should open the detail over the list")
     check(view.page == "goldmaking", "a crafts row click should stay on the page")
     local t = visibleTexts()
-    check(t:find("MATERIALS", 1, true) and t:find("SELLS FOR", 1, true) and t:find("AH CUT", 1, true) and t:find("PROFIT", 1, true), "craft detail is missing a tile")
+    check(t:find("MATERIALS", 1, true) and t:find("EXPECTED", 1, true) and t:find("AH CUT", 1, true) and t:find("PROFIT", 1, true), "craft detail is missing a tile")
     check(t:find("MATERIAL", 1, true) and t:find("PRICE FROM", 1, true) and t:find("QTY", 1, true), "craft detail is missing the reagent table headers")
     local bd = cd.bd
     check(bd.profit and cd.row.profit == bd.profit and cd.tiles.profit.value:GetText() == A.UI.Skin.Signed(bd.profit), "craft detail profit is not the list row profit")
-    -- AHL-166: "Sells for" is after the AH cut on every craft surface: the tile shows the list row's Sells for
-    check(cd.row.sell == bd.net and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Sells for is not the list row's (after the AH cut)")
+    -- AHL-166 / FAL-344: the sale tile is the list row's Expected (after the AH cut, times the chance to sell within a
+    -- day, less the deposit when it does not), and the note gives the chance
+    check(bd.expected and cd.row.sell == bd.expected and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Expected is not the list row's")
+    check(t:find("sells within a day", 1, true), "craft detail should give the chance to sell within a day")
     check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
@@ -3383,7 +3482,18 @@ do
     check(texts:find(h, 1, true), "plan: header " .. h .. " not drawn")
   end
   check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
-  check(plain(pv.hint:GetText()):find("Starts at your gold minus your reserve (", 1, true), "plan: the hint should name the gold on hand")
+  check(plain(pv.hint:GetText()) == plain(U.CoinsShort(GetMoney())) .. " on hand", "plan: the hint should name the gold on hand, got " .. plain(pv.hint:GetText()))
+  -- FAL-367: the top row reads Invest, Min profit, Quick, Week, then the gold on hand; the Plan has no reserve
+  do
+    local order, prev = { { "Invest box", pv.box }, { "Min profit box", pv.minBox }, { "Quick", pv.quick }, { "Week", pv.week }, { "gold on hand", pv.hint } }, nil
+    for _, e in ipairs(order) do
+      local l, _, w = e[2]:GetRect()
+      check(l and (not prev or l >= prev + 0.5), "plan top row: " .. e[1] .. " is out of order")
+      prev = l and l + w or prev
+    end
+    check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
+    check(plain(pv.box.edit.placeholder:GetText()) == U.PlainMoney(GetMoney()), "plan: an empty Invest box should offer the gold on hand, got " .. plain(pv.box.edit.placeholder:GetText()))
+  end
   check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick (2 days)")
   check(not dp.homeRow and not dp.planRail and not dp.minutesBox and not dp.reserveBox, "the Home tiles, rail and minutes box are gone")
   check(pv.banner:IsShown() == (#A.Sniper.Hits() == 0 or (pv.result.left.gold or 0) > 0),
@@ -3419,22 +3529,23 @@ do
   local small = pv.result.totals.gold
   type_(pv.box, "400g")
   check(pv.result.amount == 4000000 and pv.result.totals.gold >= small, "a bigger amount should fund at least as much")
+  -- silver rolls over into gold: 1050s is 10g 50s, and the box shows it so once it loses focus
+  type_(pv.box, "1050s")
+  check(db.settings.planInvest == 105000 and pv.result.amount == 105000, "1050s should invest 10g 50s, got " .. tostring(db.settings.planInvest))
+  check(not pv.box.edit:HasFocus() and pv.box:GetText() == "10g 50s", "the Invest box should show 1050s as 10g 50s, got " .. pv.box:GetText())
   type_(pv.box, "")
-  check(db.settings.planInvest == nil and pv.result.amount == A.Plan.Amount(db.settings, GetMoney()), "an empty box goes back to the gold on hand less the reserve")
+  check(db.settings.planInvest == nil and pv.result.amount == GetMoney(), "an empty box goes back to all the gold on hand")
   -- Quick | Week: saved, and the summary names the window
   click(visibleButton("Week (7 days)"), "Week"); tickSeconds(0.3); checkNoErrors("plan week")
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
   click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
-  -- Min profit (FAL-318): the box right of Reserve saves a minimum (copper); actions under it leave the plan and the
+  -- Min profit (FAL-318): the box right of Invest saves a minimum (copper); actions under it leave the plan and the
   -- note counts them; a minimum nothing reaches says so; an empty box takes it off
   do
     check(visibleTexts():find("MIN PROFIT", 1, true), "plan: the Min profit label is not drawn")
     check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == plain(U.PlainMoney(A.Plan.DEFAULT_MIN_PROFIT)),
       "plan: the Min profit box should show, empty, with the default " .. U.PlainMoney(A.Plan.DEFAULT_MIN_PROFIT))
-    local rl, _, rw = pv.reserveLink:GetRect()
-    local ml = pv.minBox:GetRect()
-    check(rl and ml and ml >= rl + rw, "plan: the Min profit box should sit right of Reserve")
     -- a typed 0 is no floor at all: the dummy data's copper-making deals come in
     type_(pv.minBox, "0")
     check(db.settings.planMinProfit == 0 and pv.minBox:GetText() == "0g" and A.Plan.MinProfit(db.settings) == nil,
@@ -3461,13 +3572,15 @@ do
       win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
       check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
       check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
-      local rl = pv.reserveLink:GetRect()
+      local fl, _, fw = pv.frame:GetRect()
       local hl, _, hw = pv.hint:GetRect()
-      check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
+      local wl, _, ww = pv.week:GetRect()
+      check(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "smallest window: the hint leaves its room right of Week")
+      check(wl + ww <= fl + fw + 0.5, "smallest window: Week runs off the page")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
     -- FAL-348: an amount in gold, silver and copper shows whole once the box loses focus, in the smallest window at
-    -- the normal and the largest text size, and the box still leaves Reserve and the hint their room
+    -- the normal and the largest text size, and the box still leaves Quick, Week and the hint their room
     do
       local Sk, w0, h0 = A.UI.Skin, win:GetSize()
       local kept = db.settings.planMinProfit
@@ -3484,14 +3597,14 @@ do
           local room = pv.minBox.edit:GetWidth() - il - ir
           check(fs:GetUnboundedStringWidth() <= room + 0.5,
             ("Min profit clips %s: text %.0f px, room %.0f px"):format(where, fs:GetUnboundedStringWidth(), room))
-          local bl, _, bw = pv.minBox:GetRect()
+          local bl, bb, bw = pv.minBox:GetRect()
           local fl, _, fw = pv.frame:GetRect()
-          local rl = pv.reserveLink:GetRect()
           local hl, _, hw = pv.hint:GetRect()
-          check(bl + bw <= fl + fw + 0.5, "Min profit box leaves the page: " .. where)
-          check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
-          local _, _, ww = pv.week:GetRect()
-          check(pv.week:GetRect() + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+          local wl, _, ww = pv.week:GetRect()
+          local ql, qb, _, qh = pv.quick:GetRect()
+          check(qb + qh <= bb + 0.5 or bl + bw <= ql + 0.5, "Min profit box runs under Quick: " .. where)
+          check(wl + ww <= fl + fw + 0.5, "Week leaves the page: " .. where)
+          check(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "the hint runs under Week or off the page: " .. where)
         end
         Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
       end
@@ -3598,9 +3711,10 @@ do
     refresh()
   end
   -- empty states
-  db.settings.planReserve = 1e12; dp:RefreshPlan(); tickSeconds(0.2)
+  local getMoney = GetMoney
+  GetMoney = function() return 0 end; dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Type how much gold to invest.", "no amount: the summary should ask for one, got " .. plain(pv.summary:GetText()))
-  db.settings.planReserve = nil
+  GetMoney = getMoney
   M.Set("crafts", false); db.settings.planInvest = 1; dp:RefreshPlan(); tickSeconds(0.2)
   check(plain(pv.summary:GetText()):find("Nothing fits", 1, true) and plain(pv.summary:GetText()):find("The cheapest action costs", 1, true), "nothing fits: got " .. plain(pv.summary:GetText()))
   db.settings.planInvest = nil; M.Set("crafts", true)
@@ -3937,6 +4051,27 @@ do
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
+  -- FAL-344: a listing last seen over a day ago is gone (an auction runs 24 h at most): no row, and the info line says
+  -- there is not enough data for it
+  do
+    local H, DM = A.History, A.DealMath
+    local realAge, realKeyAge = H.AuctionAge, DM.KeyAge
+    H.AuctionAge = function(id, ...) if id == 15210 then return 3 end return realAge(id, ...) end
+    DM.KeyAge = function(key, ...) if key:match("^g[r]?:15210:") then return 3 end return realKeyAge(key, ...) end
+    A.DEDeals.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (old listing)"); tickSeconds(0.2); tickWalks()
+    local shown = false
+    for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
+    check(not shown and (de.stats.stale or 0) >= 1, "a listing last seen 3 days ago should be no disenchant row")
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+      "the disenchant info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
+    H.AuctionAge, DM.KeyAge = realAge, realKeyAge
+    A.DEDeals.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (listing seen again)"); tickSeconds(0.2); tickWalks()
+    shown = false
+    for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
+    check(shown, "the listing seen again is a row again")
+  end
   -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...) if id == 15210 then return nil end return realInfo(id, ...) end
@@ -3999,13 +4134,12 @@ do
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
-    -- the header counts every deal, not just the DD.LIMIT rows kept: "N of M profitable" with M above the rows shown
-    local all, profitable = #de.rows, 0
-    for _, r in ipairs(de.rows) do if r.profit > 0 then profitable = profitable + 1 end end
+    -- the header counts every deal, not just the DD.LIMIT rows kept: "N deals" with N above the rows shown
+    local all = #de.rows
     local realLimit = DD.LIMIT
     DD.LIMIT = 2; DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
-    local want = ("%d of %d profitable"):format(profitable, all)
+    local want = ("%d deals"):format(all)
     check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
     check((dp.info:GetText() or ""):find(want, 1, true) and (dp.infoFull or ""):find(want, 1, true),
       "limit 2: the header should read '" .. want .. "': " .. tostring(dp.info:GetText()))
@@ -4061,6 +4195,23 @@ do
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("Vendor price", 1, true) and dp:Export():find(top.name, 1, true), "vendor export empty")
+  -- FAL-344: a listing last seen over a day ago is gone: no row, the info line says there is not enough data for it
+  do
+    local H, DM = A.History, A.DealMath
+    local realAge, realKeyAge = H.AuctionAge, DM.KeyAge
+    H.AuctionAge = function(id, ...) if id == top.itemID then return 3 end return realAge(id, ...) end
+    DM.KeyAge = function(key, ...) if key:match("^g[r]?:" .. top.itemID .. ":") then return 3 end return realKeyAge(key, ...) end
+    VD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Vendor"), "Vendor mode (old listing)"); tickSeconds(0.4); tickWalks()
+    local shown = false
+    for _, r in ipairs(vd.rows) do if r.itemID == top.itemID then shown = true end end
+    check(not shown and (vd.stats.stale or 0) >= 1, "a vendor listing last seen 3 days ago should be no row")
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+      "the vendor info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
+    H.AuctionAge, DM.KeyAge = realAge, realKeyAge
+    VD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Vendor"), "Vendor mode (listing seen again)"); tickSeconds(0.4); tickWalks()
+  end
   -- Craft for vendor (AHL-67): the second section lists recipes that pay off at a vendor; a row click puts the
   -- materials, up to their break-even prices, on its own shopping list
   click(visibleButton("Craft for vendor"), "Craft for vendor section"); tickSeconds(0.4); checkNoErrors("craft for vendor")
@@ -4837,8 +4988,8 @@ do
   open("goblinomics", "crafts")
   check(view.page == "settings" and sp.section == "goblinomics" and sset.settingsGoblinTab == "crafts", "OpenSettings did not select Goblinomics > Crafts")
   check(visibleTexts():find("Crafts per shopping list", 1, true) and not visibleTexts():find("Default buy price", 1, true), "the Crafts tab is not showing alone")
-  open("goblinomics", "plan")
-  check(sset.settingsGoblinTab == "plan" and visibleTexts():find("Gold to keep back", 1, true), "OpenSettings did not select the Plan tab")
+  open("goblinomics", "vendor")
+  check(sset.settingsGoblinTab == "vendor" and visibleTexts():find("List gear to use then vendor", 1, true), "OpenSettings did not select the Vendor tab")
   check(view.page == "settings", "a second OpenSettings must not leave the page")
   -- a tab for a module that is off shows the banner, dims its controls and a click turns the module on
   A.Modules.Set("crafts", false); open("goblinomics", "crafts")
@@ -5111,20 +5262,8 @@ do
     P_.Status = orig
   end
 
-  -- the Plan reserve and the Stats tags hint link to their settings
+  -- the Stats tags hint links to its settings
   do
-    local mode0 = A.Mode.Pro()
-    A.Mode.Set(true); tickSeconds(0.3)
-    local pv = view.pages.goldmaking and view.pages.goldmaking.planView
-    check(pv and pv.reserveLink, "the Plan view lacks the Reserve link")
-    if pv and pv.reserveLink then
-      view:SetPage("goldmaking"); view.pages.goldmaking:SetMode("plan"); tickSeconds(0.3)
-      check(visible(pv.reserveLink), "the Plan view's Reserve link is not on screen")
-      click(pv.reserveLink, "Plan Reserve link"); tickSeconds(0.3)
-      check(sp.section == "goblinomics" and A.DB.Get().settings.settingsGoblinTab == "plan" and visibleTexts():find("Gold to keep back", 1, true),
-        "the Reserve link should open Goblinomics > Plan")
-    end
-    A.Mode.Set(mode0); tickSeconds(0.3)
     open("data")
     local tags = A.DB.Get().tags
     A.DB.Get().tags = {}
@@ -5143,15 +5282,12 @@ do
     for k, v in pairs(A.DB.Get()) do data[k] = v end
     data.settings = {}
     for k, v in pairs(A.DB.Get().settings) do data.settings[k] = v end
-    data.settings.goblinomics, data.settings.planReserve, data.settings.sniperBudget = true, 777 * 10000, 3333 * 10000
+    data.settings.goblinomics, data.settings.sniperBudget = true, 3333 * 10000
     A.DB.ApplyData(data); tickSeconds(0.3)
-    open("goblinomics", "plan")
-    local rd = sp.keys.planReserve.control
-    check(rd:GetText():find("777", 1, true), "a restored 777g reserve should show in Gold to keep back, got '" .. tostring(rd:GetText()) .. "'")
     open("goblinomics", "sniper")
     local bd = sp.keys.sniperBudget.control
     check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Buy list budget, got '" .. tostring(bd:GetText()) .. "'")
-    data.settings.planReserve, data.settings.sniperBudget, data.settings.goblinomics = nil, nil, mode0 or nil
+    data.settings.sniperBudget, data.settings.goblinomics = nil, mode0 or nil
     A.DB.ApplyData(data); tickSeconds(0.3)
 
     open("data")
@@ -5169,7 +5305,7 @@ do
     local s = A.DB.Get().settings
     local want = { sniperBudget = 500 * 10000, sniperMaxAgeDays = 7, sniperShowRisky = true, sniperWheel = false,
       sniperMinVolume = 5, sniperMinProfit = 50000, sniperScanTop = 50, craftBatch = 5, craftMinProfit = 10000,
-      planReserve = 250 * 10000, vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
+      vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
     for k, v in pairs(want) do s[k] = v end
     local before = {}
     for k in pairs(want) do before[k] = s[k] end
@@ -6403,6 +6539,68 @@ PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
 checkNoErrors("end")
 
+-- FAL-358: held random-suffix gear is valued per suffix. A bag holding a Bear copy (its own price 50000) and a plain
+-- copy (the item id's 520) shows on Stats > Capital at the Bear's value plus the item id's, not twice the item id's.
+do
+  local ID, GR = 7455, "gr:7455:7"
+  local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
+  local PLAIN = "|cff1eff00|Hitem:7455::::::::|h[Knight's Legguards]|h|r"
+  local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+  local saved = { C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID,
+    adb.db[GR], adb.db[tostring(ID)] }
+  local own = { [GR] = 50000, [tostring(ID)] = 520 }
+  local today = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
+  for k, p in pairs(own) do adb.db[k] = { m = p, h = {}, l = {} } end
+  function adb:GetPrice(k) if own[k] then return own[k] end return saved[4](self, k) end
+  function adb:GetPriceHistory(k)
+    if not own[k] then return saved[5](self, k) end
+    local out = {}
+    for d = today, today - 4, -1 do out[#out + 1] = { rawDay = d, minSeen = own[k], maxSeen = own[k], available = 3 } end
+    return out
+  end
+  v1.GetAuctionPriceByItemID = function(c, id) if own[tostring(id)] then return own[tostring(id)] end return saved[6](c, id) end
+  U.DBKeyFromLink = function(link, cb) cb(link:find("of the Bear", 1, true) and { GR, tostring(ID) } or { tostring(ID) }) end
+  C_Item.GetItemInfo = function(item, ...)
+    local isOurs = item == ID or (type(item) == "string" and item:find("item:" .. ID .. ":", 1, true))
+    if not isOurs then return saved[2](item, ...) end
+    local name = type(item) == "string" and item:match("%[(.-)%]") or "Knight's Legguards"
+    return name, type(item) == "string" and item or PLAIN, 2, 30, 25, "Armor", "Mail", 1, "INVTYPE_LEGS", 134583, 500, 4, 3
+  end
+  local slots = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = PLAIN } }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
+  A.History.Bump(); A.ItemStats.Invalidate()
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(1); checkNoErrors("suffix stock bag scan")
+  local pro = A.Mode.Pro()
+  if not pro then click(view.gob, "suffix stock: enter trading workspace"); tickSeconds(0.3) end
+  if visible(view.tradeTabs.stats) then click(view.tradeTabs.stats, "suffix stock: Stats tab")
+  else click(menuEntry(openMenu(view.tradeFlow.more, "suffix stock: More"), A.L["Stats"]), "suffix stock: More > Stats") end
+  tickSeconds(0.3)
+  local sp = view.pages.stats
+  click(sp.rows.capital, "suffix stock: Stats > Capital"); tickSeconds(0.3); checkNoErrors("suffix stock capital")
+  local cs = sp.sections.capital
+  local net = function(k) return A.Market.HeldValue(k, time()) or 0 end
+  local want = net(GR) + net(tostring(ID))
+  check(want > 2 * net(tostring(ID)), "suffix stock: the Bear's value should be above the item id's")
+  local r = cs.itemList:ScrollTo(function(d) return d.itemID == ID end); tickSeconds(0.1)
+  check(r and r.held == 2 and r.value == want, string.format("suffix stock: Capital row wants 2 held worth %s, got %s held worth %s",
+    tostring(want), tostring(r and r.held), tostring(r and r.value)))
+  local row = rowWhere(function(d) return d.itemID == ID end)
+  check(row, "suffix stock: no Capital row frame for the Bear's item")
+  local shown = false
+  if row then
+    for i, col in ipairs(cs.itemList.columns) do
+      if col.key == "value" and row.cells[i] and (row.cells[i].fs:GetText() or ""):find(A.Util.CoinsUnit(want), 1, true) then shown = true end
+    end
+  end
+  check(shown, "suffix stock: the Capital row does not show the per-suffix value " .. A.Util.CoinsUnit(want))
+  C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+  adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
+  A.History.Bump(); A.ItemStats.Invalidate()
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(1); checkNoErrors("suffix stock bag rescan")
+  if not pro then click(view.gob, "suffix stock: return to Ledger"); tickSeconds(0.3) end
+end
+
 -- skins: switch the theme and render a full ledger view plus window chrome for each
 A.Mode.Set(false)
 do
@@ -6869,7 +7067,6 @@ do
     { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
     { "Recommended", { "Min listed per day", "Min profit per unit", "Don't buy above", "Recommendations searched" }, "picks" },
     { "Crafts", { "Crafts per shopping list" }, "crafts" },
-    { "Plan", { "Gold to keep back" }, "plan" },
     { "Vendor", { "use-then-vendor margin", "List gear to use then vendor" }, "vendor" },
     { "AH panel", { "Post hint" }, "ah" },
   }
@@ -7573,9 +7770,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Ledger, Activity, Plan, Market, the tools, Bags, Stats
+  -- the whole Goblinomics row: Ledger, Activity, Market, Plan, the tools, Bags, Stats (FAL-365: Market left of Plan)
   do
-    local full = { "Ledger", "Activity", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Activity", "Market", "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -7585,6 +7782,43 @@ do
       prev = l or prev
     end
     check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
+  end
+  do -- FAL-365: Shopping list at the right end of the trading row opens and closes the Shopping list window
+    local shop, sw0 = view.shopBtn, A.UI.ShoppingFrame()
+    if sw0 then sw0:Hide() end
+    check(visible(shop) and shop.icon:GetTexture(), "Goblinomics should show the Shopping list button")
+    if shop then
+      shop:GetScript("OnEnter")(shop)
+      check(tipText():find("Shopping list", 1, true) and tipText():find("/fal shopping", 1, true), "the Shopping list button's tooltip should name it: " .. tipText())
+      shop:GetScript("OnLeave")(shop)
+    end
+    local _, _, bw, bh = shop:GetRect()
+    check(bw and math.abs(bw - bh) < 0.5, "the Shopping list button should be square")
+    local sl, stats = shop and shop:GetRect(), view.tradeTabs.stats
+    local more = view.tradeFlow.more
+    local lastTab = visible(more) and more or stats
+    local tl, _, tw = lastTab:GetRect()
+    check(sl and tl and sl >= tl + tw, "the Shopping list button should sit right of the last tab")
+    local nl, _, nw = view.nav:GetRect()
+    local _, _, sw = shop:GetRect()
+    check(sl and sl + sw <= nl + nw + 0.5, "the Shopping list button should stay inside the nav")
+    click(shop, "Shopping list button"); tickSeconds(0.2); checkNoErrors("Shopping list button")
+    local swin = A.UI.ShoppingFrame()
+    check(swin and swin:IsShown(), "the Shopping list button should open the Shopping list window")
+    click(shop, "Shopping list button again"); tickSeconds(0.2)
+    check(swin and not swin:IsShown(), "a second click on the Shopping list button should close the window")
+    click(view.tradeTabs.market, "Market trading tab"); tickSeconds(0.3)
+    check(view.page == "market" and visible(shop), "the Shopping list button should stay on Market")
+    check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= shop:GetRect(), "Filters should sit left of the Shopping list button")
+    A.Modules.Set("shopping", false); tickSeconds(0.2)
+    check(not visible(shop), "the Shopping list button should hide with the shopping module off")
+    A.Modules.Set("shopping", true); tickSeconds(0.2)
+    check(visible(shop), "the Shopping list button should return with the shopping module on")
+    A.Mode.Set(false); tickSeconds(0.2)
+    check(not visible(shop), "Ledger mode has no Shopping list button")
+    A.Mode.Set(true); tickSeconds(0.2)
+    check(visible(shop), "the Shopping list button should return with Goblinomics")
+    checkNoErrors("Shopping list button modes")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
@@ -8892,6 +9126,7 @@ do
   local sf = CreateFrame("Frame", "SendMailFrame", mf)
   sf:SetAllPoints()
   local box = CreateFrame("EditBox", "SendMailNameEditBox", sf)
+  box:SetSize(120, 20); box:SetPoint("TOPLEFT", sf, "TOPLEFT", 80, -30) -- Blizzard's To: box spot
   local savedGet, savedUse = GetSendMailItem, C_Container.UseContainerItem
   GetSendMailItem = function() return nil end
   local uses = 0
@@ -8908,21 +9143,23 @@ do
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
-    check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
-    -- FAL-351: each line sits as far from the panel's left edge as from its right, at every text size; a text size
-    -- change refits the open panel by itself
+    check(math.abs(panel:GetWidth() - 208) < 0.5, "Mail helper is not 208 wide: " .. panel:GetWidth())
+    -- FAL-351: each row (line and paper plane) sits as far from the panel's left edge as from its right, at every text
+    -- size; a text size change refits the open panel by itself
     local off0 = U_.Skin.textOffset or 0
     for _, offset in ipairs({ 0, 4 }) do
       U_.Skin.ApplyTextSize(offset)
       for _, line in ipairs(panel.lines) do
-        local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
-        check(math.abs(left - right) <= 1, string.format("Mail helper line off-centre (text %d): %.1f left, %.1f right", offset, left, right))
+        local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line.to:GetRight()
+        check(math.abs(left - right) <= 1, string.format("Mail helper row off-centre (text %d): %.1f left, %.1f right", offset, left, right))
+        check(math.abs(line.to:GetLeft() - line:GetRight() - 4) < 0.5, "Mail helper paper plane not 4 from its line")
         local fs = line:GetFontString()
         check(not PG.textLayout(fs, fs:GetWidth()).cut, string.format("Mail helper label cut at text %d: %s", offset, line:GetText()))
       end
     end
     U_.Skin.ApplyTextSize(off0)
     check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    check(not first.to:IsEnabled(), "Mail helper paper plane enabled without an alt")
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
       U_.Skin.SetTheme(name)
@@ -8962,6 +9199,37 @@ do
     win:Hide() -- the window would cover the panel
     click(panel.lines[1], "Mail helper AH line"); tickSeconds(0.2)
     check(uses > 0 and uses <= 12 and box:GetText() == "Goldbank", string.format("the AH line did not fill the mail (%d uses, To: %s)", uses, tostring(box:GetText())))
+    -- FAL-362: the paper plane writes only To:, nothing attached
+    uses = 0
+    box:SetText("Someone")
+    check(first.to:IsEnabled() and not panel.lines[2].to:IsEnabled(), "Mail helper paper planes: only the route with an alt is enabled")
+    PG.fire(first.to, "OnEnter")
+    check(tipText():find("To: Goldbank", 1, true), "Mail helper paper plane tooltip does not name the alt: " .. tipText())
+    GameTooltip:Hide()
+    click(first.to, "Mail helper AH paper plane"); tickSeconds(0.2)
+    check(box:GetText() == "Goldbank" and uses == 0, string.format("the paper plane did not fill only To: (%d uses, To: %s)", uses, tostring(box:GetText())))
+    -- the To: alt menu beside the To: box: this realm's alts in class colours; a pick writes To:
+    local rawCC = rawget(_G, "RAID_CLASS_COLORS")
+    rawset(_G, "RAID_CLASS_COLORS", { MAGE = { r = 0.25, g = 0.78, b = 0.92, colorStr = "ff3fc7eb" } })
+    local classes = A.DB.Get().classes
+    classes["Goldbank-" .. A.Util.Realm()] = "MAGE"
+    local arrow = U_.MailToMenuButton()
+    check(visible(arrow), "the To: alt menu button is not beside the To: box")
+    if visible(arrow) then
+      local bl, _, bw = box:GetRect()
+      check(arrow:GetLeft() >= bl + bw and arrow:GetLeft() - (bl + bw) <= 4, "the To: alt menu button is not right of the To: box")
+      box:SetText("Someone")
+      local entry = menuEntry(openMenu(arrow, "To: alt menu"), "|cff3fc7ebGoldbank|r")
+      check(entry, "the To: alt menu has no Goldbank in the mage colour")
+      if entry then click(entry, "To: alt menu Goldbank"); tickSeconds(0.2) end
+      check(box:GetText() == "Goldbank" and uses == 0, "the To: alt menu pick did not fill only To: " .. tostring(box:GetText()))
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      M.Set("mailhelper", false)
+      check(not arrow:IsShown(), "the To: alt menu button shown with the module off")
+      M.Set("mailhelper", true)
+    end
+    classes["Goldbank-" .. A.Util.Realm()] = nil
+    rawset(_G, "RAID_CLASS_COLORS", rawCC)
     click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
     check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "chat" and inSettingsScroll(win.view.pages.settings.anchors.mail),
       "the cog does not land on Settings > Chat & alerts > Mail helper")
