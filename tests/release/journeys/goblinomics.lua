@@ -107,6 +107,16 @@ local function countBefore(text, phrase)
   return tonumber(oneLine(text):match("(%d+) " .. phrase)) or 0
 end
 
+-- FAL-421: six Recommended deals at 60% of their usual price, from 12g to 90g, each making several gold after the cut.
+local function sniperFilterDeals(P)
+  P.step("Auctionator holds six deals at 60% of their usual price")
+  for _, d in ipairs({ { 13468, 1500000 }, { 13467, 400000 }, { 12360, 900000 }, { 7910, 250000 }, { 8846, 200000 }, { 13463, 300000 } }) do
+    auctionatorPrices(P, d[1], { recorded = true, lows = dipToday(d[2], 14, math.floor(d[2] * 0.6)), listed = listedFalling(100, 2, 14) })
+  end
+  auctionatorScanned(P)
+  P.wait(65) -- the add-on reads Auctionator's prices again after a minute
+end
+
 return {
   -- ------------------------------------------------------------------------------------------------ Plan
   {
@@ -985,12 +995,12 @@ return {
       P.click(removes[1].f)
       P.expect(#A.Sniper.List() == before - 1, "Remove takes the entry off the list")
 
-      P.step("Recommended settings and the picks")
+      P.step("Recommended limits and the picks")
       P.click({ pattern = "^Recommended %(" })
       P.expect(A.DB.Get().settings.sniperView ~= "list", "the Recommended chip is remembered")
       local before = A.SniperPicks.Compute and #(A.SniperPicks.Compute()) or 0
-      P.click("Recommended settings")
-      P.eq(P.view().page, "settings", "Recommended settings opens Settings")
+      P.click("Recommended limits")
+      P.eq(P.view().page, "settings", "Recommended limits opens Settings")
       P.click("Sniper")
       P.choose({ pattern = "^%d+%%$" }, "95%")
       P.eq(A.Sniper.DefaultPct(), 0.95, "Default buy price takes 95%")
@@ -1973,5 +1983,106 @@ return {
       P.textSize("normal")
       P.size(960, 588)
     end,
+  },
+
+  {
+    name = "fal-421-sniper-filters",
+    title = "A player narrows Sniper > Recommended with Min profit and Max price, and finds them after a reload",
+    covers = { "fal-421-sniper-filters" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    phases = {
+      function(P)
+        local A = P.A
+        local U = A.Util
+        local st = A.DB.Get().settings
+        sniperFilterDeals(P)
+        P.open("snipe")
+        P.wait(5) -- the Recommended walk runs over a few frames
+        local dp = P.view().pages.goldmaking
+        P.step("Recommended opens with Min profit and Max price on the toolbar")
+        if not P.expect(dp.minProfitBox:IsVisible() and dp.maxPriceBox:IsVisible(), "both boxes show on Recommended") then return end
+        P.see("MIN PROFIT")
+        P.see("MAX PRICE")
+        P.notSee("Deals from Auctionator's prices. Scan on the AH panel.", "the description left the toolbar")
+        P.look("sniper filters empty", { P.window() })
+        local all = #dp.picks
+        if not P.expect(all >= 2, "the world has Recommended deals to narrow, got " .. all .. ": " .. tostring(dp.plist.empty:GetText())) then return end
+        local prices, profits = {}, {}
+        for i, r in ipairs(dp.picks) do prices[i], profits[i] = r.current, r.profit end
+        table.sort(prices)
+        table.sort(profits)
+        local cap, floor = prices[math.floor(all / 2)], profits[math.floor(all / 2) + 1]
+
+        P.step("Max price while typing: deals priced over it go")
+        P.type(dp.maxPriceBox.edit, U.PlainMoney(cap))
+        P.wait(2)
+        P.eq(st.sniperMaxPrice, cap, "Max price is saved as typed")
+        P.expect(#dp.picks > 0 and #dp.picks < all, "Max price hides the dearer deals: " .. #dp.picks .. " of " .. all)
+        for _, r in ipairs(dp.picks) do P.expect(r.current <= cap, "a deal over Max price stayed: " .. tostring(r.itemName)) end
+        P.see(A.L["Recommended (%d)"]:format(#dp.picks))
+
+        P.step("Max price 1c: the empty list names it")
+        P.type(dp.maxPriceBox.edit, "1c", { enter = true })
+        P.wait(2)
+        P.eq(#dp.picks, 0, "no deal costs 1c or less")
+        local empty = dp.plist.empty:GetText() or ""
+        P.expect(empty:find(A.L["Current Max price: %s"]:format(U.CoinsShort(1)), 1, true) ~= nil, "the empty list names Max price: " .. empty)
+        P.look("sniper max price empties the list", { P.window() })
+
+        P.step("Min profit with Enter: deals making less go")
+        P.type(dp.maxPriceBox.edit, "", { enter = true })
+        P.wait(2)
+        P.eq(#dp.picks, all, "an empty Max price brings every deal back")
+        P.type(dp.minProfitBox.edit, U.PlainMoney(floor), { enter = true })
+        P.wait(5) -- the walk at the new minimum runs over a few frames
+        P.eq(st.sniperMinProfit, floor, "Min profit is saved as typed")
+        P.expect(#dp.picks > 0 and #dp.picks < all, "Min profit hides the smaller deals: " .. #dp.picks .. " of " .. all)
+        for _, r in ipairs(dp.picks) do P.expect(r.profit >= floor, "a deal under Min profit stayed: " .. tostring(r.itemName)) end
+        P.type(dp.maxPriceBox.edit, U.PlainMoney(cap), { enter = true })
+        P.wait(2)
+        P.look("sniper filters set", { P.window() })
+
+        P.step("My list has no boxes")
+        P.click({ pattern = "^My list %(" })
+        P.expect(not dp.minProfitBox:IsVisible() and not dp.maxPriceBox:IsVisible(), "My list hides Min profit and Max price")
+        P.notSee("MAX PRICE")
+        P.click({ pattern = "^Recommended %(" })
+
+        P.step("Recommended limits says where it goes and opens Settings")
+        local tip = P.hover("Recommended limits")
+        P.expect(tip and tip:find("Opens Settings > Goblinomics > Recommended", 1, true), "the button's tooltip names Settings", tip)
+        P.unhover()
+        P.click("Recommended limits")
+        P.eq(P.view().page, "settings", "Recommended limits opens Settings")
+        P.see("Min listed per day")
+        P.notSee("Min profit per unit", "Min profit moved to the Sniper tab")
+      end,
+      function(P)
+        local A = P.A
+        local U = A.Util
+        local st = A.DB.Get().settings
+        sniperFilterDeals(P) -- the server still has them after the reload
+        P.step("after a reload the boxes keep their amounts")
+        P.open("snipe")
+        P.wait(5)
+        local dp = P.view().pages.goldmaking
+        local minP, maxP = st.sniperMinProfit, st.sniperMaxPrice
+        if not P.expect(minP and maxP, "Min profit and Max price survive the reload") then return end
+        P.eq(dp.minProfitBox:GetText(), U.PlainMoney(minP), "the Min profit box shows the saved amount")
+        P.eq(dp.maxPriceBox:GetText(), U.PlainMoney(maxP), "the Max price box shows the saved amount")
+        for _, r in ipairs(dp.picks) do
+          P.expect(r.current <= maxP and r.profit >= minP, "a deal outside the saved filters shows: " .. tostring(r.itemName))
+        end
+
+        P.step("clearing Max price shows the dearer deals again")
+        local narrowed = #dp.picks
+        P.type(dp.maxPriceBox.edit, "", { enter = true })
+        P.wait(2)
+        P.eq(st.sniperMaxPrice, nil, "an empty Max price is no limit")
+        P.expect(#dp.picks > narrowed, "the deals over the old Max price come back: " .. #dp.picks .. " after " .. narrowed)
+        P.look("sniper filters after reload", { P.window() })
+      end,
+    },
   },
 }

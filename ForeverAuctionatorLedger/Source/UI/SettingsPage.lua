@@ -1342,8 +1342,6 @@ local function buildSections(add, page)
       local Picks = A.SniperPicks
       g:key("sniperMinVolume"):dropdown(L["Min listed per day"], choices(Picks.VOLUME_CHOICES, tostring),
         function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
-      g:key("sniperMinProfit"):dropdown(L["Min profit per unit (after the AH cut)"], choices(Picks.PROFIT_CHOICES, A.Util.CoinsShort),
-        function() return Picks.MinProfit(st()) end, function(v) st().sniperMinProfit = v; A.Data.Changed() end, A.Util.CoinsShort)
       local T = A.Targets
       g:dropdown(L["Stock cap: don't buy above, items with no target"], choices(T.CAP_CHOICES, function(v) return v == 0 and L["Off"] or tostring(v) end),
         function() return T.Cap(A.DB.Get()) end, function(v) T.SetCap(A.DB.Get(), v) end)
