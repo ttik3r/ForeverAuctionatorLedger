@@ -30,12 +30,13 @@ return {
       local tabs = sideTabs(panel)
       P.expect(panel:IsVisible(), "the panel is visible at the AH")
       P.eq(P.pro(), false, "an ordinary AH visit starts in Ledger mode")
-      P.see("Your latest sales, buys and postings")
-      P.look("Ledger Recent", { panel })
+      P.eq(panel.section.name:GetText(), "Bags", "the panel opens on Bags, its top tab")
+      P.look("Ledger Bags", { panel })
       P.expect(not tabs.snipe:IsShown(), "Ledger-only panel does not show Goldmaking tabs")
       selectTab(P, panel, tabs.undercut, "Undercut")
-      selectTab(P, panel, tabs.bags, "Bags")
       selectTab(P, panel, tabs.recent, "Recent")
+      P.see("Your latest sales, buys and postings")
+      selectTab(P, panel, tabs.bags, "Bags")
 
       P.step("toggle Goblinomics on the panel")
       P.click(panel.gob)
@@ -46,8 +47,9 @@ return {
       end
       P.click(panel.gob)
       P.eq(P.pro(), false, "the AH switch restores Ledger mode")
-      P.eq(panel.section.name:GetText(), "Recent", "a hidden tool tab falls back to Recent")
+      P.eq(panel.section.name:GetText(), "Bags", "a hidden tool tab falls back to Bags, the top tab")
       P.expect(not tabs.crates:IsVisible(), "Crates is hidden again")
+      selectTab(P, panel, tabs.recent, "Recent")
 
       P.step("choose gear on the Sell tab")
       P.click(ah.Tabs[2])

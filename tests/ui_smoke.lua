@@ -6582,6 +6582,43 @@ do
       check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel did not refresh after a failed build")
       checkNoErrors("ah panel after a failed build")
     end
+    -- a second record while the steps run (a post is two records a few frames apart) drops their work: the warm-up
+    -- starts over on it, so the frame that draws never builds the posting list itself; a record every frame still
+    -- lets the panel draw, a few runs later (FAL-423)
+    do
+      local realTick, realMemo, realAfter, realCold = PG.tick, A.Data.TradeMemo, C_Timer.After, A.Query.ColdPostingSteps
+      local frame, builds, drawn, warmAt, recordAt = 0, {}, nil, nil, nil
+      C_Timer.After = function(sec, fn) return realAfter(sec <= 0 and 0.001 or sec, fn) end -- a timer for now runs next frame, as the game's do
+      A.Query.ColdPostingSteps = function(...)
+        local s = realCold(...)
+        if #s > 0 and not warmAt then warmAt, recordAt = frame, frame + #s - 1 end -- the record lands during the last steps
+        return s
+      end
+      PG.tick = function(dt)
+        frame = frame + 1
+        if frame == recordAt then A.Data.Changed() end
+        realTick(dt)
+        if not drawn and panel.today:GetText() ~= "stale" then drawn = frame end
+      end
+      A.Data.TradeMemo = function(d, key, build)
+        if type(key) ~= "string" or not key:find("^pl.n$") then return realMemo(d, key, build) end
+        return realMemo(d, key, function(...) builds[#builds + 1] = frame; return build(...) end)
+      end
+      panel.today:SetText("stale")
+      A.Data.Changed()
+      for _ = 1, 30 do PG.tick(0.25) end
+      local built
+      for _, b in ipairs(builds) do if drawn and b <= drawn then built = b end end
+      check(warmAt and drawn and built and built < drawn, "the AH panel built its posting list in the frame it drew after a second record (warm-up from "
+        .. tostring(warmAt) .. ", record " .. tostring(recordAt) .. ", built " .. tostring(built) .. ", drawn " .. tostring(drawn) .. ")")
+      panel.today:SetText("stale")
+      drawn = nil
+      for _ = 1, 40 do A.Data.Changed(); PG.tick(0.25) end
+      check(drawn, "a record every frame held the AH panel back")
+      PG.tick, A.Data.TradeMemo, C_Timer.After, A.Query.ColdPostingSteps = realTick, realMemo, realAfter, realCold
+      tickSeconds(1)
+      checkNoErrors("ah panel after records during its warm-up")
+    end
     -- row click searches the item on the AH (Auctionator's Shopping tab); ctrl-click opens it in the window (Market);
     -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click says so in the chat
     local first = panel.rows[1]

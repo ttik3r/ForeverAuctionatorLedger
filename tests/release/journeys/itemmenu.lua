@@ -392,6 +392,10 @@ J[#J + 1] = {
     P.step("open the Auction House and right-click a Recent row")
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
+    for _, tab in ipairs(panel.tabs) do
+      if tab.key == "recent" then P.click(tab) end
+    end
+    P.eq(panel.section.name:GetText(), "Recent", "the Recent side tab opens Recent (the panel opens on Bags)")
     local rows = {}
     for _, r in ipairs(panel.rows) do
       if r:IsVisible() and r.e and r.e.itemID then rows[#rows + 1] = r end
