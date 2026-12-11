@@ -1739,10 +1739,10 @@ check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter th
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
 do -- FAL-400: an empty feed names the picked character, the search and the range
-  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); A.UI.ChangedNow(); tickSeconds(0.3); ap:Refresh()
+  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
   local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
   check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
-  A.UI.state.char = nil; ap.searchBox:SetText(""); A.UI.ChangedNow(); tickSeconds(0.3); ap:Refresh()
+  A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
   check(feedCount() == all, "without filters the feed shows its rows again")
 end
 do -- the chips, the search and the sort work on the events already built; a data change builds them again
