@@ -63,8 +63,9 @@ function CP.BreakEven(cost, loss, cut)
 end
 
 -- Units per item and character: { [itemID] = { qty, bags, bank, mail, ah, chars = { [char] = qty }, keys = { [priceKey]
--- = qty }, charKeys = { [char] = { [priceKey] = qty } } } }; price keys as Inventory.Split.
-local function holdings(db, char, now)
+-- = qty }, charKeys = { [char] = { [priceKey] = qty } } } }; price keys as Inventory.Split. realm (optional): leave out
+-- characters whose records are on another realm (Query.CharRealms, as Wallet.Chars); characters without records stay.
+local function holdings(db, char, now, realm)
   local by = {}
   local function add(key, n, id, c, loc)
     if type(id) ~= "number" or type(n) ~= "number" or n <= 0 then return end
@@ -77,7 +78,12 @@ local function holdings(db, char, now)
     e.charKeys[c] = ck
     ck[key] = (ck[key] or 0) + n
   end
-  local function wanted(c) if char then return c == char end return not Q.IsIgnored(c) end
+  local realms = realm and Q.CharRealms(db)
+  local function wanted(c)
+    if realms and realms[c] and realms[c] ~= realm then return false end
+    if char then return c == char end
+    return not Q.IsIgnored(c)
+  end
   local I = A.Inventory
   for c, inv in pairs(db.inv or {}) do
     if wanted(c) then
@@ -97,7 +103,8 @@ local function holdings(db, char, now)
   return by
 end
 
--- db, char (nil = every character not ignored), now, extra ({ search, tagMatch } as Query.Filter).
+-- db, char (nil = every character not ignored), now, extra ({ search, tagMatch } as Query.Filter; realm keeps the
+-- characters of that realm).
 -- opts: { valueOf(key) -> 14-day median, latestOf(key) -> latest price (key: the item id, or a version's own price key:
 --   Market.PriceKey), costOf(itemID, name) -> unit cost, source, vendorOf(itemID), nameOf(itemID), ah (AH sold at for
 --   the cut, default faction), build (SellChance.Build result), priceFn (reagent prices) }.
@@ -132,7 +139,7 @@ function CP.Compute(db, char, now, extra, opts)
   local charBy = {}
   local wSum, wDays, wInferred = 0, 0, 0
   local ids = {}
-  local held = holdings(db, char, now)
+  local held = holdings(db, char, now, extra and extra.realm)
   -- Unit prices per price key: { market, net (after the cut), latest }, false without a price. A version without a
   -- price of its own takes the item id's.
   local priced = {}
@@ -291,11 +298,15 @@ function CP.Sort(rows, key, asc)
   return rows
 end
 
--- Compute for the UI, cached per data version, filters, inventory snapshot and hour (shared and read-only).
+-- Compute for the UI: one value per data version and view (character, filters), rebuilt when the inventory snapshot,
+-- the price data (History.Stamp: a scan, a recorded candle) or the hour moves (shared and read-only).
 function CP.Cached(db, char, now, extra)
   local key = table.concat({ "cap", tostring(char), tostring(extra and extra.search), tostring(extra and extra.tagMatch),
-    tostring(A.Inventory.Stamp()), tostring(math.floor(now / 3600)) }, "|")
-  return A.Data.Memo(db, key, function() return CP.Compute(db, char, now, extra) end)
+    tostring(extra and extra.realm) }, "|")
+  local slot = A.Data.Memo(db, key, function() return {} end)
+  local stamp = table.concat({ tostring(A.Inventory.Stamp()), tostring(A.History.Stamp()), tostring(math.floor(now / 3600)) }, "|")
+  if slot.stamp ~= stamp then slot.stamp, slot.value = stamp, CP.Compute(db, char, now, extra) end
+  return slot.value
 end
 
 -- "~14 days" (nil: "-"), "<1 day" under a day; short: "~14 d", "<1 d".

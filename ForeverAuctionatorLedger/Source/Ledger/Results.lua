@@ -690,12 +690,16 @@ function RS.Compute(db, range, char, now, extra, opts)
   return R
 end
 
--- Compute for the UI, cached per data version, filters, inventory stamp and hour (shared and read-only).
+-- Compute for the UI: one value per data version and view (range, character, filters), rebuilt when the inventory
+-- snapshot, the price data (History.Stamp: a scan, a recorded candle) or the hour moves (shared and read-only).
 function RS.Cached(db, range, char, now, extra)
   local key = table.concat({ "rs", tostring(type(range) == "table" and range.start or range), tostring(char),
     tostring(extra and extra.search), tostring(extra and extra.realm), tostring(extra and extra.ah), tostring(extra and extra.faction),
-    tostring(extra and extra.tagMatch), tostring(A.Inventory.Stamp()), tostring(math.floor(now / 3600)) }, "|")
-  return A.Data.Memo(db, key, function() return RS.Compute(db, range, char, now, extra) end)
+    tostring(extra and extra.tagMatch) }, "|")
+  local slot = A.Data.Memo(db, key, function() return {} end)
+  local stamp = table.concat({ tostring(A.Inventory.Stamp()), tostring(A.History.Stamp()), tostring(math.floor(now / 3600)) }, "|")
+  if slot.stamp ~= stamp then slot.stamp, slot.value = stamp, RS.Compute(db, range, char, now, extra) end
+  return slot.value
 end
 
 -- Text of a change's impact: "1.2k/week" for a weekly saving, "1.2k" for stock value.

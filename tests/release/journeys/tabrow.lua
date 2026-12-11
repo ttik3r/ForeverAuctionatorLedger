@@ -180,9 +180,9 @@ return {
     end,
   },
   {
-    name = "tabrow-ledger-crafts",
-    title = "In Ledger mode Crafts sits between Market and Bags with Goblinomics' list and pick, survives a mode switch, and folds into More when the row is short of room",
-    covers = { "ledger-crafts-tab" },
+    name = "tabrow-ledger-crates",
+    title = "In Ledger mode Crates sits between Market and Bags with Goblinomics' crates and writs lists, survives a mode switch, and folds into More when the row is short of room",
+    covers = { "ledger-crates-tab" },
     features = { "Goblinomics tools" },
     boot = { pro = false, size = "960x588" },
     run = function(P)
@@ -191,17 +191,17 @@ return {
       local function rowsOf(list)
         local out = {}
         for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
-          if c.f.data and c.f.data.recipe ~= nil then out[#out + 1] = c.f end
+          if c.f.data and c.f.data.crateID ~= nil then out[#out + 1] = c.f end
         end
         return out
       end
-      local function crafts() return P.view().pages.goldmaking end
-      -- the Crafts page as the player sees it: the list of recipes, or the picked recipe's detail
-      local function listShown() return vis(crafts().clist.frame) end
+      local function crates() return P.view().pages.goldmaking end
+      -- the Crates page as the player sees it: the crates list, or the writs list after the Writs chip
+      local function listShown() return vis(crates().cr.list.frame) end
 
-      P.step("Ledger mode: Crafts sits between Market and Bags")
+      P.step("Ledger mode: Crates sits between Market and Bags")
       P.open("ledger")
-      local order = { "ledger", "activity", "market", "crafts", "bags", "stats" }
+      local order = { "ledger", "activity", "market", "crates", "bags", "stats" }
       local prev
       for _, key in ipairs(order) do
         local tab = view.tabs[key]
@@ -214,39 +214,37 @@ return {
       P.expect(not (view.ledgerFlow and vis(view.ledgerFlow.more)), "at 960 wide every Ledger tab fits, so there is no More")
       P.look("Ledger tab row", { view.nav })
 
-      P.step("Click Crafts: the same list as in Goblinomics")
-      P.click(view.tabs.crafts)
+      P.step("Click Crates: the same list as in Goblinomics")
+      P.click(view.tabs.crates)
       P.wait(2)
-      P.eq(view.page, "goldmaking", "the Crafts tab opens the Goldmaking page")
-      P.eq(view.trade, "crafts", "the page shows Crafts")
-      P.expect(not P.pro(), "opening Crafts leaves Ledger mode on")
-      P.expect(view.tabs.crafts.selected and not view.tabs.market.selected, "Crafts is the lit tab")
-      P.see("recipes by profit")
-      local rows = rowsOf(crafts().clist)
-      P.expect(#rows > 0, "the Crafts list shows recipe rows")
-      P.expect(vis(view.filters) and not vis(view.rangeDrop), "Crafts shows Filters and no date range, as in Goblinomics")
-      P.look("Ledger Crafts list", { P.window() })
-      local pick = rows[1]
-      local name = pick and pick.data.itemName
-      P.click(pick)
-      P.expect(not listShown(), "picking a recipe replaces the list with its detail")
-      P.see("AH CUT 5%")
-      P.see(name, "the detail names the picked recipe")
+      P.eq(view.page, "goldmaking", "the Crates tab opens the Goldmaking page")
+      P.eq(view.trade, "crates", "the page shows Crates")
+      P.expect(not P.pro(), "opening Crates leaves Ledger mode on")
+      P.expect(view.tabs.crates.selected and not view.tabs.market.selected, "Crates is the lit tab")
+      P.see("PER FAVOR")
+      local rows = rowsOf(crates().cr.list)
+      P.expect(#rows > 0, "the Crates list shows crate rows")
+      P.expect(not vis(view.rangeDrop), "Crates shows no date range, as in Goblinomics")
+      P.look("Ledger Crates list", { P.window() })
+      P.click(crates().cr.chips.writs)
+      P.wait(1)
+      P.expect(not listShown() and vis(crates().cr.writList.frame), "the Writs chip swaps the crates for the writs list")
+      P.see("PER REP")
 
-      P.step("Switch to Goblinomics and back: Crafts stays open")
+      P.step("Switch to Goblinomics and back: Crates stays open")
       P.mode(true)
       P.wait(1)
-      P.eq(view.trade, "crafts", "Goblinomics opens on Crafts")
-      P.expect(view.tradeTabs.crafts.selected, "the Goblinomics Crafts tab is lit")
-      P.see("AH CUT 5%", "the picked recipe's detail is still open")
-      P.click("< Crafts")
-      P.expect(listShown(), "Back shows the same recipe list in Goblinomics")
-      P.eq(#rowsOf(crafts().clist), #rows, "Goblinomics lists as many recipes as Ledger mode")
+      P.eq(view.trade, "crates", "Goblinomics opens on Crates")
+      P.expect(view.tradeTabs.crates.selected, "the Goblinomics Crates tab is lit")
+      P.expect(vis(crates().cr.writList.frame), "the writs list is still open")
+      P.click(crates().cr.chips.crates)
+      P.expect(listShown(), "the Crates chip shows the crates list in Goblinomics")
+      P.eq(#rowsOf(crates().cr.list), #rows, "Goblinomics lists as many crates as Ledger mode")
       P.mode(false)
       P.wait(1)
       P.eq(view.page, "goldmaking", "back in Ledger mode the Goldmaking page is open")
-      P.eq(view.trade, "crafts", "back in Ledger mode it is still Crafts")
-      P.expect(view.tabs.crafts.selected and listShown(), "the Ledger Crafts tab is lit and the list is shown")
+      P.eq(view.trade, "crates", "back in Ledger mode it is still Crates")
+      P.expect(view.tabs.crates.selected and listShown(), "the Ledger Crates tab is lit and the list is shown")
 
       -- Every Ledger tab is either on the row, inside it and clear of the others and of More, or folded into More.
       local function rowHolds(label)
@@ -286,7 +284,7 @@ return {
       -- English reaches no fold at the smallest supported window, so the player-visible fold is checked on a window
       -- squeezed narrower than the least width the game allows.
       P.step("A window too narrow for the row: tabs fold into More")
-      P.size(600, 498)
+      P.size(540, 498)
       P.settle()
       local flow = view.ledgerFlow
       P.expect(vis(flow.more) and #flow.hidden > 0, "tabs that do not fit fold into More")

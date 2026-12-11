@@ -201,16 +201,19 @@ function T.Map(text, kindHint)
         seen[key] = true
         local rec = { itemName = name, itemID = item.itemID, link = item.link, qty = qty, char = char, house = house,
           t = t, src = "tsm", key = key }
+        -- by item id first: a row whose name the client has not loaded yet is "Item <id>", which no native name matches
+        local function claim(k, pred)
+          return (item.itemID and J.ClaimNative(native, k, item.itemID, t, WINDOW, pred)) or J.ClaimNative(native, k, name, t, WINDOW, pred)
+        end
         local claimed
         if kind == "sale" then
-          claimed = J.ClaimNative(native, "sale", name, t, WINDOW, function(n)
-            return n.qty == qty and (n.gross == total or n.gross - (n.cut or 0) == total) end)
+          claimed = claim("sale", function(n) return n.qty == qty and (n.gross == total or n.gross - (n.cut or 0) == total) end)
           rec.gross, rec.cut, rec.depositBack, rec.buyer = total, 0, 0, who
         elseif kind == "buy" then
-          claimed = J.ClaimNative(native, "buy", name, t, WINDOW, function(n) return n.qty == qty and n.price == total end)
+          claimed = claim("buy", function(n) return n.qty == qty and n.price == total end)
           rec.price, rec.unit, rec.seller = total, price, who
         else
-          claimed = J.ClaimNative(native, "fail", name, t, WINDOW, function(n) return n.qty == qty and n.kind == kind end)
+          claimed = claim("fail", function(n) return n.qty == qty and n.kind == kind end)
           rec.kind = kind
         end
         if claimed then

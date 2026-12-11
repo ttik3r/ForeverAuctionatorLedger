@@ -248,6 +248,9 @@ function ST.Compute(db, range, char, now, extra)
   R.tags = A.Tags and A.Tags.Totals(db, range, char, now, extra) or {}
 
   R.empty = #sales + #posts + #fails + #buys == 0 and T.soldCount + T.expiredCount + T.cancelledCount == 0
+  -- Without an AH record, the range's other gold (Other records: quests, loot, vendor, mail) still fills Money's "All
+  -- gold, by source" and Overview's "All gold net" (StatsMore.GoldFlow).
+  R.otherGold = R.empty and #Q.Filter(A.Archive.OtherList(db), range, char, now, Q.RealmScope(extra)) > 0 or nil
   return R
 end
 
@@ -346,6 +349,15 @@ local function signedCoins(v)
   if v > 0 then return "+" .. U.CoinsShort(v), "green" end
   if v < 0 then return U.CoinsShort(v), "red" end
   return "0", "muted"
+end
+
+-- Does the Stats page show section key's numbers for st? Without an AH record in the range only the sections that run
+-- on prices or the stock held now (markers, raid prep, Blackwater, Crafts, Results, Capital) do, and Money and
+-- Overview when the range has other gold; the rest show "Nothing recorded".
+local SHOWN_EMPTY = { phases = true, blackwater = true, crafts = true, results = true, capital = true }
+function ST.Shows(key, st)
+  if SHOWN_EMPTY[key] or not st.empty then return true end
+  return st.otherGold == true and (key == "money" or key == "overview")
 end
 
 -- Headline number of a section for the list: text, colour token name. "-", "dim" when there is nothing.

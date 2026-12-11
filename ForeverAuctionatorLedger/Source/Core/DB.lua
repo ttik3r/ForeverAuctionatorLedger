@@ -212,7 +212,7 @@ local function eachRecordOf(db, fn)
   end
   for _, r in pairs(db.postings or {}) do fn("postings", r) end
   for _, m in pairs(db.archive or {}) do
-    for _, name in ipairs({ "sales", "purchases", "failures" }) do
+    for _, name in ipairs({ "sales", "purchases", "failures", "other", "loot" }) do
       for _, r in ipairs(m[name] or {}) do fn("archive." .. name, r) end
     end
     for _, r in pairs(m.postings or {}) do fn("archive.postings", r) end
@@ -627,10 +627,16 @@ function DB.MigrateTargets(d, builtin)
   for _, p in ipairs(profiles) do addMarker(p) end
 end
 
--- repairs got their own Other kind (were vendor lines with source "Repair")
+-- repairs got their own Other kind (were vendor lines with source "Repair"), live and archived
 local function repairKind(db)
-  for _, r in ipairs(db.other or {}) do
-    if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  local lists = { db.other }
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" then lists[#lists + 1] = m.other end
+  end
+  for _, list in pairs(lists) do
+    for _, r in ipairs(type(list) == "table" and list or {}) do
+      if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+    end
   end
 end
 
@@ -961,7 +967,10 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
+  -- still has to push
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -1130,6 +1139,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
+  -- new records come from the fixed recorder: the once-per-save cleanups must not run over them
+  AHLEDGER_DB.restrictedFixed, AHLEDGER_DB.twinsFixed = true, true
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
@@ -1139,6 +1150,7 @@ end
 function DB.Reset() -- true when a safety copy was made (a save without records gets none)
   local copied = DB.Safety("before reset")
   AHLEDGER_DB = defaults()
+  AHLEDGER_DB.restrictedFixed, AHLEDGER_DB.twinsFixed = true, true -- nothing for the once-per-save cleanups to fix
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)

@@ -287,14 +287,19 @@ local function matching(list, item, name)
   return out
 end
 
--- Our records for an item at or after startT: { sales, purchases, failures }.
-function M.ItemRecords(db, item, startT, baseName)
+-- Our records for an item at or after startT: { sales, purchases, failures }. char (nil = every character not
+-- ignored) and extra (realm, AH, faction as Query.Filter) narrow them as the page's Filters do.
+function M.ItemRecords(db, item, startT, baseName, char, extra)
   db = A.Archive.View(db, startT)
   local name = baseName or item.name
+  local match = Q.Matcher(extra)
   local function pick(list)
     local out = {}
     for _, r in ipairs(matching(list or {}, item, name)) do
-      if (not startT or (r.t or 0) >= startT) and not Q.IsIgnored(r.char) then out[#out + 1] = r end
+      if (not startT or (r.t or 0) >= startT) and (char and r.char == char or not char and not Q.IsIgnored(r.char))
+        and (not match or match(r)) then
+        out[#out + 1] = r
+      end
     end
     return out
   end
@@ -688,17 +693,30 @@ end
 
 -- ## AH Gold Gains -------------------------------------------------------------
 
+-- Bucket size of the profit curve for a range starting at startT: an hour when the range spans a day or less
+-- (session, today, 1d: a single bar per day says nothing), else a day.
+function M.CurveStep(startT, now)
+  if startT and now - startT <= 86400 then return 3600 end
+  return 86400
+end
+
+-- A curve point's date for an export: with the hour when the curve is hourly (step from M.CurveStep).
+function M.CurveDate(t, step) return date(step < 86400 and "%Y-%m-%d %H:00" or "%Y-%m-%d", t) end
+
 -- Daily net AH cash (In - Out, as Query.Totals defines them, cancel fees included) and its running sum from
 -- startT (nil = first record) up to today. other (optional): Other records ({ t, amount }) counted in as well.
--- Returns points { day, t, inn, out, net, cum, ah, other } (ah / other: the day's net of each part).
-function M.NetSeries(db, startT, now, day0, other)
+-- step (seconds, default a day): the bucket size; M.CurveStep picks an hour for a range of a day or less.
+-- Returns points { day, t, inn, out, net, cum, ah, other } (ah / other: the bucket's net of each part; day is the
+-- bucket number, t its start).
+function M.NetSeries(db, startT, now, day0, other, step)
   day0 = day0 or M.Day0()
+  step = step or 86400
   db = A.Archive.View(db, startT)
   local b = {}
   local first
   local function add(r, inn, out, isOther)
     if not r.t or (startT and r.t < startT) then return end
-    local d = M.DayOf(r.t, day0)
+    local d = math.floor((r.t - day0) / step)
     local e = b[d]
     if not e then e = { inn = 0, out = 0, other = 0 }; b[d] = e end
     e.inn = e.inn + inn; e.out = e.out + out
@@ -716,14 +734,14 @@ function M.NetSeries(db, startT, now, day0, other)
     add(r, a > 0 and a or 0, a < 0 and -a or 0, true)
   end
   if not first then return {} end
-  local today = math.max(M.DayOf(now, day0), first)
-  first = math.max(first, today - 730)
+  local today = math.max(math.floor((now - day0) / step), first)
+  first = math.max(first, today - math.floor(730 * 86400 / step))
   local out, cum = {}, 0
   for d = first, today do
     local e = b[d] or { inn = 0, out = 0, other = 0 }
     local net = e.inn - e.out
     cum = cum + net
-    out[#out + 1] = { day = d, t = M.DayStart(d, day0), inn = e.inn, out = e.out, net = net, cum = cum,
+    out[#out + 1] = { day = d, t = d * step + day0, inn = e.inn, out = e.out, net = net, cum = cum,
       ah = net - e.other, other = e.other }
   end
   return out

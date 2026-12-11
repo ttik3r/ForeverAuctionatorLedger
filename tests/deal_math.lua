@@ -223,6 +223,30 @@ return function(A, eq, fresh, NOW)
       .. tostring(ofBoth[471] and ofBoth[471].chance) .. " with the buy)")
   end
   db.canDE = nil
+  -- the Enchanting skill is found under the client's own name for it (FAL-382): a German client stores "Verzauberkunst"
+  local gear40 = { key = "d40", itemID = 481, itemName = "Gear 40", ilvl = 40, price = G, de = 28500, profit = 18500,
+    source = "estimate", mats = { { id = 47, chance = 1, qty = 1, price = 30000 } } }
+  db.profSkill = { [char] = { Verzauberkunst = { cur = 150, max = 225, t = NOW } } }
+  _, ofDE = plan({ canDE = true, prices = mat47, de = { gear40 } })
+  eq(ofDE[481] and ofDE[481].kind, "de", "a German enchanter at 150 disenchants item level 40 gear (it needs 100)")
+  db.profSkill = { [char] = { Verzauberkunst = { cur = 50, max = 75, t = NOW } } }
+  _, ofDE = plan({ canDE = true, prices = mat47, de = { gear40 } })
+  eq(ofDE[481], nil, "an enchanter at 50 does not disenchant item level 40 gear")
+  -- the profession list gives the skill without the profession window opened (FAL-382), under the client's own name
+  local savedGP, savedGPI = GetProfessions, GetProfessionInfo
+  GetProfessions = function() return 3, nil, nil, 5 end
+  GetProfessionInfo = function(i)
+    if i == 3 then return "Encantar", nil, 150, 225, 0, 0, 2940 end
+    return "Pesca", nil, 10, 75, 0, 0, 356
+  end
+  db.profSkill = { [char] = { Cooking = { cur = 5, max = 75, t = NOW } } }
+  A.SellAdvisor.RecordAbility()
+  eq(A.DEDeals.Skill(db, char), 150, "the Enchanting skill is read from the profession list")
+  eq((A.LevelUp.Skill(db, char)), "Cooking", "the level-up planner's last seen profession stays the window's")
+  _, ofDE = plan({ canDE = true, prices = mat47, de = { gear40 } })
+  eq(ofDE[481] and ofDE[481].kind, "de", "so the plan disenchants item level 40 gear with the window never opened")
+  GetProfessions, GetProfessionInfo = savedGP, savedGPI
+  db.profSkill, db.canDE = {}, nil
 
   -- Crafts the plan leaves out (under Min profit here) make no units the buys of the item queue behind
   local function only(R2, kind) local n = 0; for _, a in ipairs(R2.actions) do if a.kind == kind then n = n + 1 end end; return n end

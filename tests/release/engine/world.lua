@@ -171,11 +171,13 @@ function World.preload(PG)
   end
 
   function GetInboxNumItems() return inboxVisible() and math.min(#inbox, 50) or 0, #inbox end
+  -- canReply: a player's mail can be answered, the Auction House's never (with or without an invoice)
   function GetInboxHeaderInfo(i)
     local m = at(i)
     if not m then return end
     return m.packageIcon, m.stationeryIcon, m.sender, m.subject, m.money, m.cod, m.daysLeft,
-      itemCount(m), m.wasRead, m.wasReturned == true, m.body ~= nil, m.canReply ~= false and m.invoice == nil, m.isGM == true
+      itemCount(m), m.wasRead, m.wasReturned == true, m.body ~= nil,
+      m.canReply ~= false and m.invoice == nil and m.sender ~= "Auction House", m.isGM == true
   end
   function GetInboxItem(i, j)
     local m = at(i)

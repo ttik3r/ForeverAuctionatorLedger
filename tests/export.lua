@@ -195,5 +195,107 @@ return function(A, eq, fresh, NOW)
   local est = X.Estimate(sdb.sales, 1)
   eq(est > actual * 0.5 and est < actual * 4, true, "estimate within a factor of the real size (" .. est .. " vs " .. actual .. ")")
   eq(X.Bytes(500), "500 B", "bytes"); eq(X.Bytes(2048), "2 KB", "kilobytes"); eq(X.Bytes(3 * 1048576), "3.0 MB", "megabytes")
+
+  -- FAL-381: what an import, erase or reset keeps, and what it must not redo
+  local RESTRICTED = "Unexplained (restricted)"
+  do -- the once-per-save cleanups do not run again over a replace-imported ledger
+    fresh()
+    local db = DB.Get()
+    db.restrictedFixed, db.twinsFixed = true, true
+    db.other = { { id = DB.NextId(), t = NOW - 120, char = "Ann-Realm", kind = "other", source = RESTRICTED, amount = -5000 },
+      { id = DB.NextId(), t = NOW - 60, char = "Ann-Realm", kind = "other", source = RESTRICTED, amount = 5000 } }
+    X.Import((X.Build(db, NOW)), "replace")
+    eq(#DB.Get().other, 2, "replace import: a fixed save's restricted lines are not dropped again")
+    eq(DB.Get().twinsFixed, true, "replace import: the twin failure fix stays done")
+    DB.EraseRecords()
+    eq(tostring(DB.Get().restrictedFixed) .. "," .. tostring(DB.Get().twinsFixed), "true,true", "erase: the cleanups stay done")
+    DB.Reset()
+    eq(tostring(DB.Get().restrictedFixed) .. "," .. tostring(DB.Get().twinsFixed), "true,true", "reset: the cleanups stay done")
+  end
+  do -- a replace import keeps this machine's state; destroy results travel with the string
+    fresh()
+    local db = DB.Get()
+    local here = { t = NOW - 50, method = "mill", srcItemID = 765, srcQty = 5, results = { { 39151, 3 } } }
+    local there = { t = NOW - 90, method = "prospect", srcItemID = 2770, srcQty = 5, results = { { 774, 1 } } }
+    db.destroys = { there }
+    local str = X.Build(db, NOW)
+    db.destroys = { here }
+    db.owned = { ["Ann-Realm"] = { { itemID = 1 } } }; db.cooldowns = { ["Ann-Realm"] = { [1] = NOW } }
+    db.shoppingLists = { ["Ledger Targets"] = true }; db.shoppingSent = { ["Ledger Targets"] = "x" }
+    db.shoppingPending = { ["Ledger Targets"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
+    X.Import(str, "replace")
+    db = DB.Get()
+    eq(#db.destroys, 2, "replace import: the destroy results measured here stay and the string's are added")
+    eq(db.destroys[1].srcItemID .. "," .. db.destroys[2].srcItemID, "2770,765", "replace import: destroy results oldest first")
+    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["Ledger Targets"] and db.shoppingSent["Ledger Targets"]
+      and db.shoppingPending["Ledger Targets"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
+    db.destroys = {}
+    local res = X.Import(str, "merge")
+    eq(#DB.Get().destroys, 1, "merge: the string's destroy results are added")
+    eq(X.Import(str, "merge").skipped >= 1 and #DB.Get().destroys, 1, "merge: destroy results are not added twice")
+    eq(res.total >= 1, true, "merge counts the destroy results")
+  end
+  do -- archived Other lines and loot get the same repairs as live ones
+    fresh()
+    local db = DB.Get()
+    db.archive = { ["2025-01"] = { sales = {}, purchases = {}, failures = {}, postings = {},
+      other = { { id = DB.NextId(), t = NOW - 400 * 86400, char = "Ann-Realm", kind = "vendor", source = "Repair", amount = -60 } },
+      loot = { { t = NOW - 400 * 86400, char = "Ann-Unknown", itemID = 2770, qty = 1 } } } }
+    db.sales = { { id = DB.NextId(), t = NOW - 10, char = "Ann-Realm", house = "Realm-Alliance", itemID = 1, itemName = "A", qty = 1, gross = 10, cut = 1 } }
+    DB.Remigrate(); DB.Init()
+    eq(DB.Get().archive["2025-01"].other[1].kind, "repair", "an archived repair line gets its own kind")
+    eq(DB.Get().archive["2025-01"].loot[1].char, "Ann-Realm", "archived loot gets its character's realm")
+  end
+  do -- a progressed posting is the same posting as the export taken while it was open
+    fresh()
+    local db = DB.Get()
+    local p = { id = DB.NextId(), t = NOW - 3600, char = "Ann-Realm", house = "Realm-Alliance", itemID = 2770, itemName = "Copper Ore",
+      qty = 4, remaining = 4, unit = 100, deposit = 5, duration = 12, state = "open" }
+    db.postings[p.id] = p
+    local str = X.Build(db, NOW)
+    p.remaining, p.soldQty, p.state, p.endT, p.ah, p.auctionID, p.cancelFee = 0, 4, "sold", NOW - 60, "faction", 77, nil
+    local res = X.Import(str, "merge")
+    local n = 0
+    for _ in pairs(DB.Get().postings) do n = n + 1 end
+    eq(n, 1, "merge: a posting that sold since the export is not added again")
+    eq(res.added.postings, nil, "merge: no posting counted as added")
+    db.sales = { { id = DB.NextId(), t = NOW - 30, char = "Ann-Realm", house = "Realm-Alliance", itemID = 2770, itemName = "Copper Ore",
+      qty = 1, gross = 100, cut = 5 } }
+    str = X.Build(db, NOW)
+    db.sales[1].ah = "faction" -- filled by the next migration
+    res = X.Import(str, "merge")
+    eq(#DB.Get().sales .. "," .. tostring(res.added.sales), "1,nil", "merge: a sale whose AH was filled since the export is not added again")
+  end
+  do -- records with wrongly typed fields are left out of an import
+    fresh()
+    local db = DB.Get()
+    db.sales = { { id = DB.NextId(), t = NOW - 30, char = "Ann-Realm", itemID = 1, itemName = "A", qty = "lots", gross = 10, cut = 1 },
+      { id = DB.NextId(), t = NOW - 20, char = "Ann-Realm", itemID = 2, itemName = "B", qty = 1, gross = 20, cut = 1 } }
+    db.other = { { id = DB.NextId(), t = "yesterday", char = "Ann-Realm", kind = "quest", amount = 5 } }
+    db.archive = { ["2025-01"] = { sales = {}, purchases = { { id = DB.NextId(), t = NOW - 400 * 86400, char = 7, itemName = "C", qty = 1, price = 5 } },
+      failures = {}, postings = {} } }
+    local str = X.Build(db, NOW)
+    fresh()
+    local res = X.Import(str, "merge")
+    eq(res.dropped, 3, "merge import: three badly typed records dropped")
+    eq(#DB.Get().sales .. "," .. #DB.Get().other, "1,0", "merge import: only the well typed sale is added")
+    eq(pcall(A.Query.Totals, DB.Get(), "all", nil, NOW), true, "the totals still compute")
+    fresh()
+    res = X.Import(str, "replace")
+    eq(res.dropped, 3, "replace import: three badly typed records dropped")
+    eq(#DB.Get().sales .. "," .. #DB.Get().other .. "," .. #((DB.Get().archive["2025-01"] or {}).purchases or {}), "1,0,0",
+      "replace import: only the well typed sale is kept")
+  end
+  do -- a TSM row whose item name is not loaded yet is still matched to the sale the recorder logged
+    fresh()
+    local db = DB.Get()
+    db.sales = { { id = DB.NextId(), t = 1799990000, char = "Hero-Realm", house = "Realm-Alliance", itemID = 765, itemName = "Silverleaf",
+      qty = 2, gross = 120, cut = 6 } }
+    local was = C_Item
+    C_Item = { GetItemNameByID = function() return nil end }
+    local plan = A.TSMImport.Map("i:765,1,2,60,Other,Hero,1799990100,Auction", "sale")
+    C_Item = was
+    eq(plan.stats.native .. "," .. plan.stats.sales, "1,0", "tsm: an unnamed row matches the recorded sale by item id")
+  end
   fresh()
 end
