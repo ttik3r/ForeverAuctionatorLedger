@@ -292,7 +292,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     else
       local names = {}
       for _, id in ipairs(bd.missing) do names[#names + 1] = nameOf(id) end
-      self.warn:SetText(L["Profit unknown: %s%s. Scan the Auction House or open the item once so Auctionator has a price for it."]:format(bd.reason,
+      self.warn:SetText(L["Profit unknown: %s%s. Scan the AH so Auctionator has a price."]:format(bd.reason,
         #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or ""))
     end
 

@@ -224,10 +224,33 @@ function UI.CreateMarketDetail(parent, mv)
   -- Chart spec for an item.
   function det:ItemSpec(db, now, item, startT)
     local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
-    local recs = M.ItemRecords(db, item, startT, base, UI.state.char, mv.Extra())
+    local rangeRecs = M.ItemRecords(db, item, startT, base, UI.state.char, mv.Extra())
     local day0 = M.Day0()
-    local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key],
+    local rangePoints, priced = M.Series(H.History(item.key), rangeRecs, startT, day0, (db.candles or {})[item.key],
       (db.weeks or {})[item.key])
+    local points, recs, note = rangePoints, rangeRecs, nil
+    if priced < 2 then
+      -- A range with under two priced days (Today, say) draws no line. When the item's history has more, the chart
+      -- widens to the last 7 days, or to all of it, and says so; the header and footer keep following the range
+      -- (FAL-396).
+      local function series(from)
+        recs = M.ItemRecords(db, item, from, base, UI.state.char, mv.Extra())
+        points, priced = M.Series(H.History(item.key), recs, from, day0, (db.candles or {})[item.key], (db.weeks or {})[item.key])
+      end
+      series(now - 7 * 86400)
+      local span = L["Showing the last 7 days: %s has under 2 priced days"]
+      if priced < 2 then
+        series(nil)
+        span = L["Showing all history: %s has under 2 priced days"]
+      end
+      if priced >= 2 then
+        local label = range()
+        for _, r in ipairs(M.RANGES) do if r.key == label then label = r.label end end
+        note = span:format(label)
+      else
+        points, recs, priced = rangePoints, rangeRecs, 0 -- the whole history has under two days: the Auctionator hint
+      end
+    end
     local phaseMarks = A.Phases.All(settings(), now)
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
@@ -347,7 +370,8 @@ function UI.CreateMarketDetail(parent, mv)
           labels = { tostring(maxAvail), "0" }, title = latest and L["Supply: %s"]:format(latest) or nil }
       end
     end
-    return spec, points, recs
+    spec.note = note
+    return spec, rangePoints, rangeRecs
   end
 
   local function valueText(v, minDays)

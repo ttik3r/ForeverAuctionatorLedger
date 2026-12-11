@@ -2,8 +2,9 @@
 --   Gathering: four tiles (gathers, value got, gold per hour, best place), the places (zones, the arrow opens their
 --     subzones) by gold per hour, and the selected place's detail: gold per hour per trip, six figures and the tabs
 --     Items got, Trips and What to gather. Chips pick one gather kind.
---   Mobs & Drops: mobs by gold per kill (Near my level, Open world), the Drop finder (which mobs dropped an item, how
---     often) and the recipe drops of the mobs you killed, by price x drop rate.
+--   Mobs & Drops: four tiles (looted, coin, gold per hour, best mob), Where to farm (the mobs by gold per hour, Open
+--     world) over Find loot (what you looted, searched by name; with the Classic drop data, items you never looted),
+--     and the detail of the picked mob (its loot and its runs) or item (who drops it, you and Classic data).
 -- The numbers come from Ledger/Farming.lua over the loot in the window's range and character filter, valued at today's
 -- prices after the AH cut (the vendor price when the item has none). The view is remembered in settings.farmingView.
 local A = AHLedger
@@ -15,7 +16,7 @@ local U, Q, F = A.Util, A.Query, A.Farming
 
 local BAR_H = 24
 local GAP = 4
-local NEAR = 5 -- Near my level: mobs within this many levels of yours
+local CLASSIC_FIND = 20 -- Find loot: Classic items listed under the ones you looted, at most
 local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
 
 local KIND_LABEL = { herb = L["Herbs"], ore = L["Mining"], skin = L["Skinning"], cloth = L["Cloth"], fish = L["Fishing"],
@@ -31,6 +32,13 @@ local function minutes(secs)
   return L["%d min"]:format(math.floor(secs / 60 + 0.5))
 end
 local function pct(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
+-- A drop rate: whole percent from 10%, one decimal under it (a 0.4% drop is not 0%).
+local function rate(v) return v >= 0.1 and pct(v) or string.format("%.1f%%", v * 100) end
+-- The Classic drop data (A.DropSources, Ledger/DropSources.lua), nil when it is missing or has no data.
+local function dropData()
+  local DS = A.DropSources
+  return DS and DS.Data() and DS or nil
+end
 
 -- Today's after-cut value of a unit: the AH value (Market.HeldValue), else the vendor price.
 local function pricer(db, now)
@@ -61,8 +69,105 @@ local function heading(parent, title, note)
   return h
 end
 
+-- The head of a detail pane: the title (an icon before it when shown), a sparkline with its caption, and six figures in
+-- two rows of three. sparkTip is the sparkline's tooltip title.
+local function detailHead(pane, sparkTip)
+  local h = { stats = {} }
+  h.title = S.Text(pane, S.FONT, "LEFT", C.gold)
+  h.title:SetWordWrap(true)
+  h.title:SetMaxLines(2)
+  h.icon = S.Icon(pane, 20)
+  h.spark = S.Sparkline(pane, 96, 22)
+  h.spark:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -5)
+  h.spark:EnableMouse(true)
+  h.spark:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(sparkTip, 1, 1, 1)
+    if self.caption then GameTooltip:AddLine(self.caption, C.muted[1], C.muted[2], C.muted[3], true) end
+    GameTooltip:Show()
+  end)
+  h.spark:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  h.cap = S.Text(pane, S.FONT_LABEL, "RIGHT", C.muted)
+  h.cap:SetPoint("TOPRIGHT", h.spark, "BOTTOMRIGHT", 0, -1)
+  h.cap:SetPoint("LEFT", pane, "LEFT", 10, 0)
+  for i = 1, 6 do
+    local lab = S.Label(pane, "", C.muted)
+    lab:SetWordWrap(true) -- a long label (esES "MEJOR PROBABILIDAD") takes a second line
+    lab:SetMaxLines(2)
+    local val = S.Text(pane, S.FONT_SMALL, "LEFT", C.text)
+    val:SetWordWrap(true) -- a long value (a subzone's name as the best source) takes a second line
+    val:SetMaxLines(2)
+    val:SetJustifyV("TOP")
+    h.stats[i] = { label = lab, value = val }
+  end
+  -- icon: an item's icon before the title (id, name), nil for none
+  function h:SetIcon(id, name)
+    self.title:ClearAllPoints()
+    self.icon:ClearAllPoints()
+    if id then
+      self.icon:Set(id, name)
+      self.icon:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -5)
+      self.icon:Show()
+      self.title:SetPoint("TOPLEFT", self.icon, "TOPRIGHT", 7, -2)
+    else
+      self.icon:Hide()
+      self.title:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -7)
+    end
+    self.title:SetPoint("RIGHT", self.spark, "LEFT", -8, 0)
+  end
+  -- figures: { { label, value }, ... } six
+  function h:SetFigures(figures)
+    for i, st in ipairs(self.stats) do
+      local f = figures and figures[i]
+      st.label:SetText(f and f[1]:upper() or "")
+      st.value:SetText(f and f[2] or "")
+    end
+    self:Layout() -- a label's line count sets its row's height
+  end
+  -- the sparkline and the line under it: "one run so far" or up / down over the series
+  function h:SetTrend(series, one, up, down)
+    self.spark:SetData(series)
+    local cap
+    if #series < 2 then cap = one
+    elseif series[1] > 0 then
+      local ch = series[#series] / series[1] - 1
+      cap = (ch >= 0 and up or down):format(pct(math.abs(ch)))
+    end
+    self.spark.caption = cap
+    self.cap:SetText(cap or "")
+  end
+  -- three columns across the pane, two rows under the title and the sparkline
+  function h:Layout()
+    local W = pane:GetWidth() or 0
+    local colW = math.max(60, math.floor((W - 20) / 3))
+    local y = -(7 + math.max(math.ceil(self.title:GetStringHeight() or 14), 22 + math.ceil(self.cap:GetStringHeight() or 10))) - 4
+    for row = 0, 1 do -- a row's values line up under its tallest label
+      local lh, vh = 0, 0
+      for c = 1, 3 do
+        local st = self.stats[row * 3 + c]
+        st.label:SetWidth(colW - 6)
+        st.value:SetWidth(colW - 6)
+        lh = math.max(lh, math.ceil(st.label:GetStringHeight() or 0))
+        vh = math.max(vh, math.ceil(st.value:GetStringHeight() or 0))
+      end
+      for c = 1, 3 do
+        local st, x = self.stats[row * 3 + c], 10 + (c - 1) * colW
+        st.label:ClearAllPoints()
+        st.label:SetPoint("TOPLEFT", pane, "TOPLEFT", x, y)
+        st.value:ClearAllPoints()
+        st.value:SetPoint("TOPLEFT", pane, "TOPLEFT", x, y - lh - 1)
+        st.value:SetHeight(vh) -- as tall as the row's tallest value, so what anchors below one clears them all
+      end
+      y = y - lh - 1 - vh - 4
+    end
+  end
+  h:SetIcon(nil)
+  return h
+end
+
 function UI.CreateFarmingPage(parent, ctx)
-  local page = { kind = nil, open = {}, sel = nil, tab = "items", near = false, openWorld = false, query = "" }
+  local page = { kind = nil, open = {}, sel = nil, tab = "items", openWorld = false, query = "", pick = nil, mtab = "loot" }
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
@@ -173,44 +278,16 @@ function UI.CreateFarmingPage(parent, ctx)
   page.places = places
 
   -- Detail: title and sparkline, six figures, the tabs and their list.
-  local dTitle = S.Text(right, S.FONT, "LEFT", C.gold)
-  dTitle:SetPoint("TOPLEFT", right, "TOPLEFT", 10, -7)
-  dTitle:SetWordWrap(true)
-  dTitle:SetMaxLines(2)
-  local spark = S.Sparkline(right, 96, 22)
-  spark:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -5)
-  spark:EnableMouse(true)
-  spark:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Gold per hour on each trip"], 1, 1, 1)
-    if self.caption then GameTooltip:AddLine(self.caption, C.muted[1], C.muted[2], C.muted[3], true) end
-    GameTooltip:Show()
-  end)
-  spark:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  dTitle:SetPoint("RIGHT", spark, "LEFT", -8, 0)
-  local sparkCap = S.Text(right, S.FONT_LABEL, "RIGHT", C.muted)
-  sparkCap:SetPoint("TOPRIGHT", spark, "BOTTOMRIGHT", 0, -1)
-  sparkCap:SetPoint("LEFT", right, "LEFT", 10, 0)
-  page.detailTitle, page.spark, page.sparkCaption = dTitle, spark, sparkCap
-
-  -- six figures (placed by page:Layout); a value such as a long subzone name takes a second line
-  local stats = {}
-  for i = 1, 6 do
-    local lab = S.Label(right, "", C.muted)
-    local val = S.Text(right, S.FONT_SMALL, "LEFT", C.text)
-    val:SetWordWrap(true)
-    val:SetMaxLines(2)
-    val:SetPoint("TOPLEFT", lab, "BOTTOMLEFT", 0, -1)
-    stats[i] = { label = lab, value = val }
-  end
-  page.stats = stats
+  local head = detailHead(right, L["Gold per hour on each trip"])
+  local dTitle, spark, sparkCap, stats = head.title, head.spark, head.cap, head.stats
+  page.detailTitle, page.spark, page.sparkCaption, page.stats = dTitle, spark, sparkCap, stats
 
   local tabDefs = { { "items", L["Items got"] }, { "trips", L["Trips"] }, { "what", L["What to gather"] } }
   local tabs = {}
   for i, td in ipairs(tabDefs) do
     local b = S.FitWidth(S.Button(right, td[2], 60, 20, function() page:SetTab(td[1]) end), 60)
-    if i > 1 then b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end -- the first one: page:Layout
+    if i == 1 then b:SetPoint("TOPLEFT", stats[4].value, "BOTTOMLEFT", 0, -6)
+    else b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end
     tabs[td[1]] = b
   end
   page.detailTabs = tabs
@@ -259,30 +336,35 @@ function UI.CreateFarmingPage(parent, ctx)
   mobsView:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -GAP)
   mobsView:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.mobsView = mobsView
-  local mLeft, mRight = CreateFrame("Frame", nil, mobsView), CreateFrame("Frame", nil, mobsView)
-  S.SplitH(mobsView, { mLeft, mRight }, { 1, 1 }, GAP, function() return 260 end)
+  local mKpi, mTiles = UI.KpiRow(mobsView, { 1, 1, 1, 1.2 }, GAP)
+  for _, t in ipairs(mTiles) do t:SetStyle("dense") end
+  page.mobTiles = mTiles
+  mKpi:SetPoint("TOPLEFT", mobsView, "TOPLEFT", 0, 0)
+  mKpi:SetPoint("TOPRIGHT", mobsView, "TOPRIGHT", 0, 0)
+  local mBody = CreateFrame("Frame", nil, mobsView)
+  mBody:SetPoint("TOPLEFT", mKpi, "BOTTOMLEFT", 0, -GAP)
+  mBody:SetPoint("BOTTOMRIGHT", mobsView, "BOTTOMRIGHT", 0, 0)
+  local mLeft, mRight = CreateFrame("Frame", nil, mBody), S.Panel(mBody)
+  S.SplitH(mBody, { mLeft, mRight }, { 1, 1.05 }, GAP, function(i) return i == 1 and 260 or 250 end)
+  page.mobDetail = mRight
 
-  local mobHead = heading(mLeft, L["Mobs by gold per kill"], L["coin + drops at today's prices"])
-  mobHead:SetPoint("TOPLEFT", mLeft, "TOPLEFT", 0, 0)
-  mobHead:SetPoint("TOPRIGHT", mLeft, "TOPRIGHT", 0, 0)
-  local nearChip = S.FitWidth(S.Button(mLeft, L["Near my level"], 90, 20, function()
-    page.near = not page.near
-    page:Refresh()
-  end), 90)
-  nearChip:SetPoint("TOPLEFT", mobHead, "BOTTOMLEFT", 0, -2)
-  nearChip:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Mobs within %d levels of yours. Mobs looted before their level was recorded are hidden."]:format(NEAR), 1, 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  nearChip:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  local worldChip = S.FitWidth(S.Button(mLeft, L["Open world"], 80, 20, function()
+  -- Left column: Where to farm over Find loot.
+  local farmBox, lootBox = CreateFrame("Frame", nil, mLeft), CreateFrame("Frame", nil, mLeft)
+  farmBox:SetPoint("TOPLEFT", mLeft, "TOPLEFT", 0, 0)
+  farmBox:SetPoint("TOPRIGHT", mLeft, "TOPRIGHT", 0, 0)
+  lootBox:SetPoint("TOPLEFT", farmBox, "BOTTOMLEFT", 0, -GAP)
+  lootBox:SetPoint("BOTTOMRIGHT", mLeft, "BOTTOMRIGHT", 0, 0)
+  mLeft:SetScript("OnSizeChanged", function(self, _, h) farmBox:SetHeight(math.max(60, math.floor(((h or 0) - GAP) * 0.55))) end)
+
+  local farmHead = heading(farmBox, L["Where to farm"], L["gold per hour"])
+  farmHead:SetPoint("TOPLEFT", farmBox, "TOPLEFT", 0, 0)
+  farmHead:SetPoint("TOPRIGHT", farmBox, "TOPRIGHT", 0, 0)
+  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, 20, function()
     page.openWorld = not page.openWorld
     page:Refresh()
   end), 80)
-  worldChip:SetPoint("LEFT", nearChip, "RIGHT", 4, 0)
-  page.nearChip, page.worldChip = nearChip, worldChip
+  worldChip:SetPoint("TOPLEFT", farmHead, "BOTTOMLEFT", 0, -2)
+  page.worldChip = worldChip
 
   local function faded(d, text) return d.mob.few and S.Color(text, "dim") or text end
   local function mobTip(d, tip)
@@ -291,84 +373,138 @@ function UI.CreateFarmingPage(parent, ctx)
     tip:AddDoubleLine(L["Kills"], tostring(m.kills), 0.8, 0.8, 0.8, 1, 1, 1)
     tip:AddDoubleLine(L["Coin"], money(m.coin), 0.8, 0.8, 0.8, 1, 1, 1)
     tip:AddDoubleLine(L["Drops"], money(m.value), 0.8, 0.8, 0.8, 1, 1, 1)
-    local top = {}
-    for id, e in pairs(m.drops) do top[#top + 1] = { id = id, kills = e.kills } end
-    table.sort(top, function(a, b) if a.kills ~= b.kills then return a.kills > b.kills end return a.id < b.id end)
-    if #top > 0 then tip:AddLine(L["Dropped most:"], C.gold[1], C.gold[2], C.gold[3]) end
-    for i = 1, math.min(3, #top) do
-      tip:AddDoubleLine(nameOf(top[i].id) or "?", pct(top[i].kills / math.max(1, m.kills)), 1, 1, 1, 0.8, 0.8, 0.8)
-    end
+    tip:AddDoubleLine(L["Per kill"], money(m.perKill), 0.8, 0.8, 0.8, 1, 1, 1)
     if m.inst then tip:AddLine(L["Killed in an instance"], C.muted[1], C.muted[2], C.muted[3]) end
     if m.few then tip:AddLine(L["Fewer than %d kills: the rate may not hold."]:format(F.FEW_KILLS), C.muted[1], C.muted[2], C.muted[3], true) end
   end
-  local mobs = UI.CreateList(mLeft, {
+  local mobs = UI.CreateList(farmBox, {
     { key = "name", title = L["Mob"], weight = 40, firstAsc = true, text = function(d)
       return faded(d, d.mob.name) .. (d.mob.few and (" " .. S.Color(L["few kills"], "orange")) or "")
     end },
-    { key = "level", title = L["Lvl"], width = 36, align = "RIGHT", text = function(d) return faded(d, d.mob.level and tostring(d.mob.level) or "-") end },
-    { key = "zone", title = L["Zone"], weight = 26, firstAsc = true, text = function(d) return faded(d, d.mob.zone or "-") end },
     { key = "kills", title = L["Kills"], width = 46, align = "RIGHT", text = function(d) return faded(d, tostring(d.mob.kills)) end },
-    { key = "perKill", title = L["Per kill"], width = 74, align = "RIGHT", text = function(d) return money(d.mob.perKill) end },
-  }, { id = "farming.mobs", sortKey = "perKill", sortAsc = false, rowH = 22, emptyText = L["No mobs match these filters."],
-    onSort = function() page:Refresh() end, ownMenu = true, onTooltip = mobTip })
-  mobs.frame:SetPoint("TOPLEFT", nearChip, "BOTTOMLEFT", 0, -3)
-  mobs.frame:SetPoint("BOTTOMRIGHT", mLeft, "BOTTOMRIGHT", 0, 0)
+    { key = "secs", title = L["Time"], width = 56, align = "RIGHT", text = function(d) return faded(d, minutes(d.mob.secs)) end },
+    { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.mob.gph) end },
+  }, { id = "farming.mobs", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 120, emptyText = L["No mobs match these filters."],
+    onSort = function() page:RefreshMobs() end, onTooltip = mobTip,
+    onClick = function(d, button) if button ~= "RightButton" then page:SelectMob(d.mob.name) end end,
+    isSelected = function(d) local p = page.pick; return p ~= nil and p.kind == "mob" and p.name == d.mob.name end })
+  mobs.frame:SetPoint("TOPLEFT", worldChip, "BOTTOMLEFT", 0, -3)
+  mobs.frame:SetPoint("BOTTOMRIGHT", farmBox, "BOTTOMRIGHT", 0, 0)
   page.mobs = mobs
 
-  -- Right column: the Drop finder over the recipe drops, half each.
-  local finder, recipes = CreateFrame("Frame", nil, mRight), CreateFrame("Frame", nil, mRight)
-  finder:SetPoint("TOPLEFT", mRight, "TOPLEFT", 0, 0)
-  finder:SetPoint("TOPRIGHT", mRight, "TOPRIGHT", 0, 0)
-  recipes:SetPoint("TOPLEFT", finder, "BOTTOMLEFT", 0, -GAP)
-  recipes:SetPoint("BOTTOMRIGHT", mRight, "BOTTOMRIGHT", 0, 0)
-  mRight:SetScript("OnSizeChanged", function(self, _, h) finder:SetHeight(math.max(60, math.floor(((h or 0) - GAP) * 0.55))) end)
-
-  local findHead = heading(finder, L["Drop finder"], L["which mobs drop it"])
-  findHead:SetPoint("TOPLEFT", finder, "TOPLEFT", 0, 0)
-  findHead:SetPoint("TOPRIGHT", finder, "TOPRIGHT", 0, 0)
-  local search = S.SearchBox(finder, L["Search an item you farm..."], function(t)
-    if t ~= page.query then page.query = t; page:RefreshFinder() end
+  local lootHead = heading(lootBox, L["Find loot"], L["click an item for who drops it"])
+  lootHead:SetPoint("TOPLEFT", lootBox, "TOPLEFT", 0, 0)
+  lootHead:SetPoint("TOPRIGHT", lootBox, "TOPRIGHT", 0, 0)
+  local search = S.SearchBox(lootBox, L["Search loot..."], function(t)
+    if t ~= page.query then page.query = t; page:RefreshLoot() end
   end)
-  search:SetPoint("TOPLEFT", findHead, "BOTTOMLEFT", 0, -2)
-  search:SetPoint("RIGHT", finder, "RIGHT", 0, 0)
+  search:SetPoint("TOPLEFT", lootHead, "BOTTOMLEFT", 0, -2)
+  search:SetPoint("RIGHT", lootBox, "RIGHT", 0, 0)
   page.searchBox = search
-  local suggest = {}
-  for i = 1, 3 do
-    local b = S.FitWidth(S.Button(finder, "", 40, 18, function(self) page:Find(self.query) end), 40)
-    if i == 1 then b:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -3) else b:SetPoint("LEFT", suggest[i - 1], "RIGHT", 4, 0) end
-    b:Hide()
-    suggest[i] = b
-  end
-  page.suggest = suggest
-  local finds = UI.CreateList(finder, {
-    { key = "mob", title = L["Mob"], weight = 40, nosort = true, text = function(d) return d.mob.name end },
-    { key = "on", title = L["Dropped on"], width = 96, nosort = true, text = function(d) return L["%d of %d kills"]:format(d.n, d.m) end },
-    { key = "rate", title = L["Rate"], width = 46, align = "RIGHT", nosort = true, text = function(d) return pct(d.rate) end },
-    { key = "perKill", title = L["Per kill"], width = 70, align = "RIGHT", nosort = true, text = function(d) return money(d.perKill) end },
-  }, { id = "farming.finder", sortKey = "none", rowH = 22, emptyText = L["Type an item to see which mobs dropped it, and how often."],
-    ownMenu = true, onTooltip = function(d, tip) tip:SetText(d.mob.name, 1, 1, 1); tip:AddLine(nameOf(d.itemID) or "?", 0.8, 0.8, 0.8) end })
-  finds.frame:SetPoint("TOPLEFT", suggest[1], "BOTTOMLEFT", 0, -3)
-  finds.frame:SetPoint("BOTTOMRIGHT", finder, "BOTTOMRIGHT", 0, 0)
-  page.finds = finds
+  local function pickItem(d, button) if button ~= "RightButton" and d.itemID then page:SelectItem(d.itemID) end end
+  local function isItemPicked(d) local p = page.pick; return p ~= nil and p.kind == "item" and d.itemID == p.id end
+  -- a divider row over a list's first column: { span = <that column's key>, noIcon = true, header = text, dim = bool }
+  local function headerText(d) return d.dim and S.Color(d.header, "dim") or S.Color(d.header:upper(), "label") end
+  local loot = UI.CreateList(lootBox, {
+    { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true, text = function(d)
+      if d.span then return headerText(d) end
+      if d.classic then return S.Color(d.itemName or "?", "dim") end
+    end },
+    { key = "qty", title = L["Qty"], width = 44, align = "RIGHT", text = function(d)
+      return d.span and "" or d.classic and S.Color("-", "dim") or tostring(d.qty)
+    end },
+    { key = "value", title = L["Worth now"], width = 70, align = "RIGHT", text = function(d)
+      return d.span and "" or d.classic and S.Color("-", "dim") or money(d.value)
+    end },
+  }, { id = "farming.loot", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing looted with these filters."],
+    onSort = function() page:RefreshLoot() end, onClick = pickItem, isSelected = isItemPicked,
+    onItemOpen = function(d) UI.OpenItem(d.itemID) end })
+  loot.frame:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -3)
+  loot.frame:SetPoint("BOTTOMRIGHT", lootBox, "BOTTOMRIGHT", 0, 0)
+  page.loot = loot
 
-  local recHead = heading(recipes, L["Recipe drops"], L["price x drop rate, best first"])
-  recHead:SetPoint("TOPLEFT", recipes, "TOPLEFT", 0, 0)
-  recHead:SetPoint("TOPRIGHT", recipes, "TOPRIGHT", 0, 0)
-  local recipeList = UI.CreateList(recipes, {
-    { key = "item", title = L["Recipe"], weight = 40, kind = "item", nosort = true },
-    { key = "by", title = L["Dropped by"], weight = 26, nosort = true, text = function(d) return d.mob.name end },
-    { key = "pct", title = L["Drop %"], width = 52, align = "RIGHT", nosort = true, text = function(d) return string.format("%.1f%%", d.pct) end },
-    { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return money(d.price) end },
-    { key = "perKill", title = L["Per kill"], width = 64, align = "RIGHT", nosort = true, text = function(d) return money(d.perKill) end },
-  }, { id = "farming.recipes", sortKey = "none", rowH = 22, emptyText = L["No recipe drops known for the mobs you killed."],
+  -- Right column: the picked mob (title, runs sparkline, six figures, the tabs Loot and Runs) or the picked item
+  -- (title, six figures, who drops it).
+  local mHead = detailHead(mRight, L["Gold per hour on each run"])
+  page.mobHead = mHead
+  local mTabDefs = { { "loot", L["Loot"] }, { "runs", L["Runs"] } }
+  local mTabs = {}
+  for i, td in ipairs(mTabDefs) do
+    local b = S.FitWidth(S.Button(mRight, td[2], 60, 20, function() page:SetMobTab(td[1]) end), 60)
+    if i == 1 then b:SetPoint("TOPLEFT", mHead.stats[4].value, "BOTTOMLEFT", 0, -6)
+    else b:SetPoint("LEFT", mTabs[mTabDefs[i - 1][1]], "RIGHT", 4, 0) end
+    mTabs[td[1]] = b
+  end
+  page.mobTabs = mTabs
+
+  local mobLoot = UI.CreateList(mRight, {
+    { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true, text = function(d)
+      if d.span then return headerText(d) end
+      if d.classic then return S.Color(d.itemName or "?", "dim") end
+    end },
+    { key = "qty", title = L["Qty"], width = 44, align = "RIGHT", text = function(d)
+      return d.span and "" or d.classic and S.Color("-", "dim") or tostring(d.qty)
+    end },
+    { key = "value", title = L["Worth now"], width = 70, align = "RIGHT", text = function(d)
+      return d.span and "" or d.classic and S.Color("-", "dim") or money(d.value)
+    end },
+    { key = "rate", title = L["Rate"], width = 50, align = "RIGHT", text = function(d)
+      if d.span then return "" end
+      if d.classic then return S.Color(string.format("%.2f%%", d.pct), "dim") end
+      return rate(d.rate)
+    end },
+  }, { id = "farming.mobloot", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing looted with these filters."],
+    onSort = function() page:RefreshDetailMobs() end, onClick = pickItem,
     onItemOpen = function(d) UI.OpenItem(d.itemID) end,
     onTooltip = function(d, tip)
-      tip:AddLine(L["You looted it on %d of %d kills."]:format(d.n, d.m), 0.8, 0.8, 0.8)
-      tip:AddLine(L["Drop % is original Classic's data."], C.muted[1], C.muted[2], C.muted[3], true)
+      if d.n then tip:AddLine(L["%d of %d kills"]:format(d.n, d.m), 0.8, 0.8, 0.8) end
+      if d.classic then
+        tip:AddLine(L["You looted it on %d of %d kills."]:format(d.got, d.m), 0.8, 0.8, 0.8)
+        tip:AddLine(L["Drop % is original Classic's data."], C.muted[1], C.muted[2], C.muted[3], true)
+      end
     end })
-  recipeList.frame:SetPoint("TOPLEFT", recHead, "BOTTOMLEFT", 0, -2)
-  recipeList.frame:SetPoint("BOTTOMRIGHT", recipes, "BOTTOMRIGHT", 0, 0)
-  page.recipes = recipeList
+  local runsList = UI.CreateList(mRight, {
+    { key = "start", title = L["Run start"], weight = 1, firstAsc = false, text = function(d) return date("%m/%d %H:%M", d.start) end },
+    { key = "secs", title = L["Min"], width = 36, align = "RIGHT", drop = 2, text = function(d) return tostring(math.floor(d.secs / 60 + 0.5)) end },
+    { key = "kills", title = L["Kills"], width = 46, align = "RIGHT", drop = 1, text = function(d) return tostring(d.kills) end },
+    { key = "value", title = L["Value"], width = 58, align = "RIGHT", text = function(d) return money(d.value) end },
+    { key = "gph", title = L["Gold/hour"], width = 66, align = "RIGHT", text = function(d) return money(d.gph) end },
+  }, { id = "farming.runs", sortKey = "start", sortAsc = false, rowH = 22, minFlex = 84, emptyText = L["Nothing looted with these filters."],
+    onSort = function() page:RefreshDetailMobs() end })
+  local itemDrops = UI.CreateList(mRight, {
+    { key = "mob", title = L["Dropped by"], weight = 40, firstAsc = true, text = function(d)
+      if d.span then return d.header and headerText(d) or S.Color(d.text, "dim") end
+      return d.classic and S.Color(d.name, "dim") or d.mob.name
+    end },
+    { key = "zone", title = L["Zone"], weight = 26, firstAsc = true, drop = 1, text = function(d)
+      if d.span then return "" end
+      local z = d.classic and d.zone or (d.mob and d.mob.zone)
+      return d.classic and S.Color(z or "", "dim") or (z or "-")
+    end },
+    { key = "on", title = L["Dropped on"], width = 78, align = "RIGHT", text = function(d)
+      if d.span then return "" end
+      if d.classic then return S.Color(d.levels or "", "dim") end
+      return L["%d of %d"]:format(d.n, d.m)
+    end },
+    { key = "rate", title = L["Rate"], width = 50, align = "RIGHT", text = function(d)
+      if d.span then return "" end
+      if d.classic then return S.Color(string.format("%.2f%%", d.pct), "dim") end
+      return rate(d.rate)
+    end },
+    { key = "perKill", title = L["Per kill"], width = 64, align = "RIGHT", text = function(d)
+      return d.span and "" or d.classic and S.Color("-", "dim") or money(d.perKill)
+    end },
+  }, { id = "farming.itemdrops", sortKey = "rate", sortAsc = false, rowH = 22, minFlex = 100, emptyText = L["You have not looted this item in this range."],
+    onSort = function() page:RefreshDetailItem() end,
+    onClick = function(d, button) if button ~= "RightButton" and d.mob and not d.classic then page:SelectMob(d.mob.name) end end })
+  local mobLists = { loot = mobLoot, runs = runsList }
+  for _, l in pairs(mobLists) do
+    l.frame:SetPoint("TOPLEFT", mTabs.loot, "BOTTOMLEFT", -6, -4)
+    l.frame:SetPoint("BOTTOMRIGHT", mRight, "BOTTOMRIGHT", -2, 2)
+  end
+  itemDrops.frame:SetPoint("TOPLEFT", mHead.stats[4].value, "BOTTOMLEFT", -6, -8)
+  itemDrops.frame:SetPoint("BOTTOMRIGHT", mRight, "BOTTOMRIGHT", -2, 2)
+  page.mobLoot, page.runs, page.itemDrops = mobLoot, runsList, itemDrops
 
   -- ## Layout ------------------------------------------------------------------------------------------------------
   function page:Layout()
@@ -377,30 +513,14 @@ function UI.CreateFarmingPage(parent, ctx)
     chipHost:SetShown(self.view ~= "mobs")
     if self.view ~= "mobs" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     kpiRow:SetHeight(S.KpiHeight("dense"))
-    for _, h in ipairs({ whereHead, mobHead, findHead, recHead }) do h:Fit() end
-    -- the six figures: three columns across the detail pane, two rows under the title and the sparkline; each row as
-    -- tall as its tallest value, then the tabs
-    local W = right:GetWidth() or 0
-    local colW = math.max(60, math.floor((W - 20) / 3))
-    local y = -(7 + math.max(math.ceil(dTitle:GetStringHeight() or 14), 22 + math.ceil(sparkCap:GetStringHeight() or 10))) - 4
-    for r = 0, 1 do
-      local rowH = 0
-      for c = 1, 3 do
-        local s = stats[r * 3 + c]
-        s.label:ClearAllPoints()
-        s.label:SetPoint("TOPLEFT", right, "TOPLEFT", 10 + (c - 1) * colW, y)
-        s.label:SetWidth(colW - 6)
-        s.value:SetWidth(colW - 6)
-        rowH = math.max(rowH, math.ceil(s.label:GetStringHeight() or 0) + 1 + math.ceil(s.value:GetStringHeight() or 0))
-      end
-      y = y - rowH - (r == 0 and 4 or 6)
-    end
-    local first = tabs[tabDefs[1][1]]
-    first:ClearAllPoints()
-    first:SetPoint("TOPLEFT", right, "TOPLEFT", 10, y)
+    mKpi:SetHeight(S.KpiHeight("dense"))
+    for _, h in ipairs({ whereHead, farmHead, lootHead }) do h:Fit() end
+    head:Layout()
+    mHead:Layout()
   end
   bar:SetScript("OnSizeChanged", function() page:Layout() end)
   right:HookScript("OnSizeChanged", function() page:Layout() end)
+  mRight:HookScript("OnSizeChanged", function() page:Layout() end)
   S.OnRelayout(function() page:Layout() end)
 
   -- "gathering" | "mobs"; remembered in settings.farmingView.
@@ -532,36 +652,22 @@ function UI.CreateFarmingPage(parent, ctx)
     right:SetShown(true)
     if not sc then
       dTitle:SetText(S.Color(L["Nothing gathered with this filter yet."], "muted"))
-      spark:SetData({})
-      spark.caption = nil
-      sparkCap:SetText("")
-      for _, st in ipairs(stats) do st.label:SetText(""); st.value:SetText("") end
+      head:SetTrend({})
+      head:SetFigures(nil)
       for _, l in pairs(detailLists) do l:SetRows({}) end
       return
     end
     dTitle:SetText(zoneName(s.zone) .. (s.sub and S.Color(" \194\187 " .. subName(s.sub), "muted") or ""))
+    self:Layout() -- a zone and subzone can take the title's second line
     local series = {}
     for i, tr in ipairs(sc.trips) do series[i] = tr.gph end
-    spark:SetData(series)
-    local cap
-    if #series < 2 then cap = L["one trip so far"]
-    elseif series[1] > 0 then
-      local ch = series[#series] / series[1] - 1
-      cap = (ch >= 0 and L["up %s over the trips"] or L["down %s over the trips"]):format(pct(math.abs(ch)))
-    end
-    spark.caption = cap
-    sparkCap:SetText(cap or "")
-    local figures = {
+    head:SetTrend(series, L["one trip so far"], L["up %s over the trips"], L["down %s over the trips"])
+    head:SetFigures({
       { L["Gathers"], tostring(sc.gathers) }, { L["Time"], minutes(sc.secs) }, { L["Gold/hour"], money(sc.gph) },
       { L["Value got"], money(sc.value) },
       s.sub and { L["Item"], sc.top and (nameOf(sc.top) or "?") or "-" } or { L["Best source"], sc.best and subName(sc.best) or "-" },
       { L["Last visit"], sc.last and U.Ago(D.now - sc.last) or "-" },
-    }
-    for i, st in ipairs(stats) do
-      st.label:SetText(figures[i][1]:upper())
-      st.value:SetText(figures[i][2])
-    end
-    self:Layout() -- a zone and subzone can take the title's second line, a long value its figure's
+    })
     local list = detailLists[self.tab]
     if self.tab == "items" then
       local rows = {}
@@ -592,53 +698,203 @@ function UI.CreateFarmingPage(parent, ctx)
     end
   end
 
-  -- The mobs under the chips, and the Drop finder and recipe drops over them.
-  function page:MobRows()
+  -- ## Mobs & Drops: the data, the tiles and the lists ---------------------------------------------------------------
+
+  -- The mobs under the Open world chip, with their totals.
+  function page:MobList()
     local D = self:Data()
-    local lvl = UnitLevel and UnitLevel("player") or nil
-    nearChip:SetLabel(lvl and L["Near my level (%d-%d)"]:format(math.max(1, lvl - NEAR), lvl + NEAR) or L["Near my level"])
-    nearChip:SetSelected(self.near)
-    worldChip:SetSelected(self.openWorld)
-    local out = {}
+    local list = {}
     for _, m in ipairs(D.mobs) do
-      local near = not self.near or (lvl and m.level and math.abs(m.level - lvl) <= NEAR)
-      if near and not (self.openWorld and m.inst) then out[#out + 1] = m end
+      if not (self.openWorld and m.inst) then list[#list + 1] = m end
     end
-    return out, D
+    return list, F.MobTotals(list), D
+  end
+
+  local function byName(list, name)
+    for _, m in ipairs(list) do if m.name == name then return m end end
+  end
+
+  -- Whether the pick still exists in the shown mobs: a mob listed, an item some mob dropped or the Classic data knows.
+  local function pickStands(p, list)
+    if not p then return false end
+    if p.kind == "mob" then return byName(list, p.name) ~= nil end
+    if #F.ItemDrops(list, p.id) > 0 then return true end
+    local DS = dropData()
+    return DS ~= nil and DS.ForItem(p.id) ~= nil
+  end
+
+  function page:SelectMob(name)
+    self.pick = { kind = "mob", name = name }
+    mobs:RefreshSelection()
+    loot:RefreshSelection()
+    self:RefreshDetailMobs()
+  end
+
+  function page:SelectItem(id)
+    self.pick = { kind = "item", id = id }
+    mobs:RefreshSelection()
+    loot:RefreshSelection()
+    self:RefreshDetailMobs()
+  end
+
+  function page:SetMobTab(key)
+    self.mtab = key
+    self:RefreshDetailMobs()
   end
 
   function page:RefreshMobs()
-    local list, D = self:MobRows()
+    local list, T, D = self:MobList()
+    mTiles[1]:Set(L["Looted"], money(T.value), L["at today's prices"])
+    mTiles[2]:Set(L["Coin"], money(T.coin), L["%d kills"]:format(T.kills))
+    mTiles[3]:Set(L["Gold per hour"], money(T.gph), L["%s killing"]:format(minutes(T.secs)))
+    if T.best then
+      mTiles[4]:Set(L["Best mob"], T.best.name, L["%s an hour, %d+ kills"]:format(U.CoinsShort(math.floor(T.best.gph)), F.FEW_KILLS), "green")
+    else
+      mTiles[4]:Set(L["Best mob"], "-", L["needs %d+ kills"]:format(F.FEW_KILLS))
+    end
+    worldChip:SetSelected(self.openWorld)
     local rows = {}
-    for _, m in ipairs(list) do rows[#rows + 1] = { mob = m, name = m.name, level = m.level or -1, zone = m.zone or "", kills = m.kills, perKill = m.perKill } end
+    for _, m in ipairs(list) do rows[#rows + 1] = { mob = m, name = m.name, kills = m.kills, secs = m.secs, gph = m.gph } end
     Q.Sort(rows, mobs.sortKey, mobs.sortAsc)
     for i, r in ipairs(rows) do r._i = i end
     mobs:SetRows(rows)
-    self.mobList = list
-    local names = F.Suggest(list, nameOf, 3)
-    for i, b in ipairs(suggest) do
-      b.query = names[i]
-      b:SetShown(names[i] ~= nil)
-      if names[i] then b:SetLabel(names[i]) end
+    -- the pick: kept while it still exists, else the best mob (or the first)
+    if not pickStands(self.pick, list) then
+      local top = T.best
+      if not top then for _, m in ipairs(list) do if not top or m.gph > top.gph then top = m end end end
+      self.pick = top and { kind = "mob", name = top.name } or nil
     end
-    local rrows = F.RecipeDrops(list, function(id) return D.price(id) end)
-    for i, r in ipairs(rrows) do itemRow(r.itemID, r); r._i = i end
-    recipeList:SetRows(rrows)
-    self:RefreshFinder()
+    self:RefreshLoot()
+    self:RefreshDetailMobs()
   end
 
-  function page:RefreshFinder()
-    local q = self.query or ""
-    local rows = F.DropFinder(self.mobList or {}, q, nameOf)
+  -- The name of an item for a list or a search: the client's, else the Classic data's.
+  local function itemName(id)
+    local n = nameOf(id)
+    if n then return n end
+    local DS = dropData()
+    return DS and DS.Name(id) or nil
+  end
+
+  -- Find loot: what the shown mobs dropped for you, then (a search) the Classic data's items you never looted.
+  function page:RefreshLoot()
+    local list = self:MobList()
+    local q = (self.query or ""):match("^%s*(.-)%s*$")
+    local items = F.Looted(list, q, itemName)
+    local rows, listed = {}, {}
+    for _, it in ipairs(items) do
+      listed[it.itemID] = true
+      rows[#rows + 1] = { itemID = it.itemID, itemName = itemName(it.itemID), qty = it.qty, value = it.value }
+    end
+    Q.Sort(rows, loot.sortKey == "item" and "itemName" or loot.sortKey, loot.sortAsc)
+    local DS = q ~= "" and dropData()
+    local classic = {}
+    if DS then
+      for _, id in ipairs(DS.Search(q, CLASSIC_FIND + #rows)) do
+        if not listed[id] and #classic < CLASSIC_FIND then classic[#classic + 1] = id end
+      end
+    end
+    if #classic > 0 then rows[#rows + 1] = { span = "item", noIcon = true, header = L["Not looted yet - Classic data"] } end
+    for _, id in ipairs(classic) do rows[#rows + 1] = { itemID = id, itemName = itemName(id), classic = true } end
     for i, r in ipairs(rows) do r._i = i end
-    finds:SetEmptyText(q:match("%S") and L["No kills recorded that dropped \"%s\"."]:format(q)
-      or L["Type an item to see which mobs dropped it, and how often."])
-    finds:SetRows(rows)
+    loot:SetEmptyText(q ~= "" and L["No loot matches \"%s\"."]:format(q) or L["Nothing looted with these filters."])
+    loot:SetRows(rows)
   end
 
-  -- Fill the Drop finder's box (a suggestion chip).
+  function page:RefreshDetailMobs()
+    if not A.DB.ready then return end
+    local list, T, D = self:MobList()
+    local p = self.pick
+    local isMob, isItem = p and p.kind == "mob", p and p.kind == "item"
+    local m = isMob and byName(list, p.name)
+    for k, b in pairs(mTabs) do b:SetShown(isMob == true); b:SetSelected(k == self.mtab) end
+    for k, l in pairs(mobLists) do l.frame:SetShown(isMob == true and k == self.mtab) end
+    itemDrops.frame:SetShown(isItem == true)
+    if m then return self:ShowMob(m, list, D) end
+    if isItem then return self:ShowItem(p.id, list, D) end
+    mHead:SetIcon(nil)
+    mHead.title:SetText(S.Color(L["No mobs match these filters."], "muted"))
+    mHead:SetTrend({})
+    mHead:SetFigures(nil)
+    mHead:Layout()
+  end
+
+  function page:ShowMob(m, list, D)
+    mHead:SetIcon(nil)
+    local place = m.zone and (S.Color(" \194\187 " .. m.zone .. (m.inst and (" (" .. L["instance"] .. ")") or ""), "muted")) or ""
+    mHead.title:SetText(m.name .. place)
+    mHead:Layout()
+    local series = {}
+    for i, r in ipairs(m.runs) do series[i] = r.gph end
+    mHead:SetTrend(series, L["one run so far"], L["up %s over the runs"], L["down %s over the runs"])
+    mHead:SetFigures({
+      { L["Kills"], tostring(m.kills) .. (m.few and (" " .. S.Color(L["few"], "orange")) or "") }, { L["Time"], minutes(m.secs) },
+      { L["Gold/hour"], money(m.gph) }, { L["Looted"], money(m.value) }, { L["Coin"], money(m.coin) },
+      { L["Per kill"], money(m.perKill) } })
+    local rows = {}
+    if self.mtab == "runs" then
+      for _, r in ipairs(m.runs) do rows[#rows + 1] = { start = r.start, secs = r.secs, kills = r.kills, value = r.value, gph = r.gph } end
+      Q.Sort(rows, runsList.sortKey, runsList.sortAsc)
+      for i, r in ipairs(rows) do r._i = i end
+      runsList:SetRows(rows)
+      return
+    end
+    for id, d in pairs(m.drops) do
+      rows[#rows + 1] = { itemID = id, itemName = itemName(id), qty = d.qty, value = d.value, n = d.kills, m = m.kills, rate = d.kills / m.kills }
+    end
+    Q.Sort(rows, mobLoot.sortKey == "item" and "itemName" or mobLoot.sortKey, mobLoot.sortAsc)
+    local also = F.RecipeDrops({ m }, function(id) return D.price(id) end)
+    if #also > 0 then rows[#rows + 1] = { span = "item", noIcon = true, header = L["Can also drop (Classic data)"] } end
+    for _, r in ipairs(also) do
+      rows[#rows + 1] = { itemID = r.itemID, itemName = itemName(r.itemID), classic = true, pct = r.pct, got = r.n, m = r.m }
+    end
+    for i, r in ipairs(rows) do r._i = i end
+    mobLoot:SetRows(rows)
+  end
+
+  -- The Classic rows of an item: its mobs (name, zone, level range, chance), then the world-drop line.
+  local function classicRows(id, rows)
+    local DS = dropData()
+    local c = DS and DS.ForItem(id)
+    if not c then return end
+    rows[#rows + 1] = { span = "mob", header = L["Classic drop data"] }
+    for _, e in ipairs(c.mobs) do
+      local levels = e.minLevel and (e.maxLevel and e.maxLevel ~= e.minLevel and (e.minLevel .. "-" .. e.maxLevel) or tostring(e.minLevel))
+      rows[#rows + 1] = { classic = true, name = e.name, zone = e.zone, levels = levels and (L["Lvl"] .. " " .. levels) or "", pct = e.pct }
+    end
+    local w = c.world
+    if w and w.minLevel and w.maxLevel then -- the data gives a world entry's levels; nil ones would break %d
+      rows[#rows + 1] = { span = "mob", text = L["World drop: %d mobs, level %d-%d"]:format(w.mobs, w.minLevel, w.maxLevel) }
+    end
+  end
+
+  function page:ShowItem(id, list, D)
+    local name = itemName(id)
+    mHead:SetIcon(id, name)
+    mHead.title:SetText(name or "?")
+    mHead:Layout()
+    mHead:SetTrend({})
+    local drops = F.ItemDrops(list, id)
+    local qty, value, bestPer = 0, 0, 0
+    for _, r in ipairs(drops) do qty, value, bestPer = qty + r.qty, value + r.value, math.max(bestPer, r.perKill) end
+    local dash = S.Color("-", "dim")
+    mHead:SetFigures({
+      { L["Looted"], #drops > 0 and tostring(qty) or L["never"] }, { L["Worth now"], #drops > 0 and money(value) or dash },
+      { L["Price each"], money(D.price(id)) }, { L["Mobs"], #drops > 0 and tostring(#drops) or dash },
+      { L["Best rate"], #drops > 0 and rate(drops[1].rate) or dash }, { L["Best per kill"], #drops > 0 and money(bestPer) or dash } })
+    local rows = {}
+    for _, r in ipairs(drops) do
+      rows[#rows + 1] = { mob = r.mob, name = r.mob.name, zone = r.mob.zone or "", n = r.n, m = r.m, rate = r.rate, perKill = r.perKill }
+    end
+    Q.Sort(rows, itemDrops.sortKey == "mob" and "name" or (itemDrops.sortKey == "on" and "n" or itemDrops.sortKey), itemDrops.sortAsc)
+    classicRows(id, rows)
+    for i, r in ipairs(rows) do r._i = i end
+    itemDrops:SetRows(rows)
+  end
+
+  -- Fill the Find loot box.
   function page:Find(q)
-    if q then search:SetText(q) end
+    search:SetText(q or "")
   end
 
   function page:Refresh()

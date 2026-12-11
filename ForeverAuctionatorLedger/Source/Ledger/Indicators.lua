@@ -49,15 +49,15 @@ end
 -- Which indicators the chart shows: settings.marketInd with defaults filled in.
 I.TOGGLES = {
   { key = "bb", label = L["BB 20"], days = 20,
-    tip = L["Bollinger bands: the 20-day average with a band two standard deviations either side. Near the top band is expensive for this item, near the bottom is cheap; a wide band means a volatile price."] },
+    tip = L["Bollinger bands: the 20-day average, plus and minus 2 standard deviations.\nNear the top: expensive. Near the bottom: cheap.\nA wide band: a volatile price."] },
   { key = "sma", label = L["SMA 7"], days = 7,
-    tip = L["Simple moving average: the plain average of the last 7 days' prices. Smooths out daily noise."] },
+    tip = L["Simple moving average: the average of the last 7 days."] },
   { key = "ema", label = L["EMA 12"], days = 2,
-    tip = L["Exponential moving average over 12 days, weighting recent days more, so it turns faster than the SMA."] },
+    tip = L["Exponential moving average, 12 days.\nRecent days weigh more, so it turns faster."] },
   { key = "supply", label = L["Supply"],
-    tip = L["Bars of how many were listed on the AH each day; green on days the count went up. Rising supply usually pushes the price down."] },
+    tip = L["How many were listed each day; green when it went up.\nRising supply usually pushes the price down."] },
   { key = "ref", label = L["Hist / Mkt"],
-    tip = L["Two flat lines: Hist = your own average sell price for this item; Mkt = market value (median of the last 14 days' prices)."] },
+    tip = L["Hist: your average sell price.\nMkt: market value (14-day median)."] },
 }
 function I.Config(settings)
   if type(settings.marketInd) ~= "table" then settings.marketInd = {} end

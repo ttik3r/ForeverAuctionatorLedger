@@ -215,7 +215,7 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -28)
   f.empty:SetPoint("RIGHT", inset, "RIGHT", -14, 0)
-  f.empty:SetText(L["Nothing on the shopping list. Right-click an item anywhere in the Ledger and pick Add to shopping list."])
+  f.empty:SetText(L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."])
   f.clear = S.Button(inset, L["Clear"], 90, 22, function()
     if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end
   end)

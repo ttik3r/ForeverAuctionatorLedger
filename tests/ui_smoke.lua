@@ -334,7 +334,8 @@ do
 end
 
 -- FAL-285 / FAL-71: the Farming tab through clicks: the Gathering view (tiles, a place row selects, only the arrow opens
--- it, a subzone row, the detail tabs, a gather kind chip), then Mobs & Drops (chips, a suggestion fills the Drop finder)
+-- it, a subzone row, the detail tabs, a gather kind chip), then Mobs & Drops (a mob row, its Runs, an item of its loot, Find
+-- loot with the Classic data)
 do
   local savedRange = A.UI.Settings().range
   A.UI.SetRange("all"); A.UI.ChangedNow()
@@ -451,24 +452,112 @@ do
   click(visibleButton("Mobs & Drops"), "Mobs & Drops view"); tickSeconds(0.3)
   check(fp.view == "mobs" and A.DB.Get().settings.farmingView == "mobs", "the Mobs & Drops view is shown and remembered")
   t = visibleTexts()
-  for _, s in ipairs({ "MOBS BY GOLD PER KILL", "DROP FINDER", "RECIPE DROPS", "Open world", "Type an item to see which mobs dropped it" }) do
+  for _, s in ipairs({ "LOOTED", "COIN", "GOLD PER HOUR", "BEST MOB", "WHERE TO FARM", "FIND LOOT", "Open world", "Loot", "Runs" }) do
     check(t:find(s, 1, true), "Mobs & Drops should show " .. s)
   end
   check(not visible(fp.kindChips.all), "the gather chips hide in Mobs & Drops")
-  check(rowWhere(function(d) return d.mob ~= nil and d.kills ~= nil end), "the playground's mob loot should list mobs")
+  check(not t:find("DROP FINDER", 1, true) and not t:find("Near my level", 1, true), "the Drop finder and Near my level are gone")
+  local function byName0(list, n) for _, m in ipairs(list) do if m.name == n then return m end end end
+  local list0 = fp:MobList()
+  check(#list0 > 1, "the playground's mob loot should list mobs")
+  local totals = A.Farming.MobTotals(list0)
+  check(fp.pick and fp.pick.kind == "mob" and byName0(list0, fp.pick.name), "a mob is picked at first")
+  if totals.best then check(fp.pick.name == totals.best.name, "the best mob is picked at first") end
   click(fp.worldChip, "Open world chip"); tickSeconds(0.2)
   check(rowWhere(function(d) return d.mob ~= nil and d.kills ~= nil and d.mob.inst end) == nil, "Open world hides instance mobs")
   click(fp.worldChip, "Open world chip again"); tickSeconds(0.2)
-  local sug = fp.suggest[1]
-  check(visible(sug) and sug.query, "a suggestion chip from the mobs' drops")
-  if visible(sug) then
-    click(sug, "suggestion chip"); tickSeconds(0.3)
-    check(fp.searchBox:GetText() == sug.query, "the suggestion fills the Drop finder")
-    check(rowWhere(function(d) return d.rate ~= nil end), "the Drop finder lists the mobs that dropped " .. tostring(sug.query))
-    check(visibleTexts():find("kills", 1, true), "Dropped on reads N of M kills")
+  -- a mob row picks that mob: the detail names it and shows its figures
+  local want
+  for _, m in ipairs(list0) do if m.name ~= fp.pick.name and next(m.drops) then want = m break end end
+  check(want, "a second mob with drops to pick")
+  if want then
+    fp.mobs:ScrollTo(function(d) return d.mob == want or d.mob.name == want.name end)
+    local mrow = rowWhere(function(d) return d.mob ~= nil and d.mob.name == want.name end)
+    click(mrow, "mob row"); tickSeconds(0.2)
+    check(fp.pick.kind == "mob" and fp.pick.name == want.name, "a mob row picks the mob")
+    check((fp.mobHead.title:GetText() or ""):find(want.name, 1, true), "the detail names the picked mob")
+    check(fp.mobHead.stats[1].label:GetText() == "KILLS" and (fp.mobHead.stats[1].value:GetText() or ""):find(tostring(want.kills), 1, true),
+      "the detail shows the mob's kills")
+    check(fp.mobLoot.frame:IsShown() and not fp.runs.frame:IsShown() and not fp.itemDrops.frame:IsShown(), "a mob opens on its Loot tab")
+    check(rowWhere(function(d) return d.itemID ~= nil and d.n ~= nil end), "the mob's loot lists its items with their rate")
+    -- Runs tab
+    click(visibleButton("Runs"), "Runs tab"); tickSeconds(0.2)
+    check(fp.runs.frame:IsShown() and not fp.mobLoot.frame:IsShown(), "the Runs tab shows the runs")
+    check(#fp.runs.rows == #want.runs and #want.runs > 0, "one row per run of the mob")
+    check(rowWhere(function(d) return d.start ~= nil and d.gph ~= nil end), "a run row shows when, value and gold per hour")
+    click(visibleButton("Loot"), "Loot tab"); tickSeconds(0.2)
+    check(fp.mobLoot.frame:IsShown(), "the Loot tab is back")
+    -- an item of its loot picks the item: who dropped it
+    local irow = rowWhere(function(d) return d.itemID ~= nil and d.n ~= nil end)
+    local id = irow and irow._pgData.itemID
+    click(irow, "item row in the mob's loot"); tickSeconds(0.2)
+    check(fp.pick.kind == "item" and fp.pick.id == id, "an item row picks the item")
+    check(fp.itemDrops.frame:IsShown() and not fp.mobLoot.frame:IsShown() and not visible(fp.mobTabs.loot), "an item shows who drops it, without the mob tabs")
+    local who = {}
+    for _, r in ipairs(fp.itemDrops.rows) do if r.mob then who[#who + 1] = r.mob.name end end
+    check(#who > 0, "the item's detail lists the mobs that dropped it")
+    local seen = false
+    for _, n in ipairs(who) do if n == want.name then seen = true end end
+    check(seen, "the mob we came from drops it")
+    check(fp.mobHead.stats[1].label:GetText() == "LOOTED" and visibleTexts():find("BEST PER KILL", 1, true), "the item's figures show")
+    local drow = rowWhere(function(d) return d.mob ~= nil and d.n ~= nil and d.mob.name == want.name end)
+    click(drow, "mob row in the item's detail"); tickSeconds(0.2)
+    check(fp.pick.kind == "mob" and fp.pick.name == want.name and fp.mobLoot.frame:IsShown(), "a mob row of an item picks the mob")
+    -- Find loot: a search keeps the looted items whose name holds it
+    local name = fp.mobLoot.rows[1].itemName
+    check(name, "an item name to search")
+    local q = name:sub(1, 4):lower()
+    fp.searchBox:SetText(q); tickSeconds(0.3)
+    local nrows = 0
+    for _, r in ipairs(fp.loot.rows) do
+      if r.itemID then nrows = nrows + 1; check((r.itemName or ""):lower():find(q, 1, true), "Find loot lists only items matching " .. q .. ", got " .. tostring(r.itemName)) end
+    end
+    check(nrows > 0, "the search finds the looted item")
+    fp.searchBox:SetText("zzzz-no-such-item"); tickSeconds(0.3)
+    check(#fp.loot.rows == 0 and visibleTexts():find("No loot matches", 1, true), "an unknown item shows the no-match text")
+    -- the Classic data lists what you never looted, under its own header
+    local oldDS = A.DropSources
+    local NEVER = { id = 987654, name = "Staff of Zzyzx" }
+    A.DropSources = {
+      Data = function() return {} end,
+      Search = function(query, limit)
+        local out = {}
+        if NEVER.name:lower():find(query:lower(), 1, true) then out[1] = NEVER.id end
+        if name:lower():find(query:lower(), 1, true) then out[#out + 1] = irow._pgData.itemID end
+        return out
+      end,
+      Name = function(i) return i == NEVER.id and NEVER.name or nil end,
+      ForItem = function(i)
+        if i ~= NEVER.id then return nil end
+        return { mobs = { { name = "Crystal Spine Basilisk", pct = 0.02, minLevel = 38, maxLevel = 39, zone = "Stranglethorn Vale" } },
+          world = { mobs = 123, minLevel = 27, maxLevel = 37 } }
+      end }
+    fp.searchBox:SetText("zzyzx"); tickSeconds(0.3)
+    check(visibleTexts():find("NOT LOOTED YET - CLASSIC DATA", 1, true), "a never-looted match sits under the Classic header")
+    for _, r in ipairs(fp.loot.rows) do check(r.span or r.classic, "no looted item matches that name") end
+    local crow = fp.loot:ScrollTo(function(d) return d.classic == true and d.itemID == NEVER.id end)
+    crow = rowWhere(function(d) return d.classic == true and d.itemID == NEVER.id end)
+    click(crow, "Classic item row"); tickSeconds(0.2)
+    check(fp.pick.kind == "item" and fp.pick.id == NEVER.id, "the Classic row picks the item")
+    check((fp.mobHead.title:GetText() or "") == NEVER.name, "the detail names the never-looted item")
+    check(fp.mobHead.stats[1].value:GetText() == "never", "you never looted it")
+    t = visibleTexts()
+    for _, s in ipairs({ "CLASSIC DROP DATA", "Crystal Spine Basilisk", "0.02%", "Lvl 38-39", "World drop: 123 mobs, level 27-37" }) do
+      check(t:find(s, 1, true), "the Classic rows should show " .. s)
+    end
+    local zoned = false
+    for _, r in ipairs(fp.itemDrops.rows) do if r.classic and r.zone == "Stranglethorn Vale" then zoned = true end end
+    check(zoned, "the Classic row carries its zone for a wide enough list")
+    -- a search that matches an item you looted lists it once, with your numbers, not under the Classic header
+    fp.searchBox:SetText(q); tickSeconds(0.3)
+    local dup = 0
+    for _, r in ipairs(fp.loot.rows) do if r.itemID == irow._pgData.itemID then dup = dup + 1 end end
+    check(dup == 1, "an item you looted is listed once")
+    A.DropSources = nil
+    fp.searchBox:SetText("zzyzx"); tickSeconds(0.3)
+    check(not visibleTexts():find("NOT LOOTED YET", 1, true), "without the Classic data the section is hidden")
+    A.DropSources = oldDS
   end
-  fp.searchBox:SetText("zzzz-no-such-item"); tickSeconds(0.3)
-  check(visibleTexts():find("No kills recorded that dropped", 1, true), "an unknown item shows the no-match text")
   fp.searchBox:SetText(""); tickSeconds(0.2)
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
@@ -2844,6 +2933,26 @@ do
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
     "Recommended shows neither deals nor why there are none")
+  do -- FAL-398: empty Recommended and Sniper results under a threshold name the active value in a second line
+    local SP, Snp = A.SniperPicks, A.Sniper
+    local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
+    SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
+      volatile = 0, lowVolume = 0, flooded = 0, held = 0 } end
+    dp:RefreshSnipe()
+    local ptext = dp.plist.empty:GetText() or ""
+    check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
+      "Recommended: the empty list should show the current min profit: " .. ptext)
+    check(ptext:find("\n" .. A.L["Current max price: %s%% of the usual price"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
+      "Recommended: the empty list should show the current max price: " .. ptext)
+    Snp.Status = function() local r = statusKept(); r.open, r.total, r.done = true, 3, true; return r end
+    Snp.BuyList = function() return { rows = {}, hidden = 0, small = 2, minProfit = 12345, picked = 0, spent = 0, expected = 0 } end
+    dp:RefreshScan()
+    local rtext = dp.rlist.empty:GetText() or ""
+    check(rtext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(12345)), 1, true),
+      "Sniper results: the empty list should show the current min profit: " .. rtext)
+    SP.Compute, Snp.Status, Snp.BuyList = computeKept, statusKept, buyKept
+    dp:RefreshSnipe()
+  end
   click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
   check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
   check(visibleTexts():find("My list is empty", 1, true), "empty snipe list text missing")
@@ -3207,7 +3316,14 @@ do
     st.craftMinProfit = 100; dp:Refresh(); checkNoErrors("crafts min profit")
     check(#dp.rows == before - below, "Min profit 1s should hide exactly the recipes under 1s")
     check(dp.minProfitButton:GetText():find("Min profit", 1, true), "Min profit button label")
-    st.craftMinProfit = nil; dp:Refresh()
+    -- every recipe under Min profit: the empty list counts the ones that make money and names the floor (FAL-397)
+    st.dealMinProfit = 10000000; dp:Refresh()
+    local emptyText = dp.clist.empty:GetText() or ""
+    check(#dp.rows == 0 and emptyText:find(("%d recipes make money, none %s+ per craft"):format(before, A.Util.CoinsShort(10000000)), 1, true) ~= nil,
+      "a Crafts list emptied by Min profit should say how many recipes make money under it: " .. emptyText)
+    check(emptyText:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(10000000)), 1, true) ~= nil,
+      "the emptied Crafts list should show the current min profit on a second line: " .. emptyText)
+    st.dealMinProfit = nil; st.craftMinProfit = nil; dp:Refresh()
     check(#dp.rows == before, "Min profit off should bring every recipe back")
     -- a min profit per deal over the Crafts min wins: the list keeps only recipes at or over it, the label says so
     local top = 0
@@ -3868,6 +3984,8 @@ do
     check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
     check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
       "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
+    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Current min profit: %s"]:format(U.CoinsShort(9999990000)), 1, true),
+      "Plan: the empty list should show the current min profit: " .. tostring(pv.list.empty:GetText()))
     type_(pv.minBox, "")
     check(db.settings.planMinProfit == nil and pv.minBox:GetText() == "" and A.Plan.MinProfit(db.settings) == A.Plan.DEFAULT_MIN_PROFIT,
       "an empty box goes back to the default Min profit")
@@ -4183,7 +4301,7 @@ do
   Sk.SetTheme("stone"); Sk.ApplyTextSize(0); win:SetSize(w, h)
   view.gob:GetScript("OnEnter")(view.gob)
   local tip = tipText()
-  check(tip:find("keeps your page", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip describes page retention, not a Goblinomics-only Bags tab")
+  check(tip:find("Your records stay the same", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip says records stay the same, not a Goblinomics-only Bags tab")
   view.gob:GetScript("OnLeave")(view.gob)
   A.UI.OpenPage("stats"); A.Mode.Set(true); view:SetTrade("plan"); tickSeconds(0.3)
   check(view.page == "goldmaking" and view.trade == "plan", "Plan is open before switching Goblinomics off")
@@ -4372,6 +4490,16 @@ do
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
+  -- every deal under Min profit per deal: the empty list names the floor on a second line (FAL-399)
+  do
+    local st = A.DB.Get().settings
+    st.dealMinProfit = 1000000000; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    local want = "\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(1000000000))
+    check(#de.rows == 0 and (de.list.empty:GetText() or ""):find(want, 1, true) ~= nil,
+      "the Disenchant list emptied by Min profit should show the current min profit on a second line: " .. tostring(de.list.empty:GetText()))
+    st.dealMinProfit = nil; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#de.rows >= 3 and not (de.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the Disenchant rows back and drop the second line")
+  end
   -- FAL-344: a listing last seen over a day ago is gone (an auction runs 24 h at most): no row, and the info line says
   -- there is not enough data for it
   do
@@ -4384,7 +4512,7 @@ do
     local shown = false
     for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
     check(not shown and (de.stats.stale or 0) >= 1, "a listing last seen 3 days ago should be no disenchant row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
       "the disenchant info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     A.DEDeals.ResetCache(); A.Data.Changed()
@@ -4527,7 +4655,7 @@ do
     local shown = false
     for _, r in ipairs(vd.rows) do if r.itemID == top.itemID then shown = true end end
     check(not shown and (vd.stats.stale or 0) >= 1, "a vendor listing last seen 3 days ago should be no row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
       "the vendor info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     VD.ResetCache(); A.Data.Changed()
@@ -4550,6 +4678,21 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  -- every deal under Min profit per deal: both empty lists name the floor on a second line (FAL-399)
+  do
+    local st = A.DB.Get().settings
+    local want = "\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(1000000000))
+    st.dealMinProfit = 1000000000; VD.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#vd.rows == 0 and (vd.list.empty:GetText() or ""):find(want, 1, true) ~= nil,
+      "the Vendor deals list emptied by Min profit should show the current min profit on a second line: " .. tostring(vd.list.empty:GetText()))
+    click(visibleButton("Craft for vendor"), "Craft for vendor (min profit)"); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#vd.craftRows == 0 and (vd.craftList.empty:GetText() or ""):find(want, 1, true) ~= nil,
+      "the Craft for vendor list emptied by Min profit should show the current min profit on a second line: " .. tostring(vd.craftList.empty:GetText()))
+    st.dealMinProfit = nil; VD.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#vd.craftRows >= 1 and not (vd.craftList.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the craft rows back and drop the second line")
+    click(visibleButton("Under the vendor price"), "back to vendor deals (min profit)"); tickSeconds(0.3); tickWalks()
+    check(#vd.rows >= 1 and not (vd.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the vendor rows back and drop the second line")
+  end
   -- Shift-click on a vendor deal and a craft-for-vendor row opens Market (VendorDealsList onItemOpen)
   shiftOpensMarket(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row", VD.LIST_NAME)
   goTo("Vendor", "goldmaking")
@@ -6950,11 +7093,11 @@ do
       check(#after == nAll - #t1.items and not after[1].open, "closing a type group should hide its items")
       check(cols[1].rows[2].e.sub == ag.types[2], "the next type group should follow a closed one")
       check(cols[1].rows[1].chev._rot ~= 0, "a closed group's chevron should turn")
-      check(#bc:Entries("vendor") == #vg.items, "closing a group in one column changed another")
+      check(#bc:Entries("vendor") == #vg.items + #vg.types, "closing a group in one column changed another")
       click(cols[1].rows[1], "AH column first type group again"); tickSeconds(0.1)
       check(#bc:Entries("ah") == nAll, "opening the type group again should bring its items back")
       local ve = bc:Entries("vendor")
-      check(#ve == 1 and ve[1].it and not ve[1].sub, "a one-item way is drawn without a type group")
+      check(#ve == 2 and ve[1].sub and ve[2].it and ve[2].indent > 0, "a one-item way keeps its type group on the Bags page")
       -- a way with nothing in it keeps its column and shows one dim line
       check(cols[3].group == nil and cols[3].empty:IsShown() and cols[3].empty:GetText() == "Nothing to disenchant", "the empty disenchant column lacks its line")
       check(not (cols[3].rows[1] and cols[3].rows[1]:IsShown()) and not cols[1].empty:IsShown(), "empty line shown with items, or rows without any")
@@ -7133,6 +7276,80 @@ do
       for _, r in ipairs(c1.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == id then seen = r end end
       check(seen and c1.offset > 0 and bc.collapsed["ah:" .. lastType.key] == nil, "Focus should open the item's type group and scroll it into view")
       win:SetSize(w0, h0); tickSeconds(0.4)
+      do -- FAL-385: Stash (what is held in the bags, bank and mail), reached through the view switch, the character
+        -- dropdown and the window switch
+        local idb, M = A.DB.Get(), A.Market
+        local savedInv, savedHeld = idb.inv, M.HeldPrices
+        local me, alt = A.Util.Char(), "Goldbank-" .. (A.Util.Char():match("%-(.+)$") or "Realm")
+        local both = { me, alt }
+        local MY, ALT = A.Inventory.ShortName(me, both), A.Inventory.ShortName(alt, both)
+        idb.inv = {
+          [me] = { bags = { [2589] = 40, [2592] = 10 }, bank = { [2589] = 20 }, mail = {}, t = { bags = time() - 60, bank = time() - 7200, mail = time() - 86400 } },
+          [alt] = { bags = { [2589] = 10 }, t = { bags = time() - 300 } },
+        }
+        local nowP = { [2589] = 1000, [2592] = 500 }
+        local thenP = { [1] = { [2589] = 1100, [2592] = 450 }, [3] = { [2589] = 1000 }, [7] = { [2589] = 1250, [2592] = 400 } }
+        M.HeldPrices = function() return function(k) return nowP[tonumber(k)] end, function(k, d) return thenP[d][tonumber(k)] end end
+        A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
+        local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+        local function rowOf(col, id)
+          for _, r in ipairs(col.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == id then return r end end
+        end
+        check(bc:View() == "sell" and bc.viewButtons.sell.selected and bc.de:IsShown() and not bc.dropdown.frame:IsShown(), "Sell action should be the default view")
+        check(bc.windowButtons[7].selected and bc:Window() == 7, "7d should be the default window")
+        click(bc.viewButtons.stash, "Bags Stash switch"); tickSeconds(0.3)
+        checkNoErrors("stash view")
+        check(bc:View() == "stash" and A.UI.Settings().bagsView == "stash", "the Stash switch should show and save the view")
+        for i, want in ipairs({ "Bags", "Bank", "Mail" }) do
+          check(cols[i].frame:IsShown() and plain(cols[i].head.name:GetText()):find(want, 1, true), "Stash column " .. i .. " header lacks " .. want)
+        end
+        check(not bc.de:IsShown() and bc.dropdown.frame:IsShown(), "Stash hides Disenchant and shows the character dropdown")
+        local linen, wool = rowOf(cols[1], 2589), rowOf(cols[1], 2592)
+        check(linen and wool, "Stash lists the bag items")
+        check(cols[1].rows[1].e.sub and cols[3].rows[1] and cols[3].rows[1].e.note, "type sub-headers show in Stash, even for one type")
+        check(linen and plain(linen.tag:GetText()):find("x50", 1, true) and plain(linen.tag:GetText()):find("2 characters", 1, true), "a row held by two characters says so: " .. tostring(linen and linen.tag:GetText()))
+        check(wool and plain(wool.tag:GetText()):find(MY, 1, true), "a row held by one character names it: " .. tostring(wool and wool.tag:GetText()))
+        check(linen and plain(linen.pct:GetText()) == "-20.0%", "7d change of the linen row: " .. tostring(linen and linen.pct:GetText()))
+        check(wool and plain(wool.pct:GetText()) == "+25.0%", "7d change of the wool row: " .. tostring(wool and wool.pct:GetText()))
+        check(cols[1].rows[1].pct:GetText() ~= "", "a type sub-header shows its change")
+        check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
+        local tot = plain(bc.total:GetText())
+        check(tot:find("Stash", 1, true) and tot:find("after the AH cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: " .. tot)
+        check(cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note):find("Not read yet: " .. ALT, 1, true), "All characters says which banks were not read")
+        check(plain(bc.note:GetText()):find("2 characters", 1, true), "the Stash footer counts the characters: " .. plain(bc.note:GetText()))
+        linen:GetScript("OnEnter")(linen)
+        local tip = tipText()
+        check(tip:find("Price now", 1, true) and tip:find("24h ago", 1, true) and tip:find("72h ago", 1, true) and tip:find("7d ago", 1, true)
+          and tip:find(MY, 1, true) and tip:find(ALT, 1, true), "the Stash row tooltip: " .. tip)
+        GameTooltip:Hide()
+        -- one character
+        local es = openMenu(bc.dropdown.frame, "Stash character dropdown")
+        check(menuEntry(es, "All characters") and menuEntry(es, MY) and menuEntry(es, ALT), "the dropdown lists All characters and each character")
+        PG.clickFrame(menuEntry(es, ALT)); if PG.menu then PG.menu:Hide() end
+        tickSeconds(0.3)
+        check(bc:Char() == alt and A.UI.Settings().bagsChar == alt, "picking a character should show and save it")
+        check(cols[2].empty:IsShown() and cols[2].empty:GetText() == ALT .. "'s bank has not been read yet. Open the bank once on " .. ALT .. ".", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
+        check(cols[3].empty:GetText() == ALT .. "'s mailbox has not been read yet. Open a mailbox once on " .. ALT .. ".", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
+        linen = rowOf(cols[1], 2589)
+        check(linen and plain(linen.tag:GetText()) == "x10", "one character picked: no holder tag, " .. tostring(linen and linen.tag:GetText()))
+        check(rowOf(cols[1], 2592) == nil, "one character picked: only theirs")
+        check(plain(bc.note:GetText()):find("Bags read 5m ago", 1, true) and plain(bc.note:GetText()):find("Bank never read", 1, true), "the footer says when each place was read: " .. plain(bc.note:GetText()))
+        click(bc.windowButtons[1], "Bags 24h switch"); tickSeconds(0.3)
+        check(bc:Window() == 1 and A.UI.Settings().bagsWindow == 1, "the 24h switch should show and save the window")
+        linen = rowOf(cols[1], 2589)
+        check(linen and plain(linen.pct:GetText()) == "-9.1%", "24h change of the linen row: " .. tostring(linen and linen.pct:GetText()))
+        check(plain(bc.total:GetText()):find("24h", 1, true), "the headline names the window: " .. plain(bc.total:GetText()))
+        -- the window switch works in Sell action too
+        click(bc.viewButtons.sell, "Bags Sell action switch"); tickSeconds(0.3)
+        check(bc:View() == "sell" and A.UI.Settings().bagsView == nil and bc.de:IsShown() and plain(cols[1].head.name:GetText()):find("Post on the AH", 1, true), "the Sell action switch brings the ways back")
+        check(plain(bc.total:GetText()):find("24h", 1, true), "Sell action's headline shows the window too: " .. plain(bc.total:GetText()))
+        checkNoErrors("stash view switch")
+        click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)
+        check(A.UI.Settings().bagsWindow == nil, "7d is the default and is not saved")
+        A.UI.Settings().bagsChar = nil
+        idb.inv, M.HeldPrices = savedInv, savedHeld
+        A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
+      end
       view:SetPage(prevPage ~= "bags" and prevPage or "ledger"); tickSeconds(0.5)
       if not wasShown then win:Hide() end
       R = A.SellAdvisor.state.result
@@ -7918,7 +8135,7 @@ do
       check(MH.Alt(1) == first, "Setup: key 1 should pick the first alt as AH alt")
       SP:Key(math.min(#MH.Alts(A.DB.Get()), 7) + 1); tickSeconds(0.2)
       check(MH.Alt(2) == nil, "Setup: the Not yet key should leave the disenchanter empty")
-      check(visibleTexts():find("Settings > Mail helper changes it.", 1, true), "Setup: the mail helper line is missing")
+      check(visibleTexts():find("Change it in Settings > Mail helper.", 1, true), "Setup: the mail helper line is missing")
       click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
     end
     check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
@@ -9427,7 +9644,7 @@ do
   for _, g in ipairs(M.GROUPS) do check(t:find(g.label, 1, true), "Modules is missing the heading " .. g.label) end
   for _, m in ipairs(M.LIST) do
     check(t:find(m.label, 1, true), "Modules is missing the switch " .. m.label)
-    check(t:find(m.note, 1, true), "Modules is missing the note of " .. m.label)
+    check(t:find((m.note:gsub("\n", "")), 1, true), "Modules is missing the note of " .. m.label)
   end
   check(not visibleButton("Activity") or visibleButton("Activity") == view.tabs.activity, "Activity is core, not a switch")
   check(sp.scroll:GetVerticalScrollRange() > 0, "the Modules section should scroll to reach its last switch")
@@ -10805,7 +11022,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     check(sp.section == "data" and inSettingsScroll(visibleButton("Undo last import")), "the hit did not land on Undo last import")
     -- a row inside a module's block (it dims with the module) is under its tab's bar
     sp.search:SetText("gold only button beside")
-    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are")
+    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox (takes just the gold)")
     check(goldRow, "a Mail helper row is not under the Chat & alerts > Mail helper bar")
     sp:ClearSearch()
     sp.search:SetText("undo last import"); tickSeconds(0.2)
@@ -11077,6 +11294,127 @@ do -- FAL-307: Data & backups > Import Journalator history pairs each sale and e
   checkNoErrors("Journalator import in the UI")
 end
 
+-- FAL-396: a range with under two priced days (Today, 24 hours) widens the Market chart to the last 7 days and says so;
+-- the plot runs to the chart's right edge unless a value axis is drawn there, with no empty 0 / 1 axis; a note instead of
+-- the price panel spans the whole chart, the axis column included, and wraps evenly and uncut
+do -- last, because it moves the mock clock past events that sit at the edge of a range
+  A.Mode.Set(false); goTo("Market", "market")
+  local firstItem = rowWhere(function(d) return d.kind == "item" end)
+  if firstItem then mv:Select(firstItem._pgData.key) end
+  tickSeconds(0.3)
+  local det, ch = mv.detail, mv.detail.chart
+  local range0 = A.UI.Settings().range -- nil when never picked: the default follows the mode
+  local names = { ["1d"] = "24 hours", ["7d"] = "7 days", ["30d"] = "30 days", ["90d"] = "90 days", all = "All time" }
+  local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+  -- what the chart drew: where the plot ends and starts, and its texts
+  local function drawn(where)
+    local plotRight, plotTop, tags = 0, -1e9, {}
+    for _, r in ipairs({ ch.canvas:GetRegions() }) do
+      if r:IsShown() then
+        if r._cname == "FontString" then
+          local t = r:GetText()
+          if t and t ~= "" then tags[#tags + 1] = r end
+        elseif (r:GetWidth() or 0) > 100 then
+          plotRight = math.max(plotRight, r:GetRight()); plotTop = math.max(plotTop, r:GetTop())
+        end
+      end
+    end
+    check(plotRight > 0, where .. ": the chart drew no plot")
+    local axis = {}
+    for _, r in ipairs(tags) do
+      if r:GetLeft() >= plotRight - 1 then axis[#axis + 1] = r:GetText() end
+    end
+    return plotRight, plotTop, tags, axis
+  end
+  local function textOf(tags, text) for _, r in ipairs(tags) do if r:GetText() == text then return r end end end
+  local function plotEdge(where)
+    local plotRight, _, _, axis = drawn(where)
+    if #axis == 0 then
+      check(ch.frame:GetRight() - plotRight <= 12, where .. ": an empty strip of " .. math.floor(ch.frame:GetRight() - plotRight) .. " px at the right of the plot")
+    end
+  end
+  -- the note instead of the price panel: across the whole chart (or wrapped evenly), uncut, and no axis without data
+  local function messageEdge(where, bars)
+    local plotRight, _, tags, axis = drawn(where)
+    local right = ch.frame:GetRight()
+    local r = textOf(tags, ch.spec.message)
+    check(r, where .. ": the note is not drawn")
+    if r then
+      local lay = PG.textLayout(r, r:GetWidth())
+      check(r:GetLeft() >= ch.frame:GetLeft() and r:GetRight() <= right + 0.5, where .. ": the note leaves the chart")
+      check(not lay.cut, where .. ": the note is cut off")
+      if #lay.lines == 1 then
+        check(r:GetRight() >= right - 12, where .. ": the note does not span the chart (" .. r:GetLeft() .. "-" .. r:GetRight() .. " of " .. ch.frame:GetLeft() .. "-" .. right .. ")")
+      else
+        check(lay.lines[#lay.lines].w >= lay.lines[1].w * 0.4, where .. ": the note wraps unevenly (" .. lay.lines[#lay.lines].w .. " after " .. lay.lines[1].w .. ")")
+      end
+    end
+    if bars then check(#axis > 0, where .. ": the volume scale is missing")
+    else
+      check(#axis == 0, where .. ": an axis with no data beside the note: " .. table.concat(axis, " "))
+      check(right - plotRight <= 12, where .. ": an empty strip of " .. math.floor(right - plotRight) .. " px beside the note")
+    end
+  end
+
+  -- the real UI: every range, Supply on and off
+  for _, supply in ipairs({ true, false }) do
+    if A.Indicators.Config(A.DB.Get().settings).supply ~= supply then click(visibleButton("Supply"), "Supply toggle") end
+    for _, r in ipairs({ "1d", "7d", "30d", "90d", "all" }) do
+      click(menuEntry(openMenu(view.rangeDrop, "range menu"), names[r]), "range " .. names[r]); tickSeconds(0.4)
+      plotEdge("market range " .. r .. " supply " .. tostring(supply))
+    end
+  end
+
+  -- one day of range, many days of history: the chart widens, says why, and the header keeps the range
+  click(menuEntry(openMenu(view.rangeDrop, "range menu"), names["1d"]), "range 24 hours"); tickSeconds(0.3)
+  local sel0, widened = mv.sel, 0
+  for _, small in ipairs({ false, true }) do -- and at the smallest window with the largest text
+    if small then Sk.ApplyTextSize(4); win:SetSize(840, 498); tickSeconds(0.3) end
+    for _, row in ipairs(mv.results.rows or {}) do
+      if row.kind == "item" then
+        local where = "market item " .. tostring(row.key) .. " 1d" .. (small and " smallest window" or "")
+        mv:Select(row.key); tickSeconds(0.3)
+        plotEdge(where)
+        if #(A.History.History(row.key) or {}) >= 2 then
+          widened = widened + 1
+          local spec = ch.spec
+          check(not spec.message, where .. ": a range with days of history beyond it draws no chart: " .. tostring(spec.message))
+          check(spec.price and #spec.price.pts >= 2, where .. ": the chart has under two price points")
+          check(spec.note and spec.note:find(view.rangeDrop:GetText(), 1, true) and not spec.note:find("Auctionator", 1, true),
+            where .. ": the note does not name the range: " .. tostring(spec.note))
+          local plotRight, plotTop, tags = drawn(where)
+          local r = spec.note and textOf(tags, spec.note)
+          check(r, where .. ": the range note is not drawn")
+          if r then
+            check(r:GetLeft() >= ch.frame:GetLeft() and r:GetRight() <= ch.frame:GetRight() + 0.5 and not PG.textLayout(r, r:GetWidth()).cut,
+              where .. ": the range note leaves the chart or is cut off")
+            check(r:GetBottom() >= plotTop - 0.5, where .. ": the range note covers the plot")
+          end
+        end
+      end
+    end
+  end
+  check(widened > 0, "no item with days of history to check the widened chart on")
+
+  -- a note instead of the price panel (the whole history has under two days): across the chart, no stray axis
+  local hint = A.L["Not enough history \226\128\148 raise Auctionator's price history days"] .. " " .. A.L["(now %s)"]:format(21)
+  local none = { { day = 1, a = 0, b = 0 } }
+  for _, small in ipairs({ false, true }) do
+    if small then Sk.ApplyTextSize(4); win:SetSize(840, 498) else Sk.ApplyTextSize(0); win:SetSize(w0, h0) end
+    tickSeconds(0.3)
+    local where = "the Auctionator hint" .. (small and " at the smallest window" or "")
+    ch:SetData({ xmin = 1, xmax = 1, points = { { day = 1 } }, formatX = tostring, message = hint,
+      bars = { mode = "stack", ymin = 0, ymax = 1, pts = none, labels = { "1", "0" } } })
+    tickSeconds(0.3); messageEdge(where .. ", empty volume")
+    ch:SetData({ xmin = 1, xmax = 1, points = { { day = 1 } }, formatX = tostring, message = hint,
+      bars = { mode = "stack", ymin = 0, ymax = 5, pts = { { day = 1, a = 5, b = 0 } }, labels = { "5", "0" } } })
+    tickSeconds(0.3); messageEdge(where .. ", with sales", true)
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0)
+  mv:Select(sel0)
+  A.UI.Settings().range = range0; view:Refresh(); tickSeconds(0.4)
+  det:Refresh(); tickSeconds(0.3); checkNoErrors("FAL-396 chart edge")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
