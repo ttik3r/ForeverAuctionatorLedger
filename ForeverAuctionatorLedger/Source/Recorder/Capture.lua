@@ -142,8 +142,14 @@ local function gatherOf(id, kind, fishing, cast)
   return A.Loot.GatherKind({ fishing = fishing, cast = cast, source = kind, classID = classID, subclassID = subclassID })
 end
 
+-- The loot's version (History.VersionKey of its link): random-suffix gear's own key, nil for the rest.
+local function versionOf(link)
+  local H = A.History
+  return H and H.VersionKey and H.VersionKey(link) or nil
+end
+
 -- Item slots of the open loot window: id, quantity, the source GUID kind, and what the record carries besides
--- (zone and subzone read now, source GUID, gather kind).
+-- (zone and subzone read now, source GUID, gather kind, the link's version).
 local lootScanned -- item count of the window LOOT_READY scanned; LOOT_OPENED of the same window skips a repeat
 local function scanLoot()
   local n = safe(GetNumLootItems)
@@ -170,7 +176,7 @@ local function scanLoot()
         end
         local kind = A.Loot.SourceKind(guid, name)
         slots[i] = { itemID = id, qty = qty, source = kind, name = kind == "mob" and name or nil,
-          extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast) } }
+          extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast), vk = versionOf(link) } }
         lastSource, lastName, lastSourceT, lastFishing, lastWinCast = kind, slots[i].name, now(), fishing, cast
       end
     end
@@ -196,7 +202,7 @@ local function flushLoot()
 end
 
 local function onChatLoot(_, msg)
-  local id, qty = A.Loot.ParseChat(msg)
+  local id, qty, link = A.Loot.ParseChat(msg)
   if not id then return end
   local fresh = lastSourceT and now() - lastSourceT < 30
   local src = fresh and lastSource or nil
@@ -205,7 +211,7 @@ local function onChatLoot(_, msg)
   -- no slot to read: the zone is the one at record time
   tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
     { zone = textOf(GetRealZoneText, "loot zone"), subzone = textOf(GetSubZoneText, "loot subzone"),
-      gather = gatherOf(id, tied and src or nil, tied and lastFishing or false, tied and lastWinCast or nil) })
+      gather = gatherOf(id, tied and src or nil, tied and lastFishing or false, tied and lastWinCast or nil), vk = versionOf(link) })
   after(A.Loot.WINDOW + 0.2, flushLoot)
 end
 

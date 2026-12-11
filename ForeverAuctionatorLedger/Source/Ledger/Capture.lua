@@ -1,7 +1,8 @@
 -- Extra capture, pure logic (no frames, no Blizzard calls); Recorder/Capture.lua feeds it. Unverified on Forever.
 --   db.loot     = { {t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName?,
---                    zone?, subzone?, guid? (source GUID), gather? = "herb"|"ore"|"skin"|"fish"|"cloth"|"chest"} }
---                 (zone, subzone, guid and gather are on records from FAL-289 on; older ones have none)
+--                    zone?, subzone?, guid? (source GUID), gather? = "herb"|"ore"|"skin"|"fish"|"cloth"|"chest",
+--                    vk? (History.VersionKey of the link: random-suffix gear)} }
+--                 (zone, subzone, guid and gather are on records from FAL-289 on, vk from FAL-358 on; older ones have none)
 --   db.sessions = { {start, stop, seen, char, zones = {names}, played?, playedLevel?} }
 --   db.crafts   = { {t, char, recipeID, itemID, qty, reagents = { {itemID, qty} }} }
 --   db.owned    = { [char] = { t, list = { {auctionID, itemID, qty, buyout, timeLeftSeconds, status} } } }
@@ -104,7 +105,7 @@ end
 local lootPats
 function Loot.ResetPatterns() lootPats = nil end
 
--- CHAT_MSG_LOOT line of your own loot -> itemID, qty. nil for other players' loot and secret values.
+-- CHAT_MSG_LOOT line of your own loot -> itemID, qty, link. nil for other players' loot and secret values.
 function Loot.ParseChat(msg)
   msg = U.ReadableString(msg, "loot item line")
   if not msg then return nil end
@@ -116,17 +117,17 @@ function Loot.ParseChat(msg)
   end
   local a, b = msg:match(lootPats.multi)
   if a then
-    local id, n = U.ItemIDFromLink(a), tonumber(b)
-    if not id then id, n = U.ItemIDFromLink(b), tonumber(a) end -- swapped argument order in a locale
-    if id and n then return id, n end
+    local id, n, link = U.ItemIDFromLink(a), tonumber(b), a
+    if not id then id, n, link = U.ItemIDFromLink(b), tonumber(a), b end -- swapped argument order in a locale
+    if id and n then return id, n, link end
   end
   local link = msg:match(lootPats.solo)
   local id = link and U.ItemIDFromLink(link)
-  if id then return id, 1 end
+  if id then return id, 1, link end
 end
 
 -- Optional fields of a loot record (old records have none): copied only when set.
-local EXTRA = { "zone", "subzone", "guid", "gather" }
+local EXTRA = { "zone", "subzone", "guid", "gather", "vk" }
 local function withExtra(rec, extra)
   if type(extra) == "table" then
     for _, k in ipairs(EXTRA) do if extra[k] ~= nil then rec[k] = extra[k] end end
@@ -231,16 +232,21 @@ function Sessions.SetPlayed(rec, total, level)
   if type(level) == "number" and U.Readable(level) then rec.playedLevel = level end
 end
 
--- Price in copper of an item id: Auctionator's home price, else the market value; nil when unknown.
-function Sessions.DefaultPrice(itemID)
+-- Price in copper of an item id, of its version vk (History.VersionKey) when given: Auctionator's home price, else the
+-- market value; nil when unknown. A version without a price of its own is priced as the item id (Market.PriceKey).
+function Sessions.DefaultPrice(itemID, vk)
   local H, M = A.History, A.Market
+  local key = M and M.PriceKey and M.PriceKey(itemID, vk) or itemID
   local ok, p = false, nil
-  if H and H.HomePrice then ok, p = pcall(H.HomePrice, itemID) end
+  if H and H.HomePrice then
+    if key ~= itemID then ok, p = pcall(H.HomePrice, nil, key) else ok, p = pcall(H.HomePrice, itemID) end
+  end
   if ok and type(p) == "number" then return p end
   if M and M.ValueOf then
-    local ok2, v = pcall(M.ValueOf, tostring(itemID))
+    local ok2, v = pcall(M.ValueOf, tostring(key))
     if ok2 and type(v) == "table" and type(v.value) == "number" then return v.value end
   end
+  if key ~= itemID then return Sessions.DefaultPrice(itemID) end
 end
 
 -- Fills the results of several sessions in one pass over the other-activity and loot records (not one pass per
@@ -269,7 +275,7 @@ local function fillSessions(db, list, priceFn, now)
       end
     end
   end
-  local cache = {}
+  local cache, M = {}, A.Market
   for _, l in ipairs(A.Archive.LootList(db)) do
     local t = l.t or 0
     if t >= lo and t <= hi then
@@ -277,11 +283,14 @@ local function fillSessions(db, list, priceFn, now)
         if l.char == e.s.char and t >= e.from and t <= e.to then
           local qty = l.qty or 1
           e.r.items = e.r.items + qty
-          if cache[l.itemID] == nil then
-            local ok, p = pcall(priceFn, l.itemID)
-            cache[l.itemID] = (ok and type(p) == "number") and p or false
+          -- one price per price key: a random-suffix version priced of its own apart from the item id
+          local key = l.vk and M and M.PriceKey(l.itemID, l.vk) or l.itemID
+          if cache[key] == nil then
+            local ok, p
+            if key ~= l.itemID then ok, p = pcall(priceFn, l.itemID, l.vk) else ok, p = pcall(priceFn, l.itemID) end
+            cache[key] = (ok and type(p) == "number") and p or false
           end
-          if cache[l.itemID] then e.r.itemValue = e.r.itemValue + cache[l.itemID] * qty end
+          if cache[key] then e.r.itemValue = e.r.itemValue + cache[key] * qty end
         end
       end
     end
@@ -293,7 +302,8 @@ local function fillSessions(db, list, priceFn, now)
   end
 end
 
--- Gold per hour of one session. priceFn(itemID) -> copper or nil (default: DefaultPrice).
+-- Gold per hour of one session. priceFn(itemID, vk) -> copper or nil (default: DefaultPrice; vk: the loot's
+-- History.VersionKey when that version has a price of its own).
 -- Returns { hours, gold (looted money), items (quantity), itemValue, repairs, net, gph (nil under a minute) }.
 -- net = gold + itemValue - repairs; only the session's character and time span count.
 function Sessions.GoldPerHour(db, s, priceFn, now)

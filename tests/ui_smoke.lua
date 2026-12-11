@@ -6306,6 +6306,68 @@ PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
 checkNoErrors("end")
 
+-- FAL-358: held random-suffix gear is valued per suffix. A bag holding a Bear copy (its own price 50000) and a plain
+-- copy (the item id's 520) shows on Stats > Capital at the Bear's value plus the item id's, not twice the item id's.
+do
+  local ID, GR = 7455, "gr:7455:7"
+  local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
+  local PLAIN = "|cff1eff00|Hitem:7455::::::::|h[Knight's Legguards]|h|r"
+  local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+  local saved = { C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID,
+    adb.db[GR], adb.db[tostring(ID)] }
+  local own = { [GR] = 50000, [tostring(ID)] = 520 }
+  local today = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
+  for k, p in pairs(own) do adb.db[k] = { m = p, h = {}, l = {} } end
+  function adb:GetPrice(k) if own[k] then return own[k] end return saved[4](self, k) end
+  function adb:GetPriceHistory(k)
+    if not own[k] then return saved[5](self, k) end
+    local out = {}
+    for d = today, today - 4, -1 do out[#out + 1] = { rawDay = d, minSeen = own[k], maxSeen = own[k], available = 3 } end
+    return out
+  end
+  v1.GetAuctionPriceByItemID = function(c, id) if own[tostring(id)] then return own[tostring(id)] end return saved[6](c, id) end
+  U.DBKeyFromLink = function(link, cb) cb(link:find("of the Bear", 1, true) and { GR, tostring(ID) } or { tostring(ID) }) end
+  C_Item.GetItemInfo = function(item, ...)
+    local isOurs = item == ID or (type(item) == "string" and item:find("item:" .. ID .. ":", 1, true))
+    if not isOurs then return saved[2](item, ...) end
+    local name = type(item) == "string" and item:match("%[(.-)%]") or "Knight's Legguards"
+    return name, type(item) == "string" and item or PLAIN, 2, 30, 25, "Armor", "Mail", 1, "INVTYPE_LEGS", 134583, 500, 4, 3
+  end
+  local slots = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = PLAIN } }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
+  A.History.Bump(); A.ItemStats.Invalidate()
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(1); checkNoErrors("suffix stock bag scan")
+  local pro = A.Mode.Pro()
+  if not pro then click(view.gob, "suffix stock: enter trading workspace"); tickSeconds(0.3) end
+  if visible(view.tradeTabs.stats) then click(view.tradeTabs.stats, "suffix stock: Stats tab")
+  else click(menuEntry(openMenu(view.tradeFlow.more, "suffix stock: More"), A.L["Stats"]), "suffix stock: More > Stats") end
+  tickSeconds(0.3)
+  local sp = view.pages.stats
+  click(sp.rows.capital, "suffix stock: Stats > Capital"); tickSeconds(0.3); checkNoErrors("suffix stock capital")
+  local cs = sp.sections.capital
+  local net = function(k) return A.Market.HeldValue(k, time()) or 0 end
+  local want = net(GR) + net(tostring(ID))
+  check(want > 2 * net(tostring(ID)), "suffix stock: the Bear's value should be above the item id's")
+  local r = cs.itemList:ScrollTo(function(d) return d.itemID == ID end); tickSeconds(0.1)
+  check(r and r.held == 2 and r.value == want, string.format("suffix stock: Capital row wants 2 held worth %s, got %s held worth %s",
+    tostring(want), tostring(r and r.held), tostring(r and r.value)))
+  local row = rowWhere(function(d) return d.itemID == ID end)
+  check(row, "suffix stock: no Capital row frame for the Bear's item")
+  local shown = false
+  if row then
+    for i, col in ipairs(cs.itemList.columns) do
+      if col.key == "value" and row.cells[i] and (row.cells[i].fs:GetText() or ""):find(A.Util.CoinsUnit(want), 1, true) then shown = true end
+    end
+  end
+  check(shown, "suffix stock: the Capital row does not show the per-suffix value " .. A.Util.CoinsUnit(want))
+  C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+  adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
+  A.History.Bump(); A.ItemStats.Invalidate()
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(1); checkNoErrors("suffix stock bag rescan")
+  if not pro then click(view.gob, "suffix stock: return to Ledger"); tickSeconds(0.3) end
+end
+
 -- skins: switch the theme and render a full ledger view plus window chrome for each
 A.Mode.Set(false)
 do
