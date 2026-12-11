@@ -161,7 +161,7 @@ local function modePass(ctx, cell, pro, opts)
   end
 
   -- Farming (FAL-285, FAL-71): Gathering with a place open and a subzone picked, each detail tab, then Mobs & Drops
-  -- with the Drop finder filled
+  -- with a mob's Runs, an item picked and Find loot filled
   if openPage("farming", "farming") then
     local fp = view.pages.farming
     local savedView, savedRange = A.UI.Settings().farmingView, A.UI.Settings().range
@@ -183,8 +183,20 @@ local function modePass(ctx, cell, pro, opts)
     fp:SetView("mobs")
     if fp.view ~= "mobs" then ctx.fail(mode .. " farming mobs", "Farming did not switch to Mobs & Drops") end
     state("farming mobs")
-    local q = fp.suggest[1] and fp.suggest[1].query
-    if q then fp:Find(q); state("farming mobs drop finder") end
+    local list = fp:MobList()
+    if list[1] then
+      fp:SelectMob(list[1].name)
+      fp:SetMobTab("runs")
+      state("farming mobs runs")
+      fp:SetMobTab("loot")
+      local id = next(list[1].drops)
+      if id then
+        fp:SelectItem(id)
+        state("farming mobs item")
+        local n = fp.mobHead.title:GetText() or ""
+        if n ~= "" then fp:Find(n:sub(1, 3)); state("farming mobs find loot") end
+      end
+    end
     fp:Find("")
     fp:SetView(savedView == "mobs" and "mobs" or "gathering")
     A.UI.SetRange(savedRange); A.UI.ChangedNow()

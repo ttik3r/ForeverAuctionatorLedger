@@ -334,7 +334,8 @@ do
 end
 
 -- FAL-285 / FAL-71: the Farming tab through clicks: the Gathering view (tiles, a place row selects, only the arrow opens
--- it, a subzone row, the detail tabs, a gather kind chip), then Mobs & Drops (chips, a suggestion fills the Drop finder)
+-- it, a subzone row, the detail tabs, a gather kind chip), then Mobs & Drops (a mob row, its Runs, an item of its loot, Find
+-- loot with the Classic data)
 do
   local savedRange = A.UI.Settings().range
   A.UI.SetRange("all"); A.UI.ChangedNow()
@@ -386,24 +387,112 @@ do
   click(visibleButton("Mobs & Drops"), "Mobs & Drops view"); tickSeconds(0.3)
   check(fp.view == "mobs" and A.DB.Get().settings.farmingView == "mobs", "the Mobs & Drops view is shown and remembered")
   t = visibleTexts()
-  for _, s in ipairs({ "MOBS BY GOLD PER KILL", "DROP FINDER", "RECIPE DROPS", "Open world", "Type an item to see which mobs dropped it" }) do
+  for _, s in ipairs({ "LOOTED", "COIN", "GOLD PER HOUR", "BEST MOB", "WHERE TO FARM", "FIND LOOT", "Open world", "Loot", "Runs" }) do
     check(t:find(s, 1, true), "Mobs & Drops should show " .. s)
   end
   check(not visible(fp.kindChips.all), "the gather chips hide in Mobs & Drops")
-  check(rowWhere(function(d) return d.mob ~= nil and d.kills ~= nil end), "the playground's mob loot should list mobs")
+  check(not t:find("DROP FINDER", 1, true) and not t:find("Near my level", 1, true), "the Drop finder and Near my level are gone")
+  local function byName0(list, n) for _, m in ipairs(list) do if m.name == n then return m end end end
+  local list0 = fp:MobList()
+  check(#list0 > 1, "the playground's mob loot should list mobs")
+  local totals = A.Farming.MobTotals(list0)
+  check(fp.pick and fp.pick.kind == "mob" and byName0(list0, fp.pick.name), "a mob is picked at first")
+  if totals.best then check(fp.pick.name == totals.best.name, "the best mob is picked at first") end
   click(fp.worldChip, "Open world chip"); tickSeconds(0.2)
   check(rowWhere(function(d) return d.mob ~= nil and d.kills ~= nil and d.mob.inst end) == nil, "Open world hides instance mobs")
   click(fp.worldChip, "Open world chip again"); tickSeconds(0.2)
-  local sug = fp.suggest[1]
-  check(visible(sug) and sug.query, "a suggestion chip from the mobs' drops")
-  if visible(sug) then
-    click(sug, "suggestion chip"); tickSeconds(0.3)
-    check(fp.searchBox:GetText() == sug.query, "the suggestion fills the Drop finder")
-    check(rowWhere(function(d) return d.rate ~= nil end), "the Drop finder lists the mobs that dropped " .. tostring(sug.query))
-    check(visibleTexts():find("kills", 1, true), "Dropped on reads N of M kills")
+  -- a mob row picks that mob: the detail names it and shows its figures
+  local want
+  for _, m in ipairs(list0) do if m.name ~= fp.pick.name and next(m.drops) then want = m break end end
+  check(want, "a second mob with drops to pick")
+  if want then
+    fp.mobs:ScrollTo(function(d) return d.mob == want or d.mob.name == want.name end)
+    local mrow = rowWhere(function(d) return d.mob ~= nil and d.mob.name == want.name end)
+    click(mrow, "mob row"); tickSeconds(0.2)
+    check(fp.pick.kind == "mob" and fp.pick.name == want.name, "a mob row picks the mob")
+    check((fp.mobHead.title:GetText() or ""):find(want.name, 1, true), "the detail names the picked mob")
+    check(fp.mobHead.stats[1].label:GetText() == "KILLS" and (fp.mobHead.stats[1].value:GetText() or ""):find(tostring(want.kills), 1, true),
+      "the detail shows the mob's kills")
+    check(fp.mobLoot.frame:IsShown() and not fp.runs.frame:IsShown() and not fp.itemDrops.frame:IsShown(), "a mob opens on its Loot tab")
+    check(rowWhere(function(d) return d.itemID ~= nil and d.n ~= nil end), "the mob's loot lists its items with their rate")
+    -- Runs tab
+    click(visibleButton("Runs"), "Runs tab"); tickSeconds(0.2)
+    check(fp.runs.frame:IsShown() and not fp.mobLoot.frame:IsShown(), "the Runs tab shows the runs")
+    check(#fp.runs.rows == #want.runs and #want.runs > 0, "one row per run of the mob")
+    check(rowWhere(function(d) return d.start ~= nil and d.gph ~= nil end), "a run row shows when, value and gold per hour")
+    click(visibleButton("Loot"), "Loot tab"); tickSeconds(0.2)
+    check(fp.mobLoot.frame:IsShown(), "the Loot tab is back")
+    -- an item of its loot picks the item: who dropped it
+    local irow = rowWhere(function(d) return d.itemID ~= nil and d.n ~= nil end)
+    local id = irow and irow._pgData.itemID
+    click(irow, "item row in the mob's loot"); tickSeconds(0.2)
+    check(fp.pick.kind == "item" and fp.pick.id == id, "an item row picks the item")
+    check(fp.itemDrops.frame:IsShown() and not fp.mobLoot.frame:IsShown() and not visible(fp.mobTabs.loot), "an item shows who drops it, without the mob tabs")
+    local who = {}
+    for _, r in ipairs(fp.itemDrops.rows) do if r.mob then who[#who + 1] = r.mob.name end end
+    check(#who > 0, "the item's detail lists the mobs that dropped it")
+    local seen = false
+    for _, n in ipairs(who) do if n == want.name then seen = true end end
+    check(seen, "the mob we came from drops it")
+    check(fp.mobHead.stats[1].label:GetText() == "LOOTED" and visibleTexts():find("BEST PER KILL", 1, true), "the item's figures show")
+    local drow = rowWhere(function(d) return d.mob ~= nil and d.n ~= nil and d.mob.name == want.name end)
+    click(drow, "mob row in the item's detail"); tickSeconds(0.2)
+    check(fp.pick.kind == "mob" and fp.pick.name == want.name and fp.mobLoot.frame:IsShown(), "a mob row of an item picks the mob")
+    -- Find loot: a search keeps the looted items whose name holds it
+    local name = fp.mobLoot.rows[1].itemName
+    check(name, "an item name to search")
+    local q = name:sub(1, 4):lower()
+    fp.searchBox:SetText(q); tickSeconds(0.3)
+    local nrows = 0
+    for _, r in ipairs(fp.loot.rows) do
+      if r.itemID then nrows = nrows + 1; check((r.itemName or ""):lower():find(q, 1, true), "Find loot lists only items matching " .. q .. ", got " .. tostring(r.itemName)) end
+    end
+    check(nrows > 0, "the search finds the looted item")
+    fp.searchBox:SetText("zzzz-no-such-item"); tickSeconds(0.3)
+    check(#fp.loot.rows == 0 and visibleTexts():find("No loot matches", 1, true), "an unknown item shows the no-match text")
+    -- the Classic data lists what you never looted, under its own header
+    local oldDS = A.DropSources
+    local NEVER = { id = 987654, name = "Staff of Zzyzx" }
+    A.DropSources = {
+      Data = function() return {} end,
+      Search = function(query, limit)
+        local out = {}
+        if NEVER.name:lower():find(query:lower(), 1, true) then out[1] = NEVER.id end
+        if name:lower():find(query:lower(), 1, true) then out[#out + 1] = irow._pgData.itemID end
+        return out
+      end,
+      Name = function(i) return i == NEVER.id and NEVER.name or nil end,
+      ForItem = function(i)
+        if i ~= NEVER.id then return nil end
+        return { mobs = { { name = "Crystal Spine Basilisk", pct = 0.02, minLevel = 38, maxLevel = 39, zone = "Stranglethorn Vale" } },
+          world = { mobs = 123, minLevel = 27, maxLevel = 37 } }
+      end }
+    fp.searchBox:SetText("zzyzx"); tickSeconds(0.3)
+    check(visibleTexts():find("NOT LOOTED YET - CLASSIC DATA", 1, true), "a never-looted match sits under the Classic header")
+    for _, r in ipairs(fp.loot.rows) do check(r.span or r.classic, "no looted item matches that name") end
+    local crow = fp.loot:ScrollTo(function(d) return d.classic == true and d.itemID == NEVER.id end)
+    crow = rowWhere(function(d) return d.classic == true and d.itemID == NEVER.id end)
+    click(crow, "Classic item row"); tickSeconds(0.2)
+    check(fp.pick.kind == "item" and fp.pick.id == NEVER.id, "the Classic row picks the item")
+    check((fp.mobHead.title:GetText() or "") == NEVER.name, "the detail names the never-looted item")
+    check(fp.mobHead.stats[1].value:GetText() == "never", "you never looted it")
+    t = visibleTexts()
+    for _, s in ipairs({ "CLASSIC DROP DATA", "Crystal Spine Basilisk", "0.02%", "Lvl 38-39", "World drop: 123 mobs, level 27-37" }) do
+      check(t:find(s, 1, true), "the Classic rows should show " .. s)
+    end
+    local zoned = false
+    for _, r in ipairs(fp.itemDrops.rows) do if r.classic and r.zone == "Stranglethorn Vale" then zoned = true end end
+    check(zoned, "the Classic row carries its zone for a wide enough list")
+    -- a search that matches an item you looted lists it once, with your numbers, not under the Classic header
+    fp.searchBox:SetText(q); tickSeconds(0.3)
+    local dup = 0
+    for _, r in ipairs(fp.loot.rows) do if r.itemID == irow._pgData.itemID then dup = dup + 1 end end
+    check(dup == 1, "an item you looted is listed once")
+    A.DropSources = nil
+    fp.searchBox:SetText("zzyzx"); tickSeconds(0.3)
+    check(not visibleTexts():find("NOT LOOTED YET", 1, true), "without the Classic data the section is hidden")
+    A.DropSources = oldDS
   end
-  fp.searchBox:SetText("zzzz-no-such-item"); tickSeconds(0.3)
-  check(visibleTexts():find("No kills recorded that dropped", 1, true), "an unknown item shows the no-match text")
   fp.searchBox:SetText(""); tickSeconds(0.2)
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
