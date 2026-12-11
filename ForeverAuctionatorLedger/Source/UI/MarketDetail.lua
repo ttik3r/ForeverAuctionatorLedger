@@ -224,7 +224,7 @@ function UI.CreateMarketDetail(parent, mv)
   -- Chart spec for an item.
   function det:ItemSpec(db, now, item, startT)
     local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
-    local recs = M.ItemRecords(db, item, startT, base)
+    local recs = M.ItemRecords(db, item, startT, base, UI.state.char, mv.Extra())
     local day0 = M.Day0()
     local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key],
       (db.weeks or {})[item.key])
@@ -312,7 +312,7 @@ function UI.CreateMarketDetail(parent, mv)
         ilines[#ilines + 1] = { key = "text", pts = series(I.EMA(vals, I.EMA_PERIOD)) }
       end
       if ind.ref then
-        local hist = M.ItemStats(M.ItemRecords(db, item, nil, base)).avgSell
+        local hist = M.ItemStats(M.ItemRecords(db, item, nil, base, UI.state.char, mv.Extra())).avgSell
         if hist then refs[#refs + 1] = { label = L["Hist"], v = hist, key = "green" }; extend(hist) end
         local okV, mv14 = pcall(M.ValueOf, item.key)
         local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)

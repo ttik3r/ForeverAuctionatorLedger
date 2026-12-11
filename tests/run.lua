@@ -1133,6 +1133,19 @@ do
   local st = M.ItemStats(irec)
   eq(st.soldQty, 8, "stats sold"); eq(st.avgSell, 2, "stats avg sell"); eq(st.avgBuy, 5, "stats avg buy")
   eq(st.saleRate, 1, "stats rate"); eq(st.lastT, NOW - 86400, "stats last sold")
+  -- FAL-383: the character, AH and realm picked in Filters narrow an item's records (Market's Sold, Net, detail)
+  db.sales[#db.sales + 1] = { id = 90, itemName = "Rose", itemID = 11, qty = 4, gross = 40, t = NOW - 3600, char = "Alt-Realm",
+    house = "Hardcore-Horde", ah = "faction" }
+  db.sales[1].char, db.sales[1].house, db.sales[1].ah = "Main-Realm", "Normal-Alliance", "faction"
+  db.sales[2].char, db.sales[2].house, db.sales[2].ah = "Main-Realm", "Normal-Alliance", "blackwater"
+  A.Data.Changed()
+  local function soldOf(char, extra) return M.ItemStats(M.ItemRecords(db, M.ParseKey("11"), nil, "Rose", char, extra)).soldQty end
+  eq(soldOf(), 12, "no filter: every character's sales")
+  eq(soldOf("Main-Realm"), 8, "a character picked: only its sales")
+  eq(soldOf(nil, { realm = "Normal" }), 8, "the realm: the Hardcore sale left out")
+  eq(soldOf(nil, { realm = "Normal", ah = "blackwater" }), 3, "Blackwater picked: its sale only")
+  eq(soldOf(nil, { realm = "Normal", ah = "faction", faction = "Alliance" }), 5, "Alliance picked: its sale only")
+  eq(#M.ItemRecords(db, M.ParseKey("11"), nil, "Rose", "Main-Realm").purchases, 0, "a character picked: a buy by nobody known is left out")
 
   -- search
   local names = { [100] = "Peacebloom", [101] = "Silverleaf", [102] = "Bloodthistle", [103] = "Heavy Leather" }
