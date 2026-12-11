@@ -62,7 +62,7 @@ Everything Forever Auctionator Ledger does, by area. The [README](../README.md) 
 
 ## Alerts and chat
 
-- Price check in chat (off by default; Settings > Chat & alerts or `/fal pc on|off`): a whisper, party, raid or guild message `!pc [Item link]` or `!pc Item name` gets the home AH minimum from Auctionator's price history, or "no price data". Whispers, party and raid are answered by default, guild is not. At most one reply per sender every 10 s and six replies a minute in all; your own messages are ignored.
+- Price check in chat (off by default; Settings > Chat & alerts or `/fal pc on|off`): a whisper, party, raid or guild message `!pc [Item link]` or `!pc Item name` gets the home AH minimum from Auctionator's price history, or "no price data". Whispers, party and raid are answered by default, guild is not. A name that matches no item is answered as `[Item]`, never with the asker's words. At most one reply per sender every 10 s and six replies a minute in all; someone who keeps asking after five replies in 5 minutes gets no reply until they stop for 5 minutes. Your own messages are ignored.
 - Profession cooldowns: `/fal cd` lists each profession cooldown per character with the time left (or "ready"). One line at login names what is ready; Settings > Modules turns it off.
 - While you were away: one line at login (not after /reload) with sales waiting in your mailbox and auctions that ended while you were away. Settings > Modules turns it off. The mail summary says when pending gold arrives, only when the game gives a delay.
 
