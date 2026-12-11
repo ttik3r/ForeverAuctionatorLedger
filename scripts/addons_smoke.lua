@@ -187,11 +187,14 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
 end
 
 -- ## a panel row searches Auctionator's Shopping tab; the results arrive
--- (the first panel tab with item rows: real saves can have an empty Recent tab)
+-- (the first panel tab with a row that searches: real saves can have an empty Recent tab, and a row whose item is in
+-- the bags may put it up for sale instead, as Undercut and an expired Recent row do)
 local win = A.UI.GetWindow()
 local shop = AuctionatorShoppingFrame
 local function itemRow()
-  for _, r in ipairs(panel.rows) do if r:IsVisible() and r.e and r.e.itemID then return r end end -- not under Bags' own list
+  for _, r in ipairs(panel.rows) do -- not under Bags' own list
+    if r:IsVisible() and r.e and r.e.itemID and not A.History.InBags(r.e.itemID) then return r end
+  end
 end
 local function resultsHave(name)
   local dp = shop.DataProvider
@@ -210,7 +213,7 @@ if panel then
     end
   end
   local row = itemRow()
-  if check(row, "no ledger panel row with an item") then
+  if check(row, "no ledger panel row that searches") then
     if win then win:Hide() end
     local name = A.UI.RecordItemName(row.e)
     click(row, "ledger panel row"); tickSeconds(3)
