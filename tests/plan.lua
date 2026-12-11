@@ -500,6 +500,12 @@ return function(A, eq, fresh, NOW)
   Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" }, "Cara-PvP")
   eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), true, "scanned profession: a recipe naming her is in")
   eq(Cr.Knower(db, "Ann Lee-PvP")(51, db.recipes[51]), true, "another character's scan mark changes nothing")
+  -- the profession list's Enchanting reading (t = 0, FAL-382) does not make Dee's other professions known
+  db.profSkill["Dee-PvP"] = { Enchanting = { cur = 150, max = 225, t = 0 } }
+  eq(Cr.Knower(db, "Dee-PvP")(52, db.recipes[52]), true, "profession list reading alone: other recipes stay")
+  db.profSkill["Dee-PvP"].Mining = { cur = 50, max = 75, t = NOW }
+  eq(Cr.Knower(db, "Dee-PvP")(52, db.recipes[52]), false, "with a window reading the professions are known")
+  eq(Cr.Knower(db, "Dee-PvP")(53, db.recipes[53]), true, "and the profession list's Enchanting counts among them")
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 27, "our own reading")
   db.profSkill["Ann Lee-PvP"] = { Enchanting = { cur = 40, max = 75 } }
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 40, "our own reading wins")
@@ -516,12 +522,21 @@ return function(A, eq, fresh, NOW)
   db.scanDiff = { [house] = { [761] = { { NOW - 2 * DAY, 5, G }, { NOW, 0 } }, [762] = { { NOW - 2 * DAY, 5, G }, { NOW, 4, G } },
     [764] = { { NOW - 2 * 3600, 5, G }, { NOW - 3600, 0 } }, [765] = { { NOW - 2 * DAY, 0 }, { NOW - 2 * 3600, 4, G } },
     [766] = { { NOW - 2 * DAY, 5, G }, { NOW - DAY, 0 } } } }
-  local seenOf = P.SeenOf(db, "faction", NOW)
-  eq(seenOf(761), P.GONE, "sold out at the last scan: gone"); eq(seenOf(762), 0, "seen at this moment")
-  eq(seenOf(764), P.GONE, "seen earlier today, sold out since: gone")
-  eq(seenOf(765), 2 * 3600, "sold out days ago, seen again today: its age")
-  eq(seenOf(766), nil, "sold out yesterday: not today's news, Auctionator's price stands")
-  eq(seenOf(763), nil, "never scanned: unknown"); eq(P.SeenOf(db, "faction", NOW + 30)(762), 30, "seconds since the sighting")
+  -- the game has no os library, only date and time (FAL-387)
+  local realOs = os
+  os = nil
+  local okSeen, seen = pcall(function()
+    local f = P.SeenOf(db, "faction", NOW)
+    return { f(761), f(762), f(764), f(765), f(766), f(763), P.SeenOf(db, "faction", NOW + 30)(762) }
+  end)
+  os = realOs
+  eq(okSeen, true, "SeenOf runs without the os library, as in the game (" .. tostring(not okSeen and seen or "") .. ")")
+  seen = okSeen and seen or {}
+  eq(seen[1], P.GONE, "sold out at the last scan: gone"); eq(seen[2], 0, "seen at this moment")
+  eq(seen[3], P.GONE, "seen earlier today, sold out since: gone")
+  eq(seen[4], 2 * 3600, "sold out days ago, seen again today: its age")
+  eq(seen[5], nil, "sold out yesterday: not today's news, Auctionator's price stands")
+  eq(seen[6], nil, "never scanned: unknown"); eq(seen[7], 30, "seconds since the sighting")
   DM.Quality = function() return steady end -- restored below
   local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
     picks = function() return { { itemID = 762, itemName = "Pick", current = G } } end })

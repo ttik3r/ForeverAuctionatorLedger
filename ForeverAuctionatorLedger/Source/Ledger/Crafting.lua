@@ -98,12 +98,13 @@ end
 -- scanned whole (db.profSkill[char][prof].kb, LevelUp.MarkScanned) trusts rec.kb: not named, not known. Else
 -- the profession decides: char's professions from our skill readings (db.profSkill); a recipe
 -- of a profession char does not have is out. A recipe with no profession, or a char whose professions are
--- unknown, stays in.
+-- unknown, stays in. A reading from the profession list alone (t = 0, DEDeals.RecordSkill: Enchanting at login) does
+-- not make the professions known, as the list gives no other profession's reading.
 function C.Knower(db, char)
   local profs, anyProf = {}, false
   local own = type(db.profSkill) == "table" and db.profSkill[char]
   own = type(own) == "table" and own or {}
-  for p in pairs(own) do profs[p], anyProf = true, true end
+  for p, e in pairs(own) do profs[p] = true; anyProf = anyProf or not (type(e) == "table" and e.t == 0) end
   return function(id, rec)
     if type(rec.kb) == "table" and rec.kb[char] then return true end
     local scanned = rec.p and own[rec.p]
