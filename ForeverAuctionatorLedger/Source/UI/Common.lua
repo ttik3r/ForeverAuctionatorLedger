@@ -154,10 +154,10 @@ function UI.SearchOnAH(name)
 end
 
 -- After a shopping list change: what happened on Auctionator's side, when it is not in sync yet.
-local function shoppingSyncNote(why)
+local function shoppingSyncNote(why, listName)
   if not why then return end
   if why == A.History.WAIT_AH then
-    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(A.Shopping.LIST_NAME))
+    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(listName or A.Shopping.LIST_NAME))
   end
   A.Print(L["shopping list not saved: %s"]:format(tostring(why)))
 end
@@ -177,6 +177,34 @@ function UI.ToggleShoppingItem(itemID, name)
   if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
   A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
   shoppingSyncNote(why)
+end
+
+-- Sends item keys (a Market watch group's) to the Auctionator shopping list called listName, holding exactly those items
+-- (A.Shopping.SendList: same deferred push as the Ledger Shopping list). Only items whose real name is loaded go on it;
+-- the chat line says how many were skipped. Nothing else is touched, and nothing is bought or posted.
+function UI.SendToShoppingList(listName, keys)
+  local S = A.Shopping
+  if listName == S.LIST_NAME or listName == A.Targets.LIST_NAME then
+    return A.Print(L["shopping list not saved: %s"]:format(L["that name is used by the Ledger's own list"]))
+  end
+  local specs, skipped, seen = {}, 0, {}
+  for _, key in ipairs(keys) do
+    local id = tonumber(key)
+    local name = id and A.Market.NameOf(id)
+    if name and name ~= "" then
+      if not seen[name] then seen[name] = true; specs[#specs + 1] = S.Spec({ name = name }) end
+    else
+      skipped = skipped + 1
+    end
+  end
+  if #specs == 0 then
+    return A.Print(L["nothing to send to the shopping list \"%s\": no item with a loaded name"]:format(listName))
+  end
+  local ok, why = S.SendList(A.DB.Get(), listName, specs)
+  if not ok and why ~= A.History.WAIT_AH then return A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
+  A.Print(L["%d items sent to Auctionator's \"%s\" shopping list"]:format(#specs, listName))
+  if skipped > 0 then A.Print(L["%d skipped: item names not loaded yet"]:format(skipped)) end
+  shoppingSyncNote(why, listName)
 end
 
 -- Is the item on the Market watch? An empty watchlist shows (and pinning starts from) the default list, so that counts.

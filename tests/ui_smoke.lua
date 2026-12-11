@@ -7670,6 +7670,35 @@ do
   tickSeconds(0.2)
   check(#items() == total, "All watched should list the whole watchlist again, " .. #items() .. " vs " .. total)
   check(rowWhere(function(d) return d.id == gid and d.count == 1 end), "the group count should be 1")
+  -- FAL-366: a right-click on a group row sends the group to an Auctionator shopping list named after it
+  do
+    local moveName = A.Market.NameOf(tonumber(moveKey))
+    local SEND = "Send to Auctionator shopping list"
+    local es = rightClickMenu(rowWhere(function(d) return d.id == gid end), "Raid prep group row")
+    check(menuEntry(es, SEND), "the group row menu lacks \"" .. SEND .. "\"")
+    PG.closeMenu()
+    local before = #PG.chat
+    pickEntry(rowWhere(function(d) return d.id == gid end), "Raid prep group row", SEND)
+    local said = table.concat(PG.chat, "\n", before + 1)
+    local list = PG.data.shoppingLists["Raid prep"]
+    check(moveName and list and #list == 1 and list[1]:find(moveName, 1, true), "the \"Raid prep\" Auctionator list should hold just the group's item, has " .. (list and #list or "nothing"))
+    check(said:find('1 items sent to Auctionator\'s "Raid prep" shopping list', 1, true), "the chat should say the group was sent: " .. said)
+    pickEntry(rowWhere(function(d) return d.id == "all" end), "All watched row", SEND)
+    local all = PG.data.shoppingLists["All watched"]
+    check(all and #all == total, "the \"All watched\" list should hold every watched item, has " .. (all and #all or "nothing") .. " of " .. total)
+    check(not A.Shopping.Has(A.DB.Get(), tonumber(moveKey)), "sending a group must not touch the Ledger Shopping list")
+    -- without Auctionator's shopping list API the entry is greyed out and does nothing
+    local H, can = A.History, A.History.CanCreateShoppingList
+    H.CanCreateShoppingList = function() return false end
+    local greyed = menuEntry(rightClickMenu(rowWhere(function(d) return d.id == gid end), "Raid prep group row (no Auctionator)"), SEND .. " (Auctionator not loaded)")
+    check(greyed, "without Auctionator the entry should say so")
+    PG.data.shoppingLists["Raid prep"] = nil
+    if greyed then PG.clickFrame(greyed) end
+    check(PG.data.shoppingLists["Raid prep"] == nil and PG.menu:IsShown(), "the greyed-out entry must do nothing")
+    if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+    H.CanCreateShoppingList = can
+    checkNoErrors("send a watch group to a shopping list")
+  end
   -- each group row shows its items' summed 24h change left of the count
   do
     local f, l = 0, 0

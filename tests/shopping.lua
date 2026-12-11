@@ -138,6 +138,83 @@ return function(A, eq, fresh, NOW)
     return #specs
   end
 
+  -- ## Any named list (FAL-366, a Market watch group): A.UI.SendToShoppingList through Sh.SendList
+  do
+    names[102] = "Mageweave Cloth"
+    local lists, ahOpen, said = {}, false, {}
+    local realPrint, realTimer2 = A.Print, C_Timer
+    A.Print = function(msg) said[#said + 1] = msg end
+    local ran2, timers2 = 0, {}
+    C_Timer = { After = function(_, fn) timers2[#timers2 + 1] = fn end }
+    local function frame2() while timers2[ran2 + 1] do ran2 = ran2 + 1; timers2[ran2]() end end
+    H.UpdateShoppingList = function(list, specs, opts)
+      if ahOpen and opts.background and not lists[list] then return nil, H.WAIT_AH end
+      local c = {}
+      for i, sp in ipairs(specs) do c[i] = sp.searchString end
+      lists[list] = c
+      return #specs
+    end
+    H.DeleteShoppingList = function(list, opts)
+      if ahOpen and opts and opts.background then return nil, H.WAIT_AH end
+      lists[list] = nil; return true
+    end
+    fresh(); db = A.DB.Get()
+    local function joined() return table.concat(said, "\n") end
+
+    A.UI.SendToShoppingList("Raid prep", { "100", "101" })
+    eq(table.concat(lists["Raid prep"] or {}, ","), "Linen Cloth,Silk Cloth", "a group's items make the list named after it (create)")
+    eq(joined():find('2 items sent to Auctionator\'s "Raid prep" shopping list', 1, true) ~= nil, true, "the chat says what was sent")
+    eq(Sh.Count(db), 0, "the Ledger Shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and so is its Auctionator list")
+    A.UI.SendToShoppingList("Raid prep", { "102" })
+    eq(table.concat(lists["Raid prep"], ","), "Mageweave Cloth", "sending again replaces the contents (update)")
+
+    -- names not loaded are skipped and counted; a key that is not an item ID too
+    said = {}
+    A.UI.SendToShoppingList("Raid prep", { "100", "999", "g:abc" })
+    eq(table.concat(lists["Raid prep"], ","), "Linen Cloth", "items with no loaded name are skipped")
+    eq(joined():find("2 skipped: item names not loaded yet", 1, true) ~= nil, true, "the chat says how many were skipped")
+    said = {}
+    A.UI.SendToShoppingList("Empty", { "999" })
+    eq(lists["Empty"], nil, "a group with no named item creates no list"); eq(#said, 1, "and says so")
+    A.UI.SendToShoppingList("Ledger Shopping", { "100" })
+    eq(lists["Ledger Shopping"], nil, "a group cannot take over the Ledger Shopping list's name")
+
+    -- AH open: the lists wait, each under its own name, and are pushed when the AH closes
+    ahOpen = true; said = {}
+    A.UI.SendToShoppingList("Group A", { "100" })
+    A.UI.SendToShoppingList("Group B", { "101", "102" })
+    Sh.Add(db, 100)
+    eq(lists["Group A"] == nil and lists["Group B"] == nil, true, "nothing is created while the AH is open")
+    eq(Sh.Pending(db, "Group A") and Sh.Pending(db, "Group B") and Sh.Pending(db), true, "both groups and the Ledger list wait at once")
+    eq(joined():find('Auctionator\'s "Group A" list updates when you close the Auction House', 1, true) ~= nil, true, "the chat says it follows the AH closing")
+    A.UI.SendToShoppingList("Group A", { "102" })
+    eq(#db.shoppingLists["Group A"], 1, "a newer send for the same group replaces its waiting items")
+    ahOpen = false
+    A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame2()
+    eq(table.concat(lists["Group A"] or {}, ","), "Mageweave Cloth", "Group A is pushed with its newest items once the AH closed")
+    eq(table.concat(lists["Group B"] or {}, ","), "Silk Cloth,Mageweave Cloth", "Group B is pushed too, not overwritten by A")
+    eq(table.concat(lists["Ledger Shopping"] or {}, ","), "Linen Cloth", "and the Ledger Shopping list")
+    eq(Sh.Pending(db, "Group A") or Sh.Pending(db, "Group B") or Sh.Pending(db), false, "nothing waits any more")
+    -- the game ended with the AH open: the next login pushes
+    ahOpen = true
+    A.UI.SendToShoppingList("Group C", { "100" })
+    ahOpen = false
+    A.Events.Dispatch("PLAYER_LOGIN")
+    eq(table.concat(lists["Group C"] or {}, ","), "Linen Cloth", "a waiting group list is pushed at the next login")
+    -- no Auctionator list API: nothing is pushed, nothing errors
+    canCreate = false
+    A.UI.SendToShoppingList("Group D", { "100" })
+    eq(lists["Group D"], nil, "no shopping list API: nothing is pushed")
+    canCreate = true
+    A.Print, C_Timer = realPrint, realTimer2
+    H.UpdateShoppingList = function(list, specs, opts)
+      if pushError then return nil, pushError end
+      pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
+      return #specs
+    end
+    H.DeleteShoppingList = function(list, opts) deletes[#deletes + 1] = list; deleteOpts = opts; return true end
+  end
+
   -- ## Saved data: backups, export and merge import
   Sh.Clear(db); Sh.Add(db, 100); Sh.Add(db, 101)
   local str = A.Export.Build(db, NOW)
