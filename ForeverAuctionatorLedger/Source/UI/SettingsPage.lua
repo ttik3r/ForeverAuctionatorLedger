@@ -1055,7 +1055,7 @@ local function buildSections(add, page)
       { w = 140, note = function() return L["Puts the window back at its default place and size."] end })
   end)
 
-  -- Home page (FAL-402): the Ledger page's layout per mode (DeskData.Layout), each a pick of two with a line on what
+  -- Ledger page (FAL-402): the Ledger page's layout per mode (DeskData.Layout), each a pick of two with a line on what
   -- it shows; Same layout in both modes makes it one pick.
   add("home", function(b)
     local DD = A.DeskData

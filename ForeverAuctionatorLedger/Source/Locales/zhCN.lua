@@ -2878,7 +2878,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Five tiles, wealth with held stock, sources by colour and linked hover."] = "五个卡片、含存货的财富、按颜色区分的来源和联动高亮。"
   L["HELD STOCK"] = "存货"
   L["Held stock change"] = "存货变化"
-  L["Home page"] = "主页"
+  L["Ledger page"] = "账本页面"
   L["Ledger mode"] = "Ledger 模式"
   L["No gold recorded in this range"] = "此区间没有记录金币"
   L["Other items %s"] = "其他物品 %s"

@@ -1,4 +1,4 @@
--- Ledger page (the default page), in two layouts (FAL-402; DeskData.Layout: Settings > Home page and the Simple |
+-- Ledger page (the default page), in two layouts (FAL-402; DeskData.Layout: Settings > Ledger page and the Simple |
 -- Detailed switch in the page's top row pick one per mode). Both: a search box that opens Market, the tiles, three
 -- panels side by side and the most recent events, as many as the page has room for, along the bottom.
 --   Simple: three tiles (Today, the range net, On the AH), net worth, the profit chart (UI/ProfitChart.lua: bars
@@ -877,7 +877,7 @@ function UI.CreateLedgerPage(parent, ctx)
       legend[2] = { color = UI.SOURCE_RGB.rest, text = A.L["Everything else"] }
     end
     legend[#legend + 1] = { text = A.L["running total"] }
-    legend[#legend + 1] = { plain = true, text = A.L[hourly and "Per hour" or "Per day"] }
+    legend[#legend + 1] = { plain = true, text = hourly and A.L["Per hour"] or A.L["Per day"] }
     legend[#legend + 1] = { mark = C.green, text = A.L["best"] }
     legend[#legend + 1] = { mark = C.red, text = A.L["worst"] }
     P.legend = legend

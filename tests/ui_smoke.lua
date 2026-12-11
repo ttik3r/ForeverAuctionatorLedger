@@ -11385,13 +11385,13 @@ do -- last, because it moves the mock clock past events that sit at the edge of 
   A.UI.Settings().range = range0; view:Refresh(); tickSeconds(0.4)
   det:Refresh(); tickSeconds(0.3); checkNoErrors("FAL-396 chart edge")
 end
-do -- Home page Settings can link the picks; the header button uses the same preference.
+do -- Ledger page Settings can link the picks; the header button uses the same preference.
   A.Mode.Set(false)
   A.UI.OpenPage("ledger"); tickSeconds(0.3)
   local function homeSettings()
     click(view.gear, "Settings"); tickSeconds(0.3)
     local sp = view.pages.settings
-    click(sp.rows.home, "Settings > Home page"); tickSeconds(0.3)
+    click(sp.rows.home, "Settings > Ledger page"); tickSeconds(0.3)
     return sp
   end
   local sp = homeSettings()

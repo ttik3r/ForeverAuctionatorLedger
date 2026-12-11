@@ -2878,7 +2878,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Five tiles, wealth with held stock, sources by colour and linked hover."] = "Пять плиток, богатство с запасами, источники по цветам и связанная подсветка."
   L["HELD STOCK"] = "ЗАПАСЫ"
   L["Held stock change"] = "Изменение запасов"
-  L["Home page"] = "Главная страница"
+  L["Ledger page"] = "Страница журнала"
   L["Ledger mode"] = "Режим Ledger"
   L["No gold recorded in this range"] = "За этот период золото не записано"
   L["Other items %s"] = "Прочие предметы %s"

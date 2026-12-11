@@ -2878,7 +2878,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Five tiles, wealth with held stock, sources by colour and linked hover."] = "Cinco casillas, riqueza con existencias, fuentes por color y resaltado enlazado."
   L["HELD STOCK"] = "EXISTENCIAS"
   L["Held stock change"] = "Cambio de existencias"
-  L["Home page"] = "Página de inicio"
+  L["Ledger page"] = "Libro de cuentas"
   L["Ledger mode"] = "Modo Ledger"
   L["No gold recorded in this range"] = "No hay oro registrado en este rango"
   L["Other items %s"] = "Otros objetos %s"

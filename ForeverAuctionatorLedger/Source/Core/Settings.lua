@@ -41,7 +41,7 @@ SE.SECTIONS = {
     desc = L["Goblinomics mode, what opens first, the time range, how gold is counted and profiles."] },
   { key = "look", group = "setup", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = L["Skin, font, window scale and text size."] },
-  { key = "home", group = "setup", label = L["Home page"], icon = "Interface\\Icons\\INV_Misc_Map_01",
+  { key = "home", group = "setup", label = L["Ledger page"], icon = "Interface\\Icons\\INV_Misc_Map_01",
     desc = L["The Ledger page's layout in each mode: Simple or Detailed."] },
   { key = "modules", group = "setup", label = L["Modules"], icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = L["Turn pages, Goblinomics tools and the add-ons around the game on or off."] },
