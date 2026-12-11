@@ -55,5 +55,7 @@ A pre-release (`v$V-rc.N`) is published with the entries waiting in `changes/`. 
 
 ## CurseForge
 
-The CurseForge file's changelog (Markdown) is the GitHub release notes without "For contributors", "Install or
-update", "Thanks" and the full changelog link: the top line, the player groups and the known issues.
+The CurseForge file's changelog is brief, one line per entry: the plain headings Added, Changed, Fixed and Removed,
+each followed by its entries' bold subjects as plain `- ` lines, without the ticket number and the closing
+period. A subject longer than one line is cut to its point. Known issues follow under a plain Known issues
+heading when there are any. No top line, emoji, bold, For contributors, install, thanks or links.
