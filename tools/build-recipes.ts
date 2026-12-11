@@ -12,12 +12,11 @@
 //   - shagu/pfQuest (MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu)) db files at PFQUEST_SHA: the vendors and
 //     mobs of each Classic recipe, NPC names, factions and zones.
 // Licence texts: THIRD_PARTY_NOTICES.
-import { mkdirSync, existsSync, writeFileSync, statSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { NEXUS_SHA, PFQUEST_SHA, root, localPath, nexusUrl, pfUrl, fetchAll, lua } from "./pf-data";
 
 const WAGO_BUILD = "1.60.1.71309";
-const NEXUS_SHA = "8339771805564c6de7850ff9428be8e841f69622";
-const PFQUEST_SHA = "104f35678ca39ab1fb78b655f815cc7016f5e0c8";
 // Recipe items from this id up that the Classic data does not have are new in Forever. Below it, items the
 // Classic data lacks are Season of Discovery or later leftovers in the client's tables: left out.
 const FOREVER_MIN_ID = 248000;
@@ -34,32 +33,17 @@ const PROFS: Record<string, string> = {
 };
 const PROF_LIST = [...new Set(Object.values(PROFS))].sort();
 
-const root = join(import.meta.dir, "..");
 const out = join(root, "ForeverAuctionatorLedger/Source/Data/RecipeSources.lua");
-const cache = process.env.FAL_RECIPES_CACHE || "/tmp/fal-recipes";
 
 const urls: Record<string, string> = {};
 for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = `https://wago.tools/db2/${t}/csv?build=${WAGO_BUILD}`;
-urls["nexus/data.json"] = `https://raw.githubusercontent.com/nexus-devs/wow-classic-items/${NEXUS_SHA}/data/json/data.json`;
-for (const f of PF_FILES) urls[`pf/${f}`] = `https://raw.githubusercontent.com/shagu/pfQuest/${PFQUEST_SHA}/db/${f}`;
+urls["nexus/data.json"] = nexusUrl;
+for (const f of PF_FILES) urls[`pf/${f}`] = pfUrl(f);
 
 // A download lives under a folder named after its pin, so a changed pin never reuses an old file.
-function local(key: string): string {
-  const pin = key.startsWith("wago/") ? WAGO_BUILD : key.startsWith("nexus/") ? NEXUS_SHA : PFQUEST_SHA;
-  return join(cache, pin, key);
-}
+const pinOf = (key: string) => key.startsWith("wago/") ? WAGO_BUILD : key.startsWith("nexus/") ? NEXUS_SHA : PFQUEST_SHA;
+const local = (key: string) => localPath(pinOf(key), key);
 
-async function fetchAll() {
-  await Promise.all(Object.entries(urls).map(async ([key, url]) => {
-    const path = local(key);
-    if (existsSync(path) && statSync(path).size > 0) return;
-    mkdirSync(dirname(path), { recursive: true });
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    await Bun.write(path, await res.arrayBuffer());
-    console.error(`downloaded ${key}`);
-  }));
-}
 
 const text = (key: string) => Bun.file(local(key)).text();
 
@@ -81,49 +65,6 @@ function csv(src: string): Record<string, string>[] {
   return rows.slice(1).filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((k, i) => [k, r[i]])));
 }
 
-// ## Lua table literals (pfQuest's db files) ----------------------------------------------------------------
-// Reads `pfDB[...][...] = { ... }`: tables, [key] = value pairs, bare values (arrays), numbers and strings.
-type LuaValue = number | string | boolean | null | LuaTable;
-interface LuaTable { [key: string]: LuaValue }
-function lua(src: string): LuaValue {
-  const start = src.indexOf("=") + 1;
-  let i = start;
-  const ws = () => { while (i < src.length) { const c = src[i]; if (c === " " || c === "\n" || c === "\t" || c === "\r") i++; else if (src.startsWith("--", i)) { while (i < src.length && src[i] !== "\n") i++; } else break; } };
-  const value = (): LuaValue => {
-    ws();
-    const c = src[i];
-    if (c === "{") return table();
-    if (c === '"') {
-      let s = ""; i++;
-      while (src[i] !== '"') { if (src[i] === "\\") { i++; s += src[i] === "n" ? "\n" : src[i]; } else s += src[i]; i++; }
-      i++; return s;
-    }
-    const m = /^-?[0-9.]+(e-?\d+)?|^true|^false|^nil/.exec(src.slice(i, i + 32));
-    if (!m) throw new Error(`lua: unexpected ${src.slice(i, i + 20)}`);
-    i += m[0].length;
-    return m[0] === "true" ? true : m[0] === "false" ? false : m[0] === "nil" ? null : Number(m[0]);
-  };
-  const table = (): LuaTable => {
-    i++; // {
-    const t: LuaTable = {};
-    let n = 1;
-    for (;;) {
-      ws();
-      if (src[i] === "}") { i++; return t; }
-      if (src[i] === "[") {
-        i++; const k = String(value()); ws(); i++; // ]
-        ws(); i++; // =
-        t[k] = value();
-      } else {
-        t[n++] = value();
-      }
-      ws();
-      if (src[i] === "," || src[i] === ";") i++;
-    }
-  };
-  return value();
-}
-
 // The shapes of the pfQuest and nexus files this reads (only the fields used). The files are pinned by commit, so
 // their layout is known: the parsed values are cast to these shapes, not validated.
 type ById<T> = Record<number, T | undefined>;
@@ -140,7 +81,7 @@ type Row = {
 };
 
 async function build() {
-  await fetchAll();
+  await fetchAll(Object.entries(urls).map(([key, url]) => ({ pin: pinOf(key), key, url })));
   const [item, sparse, ixe, ie, se, sr] = await Promise.all(WAGO_TABLES.map(async t => csv(await text(`wago/${t}.csv`))));
   const nexus = JSON.parse(await text("nexus/data.json")) as NexusItem[];
   const pfItems = lua(await text("pf/items.lua")) as unknown as ById<PfItem>;
