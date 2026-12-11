@@ -18,7 +18,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/DealMath", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/DealMath", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Import/Journalator", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -266,6 +266,7 @@ end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
 local STATS_SHARED_ALL_MS, STATS_SHARED_30D_MS = 1100, 280
 local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 800, 700, 20, 20 -- the walk frames: 2x the 8 ms DD.FRAME_MS (FAL-268)
+local PANEL_FRAME_MS = 16 -- FAL-363: a frame of the AH panel's refresh after a record
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Stats shared") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -279,6 +280,19 @@ bench("Q.Items 7d", function() Q.Items(db, "7d", nil, now, extra) end)
 limit("Q.Items all", 1000, bench("Q.Items all", function() Q.Items(db, "all", nil, now, extra) end, 3))
 bench("Q.PostingList(nil)", function() Q.PostingList(db, nil) end)
 bench("Q.PostingList(today)", function() Q.PostingList(db, now - 86400) end)
+bench("Q.PostingList (cold, as after a record)", function() A.Data.Changed(); Q.PostingList(db, nil) end, 3)
+do -- FAL-363: postings out of time order (an import: old times, new ids) sort as fast as recorded ones
+  local added = {}
+  for i = 1, 2000 do
+    local pid = 1000000 + i -- above every id the build gives (it leaves db.nextId alone)
+    db.postings[pid] = { id = pid, t = NOW - 300 * 86400 + i * 60, char = chars[1], house = house, ah = "faction", itemID = 1001,
+      itemName = "Item 1", qty = 1, remaining = 0, unit = 1000, duration = 1, deposit = 50, state = "sold" }
+    added[i] = pid
+  end
+  bench("Q.PostingList (cold, 2000 imported out of time order)", function() A.Data.Changed(); Q.PostingList(db, nil) end, 3)
+  for _, pid in ipairs(added) do db.postings[pid] = nil end
+  A.Data.Changed()
+end
 bench("Archive.View(nil)", function() A.Archive.View(db, nil) end)
 bench("Archive.View cold (Invalidate)", function() A.Archive.Invalidate(); A.Archive.View(db, nil) end)
 bench("Archive.Postings", function() A.Archive.Postings(db) end)
@@ -396,6 +410,22 @@ limit("SA.Context after a posting", 20, bench("SA.Context (cold, after a posting
 limit("RefreshAHPanel", 100, bench("COMPOSITE RefreshAHPanel (cold, as after a record)", function()
   A.Data.Changed()
   Q.Totals(db, "today", nil, now, extra); Q.OpenListings(db, now, nil, extra); Q.Activity(db, "all", nil, now, extra, 30) end))
+-- FAL-363: the AH panel after a record builds its posting lists a step a frame (UI.RefreshAHPanel through
+-- Query.ColdPostingSteps), then refreshes with them kept: the longest of those frames
+do
+  local worst = 0
+  for _ = 1, 3 do
+    A.Data.Changed()
+    for _, fn in ipairs(Q.ColdPostingSteps(db, { "today", "all" }, now)) do
+      local a = os.clock(); fn(); worst = math.max(worst, (os.clock() - a) * 1000)
+    end
+    local a = os.clock()
+    Q.Totals(db, "today", nil, now, extra); Q.OpenListings(db, now, nil, extra); Q.Activity(db, "all", nil, now, extra, 30)
+    worst = math.max(worst, (os.clock() - a) * 1000)
+  end
+  print(string.format("RefreshAHPanel after a record, posting lists over frames: longest frame %.1f ms", worst))
+  limit("RefreshAHPanel after a record, longest frame", PANEL_FRAME_MS, worst)
+end
 bench("part Totals today", function() A.Data.Changed(); Q.Totals(db, "today", nil, now, extra) end, 3)
 bench("part Totals 7d", function() A.Data.Changed(); Q.Totals(db, "7d", nil, now, extra) end, 3)
 bench("part Totals prev7d", function() A.Data.Changed(); Q.Totals(db, Q.PrevRange("7d", now), nil, now, extra) end, 3)

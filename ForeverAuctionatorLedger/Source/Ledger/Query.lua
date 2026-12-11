@@ -273,40 +273,117 @@ end
 -- post counts never see them. Price history and post hints ask for them.
 function Q.NoOutcome(p) return p.imported == "auctionator" end
 
+-- Q.PostingList's build, in three parts a caller may run a frame apart (Q.PostingListSteps): collect, sort, fill.
+-- A posting's (t, id) packs into one number, t * ID_SPAN + id, that sorts as the pair does and is exact (below 2^53)
+-- for an integer time before 2038 and an id under 2^22, so the sort compares numbers instead of calling a function
+-- per comparison; a posting outside those bounds sorts the whole list by the pair.
+local ID_SPAN, T_SPAN = 4194304, 2147483648
+
+local function plKey(db, startT, withImported)
+  local reach = A.Archive.Reaches(db, startT)
+  return "pl" .. (reach and "a" or "l") .. (withImported and "i" or "n"), reach
+end
+
+local function plCollect(j)
+  local src = j.reach and A.Archive.Postings(j.db) or j.db.postings or {}
+  local keys, n, packed, wi = {}, 0, true, j.withImported
+  for id, p in pairs(src) do
+    if p.state ~= "pending" and (wi or not Q.NoOutcome(p)) then
+      n = n + 1
+      local t = p.t or 0
+      if packed and p.id == id and type(id) == "number" and id >= 0 and id < ID_SPAN and id % 1 == 0
+        and t >= 0 and t < T_SPAN and t % 1 == 0 then
+        keys[n] = t * ID_SPAN + id
+      else
+        if packed then
+          packed = false
+          for i = 1, n - 1 do keys[i] = keys[i] % ID_SPAN end
+        end
+        keys[n] = id
+      end
+    end
+  end
+  j.src, j.keys, j.packed = src, keys, packed
+end
+
+local function byTimeThenId(a, b)
+  local x, y = a.t or 0, b.t or 0
+  if x ~= y then return x < y end
+  return (a.id or 0) < (b.id or 0)
+end
+
+local function plSort(j)
+  local keys = j.keys
+  if j.packed then table.sort(keys); return end
+  local src, out = j.src, {}
+  for i = 1, #keys do out[i] = src[keys[i]] end
+  table.sort(out, byTimeThenId)
+  j.out = out
+end
+
+local function plFill(j)
+  if j.out then return j.out end
+  local src, keys, out = j.src, j.keys, {}
+  for i = 1, #keys do out[i] = src[keys[i] % ID_SPAN] end
+  return out
+end
+
 -- Postings as a list (db.postings is keyed by id). Unconfirmed "pending" ones
 -- are left out: they were never created on the AH. Archived postings are included when a query
 -- starting at startT (nil = all time) can reach them. withImported = also the Auctionator-imported
 -- posts without an outcome (Q.NoOutcome); everything that measures outcomes leaves it off.
 -- Ordered by time, ties by id. The list is cached for the trade version (A.Data.tradeVersion) and shared: callers must not modify it.
 function Q.PostingList(db, startT, withImported)
-  local reach = A.Archive.Reaches(db, startT)
-  local key = "pl" .. (reach and "a" or "l") .. (withImported and "i" or "n")
+  local key, reach = plKey(db, startT, withImported)
   return A.Data.TradeMemo(db, key, function()
-    local src = reach and A.Archive.Postings(db) or db.postings
-    local keys = {}
-    for id, p in pairs(src or {}) do
-      if p.state ~= "pending" and (withImported or not Q.NoOutcome(p)) then keys[#keys + 1] = id end
-    end
-    -- Ordered by time, ties by id. Keys sort fast and are in id order; recorded postings are in time
-    -- order too, so the check passes; imported posts carry old times and take the slow sort.
-    local ok = pcall(table.sort, keys)
-    local out, ordered, pt, pid = {}, ok, -math.huge, -math.huge
-    for i = 1, #keys do
-      local p = src[keys[i]]
-      out[i] = p
-      local t, id = p.t or 0, p.id or 0
-      if t < pt or (t == pt and id < pid) then ordered = false end
-      pt, pid = t, id
-    end
-    if not ordered then
-      table.sort(out, function(a, b)
-        local x, y = a.t or 0, b.t or 0
-        if x ~= y then return x < y end
-        return (a.id or 0) < (b.id or 0)
-      end)
-    end
-    return out
+    local j = { db = db, reach = reach, withImported = withImported }
+    plCollect(j); plSort(j)
+    return plFill(j)
   end)
+end
+
+-- Q.PostingList(db, startT, withImported) as steps (fn()) for a caller that spreads its work over frames (DEDeals'
+-- walk, the AH panel): collect, sort, fill, each about a third of the build. The last keeps the list for the trade
+-- version. A list already kept makes them no-ops; a trade record between them drops the build (the next
+-- Q.PostingList builds it at once).
+function Q.PostingListSteps(db, startT, withImported)
+  local key, reach = plKey(db, startT, withImported)
+  local D, j = A.Data, nil
+  local function live() return j and j.ver == D.tradeVersion end
+  return {
+    function()
+      if D.TradePeek(db, key) then return end
+      j = { db = db, reach = reach, withImported = withImported, ver = D.tradeVersion }
+      plCollect(j)
+    end,
+    function() if live() then plSort(j) end end,
+    function()
+      if live() then
+        local out = plFill(j)
+        D.TradeMemo(db, key, function() return out end)
+      end
+      j = nil
+    end,
+  }
+end
+
+-- Is Q.PostingList(db, startT, withImported) kept for this trade version (its next call builds nothing)?
+function Q.PostingListKept(db, startT, withImported)
+  return A.Data.TradePeek(db, (plKey(db, startT, withImported))) ~= nil
+end
+
+-- The steps (Q.PostingListSteps) of the posting lists a query of each range in ranges reads (Q.Totals, Q.Activity:
+-- the list of Archive.View(db, start)) that are not kept yet; empty when every one is.
+function Q.ColdPostingSteps(db, ranges, now)
+  local steps = {}
+  for _, range in ipairs(ranges) do
+    local start = Q.StartOf(range, now)
+    local v = A.Archive.View(db, start)
+    if not Q.PostingListKept(v, start) then
+      for _, fn in ipairs(Q.PostingListSteps(v, start)) do steps[#steps + 1] = fn end
+    end
+  end
+  return steps
 end
 
 -- Open postings (state index over the live postings), by id. Open postings are never archived.

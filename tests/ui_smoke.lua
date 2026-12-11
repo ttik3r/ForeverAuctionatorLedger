@@ -5499,6 +5499,14 @@ do
     local db = A.DB.Get()
     local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
     check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Ledger page's net for today")
+    -- after a trade record the panel builds its posting lists over frames, then refreshes (FAL-363)
+    panel.today:SetText("stale")
+    A.Data.Changed()
+    check(not A.Query.PostingListKept(A.Archive.View(db, A.Query.StartOf("today", time())), A.Query.StartOf("today", time())),
+      "a trade record left the panel's posting list kept")
+    tickSeconds(1)
+    check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today did not refresh after a trade record")
+    checkNoErrors("ah panel after a record")
     -- row click searches the item on the AH (Auctionator's Shopping tab); ctrl-click opens it in the window (Market);
     -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click says so in the chat
     local first = panel.rows[1]
@@ -5598,7 +5606,7 @@ do
         newest.duration = 1; A.Data.Changed()
         local realDeposit, depDur = V.Deposit, nil
         V.Deposit = function(l, v, d, ah) depDur = d; return realDeposit(l, v, d, ah) end
-        A.UI.RefreshAHPanel()
+        A.UI.RefreshAHPanel(); tickSeconds(0.5) -- after a record it refreshes once its posting lists are built (FAL-363)
         V.Deposit = realDeposit
         local hrs = tonumber((panel.advice:GetText() or ""):match("Expected per (%d+)h post"))
         check(hrs == 24, "price points not for 24 h with no length picked (" .. tostring(hrs) .. ")")
