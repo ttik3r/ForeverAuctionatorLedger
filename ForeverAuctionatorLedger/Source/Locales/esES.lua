@@ -1883,7 +1883,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Low supply below (avg listed)"] = "Poca oferta por debajo de (media publicada)"
   L["Sell verdict"] = "Veredicto de venta"
   L["Lines"] = "Líneas"
-  L["Vendor price"] = "Precio de vendedor"
   L["Hide the vendor sell price line"] = "Ocultar la línea de precio de venta al vendedor"
   L["1 day"] = "1 día"
   L["Mail warning: expiring within"] = "Aviso de correo: caduca en menos de"

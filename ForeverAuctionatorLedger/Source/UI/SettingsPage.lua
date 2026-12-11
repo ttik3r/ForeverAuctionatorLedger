@@ -1120,9 +1120,12 @@ local function buildSections(add, page)
   -- Tooltips --------------------------------------------------------------------
   add("tooltips", function(b)
     b:own("tooltip")
+    -- the sell price check is not a Ledger line: it works with the module off, so it sits before the gated block
+    b:head(L["What shows"])
+    b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
+      function(v) T.Config().hideSellPrice = v end)
     b:needs("tooltip", function(o)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-      o:head(L["What shows"])
       o:check(L["Last sold and last bought under Auctionator's prices"], function() return T.Config().lastTrades end,
         tipSet(function(cfg, v) cfg.lastTrades = v end))
       o:check(L["Show \"Hold Shift for more\" hint"], function() return T.Config().hint end,
@@ -1155,10 +1158,6 @@ local function buildSections(add, page)
         end, "off")
       end
     end)
-    -- not a Ledger line: it works with the module off, so it is outside the gated block
-    b:head(L["Vendor price"])
-    b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
-      function(v) T.Config().hideSellPrice = v end)
   end)
 
   -- Chat & alerts ---------------------------------------------------------------

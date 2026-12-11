@@ -1883,7 +1883,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Low supply below (avg listed)"] = "Мало товара ниже (сред. выставлено)"
   L["Sell verdict"] = "Вердикт продажи"
   L["Lines"] = "Строки"
-  L["Vendor price"] = "Цена торговца"
   L["Hide the vendor sell price line"] = "Скрыть строку цены продажи торговцу"
   L["1 day"] = "1 день"
   L["Mail warning: expiring within"] = "Предупреждение о почте: истекает в течение"
