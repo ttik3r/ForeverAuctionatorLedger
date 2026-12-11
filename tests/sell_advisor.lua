@@ -326,20 +326,20 @@ return function(A, eq, fresh, NOW)
   v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
   eq(v.best == "de" and v.runner == "vendor", true, "soulbound, this character enchants: disenchant over vendor")
   -- its Enchanting skill, when known, must reach the item's level
-  local oldSkill, oldInfo, oldGI = A.Crafting.Skill, C_Item, GetItemInfo
+  local oldSkill, oldInfo, oldGI = A.DEDeals.Skill, C_Item, GetItemInfo
   C_Item = nil
   local INFO = { [500] = { 40, 100 }, [501] = { 5, 250 }, [503] = { 5, 70 }, [998] = { 5, 0 }, [7005] = { 5, 30 } } -- ilvl, sell price
   GetItemInfo = function(id)
     local i = INFO[type(id) == "number" and id or U.ItemIDFromLink(id)]
     if i then return "Item", nil, 2, i[1], 1, "", "", 1, "", 0, i[2] end
   end
-  A.Crafting.Skill = function() return 50 end
+  A.DEDeals.Skill = function() return 50 end
   v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
   eq(v.best, "vendor", "soulbound, enchanting 50 < 100 for item level 40: no disenchant")
-  A.Crafting.Skill = function() return 100 end
+  A.DEDeals.Skill = function() return 100 end
   v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
   eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
-  A.Crafting.Skill = oldSkill
+  A.DEDeals.Skill = oldSkill
   db.canDE = nil
   -- the tooltip: flags from its lines, held in the bags, the quest log from the client once it loaded
   local oldQL, oldLoaded = C_QuestLog, SA.questLogLoaded

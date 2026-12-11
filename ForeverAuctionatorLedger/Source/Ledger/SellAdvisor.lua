@@ -309,14 +309,16 @@ function SA.KnowsDisenchant()
   return nil
 end
 
--- Store the current character's ability in db.canDE[char].
+-- Store the current character's ability in db.canDE[char], and its Enchanting skill (DEDeals.RecordSkill).
 function SA.RecordAbility()
   if not A.DB.ready then return end
-  local v = SA.KnowsDisenchant()
-  if v == nil then return end
   local db = A.DB.Get()
-  db.canDE = db.canDE or {}
-  db.canDE[U.Char()] = v
+  local v = SA.KnowsDisenchant()
+  if v ~= nil then
+    db.canDE = db.canDE or {}
+    db.canDE[U.Char()] = v
+  end
+  A.DEDeals.RecordSkill(db, U.Char())
 end
 
 -- Some character can disenchant: true; every known character checked and none can: false; else nil.
@@ -356,8 +358,8 @@ end
 
 -- This character's Enchanting skill is known and below what the item's level and quality need (DEDeals.SkillNeeded).
 local function skillTooLow(ctx, item)
-  local C, DD = A.Crafting, A.DEDeals
-  local skill = C and DD and C.Skill(ctx.db, U.Char(), DD.PROFESSION)
+  local DD = A.DEDeals
+  local skill = DD and DD.Skill(ctx.db, U.Char())
   if type(skill) ~= "number" then return false end
   local _, _, quality, ilvl = itemInfo(item)
   local need = DD.SkillNeeded(ilvl, quality)
