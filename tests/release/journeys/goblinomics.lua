@@ -193,10 +193,17 @@ return {
       local ml = pv.minBox:GetRect()
       P.expect(bl and ml and ml >= bl + bw, "the Min profit box sits right of Invest")
       P.expect(pv.reserveLink == nil, "the Plan has no Reserve link")
-      P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is set at first")
+      -- FAL-364 (#287): an empty box is the default 1g minimum; 0 is no minimum
+      P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is typed at first")
+      P.wait(1) -- the disenchant actions join the plan a moment after the page opens
+      local rowsDefault = #planRows(pv)
+      P.see("profit left out", "the default 1g minimum leaves the smallest actions out and counts them")
+      P.type(pv.minBox.edit, "0", { enter = true })
+      P.eq(A.DB.Get().settings.planMinProfit, 0, "a typed 0 is saved: no minimum")
       P.notSee("profit left out", "with no minimum the note counts nothing")
       local rows0 = planRows(pv)
-      local MIN = 30000 -- 3g: one action makes more, two make less
+      P.expect(#rows0 > rowsDefault, "with no minimum the actions under 1g come back")
+      local MIN = 30000 -- 3g: a few actions make more, most make less
       local under = 0
       for _, r in ipairs(rows0) do if r.profit < MIN then under = under + 1 end end
       if not P.expect(under > 0 and under < #rows0, "the Plan has actions on both sides of 3g (" .. under .. " of " .. #rows0 .. " under it)") then return end
@@ -210,7 +217,8 @@ return {
       for _, r in ipairs(rows1) do
         P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
       end
-      P.see(under .. " under 3", "the note counts what the minimum left out")
+      -- the note counts every action the minimum left out, some of which have no row (FAL-364)
+      P.see(pv.result.small .. " under 3", "the note counts what the minimum left out")
       P.see("profit left out", "the note says they were left out")
       P.look("plan with a minimum")
 
@@ -230,9 +238,11 @@ return {
       P.see("profit or more right now.", "the summary says why the plan is empty")
       P.look("plan, nothing reaches the minimum")
 
-      P.step("an empty box takes the minimum off")
+      P.step("an empty box goes back to the default minimum, 0 takes it off")
       P.type(pv.minBox.edit, "", { enter = true })
       P.eq(A.DB.Get().settings.planMinProfit, nil, "an empty box clears the saved minimum")
+      P.eq(#planRows(pv), rowsDefault, "the default 1g minimum is back")
+      P.type(pv.minBox.edit, "0", { enter = true })
       P.eq(#planRows(pv), #rows0, "every action is back in the plan")
       P.notSee("profit left out", "no minimum: the note counts none")
       P.look("plan without a minimum again")
@@ -447,7 +457,9 @@ return {
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
       P.see("3 with prices too thin or unsteady left out", "the note counts the three items left out for their prices")
-      P.see("under 10% return or", "the note counts what was under the return or the 1g")
+      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first
+      P.see("profit left out", "the note counts what made under the 1g minimum")
+      P.see("under 10% return left out", "the note counts what was under the return")
       P.look("plan quick", { P.window() })
 
       P.step("Week: more of the market's units fit")
@@ -465,7 +477,9 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
-      P.see("3 with prices too thin or unsteady left out")
+      -- the week's longer summary leaves room for the short note only: the Min profit count (FAL-364)
+      P.see("profit left out", "the short note counts what made under the 1g minimum")
+      P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
 
       P.step("an amount of 10g: one item would take more than a quarter of it")
