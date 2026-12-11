@@ -312,8 +312,8 @@ return {
       local goldHex = A.UI.Skin.Color("x", "gold"):match("^|c%x%x(%x%x%x%x%x%x)"):lower()
       local largest
       for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
-      local ledgerList = "[setup],general,look,modules,keys,[alerts],tooltips,chat,[data],people,data,integrations,about"
-      local goblinList = "[setup],general,look,modules,keys,[tools],goblinomics,[alerts],tooltips,chat,[data],people,data,integrations,about"
+      local ledgerList = "[setup],general,look,home,modules,keys,[alerts],tooltips,chat,[data],people,data,integrations,about"
+      local goblinList = "[setup],general,look,home,modules,keys,[tools],goblinomics,[alerts],tooltips,chat,[data],people,data,integrations,about"
 
       P.step("open Settings")
       local page = H.settings(P)
