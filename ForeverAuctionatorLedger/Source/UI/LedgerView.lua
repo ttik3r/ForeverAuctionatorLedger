@@ -199,7 +199,7 @@ function UI.CreateLedgerView(parent, opts)
   gear:SetScript("OnClick", function() UI.ToggleSettings(view) end)
   view.gear = gear
   gear.icon = gear:CreateTexture(nil, "ARTWORK")
-  gear.icon:SetSize(16, 16)
+  gear.icon:SetSize(12, 12) -- no bigger than the ? and the gold amount beside it; the button keeps a 20 px target
   gear.icon:SetPoint("CENTER", gear, "CENTER", 0, 0)
   gear.icon:SetTexture(UI.COG) -- white cog with alpha, tinted: gold, brighter on hover and while Settings is open
   function gear:Restyle()

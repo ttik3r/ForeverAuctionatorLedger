@@ -8348,11 +8348,12 @@ do
     checkNoErrors("goblinomics hint")
   end
 
-  -- Last scan: how long ago Auctionator last started a scan (any of its full and summary scan times), in small type
-  -- right of the medallion and of the first-run pointer while that shows; minutes under an hour, else whole hours;
-  -- read again when the window shows and every 15 s; empty when Auctionator never scanned. It covers no nav tab and
-  -- not the title, stays in the window top, its text unclipped: each skin, both window sizes, normal and the
-  -- largest text size, with and without the pointer.
+  -- Last scan: how long ago Auctionator last started a scan (any of its full and summary scan times), right of the
+  -- medallion and of the first-run pointer while that shows; minutes under an hour, else whole hours; read again when
+  -- the window shows and every 15 s; empty when Auctionator never scanned. It covers no nav tab and not the title,
+  -- stays in the window top, its text unclipped, centred on the right-hand group's line (gold, ?, cog) in the gold
+  -- amount's font and colour, and the cog no taller than the ?: each skin, both window sizes, normal and the largest
+  -- text size, with and without the pointer.
   do
     local s, st = A.UI.Settings(), Auctionator.SavedState
     local keep = { st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan, s.goldTab, s.settingsGoblinTab }
@@ -8396,6 +8397,16 @@ do
             check(r[1] >= edge and r[3] < cr[1], string.format("%s: not between the medallion or pointer (%.0f) and the cog (%.0f): %.0f..%.0f", where, edge, cr[1], r[1], r[3]))
             check(r[4] <= win:GetTop(), where .. ": pokes above the window top")
             check(ls.text:GetStringWidth() <= ls:GetWidth() + 0.5 and ls.text:GetStringHeight() <= ls:GetHeight(), where .. ": text clipped")
+            local tr, gear = rect(ls.text), rect(win.gear)
+            local lmid, gmid = (tr[2] + tr[4]) / 2, (gear[2] + gear[4]) / 2
+            check(math.abs(lmid - gmid) <= 0.5, string.format("%s: centred at %.1f, the cog's line at %.1f", where, lmid, gmid))
+            local _, lsize = ls.text:GetFont()
+            local _, gsize = win.gold.text:GetFont()
+            check(lsize == gsize, string.format("%s: font size %s, the gold amount's %s", where, tostring(lsize), tostring(gsize)))
+            local lc, gc = { ls.text:GetTextColor() }, { win.gold.text:GetTextColor() }
+            check(lc[1] == gc[1] and lc[2] == gc[2] and lc[3] == gc[3], where .. ": not in the gold amount's colour")
+            check(win.gear.icon:GetHeight() <= win.help.text:GetStringHeight(), string.format("%s: the cog (%.0f) is taller than the ? (%.0f)",
+              where, win.gear.icon:GetHeight(), win.help.text:GetStringHeight()))
             for _, set in ipairs({ win.view.tabs, win.view.tradeTabs or {} }) do
               for k, tab in pairs(set) do
                 if visible(tab) then check(not overlaps(r, rect(tab)), string.format("%s: covers the %s tab", where, k)) end
