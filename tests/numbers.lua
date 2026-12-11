@@ -103,6 +103,37 @@ return function(A, eq, fresh, NOW)
     for i = 25, 26 do A.Manual.Edit(db, newer[i].id, { amount = newer[i].qty * 1000 * 12 * 5 / 100 }) end
     eq(U.DepositRate("faction"), 0.05, "relearn: an edited deposit learns again from every posting")
     near(V.LearnedDeposits(db.postings)[901].base, 1000 * 5 / 100, "learned deposit: an edited deposit is read again")
+
+    -- a vendor price the client does not have yet: those postings wait and are learned on a later pass
+    fresh(); db = A.DB.Get()
+    local known = false
+    H.VendorPrice = function(id) if id == 902 and not known then return nil end return (id == 900 or id == 902) and 1000 or nil end
+    for i = 1, 50 do post(NOW - 1000 + i, D5, { itemID = 900, qty = 2, ah = "faction" }) end
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.05, "relearn: 50 postings at 5% again")
+    for i = 1, 26 do post(NOW - 100 + i, D8, { itemID = 902, qty = 2, ah = "faction" }) end
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.05, "relearn: postings without a vendor price yet are not learned")
+    known = true
+    sale(NOW - 1, 20000, 1000, { ah = "faction" })
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.08, "relearn: they are learned on the next pass once the vendor price is known")
+
+    -- postings added in batches, times not following ids, both AHs: each batch gives what a full pass gives
+    fresh(); db = A.DB.Get()
+    H.VendorPrice = function() return 1000 end
+    local seed = 7
+    local function rnd(n) seed = (seed * 16807) % 2147483647; return seed % n end
+    for batch = 1, 5 do
+      for _ = 1, 15 do
+        post(NOW - rnd(5000), 2 * 1000 * 12 * (3 + rnd(8)) / 100,
+          { itemID = 900 + rnd(3), qty = 2, ah = rnd(3) == 0 and "blackwater" or "faction" })
+      end
+      A.Data.Changed()
+      local got = U.DepositRate("faction") .. " / " .. U.DepositRate("blackwater")
+      U.PostingsEdited(); A.Data.Changed()
+      eq(got, U.DepositRate("faction") .. " / " .. U.DepositRate("blackwater"), "relearn: batch " .. batch .. " as a full pass gives it")
+    end
     H.VendorPrice = function(id) return id == 900 and 1000 or nil end
   end
 

@@ -34,16 +34,15 @@ function V.FormulaDeposit(vendor, duration, ah, qty)
 end
 
 -- Newest own posting of each item with a deposit: { [itemID] = { base, duration } }, base = deposit per
--- unit normalised to a 2 h faction post. postings: any array or map of posting records. Kept per postings table and
--- fed only the postings added since (Util.LearnPostings), so a post at the AH does not walk the year again; a
--- Blackwater base follows the learned rates when they move. The result is shared: callers only read it.
-local learnt = setmetatable({}, { __mode = "k" }) -- postings table -> LearnPostings memo + out, at, bwScale
+-- unit normalised to a 2 h faction post. postings: any array or map of posting records. Kept for the last postings
+-- table asked about and fed only the postings added since (Util.LearnPostings), so a post at the AH does not walk
+-- the year again; another table starts over. A Blackwater base follows the learned rates when they move. The result
+-- is shared: callers only read it.
+local memo = {} -- LearnPostings memo + out, at, bwScale
 local NO_POSTINGS = {}
 function V.LearnedDeposits(postings)
   postings = postings or NO_POSTINGS
   local bwScale = rate("blackwater") / rate("faction") -- read once: the rates are learned, not constants
-  local memo = learnt[postings]
-  if not memo then memo = {}; learnt[postings] = memo end
   local out, at = memo.out, memo.at
   A.Util.LearnPostings(memo, postings, function()
     out, at = {}, {}

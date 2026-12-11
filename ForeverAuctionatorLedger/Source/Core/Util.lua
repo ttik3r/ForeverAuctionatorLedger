@@ -350,8 +350,11 @@ end
 -- big enough that the game's rounding stays under half a percent. No sort: each AH keeps its newest U.RATE_SAMPLE
 -- usable postings (keep[ah], l.oldest the slot of the oldest once full), and the vendor price (once per item and
 -- pass) is only asked for a posting newer than the oldest one kept. New postings are added to what is kept
--- (U.LearnPostings), so a post at the AH does not walk the year again.
+-- (U.LearnPostings), so a post at the AH does not walk the year again. A posting whose item the client has not
+-- cached yet (no vendor price) waits in dep.pending and is tried again on each pass until it is learned or is
+-- older than every posting kept.
 local function newerThan(t, id, e) return t > e.t or (t == e.t and id > e.id) end
+-- Returns true when the posting waits for its vendor price.
 local function keepDeposit(keep, vendorOf, p)
   local N = U.RATE_SAMPLE
   local l, blocks = keep[p.ah], U.DEPOSIT_MULT[p.duration]
@@ -367,7 +370,8 @@ local function keepDeposit(keep, vendorOf, p)
         vendor = ok and type(v) == "number" and v or false
         vendorOf[p.itemID] = vendor
       end
-      if vendor and vendor * blocks >= 400 then
+      if not vendor then return true end
+      if vendor * blocks >= 400 then
         local e = { t = t, id = id, v = p.deposit / (p.qty * vendor * blocks) }
         if #l < N then l[#l + 1] = e else l[l.oldest] = e end
         if #l == N then
@@ -380,7 +384,7 @@ local function keepDeposit(keep, vendorOf, p)
   end
 end
 local NO_POSTINGS = {}
-local dep = {} -- U.LearnPostings memo, plus db, v (data version read), keep, rates
+local dep = {} -- U.LearnPostings memo, plus db, v (data version read), keep, pending, rates
 local function depositRates()
   local db = A.DB and A.DB.ready and A.DB.Get()
   if not db then return nil end
@@ -388,10 +392,16 @@ local function depositRates()
   if dep.db == db and dep.v == v then return dep.rates end
   if dep.db ~= db then dep.postings = nil end
   dep.db, dep.v = db, v
-  local vendorOf = {}
+  local vendorOf, waiting = {}, {}
   local fed = U.LearnPostings(dep, db.postings or NO_POSTINGS,
-    function() dep.keep = { faction = {}, blackwater = {} } end,
-    function(p) keepDeposit(dep.keep, vendorOf, p) end)
+    function() dep.keep, dep.pending = { faction = {}, blackwater = {} }, {} end,
+    function(p) if keepDeposit(dep.keep, vendorOf, p) then waiting[#waiting + 1] = p end end)
+  local pending = dep.pending
+  dep.pending = waiting
+  for i = 1, #pending do
+    local p = pending[i]
+    if not keepDeposit(dep.keep, vendorOf, p) then fed = true else waiting[#waiting + 1] = p end
+  end
   if fed or not dep.rates then
     local out = {}
     for ah, l in pairs(dep.keep) do
