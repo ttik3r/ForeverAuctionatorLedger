@@ -35,12 +35,25 @@ UI.PAGES = PAGES
 UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
+-- The Goldmaking tools that are Ledger-mode tabs too (after Market), with the same page and state as in Goblinomics.
+local LEDGER_TOOLS = { crafts = true }
+function UI.LedgerTool(m) return m ~= nil and LEDGER_TOOLS[m] == true end
 -- Can the page be opened in the current mode and with its module on (A.Modules)? A page that is a Ledger-mode tab can
--- always (in Goblinomics through links and slash commands, without a tab); a Goblinomics-only page needs the mode.
+-- always (in Goblinomics through links and slash commands, without a tab); a Goblinomics-only page needs the mode,
+-- except the Goldmaking page in Ledger mode while one of its Ledger-mode tools (LEDGER_TOOLS) is on: the view then
+-- opens it on that tool only.
 function UI.PageShown(key)
   key = UI.PageKey(key)
   for _, p in ipairs(PAGES) do
-    if p.key == key then return (p.modes.ledger or A.Mode.Pro()) and A.Modules.PageOn(key) end
+    if p.key == key then
+      if not (p.modes.ledger or A.Mode.Pro()) then
+        if key ~= "goldmaking" then return false end
+        local any = false
+        for m in pairs(LEDGER_TOOLS) do any = any or A.Modules.ToolOn(m) end
+        if not any then return false end
+      end
+      return A.Modules.PageOn(key)
+    end
   end
   return key == "settings" or key == "setup" or key == "help"
 end
@@ -80,7 +93,7 @@ local function tradeDestinations()
   page("stats", L["Stats"])
   return list
 end
--- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
+-- Which of the nav's global controls a trading destination uses (Ledger mode always shows both on its pages).
 local USES_RANGE = { ledger = true, plan = true, market = true, activity = true, stats = true }
 local USES_FILTERS = { ledger = true, plan = true, crafts = true, market = true, activity = true, stats = true }
 
@@ -134,13 +147,33 @@ function UI.CreateLedgerView(parent, opts)
   rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
   rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
 
+  -- Ledger mode: its pages (modes.ledger) and the Goldmaking tools it shares (LEDGER_TOOLS, after Market), one row that
+  -- folds into More when it runs out of room (Skin.Flow), like the Goblinomics row below. view.tabs is keyed by page
+  -- key, or by the tool's mode key for a tool (page "goldmaking"); mod is the module that must be on.
+  local ledgerBar = CreateFrame("Frame", nil, nav)
+  ledgerBar:SetAllPoints(nav)
+  local ledgerFlow = S.Flow(ledgerBar, { gap = 3, maxLines = 1 })
+  view.ledgerFlow = ledgerFlow
   local tabOrder = {}
+  local function ledgerTab(key, label, page, mode, mod)
+    local e = { key = key, label = label, page = page, mode = mode, mod = mod }
+    e.open = function() if mode then view:SetTrade(key) else view:SetPage(key) end end
+    e.tab = S.NavTab(ledgerBar, label, e.open)
+    view.tabs[key] = e.tab
+    tabOrder[#tabOrder + 1] = e
+  end
   for _, p in ipairs(PAGES) do
-    if p.modes.ledger then
-      local tab = S.NavTab(nav, p.label, function() view:SetPage(p.key) end)
-      view.tabs[p.key] = tab
-      tabOrder[#tabOrder + 1] = { key = p.key, tab = tab }
+    if p.modes.ledger then ledgerTab(p.key, p.label, p.key, nil, A.Modules.ForPage(p.key)) end
+    if p.key == "market" then
+      for _, m in ipairs(UI.GOLD_MODES or {}) do
+        if LEDGER_TOOLS[m[1]] then ledgerTab(m[1], m[2], "goldmaking", m[1], A.Modules.ForTool(m[1])) end
+      end
     end
+  end
+  local ledgerItems = {}
+  for _, e in ipairs(tabOrder) do
+    ledgerItems[#ledgerItems + 1] = { b = e.tab, label = e.label, entry = e, pick = e.open,
+      selected = function() return (view.trade or view.page) == e.key end } -- SyncChrome sets view.trade
   end
 
   -- Goblinomics: one row of trading destinations takes the place of those tabs and folds into More when it runs out
@@ -368,13 +401,14 @@ function UI.CreateLedgerView(parent, opts)
   local fitNav
   local function gearDocked() return dockGear end
 
-  -- The range control and Filters the current destination uses. Ledger mode shows both except on Bags.
+  -- The range control and Filters the current destination uses. Ledger mode shows both except on Bags; its tools
+  -- (Crafts) use what they use in Goblinomics.
   local function usesControls()
+    if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
     if not A.Mode.Pro() then -- Bags has neither a range nor a filter
       local reports = view.page ~= "bags" and view.page ~= "help"
       return reports, reports
     end
-    if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
     local reports = view.page ~= "settings" and view.page ~= "help" -- ledger pages opened by a link; Settings and Help use neither
     return reports, reports
   end
@@ -425,29 +459,26 @@ function UI.CreateLedgerView(parent, opts)
     if nav.tile and not barNav then nav.tile:Hide() end
     rule:SetShown(not barNav)
     local pro = A.Mode.Pro()
-    local x, y = (barNav and 6 or 0) + (view.navInset or 0), barNav and 4 or 1
-    local last
-    for _, e in ipairs(tabOrder) do
-      local on = not pro and has(e.key) and UI.PageShown(e.key)
-      e.tab:SetShown(on)
-      if on then
-        e.tab:ClearAllPoints()
-        if last then e.tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
-        else e.tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", x, y) end
-        last = e.tab
-      end
+    local shown = {}
+    for _, it in ipairs(ledgerItems) do
+      local e = it.entry
+      local on = not pro and has(e.page) and (not e.mod or A.Modules.On(e.mod)) and (e.mode ~= nil or UI.PageShown(e.key))
+      if on then shown[#shown + 1] = it else e.tab:Hide() end
     end
+    ledgerFlow:Set(shown)
+    ledgerBar:SetShown(not pro)
+    ledgerFlow.gap = barNav and 3 or 2
     tradeBar:SetShown(pro)
     tradeFlow.gap = barNav and 3 or 2
     gear:Restyle()
     arrangeRight(barNav)
     fitNav()
   end
+  -- Either mode's row takes the width the controls on its right leave, and folds what does not fit into More.
   function fitNav()
-    if not A.Mode.Pro() then return end -- the Ledger tabs never fold
+    local flow = A.Mode.Pro() and tradeFlow or ledgerFlow
     local barNav = S.theme.nav == "raised"
     local w = nav:GetWidth() or 0
-    -- Goblinomics: the trading row takes the width the controls on its right leave.
     local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth() + help:GetWidth() + 2) + (gobInNav and gob:GetWidth() + 8 or 0)
     -- with the Shopping list button the row keeps 8 px from it instead of 12 (FAL-365: every tab still fits at 960)
     local margin = 12
@@ -455,14 +486,14 @@ function UI.CreateLedgerView(parent, opts)
     if filters:IsShown() then right = right + filters:GetWidth() + 6 end
     if rangeDrop:IsShown() then right = right + rangeDrop:GetWidth() + RANGE_DROP_GAP end
     local full = 0
-    for _, it in ipairs(tradeFlow.items) do full = full + it.b:GetWidth() + tradeFlow.gap end
-    full = math.max(0, full - tradeFlow.gap)
+    for _, it in ipairs(flow.items) do full = full + it.b:GetWidth() + flow.gap end
+    full = math.max(0, full - flow.gap)
     local avail = w > 0 and w - (barNav and 6 or 0) - (view.navInset or 0) - margin - right or 0
     local tabsW = avail > 0 and math.min(full + 1, math.max(1, avail)) or nil
-    local rowH = tradeFlow.more:GetHeight()
-    for _, it in ipairs(tradeFlow.items) do rowH = math.max(rowH, it.b:GetHeight()) end
-    -- the row sits on the nav's bottom edge like the tabs
-    tradeFlow:Fit(tabsW or 0, { x = (barNav and 6 or 0) + (view.navInset or 0), y = math.max(0, nav:GetHeight() - (barNav and 4 or 1) - rowH) })
+    local rowH = flow.more:GetHeight()
+    for _, it in ipairs(flow.items) do rowH = math.max(rowH, it.b:GetHeight()) end
+    -- the row sits on the nav's bottom edge
+    flow:Fit(tabsW or 0, { x = (barNav and 6 or 0) + (view.navInset or 0), y = math.max(0, nav:GetHeight() - (barNav and 4 or 1) - rowH) })
   end
   function view:SetNavInset(px)
     if self.navInset == px then return end
@@ -532,14 +563,15 @@ function UI.CreateLedgerView(parent, opts)
     for _, p in ipairs(built) do if p.key == key then return ADDON_TITLE .. " - " .. p.label end end
   end
 
-  -- What the destination decides outside the page: the trading row's selection, the nav controls it uses, the title.
+  -- What the destination decides outside the page: the tab row's selection, the nav controls it uses, the title.
+  -- view.trade is the Goldmaking tool shown (both modes) or, in Goblinomics, the trading page.
   function view:SyncChrome()
     self.trade = nil
-    if A.Mode.Pro() then
-      if self.page == "goldmaking" and self.pages.goldmaking then self.trade = UI.GoldMode(self.pages.goldmaking)
-      elseif self.tradeTabs[self.page] then self.trade = self.page end -- Ledger, Activity, Market, Bags, Stats
-    end
+    if self.page == "goldmaking" and rawget(self.pages, "goldmaking") then self.trade = UI.GoldMode(self.pages.goldmaking)
+    elseif A.Mode.Pro() and self.tradeTabs[self.page] then self.trade = self.page end -- Ledger, Activity, Market, Bags, Stats
     for k, tab in pairs(self.tradeTabs) do tab:SetSelected(k == self.trade) end
+    local sel = self.trade or self.page
+    for k, tab in pairs(self.tabs) do tab:SetSelected(k == sel) end
     local setup = self.page == "setup"
     nav:SetShown(not setup)
     gear:SetShown(not setup)
@@ -560,6 +592,8 @@ function UI.CreateLedgerView(parent, opts)
     if key == "goldmaking" and A.Mode.Pro() and not UI.GoldMode(self.pages.goldmaking) then
       key = "ledger"
     end
+    -- Ledger mode opens the Goldmaking page on its Ledger-mode tools only (Crafts)
+    if key == "goldmaking" and not A.Mode.Pro() and not UI.LedgerTool(UI.GoldMode(self.pages.goldmaking)) then return end
     if not self.pages[key] then return end -- builds the page on its first visit
     if key ~= "settings" and key ~= "setup" and key ~= "help" then
       self.prev = key
@@ -571,7 +605,6 @@ function UI.CreateLedgerView(parent, opts)
     local open = {} -- the built pages, collected first: nothing below may build one while the table is walked
     for k, page in pairs(self.pages) do open[k] = page end
     for k, page in pairs(open) do page.frame:SetShown(k == key) end
-    for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
     help:SetSelected(key == "help")
     self:SyncChrome()
@@ -671,8 +704,12 @@ function UI.CreateLedgerView(parent, opts)
     end)
   end)
   -- Mode switch: the nav, the box and the page follow. The page stays when it is a tab in the new mode too (Ledger,
-  -- Activity, Bags, Stats, Market) or no tab at all (Settings, Help); a page that is no tab in the new mode (Plan and
-  -- the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not change the mode do nothing.
+  -- Activity, Bags, Stats, Market, Crafts) or no tab at all (Settings, Help); a page that is no tab in the new mode (Plan
+  -- and the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not change the mode do nothing.
+  local function tabHere(key) -- the Goldmaking page is a Ledger-mode tab while it shows a Ledger-mode tool
+    if key == "goldmaking" and not A.Mode.Pro() then return UI.LedgerTool(UI.GoldMode(rawget(view.pages, "goldmaking"))) end
+    return UI.PageTab(key)
+  end
   local function applyMode()
     local pro = A.Mode.Pro()
     gob:SetChecked(pro)
@@ -680,10 +717,11 @@ function UI.CreateLedgerView(parent, opts)
     view.pro = pro
     layoutNav(S.theme)
     local p = view.page
-    if p and p ~= "settings" and p ~= "help" and p ~= "setup" and not UI.PageTab(p) then
+    if view.accounting and not tabHere(view.accounting) then view.accounting = nil end
+    if p and p ~= "settings" and p ~= "help" and p ~= "setup" and not tabHere(p) then
       view:SetPage("ledger") -- no tab in this mode: the Ledger page
     else
-      if view.prev and not UI.PageTab(view.prev) then view.prev = nil end -- Settings: its back button goes to the ledger page
+      if view.prev and not tabHere(view.prev) then view.prev = nil end -- Settings: its back button goes to the ledger page
       if view.page then view:Refresh() end -- the page stays: the mode's default range and the Ledger tools card follow
     end
     view:SyncChrome()

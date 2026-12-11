@@ -10,7 +10,7 @@ The title-bar switch selects the workspace.
 
 | Mode | Nav tabs |
 |---|---|
-| Ledger (default) | **Ledger** · Activity · Bags · Market · Stats (Farming joins with FAL-285) |
+| Ledger (default) | **Ledger** · Activity · Market · Crafts · Bags · Stats (Farming joins with FAL-285) |
 | Goblinomics | **Ledger** · Activity · Plan · Market · Sniper · Crafts · Disenchant · Vendor · Crates · Bags · Stats |
 
 Each page lists the modes where it is a tab (`UI.PAGES[i].modes`, FAL-290). A page that is no tab in the mode still opens through links and slash commands; the window shows it with no tab selected.
