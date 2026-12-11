@@ -5570,30 +5570,84 @@ do
     checkNoErrors("restore applies settings")
   end
 
-  -- key bindings: the capture button binds and clears the toggle key
+  -- key bindings: every row (toggle, Sniper scan and buy, Disenchant next) binds and clears through clicks and key presses
   do
-    local binds, cleared = {}, 0
     open("keys")
-    check(sp.keyButton and sp.clearKey, "key bindings section lacks the capture button")
+    local TOGGLE, SCAN, BUY = "AHLEDGER_TOGGLE", "AHLEDGER_SNIPE_SCAN", "AHLEDGER_SNIPE_BUY"
+    local DE = "CLICK AHLedgerDEButton:LeftButton"
+    local row = sp.keyRows and sp.keyRows[TOGGLE]
+    check(row and row.button and row.clear, "key bindings section lacks the capture button")
     check(visibleTexts():find("Toggle window", 1, true) and visibleTexts():find("Scan the next item", 1, true), "key bindings lacks the toggle and Sniper rows")
-    click(sp.keyButton, "capture key"); tickSeconds(0.3)
-    check(sp.keyButton:GetText() == "Press a key...", "capture should prompt for a key")
-    click(sp.keyButton, "capture key again"); tickSeconds(0.3)
-    check(sp.keyButton:GetText() ~= "Press a key...", "a second click should cancel the capture")
-    click(sp.keyButton, "capture key before leaving"); tickSeconds(0.3)
-    check(sp.capture.active, "capture should be on")
+    click(row.button, "capture key"); tickSeconds(0.3)
+    check(row.button:GetText() == "Press a key...", "capture should prompt for a key")
+    click(row.button, "capture key again"); tickSeconds(0.3)
+    check(row.button:GetText() ~= "Press a key...", "a second click should cancel the capture")
+    click(row.button, "capture key before leaving"); tickSeconds(0.3)
+    check(row.capture.active, "capture should be on")
     open("look")
-    check(not sp.capture.active, "capture should stop when the section is left")
+    check(not row.capture.active, "capture should stop when the section is left")
     open("keys")
-    click(sp.keyButton, "capture key before closing"); tickSeconds(0.3)
-    check(sp.capture.active, "capture should be on again")
+    click(row.button, "capture key before closing"); tickSeconds(0.3)
+    check(row.capture.active, "capture should be on again")
     click(view.gear, "cog closes Settings"); tickSeconds(0.3)
-    check(not sp.capture.active, "capture should stop when the page is closed")
+    check(not row.capture.active, "capture should stop when the page is closed")
     click(view.gear, "cog reopens Settings"); tickSeconds(0.3)
     open("keys")
-    click(sp.keyButton, "capture key before combat"); tickSeconds(0.3)
+    click(row.button, "capture key before combat"); tickSeconds(0.3)
     PG.fireEvent("PLAYER_REGEN_DISABLED")
-    check(not sp.capture.active, "capture should stop when combat starts")
+    check(not row.capture.active, "capture should stop when combat starts")
+
+    -- each Sniper and Disenchant row: click, press a key (Escape cancels, a bare modifier waits), Clear
+    local function pressKey(r, k, shift)
+      IsShiftKeyDown = function() return shift == true end
+      r.button:GetScript("OnKeyDown")(r.button, k)
+      IsShiftKeyDown = function() return false end
+    end
+    for _, d in ipairs({ { SCAN, "F7", "Scan the next item" }, { BUY, "F8", "Buy next (press again to confirm)" }, { DE, "F9", "Disenchant next" } }) do
+      local action, key, name = d[1], d[2], d[3]
+      local r = sp.keyRows and sp.keyRows[action]
+      check(r and r.button and r.clear, name .. " has no key button and Clear")
+      if r then
+        check(r.button:GetText() == "Not Bound" and not GetBindingKey(action), name .. " should start unbound")
+        PG.inCombat = true
+        click(r.button, name .. " key (combat)")
+        check(not r.capture.active, name .. " capture must not start in combat")
+        PG.inCombat = false
+        click(r.button, name .. " key"); tickSeconds(0.3)
+        check(r.button:GetText() == "Press a key...", name .. " click should start the capture")
+        pressKey(r, "LSHIFT")
+        check(r.capture.active, name .. ": a bare modifier should not end the capture")
+        pressKey(r, "ESCAPE")
+        check(not r.capture.active and r.button:GetText() == "Not Bound" and not GetBindingKey(action), name .. ": Escape should cancel")
+        click(r.button, name .. " key again"); tickSeconds(0.3)
+        pressKey(r, key)
+        check(GetBindingKey(action) == key, name .. " should bind " .. key .. ", got " .. tostring(GetBindingKey(action)))
+        check(PG.bindings[key] == action, name .. ": the game's binding set should hold " .. key)
+        check(r.button:GetText() == key, name .. " should show the bound key, shows " .. tostring(r.button:GetText()))
+        check(not r.capture.active, name .. " capture should end after the key")
+        PG.inCombat = true
+        click(r.clear, name .. " Clear (combat)")
+        check(GetBindingKey(action) == key, name .. " Clear must refuse in combat")
+        PG.inCombat = false
+        click(r.clear, name .. " Clear"); tickSeconds(0.3)
+        check(GetBindingKey(action) == nil and r.button:GetText() == "Not Bound", name .. " Clear did not unbind")
+      end
+    end
+    -- a key taken from another row leaves that row unbound and its button shows it; one capture at a time
+    local scan, buy = sp.keyRows[SCAN], sp.keyRows[BUY]
+    click(scan.button, "scan key"); tickSeconds(0.3)
+    pressKey(scan, "F7")
+    click(buy.button, "buy key"); tickSeconds(0.3)
+    pressKey(buy, "F7")
+    check(GetBindingKey(BUY) == "F7" and GetBindingKey(SCAN) == nil, "a key bound to a second row should leave the first")
+    check(scan.button:GetText() == "Not Bound" and buy.button:GetText() == "F7", "both buttons should show the new bindings")
+    click(scan.button, "scan key capture"); tickSeconds(0.3)
+    click(buy.button, "buy key capture"); tickSeconds(0.3)
+    check(buy.capture.active and not scan.capture.active and scan.button:GetText() == "Not Bound", "starting one capture should stop the other")
+    pressKey(buy, "ESCAPE")
+    click(buy.clear, "buy Clear"); tickSeconds(0.3)
+    check(GetBindingKey(BUY) == nil, "the buy key should clear")
+    checkNoErrors("key bindings rows")
     PG.settingsOpened = nil
     clickReveal(sp, "Open Key Bindings"); tickSeconds(0.3)
     checkNoErrors("open key bindings")
