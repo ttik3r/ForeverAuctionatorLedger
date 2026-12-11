@@ -249,10 +249,12 @@ local function canon(v, out)
     out[#out + 1] = tostring(v)
   end
 end
-local SKIP = { id = true, postingId = true, imp = true, mailT = true }
--- What happens to a posting after it is made (remaining, soldQty, state, endT, the auction id and fee, the AH it
--- was matched to) never makes two copies of it differ: an export taken while it was open matches the sold one.
-local POSTING_SKIP = { remaining = true, soldQty = true, state = true, endT = true, auctionID = true, cancelFee = true, ah = true }
+-- ah is derived (DB.MigrateAH fills a missing one at the next migration), so a record from an export taken before
+-- it was filled matches the filled copy
+local SKIP = { id = true, postingId = true, imp = true, mailT = true, ah = true }
+-- What happens to a posting after it is made (remaining, soldQty, state, endT, the auction id and fee) never makes
+-- two copies of it differ: an export taken while it was open matches the sold one.
+local POSTING_SKIP = { remaining = true, soldQty = true, state = true, endT = true, auctionID = true, cancelFee = true }
 -- A Journalator record is its import key (a hash of what Journalator logged: time, item, count, amounts,
 -- character, occurrence), so the fields the importer and its relink derive (state, ah, soldQty, endT, depositLost,
 -- the links) never make two copies of it differ.

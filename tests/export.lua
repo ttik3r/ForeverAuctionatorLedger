@@ -259,6 +259,12 @@ return function(A, eq, fresh, NOW)
     for _ in pairs(DB.Get().postings) do n = n + 1 end
     eq(n, 1, "merge: a posting that sold since the export is not added again")
     eq(res.added.postings, nil, "merge: no posting counted as added")
+    db.sales = { { id = DB.NextId(), t = NOW - 30, char = "Ann-Realm", house = "Realm-Alliance", itemID = 2770, itemName = "Copper Ore",
+      qty = 1, gross = 100, cut = 5 } }
+    str = X.Build(db, NOW)
+    db.sales[1].ah = "faction" -- filled by the next migration
+    res = X.Import(str, "merge")
+    eq(#DB.Get().sales .. "," .. tostring(res.added.sales), "1,nil", "merge: a sale whose AH was filled since the export is not added again")
   end
   do -- records with wrongly typed fields are left out of an import
     fresh()
