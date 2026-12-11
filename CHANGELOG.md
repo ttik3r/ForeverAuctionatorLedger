@@ -557,8 +557,8 @@ for the coming release wait in `changes/` until it is made (changes/README.md).
   like the rest of the block, while Auctionator shows the price of what one
   craft makes. The window redraws that tooltip every frame, which wiped the
   block before it was drawn.
-- **Goldmaking info line.** While deals are still loading, the line above a
-  Goldmaking list fits at the smallest window and the largest text: the
+- **Goblinomics info line.** While deals are still loading, the line above a
+  Goblinomics tool list fits at the smallest window and the largest text: the
   loading note moves to the (?) tooltip instead of running past the edge.
 - **Gold records are right after a /reload, in a group and at the mailbox.**
   A /reload no longer starts a new session, so the This session range keeps
