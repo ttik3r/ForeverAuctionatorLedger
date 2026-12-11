@@ -25,10 +25,16 @@
 --       -> copper a unit, demand(itemID) -> units the market takes a day (nil = unknown)
 --   Mobs(loot, coins, opts) -> { mob } by gold per kill   coins: coin loot records { t, char, amount, source };
 --       opts: price(itemID, vk). mob = { name, kills, coin, value, perKill, few, level (the newest recorded), zone (where
---       most of its loot was), inst (looted in an instance), drops = { [itemID] = { qty, kills, value } } }
---   DropFinder(mobs, query, nameOf, price) -> { { mob, name, n, m, rate, perKill } } by rate: the mobs that dropped an
---       item whose name holds query (lower case): n of m kills dropped one, perKill = the matching drops' value / m
---   Suggest(mobs, nameOf, n) -> up to n item names dropped on the most kills
+--       most of its loot was), inst (looted in an instance), drops = { [itemID] = { qty, kills, value } }, runs = { run }
+--       oldest first, secs (the runs' time), gph = (coin + value) per hour of it }; run = { start, secs, kills, value (the
+--       drops and the coin of its kills), gph }. A run is one character's kills of the mob with no gap over BREAK
+--       seconds between two; its time is last - first + PAD, as a gathering trip's.
+--   MobTotals(mobs) -> { value, coin, kills, secs, gph, best (the mob of the most gold per hour with FEW_KILLS kills or
+--       more, or nil) }
+--   Looted(mobs, query, nameOf) -> { { itemID, qty, value } } by value: the drops summed over the mobs, the ones whose
+--       name holds query (when it is not empty)
+--   ItemDrops(mobs, itemID) -> { { mob, n, m, rate, qty, value, perKill } } by rate: the mobs that dropped the item, on n
+--       of their m kills, perKill = the item's value / m
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
 local A = AHLedger
@@ -196,6 +202,36 @@ function F.WhatToGather(G, here, opts)
   return out
 end
 
+-- A mob's events of one character: the times of its kills (kt), and every value (items at their price, coin) with its
+-- time (vt, vv), which land in the run the time falls in.
+local function evOf(m, c)
+  local ev = m.ev[c]
+  if not ev then ev = { kt = {}, vt = {}, vv = {} }; m.ev[c] = ev end
+  return ev
+end
+
+-- The runs of one character's events: kill times split at gaps over BREAK, then each value into the last run that
+-- started at or before its time (binary search: O((n + v) log n)).
+local function runsOf(ev)
+  local kt, runs = ev.kt, {}
+  table.sort(kt)
+  for _, t in ipairs(kt) do
+    local r = runs[#runs]
+    if not r or t - r.last > F.BREAK then r = { start = t, last = t, kills = 0, value = 0 }; runs[#runs + 1] = r end
+    r.last, r.kills = t, r.kills + 1
+  end
+  if #runs == 0 then return runs end -- a character that only looted corpses another one opened
+  for i, t in ipairs(ev.vt) do
+    local lo, hi = 1, #runs
+    while lo < hi do
+      local mid = math.floor((lo + hi + 1) / 2)
+      if runs[mid].start <= t then lo = mid else hi = mid - 1 end
+    end
+    runs[lo].value = runs[lo].value + ev.vv[i]
+  end
+  return runs
+end
+
 function F.Mobs(loot, coins, opts)
   opts = opts or {}
   local price = opts.price or function() return 0 end
@@ -203,7 +239,7 @@ function F.Mobs(loot, coins, opts)
   local function mobOf(name)
     local m = byName[name]
     if not m then
-      m = { name = name, kills = 0, coin = 0, value = 0, drops = {}, zones = {}, corpses = {}, times = {} }
+      m = { name = name, kills = 0, coin = 0, value = 0, drops = {}, zones = {}, corpses = {}, times = {}, ev = {} }
       byName[name] = m
       mobs[#mobs + 1] = m
     end
@@ -212,15 +248,18 @@ function F.Mobs(loot, coins, opts)
   for _, r in ipairs(loot or {}) do
     if r.source == "mob" and type(r.sourceName) == "string" and r.guid and type(r.itemID) == "number" then
       local m = mobOf(r.sourceName)
+      local c, t = r.char or "", r.t or 0
       local corpse = m.corpses[r.guid]
-      if not corpse then corpse = {}; m.corpses[r.guid] = corpse; m.kills = m.kills + 1 end
-      local c = r.char or ""
+      if not corpse then corpse = { t = t, c = c }; m.corpses[r.guid] = corpse; m.kills = m.kills + 1
+      elseif t < corpse.t then corpse.t = t end
       local times = m.times[c]
       if not times then times = {}; m.times[c] = times end
-      times[#times + 1] = r.t or 0
+      times[#times + 1] = t
       local qty = type(r.qty) == "number" and r.qty or 1
       local v = qty * (price(r.itemID, r.vk) or 0)
       m.value = m.value + v
+      local ev = evOf(m, c)
+      ev.vt[#ev.vt + 1], ev.vv[#ev.vv + 1] = t, v
       local d = m.drops[r.itemID]
       if not d then d = { qty = 0, kills = 0, value = 0 }; m.drops[r.itemID] = d end
       d.qty, d.value = d.qty + qty, d.value + v
@@ -248,17 +287,41 @@ function F.Mobs(loot, coins, opts)
     local m = type(r.source) == "string" and byName[r.source] or nil
     if m and type(r.amount) == "number" and r.amount > 0 then
       m.coin = m.coin + r.amount
-      local times = m.times[r.char or ""]
-      if not (times and near(times, r.t or 0)) then m.kills = m.kills + 1 end
+      local c, t = r.char or "", r.t or 0
+      local times = m.times[c]
+      local ev = evOf(m, c)
+      ev.vt[#ev.vt + 1], ev.vv[#ev.vv + 1] = t, r.amount
+      if not (times and near(times, t)) then
+        m.kills = m.kills + 1
+        ev.kt[#ev.kt + 1] = t
+      end
     end
   end
   for _, m in ipairs(mobs) do
     m.perKill = m.kills > 0 and (m.coin + m.value) / m.kills or 0
     m.few = m.kills < F.FEW_KILLS
+    for _, corpse in pairs(m.corpses) do
+      local kt = evOf(m, corpse.c).kt
+      kt[#kt + 1] = corpse.t
+    end
+    local runs, secs = {}, 0
+    for _, ev in pairs(m.ev) do
+      for _, r in ipairs(runsOf(ev)) do
+        r.secs = r.last - r.start + F.PAD
+        r.gph, r.last = gph(r.value, r.secs), nil
+        secs = secs + r.secs
+        runs[#runs + 1] = r
+      end
+    end
+    table.sort(runs, function(a, b)
+      if a.start ~= b.start then return a.start < b.start end
+      return a.secs < b.secs
+    end)
+    m.runs, m.secs, m.gph = runs, secs, gph(m.coin + m.value, secs)
     local zone, n = nil, 0
     for z, c in pairs(m.zones) do if c > n or (c == n and z < zone) then zone, n = z, c end end
     m.zone = zone
-    m.corpses, m.times, m.zones, m.levelT = nil, nil, nil, nil
+    m.corpses, m.times, m.ev, m.zones, m.levelT = nil, nil, nil, nil, nil
   end
   table.sort(mobs, function(a, b)
     if a.perKill ~= b.perKill then return a.perKill > b.perKill end
@@ -267,57 +330,50 @@ function F.Mobs(loot, coins, opts)
   return mobs
 end
 
-function F.DropFinder(mobs, query, nameOf)
-  query = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
-  local out = {}
-  if query == "" then return out end
-  local match = {}
-  local function matches(id)
-    local hit = match[id]
-    if hit == nil then
-      local name = nameOf(id)
-      hit = type(name) == "string" and name:lower():find(query, 1, true) ~= nil
-      match[id] = hit
-    end
-    return hit
-  end
+function F.MobTotals(mobs)
+  local T = { value = 0, coin = 0, kills = 0, secs = 0 }
   for _, m in ipairs(mobs) do
-    local n, value, best, bestKills = 0, 0, nil, -1
+    T.value, T.coin, T.kills, T.secs = T.value + m.value, T.coin + m.coin, T.kills + m.kills, T.secs + m.secs
+    if m.kills >= F.FEW_KILLS and (not T.best or m.gph > T.best.gph) then T.best = m end
+  end
+  T.gph = gph(T.value + T.coin, T.secs)
+  return T
+end
+
+function F.Looted(mobs, query, nameOf)
+  query = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
+  local by, out = {}, {}
+  for _, m in ipairs(mobs) do
     for id, d in pairs(m.drops) do
-      if matches(id) then
-        n = math.max(n, d.kills)
-        value = value + d.value
-        if d.kills > bestKills or (d.kills == bestKills and id < best) then best, bestKills = id, d.kills end
-      end
+      local e = by[id]
+      if not e then e = { itemID = id, qty = 0, value = 0 }; by[id] = e end
+      e.qty, e.value = e.qty + d.qty, e.value + d.value
     end
-    if best and m.kills > 0 then
-      out[#out + 1] = { mob = m, itemID = best, n = n, m = m.kills, rate = n / m.kills, perKill = value / m.kills }
+  end
+  for id, e in pairs(by) do
+    local name = query ~= "" and nameOf(id)
+    if query == "" or (type(name) == "string" and name:lower():find(query, 1, true)) then out[#out + 1] = e end
+  end
+  table.sort(out, function(a, b)
+    if a.value ~= b.value then return a.value > b.value end
+    return a.itemID < b.itemID
+  end)
+  return out
+end
+
+function F.ItemDrops(mobs, itemID)
+  local out = {}
+  for _, m in ipairs(mobs) do
+    local d = m.drops[itemID]
+    if d and m.kills > 0 then
+      out[#out + 1] = { mob = m, n = d.kills, m = m.kills, rate = d.kills / m.kills, qty = d.qty, value = d.value,
+        perKill = d.value / m.kills }
     end
   end
   table.sort(out, function(a, b)
     if a.rate ~= b.rate then return a.rate > b.rate end
     return a.mob.name < b.mob.name
   end)
-  return out
-end
-
-function F.Suggest(mobs, nameOf, n)
-  local kills = {}
-  for _, m in ipairs(mobs) do
-    for id, d in pairs(m.drops) do kills[id] = (kills[id] or 0) + d.kills end
-  end
-  local ids = {}
-  for id in pairs(kills) do ids[#ids + 1] = id end
-  table.sort(ids, function(a, b)
-    if kills[a] ~= kills[b] then return kills[a] > kills[b] end
-    return a < b
-  end)
-  local out = {}
-  for _, id in ipairs(ids) do
-    local name = nameOf(id)
-    if type(name) == "string" and name ~= "" then out[#out + 1] = name end
-    if #out >= (n or 3) then break end
-  end
   return out
 end
 

@@ -111,20 +111,75 @@ return function(A, eq)
     eq(wolf.drops[1].kills, 2, "item 1 dropped on two corpses"); eq(wolf.level, 21, "the newest recorded level")
     eq(wolf.inst, nil, "wolf in the open world"); eq(mobs[1].inst, true, "ghoul in an instance"); eq(wolf.zone, "Z1", "zone")
     eq(wolf.few, true, "under FEW_KILLS kills: few")
-    -- Drop finder and suggestions
+    -- runs: one run here (kills at 100, 200 and the coin-only one at 400), PAD on top of its span
+    eq(#wolf.runs, 1, "the wolf kills are one run"); local run = wolf.runs[1]
+    eq(run.start, 100, "run start"); eq(run.kills, 3, "run kills, the coin-only kill included")
+    near(run.secs, 300 + F.PAD, "run secs = last - first + PAD"); near(run.value, 350, "run value = drops + coin")
+    near(run.gph, 350 * 3600 / (300 + F.PAD), "run gold per hour"); near(wolf.secs, run.secs, "mob secs = its runs' secs")
+    near(wolf.gph, 350 * 3600 / wolf.secs, "mob gold per hour = (coin + drops) / secs")
+    -- totals: the best mob needs FEW_KILLS kills
+    local tot = F.MobTotals(mobs)
+    eq(tot.kills, 4, "totals: kills"); near(tot.value, 250 + 1000, "totals: drops, the wolf's and the ghoul's"); near(tot.coin, 100, "totals: coin")
+    near(tot.secs, wolf.secs + mobs[1].secs, "totals: secs"); near(tot.gph, (1250 + 100) * 3600 / tot.secs, "totals: gold per hour")
+    eq(tot.best, nil, "no mob with FEW_KILLS kills: no best")
+    -- looted: items summed over the mobs, filtered by name, by value
     local names = { [1] = "Linen Cloth", [2] = "Wool Cloth", [3] = "Bone" }
     local function nameOf(id) return names[id] end
-    local hits = F.DropFinder(mobs, "  CLOTH ", nameOf)
-    eq(#hits, 1, "only the wolf dropped cloth"); eq(hits[1].n, 2, "on 2 of its kills"); eq(hits[1].m, 3, "of 3")
-    near(hits[1].perKill, 250 / 3, "per kill: the matching drops over the kills")
-    eq(#F.DropFinder(mobs, "", nameOf), 0, "no query: no rows"); eq(#F.DropFinder(mobs, "silk", nameOf), 0, "no match: no rows")
-    local sug = F.Suggest(mobs, nameOf, 2)
-    eq(sug[1], "Linen Cloth", "the item dropped on the most kills first"); eq(#sug, 2, "at most n")
+    local all = F.Looted(mobs, "", nameOf)
+    eq(#all, 3, "three items looted"); eq(all[1].itemID, 3, "by value"); eq(all[2].itemID, 1, "then the next value")
+    eq(all[2].qty, 2, "item 1 qty over the corpses"); near(all[2].value, 200, "item 1 value")
+    local cloth = F.Looted(mobs, "  CLOTH ", nameOf)
+    eq(#cloth, 2, "the name filter ignores case and spaces"); eq(cloth[1].itemID, 1, "cloth by value")
+    eq(#F.Looted(mobs, "silk", nameOf), 0, "no match: no rows")
+    -- item drops: the mobs that dropped it, by rate
+    local dr = F.ItemDrops(mobs, 1)
+    eq(#dr, 1, "only the wolf dropped item 1"); eq(dr[1].mob, wolf, "the mob"); eq(dr[1].n, 2, "on 2 of its kills")
+    eq(dr[1].m, 3, "of 3"); near(dr[1].rate, 2 / 3, "rate"); eq(dr[1].qty, 2, "qty"); near(dr[1].value, 200, "value")
+    near(dr[1].perKill, 200 / 3, "per kill = the drops' value over the mob's kills")
+    eq(#F.ItemDrops(mobs, 99), 0, "an item no mob dropped")
     -- recipe drops of the mobs killed, by price x drop %
     local index = { Wolf = { { itemID = 4, pct = 10 } }, Ghoul = { { itemID = 3, pct = 0.5 } }, Bear = { { itemID = 1, pct = 50 } } }
     local rd = F.RecipeDrops(mobs, price, index)
     eq(#rd, 2, "only mobs you killed"); eq(rd[1].itemID, 3, "by gold per kill"); near(rd[1].perKill, 5, "1000 x 0.5%")
     eq(rd[2].n, 0, "never looted it yourself"); eq(rd[2].m, 3, "of the wolf's kills")
+  end
+
+  -- ## runs: a gap over BREAK splits a mob's kills, each character has its own runs, coin-only kills count
+  do
+    local function k(t, guid, char) return { t = t, char = char or "A", itemID = 1, qty = 1, source = "mob", sourceName = "Boar", guid = guid } end
+    local d = 60 + 2 * F.BREAK + 1 -- over BREAK after c
+    local loot = { k(0, "a"), k(60, "b"), k(60 + F.BREAK, "c"), k(d, "d"), k(30, "e", "B") }
+    local coins = {
+      { t = d + 200, char = "A", amount = 500, source = "Boar" }, -- a coin-only kill inside the second run
+      { t = 1, char = "A", amount = 10, source = "Boar" }, -- the first corpse's coin
+    }
+    local boar = F.Mobs(loot, coins, { price = price })[1]
+    eq(#boar.runs, 3, "A's first run (a gap of exactly BREAK stays in it), A's second run, B's own run")
+    local a1, b1, a2 = boar.runs[1], boar.runs[2], boar.runs[3]
+    eq(a1.start, 0, "runs by start"); eq(b1.start, 30, "B's run"); eq(a2.start, d, "A's second run starts at its first kill")
+    eq(a1.kills, 3, "first run kills"); near(a1.secs, 60 + F.BREAK + F.PAD, "first run secs"); near(a1.value, 310, "first run: drops and the corpse's coin")
+    eq(b1.kills, 1, "B's one kill"); near(b1.secs, F.PAD, "a single kill counts PAD")
+    eq(a2.kills, 2, "the run's corpse and its coin-only kill"); near(a2.secs, 200 + F.PAD, "second run secs")
+    near(a2.value, 100 + 500, "second run value: the drop and the coin-only kill")
+    near(a2.gph, 600 * 3600 / a2.secs, "run gph")
+    eq(boar.kills, 6, "kills over every run"); near(boar.secs, a1.secs + b1.secs + a2.secs, "mob secs sum the runs")
+    -- a second character looting a corpse the first opened has no kill of its own: no run, no error
+    local shared = F.Mobs({ k(0, "s"), k(2, "s", "B") }, {}, { price = price })[1]
+    eq(shared.kills, 1, "one corpse, one kill"); eq(#shared.runs, 1, "only the first looter's run")
+  end
+
+  -- ## best mob: the highest gold per hour among mobs with FEW_KILLS kills or more
+  do
+    local loot, coins = {}, {}
+    local function grind(name, kills, step, coin)
+      for i = 1, kills do
+        loot[#loot + 1] = { t = i * step, char = "A", itemID = 1, qty = 1, source = "mob", sourceName = name, guid = name .. i }
+        coins[#coins + 1] = { t = i * step, char = "A", amount = coin, source = name }
+      end
+    end
+    grind("Slow", F.FEW_KILLS, 20, 10); grind("Fast", F.FEW_KILLS, 10, 10); grind("Lucky", F.FEW_KILLS - 1, 1, 10000)
+    local tot = F.MobTotals(F.Mobs(loot, coins, { price = price }))
+    eq(tot.best and tot.best.name, "Fast", "Lucky has the best rate but too few kills")
   end
 
   -- ## cost: a long grind of one mob. Joining each coin to its corpse looked at every item time of the mob, so 60k

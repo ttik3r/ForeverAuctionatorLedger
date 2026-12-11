@@ -1002,9 +1002,10 @@ function S.FitWidth(b, minW, pad)
 end
 
 -- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
--- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). An item { title = text } is a
--- heading in the menu, not a choice. dd.frame is the button and dd.Update() redraws its label (call it when the value
--- changed elsewhere).
+-- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
+-- widest choice, never under width, so no label truncates in a longer locale or a bigger text size). An item
+-- { title = text } is a heading in the menu, not a choice. dd.frame is the button and dd.Update() redraws its label (call
+-- it when the value or the choices changed elsewhere).
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
@@ -1018,11 +1019,23 @@ function S.Dropdown(parent, opts)
   dd.frame = b
   b.dropdown = dd
   function dd.Update()
-    local cur = opts.get()
+    local cur, label, widest = opts.get(), "", 0
     for _, it in ipairs(opts.items()) do
-      if it.value ~= nil and it.value == cur then b:SetText(it.text); return end
+      if it.value ~= nil and it.value == cur then label = it.text end
+      if opts.fit and it.text then
+        b.fs:SetText(it.text)
+        widest = math.max(widest, (b.fs.GetUnboundedStringWidth and b.fs:GetUnboundedStringWidth() or b.fs:GetStringWidth()) or 0)
+      end
     end
-    b:SetText("")
+    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 16)) end
+    b:SetText(label)
+  end
+  if opts.fit then
+    S.OnTextSize(function()
+      dd.Update()
+      if C_Timer and C_Timer.After then C_Timer.After(0, dd.Update) end -- the font may measure short until it is ready
+    end)
+    b:HookScript("OnShow", dd.Update)
   end
   dd.Update()
   return dd

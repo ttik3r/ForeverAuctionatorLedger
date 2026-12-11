@@ -1,0 +1,37 @@
+-- FAL-385: Market.HeldPrices, the prices behind the Bags page's Stash view: today's price and the price N days ago, both
+-- after the AH cut. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local M = A.Market
+  local real = A.History
+  local day = M.DayOf(NOW, M.Day0())
+  local hist = {
+    ["10"] = { { day = day - 9, low = 500 }, { day = day - 3, low = 800 }, { day = day, low = 1000 } },
+    ["11"] = { { day = day - 1, low = 300 } },
+    ["12"] = {},
+    ["13"] = { { day = day - 40, low = 900 }, { day = day, low = 1000 } },
+  }
+  local reads = 0
+  A.History = { Day0 = real and real.Day0, Stamp = function() return 1 end,
+    HomePrice = function(id, key) return ({ ["10"] = 1000, ["11"] = 300 })[tostring(key or id)] end,
+    History = function(key) reads = reads + 1; return hist[tostring(key)] or {} end }
+  local now, before = M.HeldPrices(NOW)
+  local cut = function(v) return M.AfterCut(v) end
+  eq(now(10), cut(1000), "today's price is after the cut")
+  eq(now("10"), cut(1000), "a key string works too")
+  eq(now(12), nil, "no price today: nil")
+  eq(before(10, 1), cut(800), "a day with no price: the newest priced day before it")
+  eq(before(10, 3), cut(800), "a day exactly N days ago counts")
+  eq(before(10, 7), cut(500), "7 days: the newest day at or before it")
+  eq(before(10, 30), nil, "nothing that old: nil")
+  eq(before(11, 1), cut(300), "yesterday's price")
+  eq(before(11, 3), nil, "the first price is newer than the window")
+  eq(before(12, 1), nil, "no history: nil")
+  eq(before(13, 7), nil, "the newest price before the window is months old: nil, not a 7d change against it")
+  eq(before(10, 6), nil, "the newest price is 3 days older than asked, past HELD_STALE_DAYS: nil")
+  local n = reads
+  before(10, 1); before(10, 7)
+  eq(reads, n, "a key's history is read once per pair")
+  A.History = nil
+  eq(select(2, M.HeldPrices(NOW))(10, 1), nil, "without Auctionator: nil")
+  A.History = real
+end

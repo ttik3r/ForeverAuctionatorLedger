@@ -18,6 +18,11 @@ local U, Q = A.Util, A.Query
 -- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
 local EMPTY = L["No vendor deals yet.\nScan the AH so Auctionator has prices."]
+-- The extra line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off).
+local function minHint()
+  local min = A.Market.MinDealProfit()
+  return min > 0 and "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(min)) or ""
+end
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 local CRAFT_EMPTY = L["No craft pays off at a vendor.\nOpen your profession windows and scan the AH."]
 
@@ -192,7 +197,7 @@ function UI.CreateVendorDealsList(parent, anchor)
     local rows, st = VD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
-    list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY)
+    list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local text = L["Items the AH sells under the vendor price (seen within a day).\nProfit = vendor price - AH price, no AH cut\n%d deals. Click: %s."]:format(
       st.under, L["add to a shopping list"])
     local short = L["Items under the vendor price: %d deals. Click: %s."]:format(st.under, L["add to a shopping list"])
@@ -223,7 +228,7 @@ function UI.CreateVendorDealsList(parent, anchor)
     local rows, st = VD.CraftCompute({})
     self.craftRows, self.craftStats, self.infoVersion = rows, st, VD.InfoVersion()
     self:SortCraft()
-    clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY)
+    clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
     local text = L["Recipes whose product a vendor buys for more than the materials cost.\nProfit = vendor price - materials, no AH cut\n%d of %d recipes pay off. Click a row: materials for %d crafts, up to break-even, on the list \"%s\"."]:format(
       st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
     local min = A.Market.MinDealProfit()
