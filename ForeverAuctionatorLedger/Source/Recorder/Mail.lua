@@ -60,10 +60,18 @@ function M.ParseSubject(subject)
   end
 end
 
--- m: {subject, money, daysLeft, wasRead, invoice = {GetInboxInvoiceInfo returns}}
+-- The subject of AH mail: ParseSubject's kind, name and count, or nil on mail a player can answer (canReply set:
+-- any readable true value). A player can type an AH subject but can't send mail that cannot be answered; a client
+-- that does not say (canReply nil or secret) is trusted.
+function M.AHSubject(subject, canReply)
+  if A.Util.Readable(canReply) and canReply then return nil end
+  return M.ParseSubject(subject)
+end
+
+-- m: {subject, money, daysLeft, wasRead, canReply, invoice = {GetInboxInvoiceInfo returns}}
 -- Returns a normalised event or nil. Returns "retry" when data is not loaded yet.
 function M.Classify(m)
-  local subjKind, subjName, subjCount = M.ParseSubject(m.subject)
+  local subjKind, subjName, subjCount = M.AHSubject(m.subject, m.canReply)
   local inv = m.invoice or {}
   local itype = inv[1]
   if itype == "seller" or itype == "buyer" then
@@ -326,14 +334,14 @@ function M.NoteTake(i)
 end
 
 local function readMail(i)
-  local _, _, _, subject, money, _, daysLeft, _, wasRead = GetInboxHeaderInfo(i)
+  local _, _, _, subject, money, _, daysLeft, _, wasRead, _, _, canReply = GetInboxHeaderInfo(i)
   if not subject or subject == RETRIEVING_DATA then return nil end
   local link
   if GetInboxItemLink then
     local okL, l = pcall(GetInboxItemLink, i, 1)
     if okL then link = A.Util.ReadableString(l, "mail item link") end
   end
-  return { subject = subject, money = money, daysLeft = daysLeft, wasRead = wasRead,
+  return { subject = subject, money = money, daysLeft = daysLeft, wasRead = wasRead, canReply = canReply,
            invoice = { GetInboxInvoiceInfo(i) }, link = link }
 end
 
@@ -382,7 +390,7 @@ function M.Scan(opts)
   local sw, occs, pnow = {}, {}, time()
   for i = 1, n do
     local m = mails[i]
-    local kind, name, count = M.ParseSubject(m and m.subject)
+    local kind, name, count = M.AHSubject(m and m.subject, m and m.canReply)
     if kind == "sold" or kind == "won" then
       local t = sendTimeOf(m.daysLeft, pnow)
       -- occ numbers the mails of one subject in this scan; occOld the old "<subject>|<send hour>:<occurrence>"

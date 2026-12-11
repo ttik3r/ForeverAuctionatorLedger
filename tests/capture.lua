@@ -135,6 +135,37 @@ return function(A, eq, fresh, NOW)
   A.Posting.OnCancel(904)
   money = 99350; A.Posting.OnMoney()
   eq(cd.cancelFee, 50, "a real fee after the purchase still counts")
+  -- FAL-380: the cancel mail closes the auction the player cancelled, not the oldest posting of the same stack, and
+  -- its record carries that auction's fee
+  time = function() return NOW + 1200 end
+  local older = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 5, unit = 300, duration = 1 })
+  local newer = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 5, unit = 300, duration = 1 })
+  older.state, older.auctionID, newer.state, newer.auctionID = "open", 905, "open", 906
+  money = 100000
+  A.Posting.OnCancel(906)
+  money = 99750; A.Posting.OnMoney()
+  local moss = A.Match.RecordFailure("cancelled", { itemName = "Moss", itemID = 17, qty = 5, t = NOW + 1260 })
+  eq(moss.postingId, newer.id, "a cancel mail closes the cancelled auction, not the older twin")
+  eq(moss.fee, 250, "the cancel record carries the cancelled auction's fee")
+  eq(older.state, "open", "the older twin stays open")
+  -- two twins cancelled in a row, in the same second, the newer first: the mails close them in that order
+  local c1 = A.Posting.Add({ itemID = 18, link = "|Hitem:18::|h[Clover]|h", qty = 5, unit = 300, duration = 1 })
+  local c2 = A.Posting.Add({ itemID = 18, link = "|Hitem:18::|h[Clover]|h", qty = 5, unit = 300, duration = 1 })
+  local c3 = A.Posting.Add({ itemID = 18, link = "|Hitem:18::|h[Clover]|h", qty = 5, unit = 300, duration = 1 })
+  c1.state, c1.auctionID, c2.state, c2.auctionID, c3.state, c3.auctionID = "open", 907, "open", 908, "open", 909
+  time = function() return NOW + 1300 end
+  money = 100000
+  A.Posting.OnCancel(909)
+  money = 99750; A.Posting.OnMoney()
+  A.Posting.OnCancel(907)
+  money = 99650; A.Posting.OnMoney()
+  local first = A.Match.RecordFailure("cancelled", { itemName = "Clover", itemID = 18, qty = 5, t = NOW + 1360 })
+  local second = A.Match.RecordFailure("cancelled", { itemName = "Clover", itemID = 18, qty = 5, t = NOW + 1361 })
+  eq(first.postingId, c3.id, "the first cancel mail closes the auction cancelled first")
+  eq(first.fee, 250, "the first cancel mail carries the first cancel's fee")
+  eq(second.postingId, c1.id, "the second cancel mail closes the auction cancelled second")
+  eq(second.fee, 100, "the second cancel mail carries the second cancel's fee")
+  eq(c2.state, "open", "the twin nobody cancelled stays open")
 
   -- the migration clears a fee that is a purchase's price, and the failure that copied it
   local mdb = { version = 0, settings = {},

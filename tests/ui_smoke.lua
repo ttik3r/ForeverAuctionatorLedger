@@ -445,7 +445,7 @@ end
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "Auction house", "Total",
+for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "NEXT MOVE", "PROFIT CURVE", "Auction house", "Total",
   "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
@@ -460,7 +460,7 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
       return tx:find(head .. " · " .. longName, 1, true) or tx:find(head .. " · " .. short, 1, true)
     end
     check(has("NET"), where .. ": the Net tile does not name the range")
-    check(has("CHANGE THIS WEEK") or has("CHANGE"), where .. ": the Change tile does not name the range")
+    check(has("NEXT MOVE") or has("NEXT"), where .. ": the Next move tile does not name the range")
     check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
     check(has("WHERE GOLD CAME FROM") or has("SOURCES"), where .. ": where gold came from does not name the range")
   end
@@ -1173,6 +1173,23 @@ do
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(not visibleTexts():find("Craft stocks", 1, true), "Stats > Crafts still has the old craft stocks box")
   end
+  do -- FAL-383: the Buyers headline follows a new character pick without the section being opened
+    click(sp.rows.overview, "stats Overview before a character pick"); tickSeconds(0.2)
+    local db = A.DB.Get()
+    local function head() return ((sp.rows.buyers.headText or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    local function want() return tostring(A.StatsMore.Buyers(db, A.UI.Range(), A.UI.state.char, time(), A.UI.Extra()).distinct) end
+    check(head() == want(), "Stats: the Buyers headline " .. head() .. " should be the account's " .. want())
+    local pick
+    for _, c in ipairs(A.Query.Chars(db, A.Util.Ruleset())) do
+      A.UI.state.char = c
+      if want() ~= head() and want() ~= "0" then pick = c; break end
+    end
+    check(pick, "Stats: the playground data has no character with a buyer count of its own")
+    sp:Refresh(); tickSeconds(0.2)
+    check(sp.section == "overview" and head() == want(), "Stats: the Buyers headline should follow the character picked: " .. head() .. " vs " .. want())
+    A.UI.state.char = nil
+    sp:Refresh(); tickSeconds(0.2)
+  end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
@@ -1180,6 +1197,26 @@ do
     click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
   end
   check(sp.stats.empty, "stats should be empty for an unknown character")
+  do -- FAL-383: a character with gold from quests or loot but no AH record still gets Money's all-gold table
+    local db = A.DB.Get()
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 3600, char = "Quester-Nowhere", kind = "quest", amount = 123400, source = "Quest" }
+    A.Data.Changed()
+    A.UI.state.char = "Quester-Nowhere"
+    sp:Refresh(); tickSeconds(0.3)
+    click(sp.rows.money, "stats Money with only quest gold"); tickSeconds(0.2); checkNoErrors("stats money other gold only")
+    check(sp.stats.empty and sp.sections.money:IsShown(), "Stats > Money should show the quest gold of a character without AH records")
+    local t = visibleTexts()
+    check(t:find("All gold, by source", 1, true) and not t:find("Nothing recorded in this range", 1, true),
+      "Stats > Money should show All gold, by source and no Nothing recorded")
+    click(sp.rows.overview, "stats Overview with only quest gold"); tickSeconds(0.2); checkNoErrors("stats overview other gold only")
+    check(sp.sections.overview:IsShown() and sp.overview and sp.overview.allNet == 123400, "Stats > Overview should show the All gold net of the quest gold")
+    click(sp.rows.fees, "stats Fees with only quest gold"); tickSeconds(0.2)
+    check(not sp.sections.fees:IsShown() and visibleTexts():find("Nothing recorded in this range", 1, true), "Stats > Fees has no AH record to show")
+    table.remove(db.other)
+    A.Data.Changed()
+    A.UI.state.char = "Nobody-Nowhere"
+    sp:Refresh(); tickSeconds(0.3)
+  end
   do -- Phases stays usable with no records: markers and their empty states; raid prep is a target set now
     click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
     check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
@@ -1544,6 +1581,31 @@ end
 check(not rowWhere(function(d) return d.kind == "gold" end), "the Market list should hold no gold rows")
 mv:Select(A.Market.GOLD_KEY)
 tickSeconds(0.5); checkNoErrors("gold")
+-- AH Gold Gains export: the chart's buckets, hours for a day or less, days beyond
+do
+  local savedRange = A.UI.Range()
+  local db = A.DB.Get()
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = time() - 120, itemName = "Hourly export item", qty = 1, gross = 5000,
+    cut = 0, depositBack = 0, char = "Aldric-Normal", house = "Normal-Alliance" }
+  A.Data.Changed()
+  for _, c in ipairs({ { "1d", "^%d+%-%d+%-%d+ %d+:00$" }, { "all", "^%d+%-%d+%-%d+$" } }) do
+    A.UI.SetRange(c[1]); A.UI.ChangedNow(); tickSeconds(0.3)
+    local csv = mv.detail:Export() or ""
+    local rows, bad = 0, 0
+    for d in csv:gmatch("\n([^,\n]*),") do
+      rows = rows + 1
+      if not d:find(c[2]) then bad = bad + 1 end
+    end
+    local now = time()
+    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now), A.Market.StartT(c[1], now), now)
+    check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0 and rows == #spec.points,
+      "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows
+      .. " off, chart " .. #spec.points .. ")")
+    check(spec.price and spec.price.base == 0, "the profit curve's fill should run to 0 at " .. c[1])
+  end
+  table.remove(db.sales); A.Data.Changed()
+  A.UI.SetRange(savedRange); A.UI.ChangedNow(); tickSeconds(0.3)
+end
 -- Title bar gold: what the account holds (wallet snapshots); click opens gold held over time in Market
 do
   local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time())

@@ -55,10 +55,12 @@ local function priceFits(unit, posted)
 end
 
 -- How well posting p fits a record of qty units (a sale at unit price unit; unit is nil for a failure) at time t,
--- as a score: a posting from before the record outranks the rest, then one at the sale's price, then one of the
--- same quantity. Equal scores go to the older posting (the caller breaks the tie by id).
+-- as a score: for a cancel, a posting the player cancelled (cancelN, Posting.OnCancel) outranks the rest; then a
+-- posting from before the record, then one at the sale's price, then one of the same quantity. Equal scores go to
+-- the first cancelled, else the older posting (the caller breaks the tie, see before).
 local function fit(p, qty, unit, doneState, t)
   local s = t and plausible(p, doneState, t) and 4 or 0
+  if doneState == "cancelled" and p.cancelN then s = s + 8 end
   if priceFits(unit, p.unit) then s = s + 2 end
   if p.remaining == qty or p.qty == qty then s = s + 1 end
   return s
@@ -83,14 +85,20 @@ local function gather(itemName, itemID, char)
   return open, imported
 end
 
--- The best fitting open posting of the list with enough remaining (see fit), the oldest among equals.
--- strict: only a plausible one.
+-- Whether p goes before q at an equal fit: for a cancel, the one cancelled first; else the older posting.
+local function before(p, q, doneState)
+  if doneState == "cancelled" and p.cancelN and q.cancelN and p.cancelN ~= q.cancelN then return p.cancelN < q.cancelN end
+  return p.id < q.id
+end
+
+-- The best fitting open posting of the list with enough remaining (see fit), the first in order among equals
+-- (see before). strict: only a plausible one.
 local function pickOpen(list, qty, unit, doneState, t, strict)
   local best, bs
   for _, p in ipairs(list or {}) do
     if p.state == "open" and (p.remaining or 0) >= qty and (not strict or not t or plausible(p, doneState, t)) then
       local s = fit(p, qty, unit, doneState, t)
-      if not best or s > bs or (s == bs and p.id < best.id) then best, bs = p, s end
+      if not best or s > bs or (s == bs and before(p, best, doneState)) then best, bs = p, s end
     end
   end
   return best, bs

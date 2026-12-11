@@ -475,7 +475,8 @@ end
 
 local function readable(v) if A.Util.Readable(v) then return v end end
 
--- The mails with gold to take now, highest index first: { n, money, list = { { i, money, sender, subject, days } } }.
+-- The mails with gold to take now, highest index first:
+-- { n, money, list = { { i, money, sender, subject, days, canReply } } }.
 -- Only a readable C.O.D. of 0 counts as none: taking the gold of a C.O.D. mail is never right.
 function MH.GoldScan()
   local out = { n = 0, money = 0, list = {} }
@@ -483,11 +484,11 @@ function MH.GoldScan()
   local ok, n = pcall(GetInboxNumItems)
   if not (ok and number(n)) then return out end
   for i = n, 1, -1 do
-    local okH, _, _, sender, subject, money, cod, daysLeft = pcall(GetInboxHeaderInfo, i)
+    local okH, _, _, sender, subject, money, cod, daysLeft, _, _, _, _, canReply = pcall(GetInboxHeaderInfo, i)
     if okH and number(money) and money > 0 and number(cod) and cod == 0 then
       out.n, out.money = out.n + 1, out.money + money
       out.list[#out.list + 1] = { i = i, money = money, sender = readable(sender), subject = readable(subject),
-        days = number(daysLeft) and daysLeft or nil }
+        days = number(daysLeft) and daysLeft or nil, canReply = canReply }
     end
   end
   return out
@@ -553,8 +554,8 @@ end
 -- records the sale in full (buyer, cut, deposit) instead of estimating it from the gold taken. True when it read
 -- the mail: the invoice may arrive only with the next update, so the caller takes the gold on the next step.
 local function openInvoice(e)
-  if type(GetInboxText) ~= "function" or not (A.Mail and A.Mail.ParseSubject) then return false end
-  if A.Mail.ParseSubject(e.subject) ~= "sold" then return false end
+  if type(GetInboxText) ~= "function" or not (A.Mail and A.Mail.AHSubject) then return false end
+  if A.Mail.AHSubject(e.subject, e.canReply) ~= "sold" then return false end
   if type(GetInboxInvoiceInfo) == "function" then
     local ok, itype = pcall(GetInboxInvoiceInfo, e.i)
     if ok and A.Util.Readable(itype) and itype == "seller" then return false end

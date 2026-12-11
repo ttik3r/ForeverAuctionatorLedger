@@ -11,6 +11,7 @@
 --   formatX(day)    -> label; tooltip(point, tip) fills GameTooltip
 --   price = { mode = "line"|"candles", ymin, ymax, ticks = {...}, format(v),
 --             pts = { {day, lo, hi, up, open, close, val} }  -- open/close: real candle; val: line price, markers = { {day, y, kind = "buy"|"sell"} },
+--             base            -- line mode: the value the faint fill under the line runs to (default: the axis bottom)
 --             band = { {day, lo, hi} }              -- shaded band (Bollinger)
 --             lines = { { key = "blue"|"orange"|..., pts = { {day, v} } } }  -- indicator lines (colour token of the skin)
 --             refs = { { label, v, key = colour token } } }  -- dashed horizontal lines with a tag on the right axis
@@ -360,7 +361,8 @@ function C.Create(parent, opts)
                 for k = 0, steps - 1 do
                   local cx = px + (x - px) * k / steps
                   local cy = py + (y - py) * (k + 0.5) / steps
-                  rect(grid, cx, cy, (x - px) / steps + 0.5, tm + priceH - cy, AREA, AREA[4])
+                  local by = price.base and yOf(price.base) or tm + priceH -- the fill runs to the baseline, else the axis bottom
+                  rect(grid, cx, math.min(cy, by), (x - px) / steps + 0.5, math.abs(by - cy), AREA, AREA[4])
                 end
               end
             end
@@ -539,20 +541,25 @@ end
 
 -- Spec for the profit curve: cumulative net cash as the line, daily net as signed bars. other (optional): Other
 -- records counted in (Market.NetSeries); the bars then split each day into the AH (green / red) and the other gold
--- (blue). Returns spec, series (Market.NetSeries points).
+-- (blue). A range of a day or less draws one bar per hour (Market.CurveStep). Returns spec, series
+-- (Market.NetSeries points).
 function C.GoldSpec(db, startT, now, other)
   local M, U, S = A.Market, A.Util, UI.Skin
-  local series = M.NetSeries(db, startT, now, M.Day0(), other)
-  local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day)) end,
+  local step = M.CurveStep(startT, now)
+  local hourly = step < 86400
+  local day0 = M.Day0()
+  local series = M.NetSeries(db, startT, now, day0, other, step)
+  local spec = { points = series,
+    formatX = function(day) return date(hourly and "%H:00" or "%m/%d", day * step + day0) end,
     tooltip = function(p, tip)
-      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
+      tip:AddLine(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", p.t), 1, 1, 1)
       tip:AddLine(L["In: %s"]:format(U.Coins(p.inn, true)), 0.3, 1, 0.3)
       tip:AddLine(L["Out: %s"]:format(U.Coins(p.out, true)), 1, 0.3, 0.3)
       if other then
         tip:AddLine(L["Auction house: %s"]:format(U.SignedMoney(p.ah)), 0.8, 0.8, 0.8)
         tip:AddLine(L["Other gold: %s"]:format(U.SignedMoney(p.other)), 0.8, 0.8, 0.8)
       end
-      tip:AddLine(L["Day net: %s"]:format(U.SignedMoney(p.net)), 1, 1, 1)
+      tip:AddLine((hourly and L["Hour net: %s"] or L["Day net: %s"]):format(U.SignedMoney(p.net)), 1, 1, 1)
       tip:AddLine(L["Total: %s"]:format(U.SignedMoney(p.cum)), 1, 0.82, 0)
     end }
   if #series == 0 then
@@ -573,9 +580,9 @@ function C.GoldSpec(db, startT, now, other)
     pp[i] = { day = p.day, lo = p.cum }
     bp[i] = other and { day = p.day, a = p.ah, b = p.other } or { day = p.day, a = p.net }
   end
-  if #series < 2 then spec.message = L["Only one day of records so far"] end
+  if #series < 2 then spec.message = hourly and L["Only one hour of records so far"] or L["Only one day of records so far"] end
   local ymin, ymax, ticks = M.Scale(math.min(lo, 0), math.max(hi, 0), 4)
-  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp, base = 0 }
   spec.bars = { mode = other and "split" or "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
     title = other and (S.Color(L["AH"], "green") .. "  " .. S.Color(L["Other"], "blue")) or nil,
     labels = { U.CoinsUnit(math.max(nhi, 0)), U.CoinsUnit(math.min(nlo, 0)) } }

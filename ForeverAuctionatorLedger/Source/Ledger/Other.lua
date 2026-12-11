@@ -197,10 +197,16 @@ end
 
 -- ## Mail -------------------------------------------------------------------------------------
 
--- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice).
-function O.IsAHMail(subject, invoiceType)
+-- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice). A player's mail (canReply set, see
+-- Mail.AHSubject) is never AH mail, whatever its subject. An outbid mail returns the player's own bid: no income either.
+local outbidPat
+function O.IsAHMail(subject, invoiceType, canReply)
   if invoiceType == "seller" or invoiceType == "buyer" then return true end
-  return A.Mail and A.Mail.ParseSubject(subject) ~= nil or false
+  if U.Readable(canReply) and canReply then return false end
+  if A.Mail and A.Mail.ParseSubject(subject) ~= nil then return true end
+  outbidPat = outbidPat or U.PatternFromGlobal(U.Global("AUCTION_OUTBID_MAIL_SUBJECT", "Outbid on %s"))
+  subject = U.ReadableString(subject, "mail subject")
+  return subject ~= nil and subject:match(outbidPat) ~= nil
 end
 
 local function mailSource(m, prefix)
@@ -211,11 +217,11 @@ local function mailSource(m, prefix)
   return s
 end
 
--- m: { sender, subject, money, cod, invoiceType }; what = "money" (TakeInboxMoney), "item" (TakeInboxItem:
+-- m: { sender, subject, money, cod, invoiceType, canReply }; what = "money" (TakeInboxMoney), "item" (TakeInboxItem:
 -- pays the COD) or "all" (AutoLootMailItem: money and items). Returns a list of records (kind, amount, source).
 function O.MailTake(m, what)
   local out = {}
-  if O.IsAHMail(m.subject, m.invoiceType) then return out end
+  if O.IsAHMail(m.subject, m.invoiceType, m.canReply) then return out end
   if (what == "money" or what == "all") and (m.money or 0) > 0 then
     out[#out + 1] = { kind = "mail", amount = m.money, source = mailSource(m) }
   end
