@@ -12,7 +12,8 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "shopping", "ahVisits", "version" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "shopping", "ahVisits",
+  "destroys", "restrictedFixed", "twinsFixed", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -249,25 +250,62 @@ local function canon(v, out)
   end
 end
 local SKIP = { id = true, postingId = true, imp = true, mailT = true }
+-- What happens to a posting after it is made (remaining, soldQty, state, endT, the auction id and fee, the AH it
+-- was matched to) never makes two copies of it differ: an export taken while it was open matches the sold one.
+local POSTING_SKIP = { remaining = true, soldQty = true, state = true, endT = true, auctionID = true, cancelFee = true, ah = true }
 -- A Journalator record is its import key (a hash of what Journalator logged: time, item, count, amounts,
 -- character, occurrence), so the fields the importer and its relink derive (state, ah, soldQty, endT, depositLost,
 -- the links) never make two copies of it differ.
 -- The FAL-306 clamp is read the same way on both sides, so an export from before it matches the clamped save and
--- the other way round: a sale by its mail time (mailT, else t), a posting's endT no later than its auction's end.
+-- the other way round: a sale by its mail time (mailT, else t).
 local function identity(rec, isPosting)
   if rec.src == "journalator" and type(rec.key) == "string" then return "src=journalator,key=" .. rec.key end
   local out = {}
   local keys = {}
-  for k in pairs(rec) do if not SKIP[k] and not (isPosting and k == "state") then keys[#keys + 1] = k end end
+  for k in pairs(rec) do if not SKIP[k] and not (isPosting and POSTING_SKIP[k]) then keys[#keys + 1] = k end end
   table.sort(keys)
-  local endOf = isPosting and A.Match.EndOf(rec)
   for _, k in ipairs(keys) do
     local v = rec[k]
-    if k == "t" and not isPosting and rec.mailT ~= nil then v = rec.mailT
-    elseif k == "endT" and endOf and type(v) == "number" and v > endOf then v = endOf end
+    if k == "t" and not isPosting and rec.mailT ~= nil then v = rec.mailT end
     out[#out + 1] = k .. "="; canon(v, out); out[#out + 1] = ","
   end
   return table.concat(out)
+end
+
+-- ## Record checks ------------------------------------------------------------------
+-- A record from an import string is used only when its fields have the types every query relies on: the time (a
+-- session's start) a number, the amounts and counts numbers when present, the character, house and item name text.
+local NUMBER_FIELDS = { "t", "qty", "gross", "cut", "depositBack", "price", "unit", "deposit", "remaining", "soldQty", "endT",
+  "mailT", "amount", "depositLost", "cancelFee", "start", "stop", "itemID" }
+local TEXT_FIELDS = { "char", "house", "itemName" }
+local function wellTyped(r, name)
+  if type(r) ~= "table" or type(r[name == "sessions" and "start" or "t"]) ~= "number" then return false end
+  for _, k in ipairs(NUMBER_FIELDS) do if r[k] ~= nil and type(r[k]) ~= "number" then return false end end
+  for _, k in ipairs(TEXT_FIELDS) do if r[k] ~= nil and type(r[k]) ~= "string" then return false end end
+  return true
+end
+
+-- Drops the badly typed records from parsed data, live and archived. Returns how many it dropped.
+local function dropBadRecords(data)
+  local n = 0
+  local function filter(t, name)
+    if type(t) ~= "table" then return end
+    if name == "postings" then
+      for k, r in pairs(t) do if not wellTyped(r, name) then t[k] = nil; n = n + 1 end end
+      return
+    end
+    local keep = {}
+    for _, r in ipairs(t) do if wellTyped(r, name) then keep[#keep + 1] = r else n = n + 1 end end
+    for i = #t, 1, -1 do t[i] = nil end
+    for i, r in ipairs(keep) do t[i] = r end
+  end
+  for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" }) do
+    filter(data[name], name)
+    for _, m in pairs(type(data.archive) == "table" and data.archive or {}) do
+      if type(m) == "table" then filter(m[name], name) end
+    end
+  end
+  return n
 end
 
 -- every record of one kind in a db, live then each archive month: fn(rec, month or nil)
@@ -505,23 +543,50 @@ function X.Merge(db, data)
       while #list > cap do table.remove(list, 1) end
     end
   end
+  if type(data.destroys) == "table" then
+    local n, dup = X.MergeDestroys(db, data.destroys)
+    res.skipped = res.skipped + dup
+    if n > 0 then tally("destroys", n) end
+  end
   return res
 end
 
+-- Adds the measured destroy results (db.destroys, Ledger/Destroy.lua) of `list` that db lacks (same fields), keeping
+-- them oldest first. Returns how many it added and how many were there already.
+function X.MergeDestroys(db, list)
+  db.destroys = type(db.destroys) == "table" and db.destroys or {}
+  local mine, seen, n, dup = db.destroys, {}, 0, 0
+  local function key(v) local out = {}; canon(v, out); return table.concat(out) end
+  for _, v in ipairs(mine) do seen[key(v)] = true end
+  for _, v in ipairs(list) do
+    if type(v) == "table" and type(v.t) == "number" and type(v.srcItemID) == "number" and type(v.results) == "table" then
+      local k = key(v)
+      if not seen[k] then seen[k] = true; mine[#mine + 1] = v; n = n + 1 else dup = dup + 1 end
+    end
+  end
+  if n > 0 then table.sort(mine, function(a, b) return (tonumber(a.t) or 0) < (tonumber(b.t) or 0) end) end
+  return n, dup
+end
+
 -- Import a string. mode "merge" adds what is missing, "replace" swaps the records and settings for the
--- string's. A safety copy is taken first (`/fal restore safety` undoes it). Returns a result table or nil, reason.
+-- string's, keeping the destroy results measured here. Records whose fields have the wrong types are left out
+-- (res.dropped). A safety copy is taken first (`/fal restore safety` undoes it). Returns a result table or nil, reason.
 function X.Import(str, mode)
   local p, why = X.Parse(str)
   if not p then return nil, why end
   A.DB.Safety("before import")
+  local bad = dropBadRecords(p.data)
   local res
   if mode == "replace" then
+    local measured = A.DB.Get().destroys
     A.DB.ApplyData(p.data)
+    if type(measured) == "table" then X.MergeDestroys(A.DB.Get(), measured) end
     res = { replaced = true, counts = A.DB.Counts(A.DB.Get()) }
   else
     res = X.Merge(A.DB.Get(), p.data)
     A.DB.Remigrate() -- the merged records get the key repairs at the next login
   end
+  res.dropped = bad
   if A.Archive and A.Archive.Invalidate then A.Archive.Invalidate() end
   if A.Data and A.Data.Changed then A.Data.Changed() end
   return res
