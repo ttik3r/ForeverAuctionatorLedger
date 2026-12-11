@@ -131,13 +131,14 @@ function SC.Each(db, now, ah, fn)
 end
 
 -- The parts of SC.Build(db, now, ah) that every AH shares, as steps (fn()) for a caller that spreads its work over
--- frames (DEDeals' walk): the window's posting list, then the outcomes, both kept for the trade version. A build
--- after them is the pass over the postings only.
+-- frames (DEDeals' walk): the window's posting list (Query.PostingListSteps, three steps), then the outcomes, both kept
+-- for the trade version. A build after them is the pass over the postings only.
 function SC.Steps(db, now)
   db = db or A.DB.Get()
   local startT = now - SC.WINDOW_DAYS * 86400
-  return { function() A.Query.PostingList(A.Archive.View(db, startT), startT) end,
-    function() outcomesOf(A.Archive.View(db, startT)) end }
+  local steps = A.Query.PostingListSteps(A.Archive.View(db, startT), startT)
+  steps[#steps + 1] = function() outcomesOf(A.Archive.View(db, startT)) end
+  return steps
 end
 
 -- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, closed (postings sold out, cancelled or ended),
