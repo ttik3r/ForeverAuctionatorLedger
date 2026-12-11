@@ -100,6 +100,7 @@ Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Data/RecipeSources.lua
 Source/Ledger/RecipeSources.lua
+Source/Ledger/Farming.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/ScanDiff.lua
@@ -137,6 +138,7 @@ Source/UI/OtherActivity.lua
 Source/UI/ManualEntry.lua
 Source/UI/ResetDialog.lua
 Source/UI/ActivityPage.lua
+Source/UI/FarmingPage.lua
 Source/UI/DEDealsList.lua
 Source/UI/VendorDealsList.lua
 Source/UI/CratesList.lua

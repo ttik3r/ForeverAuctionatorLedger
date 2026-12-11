@@ -24,6 +24,9 @@ M.GROUPS = {
 -- module without any. note: always shown, dim. uses: { { key, lost } } what this module loses while `key` is off (lost reads after
 -- "<module> is off:" on the dependent's row and after "<dependent>:" on the row of the module that is off).
 M.LIST = {
+  { key = "farming", group = "pages", label = L["Farming"], page = "farming",
+    note = L["The Farming page: gold per hour from gathering, and what mobs drop, from your own loot. Loot is still recorded."],
+    uses = { { "market", L["item rows can't open Market"] } } },
   { key = "market", group = "pages", label = L["Market"], page = "market",
     note = L["The Market page and every link into it: item clicks, the Ledger search, the gold chart. Prices are still recorded."] },
   { key = "bags", group = "pages", label = L["Bags"], page = "bags",

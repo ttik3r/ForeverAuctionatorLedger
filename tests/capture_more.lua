@@ -563,6 +563,26 @@ return function(A, eq, fresh, NOW)
     local flushed = A.CaptureRec.tracker:Flush(clock) -- what the timer does
     eq(#flushed, 1, "chat-only loot flushed"); eq(flushed[1].zone, "Duskwood", "chat fallback zone read at record time")
     eq(flushed[1].subzone, "Darkshire", "chat fallback subzone"); eq(flushed[1].guid, nil, "chat fallback has no guid")
+    -- FAL-71: the mob's level when the loot's corpse is the dead target, and whether the loot is in an instance
+    local saved2 = { UnitExists, UnitIsDead, UnitName, UnitGUID, UnitLevel, IsInInstance }
+    local tgt, inInst = { guid = "Creature-0-1-2-3-4-5", level = 31 }, false
+    UnitExists = function() return true end
+    UnitIsDead = function() return true end
+    UnitName = function() return "Ridge Huntress" end
+    UnitGUID = function() return tgt.guid end
+    UnitLevel = function() return tgt.level end
+    IsInInstance = function() return inInst end
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.sourceName, "Ridge Huntress", "target name on the mob loot"); eq(rec.level, 31, "the dead target's level")
+    eq(rec.inst, nil, "open world: no instance flag")
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-7-7-7-7-7" } })
+    eq(rec.level, nil, "another corpse than the target: no level")
+    inInst, tgt.level = true, -1
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.inst, true, "instance loot flagged"); eq(rec.level, nil, "unknown level (skull) not stored")
+    rec = loot({ { link = link(2447, "Peacebloom"), guid = "GameObject-0-1-2" } })
+    eq(rec.level, nil, "a node has no level"); eq(rec.inst, true, "node loot in an instance flagged too")
+    UnitExists, UnitIsDead, UnitName, UnitGUID, UnitLevel, IsInInstance = unpack(saved2, 1, 6)
     -- old and new records count together
     local oldRec = { t = NOW - 100, char = CHAR, itemID = 5, qty = 4, source = "mob" }
     local newRec = { t = NOW - 90, char = CHAR, itemID = 5, qty = 3, source = "mob", zone = "Z", subzone = "S", guid = "Creature-0-1", gather = "skin" }

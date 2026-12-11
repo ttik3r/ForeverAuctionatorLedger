@@ -148,6 +148,11 @@ FACTS.activity = function(f, db, s)
   f("sold notices", len(db.soldNotices))
   f("columns changed", onoff(s.columns ~= nil))
 end
+FACTS.farming = function(f, db, s)
+  f("view", s.farmingView or "gathering")
+  f("loot records", len(db.loot))
+  f("with loot archive", len(A.Archive.LootList(db)))
+end
 FACTS.plan = function(f, db, s)
   local P = A.Plan or {}
   f("horizon", try(P.Horizon, s))

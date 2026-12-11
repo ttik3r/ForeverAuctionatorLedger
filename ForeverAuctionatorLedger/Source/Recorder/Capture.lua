@@ -149,7 +149,8 @@ local function versionOf(link)
 end
 
 -- Item slots of the open loot window: id, quantity, the source GUID kind, and what the record carries besides
--- (zone and subzone read now, source GUID, gather kind, the link's version).
+-- (zone and subzone read now, source GUID, gather kind, the link's version, the mob's level when it is the dead
+-- target, whether the loot is in an instance).
 local lootScanned -- item count of the window LOOT_READY scanned; LOOT_OPENED of the same window skips a repeat
 local function scanLoot()
   local n = safe(GetNumLootItems)
@@ -158,6 +159,7 @@ local function scanLoot()
   slots = {}
   local itemType = (Enum and Enum.LootSlotType and Enum.LootSlotType.Item) or 1
   local zone, subzone, fishing = textOf(GetRealZoneText, "loot zone"), textOf(GetSubZoneText, "loot subzone"), safe(IsFishingLoot) == true
+  local inst = safe(IsInInstance) == true or nil
   -- The gather cast belongs to the first window that sees it (a rescan of the same window keeps it).
   local cast = A.Loot.RecentCast(lastCast, now())
   if cast then lastCast = nil elseif windowOpen then cast = lastWinCast end
@@ -170,13 +172,19 @@ local function scanLoot()
       local id = link and U.ItemIDFromLink(link)
       if id and U.Readable(qty) and type(qty) == "number" then
         local guid = U.ReadableString(safe(GetLootSourceInfo, i), "loot source")
-        local name
+        local name, level
         if safe(UnitExists, "target") and safe(UnitIsDead, "target") then
           name = U.ReadableString(safe(UnitName, "target"), "loot source name")
+          if guid and U.ReadableString(safe(UnitGUID, "target"), "loot target") == guid then
+            local lv = safe(UnitLevel, "target")
+            if U.Readable(lv) and type(lv) == "number" and lv > 0 then level = lv end
+          end
         end
         local kind = A.Loot.SourceKind(guid, name)
-        slots[i] = { itemID = id, qty = qty, source = kind, name = kind == "mob" and name or nil,
-          extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast), vk = versionOf(link) } }
+        local mob = kind == "mob"
+        slots[i] = { itemID = id, qty = qty, source = kind, name = mob and name or nil,
+          extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast), vk = versionOf(link),
+            level = mob and level or nil, inst = inst } }
         lastSource, lastName, lastSourceT, lastFishing, lastWinCast = kind, slots[i].name, now(), fishing, cast
       end
     end

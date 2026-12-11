@@ -56,7 +56,7 @@ local function stats()
 end
 
 local function usage()
-  A.Print(L["/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm"])
+  A.Print(L["/fal (window) | ledger (desk is the old name) | activity | farming | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm"])
   A.Print(L["ignore [<item>|clear] | unignore <item> (hide or show items in tool lists)"])
   A.Print(L["shopping (open the Shopping list window)"])
 end
@@ -74,7 +74,7 @@ local function handler(msg)
   if not A.DB.ready then return A.Print(L["not loaded yet"]) end
   if cmd == "" then
     if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print(L["window not available"]) end
-  elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "market" or cmd == "stats" or cmd == "bags"
+  elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "farming" or cmd == "market" or cmd == "stats" or cmd == "bags"
     or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
     if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print(L["window not available"]) end

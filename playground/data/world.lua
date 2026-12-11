@@ -346,6 +346,58 @@ function D.extend(db, c)
   live.played, live.playedLevel = 214 * HOUR, 2 * HOUR
   table.sort(db.other, function(a, b) return a.t < b.t end)
 
+  -- ### the loot's capture fields (FAL-289, FAL-71), for the Farming tab: zone, subzone, source GUID, gather kind, the
+  -- mob's level and the instance flag. Its own random stream: the records, their times and values stay as they were.
+  table.sort(db.loot, function(a, b) return a.t < b.t end)
+  local lr = D.newRng(c.seed + 7373)
+  local function lpick(t) return t[math.floor(lr() * #t) + 1] end
+  local HERB_IDS = { [13463] = true, [13465] = true, [13466] = true, [8838] = true, [13464] = true, [13467] = true, [8836] = true, [8831] = true }
+  local ORE_IDS = { [10620] = true, [7911] = true, [3858] = true, [2772] = true, [12363] = true }
+  local CLOTH_IDS = { [14047] = true, [4306] = true, [4338] = true, [2592] = true, [2589] = true }
+  local SKIN_IDS = { [8170] = true, [15417] = true, [8154] = true, [4234] = true }
+  local PLACES = {
+    herb = { { "Felwood", { "Jadefire Glen", "Shatter Scar Vale", "Irontree Woods" } }, { "Winterspring", { "Frostfire Hot Springs", "Everlook", "Owl Wing Thicket" } },
+      { "Un'Goro Crater", { "Fire Plume Ridge", "Golakka Hot Springs" } }, { "Eastern Plaguelands", { "Plaguewood", "Corin's Crossing" } } },
+    ore = { { "Burning Steppes", { "Dreadmaul Rock", "Ruins of Thaurissan" } }, { "Searing Gorge", { "The Cauldron" } },
+      { "Blasted Lands", { "Dreadmaul Hold", "Serpent's Coil" } } },
+    chest = { { "Tanaris", { "Lost Rigger Cove" } }, { "Stranglethorn Vale", { "Booty Bay" } } },
+  }
+  local MOB_AT = { -- name -> { zone, level, instance }
+    ["Scarlet Crusader"] = { "Tirisfal Glades", 38, true }, ["Venture Co. Mercenary"] = { "Stranglethorn Vale", 40 },
+    ["Defias Pillager"] = { "Westfall", 16 }, ["Rotting Ghoul"] = { "Eastern Plaguelands", 54 }, ["Defias Bandit"] = { "Westfall", 11 },
+    ["Un'Goro Stomper"] = { "Un'Goro Crater", 52 }, Devilsaur = { "Un'Goro Crater", 54 }, ["Scorpid Worker"] = { "Tanaris", 44 },
+    ["Thunderhawk Cloudscraper"] = { "The Barrens", 19 }, Prowler = { "Alterac Mountains", 33 }, ["Winter Wolf"] = { "Winterspring", 55 },
+    ["Dark Iron Dwarf"] = { "Blackrock Depths", 52, true },
+  }
+  local spot, corpse, nodeN = {}, {}, 0
+  for _, r in ipairs(db.loot) do
+    local kind = HERB_IDS[r.itemID] and "herb" or ORE_IDS[r.itemID] and "ore" or r.source == "container" and "chest" or nil
+    if kind then
+      local s = spot[r.char .. kind]
+      if not s or r.t - s.t > 2 * HOUR or lr() < 0.2 then -- a new farming spot every while
+        local p = lpick(PLACES[kind])
+        s = { zone = p[1], subs = p[2] }
+      end
+      s.t = r.t
+      spot[r.char .. kind] = s
+      nodeN = nodeN + 1
+      r.zone, r.subzone, r.gather = s.zone, lpick(s.subs), kind
+      r.guid = "GameObject-0-1-0-1-" .. (180000 + nodeN % 97) .. "-" .. nodeN
+    elseif r.source == "mob" and r.sourceName then
+      local m = MOB_AT[r.sourceName]
+      local cp = corpse[r.char .. r.sourceName]
+      if not cp or r.t - cp.t > 90 or lr() < 0.55 then -- a new corpse, else another item of the last one
+        nodeN = nodeN + 1
+        cp = { guid = "Creature-0-1-0-1-" .. (3000 + nodeN % 89) .. "-" .. nodeN }
+      end
+      cp.t = r.t
+      corpse[r.char .. r.sourceName] = cp
+      r.guid, r.zone = cp.guid, m and m[1] or nil
+      r.level, r.inst = m and m[2] or nil, m and m[3] or nil
+      r.gather = CLOTH_IDS[r.itemID] and "cloth" or SKIN_IDS[r.itemID] and "skin" or nil
+    end
+  end
+
   -- ### other gold: mail, trades, transfers between the characters, vendors, taxis, trainers, respecs
   local orx = D.newRng(c.seed + 6262)
   local function opick(t) return t[math.floor(orx() * #t) + 1] end
