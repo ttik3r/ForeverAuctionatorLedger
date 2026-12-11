@@ -5507,6 +5507,28 @@ do
     tickSeconds(1)
     check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today did not refresh after a trade record")
     checkNoErrors("ah panel after a record")
+    -- a posting list that fails to build (a time that is not a number) shows its error, and the warm-up does not
+    -- start over every frame: the panel stays live and refreshes once the posting is gone (FAL-363)
+    do
+      local Qy, nErr, nChat, warms = A.Query, #PG.errors, #PG.chat, 0
+      local realCold = Qy.ColdPostingSteps
+      Qy.ColdPostingSteps = function(...) warms = warms + 1; return realCold(...) end
+      db.postings[990001] = { id = 990001, t = "soon", itemID = 7, qty = 1, state = "sold" }
+      A.Data.Changed()
+      tickSeconds(2)
+      check(#PG.errors > nErr, "a posting list that failed to build showed no error")
+      check(warms <= 2, "the AH panel warm-up started " .. warms .. " times after a failed build")
+      for i = nErr + 1, #PG.errors do PG.errors[i].reported = true end
+      PG.chatSeen = PG.chatSeen or {}
+      for i = nChat + 1, #PG.chat do PG.chatSeen[PG.chat[i]] = true end
+      db.postings[990001] = nil
+      panel.today:SetText("stale")
+      A.Data.Changed()
+      tickSeconds(1)
+      Qy.ColdPostingSteps = realCold
+      check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel did not refresh after a failed build")
+      checkNoErrors("ah panel after a failed build")
+    end
     -- row click searches the item on the AH (Auctionator's Shopping tab); ctrl-click opens it in the window (Market);
     -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click says so in the chat
     local first = panel.rows[1]

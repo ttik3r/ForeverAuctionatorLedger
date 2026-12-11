@@ -833,18 +833,23 @@ end
 
 -- A refresh after a trade record finds the posting lists it reads cold: a build of about 15 ms each on a big ledger.
 -- It builds them first, a step a frame (Query.ColdPostingSteps), then refreshes, so no frame pays a whole build; the
--- panel shows the last refresh's numbers until then. True while that runs.
-local warming = false
+-- panel shows the last refresh's numbers until then. warming: true while that runs. The refresh at its end builds
+-- at once (noWarm) when a step failed, so the error shows, or when a record dropped the steps' work, so a run of
+-- records cannot hold the panel back. The first draw builds at once too, so the panel never opens empty.
+local warming, noWarm, drawn = false, false, false
 local function warmLists(db, now)
   if not (C_Timer and C_Timer.After) then return false end
   local steps = Q.ColdPostingSteps(db, tab == "recent" and { "today", "all" } or { "today" }, now)
   if #steps == 0 then return false end
   warming = true
-  local i = 0
+  local i, ver = 0, A.Data.tradeVersion
   local function step()
     i = i + 1
-    -- a step that fails ends the warm-up: the refresh builds the list at once and reports the error
-    if steps[i] and pcall(steps[i]) then C_Timer.After(0, step); return end
+    if steps[i] then
+      if pcall(steps[i]) then C_Timer.After(0, step); return end
+      noWarm = true
+    end
+    if ver ~= A.Data.tradeVersion then noWarm = true end
     warming = false
     UI.RefreshAHPanel()
   end
@@ -857,7 +862,9 @@ function UI.RefreshAHPanel()
   if not (f and f:IsShown() and A.DB.ready) or warming then return end
   applyMode(f)
   local db, now = A.DB.Get(), time()
-  if warmLists(db, now) then return end
+  if noWarm or not drawn then noWarm = false
+  elseif warmLists(db, now) then return end
+  drawn = true
   local char, extra = UI.state.char, UI.Extra()
   local T = Q.Totals(db, "today", char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
