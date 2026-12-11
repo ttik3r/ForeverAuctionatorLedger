@@ -28,10 +28,11 @@ local INDENT = 10 -- sub-headers and the items under them sit this far in from t
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff9d9d9d"
 local SKIP_LABEL = { soulbound = L["soulbound"], quest = L["quest"], openable = L["openable"] }
 
--- Name from the client cache when the record has none (uncached items fill in on GET_ITEM_INFO_RECEIVED).
+-- Name from the client cache when the record has none (uncached items fill in on GET_ITEM_INFO_RECEIVED). A bag row
+-- of mixed versions (SellAdvisor: e.mixed) is named by the plain item, not the suffix of its first copy.
 function UI.RecordItemName(e)
   if e.itemName then return e.itemName end
-  if e.link then local n = U.NameFromLink and U.NameFromLink(e.link); if n then return n end end
+  if e.link and not e.mixed then local n = U.NameFromLink and U.NameFromLink(e.link); if n then return n end end
   if e.itemID and C_Item and C_Item.GetItemNameByID then
     local ok, n = pcall(C_Item.GetItemNameByID, e.itemID)
     if ok and n then return n end
