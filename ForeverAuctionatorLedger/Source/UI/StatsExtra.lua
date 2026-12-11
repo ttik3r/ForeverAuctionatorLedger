@@ -822,7 +822,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "roi", title = A.L["ROI"], width = 56, align = "RIGHT", nosort = true,
         text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },
     }, { id = "stats.items." .. idKey, sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-      emptyText = A.L["No flips in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+      emptyText = A.L["No flips in this range"], emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
@@ -890,7 +890,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "profit", title = A.L["Profit"], width = 90, align = "RIGHT", nosort = true,
       text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = A.L["Per hour"], width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
-  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"],
+    emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
   cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and auctions.\nProfit = sales - AH cut - reagent cost at craft time\n~ = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
@@ -940,7 +941,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "cutPct", title = A.L["Cut %"], width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
     { key = "dep", title = A.L["Deposits"], width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
     { key = "sold", title = A.L["Sold"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
-  }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = A.L["No auction house sales or purchases in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+  }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = A.L["No auction house sales or purchases in this range"],
+    -- PerAH splits rows by AH, but still applies a selected faction to the records.
+    emptyHint = function() return UI.FilterHint({ range = true, noAH = UI.state.ah == "blackwater" }) end })
   bwTable.frame:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -24)
   bwTable.frame:SetPoint("TOPRIGHT", bw, "TOPRIGHT", 0, -24)
   local function bwPlace() bwTable.frame:SetHeight(bwTable.headerH + 3 * bwTable.rowH + 6) end

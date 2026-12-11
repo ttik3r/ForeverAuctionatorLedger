@@ -559,13 +559,26 @@ do
     A.DropSources = oldDS
   end
   fp.searchBox:SetText(""); tickSeconds(0.2)
-  do -- FAL-400: empty Farming lists name the picked character and the range
-    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.05); fp:Refresh()
-    local want = "\nCurrent filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
-    check(#fp.mobs.rows == 0 and (fp.mobs.empty:GetText() or ""):find(want, 1, true), "the empty mobs list should name the filters: " .. tostring(fp.mobs.empty:GetText()))
-    click(visibleButton("Gathering"), "Gathering view (filtered)"); tickSeconds(0.05); fp:Refresh()
-    check(#fp.places.rows == 0 and (fp.places.empty:GetText() or ""):find(want, 1, true), "the empty places list should name the filters: " .. tostring(fp.places.empty:GetText()))
-    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.05)
+  do -- FAL-400: Farming names the character and its visible chip, not the AH pick
+    click(menuEntry(openMenu(view.filters, "Farming filters"), "Blackwater"), "pick Blackwater for Farming")
+    check(A.UI.state.ah == "blackwater", "Blackwater should be active before checking Farming hints")
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow()
+    click(visibleButton("Gathering"), "Gathering view (filtered)")
+    click(visibleButton("Mining"), "Mining chip (filtered)"); fp:Refresh()
+    local text = fp.places.empty:GetText() or ""
+    check(visible(fp.places.empty) and text:find("\nCurrent filters: Nobody-Nowhere, Mining", 1, true)
+      and not text:find("Blackwater", 1, true), "empty Gathering names its character and Mining, not Blackwater: " .. text)
+    click(visibleButton("Mobs & Drops"), "Mobs & Drops view (filtered)")
+    click(fp.worldChip, "Open world chip (filtered)"); fp:Refresh()
+    text = fp.mobs.empty:GetText() or ""
+    check(visible(fp.mobs.empty) and text:find("\nCurrent filters: Nobody-Nowhere, Open world", 1, true)
+      and not text:find("Blackwater", 1, true) and not text:find("Mining", 1, true),
+      "empty Mobs & Drops names its character and Open world, not the AH or gather kind: " .. text)
+    click(fp.worldChip, "clear Open world chip")
+    click(visibleButton("Gathering"), "Gathering view to clear Mining")
+    click(visibleButton("All"), "clear Mining chip")
+    click(menuEntry(openMenu(view.filters, "Farming filters again"), "All available"), "clear Farming AH pick")
+    A.UI.state.char = nil; A.UI.ChangedNow()
     click(visibleButton("Mobs & Drops"), "Mobs & Drops view (unfiltered)"); tickSeconds(0.05)
   end
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
@@ -2331,6 +2344,22 @@ do -- FAL-400: an empty feed names the picked character, the search and the rang
   A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
   local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
   check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
+  click(menuEntry(openMenu(view.filters, "Activity filters"), "Blackwater"), "pick Blackwater for Activity")
+  ap:Refresh()
+  check((ap.feed.empty:GetText() or ""):find("Blackwater AH", 1, true), "the empty Auction House feed names the AH pick")
+  click(visibleButton("Other"), "Other view (filtered)")
+  local function checkOtherHint(list, what)
+    local text = list.empty:GetText() or ""
+    check(visible(list.empty) and text:find("\nCurrent filters: Nobody-Nowhere; Current range: ", 1, true)
+      and not text:find("Blackwater", 1, true) and not text:find("zzqq", 1, true),
+      what .. " names the character and range, not the AH or search: " .. text)
+  end
+  checkOtherHint(ap.other.list, "empty Other activity")
+  click(menuEntry(openMenu(ap.groupButton, "Other group menu"), "Type"), "group Other by Type")
+  checkOtherHint(ap.groups, "empty grouped Other activity")
+  click(menuEntry(openMenu(ap.groupButton, "Other group menu again"), "None"), "ungroup Other activity")
+  click(visibleButton("Auction House"), "Auction House view (filtered)")
+  click(menuEntry(openMenu(view.filters, "Activity filters again"), "All available"), "clear Activity AH pick")
   A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
   check(feedCount() == n0, "without filters the feed shows its rows again")
 end

@@ -591,12 +591,15 @@ function UI.CreateFarmingPage(parent, ctx)
     return self.cache
   end
 
-  -- The second line of an empty list: the Filters picks, the range and the gather kind (the Mobs view: its Open world chip).
+  -- Farming uses realm, character and range; only Gathering uses the gather kind.
   function page:EmptyHint(mobsView)
-    local extra = {}
-    if self.kind then extra[#extra + 1] = KIND_LABEL[self.kind] end
-    if mobsView and self.openWorld then extra[#extra + 1] = L["Open world"] end
-    return UI.FilterHint({ range = true, extra = extra })
+    local label
+    if mobsView then
+      if self.openWorld then label = L["Open world"] end
+    else
+      label = KIND_LABEL[self.kind]
+    end
+    return UI.FilterHint({ range = true, noAH = true, extra = label and { label } })
   end
 
   local function sortPlaces(list, key, asc)

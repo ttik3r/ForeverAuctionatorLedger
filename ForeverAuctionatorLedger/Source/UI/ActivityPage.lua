@@ -402,10 +402,11 @@ function UI.CreateActivityPage(parent, ctx)
     return base
   end
 
-  -- The second line of the empty list: the Filters picks, the range and, in the Auction House view, the search.
+  -- Other activity uses realm, character and range, but neither the AH pick nor the item search.
   function page:EmptyHint()
-    local q = (self.search or ""):match("^%s*(.-)%s*$")
-    return UI.FilterHint({ range = true, extra = self.view ~= "other" and q ~= "" and { '"' .. q .. '"' } or nil })
+    local otherView = self.view == "other"
+    local q = not otherView and (self.search or ""):match("^%s*(.-)%s*$")
+    return UI.FilterHint({ range = true, noAH = otherView, extra = q and q ~= "" and { '"' .. q .. '"' } })
   end
 
   -- The events the chips and the search let through: newest first, or in the order of column `key` (asc) when given.
