@@ -19,7 +19,18 @@ C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
 C.SOURCE_LABEL = { auctionator = "Auctionator", market = L["market value"], cost = L["your cost"],
-  candle = L["your history"], vendor = L["vendor price"], realistic = L["realistic price"] }
+  candle = L["your history"], vendor = L["vendor price"] }
+-- Prices read from Auctionator's data (its current price, the market value, DealMath's realistic price) are the
+-- default: the UI names only the other sources a price came from (C.NamedSources).
+C.ASSUMED_SOURCES = { auctionator = true, market = true, realistic = true }
+-- Labels of the source keys in `list` that are not assumed, in list order: { "your cost", ... }.
+function C.NamedSources(list)
+  local names = {}
+  for _, src in ipairs(list or {}) do
+    if not C.ASSUMED_SOURCES[src] then names[#names + 1] = C.SOURCE_LABEL[src] or src end
+  end
+  return names
+end
 -- Materials are priced at what you would pay now (current price first); the product at the lower of its
 -- market value (a robust 14-day median, so one dear listing does not decide the profit) and Auctionator's
 -- current price (what it sells for today when the market has dropped), see C.SellChain. The Crafts list prices

@@ -306,8 +306,7 @@ function UI.CreateSniperPage(parent, ctx)
     onClick = function(d) page:OpenCraft(d) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onTooltip = function(d, tip)
-      local names = {}
-      for _, src in ipairs(d.sources or {}) do names[#names + 1] = A.Crafting.SOURCE_LABEL[src] or src end
+      local names = A.Crafting.NamedSources(d.sources)
       tip:AddLine(" ")
       tip:AddLine((d.recipe.p and (d.recipe.p .. ": ") or "") .. L["%s materials, %s per craft"]:format(#d.recipe.r, d.recipe.q), 0.8, 0.8, 0.8)
       if #names > 0 then tip:AddLine(L["Prices from %s"]:format(table.concat(names, ", ")), 0.6, 0.6, 0.6) end

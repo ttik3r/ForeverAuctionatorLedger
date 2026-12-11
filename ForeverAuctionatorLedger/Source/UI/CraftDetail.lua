@@ -276,8 +276,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     self.tiles.profit.value:SetText(bd.profit and S.Signed(bd.profit) or S.Color(L["unknown"], "dim"))
 
     if bd.unitSell then
-      bits[#bits + 1] = L["%s each, %s"]:format((bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell),
-        A.Crafting.SOURCE_LABEL[bd.sellSource] or bd.sellSource)
+      local price, named = (bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell), A.Crafting.NamedSources({ bd.sellSource })[1]
+      bits[#bits + 1] = named and L["%s each, %s"]:format(price, named) or L["%s each"]:format(price)
     end
     if bd.chance then
       bits[#bits + 1] = L["%d%% sells within a day; the deposit is lost when it does not"]:format(math.floor(bd.chance * 100 + 0.5))

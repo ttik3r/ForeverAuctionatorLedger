@@ -3337,6 +3337,37 @@ do
     st.craftMinProfit = nil; st.dealMinProfit = nil; dp:Refresh()
     check(#dp.rows == before and not dp.minProfitButton:GetText():find("(all deals)", 1, true), "both minimums off bring every recipe back")
   end
+  -- fal-price-source-line: a Crafts row tooltip names only the sources other than Auctionator's data (its price, the
+  -- market value, the realistic price): none on an all-Auctionator recipe, "your cost" for a material priced at it
+  do
+    local assumed = { auctionator = true, market = true, realistic = true }
+    local arow = rowWhere(function(d)
+      if not (d.recipe and d.sources and #d.sources > 0) then return false end
+      for _, s in ipairs(d.sources) do if not assumed[s] then return false end end
+      return true
+    end)
+    check(arow, "the dummy recipes have a craft priced from Auctionator alone")
+    if arow then
+      arow:GetScript("OnEnter")(arow); local tip = tipText(); GameTooltip:Hide()
+      check(tip:find("per craft", 1, true) and not tip:find("Prices from", 1, true),
+        "an all-Auctionator craft's tooltip should have no Prices from line: " .. tip)
+      local rec, H, Mk, Cost = arow._pgData.recipe, A.History, A.Market, A.Cost
+      local mat, realHome, realFair, realBasis = rec.r[1][1], H.HomePrice, Mk.FairPrice, Cost.Basis
+      H.HomePrice = function(id, ...) if id == mat then return nil end return realHome(id, ...) end
+      Mk.FairPrice = function(id, ...) if id == mat then return nil end return realFair(id, ...) end
+      Cost.Basis = function(db, q, ...) if q and q.itemID == mat then return 1, "purchases" end return realBasis(db, q, ...) end
+      A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (a material at your cost)"); tickSeconds(0.4)
+      local crow2 = rowWhere(function(d) return d.recipe == rec end)
+      check(crow2, "the craft with a material at your cost should still be a row")
+      if crow2 then
+        crow2:GetScript("OnEnter")(crow2); tip = tipText(); GameTooltip:Hide()
+        check(tip:find("\nPrices from your cost", 1, true) and not tip:find("Auctionator", 1, true) and not tip:find("realistic", 1, true),
+          "a craft with a material at your cost should list only that source: " .. tip)
+      end
+      H.HomePrice, Mk.FairPrice, Cost.Basis = realHome, realFair, realBasis
+      A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (prices back)"); tickSeconds(0.4)
+    end
+  end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
     -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Open in Market goes to Market
