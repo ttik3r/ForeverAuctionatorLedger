@@ -266,14 +266,14 @@ end
 -- ## Mail -----------------------------------------------------------------------------------
 
 local function readMail(i)
-  local _, _, sender, subject, money, cod = GetInboxHeaderInfo(i)
+  local _, _, sender, subject, money, cod, _, _, _, _, _, canReply = GetInboxHeaderInfo(i)
   if not subject then return nil end
   if not (A.Util.Readable(sender) and A.Util.Readable(subject) and A.Util.Readable(money) and A.Util.Readable(cod)) then
     A.skipped = A.skipped + 1
     return nil
   end
   local inv = safe(GetInboxInvoiceInfo, i)
-  return { sender = sender, subject = subject, money = money or 0, cod = cod or 0, invoiceType = inv,
+  return { sender = sender, subject = subject, money = money or 0, cod = cod or 0, invoiceType = inv, canReply = canReply,
     key = table.concat({ i, sender or "", subject, money or 0, cod or 0 }, "|") }
 end
 
@@ -301,7 +301,7 @@ local function onTake(what, index)
   -- AH mail is the AH recorder's; its money still explains the balance change. Once per mail: a second call before
   -- the inbox updates is the same take (another opener, a second hook); after an update an identical mail at that
   -- index is the next one (Postal's open-all).
-  if (what == "money" or what == "all") and m.money > 0 and O.IsAHMail(m.subject, m.invoiceType)
+  if (what == "money" or what == "all") and m.money > 0 and O.IsAHMail(m.subject, m.invoiceType, m.canReply)
       and not restricted and not pending and not ahClaimed[m.key] and not refused({ amount = m.money }, have) then
     ahClaimed[m.key] = true
     unattributed:Claim(m.money, now())
