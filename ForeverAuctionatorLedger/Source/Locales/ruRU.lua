@@ -1743,6 +1743,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["needs %s"] = "нужно %s"
   L["Chance"] = "Шанс"
   L["Sells within %s"] = "Продаётся за %s"
+  L["Expected"] = "Ожидаемо"
   L["Deposit if unsold"] = "Залог, если не продано"
   L["If it sells"] = "Если продастся"
   L["Open in %s"] = "Открыть в %s"

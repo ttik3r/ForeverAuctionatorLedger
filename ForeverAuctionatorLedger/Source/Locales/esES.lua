@@ -1743,6 +1743,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["needs %s"] = "necesita %s"
   L["Chance"] = "Prob."
   L["Sells within %s"] = "Se vende en %s"
+  L["Expected"] = "Esperado"
   L["Deposit if unsold"] = "Depósito si no se vende"
   L["If it sells"] = "Si se vende"
   L["Open in %s"] = "Abrir en %s"

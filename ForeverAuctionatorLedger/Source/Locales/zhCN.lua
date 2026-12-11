@@ -1743,6 +1743,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["needs %s"] = "需要%s"
   L["Chance"] = "几率"
   L["Sells within %s"] = "在%s内售出"
+  L["Expected"] = "预期"
   L["Deposit if unsold"] = "未售出时的保证金"
   L["If it sells"] = "若售出"
   L["Open in %s"] = "在%s中打开"
