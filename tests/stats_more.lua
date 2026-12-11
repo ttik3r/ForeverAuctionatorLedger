@@ -204,4 +204,22 @@ return function(A, eq, fresh, NOW)
   eq(ov.biggestSale.gross, 2000, "ov biggest sale")
   local st = A.Stats.Compute(db, "all", "A-R", NOW)
   eq(SM.Overview(db, "all", "A-R", NOW, nil, st).net, st.money.net, "ov reuses a given stats result")
+
+  -- ## FAL-383: a range with other gold but no AH record shows Money and Overview (their all-gold numbers)
+  local ST = A.Stats
+  fresh()
+  db = A.DB.Get()
+  db.other[1] = { id = A.DB.NextId(), t = NOW - DAY, char = "A-R", kind = "quest", amount = 5000, source = "Quest" }
+  db.other[2] = { id = A.DB.NextId(), t = NOW - 40 * DAY, char = "B-R", kind = "loot", amount = 700, source = "Loot" }
+  A.Data.Changed()
+  local g = A.Stats.Compute(db, "7d", nil, NOW)
+  eq(g.empty, true, "no AH record: the range is empty for the AH sections")
+  eq(ST.Shows("money", g), true, "Money shows the range's other gold"); eq(ST.Shows("overview", g), true, "Overview too")
+  eq(SM.GoldFlow(db, "7d", nil, NOW).total.net, 5000, "the gold Money shows")
+  eq(ST.Shows("fees", g), false, "an AH-only section shows Nothing recorded")
+  eq(ST.Shows("capital", g), true, "Capital (the stock held now) shows anyway")
+  local none = A.Stats.Compute(db, "7d", "B-R", NOW)
+  eq(ST.Shows("money", none), false, "a character without gold in the range: Nothing recorded")
+  eq(ST.Shows("money", A.Stats.Compute(db, "all", "B-R", NOW)), true, "its older loot in a longer range")
+  eq(ST.Shows("money", A.Stats.Compute(db, "7d", nil, NOW, { realm = "Hardcore" })), true, "other gold has no house: kept on every realm")
 end

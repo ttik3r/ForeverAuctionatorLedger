@@ -11,6 +11,7 @@ local quest = O.NewQuestTracker()
 local loot = O.NewLootTracker()
 local trade = O.NewTradeTracker()
 local mailSeen = O.NewDedupe(5) -- a take can be called by several openers (and hooked twice) before the inbox updates
+-- (MAIL_INBOX_UPDATE clears it: a mail then at a taken index is another one, even with the same sender and money)
 local sendSeen = O.NewDedupe(1) -- the global and C_Mail hooks both fire for one SendMail
 local vendor = O.NewVendorTracker()
 local taxi = O.NewCostTracker("taxi", "Flight")
@@ -265,14 +266,14 @@ end
 -- ## Mail -----------------------------------------------------------------------------------
 
 local function readMail(i)
-  local _, _, sender, subject, money, cod = GetInboxHeaderInfo(i)
+  local _, _, sender, subject, money, cod, _, _, _, _, _, canReply = GetInboxHeaderInfo(i)
   if not subject then return nil end
   if not (A.Util.Readable(sender) and A.Util.Readable(subject) and A.Util.Readable(money) and A.Util.Readable(cod)) then
     A.skipped = A.skipped + 1
     return nil
   end
   local inv = safe(GetInboxInvoiceInfo, i)
-  return { sender = sender, subject = subject, money = money or 0, cod = cod or 0, invoiceType = inv,
+  return { sender = sender, subject = subject, money = money or 0, cod = cod or 0, invoiceType = inv, canReply = canReply,
     key = table.concat({ i, sender or "", subject, money or 0, cod or 0 }, "|") }
 end
 
@@ -300,7 +301,7 @@ local function onTake(what, index)
   -- AH mail is the AH recorder's; its money still explains the balance change. Once per mail: a second call before
   -- the inbox updates is the same take (another opener, a second hook); after an update an identical mail at that
   -- index is the next one (Postal's open-all).
-  if (what == "money" or what == "all") and m.money > 0 and O.IsAHMail(m.subject, m.invoiceType)
+  if (what == "money" or what == "all") and m.money > 0 and O.IsAHMail(m.subject, m.invoiceType, m.canReply)
       and not restricted and not pending and not ahClaimed[m.key] and not refused({ amount = m.money }, have) then
     ahClaimed[m.key] = true
     unattributed:Claim(m.money, now())
@@ -670,7 +671,10 @@ A.Events.Register("QUEST_REMOVED", onQuestRemoved)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
 A.Events.Register("PLAYER_LOGIN", function() lastMoney = baseline() end)
-A.Events.Register("MAIL_INBOX_UPDATE", function() if next(ahClaimed) then ahClaimed = {} end end)
+A.Events.Register("MAIL_INBOX_UPDATE", function()
+  mailSeen:Clear()
+  if next(ahClaimed) then ahClaimed = {} end
+end)
 A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
 A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)

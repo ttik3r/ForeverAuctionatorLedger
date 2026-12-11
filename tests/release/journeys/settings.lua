@@ -763,24 +763,25 @@ return {
       local page = H.settings(P)
       H.section(P, page, "keys")
       P.look("key bindings")
+      local row = page.keyRows[A.Settings.ACTION]
       local function key(k)
         -- PG.key only dispatches to a focused EditBox. A captured input goes to the actual button handler.
-        P.press("press " .. k, page.keyButton:GetScript("OnKeyDown"), page.keyButton, k)
+        P.press("press " .. k, row.button:GetScript("OnKeyDown"), row.button, k)
       end
       P.step("cancel a key capture")
-      P.eq(P.Ids.text(page.keyButton), L["Not Bound"], "there is no existing binding")
-      P.click(page.keyButton)
-      P.eq(P.Ids.text(page.keyButton), L["Press a key..."], "the button prompts for a key")
+      P.eq(P.Ids.text(row.button), L["Not Bound"], "there is no existing binding")
+      P.click(row.button)
+      P.eq(P.Ids.text(row.button), L["Press a key..."], "the button prompts for a key")
       key("ESCAPE")
-      P.eq(P.Ids.text(page.keyButton), L["Not Bound"], "Escape leaves the binding unset")
+      P.eq(P.Ids.text(row.button), L["Not Bound"], "Escape leaves the binding unset")
       P.step("assign and clear a key")
-      P.click(page.keyButton)
+      P.click(row.button)
       key("F8")
       P.eq(A.Settings.BoundKeys()[1], "F8", "the game now binds F8 to the Ledger")
-      P.eq(P.Ids.text(page.keyButton), "F8", "the key name is shown in Settings")
-      P.click(page.clearKey)
+      P.eq(P.Ids.text(row.button), "F8", "the key name is shown in Settings")
+      P.click(row.clear)
       P.eq(A.Settings.BoundKeys()[1], nil, "Clear removes the binding from the game")
-      P.eq(P.Ids.text(page.keyButton), L["Not Bound"], "Settings shows the cleared binding")
+      P.eq(P.Ids.text(row.button), L["Not Bound"], "Settings shows the cleared binding")
     end,
   },
   {

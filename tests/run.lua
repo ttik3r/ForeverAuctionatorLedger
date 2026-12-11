@@ -329,6 +329,31 @@ inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invo
 A.Mail.Scan()
 eq(AHLEDGER_DB.failures[1].postingId, nil, "other char unmatched")
 
+-- FAL-380: a player can type an AH subject, but can't send mail that cannot be answered (canReply false, the AH's
+-- own). A player's "expired" or "sold" mail records nothing; the same mail from the AH does.
+do
+  local header, canReply = GetInboxHeaderInfo, true
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Griefer", m.subject, m.money, 0, m.daysLeft, false, m.wasRead, false, true, canReply, false
+  end
+  fresh()
+  A.Posting.Add({ itemID = 1, link = "[x]|h[Rosecap]|h", qty = 1, unit = 1, duration = 1, deposit = 1 })
+  A.Posting.OnCreated(1)
+  inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invoice = {} },
+            { subject = "Auction successful: Rosecap", money = 900, daysLeft = 30, invoice = {} } }
+  A.Mail.Scan()
+  inbox = {}
+  A.Mail.Scan() -- the "sold" mail left unread: an AH one would now be recorded from its subject
+  eq(#AHLEDGER_DB.failures, 0, "a player's mail with an expired subject records no expiry")
+  eq(#AHLEDGER_DB.sales, 0, "a player's mail with a sold subject records no sale")
+  canReply = false
+  inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invoice = {} } }
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.failures, 1, "the AH's expired mail records the expiry")
+  GetInboxHeaderInfo = header
+end
+
 -- Purchase
 fresh()
 inbox = { { subject = "Auction won: Silk Cloth (5)", money = 0, daysLeft = 30,
@@ -1133,6 +1158,19 @@ do
   local st = M.ItemStats(irec)
   eq(st.soldQty, 8, "stats sold"); eq(st.avgSell, 2, "stats avg sell"); eq(st.avgBuy, 5, "stats avg buy")
   eq(st.saleRate, 1, "stats rate"); eq(st.lastT, NOW - 86400, "stats last sold")
+  -- FAL-383: the character, AH and realm picked in Filters narrow an item's records (Market's Sold, Net, detail)
+  db.sales[#db.sales + 1] = { id = 90, itemName = "Rose", itemID = 11, qty = 4, gross = 40, t = NOW - 3600, char = "Alt-Realm",
+    house = "Hardcore-Horde", ah = "faction" }
+  db.sales[1].char, db.sales[1].house, db.sales[1].ah = "Main-Realm", "Normal-Alliance", "faction"
+  db.sales[2].char, db.sales[2].house, db.sales[2].ah = "Main-Realm", "Normal-Alliance", "blackwater"
+  A.Data.Changed()
+  local function soldOf(char, extra) return M.ItemStats(M.ItemRecords(db, M.ParseKey("11"), nil, "Rose", char, extra)).soldQty end
+  eq(soldOf(), 12, "no filter: every character's sales")
+  eq(soldOf("Main-Realm"), 8, "a character picked: only its sales")
+  eq(soldOf(nil, { realm = "Normal" }), 8, "the realm: the Hardcore sale left out")
+  eq(soldOf(nil, { realm = "Normal", ah = "blackwater" }), 3, "Blackwater picked: its sale only")
+  eq(soldOf(nil, { realm = "Normal", ah = "faction", faction = "Alliance" }), 5, "Alliance picked: its sale only")
+  eq(#M.ItemRecords(db, M.ParseKey("11"), nil, "Rose", "Main-Realm").purchases, 0, "a character picked: a buy by nobody known is left out")
 
   -- search
   local names = { [100] = "Peacebloom", [101] = "Silverleaf", [102] = "Bloodthistle", [103] = "Heavy Leather" }
@@ -1502,15 +1540,19 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     W.Prune(g, NOW + 900 * 86400); eq(next(g.gold["A-R"]), nil, "wallet prune")
     -- recorder
     fresh(); GetMoney = function() return 4242 end
-    A.Gold.OnLogin("PLAYER_LOGIN", false, false)
+    -- the client's order: PLAYER_LOGIN (no payload), then PLAYER_ENTERING_WORLD (isInitialLogin, isReloadingUi)
+    A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", true, false)
     eq(AHLEDGER_DB.gold["Hero-Realm"][math.floor(NOW / 86400)], 4242, "gold snapshot on login")
     eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
-    AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
+    AHLEDGER_DB.sessionStart = NOW - 99
+    A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true)
     eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, false)
+    eq(AHLEDGER_DB.sessionStart, NOW - 99, "a loading screen keeps the session")
     -- a 0 read while loading or logging out keeps the day's real balance; PLAYER_MONEY's 0 is real
     local today = math.floor(NOW / 86400)
     GetMoney = function() return 0 end
-    A.Gold.OnLogin("PLAYER_LOGIN", false, true); A.Events.Dispatch("PLAYER_ENTERING_WORLD"); A.Events.Dispatch("PLAYER_LOGOUT")
+    A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true); A.Events.Dispatch("PLAYER_LOGOUT")
     eq(AHLEDGER_DB.gold["Hero-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
     A.Events.Dispatch("PLAYER_MONEY")
     eq(AHLEDGER_DB.gold["Hero-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
@@ -2069,7 +2111,7 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   eq(R.start, NOW - 14 * D, "prev range start"); eq(R.stop, NOW - 7 * D, "prev range stop"); eq(Q.PrevRange("all", NOW), nil, "no prev for all")
   eq(#Q.Filter(AHLEDGER_DB.sales, R, nil, NOW), 1, "filter by window")
   local ch = A.DeskData.Tiles(AHLEDGER_DB, "7d", nil, NOW).range
-  eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(math.floor(ch.pct), 150, "net pct")
+  eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(ch.pct, nil, "no pct against a previous net under 1 gold")
   eq(A.DeskData.Tiles(AHLEDGER_DB, "all", nil, NOW).range.prev, nil, "net all has no prev")
   eq(A.DeskData.Tiles(AHLEDGER_DB, "90d", nil, NOW).range.pct, nil, "empty prev gives no pct")
   eq(A.DeskData.Tiles(AHLEDGER_DB, "7d", "B-R", NOW).range.net, 0, "net other char")
@@ -2913,6 +2955,7 @@ dofile("tests/setup.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
+dofile("tests/game_libs.lua")(A, eq, fresh, NOW)
 dofile("tests/numbers.lua")(A, eq, fresh, NOW)
 dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
 dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
@@ -2983,6 +3026,17 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   lt:Slot(50, "Wolf", 300)
   eq(lt:Chat(50, false, "Wolf", 300.5) ~= nil, true, "chat after slot records")
   eq(#lt:Flush(310), 0, "slot dropped when chat arrived after it")
+  -- in a group the slot shows the corpse's whole coin and the line the player's share: only the share books (FAL-379)
+  lt:Slot(600, "Wolf", 400)
+  eq(lt:Chat(120, true, "Wolf", 400.3).amount, 120, "group share recorded")
+  eq(#lt:Flush(410), 0, "the slot's whole coin is not booked beside the share")
+  eq(lt:Chat(150, true, "Wolf", 500).source, "group share", "share line before its slot")
+  lt:Slot(750, "Wolf", 500.2)
+  eq(#lt:Flush(510), 0, "a slot after the share line is not booked either")
+  lt:Slot(90, "Wolf", 600); lt:Slot(91, "Boar", 600.1)
+  lt:Chat(30, true, "Wolf", 600.2)
+  fl = lt:Flush(610)
+  eq(#fl, 1, "one share line confirms one slot"); eq(fl[1].amount, 91, "the other slot is the fallback")
 
   -- quests: TURNED_IN, fallback attribution window, dedupe both orders
   local qt = O.NewQuestTracker()
@@ -3013,6 +3067,14 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(recs[1].amount, -900, "cod paid is outgoing")
   eq(#O.MailTake({ sender = "Auction House", subject = "Auction successful: Silk Cloth (17)", money = 5000, cod = 0 }, "all"), 0, "AH mail skipped by subject")
   eq(#O.MailTake({ sender = "Auction House", subject = "weird", money = 5000, cod = 0, invoiceType = "seller" }, "money"), 0, "AH mail skipped by invoice")
+  eq(#O.MailTake({ sender = "Auction House", subject = "Outbid on Silk Cloth", money = 5000, cod = 0 }, "money"), 0,
+    "an outbid refund is the player's bid coming back, not mail income")
+  recs = O.MailTake({ sender = "Griefer", subject = "Auction successful: Silk Cloth (17)", money = 5000, cod = 0, canReply = true }, "money")
+  eq(#recs, 1, "a player's gold under an AH subject is mail income")
+  eq(#O.MailTake({ sender = "Griefer", subject = "Auction expired: Silk Cloth", money = 5000, cod = 0, canReply = 1 }, "money"), 1,
+    "any true canReply (1 too) marks a player's mail")
+  eq(A.Mail.AHSubject("Auction expired: Silk Cloth", 1), nil, "Mail.AHSubject: canReply 1 is a player's mail")
+  eq(A.Mail.AHSubject("Auction expired: Silk Cloth", false), "expired", "Mail.AHSubject: the AH's own mail parses")
   recs = O.MailSend("Bob", "Gold", 20000, 0, 30)
   eq(#recs, 2, "send gold and postage"); eq(recs[1].amount, -20000, "send gold out"); eq(recs[2].amount, -30, "postage out")
   eq(#O.MailSend("Bob", "Axe", 5000, 7000, 30), 1, "cod send has no gold, only postage")
@@ -3031,6 +3093,9 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   inbox[1] = { subject = "Auction successful: Silk Cloth (17)", money = 5000, daysLeft = 20 }
   hooks.TakeInboxMoney(1)
   eq(#AHLEDGER_DB.other, 1, "AH mail not recorded by the other recorder")
+  inbox[1] = { subject = "Outbid on Silk Cloth", money = 7000, daysLeft = 20 }
+  hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 1, "an outbid refund taken from the mailbox is not mail income")
   inbox[1] = { subject = "Pay up", money = 0, cod = 400, daysLeft = 20 }
   hooks.TakeInboxItem(1); hooks.AutoLootMailItem(1)
   eq(#AHLEDGER_DB.other, 2, "cod recorded once across openers"); eq(AHLEDGER_DB.other[2].amount, -400, "cod amount")

@@ -199,8 +199,31 @@ return function(A, eq, fresh, NOW)
     eq(reg.ev[1], "BagItemClicked", "OnSellSelect listens for BagItemClicked")
     reg.l:ReceiveEvent("BagItemClicked", { itemID = 7 }) -- the bus calls listener:ReceiveEvent(event, data)
     eq(got and got.itemID, 7, "OnSellSelect passes the posting info")
+    -- an error in the Ledger's listener stays in the Ledger: Auctionator's bus never sees it, /fal bug keeps it
+    eq(H.OnSellSelect(function() error("panel refresh failed") end), true, "a second listener registers")
+    local prevErr = A.ErrorLog[#A.ErrorLog]
+    eq(pcall(reg.l.ReceiveEvent, reg.l, "BagItemClicked", { itemID = 7 }), true, "a failing listener does not raise into Auctionator's bus")
+    local lastErr = A.ErrorLog[#A.ErrorLog]
+    eq(lastErr ~= prevErr and lastErr.event == "sell select listener" and lastErr.msg:find("panel refresh failed", 1, true) ~= nil, true,
+      "the listener's error is kept for /fal bug")
     Auctionator.Selling.Events.BagItemClicked = nil
     eq(H.OnSellSelect(function() end), false, "OnSellSelect without the event name")
+
+    -- a list that must be recreated (more items than entries) keeps its old entries when the new list can't be made
+    local lists = { L = { '"Old";;0;1' } }
+    Auctionator = { API = { v1 = {
+      ConvertToSearchString = function(_, s) return '"' .. s.searchString .. '";;0;1' end,
+      GetShoppingListItems = function(_, n) local o = {}; for i, v in ipairs(lists[n]) do o[i] = v end; return o end,
+      AlterShoppingListItem = function() end,
+      DeleteShoppingList = function(_, n) lists[n] = nil end,
+      CreateShoppingList = function(_, n, s)
+        for _, v in ipairs(s) do if v:find("New", 1, true) then error("bad entry") end end
+        lists[n] = s
+      end,
+    } } }
+    local made, why = H.UpdateShoppingList("L", { { searchString = "Old" }, { searchString = "New" } })
+    eq(made == nil and type(why) == "string", true, "a failed recreate reports a reason")
+    eq(lists.L and #lists.L == 1 and lists.L[1], '"Old";;0;1', "a failed recreate puts the old entries back")
 
     -- the sale form: its values while it and its Post button show, nothing when either is hidden or a field is missing
     local shown = true

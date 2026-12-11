@@ -578,49 +578,57 @@ function SE.KeyString(key, shift, ctrl, alt)
   return (alt and "ALT-" or "") .. (ctrl and "CTRL-" or "") .. (shift and "SHIFT-" or "") .. key
 end
 
--- Keys currently bound to the toggle action (array of binding strings).
-function SE.BoundKeys()
+-- Keys currently bound to an action (array of binding strings); the toggle action by default.
+function SE.BoundKeys(action)
   local out = {}
   if not GetBindingKey then return out end
-  local keys = { GetBindingKey(SE.ACTION) }
+  local keys = { GetBindingKey(action or SE.ACTION) }
   for _, k in ipairs(keys) do out[#out + 1] = k end
   return out
 end
 
--- Bind key to the action, replacing the keys it had. Returns ok, message.
-function SE.Bind(key)
+-- Bind key to the action (the toggle by default), replacing the keys it had. Returns ok, message.
+function SE.Bind(key, action)
+  action = action or SE.ACTION
   if InCombatLockdown and InCombatLockdown() then return false, L["key bindings cannot change in combat"] end
   if not (SetBinding and SaveBindings and GetCurrentBindingSet) then return false, L["key bindings not available"] end
-  for _, k in ipairs(SE.BoundKeys()) do SetBinding(k) end
-  local ok = SetBinding(key, SE.ACTION)
+  for _, k in ipairs(SE.BoundKeys(action)) do SetBinding(k) end
+  local ok = SetBinding(key, action)
   SaveBindings(GetCurrentBindingSet())
   if ok == false then return false, L["could not bind %s"]:format(key) end
   return true
 end
 
--- Unbind every key of the action. Returns ok, message.
-function SE.Unbind()
+-- Unbind every key of the action (the toggle by default). Returns ok, message.
+function SE.Unbind(action)
   if InCombatLockdown and InCombatLockdown() then return false, L["key bindings cannot change in combat"] end
   if not (SetBinding and SaveBindings and GetCurrentBindingSet) then return false, L["key bindings not available"] end
-  for _, k in ipairs(SE.BoundKeys()) do SetBinding(k) end
+  for _, k in ipairs(SE.BoundKeys(action)) do SetBinding(k) end
   SaveBindings(GetCurrentBindingSet())
   return true
 end
 
--- Key capture for the toggle binding, shared by the Settings page and the Blizzard options page. `frame` is the
--- button that shows the key: its click calls cap:Toggle(), its OnKeyDown calls cap:Key(frame, key) while it
--- captures. onChange() redraws the button after every start, stop and binding.
-function SE.Capture(frame, onChange)
-  local cap = { active = false }
+-- Key capture for one binding (the toggle by default), shared by the Settings page and the Blizzard options page.
+-- `frame` is the button that shows the key: its click calls cap:Toggle(), its OnKeyDown calls cap:Key(frame, key)
+-- while it captures. onChange() redraws the button after every start, stop and binding. `name` is what the action
+-- is called in the message about a key taken from another action. One capture at a time: starting one stops the other.
+local activeCap
+function SE.Capture(frame, onChange, action, name)
+  action = action or SE.ACTION
+  name = name or L["Toggle window"]
+  local cap = { active = false, action = action }
   function cap:Stop()
     self.active = false
+    if activeCap == self then activeCap = nil end
     frame:EnableKeyboard(false)
     onChange()
   end
   function cap:Toggle()
     if self.active then return self:Stop() end
     if InCombatLockdown and InCombatLockdown() then A.Print(L["key bindings cannot change in combat"]); return end
+    if activeCap then activeCap:Stop() end
     self.active = true
+    activeCap = self
     frame:EnableKeyboard(true)
     frame:SetPropagateKeyboardInput(false)
     onChange()
@@ -632,13 +640,13 @@ function SE.Capture(frame, onChange)
     local str = SE.KeyString(k, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown())
     if not str then return end -- a modifier on its own: wait for the key
     local prev = GetBindingAction and GetBindingAction(str)
-    local ok, why = SE.Bind(str)
+    local ok, why = SE.Bind(str, action)
     if not ok then A.Print(why)
-    elseif prev and prev ~= "" and prev ~= SE.ACTION then A.Print(L["%s was bound to %s, now it opens the ledger"]:format(str, prev)) end
+    elseif prev and prev ~= "" and prev ~= action then A.Print(L["%s was bound to %s, now it is %s"]:format(str, prev, name)) end
     self:Stop()
   end
   function cap:Clear()
-    local ok, why = SE.Unbind()
+    local ok, why = SE.Unbind(action)
     if not ok then A.Print(why) end
     self:Stop()
   end

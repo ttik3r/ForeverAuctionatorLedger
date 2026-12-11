@@ -197,10 +197,16 @@ end
 
 -- ## Mail -------------------------------------------------------------------------------------
 
--- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice).
-function O.IsAHMail(subject, invoiceType)
+-- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice). A player's mail (canReply set, see
+-- Mail.AHSubject) is never AH mail, whatever its subject. An outbid mail returns the player's own bid: no income either.
+local outbidPat
+function O.IsAHMail(subject, invoiceType, canReply)
   if invoiceType == "seller" or invoiceType == "buyer" then return true end
-  return A.Mail and A.Mail.ParseSubject(subject) ~= nil or false
+  if U.Readable(canReply) and canReply then return false end
+  if A.Mail and A.Mail.ParseSubject(subject) ~= nil then return true end
+  outbidPat = outbidPat or U.PatternFromGlobal(U.Global("AUCTION_OUTBID_MAIL_SUBJECT", "Outbid on %s"))
+  subject = U.ReadableString(subject, "mail subject")
+  return subject ~= nil and subject:match(outbidPat) ~= nil
 end
 
 local function mailSource(m, prefix)
@@ -211,11 +217,11 @@ local function mailSource(m, prefix)
   return s
 end
 
--- m: { sender, subject, money, cod, invoiceType }; what = "money" (TakeInboxMoney), "item" (TakeInboxItem:
+-- m: { sender, subject, money, cod, invoiceType, canReply }; what = "money" (TakeInboxMoney), "item" (TakeInboxItem:
 -- pays the COD) or "all" (AutoLootMailItem: money and items). Returns a list of records (kind, amount, source).
 function O.MailTake(m, what)
   local out = {}
-  if O.IsAHMail(m.subject, m.invoiceType) then return out end
+  if O.IsAHMail(m.subject, m.invoiceType, m.canReply) then return out end
   if (what == "money" or what == "all") and (m.money or 0) > 0 then
     out[#out + 1] = { kind = "mail", amount = m.money, source = mailSource(m) }
   end
@@ -248,6 +254,7 @@ function O.NewDedupe(window)
     seen[key] = now
     return false
   end
+  function d:Clear() seen = {} end
   return d
 end
 
@@ -295,28 +302,40 @@ end
 -- ## Looting ----------------------------------------------------------------------------------
 
 -- CHAT_MSG_MONEY is the source; a money loot slot (LOOT_SLOT_CLEARED) is the fallback and only records
--- when no chat line of the same amount shows up within LOOT_WINDOW. Chat(): record or nil.
--- Slot(): remembered; Flush() returns the slot records nobody confirmed.
+-- when no chat line of the same amount shows up within LOOT_WINDOW. In a group the slot holds the corpse's whole coin
+-- and the line ("Your share of the loot is ...") the player's split share, so a split line confirms a slot of any
+-- amount. Chat(): record or nil. Slot(): remembered; Flush() returns the slot records nobody confirmed.
 function O.NewLootTracker()
   local l = { chat = {}, slots = {} }
   local function prune(now)
     for i = #l.chat, 1, -1 do if now - l.chat[i].t > O.LOOT_WINDOW then table.remove(l.chat, i) end end
   end
+  -- the entry of list that amount confirms: the same amount first, else (split) the oldest one
+  local function match(list, amount, split, ok)
+    local any
+    for i, e in ipairs(list) do
+      if ok(e) then
+        if e.amount == amount then return i end
+        if split or e.split then any = any or i end
+      end
+    end
+    return any
+  end
+  local function always() return true end
   function l:Chat(amount, split, source, now)
     if (amount or 0) <= 0 then return nil end
     prune(now)
-    for i, s in ipairs(self.slots) do
-      if s.amount == amount and now - s.t <= O.LOOT_WINDOW then table.remove(self.slots, i); break end
-    end
-    self.chat[#self.chat + 1] = { amount = amount, t = now }
+    -- a line confirms one slot: the one it came after, else the one that follows it
+    local i = match(self.slots, amount, split, function(s) return now - s.t <= O.LOOT_WINDOW end)
+    if i then table.remove(self.slots, i)
+    else self.chat[#self.chat + 1] = { amount = amount, split = split or nil, t = now } end
     return { kind = "loot", amount = amount, source = split and "group share" or (source or "Loot") }
   end
   function l:Slot(amount, source, now)
     if (amount or 0) <= 0 then return end
     prune(now)
-    for i, c in ipairs(self.chat) do
-      if c.amount == amount then table.remove(self.chat, i); return end
-    end
+    local i = match(self.chat, amount, false, always)
+    if i then table.remove(self.chat, i); return end
     self.slots[#self.slots + 1] = { amount = amount, source = source, t = now }
   end
   function l:Flush(now)
