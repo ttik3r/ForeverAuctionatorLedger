@@ -2810,7 +2810,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Drops"] = "Botín"
   L["Fewer than %d kills: the rate may not hold."] = "Menos de %d muertes: el ritmo puede no mantenerse."
   L["Mob"] = "Enemigo"
-  L["few kills"] = "pocas muertes"
   L["Lvl"] = "Nv"
   L["Zone"] = "Zona"
   L["Killed in an instance"] = "Muerto en una instancia"

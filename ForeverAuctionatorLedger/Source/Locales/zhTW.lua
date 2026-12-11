@@ -2810,7 +2810,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Drops"] = "掉落"
   L["Fewer than %d kills: the rate may not hold."] = "擊殺少於 %d 次：速率可能不準。"
   L["Mob"] = "怪物"
-  L["few kills"] = "擊殺少"
   L["Lvl"] = "等級"
   L["Zone"] = "區域"
   L["Killed in an instance"] = "在副本中擊殺"

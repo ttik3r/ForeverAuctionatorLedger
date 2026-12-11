@@ -79,14 +79,13 @@ local function fits(P, label)
 end
 
 -- The layout scan lets a list row with a tooltip abbreviate the names it knows. The sweep learns them from the saved
--- records; the journey lists the zones, subzones and mobs the player looted, and a mob with the "few kills" flag.
+-- records; the journey lists the zones, subzones and mobs the player looted.
 local function knowNames(P)
   P.checks.names = P.checks.names or {}
   local names = P.checks.names
   for _, it in pairs(P.PG.data.byId or {}) do if it.name then names[it.name] = true end end
   for _, r in ipairs(P.A.DB.Get().loot) do
     for _, s in ipairs({ r.zone or "", r.subzone or "", r.sourceName or "" }) do names[s] = true end
-    if r.sourceName then names[r.sourceName .. " few kills"] = true end
   end
 end
 
@@ -186,8 +185,9 @@ return {
       local mercGph = mercM and mercValue * 3600 / mercM.secs or 0
       local mercMoney = plainOf(P, U.CoinsShort(math.floor(mercGph + 0.5)))
       P.expect(merc.text:find(mercMoney, 1, true), "the Mercenary's row shows its gold per hour", merc.text)
-      P.expect(merc.text:find(" 4 2 min ", 1, true), "the row shows 4 kills over 2 min", merc.text)
-      P.expect(merc.text:find("few kills", 1, true), "under 20 kills the row is flagged \"few kills\"", merc.text)
+      P.expect(merc.text:find(" few 4 2 min ", 1, true), "the row shows 4 kills, flagged \"few\" in the Kills column, over 2 min", merc.text)
+      local mercName = plainOf(P, merc.frame.cells[1].fs:GetText())
+      P.eq(mercName, "Venture Co. Mercenary", "the Mob cell holds the name alone, so a long name never cuts the flag off")
 
       P.step("a mob row opens the mob: its zone, figures, loot and runs")
       P.click(bandit.frame)
