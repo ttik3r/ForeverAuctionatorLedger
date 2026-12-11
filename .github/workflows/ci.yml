@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Lua 5.1 and LuaJIT
-        run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1 luajit
+        run: scripts/ci-apt.sh lua5.1 luajit
 
       - name: Syntax
         run: find ForeverAuctionatorLedger AHLedgerProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: Install ${{ matrix.lua }}
-        run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.lua }}
+        run: scripts/ci-apt.sh ${{ matrix.lua }}
 
       - name: UI smoke
         run: LUA=${{ matrix.lua }} scripts/test.sh tests/ui_smoke.lua
@@ -100,7 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Install ${{ matrix.lua }}
-        run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.lua }}
+        run: scripts/ci-apt.sh ${{ matrix.lua }}
 
       - name: Layout sweep and Capital check
         run: ${{ matrix.lua }} tests/ui_layout.lua ${{ matrix.locale }}
