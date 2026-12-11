@@ -445,7 +445,7 @@ end
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "Auction house", "Total",
+for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "NEXT MOVE", "PROFIT CURVE", "Auction house", "Total",
   "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
@@ -460,7 +460,7 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
       return tx:find(head .. " · " .. longName, 1, true) or tx:find(head .. " · " .. short, 1, true)
     end
     check(has("NET"), where .. ": the Net tile does not name the range")
-    check(has("CHANGE THIS WEEK") or has("CHANGE"), where .. ": the Change tile does not name the range")
+    check(has("NEXT MOVE") or has("NEXT"), where .. ": the Next move tile does not name the range")
     check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
     check(has("WHERE GOLD CAME FROM") or has("SOURCES"), where .. ": where gold came from does not name the range")
   end

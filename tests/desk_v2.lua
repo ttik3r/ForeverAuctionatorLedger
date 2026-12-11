@@ -35,9 +35,9 @@ return function(A, eq, fresh, NOW)
   -- ## Tiles and change vs the previous period
   local T = DD.Tiles(db, "30d", nil, now)
   eq(T.today.net, 820, "today net"); eq(T.today.prev, 475, "today prev (same hours yesterday)")
-  eq(T.today.diff, 345, "today diff"); near(T.today.pct, 345 / 475 * 100, "today pct")
+  eq(T.today.diff, 345, "today diff"); eq(T.today.pct, nil, "no pct against a previous period under 1 gold")
   eq(T.week.net, 3155, "week net"); eq(T.week.prev, 760, "week prev"); eq(T.week.diff, 2395, "week diff")
-  near(T.week.pct, 2395 / 760 * 100, "week pct")
+  eq(T.week.pct, nil, "no pct against a previous week under 1 gold")
   eq(T.range.net, 3915, "30d net"); eq(T.range.prev, 0, "30d prev is empty"); eq(T.range.pct, nil, "no pct against 0")
   eq(DD.Tiles(db, "all", nil, now).range.prev, nil, "all time has no previous period")
   eq(DD.Tiles(db, "today", nil, now).range.net, 820, "range today equals the today tile")
@@ -214,4 +214,39 @@ return function(A, eq, fresh, NOW)
   A.Data.Changed()
   local ahRow = A.StatsMore.GoldFlow(db, "today", nil, now).rows[1]
   eq(ahRow.out, 6, "the cancel fee is AH money out"); eq(ahRow.count, 1, "the cancellation with a fee is a record of it")
+
+  -- ## The % against the previous period only shows when it means something: same sign, previous at least 1 gold
+  local function today(prevNet, net)
+    fresh(); db = A.DB.Get()
+    local function book(t, n)
+      if n >= 0 then sale(t, n, 0, 0) else db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = t, itemName = "P", qty = 1, price = -n, char = "Hero", house = "R-A" } end
+    end
+    book(ts + 3600, net); book(ts - DAY + 3600, prevNet)
+    A.Data.Changed()
+    return DD.Tiles(db, "30d", nil, now).today
+  end
+  local G = 10000
+  local both = today(2 * G, 5 * G)
+  eq(both.diff, 3 * G, "gold-scale diff"); near(both.pct, 150, "both up, previous 2 gold: pct")
+  near(today(-2 * G, -3 * G).pct, -50, "both negative: pct against the size of the previous loss")
+  eq(today(-3 * G, 5 * G).pct, nil, "previous a loss, now a gain: no pct")
+  eq(today(3 * G, -5 * G).pct, nil, "previous a gain, now a loss: no pct")
+  eq(today(G - 1, 5 * G).pct, nil, "previous under 1 gold: no pct")
+  eq(today(G, 5 * G).pct ~= nil, true, "previous exactly 1 gold: pct")
+  eq(today(-6 * G, -5 * G).diff, G, "the signed difference is still there")
+
+  -- ## Profit curve of a day or less: one bar per hour, the fill runs to 0
+  fresh(); db = A.DB.Get()
+  local M2 = A.Market
+  sale(ts + 3600 + 60, 5000, 0, 0); sale(ts + 3 * 3600 + 60, 3000, 0, 0)
+  A.Data.Changed()
+  eq(M2.CurveStep(ts, now), 3600, "today: hours"); eq(M2.CurveStep(now - DAY, now), 3600, "24 hours: hours")
+  eq(M2.CurveStep(now - 7 * DAY, now), DAY, "7 days: days"); eq(M2.CurveStep(nil, now), DAY, "all time: days")
+  local hs = M2.NetSeries(Q.Scoped(db, nil, now), ts, now, M2.Day0(), nil, 3600)
+  eq(#hs >= 3, true, "an hourly series has a point per hour")
+  eq(hs[#hs].cum, 8000, "the hours add up"); eq(hs[1].net, 5000, "the first hour with a record")
+  eq(hs[2].t - hs[1].t, 3600, "points an hour apart"); eq(hs[3].net, 3000, "the next record two hours later")
+  local hspec = A.Chart.GoldSpec(Q.Scoped(db, nil, now), ts, now)
+  eq(#hspec.points, #hs, "GoldSpec of today is hourly"); eq(hspec.price.base, 0, "the fill runs to 0")
+  eq(#A.Chart.GoldSpec(Q.Scoped(db, nil, now), now - 7 * DAY, now).points, 1, "7 days stay daily")
 end
