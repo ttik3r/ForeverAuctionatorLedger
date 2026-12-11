@@ -33,9 +33,11 @@ local function auctionatorKnowsBear(P)
   end)
 end
 
--- The player's own row in the Ledger page's Net worth panel: its frame (row data d: char, items, value).
+-- The player's own row in the Simple Ledger page's Net worth panel: its frame (row data d: char, items, value).
+-- Goblinomics opens the Ledger page in Detailed, whose Wealth panel has no items split, so pick Simple.
 local function worthRow(P)
   P.open("ledger")
+  P.click(P.view().pages.ledger.layoutButtons.simple)
   local me = P.A.Util.Char()
   for _, c in ipairs(P.all({ kind = "Button" })) do
     local d = c.f.d
