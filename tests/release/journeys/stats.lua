@@ -174,8 +174,10 @@ return {
       local A, Ids = P.A, P.Ids
       -- The text without colour codes and icons, its runs of spaces one (the drawn text puts a coin's icon between)
       local function words(s) return (Ids.plain(s or ""):gsub("%s+", " ")) end
+      -- ...and no space before a full stop or comma that follows an icon
+      local function tight(s) return (words(s):gsub(" ([%.,])", "%1")) end
       local function drawn(s, why)
-        P.expect(words(P.text()):find(words(s), 1, true), why .. ": \"" .. words(s) .. "\" is not drawn whole")
+        P.expect(tight(P.text()):find(tight(s), 1, true), why .. ": \"" .. words(s) .. "\" is not drawn whole")
       end
       local view = P.view()
       local page = view.pages.stats
@@ -273,7 +275,9 @@ return {
       local plan = view.pages.goldmaking.planView
       P.type(plan.box.edit, "97s", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 9700, "an Invest of 97s is saved in copper")
-      P.expect(#plan.result.steps > 0, "the plan still funds some actions with 97s")
+      -- every generated action costs 2g or more: none fits 97s, and the summary says what the cheapest costs
+      P.eq(#plan.result.steps, 0, "no action fits 97s")
+      P.see("Nothing fits 97", "the summary names the amount in silver")
       P.expect(fits(P, plan.summary), "the summary shows whole")
       P.expect(fits(P, plan.note), "the note beside the summary fits, or has given way")
       drawn(plan.summary:GetText(), "the Plan summary")
