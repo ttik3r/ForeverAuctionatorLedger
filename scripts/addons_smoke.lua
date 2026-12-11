@@ -147,12 +147,13 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
   local al, _, aw = ah:GetRect()
   local pl = panel:GetRect()
   check(pl >= al + aw and pl - (al + aw) <= 8, "ledger AH panel is not docked to the right of the AH frame")
-  -- each mode shows its own tabs: Ledger mode Recent, Bags (with its module) and Undercut; Goblinomics adds each
+  -- each mode shows its own tabs: Ledger mode Bags (with its module), Recent and Undercut; Goblinomics adds each
   -- Goldmaking tool whose module is on. The saves keep either mode, so both are opened, switched by the panel's
   -- Goblinomics box, and the run goes on in Goblinomics for the tool tabs below.
   local function wanted(pro)
-    local keys = { "recent" }
+    local keys = {}
     if A.Modules.On("bags") then keys[#keys + 1] = "bags" end
+    keys[#keys + 1] = "recent"
     keys[#keys + 1] = "undercut"
     for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] end end
     return table.concat(keys, ",")
@@ -190,7 +191,7 @@ end
 local win = A.UI.GetWindow()
 local shop = AuctionatorShoppingFrame
 local function itemRow()
-  for _, r in ipairs(panel.rows) do if r:IsShown() and r.e and r.e.itemID then return r end end
+  for _, r in ipairs(panel.rows) do if r:IsVisible() and r.e and r.e.itemID then return r end end -- not under Bags' own list
 end
 local function resultsHave(name)
   local dp = shop.DataProvider

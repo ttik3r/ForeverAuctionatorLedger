@@ -441,7 +441,9 @@ local function ahPass(ctx, cell)
         ctx.state({ page = mode .. " " .. page, skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
       end
       state("panel")
-      for _, tab in ipairs(f.tabs or {}) do
+      local tabs = { unpack(f.tabs or {}) }
+      tabs[#tabs + 1] = f.shopTab -- the shopping list ribbon (FAL-411)
+      for _, tab in ipairs(tabs) do
         if tab:IsVisible() then
           PG.clickFrame(tab)
           if f.section.name:GetText() ~= tab.text then ctx.fail(mode, "AH tab " .. tostring(tab.key) .. " did not open") end

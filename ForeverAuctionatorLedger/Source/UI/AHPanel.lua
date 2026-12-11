@@ -15,8 +15,11 @@
 -- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper,
 -- Crafts, Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
 -- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan).
--- The tabs are icon tabs down the panel's right edge (spellbook-style, named on hover); the header over the list names
--- the selected one.
+-- The tabs are icon tabs down the panel's right edge (spellbook-style, named on hover), Bags first and selected when
+-- the panel first opens; the header over the list names the selected one. A smaller ribbon by the X (with the Shopping
+-- list module) swaps the list for the Ledger's shopping list (Ledger/Shopping.lua) and back (FAL-411): its rows search the
+-- item, right-click is the item menu (take it off there), Search on AH and Clear under them; quantities are set in the
+-- Shopping list window.
 -- Row clicks: search the item on the AH (Auctionator's Shopping tab; a craft searches its materials; an expired or
 -- cancelled posting or an Undercut auction with the item in the bags goes to Auctionator's Selling tab instead, Alt-click
 -- searches), shift-click puts it on the tab's shopping list, ctrl-click opens it in the window (Market). The Bags tab's
@@ -44,7 +47,8 @@ local YELLOW, ORANGE, PURPLE = "|cffffd100", "|cffff8040", "|cffa335ee"
 local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
-local tab = "recent" -- "recent" | "undercut" | "bags" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
+local tab = "bags" -- "bags" | "recent" | "undercut" | "shopping" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
+local back -- the tab the shopping list replaced: its ribbon brings it back
 local TOOLS -- Goldmaking tool tabs by key, below
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
@@ -138,7 +142,7 @@ end
 
 -- Side tab: a square icon tab hanging off the panel's right edge, in the spellbook's skill line tab art; the hover
 -- names it. TAB_INFO: icon and what the tab lists (the hover and the header over the list).
-local SIDE_TAB, SIDE_GAP, SIDE_TOP = 32, 6, 36
+local SIDE_TAB, SIDE_GAP, SIDE_TOP, SHOP_TAB = 32, 6, 36, 20
 local TAB_INFO = {
   recent = { "Interface\\Icons\\INV_Misc_PocketWatch_01", A.L["Your latest sales, buys and postings"] },
   undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Your auctions, undercut ones first"] },
@@ -149,15 +153,18 @@ local TAB_INFO = {
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Merchant's Favor"] },
+  shopping = { "Interface\\Icons\\INV_Misc_Note_01", A.L["Show the shopping list in this panel; click again to go back"] },
 }
-local function newSideTab(f, key, text)
+-- size: the tab's side, SIDE_TAB unless given; the art scales with it.
+local function newSideTab(f, key, text, size)
+  size = size or SIDE_TAB
   local info = TAB_INFO[key] or {}
   local b = CreateFrame("Button", nil, f)
-  b:SetSize(SIDE_TAB, SIDE_TAB)
+  b:SetSize(size, size)
   local bg = b:CreateTexture(nil, "BACKGROUND")
   bg:SetTexture("Interface\\SpellBook\\SpellBook-SkillLineTab")
-  bg:SetSize(64, 64)
-  bg:SetPoint("TOPLEFT", b, "TOPLEFT", -3, 11)
+  bg:SetSize(2 * size, 2 * size)
+  bg:SetPoint("TOPLEFT", b, "TOPLEFT", -3 * size / SIDE_TAB, 11 * size / SIDE_TAB)
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetAllPoints(b)
   b.icon:SetTexture(info[1] or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -226,7 +233,7 @@ local function rowClick(self, button)
     if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end
     return
   end
-  if IsShiftKeyDown and IsShiftKeyDown() then return addToList(e) end
+  if IsShiftKeyDown and IsShiftKeyDown() and tab ~= "shopping" then return addToList(e) end
   if not (IsAltKeyDown and IsAltKeyDown()) and sellsOnClick(e) then
     local ok, why = A.History.SellItem(e.itemID)
     if not ok then A.Print(A.L["can't put it up for sale: %s"]:format(tostring(why))) end
@@ -252,7 +259,7 @@ local function rowEnter(self)
   else
     GameTooltip:AddLine(A.L["Click: %s"]:format(search), 0.7, 0.7, 0.7)
   end
-  if e.specs or e.spec or not TOOLS[tab] then
+  if (e.specs or e.spec or not TOOLS[tab]) and tab ~= "shopping" then
     GameTooltip:AddLine(A.L["Shift-click: add %s to the shopping list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()), 0.7, 0.7, 0.7)
   end
   GameTooltip:AddLine(A.L["Ctrl-click: open it in the Ledger"], 0.7, 0.7, 0.7)
@@ -307,9 +314,15 @@ local function build()
   -- Side tabs down the panel's right edge, one per shown tab (laid out in applyMode); the header over the list names
   -- the selected one.
   f.tabs = {}
-  local defs = { { "recent", A.L["Recent"] }, { "bags", A.L["Bags"] }, { "undercut", A.L["Undercut"] } }
+  local defs = { { "bags", A.L["Bags"] }, { "recent", A.L["Recent"] }, { "undercut", A.L["Undercut"] } }
   for _, m in ipairs(UI.GOLD_MODES or {}) do defs[#defs + 1] = m end
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
+  -- the shopping list ribbon: a smaller side tab level with the X
+  f.shopTab = newSideTab(f, "shopping", A.L["Shopping list"], SHOP_TAB)
+  f.shopTab:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -4)
+  f.shopTab:SetScript("OnClick", function()
+    if tab == "shopping" then pickTab(back or "bags") else back = tab; pickTab("shopping") end
+  end)
   f:SetClampRectInsets(0, SIDE_TAB, 0, 0) -- the clamp covers the tabs too
   local sec = CreateFrame("Frame", nil, f)
   sec:SetHeight(14)
@@ -422,6 +435,18 @@ local function build()
     if AHLedger_SnipeScan then AHLedger_SnipeScan() end
     self:SetText(scanLabel()) -- Waiting... at once: the search's answer refreshes the panel later
   end)
+  -- Shopping list: Search on AH (Auctionator's search with every entry) and Clear (after its confirmation).
+  f.shopClear = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.shopClear:SetSize(70, BTN_H)
+  f.shopClear:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+  f.shopClear:SetText(A.L["Clear"])
+  f.shopClear:SetScript("OnClick", function() if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end end)
+  f.shopSearch = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.shopSearch:SetHeight(BTN_H)
+  f.shopSearch:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  f.shopSearch:SetPoint("RIGHT", f.shopClear, "LEFT", -4, 0)
+  f.shopSearch:SetText(A.L["Search on AH"])
+  f.shopSearch:SetScript("OnClick", function() UI.SearchShoppingList() end)
 
   -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts; its total sits in the header.
   local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall", total = f.section.desc })
@@ -437,18 +462,19 @@ local function money(v)
   return RED .. U.CoinsShort(v) .. "|r"
 end
 
--- Recent, Bags (with its module) and Undercut always; Goblinomics adds each Goldmaking tool whose module is on. A
--- selected tab that goes away falls back to Recent.
+-- Bags (with its module), Recent and Undercut always; Goblinomics adds each Goldmaking tool whose module is on; the
+-- shopping list with its module. A selected tab that goes away falls back to Bags (Recent with Bags off).
 local function tabShown(key, pro)
   if key == "recent" or key == "undercut" then return true end
-  if key == "bags" then return A.Modules.On("bags") end
+  if key == "bags" or key == "shopping" then return A.Modules.On(key) end
   return pro and A.Modules.ToolOn(key)
 end
 
 -- The shown tabs stack down the right edge from under the title bar, hidden ones leave no gap.
 local function applyMode(f)
   local pro = A.Mode.Pro()
-  if not tabShown(tab, pro) then tab = "recent" end
+  if not tabShown(tab, pro) then tab = tabShown("bags", pro) and "bags" or "recent" end
+  f.shopTab:SetShown(tabShown("shopping", pro))
   f.gob:SetChecked(pro)
   local n = 0
   for _, b in ipairs(f.tabs) do
@@ -474,11 +500,19 @@ local function render(f)
   f.cancelBtn:SetShown(cancel)
   f.scanBtn:SetShown(false)
   f.listBtn:SetShown(tool ~= nil)
-  f.toolBar:SetShown(tool ~= nil or cancel)
-  if f.listAbove ~= (tool ~= nil or cancel) then -- a tool tab's rows end above its buttons
-    f.listAbove = tool ~= nil or cancel
-    if tool or cancel then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
+  local shop = tab == "shopping"
+  f.shopSearch:SetShown(shop)
+  f.shopClear:SetShown(shop)
+  local bar = tool ~= nil or cancel or shop
+  f.toolBar:SetShown(bar)
+  if f.listAbove ~= bar then -- a tool tab's rows end above its buttons
+    f.listAbove = bar
+    if bar then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
     else f.list:SetPoint("BOTTOMRIGHT", f.inset, "BOTTOMRIGHT", -2, 2) end
+  end
+  if shop then
+    f.shopSearch:SetEnabled(#f.events > 0 and UI.AHOpen())
+    f.shopClear:SetEnabled(#f.events > 0)
   end
   if tab == "bags" then return f.bags:Render() end
   if tool then
@@ -532,7 +566,9 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty) or tab == "undercut" and A.L["No open auctions recorded"] or A.L["No activity recorded yet"])
+  f.empty:SetText(shop and A.L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."]
+    or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
+    or tab == "undercut" and A.L["No open auctions recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
 end
 
@@ -813,6 +849,22 @@ local function toolEvents(f, tool)
   return out
 end
 
+-- The Ledger's shopping list as rows: the quantity and unit price under the name, the total on the right. Second
+-- result: the list total of the known prices, nil when no entry has one.
+local function shoppingEvents(db)
+  local out, sum = {}, nil
+  for _, it in ipairs(A.Shopping.Items(db)) do
+    local qty, unit = A.Shopping.Qty(it), homePrice(it.itemID)
+    if unit then sum = (sum or 0) + unit * qty end
+    if #out < MAX_ROWS then
+      out[#out + 1] = { itemID = it.itemID, itemName = it.name, agoText = "",
+        kindText = GREY .. "x" .. qty .. "|r  " .. (unit and coins(unit) .. A.L[" each"] or (GREY .. "-|r")),
+        amountText = unit and (WHITE .. coins(unit * qty) .. "|r") or (GREY .. "-|r") }
+    end
+  end
+  return out, sum
+end
+
 -- The shown tool tab's rows onto its Auctionator shopping list (its list button).
 function UI.AHPanelPutList()
   local f, tool = panel, TOOLS[tab]
@@ -880,8 +932,14 @@ function UI.RefreshAHPanel()
       f.section.desc:SetText(b.desc or "")
     end
   end
+  f.shopTab.sel:SetShown(tab == "shopping")
   if tab == "undercut" then f.events = undercutEvents(db, now, char)
   elseif tab == "recent" then f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS)
+  elseif tab == "shopping" then
+    local sum
+    f.events, sum = shoppingEvents(db)
+    f.section.name:SetText(f.shopTab.text)
+    f.section.desc:SetText(#f.events > 0 and A.L["Total: %s"]:format(sum and coins(sum) or "-") or "")
   elseif TOOLS[tab] then f.events = toolEvents(f, TOOLS[tab]) end
   render(f)
 end

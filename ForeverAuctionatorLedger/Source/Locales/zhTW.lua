@@ -2767,6 +2767,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Click: search the Auction House"] = "點擊：在拍賣場搜尋"
   L["Click: search the Auction House (closed now)"] = "點擊：在拍賣場搜尋（目前已關閉）"
   L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."] = "購物清單是空的。\n右鍵點擊物品，選擇加入購物清單。"
+  L["Show the shopping list in this panel; click again to go back"] = "在此面板中顯示購物清單；再次點擊返回"
   L["The Shopping list window and its item menu entry.\nOff keeps the list."] = "購物清單視窗及物品選單中的對應項。\n關閉後清單保留。"
   L["shopping (open the Shopping list window)"] = "shopping（開啟購物清單視窗）"
   -- UI/FarmingPage.lua, Core/Modules.lua

@@ -2767,6 +2767,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Click: search the Auction House"] = "Клик: искать на аукционе"
   L["Click: search the Auction House (closed now)"] = "Клик: искать на аукционе (сейчас закрыт)"
   L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."] = "Список покупок пуст.\nПравый клик по предмету — «Добавить в список покупок»."
+  L["Show the shopping list in this panel; click again to go back"] = "Показать список покупок в этой панели; щёлкните ещё раз, чтобы вернуться"
   L["The Shopping list window and its item menu entry.\nOff keeps the list."] = "Окно списка покупок и его пункт в меню предмета.\nВыключено — список сохраняется."
   L["shopping (open the Shopping list window)"] = "shopping (открыть окно списка покупок)"
   -- UI/FarmingPage.lua, Core/Modules.lua
