@@ -452,7 +452,11 @@ function H.OnSellSelect(fn)
   local ok = pcall(function()
     local bus, ev = Auctionator.EventBus, Auctionator.Selling.Events.BagItemClicked
     if type(ev) ~= "string" then error("no BagItemClicked event") end
-    local listener = { ReceiveEvent = function(_, _, info) fn(info) end }
+    -- an error in fn stays here: raised inside Auctionator's EventBus it would skip its other listeners
+    local listener = { ReceiveEvent = function(_, _, info)
+      local okF, err = pcall(fn, info)
+      if not okF and A.LogError then A.LogError("sell select listener", err) end
+    end }
     bus:Register(listener, { ev })
   end)
   return ok
@@ -755,8 +759,12 @@ function H.UpdateShoppingList(listName, specs, opts)
     local ok = pcall(deleteList, listName)
     if ok then
       local n, err = H.CreateShoppingList(listName, specs)
-      if not n then return nil, err end
-      return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
+      if not n then
+        -- the old list is gone: put its entries back rather than leave the player with no list
+        pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, existing) end)
+        return nil, err
+      end
+      return n, nil, { altered = 0, reused = 0, created = n, left = 0, removed = 0, skipped = 0, recreated = true }
     end
   end
   local stats = { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 }
