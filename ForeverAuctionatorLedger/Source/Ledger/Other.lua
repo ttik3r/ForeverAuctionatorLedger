@@ -98,9 +98,9 @@ function O.SourceText(source, kind)
   if direct then return direct end
   local detail = source:match("^Unattributed: (.+)$")
   if detail then return L["Unattributed"] .. ": " .. (DETAIL_TEXT[detail] or detail) end
-  local item = source:match("^Buyback: (.+)$")
+  local item = kind == "vendor" and source:match("^Buyback: (.+)$")
   if item then return L["Buyback: %s"]:format(item) end
-  item = source:match("^Mount: (.+)$")
+  item = kind == "other" and source:match("^Mount: (.+)$")
   if item then return L["Mount: %s"]:format(item) end
   local n = source:match("^Repair \195\151 (%d+)$")
   if n then return L["Repair × %s"]:format(n) end
