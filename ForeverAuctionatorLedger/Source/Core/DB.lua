@@ -54,6 +54,7 @@ local function defaults()
     ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
     shopping = {},     -- { { itemID, name, qty } }: the shopping list, see Ledger/Shopping
     -- shoppingMirrorGone = true: the old Auctionator list "Ledger Shopping" has been deleted (once), see Ledger/Shopping
+    -- shoppingPending = true: that list is the Ledger's (written before FAL-373) and its delete has not run yet, see Ledger/Shopping
     -- shoppingLists = { [list name] = specs }: other Auctionator lists (a Market watch group) whose push waits the same way
     -- shoppingSent = { [list name] = true }: the lists S.SendList has written, so a list of that name is the Ledger's, see Ledger/Shopping
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
@@ -1121,6 +1122,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.shopping = old.shopping or AHLEDGER_DB.shopping
   AHLEDGER_DB.shoppingMirrorGone = old.shoppingMirrorGone
+  AHLEDGER_DB.shoppingPending = old.shoppingPending
   AHLEDGER_DB.shoppingLists = old.shoppingLists
   AHLEDGER_DB.shoppingSent = old.shoppingSent
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots

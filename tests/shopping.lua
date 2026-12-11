@@ -117,13 +117,35 @@ return function(A, eq, fresh, NOW)
   eq(#deletes, 1, "it never runs again")
   Sh.Add(db, 100); Sh.Remove(db, 100); Sh.Clear(db)
   eq(#deletes, 1, "and adding, removing and clearing delete nothing")
-  -- a save whose Auctionator has no such list: marked done at once
+  -- a save with no Ledger shopping data (no entries, no old waiting push): the Ledger never wrote "Ledger Shopping", so a
+  -- list of that name is the player's; nothing is deleted, and the cleanup is marked done for good
   fresh(); db = A.DB.Get()
-  deletes = {}
+  deletes, existing = {}, true
+  n = #pushes
   A.Events.Dispatch("PLAYER_LOGIN")
-  eq(#deletes, 1, "a save that never had it asks Auctionator once"); eq(db.shoppingMirrorGone, true, "no such list: done")
+  eq(#deletes, 0, "a save with no Ledger shopping data deletes nothing"); eq(#pushes, n, "and empties nothing")
+  eq(db.shoppingMirrorGone, true, "it is marked done at once"); eq(db.shoppingPending, nil, "with no waiting flag")
+  Sh.Add(db, 100, "Linen Cloth")
+  A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
+  eq(#deletes, 0, "entries added later never delete the player's list")
+  -- a save with entries (the Ledger mirrored them) and no old flag: deleted once; Auctionator without such a list: done
+  fresh(); db = A.DB.Get()
+  db.shopping = { { itemID = 100, name = "Linen Cloth" } }
+  deletes, existing = {}, false
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#deletes, 1, "a save with entries asks Auctionator once"); eq(db.shoppingMirrorGone, true, "no such list: done")
+  -- the decision holds while the delete waits: emptying the list meanwhile still deletes the Ledger's old list
+  fresh(); db = A.DB.Get()
+  db.shopping = { { itemID = 100, name = "Linen Cloth" } }
+  deletes, existing, ahWait = {}, true, true
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#deletes, 0, "waiting for the AH"); eq(db.shoppingPending, true, "the list is remembered as the Ledger's")
+  Sh.Clear(db); ahWait = false
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
+  eq(#deletes, 1, "the delete runs once the AH closed, though the entries are gone"); eq(db.shoppingMirrorGone, true, "done")
   -- Auctionator that cannot delete: the list is emptied instead, once; without the shopping list API nothing is saved
   fresh(); db = A.DB.Get()
+  db.shoppingPending = true
   H.DeleteShoppingList = function() return nil, "cannot delete" end
   n = #pushes
   A.Events.Dispatch("PLAYER_LOGIN")
@@ -131,6 +153,7 @@ return function(A, eq, fresh, NOW)
     "when it cannot be deleted it is emptied (a background push)")
   eq(db.shoppingMirrorGone, true, "done")
   fresh(); db = A.DB.Get()
+  db.shoppingPending = true
   canCreate = false
   A.Events.Dispatch("PLAYER_LOGIN")
   eq(db.shoppingMirrorGone, nil, "without Auctionator's shopping list API nothing happens and nothing is marked")

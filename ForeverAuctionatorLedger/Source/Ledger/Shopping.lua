@@ -92,16 +92,20 @@ function S.Push(listName, specs)
   return nil, why
 end
 
--- The old permanent Auctionator list "Ledger Shopping" (written before FAL-373) is deleted once. It waits while the
--- Auction House is open (S.Push) and runs again when the AH closes or at the next login, until Auctionator has no such
--- list (db.shoppingMirrorGone, saved). Without Auctionator's shopping list API nothing happens and nothing is saved.
+-- The old permanent Auctionator list "Ledger Shopping" (written before FAL-373) is deleted once, and only on a save where
+-- the Ledger wrote it: one with shopping entries or an old waiting push (db.shoppingPending). On any other save a list of
+-- that name is the player's own and stays; the cleanup is marked done at once. db.shoppingPending then means "ours, not
+-- deleted yet", so the decision holds while the delete waits for the Auction House (S.Push) and runs again when the AH
+-- closes or at the next login, until Auctionator has no such list (db.shoppingMirrorGone, saved). Without Auctionator's
+-- shopping list API nothing happens and nothing is marked.
 function S.CleanupMirror(db)
-  db.shoppingPending = nil -- the old waiting push is not wanted any more
-  if db.shoppingMirrorGone then return true end
+  if db.shoppingMirrorGone then db.shoppingPending = nil; return true end
+  if not (db.shoppingPending or #store(db) > 0) then db.shoppingMirrorGone = true; return true end
+  db.shoppingPending = true
   local H = A.History
   if not (H and H.CanCreateShoppingList()) then return true end
   local ok, why = S.Push(S.LIST_NAME, {})
-  if ok then db.shoppingMirrorGone = true; return true end
+  if ok then db.shoppingMirrorGone, db.shoppingPending = true, nil; return true end
   return nil, why
 end
 
