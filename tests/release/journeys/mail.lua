@@ -390,8 +390,9 @@ return {
         local widest = 0
         P.expect(#panel.lines > 0, where .. ": the panel has lines")
         for i, line in ipairs(panel.lines) do
-          local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
-          P.expect(math.abs(left - right) <= 1, string.format("%s: line %d is off-centre (%.1f from the left edge, %.1f from the right)",
+          -- the row is the line and its paper plane (FAL-362), with equal margins from the panel's edges
+          local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line.to:GetRight()
+          P.expect(math.abs(left - right) <= 1, string.format("%s: row %d is off-centre (%.1f from the left edge, %.1f from the right)",
             where, i, left, right))
           local fs = line:GetFontString()
           P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, where .. ": line " .. i .. " shows its label whole", line:GetText())
