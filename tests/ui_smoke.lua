@@ -2045,6 +2045,9 @@ do -- FAL-304: a login relinks the sale and expiry; both modes show the resultin
   goTo("Activity", "activity")
 end
 do -- Ctrl-click: only that type; Shift-click: every type; Alt-click: flip the others
+  -- the feed again with every type on: the range moves with the playground clock, so an event at its edge can have
+  -- fallen out since the count above (the smoke run's earlier steps tick the clock)
+  all = feedCount()
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   local function mods(sh, ct, al)
     IsShiftKeyDown = function() return sh end; IsControlKeyDown = function() return ct end; IsAltKeyDown = function() return al end
