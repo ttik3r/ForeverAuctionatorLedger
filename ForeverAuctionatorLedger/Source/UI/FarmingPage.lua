@@ -378,11 +378,13 @@ function UI.CreateFarmingPage(parent, ctx)
     if m.inst then tip:AddLine(L["Killed in an instance"], C.muted[1], C.muted[2], C.muted[3]) end
     if m.few then tip:AddLine(L["Fewer than %d kills: the rate may not hold."]:format(F.FEW_KILLS), C.muted[1], C.muted[2], C.muted[3], true) end
   end
+  -- The name alone (the row's tooltip names the mob whole); the "few" flag sits in the Kills column, which grows to
+  -- fit it, so a long name never cuts it off (as Gathers does for the places).
   local mobs = UI.CreateList(farmBox, {
-    { key = "name", title = L["Mob"], weight = 40, firstAsc = true, text = function(d)
-      return faded(d, d.mob.name) .. (d.mob.few and (" " .. S.Color(L["few kills"], "orange")) or "")
+    { key = "name", title = L["Mob"], weight = 40, firstAsc = true, text = function(d) return faded(d, d.mob.name) end },
+    { key = "kills", title = L["Kills"], width = 46, align = "RIGHT", text = function(d)
+      return (d.mob.few and (S.Color(L["few"], "orange") .. " ") or "") .. faded(d, tostring(d.mob.kills))
     end },
-    { key = "kills", title = L["Kills"], width = 46, align = "RIGHT", text = function(d) return faded(d, tostring(d.mob.kills)) end },
     { key = "secs", title = L["Time"], width = 56, align = "RIGHT", text = function(d) return faded(d, minutes(d.mob.secs)) end },
     { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.mob.gph) end },
   }, { id = "farming.mobs", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 120, emptyText = L["No mobs match these filters."],

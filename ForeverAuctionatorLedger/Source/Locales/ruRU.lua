@@ -2810,7 +2810,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Drops"] = "Добыча"
   L["Fewer than %d kills: the rate may not hold."] = "Меньше %d убийств: темп может не удержаться."
   L["Mob"] = "Моб"
-  L["few kills"] = "мало убийств"
   L["Lvl"] = "Ур."
   L["Zone"] = "Зона"
   L["Killed in an instance"] = "Убит в подземелье"
