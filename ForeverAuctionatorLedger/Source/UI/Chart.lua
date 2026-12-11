@@ -7,6 +7,7 @@
 --   xmin, xmax      day numbers spanned (columns and X labels)
 --   points          array { day = ... } one entry per hoverable day
 --   message         text shown instead of the price panel
+--   note            grey text in a strip above the panels (the chart shows something other than what was asked for)
 --   formatX(day)    -> label; tooltip(point, tip) fills GameTooltip
 --   price = { mode = "line"|"candles", ymin, ymax, ticks = {...}, format(v),
 --             pts = { {day, lo, hi, up, open, close, val} }  -- open/close: real candle; val: line price, markers = { {day, y, kind = "buy"|"sell"} },
@@ -101,6 +102,12 @@ function C.Create(parent, opts)
   hover:SetColorTexture(1, 1, 1, 0.06)
   hover:Hide()
 
+  local note = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_LABEL) -- spec.note
+  note:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+  note:SetJustifyH("LEFT")
+  note:SetWordWrap(true)
+  note:Hide()
+
   local msg = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_DISABLE)
   msg:SetWordWrap(true)
   msg:Hide()
@@ -111,7 +118,7 @@ function C.Create(parent, opts)
     c:SetFrameLevel(canvas:GetFrameLevel() + 5)
     c:SetScript("OnEnter", function(self)
       hover:ClearAllPoints()
-      hover:SetPoint("TOPLEFT", canvas, "TOPLEFT", self.hx, -TM)
+      hover:SetPoint("TOPLEFT", canvas, "TOPLEFT", self.hx, -self.hy)
       hover:SetSize(self.hw, self.hh)
       hover:Show()
       local spec = chart.spec
@@ -214,7 +221,7 @@ function C.Create(parent, opts)
   function chart:Redraw()
     local spec = self.spec
     grid.Begin(); bars.Begin(); marks.Begin(); lines.Begin(); labels.Begin(); cols.Begin()
-    msg:Hide()
+    msg:Hide(); note:Hide()
     local W, H = f:GetWidth() or 0, f:GetHeight() or 0
     drawn = { spec = spec, W = W, H = H }
     if W > LM + RM + 20 and H > TM + XL_H + 40 then
@@ -226,22 +233,43 @@ function C.Create(parent, opts)
   end
 
   function chart:Draw(spec, W, H)
-    -- the right margin holds the widest tag (axis value, reference tag or bars label) and the gap before it
-    local rm = RM
+    -- the right margin holds the widest tag (axis value, reference tag or bars label) and the gap before it; a chart
+    -- that draws no tag there has no margin, so the plot runs to the edge (FAL-396)
+    local price, b = spec.price, spec.bars
+    if spec.message then price = nil end -- the message takes the price panel: its axis and tags are not drawn
+    local barLabels = b and b.labels
+    if barLabels then -- a scale on a pane that holds nothing says nothing
+      local any = false
+      for _, p in ipairs(b.pts or {}) do if (p.a or 0) ~= 0 or (p.b or 0) ~= 0 then any = true; break end end
+      if not any then barLabels = nil end
+    end
+    local rm = 0
     local function need(text)
       ruler:SetText(text)
       rm = math.max(rm, math.ceil(ruler:GetUnboundedStringWidth() or 0) + 10)
     end
-    local pf = spec.price and spec.price.format or tostring
-    for _, tv in ipairs(spec.price and spec.price.ticks or {}) do need(pf(tv)) end
-    for _, r in ipairs(spec.price and spec.price.refs or {}) do need(r.label .. " " .. pf(r.v)) end
-    for _, t in ipairs(spec.bars and spec.bars.labels or {}) do need(t) end
+    local pf = price and price.format or tostring
+    for _, tv in ipairs(price and price.ticks or {}) do need(pf(tv)) end
+    for _, r in ipairs(price and price.refs or {}) do need(r.label .. " " .. pf(r.v)) end
+    for _, t in ipairs(barLabels or {}) do need(t) end
+    rm = rm > 0 and math.max(RM, rm) or LM
     rm = math.min(rm, math.floor(W / 3))
     local plotW = W - LM - rm
-    local total = H - TM - XL_H
+    -- a note (spec.note) takes a strip above the panels: grey text that covers no plot
+    local noteH = 0
+    if spec.note then
+      note:ClearAllPoints()
+      note:SetPoint("TOPLEFT", canvas, "TOPLEFT", LM, -TM)
+      note:SetWidth(W - 2 * LM)
+      note:SetText(spec.note)
+      note:Show()
+      noteH = math.ceil(note:GetStringHeight() or 0) + 4
+    end
+    local tm = TM + noteH
+    local total = H - tm - XL_H
     local barsH = spec.bars and math.floor(total * 0.28) or 0
     local priceH = total - barsH - (spec.bars and GAP or 0)
-    local barsTop = TM + priceH + GAP
+    local barsTop = tm + priceH + GAP
     -- a bars title takes a strip off the top of the bars panel (the price panel keeps its height), so no bar runs
     -- under its text
     local _, tagSize = UI.Skin.Fonts.label:GetFont()
@@ -255,13 +283,12 @@ function C.Create(parent, opts)
     local function xOf(day) return LM + (day - xmin + 0.5) * slot end
 
     -- Price panel
-    local price = spec.price
-    if price and not spec.message then
+    if price then
       local range = price.ymax - price.ymin
       if range <= 0 then range = 1 end
       local function yOf(v)
         v = math.max(price.ymin, math.min(price.ymax, v))
-        return TM + (price.ymax - v) / range * priceH
+        return tm + (price.ymax - v) / range * priceH
       end
       -- The tags on the right axis keep one text line apart; the dashed lines stay at their values.
       local refYs = {}
@@ -269,8 +296,8 @@ function C.Create(parent, opts)
       local _, labelSize = UI.Skin.Fonts.label:GetFont()
       local tagGap = math.ceil((labelSize or 11) * 1.2) + 2 -- a text line and a little air
       -- the bars panel's scale tags share this column: its top tag takes the spot just below the price panel
-      local barTagY = spec.bars and spec.bars.labels and barsTop + 4
-      local tagYs = spreadTags(refYs, tagGap, math.min(TM + priceH, barTagY and barTagY - tagGap or math.huge))
+      local barTagY = barLabels and barsTop + 4
+      local tagYs = spreadTags(refYs, tagGap, math.min(tm + priceH, barTagY and barTagY - tagGap or math.huge))
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
@@ -333,7 +360,7 @@ function C.Create(parent, opts)
                 for k = 0, steps - 1 do
                   local cx = px + (x - px) * k / steps
                   local cy = py + (y - py) * (k + 0.5) / steps
-                  rect(grid, cx, cy, (x - px) / steps + 0.5, TM + priceH - cy, AREA, AREA[4])
+                  rect(grid, cx, cy, (x - px) / steps + 0.5, tm + priceH - cy, AREA, AREA[4])
                 end
               end
             end
@@ -359,9 +386,9 @@ function C.Create(parent, opts)
       for _, v in ipairs(price.vlines or {}) do
         if v.day >= xmin and v.day <= xmax then
           local x = LM + (v.day - xmin) * slot
-          local y = TM
-          while y < TM + priceH do
-            rect(grid, x, y, 1, math.min(5, TM + priceH - y), token("orange"), 0.85)
+          local y = tm
+          while y < tm + priceH do
+            rect(grid, x, y, 1, math.min(5, tm + priceH - y), token("orange"), 0.85)
             y = y + 9
           end
           ruler:SetText(v.label)
@@ -376,7 +403,7 @@ function C.Create(parent, opts)
             if free then
               taken[row] = taken[row] or {}
               table.insert(taken[row], { l, l + lw })
-              label(v.label, right and (x - 4) or (x + 4), TM + 8 + (row - 1) * tagGap, right and "RIGHT" or "LEFT", lw, token("orange"))
+              label(v.label, right and (x - 4) or (x + 4), tm + 8 + (row - 1) * tagGap, right and "RIGHT" or "LEFT", lw, token("orange"))
               break
             end
           end
@@ -387,19 +414,30 @@ function C.Create(parent, opts)
         diamond(xOf(m.day) + dx, yOf(m.y), 7, m.kind == "buy" and GREEN or RED)
       end
     else
-      rect(grid, LM, TM, plotW, 1, GRID, GRID[4])
-      rect(grid, LM, TM + priceH, plotW, 1, GRID, GRID[4])
+      rect(grid, LM, tm, plotW, 1, GRID, GRID[4])
+      rect(grid, LM, tm + priceH, plotW, 1, GRID, GRID[4])
       if spec.message then
         msg:ClearAllPoints()
-        msg:SetPoint("CENTER", canvas, "TOPLEFT", LM + plotW / 2, -(TM + priceH / 2))
-        msg:SetWidth(math.min(plotW - 20, 360))
+        -- the whole chart width, the right-hand margin included: no price axis is drawn beside the note
+        msg:SetPoint("CENTER", canvas, "TOPLEFT", W / 2, -(tm + priceH / 2))
+        local full = W - 2 * LM
+        msg:SetWidth(full)
         msg:SetText(spec.message)
         msg:Show()
+        if (msg:GetUnboundedStringWidth() or 0) > full then
+          -- it wraps: the narrowest width that keeps the line count, so the lines are even and none is a lone word
+          local h, lo, hi = msg:GetStringHeight() or 0, 40, full
+          for _ = 1, 8 do
+            local mid = (lo + hi) / 2
+            msg:SetWidth(mid)
+            if (msg:GetStringHeight() or 0) > h + 0.5 then lo = mid else hi = mid end
+          end
+          msg:SetWidth(hi)
+        end
       end
     end
 
     -- Bars panel
-    local b = spec.bars
     if b then
       local range = b.ymax - b.ymin
       if range <= 0 then range = 1 end
@@ -407,11 +445,11 @@ function C.Create(parent, opts)
       local zero = yOf(math.max(b.ymin, math.min(b.ymax, 0)))
       rect(grid, LM, barsTop, plotW, 1, GRID, GRID[4])
       rect(grid, LM, barsTop + barsH, plotW, 1, GRID, GRID[4])
-      if b.labels then
+      if barLabels then
         -- the bottom tag only when the panel holds two text lines
-        label(b.labels[1], LM + plotW + 4, barsTop + 4, "LEFT", rm - 6)
+        label(barLabels[1], LM + plotW + 4, barsTop + 4, "LEFT", rm - 6)
         if barsH - 8 >= tagH then
-          label(b.labels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
+          label(barLabels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
         end
       end
       if b.title then label(b.title, LM + 6, barsTop - (GAP + strip) / 2, "LEFT", 140) end
@@ -471,7 +509,7 @@ function C.Create(parent, opts)
     local fx = spec.formatX or function(d) return tostring(d) end
     for i = 0, k - 1 do
       local day = k == 1 and xmin or xmin + math.floor(i * (n - 1) / (k - 1) + 0.5)
-      label(fx(day), xOf(day), TM + total + 9, "CENTER", 70)
+      label(fx(day), xOf(day), tm + total + 9, "CENTER", 70)
     end
 
     -- Hover columns, one per day with data, spanning both panels
@@ -481,9 +519,9 @@ function C.Create(parent, opts)
     for _, p in ipairs(spec.points or {}) do
       local c = cols.Get()
       c:ClearAllPoints()
-      c:SetPoint("TOPLEFT", canvas, "TOPLEFT", xOf(p.day) - colW / 2, -TM)
+      c:SetPoint("TOPLEFT", canvas, "TOPLEFT", xOf(p.day) - colW / 2, -tm)
       c:SetSize(colW, total)
-      c.hx, c.hw, c.hh = xOf(p.day) - colW / 2, colW, total
+      c.hx, c.hy, c.hw, c.hh = xOf(p.day) - colW / 2, tm, colW, total
       c.point = byDay[p.day]
     end
   end
