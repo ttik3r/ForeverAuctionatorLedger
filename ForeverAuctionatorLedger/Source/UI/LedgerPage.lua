@@ -1,5 +1,5 @@
 -- Ledger page (the default page): a search box that opens Market, five tiles (Today, This week, the range net,
--- On the AH, Change this week), three panels side by side (net worth, profit curve, where gold came from) and the
+-- On the AH, Next move), three panels side by side (net worth, profit curve, where gold came from) and the
 -- most recent events, as many as the page has room for. The money tiles, the curve, the sources panel and the
 -- recent events count all gold: the AH plus quests, loot, vendors, repairs and the rest of Ledger/Other.lua. In
 -- Goblinomics a "From your tools" card (Ledger/ToolsCard.lua) sits under the tiles: a line per module that is on and
@@ -95,12 +95,12 @@ function UI.CreateLedgerPage(parent, ctx)
     ctx.Search(q)
   end
 
-  -- KPI row: Today, This week, the range net, On the AH, Change this week
+  -- KPI row: Today, This week, the range net, On the AH, Next move
   local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1, 1.3 }, GAP)
   page.tiles = tiles
   local changeTile = tiles[5]
   rangedTile(tiles[3], A.L["NET"])
-  rangedTile(changeTile, A.L["CHANGE THIS WEEK"], A.L["CHANGE"])
+  rangedTile(changeTile, A.L["NEXT MOVE"], A.L["NEXT"])
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
   change:SetAllPoints(changeTile)
@@ -110,7 +110,7 @@ function UI.CreateLedgerPage(parent, ctx)
   change:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(A.L["What to change this week"] .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:SetText(A.L["Next moves"] .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
     local weekly = false
     for i, c in ipairs(self.changes or {}) do
       GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
@@ -919,8 +919,10 @@ function UI.CreateLedgerPage(parent, ctx)
     local extra = ctx.Extra()
     local scoped = Q.Scoped(db, char, now, extra)
     local lines = {}
-    for _, p in ipairs(M.NetSeries(scoped, M.StartT(UI.Range(), now), now, M.Day0(), DD.OtherCounted(db, char, now, extra))) do
-      lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.ah, p.other, p.inn, p.out, p.net, p.cum }
+    local startT = M.StartT(UI.Range(), now)
+    local step = M.CurveStep(startT, now)
+    for _, p in ipairs(M.NetSeries(scoped, startT, now, M.Day0(), DD.OtherCounted(db, char, now, extra), step)) do
+      lines[#lines + 1] = { M.CurveDate(p.t, step), p.ah, p.other, p.inn, p.out, p.net, p.cum }
     end
     return Q.CSV({ "Date", "AH net", "Other net", "In", "Out", "Net", "Cumulative" }, lines)
   end
