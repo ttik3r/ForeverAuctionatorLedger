@@ -486,6 +486,7 @@ J[#J + 1] = {
     local function rightClickDeal(key, label, list, pred)
       P.step(label .. ": right-click a row")
       P.open(key)
+      P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
       local row = rowOf(P, list(), pred or function() return true end)
       if not P.expect(row, label .. " lists a row with an item") then return end
       local d = row.data
@@ -528,7 +529,9 @@ J[#J + 1] = {
     P.escape()
     P.expect(P.PG.data.shoppingLists["Ledger Crates"] == nil, "Crates: the right-click made no crate shopping list")
 
-    rightClickDeal("crafts", "Crafts", function() return page().clist end)
+    -- a recipe the generated character does not watch yet
+    rightClickDeal("crafts", "Crafts", function() return page().clist end,
+      function(r) return r.itemID and not A.Watch.GroupOf(P.db().settings, tostring(r.itemID)) end)
     P.escape()
     P.expect(P.PG.data.shoppingLists["Ledger Crafts"] == nil, "Crafts: the right-click made no crafts shopping list")
 

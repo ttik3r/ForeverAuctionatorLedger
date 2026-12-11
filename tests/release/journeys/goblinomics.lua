@@ -38,6 +38,20 @@ end
 
 local function sniperPage(P) return P.view().pages.goldmaking end
 
+-- Auctionator last saw item id's listing `days` days ago (nil: what the generated data says).
+local function auctionatorLastSaw(P, id, days)
+  P.ages = P.ages or {}
+  if not P.agesPatched then
+    local api = Auctionator.API.v1
+    local real = api.GetAuctionAgeByItemID
+    api.GetAuctionAgeByItemID = function(caller, item)
+      if type(item) == "number" and P.ages[item] then return P.ages[item] end
+      return real(caller, item)
+    end
+    P.agesPatched = true
+  end
+  P.ages[id] = days
+end
 -- ---------------------------------------------------------------------------- Auctionator's prices (the server's side)
 -- The price history Auctionator holds for one item, set before the player looks. o.lows and o.listed run oldest first
 -- and end `o.ago` days before today (default 0): the lowest price and the quantity listed each day. o.now is today's
@@ -60,17 +74,7 @@ local function auctionatorPrices(P, id, o)
     local day = A_.Market.DayOf(time(), A_.Market.Day0())
     for i, low in ipairs(o.lows) do db.candles[key][day - (o.ago or 0) - (n - i)] = { c = low, a = o.listed[i] } end
   end
-  P.ages = P.ages or {}
-  if not P.agesPatched then
-    local api = Auctionator.API.v1
-    local real = api.GetAuctionAgeByItemID
-    api.GetAuctionAgeByItemID = function(caller, item)
-      if type(item) == "number" and P.ages[item] then return P.ages[item] end
-      return real(caller, item)
-    end
-    P.agesPatched = true
-  end
-  P.ages[id] = o.age
+  auctionatorLastSaw(P, id, o.age)
 end
 -- Auctionator has new prices: its listeners run, as after one of its scans.
 local function auctionatorScanned(P)
@@ -1137,7 +1141,8 @@ return {
     run = function(P)
       P.step("disenchant deal listings")
       P.open("de")
-      P.see("Gear by profit if disenchanted")
+      P.wait(3) -- the walk over Auctionator's prices runs over a few frames
+      P.see("Gear that makes money disenchanted")
       P.see("DE VALUE")
       P.see("measured")
       P.look("Disenchant deals")
@@ -1179,7 +1184,7 @@ return {
     run = function(P)
       local A = P.A
       local DD = A.DEDeals
-      local function header() return P.text():match("(%d+) of (%d+) profitable") end
+      local function header() return tonumber(oneLine(P.text()):match("cut: (%d+) deals")) end
       local function shown(list)
         local n = 0
         for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do if c.f.data and c.f.data.itemID then n = n + 1 end end
@@ -1188,11 +1193,10 @@ return {
 
       P.step("read the header with every deal listed")
       P.open("de")
+      P.wait(3)
       local dp = sniperPage(P)
-      local good, all = header()
-      if not P.expect(good and all, "the Disenchant header reads \"N of M profitable\"") then return end
-      good, all = tonumber(good), tonumber(all)
-      P.expect(good > 0 and all > good, "some deals are profitable and some are not (" .. good .. " of " .. all .. ")")
+      local all = header()
+      if not P.expect(all, "the Disenchant header reads \"N deals\"") then return end
       P.eq(#dp.de.rows, all, "the list keeps a row for every deal")
       local limit = 10
       P.expect(all > limit, "the list holds more deals than the limit this journey sets (" .. all .. ")")
@@ -1208,13 +1212,198 @@ return {
       P.open("de")
       P.wait(1)
       P.eq(shown(dp.de.list), limit, "the list now shows only " .. limit .. " rows")
-      local good2, all2 = header()
-      P.eq(tonumber(good2), good, "the header still counts every profitable deal")
-      P.eq(tonumber(all2), all, "the header still counts every deal, not the " .. limit .. " rows")
+      P.eq(header(), all, "the header still counts every deal, not the " .. limit .. " rows")
       P.look("Disenchant deals, past the limit")
       local tip = P.hover("(?)")
-      P.expect(tip and tip:find(good .. " of " .. all .. " profitable", 1, true), "the header's help counts every deal too", tip)
+      P.expect(tip and tip:find(all .. " deals", 1, true), "the header's help counts every deal too", tip)
       P.unhover()
+    end,
+  },
+  {
+    name = "goblinomics-de-deals-money",
+    title = "Disenchant lists only gear that makes money; an old listing or a thin material is counted, not listed",
+    covers = { "fal-344-de-deals" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      -- Raider Shortsword: a disenchant deal on the generated market, priced by its item id; Lesser Astral Essence is one of its materials
+      local SWORD, ESSENCE = 15210, 10998
+      local function rows() return sniperPage(P).de.rows end
+      local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
+      local function header() return tonumber(oneLine(P.text()):match("cut: (%d+) deals")) end
+      local function lookAgain()
+        auctionatorScanned(P)
+        P.wait(65) -- the add-on reads Auctionator's prices again after a minute
+        P.open("crafts")
+        P.open("de")
+        P.wait(3)
+      end
+
+      P.step("the Disenchant list holds only deals")
+      P.open("de")
+      P.wait(3) -- the walk over Auctionator's prices runs over a few frames
+      local n = header()
+      if not P.expect(n and n > 0, "the header counts the deals (\"N deals\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each deal the header counts")
+      for _, r in ipairs(rows()) do
+        P.expect(r.profit > 0, "a listed gear makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.notSee("profitable", "the header no longer counts gear that loses money")
+      P.notSee("Not enough data", "every listing is fresh and every material trusted")
+      local sword = rowFor(SWORD)
+      if not P.expect(sword, "Raider Shortsword is a deal") then return end
+      P.look("disenchant deals")
+
+      P.step("a row's materials are priced at what they sell for within a day")
+      local tip = P.hover(rowOf(P, sniperPage(P).de.list, function(r) return r.itemID == SWORD end))
+      P.expect(tip and tip:find("chance to sell within a day", 1, true), "the tooltip says how the materials are priced", tip)
+      P.expect(tip and tip:find("%d+%% sell"), "each material shows its chance to sell", tip)
+      P.unhover()
+
+      P.step("Auctionator last saw the Raider Shortsword two days ago")
+      auctionatorLastSaw(P, SWORD, 2)
+      lookAgain()
+      P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone from the list")
+      P.eq(header(), n - 1, "the header counts one deal fewer")
+      P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
+      local help = P.hover("(?)")
+      P.expect(help and help:find("Not enough data for 1 more: 1 listings last seen over a day ago", 1, true), "the help says the listing is old", help)
+      P.unhover()
+      P.look("disenchant with an old listing")
+
+      P.step("the listing is fresh again, but Lesser Astral Essence has only two days of prices")
+      auctionatorLastSaw(P, SWORD, nil)
+      auctionatorPrices(P, ESSENCE, { lows = { 1900, 1880 }, listed = { 40, 38 } })
+      lookAgain()
+      P.expect(not rowFor(SWORD), "the sword pays only on the essence, whose price is too thin to trust: not listed")
+      P.see("Not enough data for", "the header counts gear it cannot trust")
+      help = oneLine(P.hover("(?)") or "")
+      local thin = tonumber(help:match("(%d+) with materials whose prices are too thin"))
+      P.expect(thin and thin >= 1, "the help counts gear that pays only on a thin material", help)
+      P.expect(help:find(" 0 listings last seen over a day ago", 1, true), "no listing is old any more", help)
+      P.unhover()
+      for _, r in ipairs(rows()) do
+        P.expect(r.profit > 0, "a listed gear still makes money: " .. tostring(r.itemName))
+      end
+      P.look("disenchant with a thin material")
+    end,
+  },
+  {
+    name = "goblinomics-vendor-deals-money",
+    title = "Vendor lists only items under the vendor price; an old listing is counted, and gear to use then vendor waits for its setting",
+    covers = { "fal-344-vendor-deals" },
+    features = { "Goblinomics tools", "Setup, profiles and settings" },
+    boot = { pro = true },
+    run = function(P)
+      local SWORD = 15210 -- Raider Shortsword, listed under its vendor price on the generated market
+      local function rows() return sniperPage(P).vd.rows end
+      local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
+      local function header() return tonumber(oneLine(P.text()):match("Items under the vendor price: (%d+) deals")) end
+      local function useRows()
+        local out = {}
+        for _, r in ipairs(rows()) do if r.kind ~= "under" then out[#out + 1] = r end end
+        return out
+      end
+      local function setGear()
+        P.open("settings")
+        local page = P.view().pages.settings
+        P.type(page.search.edit, "List gear to use then vendor")
+        P.click({ pattern = "List gear to use then vendor", within = page.hits })
+        P.click("List gear to use then vendor")
+        P.open("vendor")
+        P.wait(3)
+      end
+
+      P.step("Vendor lists only what you can buy under a vendor's price")
+      P.open("vendor")
+      P.wait(3)
+      local n = header()
+      if not P.expect(n and n > 0, "the header counts the deals (\"N deals\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each deal")
+      for _, r in ipairs(rows()) do
+        P.expect(r.kind == "under" and r.profit > 0, "a listed item makes money at a vendor: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.notSee("use, then vendor", "gear that loses money is off by default")
+      P.notSee("Gear to use, then vendor")
+      if not P.expect(rowFor(SWORD), "Raider Shortsword is under its vendor price") then return end
+      P.look("vendor deals")
+
+      P.step("Auctionator last saw the Raider Shortsword two days ago")
+      auctionatorLastSaw(P, SWORD, 2)
+      auctionatorScanned(P)
+      P.wait(65)
+      P.open("crafts")
+      P.open("vendor")
+      P.wait(3)
+      P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone")
+      P.eq(header(), n - 1, "the header counts one deal fewer")
+      P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
+      local tip = P.hover("(?)")
+      P.expect(tip and tip:find("their listings were last seen over a day ago", 1, true), "the help says why it is not listed", tip)
+      P.unhover()
+      P.look("vendor with an old listing")
+
+      P.step("the player turns on gear to use, then vendor")
+      setGear()
+      local use = useRows()
+      P.expect(#use > 0, "gear to use then vendor is listed with its setting on")
+      for _, r in ipairs(use) do
+        P.expect(r.profit <= 0, "a use-then-vendor row shows its loss: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.see("use, then vendor")
+      P.see("Gear to use, then vendor: " .. #use .. ".", "the header counts them apart from the deals")
+      P.eq(header(), n - 1, "the deal count leaves them out")
+      P.look("vendor with gear to use")
+
+      P.step("and turns it off again")
+      setGear()
+      P.eq(#useRows(), 0, "the setting off hides the losing rows again")
+      P.notSee("use, then vendor")
+    end,
+  },
+  {
+    name = "goblinomics-crafts-money",
+    title = "Crafts lists only recipes that make money, and counts a craft whose product price is too thin to trust",
+    covers = { "fal-344-crafts" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local GRENADE, DAYS = 4390, 14 -- Iron Grenade: the generated character knows it, and it loses money at today's prices
+      local function rows() return sniperPage(P).rows or {} end
+      local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
+      local function lookAgain()
+        auctionatorScanned(P)
+        P.wait(65)
+        P.open("market")
+        P.open("crafts")
+      end
+
+      P.step("Crafts lists only recipes that make money")
+      P.open("crafts")
+      local n = tonumber(oneLine(P.text()):match("(%d+) recipes by profit"))
+      if not P.expect(n and n > 0, "the header counts the recipes (\"N recipes by profit\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each recipe the header counts")
+      for _, r in ipairs(rows()) do
+        P.expect((r.profit or 0) > 0, "a listed recipe makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
+      end
+      P.expect(not rowFor(GRENADE), "Iron Grenade loses money: not listed")
+      P.notSee("Not enough data")
+      P.look("crafts that make money")
+
+      P.step("Iron Grenade sells for 9g today, but Auctionator has two days of its prices")
+      auctionatorPrices(P, GRENADE, { recorded = true, lows = { 90000, 91000 }, listed = { 100, 98 } })
+      lookAgain()
+      P.expect(not rowFor(GRENADE), "a product price too thin to trust is not listed")
+      P.see("Not enough data for 1 more (scan the AH).", "the header counts the craft that would pay at today's price")
+      P.look("crafts with a thin product")
+
+      P.step("two weeks of steady prices: Iron Grenade is a craft")
+      auctionatorPrices(P, GRENADE, { recorded = true, lows = steadyLows(90000, DAYS), listed = listedFalling(100, 4, DAYS) })
+      lookAgain()
+      local g = rowFor(GRENADE)
+      P.expect(g and g.profit > 0, "with trusted prices Iron Grenade is listed with its profit")
+      P.notSee("Not enough data", "nothing is left to count")
+      P.look("crafts with a trusted product")
     end,
   },
   {
@@ -1261,6 +1450,7 @@ return {
       local function clickRow(label, key, listName, lst, pickRow, maxOf, ahOpen)
         P.step(label .. (ahOpen and " with the AH open" or " with the AH shut"))
         P.open(key)
+        P.wait(3) -- the walk over Auctionator's prices runs over a few frames
         dp = sniperPage(P)
         local row = pickRow()
         if not P.expect(row ~= nil, label .. " lists a deal to click") then return end
@@ -1301,17 +1491,25 @@ return {
             if d.de and d.profit > 0 then n = n + 1; return n == skip + 1 end
           end)
         end, function(d) return d.de end, ahOpen)
-        -- Vendor: an item under the vendor price, then (AH open) a gear row to use then vendor
+        -- Vendor: an item under the vendor price; with the AH open, another so the list grows (gear to use then vendor
+        -- loses money and is off by default)
         clickRow("Vendor", "vendor", "Ledger Vendor", sniperPage(P).vd, function()
-          return rowFor(sniperPage(P).vd.list, function(d) return d.kind == (ahOpen and "use" or "under") end)
-        end, function(d) return d.kind == "under" and d.vendor or d.price end, ahOpen)
+          local n = 0
+          return rowFor(sniperPage(P).vd.list, function(d)
+            if d.kind == "under" then n = n + 1; return n == skip + 1 end
+          end)
+        end, function(d) return d.vendor end, ahOpen)
       end
 
       P.step("a second click on the same row does not duplicate it")
       P.open("vendor")
+      P.wait(3)
       local list = listItems("Ledger Vendor")
       local n = #list
-      P.click(rowFor(sniperPage(P).vd.list, function(d) return d.kind == "use" end))
+      local seen = 0
+      P.click(rowFor(sniperPage(P).vd.list, function(d)
+        if d.kind == "under" then seen = seen + 1; return seen == 2 end
+      end))
       P.eq(#(listItems("Ledger Vendor")), n, "the same item is not added twice")
       P.expect(listItems("Ledger Disenchant") ~= nil, "the Disenchant list is still there")
     end,
@@ -1346,6 +1544,7 @@ return {
       local function rowClicks(label, listName, open, pick, many)
         P.step(label .. ": Shift-click opens Market")
         open()
+        P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
         local row = pick()
         if not P.expect(row ~= nil, label .. " lists a row to click") then return end
         local d = row.data
@@ -1360,6 +1559,7 @@ return {
 
         P.step(label .. ": a plain click still fills the shopping list")
         open()
+        P.wait(3)
         row = pick()
         if not P.expect(row ~= nil, label .. " still lists the row after coming back") then return end
         P.click(row)
@@ -1414,14 +1614,14 @@ return {
       local st = A.DB.Get().settings
       local pending = "Looking through Auctionator's prices for deals..."
       for _, spec in ipairs({
-        { key = "de", age = 7, recover = "14 days", text = "Gear by profit if disenchanted" },
-        { key = "vendor", age = 1, recover = "7 days", text = "Items under the vendor price" },
+        { key = "de", fail = 3, recover = "1s", text = "Gear that makes money disenchanted" },
+        { key = "vendor", fail = 4, recover = "2s", text = "Items under the vendor price" },
       }) do
         P.step(spec.key .. ": a price read fails three times")
         local attempts, logged = 0, false
         P.game("Auctionator prices cannot be read", function()
           -- Use a new hard key so neither view can fall back to an older price snapshot.
-          st.sniperMaxAgeDays = spec.age
+          st.dealMinProfit = spec.fail
           A.History.Keys = function() attempts = attempts + 1; error("test price reader fault") end
           A.UI.LogOnce = function(key, message)
             if key == "deals-walk" and message:find("test price reader fault", 1, true) then logged = true
@@ -1442,9 +1642,13 @@ return {
         A.History.Keys, A.UI.LogOnce = realKeys, realLog
         P.open("settings")
         local page = P.view().pages.settings
-        P.type(page.search.edit, "My list: max Auctionator price age")
-        P.click({ pattern = "My list: max Auctionator price age", within = page.hits })
-        P.choose(spec.age == 1 and "1 day" or (spec.age .. " days"), spec.recover)
+        P.type(page.search.edit, "Min profit per deal")
+        P.click({ pattern = "Min profit per deal", within = page.hits })
+        local field
+        for _, c in ipairs(P.all({ kind = "EditBox", within = P.window() })) do
+          if c.f ~= page.search.edit then field = c.f; break end
+        end
+        P.type(field, spec.recover, { enter = true })
         local frameCount, lastFrame, ms = 0, nil, 0
         -- Give each unit of walk work a deterministic profiler cost: we assert yielding, not machine speed.
         debugprofilestop = function()
