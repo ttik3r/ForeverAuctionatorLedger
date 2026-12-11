@@ -445,6 +445,8 @@ return {
       if P.expect(rest ~= nil, "the other copies keep the sword's row") then
         P.eq(rest.e.it.count, plainCount + 1, "the Owl copy joins the plain sword's row: no Owl price")
         P.eq(rest.e.it.verdict.options.ah and rest.e.it.verdict.options.ah.price, plainPrice, "that row keeps the item's price")
+        local label = (rest.name:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        P.eq(label, name .. " " .. A.L["x%s"]:format(rest.e.it.count), "that row is named by the plain sword, not the Owl copy")
       end
       P.look("bags with a priced suffix")
 

@@ -742,6 +742,8 @@ function SA.Scan()
         elseif byKey[key] then
           byKey[key].count = byKey[key].count + e.count
           byKey[key].slots = byKey[key].slots + 1
+          -- copies of other versions joined it (an unpriced suffix on the item's own price): the row is the plain item
+          if byKey[key].link ~= e.link then byKey[key].mixed = true end
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
             classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true, tool = p.tool,
