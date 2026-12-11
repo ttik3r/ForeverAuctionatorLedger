@@ -823,7 +823,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- Wheel over the results: up = Buy next, its confirm only after Sniper.WHEEL_PAUSE with no tick (the bar on
   -- the Confirm button fills over it); down only scrolls. Returns true when the tick was a buy action.
   function page:Wheel(delta)
-    if UI.Settings().sniperWheel == false then return false end
+    if UI.Settings().sniperWheel ~= true then return false end
     if not Sn.Ready() or delta <= 0 then Sn.WheelPress(delta); return false end
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
@@ -874,7 +874,7 @@ function UI.CreateSniperPage(parent, ctx)
       label = buyLabel, enabled = buyEnabled, click = function(h) page:BuyClick(h) end,
       fill = function(h) -- the wheel pause on the armed purchase's Confirm
         local p = pendingFor(h)
-        if not (p and p.status == "confirm") or UI.Settings().sniperWheel == false then return nil end
+        if not (p and p.status == "confirm") or UI.Settings().sniperWheel ~= true then return nil end
         return Sn.WheelProgress()
       end },
     { key = "cancel", title = "", width = 66, nosort = true, kind = "button",
@@ -944,7 +944,7 @@ function UI.CreateSniperPage(parent, ctx)
   sn:SetScript("OnSizeChanged", function() page:ArrangeSnipe() end)
   S.OnRelayout(function() page:ArrangeSnipe() end)
 
-  -- Wheel over the results: with wheel buying on (settings.sniperWheel, default on) an up tick is one
+  -- Wheel over the results: with wheel buying on (settings.sniperWheel, default off) an up tick is one
   -- purchase action and does not scroll; a down tick (or any tick with it off) scrolls the list. Never both.
   for _, w in ipairs({ rlist.frame, rlist.scrollBox }) do
     if w then
@@ -1410,8 +1410,8 @@ function UI.CreateSniperPage(parent, ctx)
       for _, a in ipairs(self.planView.rows) do
         if not a.divider then
           local why = (a.whyEn or a.why):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
-          lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.profit + 0.5),
-            a.cost > 0 and string.format("%.0f", a.profit / a.cost * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
+          lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.net + 0.5),
+            a.ret and string.format("%.0f", a.ret * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
             a.blocked and P.BLOCKED_NAME[a.blocked] or "", why }
         end
       end

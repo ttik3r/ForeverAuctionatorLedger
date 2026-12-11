@@ -215,7 +215,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
     local rows = {}
     for i, r in ipairs(self:Rows()) do
       rows[i] = { itemName = r.name, itemID = r.itemID, keep = r.keep, have = r.have, short = r.short, source = r.source,
-        kind = r.kind, ended = r.ended, onList = r.onList, why = r.why, craft = r.craft }
+        kind = r.kind, set = r.set, ended = r.ended, onList = r.onList, why = r.why, craft = r.craft }
     end
     list:SetRows(rows)
     local set = self.set and T.Store(A.DB.Get()).sets[self.set]

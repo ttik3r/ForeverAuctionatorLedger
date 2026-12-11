@@ -27,7 +27,7 @@ P.state = { running = false, pending = false, passes = 0, tracked = 0, lastT = n
 function P.after(fn)
   if C_Timer and C_Timer.After then C_Timer.After(0, fn) else fn() end
 end
-function P.clock() return (GetTime and GetTime()) or os.clock() end
+function P.clock() return (GetTime and GetTime()) or ((os and os.clock) or time)() end
 
 local function settings() return A.DB.Get().settings end
 

@@ -95,10 +95,51 @@ function DD.TableYield(quality, ilvl, classID)
   return nil
 end
 
+-- Enchanting's skill lines: 333, and the tier line the WoW: Forever client lists under it (SellAdvisor.SKILL_PARENT).
+DD.SKILL_LINES = { [333] = true, [2940] = true }
+-- The names skills of Enchanting are stored under (LevelUp: the client's own name for the profession), in each
+-- language the game has; DD.RecordSkill adds the name this client gives.
+DD.NAMES = { Enchanting = true, Verzauberkunst = true, Enchantement = true, Encantamiento = true, ["Наложение чар"] = true,
+  Encantamento = true, Incantamento = true, ["마법부여"] = true, ["附魔"] = true }
+
+-- char's Enchanting skill: the highest reading under any of its names (Crafting.Skill), nil without one.
+function DD.Skill(db, char)
+  local c = type(db.profSkill) == "table" and db.profSkill[char]
+  if type(c) ~= "table" then return nil end
+  local best
+  for name in pairs(c) do
+    local s = DD.NAMES[name] and A.Crafting.Skill(db, char, name)
+    if s and (not best or s > best) then best = s end
+  end
+  return best
+end
+
+-- Keep char's Enchanting skill from its profession list (GetProfessions), so it is known without the profession window
+-- open (only that window records skills). Stored under the client's name with the reading's time kept: the level-up
+-- planner's last seen profession stays the window's.
+function DD.RecordSkill(db, char)
+  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return end
+  local idx = { pcall(GetProfessions) } -- true, prof1, prof2, archaeology, fishing, cooking: nil where not learned
+  if not idx[1] then return end
+  local U = A.Util
+  for k = 2, 6 do
+    local ok, name, _, cur, max, _, _, line = false, nil, nil, nil, nil, nil, nil, nil
+    if idx[k] ~= nil then ok, name, _, cur, max, _, _, line = pcall(GetProfessionInfo, idx[k]) end
+    if ok and U.Readable(line) and DD.SKILL_LINES[line] and type(name) == "string" and U.Readable(name) and U.Readable(cur) then
+      DD.NAMES[name] = true
+      local _, e = A.LevelUp.Skill(db, char, name)
+      max = U.Readable(max) and tonumber(max) or nil
+      A.LevelUp.RecordSkill(db, char, name, cur, max, e and e.t or 0)
+      -- a new reading reaches the cached Plan and Bags passes
+      if not e or e.cur ~= tonumber(cur) or e.max ~= max then A.Data.Changed() end
+      return
+    end
+  end
+end
+
 -- Enchanting skill needed to disenchant gear of this item level and quality (Classic's table, Warcraft Wiki
 -- "Disenchanting"): 1 up to item level 20 (25 for rare gear), then 25 more per 5 levels (21-25: 25, 26-30: 50, ...
 -- 56-60: 200), 225 above 60. quality nil: as uncommon. nil without a level.
-DD.PROFESSION = "Enchanting"
 function DD.SkillNeeded(ilvl, quality)
   if type(ilvl) ~= "number" then return nil end
   if ilvl <= 20 then return quality == 3 and 25 or 1 end

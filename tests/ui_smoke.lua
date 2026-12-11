@@ -2959,6 +2959,11 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   PG.fireEvent("COMMODITY_PRICE_UPDATED", 850, 3400); tickSeconds(0.2)
   check(Sn.Pending() and Sn.Pending().armed, "price within the threshold should arm the confirm")
   local nhits = #Sn.Hits()
+  -- wheel buying is opt-in (FAL-382): by default a wheel tick over the results never buys, however long the pause
+  check(A.DB.Get().settings.sniperWheel == nil, "the wheel test starts on the default setting")
+  tickSeconds(Sn.WHEEL_PAUSE + 0.2); PG.fire(dp.rlist.scrollBox, "OnMouseWheel", 1); tickSeconds(0.2); checkNoErrors("wheel off by default")
+  check(calls.confirm == 1 and Sn.Pending() and Sn.Pending().armed, "wheel buying is off by default: a wheel tick must not buy")
+  A.DB.Get().settings.sniperWheel = true
   PG.fire(dp.rlist.scrollBox, "OnMouseWheel", -1); tickSeconds(0.1); checkNoErrors("wheel")
   check(Sn.Pending() and Sn.Pending().armed and calls.confirm == 1 and #Sn.Hits() == nhits,
     "wheel down should scroll: keep the armed purchase and the listings, buy nothing")
@@ -3197,6 +3202,16 @@ do
     click(rowWhere(function(d) return d.itemID == 4500 end), "Targets row")
     accept("AHLEDGER_TARGET_KEEP", "0")
     check(T.Items(db)[4500] == nil, "a keep of 0 should remove the target")
+    -- a row of an ended set keeps its set: a new keep stays in it and 0 removes it (FAL-382)
+    click(menuEntry(openMenu(tp.picker, "Targets picker (ended)"), ended.label .. " (ended)"), "pick the ended set"); tickSeconds(0.2)
+    T.SetKeep(db, 4501, 3, { set = ended.id }); tp:Refresh()
+    click(rowWhere(function(d) return d.itemID == 4501 end), "ended set row")
+    accept("AHLEDGER_TARGET_KEEP", "5")
+    e = T.Items(db)[4501]
+    check(e and e.keep == 5 and e.set == ended.id, "a new keep on an ended set's row should keep it in that set, got set " .. tostring(e and e.set))
+    click(rowWhere(function(d) return d.itemID == 4501 end), "ended set row again")
+    accept("AHLEDGER_TARGET_KEEP", "0")
+    check(T.Items(db)[4501] == nil, "a keep of 0 on an ended set's row should remove the target")
     click(menuEntry(openMenu(tp.picker, "Targets picker (new)"), "New set..."), "New set...")
     accept("AHLEDGER_TARGET_NEW_SET", "Patch night 2027-03-01")
     local newID = tp.set
@@ -3898,6 +3913,18 @@ do
   end
   -- export: one line per action, with what was left out
   check(dp:Export() and dp:Export():find("Left out", 1, true), "plan export empty")
+  do -- the export's Profit and Return % are the plan's own (net of the chance to sell), as the page shows them (FAL-382)
+    local Q = A.Query
+    local realCSV, got = Q.CSV, nil
+    Q.CSV = function(head, lines) got = lines; return realCSV(head, lines) end
+    dp:Export(); Q.CSV = realCSV
+    local a
+    for _, r in ipairs(pv.rows) do if not r.divider then a = r; break end end
+    local line = got and got[1]
+    check(a and math.floor(a.net + 0.5) ~= math.floor(a.profit + 0.5), "the export test needs a plan row whose net is not its profit")
+    check(a and line and line[6] == math.floor(a.net + 0.5), "plan export: Profit should be the net " .. tostring(a and math.floor(a.net + 0.5)) .. ", got " .. tostring(line and line[6]))
+    check(a and line and line[7] == (a.ret and string.format("%.0f", a.ret * 100) or ""), "plan export: Return % should be the plan's return, got " .. tostring(line and line[7]))
+  end
   -- panes at the default size, 820x470 with large text and 520x470: inside the page, none overlapping
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
@@ -5432,6 +5459,18 @@ do
     local last = checkBox("Last sold and last bought under Auctionator's prices")
     check(hide and hide:IsEnabled() and hide:GetAlpha() == 1, "Hide the vendor sell price line should stay live with the Tooltips module off")
     check(last and not last:IsEnabled(), "the Ledger lines should grey out with the Tooltips module off")
+    -- FAL-392: the check sits under the What shows heading (above the gated rows), no Vendor price heading, and toggles with the module off
+    check(not visibleTexts():find("Vendor price", 1, true), "no Vendor price heading on the Tooltips tab")
+    local wsHead
+    for _, e in ipairs(PG.frameOrder()) do
+      if visible(e.f) and textOf(e.f) == "What shows" and e.f:GetTop() then wsHead = e.f end
+    end
+    check(wsHead and hide and hide:GetTop() < wsHead:GetTop() and hide:GetTop() > last:GetTop(), "the hide-sell-price check sits under What shows, before the gated rows")
+    local before = A.Tooltip.Config().hideSellPrice
+    click(hide, "Hide the vendor sell price line")
+    check(A.Tooltip.Config().hideSellPrice == not before, "toggling the sell price check with the Tooltips module off sets hideSellPrice")
+    click(hide, "Hide the vendor sell price line")
+    check(A.Tooltip.Config().hideSellPrice == before, "toggling it back restores hideSellPrice")
     A.Modules.Set("tooltip", true)
     A.Modules.Set("mailhelper", false); open("mail")
     local reset = visibleButton("Reset panel position")
@@ -5564,30 +5603,84 @@ do
     checkNoErrors("restore applies settings")
   end
 
-  -- key bindings: the capture button binds and clears the toggle key
+  -- key bindings: every row (toggle, Sniper scan and buy, Disenchant next) binds and clears through clicks and key presses
   do
-    local binds, cleared = {}, 0
     open("keys")
-    check(sp.keyButton and sp.clearKey, "key bindings section lacks the capture button")
+    local TOGGLE, SCAN, BUY = "AHLEDGER_TOGGLE", "AHLEDGER_SNIPE_SCAN", "AHLEDGER_SNIPE_BUY"
+    local DE = "CLICK AHLedgerDEButton:LeftButton"
+    local row = sp.keyRows and sp.keyRows[TOGGLE]
+    check(row and row.button and row.clear, "key bindings section lacks the capture button")
     check(visibleTexts():find("Toggle window", 1, true) and visibleTexts():find("Scan the next item", 1, true), "key bindings lacks the toggle and Sniper rows")
-    click(sp.keyButton, "capture key"); tickSeconds(0.3)
-    check(sp.keyButton:GetText() == "Press a key...", "capture should prompt for a key")
-    click(sp.keyButton, "capture key again"); tickSeconds(0.3)
-    check(sp.keyButton:GetText() ~= "Press a key...", "a second click should cancel the capture")
-    click(sp.keyButton, "capture key before leaving"); tickSeconds(0.3)
-    check(sp.capture.active, "capture should be on")
+    click(row.button, "capture key"); tickSeconds(0.3)
+    check(row.button:GetText() == "Press a key...", "capture should prompt for a key")
+    click(row.button, "capture key again"); tickSeconds(0.3)
+    check(row.button:GetText() ~= "Press a key...", "a second click should cancel the capture")
+    click(row.button, "capture key before leaving"); tickSeconds(0.3)
+    check(row.capture.active, "capture should be on")
     open("look")
-    check(not sp.capture.active, "capture should stop when the section is left")
+    check(not row.capture.active, "capture should stop when the section is left")
     open("keys")
-    click(sp.keyButton, "capture key before closing"); tickSeconds(0.3)
-    check(sp.capture.active, "capture should be on again")
+    click(row.button, "capture key before closing"); tickSeconds(0.3)
+    check(row.capture.active, "capture should be on again")
     click(view.gear, "cog closes Settings"); tickSeconds(0.3)
-    check(not sp.capture.active, "capture should stop when the page is closed")
+    check(not row.capture.active, "capture should stop when the page is closed")
     click(view.gear, "cog reopens Settings"); tickSeconds(0.3)
     open("keys")
-    click(sp.keyButton, "capture key before combat"); tickSeconds(0.3)
+    click(row.button, "capture key before combat"); tickSeconds(0.3)
     PG.fireEvent("PLAYER_REGEN_DISABLED")
-    check(not sp.capture.active, "capture should stop when combat starts")
+    check(not row.capture.active, "capture should stop when combat starts")
+
+    -- each Sniper and Disenchant row: click, press a key (Escape cancels, a bare modifier waits), Clear
+    local function pressKey(r, k, shift)
+      IsShiftKeyDown = function() return shift == true end
+      r.button:GetScript("OnKeyDown")(r.button, k)
+      IsShiftKeyDown = function() return false end
+    end
+    for _, d in ipairs({ { SCAN, "F7", "Scan the next item" }, { BUY, "F8", "Buy next (press again to confirm)" }, { DE, "F9", "Disenchant next" } }) do
+      local action, key, name = d[1], d[2], d[3]
+      local r = sp.keyRows and sp.keyRows[action]
+      check(r and r.button and r.clear, name .. " has no key button and Clear")
+      if r then
+        check(r.button:GetText() == "Not Bound" and not GetBindingKey(action), name .. " should start unbound")
+        PG.inCombat = true
+        click(r.button, name .. " key (combat)")
+        check(not r.capture.active, name .. " capture must not start in combat")
+        PG.inCombat = false
+        click(r.button, name .. " key"); tickSeconds(0.3)
+        check(r.button:GetText() == "Press a key...", name .. " click should start the capture")
+        pressKey(r, "LSHIFT")
+        check(r.capture.active, name .. ": a bare modifier should not end the capture")
+        pressKey(r, "ESCAPE")
+        check(not r.capture.active and r.button:GetText() == "Not Bound" and not GetBindingKey(action), name .. ": Escape should cancel")
+        click(r.button, name .. " key again"); tickSeconds(0.3)
+        pressKey(r, key)
+        check(GetBindingKey(action) == key, name .. " should bind " .. key .. ", got " .. tostring(GetBindingKey(action)))
+        check(PG.bindings[key] == action, name .. ": the game's binding set should hold " .. key)
+        check(r.button:GetText() == key, name .. " should show the bound key, shows " .. tostring(r.button:GetText()))
+        check(not r.capture.active, name .. " capture should end after the key")
+        PG.inCombat = true
+        click(r.clear, name .. " Clear (combat)")
+        check(GetBindingKey(action) == key, name .. " Clear must refuse in combat")
+        PG.inCombat = false
+        click(r.clear, name .. " Clear"); tickSeconds(0.3)
+        check(GetBindingKey(action) == nil and r.button:GetText() == "Not Bound", name .. " Clear did not unbind")
+      end
+    end
+    -- a key taken from another row leaves that row unbound and its button shows it; one capture at a time
+    local scan, buy = sp.keyRows[SCAN], sp.keyRows[BUY]
+    click(scan.button, "scan key"); tickSeconds(0.3)
+    pressKey(scan, "F7")
+    click(buy.button, "buy key"); tickSeconds(0.3)
+    pressKey(buy, "F7")
+    check(GetBindingKey(BUY) == "F7" and GetBindingKey(SCAN) == nil, "a key bound to a second row should leave the first")
+    check(scan.button:GetText() == "Not Bound" and buy.button:GetText() == "F7", "both buttons should show the new bindings")
+    click(scan.button, "scan key capture"); tickSeconds(0.3)
+    click(buy.button, "buy key capture"); tickSeconds(0.3)
+    check(buy.capture.active and not scan.capture.active and scan.button:GetText() == "Not Bound", "starting one capture should stop the other")
+    pressKey(buy, "ESCAPE")
+    click(buy.clear, "buy Clear"); tickSeconds(0.3)
+    check(GetBindingKey(BUY) == nil, "the buy key should clear")
+    checkNoErrors("key bindings rows")
     PG.settingsOpened = nil
     clickReveal(sp, "Open Key Bindings"); tickSeconds(0.3)
     checkNoErrors("open key bindings")
@@ -8167,6 +8260,14 @@ do
           local nm = A.Market.NameOf(mat[1]) or ("Item " .. mat[1])
           check((r.kind:GetText() or ""):find(nm, 1, true) and not (r.kind:GetText() or ""):find("Craft", 1, true),
             where .. ": the row's second line should list its materials, got " .. tostring(r.kind:GetText()))
+        end
+        if m[1] == "plan" and #panel.events > 0 and r:IsShown() then
+          -- the amount is the plan's net, as on the Plan page (FAL-382)
+          local a = panel.toolRows[1]
+          local net, txt = math.floor(a.net + 0.5), r.amount:GetText() or ""
+          check(net ~= math.floor(a.profit + 0.5), where .. ": the test needs a row whose net is not its profit")
+          check(txt:find(A.Util.CoinsShort(math.abs(net)), 1, true) and (net >= 0) == (txt:find("+", 1, true) ~= nil or net == 0),
+            where .. ": the amount should be the net " .. net .. ", got " .. txt)
         end
         local L = panel.listBtn.listName
         check(L and L ~= "", where .. ": the list button names no list")

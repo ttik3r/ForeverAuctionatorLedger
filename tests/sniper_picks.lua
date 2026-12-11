@@ -162,6 +162,23 @@ return function(A, eq, fresh, NOW)
   SN.Start()
   for _ = 1, 4 do SN.Step(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", calls[#calls]) end
   eq(table.concat(calls, ","), "400,500,300,600", "scan: snipe list first, then recommendations in rank order")
+  -- what a scan searched stays searched for the day at that AH, after the AH closes (FAL-382): Plan does not offer
+  -- those Recommended picks again on the next visit
+  local function searched() local s = SN.Searched(); local out = {}; for id in pairs(s) do out[#out + 1] = id end; table.sort(out); return table.concat(out, ",") end
+  local s0 = SN.Searched()
+  eq(s0[300] and s0[400] and s0[500] and s0[600], true, "searched: the scan's items")
+  local all = searched()
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  eq(searched(), all, "searched: kept after the AH closes")
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW")
+  local savedResale = SN.ResaleAH
+  SN.ResaleAH = function() return "neutral" end
+  eq(searched(), "", "searched: another AH's searches do not count")
+  SN.ResaleAH = savedResale
+  local savedT = time
+  time = function() return savedT() + 86400 end
+  eq(searched(), "", "searched: the next day starts empty")
+  time = savedT
   eq(SN.Start({ 700 }), true, "scan: an explicit list (Disenchant, Vendor) gets no recommendations")
   eq(SN.Status().recommended, 0, "scan: explicit list has no recommendations")
 
