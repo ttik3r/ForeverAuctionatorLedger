@@ -602,11 +602,12 @@ function UI.CreateBagsColumns(parent)
     end
   end
 
-  -- "▼ 9.7g -8.3% 7d": what the units held lost or gained over the window, "" when no unit has both prices.
+  -- "-9.7g -8.3% 7d": what the units held lost or gained over the window, "" when no unit has both prices. Signs, not
+  -- arrows: the client fonts may lack the triangle glyphs.
   local function headChange(w, win)
     if not (w and w.before > 0) then return "" end
     local diff = w.now - w.before
-    return S.Color((diff > 0 and "▲ " or diff < 0 and "▼ " or "") .. U.CoinsShort(math.abs(diff)) .. " " .. M.PctText(diff / w.before * 100),
+    return S.Color((diff > 0 and "+" or diff < 0 and "-" or "") .. U.CoinsShort(math.abs(diff)) .. " " .. M.PctText(diff / w.before * 100),
       diff > 0 and "green" or diff < 0 and "red" or "dim") .. GREY .. " " .. WINDOW_LABEL[win] .. "|r"
   end
 

@@ -6942,7 +6942,7 @@ do
         check(cols[1].rows[1].pct:GetText() ~= "", "a type sub-header shows its change")
         check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
         local tot = plain(bc.total:GetText())
-        check(tot:find("Stash", 1, true) and tot:find("after the AH cut", 1, true) and tot:find("▼", 1, true) and tot:find("7d", 1, true), "the Stash headline: " .. tot)
+        check(tot:find("Stash", 1, true) and tot:find("after the AH cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: " .. tot)
         check(cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note):find("Not read yet: " .. ALT, 1, true), "All characters says which banks were not read")
         check(plain(bc.note:GetText()):find("2 characters", 1, true), "the Stash footer counts the characters: " .. plain(bc.note:GetText()))
         linen:GetScript("OnEnter")(linen)
