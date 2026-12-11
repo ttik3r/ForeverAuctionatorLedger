@@ -55,10 +55,12 @@ local function priceFits(unit, posted)
 end
 
 -- How well posting p fits a record of qty units (a sale at unit price unit; unit is nil for a failure) at time t,
--- as a score: a posting from before the record outranks the rest, then one at the sale's price, then one of the
--- same quantity. Equal scores go to the older posting (the caller breaks the tie by id).
+-- as a score: for a cancel, the posting the player cancelled (cancelT, Posting.OnCancel) outranks the rest; then a
+-- posting from before the record, then one at the sale's price, then one of the same quantity. Equal scores go to
+-- the older posting (the caller breaks the tie by id).
 local function fit(p, qty, unit, doneState, t)
   local s = t and plausible(p, doneState, t) and 4 or 0
+  if doneState == "cancelled" and p.cancelT then s = s + 8 end
   if priceFits(unit, p.unit) then s = s + 2 end
   if p.remaining == qty or p.qty == qty then s = s + 1 end
   return s

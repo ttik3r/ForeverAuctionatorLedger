@@ -135,6 +135,19 @@ return function(A, eq, fresh, NOW)
   A.Posting.OnCancel(904)
   money = 99350; A.Posting.OnMoney()
   eq(cd.cancelFee, 50, "a real fee after the purchase still counts")
+  -- FAL-380: the cancel mail closes the auction the player cancelled, not the oldest posting of the same stack, and
+  -- its record carries that auction's fee
+  time = function() return NOW + 1200 end
+  local older = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 5, unit = 300, duration = 1 })
+  local newer = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 5, unit = 300, duration = 1 })
+  older.state, older.auctionID, newer.state, newer.auctionID = "open", 905, "open", 906
+  money = 100000
+  A.Posting.OnCancel(906)
+  money = 99750; A.Posting.OnMoney()
+  local moss = A.Match.RecordFailure("cancelled", { itemName = "Moss", itemID = 17, qty = 5, t = NOW + 1260 })
+  eq(moss.postingId, newer.id, "a cancel mail closes the cancelled auction, not the older twin")
+  eq(moss.fee, 250, "the cancel record carries the cancelled auction's fee")
+  eq(older.state, "open", "the older twin stays open")
 
   -- the migration clears a fee that is a purchase's price, and the failure that copied it
   local mdb = { version = 0, settings = {},

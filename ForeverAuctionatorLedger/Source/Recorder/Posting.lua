@@ -186,9 +186,14 @@ local function expireCancels(now)
   while pendingCancels[1] and now - pendingCancels[1].t > CANCEL_WINDOW do table.remove(pendingCancels, 1) end
 end
 
+-- Also marks the cancelled posting (cancelT), so its "Auction canceled" mail closes it and not an older twin of
+-- the same item and quantity (Match.fit).
 function P.OnCancel(auctionID)
   if not A.DB.ready then return end
   local m, now = money(), time()
+  for _, p in pairs(A.DB.Get().postings) do
+    if p.auctionID and p.auctionID == auctionID and p.state == "open" then p.cancelT = now; break end
+  end
   if not m then return end
   expireCancels(now)
   if not pendingCancels[1] then cancelBase = m end

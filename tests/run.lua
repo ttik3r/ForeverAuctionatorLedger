@@ -329,6 +329,31 @@ inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invo
 A.Mail.Scan()
 eq(AHLEDGER_DB.failures[1].postingId, nil, "other char unmatched")
 
+-- FAL-380: a player can type an AH subject, but can't send mail that cannot be answered (canReply false, the AH's
+-- own). A player's "expired" or "sold" mail records nothing; the same mail from the AH does.
+do
+  local header, canReply = GetInboxHeaderInfo, true
+  GetInboxHeaderInfo = function(i)
+    local m = inbox[i]
+    return nil, nil, "Griefer", m.subject, m.money, 0, m.daysLeft, false, m.wasRead, false, true, canReply, false
+  end
+  fresh()
+  A.Posting.Add({ itemID = 1, link = "[x]|h[Rosecap]|h", qty = 1, unit = 1, duration = 1, deposit = 1 })
+  A.Posting.OnCreated(1)
+  inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invoice = {} },
+            { subject = "Auction successful: Rosecap", money = 900, daysLeft = 30, invoice = {} } }
+  A.Mail.Scan()
+  inbox = {}
+  A.Mail.Scan() -- the "sold" mail left unread: an AH one would now be recorded from its subject
+  eq(#AHLEDGER_DB.failures, 0, "a player's mail with an expired subject records no expiry")
+  eq(#AHLEDGER_DB.sales, 0, "a player's mail with a sold subject records no sale")
+  canReply = false
+  inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invoice = {} } }
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.failures, 1, "the AH's expired mail records the expiry")
+  GetInboxHeaderInfo = header
+end
+
 -- Purchase
 fresh()
 inbox = { { subject = "Auction won: Silk Cloth (5)", money = 0, daysLeft = 30,
@@ -3011,6 +3036,10 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(recs[1].amount, -900, "cod paid is outgoing")
   eq(#O.MailTake({ sender = "Auction House", subject = "Auction successful: Silk Cloth (17)", money = 5000, cod = 0 }, "all"), 0, "AH mail skipped by subject")
   eq(#O.MailTake({ sender = "Auction House", subject = "weird", money = 5000, cod = 0, invoiceType = "seller" }, "money"), 0, "AH mail skipped by invoice")
+  eq(#O.MailTake({ sender = "Auction House", subject = "Outbid on Silk Cloth", money = 5000, cod = 0 }, "money"), 0,
+    "an outbid refund is the player's bid coming back, not mail income")
+  recs = O.MailTake({ sender = "Griefer", subject = "Auction successful: Silk Cloth (17)", money = 5000, cod = 0, canReply = true }, "money")
+  eq(#recs, 1, "a player's gold under an AH subject is mail income")
   recs = O.MailSend("Bob", "Gold", 20000, 0, 30)
   eq(#recs, 2, "send gold and postage"); eq(recs[1].amount, -20000, "send gold out"); eq(recs[2].amount, -30, "postage out")
   eq(#O.MailSend("Bob", "Axe", 5000, 7000, 30), 1, "cod send has no gold, only postage")
@@ -3029,6 +3058,9 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   inbox[1] = { subject = "Auction successful: Silk Cloth (17)", money = 5000, daysLeft = 20 }
   hooks.TakeInboxMoney(1)
   eq(#AHLEDGER_DB.other, 1, "AH mail not recorded by the other recorder")
+  inbox[1] = { subject = "Outbid on Silk Cloth", money = 7000, daysLeft = 20 }
+  hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 1, "an outbid refund taken from the mailbox is not mail income")
   inbox[1] = { subject = "Pay up", money = 0, cod = 400, daysLeft = 20 }
   hooks.TakeInboxItem(1); hooks.AutoLootMailItem(1)
   eq(#AHLEDGER_DB.other, 2, "cod recorded once across openers"); eq(AHLEDGER_DB.other[2].amount, -400, "cod amount")
