@@ -153,7 +153,7 @@ local TAB_INFO = {
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Merchant's Favor"] },
-  shopping = { "Interface\\Icons\\INV_Misc_Note_01", A.L["Show the shopping list in this panel; click again to go back"] },
+  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the shopping list in this panel; click again to go back"] },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
 local function newSideTab(f, key, text, size)
@@ -885,23 +885,29 @@ end
 
 -- A refresh after a trade record finds the posting lists it reads cold: a build of about 15 ms each on a big ledger.
 -- It builds them first, a step a frame (Query.ColdPostingSteps), then refreshes, so no frame pays a whole build; the
--- panel shows the last refresh's numbers until then. warming: true while that runs. The refresh at its end builds
--- at once (noWarm) when a step failed, so the error shows, or when a record dropped the steps' work, so a run of
--- records cannot hold the panel back. The first draw builds at once too, so the panel never opens empty.
+-- panel shows the last refresh's numbers until then. warming: true while that runs. A record during the steps drops
+-- their work (a post is two records a few frames apart), so the steps start over on the new records, WARM_TRIES runs
+-- at most; past that the refresh builds at once (noWarm), so a run of records cannot hold the panel back. A failed
+-- step builds at once too, so the error shows. The first draw builds at once, so the panel never opens empty.
+local WARM_TRIES = 3
 local warming, noWarm, drawn = false, false, false
-local function warmLists(db, now)
+local function warmLists(db, now, try)
   if not (C_Timer and C_Timer.After) then return false end
   local steps = Q.ColdPostingSteps(db, tab == "recent" and { "today", "all" } or { "today" }, now)
   if #steps == 0 then return false end
   warming = true
+  try = try or 1
   local i, ver = 0, A.Data.tradeVersion
   local function step()
     i = i + 1
-    if steps[i] then
+    if ver ~= A.Data.tradeVersion then
+      warming = false
+      if try >= WARM_TRIES then noWarm = true
+      elseif warmLists(A.DB.Get(), time(), try + 1) then return end
+    elseif steps[i] then
       if pcall(steps[i]) then C_Timer.After(0, step); return end
       noWarm = true
     end
-    if ver ~= A.Data.tradeVersion then noWarm = true end
     warming = false
     UI.RefreshAHPanel()
   end
