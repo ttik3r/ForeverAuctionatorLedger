@@ -518,15 +518,15 @@ J[#J + 1] = {
       return row, d, name
     end
 
-    -- Disenchant: the menu adds to the Ledger Shopping list and leaves the deal's own list alone
+    -- Disenchant: the menu adds to the Ledger's shopping list and leaves the deal's own list alone; no Auctionator list
     local row, d, name = rightClickDeal("de", "Disenchant", function() return page().de.list end, function(r) return r.itemID and r.profit > 0 end)
     if row then
+      local writes = #rec.writes
       P.pick("Add to shopping list")
-      P.expect(A.Shopping.Has(P.db(), d.itemID) and listHas(P, name), "Disenchant: " .. name .. " is on the Ledger shopping list")
+      P.expect(A.Shopping.Has(P.db(), d.itemID), "Disenchant: " .. name .. " is on the Ledger shopping list")
       P.expect(P.PG.data.shoppingLists["Ledger Disenchant"] == nil, "Disenchant: the deal's own list \"Ledger Disenchant\" is still not made")
       P.expect(page().de.frame:IsVisible(), "Disenchant: the tool stays open")
-      local ok = rec.allPressed()
-      P.expect(ok and #rec.writes > 0, "Disenchant: the shopping list was written by the click")
+      P.expect(shopList(P) == nil and #rec.writes == writes, "Disenchant: nothing is written to Auctionator's list \"" .. SHOP .. "\"")
     end
 
     -- Vendor: Add to Market watch
