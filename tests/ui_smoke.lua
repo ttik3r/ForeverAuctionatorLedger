@@ -648,6 +648,32 @@ do
       A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
     end
   end
+  -- FAL-349: a row the wheel scrolls into view sizes the columns too (the list is not re-sorted, so no SetRows runs)
+  clickTab(view.tabs.stats, "Stats")
+  clickTab(view.pages.stats.rows.chars, "Stats Characters")
+  local function twoUnits(r) return underGold(r) and r.gear >= 100 and r.other >= 100 end -- silver and copper in both
+  check(cell(worth, twoUnits, "gear") == nil, "Stats > Characters: the alt under a gold should start below the fold at 840x498")
+  do -- the mouse wheel over the list, one notch per row
+    local x, y = worth.scrollBox:GetCenter()
+    for _ = 1, #worth.rows do PG.wheel(x, PG.SH - y, -1); tickSeconds(0.1) end
+  end
+  -- every column the list shows has the row's value whole; a droppable column the room cannot hold at this text size
+  -- goes, as when SetRows lays the columns out
+  local row
+  worth.scrollBox:ForEachFrame(function(r) if r.data and twoUnits(r.data) and visible(r) then row = r end end)
+  check(row, "Stats > Characters: the wheel did not bring the alt under a gold into view")
+  if row then
+    for i, c in ipairs(worth.columns) do
+      local fs = row.cells[i].fs
+      if not worth.off[i] and fs:GetText() and fs:GetText() ~= "" then
+        check(fits(fs), string.format("Stats > Characters: %s scrolled into view should show whole: %q in %.0f px",
+          c.key, fs:GetText(), fs:GetWidth()))
+      end
+    end
+    local gearAt
+    for i, c in ipairs(worth.columns) do if c.key == "gear" then gearAt = i end end
+    check(gearAt and not worth.off[gearAt], "Stats > Characters: the Gear column should stay at 840x498")
+  end
   do -- FAL-342: a Fees label too long for the row (ruRU at this size) is cut, keeps the bar its room, and shows in full on hover
     clickTab(view.pages.stats.rows.fees, "Stats Fees")
     local fees = view.pages.stats.sections.fees

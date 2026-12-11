@@ -227,11 +227,10 @@ local function chatBoxActive()
 end
 UI.ChatBoxActive = chatBoxActive
 
--- A fixed column notes the widest value the rows on screen show when SetRows fills them (list.fit, column width
--- incl. padding), so its value does not truncate while there is room. Measured afresh on every SetRows (a text size
--- change runs one), never while scrolling, so the widths follow the current rows and text size, not their history.
--- A list filled while it had no room on screen (no row drawn) measures the rows it draws later instead. True when
--- the width grew.
+-- A fixed column notes the widest value its drawn rows show (list.fit, column width incl. padding), so its value does
+-- not truncate while there is room. SetRows starts afresh (a text size change runs one), so the widths follow the
+-- current rows and text size, not their history; a row drawn later (scrolled into view, or a list filled while it had
+-- no room on screen) adds its values and lays the columns out again when a width grew. True when the width grew.
 local function noteWidth(list, i, col, fs)
   local tw = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
   if tw <= 0 then return false end
@@ -294,12 +293,11 @@ local function initRow(list, row, data)
   row.zebra:SetShown(data._i ~= nil and data._i % 2 == 0)
   row.sel:SetShown(list.opts.isSelected ~= nil and list.opts.isSelected(data) == true)
   relayout(list, row)
-  local measure, grew = list.filling or list.fitLate, false
-  if list.filling then list.drawn = true end
+  local grew = false
   for i, col in ipairs(list.columns) do
     local cell = row.cells[i]
     fillCell(cell, col, data)
-    if measure and col.width and (col.kind or "text") == "text" then grew = noteWidth(list, i, col, cell.fs) or grew end
+    if col.width and (col.kind or "text") == "text" then grew = noteWidth(list, i, col, cell.fs) or grew end
   end
   if grew and not list.filling then list:Reflow() end
 end
@@ -982,10 +980,10 @@ function UI.CreateList(parent, columns, opts)
     self.rows = rows
     self.empty:SetShown(#rows == 0)
     for i in pairs(self.fit) do self.fit[i] = nil end
-    self.filling, self.drawn = true, false -- the rows on screen note their widths; one layout after
+    self.filling = true -- the rows on screen note their widths; one layout after
     self.scrollBox:SetDataProvider(CreateDataProvider(rows),
       ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
-    self.filling, self.fitLate = false, not self.drawn and #rows > 0
+    self.filling = false
     layoutColumns(self)
   end
   -- Scroll the first row with pred(row) true into view; returns that row (nil: none).
