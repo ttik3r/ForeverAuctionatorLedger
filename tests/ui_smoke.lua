@@ -8993,6 +8993,7 @@ do
   local sf = CreateFrame("Frame", "SendMailFrame", mf)
   sf:SetAllPoints()
   local box = CreateFrame("EditBox", "SendMailNameEditBox", sf)
+  box:SetSize(120, 20); box:SetPoint("TOPLEFT", sf, "TOPLEFT", 80, -30) -- Blizzard's To: box spot
   local savedGet, savedUse = GetSendMailItem, C_Container.UseContainerItem
   GetSendMailItem = function() return nil end
   local uses = 0
@@ -9009,21 +9010,23 @@ do
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
-    check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
-    -- FAL-351: each line sits as far from the panel's left edge as from its right, at every text size; a text size
-    -- change refits the open panel by itself
+    check(math.abs(panel:GetWidth() - 208) < 0.5, "Mail helper is not 208 wide: " .. panel:GetWidth())
+    -- FAL-351: each row (line and paper plane) sits as far from the panel's left edge as from its right, at every text
+    -- size; a text size change refits the open panel by itself
     local off0 = U_.Skin.textOffset or 0
     for _, offset in ipairs({ 0, 4 }) do
       U_.Skin.ApplyTextSize(offset)
       for _, line in ipairs(panel.lines) do
-        local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line:GetRight()
-        check(math.abs(left - right) <= 1, string.format("Mail helper line off-centre (text %d): %.1f left, %.1f right", offset, left, right))
+        local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line.to:GetRight()
+        check(math.abs(left - right) <= 1, string.format("Mail helper row off-centre (text %d): %.1f left, %.1f right", offset, left, right))
+        check(math.abs(line.to:GetLeft() - line:GetRight() - 4) < 0.5, "Mail helper paper plane not 4 from its line")
         local fs = line:GetFontString()
         check(not PG.textLayout(fs, fs:GetWidth()).cut, string.format("Mail helper label cut at text %d: %s", offset, line:GetText()))
       end
     end
     U_.Skin.ApplyTextSize(off0)
     check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    check(not first.to:IsEnabled(), "Mail helper paper plane enabled without an alt")
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
       U_.Skin.SetTheme(name)
@@ -9063,6 +9066,37 @@ do
     win:Hide() -- the window would cover the panel
     click(panel.lines[1], "Mail helper AH line"); tickSeconds(0.2)
     check(uses > 0 and uses <= 12 and box:GetText() == "Goldbank", string.format("the AH line did not fill the mail (%d uses, To: %s)", uses, tostring(box:GetText())))
+    -- FAL-362: the paper plane writes only To:, nothing attached
+    uses = 0
+    box:SetText("Someone")
+    check(first.to:IsEnabled() and not panel.lines[2].to:IsEnabled(), "Mail helper paper planes: only the route with an alt is enabled")
+    PG.fire(first.to, "OnEnter")
+    check(tipText():find("To: Goldbank", 1, true), "Mail helper paper plane tooltip does not name the alt: " .. tipText())
+    GameTooltip:Hide()
+    click(first.to, "Mail helper AH paper plane"); tickSeconds(0.2)
+    check(box:GetText() == "Goldbank" and uses == 0, string.format("the paper plane did not fill only To: (%d uses, To: %s)", uses, tostring(box:GetText())))
+    -- the To: alt menu beside the To: box: this realm's alts in class colours; a pick writes To:
+    local rawCC = rawget(_G, "RAID_CLASS_COLORS")
+    rawset(_G, "RAID_CLASS_COLORS", { MAGE = { r = 0.25, g = 0.78, b = 0.92, colorStr = "ff3fc7eb" } })
+    local classes = A.DB.Get().classes
+    classes["Goldbank-" .. A.Util.Realm()] = "MAGE"
+    local arrow = U_.MailToMenuButton()
+    check(visible(arrow), "the To: alt menu button is not beside the To: box")
+    if visible(arrow) then
+      local bl, _, bw = box:GetRect()
+      check(arrow:GetLeft() >= bl + bw and arrow:GetLeft() - (bl + bw) <= 4, "the To: alt menu button is not right of the To: box")
+      box:SetText("Someone")
+      local entry = menuEntry(openMenu(arrow, "To: alt menu"), "|cff3fc7ebGoldbank|r")
+      check(entry, "the To: alt menu has no Goldbank in the mage colour")
+      if entry then click(entry, "To: alt menu Goldbank"); tickSeconds(0.2) end
+      check(box:GetText() == "Goldbank" and uses == 0, "the To: alt menu pick did not fill only To: " .. tostring(box:GetText()))
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      M.Set("mailhelper", false)
+      check(not arrow:IsShown(), "the To: alt menu button shown with the module off")
+      M.Set("mailhelper", true)
+    end
+    classes["Goldbank-" .. A.Util.Realm()] = nil
+    rawset(_G, "RAID_CLASS_COLORS", rawCC)
     click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
     check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "chat" and inSettingsScroll(win.view.pages.settings.anchors.mail),
       "the cog does not land on Settings > Chat & alerts > Mail helper")

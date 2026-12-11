@@ -16,6 +16,7 @@ UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin 
 UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 UI.GOBLIN_RING = "Interface\\AddOns\\" .. A.name .. "\\Media\\GoblinRing" -- the portrait medallion's ring while Goblinomics is on (scripts/goblin_ring.lua)
+UI.PAPER_PLANE = "Interface\\AddOns\\" .. A.name .. "\\Media\\PaperPlane" -- white, tinted: the Mail helper's To: button (scripts/paper_plane.lua)
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
