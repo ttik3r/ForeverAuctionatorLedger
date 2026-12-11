@@ -37,6 +37,17 @@ function H.clickCtl(P, page, f, o)
   return false
 end
 
+-- Opens the shut cogs that hide the setting key (Body:gear: a less common setting under its parent row), outer first.
+function H.cog(P, page, key)
+  local f = H.ctl(page, key)
+  for i = #page.gears, 1, -1 do
+    local g = page.gears[i]
+    local p = f
+    while p and p ~= g.block.frame do p = p:GetParent() end
+    if p and not g.block.frame:IsShown() then H.clickCtl(P, page, g.cog) end
+  end
+end
+
 -- Is the frame inside the settings scroll area (its rows and headings, not scrolled out of it)?
 function H.inScroll(page, f)
   local sc = page.scroll
@@ -155,14 +166,14 @@ return {
       H.section(P, page, "goblinomics")
       P.see(A.L["Min profit per deal"], "the Goblinomics section has its settings")
       P.look("settings goblinomics")
-      local tabs = page.goblinTabs or {}
-      P.expect(#tabs == #SE.GOBLIN_TABS, "a button per Goblinomics tab")
-      for i, t in ipairs(SE.GOBLIN_TABS) do
-        if tabs[i] then
-          P.click(tabs[i])
-          P.eq(st().settingsGoblinTab, t.key, "the " .. t.key .. " tab opens")
-          P.look("settings goblinomics " .. t.key)
-        end
+      local bar = page.tabBars.goblinomics
+      local n = 0
+      for _ in pairs(bar and bar.buttons or {}) do n = n + 1 end
+      P.eq(n, #SE.GOBLIN_TABS, "a button per Goblinomics tab")
+      for _, t in ipairs(SE.GOBLIN_TABS) do
+        P.settingsTab(t.key)
+        P.eq(st().settingsGoblinTab, t.key, "the " .. t.key .. " tab opens")
+        P.look("settings goblinomics " .. t.key)
       end
       H.section(P, page, "general")
       H.clickCtl(P, page, H.ctl(page, "goblinomics"))
@@ -273,14 +284,17 @@ return {
           return out
         end
         if size[2] then
-          for _, key in ipairs({ "chat", "data" }) do
+          -- the long pages at this size, each on its tab (a hit click earlier may have left another tab open)
+          for _, at in ipairs({ { "chat", "alerts" }, { "general", "general" }, { "tooltips" } }) do
+            local key = at[1]
             P.click(page.rows[key])
+            if at[2] then P.settingsTab(at[2]) end
             local cs = chips()
             P.expect(jump:IsVisible() and jump.label:IsVisible() and #cs >= 3, key .. ": a long section shows a Jump to row of its sub-headings")
             P.eq(P.Ids.plain(jump.label:GetText()), L["Jump to"], key .. ": the row says what it is")
             P.expect(page.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the controls start under the Jump to row")
             for i, c in ipairs(cs) do
-              P.eq(c:GetText(), c.rec.fs:GetText(), key .. ": a chip names its sub-heading")
+              P.eq(c:GetText(), c.rec.text, key .. ": a chip names its sub-heading (drawn in small caps)")
               P.expect(c:GetLeft() >= jump.label:GetRight() and c:GetRight() <= jump:GetRight() + 0.5, key .. ": chip " .. c:GetText() .. " lies inside its row")
               if i > 1 then
                 local prev = cs[i - 1]
@@ -306,21 +320,23 @@ return {
               key .. ": the Jump to row returns when the search is cleared")
           end
         end
-        P.click(page.rows.about)
-        P.expect(not jump:IsVisible() and page.scroll:GetTop() >= jump:GetTop() - 2.5, where .. ": a short section (About) has no Jump to row and no empty room for one")
+        P.click(page.rows.integrations)
+        -- the scroll area starts right under the heading's rule (62 px below the top of the right pane)
+        P.expect(not jump:IsVisible() and page.scroll:GetParent():GetTop() - page.scroll:GetTop() <= 62.5, where .. ": a short section (Integrations) has no Jump to row and no empty room for one")
 
         P.step("search groups hits by place: " .. where)
         local label = L["Undo last import"]
         P.type(page.search.edit, label)
         local bar = page.hits.bars[1]
         P.expect(bar:IsShown(), where .. ": a bar names the place of the hit")
-        P.eq(P.Ids.plain(bar.text:GetText()), L["Data & backups"] .. "  " .. L["Data"], where .. ": the bar reads its section and sidebar group")
+        P.eq(P.Ids.plain(bar.text:GetText()), L["Data & backups"] .. " > " .. L["Import"] .. "  " .. L["Data"], where .. ": the bar reads its section, tab and sidebar group")
         P.eq(bar.count:GetText(), tostring(bar.place.count), where .. ": the bar shows how many hits the place holds")
         local row = H.hitRow(page, "data", label)
         P.expect(row ~= nil, where .. ": the search finds " .. label)
         if row then
-          P.eq(P.Ids.plain(row.text:GetText()), label .. "  " .. tostring(row.rec.under), where .. ": the row names the sub-heading it sits under")
-          P.expect(row.rec.under ~= nil and row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8,
+          -- a tab starts under no sub-heading, so the row is the setting's label alone
+          P.eq(P.Ids.plain(row.text:GetText()), label, where .. ": the row names the setting")
+          P.expect(row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8,
             where .. ": the row sits indented under its bar")
           local golden = {}
           for _, p in ipairs(PG.drawList(true)) do
@@ -538,6 +554,7 @@ return {
       local function general()
         page = H.settings(P)
         H.section(P, page, "general")
+        P.settingsTab("profiles")
       end
       local function row(name)
         for _, r in ipairs(page.profileList.rows) do
@@ -628,28 +645,36 @@ return {
           P.eq(page.section, "chat", "the Chat & alerts entry opens it")
           P.look("settings chat first visit " .. key)
 
-          -- Each check's row holds its whole label (two lines or more), and the next check starts below the label.
-          local checks = {}
-          local function walk(f)
-            if f.box and f.fs and f:IsShown() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
-            for _, c in ipairs({ f:GetChildren() }) do walk(c) end
-          end
-          walk(rawget(page.secs, "chat").body)
-          table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
-          P.expect(#checks >= 5, "Chat & alerts lists its checkboxes (" .. #checks .. ")")
-          local wrapped = 0
-          for i, f in ipairs(checks) do
-            local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
-            local name = P.Ids.plain(f.fs:GetText())
-            if #lay.lines > 1 then wrapped = wrapped + 1 end
-            P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
-            local nx = checks[i + 1]
-            if nx and nx:GetLeft() < f:GetRight() then
-              P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
-                key .. ": the check under \"" .. name .. "\" starts below its last line")
+          -- Each check's row holds its whole label (two lines or more), and the next check starts below the label, on
+          -- every tab of the section.
+          local wrapped, total = 0, 0
+          for ti, t in ipairs(A.Settings.TABS.chat) do
+            if ti > 1 then P.settingsTab(t.key) end
+            local checks = {}
+            local function walk(f)
+              if f.box and f.fs and f:IsVisible() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
+              for _, c in ipairs({ f:GetChildren() }) do walk(c) end
+            end
+            walk(rawget(page.secs, "chat").body)
+            table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
+            total = total + #checks
+            for i, f in ipairs(checks) do
+              local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
+              local name = P.Ids.plain(f.fs:GetText())
+              if #lay.lines > 1 then wrapped = wrapped + 1 end
+              P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
+              local nx = checks[i + 1]
+              if nx and nx:GetLeft() < f:GetRight() then
+                P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
+                  key .. ": the check under \"" .. name .. "\" starts below its last line")
+              end
             end
           end
-          P.expect(wrapped >= 1, key .. ": at least one label wraps to two lines at 960x588, so the test reaches the wrapped case")
+          P.expect(total >= 5, "Chat & alerts lists its checkboxes (" .. total .. ")")
+          -- Chinese labels all fit on one line at this width; the other locales reach the wrapped case.
+          if not GetLocale():find("^zh") then
+            P.expect(wrapped >= 1, key .. ": at least one label wraps to two lines at 960x588, so the test reaches the wrapped case")
+          end
           -- the next client opens Settings on Look, so its Chat & alerts is again a first visit
           H.section(P, page, "look")
         end
@@ -740,10 +765,12 @@ return {
       P.step("flash and fade are opt-in")
       P.eq(A.Chime.FlashOn(settings), false, "the flash starts off")
       P.eq(fade.Enabled(settings), false, "fading starts off")
+      H.cog(P, page, "flashOnDeal")
       H.clickCtl(P, page, flash)
       P.eq(A.Chime.FlashOn(settings), true, "the Flash checkbox turns the taskbar flash on")
       H.clickCtl(P, page, move)
       P.eq(fade.Enabled(settings), true, "the Fade checkbox turns fading on")
+      H.cog(P, page, "fadeMovingPct")
       H.reach(P, page, opacity)
       P.choose(opacity, "60%")
       P.eq(fade.Pct(settings), 60, "the requested opacity is saved")
