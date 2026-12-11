@@ -157,6 +157,7 @@ function DB.MigrateSettings(s)
   if s.goblinomics == true then s.goblinHintSeen = true end -- already in Goblinomics: no first-run pointer (Mode.Used)
   s.dealsMode, s.flipMargin = nil, nil
   s.planMinutes = nil -- Plan has no minutes cap any more
+  s.planReserve = nil -- nor a reserve: an empty Invest box is all the gold on hand
   if s.planHorizon ~= "week" then s.planHorizon = nil end
   if s.showTab ~= nil then -- the Auction House tab became a side panel
     if s.showTab == false and s.ahPanel == nil then s.ahPanel = false end

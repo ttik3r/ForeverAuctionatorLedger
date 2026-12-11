@@ -3482,7 +3482,18 @@ do
     check(texts:find(h, 1, true), "plan: header " .. h .. " not drawn")
   end
   check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
-  check(plain(pv.hint:GetText()):find("Starts at your gold minus your reserve (", 1, true), "plan: the hint should name the gold on hand")
+  check(plain(pv.hint:GetText()) == plain(U.CoinsShort(GetMoney())) .. " on hand", "plan: the hint should name the gold on hand, got " .. plain(pv.hint:GetText()))
+  -- FAL-367: the top row reads Invest, Min profit, Quick, Week, then the gold on hand; the Plan has no reserve
+  do
+    local order, prev = { { "Invest box", pv.box }, { "Min profit box", pv.minBox }, { "Quick", pv.quick }, { "Week", pv.week }, { "gold on hand", pv.hint } }, nil
+    for _, e in ipairs(order) do
+      local l, _, w = e[2]:GetRect()
+      check(l and (not prev or l >= prev + 0.5), "plan top row: " .. e[1] .. " is out of order")
+      prev = l and l + w or prev
+    end
+    check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
+    check(plain(pv.box.edit.placeholder:GetText()) == U.PlainMoney(GetMoney()), "plan: an empty Invest box should offer the gold on hand, got " .. plain(pv.box.edit.placeholder:GetText()))
+  end
   check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick (2 days)")
   check(not dp.homeRow and not dp.planRail and not dp.minutesBox and not dp.reserveBox, "the Home tiles, rail and minutes box are gone")
   check(not pv.banner:IsShown() == (#A.Sniper.Hits() > 0), "the no-scan banner shows exactly when Sniper has no listings")
@@ -3517,21 +3528,22 @@ do
   local small = pv.result.totals.gold
   type_(pv.box, "400g")
   check(pv.result.amount == 4000000 and pv.result.totals.gold >= small, "a bigger amount should fund at least as much")
+  -- silver rolls over into gold: 1050s is 10g 50s, and the box shows it so once it loses focus
+  type_(pv.box, "1050s")
+  check(db.settings.planInvest == 105000 and pv.result.amount == 105000, "1050s should invest 10g 50s, got " .. tostring(db.settings.planInvest))
+  check(not pv.box.edit:HasFocus() and pv.box:GetText() == "10g 50s", "the Invest box should show 1050s as 10g 50s, got " .. pv.box:GetText())
   type_(pv.box, "")
-  check(db.settings.planInvest == nil and pv.result.amount == A.Plan.Amount(db.settings, GetMoney()), "an empty box goes back to the gold on hand less the reserve")
+  check(db.settings.planInvest == nil and pv.result.amount == GetMoney(), "an empty box goes back to all the gold on hand")
   -- Quick | Week: saved, and the summary names the window
   click(visibleButton("Week (7 days)"), "Week"); tickSeconds(0.3); checkNoErrors("plan week")
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
   click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
-  -- Min profit (FAL-318): the box right of Reserve saves a minimum (copper); actions under it leave the plan and the
+  -- Min profit (FAL-318): the box right of Invest saves a minimum (copper); actions under it leave the plan and the
   -- note counts them; a minimum nothing reaches says so; an empty box takes it off
   do
     check(visibleTexts():find("MIN PROFIT", 1, true), "plan: the Min profit label is not drawn")
     check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == "0g", "plan: the Min profit box should show, empty, with 0g")
-    local rl, _, rw = pv.reserveLink:GetRect()
-    local ml = pv.minBox:GetRect()
-    check(rl and ml and ml >= rl + rw, "plan: the Min profit box should sit right of Reserve")
     local before, top = {}, 0
     for _, a in ipairs(pv.result.actions) do before[#before + 1] = a; if a.profit > top then top = a.profit end end
     top = math.floor(top)
@@ -3550,13 +3562,15 @@ do
       win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
       check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
       check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
-      local rl = pv.reserveLink:GetRect()
+      local fl, _, fw = pv.frame:GetRect()
       local hl, _, hw = pv.hint:GetRect()
-      check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
+      local wl, _, ww = pv.week:GetRect()
+      check(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "smallest window: the hint leaves its room right of Week")
+      check(wl + ww <= fl + fw + 0.5, "smallest window: Week runs off the page")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
     -- FAL-348: an amount in gold, silver and copper shows whole once the box loses focus, in the smallest window at
-    -- the normal and the largest text size, and the box still leaves Reserve and the hint their room
+    -- the normal and the largest text size, and the box still leaves Quick, Week and the hint their room
     do
       local Sk, w0, h0 = A.UI.Skin, win:GetSize()
       local kept = db.settings.planMinProfit
@@ -3573,14 +3587,14 @@ do
           local room = pv.minBox.edit:GetWidth() - il - ir
           check(fs:GetUnboundedStringWidth() <= room + 0.5,
             ("Min profit clips %s: text %.0f px, room %.0f px"):format(where, fs:GetUnboundedStringWidth(), room))
-          local bl, _, bw = pv.minBox:GetRect()
+          local bl, bb, bw = pv.minBox:GetRect()
           local fl, _, fw = pv.frame:GetRect()
-          local rl = pv.reserveLink:GetRect()
           local hl, _, hw = pv.hint:GetRect()
-          check(bl + bw <= fl + fw + 0.5, "Min profit box leaves the page: " .. where)
-          check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "the hint runs under Reserve: " .. where)
-          local _, _, ww = pv.week:GetRect()
-          check(pv.week:GetRect() + ww <= rl + 0.5, "Reserve runs under Week: " .. where)
+          local wl, _, ww = pv.week:GetRect()
+          local ql, qb, _, qh = pv.quick:GetRect()
+          check(qb + qh <= bb + 0.5 or bl + bw <= ql + 0.5, "Min profit box runs under Quick: " .. where)
+          check(wl + ww <= fl + fw + 0.5, "Week leaves the page: " .. where)
+          check(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "the hint runs under Week or off the page: " .. where)
         end
         Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
       end
@@ -3600,9 +3614,10 @@ do
     check(not plain(pv.note:GetText()):find("profit left out", 1, true), "no minimum: the note counts none")
   end
   -- empty states
-  db.settings.planReserve = 1e12; dp:RefreshPlan(); tickSeconds(0.2)
+  local getMoney = GetMoney
+  GetMoney = function() return 0 end; dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Type how much gold to invest.", "no amount: the summary should ask for one, got " .. plain(pv.summary:GetText()))
-  db.settings.planReserve = nil
+  GetMoney = getMoney
   M.Set("crafts", false); db.settings.planInvest = 1; dp:RefreshPlan(); tickSeconds(0.2)
   check(plain(pv.summary:GetText()):find("Nothing fits", 1, true) and plain(pv.summary:GetText()):find("The cheapest action costs", 1, true), "nothing fits: got " .. plain(pv.summary:GetText()))
   db.settings.planInvest = nil; M.Set("crafts", true)
@@ -4876,8 +4891,8 @@ do
   open("goblinomics", "crafts")
   check(view.page == "settings" and sp.section == "goblinomics" and sset.settingsGoblinTab == "crafts", "OpenSettings did not select Goblinomics > Crafts")
   check(visibleTexts():find("Crafts per shopping list", 1, true) and not visibleTexts():find("Default buy price", 1, true), "the Crafts tab is not showing alone")
-  open("goblinomics", "plan")
-  check(sset.settingsGoblinTab == "plan" and visibleTexts():find("Gold to keep back", 1, true), "OpenSettings did not select the Plan tab")
+  open("goblinomics", "vendor")
+  check(sset.settingsGoblinTab == "vendor" and visibleTexts():find("List gear to use then vendor", 1, true), "OpenSettings did not select the Vendor tab")
   check(view.page == "settings", "a second OpenSettings must not leave the page")
   -- a tab for a module that is off shows the banner, dims its controls and a click turns the module on
   A.Modules.Set("crafts", false); open("goblinomics", "crafts")
@@ -5150,20 +5165,8 @@ do
     P_.Status = orig
   end
 
-  -- the Plan reserve and the Stats tags hint link to their settings
+  -- the Stats tags hint links to its settings
   do
-    local mode0 = A.Mode.Pro()
-    A.Mode.Set(true); tickSeconds(0.3)
-    local pv = view.pages.goldmaking and view.pages.goldmaking.planView
-    check(pv and pv.reserveLink, "the Plan view lacks the Reserve link")
-    if pv and pv.reserveLink then
-      view:SetPage("goldmaking"); view.pages.goldmaking:SetMode("plan"); tickSeconds(0.3)
-      check(visible(pv.reserveLink), "the Plan view's Reserve link is not on screen")
-      click(pv.reserveLink, "Plan Reserve link"); tickSeconds(0.3)
-      check(sp.section == "goblinomics" and A.DB.Get().settings.settingsGoblinTab == "plan" and visibleTexts():find("Gold to keep back", 1, true),
-        "the Reserve link should open Goblinomics > Plan")
-    end
-    A.Mode.Set(mode0); tickSeconds(0.3)
     open("data")
     local tags = A.DB.Get().tags
     A.DB.Get().tags = {}
@@ -5182,15 +5185,12 @@ do
     for k, v in pairs(A.DB.Get()) do data[k] = v end
     data.settings = {}
     for k, v in pairs(A.DB.Get().settings) do data.settings[k] = v end
-    data.settings.goblinomics, data.settings.planReserve, data.settings.sniperBudget = true, 777 * 10000, 3333 * 10000
+    data.settings.goblinomics, data.settings.sniperBudget = true, 3333 * 10000
     A.DB.ApplyData(data); tickSeconds(0.3)
-    open("goblinomics", "plan")
-    local rd = sp.keys.planReserve.control
-    check(rd:GetText():find("777", 1, true), "a restored 777g reserve should show in Gold to keep back, got '" .. tostring(rd:GetText()) .. "'")
     open("goblinomics", "sniper")
     local bd = sp.keys.sniperBudget.control
     check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Buy list budget, got '" .. tostring(bd:GetText()) .. "'")
-    data.settings.planReserve, data.settings.sniperBudget, data.settings.goblinomics = nil, nil, mode0 or nil
+    data.settings.sniperBudget, data.settings.goblinomics = nil, mode0 or nil
     A.DB.ApplyData(data); tickSeconds(0.3)
 
     open("data")
@@ -5208,7 +5208,7 @@ do
     local s = A.DB.Get().settings
     local want = { sniperBudget = 500 * 10000, sniperMaxAgeDays = 7, sniperShowRisky = true, sniperWheel = false,
       sniperMinVolume = 5, sniperMinProfit = 50000, sniperScanTop = 50, craftBatch = 5, craftMinProfit = 10000,
-      planReserve = 250 * 10000, vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
+      vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
     for k, v in pairs(want) do s[k] = v end
     local before = {}
     for k in pairs(want) do before[k] = s[k] end
@@ -6970,7 +6970,6 @@ do
     { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
     { "Recommended", { "Min listed per day", "Min profit per unit", "Don't buy above", "Recommendations searched" }, "picks" },
     { "Crafts", { "Crafts per shopping list" }, "crafts" },
-    { "Plan", { "Gold to keep back" }, "plan" },
     { "Vendor", { "use-then-vendor margin", "List gear to use then vendor" }, "vendor" },
     { "AH panel", { "Post hint" }, "ah" },
   }

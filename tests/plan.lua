@@ -3,15 +3,14 @@ return function(A, eq, fresh, NOW)
   local P, DAY = A.Plan, 86400
   local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
 
-  -- ## Settings: reserve, invest amount, horizon
-  eq(P.Reserve(nil), 0, "no reserve by default"); eq(P.Reserve({ planReserve = 5000 }), 5000, "reserve setting")
-  eq(P.Reserve({ planReserve = -3 }), 0, "a negative reserve is ignored")
-  eq(P.Budget(10000, 2500), 7500, "budget = gold - reserve"); eq(P.Budget(1000, 2500), 0, "budget never negative")
-  eq(P.Budget(nil, 0), nil, "unknown gold: no cap")
+  -- ## Settings: invest amount, horizon
+  eq(P.Reserve, nil, "Plan has no reserve (FAL-367)")
+  eq(P.Budget(10000), 10000, "budget = all the gold on hand"); eq(P.Budget(-5), 0, "budget never negative")
+  eq(P.Budget(nil), nil, "unknown gold: no cap")
   eq(P.Invest({}), nil, "no invest amount by default"); eq(P.Invest({ planInvest = 0 }), nil, "zero is no amount")
-  eq(P.Amount({ planInvest = 3000, planReserve = 500 }, 10000), 3000, "a typed amount wins over gold less the reserve")
-  eq(P.Amount({ planReserve = 2500 }, 10000), 7500, "no amount: gold on hand minus the reserve")
-  eq(P.Amount({ planReserve = 2500 }, nil), nil, "no amount and unknown gold: no cap")
+  eq(P.Amount({ planInvest = 3000 }, 10000), 3000, "a typed amount wins over the gold on hand")
+  eq(P.Amount({ planReserve = 2500 }, 10000), 10000, "no amount: all the gold on hand, an old saved reserve ignored")
+  eq(P.Amount({}, nil), nil, "no amount and unknown gold: no cap")
   eq(P.Horizon({}), "quick", "quick by default"); eq(P.Horizon({ planHorizon = "week" }), "week", "week setting")
   eq(P.Horizon({ planHorizon = "month" }), "quick", "unknown horizon: quick")
   eq(P.Hours("quick"), 48, "quick = 48 h"); eq(P.Hours("week"), 168, "week = 168 h")
@@ -333,14 +332,13 @@ return function(A, eq, fresh, NOW)
   eq(wk.actions[1].net > q.actions[1].net, true, "so the expected net is higher")
   db.settings.planHorizon = nil
 
-  -- ## The amount: typed invest vs gold less the reserve
-  db.settings.planReserve = 1000000
+  -- ## The amount: typed invest vs all the gold on hand
   local rv = plan({ planInvest = nil })
-  eq(rv.amount, 4000000, "default amount = gold on hand less the reserve"); eq(rv.caps.gold, 4000000, "and it is the gold cap")
+  eq(rv.amount, 5000000, "default amount = all the gold on hand"); eq(rv.caps.gold, 5000000, "and it is the gold cap")
   local iv = plan({ planInvest = 300 })
   eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "the craft materials do not fit 300"); eq(#iv.rest, 1, "so it is over budget")
   eq(iv.cheapest, 2 * G, "cheapest unfunded cost")
-  db.settings.planReserve, db.settings.planInvest = nil, nil
+  db.settings.planInvest = nil
 
   -- ## Targets in P.Refresh: a target caps the craft, and a bag change (inventory stamp) rebuilds the cached plan
   A.Targets.SetKeep(db, 301, 1)

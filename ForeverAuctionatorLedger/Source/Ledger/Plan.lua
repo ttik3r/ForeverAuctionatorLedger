@@ -36,7 +36,7 @@
 -- price noise, a smaller one not worth a click. An action whose profit (if everything sells) is under the player's
 -- minimum (settings.planMinProfit, P.MinProfit) is left out too.
 -- Rank: actions that need no gold first, by net; then net per gold per day tied up, ties by net. Fill: in rank
--- order within the amount (settings.planInvest, else the gold on hand less the reserve), at most P.MAX_SHARE of it on
+-- order within the amount (settings.planInvest, else all the gold on hand), at most P.MAX_SHARE of it on
 -- one item, and the free bag slots (unknown = no cap); an action that does not fit is skipped and a cheaper one after
 -- it may still fill.
 local A = AHLedger
@@ -46,7 +46,6 @@ local DM = A.DealMath
 local P = {}
 A.Plan = P
 
-P.DEFAULT_RESERVE = 0           -- copper kept back from the gold on hand
 P.RELIST_DAYS = 30              -- mail keeps an expired auction this long
 P.HORIZONS = { quick = { hours = 48, label = L["2 days"] }, week = { hours = 168, label = L["7 days"] } }
 P.DEFAULT_HORIZON = "quick"
@@ -76,11 +75,6 @@ local function pct(v) return math.floor((v or 0) * 100 + 0.5) end
 
 -- ## Settings and caps -------------------------------------------------------------------------------------
 
-function P.Reserve(s)
-  local v = num(s and s.planReserve)
-  return (v and v >= 0) and math.floor(v) or P.DEFAULT_RESERVE
-end
-
 -- The horizon key of the settings: "quick" (default) or "week".
 function P.Horizon(s)
   return (s and s.planHorizon == "week") and "week" or P.DEFAULT_HORIZON
@@ -100,16 +94,16 @@ function P.MinProfit(s)
   return (v and v > 0) and math.floor(v) or nil
 end
 
--- Copper to spend: gold on hand minus the reserve (never below 0); nil when the gold is unknown.
-function P.Budget(gold, reserve)
+-- Copper to spend when no amount is typed: all the gold on hand; nil when the gold is unknown.
+function P.Budget(gold)
   gold = num(gold)
   if not gold then return nil end
-  return math.max(0, math.floor(gold - (reserve or 0)))
+  return math.max(0, math.floor(gold))
 end
 
 -- The amount the plan may spend: the typed Invest amount, else the budget; nil = unknown (no cap).
 function P.Amount(s, gold)
-  return P.Invest(s) or P.Budget(gold, P.Reserve(s))
+  return P.Invest(s) or P.Budget(gold)
 end
 
 -- Free general bag slots of char from the last bag snapshot (Inventory.SetFree); nil = unknown.
@@ -639,7 +633,7 @@ end
 -- vendor() -> VendorDeals.Compute rows and key (the caller's own filters). The slow inputs and actions are cached per
 -- data version (A.Data.Memo) and per character, range, hour, horizon, craft batch, resale AH, inventory stamp
 -- (Targets' rooms and the crafts' have count what you hold), Auctionator's data (History.Stamp: the markets) and
--- key; gold, the amount, reserve, free slots, the buy
+-- key; gold, the amount, free slots, the buy
 -- list and the disenchant and vendor deals are read on every refresh, so a new amount or minimum profit only
 -- re-ranks. Returns P.Finish's result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan
 -- may spend; nil = unknown), horizon.
@@ -657,7 +651,7 @@ function P.Refresh(db, now, opts)
   end)
   local inp = {}
   for k, v in pairs(base.inp) do inp[k] = v end
-  inp.now, inp.reserve, inp.amount, inp.minProfit = now, P.Reserve(s), P.Amount(s, opts.gold), P.MinProfit(s)
+  inp.now, inp.amount, inp.minProfit = now, P.Amount(s, opts.gold), P.MinProfit(s)
   inp.gold, inp.slots = inp.amount, P.FreeSlots(db, char)
   inp.buys = A.Modules.On("sniper") and opts.buys and opts.buys(inp.hours) or nil
   inp.de = A.Modules.On("disenchant") and opts.de and opts.de() or nil
