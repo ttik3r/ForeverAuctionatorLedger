@@ -2865,4 +2865,5 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["down %s over the trips"] = "baja %s entre salidas"
   L["Best source"] = "Mejor fuente"
   L["Last visit"] = "Última visita"
+  L["Last scan %s"] = "Último escaneo hace %s"
 end)

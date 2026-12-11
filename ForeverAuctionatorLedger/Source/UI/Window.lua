@@ -59,7 +59,7 @@ local function setTitle(f, text)
   fitTitle(f)
 end
 
--- The title must fit between the logo (the Goblinomics switch, left; its first-run pointer while shown) and the gold
+-- The title must fit between the logo (the Goblinomics switch, left; its first-run pointer while shown; the last scan)
 -- or cog (right): the title text is the longest of the full title, the title without the addon name and the page
 -- name alone that fits (centered plaque: twice the smaller side room around its centre; flat title: from its left
 -- edge to the cog), or none at all.
@@ -77,6 +77,8 @@ function fitTitle(f)
   local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl -- the logo's right edge
   local hint = f.gobHint
   if hint and hint:IsShown() and hint:GetRight() then gobR = math.max(gobR, hint:GetRight()) end
+  local ls = f.lastScan
+  if ls and ls.shown ~= "" and ls:GetRight() then gobR = math.max(gobR, ls:GetRight()) end
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
   local pill = A.Mode.Pro() and modePill(f)
@@ -136,6 +138,7 @@ local function placeHintText(h, dx)
   h.text:SetPoint("LEFT", h, "LEFT", HINT_PAD - dx, 0)
 end
 
+local placeLastScan -- below: the last scan, right of the pointer
 local function updateHint(f)
   local h, gob = f.gobHint, f.gob
   local flat = f.flatChrome and f.flatChrome.close:IsShown()
@@ -174,11 +177,67 @@ local function updateHint(f)
   elseif h then
     h:Hide()
   end
-  if flat and gob then
+  placeLastScan(f)
+end
+
+-- "Last scan 10 min" in small type in the title bar, right of the logo and of its first-run pointer while that
+-- shows: how long ago Auctionator last started a scan (History.LastScanTime), in minutes under an hour, else in
+-- whole hours; empty when Auctionator never scanned. Read again when the window shows, every SCAN_TICK seconds while
+-- it does and after each Auctionator scan; the title keeps clear of it (fitTitle). Placed by updateHint.
+local SCAN_TICK = 15
+
+local function lastScanText()
+  local t = A.History.LastScanTime()
+  if not t then return "" end
+  local m = math.max(0, math.floor((time() - t) / 60))
+  return L["Last scan %s"]:format(m < 60 and L["%d min"]:format(m) or L["%s h"]:format(tostring(math.floor(m / 60))))
+end
+
+local function refreshLastScan(f)
+  if lastScanText() ~= f.lastScan.shown then placeLastScan(f) end
+end
+
+function placeLastScan(f)
+  local gob, h, S = f.gob, f.gobHint, UI.Skin
+  if not gob then return end
+  local ls = f.lastScan
+  if not ls then
+    ls = CreateFrame("Frame", nil, f)
+    ls.text = S.Text(ls, S.FONT_SMALL, "LEFT", S.C.label)
+    ls.text:SetPoint("LEFT", ls, "LEFT", 0, 0)
+    ls.t = 0
+    ls:SetScript("OnUpdate", function(self, dt)
+      self.t = self.t + (dt or 0)
+      if self.t >= SCAN_TICK then self.t = 0; refreshLastScan(f) end
+    end)
+    f.lastScan = ls
+    f:HookScript("OnShow", function() refreshLastScan(f) end)
+    A.History.RegisterForScanComplete(function() refreshLastScan(f) end)
+  end
+  ls.shown = lastScanText()
+  ls.text:SetText(ls.shown)
+  ls:SetWidth(math.max(1, math.ceil(ls.text:GetStringWidth())))
+  local hint = h and h:IsShown() and h
+  local flat = f.flatChrome and f.flatChrome.close:IsShown()
+  ls:ClearAllPoints()
+  ls:SetFrameLevel(gob:GetFrameLevel() + 2)
+  if flat then
+    ls:SetHeight(S.Metric("titleH") - 4)
+    if hint then ls:SetPoint("LEFT", hint, "RIGHT", 8, 0)
+    else ls:SetPoint("LEFT", f, "TOPLEFT", f.hintX or 36, -S.Metric("titleH") / 2) end
+  else
+    local top = S.Metric("winTop") or 28
+    ls:SetHeight(math.min(math.ceil(ls.text:GetStringHeight()) + 8, top - 4))
+    if hint then ls:SetPoint("BOTTOMLEFT", hint, "BOTTOMRIGHT", 8, 0)
+    else ls:SetPoint("BOTTOMLEFT", f, "TOPLEFT", f.hintX or 36, 2 - top) end
+  end
+  if flat then
     f.flatTitle:ClearAllPoints()
-    if show then f.flatTitle:SetPoint("LEFT", h, "RIGHT", 8, 0)
+    if ls.shown ~= "" then f.flatTitle:SetPoint("LEFT", ls, "RIGHT", 8, 0)
+    elseif hint then f.flatTitle:SetPoint("LEFT", hint, "RIGHT", 8, 0)
     else f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0) end
   end
+  fitTitle(f)
 end
 
 local function dock(f)

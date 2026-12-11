@@ -412,6 +412,8 @@ function D.installAuctionator(o)
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
       RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },
+    -- its saved state: when it last started a scan (the window's "Last scan", History.LastScanTime)
+    SavedState = { TimeOfLastBrowseScan = time() - 25 * 60 },
   }
 end
 
@@ -435,6 +437,7 @@ function D.fireScan()
   local rnd = newRng((D.seed or 1) * 977 + D.scanCount)
   local today = D.today()
   local real = PG.withAddon and PG.withAddon.Auctionator
+  if Auctionator.SavedState then Auctionator.SavedState.TimeOfLastBrowseScan = time() end -- as Auctionator's scan start does
   for _, k in ipairs(D.keys) do
     local p = math.max(1, math.floor(D.cur[k] * (1 + (rnd() - 0.5) * 0.06)))
     D.cur[k] = p

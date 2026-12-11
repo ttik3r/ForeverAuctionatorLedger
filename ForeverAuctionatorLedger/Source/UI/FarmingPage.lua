@@ -96,6 +96,9 @@ local function detailHead(pane, sparkTip)
     lab:SetWordWrap(true) -- a long label (esES "MEJOR PROBABILIDAD") takes a second line
     lab:SetMaxLines(2)
     local val = S.Text(pane, S.FONT_SMALL, "LEFT", C.text)
+    val:SetWordWrap(true) -- a long value (a subzone's name as the best source) takes a second line
+    val:SetMaxLines(2)
+    val:SetJustifyV("TOP")
     h.stats[i] = { label = lab, value = val }
   end
   -- icon: an item's icon before the title (id, name), nil for none
@@ -154,6 +157,7 @@ local function detailHead(pane, sparkTip)
         st.label:SetPoint("TOPLEFT", pane, "TOPLEFT", x, y)
         st.value:ClearAllPoints()
         st.value:SetPoint("TOPLEFT", pane, "TOPLEFT", x, y - lh - 1)
+        st.value:SetHeight(vh) -- as tall as the row's tallest value, so what anchors below one clears them all
       end
       y = y - lh - 1 - vh - 4
     end
@@ -227,23 +231,27 @@ function UI.CreateFarmingPage(parent, ctx)
   local function placeTip(d, tip)
     local p = d.place
     tip:AddLine(" ")
+    tip:AddLine(zoneName(p.zone) .. (d.sub and (" \194\187 " .. subName(p.subzone)) or ""), C.gold[1], C.gold[2], C.gold[3], true)
     tip:AddDoubleLine(L["Gathers"], tostring(p.gathers), 0.8, 0.8, 0.8, 1, 1, 1)
     tip:AddDoubleLine(L["Time"], minutes(p.secs), 0.8, 0.8, 0.8, 1, 1, 1)
     tip:AddDoubleLine(L["Gold/hour"], money(p.gph), 0.8, 0.8, 0.8, 1, 1, 1)
     if p.few then tip:AddLine(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS), C.muted[1], C.muted[2], C.muted[3], true) end
   end
-  -- The name alone, so a narrow column truncates only the place's name (its tooltip has it whole); the "few" flag
-  -- sits in the Gathers column, which grows to fit it.
+  -- The name alone (the tooltip names the zone and subzone whole); the "few" flag sits in the Gathers column.
   local function whereText(d)
     local name = d.sub and ("   " .. subName(d.place.subzone)) or zoneName(d.place.zone)
     return d.sub and S.Color(name, "muted") or name
   end
+  -- Where is a fixed column, so it grows to the longest place name the rows show (UI/Lists.lua list.fit); What, the
+  -- top item, takes the room left, down to an icon, and abbreviates its name (the row's tooltip is that item's).
+  -- When the fixed columns don't fit, at any text size (dropAnySize), Each hides first, then From (it names the gather).
   local placeCols = {
-    { key = "arrow", title = "", width = 36, minWidth = 36, kind = "button", nosort = true, -- a 22 px button after the cell padding
+    -- a 26 px button after the cell padding: minWidth scales with the text, and at the smaller sizes it keeps room for "+"
+    { key = "arrow", title = "", width = 40, minWidth = 40, kind = "button", nosort = true,
       label = function(d) if not d.sub and #d.place.subs > 0 then return page.open[d.place.zone] and "-" or "+" end end,
       click = function(d) page:Toggle(d.place.zone) end },
-    { key = "where", title = L["Where"], weight = 40, firstAsc = true, text = whereText },
-    { key = "from", title = L["From"], width = 64, firstAsc = true, drop = 2, text = function(d)
+    { key = "where", title = L["Where"], width = 110, firstAsc = true, text = whereText },
+    { key = "from", title = L["From"], width = 64, firstAsc = true, drop = 1, text = function(d)
       if d.sub then return KIND_LABEL[d.place.kind] or "" end
       local n = #d.place.subs
       return n == 1 and L["1 source"] or L["%d sources"]:format(n)
@@ -253,11 +261,11 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "gathers", title = L["Gathers"], width = 56, align = "RIGHT", text = function(d)
       return (d.place.few and (S.Color(L["few"], "orange") .. " ") or "") .. tostring(d.place.gathers)
     end },
-    { key = "each", title = L["Each"], width = 60, align = "RIGHT", drop = 1, text = function(d) return money(d.place.value / d.place.gathers) end },
+    { key = "each", title = L["Each"], width = 60, align = "RIGHT", drop = 2, text = function(d) return money(d.place.value / d.place.gathers) end },
     { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.place.gph) end },
   }
-  local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 150,
-    emptyText = L["Nothing gathered with this filter yet."],
+  local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 40,
+    dropAnySize = true, emptyText = L["Nothing gathered with this filter yet."],
     onSort = function() page:Refresh() end,
     onClick = function(d, button) if button ~= "RightButton" then page:Select(d.place.zone, d.sub and d.place.subzone or nil) end end,
     isSelected = function(d)

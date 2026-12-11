@@ -394,7 +394,13 @@ function Driver.new(ctx)
   function P.size(w, h)
     act(string.format("window size %dx%d", w, h), false, function() P.window():SetSize(w, h) end)
   end
+  -- key: a Settings.TEXT_SIZES key, or "largest" for the one with the biggest offset (as child.lua's text= option)
   function P.textSize(key)
+    if key == "largest" then
+      local best
+      for _, t in ipairs(A.Settings.TEXT_SIZES) do if not best or t.offset > best.offset then best = t end end
+      key = best.key
+    end
     act("text size " .. tostring(key), false, function()
       local st = A.UI.Settings()
       A.Settings.SetTextSize(st, key)

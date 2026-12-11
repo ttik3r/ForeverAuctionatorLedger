@@ -2865,4 +2865,5 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["down %s over the trips"] = "各趟下降 %s"
   L["Best source"] = "最佳來源"
   L["Last visit"] = "上次造訪"
+  L["Last scan %s"] = "上次掃描 %s前"
 end)
