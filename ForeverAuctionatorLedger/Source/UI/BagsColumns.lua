@@ -9,8 +9,9 @@
 -- % change of its held units and its subtotal. A switch at the left of the top bar picks the view, Sell action (the
 -- three ways, the default) or Stash (what is held, in the Bags, Bank and Mail columns: Inventory.Storage, with a
 -- character dropdown); a second switch picks the change window (24h, 72h, 7d) in both. The % is today's price against
--- the price N days ago after the AH cut, over the units held (Market.HeldPrices). settings.bagsView, bagsWindow and
--- bagsChar keep the choices.
+-- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
+-- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
+-- gives its width to the names. settings.bagsView, bagsWindow, bagsNoPct and bagsChar keep the choices.
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
@@ -23,8 +24,10 @@
 --   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
 --   bc:Entries(a)   the entries column a ("ah", "vendor", "de"; in Stash "bags", "bank", "mail") draws, in order,
 --                   collapsed groups left out; a second value is the column's empty or not-read-yet line
---   bc:View() bc:Window() bc:Char()   the view ("sell" | "stash"), the window in days (1, 3, 7) and the picked character
---   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c)   what the switches and the dropdown call (they save the choice)
+--   bc:View() bc:Window() bc:Char() bc:Pct()   the view ("sell" | "stash"), the window in days (1, 3, 7), the picked
+--                   character and whether the % change shows
+--   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c) bc:SetPct(on)   what the switches and the dropdown call (they save the
+--                   choice)
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
 local A = AHLedger
@@ -70,8 +73,9 @@ local function fs(parent, color)
 end
 
 -- Hover of a Stash item: the item, where it is held, its price now, the price and the held units' gain or loss at
--- each window, and each character's units when several hold it. it = a Stash row item (units, value, win by window,
--- chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the characters (for short names).
+-- each window (the % too unless the Bags % chip hides it), and each character's units when several hold it. it = a
+-- Stash row item (units, value, win by window, chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the
+-- characters (for short names).
 function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
@@ -79,14 +83,14 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   if not shown then shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
   if not shown then GameTooltip:SetText(name or "?") end
   GameTooltip:AddLine(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), 1, 0.82, 0)
-  local now = prices.priceOf(it.itemID)
+  local now, showPct = prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
   GameTooltip:AddDoubleLine(L["Price now"], now and U.CoinsShort(now) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
   for _, d in ipairs(WINDOWS) do
     local was, w = prices.thenOf(it.itemID, d), it.wins and it.wins[d]
     local right = was and U.CoinsShort(was) or S.Color(L["no old price"], "dim")
     if w and w.before > 0 then
       local diff = w.now - w.before
-      right = right .. "  " .. S.Color(string.format("%s%s %s", diff > 0 and "+" or "", U.CoinsShort(diff), A.Market.PctText(pctOf(w))),
+      right = right .. "  " .. S.Color((diff > 0 and "+" or "") .. U.CoinsShort(diff) .. (showPct and " " .. A.Market.PctText(pctOf(w)) or ""),
         diff > 0 and "green" or diff < 0 and "red" or "dim")
     end
     GameTooltip:AddDoubleLine(L["%s ago"]:format(WINDOW_LABEL[d]), right, 0.7, 0.7, 0.7, 1, 1, 1)
@@ -140,6 +144,17 @@ function UI.CreateBagsColumns(parent)
     b:SetPoint("RIGHT", prev or row1, prev and "LEFT" or "RIGHT", prev and -4 or -6, 0)
     bc.windowButtons[d], prev = b, b
   end
+  -- the % chip: shows (selected) or hides the % change
+  bc.pctButton = S.FitWidth(S.Button(row1, "%", 30, 22, function() bc:SetPct(not bc:Pct()) end), 30)
+  bc.pctButton:SetPoint("RIGHT", prev, "LEFT", -12, 0)
+  bc.pctButton:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(L["Change in percent"], 1, 0.82, 0)
+    GameTooltip:AddLine(L["Click to show or hide it beside the amounts. The gold change in the headline stays."], 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  bc.pctButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, 20, function() UI.OpenDisenchant() end)
   S.FitWidth(bc.de, 110)
   bc.de:SetPoint("RIGHT", row2, "RIGHT", -6, 0)
@@ -329,6 +344,7 @@ function UI.CreateBagsColumns(parent)
     local d = UI.Settings().bagsWindow
     return (d == 1 or d == 3) and d or 7
   end
+  function bc:Pct() return not UI.Settings().bagsNoPct end
   -- The characters Stash can show: every one with a snapshot that is not ignored.
   local function knownChars()
     local out = {}
@@ -356,6 +372,10 @@ function UI.CreateBagsColumns(parent)
   end
   function bc:SetWindow(d)
     UI.Settings().bagsWindow = d ~= 7 and d or nil
+    self:Render()
+  end
+  function bc:SetPct(on)
+    UI.Settings().bagsNoPct = not on or nil
     self:Render()
   end
   function bc:SetChar(c)
@@ -548,7 +568,7 @@ function UI.CreateBagsColumns(parent)
   local function fillRow(col, r, e, win, stash)
     r.e = e
     r:Show()
-    r.pct:SetWidth(col.narrow and 0 or bc.pctW)
+    r.pct:SetWidth(col.noPct and 0 or bc.pctW)
     r.tag:SetText("")
     r.tag:SetWidth(0)
     r.pct:SetText("")
@@ -570,7 +590,7 @@ function UI.CreateBagsColumns(parent)
       r.bg:Show()
       r.name:SetText(string.format("%s %s· %d|r", S.Color(t.label, "muted"), GREY, t.count))
       r.amount:SetText(S.Color(U.CoinsShort(t.total), "muted"))
-      if not col.narrow then r.pct:SetText(pctText(pctOf(stash and t.win or sellSum(t.items, win)))) end
+      if not col.noPct then r.pct:SetText(pctText(pctOf(stash and t.win or sellSum(t.items, win)))) end
     else
       local it = e.it
       e.name = UI.RecordItemName(it)
@@ -589,7 +609,7 @@ function UI.CreateBagsColumns(parent)
         -- goes first when it does not fit (the tooltip keeps it), then "xN" truncates rather than run over the name
         local rw = r:GetWidth() or 0
         local room = rw > 0 and (rw - (r.x or 0) - 20 - (r.amount:GetStringWidth() or 0)
-          - (col.narrow and 0 or bc.pctW) - GUTTER - 6 - NAME_MIN) or math.huge -- not laid out yet: no cap
+          - (col.noPct and 0 or bc.pctW) - GUTTER - 6 - NAME_MIN) or math.huge -- not laid out yet: no cap
         local count = L["x%s"]:format(it.count)
         local who = not col.narrow and not bc.stash.char and holderTag(it)
         local tw = 0
@@ -599,11 +619,11 @@ function UI.CreateBagsColumns(parent)
           if tw <= room then break end
         end
         r.tag:SetWidth(math.max(0, math.min(tw, room)))
-        if not col.narrow and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
+        if not col.noPct and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
       else
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
         r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
-        if not col.narrow then
+        if not col.noPct then
           local w = sellWin(it, win)
           r.pct:SetText(w and pctText(pctOf(w)) or (it.itemID and it.total > 0 and S.Color("-", "dim")) or "")
         end
@@ -620,12 +640,12 @@ function UI.CreateBagsColumns(parent)
     end
   end
 
-  -- "-9.7g -8.3% 7d": what the units held lost or gained over the window, "" when no unit has both prices. Signs, not
-  -- arrows: the client fonts may lack the triangle glyphs.
+  -- "-9.7g -8.3% 7d": what the units held lost or gained over the window ("-9.7g 7d" with the % hidden), "" when no
+  -- unit has both prices. Signs, not arrows: the client fonts may lack the triangle glyphs.
   local function headChange(w, win)
     if not (w and w.before > 0) then return "" end
     local diff = w.now - w.before
-    return S.Color((diff > 0 and "+" or diff < 0 and "-" or "") .. U.CoinsShort(math.abs(diff)) .. " " .. M.PctText(diff / w.before * 100),
+    return S.Color((diff > 0 and "+" or diff < 0 and "-" or "") .. U.CoinsShort(math.abs(diff)) .. (bc.showPct and " " .. M.PctText(diff / w.before * 100) or ""),
       diff > 0 and "green" or diff < 0 and "red" or "dim") .. GREY .. " " .. WINDOW_LABEL[win] .. "|r"
   end
 
@@ -633,6 +653,7 @@ function UI.CreateBagsColumns(parent)
   local function syncBar(stash, win)
     for v, b in pairs(bc.viewButtons) do b:SetSelected((v == "stash") == stash) end
     for d, b in pairs(bc.windowButtons) do b:SetSelected(d == win) end
+    bc.pctButton:SetSelected(bc.showPct)
     bc.de:SetShown(not stash)
     bc.dropdown.frame:SetShown(stash)
     if stash then bc.dropdown.Update() end
@@ -644,6 +665,7 @@ function UI.CreateBagsColumns(parent)
   function bc:Render()
     local stash = self:View() == "stash"
     local win = self:Window()
+    self.showPct = self:Pct()
     local R = SA.state.result
     local rh, hh = rowH(), headH()
     bc.rowH = rh
@@ -666,10 +688,11 @@ function UI.CreateBagsColumns(parent)
       local g = not stash and groupOf(col.action) or nil
       local loc = I.LOCS[col.index]
       col.group = g
-      -- a column too narrow for a % beside its value drops the % and the holder's name; its width comes from the
-      -- weights, not the frame, which follows the window a relayout later
+      -- a column too narrow for a % beside its value drops the % and the holder's name (with the % hidden it needs one %
+      -- width less); its width comes from the weights, not the frame, which follows the window a relayout later
       local total = (cols:GetWidth() or 0) - PAD * 2 - INSET * 2 * 3
-      col.narrow = total > 0 and (selected and total or total * WEIGHTS[col.index] / 3.35) < 4 * bc.pctW + 60
+      col.narrow = total > 0 and (selected and total or total * WEIGHTS[col.index] / 3.35) < (bc.showPct and 4 or 3) * bc.pctW + 60
+      col.noPct = col.narrow or not bc.showPct
       col.head:SetHeight(hh)
       local entries, msg = self:Entries(stash and loc or col.action)
       col.offset = math.max(0, math.min(col.offset, #entries - n))
@@ -690,15 +713,15 @@ function UI.CreateBagsColumns(parent)
       if stash then
         local cd = S2.cols[loc]
         col.head.name:SetText(string.format("%s|r %s· %d|r", S.Color(LOC_LABEL[loc], "text"), GREY, cd.count))
-        col.head.amount:SetText(string.format("%s  %s", S.Color(U.CoinsShort(cd.total), "num"), pctText(pctOf(cd.win))))
+        col.head.amount:SetText(S.Color(U.CoinsShort(cd.total), "num") .. (bc.showPct and "  " .. pctText(pctOf(cd.win)) or ""))
         col.empty:SetText(msg or "")
         col.empty:SetShown(msg ~= nil)
         if col.settings then col.settings:Hide() end
       else
         local sum = g and sellSum(g.items, win) or { now = 0, before = 0 }
         col.head.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[col.action], SA.GROUP_LABEL[col.action], GREY, g and g.count or 0))
-        col.head.amount:SetText(R and string.format("%s  %s  %s", S.Color(U.CoinsShort(g and g.total or 0), "num"), share(g and g.total or 0, R.total),
-          col.narrow and "" or pctText(pctOf(sum))) or S.Color("-", "dim"))
+        col.head.amount:SetText(R and (S.Color(U.CoinsShort(g and g.total or 0), "num") .. "  " .. share(g and g.total or 0, R.total)
+          .. (col.noPct and "" or "  " .. pctText(pctOf(sum)))) or S.Color("-", "dim"))
         local way = WAY_MODULE[col.action]
         local off = way and not A.Modules.On(way)
         col.empty:SetText(off and L["%s is off"]:format(A.Modules.Label(way)) or (not g and EMPTY[col.action] or ""))

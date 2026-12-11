@@ -7417,10 +7417,50 @@ do
         linen = rowOf(cols[1], 2589)
         check(linen and plain(linen.pct:GetText()) == "-9.1%", "24h change of the linen row: " .. tostring(linen and linen.pct:GetText()))
         check(plain(bc.total:GetText()):find("24h", 1, true), "the headline names the window: " .. plain(bc.total:GetText()))
+        -- the % chip (FAL-409): hides the change on rows, sub-headers, column headers and the headline, keeps the gold
+        -- change, gives the names the room, and is saved
+        local function pctShown()
+          local n = 0
+          for _, col in ipairs(cols) do
+            for _, r in ipairs(col.rows) do if r:IsShown() and (r.pct:GetText() or "") ~= "" then n = n + 1 end end
+          end
+          return n
+        end
+        check(bc.pctButton:IsShown() and bc.pctButton.selected and bc:Pct(), "the % chip should be on by default")
+        bc.pctButton:GetScript("OnEnter")(bc.pctButton)
+        check(tipText():find("Change in percent", 1, true), "the % chip has a tooltip: " .. tipText())
+        GameTooltip:Hide()
+        local nameW = linen and linen.name:GetWidth() or 0
+        click(bc.pctButton, "Bags % chip off"); tickSeconds(0.3)
+        checkNoErrors("bags % chip off")
+        check(A.UI.Settings().bagsNoPct == true and not bc:Pct() and not bc.pctButton.selected, "the % chip should save the hidden state")
+        linen = rowOf(cols[1], 2589)
+        check(linen and linen.pct:GetText() == "" and linen.pct:GetWidth() == 0, "the linen row hides its %: " .. tostring(linen and linen.pct:GetText()))
+        check(linen and linen.name:GetWidth() > nameW, "the linen name takes the freed width: " .. nameW .. " -> " .. tostring(linen and linen.name:GetWidth()))
+        check(pctShown() == 0, "no row or sub-header shows a % with the chip off")
+        for i = 1, 3 do check(not plain(cols[i].head.amount:GetText()):find("%%"), "Stash column header " .. i .. " hides its %: " .. plain(cols[i].head.amount:GetText())) end
+        tot = plain(bc.total:GetText())
+        check(not tot:find("%%") and tot:find("%-%d") and tot:find("24h", 1, true), "the headline keeps the gold change without the %: " .. tot)
+        A.DB.MigrateSettings(A.UI.Settings())
+        check(A.UI.Settings().bagsNoPct == true, "the hidden % survives the settings pass of a /reload")
+        linen:GetScript("OnEnter")(linen)
+        local tipOff = tipText()
+        GameTooltip:Hide()
+        check(tipOff:find("24h ago", 1, true) and tipOff:find("%-%d") and not tipOff:find("%%"), "the Stash row tooltip keeps the gold change without the %: " .. tipOff)
         -- the window switch works in Sell action too
         click(bc.viewButtons.sell, "Bags Sell action switch"); tickSeconds(0.3)
         check(bc:View() == "sell" and A.UI.Settings().bagsView == nil and bc.de:IsShown() and plain(cols[1].head.name:GetText()):find("Post on the AH", 1, true), "the Sell action switch brings the ways back")
         check(plain(bc.total:GetText()):find("24h", 1, true), "Sell action's headline shows the window too: " .. plain(bc.total:GetText()))
+        check(not bc:Pct() and pctShown() == 0 and not plain(bc.total:GetText()):find("%%"), "Sell action keeps the % hidden: " .. plain(bc.total:GetText()))
+        for i = 1, 3 do check(not plain(cols[i].head.amount:GetText()):find("%d%.%d%%"), "Sell action column header " .. i .. " hides its change: " .. plain(cols[i].head.amount:GetText())) end
+        click(bc.pctButton, "Bags % chip on"); tickSeconds(0.3)
+        check(bc:Pct() and A.UI.Settings().bagsNoPct == nil and bc.pctButton.selected, "the % chip turns the % back on and clears the setting")
+        check(pctShown() > 0, "Sell action rows show the % again")
+        click(bc.viewButtons.stash, "Bags Stash switch, % back"); tickSeconds(0.3)
+        linen = rowOf(cols[1], 2589)
+        check(linen and plain(linen.pct:GetText()) == "-9.1%" and plain(cols[1].head.amount:GetText()):find("%%") and plain(bc.total:GetText()):find("%%"),
+          "Stash shows the % again: " .. tostring(linen and linen.pct:GetText()) .. " | " .. plain(bc.total:GetText()))
+        click(bc.viewButtons.sell, "Bags Sell action switch again"); tickSeconds(0.3)
         checkNoErrors("stash view switch")
         click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)
         check(A.UI.Settings().bagsWindow == nil, "7d is the default and is not saved")
