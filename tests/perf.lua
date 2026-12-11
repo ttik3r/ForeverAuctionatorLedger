@@ -566,6 +566,8 @@ return function(A, eq, fresh, NOW)
       end
     end
     local mats = { [10940] = 100, [10998] = 1000, [10978] = 400 }
+    -- the materials sell at their price within the day (DD.Worth = DD.Value), the listings are today's
+    local dopts = { marketOf = function(id) local p = mats[id]; return p and { ok = true, sell = p, demand = math.huge, listed = 0, deposit = 0 } or nil end }
     C_Item = nil
     GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, gear[id] and 4 or 7 end
     GetItemInfo = function(id) return "Gear " .. id, nil, 2, 23, nil, nil, nil, nil, "INVTYPE_CHEST", nil, nil, 4, 1 end
@@ -601,30 +603,30 @@ return function(A, eq, fresh, NOW)
     local told = {}
     DD.Subscribe(function(name) told[#told + 1] = name end)
     DD.ResetCache()
-    local rows, st = DD.Compute({})
+    local rows, st = DD.Compute(dopts)
     eq(#rows == 0 and st.pending == true, true, "deal walk: the first one shows nothing yet, pending")
     eq(perFrame, DD.FRAME_MS, "deal walk: the starting frame stops at DD.FRAME_MS")
     local frames, most = drain()
     eq(frames > 100 and most <= DD.FRAME_MS, true, "deal walk: spread over frames, DD.FRAME_MS each (" .. frames .. " frames, " .. most .. " keys)")
     eq(table.concat(told, ","), "de", "deal walk: subscribers hear of the finished walk")
-    rows, st = DD.Compute({})
+    rows, st = DD.Compute(dopts)
     eq(#rows == DD.LIMIT and not st.pending, true, "deal walk: the finished walk's best DD.LIMIT rows")
     drain() -- our items, built over frames: the handlers hear of that too
     eq(table.concat(told, ","), "de,de", "deal walk: subscribers hear when our items are built")
-    rows, st = DD.Compute({})
+    rows, st = DD.Compute(dopts)
     eq(rows[1].key .. " " .. rows[#rows].key, gearKeys[1] .. " " .. gearKeys[DD.LIMIT], "deal walk: best profit first")
-    eq(st.profitable, profitable, "deal walk: every profitable row counts, kept or not")
+    eq(st.rows, profitable, "deal walk: every profitable row counts, kept or not")
     eq(looked == 2000 and priced == #gearKeys, true, "deal walk: each key looked up once, each gear key priced once")
     eq(built, DD.LIMIT, "deal walk: only the rows that make the best DD.LIMIT are built (" .. built .. ")")
     local first = rows
     looked, priced, built = 0, 0, 0
     t = NOW + 1
     for _, fn in ipairs(hooks) do fn() end -- Auctionator's database updated: History.Stamp moves, and follows it
-    rows = DD.Compute({})
+    rows = DD.Compute(dopts)
     eq(#hooks >= 1 and walks == 1 and looked + priced == 0, true, "deal walk: an Auctionator update inside DD.TTL walks nothing")
     eq(rows, first, "deal walk: inside DD.TTL the rows are reused")
     t = NOW + DD.TTL
-    rows, st = DD.Compute({})
+    rows, st = DD.Compute(dopts)
     eq(walks == 2 and rows == first and not st.pending, true, "deal walk: DD.TTL later it walks again, showing the last rows meanwhile")
     drain()
     eq(looked == 2000 and priced == #gearKeys and built == DD.LIMIT, true,
@@ -632,11 +634,11 @@ return function(A, eq, fresh, NOW)
     eq(table.concat(told, ","), "de,de,de", "deal walk: subscribers hear of the second walk")
     A.DB.Get().settings.dealMinProfit = 100
     t = NOW + DD.TTL + 1
-    rows, st = DD.Compute({})
+    rows, st = DD.Compute(dopts)
     eq(walks == 3 and #rows == 0 and st.pending == true, true, "deal walk: a setting walks again at once, pending meanwhile (never rows priced for the old one)")
     drain()
-    rows, st = DD.Compute({})
-    eq(st.profitable == over100 and rows[#rows].profit >= 100, true, "deal walk: the setting's walk is shown once done")
+    rows, st = DD.Compute(dopts)
+    eq(st.rows == over100 and rows[#rows].profit >= 100, true, "deal walk: the setting's walk is shown once done")
     A.DB.Get().settings.dealMinProfit = nil
     DD.Candidate, DD.RowOf, A.Sniper.Hits = realCand, realRow, realHits
     H.Keys, H.Current, H.PriceByKey, H.AuctionAge, Auctionator, C_Timer, debugprofilestop, C_Item, GetItemInfo,
@@ -655,6 +657,7 @@ return function(A, eq, fresh, NOW)
     debugprofilestop = function() return ms end
     GetTime = function() return frameNo end
     local keys, mats = {}, { [10940] = 100, [10998] = 1000, [10978] = 400 }
+    local dopts = { marketOf = function(id) local p = mats[id]; return p and { ok = true, sell = p, demand = math.huge, listed = 0, deposit = 0 } or nil end }
     for i = 1, 400 do keys[i] = tostring(100000 + i) end
     C_Item = nil
     GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, 4 end
@@ -669,7 +672,7 @@ return function(A, eq, fresh, NOW)
     H.Keys = function() local i = 0; return function() i = i + 1; return keys[i] end end
     A.Sniper.Hits = function() return {} end
     DD.ResetCache(); VD.ResetCache()
-    local _, dst = DD.Compute({})
+    local _, dst = DD.Compute(dopts)
     local _, vst = VD.Compute({})
     local most, frames = perFrame, 0
     while #queue > 0 do
@@ -681,7 +684,7 @@ return function(A, eq, fresh, NOW)
     end
     eq(dst.pending and vst.pending, true, "two walks: both pending at first")
     eq(most, DD.FRAME_MS, "two walks: DD.FRAME_MS per frame between them, not each (" .. most .. " ms at most)")
-    local dr, vr = DD.Compute({}), VD.Compute({})
+    local dr, vr = DD.Compute(dopts), VD.Compute({})
     eq(#dr > 0 and #vr > 0 and frames >= 800 / DD.FRAME_MS, true, "two walks: both finish (" .. frames .. " frames)")
     H.Keys, H.Current, H.PriceByKey, H.AuctionAge, C_Timer, debugprofilestop, C_Item, GetItemInfo, GetItemInfoInstant,
       GetTime, A.Sniper.Hits = (table.unpack or unpack)(saved, 1, 11)

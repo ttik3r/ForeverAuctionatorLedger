@@ -164,6 +164,21 @@ return function(A, eq, fresh, NOW)
   eq(H.AvailableOn("105", day), nil, "a secret quantity is skipped")
   issecretvalue = savedSecret
 
+  -- the newest priced day comes off the entry too (H.LastDay: a deal walk reads it for every gear key), as H.History's
+  local function lastViaHistory(key) local h = H.History(key); return h[#h] and h[#h].day end
+  for _, key in ipairs({ "100", "101", "102", "103", "104", "106" }) do
+    eq(H.LastDay(key), lastViaHistory(key), "last day of " .. key .. " = H.History's")
+  end
+  histCalls = 0
+  eq(H.LastDay("100"), day, "last day: the newest of the entry's days")
+  eq(H.LastDay("103"), day - 1, "last day: a quantity without a price is no priced day")
+  eq(histCalls, 0, "last day: the db entry is read directly, no price history built")
+  eq(H.LastDay("none"), nil, "last day: no entry")
+  Auctionator = aucDB({ ["107"] = { h = { [s] = "SECRET", [y] = 5 }, l = { [s] = 5, [y] = 5 } } })
+  issecretvalue = function(v) return v == "SECRET" end
+  eq(H.LastDay("107"), day - 1, "last day: a secret price is skipped")
+  issecretvalue = savedSecret
+
   -- recorder passes: no history built; History.Stamp moves only when a pass changed a candle
   fresh(); db = A.DB.Get()
   db.sales[1] = { itemID = 100, itemName = "A", t = NOW, qty = 1, gross = 1 }

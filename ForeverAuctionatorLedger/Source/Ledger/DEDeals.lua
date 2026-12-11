@@ -1,35 +1,43 @@
--- Disenchant deals (AHL-64), pure Lua: gear on the AH whose expected disenchant value beats its AH price.
+-- Disenchant deals (AHL-64, FAL-344), pure Lua: gear on the AH that makes money bought and disenchanted. A screener
+-- (docs/deal-math.md, "Disenchant, Vendor and Crafts"): every row fits the settings and makes money on data good
+-- enough to trust; a would-be deal on data that is not is counted, never shown.
 -- Candidates: every item key Auctionator has a price for (History.Keys; nothing is scanned), plus the items
 -- of our own records and the Sniper's current hits, kept when the item is disenchantable gear (armor or a
 -- weapon, green to epic, no shirt, tabard or fishing pole) and a yield is known for its quality and level.
 -- Yield: the player's own measured disenchants of that quality and item level band (Ledger/Destroy.lua,
--- from Destroy.MIN_CASTS casts on: "measured n"), else the static table below ("estimate").
--- DE value = sum over materials of chance x qty x material price x (1 - AH cut), at one AH: faction prices
--- are Auctionator's current price (the home candle while a Blackwater AH is open), Blackwater prices our
--- Blackwater candles (Auctionator's current price while one is open); the cut is U.Cut of that AH.
--- Profit = DE value - the item's AH price at the same AH; margin = profit / AH price.
---
--- THE STATIC TABLE IS UNVERIFIED (Classic-era disenchant odds written from memory, never checked on
--- Forever): rows on it are flagged "estimate" until the player's own disenchants replace it.
+-- from Destroy.MIN_CASTS casts on: "measured n"), else Classic's disenchanting table below ("estimate").
+-- DE value (DD.Worth) at one AH = the sum over materials of the units one disenchant gives (chance x qty) x what a
+-- unit brings there within a day: posted once for 24 h at DealMath's realistic sell price, it sells with
+-- DealMath.Sold's chance (the market's demand, the units listed, never above your own sell chance) and nets the price
+-- after the AH cut, else it loses the deposit. A material whose price data DealMath does not trust (DealMath.Market:
+-- stale, thin, volatile, no demand) counts as nothing. Faction prices are Auctionator's (home candles while a
+-- Blackwater AH is open), Blackwater prices our Blackwater candles (Auctionator's while one is open).
+-- Profit = DE value - the item's AH price at the same AH; margin = profit / AH price. A row needs a profit of 1c and
+-- the minimum deal profit, and a listing seen within DD.LISTING_DAYS. DD.Value (the tooltip's DE value at today's
+-- prices) stays as it was.
 local A = AHLedger
 local L = A.L
 local U = A.Util
 local DD = {}
 A.DEDeals = DD
 
-DD.UNVERIFIED = true
 DD.LIST_NAME = "Ledger Disenchant"
 DD.LIMIT = 300 -- rows kept, best profit first
+DD.LISTING_DAYS = 1 -- days since Auctionator last saw a listing after which it is gone: an auction runs 24 h at most
+DD.SELL_DAYS = 1 -- materials are posted once for 24 h (SellChance's horizon); a unit unsold then is worth nothing
 
--- Materials (TO VERIFY on Forever).
+-- Materials.
 local STRANGE, SOUL, VISION, DREAM, ILLUSION = 10940, 11083, 11137, 11176, 16204
 local LMAGIC, GMAGIC, LASTRAL, GASTRAL, LMYSTIC, GMYSTIC = 10938, 10939, 10998, 11082, 11134, 11135
 local LNETHER, GNETHER, LETERNAL, GETERNAL = 11174, 11175, 16202, 16203
 local SGLIM, LGLIM, SGLOW, LGLOW, SRAD, LRAD, SBRIL, LBRIL = 10978, 11084, 11138, 11139, 11177, 11178, 14343, 14344
 local NEXUS = 20725
 
--- Uncommon: { lo, hi, dust, { low, high }, essence, { low, high }, shard, armor chances { dust, essence, shard } }.
--- Weapons swap the dust and essence chances. Quantities are the low-high range of one disenchant.
+-- Classic's disenchanting tables (Warcraft Wiki, "Disenchanting tables"; docs/deal-math.md).
+-- Uncommon: { lo, hi, dust, { low, high }, essence, { low, high }, shard, armor chances { dust, essence, shard },
+-- weapon chances (nil: the armor's with dust and essence swapped) }. Quantities are the low-high range of one
+-- disenchant.
+local WEAPON_HIGH = { 0.22, 0.75, 0.03 }
 local GREEN = {
   { 5, 15, STRANGE, { 1, 2 }, LMAGIC, { 1, 2 }, nil, { 0.80, 0.20, 0 } },
   { 16, 20, STRANGE, { 2, 3 }, GMAGIC, { 1, 2 }, SGLIM, { 0.75, 0.20, 0.05 } },
@@ -39,18 +47,19 @@ local GREEN = {
   { 36, 40, VISION, { 1, 2 }, GMYSTIC, { 1, 2 }, LGLOW, { 0.75, 0.20, 0.05 } },
   { 41, 45, VISION, { 2, 5 }, LNETHER, { 1, 2 }, SRAD, { 0.75, 0.20, 0.05 } },
   { 46, 50, DREAM, { 1, 2 }, GNETHER, { 1, 2 }, LRAD, { 0.75, 0.20, 0.05 } },
-  { 51, 55, DREAM, { 2, 5 }, LETERNAL, { 1, 2 }, SBRIL, { 0.75, 0.20, 0.05 } },
-  { 56, 60, ILLUSION, { 1, 2 }, GETERNAL, { 1, 2 }, LBRIL, { 0.75, 0.20, 0.05 } },
-  { 61, 65, ILLUSION, { 2, 5 }, GETERNAL, { 2, 3 }, LBRIL, { 0.75, 0.20, 0.05 } },
+  { 51, 55, DREAM, { 2, 5 }, LETERNAL, { 1, 2 }, SBRIL, { 0.75, 0.20, 0.05 }, WEAPON_HIGH },
+  { 56, 60, ILLUSION, { 1, 2 }, GETERNAL, { 1, 2 }, LBRIL, { 0.75, 0.20, 0.05 }, WEAPON_HIGH },
+  { 61, 65, ILLUSION, { 2, 5 }, GETERNAL, { 2, 3 }, LBRIL, { 0.75, 0.20, 0.05 }, WEAPON_HIGH },
 }
--- Rare and epic: { lo, hi, { { id, chance, low, high } } }, armor and weapons alike.
+-- Rare and epic: { lo, hi, { { id, chance, low, high } } }, armor and weapons alike. Classic has no Void Crystal: an
+-- epic over item level 60 gives Nexus Crystals.
 local BLUE = {
-  { 11, 25, { { SGLIM, 1, 1, 1 } } }, { 26, 30, { { LGLIM, 1, 1, 1 } } }, { 31, 35, { { SGLOW, 1, 1, 1 } } },
+  { 10, 25, { { SGLIM, 1, 1, 1 } } }, { 26, 30, { { LGLIM, 1, 1, 1 } } }, { 31, 35, { { SGLOW, 1, 1, 1 } } },
   { 36, 40, { { LGLOW, 1, 1, 1 } } }, { 41, 45, { { SRAD, 1, 1, 1 } } }, { 46, 50, { { LRAD, 1, 1, 1 } } },
   { 51, 55, { { SBRIL, 1, 1, 1 } } }, { 56, 65, { { LBRIL, 0.995, 1, 1 }, { NEXUS, 0.005, 1, 1 } } },
 }
 local PURPLE = {
-  { 40, 45, { { SRAD, 1, 3, 3 } } }, { 46, 50, { { LRAD, 1, 3, 3 } } }, { 51, 55, { { SBRIL, 1, 3, 3 } } },
+  { 40, 45, { { SRAD, 1, 2, 4 } } }, { 46, 50, { { LRAD, 1, 2, 4 } } }, { 51, 55, { { SBRIL, 1, 2, 4 } } },
   { 56, 60, { { NEXUS, 1, 1, 1 } } }, { 61, 94, { { NEXUS, 1, 1, 2 } } },
 }
 
@@ -64,9 +73,10 @@ function DD.TableYield(quality, ilvl, classID)
   if quality == 2 then
     for _, b in ipairs(GREEN) do
       if ilvl >= b[1] and ilvl <= b[2] then
-        local p = b[8]
+        local weapon = classID == DD.WEAPON
+        local p = weapon and b[9] or b[8]
         local dustP, essP = p[1], p[2]
-        if classID == DD.WEAPON then dustP, essP = essP, dustP end
+        if weapon and not b[9] then dustP, essP = essP, dustP end
         local out = { { b[3], dustP, (b[4][1] + b[4][2]) / 2, b[4][1], b[4][2] }, { b[5], essP, (b[6][1] + b[6][2]) / 2, b[6][1], b[6][2] } }
         if b[7] and p[3] > 0 then out[3] = { b[7], p[3], 1, 1, 1 } end
         return out
@@ -85,14 +95,14 @@ function DD.TableYield(quality, ilvl, classID)
   return nil
 end
 
--- Enchanting skill needed to disenchant gear of this item level: 1 up to 20, then 25 more per 5 levels
--- (21-25: 25, 26-30: 50, ... 56-60: 200), at most 300. Classic-era rule from memory, UNVERIFIED on Forever
--- like the table above. nil without a level.
+-- Enchanting skill needed to disenchant gear of this item level and quality (Classic's table, Warcraft Wiki
+-- "Disenchanting"): 1 up to item level 20 (25 for rare gear), then 25 more per 5 levels (21-25: 25, 26-30: 50, ...
+-- 56-60: 200), 225 above 60. quality nil: as uncommon. nil without a level.
 DD.PROFESSION = "Enchanting"
-function DD.SkillNeeded(ilvl)
+function DD.SkillNeeded(ilvl, quality)
   if type(ilvl) ~= "number" then return nil end
-  if ilvl <= 20 then return 1 end
-  return math.min(300, 25 * math.ceil((ilvl - 20) / 5))
+  if ilvl <= 20 then return quality == 3 and 25 or 1 end
+  return math.min(225, 25 * math.ceil((ilvl - 20) / 5))
 end
 
 -- Item facts, one entry per item id for the whole session, shared with the Vendor walk (VD.ItemInfo reads it
@@ -262,8 +272,56 @@ function DD.CandidateKeys(db, now, keys)
   return out
 end
 
--- Days after which a price counts as stale: the Sniper's setting (settings.sniperMaxAgeDays, 0 = never).
-function DD.MaxAge() return A.Sniper.MaxAgeDays() end
+-- The market of an item at ah (a material here, a craft's product in Crafting.Breakdown): DealMath.Market of its price
+-- data and your own 24 h sell chance (SellChance), plus deposit = the deposit per unit of a 24 h post there
+-- (Verdict.Deposit: your last one of the item, else the formula from its vendor price; nil when neither is known).
+-- ctx ({ db, now }, a Compute's) keeps one per item and AH.
+function DD.ItemMarket(id, ah, ctx)
+  ctx.markets = ctx.markets or {}
+  local mk = ah .. ":" .. id
+  local m = ctx.markets[mk]
+  if m then return m end
+  local SC, V, H, DM = A.SellChance, A.Verdict, A.History, A.DealMath
+  ctx.builds = ctx.builds or {}
+  local b = ctx.builds[ah]
+  if not b then b = SC.Build(ctx.db, ctx.now, ah); ctx.builds[ah] = b end
+  m = DM.Market(DM.Quality(tostring(id), ctx.now, ah), SC.Chance(id, { build = b, now = ctx.now }))
+  local learned = A.ItemStats.Cached("sa|dep", ctx.now, function() return V.LearnedDeposits(ctx.db.postings) end)
+  m.deposit = V.Deposit(learned[id], H.VendorPrice(id), SC.HORIZON_DURATION, ah)
+  ctx.markets[mk] = m
+  return m
+end
+
+-- What one disenchant of yield brings at ah (the screener's DE value): value (copper; nil when no material is
+-- trusted), mats = { { id, chance, qty, low, high, price (the realistic sell price; nil untrusted), sells (chance a
+-- unit sells within DD.SELL_DAYS), worth (copper a unit brings: sells x net - (1 - sells) x deposit, net = price -
+-- floor(price x cut)), reason (DealMath.Market's, untrusted only) } }, untrusted (materials without a trusted market),
+-- full (the trusted materials' net when every unit sells: what value tends to over a longer sell time; nil with value).
+-- marketOf(id, ah) -> m: { ok, reason, sell, demand, listed, own (nil | { chance }), deposit } (DD.ItemMarket).
+function DD.Worth(yield, ah, marketOf)
+  local DM, cut = A.DealMath, U.Cut(ah)
+  local v, full, mats, untrusted, any = 0, 0, {}, 0, false
+  for i, y in ipairs(yield.mats) do
+    local units = y[2] * y[3]
+    local e = { id = y[1], chance = y[2], qty = y[3], low = y[4] or y[3], high = y[5] or y[3] }
+    local m = marketOf(y[1], ah)
+    if m and m.ok and m.sell and units > 0 then
+      local p = DM.Sold(m.demand, DD.SELL_DAYS, units, m.listed) / units
+      if m.own and m.own.chance then p = math.min(p, m.own.chance) end
+      local net = m.sell - math.floor(m.sell * cut)
+      e.price, e.sells = m.sell, p
+      e.worth = p * net - (1 - p) * (m.deposit or 0)
+      v, full = v + units * e.worth, full + units * net
+      any = true
+    else
+      e.reason = m and m.reason or "noPrice"
+      untrusted = untrusted + 1
+    end
+    mats[i] = e
+  end
+  if not any then return nil, mats, untrusted end
+  return math.floor(v), mats, untrusted, math.floor(full)
+end
 
 -- The yield and value of a row come from one table per quality, item level and class, and per AH: the rows of a
 -- Compute share them (ctx.yields, ctx.values and ctx.measuredOf; a ctx without them computes each time).
@@ -276,21 +334,29 @@ local function yieldFor(ctx, quality, ilvl, classID)
   if y == nil then y = DD.Yield(ctx.db, quality, ilvl, classID, ctx.measuredOf) or false; memoY[k] = y end
   return y or nil
 end
+-- { de (DD.Worth), mats, untrusted, full (DD.Worth's), today (DD.Value: the materials at today's prices, for the
+-- would-be deals) }.
+local function value(ctx, y, ah)
+  local de, mats, untrusted, full = DD.Worth(y, ah, ctx.marketOf)
+  return { de = de, mats = mats, untrusted = untrusted, full = full,
+    today = untrusted > 0 and (DD.Value(y, ah, ctx.priceOf)) or nil }
+end
 local function valueFor(ctx, y, ah)
   local memoV = ctx.values
-  if not memoV then
-    local de, mats, unpriced, age = DD.Value(y, ah, ctx.priceOf)
-    return { de = de, mats = mats, unpriced = unpriced, age = age }
-  end
+  if not memoV then return value(ctx, y, ah) end
   local per = memoV[y]
   if not per then per = {}; memoV[y] = per end
   local v = per[ah]
-  if not v then
-    local de, mats, unpriced, age = DD.Value(y, ah, ctx.priceOf)
-    v = { de = de, mats = mats, unpriced = unpriced, age = age }
-    per[ah] = v
-  end
+  if not v then v = value(ctx, y, ah); per[ah] = v end
   return v
+end
+
+-- Days since the listing of candidate c at ctx.ah was last seen: the price's own age (priceAge), but a gear variant
+-- priced by Auctionator now reads its own key's newest day (DealMath.KeyAge; the item id's age is another
+-- variant's). ctx: { ah, now, neutral (History.Neutral()) }.
+function DD.ListingAge(c, ctx, priceAge)
+  if c.kind == "gear" and (ctx.ah == "blackwater") == ctx.neutral then return A.DealMath.KeyAge(c.key, ctx.now) end
+  return priceAge
 end
 
 -- An item key's parts without building a table (every walk reads every key): itemID, kind ("item" or "gear"),
@@ -325,44 +391,68 @@ function DD.Candidate(key, ctx)
   return c
 end
 
--- The row of a candidate at its prices, or nil (no AH price, no DE value, or a profit under ctx.minProfit when that is
--- over 0). worst: the row it must rank before (DD.Before) to be kept; when it does not, the result is ctx's scratch
--- table (profit, margin, itemName, source: enough to count it), true, and no row is built.
--- ctx: { ah, priceOf(key, ah, c), maxAge, minProfit, values }.
+-- The row of a candidate at its prices: a deal (profit = DE value - price of at least 1c and ctx.minProfit, a listing
+-- seen within DD.LISTING_DAYS), else nil. A would-be deal is ctx's scratch table with noData ("stale": its listing is
+-- older; "thin": a material DealMath does not trust, at whose price today it would be a deal), true: counted, never a
+-- row. A fresh listing that is no deal within DD.SELL_DAYS but would be one when every trusted unit sold (DD.Worth's
+-- full: Plan's longer horizons) is a row with plan = true (and noData "thin" when it is a would-be deal too): Plan
+-- weighs it, the page never shows it (DD.Compute). worst: the row it must rank before (DD.Before) to be kept; when it
+-- does not, the result is ctx's scratch table (profit, margin, itemName, source, plan: enough to count it), true, and
+-- no row is built. A plan row's profit is under the least a deal's is, so the deals always rank first.
+-- ctx: { ah, now, neutral, priceOf(key, ah, c), marketOf(id, ah), ageOf(c, priceAge) (default DD.ListingAge),
+-- minProfit, values }.
+local function scratch(ctx, noData)
+  local s = ctx.scratch or {}
+  ctx.scratch = s
+  s.noData, s.plan = noData, nil
+  return s
+end
 function DD.RowOf(c, ctx, worst)
   local price, priceAge = ctx.priceOf(c.key, ctx.ah, c)
   if not (price and price > 0) then return nil end
   local y = c.y
   local v = valueFor(ctx, y, ctx.ah)
-  local de, mats, unpriced, matAge = v.de, v.mats, v.unpriced, v.age
-  if not de then return nil end
-  if (ctx.minProfit or 0) > 0 and de - price < ctx.minProfit then return nil end
-  local profit = de - price
+  local de, least = v.de, math.max(1, ctx.minProfit or 0)
+  local profit = de and de - price
+  local age, plan, thin
+  if not (profit and profit >= least) then
+    local today = v.today and v.today - price >= least
+    local later = v.full and v.full - price >= least
+    if not (today or later) then return nil end
+    age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
+    local fresh = age and age <= DD.LISTING_DAYS
+    local why = today and (fresh and "thin" or "stale") or nil
+    if not (later and fresh) then
+      if why then return scratch(ctx, why), true end
+      return nil
+    end
+    plan, thin = true, why
+  else
+    age = (ctx.ageOf or DD.ListingAge)(c, ctx, priceAge)
+    if not (age and age <= DD.LISTING_DAYS) then return scratch(ctx, "stale"), true end
+  end
   if worst then
-    local s = ctx.scratch or {}
-    ctx.scratch = s
-    s.profit, s.margin, s.itemName, s.source = profit, profit / price, c.itemName, y.source
+    local s = scratch(ctx, thin)
+    s.profit, s.margin, s.itemName, s.source, s.plan = profit, profit / price, c.itemName, y.source, plan
     if not DD.Before(s, worst) then return s, true end
   end
-  local fv = valueFor(ctx, y, "faction").de
-  local bv = valueFor(ctx, y, "blackwater").de
-  local info, maxAge = c.info, ctx.maxAge or 0
-  local staleItem = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
-  local staleMat = maxAge > 0 and matAge ~= nil and matAge > maxAge
+  local info = c.info
   return { key = c.key, itemID = c.itemID, name = info.name, itemName = c.itemName, link = info.link,
     quality = info.quality, ilvl = c.ilvl, classID = info.classID, ah = ctx.ah,
-    price = price, age = priceAge, de = de, deFaction = fv, deBW = bv, profit = profit, margin = profit / price,
-    source = y.source, n = y.n, mats = mats, unpriced = unpriced, matAge = matAge,
-    stale = staleItem or staleMat, staleItem = staleItem, staleMat = staleMat }
+    price = price, age = age, de = de, deFaction = valueFor(ctx, y, "faction").de, deBW = valueFor(ctx, y, "blackwater").de,
+    profit = profit, margin = profit / price, source = y.source, n = y.n, mats = v.mats, untrusted = v.untrusted,
+    plan = plan, noData = thin }
 end
 
--- One row for an item key, or nil (DD.Candidate, then DD.RowOf); nil, "loading" while the client has not loaded the item.
--- ctx: { db, now, ah, infoOf, priceOf, maxAge, minProfit }.
+-- One row for an item key, or nil (DD.Candidate, then DD.RowOf); nil, "loading" while the client has not loaded the
+-- item; nil, "stale" or "thin" for a would-be deal (DD.RowOf). ctx: as DD.RowOf's plus { db, infoOf }.
 -- row.name is the item's real name (nil when unreadable); row.itemName falls back to "Item <id>" for display.
 function DD.Evaluate(key, ctx)
   local c, why = DD.Candidate(key, ctx)
   if not c then return nil, why end
-  return (DD.RowOf(c, ctx))
+  local r, lite = DD.RowOf(c, ctx)
+  if r and (lite or r.plan) then return nil, r.noData end
+  return r
 end
 
 -- Label of a row's yield source: "measured 12" or "estimate". T: A.L (default) or A.EN.
@@ -529,7 +619,8 @@ end
 -- The first slices copy Auctionator's keys (w.src), a chunk per frame while History.Stamp follows its updates, else at once.
 -- A copy over frames is not safe against adds: Auctionator adds keys during a scan before the stamp moves, so the
 -- iterator may repeat a key (the walk dedupes it, see add) or skip one (the next walk has it). A stamp that moved
--- starts the copy over.
+-- starts the copy over. Then the walk's setup (o.prep: steps that cannot stop at the budget), one step per frame that
+-- this walk opens and never in the frame it starts in, before the first key.
 local function slice(w, o, clock, from)
   local stop, fresh
   if clock then stop, fresh = budget(clock, from) end
@@ -541,6 +632,14 @@ local function slice(w, o, clock, from)
     if stop and follows and not w.atomic and not fresh and clock() >= stop then return true end
     fresh = false
     collect(w)
+  end
+  while w.prep do
+    if stop and (from or not fresh) then return true end
+    local k = w.prepI + 1
+    w.prepI = k
+    w.prep[k]()
+    if k >= #w.prep then w.prep = nil end
+    if stop then return true end
   end
   local keys, acc, i, n = w.keys, w.acc, w.i, #w.keys
   while i < n do
@@ -597,7 +696,7 @@ local function start(state, o)
   if type(iter) == "function" then src = iter
   elseif type(iter) == "table" then for _, k in ipairs(iter) do if type(k) == "string" then keys[#keys + 1] = k end end end
   local w = { hard = o.hard, soft = o.soft, t = o.now, info = o.info, o = o, keys = keys, src = src, stamp = (A.History.Stamp()),
-    i = 0, acc = newAcc(o) }
+    i = 0, acc = newAcc(o), prep = o.prep and o.prep() or nil, prepI = 0 }
   w.acc.st.seen = #keys
   state.walk = w
   advance(state, w, from)
@@ -686,23 +785,39 @@ function DD.SharedRows(state, o)
   return rows, st
 end
 
--- Every candidate row at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else
--- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
--- looked at), rows (every row, the ones past the limit too), profitable, measured (of those rows), loading (items still
--- loading from the server), pending (a walk for the first time or
--- for new settings runs: no rows yet; failed: its walks keep failing, DD.MAX_FAILS of them: the last rows or none) }.
+-- Every deal at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else faction), keys, infoOf,
+-- priceOf(key, ah) -> price, age, marketOf(id, ah) (default DD.ItemMarket), ageOf(c, ctx, priceAge) (default
+-- DD.ListingAge), limit, plan (the plan rows too, DD.RowOf: after the deals, within the same limit; for Plan) }.
+-- Returns rows, { seen (keys looked at), rows (every deal, the ones past the limit too), measured (of those rows),
+-- stale and thin (would-be deals, DD.RowOf), plan (plan rows that are no would-be deal), loading (items still loading
+-- from the server), pending (a walk for the first time or for new settings runs: no rows yet; failed: its walks keep
+-- failing, DD.MAX_FAILS of them: the last rows or none) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
--- keys starts at once for a new AH, max age, minimum deal profit or limit, and DD.TTL seconds after the last one for
+-- keys starts at once for a new AH, minimum deal profit or limit, and DD.TTL seconds after the last one for
 -- Auctionator's data (History.Stamp), the hour or the measured disenchants (db.destroys); the rest also follows the
 -- records, the Sniper's hits (Sniper.HitsVersion) and the items loaded (DD.InfoVersion).
 DD.TTL = 60
 
 local function countDE(st, r)
+  if r.noData then st[r.noData] = st[r.noData] + 1; return end
+  if r.plan then st.plan = st.plan + 1; return end
   st.rows = st.rows + 1
-  if r.profit > 0 then st.profitable = st.profitable + 1 end
   if r.source == "measured" then st.measured = st.measured + 1 end
 end
-local function newDESt() return { seen = 0, rows = 0, profitable = 0, measured = 0, loading = 0 } end
+local function newDESt() return { seen = 0, rows = 0, measured = 0, loading = 0, stale = 0, thin = 0, plan = 0 } end
+
+-- The deals of rows (DD.Compute's): rows itself when no plan row is among them, else a copy without those.
+local function deals(rows, st)
+  for i, r in ipairs(rows) do
+    if r.plan then
+      local out = {}
+      for j = 1, i - 1 do out[j] = rows[j] end
+      for j = i + 1, #rows do if not rows[j].plan then out[#out + 1] = rows[j] end end
+      return out, st
+    end
+  end
+  return rows, st
+end
 
 function DD.Compute(opts)
   opts = opts or {}
@@ -711,21 +826,42 @@ function DD.Compute(opts)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local measuredAll
   local neutral = A.History.Neutral()
-  local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or DD.ItemInfo,
+  local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", neutral = neutral, infoOf = opts.infoOf or DD.ItemInfo,
     ignoredItems = db.ignoredItems and next(db.ignoredItems) and db.ignoredItems or nil,
     priceOf = opts.priceOf or function(key, ah, d) return DD.PriceAt(key, ah, db, now, d, neutral) end,
-    maxAge = opts.maxAge or DD.MaxAge(), minProfit = A.Market.MinDealProfit(db.settings), yields = {}, values = {},
+    ageOf = opts.ageOf, minProfit = A.Market.MinDealProfit(db.settings), yields = {}, values = {},
     measuredOf = function(_, key) measuredAll = measuredAll or A.Destroy.MeasuredAll(db); return measuredAll[key] end }
+  ctx.marketOf = opts.marketOf or function(id, ah) return DD.ItemMarket(id, ah, ctx) end
   local o = { cand = function(key) return DD.Candidate(key, ctx) end, row = function(c, worst) return DD.RowOf(c, ctx, worst) end,
     before = DD.Before, count = countDE, newSt = newDESt, limit = opts.limit or DD.LIMIT }
-  if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
+  if not shared then
+    local rows, st = DD.Rows(DD.CandidateKeys(db, now, opts.keys), o)
+    if opts.plan then return rows, st end
+    return deals(rows, st)
+  end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "de", "disenchant", DD.TTL, now, infoVersion
-  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
+  o.hard = table.concat({ tostring(db), ctx.ah, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600), tostring(db.destroys), #(db.destroys or {}) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now, o.name) end
-  return DD.SharedRows(tool, o)
+  -- the walk's markets read SellChance's build at both AHs (a row carries both DE values): its parts and the two builds
+  -- a frame each before the first key, so none of them lands in a key's frame (DD.ItemMarket finds them in ctx.builds)
+  if not opts.marketOf then
+    o.prep = function()
+      local SC = A.SellChance
+      local steps = SC.Steps(db, now)
+      for _, ah in ipairs({ ctx.ah, ctx.ah == "blackwater" and "faction" or "blackwater" }) do
+        steps[#steps + 1] = function()
+          ctx.builds = ctx.builds or {}
+          ctx.builds[ah] = ctx.builds[ah] or SC.Build(db, now, ah)
+        end
+      end
+      return steps
+    end
+  end
+  if opts.plan then return DD.SharedRows(tool, o) end
+  return deals(DD.SharedRows(tool, o))
 end
 
 -- Shopping list entry for a row: the item by its exact real name, bought at or below its DE value; nil

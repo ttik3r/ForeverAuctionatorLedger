@@ -18,8 +18,9 @@
 --            loop (CraftLoop) shows no loss: the product sells at min(safe price, today's price); crafts are added
 --            while the next craft's expected profit pays, at most P.CRAFT_MAX (the craft batch without sales of your
 --            own), within the item's Targets row; materials on hand need no gold
---   de       Disenchant deals (DEDeals.Compute) with a profit, a fresh price and an item level the character's
---            Enchanting skill can disenchant (DEDeals.SkillNeeded): one item, profit = DE value after the cut - price,
+--   de       Disenchant rows (DEDeals.Compute with plan: deals within a day, or when every material sells) with a
+--            fresh price and an item level the character's Enchanting skill can disenchant (DEDeals.SkillNeeded): one
+--            item, profit = DE value after the cut - price,
 --            chance = the materials' chances weighted by their share of the DE value; the P.DE_LIMIT best
 --   vendor   Vendor deals (VendorDeals.Compute) priced under the vendor, with a fresh price: one item, profit = vendor
 --            price - price, chance 1 (a vendor always buys), no AH cut, no deposit; the P.VENDOR_LIMIT best
@@ -327,13 +328,15 @@ function P.FromCrafts(rows, ctx)
 end
 
 -- Disenchant deals (DEDeals.Compute rows: key, itemID, itemName, link, ilvl, quality, price, de, profit, source, mats =
--- { { id, chance, qty, price } }). ctx: { skill (the character's Enchanting skill; nil = cannot disenchant), marketOf,
--- haveOf, hours, cut, counts, queued ({ [itemID] = units the plan already puts on the market }: the kept deals add
--- their yields), keep(action) -> whether the plan takes it (nil = every one) }. A material sells with the chance of its
--- expected units on top of what you hold, what the plan already lists of it and what the kept deals before this one
--- yield of it (no trusted market: 0), so buys and deals share the material's demand; the action's chance is the
--- materials' weighted by their share of the DE value, and a deal without one material on a trusted market is counted
--- once in counts.noData. At most P.DE_LIMIT kept, in the rows' order (best profit first).
+-- { { id, chance, qty, price (nil: untrusted) } }, stale). ctx: { skill (the character's Enchanting skill; nil = cannot
+-- disenchant), marketOf, haveOf, hours, cut, counts, queued ({ [itemID] = units the plan already puts on the market }:
+-- the kept deals add their yields), keep(action) -> whether the plan takes it (nil = every one) }. The action's profit
+-- is what the materials bring after the cut when every unit sells (row.de already weighs each by its sell chance: the
+-- action's chance does that here). A material sells with the chance of its expected units on top of what you hold,
+-- what the plan already lists of it and what the kept deals before this one yield of it (no trusted market: 0), so
+-- buys and deals share the material's demand; the action's chance is the materials' weighted by their share of the DE
+-- value, and a deal without one material on a trusted market is counted once in counts.noData. At most P.DE_LIMIT
+-- kept, in the rows' order (best profit first).
 function P.FromDE(rows, ctx)
   local out, hours, skill, queued = {}, ctx.hours or P.Hours(), ctx.skill, ctx.queued or {}
   if not skill then return out end
@@ -341,12 +344,13 @@ function P.FromDE(rows, ctx)
   for _, r in ipairs(rows or {}) do
     if #out >= P.DE_LIMIT then break end
     local need = DD.SkillNeeded(r.ilvl, r.quality)
-    if r.itemID and num(r.price) and r.price > 0 and (num(r.profit) or 0) > 0 and not r.stale and need and need <= skill then
-      local w, sum, conf, best, known, yields = 0, 0, nil, 0, false, {}
+    if r.itemID and num(r.price) and r.price > 0 and not r.stale and need and need <= skill then
+      local w, sum, conf, best, known, yields, rev = 0, 0, nil, 0, false, {}, 0
       for _, mat in ipairs(r.mats or {}) do
         local u = (mat.chance or 0) * (mat.qty or 0)
         local share = u * (mat.price or 0)
         if share > 0 then
+          rev = rev + u * A.Market.AfterCut(mat.price, r.ah, ctx.cut)
           local m = ctx.marketOf and ctx.marketOf(mat.id)
           local c = 0
           if m and m.ok then
@@ -360,17 +364,18 @@ function P.FromDE(rows, ctx)
           if share > best then best, conf = share, m and m.ok and P.MarketLevel(m) or "low" end
         end
       end
+      local profit = math.floor(rev) - r.price
       if not known then
         if ctx.counts then countOnce(ctx.counts, r.itemID) end
-      else
+      elseif profit > 0 then
         local chance = w / sum
         local function whyIn(L)
           return L["disenchants for %s after the cut (%s), +%s, needs Enchanting %d (you have %d), %d%% the materials sell within %s"]:format(
-            U.CoinsShort(r.de or 0), DD.SourceText(r, L), U.CoinsShort(math.floor(r.profit + 0.5)), need, skill, pct(chance),
+            U.CoinsShort(math.floor(rev)), DD.SourceText(r, L), U.CoinsShort(profit), need, skill, pct(chance),
             hoursText(hours, L))
         end
         local a = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
-          gold = r.price, cost = r.price, profit = r.profit, chance = chance, slots = 1, source = "disenchant",
+          gold = r.price, cost = r.price, profit = profit, chance = chance, slots = 1, source = "disenchant",
           days = (hours / 24) * (1 - chance),
           confidence = r.source == "measured" and conf or "low",
           parts = { { L["1 at %s"]:format(U.CoinsShort(r.price)), r.price } },

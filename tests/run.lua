@@ -1548,25 +1548,47 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local p2, s2 = chain(2); eq(p2, 222, "chain second id from Auctionator"); eq(s2, "auctionator", "chain second source")
     eq(select(2, chain(4)), "cost", "chain own cost"); eq(select(2, chain(5)), "candle", "chain own candle"); eq(chain(3), nil, "chain survives a failing source and finds nothing")
     eq(Cr.PriceChain({})(1), nil, "chain without sources")
-    -- profit
+    -- rows with own stats, held, sorting; the product sells at DealMath's price (DEDeals.ItemMarket, stubbed: m)
     local prices = { [10] = 100, [11] = 50, [100] = 1000 }
     local po = function(id) return prices[id], prices[id] and "auctionator" or nil end
-    local pr = Cr.Profit(d7.recipes[1], po, 0.05)
-    eq(pr.cost, 350, "recipe cost"); eq(pr.sell, 1900, "recipe sell after cut (2 units)"); eq(pr.profit, 1550, "recipe profit"); eq(math.abs(pr.margin - 1550 / 350) < 1e-9, true, "recipe margin")
-    prices[11] = nil
-    pr = Cr.Profit(d7.recipes[1], po, 0.05); eq(pr.cost, nil, "recipe cost unknown with an unpriced reagent"); eq(pr.unpriced, 1, "unpriced count"); eq(pr.profit, nil, "no profit without cost")
-    prices[11] = 50; prices[100] = nil
-    eq(Cr.Profit(d7.recipes[1], po).sell, nil, "no sell price")
-    prices[100] = 1000
-    -- rows with own stats, held, sorting
+    local distrust = {}
+    local function mkt(id)
+      local q = { ok = not distrust[id], reason = distrust[id] and "thin" or nil }
+      return { q = q, ok = q.ok and prices[id] ~= nil, sell = prices[id], demand = math.huge, listed = 0, deposit = 0 }
+    end
     Cr.Add(d7, 2, { o = 200, q = 1, r = { { 10, 10 } }, n = "Other" })
     prices[200] = 900
     local items = { { itemName = "Potion", itemID = 100, saleRate = 0.8, perDay = 1.5, soldQty = 12, gross = 1200, cut = 120 } }
-    local rows = Cr.Rows(d7, po, items, function(id) return id == 10 and 7 or 0 end, function(id) return id == 100 and "Potion" or nil end)
-    eq(#rows, 2, "rows"); eq(rows[1].itemName, "Potion", "best profit first"); eq(rows[1].saleRate, 0.8, "own sale rate"); eq(rows[1].perDay, 1.5, "own per day")
-    eq(rows[1].sell, 1900, "cut of the item's AH (faction 5%)"); eq(rows[1].canCraft, 0, "can make needs every reagent"); eq(rows[2].canCraft, 0, "other can make")
-    eq(rows[2].itemName, "Other", "name falls back to the recipe name"); eq(rows[2].profit, 855 - 1000, "row profit uses the default cut")
-    local rows2 = Cr.Rows(d7, po, items, function(id) return 100 end, nil)
+    local rows, rst = Cr.Rows(d7, po, items, function(id) return id == 10 and 7 or 0 end, function(id) return id == 100 and "Potion" or nil end, mkt)
+    eq(#rows, 1, "a craft that loses money is no row (FAL-344)"); eq(rst.noData, 0, "every price trusted")
+    eq(rows[1].itemName, "Potion", "the paying craft"); eq(rows[1].saleRate, 0.8, "own sale rate"); eq(rows[1].perDay, 1.5, "own per day")
+    eq(rows[1].sell, 1900, "sells within the day: expected = after the cut of the item's AH (faction 5%)"); eq(rows[1].canCraft, 0, "can make needs every reagent")
+    -- Plan weighs every priced recipe at its own horizon: the losing craft too, the deal's row the same table
+    eq(#rst.priced == 2 and rawequal(rst.priced[1], rows[1]) and rst.priced[2].itemName, "Other", "every priced recipe reaches st.priced, the deals first")
+    eq(rst.priced[2].profit < 0 and rst.priced[2].cost, 1000, "a losing craft keeps its cost and profit there")
+    prices[200] = 1200
+    local paid = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
+    eq(paid[2] and paid[2].itemName, "Other", "name falls back to the recipe name"); eq(paid[2].profit, 1140 - 1000, "row profit uses the default cut")
+    -- data DealMath does not trust, a material's or the product's: no row, counted (FAL-344)
+    distrust[10] = true
+    local nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
+    eq(#nd == 0 and ndst.noData, 2, "an untrusted material: both crafts are not enough data")
+    eq(#ndst.priced == 2 and ndst.priced[1].cost ~= nil and ndst.priced[1].profit, nil, "not enough data: priced, with no profit")
+    -- the minimum profit per craft (Crafting.Floor) holds for the would-be deals: Other makes 140 today, Potion 1550
+    eq(select(2, Cr.Rows(d7, po, items, function() return 0 end, nil, mkt, 1000)).noData, 1, "a would-be deal under the minimum is not counted")
+    distrust[10], distrust[100] = nil, true
+    nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
+    eq(#nd == 1 and nd[1].itemName == "Other" and ndst.noData, 1, "an untrusted product: not enough data")
+    -- counted only when it would pay at today's prices: not a craft that loses anyway, nor a product with no price
+    distrust[100], distrust[10], prices[200] = nil, true, 900
+    nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
+    eq(#nd == 0 and ndst.noData, 1, "a craft that loses at today's price is no would-be deal")
+    prices[200], prices[100] = 1200, nil
+    nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
+    eq(#nd == 0 and ndst.noData, 1, "a product with no price is no would-be deal: a scan cannot make it one")
+    distrust[10], prices[100] = nil, 1000
+    distrust[100], prices[200] = nil, 900
+    local rows2 = Cr.Rows(d7, po, items, function(id) return 100 end, nil, mkt)
     eq(rows2[1].canCraft >= 1, true, "can make with enough held")
     -- Breakdown (AHL-89): the one cost path behind the list rows and the craft detail
     do
@@ -1600,15 +1622,32 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
         vendor = function(id) return id == 11 and 40 or nil end })
       bd = Cr.Breakdown(rec, chain, 0.05)
       eq(bd.reagents[2].source, "vendor", "vendor source"); eq(bd.reagents[2].unit, 40, "vendor reagent uses the vendor price"); eq(bd.cost, 340, "cost with a vendor price")
+      -- with the deal math (opts.market): the product's sell chance within C.SELL_DAYS, its deposit lost when unsold
+      local m100 = { q = { ok = true }, ok = true, sell = 1000, demand = 1, listed = 0, deposit = 30 }
+      local function dmkt(id) return id == 100 and m100 or mkt(id) end
+      bd = Cr.Breakdown(rec, po, 0.05, nil, { market = dmkt })
+      local c = A.DealMath.Sold(1, Cr.SELL_DAYS, 2, 0) / 2
+      eq(math.abs(bd.chance - c) < 1e-9 and c < 1, true, "chance = the share of the 2 units sold within the day")
+      eq(bd.deposit, 60, "deposit per unit x output"); eq(bd.expected, math.floor(c * 1900 - (1 - c) * 60), "expected = chance x net - (1 - chance) x deposit")
+      eq(bd.profit, bd.expected - 350, "profit = expected - materials"); eq(bd.sellSource, "realistic", "sells at DealMath's price")
+      m100.own = { chance = 0.2 }
+      eq(Cr.Breakdown(rec, po, 0.05, nil, { market = dmkt }).chance, 0.2, "your own sell chance caps it")
+      m100.own, m100.ok = nil, false
+      bd = Cr.Breakdown(rec, po, 0.05, nil, { market = dmkt })
+      eq(bd.noData == true and bd.profit == nil and bd.reason == "not enough data", true, "a product DealMath does not trust: no profit")
+      distrust[11] = true
+      bd = Cr.Breakdown(rec, po, 0.05, nil, { market = mkt })
+      eq(bd.reagents[2].noData == "thin" and bd.profit == nil and bd.cost == 350, true, "an untrusted material: the line says why, no profit")
+      distrust[11] = nil
       -- the Crafts list and the breakdown are one computation
       for _, r in ipairs(rows) do
-        local b = Cr.Breakdown(r.recipe, po, r.cutRatio)
+        local b = Cr.Breakdown(r.recipe, po, r.cutRatio, nil, { market = function(id) return mkt(id, r.ah) end })
         eq(r.profit, b.profit, "list profit equals the breakdown profit: " .. r.itemName); eq(r.cost, b.cost, "list cost equals the breakdown cost: " .. r.itemName)
-        eq(r.sell, b.net, "list sell equals the breakdown net: " .. r.itemName); eq(r.margin, b.margin, "list margin equals the breakdown margin: " .. r.itemName)
+        eq(r.sell, b.expected, "list sell equals the breakdown expected: " .. r.itemName); eq(r.margin, b.margin, "list margin equals the breakdown margin: " .. r.itemName)
       end
     end
     -- missing materials for a batch
-    local miss, used = Cr.Missing(rows, 5, function(id) return id == 10 and 20 or 0 end)
+    local miss, used = Cr.Missing({ rows[1], { profit = -145, recipe = d7.recipes[2] } }, 5, function(id) return id == 10 and 20 or 0 end)
     eq(used, 1, "only profitable recipes counted (other loses money)")
     eq(#miss, 1, "missing mats: enough of the first on hand"); eq(miss[1].itemID, 11, "missing second reagent only"); eq(miss[1].need, 5, "missing quantity")
     local miss2 = Cr.Missing(rows, 5, function() return 0 end)

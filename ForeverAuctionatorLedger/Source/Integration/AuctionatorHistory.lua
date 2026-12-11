@@ -74,6 +74,26 @@ function H.History(dbKey, fromDay)
   return out
 end
 
+-- The newest day (as H.History's day) a db key has a price on, nil without one: read off Auctionator's entry with no table
+-- built (a deal walk reads it for every gear key), else from H.History when the entry is not the shape Auctionator stores.
+function H.LastDay(dbKey)
+  local d = database()
+  if not d or not dbKey then return nil end
+  local e = d.db[tostring(dbKey)]
+  if type(e) == "table" and type(e.h) == "table" and type(e.l) == "table" then
+    local last
+    for k, high in pairs(e.h) do
+      local day, low = tonumber(k), e.l[k]
+      if day and (not last or day > last) and readable(high) and readable(low) and (tonumber(low) or tonumber(high)) then
+        last = day
+      end
+    end
+    return last
+  end
+  local h = H.History(dbKey)
+  return h[#h] and h[#h].day
+end
+
 local function availableFromEntry(d, dbKey, rawDay)
   local e = d.db[tostring(dbKey)]
   if type(e) ~= "table" or type(e.h) ~= "table" or type(e.l) ~= "table" or (e.a ~= nil and type(e.a) ~= "table") then

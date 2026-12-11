@@ -105,6 +105,10 @@ return function(A, eq, fresh, NOW)
   -- ## Craft for vendor
   fresh(); VD.ResetCache()
   db = A.DB.Get()
+  -- DealMath trusts the materials' AH prices unless told otherwise (distrust)
+  local DM, distrust = A.DealMath, {}
+  local savedQuality = DM.Quality
+  DM.Quality = function(key) return { ok = not distrust[tonumber(key)], reason = distrust[tonumber(key)] and "thin" or nil } end
   local buy = { [10] = 100, [11] = 40, [12] = 300 }
   local function buyOf(id) return buy[id], "auctionator" end
   local vend = { [100] = 500, [101] = 0, [102] = 700, [103] = 100 }
@@ -122,7 +126,18 @@ return function(A, eq, fresh, NOW)
   eq(rows[1].cost, 500, "materials cost"); eq(rows[1].revenue, 1400, "vendor revenue is price x units, no AH cut")
   eq(rows[1].profit, 900, "profit per craft"); eq(rows[2].profit, 100, "bolt profit")
   eq(math.abs(rows[2].margin - 0.25) < 1e-9, true, "margin = profit / cost")
-  eq(st.seen, 5, "all recipes seen"); eq(st.rows, 2, "two rows")
+  eq(st.seen, 5, "all recipes seen"); eq(st.rows, 2, "two rows"); eq(st.noData, 0, "every material trusted")
+  -- a material priced from the AH that DealMath does not trust (old, thin or volatile): counted, never a row (FAL-344)
+  distrust[11] = true
+  local trows, tst = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
+  eq(#trows == 1 and trows[1].recipeID == 1 and tst.noData, 1, "the pair on an untrusted material is no row, counted as not enough data")
+  distrust[11] = nil
+  -- a price from your own buys ("cost", not the AH's data) needs no trust
+  distrust[10] = true
+  trows = VD.CraftCompute({ db = db, now = NOW, recipes = { rec(100, 1, { { 10, 4 } }, "Bolt") }, infoOf = infoOf,
+    buyOf = function(id) return buy[id], "cost" end })
+  eq(#trows, 1, "a material priced from your own buys is no AH data to trust")
+  distrust[10] = nil
   -- max price per unit: the other materials as priced, break-even for the craft
   local m = rows[2].materials[1]
   eq(m.maxUnit, 125, "bolt: 4 x 125 = the 500 the vendor pays")
@@ -181,6 +196,7 @@ return function(A, eq, fresh, NOW)
   db.recipes = { [20] = rec(100, 1, { { 10, 4 } }, "Alt bolt"), [21] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "Pair") }
   rows = VD.CraftCompute({ db = db, now = NOW, buyOf = buyOf, infoOf = infoOf })
   eq(#rows, 2, "both cached recipes are craft deals")
+  DM.Quality = savedQuality
 
   -- client requests stay within VD.REQUEST_BUDGET; unpriced recipes ask for nothing
   VD.ResetCache()

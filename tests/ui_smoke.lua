@@ -2889,7 +2889,32 @@ do
   check(dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "crafts list should replace the Sniper panel")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
-  -- Min profit hides recipes under it; off brings every row back (losses too)
+  -- FAL-344: the sale column is what a craft is expected to bring (its chance to sell within a day, the deposit lost
+  -- when it does not), and a craft that loses money at that is no row
+  check(visibleTexts():find("EXPECTED", 1, true), "the crafts list should head its sale column Expected")
+  do
+    local loss
+    for _, r in ipairs(dp.rows) do if not (r.profit and r.profit >= 1) then loss = r end end
+    check(not loss, "a craft that loses money should be no row: " .. tostring(loss and loss.itemName))
+  end
+  -- FAL-344: a product whose price data DealMath does not trust is no row: the info line counts it as not enough data
+  do
+    local DM, realQ = A.DealMath, A.DealMath.Quality
+    local first = dp.rows[1]
+    DM.Quality = function(key, ...)
+      if first and key == tostring(first.itemID) then return { ok = false, reason = "stale" } end
+      return realQ(key, ...)
+    end
+    A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (untrusted product)"); tickSeconds(0.4)
+    local gone = true
+    for _, r in ipairs(dp.rows) do if first and r.recipeID == first.recipeID then gone = false end end
+    check(first and gone, "a craft whose product has too little data should be no row")
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true), "the crafts info line should count the craft without enough data: " .. tostring(dp.info:GetText()))
+    DM.Quality = realQ
+    A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (data back)"); tickSeconds(0.4)
+    check(first and dp.rows[1] and dp.rows[1].recipeID == first.recipeID, "the craft is back once its data is trusted")
+  end
+  -- Min profit hides recipes under it; off brings every row back
   do
     local before, st, below = #dp.rows, A.DB.Get().settings, 0
     for _, r in ipairs(dp.rows) do if r.profit < 100 then below = below + 1 end end
@@ -2919,12 +2944,14 @@ do
     check(dp.craftRecipe and cd.frame:IsShown() and not dp.clist.frame:IsShown(), "a crafts row click should open the detail over the list")
     check(view.page == "goldmaking", "a crafts row click should stay on the page")
     local t = visibleTexts()
-    check(t:find("MATERIALS", 1, true) and t:find("SELLS FOR", 1, true) and t:find("AH CUT", 1, true) and t:find("PROFIT", 1, true), "craft detail is missing a tile")
+    check(t:find("MATERIALS", 1, true) and t:find("EXPECTED", 1, true) and t:find("AH CUT", 1, true) and t:find("PROFIT", 1, true), "craft detail is missing a tile")
     check(t:find("MATERIAL", 1, true) and t:find("PRICE FROM", 1, true) and t:find("QTY", 1, true), "craft detail is missing the reagent table headers")
     local bd = cd.bd
     check(bd.profit and cd.row.profit == bd.profit and cd.tiles.profit.value:GetText() == A.UI.Skin.Signed(bd.profit), "craft detail profit is not the list row profit")
-    -- AHL-166: "Sells for" is after the AH cut on every craft surface: the tile shows the list row's Sells for
-    check(cd.row.sell == bd.net and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Sells for is not the list row's (after the AH cut)")
+    -- AHL-166 / FAL-344: the sale tile is the list row's Expected (after the AH cut, times the chance to sell within a
+    -- day, less the deposit when it does not), and the note gives the chance
+    check(bd.expected and cd.row.sell == bd.expected and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Expected is not the list row's")
+    check(t:find("sells within a day", 1, true), "craft detail should give the chance to sell within a day")
     check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
@@ -3866,6 +3893,27 @@ do
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
+  -- FAL-344: a listing last seen over a day ago is gone (an auction runs 24 h at most): no row, and the info line says
+  -- there is not enough data for it
+  do
+    local H, DM = A.History, A.DealMath
+    local realAge, realKeyAge = H.AuctionAge, DM.KeyAge
+    H.AuctionAge = function(id, ...) if id == 15210 then return 3 end return realAge(id, ...) end
+    DM.KeyAge = function(key, ...) if key:match("^g[r]?:15210:") then return 3 end return realKeyAge(key, ...) end
+    A.DEDeals.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (old listing)"); tickSeconds(0.2); tickWalks()
+    local shown = false
+    for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
+    check(not shown and (de.stats.stale or 0) >= 1, "a listing last seen 3 days ago should be no disenchant row")
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+      "the disenchant info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
+    H.AuctionAge, DM.KeyAge = realAge, realKeyAge
+    A.DEDeals.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (listing seen again)"); tickSeconds(0.2); tickWalks()
+    shown = false
+    for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
+    check(shown, "the listing seen again is a row again")
+  end
   -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...) if id == 15210 then return nil end return realInfo(id, ...) end
@@ -3928,13 +3976,12 @@ do
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
     check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
-    -- the header counts every deal, not just the DD.LIMIT rows kept: "N of M profitable" with M above the rows shown
-    local all, profitable = #de.rows, 0
-    for _, r in ipairs(de.rows) do if r.profit > 0 then profitable = profitable + 1 end end
+    -- the header counts every deal, not just the DD.LIMIT rows kept: "N deals" with N above the rows shown
+    local all = #de.rows
     local realLimit = DD.LIMIT
     DD.LIMIT = 2; DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
-    local want = ("%d of %d profitable"):format(profitable, all)
+    local want = ("%d deals"):format(all)
     check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
     check((dp.info:GetText() or ""):find(want, 1, true) and (dp.infoFull or ""):find(want, 1, true),
       "limit 2: the header should read '" .. want .. "': " .. tostring(dp.info:GetText()))
@@ -3990,6 +4037,23 @@ do
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("Vendor price", 1, true) and dp:Export():find(top.name, 1, true), "vendor export empty")
+  -- FAL-344: a listing last seen over a day ago is gone: no row, the info line says there is not enough data for it
+  do
+    local H, DM = A.History, A.DealMath
+    local realAge, realKeyAge = H.AuctionAge, DM.KeyAge
+    H.AuctionAge = function(id, ...) if id == top.itemID then return 3 end return realAge(id, ...) end
+    DM.KeyAge = function(key, ...) if key:match("^g[r]?:" .. top.itemID .. ":") then return 3 end return realKeyAge(key, ...) end
+    VD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Vendor"), "Vendor mode (old listing)"); tickSeconds(0.4); tickWalks()
+    local shown = false
+    for _, r in ipairs(vd.rows) do if r.itemID == top.itemID then shown = true end end
+    check(not shown and (vd.stats.stale or 0) >= 1, "a vendor listing last seen 3 days ago should be no row")
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+      "the vendor info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
+    H.AuctionAge, DM.KeyAge = realAge, realKeyAge
+    VD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Vendor"), "Vendor mode (listing seen again)"); tickSeconds(0.4); tickWalks()
+  end
   -- Craft for vendor (AHL-67): the second section lists recipes that pay off at a vendor; a row click puts the
   -- materials, up to their break-even prices, on its own shopping list
   click(visibleButton("Craft for vendor"), "Craft for vendor section"); tickSeconds(0.4); checkNoErrors("craft for vendor")
