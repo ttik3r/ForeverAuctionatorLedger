@@ -1,6 +1,7 @@
 -- The item right-click menu (FAL-321): a right-click on an item row anywhere opens one menu (Add to shopping list, Add to
--- Market watch, Search on the AH now, Open in Market, Keep, Ignore). The Ledger Shopping list window, the Market watch
--- and the search work from it, and nothing is written until the player picks an entry.
+-- Market watch, Search on the AH now, Open in Market, Keep, Ignore). The Shopping list window (quantity, prices, Search on
+-- AH), the Market watch and the search work from it, nothing is written until the player picks an entry, and nothing is
+-- ever written to Auctionator's list "Ledger Shopping" (FAL-373: the list stays on the Ledger's side).
 local SHOP = "Ledger Shopping"
 
 -- ---------------------------------------------------------------- helpers (local: a journey file stands alone)
@@ -49,17 +50,14 @@ local function chatSince(P, mark)
   return table.concat(out, "\n")
 end
 
--- What Auctionator's side holds: its list "Ledger Shopping" (nil when it has none), whether an entry names the item.
+-- What Auctionator's side holds: its list "Ledger Shopping", which the add-on no longer makes (nil).
 local function shopList(P) return P.PG.data.shoppingLists[SHOP] end
-local function listHas(P, name)
-  for _, e in ipairs(shopList(P) or {}) do if e:find('"' .. name .. '"', 1, true) then return true end end
-  return false
-end
 
--- Auctionator and the Auction House as the server: every write to the list "Ledger Shopping" (and whether a press of the
--- player's made it) and every Auction House search the add-on sends.
+-- Auctionator and the Auction House as the server: every write to the list "Ledger Shopping" (there should be none) and
+-- every Auction House search the add-on sends (rec.searches: one exact name, rec.advanced: the temporary search with
+-- quantities), each with whether a press of the player's made it.
 local function recorder(P)
-  local rec = { writes = {}, searches = {} }
+  local rec = { writes = {}, searches = {}, advanced = {} }
   P.game("Auctionator records what the add-on asks of it", function()
     local api = Auctionator.API.v1
     for _, key in ipairs({ "CreateShoppingList", "AlterShoppingListItem", "DeleteShoppingListItem", "DeleteShoppingList" }) do
@@ -81,6 +79,9 @@ local function recorder(P)
     end
     api.MultiSearchExact = function(_, names)
       rec.searches[#rec.searches + 1] = { names = names, press = P.Guard.depth > 0 }
+    end
+    api.MultiSearchAdvanced = function(_, terms)
+      rec.advanced[#rec.advanced + 1] = { terms = terms, press = P.Guard.depth > 0 }
     end
   end)
   -- every write so far was made by a press
@@ -113,8 +114,8 @@ local function openMenu(P, rec, row, itemID, what, watched)
   return true
 end
 
--- Adds the item to the shopping list from its row's menu: the list holds it, Auctionator's list names it, the player's
--- press made the write, and the entry now reads Remove.
+-- Adds the item to the shopping list from its row's menu: the list holds it, Auctionator's lists are not written, and the
+-- entry now reads Remove.
 local function addToShopping(P, rec, row, itemID, name, what)
   local A = P.A
   P.expect(not A.Shopping.Has(P.db(), itemID), what .. ": " .. name .. " starts off the shopping list")
@@ -122,10 +123,7 @@ local function addToShopping(P, rec, row, itemID, name, what)
   P.rightClick(row)
   P.pick("Add to shopping list")
   P.expect(A.Shopping.Has(P.db(), itemID), what .. ": Add to shopping list put " .. name .. " on the list")
-  P.expect(listHas(P, name), what .. ": Auctionator's list \"" .. SHOP .. "\" names " .. name)
-  P.expect(#rec.writes > writes, what .. ": the add wrote Auctionator's list")
-  local ok, call = rec.allPressed()
-  P.expect(ok, what .. ": the " .. tostring(call) .. " of the list was not made by the player's click")
+  P.expect(shopList(P) == nil and #rec.writes == writes, what .. ": nothing is written to Auctionator's list \"" .. SHOP .. "\"")
   P.expect(chatSince(P, mark):find("added to the shopping list", 1, true), what .. ": chat says it was added: " .. chatSince(P, mark))
   P.expect(not (A.UI.ShoppingFrame() and A.UI.ShoppingFrame():IsShown()), what .. ": adding an item does not open the window")
   P.rightClick(row)
@@ -152,7 +150,7 @@ J[#J + 1] = {
   run = function(P)
     local A, PG = P.A, P.PG
     local rec = recorder(P)
-    P.expect(shopList(P) == nil, "the shopping list starts empty on Auctionator's side")
+    P.expect(shopList(P) == nil, "Auctionator has no list \"" .. SHOP .. "\"")
 
     -- Activity: the feed row of an item the player does not watch yet
     P.step("right-click an Activity row")
@@ -203,7 +201,7 @@ J[#J + 1] = {
     local linenRow = { text = "Linen Cloth", within = mv.results.frame }
     if openMenu(P, rec, linenRow, 2589, "Market row", true) then
       P.pick("Add to shopping list")
-      P.expect(A.Shopping.Has(P.db(), 2589) and listHas(P, "Linen Cloth"), "Market row: Linen Cloth is on both shopping lists")
+      P.expect(A.Shopping.Has(P.db(), 2589), "Market row: Linen Cloth is on the shopping list")
     end
 
     -- Bags
@@ -224,7 +222,7 @@ J[#J + 1] = {
     end
     if P.expect(bagRow, "Bags lists Runecloth") and openMenu(P, rec, bagRow, 14047, "Bags row", A.UI.ItemWatched(14047)) then
       P.pick("Add to shopping list")
-      P.expect(A.Shopping.Has(P.db(), 14047) and listHas(P, "Runecloth"), "Bags row: Runecloth is on both shopping lists")
+      P.expect(A.Shopping.Has(P.db(), 14047), "Bags row: Runecloth is on the shopping list")
     end
 
     -- Stats > By item
@@ -241,11 +239,10 @@ J[#J + 1] = {
       P.rightClick(srow.f)
       menuHasInOrder(P, { "Set cost per unit...", "Add to shopping list", "Open in Market", "Keep this item", "Ignore this item" }, "Stats row")
       P.pick("Add to shopping list")
-      P.expect(A.Shopping.Has(P.db(), id) and listHas(P, name), "Stats row: " .. name .. " is on both shopping lists")
+      P.expect(A.Shopping.Has(P.db(), id), "Stats row: " .. name .. " is on the shopping list")
     end
     P.eq(A.Shopping.Count(P.db()), 4, "four rows on four pages put four items on the list")
-    local ok, call = rec.allPressed()
-    P.expect(ok, "every write to \"" .. SHOP .. "\" was made by a click (" .. tostring(call) .. " was not)")
+    P.eq(#rec.writes, 0, "nothing was written to \"" .. SHOP .. "\"")
   end,
 }
 
@@ -270,10 +267,17 @@ local function shopRows(P)
   return out
 end
 
+-- The click spot of a row that is not its middle (the quantity box): the item's name, as pixels from the row's middle.
+local function nameAt(row)
+  local rx, ry = row:GetCenter()
+  local nx, ny = row.name:GetCenter()
+  return { dx = nx - rx, dy = ny - ry }
+end
+
 J[#J + 1] = {
   name = "itemmenu-shopping-window",
-  title = "A player opens the Ledger Shopping list window, searches from it, takes items off, and finds it after a reload",
-  covers = { "fal-321-item-menu" },
+  title = "A player opens the Shopping list window, sets quantities, searches from it, takes items off, and finds it after a reload",
+  covers = { "fal-321-item-menu", "fal-373-shopping-qty" },
   features = { "Selling" },
   boot = { pro = false },
   phases = {
@@ -291,7 +295,7 @@ J[#J + 1] = {
       end
       P.eq(A.Shopping.Count(P.db()), 3, "three items are on the list")
       P.expect(not (shopWindow(P) and shopWindow(P):IsShown()), "the window does not open by itself")
-      P.eq(#shopList(P) , 3, "Auctionator's list holds the three")
+      P.expect(shopList(P) == nil, "Auctionator gets no list")
 
       P.step("open the window from the minimap button")
       minimapMenu(P, "Shopping list")
@@ -303,25 +307,41 @@ J[#J + 1] = {
         P.see(name)
       end
       P.notSee("Nothing on the shopping list", "the empty text goes once there are items")
-      P.see("Click an item to search it on the Auction House")
+      P.notSee("Click an item to search it on the Auction House", "the help text is gone")
       P.look("shopping list window", { w })
 
       P.step("a click on a row with the Auction House closed")
-      local tip = P.hover(shopRows(P)[1])
+      local tip = P.hover(shopRows(P)[1], nameAt(shopRows(P)[1]))
       P.expect(tip and tip:find("Click: search the Auction House (closed now)", 1, true), "the row tooltip says the search needs the AH", tip)
       P.unhover()
       local mark = #PG.chat
-      P.click(shopRows(P)[1])
+      P.click(shopRows(P)[1], nameAt(shopRows(P)[1]))
       P.expect(chatSince(P, mark):find("can't search the Auction House: Auction House closed", 1, true), "chat says the Auction House is closed: " .. chatSince(P, mark))
       P.eq(#rec.searches, 0, "no search is sent")
 
       P.step("a click on a row with the Auction House open")
       P.ah(true)
-      P.click(shopRows(P)[2])
+      P.click(shopRows(P)[2], nameAt(shopRows(P)[2]))
       P.eq(#rec.searches, 1, "the click sends one search")
       P.expect(rec.searches[1] and rec.searches[1].names[1] == names[2], "it searches " .. names[2])
       P.expect(rec.searches[1] and rec.searches[1].press, "the search is the player's click")
       P.ah(false)
+
+      P.step("Search on AH needs the Auction House")
+      local search = w.search
+      P.expect(not search:IsEnabled() and plain(P, search:GetText()):find("AH closed", 1, true), "with the AH closed the button is greyed out and says so")
+      P.ah(true)
+      P.expect(search:IsEnabled() and plain(P, search:GetText()) == "Search on AH", "with the AH open the button is on")
+      P.type(shopRows(P)[2].qty.edit, "4", { enter = true })
+      P.eq(A.Shopping.Items(P.db())[2].qty, 4, "the second row's quantity box saves 4")
+      P.click(search)
+      P.eq(#rec.advanced, 1, "the button sends one temporary search")
+      local terms = rec.advanced[1] and rec.advanced[1].terms or {}
+      P.eq(#terms, 3, "with every entry")
+      P.expect(terms[2] and terms[2].searchString == names[2] and terms[2].isExact == true and terms[2].quantity == 4, "each exact, with its quantity")
+      P.expect(rec.advanced[1] and rec.advanced[1].press, "the search is the player's click")
+      P.ah(false)
+      P.expect(not search:IsEnabled(), "closing the AH greys the button out again")
 
       P.step("take items off")
       local first = rows[1].d.itemID
@@ -329,13 +349,10 @@ J[#J + 1] = {
       P.expect(not A.Shopping.Has(P.db(), first), "x takes " .. names[1] .. " off the list")
       P.eq(#shopRows(P), 2, "the window closes the gap")
       P.expect(plain(P, shopRows(P)[1].name:GetText()):find(names[2], 1, true), "the next item moves up")
-      P.expect(not listHas(P, names[1]) and listHas(P, names[2]) and listHas(P, names[3]), "Auctionator's list follows")
-      P.rightClick(shopRows(P)[1])
+      P.rightClick(shopRows(P)[1], nameAt(shopRows(P)[1]))
       P.pick("Remove from shopping list")
       P.eq(#shopRows(P), 1, "the item menu's Remove takes the second item off")
-      P.expect(listHas(P, names[3]) and not listHas(P, names[2]), "Auctionator's list holds only " .. names[3])
-      local ok, call = rec.allPressed()
-      P.expect(ok, "every write to \"" .. SHOP .. "\" came from a click (" .. tostring(call) .. " did not)")
+      P.eq(#rec.writes, 0, "nothing was written to Auctionator's lists")
 
       P.step("close the window and bring it back with /fal shopping")
       P.click(w.CloseButton or { text = "x", within = w })
@@ -358,14 +375,14 @@ J[#J + 1] = {
       P.eq(A.Shopping.Count(P.db()), 0, "the list is empty")
       P.see("Nothing on the shopping list")
       P.eq(#shopRows(P), 0, "no rows are left")
-      P.expect(shopList(P) == nil, "Auctionator's list is deleted with the last item")
+      P.expect(shopList(P) == nil, "Auctionator still has no list \"" .. SHOP .. "\"")
     end,
   },
 }
 
 J[#J + 1] = {
   name = "itemmenu-ah-open",
-  title = "At the Auction House a right-click on a panel row searches, and a shopping add waits for the AH to close",
+  title = "At the Auction House a right-click on a panel row searches, and a shopping add writes nothing to Auctionator",
   covers = { "fal-321-item-menu" },
   features = { "Selling" },
   boot = { pro = false },
@@ -403,11 +420,10 @@ J[#J + 1] = {
     P.expect(A.Shopping.Has(P.db(), id), name .. " is on the Ledger's list")
     P.expect(shopList(P) == nil, "Auctionator's list \"" .. SHOP .. "\" is not created while the AH is open")
     P.eq(#rec.writes, 0, "nothing is written to it while the AH is open")
-    P.expect(A.Shopping.Pending(P.db()), "the push waits for the AH to close")
-    P.expect(chatSince(P, mark):find("updates when you close the Auction House", 1, true), "chat says it follows once the AH closes: " .. chatSince(P, mark))
+    P.expect(chatSince(P, mark):find("added to the shopping list", 1, true), "chat says it was added: " .. chatSince(P, mark))
     P.rightClick(second)
     P.pick("Add to shopping list")
-    P.expect(A.Shopping.Has(P.db(), id2) and shopList(P) == nil, "a second add also waits")
+    P.expect(A.Shopping.Has(P.db(), id2) and shopList(P) == nil, "a second add writes nothing either")
 
     P.step("Open in Market from the panel row")
     P.rightClick(first)
@@ -445,9 +461,8 @@ J[#J + 1] = {
     P.step("close the Auction House")
     P.ah(false)
     P.wait(0.5)
-    P.expect(shopList(P) ~= nil and listHas(P, name) and listHas(P, name2), "once the AH is closed Auctionator's list holds both items")
-    P.expect(not A.Shopping.Pending(P.db()), "nothing waits any more")
-    P.expect(#rec.writes > 0, "the list was written after the AH closed")
+    P.expect(shopList(P) == nil and A.Shopping.Has(P.db(), id) and A.Shopping.Has(P.db(), id2), "once the AH is closed both items are still on the Ledger's list only")
+    P.eq(#rec.writes, 0, "and nothing was written to Auctionator")
     P.eq(#rec.searches, 1, "no further search was sent")
   end,
 }
@@ -503,15 +518,15 @@ J[#J + 1] = {
       return row, d, name
     end
 
-    -- Disenchant: the menu adds to the Ledger Shopping list and leaves the deal's own list alone
+    -- Disenchant: the menu adds to the Ledger's shopping list and leaves the deal's own list alone; no Auctionator list
     local row, d, name = rightClickDeal("de", "Disenchant", function() return page().de.list end, function(r) return r.itemID and r.profit > 0 end)
     if row then
+      local writes = #rec.writes
       P.pick("Add to shopping list")
-      P.expect(A.Shopping.Has(P.db(), d.itemID) and listHas(P, name), "Disenchant: " .. name .. " is on the Ledger shopping list")
+      P.expect(A.Shopping.Has(P.db(), d.itemID), "Disenchant: " .. name .. " is on the Ledger shopping list")
       P.expect(P.PG.data.shoppingLists["Ledger Disenchant"] == nil, "Disenchant: the deal's own list \"Ledger Disenchant\" is still not made")
       P.expect(page().de.frame:IsVisible(), "Disenchant: the tool stays open")
-      local ok = rec.allPressed()
-      P.expect(ok and #rec.writes > 0, "Disenchant: the shopping list was written by the click")
+      P.expect(shopList(P) == nil and #rec.writes == writes, "Disenchant: nothing is written to Auctionator's list \"" .. SHOP .. "\"")
     end
 
     -- Vendor: Add to Market watch

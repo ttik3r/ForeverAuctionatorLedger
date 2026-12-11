@@ -1,6 +1,7 @@
--- Tests for the Ledger's shopping list (Source/Ledger/Shopping.lua, FAL-321): add, remove, clear, the Auctionator list
--- "Ledger Shopping" kept in step with remove = true, the saved data and the shared item menu's entries. The window and the
--- real right-clicks are in tests/ui_smoke.lua.
+-- Tests for the Ledger's shopping list (Source/Ledger/Shopping.lua, FAL-321, FAL-373): add, remove, clear, the quantity of each
+-- entry, the terms of Auctionator's temporary search, the one-time delete of the old Auctionator list "Ledger Shopping", the
+-- named lists a Market watch group sends, the saved data and the shared item menu's entries. The window and the real clicks
+-- are in tests/ui_smoke.lua.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local Sh, H = A.Shopping, A.History
@@ -21,114 +22,148 @@ return function(A, eq, fresh, NOW)
   local db = A.DB.Get()
   local n
   eq(type(db.shopping) == "table" and #db.shopping, 0, "a new save has an empty shopping list")
-  eq(Sh.LIST_NAME, "Ledger Shopping", "the list has its own name, apart from Ledger Targets")
+  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator list has its own name, apart from Ledger Targets")
   eq(Sh.LIST_NAME ~= A.Targets.LIST_NAME, true, "it is not the Targets list")
+  local v0 = Sh.Version()
 
-  -- ## Add
+  -- ## Add, remove, toggle, clear change only the saved list: nothing goes to Auctionator
   eq(Sh.Has(db, 100), false, "not on the list")
   eq(Sh.Add(db, 100), true, "adding says so")
   eq(Sh.Has(db, 100), true, "on the list")
   eq(db.shopping[1].name, "Linen Cloth", "the name of the client is stored")
-  eq(#pushes, 1, "an add pushes the list to Auctionator")
-  eq(pushes[1].list, "Ledger Shopping", "to the Ledger Shopping list")
-  eq(pushes[1].opts.remove, true, "with remove = true: what is no longer wanted leaves it")
-  eq(pushes[1].opts.background, true, "as a background push: it never makes Auctionator open its Shopping tab while the AH is open")
-  eq(#pushes[1].specs, 1, "one spec"); eq(pushes[1].specs[1].searchString, "Linen Cloth", "searched by its name")
-  eq(pushes[1].specs[1].isExact, true, "exactly"); eq(pushes[1].specs[1].maxPrice, nil, "with no price cap")
-  eq(Sh.Add(db, 100), false, "adding twice changes nothing"); eq(#pushes, 1, "and pushes nothing")
+  eq(db.shopping[1].qty, 1, "a new entry wants one")
+  eq(Sh.Version() > v0, true, "the version moves")
+  eq(Sh.Add(db, 100), false, "adding twice changes nothing")
   local ok, why = Sh.Add(db, 999)
   eq(ok == nil and type(why) == "string", true, "an item with no name yet is refused with a reason")
   eq(Sh.Has(db, 999), false, "and is not added")
   ok = Sh.Add(db, "x")
   eq(ok, nil, "only item IDs are added")
   eq(Sh.Add(db, 101), true, "a second item")
-  eq(#pushes[#pushes].specs, 2, "the push holds both"); eq(pushes[#pushes].specs[2].searchString, "Silk Cloth", "in the order they were added")
   eq(Sh.Count(db), 2, "count")
-
-  -- ## Remove, toggle
   eq(Sh.Remove(db, 100), true, "remove")
-  eq(Sh.Has(db, 100), false, "off the list"); eq(#pushes[#pushes].specs, 1, "the push holds what is left")
+  eq(Sh.Has(db, 100), false, "off the list")
   eq(Sh.Remove(db, 100), false, "removing what is not on it changes nothing")
   eq(Sh.Toggle(db, 100), true, "toggle puts it on"); eq(Sh.Toggle(db, 100), false, "toggle takes it off")
   eq(Sh.Toggle(db, 999), nil, "toggle of an item with no name says why")
-
-  -- ## Clear deletes the Auctionator list
   eq(Sh.Add(db, 100), true, "back on")
+  local v1 = Sh.Version()
   eq(Sh.Clear(db), 2, "clear says how many went"); eq(Sh.Count(db), 0, "empty")
-  eq(deletes[#deletes], "Ledger Shopping", "the Auctionator list is deleted with it")
-  eq(deleteOpts and deleteOpts.background, true, "as a background delete: it waits while the AH is open")
+  eq(Sh.Version() > v1, true, "clear moves the version")
   eq(Sh.Clear(db), 0, "clearing an empty list does nothing")
-  eq(Sh.Add(db, 100), true, "add"); local before = #deletes
-  Sh.Remove(db, 100)
-  eq(#deletes, before + 1, "taking off the last item deletes the list")
+  eq(#pushes + #deletes, 0, "none of it touched Auctionator")
 
-  -- Auctionator that cannot delete a list: the list is emptied entry by entry instead
-  H.DeleteShoppingList = function() return nil, "cannot delete" end
-  Sh.Add(db, 100)
-  n = #pushes
-  Sh.Remove(db, 100)
-  eq(#pushes == n + 1 and #pushes[#pushes].specs == 0 and pushes[#pushes].opts.remove == true and pushes[#pushes].opts.background == true, true,
-    "an empty list is emptied with remove = true (a background push) when it cannot be deleted")
-  H.DeleteShoppingList = function(list, opts) deletes[#deletes + 1] = list; deleteOpts = opts; return true end
+  -- ## Quantity: saved per entry, 1 to 9999, 1 when there is none
+  Sh.Add(db, 100); Sh.Add(db, 101)
+  eq(Sh.Qty(db.shopping[1]), 1, "an entry starts at one")
+  eq(Sh.SetQty(db, 100, 5), 5, "setting a quantity says what was saved"); eq(db.shopping[1].qty, 5, "it is saved on the entry")
+  eq(Sh.Qty(db.shopping[1]), 5, "and read back")
+  eq(Sh.SetQty(db, 100, 0), 1, "zero is one"); eq(Sh.SetQty(db, 100, -3), 1, "so is a negative number")
+  eq(Sh.SetQty(db, 100, 12000), 9999, "more than 9999 is 9999"); eq(db.shopping[1].qty, 9999, "saved clamped")
+  eq(Sh.SetQty(db, 100, 7.9), 7, "a fraction is cut"); eq(Sh.SetQty(db, 100, "12"), 12, "a number typed as text counts")
+  eq(Sh.SetQty(db, 100, "abc"), 1, "text is one")
+  eq(Sh.SetQty(db, 555, 3), nil, "an item that is not on the list has no quantity")
+  db.shopping[2].qty = nil
+  eq(Sh.Qty(db.shopping[2]), 1, "an entry saved without a quantity reads as one")
+  db.shopping[2].qty = "junk"
+  eq(Sh.Qty(db.shopping[2]), 1, "so does a bad one")
+  local vq = Sh.Version()
+  Sh.SetQty(db, 100, 3)
+  eq(Sh.Version() > vq, true, "a new quantity moves the version")
+  vq = Sh.Version()
+  Sh.SetQty(db, 100, 3)
+  eq(Sh.Version(), vq, "the same quantity again changes nothing")
 
-  -- ## The Ledger's list survives what Auctionator cannot do
-  pushError = "no api"
-  ok, why = Sh.Add(db, 101)
-  eq(ok, true, "the item is on the Ledger's list even when the push fails"); eq(why, "no api", "and the reason comes back")
-  pushError = nil
-  canCreate = false
-  n = #pushes
-  Sh.Remove(db, 101); Sh.Add(db, 101)
-  eq(#pushes, n, "no shopping list API: nothing is pushed"); eq(Sh.Has(db, 101), true, "the list works without it")
-  canCreate = true
+  -- ## The terms of Auctionator's temporary search: every entry with a loaded name, exact, with its quantity
+  Sh.SetQty(db, 100, 4); Sh.SetQty(db, 101, 2)
+  local terms, skipped = Sh.Terms(db)
+  eq(#terms, 2, "one term per entry"); eq(skipped, 0, "none skipped")
+  eq(terms[1].searchString, "Linen Cloth", "the exact name"); eq(terms[1].isExact, true, "searched exactly")
+  eq(terms[1].quantity, 4, "with its quantity"); eq(terms[2].searchString, "Silk Cloth", "in the order they were added")
+  eq(terms[2].quantity, 2, "each its own"); eq(terms[1].maxPrice, nil, "no price cap")
+  db.shopping[#db.shopping + 1] = { itemID = 300, name = "" }
+  db.shopping[#db.shopping + 1] = { itemID = 301 }
+  terms, skipped = Sh.Terms(db)
+  eq(#terms, 2, "entries without a name are left out"); eq(skipped, 2, "and counted")
+  db.shopping[3], db.shopping[4] = nil, nil
+  db.shopping[2].qty = nil
+  eq(Sh.Terms(db)[2].quantity, 1, "an entry without a quantity searches for one")
 
-  -- ## While the AH is open a push that would create the list waits, and runs once the AH closes
-  -- C_Timer stub: frame() runs every callback queued since the last frame (A.Data.Changed coalesces through it too)
+  -- ## The old Auctionator list "Ledger Shopping" is deleted once; it waits while the AH is open
+  -- C_Timer stub: frame() runs every callback queued since the last frame
   local ahWait, timers, ran, realTimer = true, {}, 0, C_Timer
   C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
   local function frame() while timers[ran + 1] do ran = ran + 1; timers[ran]() end end
-  H.UpdateShoppingList = function(list, specs, opts)
-    if ahWait and opts.background then return nil, H.WAIT_AH end
-    pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
-    return #specs
-  end
-  Sh.Remove(db, 101)
-  ok, why = Sh.Add(db, 101)
-  eq(ok, true, "the item goes on the Ledger's list while the AH is open"); eq(why, H.WAIT_AH, "and the reason says the push waits")
-  eq(Sh.Pending(db), true, "the push is pending"); eq(db.shoppingPending, true, "in the save: a /reload or logout keeps it")
-  n = #pushes
-  ahWait = false
-  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
-  eq(#pushes, n, "not on the close event itself: a frame later, once the AH frame is hidden")
-  frame()
-  eq(#pushes, n + 1, "the waiting push runs once the AH closed")
-  eq(pushes[#pushes].specs[#pushes[#pushes].specs].searchString, "Silk Cloth", "with the item added while it was open")
-  eq(Sh.Pending(db), false, "nothing waits any more")
-  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
-  eq(#pushes, n + 1, "a close with nothing waiting pushes nothing")
-  -- the game ends with the AH open: the next login pushes what waited
-  Sh.Remove(db, 101)
-  ahWait = true
-  Sh.Add(db, 101)
-  eq(Sh.Pending(db), true, "an add with the AH open waits")
-  n = #pushes
-  ahWait = false
-  A.Events.Dispatch("PLAYER_LOGIN")
-  eq(#pushes, n + 1, "the next login pushes the list that waited"); eq(Sh.Pending(db), false, "and nothing waits after it")
-  A.Events.Dispatch("PLAYER_LOGIN")
-  eq(#pushes, n + 1, "a login with nothing waiting pushes nothing")
-  -- the delete of an emptied list waits too while the AH is open
+  local existing = true
   H.DeleteShoppingList = function(list, opts)
     if ahWait and opts and opts.background then return nil, H.WAIT_AH end
-    deletes[#deletes + 1] = list; return true
+    deletes[#deletes + 1] = list; deleteOpts = opts
+    if existing then existing = false; return true end
+    return false
   end
-  ahWait = true
-  local d0 = #deletes
-  Sh.Remove(db, 101)
-  eq(#deletes == d0 and Sh.Pending(db), true, "taking off the last item with the AH open: the delete waits")
+  db.shoppingPending = true -- what an older version saved
+  eq(db.shoppingMirrorGone, nil, "not deleted yet")
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#deletes, 0, "with the AH open the delete waits"); eq(db.shoppingMirrorGone, nil, "and is not marked done")
+  A.Events.Dispatch("PLAYER_LOGIN"); eq(#deletes, 0, "every login asks again, still waiting")
   ahWait = false
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  eq(#deletes, 0, "not on the close event itself: a frame later, once the AH frame is hidden")
+  frame()
+  eq(#deletes, 1, "it runs once the AH closed"); eq(deletes[1], "Ledger Shopping", "on the old list")
+  eq(deleteOpts and deleteOpts.background, true, "as a background delete")
+  eq(db.shoppingMirrorGone, true, "and is marked done in the save"); eq(db.shoppingPending, nil, "the old waiting flag is gone")
+  A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
+  eq(#deletes, 1, "it never runs again")
+  Sh.Add(db, 100); Sh.Remove(db, 100); Sh.Clear(db)
+  eq(#deletes, 1, "and adding, removing and clearing delete nothing")
+  -- a save with no Ledger shopping data (no entries, no old waiting push): the Ledger never wrote "Ledger Shopping", so a
+  -- list of that name is the player's; nothing is deleted, and the cleanup is marked done for good
+  fresh(); db = A.DB.Get()
+  deletes, existing = {}, true
+  n = #pushes
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#deletes, 0, "a save with no Ledger shopping data deletes nothing"); eq(#pushes, n, "and empties nothing")
+  eq(db.shoppingMirrorGone, true, "it is marked done at once"); eq(db.shoppingPending, nil, "with no waiting flag")
+  Sh.Add(db, 100, "Linen Cloth")
+  A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
+  eq(#deletes, 0, "entries added later never delete the player's list")
+  -- a save with entries (the Ledger mirrored them) and no old flag: deleted once; Auctionator without such a list: done
+  fresh(); db = A.DB.Get()
+  db.shopping = { { itemID = 100, name = "Linen Cloth" } }
+  deletes, existing = {}, false
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#deletes, 1, "a save with entries asks Auctionator once"); eq(db.shoppingMirrorGone, true, "no such list: done")
+  -- the decision holds while the delete waits: emptying the list meanwhile still deletes the Ledger's old list
+  fresh(); db = A.DB.Get()
+  db.shopping = { { itemID = 100, name = "Linen Cloth" } }
+  deletes, existing, ahWait = {}, true, true
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#deletes, 0, "waiting for the AH"); eq(db.shoppingPending, true, "the list is remembered as the Ledger's")
+  Sh.Clear(db); ahWait = false
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame()
-  eq(#deletes == d0 + 1 and deletes[#deletes] == "Ledger Shopping" and not Sh.Pending(db), true, "and runs once the AH closed")
+  eq(#deletes, 1, "the delete runs once the AH closed, though the entries are gone"); eq(db.shoppingMirrorGone, true, "done")
+  -- Auctionator that cannot delete: the list is emptied instead, once; without the shopping list API nothing is saved
+  fresh(); db = A.DB.Get()
+  db.shoppingPending = true
+  H.DeleteShoppingList = function() return nil, "cannot delete" end
+  n = #pushes
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#pushes == n + 1 and #pushes[#pushes].specs == 0 and pushes[#pushes].list == "Ledger Shopping" and pushes[#pushes].opts.background == true, true,
+    "when it cannot be deleted it is emptied (a background push)")
+  eq(db.shoppingMirrorGone, true, "done")
+  fresh(); db = A.DB.Get()
+  db.shoppingPending = true
+  canCreate = false
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(db.shoppingMirrorGone, nil, "without Auctionator's shopping list API nothing happens and nothing is marked")
+  canCreate = true
+  pushError = "no api"
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(db.shoppingMirrorGone, nil, "a failed delete is tried again later")
+  pushError = nil
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(db.shoppingMirrorGone, true, "and marked once it worked")
   H.DeleteShoppingList = function(list, opts) deletes[#deletes + 1] = list; deleteOpts = opts; return true end
   frame()
   C_Timer = realTimer
@@ -137,6 +172,9 @@ return function(A, eq, fresh, NOW)
     pushes[#pushes + 1] = { list = list, specs = specs, opts = opts }
     return #specs
   end
+  fresh(); db = A.DB.Get()
+  db.shoppingMirrorGone = true -- what the rest of this file assumes: the cleanup is done
+  names[100], names[101] = "Linen Cloth", "Silk Cloth"
 
   -- ## Any named list (FAL-366, a Market watch group): A.UI.SendToShoppingList through Sh.SendList
   do
@@ -168,7 +206,7 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Raid prep", { "100", "101" })
     eq(table.concat(lists["Raid prep"] or {}, ","), "Linen Cloth,Silk Cloth", "a group's items make the list named after it (create)")
     eq(joined():find('2 items sent to Auctionator\'s "Raid prep" shopping list', 1, true) ~= nil, true, "the chat says what was sent")
-    eq(Sh.Count(db), 0, "the Ledger Shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and so is its Auctionator list")
+    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no Ledger Shopping list is made")
     A.UI.SendToShoppingList("Raid prep", { "102" })
     eq(table.concat(lists["Raid prep"], ","), "Mageweave Cloth", "sending again replaces the contents (update)")
 
@@ -213,9 +251,8 @@ return function(A, eq, fresh, NOW)
     ahOpen = true; said = {}
     A.UI.SendToShoppingList("Group A", { "100" })
     A.UI.SendToShoppingList("Group B", { "101", "102" })
-    Sh.Add(db, 100)
     eq(lists["Group A"] == nil and lists["Group B"] == nil, true, "nothing is created while the AH is open")
-    eq(Sh.Pending(db, "Group A") and Sh.Pending(db, "Group B") and Sh.Pending(db), true, "both groups and the Ledger list wait at once")
+    eq(Sh.Pending(db, "Group A") and Sh.Pending(db, "Group B"), true, "both groups wait at once")
     eq(joined():find('Auctionator\'s "Group A" list updates when you close the Auction House', 1, true) ~= nil, true, "the chat says it follows the AH closing")
     A.UI.SendToShoppingList("Group A", { "102" })
     eq(#db.shoppingLists["Group A"], 1, "a newer send for the same group replaces its waiting items")
@@ -223,8 +260,8 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame2()
     eq(table.concat(lists["Group A"] or {}, ","), "Mageweave Cloth", "Group A is pushed with its newest items once the AH closed")
     eq(table.concat(lists["Group B"] or {}, ","), "Silk Cloth,Mageweave Cloth", "Group B is pushed too, not overwritten by A")
-    eq(table.concat(lists["Ledger Shopping"] or {}, ","), "Linen Cloth", "and the Ledger Shopping list")
-    eq(Sh.Pending(db, "Group A") or Sh.Pending(db, "Group B") or Sh.Pending(db), false, "nothing waits any more")
+    eq(lists["Ledger Shopping"], nil, "and nothing is written to the old Ledger Shopping list")
+    eq(Sh.Pending(db, "Group A") or Sh.Pending(db, "Group B"), false, "nothing waits any more")
     -- the game ended with the AH open: the next login pushes
     ahOpen = true
     A.UI.SendToShoppingList("Group C", { "100" })

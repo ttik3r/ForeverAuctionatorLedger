@@ -206,7 +206,7 @@ if arg and arg[1] == "--capital" then
 end
 
 -- FAL-321: every item row opens the same menu on a right-click. Drives it with real clicks on the row f and the entries, and
--- asserts what the player sees: the entries in order, the shopping list in Auctionator's list "Ledger Shopping", the Market
+-- asserts what the player sees: the entries in order, the shopping list (nothing goes to Auctionator's lists), the Market
 -- watch, the search. o.ah: the Auction House is open (the search entry works, else it is greyed out); o.open: also click
 -- Open in Market (the window leaves the page).
 local function itemMenuRows()
@@ -233,8 +233,7 @@ local function checkItemMenu(f, what, itemID, o)
   o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
   local name = A.Market.NameOf(itemID)
   local api = Auctionator.API.v1
-  local db, SHOP = A.DB.Get(), "Ledger Shopping"
-  local function listHas() local l = PG.data.shoppingLists[SHOP]; for _, v in ipairs(l or {}) do if v:find(name, 1, true) then return true end end return false end
+  local db = A.DB.Get()
   local function watched() return A.UI.ItemWatched(itemID) end
   local function copy(v) if type(v) ~= "table" then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
   local groups0 = copy(A.UI.Settings().watchGroups) -- pinning an item on an empty watchlist seeds the default list; leave no trace
@@ -268,25 +267,21 @@ local function checkItemMenu(f, what, itemID, o)
     end
   end
   if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
-  -- shopping list: add, then the entry says Remove, then remove. With the AH open the Auctionator list is not created:
-  -- Auctionator opens its Shopping tab and searches every list CreateShoppingList makes, replacing what the player views
-  local before, opened = #PG.chat, 0
+  -- shopping list: add, then the entry says Remove, then remove. Nothing is written to Auctionator's lists: the list is the
+  -- Ledger's own, whether the AH is open or not
+  local before, created = #PG.chat, 0
   local create = api.CreateShoppingList
-  api.CreateShoppingList = function(c, n, s) if A.UI.AHOpen() then opened = opened + 1 end return create(c, n, s) end
+  api.CreateShoppingList = function(c, n, s) created = created + 1; return create(c, n, s) end
   pickEntry(f, what, "Add to shopping list")
   api.CreateShoppingList = create
   local said = table.concat(PG.chat, "\n", before + 1)
   check(said:find("added to the shopping list", 1, true), what .. ": no chat line for the add")
-  if o.ah then
-    check(A.Shopping.Has(db, itemID) and opened == 0 and not listHas(), what .. ": with the AH open, Add must leave the Auctionator list for when the AH closes (" .. opened .. " list creations opened its Shopping tab)")
-    check(said:find("updates when you close the Auction House", 1, true), what .. ": the chat should say the Auctionator list follows when the AH closes: " .. said)
-  else
-    check(A.Shopping.Has(db, itemID) and listHas(), what .. ": Add to shopping list did not put the item on \"" .. SHOP .. "\"")
-  end
+  check(A.Shopping.Has(db, itemID) and created == 0 and PG.data.shoppingLists["Ledger Shopping"] == nil,
+    what .. ": Add to shopping list must only change the Ledger's list (" .. created .. " Auctionator lists written)")
   check(menuEntry(rightClickMenu(f, what), "Remove from shopping list") and not menuEntry(itemMenuRows(), "Add to shopping list"), what .. ": the entry should now say Remove")
   PG.closeMenu()
   pickEntry(f, what, "Remove from shopping list")
-  check(not A.Shopping.Has(db, itemID) and not listHas(), what .. ": Remove from shopping list left the item on \"" .. SHOP .. "\"")
+  check(not A.Shopping.Has(db, itemID), what .. ": Remove from shopping list left the item on the list")
   -- Market watch
   if not o.skipWatch then
     local on, off = "Add to Market watch", "Remove from Market watch"
@@ -1265,7 +1260,7 @@ do -- an item whose name the client has not loaded is not put on the shopping li
   A.UI.ToggleShoppingItem(987654)
   A.Market.NameOf = realNameOf
   local said = table.concat(PG.chat, "\n", n + 1)
-  check(not A.Shopping.Has(A.DB.Get(), 987654) and not (PG.data.shoppingLists["Ledger Shopping"] and table.concat(PG.data.shoppingLists["Ledger Shopping"]):find("item 987654", 1, true)),
+  check(not A.Shopping.Has(A.DB.Get(), 987654),
     "an item with no name yet must not go on the shopping list as \"item 987654\"")
   check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
@@ -4086,24 +4081,17 @@ do
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
     PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show()
     checkItemMenu(srow, "Disenchant row (AH open)", 15210, {})
-    -- an add made while the AH is open reaches Auctionator once the AH closes: only then is "Ledger Shopping" created
-    local v1, SHOP = Auctionator.API.v1, "Ledger Shopping"
-    local create, whileOpen, made = v1.CreateShoppingList, 0, 0
-    v1.CreateShoppingList = function(c, n, s)
-      if n == SHOP then made = made + 1; if A.UI.AHOpen() then whileOpen = whileOpen + 1 end end
-      return create(c, n, s)
-    end
+    -- an add made while the AH is open writes nothing to Auctionator, before or after the AH closes
+    local v1 = Auctionator.API.v1
+    local create, made = v1.CreateShoppingList, 0
+    v1.CreateShoppingList = function(c, n, sp) made = made + 1; return create(c, n, sp) end
     pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to shopping list"); tickSeconds(0.2)
-    check(A.Shopping.Pending(A.DB.Get()) and made == 0 and not PG.data.shoppingLists[SHOP], "AH open: the add should wait for the AH to close")
+    check(A.Shopping.Has(A.DB.Get(), 15210) and made == 0 and not PG.data.shoppingLists["Ledger Shopping"], "AH open: the add stays on the Ledger's list")
     AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
-    check(A.Shopping.Pending(A.DB.Get()), "the waiting push runs a frame after AUCTION_HOUSE_CLOSED, once the AH frame is hidden")
     PG.tick(0.1) -- one frame
-    local l = PG.data.shoppingLists[SHOP]
-    check(made == 1 and whileOpen == 0 and l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and not A.Shopping.Pending(A.DB.Get()),
-      "after the AH closed the waiting add should create \"" .. SHOP .. "\" with the item (" .. made .. " creations, " .. whileOpen .. " while open)")
+    check(made == 0 and not PG.data.shoppingLists["Ledger Shopping"], "after the AH closed nothing is written to Auctionator either (" .. made .. " creations)")
     v1.CreateShoppingList = create
     A.Shopping.Remove(A.DB.Get(), 15210)
-    check(PG.data.shoppingLists[SHOP] == nil, "taking the last item off with the AH closed deletes the list")
     if wasOpen then AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2) end
   end
   api.SendSearchQuery = realSend
@@ -5721,10 +5709,15 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
--- FAL-321: the Shopping list window opens from the minimap menu and works with real clicks
+-- FAL-321, FAL-373: the Shopping list window opens from the minimap menu and works with real clicks: quantity box, unit price,
+-- totals, Search on AH (Auctionator's temporary search), remove, Clear
 do
-  local Sh, db, SHOP = A.Shopping, A.DB.Get(), "Ledger Shopping"
-  Sh.Clear(db); PG.data.shoppingLists[SHOP] = nil
+  local Sh, db = A.Shopping, A.DB.Get()
+  local SK = A.UI.Skin
+  Sh.Clear(db); PG.data.shoppingLists["Ledger Shopping"] = nil
+  local realPrice = A.History.HomePriceOf
+  local PRICES = { [2589] = 5500, [14047] = nil } -- Linen Cloth has a price, Runecloth has none
+  A.History.HomePriceOf = function(id) return PRICES[id] end
   local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu"), "Shopping list")
   check(entry, "the minimap menu lacks Shopping list")
   if entry then PG.clickFrame(entry) end
@@ -5733,29 +5726,78 @@ do
   check(sw and sw:IsShown(), "Shopping list in the minimap menu did not open the window")
   if sw and sw:IsShown() then
     check(visibleTexts():find("Nothing on the shopping list", 1, true), "the empty window should say so")
+    check(not sw.search:IsEnabled() and not sw.clear:IsEnabled(), "with nothing on the list Search on AH and Clear are greyed out")
     Sh.Add(db, 2589); Sh.Add(db, 14047); tickSeconds(0.3)
     local r1, r2 = sw.rows[1], sw.rows[2]
     check(r1:IsShown() and r2:IsShown() and not sw.rows[3]:IsShown(), "the window should show one row per item")
     check(r1.name:GetText():find("Linen Cloth", 1, true) and r2.name:GetText():find("Runecloth", 1, true), "rows show the names in the order they were added")
     check(not visibleTexts():find("Nothing on the shopping list", 1, true), "the empty text should go once there are items")
-    local api, before = Auctionator.API.v1, #PG.chat
+    check(not sw.hint, "the window has no help text any more")
+    -- quantity, unit price and total
+    check(r1.qty.edit:GetText() == "1" and r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(5500), "a row starts at one: unit price and total are the price")
+    check(r2.unit:GetText() == SK.Color("-", "muted") and r2.total:GetText() == SK.Color("-", "muted"), "an item without a price shows a dash for the unit price and the total")
+    check(sw.total:GetText() == "Total: " .. SK.Money(5500), "the list total is the known totals: " .. tostring(sw.total:GetText()))
+    click(r1.qty.edit, "shopping quantity box")
+    r1.qty.edit:SetText("")
+    for ch in ("3"):gmatch(".") do PG.char(ch) end
+    PG.key("Enter"); tickSeconds(0.5)
+    check(db.shopping[1].qty == 3, "typing 3 in the quantity box should save 3, got " .. tostring(db.shopping[1].qty))
+    check(r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(16500), "the total follows the quantity: " .. tostring(r1.total:GetText()))
+    check(sw.total:GetText() == "Total: " .. SK.Money(16500), "the list total follows too: " .. tostring(sw.total:GetText()))
+    check(Sh.Qty(db.shopping[2]) == 1 and r2.qty.edit:GetText() == "1", "the other row keeps its quantity")
+    PG.ensureAH(); local wasOpen = A.UI.AHOpen()
+    if wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end
+    local before = #PG.chat
     local shown = win:IsShown()
-    click(r1, "shopping row (AH closed)")
+    -- a click inside the quantity box never searches
+    local api = Auctionator.API.v1
+    -- a click on the item's name (the row's click spot; its middle is the quantity box)
+    local function clickName(r, what)
+      local x, y = r.name:GetCenter()
+      PG.mouseMove(x, PG.SH - y)
+      check(PG.hover == r, "click on " .. what .. " landed on " .. (PG.hover and (PG.hover._ctype .. "#" .. PG.hover._seq) or "nothing"))
+      PG.clickAt(x, y)
+    end
+    local searched0, oldSearch0 = nil, api.MultiSearchExact
+    api.MultiSearchExact = function(_, names) searched0 = names end
+    AuctionHouseFrame:Show(); tickSeconds(0.5)
+    click(r1.qty.edit, "shopping quantity box (AH open)")
+    api.MultiSearchExact = oldSearch0
+    check(searched0 == nil, "a click in the quantity box must not search the item")
+    r1.qty.edit:ClearFocus()
+    AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.5)
+    -- Search on AH: greyed out and labelled while the AH is closed
+    check(not sw.search:IsEnabled() and sw.search:GetText():find("AH closed", 1, true), "with the AH closed Search on AH is greyed out and says why: " .. tostring(sw.search:GetText()))
+    local before2 = #(PG.data.advancedSearches)
+    PG.clickFrame(sw.search)
+    check(#PG.data.advancedSearches == before2, "a click on the greyed-out Search on AH must do nothing")
+    clickName(r1, "shopping row (AH closed)")
     check(#PG.chat == before + 1 and PG.chat[#PG.chat]:find("Auction House closed", 1, true), "a click with the AH closed should say so in the chat")
     check(win:IsShown() == shown, "a click with the AH closed must not open another window")
-    PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show(); tickSeconds(0.2)
+    AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.5)
+    check(sw.search:IsEnabled() and sw.search:GetText() == "Search on AH", "with the AH open Search on AH is on: " .. tostring(sw.search:GetText()))
     local searched, oldSearch = nil, api.MultiSearchExact
     api.MultiSearchExact = function(_, names) searched = names end
-    click(r1, "shopping row (AH open)")
+    clickName(r1, "shopping row (AH open)")
     api.MultiSearchExact = oldSearch
     check(searched and searched[1] == "Linen Cloth", "a click with the AH open should search the item")
-    if not wasOpen then AuctionHouseFrame:Hide() end; tickSeconds(0.2)
-    check(menuEntry(rightClickMenu(r2, "shopping row"), "Remove from shopping list"), "a right-click on a row opens the item menu with Remove from shopping list")
+    -- the footer button: Auctionator's temporary search with every entry and its quantity
+    local advanced = #PG.data.advancedSearches
+    click(sw.search, "Search on AH")
+    local got = PG.data.advancedSearches[advanced + 1]
+    check(got and #got == 2 and got[1].searchString == "Linen Cloth" and got[1].isExact == true and got[1].quantity == 3
+      and got[2].searchString == "Runecloth" and got[2].quantity == 1, "Search on AH should send every entry with its quantity")
+    check(#PG.data.advancedSearches == advanced + 1, "one press, one search")
+    checkNoErrors("Search on AH")
+    if not wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end; tickSeconds(0.5)
+    local nx, ny = r2.name:GetCenter()
+    PG.mouseMove(nx, PG.SH - ny); PG.clickAt(nx, ny, 2)
+    check(menuEntry(itemMenuRows(), "Remove from shopping list"), "a right-click on a row opens the item menu with Remove from shopping list")
     PG.closeMenu()
     click(r1.remove, "shopping row x"); tickSeconds(0.3)
     check(not Sh.Has(db, 2589) and r1.name:GetText():find("Runecloth", 1, true) and not r2:IsShown(), "x should take the item off and close the gap")
-    local l = PG.data.shoppingLists[SHOP]
-    check(l and #l == 1 and l[1]:find("Runecloth", 1, true), "Auctionator's list should hold what is left")
+    check(sw.total:GetText() == "Total: " .. SK.Color("-", "muted"), "with no known price the list total is a dash: " .. tostring(sw.total:GetText()))
+    check(PG.data.shoppingLists["Ledger Shopping"] == nil, "nothing is written to Auctionator's lists")
     -- drag: the position is saved and the window opens there again
     sw:ClearAllPoints(); sw:SetPoint("CENTER", UIParent, "CENTER", 120, -40)
     sw:GetScript("OnDragStop")(sw)
@@ -5768,14 +5810,15 @@ do
     check(popup and popup.which == "AHLEDGER_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
     StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
     check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the shopping list", 1, true), "accepting Clear should empty the window")
-    check(not PG.data.shoppingLists[SHOP] or #PG.data.shoppingLists[SHOP] == 0, "accepting Clear should empty Auctionator's list")
+    check(not sw.search:IsEnabled(), "with the list empty Search on AH is greyed out")
     sw:Hide()
-    PG.slash("/fal shopping"); tickSeconds(0.2)
+    PG.slash("/fal shopping"); tickSeconds(0.5)
     check(sw:IsShown(), "/fal shopping should open the window")
     local _, _, _, x = sw:GetPoint(1)
     check(x == 120, "the window should open where it was left")
     sw:Hide()
   end
+  A.History.HomePriceOf = realPrice
   checkNoErrors("shopping list window")
 end
 
