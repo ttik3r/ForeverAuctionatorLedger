@@ -1108,6 +1108,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Unit"] = "Unidad"
   L["Amount"] = "Importe"
   L["No activity for this filter"] = "No hay actividad para este filtro"
+  L["Current filters: %s"] = "Filtros actuales: %s"
   L["Group"] = "Grupo"
   L["Events"] = "Eventos"
   L["In"] = "Entra"
@@ -1504,6 +1505,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Columns"] = "Columnas"
   L["Reset columns"] = "Restablecer columnas"
   L["No records for this filter"] = "No hay registros para este filtro"
+  L["Current range: %s"] = "Rango actual: %s"
   -- UI/MailHelper.lua
   L["+%d more"] = "+%d más"
   L["None in your bags."] = "Ninguno en tus bolsas."
@@ -1696,6 +1698,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s item with it"] = "%s objeto con ello"
   L["%s items with it"] = "%s objetos con ello"
   L["No other activity for this filter"] = "No hay otra actividad para este filtro"
+  L["%s AH"] = "AH %s"
   L["%dh %02dm"] = "%dh %02dm"
   L["Started"] = "Inicio"
   L["Zones"] = "Zonas"

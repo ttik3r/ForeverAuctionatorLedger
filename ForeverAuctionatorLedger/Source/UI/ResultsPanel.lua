@@ -83,7 +83,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "ldr", title = L["Dep. lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = L["Action"], width = 96, nosort = true, text = actionText },
   }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No item to stop posting in the last 30 days"],
+    emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end,
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddLine(r.label, rgb(C.gold))
@@ -121,7 +121,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "net", title = L["Net"], width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "sold", title = L["Sold"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
   }, { id = "results.earnings", sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No item earned in this range"] })
+    emptyText = L["No item earned in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
   earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)
   rs.earnList = earnList

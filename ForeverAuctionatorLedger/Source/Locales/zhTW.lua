@@ -1108,6 +1108,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Unit"] = "單價"
   L["Amount"] = "金額"
   L["No activity for this filter"] = "此篩選沒有動態"
+  L["Current filters: %s"] = "目前篩選：%s"
   L["Group"] = "群組"
   L["Events"] = "事件"
   L["In"] = "收入"
@@ -1504,6 +1505,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Columns"] = "欄位"
   L["Reset columns"] = "重設欄位"
   L["No records for this filter"] = "此篩選沒有紀錄"
+  L["Current range: %s"] = "目前範圍：%s"
   -- UI/MailHelper.lua
   L["+%d more"] = "+%d 更多"
   L["None in your bags."] = "背包中沒有。"
@@ -1696,6 +1698,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["%s item with it"] = "%s 個物品"
   L["%s items with it"] = "%s 個物品"
   L["No other activity for this filter"] = "此篩選沒有其他動態"
+  L["%s AH"] = "%s拍賣行"
   L["%dh %02dm"] = "%d小時%02d分"
   L["Started"] = "開始"
   L["Zones"] = "區域"

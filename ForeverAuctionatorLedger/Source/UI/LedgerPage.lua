@@ -833,6 +833,10 @@ function UI.CreateLedgerPage(parent, ctx)
 
     -- Recent activity (newest first, AH and other gold): the most the list can hold, so a taller page needs no new query
     events = DD.Recent(db, char, now, extra, RECENT_MAX)
+    if #events == 0 then
+      local hint = UI.FilterHint()
+      recentEmpty:SetText(hint and (A.L["No activity recorded yet"] .. "\n" .. hint) or A.L["No activity recorded yet"])
+    end
     recentEmpty:SetShown(#events == 0)
     more:SetShown(#events > 0)
     renderRecent(now)

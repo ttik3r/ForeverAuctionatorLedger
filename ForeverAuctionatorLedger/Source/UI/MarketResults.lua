@@ -440,6 +440,20 @@ function UI.CreateMarketResults(parent, mv)
     for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
   end
 
+  -- What hides the watchlist's rows, named for the note row under an empty list: the group, category, Owned, Sold before and
+  -- the search. The picks in the Ledger's Filters cut none of its rows.
+  local function hiddenBy(group, searching, q)
+    local extra = {}
+    if group ~= "all" then extra[#extra + 1] = groupName(group) or L["Group"] end
+    if mv.cat then
+      for _, c in ipairs(R.CATEGORIES) do if c[1] == mv.cat then extra[#extra + 1] = c[2] end end
+    end
+    if mv.fOwned then extra[#extra + 1] = L["Owned"] end
+    if mv.fSold then extra[#extra + 1] = L["Sold before"] end
+    if searching then extra[#extra + 1] = '"' .. q:match("^%s*(.-)%s*$") .. '"' end
+    return UI.FilterHint({ noChar = true, noAH = true, extra = extra })
+  end
+
   -- Fills sold and net (your records in the range, for the character and filters picked) for the Sold and Net columns.
   local function history(db, item, startT, extra)
     local St = M.ItemStats(M.ItemRecords(db, item, startT, item.name, UI.state.char, extra))
@@ -507,6 +521,10 @@ function UI.CreateMarketResults(parent, mv)
     end
     rows[#rows + 1] = { kind = "header", text = header }
     if note then rows[#rows + 1] = { kind = "note", text = note } end
+    if #items == 0 and (searching or #list > 0) then
+      local hint = hiddenBy(group, searching, q)
+      if hint then rows[#rows + 1] = { kind = "note", text = hint } end
+    end
     if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
     for _, it in ipairs(items) do rows[#rows + 1] = it end
     for i, r in ipairs(rows) do r._i = i end

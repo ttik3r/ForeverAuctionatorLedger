@@ -559,6 +559,28 @@ do
     A.DropSources = oldDS
   end
   fp.searchBox:SetText(""); tickSeconds(0.2)
+  do -- FAL-400: Farming names the character and its visible chip, not the AH pick
+    click(menuEntry(openMenu(view.filters, "Farming filters"), "Blackwater"), "pick Blackwater for Farming")
+    check(A.UI.state.ah == "blackwater", "Blackwater should be active before checking Farming hints")
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow()
+    click(visibleButton("Gathering"), "Gathering view (filtered)")
+    click(visibleButton("Mining"), "Mining chip (filtered)"); fp:Refresh()
+    local text = fp.places.empty:GetText() or ""
+    check(visible(fp.places.empty) and text:find("\nCurrent filters: Nobody-Nowhere, Mining", 1, true)
+      and not text:find("Blackwater", 1, true), "empty Gathering names its character and Mining, not Blackwater: " .. text)
+    click(visibleButton("Mobs & Drops"), "Mobs & Drops view (filtered)")
+    click(fp.worldChip, "Open world chip (filtered)"); fp:Refresh()
+    text = fp.mobs.empty:GetText() or ""
+    check(visible(fp.mobs.empty) and text:find("\nCurrent filters: Nobody-Nowhere, Open world", 1, true)
+      and not text:find("Blackwater", 1, true) and not text:find("Mining", 1, true),
+      "empty Mobs & Drops names its character and Open world, not the AH or gather kind: " .. text)
+    click(fp.worldChip, "clear Open world chip")
+    click(visibleButton("Gathering"), "Gathering view to clear Mining")
+    click(visibleButton("All"), "clear Mining chip")
+    click(menuEntry(openMenu(view.filters, "Farming filters again"), "All available"), "clear Farming AH pick")
+    A.UI.state.char = nil; A.UI.ChangedNow()
+    click(visibleButton("Mobs & Drops"), "Mobs & Drops view (unfiltered)"); tickSeconds(0.05)
+  end
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
   checkNoErrors("farming mobs")
@@ -837,6 +859,12 @@ do -- the recent list reaches the page bottom and shows rows
   r1:GetScript("OnEnter")(r1)
   local tip = tipText(); r1:GetScript("OnLeave")(r1)
   check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
+end
+do -- FAL-400: with a character picked that has no records, the empty recent list names the filter
+  A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); view:Refresh()
+  check(visibleTexts():find("Current filters: Nobody-Nowhere", 1, true), "the empty recent list should name the picked character")
+  A.UI.state.char = nil; A.UI.ChangedNow(); view:Refresh()
+  check(not visibleTexts():find("Current filters", 1, true), "the recent list shows rows again without the filter")
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -1247,8 +1275,17 @@ do
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
     end
   end
+  do -- FAL-400: with a character picked that has no records, the empty lists name the filter and the range
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.05)
+    local want = "Current filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
+    for _, k in ipairs({ "crafts", "results" }) do
+      click(sp.rows[k], "stats " .. k .. " (filtered)"); tickSeconds(0.05)
+      check(visibleTexts():find(want, 1, true), "Stats " .. k .. " should name the filters in its empty lists: " .. want)
+    end
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.05)
+  end
   do -- Results: the four parts
-    click(sp.rows.results, "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
+    click(sp.rows.results, "stats results"); tickSeconds(0.05); checkNoErrors("stats results")
     local t = visibleTexts()
     for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
       check(t:find(h, 1, true), "Results is missing " .. h)
@@ -2244,6 +2281,7 @@ do
   click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
+  check((ap.other.list.empty:GetText() or ""):find("\nCurrent range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
   for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
   click(ap.other.chips.other, "Other chip on")
   do -- FAL-308: money no recorder explained shows as "Unattributed" (with what was open) under the Other chip, in the totals
@@ -2301,6 +2339,30 @@ do
   check(A.DB.Get().settings.activityView == nil, "AH view should be the default setting")
 end
 
+do -- FAL-400: an empty feed names the picked character, the search and the range
+  local n0 = feedCount()
+  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
+  local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
+  check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
+  click(menuEntry(openMenu(view.filters, "Activity filters"), "Blackwater"), "pick Blackwater for Activity")
+  ap:Refresh()
+  check((ap.feed.empty:GetText() or ""):find("Blackwater AH", 1, true), "the empty Auction House feed names the AH pick")
+  click(visibleButton("Other"), "Other view (filtered)")
+  local function checkOtherHint(list, what)
+    local text = list.empty:GetText() or ""
+    check(visible(list.empty) and text:find("\nCurrent filters: Nobody-Nowhere; Current range: ", 1, true)
+      and not text:find("Blackwater", 1, true) and not text:find("zzqq", 1, true),
+      what .. " names the character and range, not the AH or search: " .. text)
+  end
+  checkOtherHint(ap.other.list, "empty Other activity")
+  click(menuEntry(openMenu(ap.groupButton, "Other group menu"), "Type"), "group Other by Type")
+  checkOtherHint(ap.groups, "empty grouped Other activity")
+  click(menuEntry(openMenu(ap.groupButton, "Other group menu again"), "None"), "ungroup Other activity")
+  click(visibleButton("Auction House"), "Auction House view (filtered)")
+  click(menuEntry(openMenu(view.filters, "Activity filters again"), "All available"), "clear Activity AH pick")
+  A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
+  check(feedCount() == n0, "without filters the feed shows its rows again")
+end
 -- Activity toolbar (AHL-103): in both views the chips, the view switch, the search and the right-hand buttons stay inside
 -- the toolbar and never overlap, at 960x588 and at 820x470 with text 15, Blizzard, Stone and Terminal; the list sits below it.
 do
@@ -7768,6 +7830,8 @@ do
   typeInto(lp.searchBox, "zzzzqq")
   PG.key("Enter"); tickSeconds(0.3); checkNoErrors("ledger search no match")
   check(view.page == "market" and mv.sel == "2592", "a search without a match should keep the selection")
+  -- FAL-400: the empty result names the search
+  check(visibleTexts():find('Current filters: "zzzzqq"', 1, true), "a search without a match should name it in a second note")
   mv.searchBox:SetText(""); mv.query = ""
   goTo("Ledger", "ledger")
 

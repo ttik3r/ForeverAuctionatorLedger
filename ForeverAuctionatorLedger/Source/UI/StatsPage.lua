@@ -1063,7 +1063,7 @@ function UI.CreateStatsPage(parent, ctx)
       if #tags > 0 then tip:AddLine(A.L["Tags: %s"]:format(table.concat(tags, ", ")), 0.7, 0.85, 1) end
       tip:AddLine(A.L["Right-click: cost and tags"], 0.6, 0.6, 0.6)
     end,
-    emptyText = A.L["No items traded in this range"] })
+    emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   ilist.frame:SetPoint("TOPLEFT", ibar, "BOTTOMLEFT", 0, -6)
   ilist.frame:SetPoint("BOTTOMRIGHT", its, "BOTTOMRIGHT", 0, 0)
   page.itemList = ilist
