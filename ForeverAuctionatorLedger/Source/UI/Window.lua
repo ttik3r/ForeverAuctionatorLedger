@@ -180,10 +180,11 @@ local function updateHint(f)
   placeLastScan(f)
 end
 
--- "Last scan 10 min" in small type in the title bar, right of the logo and of its first-run pointer while that
--- shows: how long ago Auctionator last started a scan (History.LastScanTime), in minutes under an hour, else in
--- whole hours; empty when Auctionator never scanned. Read again when the window shows, every SCAN_TICK seconds while
--- it does and after each Auctionator scan; the title keeps clear of it (fitTitle). Placed by updateHint.
+-- "Last scan 10 min" in the title bar, right of the logo and of its first-run pointer while that shows, in the gold
+-- amount's font and colour and centred on the same line as the right-hand group (gold, ?, cog): how long ago
+-- Auctionator last started a scan (History.LastScanTime), in minutes under an hour, else in whole hours; empty when
+-- Auctionator never scanned. Read again when the window shows, every SCAN_TICK seconds while it does and after each
+-- Auctionator scan; the title keeps clear of it (fitTitle). Placed by updateHint.
 local SCAN_TICK = 15
 
 local function lastScanText()
@@ -203,7 +204,7 @@ function placeLastScan(f)
   local ls = f.lastScan
   if not ls then
     ls = CreateFrame("Frame", nil, f)
-    ls.text = S.Text(ls, S.FONT_SMALL, "LEFT", S.C.label)
+    ls.text = S.Text(ls, S.FONT_SMALL, "LEFT", S.C.text) -- as the gold amount (LedgerView)
     ls.text:SetPoint("LEFT", ls, "LEFT", 0, 0)
     ls.t = 0
     ls:SetScript("OnUpdate", function(self, dt)
@@ -221,16 +222,13 @@ function placeLastScan(f)
   local flat = f.flatChrome and f.flatChrome.close:IsShown()
   ls:ClearAllPoints()
   ls:SetFrameLevel(gob:GetFrameLevel() + 2)
-  if flat then
-    ls:SetHeight(S.Metric("titleH") - 4)
-    if hint then ls:SetPoint("LEFT", hint, "RIGHT", 8, 0)
-    else ls:SetPoint("LEFT", f, "TOPLEFT", f.hintX or 36, -S.Metric("titleH") / 2) end
-  else
-    local top = S.Metric("winTop") or 28
-    ls:SetHeight(math.min(math.ceil(ls.text:GetStringHeight()) + 8, top - 4))
-    if hint then ls:SetPoint("BOTTOMLEFT", hint, "BOTTOMRIGHT", 8, 0)
-    else ls:SetPoint("BOTTOMLEFT", f, "TOPLEFT", f.hintX or 36, 2 - top) end
-  end
+  -- the right-hand group's line: the cog's centre (dock anchors the ? and the gold to it), from the window's top;
+  -- before the window has a position, the middle of the bar
+  local gear, top = f.gear, flat and S.Metric("titleH") or S.Metric("winTop") or 28
+  local ft, gt, gb = f:GetTop(), gear and gear:GetTop(), gear and gear:GetBottom()
+  local mid = (ft and gt and gb) and (gt + gb) / 2 - ft or -top / 2
+  ls:SetHeight(math.min(math.ceil(ls.text:GetStringHeight()) + 8, top - 4))
+  ls:SetPoint("LEFT", f, "TOPLEFT", hint and f.hintX + hint:GetWidth() + 8 or f.hintX or 36, mid)
   if flat then
     f.flatTitle:ClearAllPoints()
     if ls.shown ~= "" then f.flatTitle:SetPoint("LEFT", ls, "RIGHT", 8, 0)
