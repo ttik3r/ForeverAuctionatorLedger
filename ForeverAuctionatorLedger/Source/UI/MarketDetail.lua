@@ -497,8 +497,9 @@ function UI.CreateMarketDetail(parent, mv)
       return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Change" }, lines)
     end
     if mv.sel == M.GOLD_KEY then
-      for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0())) do
-        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }
+      local step = M.CurveStep(startT, now) -- the same buckets as the chart (Chart.GoldSpec)
+      for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0(), nil, step)) do
+        lines[#lines + 1] = { M.CurveDate(p.t, step), p.inn, p.out, p.net, p.cum }
       end
       return Q.CSV({ "Date", "In", "Out", "Net", "Cumulative" }, lines)
     end

@@ -1544,6 +1544,27 @@ end
 check(not rowWhere(function(d) return d.kind == "gold" end), "the Market list should hold no gold rows")
 mv:Select(A.Market.GOLD_KEY)
 tickSeconds(0.5); checkNoErrors("gold")
+-- AH Gold Gains export: the chart's buckets, hours for a day or less, days beyond
+do
+  local savedRange = A.UI.Range()
+  local db = A.DB.Get()
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = time() - 120, itemName = "Hourly export item", qty = 1, gross = 5000,
+    cut = 0, depositBack = 0, char = "Aldric-Normal", house = "Normal-Alliance" }
+  A.Data.Changed()
+  for _, c in ipairs({ { "1d", "^%d+%-%d+%-%d+ %d+:00$" }, { "all", "^%d+%-%d+%-%d+$" } }) do
+    A.UI.SetRange(c[1]); A.UI.ChangedNow(); tickSeconds(0.3)
+    local csv = mv.detail:Export() or ""
+    local rows, bad = 0, 0
+    for d in csv:gmatch("\n([^,\n]*),") do
+      rows = rows + 1
+      if not d:find(c[2]) then bad = bad + 1 end
+    end
+    check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0,
+      "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows .. " off)")
+  end
+  table.remove(db.sales); A.Data.Changed()
+  A.UI.SetRange(savedRange); A.UI.ChangedNow(); tickSeconds(0.3)
+end
 -- Title bar gold: what the account holds (wallet snapshots); click opens gold held over time in Market
 do
   local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time())

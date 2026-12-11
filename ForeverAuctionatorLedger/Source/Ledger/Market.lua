@@ -695,6 +695,9 @@ function M.CurveStep(startT, now)
   return 86400
 end
 
+-- A curve point's date for an export: with the hour when the curve is hourly (step from M.CurveStep).
+function M.CurveDate(t, step) return date(step < 86400 and "%Y-%m-%d %H:00" or "%Y-%m-%d", t) end
+
 -- Daily net AH cash (In - Out, as Query.Totals defines them, cancel fees included) and its running sum from
 -- startT (nil = first record) up to today. other (optional): Other records ({ t, amount }) counted in as well.
 -- step (seconds, default a day): the bucket size; M.CurveStep picks an hour for a range of a day or less.

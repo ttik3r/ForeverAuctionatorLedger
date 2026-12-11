@@ -922,7 +922,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local startT = M.StartT(UI.Range(), now)
     local step = M.CurveStep(startT, now)
     for _, p in ipairs(M.NetSeries(scoped, startT, now, M.Day0(), DD.OtherCounted(db, char, now, extra), step)) do
-      lines[#lines + 1] = { date(step < 86400 and "%Y-%m-%d %H:00" or "%Y-%m-%d", p.t), p.ah, p.other, p.inn, p.out, p.net, p.cum }
+      lines[#lines + 1] = { M.CurveDate(p.t, step), p.ah, p.other, p.inn, p.out, p.net, p.cum }
     end
     return Q.CSV({ "Date", "AH net", "Other net", "In", "Out", "Net", "Cumulative" }, lines)
   end
