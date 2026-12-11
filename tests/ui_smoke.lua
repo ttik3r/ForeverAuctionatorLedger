@@ -9541,6 +9541,16 @@ do
     if visible(arrow) then
       local bl, _, bw = box:GetRect()
       check(arrow:GetLeft() >= bl + bw and arrow:GetLeft() - (bl + bw) <= 4, "the To: alt menu button is not right of the To: box")
+      -- Postal's BlackBook button on the same spot (its anchor): the arrow moves right of it, and back once it hides
+      local bb = CreateFrame("Button", "Postal_BlackBookButton", sf)
+      bb:SetSize(25, 25); bb:SetPoint("LEFT", box, "RIGHT", -2, 2)
+      U_.UpdateMailHelper(); tickSeconds(0.1)
+      local bbl, _, bbw = bb:GetRect()
+      check(arrow:GetLeft() >= bbl + bbw and arrow:GetLeft() - (bbl + bbw) <= 4,
+        string.format("the To: alt menu button overlaps Postal's BlackBook button (arrow at %s, Postal ends at %s)", tostring(arrow:GetLeft()), tostring(bbl + bbw)))
+      bb:Hide(); U_.UpdateMailHelper(); tickSeconds(0.1)
+      check(arrow:GetLeft() >= bl + bw and arrow:GetLeft() - (bl + bw) <= 4, "the To: alt menu button is not back beside the To: box once Postal's button hides")
+      rawset(_G, "Postal_BlackBookButton", nil)
       box:SetText("Someone")
       local entry = menuEntry(openMenu(arrow, "To: alt menu"), "|cff3fc7ebGoldbank|r")
       check(entry, "the To: alt menu has no Goldbank in the mage colour")
