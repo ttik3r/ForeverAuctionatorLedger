@@ -119,8 +119,8 @@ return function(A, eq)
     near(wolf.gph, 350 * 3600 / wolf.secs, "mob gold per hour = (coin + drops) / secs")
     -- totals: the best mob needs FEW_KILLS kills
     local tot = F.MobTotals(mobs)
-    eq(tot.kills, 4, "totals: kills"); near(tot.value, 350, "totals: drops"); near(tot.coin, 100, "totals: coin")
-    near(tot.secs, wolf.secs + mobs[1].secs, "totals: secs"); near(tot.gph, 450 * 3600 / tot.secs, "totals: gold per hour")
+    eq(tot.kills, 4, "totals: kills"); near(tot.value, 250 + 1000, "totals: drops, the wolf's and the ghoul's"); near(tot.coin, 100, "totals: coin")
+    near(tot.secs, wolf.secs + mobs[1].secs, "totals: secs"); near(tot.gph, (1250 + 100) * 3600 / tot.secs, "totals: gold per hour")
     eq(tot.best, nil, "no mob with FEW_KILLS kills: no best")
     -- looted: items summed over the mobs, filtered by name, by value
     local names = { [1] = "Linen Cloth", [2] = "Wool Cloth", [3] = "Bone" }
