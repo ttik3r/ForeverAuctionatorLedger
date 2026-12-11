@@ -68,10 +68,10 @@ return function(A, eq, fresh, NOW)
   local held = P.FromBuys({ { itemID = 207, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
     { stop = {}, cut = 0.05, hours = 48, marketOf = function() return slow end, haveOf = function() return 1 end })
   eq(held[1].qty, 1, "one in your bags already takes the first place: one more")
-  local mine = market({ own = { chance = 0.5, confidence = "high" } })
+  local mine = market({ own = { chance = 0.5, sold = 5, confidence = "high" } })
   local own = P.FromBuys({ { itemID = 210, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } },
     { stop = {}, cut = 0.05, hours = 48, marketOf = function() return mine end })
-  eq(own[1].chance, 0.5, "your own sell chance caps the market's")
+  near(own[1].chance, 0.75, "your own sell chance (5 sales: half the weight) blended into the market's")
 
   -- ## Crafts (craft loop losses left out; materials on hand need no gold)
   local cm = { [402] = deep, [403] = deep, [405] = market({ sell = 1000 }) }
@@ -167,7 +167,7 @@ return function(A, eq, fresh, NOW)
     { key = "e", itemID = 605, ilvl = 10, price = G, de = 5 * G, profit = 4 * G, source = "measured", n = 6,
       mats = { { id = 10, chance = 1, qty = 1, price = 5 * G } } },
   }
-  local dm = { [10] = market({ own = { chance = 0.8, confidence = "high" } }) }
+  local dm = { [10] = market({ own = { chance = 0.8, sold = 5, confidence = "high" } }) } -- blended: sells 0.9
   local dctx = { skill = 27, cut = 0.05, hours = 48, marketOf = function(id) return dm[id] end }
   local des = P.FromDE(deRows, dctx)
   eq(#des, 2, "over the skill, no profit and stale prices left out")
@@ -175,7 +175,7 @@ return function(A, eq, fresh, NOW)
   eq(des[1].gold, 3 * G, "gold = the item's price")
   eq(des[1].profit, math.floor(9.5 * G + 0.5 * 1.9 * G) - 3 * G,
     "profit = the materials after the cut when every unit sells - price: row.de's sell chances are not taken twice")
-  near(des[1].chance, 10 * 0.8 / 11, "chance = materials' chances weighted by their value (no trusted market: 0)")
+  near(des[1].chance, 10 * 0.9 / 11, "chance = materials' chances weighted by their value (no trusted market: 0)")
   eq(des[1].confidence, "low", "an estimated yield: low"); eq(des[2].confidence, "high", "a measured yield: the main material's")
   eq(des[1].target.kind, "de", "targets the Disenchant row"); eq(des[1].target.key, "a", "by its key")
   eq(#P.FromDE(deRows, { marketOf = dctx.marketOf }), 0, "no Enchanting skill: nothing to disenchant")

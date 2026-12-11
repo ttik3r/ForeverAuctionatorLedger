@@ -8,10 +8,10 @@
 -- from Destroy.MIN_CASTS casts on: "measured n"), else Classic's disenchanting table below ("estimate").
 -- DE value (DD.Worth) at one AH = the sum over materials of the units one disenchant gives (chance x qty) x what a
 -- unit brings there within a day: posted once for 24 h at DealMath's realistic sell price, it sells with
--- DealMath.Sold's chance (the market's demand, the units listed, never above your own sell chance) and nets the price
--- after the AH cut, else it loses the deposit. A material whose price data DealMath does not trust (DealMath.Market:
--- stale, thin, volatile, no demand) counts as nothing. Faction prices are Auctionator's (home candles while a
--- Blackwater AH is open), Blackwater prices our Blackwater candles (Auctionator's while one is open).
+-- DealMath.Sold's chance (the market's demand, the units listed, your own sell chance blended in by DealMath.OwnScale)
+-- and nets the price after the AH cut, else it loses the deposit. A material whose price data DealMath does not
+-- trust (DealMath.Market: stale, thin, volatile, no demand) counts as nothing. Faction prices are Auctionator's (home
+-- candles while a Blackwater AH is open), Blackwater prices our Blackwater candles (Auctionator's while one is open).
 -- Profit = DE value - the item's AH price at the same AH; margin = profit / AH price. A row needs a profit of 1c and
 -- the minimum deal profit, and a listing seen within DD.LISTING_DAYS. DD.Value (the tooltip's DE value at today's
 -- prices) stays as it was.
@@ -306,8 +306,7 @@ function DD.Worth(yield, ah, marketOf)
     local e = { id = y[1], chance = y[2], qty = y[3], low = y[4] or y[3], high = y[5] or y[3] }
     local m = marketOf(y[1], ah)
     if m and m.ok and m.sell and units > 0 then
-      local p = DM.Sold(m.demand, DD.SELL_DAYS, units, m.listed) / units
-      if m.own and m.own.chance then p = math.min(p, m.own.chance) end
+      local p = DM.OwnScale(DM.Sold(m.demand, DD.SELL_DAYS, units, m.listed) / units, m, DD.SELL_DAYS)
       local net = m.sell - math.floor(m.sell * cut)
       e.price, e.sells = m.sell, p
       e.worth = p * net - (1 - p) * (m.deposit or 0)

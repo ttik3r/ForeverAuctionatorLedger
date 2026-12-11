@@ -59,8 +59,11 @@ out"), so an empty list says why it is empty.
   [Poisson process](https://en.wikipedia.org/wiki/Poisson_point_process). Each further unit sells less often
   (`Marginal(k) = Sold(k) − Sold(k − 1)`): your own listings are the
   [market impact](https://en.wikipedia.org/wiki/Market_impact).
-- Your own sell chance (SellChance) caps the market's when it rests on postings of yours. Its prior for items you
-  never posted is not used: a guess is not demand.
+- Your own sell chance `c` (SellChance) is blended in when it rests on postings of yours (`OwnScale`): a market chance
+  `p` becomes `min(1, p × (1 + w × (c / p₁ − 1)))`, `p₁` the market's chance for one unit and `w = s / (s + OWN_K)`,
+  `OWN_K = 5`, from your `s` units sold: a [credibility](https://en.wikipedia.org/wiki/Credibility_theory) weight, so
+  a few sales of yours barely move the market's chance and many make it yours. Its prior for items you never posted is
+  not used: a guess is not demand.
 
 ## Expected value
 
@@ -84,14 +87,14 @@ enough data"), never shown.
 - **Listing**: an auction runs 24 h at most, so a listing Auctionator last saw over `LISTING_DAYS = 1` day ago is gone
   (`stale`).
 - **Disenchant value**: per material, `u = chance × qty` units a disenchant yields, sold within `SELL_DAYS = 1` with
-  `p = Sold(u) / u` (at most your own sell chance): `worth = u × (p × net − (1 − p) × deposit)`, `net` the sell price
+  `p = Sold(u) / u` (your own sell chance blended in): `worth = u × (p × net − (1 − p) × deposit)`, `net` the sell price
   after the cut. A material without trusted data counts as nothing; a deal only at its price today is counted (`thin`).
   `profit = DE value − price ≥ max(1c, minimum deal profit)`.
 - **Skill** to disenchant, Classic's table: 1 up to item level 20 (25 for rare gear), 25 more per 5 levels, 225 above 60.
 - **Vendor**: `vendor price − AH price ≥ max(1c, minimum deal profit)`: no cut, no deposit, no resale risk. Using an
   item and then selling it to a vendor loses `AH price − vendor price` a unit: off by default (Settings).
 - **Crafts**: a material priced from the AH's data needs trusted data; the product sells at the sell price with
-  `p = Sold(q) / q` of its `q` units (at most your own), `expected = p × net − (1 − p) × deposit`, and
+  `p = Sold(q) / q` of its `q` units (your own blended in), `expected = p × net − (1 − p) × deposit`, and
   `profit = expected − cost ≥ 1c`: a loss is never listed. A recipe counts as not enough data only when it would pay at
   today's prices, at least the minimum profit per craft.
 - **Plan** sees more than these lists, and weighs it at its own horizon: every recipe with its materials priced, and
@@ -158,6 +161,8 @@ losses and 92% with a loss or untrusted data; 5 after, none.
 Against your own outcomes, the day before each event: on 424 sales, today's low as the price (the screeners' before)
 came in 14% under the realised price (median error 0.188 log) and over it by more than 10% in 6%; the sell price 30%
 under (0.357), over by more than 10% in 1%, 13 sales not enough data. On 332 closed postings, "every unit sells" (the
-screeners' before) scores a Brier of 0.157 and the new chance 0.177 on the 321 with data: calibrated from 0.8 up (0.94
-said, 0.87 sold, 210 postings), too low under 0.2 (0.08 said, 0.62 sold, 24 postings, 23 capped by your own sell
-chance). The save holds no sales of disenchanting materials, so the DE value itself has no outcomes to check.
+screeners' before) scores a Brier of 0.157 and the chance capped by your own sell chance 0.177 on the 321 with data:
+calibrated from 0.8 up (0.94 said, 0.87 sold, 210 postings), too low under 0.2 (0.08 said, 0.62 sold, 24 postings, 23
+capped by your own sell chance). The market's chance alone scores 0.164; your own blended in (`OwnScale`, FAL-359)
+0.149, better in both halves of the postings, with 1 posting said under 0.2 (it sold) where the cap had 24.
+The save holds no sales of disenchanting materials, so the DE value itself has no outcomes to check.
