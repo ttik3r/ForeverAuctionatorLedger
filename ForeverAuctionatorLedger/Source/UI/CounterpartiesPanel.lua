@@ -11,13 +11,15 @@ local U = A.Util
 local function pctText(v) return v and string.format("%.0f%%", v * 100) or "-" end
 
 function UI.BuildCounterparties(page, ctx, section, H)
-  local cache = {}
+  -- Kept in the page's per-view table (Stats.Scratch), as StatsExtra does: the section list's headlines follow a new
+  -- range, character, filter or record without the section being opened.
   local function data(name)
-    if cache[name] == nil then
+    local c = page.cache
+    if c[name] == nil then
       local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
-      cache[name] = A.StatsMore[name](db, range, char, now, extra) or false
+      c[name] = A.StatsMore[name](db, range, char, now, extra) or false
     end
-    return cache[name]
+    return c[name]
   end
 
   local function bestDuration()
@@ -76,7 +78,6 @@ function UI.BuildCounterparties(page, ctx, section, H)
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)
   ilist.frame:SetPoint("BOTTOMRIGHT", ibox, "BOTTOMRIGHT", 0, 0)
   function du.Refresh()
-    cache = {}
     local d = data("ByDuration")
     local note = L["Units by posting duration.\nSell-through: the share that sold. Cancels don't count.\nLost: never resolved.\nSales with no matching posting are left out."]
     if A.Mode.Pro() then note = note .. "\n" .. L["Sell-through = sold / (sold + expired + lost)"] end
@@ -123,7 +124,6 @@ function UI.BuildCounterparties(page, ctx, section, H)
   local bl, sl = partyList(L["Top buyers"], false, L["Gross"], "buyers"), partyList(L["Top sellers"], true, L["Spent"], "sellers")
   byNote:SetText(L["Buyers from your sales, sellers from your purchases.\nShare: of the gold with named players. Your own characters are left out."])
   function by.Refresh()
-    cache = {}
     bl:SetRows(data("Buyers").rows)
     sl:SetRows(data("Sellers").rows)
   end

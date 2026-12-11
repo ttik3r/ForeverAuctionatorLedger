@@ -375,7 +375,8 @@ end
 
 -- "Disenchant 1g 20s (estimate)" then one indented line per material: "4-6 Strange Dust  75%  12s each". d =
 -- ItemStats.Destroy result: the one disenchant value (after the AH cut, as the deals and the bag advisor show it) and
--- its source: "estimate" (the static table), "your N casts" (measured) or "Auctionator" (its own price, no materials).
+-- its source: "estimate" (the static table), "your N casts" (measured) or "Auctionator" (its own price; when our yield is known
+-- but none of its materials is priced, its materials and chances are listed too, as "Auctionator, materials not priced").
 T.DE_INDENT = "    " -- one tab's width: the tooltip does not draw tab characters
 local function rangeText(lo, hi)
   local function n(x) return (string.format("%.1f", x):gsub("%.0$", "")) end
@@ -385,7 +386,8 @@ end
 function T.DisenchantLines(d)
   if not (d and d.net and d.source) then return nil end
   local src = d.source == "measured" and L["your %d casts"]:format(d.deN or 0)
-    or d.source == "estimate" and L["estimate"] or "Auctionator"
+    or d.source == "estimate" and L["estimate"]
+    or d.mats and L["Auctionator, materials not priced"] or "Auctionator"
   local out = { L["%sDisenchant%s %s %s(%s)%s"]:format(C_GREY, C_END, money(d.net), C_GREY, src, C_END) }
   for _, m in ipairs(d.mats or {}) do
     local name = (A.Market.NameOf and A.Market.NameOf(m.id)) or L["item %s"]:format(m.id)

@@ -1120,9 +1120,12 @@ local function buildSections(add, page)
   -- Tooltips --------------------------------------------------------------------
   add("tooltips", function(b)
     b:own("tooltip")
+    -- the sell price check is not a Ledger line: it works with the module off, so it sits before the gated block
+    b:head(L["What shows"])
+    b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
+      function(v) T.Config().hideSellPrice = v end)
     b:needs("tooltip", function(o)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-      o:head(L["What shows"])
       o:check(L["Last sold and last bought under Auctionator's prices"], function() return T.Config().lastTrades end,
         tipSet(function(cfg, v) cfg.lastTrades = v end))
       o:check(L["Show \"Hold Shift for more\" hint"], function() return T.Config().hint end,
@@ -1155,10 +1158,6 @@ local function buildSections(add, page)
         end, "off")
       end
     end)
-    -- not a Ledger line: it works with the module off, so it is outside the gated block
-    b:head(L["Vendor price"])
-    b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
-      function(v) T.Config().hideSellPrice = v end)
   end)
 
   -- Chat & alerts ---------------------------------------------------------------
@@ -1286,7 +1285,7 @@ local function buildSections(add, page)
       g:key("sniperShowRisky"):check(L["Show low-trust (risky) listings"],
         function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
       g:key("sniperWheel"):check(L["Mouse wheel over the results buys (up) or skips (down)"],
-        function() return st().sniperWheel ~= false end,
+        function() return st().sniperWheel == true end,
         function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
       -- Buy guards (Ledger/Sniper.lua): a money field stores copper, empty = off (cap) or none (reserve)
       local function moneyField(body, key, text, default)
@@ -1731,55 +1730,46 @@ local function buildSections(add, page)
   -- Key bindings ----------------------------------------------------------------
   add("keys", function(b)
     b:head(L["Window"])
-    local keyBtn = S.Button(b.f, L["Not Bound"], 170, 24)
-    local clear = S.Button(b.f, L["Clear"], 70, 24)
-    local lbl = label(b, L["Toggle window"])
-    local cap
-    local function show()
-      local keys = SE.BoundKeys()
-      keyBtn:SetText(cap and cap.active and L["Press a key..."] or (keys[1] and bindingText(keys[1]) or L["Not Bound"]))
+    page.keyRows = {}
+    local rows = {}
+    local function showAll() for _, r in ipairs(rows) do r.show() end end
+    -- one binding: the label on the left, the key button and Clear at the right (click, press a key, Escape cancels)
+    local function keyRow(text, action)
+      local keyBtn = S.Button(b.f, L["Not Bound"], 170, 24)
+      local clear = S.Button(b.f, L["Clear"], 70, 24)
+      local lbl = label(b, text)
+      local cap
+      local function show()
+        local keys = SE.BoundKeys(action)
+        keyBtn:SetText(cap and cap.active and L["Press a key..."] or (keys[1] and bindingText(keys[1]) or L["Not Bound"]))
+      end
+      cap = SE.Capture(keyBtn, showAll, action, text)
+      keyBtn:SetScript("OnClick", function() cap:Toggle() end)
+      keyBtn:SetScript("OnKeyDown", function(self, k) cap:Key(self, k) end)
+      clear:SetScript("OnClick", function() cap:Clear() end)
+      rows[#rows + 1] = { show = show }
+      page.keyRows[action] = { button = keyBtn, clear = clear, capture = cap }
+      b:reg(show)
+      -- the cell's control is Clear at the right edge; the key button sits left of it
+      addCell(b, lbl, clear, function(c, x, y, cw)
+        local rh = S.RowH(24)
+        keyBtn:SetHeight(rh)
+        clear:SetHeight(rh)
+        local h = placeCell(b, c, x, y, cw, 170 + 6 + clear:GetWidth(), rh)
+        keyBtn:ClearAllPoints()
+        keyBtn:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+        return h
+      end, true)
     end
-    cap = SE.Capture(keyBtn, show)
-    keyBtn:SetScript("OnClick", function() cap:Toggle() end)
-    keyBtn:SetScript("OnKeyDown", function(self, k) cap:Key(self, k) end)
-    clear:SetScript("OnClick", function() cap:Clear() end)
-    page.keyButton, page.clearKey, page.capture = keyBtn, clear, cap
-    b:reg(show)
-    -- the cell's control is Clear at the right edge; the key button sits left of it
-    addCell(b, lbl, clear, function(c, x, y, cw)
-      local rh = S.RowH(24)
-      keyBtn:SetHeight(rh)
-      clear:SetHeight(rh)
-      local h = placeCell(b, c, x, y, cw, 170 + 6 + clear:GetWidth(), rh)
-      keyBtn:ClearAllPoints()
-      keyBtn:SetPoint("RIGHT", clear, "LEFT", -6, 0)
-      return h
-    end, true)
+    keyRow(L["Toggle window"], SE.ACTION)
     b:sub(L["Click the button, then press the key. Escape cancels."])
     b:head(L["Sniper"])
-    page.sniperKeys = {}
-    -- a bound key, read-only: the label on the left, the key at the right
-    local function keyCell(text, binding)
-      local val = S.Text(b.f, S.FONT, "RIGHT")
-      val:SetWordWrap(false)
-      b:reg(function()
-        local k = GetBindingKey and GetBindingKey(binding)
-        val:SetText(k and bindingText(k) or L["Not bound"])
-      end)
-      addCell(b, label(b, text), val, function(c, x, y, cw)
-        local w = ctlWidth(cw, 140)
-        val:SetWidth(w)
-        return placeCell(b, c, x, y, cw, w, math.ceil(val:GetStringHeight() or 14) + 2)
-      end)
-      return val
-    end
-    for _, d in ipairs({ { "AHLEDGER_SNIPE_SCAN", L["Scan the next item"] }, { "AHLEDGER_SNIPE_BUY", L["Buy next (press again to confirm)"] } }) do
-      page.sniperKeys[d[1]] = keyCell(d[2], d[1])
-    end
+    keyRow(L["Scan the next item"], "AHLEDGER_SNIPE_SCAN")
+    keyRow(L["Buy next (press again to confirm)"], "AHLEDGER_SNIPE_BUY")
     b:head(L["Disenchant"])
-    page.deKey = keyCell(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
+    keyRow(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
-      note = function() return L["The Sniper and Disenchant keys are set there, under AddOns."] end })
+      note = function() return L["The game's own list shows these keys too, under AddOns."] end })
   end)
 
   -- About -----------------------------------------------------------------------
@@ -1820,7 +1810,7 @@ UI.settingsPages = {}
 -- builds every section.
 local LAZY_FIELDS = { profileList = true, moduleRows = true, tipLines = true, expandCheck = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
-  addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
+  addons = true, keyRows = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
 
 function UI.CreateSettingsPage(parent, ctx)

@@ -153,4 +153,36 @@ return function(A, eq, fresh, NOW)
   eq(onSearch <= 3, true, "the search text is lowered once per call (Compute, Aging, its query), not per item (" .. onSearch .. ")")
   eq(S.items, 1, "search still filters by lowered name"); eq(S.rows[1].itemID, 200, "search keeps the matching item")
   eq(E.items, 4, "empty search keeps every item")
+
+  -- ## FAL-383: stock keeps to the realm, as Wallet.Chars; a character without records stays
+  fresh()
+  db = A.DB.Get()
+  local C3, C4 = "Hardy-Realm", "Fresh-Realm"
+  db.inv = {
+    [C1] = { bags = { [100] = 2 }, bank = {}, mail = {}, t = { bags = NOW } },
+    [C3] = { bags = { [100] = 7 }, bank = {}, mail = {}, t = { bags = NOW } },
+    [C4] = { bags = { [100] = 1 }, bank = {}, mail = {}, t = { bags = NOW } },
+  }
+  db.sales[1] = { id = A.DB.NextId(), t = NOW - DAY, itemID = 300, itemName = "Iron Bar", qty = 1, gross = 100, cut = 5, char = C1, house = "Normal-Alliance" }
+  db.sales[2] = { id = A.DB.NextId(), t = NOW - DAY, itemID = 300, itemName = "Iron Bar", qty = 1, gross = 100, cut = 5, char = C3, house = "Hardcore-Alliance" }
+  A.Data.Changed()
+  eq(CP.Compute(db, nil, NOW, nil, opts).qty, 10, "no realm: every character's stock")
+  eq(CP.Compute(db, nil, NOW, { realm = "Normal" }, opts).qty, 3, "realm Normal: the Hardcore character's 7 left out, the one without records kept")
+  eq(CP.Compute(db, C3, NOW, { realm = "Normal" }, opts).qty, 0, "a character picked on another realm holds nothing here")
+
+  -- ## FAL-383: the UI caches (Capital, Results) are rebuilt when the price data moves (History.Stamp)
+  local realCP, realRS, nCP, nRS = CP.Compute, A.Results.Compute, 0, 0
+  CP.Compute = function() nCP = nCP + 1; return { n = nCP } end
+  A.Results.Compute = function() nRS = nRS + 1; return { n = nRS } end
+  local okC, errC = pcall(function()
+    local c1, r1 = CP.Cached(db, nil, NOW, nil), A.Results.Cached(db, "7d", nil, NOW, nil)
+    eq(CP.Cached(db, nil, NOW, nil), c1, "same view and prices: Capital's cached value")
+    eq(A.Results.Cached(db, "7d", nil, NOW, nil), r1, "same view and prices: Results' cached value")
+    A.History.Bump()
+    eq(CP.Cached(db, nil, NOW, nil).n, 2, "new prices (a scan): Capital is computed again")
+    eq(A.Results.Cached(db, "7d", nil, NOW, nil).n, 2, "new prices (a scan): Results is computed again")
+    eq(CP.Cached(db, nil, NOW, { realm = "Hardcore" }).n, 3, "another realm is its own view")
+  end)
+  CP.Compute, A.Results.Compute = realCP, realRS
+  eq(okC, true, "cache checks run (" .. tostring(errC) .. ")")
 end

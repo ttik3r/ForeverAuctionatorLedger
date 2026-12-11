@@ -603,4 +603,93 @@ J[#J + 1] = {
   end,
 }
 
+-- FAL-379: the Other gold a player sees across a /reload, a group loot, two equal gold mails and a disenchant.
+J[#J + 1] = {
+  name = "activity-other-recorder-fixes",
+  title = "A player reloads, loots coin in a group, opens two equal gold mails and disenchants, and Other counts each once",
+  covers = { "fal-379-recorder" },
+  features = { "Activity", "What gets counted" },
+  boot = { pro = false },
+  run = function(P)
+    local function otherRows(kind, amount)
+      local n = 0
+      for _, r in ipairs(listRows(P, activity(P).other.list)) do
+        if r.d.kind == kind and (not amount or r.d.amount == amount) then n = n + 1 end
+      end
+      return n
+    end
+    P.open("activity")
+    local pg = activity(P)
+    P.click(pg.viewButtons.other)
+    P.choose(P.view().rangeDrop, "This session")
+
+    P.step("loot gold, then /reload: This session still holds it")
+    P.loot.open(30000, "Journey Boar", "Creature")
+    P.loot.take()
+    P.loot.close()
+    P.wait(4)
+    P.eq(otherRows("loot", 30000), 1, "the 3g loot is in This session")
+    local start = P.db().sessionStart
+    P.wait(10)
+    -- the client's order on a /reload: PLAYER_LOGIN carries nothing, PLAYER_ENTERING_WORLD says it is a reload
+    P.event("PLAYER_LOGIN")
+    P.event("PLAYER_ENTERING_WORLD", false, true)
+    P.eq(P.db().sessionStart, start, "a /reload keeps the session's start")
+    P.choose(P.view().rangeDrop, "This session")
+    P.eq(otherRows("loot", 30000), 1, "the loot from before the /reload is still in This session")
+    P.look("this session after a reload")
+
+    P.step("in a party, take a corpse's 6g: only the 1g 20s share books")
+    P.loot.open(60000, "Journey Wolf", "Creature")
+    P.event("LOOT_SLOT_CLEARED", 1)
+    P.money(12000)
+    P.event("CHAT_MSG_MONEY", "Your share of the loot is 1 Gold, 20 Silver.")
+    P.loot.close()
+    P.wait(4) -- past the slot's fallback window
+    P.eq(otherRows("loot", 12000), 1, "the share is one Loot row")
+    P.eq(otherRows("loot", 60000), 0, "the corpse's whole coin is not booked beside it")
+    P.see("group share")
+    P.look("group share once")
+
+    P.step("Open All on two equal gold mails from an alt: both book")
+    P.mail.add({ sender = "Journeyalt", subject = "Gold", money = 50000 })
+    P.mail.add({ sender = "Journeyalt", subject = "Gold", money = 50000 })
+    P.mail.open()
+    P.wait(1)
+    P.mail.clickTake(1)
+    P.wait(1) -- the inbox updates and the second mail moves up to the first row
+    P.mail.clickTake(1)
+    P.wait(1)
+    P.mail.close()
+    P.eq(otherRows("mail", 50000), 2, "both 5g mails are in Other")
+    P.look("two equal gold mails")
+
+    P.step("disenchant: the dust does not raise the session's items")
+    P.click(pg.other.toggle)
+    P.see("Gold per hour")
+    local before = listRows(P, pg.other.sessions)[1]
+    if not P.expect(before and before.d.open, "the newest session is the current one") then return end
+    local loots = #P.db().loot
+    P.game("disenchanting opens a loot window on the item", function()
+      GetNumLootItems = function() return 1 end
+      GetLootSlotType = function() return 1 end
+      GetLootSlotInfo = function() return nil, "Strange Dust", 2 end
+      GetLootSlotLink = function() return "|Hitem:10940::::::::|h[Strange Dust]|h" end
+      GetLootSourceInfo = function() return "Item-0-0-0-0-0-00000ABC", 2 end
+    end)
+    P.event("LOOT_READY")
+    P.event("LOOT_OPENED")
+    P.event("LOOT_SLOT_CLEARED", 1)
+    P.event("LOOT_CLOSED")
+    P.wait(4)
+    local rec = P.db().loot[loots + 1]
+    P.expect(rec and rec.source == "item", "the dust is recorded as loot from an item")
+    local after = listRows(P, pg.other.sessions)[1]
+    if not P.expect(after ~= nil, "the active session is still on screen") then return end
+    P.eq(after.d.items, before.d.items, "the session's items do not count the dust")
+    P.eq(after.d.itemValue, before.d.itemValue, "nor its item value")
+    P.look("session after a disenchant")
+  end,
+}
+
 return J

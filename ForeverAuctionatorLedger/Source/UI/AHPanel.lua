@@ -695,7 +695,7 @@ TOOLS = {
       local K = A.Plan.KINDS[a.kind] or { label = tostring(a.kind) }
       local e = { itemID = a.itemID, link = a.link, itemName = a.itemName, agoText = GREY .. coins(a.gold) .. "|r",
         kindText = (a.step and (WHITE .. a.step .. ".|r " .. YELLOW) or GREY) .. K.label .. "|r" .. qtyText(a.qty),
-        amountText = money(math.floor((a.profit or 0) + 0.5)) }
+        amountText = money(math.floor((a.net or 0) + 0.5)) }
       -- funded buys go on the list; a craft's row searches its product
       if a.kind ~= "craft" and a.step and a.itemName then
         e.spec = { searchString = a.itemName, isExact = true, quantity = a.qty,

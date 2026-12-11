@@ -37,7 +37,7 @@ UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
 -- The Goldmaking tools that are Ledger-mode tabs too (after Market), with the same page and state as in Goblinomics.
-local LEDGER_TOOLS = { crafts = true }
+local LEDGER_TOOLS = { crates = true }
 function UI.LedgerTool(m) return m ~= nil and LEDGER_TOOLS[m] == true end
 -- Can the page be opened in the current mode and with its module on (A.Modules)? A page that is a Ledger-mode tab can
 -- always (in Goblinomics through links and slash commands, without a tab); a Goblinomics-only page needs the mode,
@@ -403,7 +403,7 @@ function UI.CreateLedgerView(parent, opts)
   local function gearDocked() return dockGear end
 
   -- The range control and Filters the current destination uses. Ledger mode shows both except on Bags; its tools
-  -- (Crafts) use what they use in Goblinomics.
+  -- (Crates) use what they use in Goblinomics.
   local function usesControls()
     if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
     if not A.Mode.Pro() then -- Bags has neither a range nor a filter
@@ -593,7 +593,7 @@ function UI.CreateLedgerView(parent, opts)
     if key == "goldmaking" and A.Mode.Pro() and not UI.GoldMode(self.pages.goldmaking) then
       key = "ledger"
     end
-    -- Ledger mode opens the Goldmaking page on its Ledger-mode tools only (Crafts)
+    -- Ledger mode opens the Goldmaking page on its Ledger-mode tools only (Crates)
     if key == "goldmaking" and not A.Mode.Pro() and not UI.LedgerTool(UI.GoldMode(self.pages.goldmaking)) then return end
     if not self.pages[key] then return end -- builds the page on its first visit
     if key ~= "settings" and key ~= "setup" and key ~= "help" then
@@ -705,7 +705,7 @@ function UI.CreateLedgerView(parent, opts)
     end)
   end)
   -- Mode switch: the nav, the box and the page follow. The page stays when it is a tab in the new mode too (Ledger,
-  -- Activity, Bags, Stats, Market, Crafts) or no tab at all (Settings, Help); a page that is no tab in the new mode (Plan
+  -- Activity, Bags, Stats, Market, Crates) or no tab at all (Settings, Help); a page that is no tab in the new mode (Plan
   -- and the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not change the mode do nothing.
   local function tabHere(key) -- the Goldmaking page is a Ledger-mode tab while it shows a Ledger-mode tool
     if key == "goldmaking" and not A.Mode.Pro() then return UI.LedgerTool(UI.GoldMode(rawget(view.pages, "goldmaking"))) end

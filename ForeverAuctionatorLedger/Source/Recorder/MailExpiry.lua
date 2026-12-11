@@ -35,24 +35,25 @@ local function short(v)
 end
 
 -- One inbox row (GetInboxHeaderInfo fields) as { s, f, n, m, x, k, i }; false for mail without items or
--- gold; nil while the client is still loading the row (subject or daysLeft missing).
-function ME.Entry(sender, subject, money, daysLeft, itemCount, now)
+-- gold; nil while the client is still loading the row (subject or daysLeft missing). canReply: a player's mail
+-- (Mail.AHSubject) is never AH mail, whatever its subject.
+function ME.Entry(sender, subject, money, daysLeft, itemCount, now, canReply)
   if subject == nil or type(daysLeft) ~= "number" or isSecret(daysLeft) then return nil end
   if not isSecret(subject) and subject == RETRIEVING_DATA then return nil end
   local n = (not isSecret(itemCount) and tonumber(itemCount)) or (itemCount and 1 or 0)
   local m = (not isSecret(money) and tonumber(money)) or 0
   if n <= 0 and m <= 0 then return false end
   local kind, name
-  if type(subject) == "string" and not isSecret(subject) and A.Mail and A.Mail.ParseSubject then
-    kind, name = A.Mail.ParseSubject(subject)
+  if type(subject) == "string" and not isSecret(subject) and A.Mail and A.Mail.AHSubject then
+    kind, name = A.Mail.AHSubject(subject, canReply)
   end
   return { s = short(subject), f = short(sender), n = n > 0 and n or nil, m = m > 0 and m or nil,
            x = math.floor(now + daysLeft * DAY), k = name and kind or nil, i = kind and name or nil }
 end
 
 local function readRow(i, now)
-  local _, _, sender, subject, money, _, daysLeft, itemCount = GetInboxHeaderInfo(i)
-  return ME.Entry(sender, subject, money, daysLeft, itemCount, now)
+  local _, _, sender, subject, money, _, daysLeft, itemCount, _, _, _, canReply = GetInboxHeaderInfo(i)
+  return ME.Entry(sender, subject, money, daysLeft, itemCount, now, canReply)
 end
 
 -- Mails with items or gold in the inbox, and the inbox size; nil when any row is still loading

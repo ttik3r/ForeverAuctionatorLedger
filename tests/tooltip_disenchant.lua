@@ -60,6 +60,12 @@ return function(A, eq, fresh, NOW)
   IS.Invalidate()
   d = IS.Destroy(item, NOW)
   eq(d.source, "auctionator", "no material price: Auctionator's own"); eq(d.de, 99999, "Auctionator's value")
+  eq(d.mats ~= nil and #d.mats, 2, "unpriced measured materials still come with Auctionator's value")
+  local ul = T.DisenchantLines(d)
+  eq(#ul, 3, "header and one line per material")
+  eq(ul[1]:find("Auctionator, materials not priced", 1, true) ~= nil, true, "the label says why: " .. ul[1])
+  eq(ul[2]:find("3-6 Strange Dust", 1, true) ~= nil and ul[2]:find("100%%") ~= nil and ul[2]:find("no price", 1, true) ~= nil, true, "unpriced material: range, chance, no price: " .. ul[2])
+  eq(d.net, math.floor(99999 * keep), "the value stays Auctionator's")
   price[STRANGE], price[LASTRAL], price[SGLIM] = 100, 1000, 400
 
   -- ## Tooltip lines: header, then indented material lines with range, chance and price
@@ -75,6 +81,7 @@ return function(A, eq, fresh, NOW)
   D.Prune(db); db.destroys = {}; IS.Invalidate()
   lines = T.DisenchantLines(IS.Destroy(item, NOW))
   eq(lines[1]:find("(estimate)", 1, true) ~= nil, true, "no casts: the line says estimate")
+  eq(lines[1]:find("materials not priced", 1, true), nil, "a priced yield is not labelled unpriced")
   eq(lines[2]:find("4-6 Strange Dust", 1, true) ~= nil, true, "estimate: the table's range")
   eq(T.DisenchantLines(nil), nil, "no value, no line")
 

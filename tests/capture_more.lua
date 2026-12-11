@@ -167,7 +167,8 @@ return function(A, eq, fresh, NOW)
   }
   db.loot = { { t = T0 + 50, char = CHAR, itemID = 1, qty = 4 }, { t = T0 + 60, char = CHAR, itemID = 2, qty = 1 },
     { t = T0 + 70, char = CHAR, itemID = 3, qty = 5 }, -- no price: counted as an item, worth nothing
-    { t = T0 - 5, char = CHAR, itemID = 1, qty = 100 } }
+    { t = T0 - 5, char = CHAR, itemID = 1, qty = 100 },
+    { t = T0 + 80, char = CHAR, itemID = 2, qty = 3, source = "item" } } -- disenchanted or opened: the input was counted
   local prices = { [1] = 1000, [2] = 20000 }
   local r = S.GoldPerHour(db, sess, function(i) return prices[i] end, NOW)
   eq(r.gold, 15000, "looted gold"); eq(r.itemValue, 24000, "item value at market"); eq(r.repairs, 3000, "repairs")

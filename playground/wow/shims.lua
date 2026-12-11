@@ -224,6 +224,7 @@ AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
 AUCTION_REMOVED_MAIL_SUBJECT = "Auction canceled: %s"
 AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"
+AUCTION_OUTBID_MAIL_SUBJECT = "Outbid on %s"
 C_AuctionHouse = { PostCommodity = noop, PostItem = noop, CalculateCommodityDeposit = function() return 0 end,
   CalculateItemDeposit = function() return 0 end }
 C_Container = { GetContainerItemInfo = noop }

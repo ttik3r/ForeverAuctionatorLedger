@@ -119,6 +119,12 @@ return function(A, eq, fresh, NOW)
   A.DB.Get().settings.mailSummary = nil
   eq(MS.Enabled(A.DB.Get().settings), true, "setting: on by default")
 
+  -- FAL-380: a player's mail (canReply) with an AH subject is gold, not a sale
+  eq(MS.Classify({ subject = "Auction successful: Rosecap", money = 500, canReply = true }), "gold",
+    "a player's mail with an AH subject is gold")
+  eq(MS.Classify({ subject = "Auction successful: Rosecap", money = 500, canReply = false }), "sold",
+    "the AH's own mail is a sale")
+
   -- invoice type names a sale whose subject is not readable as one
   A.Events.Dispatch("MAIL_SHOW")
   inbox = { { sender = "Auction House", subject = "???", money = 900, daysLeft = 23, invoice = "seller" } }

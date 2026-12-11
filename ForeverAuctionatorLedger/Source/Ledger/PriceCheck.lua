@@ -7,6 +7,8 @@ local PC = {}
 A.PriceCheck = PC
 
 PC.LIMIT_SENDER = 10 -- seconds between replies to one sender
+PC.SENDER_MAX = 5    -- replies to one sender per PC.HOLD seconds; one more request holds that sender
+PC.HOLD = 300        -- seconds a held sender gets no reply; each request while held starts it again
 PC.LIMIT_ALL = 6     -- replies per window, all senders together
 PC.WINDOW_ALL = 60   -- seconds
 PC.DEFAULT_CHANNELS = { whisper = true, party = true, raid = true, guild = false }
@@ -50,11 +52,18 @@ function PC.Parse(text)
   return { name = rest }
 end
 
--- Rate limits. state = { last = { [sender] = t }, times = { t, ... } } (times ascending).
-function PC.NewLimits() return { last = {}, times = {} } end
+-- Rate limits. state = { last = { [sender] = t }, times = { t, ... } (times ascending),
+-- sent = { [sender] = { t, ... } } (replies within PC.HOLD, ascending), held = { [sender] = t } }.
+function PC.NewLimits() return { last = {}, times = {}, sent = {}, held = {} } end
 
--- Takes one reply slot for sender at now; false (drop, nothing recorded) when a limit is hit.
+-- Takes one reply slot for sender at now; false (drop) when a limit is hit. A sender who asks again after
+-- PC.SENDER_MAX replies in PC.HOLD seconds is held: no reply until PC.HOLD seconds pass without a request from them.
 function PC.Allow(state, sender, now)
+  local held, sent = state.held, state.sent
+  for name, t in pairs(held) do
+    if now - t >= PC.HOLD then held[name] = nil end
+  end
+  if held[sender] then held[sender] = now; return false end
   local times = state.times
   while times[1] and now - times[1] >= PC.WINDOW_ALL do table.remove(times, 1) end
   if #times >= PC.LIMIT_ALL then return false end
@@ -63,6 +72,14 @@ function PC.Allow(state, sender, now)
   for name, t in pairs(last) do -- a sender whose window has passed is forgotten
     if now - t >= PC.LIMIT_SENDER then last[name] = nil end
   end
+  for name, list in pairs(sent) do
+    while list[1] and now - list[1] >= PC.HOLD do table.remove(list, 1) end
+    if not list[1] then sent[name] = nil end
+  end
+  local mine = sent[sender]
+  if mine and #mine >= PC.SENDER_MAX then held[sender], sent[sender] = now, nil; return false end
+  if not mine then mine = {}; sent[sender] = mine end
+  mine[#mine + 1] = now
   last[sender] = now
   times[#times + 1] = now
   return true
@@ -105,11 +122,12 @@ local limits = PC.NewLimits()
 function PC.ResetLimits() limits = PC.NewLimits() end
 
 -- The price line for a parsed request: the item (by link id or by name in the client cache) and its
--- home price from Auctionator's history, with the scan age in seconds when it is known.
+-- home price from Auctionator's history, with the scan age in seconds when it is known. The name is the
+-- client's item name, never the requester's text (the reply is sent under the player's name).
 local function lookup(req)
   local id = req.itemID or (A.Purchase and A.Purchase.IDForName and A.Purchase.IDForName(req.name))
-  if not id then return req.name, nil end
-  local name = (A.Market and A.Market.NameOf(id)) or req.name
+  if not id then return nil, nil end
+  local name = A.Market and A.Market.NameOf(id)
   -- a link prices its own version (a random-suffix version's price); a name, the item id's
   local price = A.History.HomePriceOf(id, req.link)
   local ageSec

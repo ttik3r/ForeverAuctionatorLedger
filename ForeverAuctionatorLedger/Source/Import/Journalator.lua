@@ -65,17 +65,22 @@ end
 
 ---------------------------------------------------------------- native lookup
 
--- Our own records (no src) by item name, so an imported record can be skipped
+-- Our own records (no src) by item name and by item id, so an imported record can be skipped
 -- when the recorder already logged the same mail or posting. Each native record
 -- absorbs at most one imported record.
 local function nativeIndex(db, includeImported)
   db = A.Archive.View(db, nil)
   local idx = { sale = {}, buy = {}, fail = {}, post = {} }
+  local function put(kind, key, e)
+    local l = idx[kind][key]
+    if not l then l = {}; idx[kind][key] = l end
+    l[#l + 1] = e
+  end
   local function add(kind, r)
-    if (r.src and not includeImported) or not r.itemName then return end
-    local l = idx[kind][r.itemName]
-    if not l then l = {}; idx[kind][r.itemName] = l end
-    l[#l + 1] = { r = r }
+    if r.src and not includeImported then return end
+    local e = { r = r } -- one entry under both keys: claimed by name is claimed by id
+    if r.itemName then put(kind, r.itemName, e) end
+    if type(r.itemID) == "number" then put(kind, r.itemID, e) end
   end
   for _, r in ipairs(db.sales or {}) do add("sale", r) end
   for _, r in ipairs(db.purchases or {}) do add("buy", r) end
@@ -86,7 +91,7 @@ local function nativeIndex(db, includeImported)
   return idx
 end
 
--- Claims the closest unclaimed native record of this kind and name that pred accepts and whose time is
+-- Claims the closest unclaimed native record of this kind and name (or item id) that pred accepts and whose time is
 -- within window seconds of t, or, when after is given, from window seconds after t to after seconds before it.
 -- A native sale moved back to its posting's end is matched by its mail time (mailT), the time importers saw.
 local function claimNative(idx, kind, name, t, window, pred, after)

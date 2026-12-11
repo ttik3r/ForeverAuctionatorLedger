@@ -28,6 +28,11 @@ return function(A, eq, fresh, NOW)
   eq(snap.mails[1].x, NOW + DAY + 4 * 3600, "absolute expiry from daysLeft")
   eq(snap.mails[1].f, "Tharok", "sender stored"); eq(snap.mails[2].m, 5000, "gold stored")
   eq(snap.mails[2].n, nil, "gold-only mail has no items")
+  -- FAL-380: a player's mail (canReply) with an AH subject is not AH mail
+  local fake = ME.Entry("Griefer", "Auction successful: Silk Cloth (17)", 5000, 2.5, nil, NOW, true)
+  eq(fake and fake.k, nil, "a player's mail with an AH subject has no AH kind")
+  eq(ME.Entry("Auction House", "Auction successful: Silk Cloth (17)", 5000, 2.5, nil, NOW, false).k, "sold",
+    "the AH's own mail keeps its kind")
 
   -- ## Within the window: one line, both kinds counted
   eq(warn(NOW), 1, "one character warned")

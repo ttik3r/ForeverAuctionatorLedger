@@ -1172,7 +1172,7 @@ function UI.CreateStatsPage(parent, ctx)
     local text, color = ST.Headline(key, st)
     local xt, xc = page:ExtraHead(key)
     if xt then text, color = xt, xc end
-    if st.empty and key ~= "blackwater" and key ~= "crafts" and key ~= "results" and key ~= "capital" then text, color = "-", "dim" end
+    if st.empty and (key == "phases" or not ST.Shows(key, st)) then text, color = "-", "dim" end
     page.rows[key].headText = tint(text, color)
     page:PaintRows()
   end
@@ -1211,17 +1211,16 @@ function UI.CreateStatsPage(parent, ctx)
     end
     self:PaintRows()
     local st = self.stats
-    -- markers, raid prep, Blackwater run on prices, not the records in range; Results also shows aging stock,
-    -- Capital the stock held now
-    local always = key == "phases" or key == "blackwater" or key == "crafts" or key == "results" or key == "capital"
+    -- Without an AH record in the range, Stats.Shows picks the sections that still have numbers
+    local shown = not st or ST.Shows(key, st)
     for k, s in pairs(self.sections) do
-      local on = k == key and (always or not (st and st.empty))
+      local on = k == key and shown
       s:SetShown(on); s.scroll:SetShown(on)
     end
-    empty:SetShown(st and st.empty and not always or false)
+    empty:SetShown(not shown)
     showHeader()
     local s = self.sections[key]
-    if st and (always or not st.empty) and s.Refresh then s.Refresh(st) end
+    if st and shown and s.Refresh then s.Refresh(st) end
     if st then headline(key, st) end -- the section just computed what its headline shows
     if self.scrolledTo ~= key then s.scroll:SetVerticalScroll(0); self.scrolledTo = key end
     fitSection(s)

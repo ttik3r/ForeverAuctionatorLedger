@@ -224,7 +224,7 @@ function UI.CreateMarketDetail(parent, mv)
   -- Chart spec for an item.
   function det:ItemSpec(db, now, item, startT)
     local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
-    local recs = M.ItemRecords(db, item, startT, base)
+    local recs = M.ItemRecords(db, item, startT, base, UI.state.char, mv.Extra())
     local day0 = M.Day0()
     local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key],
       (db.weeks or {})[item.key])
@@ -312,7 +312,7 @@ function UI.CreateMarketDetail(parent, mv)
         ilines[#ilines + 1] = { key = "text", pts = series(I.EMA(vals, I.EMA_PERIOD)) }
       end
       if ind.ref then
-        local hist = M.ItemStats(M.ItemRecords(db, item, nil, base)).avgSell
+        local hist = M.ItemStats(M.ItemRecords(db, item, nil, base, UI.state.char, mv.Extra())).avgSell
         if hist then refs[#refs + 1] = { label = L["Hist"], v = hist, key = "green" }; extend(hist) end
         local okV, mv14 = pcall(M.ValueOf, item.key)
         local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
@@ -497,8 +497,9 @@ function UI.CreateMarketDetail(parent, mv)
       return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Change" }, lines)
     end
     if mv.sel == M.GOLD_KEY then
-      for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0())) do
-        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }
+      local step = M.CurveStep(startT, now) -- the same buckets as the chart (Chart.GoldSpec)
+      for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0(), nil, step)) do
+        lines[#lines + 1] = { M.CurveDate(p.t, step), p.inn, p.out, p.net, p.cum }
       end
       return Q.CSV({ "Date", "In", "Out", "Net", "Cumulative" }, lines)
     end
