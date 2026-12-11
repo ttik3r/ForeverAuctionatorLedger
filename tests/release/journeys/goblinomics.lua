@@ -1461,7 +1461,7 @@ return {
 
       P.step("a row's materials are priced at what they sell for within a day")
       local tip = P.hover(rowOf(P, sniperPage(P).de.list, function(r) return r.itemID == SWORD end))
-      P.expect(tip and tip:find("chance to sell within a day", 1, true), "the tooltip says how the materials are priced", tip)
+      P.expect(tip and tip:find("Value = material price x chance to sell in a day - deposit lost", 1, true), "the tooltip says how the materials are priced", tip)
       P.expect(tip and tip:find("%d+%% sell"), "each material shows its chance to sell", tip)
       P.unhover()
 
@@ -1472,7 +1472,7 @@ return {
       P.eq(header(), n - 1, "the header counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
       local help = P.hover("(?)")
-      P.expect(help and help:find("Not enough data for 1 more: 1 listings last seen over a day ago", 1, true), "the help says the listing is old", help)
+      P.expect(help and help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
       P.unhover()
       P.look("disenchant with an old listing")
 
@@ -1483,9 +1483,9 @@ return {
       P.expect(not rowFor(SWORD), "the sword pays only on the essence, whose price is too thin to trust: not listed")
       P.see("Not enough data for", "the header counts gear it cannot trust")
       help = oneLine(P.hover("(?)") or "")
-      local thin = tonumber(help:match("(%d+) with materials whose prices are too thin"))
+      local thin = tonumber(help:match("(%d+) with shaky material prices"))
       P.expect(thin and thin >= 1, "the help counts gear that pays only on a thin material", help)
-      P.expect(help:find(" 0 listings last seen over a day ago", 1, true), "no listing is old any more", help)
+      P.expect(help:find(" 0 seen over a day ago", 1, true), "no listing is old any more", help)
       P.unhover()
       for _, r in ipairs(rows()) do
         P.expect(r.profit > 0, "a listed gear still makes money: " .. tostring(r.itemName))
@@ -1544,7 +1544,7 @@ return {
       P.eq(header(), n - 1, "the header counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
       local tip = P.hover("(?)")
-      P.expect(tip and tip:find("their listings were last seen over a day ago", 1, true), "the help says why it is not listed", tip)
+      P.expect(tip and tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
       P.unhover()
       P.look("vendor with an old listing")
 
