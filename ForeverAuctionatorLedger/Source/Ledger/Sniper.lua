@@ -24,6 +24,8 @@
 --   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending); Status().watched and
 --                                        .recommended split the queue into snipe-list items and recommendations
+--   Searched()                           { [itemID] = true } of the items the current scan sent a live search for
+--                                        (a bought hit's item stays in it); Plan funds no Recommended deal of them
 --   Buy(hit, qty) / Confirm(approved) / CancelPurchase(skip) / Pending()   buying (start, then confirm)
 --   Buy guards (FAL-293, settings sniperAfford / sniperReserve / sniperSpendCap / sniperBagCheck / sniperAsk /
 --                        sniperAskAbove): CanAfford, WithinCap, FitsBags and AskReason are the pure decisions, CheckBuy
@@ -397,6 +399,14 @@ end
 
 function S.Status() return copyStatus() end
 
+function S.Searched()
+  local out = {}
+  for _, e in ipairs(scan and scan.queue or {}) do
+    if e.searched then out[e.itemID] = true end
+  end
+  return out
+end
+
 function S.Hits()
   local out = {}
   if scan then
@@ -466,6 +476,7 @@ function S.Step()
         if not sok then
           st.failed = st.failed + 1
         else
+          e.searched = true
           st.awaiting = { itemID = e.itemID, entry = e, value = value, threshold = thr, t = now() }
           fire("progress")
           return true, "searching " .. e.itemID

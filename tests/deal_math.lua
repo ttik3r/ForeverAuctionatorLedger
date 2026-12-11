@@ -232,9 +232,9 @@ return function(A, eq, fresh, NOW)
   A.Crafting.Knower = function() return nil end -- every recipe known
   local Rb, ofb = plan({ prices = mkt, buys = { buyRow(48, 50000, 30) } })
   local Rc, ofc = plan({ prices = mkt, crafts = craft48 })
-  eq(ofb[48] ~= nil and ofc[48] ~= nil and ofc[48].profit < ofb[48].profit, true, "queue: the buy alone and the craft alone both pay, the buy more")
+  eq(ofb[48] ~= nil and ofc[48] ~= nil and ofc[48].net < ofb[48].net, true, "queue: the buy alone and the craft alone both pay, the buy more")
   if ofb[48] and ofc[48] then
-    db.settings.planMinProfit = math.floor((ofc[48].profit + ofb[48].profit) / 2)
+    db.settings.planMinProfit = math.floor((ofc[48].net + ofb[48].net) / 2)
     local Rm, ofm = plan({ prices = mkt, buys = { buyRow(48, 50000, 30) }, crafts = craft48 })
     eq(only(Rm, "craft"), 0, "queue: the craft is under Min profit")
     eq(ofm[48] and ofm[48].kind == "buy" and ofm[48].qty, ofb[48].qty, "queue: the buy is sized as if the left-out craft made nothing")

@@ -236,14 +236,20 @@ return function(A, eq, fresh, NOW)
   eq(thin.dropped, 1, "the dropped action is counted")
   local tiny = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, marketOf = sells(1500),
     crafts = { { recipeID = 23, itemID = 423, cost = 1000, canCraft = 0 } } })
-  eq(#tiny.actions, 0, "a 50% return that makes 25 silver is not worth the click"); eq(tiny.dropped, 1, "and counted")
-  eq(P.Pays({ ret = P.MIN_RETURN, net = P.MIN_NET }), true, "exactly the minimums stay")
-  eq(P.Pays({ ret = P.MIN_RETURN - 1e-9, net = P.MIN_NET }), false, "a return under the minimum goes")
-  eq(P.Pays({ net = P.MIN_NET - 1 }), false, "a net under the minimum goes"); eq(P.Pays({ net = P.MIN_NET }), true, "no cost: stays")
+  eq(#tiny.actions, 1, "Min profit 0: a 50% return that makes 25 silver stays"); eq(tiny.dropped, 0, "and is not dropped")
+  local tinyDefault = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, marketOf = sells(1500), minProfit = P.DEFAULT_MIN_PROFIT,
+    crafts = { { recipeID = 23, itemID = 423, cost = 1000, canCraft = 0 } } })
+  eq(#tinyDefault.actions, 0, "the default Min profit (1g) leaves out the one that makes 25 silver"); eq(tinyDefault.small, 1, "and counts it under Min profit")
+  eq(P.MIN_NET, nil, "there is no second floor besides Min profit")
+  eq(P.Pays({ ret = P.MIN_RETURN, net = 1 }), true, "the minimum return stays whatever it nets")
+  eq(P.Pays({ ret = P.MIN_RETURN - 1e-9, net = 10 * G }), false, "a return under the minimum goes")
+  eq(P.Pays({ net = 1 }), true, "no cost: stays")
 
-  -- ## Minimum profit: actions that make less than settings.planMinProfit are left out and counted apart
-  eq(P.MinProfit({}), nil, "no minimum profit by default"); eq(P.MinProfit({ planMinProfit = 0 }), nil, "zero is no minimum")
-  eq(P.MinProfit({ planMinProfit = 10000 }), 10000, "minimum profit setting"); eq(P.MinProfit({ planMinProfit = -5 }), nil, "a negative minimum is ignored")
+  -- ## Minimum profit: actions whose expected net is under settings.planMinProfit are left out and counted apart
+  eq(P.MinProfit({}), P.DEFAULT_MIN_PROFIT, "1g by default"); eq(P.DEFAULT_MIN_PROFIT, 10000, "the default is 1g")
+  eq(P.MinProfit({ planMinProfit = 0 }), nil, "zero is no minimum")
+  eq(P.MinProfit({ planMinProfit = 20000 }), 20000, "minimum profit setting"); eq(P.MinProfit({ planMinProfit = -5 }), P.DEFAULT_MIN_PROFIT, "a negative minimum is the default")
+  eq(P.MinProfit({ planMinProfit = "x" }), P.DEFAULT_MIN_PROFIT, "not a number: the default")
   local small = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, minProfit = 5 * G,
     marketOf = function(id) return market({ sell = id == 424 and 2 * G or id == 425 and 2 * G - 100 or 10 * G + 500 }) end,
     crafts = { { recipeID = 24, itemID = 424, cost = G, canCraft = 0 },
@@ -254,6 +260,85 @@ return function(A, eq, fresh, NOW)
   local free = P.Build({ now = NOW, gold = 1e9, cut = 0, batch = 5, marketOf = sells(2 * G - 100),
     crafts = { { recipeID = 25, itemID = 425, cost = G, canCraft = 0 } } })
   eq(#free.actions, 1, "no minimum: every paying action stays"); eq(free.small, 0, "and none is counted")
+
+  -- ## Sniper Recommended deals (SniperPicks rows) as buys: the price Auctionator saw, not checked live
+  local pm = { [701] = market({ listed = 3 }), [702] = market({ demand = 1, listed = 10 }), [703] = market({ flooded = true, listed = 5 }),
+    [704] = deep, [705] = deep, [706] = deep, [707] = market({ listed = 5, sigma = 0.5 }) }
+  local pcounts = {}
+  local pctx = { stop = { [705] = true }, skip = { [706] = true }, cut = 0.05, hours = 48, counts = pcounts,
+    marketOf = function(id) return pm[id] end, seenOf = function(id) return id == 701 and 3 * 3600 or nil end }
+  local function pick(id, price) return { itemID = id, key = tostring(id), itemName = "Pick" .. id, current = price or G, safe = 3 * G, value = 3 * G } end
+  local picks = P.FromPicks({ pick(701), pick(702), pick(703), pick(704), pick(705), pick(706), pick(707), { itemID = 708, current = nil } }, pctx)
+  local byId = {}
+  for _, a in ipairs(picks) do byId[a.itemID] = a end
+  eq(#picks, 4, "the flooded, stop-posting, live-hit and unpriced picks are left out"); eq(pcounts.noData, 1, "the flooded one is counted")
+  eq(byId[701].kind, "buy", "a pick is a buy"); eq(byId[701].source, "picks", "from the picks"); eq(byId[701].target.kind, "pick", "a click opens its Recommended row")
+  eq(byId[701].qty, 1, "one unit, the listing Auctionator saw, though 3 are listed"); eq(byId[701].gold, G, "at the price Auctionator saw")
+  eq(byId[702].qty, 1, "one unit of a slow market too"); eq(byId[704].qty, 1, "listed units unknown: one unit")
+  eq(byId[701].seen, 3 * 3600, "seen: seconds since Auctionator saw the price"); eq(byId[702].seen, nil, "nil: today")
+  eq(byId[701].why:find("not checked live", 1, true) ~= nil, true, "the why says it was not checked live")
+  eq(byId[701].why:find("3h ago", 1, true) ~= nil, true, "and when Auctionator saw it"); eq(byId[702].why:find("today", 1, true) ~= nil, true, "or today")
+  eq(byId[701].whyEn:find("not checked live", 1, true) ~= nil, true, "the English why too")
+  eq(byId[701].confidence, "medium", "a steady market: medium, never high without a live check")
+  eq(P.FromPicks({ pick(707) }, pctx)[1].confidence, "low", "an unsteady market stays low")
+  local pdrop = {}
+  eq(#P.FromPicks({ pick(709, 29000) }, { cut = 0.05, hours = 48, counts = pdrop, marketOf = function() return deep end }), 0, "no unit pays: left out")
+  eq(pdrop.dropped, 1, "and counted")
+
+  -- Finish: live buys first, picks second; a pick wins over a disenchant or vendor deal of its item
+  local fm = function() return deep end
+  local win = P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(711) },
+    buys = { { itemID = 712, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } },
+    vendor = { { key = "pv", itemID = 711, kind = "under", price = G, vendor = 10 * G, profit = 9 * G },
+      { key = "pw", itemID = 712, kind = "under", price = G, vendor = 10 * G, profit = 9 * G } } })
+  local kindsOf = {}
+  for _, a in ipairs(win.actions) do kindsOf[a.itemID] = (kindsOf[a.itemID] and (kindsOf[a.itemID] .. ",") or "") .. a.kind .. ":" .. a.source end
+  eq(kindsOf[711], "buy:picks", "the pick alone: the vendor deal of its item is dropped"); eq(kindsOf[712], "buy:sniper", "a live hit still wins")
+  local live = P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(712) },
+    buys = { { itemID = 712, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(#live.actions, 1, "an item with a live hit gets no pick"); eq(live.actions[1].source, "sniper", "the hit")
+  -- an item the current scan searched gets no pick: bought (its hit gone, the units in the mail) or nothing cheap found
+  local searched = P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(713), pick(714) },
+    searched = { [713] = true } })
+  eq(#searched.actions, 1, "the searched item's pick is left out"); eq(searched.actions[1].itemID, 714, "the other stays")
+  -- an item ScanDiff saw sold out since is left out
+  local gone = P.FromPicks({ pick(715), pick(716) }, { cut = 0.05, hours = 48, marketOf = fm,
+    seenOf = function(id) return id == 715 and P.GONE or nil end })
+  eq(#gone, 1, "the sold-out pick is left out"); eq(gone[1].itemID, 716, "the other stays")
+
+  -- Min profit compares the expected net, not the profit if everything sells
+  local slowM = market({ demand = 1, listed = 10 })
+  local one = P.FromPicks({ pick(720) }, { cut = 0.05, hours = 48, marketOf = function() return slowM end })[1]
+  eq(one.net < one.profit, true, "slow market: the expected net is under the profit")
+  local mid = math.floor((one.net + one.profit) / 2)
+  local floored = P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, minProfit = mid, marketOf = function() return slowM end, picks = { pick(720) } })
+  eq(#floored.actions, 0, "profit reaches the floor, the expected net does not: left out"); eq(floored.small, 1, "and counted under Min profit")
+  eq(#P.Finish({ actions = {} }, { gold = 1e9, cut = 0.05, hours = 48, minProfit = math.floor(one.net), marketOf = function() return slowM end, picks = { pick(720) } }).actions, 1,
+    "a net at the floor stays")
+
+  -- Finish counts what is left out by reason
+  local rich = market({ sell = 4 * G })
+  local rm = { [731] = market({ sell = 6 * G }), [732] = rich, [733] = rich, [734] = rich, [735] = rich, [736] = rich,
+    [737] = market({ flooded = true }), [738] = rich, [739] = rich }
+  local why = P.Finish({ actions = {} }, { gold = 8 * G, cut = 0.05, hours = 48, minProfit = G, marketOf = function(id) return rm[id] end,
+    picks = { pick(731, 24000), pick(732, 19000), pick(733, 19000), pick(734, 19000), pick(735, 19000), pick(736, 19000),
+      pick(737), pick(738, 39000), pick(739, 30000) } })
+  eq(why.left.why.share, 1, "one is over a quarter of the amount on its item"); eq(why.left.why.gold, 1, "one is over what is left")
+  eq(why.left.why.slots, 0, "none lacks bag space"); eq(#why.rest, 2, "the two make the rest")
+  eq(why.noData, 1, "the flooded one counts as thin prices"); eq(why.dropped, 1, "the one no unit of which pays counts under the return")
+  eq(why.small, 1, "the one under Min profit counts")
+  local bags = P.Finish({ actions = {} }, { gold = 1e9, slots = 1, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(741), pick(742) } })
+  eq(bags.left.why.slots, 1, "no bag space is counted")
+
+  -- a bigger amount funds more of the picks
+  local many, manyMk = {}, {}
+  for i = 1, 8 do many[i] = pick(750 + i, 15000); manyMk[750 + i] = deep end
+  local function stepsAt(gold) return #P.Build({ now = NOW, gold = gold, cut = 0.05, hours = 48, marketOf = function(id) return manyMk[id] end, picks = many }).steps end
+  eq(stepsAt(10 * G), 6, "10g funds 6 of the 1.5g picks"); eq(stepsAt(50 * G), 8, "50g funds all 8")
+  -- a quarter of the amount on one item: a 1.5g pick needs 6g
+  local quarter = P.Build({ now = NOW, gold = 4 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } })
+  eq(#quarter.steps, 0, "4g: over a quarter on the pick"); eq(quarter.rest[1] and quarter.rest[1].blocked, "share", "and says why")
+  eq(#P.Build({ now = NOW, gold = 6 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } }).steps, 1, "6g: the pick fits its quarter")
 
   -- ## Concentration: at most P.MAX_SHARE of the amount on one item
   local spread = P.Build({ now = NOW, gold = 10 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
@@ -425,4 +510,41 @@ return function(A, eq, fresh, NOW)
   eq(p, 153, "today's price below the median: sells at today's price"); eq(src, "auctionator", "and says so")
   p, src = sell(2)
   eq(p, 100, "today's price above the median: the median"); eq(src, "market", "market value")
+
+  -- ## Recommended picks through P.Refresh and when Auctionator saw them
+  local house = A.ScanDiff.House("faction")
+  db.scanDiff = { [house] = { [761] = { { NOW - 2 * DAY, 5, G }, { NOW, 0 } }, [762] = { { NOW - 2 * DAY, 5, G }, { NOW, 4, G } },
+    [764] = { { NOW - 2 * 3600, 5, G }, { NOW - 3600, 0 } }, [765] = { { NOW - 2 * DAY, 0 }, { NOW - 2 * 3600, 4, G } },
+    [766] = { { NOW - 2 * DAY, 5, G }, { NOW - DAY, 0 } } } }
+  local seenOf = P.SeenOf(db, "faction", NOW)
+  eq(seenOf(761), P.GONE, "sold out at the last scan: gone"); eq(seenOf(762), 0, "seen at this moment")
+  eq(seenOf(764), P.GONE, "seen earlier today, sold out since: gone")
+  eq(seenOf(765), 2 * 3600, "sold out days ago, seen again today: its age")
+  eq(seenOf(766), nil, "sold out yesterday: not today's news, Auctionator's price stands")
+  eq(seenOf(763), nil, "never scanned: unknown"); eq(P.SeenOf(db, "faction", NOW + 30)(762), 30, "seconds since the sighting")
+  DM.Quality = function() return steady end -- restored below
+  local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
+    picks = function() return { { itemID = 762, itemName = "Pick", current = G } } end })
+  local got
+  for _, a in ipairs(picked.actions) do if a.itemID == 762 then got = a end end
+  eq(got ~= nil and got.source, "picks", "Refresh reads the picks into the plan"); eq(got and got.seen, 0, "with when Auctionator saw them")
+  local function refreshAt(invest, extra)
+    db.settings.planInvest = invest
+    local res = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
+      picks = function() return { { itemID = 762, itemName = "Pick", current = G }, { itemID = 764, itemName = "Gone", current = G } } end,
+      searched = extra })
+    db.settings.planInvest = nil
+    local n = 0
+    for _, a in ipairs(res.steps) do if a.source == "picks" then n = n + 1 end end
+    return res, n
+  end
+  local r0, n0 = refreshAt(0)
+  eq(r0.amount, 5000000, "Invest 0: the gold on hand"); eq(n0, 1, "and the pick is funded, the sold-out one is not")
+  local r1, n1 = refreshAt(1)
+  eq(r1.amount, 1, "Invest 1c: one copper"); eq(n1, 0, "funds no pick"); eq(r1.left.why.gold, 1, "the pick is over what is left")
+  local rc, nc = refreshAt(99999999999)
+  eq(rc.amount, 99999999999, "Invest at the gold cap"); eq(nc, 1, "funds the pick"); eq(rc.left.gold > 0, true, "and leaves the rest unused")
+  local _, ns = refreshAt(nil, function() return { [762] = true } end)
+  eq(ns, 0, "the item the scan searched: no pick through Refresh either")
+  DM.Quality = quality
 end
