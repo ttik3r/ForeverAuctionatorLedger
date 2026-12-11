@@ -115,6 +115,12 @@ return {
       P.eq(P.pro(), false, "Goblinomics while the AH is open is off by default")
       P.ah(false)
       P.open("settings")
+      -- FAL-299 put the switch behind the cog of the Goblinomics mode row (a less common setting)
+      local sp = P.view().pages.settings
+      local ctl = sp.keys.ahGoblinomics.control
+      for _, g in ipairs(sp.gears) do
+        if ctl:GetParent() == g.block.frame or ctl:GetParent():GetParent() == g.block.frame then P.click(g.cog) end
+      end
       local setting = "Goblinomics while the Auction House is open"
       P.click(setting)
       P.eq(A.DB.Get().settings.ahGoblinomics, true, "the General switch is saved")
@@ -163,10 +169,11 @@ return {
 
       -- Reset settings keeps the mode, and an import brings back a save that was in Goblinomics: either is the player's own
       -- doing during the visit, so closing the AH must not flip back to Ledger.
-      local function dataPage()
+      local function dataPage(tab)
         P.open("settings")
         local pg = P.view().pages.settings
         P.click(pg.rows.data)
+        P.click(pg.tabBars.data.buttons[tab]) -- FAL-299 split Data & backups into tabs
         return pg
       end
       local function action(pg, label)
@@ -188,7 +195,7 @@ return {
 
       P.step("export a Goblinomics save for the import")
       P.mode(true)
-      local pg = dataPage()
+      local pg = dataPage("export")
       action(pg, "Export string...")
       local box = AHLedgerExportFrame
       P.expect(box and box:IsShown(), "the export opens a copyable window")
@@ -198,7 +205,7 @@ return {
 
       P.step("reset settings during a visit that automatically switched mode")
       startVisit()
-      pg = dataPage()
+      pg = dataPage("danger")
       action(pg, "Reset settings...")
       local d = AHLedgerResetDialog
       if P.expect(d and d:IsShown(), "Reset settings asks first") then
@@ -212,7 +219,7 @@ return {
 
       P.step("import a save during a visit that automatically switched mode")
       startVisit()
-      pg = dataPage()
+      pg = dataPage("import")
       action(pg, "Import string...")
       local dlg = AHLedgerDataImportFrame
       if P.expect(dlg and dlg:IsShown(), "Import string opens the paste dialog") then
