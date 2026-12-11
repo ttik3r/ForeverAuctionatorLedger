@@ -1,9 +1,11 @@
--- The Ledger's own shopping list (FAL-321): items the player collects from the right-click menu of any item row, kept in
--- AHLEDGER_DB.shopping and mirrored to the Auctionator shopping list "Ledger Shopping" so they show on its Shopping tab.
---   AHLEDGER_DB.shopping = { { itemID = n, name = "Exact name" }, ... }   -- in the order they were added
--- Account-wide, outside settings (neither Reset touches it), in backups and the export string. It is a separate list from the
--- Targets list ("Ledger Targets" is rewritten whenever Targets refresh): the two never mix.
--- Nothing here buys or posts. An item is searched by its exact name with no price cap; the Auctionator list is only a list.
+-- The Ledger's own shopping list (FAL-321, FAL-373): items the player collects from the right-click menu of any item row,
+-- kept in AHLEDGER_DB.shopping, with how many of each to buy.
+--   AHLEDGER_DB.shopping = { { itemID = n, name = "Exact name", qty = 1..9999 }, ... }   -- in the order they were added
+-- Account-wide, outside settings (neither Reset touches it), in backups and the export string. Nothing is mirrored to
+-- Auctionator any more: the Shopping list window's Search on AH button starts a temporary Auctionator search with every
+-- entry (S.Terms, History.SearchAdvanced). The old permanent Auctionator list "Ledger Shopping" is deleted once
+-- (S.CleanupMirror, db.shoppingMirrorGone). The Targets list ("Ledger Targets") is a different list; the two never mix.
+-- Nothing here buys or posts. An item is searched by its exact name with no price cap.
 local A = AHLedger
 local L = A.L
 local S = {}
@@ -42,10 +44,29 @@ function S.Spec(e)
   return { searchString = e.name, isExact = true }
 end
 
-function S.Specs(db)
-  local specs = {}
-  for _, e in ipairs(store(db)) do specs[#specs + 1] = S.Spec(e) end
-  return specs
+S.MAX_QTY = 9999
+
+-- How many of the entry to buy: its saved quantity, 1 when it has none (or a bad one), at most MAX_QTY.
+function S.Qty(e)
+  local q = type(e) == "table" and tonumber(e.qty)
+  if not q then return 1 end
+  return math.max(1, math.min(S.MAX_QTY, math.floor(q)))
+end
+
+-- The terms of Auctionator's temporary search (Auctionator.API.v1.MultiSearchAdvanced): one per entry with a loaded name,
+-- its exact name and quantity. Second result: how many entries had no name and were left out.
+function S.Terms(db)
+  local terms, skipped = {}, 0
+  for _, e in ipairs(store(db)) do
+    local spec = S.Spec(e)
+    if spec then
+      spec.quantity = S.Qty(e)
+      terms[#terms + 1] = spec
+    else
+      skipped = skipped + 1
+    end
+  end
+  return terms, skipped
 end
 
 -- Puts the named list on Auctionator's side: an empty specs list deletes it (or, when Auctionator cannot delete one, empties
@@ -71,19 +92,26 @@ function S.Push(listName, specs)
   return nil, why
 end
 
--- Puts the Ledger Shopping list on Auctionator's side (S.Push). A push that has to wait for the Auction House waits
--- (db.shoppingPending, saved so a /reload or logout with the AH open loses nothing) and runs again when the AH closes or
--- at the next login.
-function S.Sync(db)
-  local ok, why = S.Push(S.LIST_NAME, S.Specs(db))
-  db.shoppingPending = why == A.History.WAIT_AH or nil
-  if ok then return true end
+-- The old permanent Auctionator list "Ledger Shopping" (written before FAL-373) is deleted once, and only on a save where
+-- the Ledger wrote it: one with shopping entries or an old waiting push (db.shoppingPending). On any other save a list of
+-- that name is the player's own and stays; the cleanup is marked done at once. db.shoppingPending then means "ours, not
+-- deleted yet", so the decision holds while the delete waits for the Auction House (S.Push) and runs again when the AH
+-- closes or at the next login, until Auctionator has no such list (db.shoppingMirrorGone, saved). Without Auctionator's
+-- shopping list API nothing happens and nothing is marked.
+function S.CleanupMirror(db)
+  if db.shoppingMirrorGone then db.shoppingPending = nil; return true end
+  if not (db.shoppingPending or #store(db) > 0) then db.shoppingMirrorGone = true; return true end
+  db.shoppingPending = true
+  local H = A.History
+  if not (H and H.CanCreateShoppingList()) then return true end
+  local ok, why = S.Push(S.LIST_NAME, {})
+  if ok then db.shoppingMirrorGone, db.shoppingPending = true, nil; return true end
   return nil, why
 end
 
 -- Any other named list (FAL-366: a Market watch group): the same push, whose waiting state is kept per list name in
--- db.shoppingLists[name] = specs (saved too), so several lists wait at once without overwriting each other or the Ledger
--- Shopping list. A newer send for the same name replaces its waiting specs. A name pushed or queued is kept in
+-- db.shoppingLists[name] = specs (saved too), so several lists wait at once without overwriting each other. A newer send
+-- for the same name replaces its waiting specs. A name pushed or queued is kept in
 -- db.shoppingSent[name] = true: the Ledger owns that list from then on (S.WasSent). Same return as S.Push.
 function S.SendList(db, listName, specs)
   local ok, why = S.Push(listName, specs)
@@ -106,7 +134,7 @@ function S.WasSent(db, listName)
   return type(db.shoppingSent) == "table" and db.shoppingSent[listName] == true
 end
 
--- Is it the name of a list the Ledger fills on its own (Ledger Shopping, Targets, Crafts, Disenchant, Vendor, Craft
+-- Is it the name of a list the Ledger fills on its own (the old Ledger Shopping, Targets, Crafts, Disenchant, Vendor, Craft
 -- Vendor, Level up, the AH panel's "Ledger")? S.SendList never takes one of those.
 function S.OwnList(listName)
   if listName == S.LIST_NAME then return true end
@@ -119,8 +147,7 @@ end
 
 -- Is a push waiting for the Auction House to close?
 function S.Pending(db, listName)
-  if listName and listName ~= S.LIST_NAME then return type(db.shoppingLists) == "table" and db.shoppingLists[listName] ~= nil end
-  return db.shoppingPending == true
+  return type(db.shoppingLists) == "table" and db.shoppingLists[listName] ~= nil
 end
 
 -- A push that waited for the Auction House runs once it closes (a frame later, so the AH frame is hidden by then), or at
@@ -131,7 +158,7 @@ local function retry()
   local function failed(ok, why)
     if not ok and why ~= A.History.WAIT_AH then A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
   end
-  if db.shoppingPending then failed(S.Sync(db)) end
+  S.CleanupMirror(db) -- a failure is tried again at the next close or login
   if type(db.shoppingLists) == "table" then
     local names = {}
     for name in pairs(db.shoppingLists) do names[#names + 1] = name end
@@ -144,34 +171,45 @@ A.Events.Register("AUCTION_HOUSE_CLOSED", function()
 end)
 A.Events.Register("PLAYER_LOGIN", retry)
 
-local function changed(db)
+local function changed()
   version = version + 1
-  local ok, why = S.Sync(db)
   if A.Data and A.Data.Changed then A.Data.Changed() end
-  return ok, why
 end
 
 -- Puts the item on the list. name: its exact name (nil: the client's name for it). Returns true (added) or false (it was
--- on it already), then a reason when the Auctionator side could not be written (the Ledger's list is kept anyway);
--- nil and a reason when the item has no name yet.
+-- on it already); nil and a reason when the item has no name yet.
 function S.Add(db, itemID, name)
   if type(itemID) ~= "number" then return nil, L["nothing to put on a shopping list for %s"]:format(L["this row"]) end
   if indexOf(db, itemID) then return false end
   name = name or A.Market.NameOf(itemID)
   if type(name) ~= "string" or name == "" then return nil, L["name not loaded yet"] end
   local list = store(db)
-  list[#list + 1] = { itemID = itemID, name = name }
-  local _, why = changed(db)
-  return true, why
+  list[#list + 1] = { itemID = itemID, name = name, qty = 1 }
+  changed()
+  return true
 end
 
--- Takes the item off the list. Returns whether it was on it, then the Auctionator side's reason when it failed.
+-- Sets how many of the item to buy (clamped to 1..MAX_QTY, whole numbers; anything else reads as 1). Returns the saved
+-- quantity, or nil when the item is not on the list.
+function S.SetQty(db, itemID, qty)
+  local i = type(itemID) == "number" and indexOf(db, itemID)
+  if not i then return nil end
+  local e = store(db)[i]
+  local q = S.Qty({ qty = qty })
+  if e.qty ~= q then
+    e.qty = q
+    changed()
+  end
+  return q
+end
+
+-- Takes the item off the list. Returns whether it was on it.
 function S.Remove(db, itemID)
   local i = type(itemID) == "number" and indexOf(db, itemID)
   if not i then return false end
   table.remove(store(db), i)
-  local _, why = changed(db)
-  return true, why
+  changed()
+  return true
 end
 
 -- On the list: off it; else on it. Returns true (now on it), false (now off it), or nil and a reason.
@@ -185,12 +223,12 @@ function S.Toggle(db, itemID, name)
   return true
 end
 
--- Drops every entry (and Auctionator's list); returns how many there were.
+-- Drops every entry; returns how many there were.
 function S.Clear(db)
   local n = S.Count(db)
   if n == 0 then return 0 end
   db.shopping = {}
-  changed(db)
+  changed()
   return n
 end
 

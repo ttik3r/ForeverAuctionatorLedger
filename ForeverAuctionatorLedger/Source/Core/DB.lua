@@ -52,8 +52,9 @@ local function defaults()
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
     ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
-    shopping = {},     -- { { itemID, name } }: the Ledger Shopping list, see Ledger/Shopping
-    -- shoppingPending = true: its push to Auctionator waits for the AH to close or the next login, see Ledger/Shopping
+    shopping = {},     -- { { itemID, name, qty } }: the shopping list, see Ledger/Shopping
+    -- shoppingMirrorGone = true: the old Auctionator list "Ledger Shopping" has been deleted (once), see Ledger/Shopping
+    -- shoppingPending = true: that list is the Ledger's (written before FAL-373) and its delete has not run yet, see Ledger/Shopping
     -- shoppingLists = { [list name] = specs }: other Auctionator lists (a Market watch group) whose push waits the same way
     -- shoppingSent = { [list name] = true }: the lists S.SendList has written, so a list of that name is the Ledger's, see Ledger/Shopping
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
@@ -811,7 +812,7 @@ local function migrate(db, from, init)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
   if type(db.ignoredItems) ~= "table" then db.ignoredItems = {} end -- items left out of every list (Ledger/IgnoredItems)
-  if type(db.shopping) ~= "table" then db.shopping = {} end -- the Ledger Shopping list (Ledger/Shopping)
+  if type(db.shopping) ~= "table" then db.shopping = {} end -- the shopping list (Ledger/Shopping)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
@@ -1121,6 +1122,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
   AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.shopping = old.shopping or AHLEDGER_DB.shopping
+  AHLEDGER_DB.shoppingMirrorGone = old.shoppingMirrorGone
   AHLEDGER_DB.shoppingPending = old.shoppingPending
   AHLEDGER_DB.shoppingLists = old.shoppingLists
   AHLEDGER_DB.shoppingSent = old.shoppingSent

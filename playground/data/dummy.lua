@@ -272,6 +272,7 @@ function D.day0() return PG.BASE - PG.BASE % DAY - 200 * DAY end
 function D.today() return math.floor((PG.BASE - D.day0()) / DAY) end
 
 D.shoppingLists = {}
+D.advancedSearches = {} -- the terms of every MultiSearchAdvanced call, oldest first
 
 function D.buildAuctionator(seed)
   local rnd = newRng(seed * 31 + 7)
@@ -381,6 +382,16 @@ function D.installAuctionator(o)
         assert(list, "AlterShoppingListItem: no list " .. tostring(name))
         for i, v in ipairs(list) do if v == old then list[i] = new; return end end
         error("AlterShoppingListItem: no such entry")
+      end,
+      -- Auctionator's temporary search (its terms are tables with a searchString); like the real one it needs the AH open.
+      MultiSearchAdvanced = function(caller, terms)
+        assert(type(terms) == "table", "MultiSearchAdvanced: bad arguments")
+        for i, t in ipairs(terms) do
+          assert(type(t) == "table" and type(t.searchString) == "string", "MultiSearchAdvanced: term " .. i .. " must have searchString key")
+        end
+        assert(type(AuctionHouseFrame) == "table" and AuctionHouseFrame:IsShown(), "Auction house is not open")
+        D.advancedSearches[#D.advancedSearches + 1] = terms
+        PG.addChat("|cff999999[playground] Auctionator temporary search with " .. #terms .. " terms|r")
       end,
       DeleteShoppingListItem = function(caller, name, item)
         local list = D.shoppingLists[name]

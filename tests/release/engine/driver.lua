@@ -118,7 +118,8 @@ function Driver.new(ctx)
   end
 
   -- Clicks a control the way a player does: the mouse onto it, down, up. o: { button = "RightButton", shift, ctrl,
-  -- alt, quiet = no finding when it is missing }. Returns true when the click landed on the control (or a child).
+  -- alt, quiet = no finding when it is missing, dx / dy = pixels from its middle (a row whose middle is another control) }.
+  -- Returns true when the click landed on the control (or a child).
   function P.click(target, o)
     o = o or {}
     local c = P.find(target)
@@ -132,6 +133,7 @@ function Driver.new(ctx)
       end
       return false
     end
+    c.x, c.y = c.x + (o.dx or 0), c.y + (o.dy or 0)
     PG.tick(0)
     PG.mouseMove(c.x, PG.SH - c.y)
     local got = PG.hover
@@ -148,14 +150,16 @@ function Driver.new(ctx)
   function P.altClick(target, o) o = o or {}; o.alt = true; return P.click(target, o) end
 
   -- Moves the mouse onto a control (or a frame that only shows a tooltip) and returns the tooltip text (plain) or nil.
-  function P.hover(target)
+  function P.hover(target, o)
     local c = P.find(target)
+    o = o or {}
     if not c and type(target) == "table" and target.GetCenter then
       local x, y = target:GetCenter()
       if x then c = { f = target, x = x, y = y } end
     end
     if not c then P.emit("missing-control", "fail", "hover " .. describe(target), "nothing to hover: " .. describe(target)); return nil end
-    act("hover " .. describe(target), false, function() PG.mouseMove(c.x, PG.SH - c.y) end)
+    local x, y = c.x + (o.dx or 0), c.y + (o.dy or 0)
+    act("hover " .. describe(target), false, function() PG.mouseMove(x, PG.SH - y) end)
     return P.tooltip()
   end
   function P.tooltip()
