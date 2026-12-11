@@ -2171,7 +2171,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Opens Settings > Goblinomics > Recommended: min listed per day, stock cap, recommendations searched per scan."] = "Открывает Настройки > Goblinomics > Рекомендуемое: мин. выставлено в день, лимит запаса, рекомендаций за сканирование."
   L["No deals at or under your Max price: %d hidden."] = "Нет сделок не дороже вашей макс. цены: скрыто %d."
   L["Current Max price: %s"] = "Текущая макс. цена: %s"
-  L["Item name, id or shift-click an item"] = "Название, id или Shift-клик по предмету"
+  L["Item name, id or shift-click an item"] = "Название, id или Shift-клик"
   L["Type an item name or id, or shift-click an item into the box."] = "Введите название или id предмета либо Shift-кликните предмет в поле."
   L["No item called \"%s\" is known yet. Shift-click the item into the box instead."] = "Предмет «%s» пока неизвестен. Лучше Shift-кликните предмет в поле."
   L["Undo add"] = "Отменить добавление"

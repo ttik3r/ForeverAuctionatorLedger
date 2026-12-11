@@ -2984,7 +2984,7 @@ do
     local SP, Snp = A.SniperPicks, A.Sniper
     local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
     SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
-      volatile = 0, lowVolume = 0, flooded = 0, held = 0 } end
+      volatile = 0, lowVolume = 0, flooded = 0, held = 0, over = 0 } end
     dp:RefreshSnipe()
     local ptext = dp.plist.empty:GetText() or ""
     check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
@@ -3004,16 +3004,17 @@ do
     local SP, U, s = A.SniperPicks, A.Util, A.DB.Get().settings
     local computeKept, minKept, maxKept = SP.Compute, s.sniperMinProfit, s.sniperMaxPrice
     local prices = { 10000, 20000, 50000, 100000 } -- profit 120000 - price: 11g, 10g, 7g, 2g
-    SP.Compute = function() -- honours Min profit as the walk does
-      local rows, low = {}, 0
+    SP.Compute = function(o) -- honours Min profit as the walk does and Max price as Compute does
+      local rows, low, over = {}, 0, 0
       for i, p in ipairs(prices) do
-        if 120000 - p < SP.MinProfit(A.DB.Get().settings) then low = low + 1 else
+        if 120000 - p < SP.MinProfit(A.DB.Get().settings) then low = low + 1
+        elseif o and o.maxPrice and p > o.maxPrice then over = over + 1 else
           rows[#rows + 1] = { itemID = 9200 + i, key = tostring(9200 + i), current = p, safe = 150000, value = 150000, volume = 20,
             pct = p / 150000, profit = 120000 - p, days = 5, held = 0, score = 120000 - p }
         end
       end
       return rows, { seen = #prices, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
-        lowProfit = low, held = 0, picked = #rows }
+        lowProfit = low, held = 0, over = over, picked = #rows }
     end
     s.sniperMinProfit, s.sniperMaxPrice = nil, nil
     dp:RefreshSnipe(); tickSeconds(0.2)
@@ -4164,7 +4165,7 @@ do
           volume = 20, pct = p / 30000, profit = 28500 - p, days = 5, held = 0, score = 28500 - p }
       end
       return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
-        lowProfit = 0, held = 0, picked = count }
+        lowProfit = 0, held = 0, over = 0, picked = count }
     end
     local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred
       local fs

@@ -11,13 +11,15 @@
 --                   rests on), pct (current / value), profit (per unit after the cut), volume (median listed per
 --                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
 --                   opts.limit (P.LIMIT). st: counts of why items dropped out:
---                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, notCheap, lowProfit, held, picked }.
+--                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, notCheap, lowProfit, held, over,
+--                   picked }; over: priced above opts.maxPrice, picked: rows before the limit.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
 --                   all read at it), qualityOf(key, now) -> DealMath.Quality result, currentOf(key), ageOf(itemID),
 --                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, keepOf(itemID) -> units to hold or nil
 --                   (no limit), cut, pct, minVolume, minProfit,
---                   limit }. Called without opts the result is memoised in two parts. The walk over every
+--                   limit, maxPrice (copper per unit; rows priced above it go before the limit) }. Called without
+--                   opts, or with maxPrice alone, the result is memoised in two parts. The walk over every
 --                   Auctionator item (the price side, ~0.5 s on real saves) runs in the background, P.FRAME_MS of
 --                   profiler time per frame; until it is done Compute returns the last walk's result (st.pending
 --                   and no rows when there is none yet). A walk starts at once when the settings or the AH change;
@@ -30,8 +32,8 @@
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
 --   MinVolume(s) / MinProfit(s) / ScanTop(s)   the settings with their defaults (s = db.settings). MinProfit is the
 --                   Sniper tab's Min profit box.
---   MaxPrice(s)     the Sniper tab's Max price box (copper per unit, nil = no limit): the Recommended view hides the
---                   rows priced above it; the picks themselves and what Scan searches stay as they are.
+--   MaxPrice(s)     the Sniper tab's Max price box (copper per unit, nil = no limit): the Recommended view passes it
+--                   to Compute as opts.maxPrice; what Scan searches (ScanIDs) and Plan stay without it.
 -- Score = profit per unit, x (1 + the item's realised flip ROI, capped at 1) when you flipped it 2 or more
 -- times at a profit (Flips.ItemROI): items you have resold well before rank higher.
 local A = AHLedger
@@ -244,9 +246,10 @@ end
 function P.Compute(opts)
   opts = opts or {}
   local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0, lowProfit = 0,
-    held = 0, picked = 0 }
+    held = 0, over = 0, picked = 0 }
   if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
-  local shared = next(opts) == nil
+  local maxP = opts.maxPrice
+  local shared = next(opts) == nil or next(opts) == "maxPrice" and next(opts, "maxPrice") == nil
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local s = db.settings or {}
   local ah = opts.ah or A.Sniper.ResaleAH()
@@ -268,7 +271,10 @@ function P.Compute(opts)
       if not s then st.pending = true; return {}, st end
     end
     sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), math.floor(now / 60) }, ":")
-    if memo and memo.scan == s and memo.sig == sig then return memo.rows, memo.st end
+    -- one memo without Max price (ScanIDs, Plan, Chime) and one for the latest Max price (the Recommended view)
+    if not (memo and memo.scan == s and memo.sig == sig) then memo = { scan = s, sig = sig } end
+    local m = maxP and memo.capped or memo.none
+    if m and m.maxP == maxP then return m.rows, m.st end
     cands = s.cands
     for k, v in pairs(s.st) do st[k] = v end
   else
@@ -279,7 +285,9 @@ function P.Compute(opts)
   c.heldOf = opts.heldOf or function(id) return P.Held(id, db, now) end
   local rows = {}
   for _, cand in ipairs(cands) do
-    if not A.IgnoredItems.Is(db, cand.itemID) then -- an ignored item (Ledger/IgnoredItems.lua) is no pick
+    if A.IgnoredItems.Is(db, cand.itemID) then -- an ignored item (Ledger/IgnoredItems.lua) is no pick
+    elseif maxP and cand.current > maxP then st.over = st.over + 1
+    else
       local r = pick(cand, c)
       if r then rows[#rows + 1] = r else st.held = st.held + 1 end
     end
@@ -287,7 +295,10 @@ function P.Compute(opts)
   st.picked = #rows
   rank(rows)
   for i = #rows, limit + 1, -1 do rows[i] = nil end
-  if shared then memo = { scan = s, sig = sig, rows = rows, st = st } end
+  if shared then
+    local m = { maxP = maxP, rows = rows, st = st }
+    if maxP then memo.capped = m else memo.none = m end
+  end
   return rows, st
 end
 

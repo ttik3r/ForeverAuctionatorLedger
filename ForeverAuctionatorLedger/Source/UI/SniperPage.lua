@@ -210,11 +210,12 @@ function UI.CreateSniperPage(parent, ctx)
   page.riskyButton = riskyBtn
   -- Snipe, Recommended view only: Min profit (settings.sniperMinProfit, SniperPicks.MinProfit: profit per unit after the
   -- AH cut; empty = the default, 0 = any profit) and Max price (settings.sniperMaxPrice, SniperPicks.MaxPrice: price now
-  -- per unit; empty = no limit) open the bar on the left. The list follows them as you type (UI.MoneyBox live).
+  -- per unit; empty = no limit) open the bar on the left. The list follows them as you type (UI.MoneyBox live). An
+  -- amount over SniperPicks' 1e12 bound is saved as the bound (past it MinProfit would fall back to the default).
   local Picks = A.SniperPicks
   local function saveFilter(key)
     return function(v)
-      UI.Settings()[key] = v and (v > 0 or key == "sniperMinProfit") and v or nil
+      UI.Settings()[key] = v and (v > 0 or key == "sniperMinProfit") and math.min(v, 1e12) or nil
       page:RefreshSnipe()
     end
   end
@@ -1094,18 +1095,18 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, elist.sortKey, elist.sortAsc)
   end
 
-  -- Recommended rows: a copy of SniperPicks.Compute (its memo keeps the rank order ScanIDs reads), less the rows above
-  -- Max price, sorted by the header. Rows under a Min profit raised since the last walk go at once (the walk at the new
-  -- minimum follows); a lowered one brings its rows when that walk is done. Also returns the rows above Max price and
-  -- the rows waiting on that walk.
+  -- Recommended rows: a copy of SniperPicks.Compute at the Max price (rows above it go before Compute's limit, so
+  -- cheap deals ranked low still show), sorted by the header. Rows under a Min profit raised since the last walk go at
+  -- once (the walk at the new minimum follows); a lowered one brings its rows when that walk is done. Also returns the
+  -- rows waiting on that walk.
   function page:PickRows()
-    local all, st = Picks.Compute()
     local s = UI.Settings()
-    local minP, maxP = Picks.MinProfit(s), Picks.MaxPrice(s)
-    local rows, over, waiting = {}, 0, 0
+    local maxP = Picks.MaxPrice(s)
+    local all, st = Picks.Compute(maxP and { maxPrice = maxP } or nil)
+    local minP = Picks.MinProfit(s)
+    local rows, waiting = {}, 0
     for _, r in ipairs(all) do
-      if maxP and r.current > maxP then over = over + 1
-      elseif r.profit < minP then waiting = waiting + 1
+      if r.profit < minP then waiting = waiting + 1
       else
         r.itemName = M.NameOf(r.itemID)
         if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
@@ -1113,7 +1114,7 @@ function UI.CreateSniperPage(parent, ctx)
         rows[#rows + 1] = r
       end
     end
-    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st, over, waiting
+    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st, waiting
   end
 
   -- Min profit and Max price show on Recommended alone; a box you are typing in keeps its text. True when the saved
@@ -1145,15 +1146,15 @@ function UI.CreateSniperPage(parent, ctx)
     if changed then self:ArrangeBar() end
     local rows = self:EditorRows()
     self.entries = rows
-    local picks, st, over, waiting = self:PickRows()
+    local picks, st, waiting = self:PickRows()
     self.picks = picks
-    picksChip:SetLabel(L["Recommended (%d)"]:format(math.max(0, st.picked - over - waiting)))
+    picksChip:SetLabel(L["Recommended (%d)"]:format(#picks))
     listChip:SetLabel(L["My list (%d)"]:format(#rows))
     picksChip.fit(); listChip.fit()
     if lv then elist:SetRows(rows) else
       plist:SetRows(picks)
-      if over > 0 and #picks == 0 and waiting == 0 then
-        plist:SetEmptyText(L["No deals at or under your Max price: %d hidden."]:format(over) .. "\n"
+      if st.over > 0 and #picks == 0 and waiting == 0 then
+        plist:SetEmptyText(L["No deals at or under your Max price: %d hidden."]:format(st.over) .. "\n"
           .. L["Current Max price: %s"]:format(U.CoinsShort(Picks.MaxPrice(s))))
       else
         plist:SetEmptyText(picksEmpty(st, waiting > 0))

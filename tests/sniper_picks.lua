@@ -84,6 +84,14 @@ return function(A, eq, fresh, NOW)
 
   rows = run({ limit = 1 })
   eq(#rows, 1, "picks: limit")
+  -- Max price goes before the limit: a cheaper deal ranked below the limit takes the place of the dearer one
+  local boost = function(id) return id == 11 and { flips = 3, avgROI = 0.4 } or nil end
+  rows = run({ limit = 1, roiOf = boost })
+  eq(rows[1].itemID, 11, "picks: without Max price the boosted 650 deal fills the limit")
+  rows, _, st = run({ limit = 1, roiOf = boost, maxPrice = 620 })
+  eq(#rows == 1 and rows[1].itemID, 1, "picks: Max price 620 drops the 650 deal before the limit, the 600 deal shows")
+  eq(st.over, 1, "picks: rows over Max price counted")
+  eq(st.picked, 1, "picks: picked counts the rows under Max price")
 
   -- ## Held: bags, bank and mail of every character plus open auctions; ignored characters left out
   fresh()
