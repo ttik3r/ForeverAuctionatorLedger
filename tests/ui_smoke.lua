@@ -2751,6 +2751,26 @@ do
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
     "Recommended shows neither deals nor why there are none")
+  do -- FAL-398: empty Recommended and Sniper results under a threshold name the active value in a second line
+    local SP, Snp = A.SniperPicks, A.Sniper
+    local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
+    SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
+      volatile = 0, lowVolume = 0, flooded = 0, held = 0 } end
+    dp:RefreshSnipe()
+    local ptext = dp.plist.empty:GetText() or ""
+    check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
+      "Recommended: the empty list should show the current min profit: " .. ptext)
+    check(ptext:find("\n" .. A.L["Current max price: %s%% of the usual price"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
+      "Recommended: the empty list should show the current max price: " .. ptext)
+    Snp.Status = function() local r = statusKept(); r.open, r.total, r.done = true, 3, true; return r end
+    Snp.BuyList = function() return { rows = {}, hidden = 0, small = 2, minProfit = 12345, picked = 0, spent = 0, expected = 0 } end
+    dp:RefreshScan()
+    local rtext = dp.rlist.empty:GetText() or ""
+    check(rtext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(12345)), 1, true),
+      "Sniper results: the empty list should show the current min profit: " .. rtext)
+    SP.Compute, Snp.Status, Snp.BuyList = computeKept, statusKept, buyKept
+    dp:RefreshSnipe()
+  end
   click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
   check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
   check(visibleTexts():find("My list is empty", 1, true), "empty snipe list text missing")
@@ -3782,6 +3802,8 @@ do
     check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
     check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
       "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
+    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Current min profit: %s"]:format(U.CoinsShort(9999990000)), 1, true),
+      "Plan: the empty list should show the current min profit: " .. tostring(pv.list.empty:GetText()))
     type_(pv.minBox, "")
     check(db.settings.planMinProfit == nil and pv.minBox:GetText() == "" and A.Plan.MinProfit(db.settings) == A.Plan.DEFAULT_MIN_PROFIT,
       "an empty box goes back to the default Min profit")

@@ -625,8 +625,13 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.flooded, L["%d cheap only because far more are listed than usual"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
     add(st.held, L["%d you already hold enough of (Targets)"])
+    local hint = ""
+    if st.lowProfit > 0 then hint = "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
+    if st.notCheap > 0 then
+      hint = hint .. "\n" .. L["Current max price: %s%% of the usual price"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
+    end
     return L["No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper."]:format(
-      st.seen, table.concat(parts, ", "))
+      st.seen, table.concat(parts, ", ")) .. hint
   end
 
   function page:SetView(which)
@@ -1005,7 +1010,8 @@ function UI.CreateSniperPage(parent, ctx)
     elseif st.total == 0 then empty = L["Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."]
     elseif st.done then
       empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show risky to see them."] or L["%s low-trust listings hidden. Click Show risky to see them."]):format(hidden)
-        or smallText and L["No listings at or below your thresholds: %s (Settings > Goblinomics > Min profit per deal)."]:format(smallText)
+        or smallText and (L["No listings at or below your thresholds: %s (Settings > Goblinomics > Min profit per deal)."]:format(smallText)
+          .. "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(list2.minProfit)))
         or L["No listings at or below your thresholds. Scan again from the AH panel."]
     else empty = L["No listings below your thresholds yet. Keep pressing Scan on the AH panel's Sniper tab or the Scan key."] end
     rlist:SetEmptyText(empty)
