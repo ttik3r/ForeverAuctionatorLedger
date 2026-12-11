@@ -2205,6 +2205,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%d under %s profit per unit"] = "%d 个每件利润低于 %s"
   L["%d you already hold enough of (Targets)"] = "%d 个你已持有足够数量（目标）"
   L["No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper."] = "目前没有好价。查看了 %d 个物品：%s。可在推荐设置中调整限制，或在狙击下更改“默认购买价”。"
+  L["Current max price: %s%% of the usual price"] = "当前最高价格：常规价的 %s%%"
   L["%d bought, %d resold"] = "已购买 %d，已转售 %d"
   L["%s stuck"] = "%s 滞销"
   L["%s too recent"] = "%s 太新"

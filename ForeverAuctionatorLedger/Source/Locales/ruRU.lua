@@ -2205,6 +2205,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%d under %s profit per unit"] = "%d с прибылью меньше %s за штуку"
   L["%d you already hold enough of (Targets)"] = "%d уже есть в достатке (Цели)"
   L["No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper."] = "Сейчас выгодных сделок нет. Проверено предметов: %d: %s. Измените лимиты в «Рекомендуемых настройках» или «Цену покупки по умолчанию» в разделе Снайпер."
+  L["Current max price: %s%% of the usual price"] = "Текущая макс. цена: %s%% от обычной"
   L["%d bought, %d resold"] = "куплено %d, перепродано %d"
   L["%s stuck"] = "%s зависло"
   L["%s too recent"] = "%s слишком недавно"

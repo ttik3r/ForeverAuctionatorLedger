@@ -2205,6 +2205,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%d under %s profit per unit"] = "%d con menos de %s de beneficio por unidad"
   L["%d you already hold enough of (Targets)"] = "%d de los que ya tienes suficientes (Objetivos)"
   L["No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper."] = "No hay ofertas ahora. Se revisaron %d objetos: %s. Ajusta los límites en Ajustes recomendados o cambia \"Precio de compra predeterminado\" en Francotirador."
+  L["Current max price: %s%% of the usual price"] = "Precio máximo actual: %s%% del precio habitual"
   L["%d bought, %d resold"] = "%d comprados, %d revendidos"
   L["%s stuck"] = "%s atascados"
   L["%s too recent"] = "%s demasiado recientes"
