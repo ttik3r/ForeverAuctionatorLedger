@@ -26,7 +26,7 @@
 --            price - price, chance 1 (a vendor always buys), no AH cut, no deposit; the P.VENDOR_LIMIT best
 -- Supply and demand (P.UnitChance): the market (ctx.marketOf, DealMath) takes demand units a day; the k-th unit of
 -- yours on it (counting what you hold and list, then the crafts in the plan, then the buys) sells within the horizon
--- with DealMath.Marginal, never above your own sell chance (SellChance) when you have one. So every unit you add
+-- with DealMath.Marginal, your own sell chance (SellChance) blended in by DealMath.OwnScale. So every unit you add
 -- sells less often and the quantity stops where the market is full. An item whose price data cannot be trusted
 -- (DealMath.Quality: stale, under 3 days, too volatile, no demand known; under DealMath.MIN_VOLUME listed a day
 -- without sales of your own) gets no action and is counted (noData).
@@ -161,12 +161,10 @@ function P.Pays(a) return (a.ret == nil or a.ret >= P.MIN_RETURN) and (a.net or 
 
 local function unitsText(v) return v < 10 and string.format("%.1f", v) or tostring(math.floor(v + 0.5)) end
 
--- Chance the k-th unit of yours on m's market sells within hours: DealMath.Marginal at the market's demand, at most
--- your own sell chance (m.own) when you have one.
+-- Chance the k-th unit of yours on m's market sells within hours: DealMath.Marginal at the market's demand, with your
+-- own sell chance (m.own) blended in (DealMath.OwnScale).
 function P.UnitChance(m, k, hours)
-  local p = DM.Marginal(m.demand, hours / 24, k, m.listed)
-  if m.own and m.own.chance then p = math.min(p, m.own.chance) end
-  return p
+  return DM.OwnScale(DM.Marginal(m.demand, hours / 24, k, m.listed), m, hours / 24)
 end
 
 -- Counts item id once in counts.noData (counts.seen holds the items already counted). Returns nothing.
@@ -350,8 +348,7 @@ function P.FromDE(rows, ctx)
           if m and m.ok then
             local have = (ctx.haveOf and ctx.haveOf(mat.id) or 0) + (queued[mat.id] or 0)
             yields[mat.id] = (yields[mat.id] or 0) + u
-            c = (DM.Sold(m.demand, hours / 24, have + u, m.listed) - DM.Sold(m.demand, hours / 24, have, m.listed)) / u
-            if m.own and m.own.chance then c = math.min(c, m.own.chance) end
+            c = DM.OwnScale((DM.Sold(m.demand, hours / 24, have + u, m.listed) - DM.Sold(m.demand, hours / 24, have, m.listed)) / u, m, hours / 24)
             known = true
           end
           w, sum = w + share * c, sum + share

@@ -140,13 +140,15 @@ function SC.Steps(db, now)
     function() outcomesOf(A.Archive.View(db, startT)) end }
 end
 
--- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, lastT }; created when nil); returns e.
+-- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, closed (postings sold out, cancelled or ended),
+-- lastT }; created when nil); returns e.
 function SC.Add(e, x)
-  if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, lastT = 0 } end
+  if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, closed = 0, lastT = 0 } end
   e.sold = e.sold + x.sold
   e.unitDays = e.unitDays + x.unitDays
   e.hours = e.hours + x.days * 24
   e.posts = e.posts + 1
+  if x.closed then e.closed = e.closed + 1 end
   if x.lastT > e.lastT then e.lastT = x.lastT end
   return e
 end
@@ -229,13 +231,14 @@ function SC.FromCounts(S, H, lambda0, hours, maxPrior)
 end
 
 -- Chance info of an exposure summary e (SC.Add; nil = no postings, the prior only) within `hours`: FromCounts
--- plus sold, unitDays, hours (listed), posts, ageDays (since the last posting or sale, nil without data), confidence,
--- horizon (= hours asked), text.
+-- plus sold, unitDays, hours (listed), posts, closed, ageDays (since the last posting or sale, nil without data),
+-- confidence, horizon (= hours asked), text.
 function SC.FromSummary(e, lambda0, hours, now)
   local S, H = e and e.sold or 0, e and e.unitDays or 0
   local r = SC.FromCounts(S, H, lambda0, hours, SC.PRIOR_SALES)
   local conf = SC.Confidence(e, now)
   r.sold, r.unitDays, r.hours, r.posts = S, H, e and e.hours or 0, e and e.posts or 0
+  r.closed = e and e.closed or 0
   r.ageDays = e and e.lastT > 0 and (now - e.lastT) / 86400 or nil
   r.confidence, r.horizon = conf, hours
   if conf == "inferred" then
@@ -258,7 +261,7 @@ function SC.Chance(itemID, opts)
   local n = opts.name and b.byName[opts.name]
   if e and n then
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
-      posts = e.posts + n.posts, lastT = math.max(e.lastT, n.lastT) }
+      posts = e.posts + n.posts, closed = e.closed + n.closed, lastT = math.max(e.lastT, n.lastT) }
   end
   local speed = itemID and b.speeds and b.speeds[itemID]
   local prior = speed and speed.prior

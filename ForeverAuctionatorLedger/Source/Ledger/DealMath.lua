@@ -31,6 +31,10 @@
 --       reposts - cost (an unsold unit is worth nothing at the horizon: the conservative reading)
 --   Market(q, own, mult) -> the item's market: q, own (your sell chance when it rests on postings of yours), demand,
 --       listed, sell, buySell, ok, reason (q's, "noDemand" or "thin")
+--   OwnScale(p, m, days) -> the market's chance p (of units on m's market selling within `days`) with your own sell
+--       chance (m.own, at the same horizon) blended in: p x (1 + w x (own / p1 - 1)), at most 1, where p1 is the
+--       market's chance for one unit and w = n / (n + OWN_K) for your n closed postings, sold or not. Few postings
+--       of yours: about the market's chance; many: yours, a record of not selling included
 local A = AHLedger
 local DM = {}
 A.DealMath = DM
@@ -46,6 +50,7 @@ DM.MIN_PAIRS = 2      -- consecutive-day pairs before the market's demand is rea
 DM.QUEUE_SHARE = 0.05 -- share of a queue place each competing listed unit takes
 DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
 DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
+DM.OWN_K = 5         -- closed postings of yours at which your own sell chance weighs as much as the market's
 
 local LOG_MAD = 1.4826
 
@@ -221,4 +226,18 @@ function DM.Market(q, own, mult)
   m.reason = q.reason or (not m.demand and "noDemand") or (not mine and (q.volume or 0) < DM.MIN_VOLUME and "thin") or nil
   m.ok = m.reason == nil
   return m
+end
+
+-- Your own sell chance (m.own, from DM.Market, at the horizon days) blended into the market's chance p within days
+-- (FAL-359). It scales p by how your chance compares with the market's for one unit, weighted by your closed
+-- postings: a cap of your own chance under-predicted the chance to sell when it rested on few postings, and a weight
+-- of sales alone would ignore postings that never sold.
+function DM.OwnScale(p, m, days)
+  local own = m.own
+  local n = own and own.chance and own.closed or 0
+  if n <= 0 then return p end
+  local p1 = DM.Sold(m.demand, days, 1, m.listed)
+  if p1 <= 0 then return p end
+  local w = n / (n + DM.OWN_K)
+  return math.min(1, p * (1 + w * (own.chance / p1 - 1)))
 end

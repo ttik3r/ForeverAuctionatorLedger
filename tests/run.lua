@@ -1632,8 +1632,10 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       eq(math.abs(bd.chance - c) < 1e-9 and c < 1, true, "chance = the share of the 2 units sold within the day")
       eq(bd.deposit, 60, "deposit per unit x output"); eq(bd.expected, math.floor(c * 1900 - (1 - c) * 60), "expected = chance x net - (1 - chance) x deposit")
       eq(bd.profit, bd.expected - 350, "profit = expected - materials"); eq(bd.sellSource, "realistic", "sells at DealMath's price")
-      m100.own = { chance = 0.2 }
-      eq(Cr.Breakdown(rec, po, 0.05, nil, { market = dmkt }).chance, 0.2, "your own sell chance caps it")
+      m100.own = { chance = 0.2, sold = 2, closed = 5 }
+      local own = c * (1 + 0.5 * (0.2 / A.DealMath.Sold(1, Cr.SELL_DAYS, 1, 0) - 1))
+      eq(math.abs(Cr.Breakdown(rec, po, 0.05, nil, { market = dmkt }).chance - own) < 1e-9 and own < c, true,
+        "your own sell chance blended in (5 closed postings weigh half)")
       m100.own, m100.ok = nil, false
       bd = Cr.Breakdown(rec, po, 0.05, nil, { market = dmkt })
       eq(bd.noData == true and bd.profit == nil and bd.reason == "not enough data", true, "a product DealMath does not trust: no profit")

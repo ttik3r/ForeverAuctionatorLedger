@@ -201,8 +201,9 @@ end
 -- the product sells); market(itemID) -> m (DEDeals.ItemMarket: DealMath.Market plus a 24 h deposit per unit), the
 -- Crafts list's deal math (docs/deal-math.md): a material priced from the AH (C.AH_SOURCES) needs price data
 -- DealMath trusts (m.q.ok, else line.noData = its reason); the product sells at m.sell ("realistic", sellOf unused)
--- with chance = the share of its units sold within C.SELL_DAYS (DealMath.Sold of m's demand and listed units, at most
--- your own sell chance), deposit = m.deposit x outQty (lost when it does not sell), and profit = expected - cost.
+-- with chance = the share of its units sold within C.SELL_DAYS (DealMath.Sold of m's demand and listed units, your
+-- own sell chance blended in by DealMath.OwnScale), deposit = m.deposit x outQty (lost when it does not sell), and
+-- profit = expected - cost.
 -- Returns {
 --   reagents = { { itemID, qty, unit, source, cost, held, noData } },  unit, source and cost are nil without a price
 --   missing  = { itemID, ... }                                 reagents with no price
@@ -246,8 +247,7 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
     local m = market(recipe.o)
     if m.ok and m.sell then
       out, src, dep = m.sell, "realistic", m.deposit
-      local chance = A.DealMath.Sold(m.demand, C.SELL_DAYS, recipe.q, m.listed) / recipe.q
-      if m.own and m.own.chance then chance = math.min(chance, m.own.chance) end
+      local chance = A.DealMath.OwnScale(A.DealMath.Sold(m.demand, C.SELL_DAYS, recipe.q, m.listed) / recipe.q, m, C.SELL_DAYS)
       R.chance = chance
     else
       R.noData = true
