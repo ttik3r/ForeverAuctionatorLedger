@@ -31,7 +31,7 @@ T.LINES = {
   { key = "owned", label = L["Owned by your characters"], def = "shift" },
   { key = "stack", label = L["Whole stack: market, vendor and disenchant value"], def = "shift" },
   { key = "bagSlot", label = L["Bags: slots, price a slot, cheapest bag a slot"], def = "shift" },
-  { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant"], def = "always" },
+  { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"], def = "always" },
   { key = "disenchant", label = L["Disenchant: what it gives"], def = "shift" },
   { key = "convert", label = L["Convert first: worth more as another item"], def = "shift" },
   { key = "recipeWhere", label = L["Recipes: where to learn it"], def = "always" },

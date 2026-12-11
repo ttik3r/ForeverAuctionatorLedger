@@ -913,7 +913,7 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine(L["Your flips of this item: %d, average ROI %+.0f%%."]:format( h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
       if h.capped then
-        tip:AddLine(L["You hold %d, target %d: %s."]:format(
+        tip:AddLine(L["You hold %d, target %d: %s.\nChange the target in Targets, or the stock cap in Recommended settings."]:format(
           Picks.Held(h.itemID), A.Targets.SniperKeep(A.DB.Get(), h.itemID, time()) or 0,
           h.inBudget and L["only %d of these fit"]:format(h.units) or L["not on the buy list"]), 0.8, 0.6, 0.3, true)
       elseif not h.inBudget then tip:AddLine(L["Outside the budget or no profit after the cut: not on the buy list."], 0.8, 0.6, 0.3, true) end
@@ -1179,7 +1179,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo(L["Buys, crafts, disenchants and vendor deals, best return per gold first, until your amount is used.\nReturn = (profit x chance to sell - deposit lost) / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
+    self:SetInfo(L["Buys, crafts, disenchants and vendor deals, best return per gold first, until your amount is used.\nNet = chance x (profit + cost) - cost - (1 - chance) x deposit x reposts\nReturn = net / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
       L["Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest."])
   end
 

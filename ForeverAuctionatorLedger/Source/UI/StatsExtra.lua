@@ -977,7 +977,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local bwEmpty = note(bw)
   bwEmpty:SetPoint("TOPLEFT", bwPremium, "BOTTOMLEFT", 2, 0)
   bwEmpty:SetText(A.L["Visit a Blackwater auctioneer and scan to collect prices."])
-  bwNote:SetText(A.L["Profit per unit = 14-day median - AH cut where you sell (5% home, 15% Blackwater)\nData: high = 3+ days priced on both sides, medium = 3+ on each, low = fewer.\nBlackwater sells less, so a listing may not sell."])
+  bwNote:SetText(A.L["Profit per unit = sell price x (1 - AH cut) - buy price\nPrices: 14-day medians. Cut: 5% home, 15% Blackwater. Deposits not counted.\nData: high = 3+ days priced on both sides, medium = 3+ on each, low = fewer.\nBlackwater sells less, so a listing may not sell."])
   function bw.Refresh()
     local d = bwData()
     local rows = {}

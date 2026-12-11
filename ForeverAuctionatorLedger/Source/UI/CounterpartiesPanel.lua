@@ -78,7 +78,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   function du.Refresh()
     cache = {}
     local d = data("ByDuration")
-    local note = L["Units by posting duration.\nSell-through: the share that sold. Cancels don't count.\nLost: never resolved."]
+    local note = L["Units by posting duration.\nSell-through: the share that sold. Cancels don't count.\nLost: never resolved.\nSales with no matching posting are left out."]
     if A.Mode.Pro() then note = note .. "\n" .. L["Sell-through = sold / (sold + expired + lost)"] end
     duNote:SetText(note)
     local rows = {}

@@ -108,7 +108,7 @@ local function showTip(o)
   GameTooltip:AddLine(L["After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s."]:format(
     U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), 1, 1, 1, true)
   GameTooltip:AddLine(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), 1, 0.82, 0, true)
-  GameTooltip:AddLine(L["Alt-click to post anyway."], 1, 1, 1, true)
+  GameTooltip:AddLine(L["Alt-click to post anyway.\nChanging the item, price, quantity or duration locks Post again."], 1, 1, 1, true)
   GameTooltip:AddLine(L["Keys, macros and Enter in Auctionator still post."], 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
