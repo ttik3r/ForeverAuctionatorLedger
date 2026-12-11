@@ -458,7 +458,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["your cost"] = "tu coste"
   L["your history"] = "tu historial"
   L["vendor price"] = "precio de vendedor"
-  L["realistic price"] = "precio realista"
   L["no price for %s material"] = "sin precio para %s material"
   L["no price for %s materials"] = "sin precio para %s materiales"
   L["no sale price"] = "sin precio de venta"

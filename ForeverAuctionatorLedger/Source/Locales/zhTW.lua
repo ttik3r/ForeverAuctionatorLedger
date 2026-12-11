@@ -458,7 +458,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["your cost"] = "你的成本"
   L["your history"] = "你的歷史"
   L["vendor price"] = "商人價格"
-  L["realistic price"] = "實際售價"
   L["no price for %s material"] = "%s 個材料沒有價格"
   L["no price for %s materials"] = "%s 個材料沒有價格"
   L["no sale price"] = "沒有售價"
