@@ -500,6 +500,12 @@ return function(A, eq, fresh, NOW)
   Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" }, "Cara-PvP")
   eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), true, "scanned profession: a recipe naming her is in")
   eq(Cr.Knower(db, "Ann Lee-PvP")(51, db.recipes[51]), true, "another character's scan mark changes nothing")
+  -- the profession list's Enchanting reading (t = 0, FAL-382) does not make Dee's other professions known
+  db.profSkill["Dee-PvP"] = { Enchanting = { cur = 150, max = 225, t = 0 } }
+  eq(Cr.Knower(db, "Dee-PvP")(52, db.recipes[52]), true, "profession list reading alone: other recipes stay")
+  db.profSkill["Dee-PvP"].Mining = { cur = 50, max = 75, t = NOW }
+  eq(Cr.Knower(db, "Dee-PvP")(52, db.recipes[52]), false, "with a window reading the professions are known")
+  eq(Cr.Knower(db, "Dee-PvP")(53, db.recipes[53]), true, "and the profession list's Enchanting counts among them")
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 27, "our own reading")
   db.profSkill["Ann Lee-PvP"] = { Enchanting = { cur = 40, max = 75 } }
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 40, "our own reading wins")
