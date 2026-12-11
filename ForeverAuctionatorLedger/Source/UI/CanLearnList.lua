@@ -8,7 +8,7 @@ local UI = A.UI
 local S = UI.Skin
 local U, Q, M = A.Util, A.Query, A.Market
 
-local EMPTY = L["Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"]
+local EMPTY = L["Nothing to learn yet.\nOpen each character's profession windows."]
 
 -- parent: the page frame; anchor: the frame the list sits under; onMarket(itemID): open the item in Market.
 -- Returns { list, frame, rows, Refresh() -> info text, short }.
@@ -86,7 +86,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     end
     self.rows = rows
     self:Sort()
-    local text = L["%d recipes your characters can learn now, by profit per craft (materials at the current price, the product after the %.0f%% cut). Pays back: crafts until the recipe's price (the AH or its vendor) is made back. Classic data is grey: the source is original Classic's until you see the recipe at a vendor."]:format(
+    local text = L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
       #rows, U.Cut() * 100)
     return text, L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
   end

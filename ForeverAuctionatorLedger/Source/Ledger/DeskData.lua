@@ -38,7 +38,10 @@ function D.Net(db, range, char, now, extra)
   return Q.Totals(db, range, char, now, extra).net + sum(otherRecords(db, range, char, now, extra))
 end
 
--- { net, prev (nil for "all"), diff, pct (nil when prev is 0) } of the all-gold net against the period before.
+local PCT_MIN_PREV = 10000 -- copper: the smallest previous net a % is shown against
+
+-- { net, prev (nil for "all"), diff, pct } of the all-gold net against the period before. pct is nil unless prev is
+-- at least 1 gold and has the sign of net (a % across zero or against pocket change says nothing).
 local function change(db, range, char, now, extra)
   local prev
   if range == "today" then
@@ -53,7 +56,11 @@ local function change(db, range, char, now, extra)
   if prev then
     R.prev = D.Net(db, prev, char, now, extra)
     R.diff = R.net - R.prev
-    if R.prev ~= 0 then R.pct = R.diff / math.abs(R.prev) * 100 end
+    -- a % means something against a real base of the same kind: a previous net under 1 gold, or of the other sign
+    -- (a loss turned into a gain), gives -6926% and the like
+    if math.abs(R.prev) >= PCT_MIN_PREV and R.prev * R.net >= 0 then
+      R.pct = R.diff / math.abs(R.prev) * 100
+    end
   end
   return R
 end

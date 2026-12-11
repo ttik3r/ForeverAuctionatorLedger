@@ -363,7 +363,7 @@ end
 
 -- Auctionator priced this link from another suffix or the base item: the market value is a guess for it.
 local function exactNote()
-  return "warn", T.EXACT_PTS, L["Price from another version: Auctionator has no data for this exact suffix, the market value is from another one."]
+  return "warn", T.EXACT_PTS, L["Price from another version: no data for this exact suffix."]
 end
 
 -- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction; opts see the header.

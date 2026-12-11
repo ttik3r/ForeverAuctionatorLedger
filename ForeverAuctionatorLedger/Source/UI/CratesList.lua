@@ -173,10 +173,10 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.rows = rows
     self:Sort()
-    local text = L["The cheapest bundle for each Waylaid Crate at Auctionator prices, and the gold each Merchant's Favor costs (fill + the crate's own price) / Favor. Favor is learned when you turn a crate in; until then it is a guide estimate (~), or ? when unknown. %d of %d crates priced. Click a row: its fill on a shopping list."]:format(
+    local text = L["The cheapest fill for each Waylaid Crate at Auctionator prices.\nPer Favor = (fill + crate price) / Favor\n~ = guide estimate until you turn one in; ? = unknown.\n%d of %d crates priced. Click a row: its fill on a shopping list."]:format(
       ranked, #rows)
     local short = L["%d of %d crates priced, cheapest gold per Favor first. Click: list its fill."]:format(ranked, #rows)
-    if held > 0 then text = text .. " " .. L["You hold %d; Create shopping list puts their fills."]:format(held) end
+    if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their fills."]:format(held) end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
@@ -192,10 +192,10 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.writRows = rows
     self:SortWrits()
-    local text = L["Every Craftsman's Writ: the item it asks for at the cheaper of its Auctionator price and its craft cost (your cached recipes), and the gold per reputation point (reputation from guides, ~). The quantity is read from your quest log once you take the writ (1? until then). %d of %d priced. Click a row: its items on a shopping list."]:format(
+    local text = L["Every Craftsman's Writ, at the cheaper of AH price and craft cost.\nPer rep = cost / reputation (~ from guides)\nQuantity comes from your quest log once you take it (1? until then).\n%d of %d priced. Click a row: its items on a shopping list."]:format(
       priced, #rows)
     local short = L["%d of %d writs priced, cheapest gold per rep first. Click: list its items."]:format(priced, #rows)
-    if held > 0 then text = text .. " " .. L["You hold %d; Create shopping list puts their items."]:format(held) end
+    if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their items."]:format(held) end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end

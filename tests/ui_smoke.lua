@@ -445,7 +445,7 @@ end
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "Auction house", "Total",
+for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "NEXT MOVE", "PROFIT CURVE", "Auction house", "Total",
   "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
@@ -460,7 +460,7 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
       return tx:find(head .. " · " .. longName, 1, true) or tx:find(head .. " · " .. short, 1, true)
     end
     check(has("NET"), where .. ": the Net tile does not name the range")
-    check(has("CHANGE THIS WEEK") or has("CHANGE"), where .. ": the Change tile does not name the range")
+    check(has("NEXT MOVE") or has("NEXT"), where .. ": the Next move tile does not name the range")
     check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
     check(has("WHERE GOLD CAME FROM") or has("SOURCES"), where .. ": where gold came from does not name the range")
   end
@@ -1581,6 +1581,31 @@ end
 check(not rowWhere(function(d) return d.kind == "gold" end), "the Market list should hold no gold rows")
 mv:Select(A.Market.GOLD_KEY)
 tickSeconds(0.5); checkNoErrors("gold")
+-- AH Gold Gains export: the chart's buckets, hours for a day or less, days beyond
+do
+  local savedRange = A.UI.Range()
+  local db = A.DB.Get()
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = time() - 120, itemName = "Hourly export item", qty = 1, gross = 5000,
+    cut = 0, depositBack = 0, char = "Aldric-Normal", house = "Normal-Alliance" }
+  A.Data.Changed()
+  for _, c in ipairs({ { "1d", "^%d+%-%d+%-%d+ %d+:00$" }, { "all", "^%d+%-%d+%-%d+$" } }) do
+    A.UI.SetRange(c[1]); A.UI.ChangedNow(); tickSeconds(0.3)
+    local csv = mv.detail:Export() or ""
+    local rows, bad = 0, 0
+    for d in csv:gmatch("\n([^,\n]*),") do
+      rows = rows + 1
+      if not d:find(c[2]) then bad = bad + 1 end
+    end
+    local now = time()
+    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now), A.Market.StartT(c[1], now), now)
+    check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0 and rows == #spec.points,
+      "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows
+      .. " off, chart " .. #spec.points .. ")")
+    check(spec.price and spec.price.base == 0, "the profit curve's fill should run to 0 at " .. c[1])
+  end
+  table.remove(db.sales); A.Data.Changed()
+  A.UI.SetRange(savedRange); A.UI.ChangedNow(); tickSeconds(0.3)
+end
 -- Title bar gold: what the account holds (wallet snapshots); click opens gold held over time in Market
 do
   local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time())
@@ -2751,6 +2776,26 @@ do
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
     "Recommended shows neither deals nor why there are none")
+  do -- FAL-398: empty Recommended and Sniper results under a threshold name the active value in a second line
+    local SP, Snp = A.SniperPicks, A.Sniper
+    local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
+    SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
+      volatile = 0, lowVolume = 0, flooded = 0, held = 0 } end
+    dp:RefreshSnipe()
+    local ptext = dp.plist.empty:GetText() or ""
+    check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
+      "Recommended: the empty list should show the current min profit: " .. ptext)
+    check(ptext:find("\n" .. A.L["Current max price: %s%% of the usual price"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
+      "Recommended: the empty list should show the current max price: " .. ptext)
+    Snp.Status = function() local r = statusKept(); r.open, r.total, r.done = true, 3, true; return r end
+    Snp.BuyList = function() return { rows = {}, hidden = 0, small = 2, minProfit = 12345, picked = 0, spent = 0, expected = 0 } end
+    dp:RefreshScan()
+    local rtext = dp.rlist.empty:GetText() or ""
+    check(rtext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(12345)), 1, true),
+      "Sniper results: the empty list should show the current min profit: " .. rtext)
+    SP.Compute, Snp.Status, Snp.BuyList = computeKept, statusKept, buyKept
+    dp:RefreshSnipe()
+  end
   click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
   check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
   check(visibleTexts():find("My list is empty", 1, true), "empty snipe list text missing")
@@ -3782,6 +3827,8 @@ do
     check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
     check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
       "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
+    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Current min profit: %s"]:format(U.CoinsShort(9999990000)), 1, true),
+      "Plan: the empty list should show the current min profit: " .. tostring(pv.list.empty:GetText()))
     type_(pv.minBox, "")
     check(db.settings.planMinProfit == nil and pv.minBox:GetText() == "" and A.Plan.MinProfit(db.settings) == A.Plan.DEFAULT_MIN_PROFIT,
       "an empty box goes back to the default Min profit")
@@ -4091,7 +4138,7 @@ do
   Sk.SetTheme("stone"); Sk.ApplyTextSize(0); win:SetSize(w, h)
   view.gob:GetScript("OnEnter")(view.gob)
   local tip = tipText()
-  check(tip:find("keeps your page", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip describes page retention, not a Goblinomics-only Bags tab")
+  check(tip:find("Your records stay the same", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip says records stay the same, not a Goblinomics-only Bags tab")
   view.gob:GetScript("OnLeave")(view.gob)
   A.UI.OpenPage("stats"); A.Mode.Set(true); view:SetTrade("plan"); tickSeconds(0.3)
   check(view.page == "goldmaking" and view.trade == "plan", "Plan is open before switching Goblinomics off")
@@ -4302,7 +4349,7 @@ do
     local shown = false
     for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
     check(not shown and (de.stats.stale or 0) >= 1, "a listing last seen 3 days ago should be no disenchant row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
       "the disenchant info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     A.DEDeals.ResetCache(); A.Data.Changed()
@@ -4445,7 +4492,7 @@ do
     local shown = false
     for _, r in ipairs(vd.rows) do if r.itemID == top.itemID then shown = true end end
     check(not shown and (vd.stats.stale or 0) >= 1, "a vendor listing last seen 3 days ago should be no row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("last seen over a day ago", 1, true),
+    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
       "the vendor info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     VD.ResetCache(); A.Data.Changed()
@@ -7851,7 +7898,7 @@ do
       check(MH.Alt(1) == first, "Setup: key 1 should pick the first alt as AH alt")
       SP:Key(math.min(#MH.Alts(A.DB.Get()), 7) + 1); tickSeconds(0.2)
       check(MH.Alt(2) == nil, "Setup: the Not yet key should leave the disenchanter empty")
-      check(visibleTexts():find("Settings > Mail helper changes it.", 1, true), "Setup: the mail helper line is missing")
+      check(visibleTexts():find("Change it in Settings > Mail helper.", 1, true), "Setup: the mail helper line is missing")
       click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
     end
     check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
@@ -9291,7 +9338,7 @@ do
   for _, g in ipairs(M.GROUPS) do check(t:find(g.label, 1, true), "Modules is missing the heading " .. g.label) end
   for _, m in ipairs(M.LIST) do
     check(t:find(m.label, 1, true), "Modules is missing the switch " .. m.label)
-    check(t:find(m.note, 1, true), "Modules is missing the note of " .. m.label)
+    check(t:find((m.note:gsub("\n", "")), 1, true), "Modules is missing the note of " .. m.label)
   end
   check(not visibleButton("Activity") or visibleButton("Activity") == view.tabs.activity, "Activity is core, not a switch")
   check(sp.scroll:GetVerticalScrollRange() > 0, "the Modules section should scroll to reach its last switch")
@@ -10669,7 +10716,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     check(sp.section == "data" and inSettingsScroll(visibleButton("Undo last import")), "the hit did not land on Undo last import")
     -- a row inside a module's block (it dims with the module) is under its tab's bar
     sp.search:SetText("gold only button beside")
-    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are")
+    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox (takes just the gold)")
     check(goldRow, "a Mail helper row is not under the Chat & alerts > Mail helper bar")
     sp:ClearSearch()
     sp.search:SetText("undo last import"); tickSeconds(0.2)
@@ -10941,6 +10988,127 @@ do -- FAL-307: Data & backups > Import Journalator history pairs each sale and e
   checkNoErrors("Journalator import in the UI")
 end
 
+-- FAL-396: a range with under two priced days (Today, 24 hours) widens the Market chart to the last 7 days and says so;
+-- the plot runs to the chart's right edge unless a value axis is drawn there, with no empty 0 / 1 axis; a note instead of
+-- the price panel spans the whole chart, the axis column included, and wraps evenly and uncut
+do -- last, because it moves the mock clock past events that sit at the edge of a range
+  A.Mode.Set(false); goTo("Market", "market")
+  local firstItem = rowWhere(function(d) return d.kind == "item" end)
+  if firstItem then mv:Select(firstItem._pgData.key) end
+  tickSeconds(0.3)
+  local det, ch = mv.detail, mv.detail.chart
+  local range0 = A.UI.Settings().range -- nil when never picked: the default follows the mode
+  local names = { ["1d"] = "24 hours", ["7d"] = "7 days", ["30d"] = "30 days", ["90d"] = "90 days", all = "All time" }
+  local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+  -- what the chart drew: where the plot ends and starts, and its texts
+  local function drawn(where)
+    local plotRight, plotTop, tags = 0, -1e9, {}
+    for _, r in ipairs({ ch.canvas:GetRegions() }) do
+      if r:IsShown() then
+        if r._cname == "FontString" then
+          local t = r:GetText()
+          if t and t ~= "" then tags[#tags + 1] = r end
+        elseif (r:GetWidth() or 0) > 100 then
+          plotRight = math.max(plotRight, r:GetRight()); plotTop = math.max(plotTop, r:GetTop())
+        end
+      end
+    end
+    check(plotRight > 0, where .. ": the chart drew no plot")
+    local axis = {}
+    for _, r in ipairs(tags) do
+      if r:GetLeft() >= plotRight - 1 then axis[#axis + 1] = r:GetText() end
+    end
+    return plotRight, plotTop, tags, axis
+  end
+  local function textOf(tags, text) for _, r in ipairs(tags) do if r:GetText() == text then return r end end end
+  local function plotEdge(where)
+    local plotRight, _, _, axis = drawn(where)
+    if #axis == 0 then
+      check(ch.frame:GetRight() - plotRight <= 12, where .. ": an empty strip of " .. math.floor(ch.frame:GetRight() - plotRight) .. " px at the right of the plot")
+    end
+  end
+  -- the note instead of the price panel: across the whole chart (or wrapped evenly), uncut, and no axis without data
+  local function messageEdge(where, bars)
+    local plotRight, _, tags, axis = drawn(where)
+    local right = ch.frame:GetRight()
+    local r = textOf(tags, ch.spec.message)
+    check(r, where .. ": the note is not drawn")
+    if r then
+      local lay = PG.textLayout(r, r:GetWidth())
+      check(r:GetLeft() >= ch.frame:GetLeft() and r:GetRight() <= right + 0.5, where .. ": the note leaves the chart")
+      check(not lay.cut, where .. ": the note is cut off")
+      if #lay.lines == 1 then
+        check(r:GetRight() >= right - 12, where .. ": the note does not span the chart (" .. r:GetLeft() .. "-" .. r:GetRight() .. " of " .. ch.frame:GetLeft() .. "-" .. right .. ")")
+      else
+        check(lay.lines[#lay.lines].w >= lay.lines[1].w * 0.4, where .. ": the note wraps unevenly (" .. lay.lines[#lay.lines].w .. " after " .. lay.lines[1].w .. ")")
+      end
+    end
+    if bars then check(#axis > 0, where .. ": the volume scale is missing")
+    else
+      check(#axis == 0, where .. ": an axis with no data beside the note: " .. table.concat(axis, " "))
+      check(right - plotRight <= 12, where .. ": an empty strip of " .. math.floor(right - plotRight) .. " px beside the note")
+    end
+  end
+
+  -- the real UI: every range, Supply on and off
+  for _, supply in ipairs({ true, false }) do
+    if A.Indicators.Config(A.DB.Get().settings).supply ~= supply then click(visibleButton("Supply"), "Supply toggle") end
+    for _, r in ipairs({ "1d", "7d", "30d", "90d", "all" }) do
+      click(menuEntry(openMenu(view.rangeDrop, "range menu"), names[r]), "range " .. names[r]); tickSeconds(0.4)
+      plotEdge("market range " .. r .. " supply " .. tostring(supply))
+    end
+  end
+
+  -- one day of range, many days of history: the chart widens, says why, and the header keeps the range
+  click(menuEntry(openMenu(view.rangeDrop, "range menu"), names["1d"]), "range 24 hours"); tickSeconds(0.3)
+  local sel0, widened = mv.sel, 0
+  for _, small in ipairs({ false, true }) do -- and at the smallest window with the largest text
+    if small then Sk.ApplyTextSize(4); win:SetSize(840, 498); tickSeconds(0.3) end
+    for _, row in ipairs(mv.results.rows or {}) do
+      if row.kind == "item" then
+        local where = "market item " .. tostring(row.key) .. " 1d" .. (small and " smallest window" or "")
+        mv:Select(row.key); tickSeconds(0.3)
+        plotEdge(where)
+        if #(A.History.History(row.key) or {}) >= 2 then
+          widened = widened + 1
+          local spec = ch.spec
+          check(not spec.message, where .. ": a range with days of history beyond it draws no chart: " .. tostring(spec.message))
+          check(spec.price and #spec.price.pts >= 2, where .. ": the chart has under two price points")
+          check(spec.note and spec.note:find(view.rangeDrop:GetText(), 1, true) and not spec.note:find("Auctionator", 1, true),
+            where .. ": the note does not name the range: " .. tostring(spec.note))
+          local plotRight, plotTop, tags = drawn(where)
+          local r = spec.note and textOf(tags, spec.note)
+          check(r, where .. ": the range note is not drawn")
+          if r then
+            check(r:GetLeft() >= ch.frame:GetLeft() and r:GetRight() <= ch.frame:GetRight() + 0.5 and not PG.textLayout(r, r:GetWidth()).cut,
+              where .. ": the range note leaves the chart or is cut off")
+            check(r:GetBottom() >= plotTop - 0.5, where .. ": the range note covers the plot")
+          end
+        end
+      end
+    end
+  end
+  check(widened > 0, "no item with days of history to check the widened chart on")
+
+  -- a note instead of the price panel (the whole history has under two days): across the chart, no stray axis
+  local hint = A.L["Not enough history \226\128\148 raise Auctionator's price history days"] .. " " .. A.L["(now %s)"]:format(21)
+  local none = { { day = 1, a = 0, b = 0 } }
+  for _, small in ipairs({ false, true }) do
+    if small then Sk.ApplyTextSize(4); win:SetSize(840, 498) else Sk.ApplyTextSize(0); win:SetSize(w0, h0) end
+    tickSeconds(0.3)
+    local where = "the Auctionator hint" .. (small and " at the smallest window" or "")
+    ch:SetData({ xmin = 1, xmax = 1, points = { { day = 1 } }, formatX = tostring, message = hint,
+      bars = { mode = "stack", ymin = 0, ymax = 1, pts = none, labels = { "1", "0" } } })
+    tickSeconds(0.3); messageEdge(where .. ", empty volume")
+    ch:SetData({ xmin = 1, xmax = 1, points = { { day = 1 } }, formatX = tostring, message = hint,
+      bars = { mode = "stack", ymin = 0, ymax = 5, pts = { { day = 1, a = 5, b = 0 } }, labels = { "5", "0" } } })
+    tickSeconds(0.3); messageEdge(where .. ", with sales", true)
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0)
+  mv:Select(sel0)
+  A.UI.Settings().range = range0; view:Refresh(); tickSeconds(0.4)
+  det:Refresh(); tickSeconds(0.3); checkNoErrors("FAL-396 chart edge")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")

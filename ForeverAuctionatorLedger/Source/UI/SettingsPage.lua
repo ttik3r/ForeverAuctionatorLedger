@@ -945,11 +945,11 @@ local function buildSections(add, page)
     tab("general", function(o)
       o:head(L["Goblinomics"])
       o:key("goblinomics"):check(L["Goblinomics mode"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end, nil, true)
-      o:sub(L["On: the Plan page, the trading tools, price advice and the Bags tab in the Auction House panel. Off: the ledger on its own. Your records are the same either way. Also /fal pro on | off."])
+      o:sub(L["Adds Plan, the trading tools, and price advice and Bags on the AH panel.\nYour records stay the same. Also /fal pro on | off."])
       o:gear(function(g)
         g:key("ahGoblinomics"):check(L["Goblinomics while the Auction House is open"], function() return st().ahGoblinomics == true end,
           function(v) st().ahGoblinomics = v and true or nil end, nil, true)
-        g:sub(L["Opening the Auction House switches to Goblinomics; closing it switches back, unless you switched yourself in between."])
+        g:sub(L["On while the Auction House is open, off when it closes.\nSwitching by hand keeps your choice."])
       end)
       o:head(L["Window"])
       local function pages()
@@ -982,11 +982,11 @@ local function buildSections(add, page)
       o:sub(L["Shows every setting behind a cog without a click."])
       o:head(L["Help"])
       o:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
-        note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
+        note = function() return L["Questions and answers, and what changed (also /fal help)."] end })
     end)
     -- One row per profile (A.Profiles.List: the active one first). Use switches live; the active row has no Use or Delete.
     tab("profiles", function(o)
-      o:note(L["Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared."])
+      o:note(L["Each profile has its own settings.\nRecords, prices and the snipe list are shared."])
       o:buttons({
         { label = L["New blank profile..."], w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
         { label = L["New copy of this profile..."], w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
@@ -1147,7 +1147,7 @@ local function buildSections(add, page)
           tipSet(function(cfg, v) cfg.lowSupply = v end))
       end)
       o:head(L["Lines"])
-      o:note(L["Always shows a line on every tooltip, Shift, Alt or Ctrl only while holding that key. Click a button to change it."])
+      o:note(L["Always: on every tooltip.\nShift, Alt or Ctrl: while you hold that key."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key
@@ -1173,17 +1173,17 @@ local function buildSections(add, page)
         o:key("mailExpiryDays"):dropdown(L["Mail warning: expiring within"], mailDays, function() return ME.Days(st()) end,
           function(v) st().mailExpiryDays = v end)
       end)
-      a:key("mailSummary"):check(L["Summary after collecting mail (what sold, came back or was won, and the gold it brought)"],
+      a:key("mailSummary"):check(L["Summary after collecting mail"],
         function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end, nil, true)
       a:gear(function(g)
         g:key("mailToastPos"):action(L["Reset the summary's position"], function() UI.MailToast.ResetPosition() end, { w = 200 })
       end)
       a:head(L["Deals"])
       a:needs("sniper", function(o)
-        o:key("dealChime"):check(L["Chime when a new deal shows up (Auction House open: a new Sniper listing or recommendation)"],
+        o:key("dealChime"):check(L["Chime on a new deal at the Auction House"],
           function() return A.Chime.Enabled(st()) end, function(v) st().dealChime = v and true or false end, nil, true)
         o:gear(function(g)
-          g:key("flashOnDeal"):check(L["Flash the taskbar icon with the chime (when the game is in the background)"],
+          g:key("flashOnDeal"):check(L["Flash the taskbar icon with the chime"],
             function() return A.Chime.FlashOn(st()) end, function(v) st().flashOnDeal = v and true or nil end, nil, true)
         end)
       end)
@@ -1206,12 +1206,12 @@ local function buildSections(add, page)
         end
       end)
       a:head(L["Debug"])
-      a:key("debug"):check(L["Debug messages in chat (off keeps chat quiet; /fal log lists the debug log either way)"],
+      a:key("debug"):check(L["Debug messages in chat (/fal log lists them either way)"],
         function() return st().debug == true end, function(v) st().debug = v and true or false end, nil, true)
     end)
     tab("mail", function(o)
       local MH = A.MailHelper
-      o:note(L["At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) whose name holds the word."])
+      o:note(L["At the mailbox, a panel beside Send Mail fills a mail to each category's alt. You press Send.\nAn item is in a category when your bag addon's category name holds the word (Bagnon: a rule)."])
       local function alts()
         local list = { { value = "", text = L["None"] } }
         for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = MH.ClassName(name) } end
@@ -1224,14 +1224,14 @@ local function buildSections(add, page)
         o:dropdown(rt.label .. " items go to", alts, function() return MH.Alt(i) or "" end,
           function(v) MH.SetAlt(i, v); UI.RefreshMailHelper() end)
       end
-      o:key("mailNoFallback"):check(L["With no bag addon, the sell verdict picks: items best posted go to the AH alt, items best disenchanted to the enchanter"],
+      o:key("mailNoFallback"):check(L["With no bag addon, use the sell verdict (AH alt or enchanter)"],
         function() return MH.Fallback() end, function(v) MH.SetFallback(v); UI.RefreshMailHelper() end, nil, true)
       local foundNote = o:sub("")
       o:reg(function()
         local src = MH.Source()
         foundNote:SetText(src and L["Found: %s."]:format(MH.SOURCE_LABEL[src]) or L["No bag addon found (BetterBags, Baganator or Bagnon)."])
       end)
-      o:key("mailGold"):check(L["Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are"],
+      o:key("mailGold"):check(L["Gold only button beside the Inbox (takes just the gold)"],
         function() return MH.GoldOn() end, function(v) MH.SetGoldOn(v); UI.UpdateMailHelper() end, nil, true)
       o:gear(function(g)
         g:action(L["Reset Gold only position"], function() UI.ResetMailGoldPosition() end,
@@ -1248,9 +1248,9 @@ local function buildSections(add, page)
         function() return DHP.SoulUnusable() end, function(v) DHP.SetSoulUnusable(v); UI.RefreshDisenchant() end)
       o:key("deSkipSold"):check(L["Leave out items worth more sold than disenchanted"],
         function() return DHP.SkipSold() end, function(v) DHP.SetSkipSold(v); UI.RefreshDisenchant() end)
-      o:key("deAfterMail"):check(L["Open the Disenchant helper when the mailbox closes (if there is something to disenchant)"],
+      o:key("deAfterMail"):check(L["Open the Disenchant helper when you close the mailbox"],
         function() return DHP.AfterMail() end, function(v) DHP.SetAfterMail(v) end)
-      o:note(L["Equipped gear, Equipment Manager sets, kept and ignored items and account-bound items are never offered. The button casts Disenchant once per press, out of combat."])
+      o:note(L["Never offered: equipped gear, equipment sets, kept, ignored and account-bound items.\nOne press, one Disenchant, out of combat."])
     end)
   end)
 
@@ -1264,7 +1264,7 @@ local function buildSections(add, page)
         v = v >= 1 and v < 1e12 and v or nil -- Market.MinDealProfit reads 1e12 and over as off: store it as off
         if v ~= st().dealMinProfit then st().dealMinProfit = v; A.Data.Changed() end
       end, true)
-    b:sub(L["Sniper listings (the whole stack), crafts (one craft), Disenchant, under-vendor and Blackwater deals (one item) that make less are hidden and stay out of Plan. Type 50s, 2g or 1g 50s; empty = every deal."])
+    b:sub(L["Deals that make less are hidden and left out of Plan.\nSniper counts the whole stack, crafts one craft, other deals one item.\nType 50s, 2g or 1g 50s; empty shows every deal."])
     b:gap(6)
     local tab = tabbed(b, page, "goblinomics")
     page.goblinBlocks = page.tabBlocks.goblinomics
@@ -1304,7 +1304,7 @@ local function buildSections(add, page)
       g:gear(function(m)
         moneyField(m, "sniperReserve", L["Keep back (never spend below this)"])
         moneyField(m, "sniperSpendCap", L["Most to spend on one purchase"])
-        m:note(L["Type 50s, 2g or 1g 50s. Leave blank for no reserve or cap. A reserve applies even with the gold check off."])
+        m:note(L["Type 50s, 2g or 1g 50s. Blank: none.\nA reserve applies even with the gold check off."])
       end)
       g:key("sniperBagCheck"):check(L["Don't start a buy if its stacks won't fit in your bags"],
         function() return A.Sniper.BagCheckOn() end, function(v) st().sniperBagCheck = v and true or false; A.Data.Changed() end)
@@ -1318,7 +1318,7 @@ local function buildSections(add, page)
       g:gear(function(m)
         moneyField(m, "sniperAskAbove", L["Ask above (when asking above an amount)"], A.Sniper.DEFAULT_ASK_ABOVE)
       end)
-      g:note(L["Nothing is paid until you press Buy in the confirmation window. A price above the deal threshold always needs confirmation."])
+      g:note(L["Nothing is paid until you press Buy in the confirmation window.\nA price over the deal threshold always asks."])
     end)
 
     tab("picks", function(g)
@@ -1354,7 +1354,7 @@ local function buildSections(add, page)
     end)
 
     tab("ah", function(g)
-      g:key("priceAdvice"):check(L["Post hint: price points from your own outcomes (sell chance and expected net per posting)"],
+      g:key("priceAdvice"):check(L["Post hint: prices from your own results"],
         function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end, nil, true)
     end)
   end)
@@ -1390,7 +1390,7 @@ local function buildSections(add, page)
     end)
 
     tab("tags", function(b)
-      b:note(L["Tag items from Stats > By item (right-click a row). Tags get their own totals on Stats. They never post or cancel anything."])
+      b:note(L["Tag items from Stats > By item (right-click a row).\nEach tag gets its own totals on Stats."])
       b:action(L["New tag..."], function() StaticPopup_Show("AHLEDGER_NEW_TAG") end, { w = 140 })
       local tags = b:list({ rowH = 28, minH = 24, rows = 6,
         make = function(row)
@@ -1421,7 +1421,7 @@ local function buildSections(add, page)
     end)
 
     tab("groups", function(b)
-      b:note(L["Groups sort the items you watch on the Market page. Deleting a group moves its items to Ungrouped; they stay watched."])
+      b:note(L["Groups sort your watched items on the Market page.\nDeleting a group moves its items to Ungrouped."])
       b:own("watchGroups")
       b:action(L["New group..."], function() StaticPopup_Show("AHLEDGER_NEW_GROUP") end, { w = 140 })
       local groups = b:list({ rowH = 28, minH = 24, rows = 6,
@@ -1496,10 +1496,10 @@ local function buildSections(add, page)
       return list
     end
     page.keptList = markList("kept",
-      L["Kept items are never suggested for sale. Mark one with a right-click in a Bags list or /fal kept <item>."],
+      L["Kept items are never suggested for sale.\nRight-click one in Bags, or /fal kept <item>."],
       "kept", A.Kept, L["Clear all kept items..."], "AHLEDGER_CLEAR_KEPT", L["No kept items."])
     page.ignoredList = markList("ignored",
-      L["Ignored items are hidden from tool lists and advice. Mark one from a row menu or /fal ignore <item>."],
+      L["Ignored items are hidden from tool lists and advice.\nRight-click a row, or /fal ignore <item>."],
       "ignoredItems", A.IgnoredItems, L["Clear all ignored items..."], "AHLEDGER_CLEAR_IGNORED", L["No ignored items."])
   end)
 
@@ -1554,13 +1554,13 @@ local function buildSections(add, page)
         { note = function() return L["Merges or replaces, after a safety copy (also /fal import string)."] end })
       local ap = b:action(L["Import Auctionator history"], function() A.AuctionatorPosts.Run() end, {
         enabled = function() return A.AuctionatorPosts.Available() and not A.AuctionatorPosts.running end,
-        note = function() return L["Past postings Auctionator remembers. They have no known outcome: they feed price history and post hints."] end })
+        note = function() return L["Auctionator's past posts, for price history and post hints."] end })
       ap:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
         local ok, why = A.AuctionatorPosts.Available()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["Import posting history"])
-        GameTooltip:AddLine(L["Adds the posts Auctionator remembers (item, quantity, unit price, time) as past postings. They have no known outcome, so they stay out of sale rates, expiries and active listings; they feed price history and post hints."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["Adds Auctionator's past posts to your postings.\nTheir outcome is unknown, so sale rates and expiries skip them."], 1, 1, 1, true)
         if not ok then GameTooltip:AddLine(why, 1, 0.4, 0.4, true) end
         GameTooltip:Show()
       end)
@@ -1611,7 +1611,7 @@ local function buildSections(add, page)
       page.restoreButtons.prev = b:action(L["Restore previous session..."], restore("prev", L["previous-session copy"]), {
         enabled = function() return copies.prev ~= nil end,
         note = function() return copies.prev and L["Previous session: %s"]:format(copyDetails(copies.prev)) or L["No previous session copy yet."] end })
-      b:note(L["A safety copy is taken before a restore, an import that replaces records, /fal reset and erasing records. The settings resets keep their own copy (see the Danger tab)."])
+      b:note(L["A safety copy is taken before a restore, a replacing import, /fal reset or an erase.\nSettings resets keep their own copy (Danger tab)."])
 
       b:head(L["Archive"])
       local arch = {}
@@ -1623,7 +1623,7 @@ local function buildSections(add, page)
           if v == 0 then st().archiveMonths = nil; return end
           popup("AHLEDGER_ARCHIVE", tostring(v), v)
         end)
-      b:note(L["Archived records stay in the totals, lists and charts; they only leave the lists the recorder works on."])
+      b:note(L["Archived records still count in totals, lists and charts."])
       b:action(L["Restore archived records"], function() A.Archive.Restore(A.DB.Get()) end, { w = 200 })
     end)
 
@@ -1675,9 +1675,9 @@ local function buildSections(add, page)
 
     tab("danger", function(b)
       b:action(L["Reset settings..."], function() UI.ShowReset(false) end,
-        { w = 200, note = function() return L["Back to defaults. Keeps what you made, such as watch groups and phase markers; the dialog lists it all."] end })
+        { w = 200, note = function() return L["Back to defaults. Keeps what you made, like watch groups."] end })
       b:action(L["Reset everything I made..."], function() UI.ShowReset(true) end,
-        { w = 200, note = function() return L["Back to defaults, and clears what you made too, so first-time setup runs again. Records and price history are kept."] end })
+        { w = 200, note = function() return L["Back to defaults and clears what you made; setup runs again.\nRecords and price history are kept."] end })
       local undo, undoNote = b:action(L["Restore settings from before the reset"], function()
         local _, msg = UI.RestoreReset()
         if msg then A.Print(msg) end
@@ -1781,7 +1781,7 @@ local function buildSections(add, page)
     page.aboutBug = b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Env()) end, { w = 200,
       note = function() return L["Pick where the bug is, then copy one line for Discord or a GitHub link with the form filled in. Names, realms and gold amounts are left out."] end })
     page.aboutHelp = b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
-      note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
+      note = function() return L["Questions and answers, and what changed (also /fal help)."] end })
     b:head(L["Links"])
     page.aboutLinks = {}
     for _, d in ipairs({ { "discord", L["Discord"] }, { "issues", L["GitHub issues"] } }) do
