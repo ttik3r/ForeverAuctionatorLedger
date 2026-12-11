@@ -41,6 +41,8 @@ SE.SECTIONS = {
     desc = L["Goblinomics mode, what opens first, the time range, how gold is counted and profiles."] },
   { key = "look", group = "setup", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = L["Skin, font, window scale and text size."] },
+  { key = "home", group = "setup", label = L["Ledger page"], icon = "Interface\\Icons\\INV_Misc_Map_01",
+    desc = L["The Ledger page's layout in each mode: Simple or Detailed."] },
   { key = "modules", group = "setup", label = L["Modules"], icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = L["Turn pages, Goblinomics tools and the add-ons around the game on or off."] },
   { key = "keys", group = "setup", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
@@ -128,6 +130,7 @@ end
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
   skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
+  homeLedger = { "home" }, homeGob = { "home" }, homeSame = { "home" },
   goblinomics = { "general", "general" }, ahGoblinomics = { "general", "general" }, defaultTab = { "general", "general" },
   range = { "general", "general" }, includeTransfers = { "general", "general" }, flipsSameChar = { "general", "general" },
   settingsExpand = { "general", "general" },

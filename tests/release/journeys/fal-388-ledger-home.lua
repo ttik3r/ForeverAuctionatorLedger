@@ -69,6 +69,7 @@ return {
     P.expect(sub:find("%", 1, true), "against a real base the Today tile shows a %", sub)
 
     P.step("the fifth tile is Next move")
+    P.click(page.layoutButtons.detailed)
     local title = plain(P, page.tiles[5].label:GetText())
     P.expect(title:find("^NEXT MOVE"), "tile 5 is titled NEXT MOVE", title)
     P.notSee("CHANGE THIS WEEK")
@@ -83,29 +84,33 @@ return {
 
     P.step("24 hours: one bar per hour, hour labels and dated CSV rows")
     P.choose(view.rangeDrop, "24 hours")
-    local spec = page.chart.spec
-    P.expect(spec.points and #spec.points >= 1, "the profit curve has points")
-    P.expect(spec.formatX(spec.points[1].day):find("^%d%d:00$"), "the curve's axis labels are hours",
-      spec.formatX(spec.points[1].day))
+    P.click(page.layoutButtons.simple)
+    local function axisLabel(pattern)
+      for _, draw in ipairs(P.PG.drawList()) do
+        if draw.k == "t" and plain(P, draw.s):match(pattern) then return true end
+      end
+    end
+    P.expect(axisLabel("^%d%d:00$"), "the curve's axis labels are hours")
     local col
-    for _, c in ipairs({ page.chart.canvas:GetChildren() }) do
-      if c:IsVisible() and c.point then col = c; break end
+    for _, c in ipairs({ page.chart.frame:GetChildren() }) do
+      for _, bucket in ipairs({ c:GetChildren() }) do
+        if bucket:IsVisible() and bucket.i then col = bucket; break end
+      end
+      if col then break end
     end
     if P.expect(col, "the curve has a bar to hover") then
       tip = P.hover(col)
-      P.expect(tip and tip:find("%d%d%d%d%-%d%d%-%d%d %d%d:00") and tip:find("Hour net", 1, true),
-        "a bar's tooltip names its hour", tip)
+      P.expect(tip and tip:find("%d%d%d%d%-%d%d%-%d%d %d%d:00") and tip:find("Running total", 1, true),
+        "a bar's tooltip names its hour and running total", tip)
       P.unhover()
     end
-    P.eq(spec.price.base, 0, "the curve's fill runs to zero")
     P.look("hourly profit curve")
     local dates = exportDates(P, "ledger")
     allMatch(P, dates, HOUR, "the Ledger CSV dates its rows with the hour")
 
     P.step("7 days: one bar per day")
     P.choose(view.rangeDrop, "7 days")
-    spec = page.chart.spec
-    P.expect(spec.formatX(spec.points[1].day):find("^%d%d/%d%d$"), "the axis labels are dates", spec.formatX(spec.points[1].day))
+    P.expect(axisLabel("^%d%d/%d%d$"), "the axis labels are dates")
     dates = exportDates(P, "ledger")
     allMatch(P, dates, DAY, "the Ledger CSV dates its rows by day")
 

@@ -119,11 +119,13 @@ end
 -- point of NetWorth(db, char): { { char, value, gold, items, t, parts } }, t = unix time of the newest
 -- gold or holdings snapshot, parts = db.inv[char].worth (Inventory.RecordWorth) when it was taken with
 -- the newest holdings value, else nil. char limits it to that character.
-function W.PerChar(db, char, now)
+function W.PerChar(db, char, now, realm)
+  local realms = realm and A.Query.CharRealms(db)
   local names, seen, out = {}, {}, {}
   for _, store in ipairs({ "gold", "worth" }) do
     for c in pairs(db[store] or {}) do
-      if not seen[c] and (not char or c == char) and not A.Query.IsIgnored(c) then seen[c] = true; names[#names + 1] = c end
+      if not seen[c] and (not char or c == char) and not A.Query.IsIgnored(c)
+          and not (realms and realms[c] and realms[c] ~= realm) then seen[c] = true; names[#names + 1] = c end
     end
   end
   for _, c in ipairs(names) do

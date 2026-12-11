@@ -1,0 +1,583 @@
+-- The Ledger home's Detailed panels and the Goblinomics ribbon (FAL-402), used by UI/LedgerPage.lua:
+--   UI.LedgerWealth(parent, ctx)  Wealth: per character a trend of the running net of its records over the range, its
+--     net worth and Δ (recorded net + held stock change), the Total row and the Stock line, then the held stock block
+--     at the Bags change window (change, now vs then, top losers and gainers, the rest, the items without an old
+--     price) with a "Bags > Stash" link.
+--   UI.LedgerFlow(parent, ctx)  Where gold came from, Detailed: diverging bars (out left, in right) by size of net, the
+--     smallest sources under 1g folded only when the rows do not fit, Other open into its sources, the footer
+--     Recorded · Gold on hand · Not explained. Linked to the profit chart: a row lights its bar parts, a bar shows
+--     that bucket's sources.
+--   UI.LedgerRibbon(parent, ctx)  From your tools on one line (ToolsCard.Lines), each part opening its tool.
+-- Numbers come from Ledger/DeskData.lua.
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local C = S.C
+local U = A.Util
+local DD = A.DeskData
+local L = A.L
+
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local HEAD = 26
+
+-- The profit chart's colour per source (fixed, so every skin keeps the parts apart) and the Simple chart's two.
+local function rgb(h) return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 } end
+UI.SOURCE_RGB = { ah = rgb("3fae5c"), trainer = rgb("d9604f"), respec = rgb("b0504a"), vendor = rgb("c9ccd3"),
+  quest = rgb("e0b34a"), loot = rgb("4f8fd0"), mail = rgb("8f7fe0"), taxi = rgb("c07cf8"), repair = rgb("e0894e"),
+  trade = rgb("6fb7b0"), transfer = rgb("7d8590"), other = rgb("8a93a3"), rest = rgb("4f8fd0") }
+
+local function tipOff() if GameTooltip then GameTooltip:Hide() end end
+local function rowH() return S.RowH(16, S.Fonts.small) end
+local function textW(fs) return math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) end
+local function button(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetHighlightTexture(WHITE, "ADD")
+  S.SetColor(b:GetHighlightTexture(), C.hi)
+  b:SetScript("OnLeave", tipOff)
+  return b
+end
+-- A text link in the panel's label font ("Bags > Stash").
+local function link(parent, text, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b.fs = S.ButtonText(b, S.Fonts.label, text)
+  b.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+  b:SetSize(textW(b.fs) + 8, 16)
+  b:SetScript("OnClick", onClick)
+  b:SetScript("OnEnter", function(self) self.fs:SetTextColor(C.num[1], C.num[2], C.num[3]) end)
+  b:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
+  return b
+end
+local function money(v) return S.Signed(v, U.CoinsUnit) end
+local WINDOW_NAME = { [1] = L["24 hours"], [3] = L["3 days"], [7] = L["7 days"] }
+local WINDOW_SHORT = { [1] = L["24h"], [3] = L["72h"], [7] = L["7d"] }
+
+-- ## Wealth ----------------------------------------------------------------------
+function UI.LedgerWealth(parent, ctx)
+  local p = S.Panel(parent, { title = L["Wealth"] })
+  local W = { panel = p, rows = {} }
+  local MAXR = 10
+  local head = CreateFrame("Frame", nil, p)
+  head.trend = S.Text(head, S.FONT_LABEL, "CENTER", C.muted); head.trend:SetText(L["TREND"])
+  head.total = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.total:SetText(L["TOTAL"])
+  head.delta = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted)
+  local function row(i)
+    if W.rows[i] then return W.rows[i] end
+    local r = button(p)
+    r.name = S.Text(r, S.FONT_SMALL)
+    r.spark = S.Sparkline(r, 60, 12)
+    r.total = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.delta = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r:SetScript("OnEnter", function(self)
+      local d = self.d
+      if not (d and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.title or d.char, C.gold[1], C.gold[2], C.gold[3])
+      GameTooltip:AddDoubleLine(L["Net worth"], U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddDoubleLine(L["Recorded"], U.SignedMoney(d.recorded), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddDoubleLine(L["Held stock change"] .. " · " .. WINDOW_NAME[W.deltaDays], U.SignedMoney(d.held), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddLine(L["Δ: the gold its records made plus what its held stock gained or lost in value."], 0.7, 0.7, 0.7, true)
+      GameTooltip:Show()
+    end)
+    W.rows[i] = r
+    return r
+  end
+  local total = row(MAXR + 1)
+  total.rule = total:CreateTexture(nil, "ARTWORK")
+  total.rule:SetHeight(1)
+  total.rule:SetPoint("TOPLEFT", total, "TOPLEFT", 4, 0)
+  total.rule:SetPoint("TOPRIGHT", total, "TOPRIGHT", -4, 0)
+  S.SetColor(total.rule, C.border)
+  total.title = L["Total"]
+  W.total = total
+  local stock = button(p)
+  stock.text = S.Text(stock, S.FONT_SMALL)
+  stock.text:SetPoint("LEFT", stock, "LEFT", 6, 0)
+  stock.text:SetPoint("RIGHT", stock, "RIGHT", -6, 0)
+  stock.text:SetWordWrap(false)
+  stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
+  stock:SetScript("OnEnter", function(self)
+    if not (GameTooltip and self.summary) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(self.summary, 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  W.stock = stock
+  -- the held stock block
+  local held = CreateFrame("Frame", nil, p)
+  W.held = held
+  held.title = S.Label(held, "")
+  held.title:SetPoint("TOPLEFT", held, "TOPLEFT", 6, -2)
+  held.link = link(held, L["Bags > Stash"], function()
+    ctx.Go("bags")
+    local bp = ctx.Page("bags")
+    if bp and bp.columns then bp.columns:SetView("stash") end
+  end)
+  held.link:SetPoint("TOPRIGHT", held, "TOPRIGHT", -2, 0)
+  W.stashLink = held.link
+  held.line = S.Text(held, S.FONT_SMALL); held.line:SetWordWrap(false)
+  held:EnableMouse(true)
+  held:SetScript("OnEnter", function()
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(held, "ANCHOR_RIGHT")
+    GameTooltip:SetText(held.title:GetText(), C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:AddLine(held.fullLine, 1, 1, 1, true)
+    GameTooltip:AddLine(held.fullFoot, C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:Show()
+  end)
+  held:SetScript("OnLeave", tipOff)
+  held.lose = S.Text(held, S.FONT_SMALL, "LEFT", C.red); held.lose:SetText(L["Top losers"])
+  held.gain = S.Text(held, S.FONT_SMALL, "LEFT", C.green); held.gain:SetText(L["Top gainers"])
+  held.items = {}
+  for i = 1, 6 do
+    local it = CreateFrame("Frame", nil, held)
+    it.name = S.Text(it, S.FONT_SMALL); it.name:SetWordWrap(false)
+    it.v = S.Text(it, S.FONT_SMALL, "RIGHT")
+    it.name:SetPoint("LEFT", it, "LEFT", 0, 0)
+    it.v:SetPoint("RIGHT", it, "RIGHT", 0, 0)
+    it.name:SetPoint("RIGHT", it.v, "LEFT", -4, 0)
+    it:EnableMouse(true)
+    it:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.name:GetText())
+      GameTooltip:AddLine(self.v:GetText())
+      GameTooltip:Show()
+    end)
+    it:SetScript("OnLeave", tipOff)
+    held.items[i] = it
+  end
+  held.foot = S.Text(held, S.FONT_SMALL, "LEFT", C.muted); held.foot:SetWordWrap(false)
+  local data, H, window
+
+  local function placeRow(r, y, w, inset)
+    local lh = rowH()
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -y)
+    r:SetSize(w - 8, lh)
+    local dw, tw = math.ceil(w * 0.2), math.ceil(w * 0.22)
+    r.delta:ClearAllPoints(); r.delta:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.delta:SetWidth(dw)
+    r.total:ClearAllPoints(); r.total:SetPoint("RIGHT", r, "RIGHT", -10 - dw, 0); r.total:SetWidth(tw)
+    local sw = math.max(0, math.min(70, w - 8 - 16 - dw - tw - 60))
+    r.spark:ClearAllPoints(); r.spark:SetPoint("RIGHT", r, "RIGHT", -14 - dw - tw, 0)
+    r.spark:SetSize(math.max(1, sw), math.max(6, lh - 4)); r.spark:SetShown(sw >= 20)
+    r.spark:SetData(r.d and r.d.spark)
+    r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r, "LEFT", 6 + (inset or 0), 0)
+    r.name:SetPoint("RIGHT", r.spark, "LEFT", -4, 0)
+    return lh
+  end
+
+  function W:Layout()
+    local w, h = p:GetWidth() or 0, p:GetHeight() or 0
+    if w <= 1 or not data then return end
+    local lh = rowH()
+    UI.FitRangeHeader(p.title, w - 20, L["WEALTH"], UI.Range(), nil)
+    -- the held block at the bottom: title, change, two headings, up to 3 items each side, the footer; fewer items
+    -- when the characters would get no row
+    local nItems = math.max(#H.losers, #H.gainers)
+    local function heldH(k) return (k > 0 and 4 or 3) * lh + k * lh + 4 end
+    local fixed = HEAD + lh + 2 * lh + 2 * lh -- heads, Total, Stock (up to two lines)
+    while nItems > 0 and h - fixed - heldH(nItems) < lh do nItems = nItems - 1 end
+    local hh = heldH(nItems)
+    held:ClearAllPoints()
+    held:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
+    held:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -4, 4)
+    held:SetHeight(hh)
+    held.line:ClearAllPoints(); held.line:SetPoint("TOPLEFT", held, "TOPLEFT", 6, -lh - 2); held.line:SetPoint("RIGHT", held, "RIGHT", -6, 0)
+    held.line:SetText(held.fullLine)
+    if textW(held.line) > w - 20 then held.line:SetText(held.shortLine) end
+    local colW = math.floor((w - 8 - 18) / 2)
+    held.lose:ClearAllPoints(); held.lose:SetPoint("TOPLEFT", held, "TOPLEFT", 6, -2 * lh - 2)
+    held.gain:ClearAllPoints(); held.gain:SetPoint("TOPLEFT", held, "TOPLEFT", 12 + colW, -2 * lh - 2)
+    held.lose:SetShown(nItems > 0); held.gain:SetShown(nItems > 0)
+    local other = H.other
+    for i, it in ipairs(held.items) do
+      local side, k = i <= 3 and 0 or 1, (i - 1) % 3 + 1
+      local d = (side == 0 and H.losers or H.gainers)[k]
+      it:SetShown(d ~= nil and k <= nItems)
+      if d and k > nItems then other = other + d.change end
+      it:ClearAllPoints()
+      it:SetPoint("TOPLEFT", held, "TOPLEFT", 6 + side * (colW + 6), -(2 + k) * lh - 2)
+      it:SetSize(colW - 4, lh)
+    end
+    held.foot:ClearAllPoints(); held.foot:SetPoint("BOTTOMLEFT", held, "BOTTOMLEFT", 6, 2); held.foot:SetPoint("RIGHT", held, "RIGHT", -6, 0)
+    local rest = L["Other items %s"]:format(money(other))
+    held.fullFoot = H.missing > 0 and (rest .. " · " .. L["%s items had no price then, left out"]:format(H.missing)) or rest
+    held.foot:SetText(held.fullFoot)
+    if textW(held.foot) > w - 20 then held.foot:SetText(rest) end
+    -- the characters that fit, then Total and Stock
+    stock.text:SetWordWrap(false)
+    local stockH = stock:IsShown() and lh + 2 or 0
+    local room = h - HEAD - lh - lh - stockH - hh - 6
+    local fit = math.max(1, math.floor(room / lh))
+    local dw = math.ceil(w * 0.2)
+    head:ClearAllPoints(); head:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -HEAD); head:SetSize(w - 8, lh)
+    head.delta:ClearAllPoints(); head.delta:SetPoint("RIGHT", head, "RIGHT", -6, 0); head.delta:SetWidth(dw)
+    head.total:ClearAllPoints(); head.total:SetPoint("RIGHT", head, "RIGHT", -10 - dw, 0); head.total:SetWidth(math.ceil(w * 0.22))
+    head.trend:ClearAllPoints(); head.trend:SetPoint("RIGHT", head, "RIGHT", -14 - dw - math.ceil(w * 0.22), 0); head.trend:SetWidth(math.max(70, textW(head.trend)))
+    head.delta:SetText(L["Δ %s"]:format(UI.ShortRangeName(UI.Range()) or ""))
+    local y = HEAD + lh
+    local shown = math.min(#data.rows, fit, MAXR)
+    for i = 1, MAXR do
+      local r = W.rows[i]
+      if r then r:SetShown(i <= shown) end
+      if i <= shown then
+        r = row(i)
+        placeRow(r, y, w)
+        y = y + lh
+      end
+    end
+    placeRow(total, y + 2, w)
+    y = y + lh + 4
+    stock:ClearAllPoints()
+    stock:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -y)
+    stock:SetSize(w - 8, lh)
+    stock.text:SetText(stock.summary or "")
+    if stock.R and textW(stock.text) > w - 20 then stock.text:SetText(L["STOCK"] .. " " .. U.CoinsUnit(stock.R.value)) end
+    W.shown = shown
+  end
+
+  local names
+  local function fill(r, d, title)
+    r.d = d
+    r.name:SetText(title)
+    r.total:SetText(U.CoinsCompact(d.value))
+    r.delta:SetText(money(d.delta))
+  end
+
+  function W:Refresh(db, now, range, char, extra, storage, capitalLine, capitalR, buckets)
+    local d = UI.Settings().bagsWindow
+    window = (d == 1 or d == 3) and d or 7
+    W.deltaDays = DD.HeldDays(range, now)
+    data = DD.Wealth(db, range, char, now, extra, storage, W.deltaDays, buckets)
+    H = DD.HeldBlock(storage, window)
+    names = {}
+    for _, d in ipairs(data.rows) do names[#names + 1] = d.char end
+    for i, d in ipairs(data.rows) do
+      if i > MAXR then break end
+      fill(row(i), d, A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
+    end
+    fill(total, data.total, S.Color(L["Total"], "gold"))
+    total.total:SetText(S.Color(U.CoinsCompact(data.total.value), "gold"))
+    stock:SetShown(capitalLine ~= nil)
+    stock.summary, stock.R = capitalLine, capitalR
+    held.link:SetShown(A.Modules.PageOn("bags"))
+    held.title:SetText(L["HELD STOCK"] .. " · " .. WINDOW_NAME[window])
+    local pct = H.pct and S.Color(" (" .. S.Pct(H.pct, 1) .. ")", "muted") or ""
+    held.shortLine = money(H.change) .. pct
+    held.fullLine = held.shortLine .. "  " .. S.Color(L["%s now, %s %s ago"]:format(U.CoinsShort(H.now),
+      U.CoinsShort(H.before), WINDOW_SHORT[window]), "muted")
+    for i, it in ipairs(held.items) do
+      local d = i <= 3 and H.losers[i] or H.gainers[i - 3]
+      if d then
+        it.name:SetText(S.ItemName(A.Market.NameOf(d.itemID) or ("#" .. d.itemID), d.itemID))
+        it.v:SetText(money(d.change))
+      end
+    end
+    self:Layout()
+  end
+  p:SetScript("OnSizeChanged", function() W:Layout() end)
+  return W
+end
+
+-- ## Where gold came from, Detailed -----------------------------------------------------------
+function UI.LedgerFlow(parent, ctx)
+  local p = S.Panel(parent, { title = L["Where gold came from"] })
+  local F = { panel = p, rows = {}, open = {}, offset = 0 }
+  local head = CreateFrame("Frame", nil, p)
+  head.src = S.Text(head, S.FONT_LABEL, "LEFT", C.muted); head.src:SetText(L["SOURCE"])
+  head.out = S.Text(head, S.FONT_LABEL, "LEFT", C.muted); head.out:SetText(L["← out"])
+  head.inn = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.inn:SetText(L["in →"])
+  head.net = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.net:SetText(L["NET"])
+  local foot = CreateFrame("Frame", nil, p)
+  foot:EnableMouse(true)
+  foot.text = S.Text(foot, S.FONT_SMALL, "LEFT", C.muted)
+  foot.text:SetPoint("TOPLEFT", foot, "TOPLEFT", 6, 0)
+  foot.text:SetPoint("BOTTOMRIGHT", foot, "BOTTOMRIGHT", -6, 0)
+  foot.text:SetWordWrap(true)
+  foot:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(L["Recorded · Gold on hand · Not explained"], C.gold[1], C.gold[2], C.gold[3])
+    local R = self.data
+    if R.since then
+      GameTooltip:AddDoubleLine(L["Change since %s"]:format(date("%Y-%m-%d %H:%M", R.since)), U.SignedMoney(R.held))
+      GameTooltip:AddDoubleLine(L["Recorded, transfers included"], U.SignedMoney(R.held - R.unexplained))
+      GameTooltip:AddDoubleLine(L["Not explained"], U.SignedMoney(R.unexplained))
+      GameTooltip:AddLine(L["Not explained: gold with no record,\nlike mail taken before the addon loaded\nor a character played without it."], 0.8, 0.8, 0.8, true)
+    end
+    GameTooltip:Show()
+  end)
+  foot:SetScript("OnLeave", tipOff)
+  F.foot = foot
+  local data, lines, fit, bucket = nil, {}, 0, nil
+
+  -- the chart keys a line stands for
+  local function keysOf(d)
+    local set = {}
+    if d.fold then for _, r in ipairs(d.rows) do set[r.kind or r.key] = true end
+    else set[d.kind or d.key] = true end
+    return set
+  end
+  local function row(i)
+    if F.rows[i] then return F.rows[i] end
+    local r = button(p)
+    r.dot = r:CreateTexture(nil, "ARTWORK"); r.dot:SetSize(6, 6)
+    r.label = S.Text(r, S.FONT_SMALL); r.label:SetWordWrap(false)
+    r.track = r:CreateTexture(nil, "BORDER"); S.SetColor(r.track, C.grid)
+    r.barOut = r:CreateTexture(nil, "ARTWORK"); S.SetColor(r.barOut, C.red, 0.8)
+    r.barIn = r:CreateTexture(nil, "ARTWORK"); S.SetColor(r.barIn, C.green, 0.8)
+    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetWordWrap(false)
+    r:SetScript("OnClick", function(self)
+      local d = self.d
+      if not d then return end
+      if d.fold or d.kids then
+        local key = d.fold and ("more:" .. (d.parent or "")) or d.key
+        F.open[key] = not F.open[key]
+        F:Fill()
+      elseif A.Modules.On("stats") then ctx.Go("stats", "money") end
+    end)
+    r:SetScript("OnEnter", function(self)
+      local d = self.d
+      if not d then return end
+      if F.chart then F.chart:Highlight(keysOf(d)) end
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      GameTooltip:SetText(self.label:GetText() or "", C.gold[1], C.gold[2], C.gold[3])
+      GameTooltip:AddDoubleLine(L["In"], U.Coins(d.inn, true), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddDoubleLine(L["Out"], U.Coins(d.out, true), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddDoubleLine(L["Net"], U.SignedMoney(d.net), 0.8, 0.8, 0.8, 1, 1, 1)
+      if d.fold then
+        for _, r in ipairs(d.rows) do GameTooltip:AddDoubleLine(r.label, U.SignedMoney(r.net), 0.7, 0.7, 0.7, 1, 1, 1) end
+      end
+      if d.fold or d.kids then GameTooltip:AddLine(L["Click to open or close."], 0.7, 0.7, 0.7)
+      elseif A.Modules.On("stats") then GameTooltip:AddLine(L["Click for Stats > Money."], 0.7, 0.7, 0.7) end
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function()
+      tipOff()
+      if F.chart then F.chart:Highlight(nil) end
+    end)
+    F.rows[i] = r
+    return r
+  end
+  p:EnableMouseWheel(true)
+  p:SetScript("OnMouseWheel", function(_, delta)
+    local max = math.max(0, #lines - fit)
+    F.offset = math.max(0, math.min(max, F.offset - delta))
+    F:Draw()
+  end)
+
+  -- The lines: the rows folded to fit, Other's sources under it when open, a fold row's sources when open.
+  function F:Fill()
+    if not data then return end
+    lines = {}
+    local top = DD.FoldSources(data.rows, fit)
+    local function add(list, indent, parent)
+      for _, d in ipairs(list) do
+        if d.fold then d.parent = parent end
+        lines[#lines + 1] = { d = d, indent = indent }
+        if d.fold and F.open["more:" .. (parent or "")] then
+          add(d.rows, indent + 10, parent)
+        elseif d.kids and F.open[d.key] then
+          add(DD.FoldSources(d.kids, math.max(1, fit - #top)), indent + 10, d.key)
+        end
+      end
+    end
+    add(top, 0, nil)
+    F.lines = lines
+    F.offset = math.max(0, math.min(F.offset, #lines - fit))
+    self:Draw()
+  end
+
+  local function labelOf(d)
+    if d.fold then return L["+%s more under 1g"]:format(#d.rows) .. (F.open["more:" .. (d.parent or "")] and " -" or " +") end
+    if d.kids and #d.kids > 0 then return d.label .. S.Color(F.open[d.key] and " -" or " +", "muted") end
+    return d.label
+  end
+  local function bucketNet(d)
+    if d.fold then
+      local net
+      for _, child in ipairs(d.rows) do
+        local v = bucketNet(child)
+        if v then net = (net or 0) + v end
+      end
+      return net
+    end
+    if d.kind then return bucket.otherSources and bucket.otherSources[d.key] end
+    return bucket.parts[d.key]
+  end
+
+  function F:Draw()
+    local w = p:GetWidth() or 0
+    if not data or w <= 1 then return end
+    local lh = rowH()
+    -- the Net column as wide as its widest text, so amounts under 1g never clip
+    local probe = row(1).net
+    local nw = textW(head.net)
+    local max = 1
+    for _, e in ipairs(lines) do
+      local d = e.d
+      local v = d.net
+      if bucket then v = bucketNet(d) end
+      if v then probe:SetText(money(v)); nw = math.max(nw, textW(probe)) end
+      if bucket then max = math.max(max, math.abs(v or 0)) else max = math.max(max, d.inn, d.out) end
+    end
+    nw = nw + 4
+    local barW = math.max(0, math.min(110, math.floor((w - 8 - nw - 90) * 0.5)))
+    head:ClearAllPoints(); head:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -HEAD); head:SetSize(w - 8, lh)
+    head.src:ClearAllPoints(); head.src:SetPoint("LEFT", head, "LEFT", 16, 0)
+    head.net:ClearAllPoints(); head.net:SetPoint("RIGHT", head, "RIGHT", -6, 0)
+    local cx = w - 8 - 6 - nw - 6 - barW / 2
+    head.out:ClearAllPoints(); head.out:SetPoint("RIGHT", head, "LEFT", cx - 2, 0)
+    head.inn:ClearAllPoints(); head.inn:SetPoint("LEFT", head, "LEFT", cx + 2, 0)
+    head.out:SetShown(barW >= 40 and cx - 2 - textW(head.out) >= 20 + textW(head.src))
+    head.inn:SetShown(barW >= 40 and cx + 2 + textW(head.inn) <= w - 17 - textW(head.net))
+    for i = 1, math.max(fit, #F.rows) do
+      local e = lines[i + F.offset]
+      local r = (i <= fit and e) and row(i) or F.rows[i]
+      if r then
+        r:SetShown(i <= fit and e ~= nil)
+        if i <= fit and e then
+          local d = e.d
+          r.d = d
+          r:ClearAllPoints()
+          r:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -(HEAD + i * lh))
+          r:SetSize(w - 8, lh)
+          r.dot:ClearAllPoints(); r.dot:SetPoint("LEFT", r, "LEFT", 6 + e.indent, 0)
+          local c = UI.SOURCE_RGB[d.kind or d.key] or C.muted
+          r.dot:SetColorTexture(c[1], c[2], c[3], 1)
+          r.dot:SetShown(not d.fold)
+          r.net:ClearAllPoints(); r.net:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.net:SetWidth(nw)
+          local v = d.net
+          if bucket then
+            v = bucketNet(d)
+          end
+          r.net:SetText(v and money(v) or S.Color("-", "dim"))
+          r:SetAlpha((bucket and not v) and 0.35 or 1)
+          r.label:ClearAllPoints(); r.label:SetPoint("LEFT", r, "LEFT", 16 + e.indent, 0)
+          r.label:SetPoint("RIGHT", r, "LEFT", cx - barW / 2 - 4, 0)
+          r.label:SetText(labelOf(d))
+          local half = barW / 2
+          local inn, out = d.inn, d.out
+          if bucket then inn, out = math.max(0, v or 0), math.max(0, -(v or 0)) end
+          r.track:SetShown(barW > 0); r.barIn:SetShown(barW > 0 and inn > 0); r.barOut:SetShown(barW > 0 and out > 0)
+          r.track:ClearAllPoints(); r.track:SetPoint("LEFT", r, "LEFT", cx - half, 0); r.track:SetSize(math.max(1, barW), 6)
+          r.barIn:ClearAllPoints(); r.barIn:SetPoint("LEFT", r, "LEFT", cx, 0); r.barIn:SetSize(math.max(1, inn / max * half), 6)
+          r.barOut:ClearAllPoints(); r.barOut:SetPoint("RIGHT", r, "LEFT", cx, 0); r.barOut:SetSize(math.max(1, out / max * half), 6)
+        end
+      end
+    end
+  end
+
+  function F:Layout()
+    local w, h = p:GetWidth() or 0, p:GetHeight() or 0
+    if w <= 1 or not data then return end
+    local lh = rowH()
+    UI.FitRangeHeader(p.title, w - 20, L["WHERE GOLD CAME FROM"], UI.Range(), L["SOURCES"])
+    foot.text:SetWidth(w - 20)
+    local fh = math.max(lh, math.ceil(foot.text:GetStringHeight() or lh) + 4)
+    foot:ClearAllPoints()
+    foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
+    foot:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -4, 4)
+    foot:SetHeight(fh)
+    fit = math.max(1, math.floor((h - HEAD - lh - fh - 8) / lh))
+    F.fit = fit
+    self:Fill()
+  end
+
+  function F:Refresh(db, now, range, char, extra)
+    data = DD.FlowRows(db, range, char, now, extra)
+    local R = data.sources
+    foot.data = R
+    local parts = { L["Recorded"] .. " " .. money(R.total.net) }
+    if R.held then
+      parts[2] = L["Gold on hand"] .. " " .. money(R.held)
+      parts[3] = L["Not explained"] .. " " .. money(R.unexplained)
+    end
+    foot.text:SetText(table.concat(parts, "  ·  ") .. S.Color("  (?)", "muted"))
+    self:Layout()
+  end
+  -- A bar of the chart under the mouse: the list shows that bucket's sources (nil: back to the range).
+  function F:ShowBucket(b)
+    if bucket ~= b then bucket = b; self:Draw() end
+  end
+  p:SetScript("OnSizeChanged", function() F:Layout() end)
+  return F
+end
+
+-- ## From your tools, one line ---------------------------------------------------------------
+local TOOL_COLOR = { todo = "gold", sniper = "blue", crafts = "blue", disenchant = "accent", vendor = "green", bags = "orange",
+  market = "green", ah = "green", de = "accent" }
+function UI.LedgerRibbon(parent, ctx)
+  local f = CreateFrame("Frame", nil, parent)
+  local R = { frame = f, items = {} }
+  local list = {}
+  local function open(line)
+    local t = line.target
+    if not t then return end
+    if t.tool then ctx.Trade(t.tool) else ctx.Go(t.page, t.arg) end
+  end
+  local function item(i)
+    if R.items[i] then return R.items[i] end
+    local b = button(f)
+    b.bg = b:CreateTexture(nil, "BACKGROUND"); b.bg:SetAllPoints(b); S.SetColor(b.bg, C.panel or C.bg, 0.9)
+    b.edge = S.Border(b, C.border)
+    b.dot = b:CreateTexture(nil, "ARTWORK"); b.dot:SetSize(6, 6); b.dot:SetPoint("LEFT", b, "LEFT", 6, 0)
+    b.label = S.Text(b, S.FONT_SMALL, "LEFT", C.gold); b.label:SetWordWrap(false)
+    b.label:SetPoint("LEFT", b, "LEFT", 16, 0)
+    b.go = S.Text(b, S.FONT_SMALL, "RIGHT", C.muted); b.go:SetText(">"); b.go:SetPoint("RIGHT", b, "RIGHT", -5, 0)
+    b.value = S.Text(b, S.FONT_SMALL, "RIGHT"); b.value:SetWordWrap(false)
+    b.value:SetPoint("RIGHT", b.go, "LEFT", -4, 0)
+    b:SetScript("OnClick", function(self) if self.line then open(self.line) end end)
+    b:SetScript("OnEnter", function(self)
+      local l = self.line
+      if not (l and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:SetText(l.label, C.gold[1], C.gold[2], C.gold[3])
+      if l.text then GameTooltip:AddLine(l.text, 1, 1, 1, true) end
+      if self.full and self.full ~= "" then GameTooltip:AddLine(self.full, 1, 1, 1) end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", tipOff)
+    R.items[i] = b
+    return b
+  end
+  local function valueText(l)
+    local v = l.value
+    if v == nil then return l.text or "" end
+    local s = type(v) == "number" and (l.signed and S.Signed(v) or U.CoinsShort(v)) or tostring(v)
+    return (l.prefix and S.Color(l.prefix, "muted") or "") .. s .. (l.suffix and S.Color(l.suffix, "muted") or "")
+  end
+  function R:Set(lines) list = lines; self:Layout() end
+  function R:Count() return #list end
+  function R:Layout()
+    local W = f:GetWidth() or 0
+    local n, gap = #list, 4
+    local iw = n > 0 and (W - gap * (n - 1)) / n or 0
+    for i, b in ipairs(self.items) do b:SetShown(i <= n) end
+    for i, l in ipairs(list) do
+      local b = item(i)
+      b.line = l
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (iw + gap), 0)
+      b:SetSize(math.max(1, iw), f:GetHeight() or 20)
+      local c = C[TOOL_COLOR[l.key] or "gold"] or C.gold
+      b.dot:SetColorTexture(c[1], c[2], c[3], 1)
+      b.label:SetText(l.label)
+      local value, live = valueText(l), l.target ~= nil
+      b:EnableMouse(live or l.text ~= nil)
+      b.go:SetShown(live)
+      local room = iw - 16 - textW(b.label) - 6 - (live and 14 or 0)
+      b.label:SetWidth(math.max(1, iw - (live and 30 or 16)))
+      b.value:SetWidth(math.max(1, room))
+      b.value:SetText(not live and l.text or value)
+      if textW(b.value) + 1 > room then b.value:SetText(value) end
+      b.full = value ~= l.text and value or nil
+      b.value:ClearAllPoints()
+      b.value:SetPoint("RIGHT", b, "RIGHT", live and -15 or -5, 0)
+      b.value:SetShown(room >= textW(b.value) + 1)
+    end
+  end
+  f:SetScript("OnSizeChanged", function() R:Layout() end)
+  return R
+end

@@ -246,4 +246,130 @@ return function(A, eq, fresh, NOW)
   eq(#hs >= 3, true, "an hourly series has a point per hour")
   eq(hs[#hs].cum, 8000, "the hours add up"); eq(hs[1].net, 5000, "the first hour with a record")
   eq(hs[2].t - hs[1].t, 3600, "points an hour apart"); eq(hs[3].net, 3000, "the next record two hours later")
+
+  -- ## Home page layouts (FAL-402): Simple in Ledger mode, Detailed in Goblinomics, one pick per mode or one for both
+  local st = {}
+  eq(DD.Layout(st, false), "simple", "Ledger mode defaults to Simple"); eq(DD.Layout(st, true), "detailed", "Goblinomics defaults to Detailed")
+  DD.SetLayout(st, false, "detailed")
+  eq(DD.Layout(st, false), "detailed", "the Ledger pick"); eq(DD.Layout(st, true), "detailed", "Goblinomics keeps its own")
+  DD.SetLayout(st, true, "simple")
+  eq(DD.Layout(st, false), "detailed", "Goblinomics' pick leaves Ledger mode alone")
+  DD.SetSame(st, true, true)
+  eq(DD.Layout(st, false), "simple", "Same takes the current mode's pick")
+  DD.SetLayout(st, false, "detailed")
+  eq(DD.Layout(st, true), "detailed", "with Same one pick sets both")
+  DD.SetSame(st, false)
+  eq(st.homeSame, nil, "Same off clears the flag")
+
+  -- ## Profit chart buckets: AH and everything else stacked per bucket, best and worst, 0 on the axis
+  fresh(); db = A.DB.Get()
+  sale(ts + 3600 + 60, 5000, 0, 0)
+  other(ts + 3600 + 120, "quest", 700, "A quest")
+  other(ts + 3 * 3600 + 60, "repair", -2000, "Repair")
+  sale(ts + 5 * 3600 + 60, 9000, 0, 0)
+  A.Data.Changed()
+  local P = DD.ProfitBuckets(db, "today", nil, now)
+  eq(P.step, 3600, "today buckets by the hour")
+  for _, b in ipairs(P.buckets) do
+    local sum = 0
+    for _, v in pairs(b.parts) do sum = sum + v end
+    eq(sum, b.net, "the stacked parts add up to the bucket's net")
+  end
+  local hour1 = P.buckets[1]
+  eq(hour1.parts.ah, 5000, "the AH part"); eq(hour1.parts.rest, 700, "everything else")
+  eq(P.buckets[P.best].net, 9000, "best is the biggest gain"); eq(P.buckets[P.worst].net, -2000, "worst is the biggest loss")
+  eq(P.keys[1], "ah", "the AH stacks first")
+  local zero = false
+  for _, t in ipairs(P.ticks) do if t == 0 then zero = true end end
+  eq(zero, true, "0 is a tick"); eq(P.lo <= -2000 and P.hi >= 12700, true, "the scale holds the bars and the running total")
+  local PS = DD.ProfitBuckets(db, "today", nil, now, nil, true)
+  eq(PS.buckets[1].parts.quest, 700, "by source: the quest gold is its own part")
+  eq(PS.buckets[3].parts.repair, -2000, "by source: repairs")
+  eq(PS.buckets[1].parts.rest, nil, "by source: no everything-else part")
+  fresh()
+  local PE = DD.ProfitBuckets(A.DB.Get(), "today", nil, now)
+  eq(PE.best == nil and PE.worst == nil, true, "an empty range has no best or worst bucket")
+
+  -- ## Folding sources under 1 gold only when the rows do not fit
+  local function rowsOf(nets)
+    local out = {}
+    for i, n in ipairs(nets) do out[i] = { key = "s" .. i, label = "s" .. i, inn = n > 0 and n or 0, out = n < 0 and -n or 0, net = n, count = 1 } end
+    return out
+  end
+  local five = rowsOf({ 50000, -30000, 800, -500, 100 })
+  eq(DD.FoldSources(five, 5), five, "rows that fit come back as they are")
+  local f3 = DD.FoldSources(five, 3)
+  eq(#f3, 3, "folded down to the room"); eq(f3[3].fold, true, "the last row is the fold")
+  eq(f3[3].count, 3, "it holds the three rows under 1 gold"); eq(f3[3].net, 400, "and their net")
+  local big = rowsOf({ 50000, -30000, 20000, 10000 })
+  eq(#DD.FoldSources(big, 2), 4, "rows of 1 gold or more never fold")
+  eq(#DD.FoldSources(rowsOf({ 50000, -30000, 800 }), 2), 3, "one row folded into one saves nothing")
+
+  -- Starting a session at noon does not make this morning's recorded gold unexplained.
+  fresh(); db = A.DB.Get()
+  local midnight = math.floor(now / DAY) * DAY
+  local midday = midnight + DAY / 2
+  DD.StartSession(db, midday - 60, false)
+  sale(midnight + 3600, 10000, 0, 0)
+  sale(midday - 30, 2000, 0, 0)
+  W.Record(db, "Hero", 20000, midnight - 60)
+  W.Record(db, "Hero", 32000, midday)
+  A.Data.Changed()
+  local R = DD.FlowRows(db, "session", nil, midday, HERE).sources
+  eq(R.total.net, 2000, "sources show only the session's records")
+  eq(R.since, midnight, "the wallet comparison begins at its snapshot cutoff")
+  eq(R.held, 12000, "the wallet gain includes this morning")
+  eq(R.unexplained, 0, "none of the recorded gold is unexplained")
+
+  -- ## Wealth: Δ = the character's recorded net + its held stock change
+  fresh(); db = A.DB.Get()
+  sale(ts + 3600, 4000, 0, 0)
+  db.gold["Hero"] = { [math.floor(now / DAY)] = 90000 }
+  A.Data.Changed()
+  local win = { [7] = { now = 30000, before = 25000 } }
+  local storage = { win = win, chars = { Hero = { win = win } } }
+  local Wd = DD.Wealth(db, "today", nil, now, nil, storage, 7)
+  eq(#Wd.rows, 1, "a row per character with a balance")
+  eq(Wd.rows[1].recorded, 4000, "recorded net"); eq(Wd.rows[1].held, 5000, "held stock change")
+  eq(Wd.rows[1].delta, 9000, "Δ = recorded + held"); eq(Wd.total.delta, 9000, "the total row sums the Δ")
+  eq(Wd.rows[1].spark[1], 0, "the trend starts at 0"); eq(Wd.rows[1].spark[#Wd.rows[1].spark], 4000, "and ends at the net")
+  eq(DD.Wealth(db, "today", nil, now, nil, nil, 7).rows[1].delta, 4000, "no held stock: Δ is the recorded net")
+  eq(DD.HeldDays("today", now), 1, "a day: 24h"); eq(DD.HeldDays("30d", now), 7, "longer: 7 days")
+
+  sale(now - 900 * DAY, 15000, 0, 0)
+  db.sales[#db.sales + 1] = { t = now - 100, gross = 800, char = "Imported", house = "R-A" }
+  db.sales[#db.sales + 1] = { t = now - 100, gross = 50000, char = "Hardcore", house = "Hardcore-A" }
+  W.Record(db, "Hardcore", 1000000, now)
+  A.Data.Changed()
+  local all = DD.Wealth(db, "all", nil, now, HERE, storage, 7)
+  eq(#all.rows, 1, "a wallet on another ruleset does not enter Wealth")
+  eq(all.total.value, 90000, "total net worth is scoped to this ruleset")
+  eq(all.total.recorded, 19800, "the aggregate includes imported sales without a wallet")
+  eq(all.rows[1].spark[1], 15000, "the all-time trend starts with the net predating the chart")
+  eq(all.total.spark[#all.total.spark], 19800, "the aggregate trend ends at Recorded")
+
+  local imported = { homeLedger = "simple", homeGob = "detailed", homeSame = true }
+  A.DB.MigrateSettings(imported)
+  eq(imported.homeSame, nil, "merging dissimilar picks cannot leave the shared flag active")
+  eq(DD.Layout(imported, false), "simple", "import preserves the explicit Ledger pick")
+  eq(DD.Layout(imported, true), "detailed", "import preserves the Goblinomics pick")
+
+  -- ## Held stock block: change, top losers and gainers, the rest as other items
+  local HB = DD.HeldBlock({ win = { [7] = { now = 1000, before = 800, missing = 2 } }, items = {
+    [1] = { win = { [7] = { now = 100, before = 300 } } }, [2] = { win = { [7] = { now = 500, before = 100 } } },
+    [3] = { win = { [7] = { now = 50, before = 40 } } }, [4] = { win = { [7] = { now = 10, before = 10 } } } } }, 7, 1)
+  eq(HB.change, 200, "change"); near(HB.pct, 25, "pct"); eq(HB.missing, 2, "items with no price then")
+  eq(HB.losers[1].itemID, 1, "top loser"); eq(HB.gainers[1].itemID, 2, "top gainer")
+  eq(HB.other, 200 - (-200) - 400, "the rest is other items")
+
+  fresh(); db = A.DB.Get()
+  db.loot = {
+    { id = 1, t = ts + 3600, char = "Hero", source = "mob", sourceName = "Wolf", guid = "wolf", itemID = 1 },
+    { id = 2, t = ts + 3600, char = "Hero", source = "mob", sourceName = "Bear", guid = "bear", itemID = 2 },
+    { id = 3, t = ts + 3600, char = "Alt", source = "mob", sourceName = "Bear", guid = "alt-bear", itemID = 2 },
+  }
+  A.Data.Changed()
+  local farm = DD.FarmingToday(db, nil, now, nil, function() return 100 end)
+  eq(farm.secs, 2 * A.Farming.PAD, "that pull counts once per character, not once per mob")
+  near(farm.gph, 300 * 3600 / farm.secs, "the rate counts every drop")
 end

@@ -617,14 +617,16 @@ do
   goTo("Ledger", "ledger")
 end
 
--- Ledger (default page): search, five tiles, net worth | profit curve | where gold came from, recent list to the bottom
+-- Simple Ledger home: search, three tiles, net worth | profit curve | sources, recent list to the bottom.
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "NEXT MOVE", "PROFIT CURVE", "Auction house", "Total",
+for _, label in ipairs({ "TODAY", "ON THE AH", "PROFIT CURVE", "Auction house", "Total",
   "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
+check(#lp.tiles == 3 and not t:find("THIS WEEK", 1, true) and not t:find("NEXT MOVE", 1, true),
+  "Simple Ledger shows only its three tiles")
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
 do -- AHL-167: every range-dependent header names the range; the chip follows the mode default, the dropdown and the size
   local Sk = A.UI.Skin
@@ -636,7 +638,9 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
       return tx:find(head .. " · " .. longName, 1, true) or tx:find(head .. " · " .. short, 1, true)
     end
     check(has("NET"), where .. ": the Net tile does not name the range")
-    check(has("NEXT MOVE") or has("NEXT"), where .. ": the Next move tile does not name the range")
+    if lp:Layout() == "detailed" then
+      check(has("NEXT MOVE") or has("NEXT"), where .. ": the Next move tile does not name the range")
+    end
     check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
     check(has("WHERE GOLD CAME FROM") or has("SOURCES"), where .. ": where gold came from does not name the range")
   end
@@ -660,7 +664,7 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
   for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
     Sk.SetTheme(skin); tickSeconds(0.3)
     chips(skin .. " minimum Ledger window", "90 days", "90d")
-    for _, i in ipairs({ 3, 5 }) do
+    for _, i in ipairs({ 2, 3 }) do
       local tile = lp.tiles[i]
       check(tile.label:GetStringWidth() <= tile:GetWidth() - 20 + 0.5, skin .. ": Ledger tile label is cut off")
     end
@@ -736,7 +740,7 @@ do -- FAL-257: the chart redraws once per settled size, and not at all for data 
   ch:SetData(copy(spec)); ch:SetData(copy(spec))
   check(redraws == 0, "SetData with unchanged data redrew the chart (" .. redraws .. ")")
   local changed = copy(spec)
-  changed.xmax = (changed.xmax or 0) + 1
+  changed.buckets[1].cum = changed.buckets[1].cum + 1
   ch:SetData(changed)
   check(redraws == 1, "SetData with new data should redraw once (" .. redraws .. ")")
   redraws = 0
@@ -788,33 +792,6 @@ do -- AHL-169: the headless text width is the browser playground's font (widths 
     local w = PG.measure(text, 12)
     check(math.abs(w - browser * 1.08) / browser < 0.03, string.format("headless width of %q is %.1f, want the browser's %.1f x 1.08", text, w, browser))
   end
-end
-do -- AHL-169: the profit curve's right-axis tags (price scale, reference tags and the bars scale) keep a text line apart
-  local Sk = A.UI.Skin
-  local w0, h0 = win:GetSize()
-  A.UI.OpenPage("ledger"); win:SetSize(840, 498)
-  for _, offset in ipairs({ 0, 2 }) do
-    Sk.ApplyTextSize(offset); tickSeconds(0.3)
-    local _, size = Sk.Fonts.label:GetFont()
-    local tags = {}
-    for _, r in ipairs({ win.view.pages.ledger.chart.canvas:GetRegions() }) do
-      local txt = r._cname == "FontString" and r:IsShown() and r:GetText()
-      if txt and txt ~= "" and r._justH == "LEFT" then
-        local l = r:GetLeft()
-        tags[#tags + 1] = { l = l, y = select(2, r:GetCenter()), text = txt }
-      end
-    end
-    check(#tags >= 3, "the profit curve shows too few right-axis tags at text size +" .. offset)
-    for i, a in ipairs(tags) do
-      for j = i + 1, #tags do
-        local b = tags[j]
-        if math.abs(a.l - b.l) < 1 then
-          check(math.abs(a.y - b.y) >= math.ceil(size * 1.2), string.format("profit curve tags %q and %q crowd each other at text size +%d", a.text, b.text, offset))
-        end
-      end
-    end
-  end
-  Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
 end
 do -- AHL-169: at the normal text size and the smallest window the busy Stats lists hide no column, a trip to a larger
   -- text size and back gives the same columns, and a larger size never hides the column the list is sorted by
@@ -982,9 +959,12 @@ do
   for _, pro in ipairs({ false, true }) do
     if pro then clickTab(view.gob, "Goblinomics switch") end
     if pro then tradeTab("ledger", "Ledger") else clickTab(view.tabs.ledger, "Ledger") end
+    local saved = A.DeskData.Layout(st, pro)
+    click(lp.layoutButtons.detailed, "Detailed layout"); tickSeconds(0.3)
     local sub = lp.tiles[5].sub
     check(sub:GetText():find("Greater Nature Protection Potion", 1, true) and fits(sub),
       "Ledger: the change tile should show the aging-stock item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+    click(lp.layoutButtons[saved], "restore home layout"); tickSeconds(0.3)
   end
 
   tradeTab("crates", "Crates")
@@ -1544,14 +1524,16 @@ if recentRow then
   ap:SetView("ah")
 end
 goTo("Ledger", "ledger")
-do -- Change this week opens Results; the stock line links to Capital only in Goblinomics
+do -- Next move opens Results in Detailed; Simple's Stock line links to Capital only in Goblinomics.
+  click(lp.layoutButtons.detailed, "Detailed layout"); tickSeconds(0.3)
   local chg = lp.change
   check(chg and visible(chg), "no visible change tile on the ledger")
   if chg then
-    click(chg, "change this week tile"); tickSeconds(0.5); checkNoErrors("change tile click")
+    click(chg, "Next move tile"); tickSeconds(0.5); checkNoErrors("change tile click")
     check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
   end
   goTo("Ledger", "ledger")
+  click(lp.layoutButtons.simple, "Simple layout"); tickSeconds(0.3)
   local stock = lp.stock
   check(stock and visible(stock), "no visible stock line in the net worth box")
   if stock then
@@ -1563,8 +1545,11 @@ do -- Change this week opens Results; the stock line links to Capital only in Go
     click(stock, "ledger stock line"); tickSeconds(0.5); checkNoErrors("stock line click")
     check(view.page == "ledger", "in Ledger mode the stock line is not a link (Capital is Goblinomics only)")
     A.Mode.Set(true); tickSeconds(0.3)
+    click(lp.layoutButtons.simple, "Simple in Goblinomics"); tickSeconds(0.3)
     click(stock, "ledger stock line (Goblinomics)"); tickSeconds(0.5); checkNoErrors("stock line click pro")
     check(view.page == "stats" and view.pages.stats.section == "capital", "in Goblinomics the stock line opens Stats > Capital")
+    A.UI.OpenPage("ledger"); tickSeconds(0.3)
+    click(lp.layoutButtons.detailed, "restore Detailed in Goblinomics"); tickSeconds(0.3)
     A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
   end
 end
@@ -2108,7 +2093,7 @@ do -- FAL-304: a login relinks the sale and expiry; both modes show the resultin
   local query = "Relink Smoke"
   local function ledger()
     click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
-    return tonumber((lp.tiles[4].sub:GetText() or ""):match("(%d+) posting"))
+    return tonumber((lp.tiles[lp:Layout() == "detailed" and 4 or 3].sub:GetText() or ""):match("(%d+) posting"))
   end
   local function activity()
     click(lp.allActivity, "All activity >"); tickSeconds(0.5)
@@ -7870,7 +7855,7 @@ do
       if fr.value and fr.sub and fr.label and visible(fr) then tiles[#tiles + 1] = fr end
       if fr._cname == "Button" and fr.badge and fr.ago and visible(fr) then frames[#frames + 1] = fr end
     end
-    check(#tiles == 5, "ledger " .. where .. ": expected 5 tiles, got " .. #tiles)
+    check(#tiles == 3, "ledger " .. where .. ": expected 3 Simple tiles, got " .. #tiles)
     for _, tl in ipairs(tiles) do frames[#frames + 1] = tl end
     local recentPanel = lp.allActivity:GetParent()
     frames[#frames + 1] = recentPanel
@@ -8009,8 +7994,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "general,look,modules,keys,tooltips,chat,people,data,integrations,about"
-  local proListed = "general,look,modules,keys,goblinomics,tooltips,chat,people,data,integrations,about"
+  local ledgerListed = "general,look,home,modules,keys,tooltips,chat,people,data,integrations,about"
+  local proListed = "general,look,home,modules,keys,goblinomics,tooltips,chat,people,data,integrations,about"
 
   -- Ledger mode: nine sections, no Goblinomics; General has the mode switch and a live Opens on
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -9654,17 +9639,17 @@ do
   check(A.UI.GoldMode(view.pages.goldmaking) == "crafts", "Crafts on again shows the saved tool")
   view:SetTrade("plan")
 
-  -- the Ledger page's From your tools card: Goblinomics only, a line per module that is on, removed live, each line opens its tool
+  -- The tools ribbon is Goblinomics only; module changes update its items and each link opens its tool.
   do
     local lp = view.pages.ledger
     local function cardKeys()
       local t = {}
-      for _, r in ipairs(lp.cardRows) do if visible(r) and r.line then t[r.line.key] = r end end
+      for _, r in ipairs(lp.ribbon.items) do if visible(r) and r.line then t[r.line.key] = r end end
       return t
     end
     view:SetTrade("ledger"); tickSeconds(0.3); checkNoErrors("tools card")
-    check(view.page == "ledger" and visible(lp.card) and cardKeys().sniper, "Goblinomics Ledger page should show the card with a Sniper line")
-    check(lp.card:GetTop() <= lp.tiles[1]:GetBottom() + 1, "the card sits under the tiles")
+    check(view.page == "ledger" and visible(lp.ribbon.frame) and cardKeys().sniper, "Goblinomics Ledger should show the Sniper ribbon item")
+    check(lp.ribbon.frame:GetTop() <= lp.tiles[1]:GetBottom() + 1, "the ribbon sits under the tiles")
     M.Set("sniper", false); tickSeconds(0.3)
     check(view.page == "ledger" and not cardKeys().sniper, "Sniper off should remove its line from the card live")
     M.Set("sniper", true); tickSeconds(0.3)
@@ -9676,11 +9661,11 @@ do
     M.Set("sniper", true); tickSeconds(0.3)
     for _, m in ipairs({ "sniper", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, false) end
     tickSeconds(0.3)
-    check(not visible(lp.card), "with every module off the card hides")
+    check(not visible(lp.ribbon.frame), "with every module off the ribbon hides")
     for _, m in ipairs({ "sniper", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, true) end
     tickSeconds(0.3)
     A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
-    check(not visible(lp.card), "Ledger mode never shows the card")
+    check(not visible(lp.ribbon.frame), "Ledger mode never shows the ribbon")
     A.Mode.Set(true); tickSeconds(0.2)
     local realLines = A.ToolsCard.Lines
     A.ToolsCard.Lines = function()
@@ -9692,8 +9677,13 @@ do
     end
     view:SetTrade("ledger"); tickSeconds(0.3)
     local mail = cardKeys().todo
-    check(mail and not mail:IsEnabled() and not mail.go:IsShown() and mail:GetHighlightTexture():GetAlpha() == 0,
-      "mail without a destination has no click, arrow, or highlight")
+    if mail then
+      local x, y = mail:GetCenter()
+      PG.mouseMove(x, PG.SH - y); tickSeconds(0.2)
+      check(not mail.go:IsShown() and tipText():find("collect 1 mail", 1, true),
+        "mail without a destination has a readable reminder but no link")
+      PG.mouseMove(1, 1)
+    else fail("mail reminder is missing from the ribbon") end
     for _, way in ipairs({ "de", "vendor" }) do
       click(cardKeys()[way], way .. " card line"); tickSeconds(0.3)
       check(view.page == "bags", way .. " card line opens Bags")
@@ -9701,26 +9691,6 @@ do
         check(col.frame:IsShown() == (col.action == way), way .. " card line shows only the " .. way .. " column")
       end
       view:SetTrade("ledger"); tickSeconds(0.3)
-    end
-    -- FAL-290: rows the card had no room for stay hidden when a refresh brings the same lines again (fillCard once showed
-    -- them again, at their old places over the other rows)
-    do
-      local many = {}
-      for i = 1, 40 do many[i] = { key = "k" .. i, label = "Line " .. i, text = "text of line " .. i } end
-      A.ToolsCard.Lines = function() return many end
-      local w0, h0 = win:GetSize()
-      win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(4)
-      view:SetTrade("ledger"); view:Refresh(); tickSeconds(0.3)
-      local function shownRows()
-        local n = 0
-        for _, r in ipairs(lp.cardRows) do if visible(r) then n = n + 1 end end
-        return n
-      end
-      local placed = shownRows()
-      check(placed > 0 and placed < #many, "the card should drop lines it has no room for at 840x498 Large, shows " .. placed .. " of " .. #many)
-      lp:RefreshCard(); tickSeconds(0.1)
-      check(shownRows() == placed, "a refresh with the same lines showed " .. shownRows() .. " card rows again, " .. placed .. " had room")
-      A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
     A.ToolsCard.Lines = realLines
     view:SetTrade("bags"); tickSeconds(0.3)
@@ -11050,8 +11020,8 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
       end
       return table.concat(keys, ",")
     end
-    local ledgerList = "[Set up],general,look,modules,keys,[Alerts & info],tooltips,chat,[Data],people,data,integrations,about"
-    local goblinList = "[Set up],general,look,modules,keys,[Tools],goblinomics,[Alerts & info],tooltips,chat,[Data],people,data,integrations,about"
+    local ledgerList = "[Set up],general,look,home,modules,keys,[Alerts & info],tooltips,chat,[Data],people,data,integrations,about"
+    local goblinList = "[Set up],general,look,home,modules,keys,[Tools],goblinomics,[Alerts & info],tooltips,chat,[Data],people,data,integrations,about"
     for _, size in ipairs({ { 840, 498, "large" }, { 1200, 800, "normal" } }) do
       win:SetSize(size[1], size[2])
       Sk.ApplyTextSize(SE.TextOffset({ textSize = size[3] })); tickSeconds(0.2)
@@ -11520,6 +11490,52 @@ do -- last, because it moves the mock clock past events that sit at the edge of 
   mv:Select(sel0)
   A.UI.Settings().range = range0; view:Refresh(); tickSeconds(0.4)
   det:Refresh(); tickSeconds(0.3); checkNoErrors("FAL-396 chart edge")
+end
+do -- Ledger page Settings can link the picks; the header button uses the same preference.
+  A.Mode.Set(false)
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  local function homeSettings()
+    click(view.gear, "Settings"); tickSeconds(0.3)
+    local sp = view.pages.settings
+    click(sp.rows.home, "Settings > Ledger page"); tickSeconds(0.3)
+    return sp
+  end
+  local sp = homeSettings()
+  click(sp.homePicks.homeLedger.detailed, "Detailed in Ledger mode")
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  check(#lp.tiles == 5 and visible(lp.wealth.panel) and not visible(lp.ribbon.frame),
+    "Detailed in Ledger mode has five tiles and Wealth without the ribbon")
+  local source
+  for _, r in ipairs(lp.flow.rows) do
+    if visible(r) and r.d.key == "ah" then source = r; break end
+  end
+  if source then
+    local x, y = source:GetCenter()
+    PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local lit, dimmed = false, false
+    for _, bar in ipairs(lp.chart.bars) do
+      lit = lit or bar.key == "ah" and bar.tex:GetAlpha() == 1
+      dimmed = dimmed or bar.key ~= "ah" and bar.tex:GetAlpha() < 1
+    end
+    check(lit and dimmed, "hovering Auction house lights its bars and dims other sources")
+    PG.mouseMove(1, 1); tickSeconds(0.3)
+  else fail("no Auction house source to hover in Detailed") end
+  click(lp.wealth.stashLink, "Bags > Stash"); tickSeconds(0.3)
+  check(view.page == "bags" and view.pages.bags.columns:View() == "stash", "Held stock opens the Bags Stash view")
+  sp = homeSettings()
+  click(sp.homePicks.homeGob.simple, "Simple in Goblinomics")
+  click(view.gob, "Goblinomics switch"); tickSeconds(0.3)
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  check(#lp.tiles == 3 and visible(lp.ribbon.frame), "Simple still gets the Goblinomics ribbon")
+  sp = homeSettings()
+  click(sp.homeSame, "Same layout in both modes")
+  click(sp.homePicks.homeGob.detailed, "Detailed shared layout")
+  click(view.gob, "Ledger mode switch"); tickSeconds(0.3)
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  check(#lp.tiles == 5 and not visible(lp.ribbon.frame), "shared pick reaches the other mode without its ribbon")
+  click(lp.layoutButtons.simple, "Simple from the page header"); tickSeconds(0.3)
+  check(#lp.tiles == 3 and not visible(lp.wealth.panel), "the header switch restores Simple's Net worth")
+  checkNoErrors("home layout picks")
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else

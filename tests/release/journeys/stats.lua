@@ -247,6 +247,7 @@ return {
         P.look(label .. " change tile")
       end
       P.open("ledger")
+      P.click(view.pages.ledger.layoutButtons.detailed)
       tile("Ledger")
 
       -- At the largest text the tools past the window's width fold into the More menu.

@@ -25,12 +25,19 @@ end
 
 local function legendAboveBars(P, chart)
   local legendBottom, highestBar
-  for _, region in ipairs({ chart.canvas:GetRegions() }) do
-    if region:IsShown() and region:GetObjectType() == "FontString" and plain(P, region:GetText()):match("^AH%s+Other$") then
-      legendBottom = region:GetBottom()
-    elseif region:IsShown() and region:GetObjectType() == "Texture" and region:GetDrawLayer() == "ARTWORK"
-        and not (region:GetWidth() == 3 and region:GetHeight() == 3) then -- exclude profit line dots
-      local top = region:GetTop()
+  for _, canvas in ipairs({ chart.frame:GetChildren() }) do
+    for _, region in ipairs({ canvas:GetRegions() }) do
+      if region:IsShown() and region:GetObjectType() == "FontString" then
+        local text = plain(P, region:GetText())
+        if text == "Auction house" or text == "Everything else" then
+          legendBottom = math.min(legendBottom or math.huge, region:GetBottom())
+        end
+      end
+    end
+  end
+  for _, bar in ipairs(chart.bars) do
+    if bar.tex:IsShown() then
+      local top = bar.tex:GetTop()
       if top then highestBar = math.max(highestBar or top, top) end
     end
   end
@@ -56,17 +63,17 @@ return {
       end
       local page = ledger(P)
       P.look("Ledger summary")
-      for _, text in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "NET WORTH", "PROFIT CURVE", "WHERE GOLD CAME FROM", "RECENT ACTIVITY" }) do
+      for _, text in ipairs({ "TODAY", "ON THE AH", "NET WORTH", "PROFIT CURVE", "WHERE GOLD CAME FROM", "RECENT ACTIVITY" }) do
         P.see(text)
       end
       local ah, other = net(P, "30d")
       P.expect(ah ~= 0 and other ~= 0, "the history has gold from both the AH and other sources")
-      money(P, page.tiles[3].value, ah + other, "30-day tile nets AH and Other together without transfers")
+      money(P, page.tiles[2].value, ah + other, "30-day tile nets AH and Other together without transfers")
       money(P, page.sourceRows[1].net, ah, "the first source is the AH's net only")
       money(P, page.sourceTotal.net, ah + other, "the source total agrees with the range tile")
       money(P, page.panels[2].total, ah + other, "the curve ends at the same net")
       legendAboveBars(P, page.chart)
-      tipHas(P, page.sourceRows[1], "Sales and deposits refunded in")
+      tipHas(P, page.sourceRows[1], "In: sales and refunded deposits.")
       if page.sourceFoot:IsVisible() then tipHas(P, page.sourceFoot, "Not explained") end
 
       P.step("the range picker updates the summary and the daily bars")
@@ -74,19 +81,19 @@ return {
       P.choose(view.rangeDrop, "Today")
       P.see("NET · today")
       money(P, page.tiles[1].value, todayAH + todayOther, "Today tile shows today's combined net")
-      money(P, page.tiles[3].value, todayAH + todayOther, "the chosen range now agrees with Today")
+      money(P, page.tiles[2].value, todayAH + todayOther, "the chosen range now agrees with Today")
       money(P, page.sourceTotal.net, todayAH + todayOther, "the source total uses today's range")
-      local days = page.chart.spec.points
-      P.expect(#days == 1 and days[1].ah == todayAH and days[1].other == todayOther,
-        "today's bar separates AH net and other gold")
-      for _, col in ipairs({ page.chart.canvas:GetChildren() }) do
-        if col:IsVisible() and col.point then tipHas(P, col, "Other gold:"); break end
+      local bucketAH, bucketOther = 0, 0
+      for _, bucket in ipairs(page.chart.spec.buckets) do
+        bucketAH = bucketAH + (bucket.parts.ah or 0)
+        bucketOther = bucketOther + (bucket.parts.rest or 0)
       end
+      P.expect(page.chart.spec.step == 3600 and bucketAH == todayAH and bucketOther == todayOther,
+        "today's hourly bars separate AH net and other gold")
       P.look("Today summary")
       P.choose(view.rangeDrop, "7 days")
       local weekAH, weekOther = net(P, "7d")
-      money(P, page.tiles[2].value, weekAH + weekOther, "This week shows seven days' net")
-      money(P, page.tiles[3].value, weekAH + weekOther, "the seven-day range matches This week")
+      money(P, page.tiles[2].value, weekAH + weekOther, "the seven-day tile shows seven days' net")
       legendAboveBars(P, page.chart)
 
       P.step("scope gold to the logged-in ruleset")
@@ -94,7 +101,7 @@ return {
         P.A.OtherGold.Add({ kind = "loot", source = "Hardcore stash", char = "Fieldtester-Hardcore",
           house = "Hardcore-Alliance", amount = 15700000 })
       end)
-      money(P, page.tiles[3].value, weekAH + weekOther, "another ruleset's loot does not enter the Ledger totals")
+      money(P, page.tiles[2].value, weekAH + weekOther, "another ruleset's loot does not enter the Ledger totals")
       P.notSee("Hardcore stash", "recent activity is also scoped to this realm")
       P.click(view.filters)
       for _, item in ipairs(P.menu()) do
@@ -157,7 +164,7 @@ return {
       for i = 2, #times do
         P.expect(times[i] - times[i - 1] >= 0.499, "data-driven refreshes are spaced at least half a second apart")
       end
-      money(P, page.tiles[3].value, ah + other + 150000, "the open page shows the final net, with all five rewards")
+      money(P, page.tiles[2].value, ah + other + 150000, "the open page shows the final net, with all five rewards")
       money(P, page.panels[2].total, ah + other + 150000, "the curve reflects the final net too")
       P.expect(redraws > 0, "new gold causes the chart to redraw")
       P.look("Ledger after rewards")

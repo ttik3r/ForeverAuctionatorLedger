@@ -1,9 +1,14 @@
--- Ledger page (the default page): a search box that opens Market, five tiles (Today, This week, the range net,
--- On the AH, Next move), three panels side by side (net worth, profit curve, where gold came from) and the
--- most recent events, as many as the page has room for. The money tiles, the curve, the sources panel and the
--- recent events count all gold: the AH plus quests, loot, vendors, repairs and the rest of Ledger/Other.lua. In
--- Goblinomics a "From your tools" card (Ledger/ToolsCard.lua) sits under the tiles: a line per module that is on and
--- has something to say, two columns, each opening its tool; the rest of the page is the same in both modes.
+-- Ledger page (the default page), in two layouts (FAL-402; DeskData.Layout: Settings > Ledger page and the Simple |
+-- Detailed switch in the page's top row pick one per mode). Both: a search box that opens Market, the tiles, three
+-- panels side by side and the most recent events, as many as the page has room for, along the bottom.
+--   Simple: three tiles (Today, the range net, On the AH), net worth, the profit chart (UI/ProfitChart.lua: bars
+--     stacked Auction house / everything else, the running total) and where gold came from.
+--   Detailed: five tiles (Today, This week, the range net, On the AH, Next move), Wealth with the held stock, the
+--     profit chart coloured by source and where gold came from with diverging bars, linked to the chart
+--     (UI/LedgerHome.lua); the recent list names today's farming gold per hour.
+-- The money tiles, the chart, the sources and the recent events count all gold: the AH plus quests, loot, vendors,
+-- repairs and the rest of Ledger/Other.lua. In Goblinomics a "From your tools" ribbon (Ledger/ToolsCard.lua) sits
+-- under the tiles: one part per module that is on and has something to say, each opening its tool.
 -- Numbers come from Ledger/DeskData.lua; nothing is computed here.
 -- See docs/design.md, "UI v2: Trading desk" and docs/plan-modes.md.
 local A = AHLedger
@@ -54,8 +59,8 @@ local function rangedTile(tile, title, shortTitle)
   tile:HookScript("OnSizeChanged", fit)
 end
 
--- The first four tiles: Today, This week, the range net (all gold) and On the AH.
-local function setMoneyTiles(tiles, db, now, range, char, extra)
+-- The money tiles by key: today, week, range (the range net, all gold) and ah (On the AH); a missing key is skipped.
+local function setMoneyTiles(t, db, now, range, char, extra)
   local TL = DD.Tiles(db, range, char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
   -- the change against the previous period, and the same without the period's name for a narrow tile
@@ -67,15 +72,17 @@ local function setMoneyTiles(tiles, db, now, range, char, extra)
   end
   local function tone(ch) return ch.net >= 0 and "green" or "red" end
   local sub, short = vsPrev(TL.today, A.L["yesterday"])
-  tiles[1]:Set(A.L["Today"], S.Signed(TL.today.net), sub, tone(TL.today), short)
-  sub, short = vsPrev(TL.week, A.L["prev week"])
-  tiles[2]:Set(A.L["This week"], S.Signed(TL.week.net), sub, tone(TL.week), short)
+  t.today:Set(A.L["Today"], S.Signed(TL.today.net), sub, tone(TL.today), short)
+  if t.week then
+    sub, short = vsPrev(TL.week, A.L["prev week"])
+    t.week:Set(A.L["This week"], S.Signed(TL.week.net), sub, tone(TL.week), short)
+  end
   sub, short = vsPrev(TL.range, (range == "session" or range == "today" or range == "reset") and A.L["before"] or A.L["prev %s"]:format(range))
-  tiles[3]:SetRanged(range, S.Signed(TL.range.net), sub, tone(TL.range), short)
+  t.range:SetRanged(range, S.Signed(TL.range.net), sub, tone(TL.range), short)
   local soon = L.soon > 0 and S.Color(A.L["%d expire in 2h"]:format(L.soon), "orange")
     or S.Color(A.L["none expire in 2h"], "muted")
   local count = (L.count == 1 and A.L["%d posting"] or A.L["%d postings"]):format(L.count)
-  tiles[4]:Set(A.L["On the AH"], U.CoinsShort(L.gold), count .. ", " .. soon, "gold",
+  t.ah:Set(A.L["On the AH"], U.CoinsShort(L.gold), count .. ", " .. soon, "gold",
     count .. (L.soon > 0 and S.Color(", " .. A.L["%d soon"]:format(L.soon), "orange") or ""))
 end
 
@@ -95,11 +102,28 @@ function UI.CreateLedgerPage(parent, ctx)
     ctx.Search(q)
   end
 
-  -- KPI row: Today, This week, the range net, On the AH, Next move
+  -- The layout switch at the right of the search row: Simple | Detailed, the current mode's pick (DeskData.Layout).
+  local switch = CreateFrame("Frame", nil, f)
+  page.layoutButtons = {}
+  local function layout() return DD.Layout(UI.Settings(), A.Mode.Pro()) end
+  page.Layout = function() return layout() end
+  do
+    local prev
+    for _, v in ipairs({ { "simple", A.L["Simple"] }, { "detailed", A.L["Detailed"] } }) do
+      local b = S.FitWidth(S.Button(switch, v[2], 64, 24, function() page:SetLayout(v[1]) end), 64)
+      b:SetPoint("LEFT", prev or switch, prev and "RIGHT" or "LEFT", prev and 4 or 0, 0)
+      page.layoutButtons[v[1]], prev = b, b
+    end
+  end
+  local function switchW() return page.layoutButtons.simple:GetWidth() + 4 + page.layoutButtons.detailed:GetWidth() end
+
+  -- KPI rows: Detailed's Today, This week, the range net, On the AH, Next move; Simple's Today, the range net, On the AH
   local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1, 1.3 }, GAP)
-  page.tiles = tiles
+  local kpi3, tiles3 = UI.KpiRow(f, { 1, 1, 1 }, GAP)
+  page.tiles, page.tiles5, page.tiles3 = tiles, tiles, tiles3
   local changeTile = tiles[5]
   rangedTile(tiles[3], A.L["NET"])
+  rangedTile(tiles3[2], A.L["NET"])
   rangedTile(changeTile, A.L["NEXT MOVE"], A.L["NEXT"])
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
@@ -124,62 +148,10 @@ function UI.CreateLedgerPage(parent, ctx)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.change = change
 
-  -- From your tools (Goblinomics only): lines of ToolsCard.Lines, drawn column by column, built on demand.
-  local card = S.Panel(f, { title = A.L["From your tools"] })
-  card:Hide()
-  page.card = card
-  local CARD_HEAD, CARD_PAD, CARD_COL_GAP, CARD_LABEL_W = 26, 4, 8, 84
-  local cardLines, cardRows = {}, {}
-  page.cardRows = cardRows
-  local function openLine(line)
-    local t = line.target
-    if not t then return end
-    if t.tool then ctx.Trade(t.tool) else ctx.Go(t.page, t.arg) end
-  end
-  local function cardRow(i)
-    if cardRows[i] then return cardRows[i] end
-    local r = CreateFrame("Button", nil, card)
-    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-    S.SetColor(r:GetHighlightTexture(), C.hi)
-    r.label = S.Text(r, S.FONT_SMALL, "LEFT", C.gold)
-    r.label:SetWidth(math.ceil(CARD_LABEL_W * worthScale()))
-    r.go = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted)
-    r.go:SetText(">")
-    r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
-    r.text = S.Text(r, S.FONT_SMALL)
-    r.text:SetWordWrap(true) -- a long line wraps; its row grows (placeCard)
-    r:SetScript("OnClick", function(self) if self.line then openLine(self.line) end end)
-    cardRows[i] = r
-    return r
-  end
-  local function cardValue(l)
-    local v = l.value
-    if v == nil then return "" end
-    local s = type(v) == "number" and (l.signed and S.Signed(v) or U.CoinsShort(v)) or tostring(v)
-    return (l.prefix and S.Color(l.prefix, "muted") or "") .. s .. (l.suffix and S.Color(l.suffix, "muted") or "")
-  end
-  local function cardRowH() return S.RowH(20, S.Fonts.small) end
-  local function lineH(font) local _, size = font:GetFont(); return math.ceil((size or 10) * 1.2) end
-  -- The lines' texts, and the rows beyond them hidden.
-  -- cardPlaced: how many lines the last placement had room for (nil: not placed yet, show them all). A refresh that
-  -- keeps the same lines must not show again the rows the card dropped for lack of room.
-  local cardPlaced
-  local function fillCard()
-    for i, line in ipairs(cardLines) do
-      local r = cardRow(i)
-      r.line = line
-      r.label:SetText(line.label)
-      r.text:SetText(line.text)
-      r.value:SetText(cardValue(line))
-      local live = line.target ~= nil -- a line with no page is plain text: no highlight, no ">", no clicks
-      r:SetEnabled(live)
-      r:EnableMouse(live)
-      r.go:SetShown(live)
-      r:GetHighlightTexture():SetAlpha(live and 1 or 0)
-      r:SetShown(i <= (cardPlaced or #cardLines))
-    end
-    for i = #cardLines + 1, #cardRows do cardRows[i]:Hide() end
-  end
+  -- From your tools (Goblinomics only): one line of ToolsCard.Lines under the tiles, in both layouts.
+  local ribbon = UI.LedgerRibbon(f, ctx)
+  ribbon.frame:Hide()
+  page.ribbon = ribbon
 
   -- Recent activity: the newest events; "All activity >" opens the Activity page
   local recent = S.Panel(f, { title = A.L["Recent activity"] })
@@ -193,6 +165,12 @@ function UI.CreateLedgerPage(parent, ctx)
   more:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
   more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
   page.allActivity = more
+  -- Detailed: today's farming gold per hour, left of "All activity >"
+  local farm = S.Text(recent, S.FONT_SMALL, "RIGHT", C.muted)
+  farm:SetPoint("RIGHT", more, "LEFT", -10, 0)
+  farm:SetWordWrap(false)
+  farm:Hide()
+  page.farming = farm
 
   local events, recentFit = {}, 0
   local renderRecent
@@ -415,10 +393,15 @@ function UI.CreateLedgerPage(parent, ctx)
     local room = (chartPanel:GetWidth() or 0) - 19 - 8 - textW(total)
     UI.FitRangeHeader(title, room, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"])
   end
-  local chart = A.Chart.Create(chartPanel, { flat = true })
-  chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 2, -26)
-  chart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -2, 2)
+  local chart = UI.CreateProfitChart(chartPanel)
+  chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 6, -26)
+  chart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -6, 4)
   page.chart = chart
+  -- Detailed: Wealth and where gold came from with diverging bars, linked to the chart
+  local wealth = UI.LedgerWealth(f, ctx)
+  local flow = UI.LedgerFlow(f, ctx)
+  flow.chart = chart
+  page.wealth, page.flow = wealth, flow
   page.panels = { worthPanel, chartPanel, side }
 
   -- Side panel: where gold came from (DeskData.Sources). A header (In, Out, Net), a row per source with a bar of its
@@ -665,97 +648,81 @@ function UI.CreateLedgerPage(parent, ctx)
     p:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
     p:SetSize(math.max(1, w), math.max(1, h))
   end
-  -- Top to bottom: search, tiles, the three panels, then the recent list down to the bottom edge.
-  -- The recent list wants RECENT_WANT rows; the panels take the rest, never less than their content needs.
-  -- The card under the tiles: its lines fill the left column first, then the right one. Returns the height it takes.
-  -- Lines that do not fit in maxH (what the rest of the page leaves) are not shown, the last ones first.
-  local function placeCard(y, W, maxH)
-    local n = #cardLines
-    local lh = cardRowH()
-    local colW = math.max(1, (W - 2 * CARD_PAD - CARD_COL_GAP) / 2)
-    cardPlaced = nil
-    fillCard()
-    -- rows are as tall as their text needs at the column's width; the card is as tall as its taller column
-    local function layout(count)
-      local perCol = math.ceil(count / 2)
-      local colH = { 0, 0 }
-      for i = 1, count do
-        local r = cardRows[i]
-        local col = i > perCol and 2 or 1
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD + (col - 1) * (colW + CARD_COL_GAP), -(CARD_HEAD + colH[col]))
-        r:SetSize(colW, lh)
-        -- every part hangs from the same line; the text may take more than one
-        local off = math.max(2, math.floor((lh - lineH(S.Fonts.small)) / 2))
-        r.label:ClearAllPoints(); r.label:SetPoint("TOPLEFT", r, "TOPLEFT", 6, -off)
-        r.go:ClearAllPoints(); r.go:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -off)
-        r.value:ClearAllPoints(); r.value:SetPoint("TOPRIGHT", r.go, "TOPLEFT", -8, 0)
-        r.text:ClearAllPoints()
-        r.text:SetPoint("TOPLEFT", r.label, "TOPRIGHT", 8, 0)
-        r.text:SetPoint("TOPRIGHT", r.value, "TOPLEFT", -8, 0)
-        local th = math.ceil(r.text:GetStringHeight() or 0)
-        r.text:SetHeight(math.max(1, th))
-        local h = math.max(lh, th + 2 * off)
-        r:SetHeight(h)
-        colH[col] = colH[col] + h
-      end
-      return CARD_HEAD + math.max(colH[1], colH[2]) + CARD_PAD
-    end
-    local count, h = n, 0
-    while count > 0 do
-      h = layout(count)
-      if h + GAP <= maxH then break end
-      count = count - 1
-    end
-    for i = count + 1, #cardRows do cardRows[i]:Hide() end
-    cardPlaced = count
-    card:SetShown(count > 0)
-    if count == 0 then return 0 end
-    place(card, 0, y, W, h)
-    return h + GAP
-  end
-
+  -- Top to bottom: the search row (with the layout switch), the tiles, the ribbon (Goblinomics), the three panels,
+  -- then the recent list down to the bottom edge. The recent list wants RECENT_WANT rows; the panels take the rest,
+  -- never less than their content needs.
   local RECENT_WANT, RECENT_MIN = 8, 3
+  local shownLayout
   local function arrange()
     local W, H = f:GetWidth() or 0, f:GetHeight() or 0
     if W <= 0 or H <= 0 or not A.DB.ready then return end
+    local detailed = layout() == "detailed"
+    shownLayout = layout()
     local kpiH = S.KpiHeight()
     local rh, wh = S.RowH(RECENT_ROW_H, S.Fonts.small), S.RowH(WORTH_ROW_H, S.Fonts.small)
     local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
-    local searchOn = A.Modules.On("market") -- the search opens Market: without it the box is gone and the tiles move up
+    local searchOn = A.Modules.On("market") -- the search opens Market: without it the box is gone, the switch stays
     searchBox:SetShown(searchOn)
     goBtn:SetShown(searchOn)
-    local searchH = searchOn and (searchBox:GetHeight() or 24) or 0
-    place(goBtn, W - goBtn:GetWidth(), 0, goBtn:GetWidth(), searchH)
-    place(searchBox, 0, 0, W - goBtn:GetWidth() - GAP, searchH)
-    local y = searchOn and (searchH + GAP) or 0
-    place(kpiRow, 0, y, W, kpiH)
+    local rowH = searchBox:GetHeight() or 24
+    local sw = switchW()
+    place(switch, W - sw, 0, sw, rowH)
+    for k, b in pairs(page.layoutButtons) do b:SetHeight(rowH); b:SetSelected(k == shownLayout) end
+    place(goBtn, W - sw - GAP - goBtn:GetWidth(), 0, goBtn:GetWidth(), rowH)
+    place(searchBox, 0, 0, W - sw - goBtn:GetWidth() - 2 * GAP, rowH)
+    local y = rowH + GAP
+    kpiRow:SetShown(detailed)
+    kpi3:SetShown(not detailed)
+    page.tiles = detailed and tiles or tiles3
+    place(detailed and kpiRow or kpi3, 0, y, W, kpiH)
     y = y + kpiH + GAP
+    local ribbonOn = A.Mode.Pro() and ribbon:Count() > 0
+    ribbon.frame:SetShown(ribbonOn)
+    if ribbonOn then
+      local bh = S.RowH(22, S.Fonts.small)
+      place(ribbon.frame, 0, y, W, bh)
+      ribbon:Layout()
+      y = y + bh + GAP
+    end
 
     local headH, padB = 26, 4
     local sideNeed = 26 + 5 * lh + 8 -- the sources panel: header, the AH and one more row, total, gold on hand
     local midMin = math.max(sideNeed, 120)
+    if detailed then midMin = math.max(midMin, 26 + 8 * S.RowH(16, S.Fonts.small) + 16) end
     local recentMin = headH + RECENT_MIN * rh + padB
-    y = y + placeCard(y, W, H - y - GAP - midMin - recentMin)
     local avail = H - y
     local recentH = math.max(recentMin, math.min(headH + RECENT_WANT * rh + padB, avail - GAP - midMin))
     recentH = math.min(recentH, math.max(1, avail - GAP - midMin)) -- never push the panels under the minimum on a tiny page
     recentH = math.max(recentH, headH + rh + padB)
     local midH = math.max(1, avail - GAP - recentH)
 
-    -- the panel widens to fit the category columns when 40% of the page holds them; else cash and total only
-    local wide = W * 0.4 >= worthFullW()
-    local worthW = wide and math.floor(math.min(WORTH_W_MAX, W * 0.4)) or worthBaseW()
-    local rest = W - worthW - GAP
-    local chartW = math.floor((rest - GAP) * (wide and 0.5 or 0.55))
-    chartW = math.max(chartW, math.min(chartTitleNeed(), rest - GAP - 40)) -- its title never runs into its total
-    place(worthPanel, 0, y, worthW, midH)
-    place(chartPanel, worthW + GAP, y, chartW, midH)
-    place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
-    placeRows(wrows, worthPanel, 26 + WORTH_HEAD_H, wh)
+    worthPanel:SetShown(not detailed); side:SetShown(not detailed)
+    wealth.panel:SetShown(detailed); flow.panel:SetShown(detailed)
+    if detailed then
+      local ww = math.floor((W - 2 * GAP) * 0.32)
+      local fw = math.floor((W - 2 * GAP) * 0.32)
+      local cw = W - ww - fw - 2 * GAP
+      place(wealth.panel, 0, y, ww, midH)
+      place(chartPanel, ww + GAP, y, cw, midH)
+      place(flow.panel, ww + cw + 2 * GAP, y, fw, midH)
+      page.panels = { wealth.panel, chartPanel, flow.panel }
+      wealth:Layout(); flow:Layout()
+    else
+      -- the panel widens to fit the category columns when 40% of the page holds them; else cash and total only
+      local wide = W * 0.4 >= worthFullW()
+      local worthW = wide and math.floor(math.min(WORTH_W_MAX, W * 0.4)) or worthBaseW()
+      local rest = W - worthW - GAP
+      local chartW = math.floor((rest - GAP) * (wide and 0.5 or 0.55))
+      chartW = math.max(chartW, math.min(chartTitleNeed(), rest - GAP - 40)) -- its title never runs into its total
+      place(worthPanel, 0, y, worthW, midH)
+      place(chartPanel, worthW + GAP, y, chartW, midH)
+      place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
+      placeRows(wrows, worthPanel, 26 + WORTH_HEAD_H, wh)
+      layoutSources(rest - chartW - GAP, midH)
+      fitSourcesTitle()
+      page.panels = { worthPanel, chartPanel, side }
+    end
     fitChartTitle()
-    layoutSources(rest - chartW - GAP, midH)
-    fitSourcesTitle()
     y = y + midH + GAP
 
     place(recent, 0, y, W, recentH)
@@ -770,17 +737,33 @@ function UI.CreateLedgerPage(parent, ctx)
     end
     more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
     more:SetSize(more.fs:GetStringWidth() + 8, 16)
-    layoutWorth()
+    -- the farming line only where it fits beside the heading and the link
+    farm:SetShown(detailed and (farm:GetText() or "") ~= "")
+    if farm:IsShown() then
+      local room = W - 20 - textW(recent.title) - more:GetWidth() - 30
+      farm:SetWidth(math.max(1, room))
+      farm:SetShown(room >= textW(farm))
+    end
+    if not detailed then layoutWorth() end
     renderRecent()
   end
   f:SetScript("OnSizeChanged", arrange)
-  A.Modules.Subscribe(function() if f:IsVisible() then arrange(); page:RefreshCard() end end) -- the search box, the card's lines
-  A.Mode.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
+  -- a layout pick, the mode or the modules can change what the page shows
+  local function relayout() if f:IsVisible() then arrange(); page:Refresh() end end
+  A.Modules.Subscribe(relayout) -- the search box, the ribbon's parts
+  A.Mode.Subscribe(relayout) -- the mode's layout, the ribbon
   A.SellAdvisor.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
   A.SniperPicks.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
+  -- The switch: the current mode's pick (both with Same layout in both modes).
+  function page:SetLayout(v)
+    DD.SetLayout(UI.Settings(), A.Mode.Pro(), v)
+    arrange()
+    self:Refresh()
+    if UI.RefreshSettings then UI.RefreshSettings() end
+  end
 
-  -- The card's lines (Goblinomics only), with the tools' own cached rows as sources. The page re-arranges when the
-  -- number of lines changed, since what is below moves.
+  -- The ribbon's parts (Goblinomics only), with the tools' own cached rows as sources. The page re-arranges when the
+  -- number of parts changed (none: no ribbon, what is below moves up).
   local function cardSources()
     local Sn, SA = A.Sniper, A.SellAdvisor
     local db, now = A.DB.Get(), time()
@@ -807,26 +790,64 @@ function UI.CreateLedgerPage(parent, ctx)
   function page:RefreshCard()
     local lines = {}
     if A.Mode.Pro() and A.DB.ready then lines = A.ToolsCard.Lines(A.DB.Get(), time(), cardSources()) end
-    local changed = #lines ~= #cardLines
-    cardLines = lines
-    if changed then arrange() else fillCard() end
+    local changed = (#lines > 0) ~= (ribbon:Count() > 0)
+    ribbon:Set(lines)
+    if changed then arrange() end
   end
   S.OnRelayout(arrange)
+
+  -- Held stock for Wealth (Inventory.Storage at 1, 3 and 7 days), cached until the data, bags or prices change.
+  local storeCache
+  local function storage(db, now, char, realm)
+    local I, H = A.Inventory, A.History
+    local key = table.concat({ tostring(char), tostring(realm), M.DayOf(now), A.Data.version or 0,
+      I.Stamp(), H and H.Stamp() or 0 }, "|")
+    if storeCache and storeCache.key == key then return storeCache.R end
+    local chars = A.Wallet.Chars(db, char, "inv", realm)
+    if char and #chars > 0 and realm then
+      local known = Q.CharRealms(db)[char]
+      if known and known ~= realm then chars[1] = nil end
+    end
+    local priceOf, thenOf = M.HeldPrices(now)
+    storeCache = { key = key, R = I.Storage(db, chars, priceOf, thenOf, { 1, 3, 7 }) }
+    return storeCache.R
+  end
+  -- Today's farming (DeskData.FarmingToday), cached per data version and minute.
+  local farmCache
+  local function farmText(db, now, char, extra)
+    if not A.Modules.PageOn("farming") then return "" end
+    local key = table.concat({ tostring(char), A.Data.version or 0, math.floor(now / 60) }, "|")
+    if not (farmCache and farmCache.key == key) then
+      local F = DD.FarmingToday(db, char, now, extra, UI.FarmPricer(db, now))
+      local txt = ""
+      if F then
+        local m = math.floor(F.secs / 60)
+        txt = A.L["Farming today %s/hour · %s"]:format(U.CoinsShort(F.gph), string.format("%dh %02dm", math.floor(m / 60), m % 60))
+      end
+      farmCache = { key = key, text = txt }
+    end
+    return farmCache.text
+  end
 
   function page:Refresh()
     local db, now = A.DB.Get(), time()
     local range, char, extra = UI.Range(), UI.state.char, ctx.Extra()
-    setMoneyTiles(tiles, db, now, range, char, extra)
-
-    local RS = A.Results.Cached(db, range, char, now, extra)
-    local top = RS.changes[1]
-    change.changes = RS.changes
-    if top then
-      -- a long item name drops the action (the hover lists it in full)
-      changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
-        S.ItemName(top.itemName or "?", top.itemID, top.link))
+    if shownLayout ~= layout() then arrange() end
+    local detailed = layout() == "detailed"
+    if detailed then
+      setMoneyTiles({ today = tiles[1], week = tiles[2], range = tiles[3], ah = tiles[4] }, db, now, range, char, extra)
+      local RS = A.Results.Cached(db, range, char, now, extra)
+      local top = RS.changes[1]
+      change.changes = RS.changes
+      if top then
+        -- a long item name drops the action (the hover lists it in full)
+        changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
+          S.ItemName(top.itemName or "?", top.itemID, top.link))
+      else
+        changeTile:SetRanged(range, S.Color("-", "dim"), S.Color(A.L["nothing to fix in this range"], "muted"), "accent")
+      end
     else
-      changeTile:SetRanged(range, S.Color("-", "dim"), S.Color(A.L["nothing to fix in this range"], "muted"), "accent")
+      setMoneyTiles({ today = tiles3[1], range = tiles3[2], ah = tiles3[3] }, db, now, range, char, extra)
     end
     self:RefreshPanels(db, now, range, char, extra)
     self:RefreshCard()
@@ -839,18 +860,65 @@ function UI.CreateLedgerPage(parent, ctx)
     end
     recentEmpty:SetShown(#events == 0)
     more:SetShown(#events > 0)
+    local ft = detailed and farmText(db, now, char, extra) or ""
+    if ft ~= (farm:GetText() or "") then farm:SetText(ft); arrange() end
     renderRecent(now)
   end
 
+  -- The profit chart's data: DeskData.ProfitBuckets with colours, the legend and the tooltip per bucket.
+  local function partName(k)
+    if k == "ah" then return A.L["Auction house"] end
+    if k == "rest" then return A.L["Everything else"] end
+    return A.Other.KIND_LABEL[k] or k
+  end
+  local function chartSpec(db, now, range, char, extra, detailed)
+    local P = DD.ProfitBuckets(db, range, char, now, extra, detailed)
+    P.colors = UI.SOURCE_RGB
+    local hourly = P.step < 86400
+    local legend = {}
+    if not detailed then
+      legend[1] = { color = UI.SOURCE_RGB.ah, text = A.L["Auction house"] }
+      legend[2] = { color = UI.SOURCE_RGB.rest, text = A.L["Everything else"] }
+    end
+    legend[#legend + 1] = { text = A.L["running total"] }
+    legend[#legend + 1] = { plain = true, text = hourly and A.L["Per hour"] or A.L["Per day"] }
+    legend[#legend + 1] = { mark = C.green, text = A.L["best"] }
+    legend[#legend + 1] = { mark = C.red, text = A.L["worst"] }
+    P.legend = legend
+    P.tooltip = function(i, tip)
+      local b = P.buckets[i]
+      if not b then return end
+      tip:SetText(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", b.t), C.gold[1], C.gold[2], C.gold[3])
+      for _, k in ipairs(P.keys) do
+        local v = b.parts[k]
+        if v then tip:AddDoubleLine(partName(k), U.SignedMoney(v), 0.8, 0.8, 0.8, 1, 1, 1) end
+      end
+      tip:AddDoubleLine(A.L["Net"], U.SignedMoney(b.net), 1, 1, 1, 1, 1, 1)
+      tip:AddDoubleLine(A.L["Running total"], U.SignedMoney(b.cum), 0.8, 0.8, 0.8, 1, 1, 1)
+      if i == P.best then tip:AddLine(A.L["Best of the range"], C.green[1], C.green[2], C.green[3]) end
+      if i == P.worst then tip:AddLine(A.L["Worst of the range"], C.red[1], C.red[2], C.red[3]) end
+    end
+    return P
+  end
+
   function page:RefreshPanels(db, now, range, char, extra)
-    -- Profit curve
-    local scoped = Q.Scoped(db, char, now, extra)
-    local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now, DD.OtherCounted(db, char, now, extra))
-    local cum = series[#series] and series[#series].cum or 0
-    if spec.price then spec.price.lineKey = DD.Verdict(cum) end -- green when the period ended up
-    chart:SetData(spec)
-    chartPanel.total:SetText(#series > 0 and S.Signed(cum) or "")
+    local detailed = layout() == "detailed"
+    -- Profit chart
+    local P = chartSpec(db, now, range, char, extra, detailed)
+    chart.onHover = detailed and function(i) flow:ShowBucket(i and chart.spec.buckets[i] or nil) end or nil
+    if not detailed then flow:ShowBucket(nil) end
+    chart:SetData(P)
+    local last = P.buckets[#P.buckets]
+    chartPanel.total:SetText(last and S.Signed(last.cum) or "")
     fitChartTitle()
+    -- Stock line (Ledger/Capital.lua): market after the cut, cost, days to turn
+    local CPR = A.Capital.Cached(db, char, now, extra)
+    local line = A.Capital.Summary(CPR)
+    if detailed then
+      wealth:Refresh(db, now, range, char, extra, storage(db, now, char, extra and extra.realm), line, CPR, P.buckets)
+      flow:Refresh(db, now, range, char, extra)
+      return
+    end
     fitSourcesTitle()
 
     -- Net worth per character
@@ -881,9 +949,6 @@ function UI.CreateLedgerPage(parent, ctx)
       end
     end
     worthEmpty:SetShown(#worthData == 0)
-    -- Stock line (Ledger/Capital.lua): market after the cut, cost, days to turn
-    local CPR = A.Capital.Cached(db, char, now, extra)
-    local line = A.Capital.Summary(CPR)
     stock.R = CPR
     stock:SetShown(line ~= nil)
     stock.text:SetText(line or "")

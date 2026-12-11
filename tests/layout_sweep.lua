@@ -63,6 +63,16 @@ local function modePass(ctx, cell, pro, opts)
       end
     end
   end
+  if openPage("ledger", "ledger alternate layout") then
+    local lp, st = view.pages.ledger, A.UI.Settings()
+    local ledger, gob = st.homeLedger, st.homeGob
+    local alt = lp:Layout() == "simple" and "detailed" or "simple"
+    lp:SetLayout(alt)
+    state("ledger " .. alt)
+    if opts.hover then ctx.hover(mode .. " ledger " .. alt) end
+    st.homeLedger, st.homeGob = ledger, gob
+    A.UI.ChangedNow()
+  end
   -- Both filters picked (a character and an auction house): the nav's Filters button reads "Filters (2)"
   do
     local db, realm = A.DB.Get(), A.Util.Ruleset()
