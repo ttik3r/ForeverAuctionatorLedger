@@ -7472,9 +7472,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Ledger, Activity, Plan, Market, the tools, Bags, Stats
+  -- the whole Goblinomics row: Ledger, Activity, Market, Plan, the tools, Bags, Stats (FAL-365: Market left of Plan)
   do
-    local full = { "Ledger", "Activity", "Plan", "Market", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Activity", "Market", "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -7484,6 +7484,43 @@ do
       prev = l or prev
     end
     check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
+  end
+  do -- FAL-365: Shopping list at the right end of the trading row opens and closes the Shopping list window
+    local shop, sw0 = view.shopBtn, A.UI.ShoppingFrame()
+    if sw0 then sw0:Hide() end
+    check(visible(shop) and shop.icon:GetTexture(), "Goblinomics should show the Shopping list button")
+    if shop then
+      shop:GetScript("OnEnter")(shop)
+      check(tipText():find("Shopping list", 1, true) and tipText():find("/fal shopping", 1, true), "the Shopping list button's tooltip should name it: " .. tipText())
+      shop:GetScript("OnLeave")(shop)
+    end
+    local _, _, bw, bh = shop:GetRect()
+    check(bw and math.abs(bw - bh) < 0.5, "the Shopping list button should be square")
+    local sl, stats = shop and shop:GetRect(), view.tradeTabs.stats
+    local more = view.tradeFlow.more
+    local lastTab = visible(more) and more or stats
+    local tl, _, tw = lastTab:GetRect()
+    check(sl and tl and sl >= tl + tw, "the Shopping list button should sit right of the last tab")
+    local nl, _, nw = view.nav:GetRect()
+    local _, _, sw = shop:GetRect()
+    check(sl and sl + sw <= nl + nw + 0.5, "the Shopping list button should stay inside the nav")
+    click(shop, "Shopping list button"); tickSeconds(0.2); checkNoErrors("Shopping list button")
+    local swin = A.UI.ShoppingFrame()
+    check(swin and swin:IsShown(), "the Shopping list button should open the Shopping list window")
+    click(shop, "Shopping list button again"); tickSeconds(0.2)
+    check(swin and not swin:IsShown(), "a second click on the Shopping list button should close the window")
+    click(view.tradeTabs.market, "Market trading tab"); tickSeconds(0.3)
+    check(view.page == "market" and visible(shop), "the Shopping list button should stay on Market")
+    check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= shop:GetRect(), "Filters should sit left of the Shopping list button")
+    A.Modules.Set("shopping", false); tickSeconds(0.2)
+    check(not visible(shop), "the Shopping list button should hide with the shopping module off")
+    A.Modules.Set("shopping", true); tickSeconds(0.2)
+    check(visible(shop), "the Shopping list button should return with the shopping module on")
+    A.Mode.Set(false); tickSeconds(0.2)
+    check(not visible(shop), "Ledger mode has no Shopping list button")
+    A.Mode.Set(true); tickSeconds(0.2)
+    check(visible(shop), "the Shopping list button should return with Goblinomics")
+    checkNoErrors("Shopping list button modes")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }

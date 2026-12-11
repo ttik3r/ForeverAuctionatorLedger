@@ -1471,6 +1471,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["nothing to fix in this range"] = "nada que corregir en este intervalo"
   -- UI/LedgerView.lua
   L["Activity"] = "Actividad"
+  L["Opens the Shopping list window. Also /fal shopping."] = "Abre la ventana de la lista de la compra. También /fal shopping."
   L["Settings"] = "Ajustes"
   L["Help"] = "Ayuda"
   L["Setup"] = "Configuración inicial"
