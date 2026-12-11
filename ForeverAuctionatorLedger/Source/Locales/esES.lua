@@ -465,6 +465,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   -- Ledger/DEDeals.lua
   L["measured %s"] = "medido %s"
   L["estimate"] = "estimación"
+  L["Auctionator, materials not priced"] = "Auctionator, materiales sin precio"
   L["Couldn't read Auctionator's prices for deals. Switch AH, change the deal settings or reload to try again."] = "No se pudieron leer los precios de Auctionator para las ofertas. Cambia de CS, cambia los ajustes de ofertas o recarga para volver a intentarlo."
   L["Couldn't refresh the deals, these are from the last look."] = "No se pudieron actualizar las ofertas; estas son de la última consulta."
   L["name not loaded yet"] = "nombre aún no cargado"
