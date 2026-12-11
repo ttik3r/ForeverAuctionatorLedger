@@ -4,9 +4,9 @@
 --     at the Bags change window (change, now vs then, top losers and gainers, the rest, the items without an old
 --     price) with a "Bags > Stash" link.
 --   UI.LedgerFlow(parent, ctx)  Where gold came from, Detailed: diverging bars (out left, in right) by size of net, the
---     smallest sources under 1g folded only when the rows do not fit, Other open into its sources, the footer
---     Recorded · Gold on hand · Not explained. Linked to the profit chart: a row lights its bar parts, a bar shows
---     that bucket's sources.
+--     smallest sources under 1g folded only when the rows do not fit, Other open into its sources (its own Net faded
+--     while open), the footer Recorded · Gold on hand · Not explained. Linked to the profit chart: a row lights its bar
+--     parts, a bar shows that bucket's sources.
 --   UI.LedgerRibbon(parent, ctx)  From your tools on one line (ToolsCard.Lines), each part opening its tool.
 -- Numbers come from Ledger/DeskData.lua.
 local A = AHLedger
@@ -389,9 +389,14 @@ function UI.LedgerFlow(parent, ctx)
     self:Draw()
   end
 
+  -- an Other or fold row open: its sources show under it
+  local function opened(d)
+    if d.fold then return F.open["more:" .. (d.parent or "")] end
+    return d.kids and #d.kids > 0 and F.open[d.key]
+  end
   local function labelOf(d)
-    if d.fold then return L["+%s more under 1g"]:format(#d.rows) .. (F.open["more:" .. (d.parent or "")] and " -" or " +") end
-    if d.kids and #d.kids > 0 then return d.label .. S.Color(F.open[d.key] and " -" or " +", "muted") end
+    if d.fold then return L["+%s more under 1g"]:format(#d.rows) .. (opened(d) and " -" or " +") end
+    if d.kids and #d.kids > 0 then return d.label .. S.Color(opened(d) and " -" or " +", "muted") end
     return d.label
   end
   local function bucketNet(d)
@@ -453,6 +458,7 @@ function UI.LedgerFlow(parent, ctx)
             v = bucketNet(d)
           end
           r.net:SetText(v and money(v) or S.Color("-", "dim"))
+          r.net:SetAlpha(opened(d) and 0.25 or 1) -- open: the rows under it repeat its amount
           r:SetAlpha((bucket and not v) and 0.35 or 1)
           r.label:ClearAllPoints(); r.label:SetPoint("LEFT", r, "LEFT", 16 + e.indent, 0)
           r.label:SetPoint("RIGHT", r, "LEFT", cx - barW / 2 - 4, 0)

@@ -11584,11 +11584,29 @@ do -- Ledger page Settings can link the picks; the header button uses the same p
     click(sp.rows.home, "Settings > Ledger page"); tickSeconds(0.3)
     return sp
   end
+  -- FAL-420: an open Other or fold row fades its Net (the rows under it repeat the amount), full again when closed
+  local function parentFade(where)
+    local n = 0
+    for _, r in ipairs(lp.flow.rows) do
+      local d = visible(r) and r.d
+      if d and (d.fold or (d.kids and #d.kids > 0)) then
+        -- the same frame after each click: the rows above it do not move (a fold row's d is rebuilt on each fill)
+        n = n + 1
+        local name = where .. ": " .. tostring(d.label or "the fold row")
+        click(r, name .. " open"); tickSeconds(0.2)
+        check(r.net:GetAlpha() == 0.25 and r.label:GetText():find(" -", 1, true), name .. ": the open row's Net should fade to 0.25")
+        click(r, name .. " close"); tickSeconds(0.2)
+        check(r.net:GetAlpha() == 1 and r.label:GetText():find(" +", 1, true), name .. ": the closed row's Net should be back to full")
+      end
+    end
+    check(n > 0, where .. ": no Other or fold row to open")
+  end
   local sp = homeSettings()
   click(sp.homePicks.homeLedger.detailed, "Detailed in Ledger mode")
   A.UI.OpenPage("ledger"); tickSeconds(0.3)
   check(#lp.tiles == 5 and visible(lp.wealth.panel) and not visible(lp.ribbon.frame),
     "Detailed in Ledger mode has five tiles and Wealth without the ribbon")
+  parentFade("Detailed, Ledger mode")
   local source
   for _, r in ipairs(lp.flow.rows) do
     if visible(r) and r.d.key == "ah" then source = r; break end
@@ -11614,6 +11632,8 @@ do -- Ledger page Settings can link the picks; the header button uses the same p
   sp = homeSettings()
   click(sp.homeSame, "Same layout in both modes")
   click(sp.homePicks.homeGob.detailed, "Detailed shared layout")
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  parentFade("Detailed, Goblinomics mode")
   click(view.gob, "Ledger mode switch"); tickSeconds(0.3)
   A.UI.OpenPage("ledger"); tickSeconds(0.3)
   check(#lp.tiles == 5 and not visible(lp.ribbon.frame), "shared pick reaches the other mode without its ribbon")
