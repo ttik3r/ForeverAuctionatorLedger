@@ -331,20 +331,30 @@ function UI.CreateLedgerView(parent, opts)
   rangeDrop:Hide()
   view.rangeDrop = rangeDrop
 
-  -- Goblinomics: Shopping list, a square icon button at the right end of the trading row (under the window's gold, ?
-  -- and cog), opens or closes the Shopping list window (UI/ShoppingList.lua, also /fal shopping). Shown while the
-  -- shopping module is on. An icon, not a label: the row keeps every tab at the default width. Ledger mode keeps its
-  -- row for Filters and the range.
-  local SHOP_SIZE, SHOP_GAP = 20, 3 -- the row has under 30 px to spare at the default width on pages with Filters
-  local shop = S.Button(nav, "", SHOP_SIZE, SHOP_SIZE, function()
+  -- Shopping list, a button in the theme's style (the frame, height, hover and pressed look of Filters and the range)
+  -- at the right end of the nav row in both modes, opens or closes the Shopping list window (UI/ShoppingList.lua, also
+  -- /fal shopping). Shown while the shopping module is on. It carries the auctioneer's coin stack, the client's
+  -- minimap tracking icon, drawn on the button's own face; an icon, not a label: the Goblinomics row keeps every tab
+  -- at the default width.
+  local SHOP_W, SHOP_GAP = 28, 3 -- at the default width the Goblinomics row keeps about 24 px to spare on pages with Filters
+  local shop = S.Button(nav, "", SHOP_W, nil, function()
     local w = UI.ShoppingFrame and UI.ShoppingFrame()
     if w and w:IsShown() then UI.CloseShopping() else UI.OpenShopping() end
   end)
-  shop.icon = shop:CreateTexture(nil, "ARTWORK")
-  shop.icon:SetPoint("TOPLEFT", shop, "TOPLEFT", 2, -2)
-  shop.icon:SetPoint("BOTTOMRIGHT", shop, "BOTTOMRIGHT", -2, 2)
-  shop.icon:SetTexture("Interface\\Icons\\INV_Scroll_03") -- a written list
-  shop.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  shop.icon = shop:CreateTexture(nil, "OVERLAY")
+  shop.icon:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer")
+  -- the icon follows the theme's button height and sinks with the button while it is pressed
+  local function placeShopIcon()
+    local s = math.max(10, (shop:GetHeight() or 22) - 6)
+    local d = shop.down and shop.mode ~= "flat" and 1 or 0
+    shop.icon:SetSize(s, s)
+    shop.icon:ClearAllPoints()
+    shop.icon:SetPoint("CENTER", shop, "CENTER", d, -d)
+  end
+  shop:HookScript("OnSizeChanged", placeShopIcon)
+  shop:HookScript("OnMouseDown", placeShopIcon)
+  shop:HookScript("OnMouseUp", placeShopIcon)
+  placeShopIcon()
   shop:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
@@ -386,7 +396,7 @@ function UI.CreateLedgerView(parent, opts)
       gob:SetPoint("RIGHT", edge, "LEFT", -8, 0)
       edge = gob
     end
-    local showShop = A.Mode.Pro() and A.Modules.On("shopping") and view.page ~= "setup"
+    local showShop = A.Modules.On("shopping") and view.page ~= "setup"
     shop:SetShown(showShop)
     if showShop then
       shop:ClearAllPoints()
@@ -439,7 +449,7 @@ function UI.CreateLedgerView(parent, opts)
     local w = nav:GetWidth() or 0
     -- Goblinomics: the trading row takes the width the controls on its right leave.
     local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth() + help:GetWidth() + 2) + (gobInNav and gob:GetWidth() + 8 or 0)
-    -- with the Shopping list icon the row keeps 8 px from it instead of 12 (FAL-365: every tab still fits at 960)
+    -- with the Shopping list button the row keeps 8 px from it instead of 12 (FAL-365: every tab still fits at 960)
     local margin = 12
     if shop:IsShown() then right = right + shop:GetWidth() + SHOP_GAP; margin = 8 end
     if filters:IsShown() then right = right + filters:GetWidth() + 6 end

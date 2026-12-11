@@ -303,6 +303,11 @@ function drawStyled(p) {
     case 'check': ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x + w * 0.15, y + h * 0.55); ctx.lineTo(x + w * 0.4, y + h * 0.82); ctx.lineTo(x + w * 0.88, y + h * 0.2); ctx.stroke(); break;
     case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
     case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
+    case 'tracking': { // a minimap tracking icon (art/tex/minimap/tracking/...); else the coin stand-in
+      const im = p.f && tinted(`art/tex/${texKey(p.f)}.png`, p.c);
+      if (im) { ctx.drawImage(im, x, y, w, h); break; }
+      ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); break;
+    }
     case 'icon': drawItemIcon(p); break;
     case 'cog': { // Media/Cog.tga (white cog, alpha) tinted by the vertex colour (art/addon/cog.png); else a drawn stand-in
       const im = tinted('art/addon/cog.png', p.c);
