@@ -1341,8 +1341,13 @@ function UI.CreateSniperPage(parent, ctx)
       local min, deal = A.Crafting.Floor(UI.Settings())
       minProfit:SetLabel(L["Min profit: %s"]:format(min > 0 and U.CoinsShort(min) or L["any"]) .. (deal and L[" (all deals)"] or ""))
       minProfit:SetSelected(min > 0)
+      -- recipes that make money under Min profit: say so, not that nothing makes money
+      local under = (self.craftTotal or 0) > 0 and min > 0
       clist:SetEmptyText(A.Crafting.Count(A.DB.Get()) == 0 and L["No recipes cached yet: open each profession window once"]
+        or (under and L["%d recipes make money, none %s+ per craft. Lower %s to see them."]:format(self.craftTotal, U.CoinsShort(min),
+          deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
         or L["No cached recipe makes money at today's prices"])
+        .. (min > 0 and "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(min)) or ""))
       clist:SetRows(self.rows)
       local open
       for _, r in ipairs(self.rows) do if r.recipeID == self.craftRecipe then open = r end end

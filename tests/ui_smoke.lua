@@ -3114,7 +3114,14 @@ do
     st.craftMinProfit = 100; dp:Refresh(); checkNoErrors("crafts min profit")
     check(#dp.rows == before - below, "Min profit 1s should hide exactly the recipes under 1s")
     check(dp.minProfitButton:GetText():find("Min profit", 1, true), "Min profit button label")
-    st.craftMinProfit = nil; dp:Refresh()
+    -- every recipe under Min profit: the empty list counts the ones that make money and names the floor (FAL-397)
+    st.dealMinProfit = 10000000; dp:Refresh()
+    local emptyText = dp.clist.empty:GetText() or ""
+    check(#dp.rows == 0 and emptyText:find(("%d recipes make money, none %s+ per craft"):format(before, A.Util.CoinsShort(10000000)), 1, true) ~= nil,
+      "a Crafts list emptied by Min profit should say how many recipes make money under it: " .. emptyText)
+    check(emptyText:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(10000000)), 1, true) ~= nil,
+      "the emptied Crafts list should show the current min profit on a second line: " .. emptyText)
+    st.dealMinProfit = nil; st.craftMinProfit = nil; dp:Refresh()
     check(#dp.rows == before, "Min profit off should bring every recipe back")
     -- a min profit per deal over the Crafts min wins: the list keeps only recipes at or over it, the label says so
     local top = 0

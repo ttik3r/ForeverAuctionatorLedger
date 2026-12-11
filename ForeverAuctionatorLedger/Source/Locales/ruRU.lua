@@ -2140,6 +2140,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%d recipes (%s). Materials at the current price; the product at the price it sells for, times its chance to sell within a day after the cut, less the deposit when it does not. The list asks for %d crafts of the top profitable recipes."] = "Рецептов: %d (%s). Материалы по текущей цене; продукт по цене, за которую он продаётся, с учётом шанса продать его за сутки после комиссии, минус залог, если не продастся. Список запрашивает %d созданий лучших прибыльных рецептов."
   L["%d%% sells within a day; the deposit is lost when it does not"] = "%d%% продаётся за сутки; иначе залог теряется"
   L["No cached recipe makes money at today's prices"] = "Ни один рецепт в кэше не приносит прибыли по сегодняшним ценам"
+  L["%d recipes make money, none %s+ per craft. Lower %s to see them."] = "%d рецептов приносят прибыль, но ни один не даёт %s+ за изготовление. Снизьте «%s», чтобы их увидеть."
+  L["Current min profit: %s"] = "Текущая мин. прибыль: %s"
   L["My list"] = "Мой список"
   L["Recommended settings"] = "Рекомендуемые настройки"
   L["Item name, id or shift-click an item"] = "Название, id или Shift-клик по предмету"

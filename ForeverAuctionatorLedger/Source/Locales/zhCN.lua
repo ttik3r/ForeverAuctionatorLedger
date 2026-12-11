@@ -2140,6 +2140,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%d recipes (%s). Materials at the current price; the product at the price it sells for, times its chance to sell within a day after the cut, less the deposit when it does not. The list asks for %d crafts of the top profitable recipes."] = "%d 个配方（%s）。材料按当前价格；产品按其实际售价乘以一天内售出的概率并扣除手续费，未售出时减去保证金。清单需要对利润最高的配方制造 %d 次。"
   L["%d%% sells within a day; the deposit is lost when it does not"] = "%d%% 在一天内售出；未售出则损失保证金"
   L["No cached recipe makes money at today's prices"] = "按今天的价格，没有已缓存的配方能赚钱"
+  L["%d recipes make money, none %s+ per craft. Lower %s to see them."] = "%d 个配方能赚钱，但没有一个每次制作赚 %s+。降低%s即可看到。"
+  L["Current min profit: %s"] = "当前最低利润：%s"
   L["My list"] = "我的列表"
   L["Recommended settings"] = "推荐设置"
   L["Item name, id or shift-click an item"] = "物品名称、ID 或 Shift+点击物品"
