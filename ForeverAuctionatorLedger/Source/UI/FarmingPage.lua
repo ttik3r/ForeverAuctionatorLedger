@@ -93,8 +93,9 @@ local function detailHead(pane, sparkTip)
   h.cap:SetPoint("LEFT", pane, "LEFT", 10, 0)
   for i = 1, 6 do
     local lab = S.Label(pane, "", C.muted)
+    lab:SetWordWrap(true) -- a long label (esES "MEJOR PROBABILIDAD") takes a second line
+    lab:SetMaxLines(2)
     local val = S.Text(pane, S.FONT_SMALL, "LEFT", C.text)
-    val:SetPoint("TOPLEFT", lab, "BOTTOMLEFT", 0, -1)
     h.stats[i] = { label = lab, value = val }
   end
   -- icon: an item's icon before the title (id, name), nil for none
@@ -119,6 +120,7 @@ local function detailHead(pane, sparkTip)
       st.label:SetText(f and f[1]:upper() or "")
       st.value:SetText(f and f[2] or "")
     end
+    self:Layout() -- a label's line count sets its row's height
   end
   -- the sparkline and the line under it: "one run so far" or up / down over the series
   function h:SetTrend(series, one, up, down)
@@ -136,13 +138,24 @@ local function detailHead(pane, sparkTip)
   function h:Layout()
     local W = pane:GetWidth() or 0
     local colW = math.max(60, math.floor((W - 20) / 3))
-    local top = -(7 + math.max(math.ceil(self.title:GetStringHeight() or 14), 22 + math.ceil(self.cap:GetStringHeight() or 10))) - 4
-    for i, st in ipairs(self.stats) do
-      st.label:ClearAllPoints()
-      if i <= 3 then st.label:SetPoint("TOPLEFT", pane, "TOPLEFT", 10 + (i - 1) * colW, top)
-      else st.label:SetPoint("TOPLEFT", self.stats[i - 3].value, "BOTTOMLEFT", 0, -4) end
-      st.label:SetWidth(colW - 6)
-      st.value:SetWidth(colW - 6)
+    local y = -(7 + math.max(math.ceil(self.title:GetStringHeight() or 14), 22 + math.ceil(self.cap:GetStringHeight() or 10))) - 4
+    for row = 0, 1 do -- a row's values line up under its tallest label
+      local lh, vh = 0, 0
+      for c = 1, 3 do
+        local st = self.stats[row * 3 + c]
+        st.label:SetWidth(colW - 6)
+        st.value:SetWidth(colW - 6)
+        lh = math.max(lh, math.ceil(st.label:GetStringHeight() or 0))
+        vh = math.max(vh, math.ceil(st.value:GetStringHeight() or 0))
+      end
+      for c = 1, 3 do
+        local st, x = self.stats[row * 3 + c], 10 + (c - 1) * colW
+        st.label:ClearAllPoints()
+        st.label:SetPoint("TOPLEFT", pane, "TOPLEFT", x, y)
+        st.value:ClearAllPoints()
+        st.value:SetPoint("TOPLEFT", pane, "TOPLEFT", x, y - lh - 1)
+      end
+      y = y - lh - 1 - vh - 4
     end
   end
   h:SetIcon(nil)
