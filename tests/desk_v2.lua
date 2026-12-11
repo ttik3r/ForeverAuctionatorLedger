@@ -246,7 +246,4 @@ return function(A, eq, fresh, NOW)
   eq(#hs >= 3, true, "an hourly series has a point per hour")
   eq(hs[#hs].cum, 8000, "the hours add up"); eq(hs[1].net, 5000, "the first hour with a record")
   eq(hs[2].t - hs[1].t, 3600, "points an hour apart"); eq(hs[3].net, 3000, "the next record two hours later")
-  local hspec = A.Chart.GoldSpec(Q.Scoped(db, nil, now), ts, now)
-  eq(#hspec.points, #hs, "GoldSpec of today is hourly"); eq(hspec.price.base, 0, "the fill runs to 0")
-  eq(#A.Chart.GoldSpec(Q.Scoped(db, nil, now), now - 7 * DAY, now).points, 1, "7 days stay daily")
 end

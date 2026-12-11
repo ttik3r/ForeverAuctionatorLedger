@@ -1559,8 +1559,12 @@ do
       rows = rows + 1
       if not d:find(c[2]) then bad = bad + 1 end
     end
-    check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0,
-      "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows .. " off)")
+    local now = time()
+    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now), A.Market.StartT(c[1], now), now)
+    check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0 and rows == #spec.points,
+      "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows
+      .. " off, chart " .. #spec.points .. ")")
+    check(spec.price and spec.price.base == 0, "the profit curve's fill should run to 0 at " .. c[1])
   end
   table.remove(db.sales); A.Data.Changed()
   A.UI.SetRange(savedRange); A.UI.ChangedNow(); tickSeconds(0.3)

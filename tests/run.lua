@@ -2073,7 +2073,7 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   eq(R.start, NOW - 14 * D, "prev range start"); eq(R.stop, NOW - 7 * D, "prev range stop"); eq(Q.PrevRange("all", NOW), nil, "no prev for all")
   eq(#Q.Filter(AHLEDGER_DB.sales, R, nil, NOW), 1, "filter by window")
   local ch = A.DeskData.Tiles(AHLEDGER_DB, "7d", nil, NOW).range
-  eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(math.floor(ch.pct), 150, "net pct")
+  eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(ch.pct, nil, "no pct against a previous net under 1 gold")
   eq(A.DeskData.Tiles(AHLEDGER_DB, "all", nil, NOW).range.prev, nil, "net all has no prev")
   eq(A.DeskData.Tiles(AHLEDGER_DB, "90d", nil, NOW).range.pct, nil, "empty prev gives no pct")
   eq(A.DeskData.Tiles(AHLEDGER_DB, "7d", "B-R", NOW).range.net, 0, "net other char")
