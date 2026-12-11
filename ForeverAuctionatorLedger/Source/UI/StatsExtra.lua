@@ -322,7 +322,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { id = "stats.posting", sortKey = "sales", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if tt.rows then sortRows(tt.rows, k, asc); ttList:SetRows(tt.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = A.L["No sales in this range"] })
+    emptyText = A.L["No sales in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   ttList.frame:SetPoint("TOPLEFT", ttRow, "BOTTOMLEFT", 0, -8)
   ttList.frame:SetPoint("BOTTOMRIGHT", ttNote, "TOPRIGHT", 0, 0)
 
@@ -638,7 +638,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         cs.open[r.key] = not cs.open[r.key]
         csList:SetRows(catRows(cs.data))
       end
-    end, emptyText = A.L["No items traded in this range"] })
+    end, emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   csList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
   local csNote = textBlock(cs, nil, "foot", 6)
   csList.frame:SetPoint("BOTTOMRIGHT", csNote, "TOPRIGHT", 0, 0)
@@ -712,7 +712,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       t:AddLine(plural(r.soldCount, A.L["sale"], A.L["sales"]) .. ", " .. plural(r.soldQty, A.L["unit"], A.L["units"]), 1, 1, 1)
       t:AddLine(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), 1, 1, 1)
     end,
-    emptyText = A.L["No auction house activity in this range"] })
+    emptyText = A.L["No auction house activity in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   chList.frame:SetPoint("TOPLEFT", ahHead, "BOTTOMLEFT", 0, -8)
   chList.frame:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 0)
   ch.ahList = chList
@@ -822,7 +822,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "roi", title = A.L["ROI"], width = 56, align = "RIGHT", nosort = true,
         text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },
     }, { id = "stats.items." .. idKey, sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-      emptyText = A.L["No flips in this range"] })
+      emptyText = A.L["No flips in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
@@ -890,7 +890,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "profit", title = A.L["Profit"], width = 90, align = "RIGHT", nosort = true,
       text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = A.L["Per hour"], width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
-  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"] })
+  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
   cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and auctions.\nProfit = sales - AH cut - reagent cost at craft time\n~ = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
@@ -940,7 +940,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "cutPct", title = A.L["Cut %"], width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
     { key = "dep", title = A.L["Deposits"], width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
     { key = "sold", title = A.L["Sold"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
-  }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = A.L["No auction house sales or purchases in this range"] })
+  }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = A.L["No auction house sales or purchases in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
   bwTable.frame:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -24)
   bwTable.frame:SetPoint("TOPRIGHT", bw, "TOPRIGHT", 0, -24)
   local function bwPlace() bwTable.frame:SetHeight(bwTable.headerH + 3 * bwTable.rowH + 6) end

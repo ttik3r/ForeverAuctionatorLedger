@@ -118,6 +118,24 @@ function UI.Extra()
     faction = ah ~= "blackwater" and ah or nil }
 end
 
+UI.AH_LABEL = { Alliance = L["Alliance"], Horde = L["Horde"], blackwater = L["Blackwater"] }
+
+-- The second line of a list's empty text: what hides its rows. "Current filters: Alliance AH, Ann" names the character and
+-- auction house picked in Filters plus o.extra (more filter names the list has: a search, a group); o.range adds
+-- "Current range: 7 days" (any range but all time). o.noChar / o.noAH leave a pick out for a list it does not cut.
+-- Nil when nothing is active, so a list that is empty for another reason gets no second line.
+function UI.FilterHint(o)
+  o = o or {}
+  local parts, out = {}, {}
+  if not o.noChar and UI.state.char then parts[#parts + 1] = UI.state.char end
+  if not o.noAH and UI.state.ah then parts[#parts + 1] = L["%s AH"]:format(UI.AH_LABEL[UI.state.ah] or UI.state.ah) end
+  for _, e in ipairs(o.extra or {}) do parts[#parts + 1] = e end
+  if #parts > 0 then out[1] = L["Current filters: %s"]:format(table.concat(parts, ", ")) end
+  local range = o.range and UI.Range()
+  if range and range ~= "all" then out[#out + 1] = L["Current range: %s"]:format(UI.RANGE_NAME[range] or tostring(range)) end
+  return out[1] and table.concat(out, "; ") or nil
+end
+
 -- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
 -- CreateButton, CreateTitle, CreateDivider.
 function UI.OpenMenu(owner, gen)

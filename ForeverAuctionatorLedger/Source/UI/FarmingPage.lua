@@ -156,7 +156,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.place.gph) end },
   }
   local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 150,
-    emptyText = L["Nothing gathered with this filter yet."],
+    emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
     onSort = function() page:Refresh() end,
     onClick = function(d, button) if button ~= "RightButton" then page:Select(d.place.zone, d.sub and d.place.subzone or nil) end end,
     isSelected = function(d)
@@ -219,7 +219,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "each", title = L["Each"], width = 60, align = "RIGHT", text = function(d) return money(d.each) end },
     { key = "value", title = L["Worth now"], width = 70, align = "RIGHT", text = function(d) return money(d.value) end },
     { key = "share", title = L["Share"], width = 46, align = "RIGHT", text = function(d) return pct(d.share) end },
-  }, { id = "farming.items", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing gathered with this filter yet."],
+  }, { id = "farming.items", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
     onSort = function() page:RefreshDetail() end, onItemOpen = function(d) UI.OpenItem(d.itemID) end })
   local tripsList = UI.CreateList(right, {
     { key = "start", title = L["Trip"], weight = 1, firstAsc = false, text = function(d) return date("%m/%d %H:%M", d.start) end },
@@ -227,7 +227,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "gathers", title = L["Gathers"], width = 50, align = "RIGHT", drop = 1, text = function(d) return tostring(d.gathers) end },
     { key = "value", title = L["Value"], width = 58, align = "RIGHT", text = function(d) return money(d.value) end },
     { key = "gph", title = L["Gold/hour"], width = 66, align = "RIGHT", text = function(d) return money(d.gph) end },
-  }, { id = "farming.trips", sortKey = "start", sortAsc = false, rowH = 22, minFlex = 84, emptyText = L["Nothing gathered with this filter yet."],
+  }, { id = "farming.trips", sortKey = "start", sortAsc = false, rowH = 22, minFlex = 84, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
     onSort = function() page:RefreshDetail() end })
   local whatList = UI.CreateList(right, {
     { key = "item", title = L["Item"], weight = 40, kind = "item", nosort = true,
@@ -236,7 +236,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true,
       text = function(d) return d.span and "" or d.perDay and string.format("%.1f", d.perDay) or S.Color("-", "dim") end },
     { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and money(d.gold) or "" end },
-  }, { id = "farming.what", sortKey = "none", rowH = 22, emptyText = L["Nothing gathered with this filter yet."],
+  }, { id = "farming.what", sortKey = "none", rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
     isSelected = function(d) return d.here == true end, onItemOpen = function(d) if d.itemID then UI.OpenItem(d.itemID) end end,
     onTooltip = function(d, tip)
       if d.here then tip:AddLine(L["You gathered it here."], C.green[1], C.green[2], C.green[3]) end
@@ -303,7 +303,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "zone", title = L["Zone"], weight = 26, firstAsc = true, text = function(d) return faded(d, d.mob.zone or "-") end },
     { key = "kills", title = L["Kills"], width = 46, align = "RIGHT", text = function(d) return faded(d, tostring(d.mob.kills)) end },
     { key = "perKill", title = L["Per kill"], width = 74, align = "RIGHT", text = function(d) return money(d.mob.perKill) end },
-  }, { id = "farming.mobs", sortKey = "perKill", sortAsc = false, rowH = 22, emptyText = L["No mobs match these filters."],
+  }, { id = "farming.mobs", sortKey = "perKill", sortAsc = false, rowH = 22, emptyText = L["No mobs match these filters."], emptyHint = function() return page:EmptyHint(true) end,
     onSort = function() page:Refresh() end, ownMenu = true, onTooltip = mobTip })
   mobs.frame:SetPoint("TOPLEFT", nearChip, "BOTTOMLEFT", 0, -3)
   mobs.frame:SetPoint("BOTTOMRIGHT", mLeft, "BOTTOMRIGHT", 0, 0)
@@ -453,6 +453,15 @@ function UI.CreateFarmingPage(parent, ctx)
     self.cache = { pick = pick, v = v, at = GetTime(), now = now, price = price, G = F.Gathering(loot, { price = price, kind = self.kind }),
       mobs = F.Mobs(loot, coins, { price = price }) }
     return self.cache
+  end
+
+  -- The second line of an empty list: the Filters picks, the range and the gather kind (the Mobs view: its two chips).
+  function page:EmptyHint(mobsView)
+    local extra = {}
+    if self.kind then extra[#extra + 1] = KIND_LABEL[self.kind] end
+    if mobsView and self.near then extra[#extra + 1] = L["Near my level"] end
+    if mobsView and self.openWorld then extra[#extra + 1] = L["Open world"] end
+    return UI.FilterHint({ range = true, extra = extra })
   end
 
   local function sortPlaces(list, key, asc)

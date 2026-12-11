@@ -815,7 +815,7 @@ end
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
 -- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
--- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
+-- sortKey, sortAsc; emptyText; emptyHint (a function giving the empty text's second line, or nil); rowH (default 28; the theme may scale it, Skin.RowH).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
@@ -920,7 +920,8 @@ function UI.CreateList(parent, columns, opts)
   empty:SetPoint("LEFT", scrollBox, "LEFT", 12, 0) -- a long message wraps inside the list instead of running past its edges
   empty:SetPoint("RIGHT", scrollBox, "RIGHT", -12, 0)
   empty:SetWordWrap(true)
-  empty:SetText(opts.emptyText or L["No records for this filter"])
+  list.emptyBase = opts.emptyText or L["No records for this filter"]
+  empty:SetText(list.emptyBase)
   empty:Hide()
   list.empty = empty
 
@@ -972,7 +973,13 @@ function UI.CreateList(parent, columns, opts)
     local minFlex = flex and math.floor((self.opts.minFlex or MIN_FLEX) * textScale() + 0.5) or 0
     return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
   end
-  function list:SetEmptyText(t) self.empty:SetText(t) end
+  -- The empty text: the base line, and a second line from opts.emptyHint() (what hides the rows, UI.FilterHint) when it
+  -- gives one.
+  function list:ShowEmptyText()
+    local hint = self.opts.emptyHint and self.opts.emptyHint()
+    self.empty:SetText(hint and (self.emptyBase .. "\n" .. hint) or self.emptyBase)
+  end
+  function list:SetEmptyText(t) self.emptyBase = t; self:ShowEmptyText() end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.
   function list:Relayout()
     local rowH, headerH = S.RowH(self.baseH), S.Metric("headerH")
@@ -988,6 +995,7 @@ function UI.CreateList(parent, columns, opts)
   function list:SetRows(rows)
     for i, r in ipairs(rows) do r._i = i end
     self.rows = rows
+    if #rows == 0 then self:ShowEmptyText() end
     self.empty:SetShown(#rows == 0)
     for i in pairs(self.fit) do self.fit[i] = nil end
     self.filling = true -- the rows on screen note their widths; one layout after

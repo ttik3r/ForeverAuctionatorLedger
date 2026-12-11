@@ -1109,6 +1109,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Unit"] = "Цена шт."
   L["Amount"] = "Сумма"
   L["No activity for this filter"] = "Нет активности для этого фильтра"
+  L["Current filters: %s"] = "Текущие фильтры: %s"
   L["Group"] = "Группа"
   L["Events"] = "События"
   L["In"] = "Приход"
@@ -1489,6 +1490,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Columns"] = "Столбцы"
   L["Reset columns"] = "Сбросить столбцы"
   L["No records for this filter"] = "Нет записей для этого фильтра"
+  L["Current range: %s"] = "Текущий период: %s"
   -- UI/MailHelper.lua
   L["+%d more"] = "+ещё %d"
   L["None in your bags."] = "В сумках нет."
@@ -1681,6 +1683,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%s item with it"] = "%s предм. с ним"
   L["%s items with it"] = "%s предм. с ним"
   L["No other activity for this filter"] = "Нет другой активности для этого фильтра"
+  L["%s AH"] = "АН: %s"
   L["%dh %02dm"] = "%dч %02dм"
   L["Started"] = "Начало"
   L["Zones"] = "Зоны"

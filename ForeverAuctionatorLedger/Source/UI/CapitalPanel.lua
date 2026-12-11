@@ -60,7 +60,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "unrealised", title = L["P/L"], width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
     { key = "turnDays", drop = 1, title = L["Turn"], width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and A.Capital.DaysText(r.turnDays, true) or dim("-") end },
-  }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = L["No stock recorded"],
+  }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = L["No stock recorded"], emptyHint = function() return UI.FilterHint() end,
     onClick = function(d) UI.state.char = d.char; UI.ChangedNow() end,
     isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
@@ -99,7 +99,7 @@ function UI.BuildCapital(page, ctx, section, H)
   }, { id = "capital.items", minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
     onSort = function(k, asc) if cs.rows then A.Capital.Sort(cs.rows, k, asc); itemList:SetRows(cs.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No stock recorded: open your bags, bank and mailbox"],
+    emptyText = L["No stock recorded: open your bags, bank and mailbox"], emptyHint = function() return UI.FilterHint() end,
     onTooltip = function(r, t)
       t:AddLine(" ")
       local where = {}

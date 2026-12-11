@@ -278,7 +278,7 @@ function UI.CreateActivityPage(parent, ctx)
   }
   local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", minFlex = FEED_FLEX, ownMenu = true,
     onSort = function() page:Refresh() end,
-    onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"],
+    onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"], emptyHint = function() return page:EmptyHint() end,
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end
     end,
@@ -297,7 +297,8 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "net", title = L["Net"], weight = 18, text = function(r) return S.Signed(r.net) end },
   }
   local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26, id = "activity.groups",
-    onSort = function() page:Refresh() end, emptyText = L["No activity for this filter"] })
+    onSort = function() page:Refresh() end, emptyText = L["No activity for this filter"],
+    emptyHint = function() return page:EmptyHint() end })
   groups.frame:SetAllPoints(feed.frame)
   groups.frame:Hide()
   page.feed, page.groups = feed, groups
@@ -399,6 +400,12 @@ function UI.CreateActivityPage(parent, ctx)
     base = { db = db, v = A.Data.version, range = range, char = char, minute = minute, pro = pro, same = same,
       extra = extra, events = events, low = {} }
     return base
+  end
+
+  -- The second line of the empty list: the Filters picks, the range and, in the Auction House view, the search.
+  function page:EmptyHint()
+    local q = (self.search or ""):match("^%s*(.-)%s*$")
+    return UI.FilterHint({ range = true, extra = self.view ~= "other" and q ~= "" and { '"' .. q .. '"' } or nil })
   end
 
   -- The events the chips and the search let through: newest first, or in the order of column `key` (asc) when given.

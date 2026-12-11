@@ -295,7 +295,7 @@ function UI.CreateLedgerView(parent, opts)
   -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
   -- characters are listed (every page shows the realm, or ruleset, you are logged in to), and only the auction
   -- houses within reach: the factions' own AHs (just the picked character's) and Blackwater.
-  local AH_LABEL = { Alliance = L["Alliance"], Horde = L["Horde"], blackwater = L["Blackwater"] }
+  local AH_LABEL = UI.AH_LABEL
   local filters = S.Button(nav, L["Filters"], 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       local db, realm = A.DB.Get(), A.Util.Ruleset()

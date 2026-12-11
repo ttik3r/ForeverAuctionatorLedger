@@ -405,6 +405,15 @@ do
   fp.searchBox:SetText("zzzz-no-such-item"); tickSeconds(0.3)
   check(visibleTexts():find("No kills recorded that dropped", 1, true), "an unknown item shows the no-match text")
   fp.searchBox:SetText(""); tickSeconds(0.2)
+  do -- FAL-400: empty Farming lists name the picked character and the range
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3); fp:Refresh()
+    local want = "\nCurrent filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
+    check(#fp.mobs.rows == 0 and (fp.mobs.empty:GetText() or ""):find(want, 1, true), "the empty mobs list should name the filters: " .. tostring(fp.mobs.empty:GetText()))
+    click(visibleButton("Gathering"), "Gathering view (filtered)"); tickSeconds(0.2); fp:Refresh()
+    check(#fp.places.rows == 0 and (fp.places.empty:GetText() or ""):find(want, 1, true), "the empty places list should name the filters: " .. tostring(fp.places.empty:GetText()))
+    A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+    click(visibleButton("Mobs & Drops"), "Mobs & Drops view (unfiltered)"); tickSeconds(0.2)
+  end
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
   checkNoErrors("farming mobs")
@@ -683,6 +692,12 @@ do -- the recent list reaches the page bottom and shows rows
   r1:GetScript("OnEnter")(r1)
   local tip = tipText(); r1:GetScript("OnLeave")(r1)
   check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
+end
+do -- FAL-400: with a character picked that has no records, the empty recent list names the filter
+  A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+  check(visibleTexts():find("Current filters: Nobody-Nowhere", 1, true), "the empty recent list should name the picked character")
+  A.UI.state.char = nil; A.UI.ChangedNow(); tickSeconds(0.3)
+  check(not visibleTexts():find("Current filters", 1, true), "the recent list shows rows again without the filter")
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -1092,6 +1107,17 @@ do
       click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
     end
+  end
+  do -- FAL-400: with a character picked that has no records, the empty lists name the filter and the range
+    local pro = A.Mode.Pro()
+    A.Mode.Set(true)
+    A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+    local want = "Current filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
+    for _, k in ipairs({ "crafts", "results" }) do
+      click(sp.rows[k], "stats " .. k .. " (filtered)"); tickSeconds(0.3)
+      check(visibleTexts():find(want, 1, true), "Stats " .. k .. " should name the filters in its empty lists: " .. want)
+    end
+    A.UI.state.char = nil; A.Mode.Set(pro); A.UI.ChangedNow(); tickSeconds(0.3)
   end
   do -- Results: the four parts
     click(sp.rows.results, "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
@@ -1712,6 +1738,13 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
+do -- FAL-400: an empty feed names the picked character, the search and the range
+  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); A.UI.ChangedNow(); tickSeconds(0.3); ap:Refresh()
+  local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
+  check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
+  A.UI.state.char = nil; ap.searchBox:SetText(""); A.UI.ChangedNow(); tickSeconds(0.3); ap:Refresh()
+  check(feedCount() == all, "without filters the feed shows its rows again")
+end
 do -- the chips, the search and the sort work on the events already built; a data change builds them again
   local Q, F = A.Query, A.Flips
   local realActivity, realFlip, builds, flips = Q.Activity, F.SaleFlip, 0, 0
@@ -2087,6 +2120,7 @@ do
   click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
+  check((ap.other.list.empty:GetText() or ""):find("\nCurrent range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
   for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
   click(ap.other.chips.other, "Other chip on")
   do -- FAL-308: money no recorder explained shows as "Unattributed" (with what was open) under the Other chip, in the totals
@@ -7475,6 +7509,8 @@ do
   typeInto(lp.searchBox, "zzzzqq")
   PG.key("Enter"); tickSeconds(0.3); checkNoErrors("ledger search no match")
   check(view.page == "market" and mv.sel == "2592", "a search without a match should keep the selection")
+  -- FAL-400: the empty result names the search
+  check(visibleTexts():find('Current filters: "zzzzqq"', 1, true), "a search without a match should name it in a second note")
   mv.searchBox:SetText(""); mv.query = ""
   goTo("Ledger", "ledger")
 
