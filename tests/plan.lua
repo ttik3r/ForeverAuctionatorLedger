@@ -68,10 +68,15 @@ return function(A, eq, fresh, NOW)
   local held = P.FromBuys({ { itemID = 207, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
     { stop = {}, cut = 0.05, hours = 48, marketOf = function() return slow end, haveOf = function() return 1 end })
   eq(held[1].qty, 1, "one in your bags already takes the first place: one more")
-  local mine = market({ own = { chance = 0.5, sold = 5, confidence = "high" } })
+  local mine = market({ own = { chance = 0.5, sold = 3, closed = 5, confidence = "high" } })
   local own = P.FromBuys({ { itemID = 210, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } },
     { stop = {}, cut = 0.05, hours = 48, marketOf = function() return mine end })
-  near(own[1].chance, 0.75, "your own sell chance (5 sales: half the weight) blended into the market's")
+  near(own[1].chance, 0.75, "your own sell chance (5 closed postings: half the weight) blended into the market's")
+  -- at the plan's horizon (48 h) on a market that takes 1 a day: halfway between its 2-day chance and your own
+  local m2 = market({ demand = 1, own = { chance = 0.3, sold = 2, closed = 5, confidence = "medium" } })
+  near(P.UnitChance(m2, 1, 48), DM.Sold(1, 2, 1, 0) + 0.5 * (0.3 - DM.Sold(1, 2, 1, 0)), "UnitChance blends at the plan's horizon")
+  local never = market({ demand = 1, own = { chance = 0.01, sold = 0, closed = 20, confidence = "low" } })
+  eq(P.UnitChance(never, 1, 48) < 0.2, true, "20 postings that never sold keep the chance low")
 
   -- ## Crafts (craft loop losses left out; materials on hand need no gold)
   local cm = { [402] = deep, [403] = deep, [405] = market({ sell = 1000 }) }
@@ -167,7 +172,7 @@ return function(A, eq, fresh, NOW)
     { key = "e", itemID = 605, ilvl = 10, price = G, de = 5 * G, profit = 4 * G, source = "measured", n = 6,
       mats = { { id = 10, chance = 1, qty = 1, price = 5 * G } } },
   }
-  local dm = { [10] = market({ own = { chance = 0.8, sold = 5, confidence = "high" } }) } -- blended: sells 0.9
+  local dm = { [10] = market({ own = { chance = 0.8, sold = 4, closed = 5, confidence = "high" } }) } -- blended: sells 0.9
   local dctx = { skill = 27, cut = 0.05, hours = 48, marketOf = function(id) return dm[id] end }
   local des = P.FromDE(deRows, dctx)
   eq(#des, 2, "over the skill, no profit and stale prices left out")

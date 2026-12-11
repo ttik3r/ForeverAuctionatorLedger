@@ -174,11 +174,11 @@ return function(A, eq, fresh, NOW)
     local v, wm = DD.Worth(y, "faction", function() return m end)
     near(wm[1].sells, p, "worth: the market's chance to sell within the day")
     eq(v, math.floor(2 * p * 1000 * keep - 2 * (1 - p) * 50), "worth: sold x price after the cut - unsold x deposit")
-    m.own, m.demand = { chance = 0.5, sold = 5 }, math.huge -- every unit would sell; 5 sales of yours say half
+    m.own, m.demand = { chance = 0.5, sold = 3, closed = 5 }, math.huge -- every unit would sell; 5 postings of yours say half
     eq(DD.Worth(y, "faction", function() return m end), math.floor(2 * (0.75 * 1000 * keep - 0.25 * 50)),
-      "worth: your own sell chance blended in, 5 sales weigh half (sells 0.75)")
-    m.own.sold = 0
-    eq(DD.Worth(y, "faction", function() return m end), math.floor(2 * 1000 * keep), "worth: no sale of yours, the market's")
+      "worth: your own sell chance blended in, 5 closed postings weigh half (sells 0.75)")
+    m.own.closed = 0
+    eq(DD.Worth(y, "faction", function() return m end), math.floor(2 * 1000 * keep), "worth: no closed posting of yours, the market's")
     -- the AH takes its cut of each unit in whole copper, rounded down
     local m1 = { ok = true, sell = 101, demand = math.huge, listed = 0, deposit = 0 }
     eq(DD.Worth({ mats = { { STRANGE, 1, 1 } } }, "faction", function() return m1 end), 101 - math.floor(101 * U.Cut("faction")),

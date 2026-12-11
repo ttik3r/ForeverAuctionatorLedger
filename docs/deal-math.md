@@ -59,10 +59,11 @@ out"), so an empty list says why it is empty.
   [Poisson process](https://en.wikipedia.org/wiki/Poisson_point_process). Each further unit sells less often
   (`Marginal(k) = Sold(k) − Sold(k − 1)`): your own listings are the
   [market impact](https://en.wikipedia.org/wiki/Market_impact).
-- Your own sell chance `c` (SellChance) is blended in when it rests on postings of yours (`OwnScale`): a market chance
-  `p` becomes `min(1, p × (1 + w × (c / p₁ − 1)))`, `p₁` the market's chance for one unit and `w = s / (s + OWN_K)`,
-  `OWN_K = 5`, from your `s` units sold: a [credibility](https://en.wikipedia.org/wiki/Credibility_theory) weight, so
-  a few sales of yours barely move the market's chance and many make it yours. Its prior for items you never posted is
+- Your own sell chance `c` (SellChance, at the same horizon) is blended in when it rests on postings of yours
+  (`OwnScale`): a market chance `p` becomes `min(1, p × (1 + w × (c / p₁ − 1)))`, `p₁` the market's chance for one
+  unit and `w = n / (n + OWN_K)`, `OWN_K = 5`, from your `n` closed postings, sold or not: a
+  [credibility](https://en.wikipedia.org/wiki/Credibility_theory) weight, so a few postings of yours barely move the
+  market's chance, and many make it yours, a record of never selling included. Its prior for items you never posted is
   not used: a guess is not demand.
 
 ## Expected value
@@ -164,5 +165,7 @@ under (0.357), over by more than 10% in 1%, 13 sales not enough data. On 332 clo
 screeners' before) scores a Brier of 0.157 and the chance capped by your own sell chance 0.177 on the 321 with data:
 calibrated from 0.8 up (0.94 said, 0.87 sold, 210 postings), too low under 0.2 (0.08 said, 0.62 sold, 24 postings, 23
 capped by your own sell chance). The market's chance alone scores 0.164; your own blended in (`OwnScale`, FAL-359)
-0.149, better in both halves of the postings, with 1 posting said under 0.2 (it sold) where the cap had 24.
+0.151, better in both halves of the postings (0.172 and 0.130 against the cap's 0.196 and 0.159), with 3 postings said
+under 0.2 (all sold) where the cap had 24. Weighting by your units sold alone scored 0.149, but gave an item you
+posted 20 times and never sold the market's whole chance.
 The save holds no sales of disenchanting materials, so the DE value itself has no outcomes to check.

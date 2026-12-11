@@ -86,16 +86,26 @@ return function(A, eq, fresh, NOW)
   eq(DM.Marginal(1, 2, 1, 100) < DM.Marginal(1, 2, 1, 0), true, "selling: competing listings slow your units")
   eq(DM.Sold(nil, 2, 3, 0), 0, "selling: nothing sells without demand")
   eq(DM.EV(2, 1.5, 100, 120, 10, 2), 1.5 * 100 - 0.5 * 10 * 2 - 120, "EV = sold x net - unsold x deposit x reposts - cost")
-  -- your own sell chance blended into the market's (FAL-359: the cap under-predicted sales on few of yours)
+  -- your own sell chance blended into the market's by your closed postings (FAL-359: the cap under-predicted sales
+  -- on few postings of yours; a record of not selling still counts)
   local p1 = DM.Sold(1, 1, 1, 0)
   local function mk(own) return { demand = 1, listed = 0, own = own } end
   eq(DM.OwnScale(0.5, mk(nil), 1), 0.5, "own: none, the market's chance")
-  eq(DM.OwnScale(0.5, mk({ chance = 0, sold = 0 }), 1), 0.5, "own: postings of yours but no sale, the market's chance")
-  near(DM.OwnScale(0.5, mk({ chance = 0.2, sold = 5 }), 1), 0.5 * (1 + 0.5 * (0.2 / p1 - 1)), "own: 5 sold weigh half")
-  near(DM.OwnScale(p1, mk({ chance = 0.2, sold = 5000 }), 1), 0.2, "own: many sales, one unit sells at your own chance", 1e-3)
-  eq(DM.OwnScale(0.5, mk({ chance = 0.9, sold = 5 }), 1) > 0.5, true, "own: a better seller than the market raises it")
-  eq(DM.OwnScale(0.9, mk({ chance = 1, sold = 5000 }), 1), 1, "own: never above 1")
-  eq(DM.OwnScale(0.5, { listed = 0, own = { chance = 0.2, sold = 5 } }, 1), 0.5, "own: no market demand, p as given")
+  eq(DM.OwnScale(0.5, mk({ chance = 0.3, sold = 0, closed = 0 }), 1), 0.5, "own: no closed posting of yours, the market's")
+  near(DM.OwnScale(0.5, mk({ chance = 0.2, sold = 3, closed = 5 }), 1), 0.5 * (1 + 0.5 * (0.2 / p1 - 1)),
+    "own: 5 closed postings weigh half")
+  local never = DM.OwnScale(0.5, mk({ chance = 0.01, sold = 0, closed = 20 }), 1)
+  near(never, 0.5 * (1 + 0.8 * (0.01 / p1 - 1)), "own: 20 postings never sold weigh 0.8, sold or not")
+  eq(never < 0.15, true, "own: so a record of not selling keeps a risky deal low (got " .. never .. ")")
+  near(DM.OwnScale(p1, mk({ chance = 0.2, closed = 5000 }), 1), 0.2, "own: many postings, one unit sells at your own chance", 1e-3)
+  eq(DM.OwnScale(0.5, mk({ chance = 0.9, closed = 5 }), 1) > 0.5, true, "own: a better seller than the market raises it")
+  eq(DM.OwnScale(0.9, mk({ chance = 1, closed = 5000 }), 1), 1, "own: never above 1")
+  eq(DM.OwnScale(0.5, mk({ sold = 4, closed = 6 }), 1), 0.5, "own: no chance of yours, the market's, whatever you sold")
+  eq(DM.OwnScale(0.5, { listed = 0, own = { chance = 0.2, closed = 5 } }, 1), 0.5, "own: no market demand, p as given")
+  -- the horizon: over 2 days at 1 a day the market's one-unit chance is Sold(1, 2, 1), not the 1-day one
+  local two = DM.Sold(1, 2, 1, 0)
+  near(DM.OwnScale(two, mk({ chance = 0.3, closed = 5 }), 2), two + 0.5 * (0.3 - two),
+    "own: one unit over 2 days lands halfway between the market's and your own 2-day chance")
 
   -- ## Pattern: a dip that is the new price (Sniper Recommended resold it at the old 14-day median)
   fresh()
