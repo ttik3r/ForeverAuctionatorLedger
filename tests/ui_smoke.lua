@@ -4280,6 +4280,16 @@ do
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
+  -- every deal under Min profit per deal: the empty list names the floor on a second line (FAL-399)
+  do
+    local st = A.DB.Get().settings
+    st.dealMinProfit = 1000000000; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    local want = "\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(1000000000))
+    check(#de.rows == 0 and (de.list.empty:GetText() or ""):find(want, 1, true) ~= nil,
+      "the Disenchant list emptied by Min profit should show the current min profit on a second line: " .. tostring(de.list.empty:GetText()))
+    st.dealMinProfit = nil; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#de.rows >= 3 and not (de.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the Disenchant rows back and drop the second line")
+  end
   -- FAL-344: a listing last seen over a day ago is gone (an auction runs 24 h at most): no row, and the info line says
   -- there is not enough data for it
   do
@@ -4458,6 +4468,21 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  -- every deal under Min profit per deal: both empty lists name the floor on a second line (FAL-399)
+  do
+    local st = A.DB.Get().settings
+    local want = "\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(1000000000))
+    st.dealMinProfit = 1000000000; VD.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#vd.rows == 0 and (vd.list.empty:GetText() or ""):find(want, 1, true) ~= nil,
+      "the Vendor deals list emptied by Min profit should show the current min profit on a second line: " .. tostring(vd.list.empty:GetText()))
+    click(visibleButton("Craft for vendor"), "Craft for vendor (min profit)"); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#vd.craftRows == 0 and (vd.craftList.empty:GetText() or ""):find(want, 1, true) ~= nil,
+      "the Craft for vendor list emptied by Min profit should show the current min profit on a second line: " .. tostring(vd.craftList.empty:GetText()))
+    st.dealMinProfit = nil; VD.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
+    check(#vd.craftRows >= 1 and not (vd.craftList.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the craft rows back and drop the second line")
+    click(visibleButton("Under the vendor price"), "back to vendor deals (min profit)"); tickSeconds(0.3); tickWalks()
+    check(#vd.rows >= 1 and not (vd.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the vendor rows back and drop the second line")
+  end
   -- Shift-click on a vendor deal and a craft-for-vendor row opens Market (VendorDealsList onItemOpen)
   shiftOpensMarket(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row", VD.LIST_NAME)
   goTo("Vendor", "goldmaking")

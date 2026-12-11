@@ -14,6 +14,12 @@ local AH_LABEL = { faction = L["faction AH"], blackwater = L["Blackwater"] }
 -- parent: the page frame; anchor: the frame the list sits under.
 -- Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
 local EMPTY = L["No gear makes money disenchanted: Auctionator needs fresh prices for the gear and its materials (scan or search them)"]
+-- The second line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off).
+local function minHint()
+  local min = A.Market.MinDealProfit()
+  return min > 0 and "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(min)) or ""
+end
+
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 
 function UI.CreateDEDealsList(parent, anchor)
@@ -91,7 +97,7 @@ function UI.CreateDEDealsList(parent, anchor)
     local rows, st = DD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
-    list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY)
+    list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
     local text = L["Gear that makes money disenchanted at the %s: each material at the price it sells for within a day, less the deposit when it does not, after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else Classic's table), minus the AH price. %d deals. Click: %s."]:format(
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.rows, L["add to a shopping list"])
