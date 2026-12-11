@@ -179,4 +179,131 @@ return {
       end
     end,
   },
+  {
+    name = "tabrow-ledger-crafts",
+    title = "In Ledger mode Crafts sits between Market and Bags with Goblinomics' list and pick, survives a mode switch, and folds into More when the row is short of room",
+    covers = { "ledger-crafts-tab" },
+    features = { "Goblinomics tools" },
+    boot = { pro = false, size = "960x588" },
+    run = function(P)
+      local A = P.A
+      local view = P.view()
+      local function rowsOf(list)
+        local out = {}
+        for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
+          if c.f.data and c.f.data.recipe ~= nil then out[#out + 1] = c.f end
+        end
+        return out
+      end
+      local function crafts() return P.view().pages.goldmaking end
+      -- the Crafts page as the player sees it: the list of recipes, or the picked recipe's detail
+      local function listShown() return vis(crafts().clist.frame) end
+
+      P.step("Ledger mode: Crafts sits between Market and Bags")
+      P.open("ledger")
+      local order = { "ledger", "activity", "market", "crafts", "bags", "stats" }
+      local prev
+      for _, key in ipairs(order) do
+        local tab = view.tabs[key]
+        P.expect(vis(tab), "the " .. key .. " tab is on the Ledger row")
+        if vis(tab) then
+          if prev then P.expect(tab:GetRect() > prev, "the " .. key .. " tab sits right of the one before it") end
+          prev = tab:GetRect()
+        end
+      end
+      P.expect(not (view.ledgerFlow and vis(view.ledgerFlow.more)), "at 960 wide every Ledger tab fits, so there is no More")
+      P.look("Ledger tab row", { view.nav })
+
+      P.step("Click Crafts: the same list as in Goblinomics")
+      P.click(view.tabs.crafts)
+      P.wait(2)
+      P.eq(view.page, "goldmaking", "the Crafts tab opens the Goldmaking page")
+      P.eq(view.trade, "crafts", "the page shows Crafts")
+      P.expect(not P.pro(), "opening Crafts leaves Ledger mode on")
+      P.expect(view.tabs.crafts.selected and not view.tabs.market.selected, "Crafts is the lit tab")
+      P.see("recipes by profit")
+      local rows = rowsOf(crafts().clist)
+      P.expect(#rows > 0, "the Crafts list shows recipe rows")
+      P.expect(vis(view.filters) and not vis(view.rangeDrop), "Crafts shows Filters and no date range, as in Goblinomics")
+      P.look("Ledger Crafts list", { P.window() })
+      local pick = rows[1]
+      local name = pick and pick.data.itemName
+      P.click(pick)
+      P.expect(not listShown(), "picking a recipe replaces the list with its detail")
+      P.see("AH CUT 5%")
+      P.see(name, "the detail names the picked recipe")
+
+      P.step("Switch to Goblinomics and back: Crafts stays open")
+      P.mode(true)
+      P.wait(1)
+      P.eq(view.trade, "crafts", "Goblinomics opens on Crafts")
+      P.expect(view.tradeTabs.crafts.selected, "the Goblinomics Crafts tab is lit")
+      P.see("AH CUT 5%", "the picked recipe's detail is still open")
+      P.click("< Crafts")
+      P.expect(listShown(), "Back shows the same recipe list in Goblinomics")
+      P.eq(#rowsOf(crafts().clist), #rows, "Goblinomics lists as many recipes as Ledger mode")
+      P.mode(false)
+      P.wait(1)
+      P.eq(view.page, "goldmaking", "back in Ledger mode the Goldmaking page is open")
+      P.eq(view.trade, "crafts", "back in Ledger mode it is still Crafts")
+      P.expect(view.tabs.crafts.selected and listShown(), "the Ledger Crafts tab is lit and the list is shown")
+
+      -- Every Ledger tab is either on the row, inside it and clear of the others and of More, or folded into More.
+      local function rowHolds(label)
+        local flow = view.ledgerFlow
+        local more = flow.more
+        local nl, nb, nr, nt = box(view.nav)
+        local drawn = {}
+        for _, it in ipairs(flow.items) do
+          local folded = false
+          for _, h in ipairs(flow.hidden) do if h == it then folded = true end end
+          if folded then
+            P.expect(not vis(it.b), label .. ": " .. it.label .. " is folded away, not drawn on the row")
+          else
+            local l, b, r, t = box(it.b)
+            P.expect(vis(it.b) and l >= nl - 0.5 and r <= nr + 0.5 and b >= nb - 0.5 and t <= nt + 0.5,
+              label .. ": " .. it.label .. " is on the row")
+            P.expect(not P.PG.textLayout(it.b.fs or it.b.text or it.b, it.b:GetWidth()).cut, label .. ": " .. it.label .. " is not cut")
+            if vis(more) then P.expect(not overlaps(it.b, more), label .. ": " .. it.label .. " does not overlap More") end
+            for _, o in ipairs(drawn) do P.expect(not overlaps(it.b, o.b), label .. ": " .. it.label .. " does not overlap " .. o.label) end
+            drawn[#drawn + 1] = it
+          end
+        end
+        if vis(more) then
+          local l, b, r, t = box(more)
+          P.expect(l >= nl - 0.5 and r <= nr + 0.5 and b >= nb - 0.5 and t <= nt + 0.5, label .. ": More is inside the tab row")
+        end
+        return #flow.hidden
+      end
+
+      P.step("Smallest window, largest text: the Ledger row holds every tab")
+      P.size(840, 498)
+      P.textSize("largest")
+      P.settle()
+      rowHolds("840x498, largest text")
+      P.look("Ledger tab row at the smallest window", { P.window() })
+
+      -- English reaches no fold at the smallest supported window, so the player-visible fold is checked on a window
+      -- squeezed narrower than the least width the game allows.
+      P.step("A window too narrow for the row: tabs fold into More")
+      P.size(600, 498)
+      P.settle()
+      local flow = view.ledgerFlow
+      P.expect(vis(flow.more) and #flow.hidden > 0, "tabs that do not fit fold into More")
+      P.eq(rowHolds("narrow window"), #flow.hidden, "the hidden tabs are the folded ones")
+      if vis(flow.more) and flow.hidden[1] then
+        local target = flow.hidden[1]
+        P.click(flow.more)
+        local listed = {}
+        for _, e in ipairs(P.menu()) do listed[e.label] = true end
+        for _, h in ipairs(flow.hidden) do P.expect(listed[h.label], "the More menu lists " .. h.label) end
+        P.pick(target.label)
+        P.wait(2)
+        P.eq(view.trade or view.page, target.entry.key, "picking " .. target.label .. " in More opens it")
+        -- the page may need no Filters or range, which frees room for its tab on the row
+        P.expect(vis(target.b) and target.b.selected or flow.more.selected, target.label .. " is lit once opened from More")
+        P.see(target.label, "the window names the page opened from More")
+      end
+    end,
+  },
 }
