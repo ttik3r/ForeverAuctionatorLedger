@@ -66,6 +66,77 @@ return function(A, eq, fresh, NOW)
   eq(asked, 2, "a new posting relearns it")
   H.VendorPrice = function(id) return id == 900 and 1000 or nil end
 
+  -- FAL-370: new postings are added to what was learned (only their items' vendor prices are asked); a removal or an
+  -- edited deposit learns again from every posting. The deposits per item follow, and so does a Blackwater base when
+  -- the learned rates move. Deposits: 2 units x 1000c vendor x 12 blocks x the rate.
+  do
+    local V = A.Verdict
+    local D5, D8 = 2 * 1000 * 12 * 5 / 100, 2 * 1000 * 12 * 8 / 100
+    local function near(a, b, msg) eq(a ~= nil and math.abs(a - b) < 1e-9, true, msg .. ": got " .. tostring(a) .. ", want " .. b) end
+    fresh(); db = A.DB.Get()
+    asked = 0
+    H.VendorPrice = function(id) asked = asked + 1; return (id == 900 or id == 901) and 1000 or nil end
+    for i = 1, 50 do post(NOW - 1000 + i, D5, { itemID = 900, qty = 2, ah = "faction" }) end
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.05, "relearn: 50 postings at 5%")
+    local newer = {}
+    for i = 1, 26 do newer[i] = post(NOW - 100 + i, D8, { itemID = 901, qty = 2, ah = "faction" }) end
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.08, "relearn: 26 newer postings at 8% are the median of the newest 50")
+    eq(asked, 2, "relearn: only the new postings are learned (one vendor price asked, for their item)")
+    db.postings[newer[26].id], db.postings[newer[25].id] = nil, nil
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.05, "relearn: removed postings learn again from every posting")
+    post(NOW - 50, 1200, { itemID = 903, qty = 1, ah = "blackwater" })
+    A.Data.Changed()
+    near(V.LearnedDeposits(db.postings)[903].base, 1200 / 12 / (0.25 / 0.05), "learned deposit: Blackwater base at 5%")
+    newer[25] = post(NOW - 10, D8, { itemID = 901, qty = 2, ah = "faction" })
+    newer[26] = post(NOW - 5, D8 / 2, { itemID = 901, qty = 1, ah = "faction" })
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.08, "relearn: two more postings at 8%")
+    local learned = V.LearnedDeposits(db.postings)
+    near(learned[901].base, D8 / 2 / 12, "learned deposit: the newest posting of an added item")
+    near(learned[903].base, 1200 / 12 / (0.25 / 0.08), "learned deposit: a Blackwater base follows the learned rate")
+    local copy = {}
+    for k, p in pairs(db.postings) do copy[k] = p end
+    for id, e in pairs(V.LearnedDeposits(copy)) do near(learned[id] and learned[id].base, e.base, "learned deposit: item " .. id .. " as a full pass gives it") end
+    for i = 25, 26 do A.Manual.Edit(db, newer[i].id, { amount = newer[i].qty * 1000 * 12 * 5 / 100 }) end
+    eq(U.DepositRate("faction"), 0.05, "relearn: an edited deposit learns again from every posting")
+    near(V.LearnedDeposits(db.postings)[901].base, 1000 * 5 / 100, "learned deposit: an edited deposit is read again")
+
+    -- a vendor price the client does not have yet: those postings wait and are learned on a later pass
+    fresh(); db = A.DB.Get()
+    local known = false
+    H.VendorPrice = function(id) if id == 902 and not known then return nil end return (id == 900 or id == 902) and 1000 or nil end
+    for i = 1, 50 do post(NOW - 1000 + i, D5, { itemID = 900, qty = 2, ah = "faction" }) end
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.05, "relearn: 50 postings at 5% again")
+    for i = 1, 26 do post(NOW - 100 + i, D8, { itemID = 902, qty = 2, ah = "faction" }) end
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.05, "relearn: postings without a vendor price yet are not learned")
+    known = true
+    sale(NOW - 1, 20000, 1000, { ah = "faction" })
+    A.Data.Changed()
+    eq(U.DepositRate("faction"), 0.08, "relearn: they are learned on the next pass once the vendor price is known")
+
+    -- postings added in batches, times not following ids, both AHs: each batch gives what a full pass gives
+    fresh(); db = A.DB.Get()
+    H.VendorPrice = function() return 1000 end
+    local seed = 7
+    local function rnd(n) seed = (seed * 16807) % 2147483647; return seed % n end
+    for batch = 1, 5 do
+      for _ = 1, 15 do
+        post(NOW - rnd(5000), 2 * 1000 * 12 * (3 + rnd(8)) / 100,
+          { itemID = 900 + rnd(3), qty = 2, ah = rnd(3) == 0 and "blackwater" or "faction" })
+      end
+      A.Data.Changed()
+      local got = U.DepositRate("faction") .. " / " .. U.DepositRate("blackwater")
+      U.PostingsEdited(); A.Data.Changed()
+      eq(got, U.DepositRate("faction") .. " / " .. U.DepositRate("blackwater"), "relearn: batch " .. batch .. " as a full pass gives it")
+    end
+    H.VendorPrice = function(id) return id == 900 and 1000 or nil end
+  end
+
   -- the exact deposit from the client while the AH is open
   local savedAH, savedFrame, savedFaction = C_AuctionHouse, AuctionHouseFrame, UnitFactionGroup
   C_AuctionHouse = { CalculateCommodityDeposit = function(id, duration, qty) return id == 900 and duration == 3 and qty == 1 and 333 or nil end }

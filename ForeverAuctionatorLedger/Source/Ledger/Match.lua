@@ -219,8 +219,9 @@ function M.RecordSale(info)
     ah = (p and p.ah) or A.Util.AHFromCut(info.gross, info.cut),
     moneyMismatch = info.moneyMismatch,
   }
-  -- a posting that knows no AH (imported from Journalator) takes the one the sale's cut names
-  if p and p.ah == nil then p.ah = rec.ah end
+  -- a posting that knows no AH (imported from Journalator) takes the one the sale's cut names; the deposit learners
+  -- read it again (Util.LearnPostings)
+  if p and p.ah == nil and rec.ah ~= nil then p.ah = rec.ah; A.Util.PostingsEdited() end
   A.DB.Stamp(rec)
   -- a moved sale goes where its time puts it: the list stays in time order for the range queries
   local list, i = db.sales, #db.sales
@@ -354,7 +355,7 @@ local function link(r, p, share)
   r.link = r.link or p.link
   r.house = p.house or r.house
   r.ah = p.ah or r.ah or (not r.kind and A.Util.AHFromCut(r.gross, r.cut) or nil)
-  if p.ah == nil and not r.kind then p.ah = r.ah end
+  if p.ah == nil and not r.kind and r.ah ~= nil then p.ah = r.ah; A.Util.PostingsEdited() end
   if r.kind then
     r.depositLost = r.depositLost or share
     if r.kind == "cancelled" and not r.fee then r.fee = p.cancelFee end
