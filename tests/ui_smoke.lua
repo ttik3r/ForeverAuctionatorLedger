@@ -2575,6 +2575,7 @@ if irow then
     check(A.Tags.Find(db, "Renamed tag") and not A.Tags.Find(db, "Popup tag"), "rename popup did not rename")
     click(view.gear, "cog (tags)"); tickSeconds(0.2)
     click(view.pages.settings.rows.people, "settings Characters & tags"); tickSeconds(0.3); checkNoErrors("settings tags")
+    click(view.pages.settings.tabBars.people.buttons.tags, "Characters & tags > Tags tab"); tickSeconds(0.2)
     check(visibleTexts():find("Renamed tag", 1, true), "settings Tags section does not list the tag")
     click(view.gear, "cog back"); goItems()
     StaticPopupDialogs["AHLEDGER_DELETE_TAG"].OnAccept(nil, "Renamed tag")
@@ -4675,6 +4676,7 @@ do
     end
     check(not visibleButton("Import Journalator history") and not visibleButton("Import TSM CSV..."), "Integrations import buttons should be in Data & backups")
     click(sp.rows.data, "settings Data & backups")
+    click(sp.tabBars.data.buttons.import, "Data & backups > Import tab")
     check(visibleButton("Import string...") and visibleButton("Undo last import"), "Data & backups lacks Import string / Undo")
     check(visibleButton("Import Journalator history") and visibleButton("Import TSM CSV..."), "Data & backups lacks the Journalator and TSM imports")
     local apb = visibleButton("Import Auctionator history")
@@ -4843,7 +4845,7 @@ do
       check(not visibleButton("Reset settings...") and not visibleButton("Reset everything I made..."), "a reset button shows in " .. d.label)
     end
   end
-  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  A.UI.OpenSettings("data", "danger"); tickSeconds(0.2)
   check(visibleButton("Erase all records...") and visibleButton("Reset everything I made..."), "the Danger block lacks its buttons")
   clickReveal(sp, "Reset settings...")
   local dlg = _G.AHLedgerResetDialog
@@ -4875,7 +4877,7 @@ do
   -- the toast shows once: reopening the window does not bring it back; the Danger block keeps the way back
   win:Hide(); tickSeconds(0.1); win:Show(); tickSeconds(0.2)
   check(not toast:IsShown(), "the toast came back when the window reopened")
-  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  A.UI.OpenSettings("data", "danger"); tickSeconds(0.2)
   check(visibleButton("Restore settings from before the reset"), "the Danger block lacks the restore button while a copy is kept")
   clickReveal(sp, "Restore settings from before the reset")
   tickSeconds(0.3); checkNoErrors("danger restore")
@@ -4884,7 +4886,7 @@ do
   check(#A.DB.Get().sales == nsales, "Restore changed the records")
   check(A.Settings.UndoInfo() == nil and not visibleButton("Restore settings from before the reset"), "the restore button should go once used")
   check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a restore must leave the safety slot alone")
-  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  A.UI.OpenSettings("data", "danger"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
   check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Phase markers", 1, true), "Reset everything lists phase markers as cleared")
@@ -4908,7 +4910,7 @@ do
   click(toast.ok, "toast OK")
   A.Mode.Set(false); tickSeconds(0.2)
   -- Reset everything once more: Skip setup leaves it set up, and the cog reopens Settings on its section
-  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  A.UI.OpenSettings("data", "danger"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made..."); tickSeconds(0.2)
   click(visibleButton("Reset everything"), "dialog Reset everything again"); tickSeconds(0.3)
   check(view.page == "setup", "Reset everything should open setup again")
@@ -4917,9 +4919,10 @@ do
   sset = A.DB.Get().settings
   check(sset.setupDone == true and view.page ~= "setup", "Skip setup after Reset everything did not close setup")
   click(view.gear, "settings cog after setup"); tickSeconds(0.3)
-  check(view.page == "settings" and sp.section == "data", "the cog should reopen Settings on its section after setup")
+  check(view.page == "settings" and sp.section == "data" and sp:TabOf("data") == "danger", "the cog should reopen Settings on its section and tab after setup")
   -- Data section: archive counts and the restore button
   click(sp.rows.data, "settings Data")
+  click(sp.tabBars.data.buttons.backups, "Data & backups > Backups tab")
   tickSeconds(0.3); checkNoErrors("settings data")
   check(visibleTexts():find("Archive records older than", 1, true), "Data section lacks the archive setting")
   local arDb, arSales = A.DB.Get(), #A.DB.Get().sales
@@ -4933,16 +4936,17 @@ do
   tickSeconds(0.3); checkNoErrors("archive restore")
   check(#arDb.sales == arSales and next(arDb.archive) == nil, "restore button did not bring the records back")
   -- size readout, export and import string dialogs
-  sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScrollRange()); tickSeconds(0.1)
+  click(sp.tabBars.data.buttons.prices, "Data & backups > Price history tab")
   clickReveal(sp, "Measure saved data size")
   tickSeconds(0.3); checkNoErrors("size readout")
   check(visibleTexts():find("Records: ~", 1, true) and visibleTexts():find("Total: ~", 1, true), "size readout missing")
-  sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+  click(sp.tabBars.data.buttons.export, "Data & backups > Export tab")
   clickReveal(sp, "Export string...")
   tickSeconds(0.3); checkNoErrors("export string")
   check(AHLedgerExportFrame and AHLedgerExportFrame.edit:GetText():find("^AHLX1:"), "export dialog lacks the string")
   local exported = AHLedgerExportFrame.edit:GetText()
   AHLedgerExportFrame:Hide(); tickSeconds(0.1)
+  click(sp.tabBars.data.buttons.import, "Data & backups > Import tab")
   clickReveal(sp, "Import string...")
   tickSeconds(0.3); checkNoErrors("import string")
   check(AHLedgerDataImportFrame and AHLedgerDataImportFrame:IsShown(), "import dialog not shown")
@@ -4967,6 +4971,20 @@ do
       if e.f.box and e.f.tick and visible(e.f) and textOf(e.f) == label then return e.f end
     end
   end
+  -- the cog on a control's row (it sits in the cog column right of the control), nil when there is none on screen
+  local function cogOf(ctl)
+    local ref = ctl.box or ctl
+    local _, cy = ref:GetCenter()
+    for _, g in ipairs(sp.gears) do
+      local _, gy = g.cog:GetCenter()
+      if visible(g.cog) and gy and math.abs(gy - cy) < 2 and math.abs(g.cog:GetLeft() - ref:GetRight() - 6) < 1 then return g.cog end
+    end
+  end
+  local function openCog(ctl, what)
+    local cog = cogOf(ctl)
+    check(cog, what .. ": no cog on the row")
+    if cog then click(reveal(sp, cog), what .. " cog"); tickSeconds(0.2) end
+  end
   A.Mode.Set(false); tickSeconds(0.2)
   if view.page ~= "settings" then A.UI.OpenSettings("general"); tickSeconds(0.2) end
 
@@ -4981,6 +4999,20 @@ do
     end
   end
   for key in pairs(SE.NO_CONTROL) do check(not sp.keys[key], key .. " has no control but the page tags one") end
+  -- FAL-299: every control is reachable by a player: its section and tab open, with every cog opened by "Expand less
+  -- common settings", show it
+  sset.settingsExpand = true
+  local onlyWhen = { font = A.Ellesmere.Loaded } -- a row the page shows only with something installed
+  for key, where in pairs(SE.WHERE) do
+    local ctl = sp.keys[key] and sp.keys[key].control
+    if ctl and (not onlyWhen[key] or onlyWhen[key]()) then
+      open(where[1], where[2])
+      check(sp.section == where[1] and (not where[2] or sp:TabOf(where[1]) == where[2]),
+        "opening " .. key .. " did not land on " .. where[1] .. "/" .. tostring(where[2]))
+      check(visible(ctl), "the control for " .. key .. " is not shown on " .. where[1] .. "/" .. tostring(where[2]) .. " with every cog open")
+    end
+  end
+  sset.settingsExpand = nil
 
   -- Min profit per deal: a typed amount is stored in copper, junk keeps the saved value, empty turns it off
   do
@@ -5048,7 +5080,7 @@ do
     A.Query.Chars = function() return names end
     local tagsBefore = #A.Tags.List(A.DB.Get())
     for i = 1, 14 do A.Tags.Create(A.DB.Get(), "Tag " .. i) end
-    open("people")
+    open("people", "chars")
     check(#sp.charList.items == 20 and sp.charList.rows[20]:IsShown(), "the character list should hold all 20 characters")
     check(#sp.tagList.items == tagsBefore + 14, "the tag list should hold all " .. (tagsBefore + 14) .. " tags")
     check(sp.charList.frame:GetVerticalScrollRange() > 0, "20 characters should scroll in their list")
@@ -5068,7 +5100,7 @@ do
   end
   -- watch groups: create, rename and delete from Settings
   do
-    open("people")
+    open("people", "groups")
     local before = #sp.groupList.items
     StaticPopupDialogs["AHLEDGER_NEW_GROUP"].OnAccept({ editBox = { GetText = function() return "Herbs" end } }, nil)
     A.Data.Changed(); tickSeconds(0.2)
@@ -5093,7 +5125,7 @@ do
     local db = A.DB.Get()
     A.Kept.Set(db, 4306, true); A.Kept.Set(db, 2318, true)
     A.IgnoredItems.Set(db, 2589, true); A.IgnoredItems.Set(db, 14047, true); A.IgnoredItems.Set(db, 4306, true)
-    open("people"); tickSeconds(0.3)
+    open("people", "ignored"); tickSeconds(0.3)
     check(#sp.keptList.items == 1 and sp.keptList.items[1] == 2318 and #sp.ignoredList.items == 3,
       "Settings lists both item marks and never shows an ignored item as kept")
     local first = sp.ignoredList.items[1]
@@ -5108,6 +5140,7 @@ do
     StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"].OnAccept(); tickSeconds(0.3)
     check(A.IgnoredItems.Count(db) == 0 and #sp.ignoredList.items == 0, "accepting Clear all should empty the ignored list")
     popups = {}
+    open("people", "kept")
     clickReveal(sp, "Clear all kept items...")
     check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_KEPT", "Clear all asks before it clears the kept items")
     StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"].OnAccept(); tickSeconds(0.3)
@@ -5117,8 +5150,10 @@ do
 
   -- Chat & alerts: price check channels store only what differs from the defaults
   do
-    open("chat")
+    open("chat", "alerts")
     sset.priceCheck = true; A.Data.Changed(); tickSeconds(0.3)
+    check(not checkBox("Guild"), "the price check channels should sit behind the cog on Answer !pc")
+    openCog(sp.keys.priceCheck.control, "price checks")
     local guild = checkBox("Guild")
     check(guild, "price check channel check boxes are missing")
     if guild then
@@ -5137,7 +5172,7 @@ do
   do
     local db = A.DB.Get()
     A.DB.Safety("settings test")
-    open("data")
+    open("data", "backups")
     local info = A.DB.BackupInfo()
     check(info.safety, "no safety copy to restore")
     local sales = #db.sales
@@ -5166,8 +5201,10 @@ do
     local today = A.Market.DayOf(time())
     db.candles["900"] = { [today - 400] = { c = 1, n = 1 }, [today - 3] = { c = 2, n = 1 } }
     sset.candleDays, sset.candleWeeks = nil, nil
-    open("data")
+    open("data", "prices")
     popups = {}
+    check(not visible(sp.keys.candleWeeks.control), "the weekly history limit should sit behind the cog on the daily one")
+    openCog(sp.keys.candleDays.control, "days to keep price candles")
     local weeks = sp.keys.candleWeeks.control
     reveal(sp, weeks)
     weeks.edit:SetText("200"); weeks.edit:GetScript("OnEnterPressed")(weeks.edit); weeks.edit:GetScript("OnEditFocusLost")(weeks.edit)
@@ -5190,7 +5227,7 @@ do
 
   -- record every Auctionator item follows record prices, and keeps AHL-179's warning
   do
-    open("data")
+    open("data", "prices")
     local all = sp.keys.recordAllPrices.control
     sset.recordPrices = false; A.Data.Changed(); tickSeconds(0.3)
     check(not all:IsEnabled(), "Record every item should be disabled while prices are not recorded")
@@ -5206,9 +5243,9 @@ do
   -- the Mail helper block is in Chat & alerts, next to the mail warning; its link lands on it and it greys with its module
   do
     A.UI.OpenSettings("profiles"); tickSeconds(0.3)
-    check(sp.section == "general" and sp.scroll:GetVerticalScroll() > 0 and visibleButton("New blank profile..."), "OpenSettings(profiles) should open General scrolled to Profiles")
+    check(sp.section == "general" and sp:TabOf("general") == "profiles" and visibleButton("New blank profile..."), "OpenSettings(profiles) should open General > Profiles")
     A.UI.OpenSettings("mail"); tickSeconds(0.3)
-    check(sp.section == "chat" and sp.scroll:GetVerticalScroll() > 0, "OpenSettings(mail) should open Chat & alerts scrolled to the Mail helper")
+    check(sp.section == "chat" and sp:TabOf("chat") == "mail", "OpenSettings(mail) should open Chat & alerts > Mail helper")
     check(sp.keys.dealChime and sp.keys.dealChime[1] == "chat" and sp.keys.dealChime.control, "the deal chime row is on Chat & alerts")
     check(sp.keys.mailRoutes and sp.keys.mailRoutes[1] == "chat" and sp.keys.mailRoutes[2] == "mail", "the Mail helper rows are tagged chat/mail")
     local ctl = sp.keys.mailRoutes.control
@@ -5237,21 +5274,30 @@ do
     A.Modules.Set("mailhelper", true); tickSeconds(0.3)
     check(reset and reset:IsEnabled(), "Reset panel position should be live with the Mail helper on")
 
+    -- one action width per tab, so the notes beside them line up
     open("data")
-    local want, w0 = { "Export string...", "Export CSV...", "Import string...", "Import Auctionator history", "Import Journalator history",
-      "Import TSM CSV...", "Undo last import", "Restore safety copy...", "Restore previous session...", "Restore archived records",
-      "Measure saved data size", "Reset settings...", "Erase all records..." }, nil
-    for _, label in ipairs(want) do
-      local b = visibleButton(label)
-      check(b, "Data & backups lacks " .. label)
-      if b then
-        w0 = w0 or b:GetWidth()
-        check(math.abs(b:GetWidth() - w0) < 0.5, string.format("Data & backups: %s is %.0f wide, the others %.0f", label, b:GetWidth(), w0))
+    local want = {
+      export = { "Export string...", "Export CSV..." },
+      import = { "Import string...", "Import Auctionator history", "Import Journalator history", "Import TSM CSV...", "Undo last import" },
+      backups = { "Restore safety copy...", "Restore previous session...", "Restore archived records" },
+      prices = { "Measure saved data size" },
+      danger = { "Reset settings...", "Erase all records..." },
+    }
+    for _, t in ipairs(SE.TABS.data) do
+      click(sp.tabBars.data.buttons[t.key], "Data & backups > " .. t.label); tickSeconds(0.2)
+      local w0
+      for _, label in ipairs(want[t.key]) do
+        local b = visibleButton(label)
+        check(b, "Data & backups > " .. t.label .. " lacks " .. label)
+        if b then
+          w0 = w0 or b:GetWidth()
+          check(math.abs(b:GetWidth() - w0) < 0.5, string.format("Data & backups > %s: %s is %.0f wide, the others %.0f", t.label, label, b:GetWidth(), w0))
+        end
       end
     end
     -- the CSV note names the page the table comes from
     goTo("Activity", "activity")
-    click(view.gear, "cog from Activity"); tickSeconds(0.3); open("data")
+    click(view.gear, "cog from Activity"); tickSeconds(0.3); open("data", "export")
     check(visibleTexts():find("Exports the Activity table.", 1, true), "Export CSV should name the Activity table")
     local csvBtn = visibleButton("Export CSV...")
     check(csvBtn and csvBtn:IsEnabled(), "Export CSV should be live after Activity")
@@ -5264,7 +5310,7 @@ do
     -- the price status is read again only when the recorder's stamp moves, not on every refresh
     local P_, orig, n = A.Prices, A.Prices.Status, 0
     P_.Status = function(...) n = n + 1; return orig(...) end
-    open("data"); A.UI.RefreshSettings()
+    open("data", "prices"); A.UI.RefreshSettings()
     local first = n
     for _ = 1, 3 do A.UI.RefreshSettings() end
     A.Data.Changed(); tickSeconds(0.3)
@@ -5283,7 +5329,10 @@ do
     goTo("Stats", "stats"); view.pages.stats:Select("tags"); A.Data.Changed(); tickSeconds(0.3)
     local link = visibleButton("Characters & tags")
     check(link, "Stats > Tags with no tags should link to Characters & tags")
-    if link then click(link, "tags link"); tickSeconds(0.3); check(view.page == "settings" and view.pages.settings.section == "people", "the tags link should open Characters & tags") end
+    if link then
+      click(link, "tags link"); tickSeconds(0.3)
+      check(view.page == "settings" and sp.section == "people" and sp:TabOf("people") == "tags", "the tags link should open Characters & tags > Tags")
+    end
     A.DB.Get().tags = tags
     if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
   end
@@ -5403,6 +5452,174 @@ do
     check(view.page == "help", "Help should open the help page")
     click(view.gear, "cog back to Settings"); tickSeconds(0.3)
     open("general")
+  end
+
+  -- FAL-299 density: tabs, cogs and the expand switch, the Tooltips power switch, one grid per column, the footer
+  do
+    local w0, h0 = win:GetSize()
+    local sset = A.DB.Get().settings -- the restores above put a new settings table in place
+    win:SetSize(1280, 800); A.Mode.Set(false); tickSeconds(0.3)
+    local function under(f, root)
+      while f and f ~= root do f = f:GetParent() end
+      return f == root
+    end
+    -- the title and the description of the page under the sidebar row clicked
+    click(sp.rows.people, "sidebar Characters & tags"); tickSeconds(0.2)
+    check(sp.section == "people" and visibleTexts():find("Characters & tags", 1, true), "the Characters & tags row did not open its page")
+    -- a tab click swaps the page body and lights the tab
+    local bar = sp.tabBars.people
+    check(bar and visible(bar.frame) and visible(bar.buttons.chars) and visible(bar.buttons.ignored), "Characters & tags shows no tab row")
+    click(bar.buttons.tags, "Characters & tags > Tags tab"); tickSeconds(0.2)
+    check(sp:TabOf("people") == "tags" and bar.buttons.tags.selected and not bar.buttons.chars.selected, "the Tags tab is not lit after its click")
+    check(visible(sp.tagList.frame) and not visible(sp.charList.frame), "the Tags tab shows the Characters list")
+    click(bar.buttons.chars, "Characters & tags > Characters tab"); tickSeconds(0.2)
+    check(sp:TabOf("people") == "chars" and visible(sp.charList.frame) and not visible(sp.tagList.frame), "the Characters tab did not come back")
+
+    -- the Tooltips power switch: off greys the row and the page, on brings both back
+    local row = sp.rows.tooltips
+    check(row.power and visible(row.power) and row.power:GetChecked() and row.name:GetAlpha() == 1, "the Tooltips row lacks its lit power switch")
+    click(row.power, "Tooltips power switch off"); tickSeconds(0.3)
+    check(not A.Modules.On("tooltip") and not row.power:GetChecked() and row.name:GetAlpha() < 1, "the power switch did not turn Tooltips off and grey its row")
+    click(row, "sidebar Tooltips"); tickSeconds(0.2)
+    local last = checkBox("Last sold and last bought under Auctionator's prices")
+    check(last and not last:IsEnabled(), "the Tooltips rows stay live with the module off")
+    click(row.power, "Tooltips power switch on"); tickSeconds(0.3)
+    check(A.Modules.On("tooltip") and row.power:GetChecked() and row.name:GetAlpha() == 1 and last:IsEnabled(), "the power switch did not bring Tooltips back")
+    -- Reset Tooltips also turns the module back on, so the power switch lights again
+    local undoT, tipKeys = A.DB.Get().resetUndo, {}
+    for _, k in ipairs(SE.SectionResetKeys("tooltips")) do tipKeys[k] = sset[k] end
+    click(row.power, "Tooltips power switch off again"); tickSeconds(0.3)
+    popups = {}
+    click(sp.resetBtn, "Reset Tooltips"); tickSeconds(0.2)
+    local pt = lastPopup()
+    check(pt and pt.which == "AHLEDGER_RESET_SECTION" and pt.data and pt.data.key == "tooltips", "Reset Tooltips did not ask first")
+    check(not A.Modules.On("tooltip"), "Reset Tooltips turned Tooltips on before Accept")
+    if pt then StaticPopupDialogs[pt.which].OnAccept(nil, pt.data); tickSeconds(0.3) end
+    check(A.Modules.On("tooltip") and row.power:GetChecked() and row.name:GetAlpha() == 1 and last:IsEnabled(), "Reset Tooltips left the Tooltips power switch off")
+    for _, k in ipairs(SE.SectionResetKeys("tooltips")) do sset[k] = tipKeys[k] end
+    A.DB.Get().resetUndo = undoT; A.Data.Changed(); tickSeconds(0.2)
+
+    -- a cog shows its less common rows and hides them again
+    sset.settingsExpand = nil
+    open("chat", "alerts")
+    local flash = sp.keys.flashOnDeal.control
+    check(not visible(flash), "Flash on a deal should sit behind the cog on the deal chime")
+    openCog(sp.keys.dealChime.control, "deal chime")
+    check(visible(flash), "the deal chime cog did not show Flash on a deal")
+    openCog(sp.keys.dealChime.control, "deal chime again")
+    check(not visible(flash), "a second cog click did not hide Flash on a deal")
+    -- a search hit on a cog's row opens the cog
+    local flashText = flash.fs:GetText()
+    click(sp.search.edit, "settings search box (cog row)")
+    sp.search:SetText(flashText); tickSeconds(0.2)
+    local hitRow
+    for _, h in ipairs(sp.hits.rows) do if h:IsVisible() and h.rec.text == flashText then hitRow = h end end
+    check(hitRow, "searching the Flash on a deal label shows no hit")
+    if hitRow then click(hitRow, "hit Flash on a deal"); tickSeconds(0.3) end
+    check(sp.section == "chat" and sp:TabOf("chat") == "alerts" and visible(flash) and inSettingsScroll(flash), "the hit did not open the cog and land on Flash on a deal")
+    openCog(sp.keys.dealChime.control, "deal chime, closing")
+
+    -- Expand less common settings: every cog's rows show and the cogs go
+    open("general", "general")
+    local ex = sp.expandCheck
+    check(ex and visible(ex) and not ex:GetChecked(), "General lacks Expand less common settings")
+    click(ex, "Expand less common settings on"); tickSeconds(0.3)
+    check(sset.settingsExpand == true and ex:GetChecked(), "the expand switch did not turn on")
+    open("chat", "alerts")
+    check(visible(flash) and not cogOf(sp.keys.dealChime.control), "with Expand on, Flash on a deal should show with no cog")
+    -- one grid per column: boxes and cogs share a right edge in each of the two columns
+    for _, place in ipairs({ { "chat", "alerts" }, { "tooltips" }, { "data", "prices" }, { "general", "general" } }) do
+      open(place[1], place[2])
+      local edges = {}
+      for _, e in ipairs(PG.frameOrder()) do
+        local f = e.f
+        if f.box and f.tick and visible(f) and under(f, sp.scroll) then
+          local r, seen = f.box:GetRight(), false
+          for _, x in ipairs(edges) do if math.abs(x - r) < 1 then seen = true end end
+          if not seen then edges[#edges + 1] = r end
+        end
+      end
+      check(#edges >= 1 and #edges <= 2, table.concat(place, " > ") .. ": check boxes stand at " .. #edges .. " right edges, not one per column")
+    end
+    open("general", "general")
+    click(ex, "Expand less common settings off"); tickSeconds(0.3)
+    check(sset.settingsExpand == nil or sset.settingsExpand == false, "the expand switch did not turn off")
+    open("chat", "alerts")
+    check(not visible(flash) and cogOf(sp.keys.dealChime.control), "with Expand off, the deal chime cog should be back")
+    -- a cell with no partner on its line takes the full line: with no pair on Alerts (its cogs shut; the price check
+    -- test left the channels open), every box and control there stands at the one right edge
+    do
+      for _, g in ipairs(sp.gears) do
+        if visible(g.cog) and sp.gearOpen[g] then click(g.cog, "shut a cog on Alerts"); tickSeconds(0.1) end
+      end
+      local edges = {}
+      local function add(r) local seen = false
+        for _, x in ipairs(edges) do if math.abs(x - r) < 1 then seen = true end end
+        if not seen then edges[#edges + 1] = r end
+      end
+      for _, e in ipairs(PG.frameOrder()) do
+        local f = e.f
+        if f.box and f.tick and visible(f) and under(f, sp.scroll) then add(f.box:GetRight()) end
+      end
+      local dd = sp.keys.mailExpiryDays.control
+      add((dd.frame or dd):GetRight())
+      check(#edges == 1, "Chat & alerts > Alerts at 1280: boxes and controls stand at " .. #edges .. " right edges, not one")
+    end
+
+    -- Reset <page>: asks first, Cancel keeps it, Accept resets that page only
+    local db = A.DB.Get()
+    local undo0, debug0, text0 = db.resetUndo, sset.debug, sset.textSize
+    sset.debug, sset.textSize = true, "small"; A.Data.Changed(); tickSeconds(0.3)
+    check(visible(sp.resetBtn) and sp.resetBtn:GetText() == "Reset Chat & alerts", "the footer lacks Reset Chat & alerts: " .. tostring(sp.resetBtn:GetText()))
+    check(visible(sp.reloadBtn) and visible(sp.doneBtn) and sp.doneBtn:GetRight() > sp.reloadBtn:GetRight(), "the footer lacks Reload UI or Done")
+    popups = {}
+    click(sp.resetBtn, "Reset Chat & alerts"); tickSeconds(0.2)
+    local p = lastPopup()
+    check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask first")
+    check(sset.debug == true and sset.textSize == "small", "Reset Chat & alerts changed settings before Accept")
+    if p then
+      -- Cancel: the mock draws no popup frame, so press its second button the way the client's StaticPopup_OnClick
+      -- does (OnCancel when the dialog has one, then the popup hides; Escape does the same with hideOnEscape). It
+      -- must exist, reset nothing and keep no undo copy, and the next Reset press asks again.
+      local dlg = StaticPopupDialogs[p.which]
+      check(dlg.button2 ~= nil and dlg.hideOnEscape == true, "Reset Chat & alerts offers no Cancel or Escape")
+      local resetNow, resets = SE.ResetSectionNow, 0
+      SE.ResetSectionNow = function(...) resets = resets + 1; return resetNow(...) end
+      if dlg.OnCancel then dlg.OnCancel(nil, p.data, "clicked") end
+      if dlg.OnHide then dlg.OnHide(nil, p.data) end
+      tickSeconds(0.2)
+      SE.ResetSectionNow = resetNow
+      check(resets == 0 and sset.debug == true and sset.textSize == "small" and db.resetUndo == undo0,
+        "Cancel on Reset Chat & alerts reset settings or wrote the undo copy")
+      popups = {}
+      click(sp.resetBtn, "Reset Chat & alerts after Cancel"); tickSeconds(0.2)
+      p = lastPopup()
+      check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask again after Cancel")
+    end
+    if p then
+      local want = {}
+      for k, v in pairs(sset) do want[k] = v end
+      SE.ResetSection(want, "chat")
+      StaticPopupDialogs[p.which].OnAccept(nil, p.data); tickSeconds(0.3)
+      check(sset.debug == want.debug and sset.debug ~= true, "Accept did not reset Chat & alerts")
+      check(sset.textSize == "small", "Reset Chat & alerts reset a Look setting")
+    end
+    sset.debug, sset.textSize, db.resetUndo = debug0, text0, undo0; A.Data.Changed(); tickSeconds(0.3)
+    open("keys")
+    check(not sp.resetBtn:IsShown() or #SE.SectionResetKeys("keys") > 0, "Reset shows on a page with nothing to reset")
+    -- Reload UI is the press itself
+    local reload0, reloads = _G.ReloadUI, 0
+    _G.ReloadUI = function() reloads = reloads + 1 end
+    click(sp.reloadBtn, "Reload UI"); tickSeconds(0.1)
+    _G.ReloadUI = reload0
+    check(reloads == 1, "Reload UI did not reload once: " .. reloads)
+    -- Done goes back to the page before
+    click(sp.doneBtn, "Done"); tickSeconds(0.3)
+    check(view.page ~= "settings", "Done did not close Settings")
+    click(view.gear, "cog back to Settings after Done"); tickSeconds(0.3)
+    check(view.page == "settings", "the cog did not reopen Settings")
+    win:SetSize(w0, h0); tickSeconds(0.2)
+    checkNoErrors("settings density")
   end
 
   StaticPopup_Show = realShow
@@ -7060,7 +7277,7 @@ do
   click(sp.rows.general, "settings General"); tickSeconds(0.2)
   local opens = opensOn()
   check(opens, "Opens on is missing from General in Ledger mode")
-  check(opens:GetParent():GetAlpha() == 1 and opens:IsEnabled(), "Opens on should be live in Ledger mode")
+  check(opens:GetAlpha() == 1 and opens:IsEnabled(), "Opens on should be live in Ledger mode")
   check(visibleTexts():find("Goblinomics mode", 1, true), "General lacks the Goblinomics mode switch")
   local ledgerGap = topGap(sp.secs.general)
   check(ledgerGap and ledgerGap < 8, "General's first row should sit at the top")
@@ -7086,8 +7303,9 @@ do
   check(view.gob:GetChecked() and visible(view.tradeTabs.plan), "the logo switch did not follow the General switch")
   check(listed() == proListed, "Goblinomics mode section list, got " .. listed())
   click(sp.rows.general, "settings General (Goblinomics)"); tickSeconds(0.2)
+  click(sp.tabBars.general.buttons.general, "General > General tab"); tickSeconds(0.2)
   opens = opensOn()
-  check(opens and opens:GetParent():GetAlpha() < 1, "Opens on should be greyed in Goblinomics mode")
+  check(opens and opens:GetAlpha() < 1, "Opens on should be greyed in Goblinomics mode")
   do
     PG.clickFrame(opens)
     check(not opens:IsEnabled() and not (PG.menu and PG.menu:IsShown()), "Opens on should be disabled and open no menu in Goblinomics mode")
@@ -7137,7 +7355,7 @@ do
   onSettings()
   check(sp.section == "general" and sset.settingsSection == "general", "Goblinomics section should give way to General when the mode turns off")
   check(listed() == ledgerListed, "Ledger mode section list after switching off, got " .. listed())
-  check(opensOn() and opensOn():GetParent():GetAlpha() == 1, "Opens on should be live again in Ledger mode")
+  check(opensOn() and opensOn():GetAlpha() == 1, "Opens on should be live again in Ledger mode")
   -- the AH panel and the logo still flip the mode
   click(view.gob, "nav Goblinomics switch on"); tickSeconds(0.2)
   check(view.gob:GetChecked() and A.Mode.Pro(), "the logo switch did not reactivate Goblinomics")
@@ -7152,6 +7370,7 @@ do
     local Pf, Sk = A.Profiles, A.UI.Skin
     onSettings()
     click(sp.rows.general, "settings General (Profiles)"); tickSeconds(0.2); checkNoErrors("settings profiles")
+    click(sp.tabBars.general.buttons.profiles, "General > Profiles tab"); tickSeconds(0.2)
     check(visibleButton("New blank profile...") and visibleButton("New copy of this profile..."), "Profiles: the New buttons are missing")
     check(not visibleButton("Use") and not visibleButton("Delete"), "Profiles: the active profile should offer neither Use nor Delete")
     local first, theme0, size0 = Pf.Active(), Sk.theme.name, SE.TextSize(A.UI.Settings()).key
@@ -9015,7 +9234,7 @@ do
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
-  -- FAL-299: its cog lands on Settings > Chat & alerts with the Disenchant helper heading on screen
+  -- FAL-299: its cog lands on Settings > Chat & alerts > Disenchant helper, at the tab's top
   do
     local cog
     for _, c in ipairs({ win:GetChildren() }) do if c.icon and c.icon:GetTexture() == A.UI.COG then cog = c end end
@@ -9024,7 +9243,7 @@ do
     main:Hide() -- the window would cover the helper
     click(cog, "Disenchant helper cog"); tickSeconds(0.3)
     local dsp = main.view.pages.settings
-    check(main:IsShown() and main.view.page == "settings" and dsp.section == "chat" and inSettingsScroll(dsp.anchors.de),
+    check(main:IsShown() and main.view.page == "settings" and dsp.section == "chat" and dsp:TabOf("chat") == "de" and dsp.scroll:GetVerticalScroll() == 0,
       "the Disenchant helper cog does not land on Settings > Chat & alerts > Disenchant helper")
     if not wasShown then main:Hide() end
     checkNoErrors("disenchant helper cog")
@@ -9303,7 +9522,8 @@ do
     classes["Goldbank-" .. A.Util.Realm()] = nil
     rawset(_G, "RAID_CLASS_COLORS", rawCC)
     click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
-    check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "chat" and inSettingsScroll(win.view.pages.settings.anchors.mail),
+    local msp = win.view.pages.settings
+    check(win:IsShown() and win.view.page == "settings" and msp.section == "chat" and msp:TabOf("chat") == "mail" and msp.scroll:GetVerticalScroll() == 0,
       "the cog does not land on Settings > Chat & alerts > Mail helper")
     check(visibleTexts():find("items go to", 1, true), "Settings > Chat & alerts > Mail helper rows missing")
     checkNoErrors("mail helper settings")
@@ -9896,10 +10116,10 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   click(hit("Look: Text size"), "search hit Look: Text size"); tickSeconds(0.3)
   check(sp.section == "look", "a search hit did not open Look")
   check(sp.search:GetText() == "" and not sp.hits:IsShown() and sp.scroll:IsShown(), "opening a hit did not clear the search")
-  -- a row far down its section is scrolled into view
+  -- a row on another tab of its section opens that tab
   sp.search:SetText("undo last import"); tickSeconds(0.2)
-  click(hit("Data & backups: Undo last import"), "search hit Undo last import"); tickSeconds(0.3)
-  check(sp.section == "data" and sp.scroll:GetVerticalScroll() > 0, "a hit far down Data & backups did not scroll to it")
+  click(hit("Data & backups > Import: Undo last import"), "search hit Undo last import"); tickSeconds(0.3)
+  check(sp.section == "data" and sp:TabOf("data") == "import", "a hit on Data & backups > Import did not open that tab")
   local undo = visibleButton("Undo last import")
   check(undo and undo:GetTop() <= sp.scroll:GetTop() + 0.5 and undo:GetBottom() >= sp.scroll:GetBottom() - 0.5,
     "the row a hit opens is not inside the visible area")
@@ -9987,13 +10207,14 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
       for _, c in ipairs(jump.chips) do if c:IsVisible() then t[#t + 1] = c end end
       return t
     end
-    for _, key in ipairs({ "chat", "data" }) do
+    for _, key in ipairs({ "chat", "tooltips" }) do
       click(sp.rows[key], "sidebar " .. key); tickSeconds(0.2)
+      if sp.tabBars[key] then click(sp.tabBars[key].buttons.alerts, "Chat & alerts > Alerts tab"); tickSeconds(0.2) end
       local cs = chips()
       check(jump:IsVisible() and jump.label:IsVisible() and jump.label:GetText() == "Jump to" and #cs >= 3, key .. ": a long section shows no Jump to row")
       check(sp.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the controls run under the Jump to row")
       for i, c in ipairs(cs) do
-        check(c:GetText() == c.rec.text and c.rec.fs:GetText() == c.rec.text, key .. ": a chip does not name its sub-heading")
+        check(c:GetText() == c.rec.text and c.rec.fs:GetText() == c.rec.text:upper(), key .. ": a chip does not name its small-caps sub-heading")
         check(c:GetLeft() >= jump.label:GetRight() and c:GetRight() <= jump:GetRight() + 0.5 and c:IsEnabled(), key .. ": chip " .. c:GetText() .. " is out of its row")
         if i > 1 then
           local p = cs[i - 1]
@@ -10022,10 +10243,10 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     click(sp.search.edit, "settings search box")
     for ch in ("undo last import"):gmatch(".") do PG.char(ch) end
     tickSeconds(0.3)
-    local bar, row = sp.hits.bars[1], hit("Data & backups: Undo last import")
-    check(bar:IsVisible() and plain(bar.text:GetText()) == "Data & backups  Data" and bar.count:GetText() == tostring(bar.place.count),
+    local bar, row = sp.hits.bars[1], hit("Data & backups > Import: Undo last import")
+    check(bar:IsVisible() and plain(bar.text:GetText()) == "Data & backups > Import  Data" and bar.count:GetText() == tostring(bar.place.count),
       "the hit bar does not read its place, heading and count: " .. plain(bar.text:GetText()) .. " / " .. tostring(bar.count:GetText()))
-    check(row and row.rec.under and plain(row.text:GetText()) == "Undo last import  " .. row.rec.under, "the hit row does not name its sub-heading")
+    check(row and plain(row.text:GetText()) == "Undo last import" .. (row.rec.under and ("  " .. row.rec.under) or ""), "the hit row does not read its label and sub-heading")
     check(row and row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8, "the hit row is not indented under its bar")
     local golden = {}
     for _, p in ipairs(PG.drawList(true)) do
@@ -10034,14 +10255,14 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     check(table.concat(golden, ",") == "Undo,last,import", "the match is not drawn in gold: " .. table.concat(golden, ","))
     click(row, "hit Undo last import"); tickSeconds(0.3)
     check(sp.section == "data" and inSettingsScroll(visibleButton("Undo last import")), "the hit did not land on Undo last import")
-    -- a row inside a module's block (it dims with the module) still names the sub-heading above the block
+    -- a row inside a module's block (it dims with the module) is under its tab's bar
     sp.search:SetText("gold only button beside")
-    local goldRow = hit("Chat & alerts: Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are")
-    check(goldRow and plain(goldRow.text:GetText()):find("  Mail helper$"), "a Mail helper row does not name its sub-heading")
+    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are")
+    check(goldRow, "a Mail helper row is not under the Chat & alerts > Mail helper bar")
     sp:ClearSearch()
     sp.search:SetText("undo last import"); tickSeconds(0.2)
     click(sp.hits.bars[1], "hit bar Data & backups"); tickSeconds(0.3)
-    check(sp.section == "data" and not sp.hits:IsVisible() and sp.scroll:GetVerticalScroll() == 0, "the hit bar did not open Data & backups at its top")
+    check(sp.section == "data" and sp:TabOf("data") == "import" and not sp.hits:IsVisible() and sp.scroll:GetVerticalScroll() == 0, "the hit bar did not open Data & backups > Import at its top")
     -- several places: each row sits under the bar of its own place, the bars in sidebar order
     sp.search:SetText("price"); tickSeconds(0.2)
     local items = {}
@@ -10095,7 +10316,8 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     local function onScreen(text)
       local top, bottom = PG.SH - sp.scroll:GetTop(), PG.SH - sp.scroll:GetBottom()
       for _, p in ipairs(PG.drawList(true)) do
-        if p.k == "t" and p.o and p.o.GetText and plain(p.o:GetText()) == text and p.y >= top and p.y <= bottom then
+        local drawn = p.k == "t" and p.o and p.o.GetText and plain(p.o:GetText())
+        if (drawn == text or drawn == text:upper()) and p.y >= top and p.y <= bottom then -- a sub-heading is drawn in small caps
           local f = p.o
           while f and f ~= sp.scroll do f = f:GetParent() end
           if f then return true end
@@ -10122,11 +10344,11 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     A.Mode.Set(false); tickSeconds(0.3)
     sp:ClearSearch()
 
-    -- the links elsewhere land on their row
+    -- the links elsewhere land on their tab
     A.UI.OpenSettings("profiles"); tickSeconds(0.3)
-    check(sp.section == "general" and inSettingsScroll(sp.anchors.profiles), "OpenSettings(profiles) does not land on Profiles")
+    check(sp.section == "general" and sp:TabOf("general") == "profiles" and inSettingsScroll(sp.profileList.frame), "OpenSettings(profiles) does not land on General > Profiles")
     A.UI.OpenSettings("mail"); tickSeconds(0.3)
-    check(sp.section == "chat" and inSettingsScroll(sp.anchors.mail), "OpenSettings(mail) does not land on the Mail helper")
+    check(sp.section == "chat" and sp:TabOf("chat") == "mail" and inSettingsScroll(sp.keys.mailRoutes.control), "OpenSettings(mail) does not land on Chat & alerts > Mail helper")
     checkNoErrors("settings groups")
   end
 
@@ -10177,7 +10399,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   click(view.helpBtn, "help button (close)"); tickSeconds(0.3)
   check(view.page ~= "help" and view.page ~= "settings", "a second press on the ? did not leave Help")
   -- Settings > General has a way in; /fal help and /fal new open it
-  A.UI.OpenSettings("general"); tickSeconds(0.3)
+  A.UI.OpenSettings("general", "general"); tickSeconds(0.3)
   clickReveal(sp, "Help and what's new"); tickSeconds(0.3)
   check(view.page == "help", "Settings > General > Help and what's new did not open Help")
   A.UI.OpenPage("ledger"); A.SlashHandler("new"); tickSeconds(0.3)

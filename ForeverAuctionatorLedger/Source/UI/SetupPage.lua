@@ -780,7 +780,7 @@ function UI.CloseSetup()
   local page = view and rawget(view.pages, "setup") -- not built: nothing to close
   if not (page and page.active) then return end
   page.active = false
-  if view.page == "setup" then UI.OpenSettings("data") end
+  if view.page == "setup" then UI.OpenSettings("data", "danger") end
 end
 
 -- A profile that has not been set up gets it a moment after login, once the window can open; in combat, once

@@ -282,15 +282,32 @@ local function modePass(ctx, cell, pro, opts)
         end
       end
     end
-    if pro then -- every tab of the Goblinomics section
-      local st = A.UI.Settings()
-      local savedTab = st.settingsGoblinTab
-      for _, t in ipairs(A.Settings.GOBLIN_TABS) do
-        view.pages.settings:Open("goblinomics", t.key)
-        state("settings goblinomics " .. t.key)
+    -- every tab of each tabbed section (Goblinomics only in its mode), with every cog shut and then with "Expand less
+    -- common settings" on (every cog's rows shown), under the footer
+    local st = A.UI.Settings()
+    local savedTab, savedExpand = st.settingsGoblinTab, st.settingsExpand
+    for _, s in ipairs(A.Settings.SECTIONS) do
+      local tabs = A.Settings.TABS[s.key]
+      if tabs and (not s.pro or pro) then
+        for _, t in ipairs(tabs) do
+          st.settingsExpand = nil
+          sp:Open(s.key, t.key)
+          state("settings " .. s.key .. " " .. t.key)
+          st.settingsExpand = true
+          sp:Refresh()
+          state("settings " .. s.key .. " " .. t.key .. " expanded")
+        end
       end
-      st.settingsGoblinTab = savedTab
     end
+    st.settingsExpand = true
+    for _, s in ipairs(A.Settings.SECTIONS) do
+      if not A.Settings.TABS[s.key] and (not s.pro or pro) then
+        sp:Select(s.key)
+        state("settings " .. s.key .. " expanded")
+      end
+    end
+    st.settingsGoblinTab, st.settingsExpand = savedTab, savedExpand
+    sp:Refresh()
     -- a search with hits grouped under several places covering the controls, then none
     sp.search:SetText("s")
     state("settings search")

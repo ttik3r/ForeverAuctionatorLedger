@@ -2466,6 +2466,102 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.UndoReset(), true, "restore on the profile that was reset")
   eq(AHLEDGER_DB.settings.goblinomics == true and AHLEDGER_DB.settings.setupDone == true, true, "restore brings the mode and setup done back")
 
+  -- a page's own reset (the footer's Reset <page>, FAL-299), on every page: it clears exactly that page's SE.WHERE keys
+  -- less what Reset settings keeps, leaves every other setting (what you made, the mode, the shared data settings,
+  -- the other pages) as it was, stores the undo copy, and Restore brings the page back
+  local function dcopy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = dcopy(x) end
+    return t
+  end
+  local function same(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, x in pairs(a) do if not same(x, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+  end
+  local kept = {}
+  for k in pairs(SE.KEEP) do kept[k] = true end
+  for k in pairs(SE.SHARED) do kept[k] = true end
+  for _, m in ipairs(SE.MADE) do kept[m.key] = true end
+  local pagesWithKeys, otherReset = 0, {}
+  for _, d in ipairs(SE.SECTIONS) do
+    local want = {}
+    for k, w in pairs(SE.WHERE) do if w[1] == d.key and not kept[k] then want[#want + 1] = k end end
+    table.sort(want)
+    local keys = SE.SectionResetKeys(d.key)
+    eq(table.concat(keys, ","), table.concat(want, ","), "Reset " .. d.key .. ": its own keys less the kept ones")
+    if #keys > 0 then pagesWithKeys = pagesWithKeys + 1 end
+    fresh()
+    st = AHLEDGER_DB.settings
+    local def = dcopy(st)
+    st.watchGroups = { { name = "Herbs", items = { [2447] = true } } }
+    st.ignoredChars = { ["Alt-Realm"] = true }
+    st.goblinomics = true
+    st.candleDays = 90
+    -- every setting off its default (most defaults are unset and read as "x or default"): the values a control
+    -- writes for the strings, numbers and tables, a flip for the booleans; the migration below drops a value it does
+    -- not accept, so only what survives it counts
+    local SAMPLE = { skin = def.skin == "terminal" and "stone" or "terminal", textSize = "small", scale = 1.1,
+      font = "game", range = "7d", defaultTab = "items", priceAdvice = "off", sniperBudget = 5000, sniperDefaultPct = 55,
+      sniperMaxAgeDays = 9, sniperReserve = 12345, sniperSpendCap = 54321, sniperAskAbove = 777, sniperMinVolume = 4,
+      sniperMinProfit = 333, sniperScanTop = 7, craftBatch = 3, craftMinProfit = 222, planReserve = 1111,
+      vendorMargin = 15, dealMinProfit = 444, mailExpiryDays = 5, fadeMovingPct = 40,
+      priceCheckChannels = { GUILD = true }, tooltip = { lastSold = false }, mailRoutes = { { item = 2447, to = "Alt" } } }
+    for k in pairs(SE.WHERE) do
+      if not kept[k] and k ~= "modules" then
+        if SAMPLE[k] ~= nil then st[k] = dcopy(SAMPLE[k])
+        elseif type(def[k]) == "boolean" then st[k] = not def[k]
+        else st[k] = false end -- the unset booleans read as "x ~= false" or "x == true": false is off its default
+      end
+    end
+    A.Modules.Set("tooltip", false)
+    A.DB.MigrateSettings(st)
+    local before = dcopy(st)
+    local flipped = 0
+    for _, k in ipairs(keys) do
+      if not same(before[k], def[k]) then
+        flipped = flipped + 1
+        if type(before[k]) ~= "boolean" then otherReset[type(before[k])] = true end
+      end
+    end
+    SE.ResetSectionNow(d.key)
+    local mine, bad = {}, {}
+    for _, k in ipairs(keys) do mine[k] = true end
+    local seen = {}
+    for _, t in ipairs({ before, st }) do
+      for k in pairs(t) do
+        if not seen[k] and k ~= "modules" then
+          seen[k] = true
+          local expect = before[k]
+          if mine[k] then expect = def[k] end
+          -- a reset key may come back unset where the fresh default was false (debug: the one-time quiet flag set it);
+          -- both read as off
+          local ok = same(st[k], expect) or (mine[k] and expect == false and st[k] == nil)
+          if not ok then bad[#bad + 1] = k end
+        end
+      end
+    end
+    table.sort(bad)
+    eq(table.concat(bad, ","), "", "Reset " .. d.key .. ": only its own keys go back to their defaults")
+    eq(A.Modules.On("tooltip"), d.key == "tooltips" or d.key == "modules",
+      "Reset " .. d.key .. ": the Tooltips switch is on only after Reset Tooltips or Reset Modules")
+    local made = next(before.watchGroups) ~= nil and next(before.ignoredChars) ~= nil
+    eq(made and same(st.watchGroups, before.watchGroups) and same(st.ignoredChars, before.ignoredChars)
+      and st.goblinomics == true and st.candleDays == 90, true,
+      "Reset " .. d.key .. " keeps watch groups, ignored characters, the mode and the shared data settings")
+    local u = SE.UndoInfo()
+    eq(u ~= nil and u.profile == "Default" and same(u.settings, before), true, "Reset " .. d.key .. " stores the settings from before")
+    if flipped > 0 then
+      eq(same(st, before), false, "Reset " .. d.key .. " changed a setting it holds")
+      eq(SE.UndoReset(), true, "Restore after Reset " .. d.key)
+      eq(same(st, before), true, "Restore brings the " .. d.key .. " settings back")
+    end
+  end
+  eq(pagesWithKeys >= 6, true, "most pages have settings to reset")
+  eq(otherReset.number and otherReset.string, true, "the page resets put a number and a string setting back, not only check boxes")
+
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
   eq(SE.KeyString("LSHIFT", true, false, false), nil, "bare modifier waits"); eq(SE.KeyString("RCTRL", false, true, false), nil, "bare right ctrl waits")

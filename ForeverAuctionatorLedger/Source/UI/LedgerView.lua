@@ -103,6 +103,8 @@ function UI.CreateLedgerView(parent, opts)
 
   local ctx = {}
   function ctx.Extra() return UI.Extra() end
+  -- Settings' Done button: back to the page that was open before.
+  function ctx.CloseSettings() view:CloseSettings() end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
   function ctx.Current() return view.page end
   -- A Goldmaking page chose another tool itself: the trading row follows.
