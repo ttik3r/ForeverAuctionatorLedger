@@ -154,10 +154,10 @@ function UI.SearchOnAH(name)
 end
 
 -- After a shopping list change: what happened on Auctionator's side, when it is not in sync yet.
-local function shoppingSyncNote(why)
+local function shoppingSyncNote(why, listName)
   if not why then return end
   if why == A.History.WAIT_AH then
-    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(A.Shopping.LIST_NAME))
+    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(listName or A.Shopping.LIST_NAME))
   end
   A.Print(L["shopping list not saved: %s"]:format(tostring(why)))
 end
@@ -177,6 +177,55 @@ function UI.ToggleShoppingItem(itemID, name)
   if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
   A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
   shoppingSyncNote(why)
+end
+
+UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
+
+-- Sends item keys (a Market watch group's) to the Auctionator shopping list called listName, holding exactly those items
+-- (A.Shopping.SendList: same deferred push as the Ledger Shopping list). Only items whose real name is loaded go on it;
+-- the chat line says how many were skipped. Nothing else is touched, and nothing is bought or posted. A name the Ledger
+-- fills on its own is refused; a list of that name the Ledger has not written before is the player's, so it is replaced
+-- only after a confirm (confirmed: the player said yes).
+function UI.SendToShoppingList(listName, keys, confirmed)
+  local S = A.Shopping
+  if S.OwnList(listName) then
+    return A.Print(L["shopping list not saved: %s"]:format(L["that name is used by the Ledger's own list"]))
+  end
+  local specs, skipped, seen = {}, 0, {}
+  for _, key in ipairs(keys) do
+    local id = tonumber(key)
+    local name = id and A.Market.NameOf(id)
+    if name and name ~= "" then
+      if not seen[name] then seen[name] = true; specs[#specs + 1] = S.Spec({ name = name }) end
+    else
+      skipped = skipped + 1
+    end
+  end
+  if #specs == 0 then
+    return A.Print(L["nothing to send to the shopping list \"%s\": no item with a loaded name"]:format(listName))
+  end
+  local db = A.DB.Get()
+  if not confirmed and not S.WasSent(db, listName) and A.History.ShoppingListExists(listName) ~= false then
+    -- the player's own list (or one that cannot be checked): replace it only on their yes
+    if StaticPopup_Show then StaticPopup_Show("AHLEDGER_REPLACE_LIST", listName, nil, { name = listName, keys = keys }) end
+    return
+  end
+  local ok, why = S.SendList(db, listName, specs)
+  if not ok and why ~= A.History.WAIT_AH then return A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
+  A.Print(L["%d items sent to Auctionator's \"%s\" shopping list"]:format(#specs, listName))
+  if skipped > 0 then A.Print(L["%d skipped: item names not loaded yet"]:format(skipped)) end
+  shoppingSyncNote(why, listName)
+end
+
+if StaticPopupDialogs then
+  -- Replace a shopping list the player made in Auctionator with a watch group's items; data = { name, keys }.
+  StaticPopupDialogs["AHLEDGER_REPLACE_LIST"] = {
+    text = L["Replace your Auctionator list %s?"],
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
+    OnAccept = function(_, data) UI.SendToShoppingList(data.name, data.keys, true) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
 end
 
 -- Is the item on the Market watch? An empty watchlist shows (and pinning starts from) the default list, so that counts.

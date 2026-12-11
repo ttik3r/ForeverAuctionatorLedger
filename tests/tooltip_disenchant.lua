@@ -41,14 +41,17 @@ return function(A, eq, fresh, NOW)
   local m = D.Measured(db, "de:2:20")
   eq(m.lo[STRANGE], 3, "Measured keeps the least per material"); eq(m.hi[STRANGE], 6, "Measured keeps the most per material")
 
-  -- ## One value for the tooltip, the verdict (bags) and the deals
+  -- ## One yield for the tooltip, the verdict (bags) and the deals; the deals sell it at DealMath's price (stubbed: every
+  -- material sells within the day at today's price), so with every unit sold the value is the tooltip's
   price[STRANGE], price[LASTRAL] = 100, 1000
   local rows = DD.Compute({ db = db, now = NOW, ah = "faction", keys = { "6" }, infoOf = function()
     return { name = "Mail Coif", quality = 2, ilvl = 22, classID = 4, equipLoc = "INVTYPE_HEAD", vendor = 0 } end,
-    priceOf = function(key, ah) if key == "6" then return 1 end return A.DEDeals.PriceAt(key, ah, db, NOW, { kind = "item", itemID = tonumber(key) }) end })
+    priceOf = function(key, ah) if key == "6" then return 1 end return A.DEDeals.PriceAt(key, ah, db, NOW, { kind = "item", itemID = tonumber(key) }) end,
+    marketOf = function(id) return price[id] and { ok = true, sell = price[id], demand = math.huge, listed = 0, deposit = 0 } or nil end,
+    ageOf = function() return 0 end })
   eq(#rows, 1, "the deals list the item"); eq(rows[1].source, "measured", "deals: measured too")
   local tip = IS.Destroy(item, NOW)
-  if U.AH() == nil or U.AH() == "faction" then eq(rows[1].de, tip.net, "deals and tooltip: the same value") end
+  if U.AH() == nil or U.AH() == "faction" then eq(rows[1].de, tip.net, "deals and tooltip: the same value when every unit sells") end
   local v = A.Verdict.Compute({ de = tip.de, canDE = true, cut = U.Cut("faction"), chance = 0.5 })
   eq(v.options.de.net, math.floor(tip.de * (1 - U.Cut("faction"))), "the bag advisor nets the same value")
 

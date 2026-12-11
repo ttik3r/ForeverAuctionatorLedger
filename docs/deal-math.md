@@ -1,0 +1,171 @@
+# Deal math
+
+How the addon decides that something is a deal: how far Auctionator's price data can be trusted, what an item
+really sells for, how fast the market takes it, and what a deal is expected to make. `Source/Ledger/DealMath.lua`
+holds the shared rules; Sniper Recommended (`SniperPicks.lua`), the Disenchant, Vendor and Crafts screeners and Plan
+(`Plan.lua`) read them. Every constant below was set from a backtest on a real save (counts and ratios only; see
+[Backtests](#backtests)).
+
+Copper throughout. `d` = days, `σ` = sigma, `ln` = natural log.
+
+## Data quality
+
+Auctionator keeps, per item and day, the lowest price seen and the units listed. Of the last `WINDOW = 14` days:
+
+| Rule | Reason when it fails |
+| --- | --- |
+| at least one price | `noPrice` |
+| today's price at most `MAX_AGE = 3` days old | `stale` |
+| at least `MIN_DAYS = 3` days with a price | `thin` |
+| `σ < MAX_SIGMA = 0.5` | `volatile` |
+
+`σ` is a robust volatility of the daily lows: `σ = 1.4826 × median(|ln low − median(ln low)|)`, the
+[median absolute deviation](https://en.wikipedia.org/wiki/Median_absolute_deviation) scaled to a standard deviation, in
+log terms like [price volatility](https://en.wikipedia.org/wiki/Volatility_(finance)). One wild day does not move it;
+a price that swings day to day does.
+
+Data that fails a rule is never a deal. It is counted and shown instead ("with prices too thin or unsteady left
+out"), so an empty list says why it is empty.
+
+## Price
+
+- **Usual price** `price`: the [weighted median](https://en.wikipedia.org/wiki/Weighted_median) of the daily lows, each
+  day weighted `0.5^(age / HALF_LIFE)` with `HALF_LIFE = 3` days, the decay of
+  [exponential smoothing](https://en.wikipedia.org/wiki/Exponential_smoothing). A drop that holds for a few days becomes
+  the price; a plain 14-day median keeps the old price for a week and calls the new one a dip.
+- **Safe price** `safe = price × e^(−RISK_Z × σ)`, `RISK_Z = 0.7`: the price a resale is planned at. The next days' low
+  beat it in 70% of past dips.
+- **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
+  today's dip resells at `safe` (the dip is the one you bought).
+- **After the cut**: `sell − floor(sell × cut)`, the AH's own rounding (5% at a faction AH).
+
+## Selling
+
+- **Volume** = median units listed a day. Under `MIN_VOLUME = 5` the price error doubles, so a thin item needs sales of
+  your own to be planned on.
+- **Demand** `D` (units a day the market clears) = the mean drop of the units listed between consecutive days, read
+  from `MIN_PAIRS = 2` pairs on; the larger of that and your own pace (sold in SellChance's window / its days). An
+  event can scale it (`demandMult`, off by default). No demand known means no deal.
+- **Days of supply** = `listed / D`, the sell-through measure of
+  [days in inventory](https://en.wikipedia.org/wiki/Days_in_inventory), common AH-tool practice.
+- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
+  not a dip, so it is no buy.
+- **Units sold** of `n` you list within `t` days, listed `L` competing:
+
+  `Sold(n) = n × (1 − e^(−D t / (n + QUEUE_SHARE × L)))`, `QUEUE_SHARE = 0.05`
+
+  You undercut, so buyers reach your units first, but each competing unit takes a share of a queue place: the
+  [order book](https://en.wikipedia.org/wiki/Order_book) is not empty. Sales arrive as a
+  [Poisson process](https://en.wikipedia.org/wiki/Poisson_point_process). Each further unit sells less often
+  (`Marginal(k) = Sold(k) − Sold(k − 1)`): your own listings are the
+  [market impact](https://en.wikipedia.org/wiki/Market_impact).
+- Your own sell chance `c` (SellChance, at the same horizon) is blended in when it rests on postings of yours
+  (`OwnScale`): a market chance `p` becomes `min(1, p × (1 + w × (c / p₁ − 1)))`, `p₁` the market's chance for one
+  unit and `w = n / (n + OWN_K)`, `OWN_K = 5`, from your `n` closed postings, sold or not: a
+  [credibility](https://en.wikipedia.org/wiki/Credibility_theory) weight, so a few postings of yours barely move the
+  market's chance, and many make it yours, a record of never selling included. Its prior for items you never posted is
+  not used: a guess is not demand.
+
+## Expected value
+
+`EV = sold × sellNet − (units − sold) × deposit × reposts − cost`
+
+An unsold unit is worth nothing at the horizon (the conservative reading) and costs its deposit once per 24 h post.
+
+## Sniper Recommended
+
+A screener: one item at a time, no portfolio. An item is picked when, in this order, it has a price, a fresh one
+(scanned today), enough days, a steady price (`σ < 0.5`), enough volume, today's price at or under the chosen share of
+`price`, no flood, and a profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason
+an item was left out.
+
+## Disenchant, Vendor and Crafts
+
+Screeners of things bought for a use other than resale (`DEDeals.lua`, `VendorDeals.lua`, `Crafting.lua`). A row fits
+the settings and makes money on data good enough to trust; a would-be deal on data that is not is counted ("not
+enough data"), never shown.
+
+- **Listing**: an auction runs 24 h at most, so a listing Auctionator last saw over `LISTING_DAYS = 1` day ago is gone
+  (`stale`).
+- **Disenchant value**: per material, `u = chance × qty` units a disenchant yields, sold within `SELL_DAYS = 1` with
+  `p = Sold(u) / u` (your own sell chance blended in): `worth = u × (p × net − (1 − p) × deposit)`, `net` the sell price
+  after the cut. A material without trusted data counts as nothing; a deal only at its price today is counted (`thin`).
+  `profit = DE value − price ≥ max(1c, minimum deal profit)`.
+- **Skill** to disenchant, Classic's table: 1 up to item level 20 (25 for rare gear), 25 more per 5 levels, 225 above 60.
+- **Vendor**: `vendor price − AH price ≥ max(1c, minimum deal profit)`: no cut, no deposit, no resale risk. Using an
+  item and then selling it to a vendor loses `AH price − vendor price` a unit: off by default (Settings).
+- **Crafts**: a material priced from the AH's data needs trusted data; the product sells at the sell price with
+  `p = Sold(q) / q` of its `q` units (your own blended in), `expected = p × net − (1 − p) × deposit`, and
+  `profit = expected − cost ≥ 1c`: a loss is never listed. A recipe counts as not enough data only when it would pay at
+  today's prices, at least the minimum profit per craft.
+- **Plan** sees more than these lists, and weighs it at its own horizon: every recipe with its materials priced, and
+  the gear with a fresh listing that would pay to disenchant once every material unit sold (a plan row, never shown in
+  the Disenchant list). It takes a disenchant's profit when every unit sells and applies its own chance, shared between
+  the deals, so no sell chance is taken twice.
+
+## Plan
+
+The deep advisor: what to do with an amount of gold.
+
+- **Quantity**: units of a buy and crafts of a recipe are added while the next one's expected value is positive, the
+  marginal rule of the [newsvendor model](https://en.wikipedia.org/wiki/Newsvendor_model). Units you hold and list, and
+  the crafts the plan keeps, come first in the queue.
+- **Shared demand**: disenchants into the same material queue behind each other; each deal's material sells after the
+  units the plan already lists of it (its kept buys) and the kept deals before it yield. A craft, buy or disenchant
+  the plan leaves out takes no place in the queue.
+- **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts`; `ret = net / cost`.
+- **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ MIN_NET = 1g`. Below that is price noise or pennies.
+- **Rank**: actions that need no gold first, by net; then `net / gold / days`, the expected return per gold per day
+  the gold stays tied up (`days = min(horizon, units / D)`).
+- **Concentration**: at most `MAX_SHARE = 25%` of the amount on one item, a fixed cap in place of
+  [Kelly sizing](https://en.wikipedia.org/wiki/Kelly_criterion), whose full stake overbets on estimated odds; see
+  [diversification](https://en.wikipedia.org/wiki/Diversification_(finance)).
+
+## Backtests
+
+On a real save, by [backtesting](https://en.wikipedia.org/wiki/Backtesting): each day's deals priced with that day's
+data, then checked against the next days' lows.
+
+**The data** (7,681 items): the daily lows of 16% vary by 100% or more of their mean (coefficient of variation); for
+20% the highest daily low is 10× the lowest or more; 11% list under 5 units a day.
+
+**Resale price** (10,090 dips at or under 70% of the 14-day median, realised = median low of the next 3 days):
+
+| | Old: 14-day median | New: recency-weighted median |
+| --- | --- | --- |
+| bias (log) | −0.275 (overstates by ~24%) | −0.002 |
+| median error (log) | 0.480 | 0.390 |
+| overstates by over 10% | 64% | 47% |
+
+The realised price beats `safe` in 70% of dips. Error by data: `σ ≥ 0.5` 0.511 against 0.044 under `σ < 0.1`;
+volume under 5 a day 0.248 against 0.089–0.132.
+
+**Sell chance** on 342 closed postings, as a [Brier score](https://en.wikipedia.org/wiki/Brier_score) (lower is
+better): old 0.274 (postings it gave 3% sold 73% of the time), new 0.157.
+
+**Floods**: dips lost money after the cut in 17–22% of cases at under 1.5× the usual listings, 25–29% at 1.5–3×, 37%
+over 3×.
+
+**Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
+with 29% losers and 0.50×, after.
+
+**Plan**, standing 1, 3, 5 and 7 days back: 6, 11, 17 and 15 actions before, every day with pennies (under 1g), and up
+to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
+after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several
+days, a loss on some; the new one funded 3 buys.
+
+**Disenchant, Vendor and Crafts**, on the same save: Disenchant 4,153 rows before, every one on a listing over a day old
+or untrusted materials; 3 after, none. Vendor under-price 2,862 rows, 90% on listings over a day old; 281 after, 2,581
+counted stale. Use then vendor 6,940 rows, each a loss; off by default after (1,095 when on). Crafts 60 rows, 80%
+losses and 92% with a loss or untrusted data; 5 after, none.
+
+Against your own outcomes, the day before each event: on 424 sales, today's low as the price (the screeners' before)
+came in 14% under the realised price (median error 0.188 log) and over it by more than 10% in 6%; the sell price 30%
+under (0.357), over by more than 10% in 1%, 13 sales not enough data. On 332 closed postings, "every unit sells" (the
+screeners' before) scores a Brier of 0.157 and the chance capped by your own sell chance 0.177 on the 321 with data:
+calibrated from 0.8 up (0.94 said, 0.87 sold, 210 postings), too low under 0.2 (0.08 said, 0.62 sold, 24 postings, 23
+capped by your own sell chance). The market's chance alone scores 0.164; your own blended in (`OwnScale`, FAL-359)
+0.151, better in both halves of the postings (0.172 and 0.130 against the cap's 0.196 and 0.159), with 3 postings said
+under 0.2 (all sold) where the cap had 24. Weighting by your units sold alone scored 0.149, but gave an item you
+posted 20 times and never sold the market's whole chance.
+The save holds no sales of disenchanting materials, so the DE value itself has no outcomes to check.

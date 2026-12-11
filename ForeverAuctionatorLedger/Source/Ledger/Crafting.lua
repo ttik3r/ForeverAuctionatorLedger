@@ -19,12 +19,15 @@ C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
 C.SOURCE_LABEL = { auctionator = "Auctionator", market = L["market value"], cost = L["your cost"],
-  candle = L["your history"], vendor = L["vendor price"] }
+  candle = L["your history"], vendor = L["vendor price"], realistic = L["realistic price"] }
 -- Materials are priced at what you would pay now (current price first); the product at the lower of its
 -- market value (a robust 14-day median, so one dear listing does not decide the profit) and Auctionator's
--- current price (what it sells for today when the market has dropped), see C.SellChain.
+-- current price (what it sells for today when the market has dropped), see C.SellChain. The Crafts list prices
+-- the product with DealMath instead (C.Breakdown's opts.market).
 C.BUY_ORDER = { "auctionator", "market", "cost", "candle", "vendor" }
 C.SELL_ORDER = { "market", "auctionator", "cost", "candle" }
+C.AH_SOURCES = { auctionator = true, market = true, candle = true } -- prices read from the AH's data
+C.SELL_DAYS = 1 -- a product is posted once for 24 h (SellChance's horizon): it sells by then or loses its deposit
 
 function C.Batch(settings)
   local v = settings and settings.craftBatch
@@ -33,7 +36,7 @@ function C.Batch(settings)
 end
 
 -- Minimum profit per craft (copper) a recipe needs for the Crafts list, its shopping list, the Plan page.
--- 0 keeps every priced recipe, losses included.
+-- 0: any recipe that makes money (the list never shows a loss since FAL-344).
 C.MIN_PROFITS = { 0, 100, 500, 1000, 5000, 10000 }
 
 function C.MinProfit(settings)
@@ -190,27 +193,36 @@ end
 
 -- ## Profit ---------------------------------------------------------------------
 
--- The one cost/profit computation of a craft; the Crafts list (C.Profit, C.Rows) and the detail panel read it.
+-- The one cost/profit computation of a craft; the Crafts list (C.Rows) and the detail panel read it.
 -- recipe: stored recipe. priceOf: C.PriceChain result for the materials; sellOf (default priceOf) prices the
 -- product. cutRatio: AH cut as a fraction (default Util.Cut(): the faction AH). opts (all optional):
 -- heldOf(itemID) -> units on hand (shown, never changes the cost: materials you own are costed at what they
 -- are worth now); depositOf(itemID) -> deposit per unit when known (shown, not deducted: it comes back when
--- the product sells).
+-- the product sells); market(itemID) -> m (DEDeals.ItemMarket: DealMath.Market plus a 24 h deposit per unit), the
+-- Crafts list's deal math (docs/deal-math.md): a material priced from the AH (C.AH_SOURCES) needs price data
+-- DealMath trusts (m.q.ok, else line.noData = its reason); the product sells at m.sell ("realistic", sellOf unused)
+-- with chance = the share of its units sold within C.SELL_DAYS (DealMath.Sold of m's demand and listed units, your
+-- own sell chance blended in by DealMath.OwnScale), deposit = m.deposit x outQty (lost when it does not sell), and
+-- profit = expected - cost.
 -- Returns {
---   reagents = { { itemID, qty, unit, source, cost, held } },  unit, source and cost are nil without a price
+--   reagents = { { itemID, qty, unit, source, cost, held, noData } },  unit, source and cost are nil without a price
 --   missing  = { itemID, ... }                                 reagents with no price
 --   cost     = total material cost of one craft, nil when any reagent has no price
 --   outQty, unitSell, sellSource                               product units per craft, price per unit (nil = none)
 --   gross = unitSell x outQty, cutRatio, cutAmt = gross - net, net = gross - floor(gross x cutRatio) (Market.AfterCut)
 --   deposit = deposit per unit x outQty (nil when unknown)
---   profit = net - cost, margin = profit / cost            nil with the reason in `reason` ("no price for 2
---                                                          materials", "no sale price") when a price is missing
+--   chance, expected = floor(chance x net - (1 - chance) x deposit)   with opts.market only
+--   noData = true                                              opts.market: a material or the product on data
+--                                                              DealMath does not trust
+--   profit = (expected or net) - cost, margin = profit / cost  nil with the reason in `reason` ("no price for 2
+--                                                          materials", "no sale price", "not enough data")
 --   craftsPerHour, perHour = profit x craftsPerHour        only with opts.unitsPerHour (CraftLoop.UnitsPerHour: your own
 --                                                          craft sessions) and a profit; nil otherwise, never estimated
 --   sources = { [sourceKey] = true } }
 function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   cutRatio = cutRatio or A.Util.Cut()
   opts = opts or {}
+  local market = opts.market
   local R = { reagents = {}, missing = {}, sources = {}, outQty = recipe.q, cutRatio = cutRatio }
   local cost = 0
   for _, e in ipairs(recipe.r) do
@@ -220,24 +232,41 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
       line.unit, line.source, line.cost = p, src, p * e[2]
       cost = cost + line.cost
       R.sources[src] = true
+      if market and C.AH_SOURCES[src] then
+        local q = market(e[1]).q
+        if not q.ok then line.noData, R.noData = q.reason, true end
+      end
     else
       R.missing[#R.missing + 1] = e[1]
     end
     R.reagents[#R.reagents + 1] = line
   end
   if #R.missing == 0 then R.cost = cost end
-  local out, src = (sellOf or priceOf)(recipe.o)
+  local out, src, dep
+  if market then
+    local m = market(recipe.o)
+    if m.ok and m.sell then
+      out, src, dep = m.sell, "realistic", m.deposit
+      local chance = A.DealMath.OwnScale(A.DealMath.Sold(m.demand, C.SELL_DAYS, recipe.q, m.listed) / recipe.q, m, C.SELL_DAYS)
+      R.chance = chance
+    else
+      R.noData = true
+    end
+  else
+    out, src = (sellOf or priceOf)(recipe.o)
+    dep = out and opts.depositOf and opts.depositOf(recipe.o)
+  end
   if out then
     R.unitSell, R.sellSource = out, src
     R.gross = out * recipe.q
     R.net = A.Market.AfterCut(R.gross, nil, cutRatio)
     R.cutAmt = R.gross - R.net
     R.sources[src] = true
-    local dep = opts.depositOf and opts.depositOf(recipe.o)
     if dep then R.deposit = dep * recipe.q end
+    if R.chance then R.expected = math.floor(R.chance * R.net - (1 - R.chance) * (R.deposit or 0)) end
   end
-  if R.cost and R.net then
-    R.profit = R.net - R.cost
+  if R.cost and R.net and not R.noData then
+    R.profit = (R.expected or R.net) - R.cost
     R.margin = R.cost > 0 and R.profit / R.cost or nil
     -- per hour: the profit of a craft x how many crafts an hour you actually make (opts.unitsPerHour, from CraftLoop)
     if opts.unitsPerHour and recipe.q > 0 then
@@ -246,22 +275,14 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
     end
   elseif #R.missing > 0 then
     R.reason = (#R.missing == 1 and L["no price for %s material"] or L["no price for %s materials"]):format(#R.missing)
+  elseif R.noData then
+    R.reason = L["not enough data"]
   else
     R.reason = L["no sale price"]
   end
   return R
 end
 
--- Cost and profit of a craft as the list shows them: { cost, unpriced, sell (after the cut), sellSource,
--- profit, margin, sources }. A view of C.Breakdown.
-function C.Profit(recipe, priceOf, cutRatio, sellOf)
-  local B = C.Breakdown(recipe, priceOf, cutRatio, sellOf)
-  return { cost = B.cost, unpriced = #B.missing, sell = B.net, sellSource = B.sellSource, profit = B.profit,
-    margin = B.margin, sources = B.sources }
-end
-
--- Rows for the Sniper page's Crafts mode, most profitable first. items: Query.Items rows (own sale rate and
--- per-day by item id or name); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil.
 -- Our cached recipes.
 function C.AllRecipes(db)
   local all = {}
@@ -269,44 +290,68 @@ function C.AllRecipes(db)
   return all
 end
 
--- Row: { recipeID, itemName, itemID, recipe, cost, sell, profit, margin, cutRatio, saleRate, perDay, soldQty,
--- canCraft (crafts the materials on hand allow), sources }. cutRatio is what the profit used: pass it to
--- C.Breakdown for the detail of the same craft.
-function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
+-- Rows for the Sniper page's Crafts mode, most profitable first: the cached recipes that make money by the deal math
+-- (C.Breakdown with opts.market), at least 1c per craft. items: Query.Items rows (own sale rate and per-day by item id
+-- or name; their AH prices the product); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil;
+-- marketOf(itemID, ah) -> m (DEDeals.ItemMarket); min: the minimum profit per craft (C.Floor; nil = 1c). Returns rows,
+-- { noData (recipes whose materials or product DealMath does not trust but that would make max(1c, min) at least at
+-- today's prices, priceOf pricing the product too: not enough data to call them deals), priced (a row for every recipe
+-- whose materials are all priced, the deals' own tables among them, best profit first, then those without one: Plan
+-- weighs them at its own horizon) }.
+-- Row: { recipeID, itemName, itemID, recipe, ah, cost, sell (expected per craft), profit, margin, chance, cutRatio,
+-- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow), sources }; sell, profit, margin and chance
+-- are nil on a priced row that DealMath has not enough data for. ah and cutRatio are what the profit used:
+-- C.Breakdown of the same craft takes them (opts.market at that ah).
+function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min)
   local byID, byName = {}, {}
   for _, it in ipairs(items or {}) do
     if it.itemID then byID[it.itemID] = it end
     byName[it.itemName] = byName[it.itemName] or it
   end
-  local rows = {}
+  local rows, priced = {}, {}
+  local st = { noData = 0, priced = priced }
+  local least = math.max(1, min or 0)
   local marks = db.ignoredItems
   for id, rec in pairs(C.AllRecipes(db)) do
     if not (marks and marks[rec.o] ~= nil) then
       local name = (nameOf and nameOf(rec.o)) or rec.n
       local own = byID[rec.o] or (name and byName[name]) or nil
-      local cutRatio = A.Util.Cut(own and own.ah)
-      local R = C.Profit(rec, priceOf, cutRatio, sellOf)
-      if R.cost and R.sell then
+      local ah = own and own.ah == "blackwater" and "blackwater" or "faction"
+      local cutRatio = A.Util.Cut(ah)
+      local B = C.Breakdown(rec, priceOf, cutRatio, nil, { market = function(itemID) return marketOf(itemID, ah) end })
+      if B.cost then
+        if B.noData then
+          local today = C.Breakdown(rec, priceOf, cutRatio)
+          if today.profit and today.profit >= least then st.noData = st.noData + 1 end
+        end
         local can
         for _, e in ipairs(rec.r) do
           local n = math.floor((heldOf(e[1]) or 0) / e[2])
           can = can and math.min(can, n) or n
         end
         local sources = {}
-        for s in pairs(R.sources) do sources[#sources + 1] = s end
+        for s in pairs(B.sources) do sources[#sources + 1] = s end
         table.sort(sources)
-        rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o,
-          cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin, cutRatio = cutRatio,
-          saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
-          canCraft = can or 0, sources = sources, id = id }
+        local r = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o, ah = ah,
+          cost = B.cost, sell = B.profit and B.expected, profit = B.profit, margin = B.margin, chance = B.profit and B.chance,
+          cutRatio = cutRatio, saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil,
+          soldQty = own and own.soldQty or 0, canCraft = can or 0, sources = sources, id = id }
+        priced[#priced + 1] = r
+        if B.profit and B.profit >= 1 then rows[#rows + 1] = r end
       end
     end
   end
-  table.sort(rows, function(a, b)
-    if a.profit ~= b.profit then return a.profit > b.profit end
-    return a.itemName < b.itemName
-  end)
-  return rows
+  local function before(a, b)
+    if a.profit ~= b.profit then
+      if not (a.profit and b.profit) then return a.profit ~= nil end
+      return a.profit > b.profit
+    end
+    if a.itemName ~= b.itemName then return a.itemName < b.itemName end
+    return tostring(a.recipeID) < tostring(b.recipeID)
+  end
+  table.sort(rows, before)
+  table.sort(priced, before)
+  return rows, st
 end
 
 -- Materials to buy for `batch` crafts of each recipe in rows (profitable ones, best first, at most

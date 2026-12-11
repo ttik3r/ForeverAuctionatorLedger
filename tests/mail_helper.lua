@@ -218,6 +218,47 @@ return function(A, eq, fresh, NOW)
   eq(MH.SameName("goldbank-Realm", "Goldbank"), true, "Name-Realm names the alt")
   eq(MH.SameName("Goldbanker", "Goldbank"), false, "a longer name is someone else")
 
+  -- FAL-362: the paper plane and the To: menu write only To:; the attachments stay, no bag item is used
+  A.Events.Dispatch("MAIL_SHOW"); sendTab()
+  attach, to, used = { "Silk" }, "Someone", {}
+  eq(MH.ToAlt(1), "Goldbank", "the AH route's paper plane writes its alt")
+  eq(MH.FillTo(1), true, "the paper plane fills To:")
+  eq(to, "Goldbank", "To: is the route's alt")
+  eq(#attach, 1, "the paper plane leaves the attachments")
+  eq(#used, 0, "the paper plane uses no bag item")
+  MH.SetAlt(2, "Hero")
+  eq(MH.ToAlt(2), nil, "no paper plane to the character playing")
+  eq(select(2, MH.FillTo(2)), "you are that alt", "no To: to yourself")
+  MH.SetAlt(2, "")
+  eq(select(2, MH.FillTo(2)), "no alt", "no alt picked: no To:")
+  eq(to, "Goldbank", "a refused paper plane leaves To: alone")
+  eq(MH.SetTo("Dustmancer"), true, "the To: menu writes the picked alt")
+  eq(to, "Dustmancer", "To: is the picked alt")
+  eq(#attach, 1, "the To: menu leaves the attachments")
+  A.Events.Dispatch("MAIL_CLOSED")
+  eq(MH.SetTo("Goldbank"), nil, "closed mailbox: To: is not written")
+  eq(to, "Dustmancer", "closed mailbox: To: left alone")
+  MH.SetAlt(2, "Dustmancer")
+
+  -- Class colours (FAL-362): login records the class; names on this realm are coloured by it
+  local rawCC, rawUC = rawget(_G, "RAID_CLASS_COLORS"), rawget(_G, "UnitClass")
+  rawset(_G, "UnitClass", function() return "Priest", "PRIEST", 5 end)
+  A.Gold.RecordClass()
+  eq(A.DB.Get().classes[A.Util.Char()], "PRIEST", "login records the character's class")
+  rawset(_G, "RAID_CLASS_COLORS", { MAGE = { r = 0.25, g = 0.78, b = 0.92, colorStr = "ff3fc7eb" },
+    WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } })
+  local cls = A.DB.Get().classes
+  cls["Goldbank-Realm"], cls["Dustmancer-Realm"], cls["Faraway-OtherRealm"] = "MAGE", "WARRIOR", "MAGE"
+  eq(MH.ClassName("Goldbank"), "|cff3fc7ebGoldbank|r", "the class colour string")
+  eq(MH.ClassName("Dustmancer"), "|cffc79c6eDustmancer|r", "the class colour from r, g, b")
+  eq(MH.ClassName("Faraway"), "Faraway", "a bare name is this realm's: another realm's class does not count")
+  eq(MH.ClassName("Faraway-OtherRealm"), "|cff3fc7ebFaraway-OtherRealm|r", "Name-Realm reads that realm's class")
+  eq(MH.ClassName("Nobody"), "Nobody", "an unknown class leaves the name plain")
+  eq((MH.Line(1, MH.Scan())):find("|cff3fc7ebGoldbank|r", 1, true) ~= nil, true, "the line names the alt in its colour")
+  rawset(_G, "RAID_CLASS_COLORS", nil)
+  eq(MH.ClassName("Goldbank"), "Goldbank", "no class colour table: plain")
+  rawset(_G, "RAID_CLASS_COLORS", rawCC); rawset(_G, "UnitClass", rawUC)
+
   -- Gold only (FAL-283): one press takes the gold of every mail without C.O.D., one mail at a time, highest index
   -- first; items, letters and C.O.D. mail stay in the inbox. The next take waits for the server's answer.
   fresh()

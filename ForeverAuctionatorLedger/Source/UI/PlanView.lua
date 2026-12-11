@@ -1,18 +1,19 @@
 -- The Plan page of Goblinomics (AHL-105, AHL-194): "I have this much gold, what do I do with it?" Mounted by the
 -- Goldmaking page as its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts, gear to disenchant and
 -- vendor deals ranked by expected return on the gold and filled within the amount you type in Invest
--- (settings.planInvest, copper; empty = your gold less the reserve) for the horizon Quick (2 days) or Week (7 days)
+-- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (2 days) or Week (7 days)
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
---   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand, the Reserve link (Settings) and the
---     Min profit box (settings.planMinProfit, copper; empty = none): actions that make less are left out.
+--   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = none: actions that make less are
+--     left out), the Quick | Week switch and, on the right, the gold on hand; Quick | Week and the gold on hand fold to
+--     a second line when the row is too narrow. The boxes read 2g, 50s, 1g 50s or 12.5.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
---     expected gain and the number of actions; on the right what the numbers rest on (guessed chances, actions left
---     out under Plan.MIN_RETURN).
+--     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN or
+--     Plan.MIN_NET, under Min profit, prices too thin or unsteady to trust: Plan's noData).
 --   * No-scan banner: the gold the plan leaves unused and the way to Sniper.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
---     the plan's own. Return is the expected return (Plan's ret); Sells and Confidence hide when every chance is the
---     prior estimate (Plan's guess): they would say the same on every row.
+--     the plan's own. Return is the expected return (Plan's ret); Sells is the expected share of the units sold
+--     within the horizon.
 --   * Detail panel (fixed width, on the right): why the selected row is there and what it costs and brings.
 -- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
 -- (in that order) before the Item column gives way.
@@ -42,35 +43,31 @@ function UI.CreatePlanView(parent, ctx, opts)
   view.frame = f
   f:Hide()
 
-  -- ## Top row: Invest, Quick | Week, hint
+  -- ## Top row: Invest, Min profit, Quick | Week, the gold on hand
   local investLabel = S.Label(f, A.L["Invest"])
   local box = S.SearchBox(f, "0g")
-  box:SetWidth(110)
+  local minLabel = S.Label(f, A.L["Min profit"])
+  local minBox = S.SearchBox(f, "0g")
   local quick = S.Button(f, A.L["Quick (2 days)"], 110, nil, function() view:SetHorizon("quick") end)
   local week = S.Button(f, A.L["Week (7 days)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
   S.FitWidth(week, 110)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
-  view.box, view.quick, view.week, view.hint = box, quick, week, hint
-  local reserveLink = UI.SettingsLink(f, A.L["Reserve"], "goblinomics", "plan")
-  view.reserveLink = reserveLink
-  local minLabel = S.Label(f, A.L["Min profit"])
-  local minBox = S.SearchBox(f, "0g")
-  view.minBox = minBox
-  -- the box fits an amount in gold, silver and copper (and the saved amount) at the current text size: the edit sits
-  -- 8 px in from each side of the box, and its own text insets come on top
-  local minMeasure = S.Text(f, S.FONT)
-  minMeasure:Hide()
-  local MIN_SAMPLE, MIN_W, MIN_MAX = "99g 99s 99c", 70, 160
-  local function fitMinBox()
+  view.box, view.minBox, view.quick, view.week, view.hint = box, minBox, quick, week, hint
+  -- a box fits an amount in gold, silver and copper (and what it shows or offers) at the current text size: the edit
+  -- sits 8 px in from each side of the box, and its own text insets come on top
+  local measure = S.Text(f, S.FONT)
+  measure:Hide()
+  local SAMPLE, BOX_MAX = "99g 99s 99c", 160
+  local function fitBox(b, minW)
     local w = 0
-    for _, t in ipairs({ MIN_SAMPLE, minBox.shown or "" }) do
-      minMeasure:SetText(t)
-      w = math.max(w, minMeasure:GetUnboundedStringWidth())
+    for _, t in ipairs({ SAMPLE, b.shown or "", b.edit.placeholder:GetText() or "" }) do
+      measure:SetText(t)
+      w = math.max(w, measure:GetUnboundedStringWidth())
     end
-    local l, r = minBox.edit:GetTextInsets()
-    minBox:SetWidth(math.min(MIN_MAX, math.max(MIN_W, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
+    local l, r = b.edit:GetTextInsets()
+    b:SetWidth(math.min(BOX_MAX, math.max(minW, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2)))
   end
 
   -- ## Summary bar
@@ -117,9 +114,9 @@ function UI.CreatePlanView(parent, ctx, opts)
       text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
     { key = "ret", drop = 2, title = A.L["Return"], width = 56, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, a.ret and pct(a.ret) or "-") end },
-    { key = "chance", drop = 3, title = A.L["Sells"], width = 50, align = "RIGHT", nosort = true, shown = function() return not view.guess end,
+    { key = "chance", drop = 3, title = A.L["Sells"], width = 50, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, pct(a.chance)) end },
-    { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true, shown = function() return not view.guess end,
+    { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true,
       text = function(a) return a.divider and "" or S.Color(U.ConfText(a.confidence), a.blocked and "dim" or CONF[a.confidence]) end },
   }
   local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150,
@@ -198,12 +195,10 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
-  -- The hint in the room left of Reserve and Min profit: the long text, else the gold on hand alone, else nothing.
+  -- The gold on hand right of Quick | Week (an empty Invest box plans with all of it), dropped when there is no room.
   local function fitHint()
     local gold = view.gold
-    hint:SetText(gold and A.L["Starts at your gold minus your reserve (%s on hand)"]:format(money(gold))
-      or A.L["Gold on hand unknown"])
-    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(A.L["%s on hand"]:format(money(gold))) end
+    hint:SetText(gold and A.L["%s on hand"]:format(money(gold)) or A.L["Gold on hand unknown"])
     if hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText("") end
   end
 
@@ -220,25 +215,28 @@ function UI.CreatePlanView(parent, ctx, opts)
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
     local nf, sf = fh("normal"), fh("small")
-    local topH = bh
+    fitBox(box, 110)
+    fitBox(minBox, 70)
+    -- Quick | Week (and the gold on hand) go to a second line when the row is too narrow for both boxes and them
+    local boxesW = investLabel:GetUnboundedStringWidth() + 8 + box:GetWidth() + 12 + minLabel:GetUnboundedStringWidth() + 8 + minBox:GetWidth()
+    local fold = boxesW + 12 + quick:GetWidth() + 4 + week:GetWidth() > (f:GetWidth() or 0) - 4
+    local topH = fold and 2 * bh + gap or bh
+    local y1, y2 = -math.floor(bh / 2), -(bh + gap + math.floor(bh / 2))
     investLabel:ClearAllPoints()
-    investLabel:SetPoint("LEFT", f, "TOPLEFT", 2, -math.floor(topH / 2))
+    investLabel:SetPoint("LEFT", f, "TOPLEFT", 2, y1)
     box:ClearAllPoints()
     box:SetPoint("LEFT", investLabel, "RIGHT", 8, 0)
+    minLabel:ClearAllPoints()
+    minLabel:SetPoint("LEFT", box, "RIGHT", 12, 0)
+    minBox:ClearAllPoints()
+    minBox:SetPoint("LEFT", minLabel, "RIGHT", 8, 0)
     quick:ClearAllPoints()
-    quick:SetPoint("LEFT", box, "RIGHT", 12, 0)
+    if fold then quick:SetPoint("LEFT", f, "TOPLEFT", 2, y2) else quick:SetPoint("LEFT", minBox, "RIGHT", 12, 0) end
     week:ClearAllPoints()
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
-    fitMinBox()
-    minBox:ClearAllPoints()
-    minBox:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
-    minLabel:ClearAllPoints()
-    minLabel:SetPoint("RIGHT", minBox, "LEFT", -8, 0)
-    reserveLink:ClearAllPoints()
-    reserveLink:SetPoint("RIGHT", minLabel, "LEFT", -12, 0)
-    hint:SetPoint("RIGHT", reserveLink, "LEFT", -8, 0)
+    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, fold and y2 or y1)
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(topH + gap))
@@ -327,10 +325,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     local rows = {}
     for _, a in ipairs(res.steps) do rows[#rows + 1] = a end
     if #res.rest > 0 then
-      local gold = false
-      for _, a in ipairs(res.rest) do if a.blocked == "gold" then gold = true end end
-      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = gold
+      local why = P.Blocked(res)
+      rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = why == "gold"
         and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
+        or why == "share" and A.L["Over a quarter of the amount on one item · %d more"]:format(#res.rest)
         or A.L["No bag space · %d more"]:format(#res.rest) }
       for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
     end
@@ -354,8 +352,6 @@ function UI.CreatePlanView(parent, ctx, opts)
       crafts = opts.crafts, buys = opts.buys, de = opts.de, vendor = opts.vendor,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
-    local guess = res.guess or false
-    if guess ~= (self.guess or false) then self.guess = guess; list:Reflow() end
     local rows = build(res)
     self.rows = rows
     local any = M.On("sniper") or M.On("crafts") or M.On("disenchant") or M.On("vendor")
@@ -363,18 +359,16 @@ function UI.CreatePlanView(parent, ctx, opts)
     local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
     bannerText:SetText(idle and A.L["%s unused. Scan the AH in Sniper to find buys"]:format(money(idle)) or A.L["Scan the AH in Sniper to find buys"])
     banner:SetShown(any and noScan or false)
-    local minP = P.MinProfit(s)
+    local minP, invest, default = P.MinProfit(s), P.Invest(s), P.Budget(gold)
     minBox.shown = minP and U.PlainMoney(minP) or ""
+    box.shown = invest and U.PlainMoney(invest) or ""
+    box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     layout()
     -- top row
     quick:SetSelected(horizon == "quick")
     week:SetSelected(horizon == "week")
-    local invest = P.Invest(s)
-    box.shown = invest and U.PlainMoney(invest) or ""
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
-    local default = P.Budget(gold, P.Reserve(s))
-    box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg
@@ -384,11 +378,15 @@ function UI.CreatePlanView(parent, ctx, opts)
     elseif amount and amount <= 0 then
       msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]
     elseif #res.steps == 0 and #res.rest > 0 then
-      msg = A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
+      local why = P.Blocked(res)
+      msg = why == "gold" and A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
+        or why == "share" and A.L["Nothing fits %s: every action would put more than a quarter of it on one item."]:format(money(amount or 0))
+        or A.L["Nothing fits: no bag space left."]
     elseif #res.steps == 0 then
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
         or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."]:format(money(minP))
         or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."]:format(pct(P.MIN_RETURN))
+        or res.noData > 0 and A.L["No prices steady enough to plan on. Scan in Auctionator, then look again."]
         or A.L["Nothing to invest in right now. Scan in Sniper, or check Crafts."]
       listMsg = msg
     end
@@ -403,11 +401,13 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      local why = guess and A.L["Sell chances are guesses: no sales of yours yet"]
-        or res.dropped > 0 and A.L["%d under %s left out · Expected: profit x chance to sell"]:format(res.dropped, pct(P.MIN_RETURN))
+      local why = res.dropped > 0 and A.L["%d under %s return or %s expected left out"]:format(res.dropped, pct(P.MIN_RETURN), money(P.MIN_NET))
         or A.L["Expected: each profit weighted by its chance to sell"]
       local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
-      view.noteFull, view.noteShort = small and (small .. " · " .. why) or why, small
+      local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady left out"]:format(res.noData) or nil
+      local parts = {}
+      for _, t in ipairs({ small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
+      view.noteFull, view.noteShort = table.concat(parts, " · "), small or noData
     end
     fitNote()
     list:SetEmptyText(listMsg or "")

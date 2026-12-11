@@ -248,8 +248,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     end
   end
 
-  -- rowData: the Crafts list row; bd: Crafting.Breakdown of it (its deposit is shown, not taken off the profit:
-  -- a deposit comes back when the product sells).
+  -- rowData: the Crafts list row; bd: Crafting.Breakdown of it. With the deal math (bd.expected) the profit is what a
+  -- craft is expected to bring (its chance to sell within a day, the deposit lost when it does not) less the materials.
   function d:Show(rowData, bd)
     self.row, self.bd = rowData, bd
     -- a redraw after Keep stepped to 0 (no row) keeps the set the row was in
@@ -268,8 +268,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     self.tiles.price.value:SetText(money(bd.gross and math.floor(bd.gross)))
     self.tiles.cut.label:SetText((L["AH cut %s"]:format(cutPct)):upper())
     self.tiles.cut.value:SetText(bd.cutAmt and S.Color("-" .. U.CoinsShort(bd.cutAmt), "red") or money(nil))
-    self.tiles.sell.label:SetText((L["Sells for"]):upper())
-    self.tiles.sell.value:SetText(money(bd.net))
+    self.tiles.sell.label:SetText((bd.expected and L["Expected"] or L["Sells for"]):upper())
+    self.tiles.sell.value:SetText(money(bd.expected or bd.net))
     self.tiles.cost.label:SetText((L["Materials"]):upper())
     self.tiles.cost.value:SetText(money(bd.cost))
     self.tiles.profit.label:SetText((bd.margin and L["Profit (%s)"]:format(string.format("%+.0f%%", bd.margin * 100)) or L["Profit"]):upper())
@@ -278,6 +278,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     if bd.unitSell then
       bits[#bits + 1] = L["%s each, %s"]:format((bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell),
         A.Crafting.SOURCE_LABEL[bd.sellSource] or bd.sellSource)
+    end
+    if bd.chance then
+      bits[#bits + 1] = L["%d%% sells within a day; the deposit is lost when it does not"]:format(math.floor(bd.chance * 100 + 0.5))
     end
     if bd.perHour then
       bits[#bits + 1] = L["%s an hour at your pace of %.1f crafts an hour"]:format(U.CoinsShort(bd.perHour), bd.craftsPerHour)

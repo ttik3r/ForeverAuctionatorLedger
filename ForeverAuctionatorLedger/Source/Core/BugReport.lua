@@ -151,7 +151,6 @@ end
 FACTS.plan = function(f, db, s)
   local P = A.Plan or {}
   f("horizon", try(P.Horizon, s))
-  f("reserve", isset(s.planReserve ~= nil))
   f("invest", isset(try(P.Invest, s) ~= nil))
   f("min profit", isset(try(P.MinProfit, s) ~= nil))
   f("free slots known", onoff(try(P.FreeSlots, db, char()) ~= nil))
@@ -265,7 +264,7 @@ FACTS.vendor = function(f, db, s)
   module(f, "vendor")
   local m = try(A.VendorDeals and A.VendorDeals.Margin)
   f("margin", m and (math.floor(m * 100 + 0.5) .. "%"))
-  f("gear", onoff(s.vendorGear ~= false))
+  f("gear", onoff(s.vendorGear == true)) -- VendorDeals.GearOn: off by default
   f("view", s.vendorView or "default")
   for _, k in ipairs({ "sniper", "crafts" }) do f(k, onoff(A.Modules.On(k))) end
 end

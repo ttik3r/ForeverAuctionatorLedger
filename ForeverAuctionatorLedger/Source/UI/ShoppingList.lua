@@ -1,5 +1,5 @@
 -- Shopping list window (FAL-321): a small movable window with the items on the Ledger's shopping list (Ledger/Shopping.lua,
--- mirrored to the Auctionator list "Ledger Shopping"). Opens from the minimap button's right-click menu and /fal shopping;
+-- mirrored to the Auctionator list "Ledger Shopping"). Opens from the minimap button's right-click menu, the Goblinomics tab row's Shopping list button and /fal shopping;
 -- adding an item from the item menu never opens it. Each row: click = search the item on the Auction House (a chat line
 -- says so when it is closed, no other window opens), right-click = the shared item menu, x = take it off. Clear empties the
 -- list after a confirmation. The mouse wheel scrolls a list longer than the window. Nothing here buys or posts.

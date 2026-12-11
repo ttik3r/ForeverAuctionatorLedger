@@ -129,6 +129,7 @@ function UI.CreateMarketView(parent, ctx)
   view:SetElementExtent(rowH)
   view:SetElementInitializer("AHLedgerRowTemplate", function(row, d)
     if not row.name then
+      row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
       row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
       row.sel:SetAllPoints(); S.SelectFill(row.sel)
       row.selBar = row:CreateTexture(nil, "ARTWORK")
@@ -153,7 +154,10 @@ function UI.CreateMarketView(parent, ctx)
         GameTooltip:Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-      row:SetScript("OnClick", function(self) if self.data then mv:SetGroup(self.data.id) end end)
+      row:SetScript("OnClick", function(self, button)
+        if not self.data then return end
+        if button == "RightButton" then mv:GroupMenu(self.data, self) else mv:SetGroup(self.data.id) end
+      end)
     end
     row.data = d
     row:SetHeight(rowH)
@@ -337,6 +341,25 @@ function UI.CreateMarketView(parent, ctx)
       root:CreateDivider()
       root:CreateCheckbox(L["Owned"], function() return self.fOwned end, function() self:SetFilter("fOwned", not self.fOwned) end)
       root:CreateCheckbox(L["Sold before"], function() return self.fSold end, function() self:SetFilter("fSold", not self.fSold) end)
+    end)
+  end
+
+  -- Right-click on a watch group row: send its items to an Auctionator shopping list named after the group. All watched
+  -- is the Market page's own watchlist, so an empty watchlist sends the default list the page shows (M.Watchlist).
+  -- Greyed out and labelled while Auctionator's shopping list API is missing.
+  function mv:GroupMenu(d, row)
+    if not A.Modules.On("shopping") then return end
+    UI.OpenMenu(row, function(_, root)
+      root:CreateTitle(d.name)
+      local can = A.History.CanCreateShoppingList()
+      local b = root:CreateButton(can and L["Send to Auctionator shopping list"] or L["Send to Auctionator shopping list (Auctionator not loaded)"], function()
+        local s = settings()
+        local keys
+        if d.id == "all" then keys = M.Watchlist(s, A.DB.Get(), time())
+        else keys = W.Items(s, d.id) end
+        UI.SendToShoppingList(d.name, keys)
+      end)
+      if not can and b and b.SetEnabled then b:SetEnabled(false) end
     end)
   end
 

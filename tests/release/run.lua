@@ -174,7 +174,8 @@ end
 O.onlyHit = {}
 
 -- Journeys whose answers depend on the client language run once more in each locale (the default run is enUS).
-local LOCALIZED = { ["help-and-links"] = true }
+local LOCALIZED = { ["help-and-links"] = true, ["settings-check-wrap"] = true, ["stats-crafts-per-hour"] = true,
+  ["stats-fees-bars"] = true, ["stats-capital-width"] = true }
 
 local function journeyUnit(j, locale)
   local u = { id = "journey:" .. j.name .. (locale and ("@" .. locale) or ""), suite = "journeys", cmds = {}, phases = j.phases }

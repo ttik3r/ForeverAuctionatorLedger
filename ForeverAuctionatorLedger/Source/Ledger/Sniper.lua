@@ -754,8 +754,11 @@ function S.SnipeTag(hit)
     profit = hit.estProfitUnit, cut = hit.cut, ah = hit.ah or A.Util.AH(), purpose = hit.purpose }
 end
 
--- The pending purchase's tag with Recorder/Purchase (again at the confirm: the time is the latest press).
-local function stash(p) if p and p.snipe and A.Purchase then A.Purchase.StashSnipe(p.itemID, p.snipe) end end
+-- The pending purchase's tag with Recorder/Purchase (again at the confirm: the time is the latest press), and the hit's
+-- link: the purchase's market price is that version's (random-suffix gear).
+local function stash(p)
+  if p and p.snipe and A.Purchase then A.Purchase.StashSnipe(p.itemID, p.snipe, p.hit and p.hit.link) end
+end
 
 local function removeHit(match)
   if not scan then return end

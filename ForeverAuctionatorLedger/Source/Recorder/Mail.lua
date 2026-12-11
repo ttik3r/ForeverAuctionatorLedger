@@ -68,6 +68,7 @@ function M.Classify(m)
   local itype = inv[1]
   if itype == "seller" or itype == "buyer" then
     local function num(v) return type(v) == "number" and A.Util.Readable(v) and v or nil end
+    local link = itype == "buyer" and A.Util.ReadableString(m.link, "mail item link") or nil
     return {
       delay = itype == "seller" and num(inv[8]) or nil, etaHour = itype == "seller" and num(inv[9]) or nil,
       etaMin = itype == "seller" and num(inv[10]) or nil,
@@ -75,7 +76,7 @@ function M.Classify(m)
       itemName = inv[2] or subjName, who = inv[3],
       bid = inv[4] or 0, deposit = inv[6] or 0, cut = inv[7] or 0,
       qty = inv[11] or subjCount or 1,
-      itemID = itype == "buyer" and A.Util.ItemIDFromLink(A.Util.ReadableString(m.link, "mail item link")) or nil,
+      itemID = link and A.Util.ItemIDFromLink(link) or nil, link = link,
     }
   end
   if subjKind == "expired" or subjKind == "cancelled" then
@@ -176,7 +177,7 @@ function M.Handle(m, scan, ev)
       moneyMismatch = mismatch })
   elseif ev.kind == "purchase" then
     A.Purchase.Record({ itemName = ev.itemName, qty = ev.qty, price = ev.bid,
-      seller = ev.who, t = t, itemID = ev.itemID })
+      seller = ev.who, t = t, itemID = ev.itemID, link = ev.link })
   else
     A.Match.RecordFailure(ev.kind, { itemName = ev.itemName, qty = ev.qty, t = t, itemID = ev.itemID, link = ev.link })
   end
@@ -202,6 +203,7 @@ function M.Upgrade(ev, t)
         r.price, r.seller = ev.bid, ev.who
         r.unit = r.qty > 0 and math.floor(ev.bid / r.qty) or ev.bid
         r.itemID = ev.itemID or r.itemID
+        r.link = ev.link or r.link
       end
       A.Data.Changed()
       return true

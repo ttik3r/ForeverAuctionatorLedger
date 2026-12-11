@@ -44,6 +44,7 @@ local function defaults()
     destroys = {},     -- { t, method = "de"|"mill"|"prospect", srcItemID, srcQty, results = {{itemID, qty}}, q?, il? }, see Ledger/Destroy
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     canDE = {},        -- [char] = true/false: knows Disenchanting, see Ledger/SellAdvisor
+    classes = {},      -- [char] = class file ("MAGE"), recorded at login: names in class colours, see Recorder/Gold
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
@@ -53,6 +54,8 @@ local function defaults()
     ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
     shopping = {},     -- { { itemID, name } }: the Ledger Shopping list, see Ledger/Shopping
     -- shoppingPending = true: its push to Auctionator waits for the AH to close or the next login, see Ledger/Shopping
+    -- shoppingLists = { [list name] = specs }: other Auctionator lists (a Market watch group) whose push waits the same way
+    -- shoppingSent = { [list name] = true }: the lists S.SendList has written, so a list of that name is the Ledger's, see Ledger/Shopping
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
     trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
   }
@@ -156,6 +159,7 @@ function DB.MigrateSettings(s)
   if s.goblinomics == true then s.goblinHintSeen = true end -- already in Goblinomics: no first-run pointer (Mode.Used)
   s.dealsMode, s.flipMargin = nil, nil
   s.planMinutes = nil -- Plan has no minutes cap any more
+  s.planReserve = nil -- nor a reserve: an empty Invest box is all the gold on hand
   if s.planHorizon ~= "week" then s.planHorizon = nil end
   if s.showTab ~= nil then -- the Auction House tab became a side panel
     if s.showTab == false and s.ahPanel == nil then s.ahPanel = false end
@@ -378,6 +382,7 @@ function DB.RepairKeys(db)
   merge("inv", invCombine)
   merge("owned", newerSnapshot)
   merge("canDE", eitherTrue)
+  merge("classes", eitherTrue)
   merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
@@ -462,7 +467,7 @@ function DB.MigrateRuleset(db)
     end
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
-  rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
+  rename("canDE", eitherTrue); rename("classes", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
@@ -954,7 +959,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -1108,6 +1113,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
+  AHLEDGER_DB.classes = old.classes or AHLEDGER_DB.classes
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
@@ -1115,6 +1121,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.shopping = old.shopping or AHLEDGER_DB.shopping
   AHLEDGER_DB.shoppingPending = old.shoppingPending
+  AHLEDGER_DB.shoppingLists = old.shoppingLists
+  AHLEDGER_DB.shoppingSent = old.shoppingSent
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart

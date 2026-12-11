@@ -74,6 +74,26 @@ function H.History(dbKey, fromDay)
   return out
 end
 
+-- The newest day (as H.History's day) a db key has a price on, nil without one: read off Auctionator's entry with no table
+-- built (a deal walk reads it for every gear key), else from H.History when the entry is not the shape Auctionator stores.
+function H.LastDay(dbKey)
+  local d = database()
+  if not d or not dbKey then return nil end
+  local e = d.db[tostring(dbKey)]
+  if type(e) == "table" and type(e.h) == "table" and type(e.l) == "table" then
+    local last
+    for k, high in pairs(e.h) do
+      local day, low = tonumber(k), e.l[k]
+      if day and (not last or day > last) and readable(high) and readable(low) and (tonumber(low) or tonumber(high)) then
+        last = day
+      end
+    end
+    return last
+  end
+  local h = H.History(dbKey)
+  return h[#h] and h[#h].day
+end
+
 local function availableFromEntry(d, dbKey, rawDay)
   local e = d.db[tostring(dbKey)]
   if type(e) ~= "table" or type(e.h) ~= "table" or type(e.l) ~= "table" or (e.a ~= nil and type(e.a) ~= "table") then
@@ -281,6 +301,27 @@ local function keysFromLink(link)
   return keysOut
 end
 
+-- Auctionator's key for a link's own version of the item, whether or not its database has prices for it: keys[1] of
+-- Utilities.DBKeyFromLink when it gives two keys ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"). Nil for an
+-- item id, an item without versions, and when Auctionator is missing or does not answer at once (the item not loaded).
+-- What records and snapshots keep: H.PriceKey turns it into the key to price by when they are read.
+function H.VersionKey(link)
+  if type(link) ~= "string" then return nil end
+  local ok, keys = pcall(keysFromLink, link)
+  local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
+  return type(k) == "string" and k or nil
+end
+
+-- The key to price one version of an item by: vkey (H.VersionKey) when Auctionator's database holds a price for it, else
+-- the item id's key, which holds the cheapest listing of any version.
+function H.PriceKey(itemID, vkey)
+  if vkey then
+    local d = database()
+    if d and type(d.db[vkey]) == "table" then return vkey end
+  end
+  return tostring(itemID)
+end
+
 -- db key for an item id or item link. A link of gear with a version of its own gets that version's key (random-suffix
 -- gear: "gr:<id>:<suffix>") when Auctionator's database holds a price for it, as Auctionator prices the link itself
 -- (GetAuctionPriceByItemLink: the first of its keys with a price). Without one it gets the basic key, the item id, which
@@ -289,16 +330,11 @@ end
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end
   if type(itemOrLink) ~= "string" then return nil end
-  local d = database()
-  if d then
-    local ok, keys = pcall(keysFromLink, itemOrLink)
-    local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
-    if type(k) == "string" and type(d.db[k]) == "table" then return k end
-  end
-  local ok, key = pcall(basicKey, itemOrLink)
-  if ok and key then return key end
-  local id = itemOrLink:match("item:(%d+)")
-  return id
+  local vkey = H.VersionKey(itemOrLink)
+  local ok, base = pcall(basicKey, itemOrLink)
+  if not (ok and base) then base = itemOrLink:match("item:(%d+)") end
+  if vkey and H.PriceKey(base, vkey) == vkey then return vkey end
+  return base
 end
 
 -- The home market price (H.HomePrice) of an item as its link prices it: the price of the link's own version
@@ -759,6 +795,17 @@ local function missingListError(err)
     if e:find(part, 1, true) then return true end
   end
   return false
+end
+
+-- Does Auctionator have a shopping list of that name? true / false from its list names, else from reading the list (a
+-- "no such list" error: false); nil when it cannot tell.
+function H.ShoppingListExists(listName)
+  local exists = listExists(listName)
+  if exists ~= nil then return exists end
+  local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+  if ok and type(items) == "table" then return true end
+  if not ok and missingListError(items) then return false end
+  return nil
 end
 
 -- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,

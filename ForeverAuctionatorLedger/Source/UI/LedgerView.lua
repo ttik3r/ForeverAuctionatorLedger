@@ -1,6 +1,6 @@
 -- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Bags,
 -- Stats), the global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode
--- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Activity, Plan, Market, Sniper,
+-- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Activity, Market, Plan, Sniper,
 -- Crafts, Disenchant, Vendor, Crates, Bags, Stats), with the range buttons and Filters only where the destination
 -- uses them. Switching the mode on lands on the Ledger page (with its From your tools card); switching it off returns
 -- to the ledger page that was open. A goldmaking tool whose module is off shows the Ledger page. Activity, Stats and
@@ -59,10 +59,10 @@ local SETTINGS = { key = "settings", label = L["Settings"], make = "CreateSettin
 local HELP = { key = "help", label = L["Help"], make = "CreateHelpPage" }
 local SETUP = { key = "setup", label = L["Setup"], make = "CreateSetupPage", full = true }
 
--- Goblinomics' trading row, in order: Ledger, Activity, Plan, Market, then the other Goldmaking tools, then Bags and
+-- Goblinomics' trading row, in order: Ledger, Activity, Market, Plan, then the other Goldmaking tools, then Bags and
 -- Stats (UI.GOLD_MODES: key, label). A page joins it only with modes.gob. key is what view.tradeTabs is keyed by (the
 -- tool's mode key, or the page name for Ledger, Activity, Market, Bags and Stats); page is the nav page it opens; mod
--- is the module that must be on (A.Modules) for the tab to show.
+-- is the module that must be on (A.Modules) for the tab to show. Tabs are saved and looked up by key, never by place.
 local function tradeDestinations()
   local gob = {}
   for _, p in ipairs(PAGES) do if p.modes.gob then gob[p.key] = true end end
@@ -72,9 +72,9 @@ local function tradeDestinations()
   end
   page("ledger", L["Ledger"])
   page("activity", L["Activity"])
+  page("market", L["Market"])
   for _, m in ipairs(UI.GOLD_MODES or {}) do
     list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1], mod = A.Modules.ForTool(m[1]) }
-    if m[1] == "plan" then page("market", L["Market"]) end
   end
   page("bags", L["Bags"])
   page("stats", L["Stats"])
@@ -330,6 +330,31 @@ function UI.CreateLedgerView(parent, opts)
   fitRangeDrop()
   rangeDrop:Hide()
   view.rangeDrop = rangeDrop
+
+  -- Goblinomics: Shopping list, a square icon button at the right end of the trading row (under the window's gold, ?
+  -- and cog), opens or closes the Shopping list window (UI/ShoppingList.lua, also /fal shopping). Shown while the
+  -- shopping module is on. An icon, not a label: the row keeps every tab at the default width. Ledger mode keeps its
+  -- row for Filters and the range.
+  local SHOP_SIZE, SHOP_GAP = 20, 3 -- the row has under 30 px to spare at the default width on pages with Filters
+  local shop = S.Button(nav, "", SHOP_SIZE, SHOP_SIZE, function()
+    local w = UI.ShoppingFrame and UI.ShoppingFrame()
+    if w and w:IsShown() then UI.CloseShopping() else UI.OpenShopping() end
+  end)
+  shop.icon = shop:CreateTexture(nil, "ARTWORK")
+  shop.icon:SetPoint("TOPLEFT", shop, "TOPLEFT", 2, -2)
+  shop.icon:SetPoint("BOTTOMRIGHT", shop, "BOTTOMRIGHT", -2, 2)
+  shop.icon:SetTexture("Interface\\Icons\\INV_Scroll_03") -- a written list
+  shop.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  shop:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText(L["Shopping list"])
+    GameTooltip:AddLine(L["Opens the Shopping list window. Also /fal shopping."], 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  shop:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  shop:Hide()
+  view.shopBtn = shop
   local fitNav
   local function gearDocked() return dockGear end
 
@@ -361,14 +386,22 @@ function UI.CreateLedgerView(parent, opts)
       gob:SetPoint("RIGHT", edge, "LEFT", -8, 0)
       edge = gob
     end
+    local showShop = A.Mode.Pro() and A.Modules.On("shopping") and view.page ~= "setup"
+    shop:SetShown(showShop)
+    if showShop then
+      shop:ClearAllPoints()
+      if edge then shop:SetPoint("RIGHT", edge, "LEFT", -SHOP_GAP, 0)
+      else shop:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
+      edge = shop
+    end
     filters:SetShown(showFilters)
     filters:ClearAllPoints()
-    if edge then filters:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+    if edge then filters:SetPoint("RIGHT", edge, "LEFT", edge == shop and -SHOP_GAP or -6, 0)
     else filters:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
     rangeDrop:SetShown(showRange)
     rangeDrop:ClearAllPoints()
     if showFilters then rangeDrop:SetPoint("RIGHT", filters, "LEFT", -RANGE_DROP_GAP, 0)
-    elseif edge then rangeDrop:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+    elseif edge then rangeDrop:SetPoint("RIGHT", edge, "LEFT", edge == shop and -SHOP_GAP or -6, 0)
     else rangeDrop:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
   end
 
@@ -406,12 +439,15 @@ function UI.CreateLedgerView(parent, opts)
     local w = nav:GetWidth() or 0
     -- Goblinomics: the trading row takes the width the controls on its right leave.
     local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth() + help:GetWidth() + 2) + (gobInNav and gob:GetWidth() + 8 or 0)
+    -- with the Shopping list icon the row keeps 8 px from it instead of 12 (FAL-365: every tab still fits at 960)
+    local margin = 12
+    if shop:IsShown() then right = right + shop:GetWidth() + SHOP_GAP; margin = 8 end
     if filters:IsShown() then right = right + filters:GetWidth() + 6 end
     if rangeDrop:IsShown() then right = right + rangeDrop:GetWidth() + RANGE_DROP_GAP end
     local full = 0
     for _, it in ipairs(tradeFlow.items) do full = full + it.b:GetWidth() + tradeFlow.gap end
     full = math.max(0, full - tradeFlow.gap)
-    local avail = w > 0 and w - (barNav and 6 or 0) - (view.navInset or 0) - 12 - right or 0
+    local avail = w > 0 and w - (barNav and 6 or 0) - (view.navInset or 0) - margin - right or 0
     local tabsW = avail > 0 and math.min(full + 1, math.max(1, avail)) or nil
     local rowH = tradeFlow.more:GetHeight()
     for _, it in ipairs(tradeFlow.items) do rowH = math.max(rowH, it.b:GetHeight()) end

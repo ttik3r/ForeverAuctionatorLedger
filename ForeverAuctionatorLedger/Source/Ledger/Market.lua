@@ -609,6 +609,25 @@ function M.FairPrice(itemID, now, ah)
   return M.ValueOf(tostring(itemID), now, nil, ah).value
 end
 
+-- What to price one version of an item by (FAL-358): its History.PriceKey when that differs from the item id's (a
+-- random-suffix version Auctionator has prices for: "gr:<id>:<suffix>"), else the item id itself. vkey is the version
+-- key a record or snapshot kept (History.VersionKey), nil for none. The valueOf / priceOf callbacks of the held stock,
+-- Flips, Results and Capture take either and price a key string by that key, an id by the item id.
+function M.PriceKey(itemID, vkey)
+  local H = A.History
+  if vkey and H and H.PriceKey then
+    local k = H.PriceKey(itemID, vkey)
+    if k ~= tostring(itemID) then return k end
+  end
+  return itemID
+end
+
+-- M.PriceKey of the version a link names (History.VersionKey); the item id without a link.
+function M.LinkPriceKey(itemID, link)
+  local H = A.History
+  return M.PriceKey(itemID, link and H and H.VersionKey and H.VersionKey(link))
+end
+
 -- Value after the cut: value - floor(value x cut), the sale's own rounding, the one every after-cut figure uses
 -- (Sniper profit, Sells for, stock value). The cut is `cut` when given (a fraction), else that of the AH kind
 -- (nil = faction).

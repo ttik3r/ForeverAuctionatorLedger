@@ -1,8 +1,8 @@
 -- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
--- bank window is open), mail (only while the mailbox is open). Counts by itemID go to
--- AHLEDGER_DB.inv; their value after the AH cut (Market.HeldValue: the 14-day median less the cut, as Stats >
--- Capital) goes to AHLEDGER_DB.worth once per WORTH_EVERY seconds. Container API names on Forever are
--- unverified: every call is guarded.
+-- bank window is open), mail (only while the mailbox is open). Counts by itemID, and the units of gear with a version
+-- of its own by version key (random-suffix gear), go to AHLEDGER_DB.inv; their value after the AH cut
+-- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to AHLEDGER_DB.worth once per
+-- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
 local A = AHLedger
 local R = {}
 A.InventoryRecorder = R
@@ -36,21 +36,34 @@ function R.BankIDs()
   return ids
 end
 
--- Sum item counts over containers. numSlots(bag) -> n; info(bag, slot) -> { itemID, stackCount } | nil.
+-- Units of one slot's item by its version (History.VersionKey of the link): versions[itemID][versionKey] += n.
+local function addVersion(versions, id, link, n)
+  local H = A.History
+  local vk = type(link) == "string" and H and H.VersionKey and H.VersionKey(link)
+  if not vk then return end
+  local v = versions[id] or {}
+  versions[id] = v
+  v[vk] = (v[vk] or 0) + n
+end
+
+-- Sum item counts over containers. numSlots(bag) -> n; info(bag, slot) -> { itemID, stackCount, hyperlink } | nil.
+-- Returns counts { [itemID] = n } and versions { [itemID] = { [versionKey] = n } } (gear with a version of its own).
 function R.Count(bagIDs, numSlots, info)
-  local counts = {}
+  local counts, versions = {}, {}
   for _, bag in ipairs(bagIDs) do
     local okN, n = pcall(numSlots, bag)
     if okN and type(n) == "number" then
       for slot = 1, n do
         local ok, it = pcall(info, bag, slot)
         if ok and type(it) == "table" and type(it.itemID) == "number" then
-          counts[it.itemID] = (counts[it.itemID] or 0) + (it.stackCount or 1)
+          local m = it.stackCount or 1
+          counts[it.itemID] = (counts[it.itemID] or 0) + m
+          addVersion(versions, it.itemID, it.hyperlink, m)
         end
       end
     end
   end
-  return counts
+  return counts, versions
 end
 
 -- Free slots of the general bags (bag family 0); profession bags only hold their own goods. numFree(bag) ->
@@ -70,28 +83,35 @@ local function containerApi()
   return C.GetContainerNumSlots, C.GetContainerItemInfo, C.GetContainerNumFreeSlots
 end
 
--- Mail attachments of the open inbox: { [itemID] = count }.
+-- Mail attachments of the open inbox: { [itemID] = count }, and versions as R.Count.
 function R.CountMail()
-  local counts = {}
-  if not GetInboxNumItems then return counts end
+  local counts, versions = {}, {}
+  if not GetInboxNumItems then return counts, versions end
   local okN, n = pcall(GetInboxNumItems)
-  if not okN or type(n) ~= "number" then return counts end
+  if not okN or type(n) ~= "number" then return counts, versions end
   local per = ATTACHMENTS_MAX_RECEIVE or 16
   for i = 1, n do
     for j = 1, per do
-      local id, qty
+      local id, qty, link
       if GetInboxItem then
         local ok, _, itemID, _, count = pcall(GetInboxItem, i, j)
         if ok then id, qty = itemID, count end
       end
-      if not id and GetInboxItemLink then
-        local ok, link = pcall(GetInboxItemLink, i, j)
-        if ok and type(link) == "string" then id = A.Util.ItemIDFromLink(link) end
+      if GetInboxItemLink then
+        local ok, l = pcall(GetInboxItemLink, i, j)
+        if ok and type(l) == "string" then
+          link = l
+          if not id then id = A.Util.ItemIDFromLink(l) end
+        end
       end
-      if type(id) == "number" then counts[id] = (counts[id] or 0) + (tonumber(qty) or 1) end
+      if type(id) == "number" then
+        qty = tonumber(qty) or 1
+        counts[id] = (counts[id] or 0) + qty
+        addVersion(versions, id, link, qty)
+      end
     end
   end
-  return counts
+  return counts, versions
 end
 
 -- Value of the current character's holdings into db.worth, at most every WORTH_EVERY seconds. The parts keep the
@@ -101,7 +121,7 @@ function R.Worth(force)
   if not force and now - R.state.lastWorthT < R.WORTH_EVERY then return end
   R.state.lastWorthT = now
   local db, char = A.DB.Get(), A.Util.Char()
-  local value, unpriced, parts = A.Inventory.Value(db, char, function(id) return A.Market.HeldValue(tostring(id), now, db) end, now)
+  local value, unpriced, parts = A.Inventory.Value(db, char, function(key) return A.Market.HeldValue(tostring(key), now, db) end, now)
   parts.unpriced = unpriced
   A.Inventory.RecordWorth(db, char, value, now, parts)
 end
@@ -111,7 +131,8 @@ function R.ScanBags()
   local numSlots, info, numFree = containerApi()
   if not numSlots then return end
   local db, char, now, bags = A.DB.Get(), A.Util.Char(), time(), R.BagIDs()
-  A.Inventory.Set(db, char, "bags", R.Count(bags, numSlots, info), now)
+  local counts, versions = R.Count(bags, numSlots, info)
+  A.Inventory.Set(db, char, "bags", counts, now, versions)
   if numFree then A.Inventory.SetFree(db, char, R.FreeSlots(bags, numFree), now) end
   if R.state.bankOpen then R.ScanBank() end
   R.Worth()
@@ -121,12 +142,14 @@ function R.ScanBank()
   if not (A.DB.ready and R.state.bankOpen) then return end
   local numSlots, info = containerApi()
   if not numSlots then return end
-  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", R.Count(R.BankIDs(), numSlots, info), time())
+  local counts, versions = R.Count(R.BankIDs(), numSlots, info)
+  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", counts, time(), versions)
 end
 
 function R.ScanMail()
   if not (A.DB.ready and R.state.mailOpen) then return end
-  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "mail", R.CountMail(), time())
+  local counts, versions = R.CountMail()
+  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "mail", counts, time(), versions)
 end
 
 -- Bag events come in bursts: scan once after they stop.

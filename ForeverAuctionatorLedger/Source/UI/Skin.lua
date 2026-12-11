@@ -16,6 +16,7 @@ UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin 
 UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 UI.GOBLIN_RING = "Interface\\AddOns\\" .. A.name .. "\\Media\\GoblinRing" -- the portrait medallion's ring while Goblinomics is on (scripts/goblin_ring.lua)
+UI.PAPER_PLANE = "Interface\\AddOns\\" .. A.name .. "\\Media\\PaperPlane" -- white, tinted: the Mail helper's To: button (scripts/paper_plane.lua)
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
@@ -1027,8 +1028,36 @@ function S.Dropdown(parent, opts)
   return dd
 end
 
+-- Esc: the client hides every shown frame named in UISpecialFrames at once. A frame that Esc closes and that dialogs
+-- open over (the window) registers with S.EscapeCloses; while a named dialog is shown its slot names no frame, so Esc
+-- closes the dialog alone. The slot is renamed in place, which leaves the other entries where they are, and named
+-- again a frame after the last dialog hides: the same Esc is still walking the list when the dialog's OnHide runs.
+local escNames, escShown = {}, {}
+local function escOff(name) return "AHLedgerEscOff" .. name end -- names no frame
+local function escSlots(on)
+  for name in pairs(escNames) do
+    local from, to = on and escOff(name) or name, on and name or escOff(name)
+    for i, v in ipairs(UISpecialFrames) do if v == from then UISpecialFrames[i] = to end end
+  end
+end
+local function escRestore() if not next(escShown) then escSlots(true) end end
+local function escTrack(d, shown)
+  local was = next(escShown) ~= nil
+  escShown[d] = shown or nil
+  local now = next(escShown) ~= nil
+  if now and not was then escSlots(false)
+  elseif was and not now then
+    if C_Timer and C_Timer.After then C_Timer.After(0, escRestore) else escRestore() end
+  end
+end
+
+function S.EscapeCloses(name)
+  escNames[name] = true
+  table.insert(UISpecialFrames, next(escShown) and escOff(name) or name)
+end
+
 -- Standalone dialog in the skin: a panel with a title (d:SetTitle) and a Close button over everything; Esc closes it
--- when it has a name. Content anchors to d below the 30 px title row.
+-- (and only it) when it has a name. Content anchors to d below the 30 px title row.
 function S.Dialog(name, w, h, title)
   local d = CreateFrame("Frame", name, UIParent)
   d:SetSize(w, h)
@@ -1045,7 +1074,12 @@ function S.Dialog(name, w, h, title)
   d.closeButton = S.Button(d, L["Close"], 70, 22, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
-  if name then table.insert(UISpecialFrames, name) end
+  if name then
+    table.insert(UISpecialFrames, name)
+    d:HookScript("OnShow", function(self) escTrack(self, true) end)
+    d:HookScript("OnHide", function(self) escTrack(self, false) end)
+    escTrack(d, d:IsShown())
+  end
   return d
 end
 

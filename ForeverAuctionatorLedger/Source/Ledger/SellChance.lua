@@ -104,6 +104,12 @@ function SC.Exposure(p, o, now)
     days = (math.max(stop, lastT) - t0) / 86400, closed = closed, lastT = lastT }
 end
 
+-- SC.Outcomes of a view's sales and failures, kept for the trade version (Data.TradeMemo, as Query.PostingList):
+-- a build per AH and a build in the next minute reuse it. Shared: read-only.
+local function outcomesOf(view)
+  return A.Data.TradeMemo(view, "scOutcomes", function(v) return SC.Outcomes(v.sales, v.failures) end)
+end
+
 -- Calls fn(p, x, itemID, name) for every posting of the window (SC.Exposure x, the filters above). ah: nil =
 -- every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others (untagged
 -- postings, recorded before the AH kind was stored, count as faction). Shared by Build and PriceCurve.
@@ -112,7 +118,7 @@ function SC.Each(db, now, ah, fn)
   local bw = ah == "blackwater"
   local startT = now - SC.WINDOW_DAYS * 86400
   local view = A.Archive.View(db, startT)
-  local o = SC.Outcomes(view.sales, view.failures)
+  local o = outcomesOf(view)
   for _, p in ipairs(Q.PostingList(view, startT)) do
     if (p.t or 0) >= startT and (not ah or (p.ah == "blackwater") == bw) and not Q.IsIgnored(p.char) then
       local x = SC.Exposure(p, o, now)
@@ -124,13 +130,25 @@ function SC.Each(db, now, ah, fn)
   end
 end
 
--- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, lastT }; created when nil); returns e.
+-- The parts of SC.Build(db, now, ah) that every AH shares, as steps (fn()) for a caller that spreads its work over
+-- frames (DEDeals' walk): the window's posting list, then the outcomes, both kept for the trade version. A build
+-- after them is the pass over the postings only.
+function SC.Steps(db, now)
+  db = db or A.DB.Get()
+  local startT = now - SC.WINDOW_DAYS * 86400
+  return { function() A.Query.PostingList(A.Archive.View(db, startT), startT) end,
+    function() outcomesOf(A.Archive.View(db, startT)) end }
+end
+
+-- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, closed (postings sold out, cancelled or ended),
+-- lastT }; created when nil); returns e.
 function SC.Add(e, x)
-  if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, lastT = 0 } end
+  if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, closed = 0, lastT = 0 } end
   e.sold = e.sold + x.sold
   e.unitDays = e.unitDays + x.unitDays
   e.hours = e.hours + x.days * 24
   e.posts = e.posts + 1
+  if x.closed then e.closed = e.closed + 1 end
   if x.lastT > e.lastT then e.lastT = x.lastT end
   return e
 end
@@ -213,13 +231,14 @@ function SC.FromCounts(S, H, lambda0, hours, maxPrior)
 end
 
 -- Chance info of an exposure summary e (SC.Add; nil = no postings, the prior only) within `hours`: FromCounts
--- plus sold, unitDays, hours (listed), posts, ageDays (since the last posting or sale, nil without data), confidence,
--- horizon (= hours asked), text.
+-- plus sold, unitDays, hours (listed), posts, closed, ageDays (since the last posting or sale, nil without data),
+-- confidence, horizon (= hours asked), text.
 function SC.FromSummary(e, lambda0, hours, now)
   local S, H = e and e.sold or 0, e and e.unitDays or 0
   local r = SC.FromCounts(S, H, lambda0, hours, SC.PRIOR_SALES)
   local conf = SC.Confidence(e, now)
   r.sold, r.unitDays, r.hours, r.posts = S, H, e and e.hours or 0, e and e.posts or 0
+  r.closed = e and e.closed or 0
   r.ageDays = e and e.lastT > 0 and (now - e.lastT) / 86400 or nil
   r.confidence, r.horizon = conf, hours
   if conf == "inferred" then
@@ -242,7 +261,7 @@ function SC.Chance(itemID, opts)
   local n = opts.name and b.byName[opts.name]
   if e and n then
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
-      posts = e.posts + n.posts, lastT = math.max(e.lastT, n.lastT) }
+      posts = e.posts + n.posts, closed = e.closed + n.closed, lastT = math.max(e.lastT, n.lastT) }
   end
   local speed = itemID and b.speeds and b.speeds[itemID]
   local prior = speed and speed.prior

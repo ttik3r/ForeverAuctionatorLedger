@@ -354,12 +354,13 @@ local function itemInfo(item)
   return safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, item.link or item.itemID)
 end
 
--- This character's Enchanting skill is known and below what the item's level needs (DEDeals.SkillNeeded).
+-- This character's Enchanting skill is known and below what the item's level and quality need (DEDeals.SkillNeeded).
 local function skillTooLow(ctx, item)
   local C, DD = A.Crafting, A.DEDeals
   local skill = C and DD and C.Skill(ctx.db, U.Char(), DD.PROFESSION)
   if type(skill) ~= "number" then return false end
-  local need = DD.SkillNeeded((select(4, itemInfo(item))))
+  local _, _, quality, ilvl = itemInfo(item)
+  local need = DD.SkillNeeded(ilvl, quality)
   return need ~= nil and skill < need
 end
 

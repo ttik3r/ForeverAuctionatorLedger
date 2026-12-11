@@ -75,6 +75,11 @@ return function(A, eq, fresh, NOW)
   eq(A.Stats.Compute(db, "30d", nil, NOW).listings.saleRate, 0.75, "Stats listings")
   local M = A.Market
   eq(M.ItemStats(M.ItemRecords(db, { itemID = 800, name = "Rate Leaf" }, nil)).saleRate, 0.75, "Market detail")
+  -- closed postings (DealMath.OwnScale's weight): sold, expired and cancelled ones; an open one is not
+  post(800, "Rate Leaf", NOW - HOUR)
+  A.Data.Changed()
+  local c800 = SC.Chance(800, { db = db, now = NOW })
+  eq(c800.posts, 9, "9 postings"); eq(c800.closed, 8, "3 sold, 1 expired and 4 cancelled are closed; the open one is not")
 
   -- ## One item, one chance: tooltip line, verdict, AH panel hint, price advice, Sniper buy list, Results
   reset()

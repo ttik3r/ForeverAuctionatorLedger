@@ -1,8 +1,11 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
--- Saved data stays small: counts by itemID only.
+-- Saved data stays small: counts by itemID, and version keys only for gear that has a version of its own.
 --   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
 --                             slots), t = { bags=, bank=, mail=, free= }, worth = parts of the last
---                             recorded value (see I.Value) plus t and unpriced (items without a price)
+--                             recorded value (see I.Value) plus t and unpriced (items without a price),
+--                             versions = { bags = {[itemID] = {[versionKey] = n}}, bank =, mail = } (FAL-358:
+--                             units of random-suffix gear by History.VersionKey; a location without any is absent,
+--                             and snapshots from before it have none) }
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
@@ -33,8 +36,16 @@ local function same(a, b)
   return true
 end
 
--- Replace one location's counts for a character ({[itemID] = n}, zero counts dropped).
-function I.Set(db, char, loc, counts, t)
+local function sameVersions(a, b)
+  if a == nil or b == nil then return a == b end
+  for id, v in pairs(a) do if not same(b[id], v) then return false end end
+  for id in pairs(b) do if a[id] == nil then return false end end
+  return true
+end
+
+-- Replace one location's counts for a character ({[itemID] = n}, zero counts dropped). versions ({[itemID] =
+-- {[versionKey] = n}}, Recorder/Inventory.R.Count) replaces that location's versions; nil or empty clears them.
+function I.Set(db, char, loc, counts, t, versions)
   if not (db and char and I.LOC_LABEL[loc] and loc ~= "ah") then return end
   db.inv = db.inv or {}
   local c = db.inv[char] or { t = {} }
@@ -44,9 +55,51 @@ function I.Set(db, char, loc, counts, t)
   for id, n in pairs(counts or {}) do
     if type(id) == "number" and type(n) == "number" and n > 0 then clean[id] = n end
   end
-  if not same(c[loc], clean) then I.rev = I.rev + 1 end
+  local vers
+  for id, v in pairs(type(versions) == "table" and versions or {}) do
+    if clean[id] and type(v) == "table" then
+      local cv
+      for vk, n in pairs(v) do
+        if type(vk) == "string" and type(n) == "number" and n > 0 then cv = cv or {}; cv[vk] = n end
+      end
+      if cv then vers = vers or {}; vers[id] = cv end
+    end
+  end
+  if not same(c[loc], clean) or not sameVersions(c.versions and c.versions[loc], vers) then I.rev = I.rev + 1 end
   c[loc] = clean
   c.t[loc] = t
+  if vers then
+    c.versions = c.versions or {}
+    c.versions[loc] = vers
+  elseif c.versions then
+    c.versions[loc] = nil
+    if next(c.versions) == nil then c.versions = nil end
+  end
+end
+
+-- The versions of one location of a character's snapshot ({[itemID] = {[versionKey] = n}}), nil when it has none.
+function I.VersionsAt(inv, loc)
+  local v = type(inv) == "table" and inv.versions
+  return type(v) == "table" and v[loc] or nil
+end
+
+-- Units of an item by what they are priced by: fn(key, m, id, a, b) for the units of each version with a price of its
+-- own (key: Market.PriceKey, a "gr:<id>:<suffix>" string) and once for the rest (key: the item id). n units in all;
+-- vers {[versionKey] = m} or nil (old snapshots and records, items without versions: all n at the item id).
+function I.Split(id, n, vers, fn, a, b)
+  if type(n) ~= "number" then return end
+  if type(vers) == "table" then
+    local M = A.Market
+    for vk, m in pairs(vers) do
+      local key = M.PriceKey(id, vk)
+      if key ~= id and type(m) == "number" and m > 0 and n > 0 then
+        m = math.min(m, n)
+        fn(key, m, id, a, b)
+        n = n - m
+      end
+    end
+  end
+  if n > 0 then fn(id, n, id, a, b) end
 end
 
 -- Free general bag slots of a character at time t (Recorder/Inventory.R.FreeSlots); the Plan's bag cap.
@@ -61,10 +114,13 @@ function I.SetFree(db, char, free, t)
   c.free, c.t.free = free, t
 end
 
--- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings.
-function I.ListedByChar(db, now)
-  local out = {}
+-- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings. With withVersions, also
+-- { [char] = { [itemID] = { [versionKey] = n } } }: the units of gear with a version of its own (History.VersionKey of
+-- the posting's link).
+function I.ListedByChar(db, now, withVersions)
+  local out, vers = {}, withVersions and {} or nil
   local Q = A.Query
+  local H = withVersions and A.History
   for _, p in ipairs(Q.OpenPostings(db)) do
     if p.char then
       local hours = Q.DURATION_HOURS[p.duration]
@@ -73,12 +129,21 @@ function I.ListedByChar(db, now)
         if id then
           local m = out[p.char] or {}
           out[p.char] = m
-          m[id] = (m[id] or 0) + (p.remaining or p.qty or 0)
+          local n = p.remaining or p.qty or 0
+          m[id] = (m[id] or 0) + n
+          local vk = H and H.VersionKey and n > 0 and H.VersionKey(p.link)
+          if vk then
+            local c = vers[p.char] or {}
+            vers[p.char] = c
+            local v = c[id] or {}
+            c[id] = v
+            v[vk] = (v[vk] or 0) + n
+          end
         end
       end
     end
   end
-  return out
+  return out, vers
 end
 
 -- Who owns an item: { total, chars = { { char, bags, bank, mail, ah, total } } }, current character
@@ -108,30 +173,43 @@ function I.Owned(db, itemID, now, cur)
   return R
 end
 
--- Value of one character's holdings: bags, bank, mail and open auctions at priceOf(itemID) (copper
--- or nil). classOf(itemID) -> classID (default StatsMore.ClassOf). Returns value, unpriced (items
+-- Value of one character's holdings: bags, bank, mail and open auctions at priceOf(key) (copper or nil), key the item
+-- id, or a version's own price key for the units of random-suffix gear (I.Split; a version without a price of its own
+-- takes the item id's). classOf(itemID) -> classID (default StatsMore.ClassOf). Returns value, unpriced (items
 -- without a price), parts = { mat, gear, cons, other } (copper per category, summing to value).
 function I.Value(db, char, priceOf, now, classOf)
   classOf = classOf or (A.StatsMore and A.StatsMore.ClassOf) or function() return nil end
   local inv = db.inv and db.inv[char] or {}
-  local listed = I.ListedByChar(db, now)[char] or {}
-  local total, unpriced, cache = 0, 0, {}
+  local listedAll, versAll = I.ListedByChar(db, now, true)
+  local listed, listedVers = listedAll[char] or {}, versAll[char] or {}
+  local total, unpriced, cache, missed = 0, 0, {}, false
   local parts = { mat = 0, gear = 0, cons = 0, other = 0 }
-  local function add(id, n)
-    local p = cache[id]
-    if p == nil then p = priceOf(id) or false; cache[id] = p end
+  local function price(key)
+    local p = cache[key]
+    if p == nil then p = priceOf(key) or false; cache[key] = p end
+    return p
+  end
+  local function add(key, n, id)
+    local p = price(key)
+    if not (p and p > 0) and key ~= id then p = price(id) end
     if p and p > 0 then
       local cat = I.Category(classOf(id))
       total = total + p * n
       parts[cat] = parts[cat] + p * n
-    else
+    elseif not missed then -- one count per item and place, however many versions it is split into
+      missed = true
       unpriced = unpriced + 1
     end
   end
-  for _, loc in ipairs(I.LOCS) do
-    for id, n in pairs(inv[loc] or {}) do add(id, n) end
+  local function split(id, n, vers)
+    missed = false
+    I.Split(id, n, vers, add)
   end
-  for id, n in pairs(listed) do add(id, n) end
+  for _, loc in ipairs(I.LOCS) do
+    local vers = I.VersionsAt(inv, loc) or {}
+    for id, n in pairs(inv[loc] or {}) do split(id, n, vers[id]) end
+  end
+  for id, n in pairs(listed) do split(id, n, listedVers[id]) end
   return total, unpriced, parts
 end
 
