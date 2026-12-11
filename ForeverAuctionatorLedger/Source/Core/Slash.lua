@@ -77,7 +77,8 @@ local function handler(msg)
   elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "farming" or cmd == "market" or cmd == "stats" or cmd == "bags"
     or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
     if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
-    if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print(L["window not available"]) end
+    if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then return A.Print(L["window not available"]) end
+    if cmd == "farming" and A.Mode.Pro() then A.Print(L["Farming is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."]) end
   elseif cmd == "plan" and A.Mode.Pro() then
     local page = A.UI and A.UI.OpenPage and A.UI.OpenPage("goldmaking") and A.UI.sniperPage
     if page then page:SetMode("plan") else A.Print(L["window not available"]) end

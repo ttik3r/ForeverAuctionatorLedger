@@ -2790,6 +2790,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Lvl"] = "Ур."
   L["Zone"] = "Зона"
   L["Killed in an instance"] = "Убит в подземелье"
+  L["Farming is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."] = "Фарм — вкладка режима Ledger: здесь она открывается без вкладки; /fal pro off покажет её в ряду вкладок."
   L["Per kill"] = "За убийство"
   L["No mobs match these filters."] = "Нет мобов под эти фильтры."
   L["Drop finder"] = "Поиск добычи"

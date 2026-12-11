@@ -2790,6 +2790,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Lvl"] = "等级"
   L["Zone"] = "区域"
   L["Killed in an instance"] = "在副本中击杀"
+  L["Farming is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."] = "刷材料是 Ledger 模式的标签页：在这里打开时没有标签；/fal pro off 会在标签栏中显示它。"
   L["Per kill"] = "每次击杀"
   L["No mobs match these filters."] = "没有符合这些筛选的怪物。"
   L["Drop finder"] = "掉落查找"

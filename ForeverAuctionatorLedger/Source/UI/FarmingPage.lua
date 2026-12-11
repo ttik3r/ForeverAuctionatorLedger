@@ -16,6 +16,7 @@ local U, Q, F = A.Util, A.Query, A.Farming
 local BAR_H = 24
 local GAP = 4
 local NEAR = 5 -- Near my level: mobs within this many levels of yours
+local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
 
 local KIND_LABEL = { herb = L["Herbs"], ore = L["Mining"], skin = L["Skinning"], cloth = L["Cloth"], fish = L["Fishing"],
   chest = L["Chests"] }
@@ -418,14 +419,29 @@ function UI.CreateFarmingPage(parent, ctx)
     self:RefreshDetail()
   end
 
-  -- The data of the range, character filter and gather kind, rebuilt when one of them or the data changes.
+  -- The data of the range, character filter and gather kind. A pick (those, or UI.ChangedNow) rebuilds it at once; new
+  -- records only every REBUILD seconds while the page shows, since a loot pickup changes the data while farming and
+  -- the walk covers the whole loot history. A hidden window does nothing (LedgerView marks it dirty).
   function page:Data()
     local db, now = A.DB.Get(), time()
     local range, char, extra = UI.Range(), UI.state.char, UI.Extra()
     local rk = type(range) == "table" and ((range.start or "") .. "-" .. (range.stop or "")) or tostring(range)
-    local key = table.concat({ tostring(A.Data and A.Data.version), rk, tostring(char), tostring(self.kind),
-      tostring(extra and extra.ah) }, "|")
-    if self.cache and self.cache.key == key then return self.cache end
+    local pick = table.concat({ rk, tostring(char), tostring(self.kind), tostring(extra and extra.ah), tostring(UI.nowStamp) }, "|")
+    local v, c = A.Data and A.Data.version, self.cache
+    if c and c.pick == pick then
+      if c.v == v then return c end
+      local wait = c.at + REBUILD - GetTime()
+      if wait > 0 and C_Timer and C_Timer.After then
+        if not self.rebuildPending then
+          self.rebuildPending = true
+          C_Timer.After(wait, function()
+            self.rebuildPending = false
+            if f:IsVisible() then self:Refresh() end
+          end)
+        end
+        return c
+      end
+    end
     local scope = Q.RealmScope(extra)
     local loot = Q.Filter(A.Archive.LootList(db), range, char, now, scope)
     Q.SortByTime(loot) -- the archive's months come in any order
@@ -434,7 +450,7 @@ function UI.CreateFarmingPage(parent, ctx)
       if r.kind == "loot" then coins[#coins + 1] = r end
     end
     local price = pricer(db, now)
-    self.cache = { key = key, now = now, price = price, G = F.Gathering(loot, { price = price, kind = self.kind }),
+    self.cache = { pick = pick, v = v, at = GetTime(), now = now, price = price, G = F.Gathering(loot, { price = price, kind = self.kind }),
       mobs = F.Mobs(loot, coins, { price = price }) }
     return self.cache
   end

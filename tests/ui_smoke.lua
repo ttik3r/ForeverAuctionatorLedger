@@ -413,6 +413,35 @@ do
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
   checkNoErrors("farming mobs")
+  do -- new records rebuild the shown page at most every few seconds; a pick rebuilds it at once
+    A.UI.ChangedNow(); tickSeconds(0.5)
+    local c0 = fp.cache
+    check(c0 and c0.v == A.Data.version, "a pick rebuilds the Farming data at once")
+    A.Data.OtherChanged(); tickSeconds(1)
+    check(fp.cache == c0, "a loot pickup does not rebuild the Farming data at once")
+    tickSeconds(5)
+    check(fp.cache ~= c0 and fp.cache.v == A.Data.version, "the Farming data catches up with new records within a few seconds")
+    local c1 = fp.cache
+    A.Data.OtherChanged(); tickSeconds(0.5)
+    click(visibleButton("Mining"), "Mining chip"); tickSeconds(0.5)
+    check(fp.cache ~= c1 and fp.cache.v == A.Data.version, "a gather chip rebuilds at once, new records included")
+    click(visibleButton("All"), "All chip"); tickSeconds(0.5)
+  end
+  do -- /fal farming in Goblinomics mode opens the page with no tab and says it is a Ledger-mode tab
+    local oldPrint, printed, wasPro = A.Print, {}, A.Mode.Pro()
+    A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    A.Mode.Set(false); tickSeconds(0.3)
+    PG.slash("/fal farming"); tickSeconds(0.3)
+    local ledgerHint = #printed
+    A.Mode.Set(true); tickSeconds(0.3); printed = {}
+    PG.slash("/fal farming"); tickSeconds(0.3)
+    A.Print = oldPrint
+    check(ledgerHint == 0, "/fal farming says nothing in Ledger mode")
+    check(view.page == "farming" and visible(fp.frame), "/fal farming opens the Farming page in Goblinomics mode")
+    check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal farming in Goblinomics mode names it a Ledger-mode tab, got " .. tostring(printed[1]))
+    A.Mode.Set(wasPro); tickSeconds(0.3)
+  end
+  checkNoErrors("farming refresh and slash")
   A.UI.SetRange(savedRange); A.UI.ChangedNow()
   goTo("Ledger", "ledger")
 end

@@ -126,4 +126,22 @@ return function(A, eq)
     eq(#rd, 2, "only mobs you killed"); eq(rd[1].itemID, 3, "by gold per kill"); near(rd[1].perKill, 5, "1000 x 0.5%")
     eq(rd[2].n, 0, "never looted it yourself"); eq(rd[2].m, 3, "of the wolf's kills")
   end
+
+  -- ## cost: a long grind of one mob. Joining each coin to its corpse looked at every item time of the mob, so 60k
+  -- kills took minutes in Lua 5.1 and over a second in luajit; sorted times and a binary search take a tenth of a
+  -- second. The loot comes newest first.
+  do
+    local N, loot, coins = 60000, {}, {}
+    for i = N, 1, -1 do
+      local t = i * 30
+      loot[#loot + 1] = { t = t, char = "A", itemID = 1, qty = 1, source = "mob", sourceName = "Boar", guid = "C-" .. i }
+      coins[#coins + 1] = { t = t + 1, char = "A", amount = 10, source = "Boar" } -- its corpse's coin
+      if i % 2 == 0 then coins[#coins + 1] = { t = t + 15, char = "A", amount = 5, source = "Boar" } end -- a coin-only corpse
+    end
+    local t0 = os.clock()
+    local mobs = F.Mobs(loot, coins, { price = price })
+    local took = os.clock() - t0
+    eq(mobs[1].kills, N + N / 2, "60k corpses with items and 30k coin-only corpses")
+    eq(took < 1, true, "60k kills and 90k coins in under a second (took " .. string.format("%.3f", took) .. " s)")
+  end
 end

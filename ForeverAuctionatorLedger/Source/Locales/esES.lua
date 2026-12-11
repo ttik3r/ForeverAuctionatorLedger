@@ -2790,6 +2790,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Lvl"] = "Nv"
   L["Zone"] = "Zona"
   L["Killed in an instance"] = "Muerto en una instancia"
+  L["Farming is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."] = "Recolección es una pestaña del modo Ledger: se abre aquí sin pestaña; /fal pro off la muestra en la fila de pestañas."
   L["Per kill"] = "Por muerte"
   L["No mobs match these filters."] = "Ningún enemigo cumple estos filtros."
   L["Drop finder"] = "Buscador de botín"

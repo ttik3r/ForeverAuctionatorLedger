@@ -230,16 +230,26 @@ function F.Mobs(loot, coins, opts)
       if r.inst then m.inst = true end
     end
   end
-  -- coin: a corpse of its own unless items of the same mob were looted within COIN_JOIN seconds
+  -- coin: a corpse of its own unless items of the same mob were looted within COIN_JOIN seconds. Each character's
+  -- item times are sorted once and each coin finds its nearest one by binary search: O((n + c) log n), so a long
+  -- grind of one mob stays cheap.
+  for _, m in ipairs(mobs) do
+    for _, times in pairs(m.times) do table.sort(times) end
+  end
+  local function near(times, t)
+    local lo, hi = 1, #times -- the first time at or after t - COIN_JOIN
+    while lo <= hi do
+      local mid = math.floor((lo + hi) / 2)
+      if times[mid] < t - F.COIN_JOIN then lo = mid + 1 else hi = mid - 1 end
+    end
+    return times[lo] ~= nil and times[lo] <= t + F.COIN_JOIN
+  end
   for _, r in ipairs(coins or {}) do
     local m = type(r.source) == "string" and byName[r.source] or nil
     if m and type(r.amount) == "number" and r.amount > 0 then
       m.coin = m.coin + r.amount
-      local joined = false
-      for _, t in ipairs(m.times[r.char or ""] or {}) do
-        if math.abs(t - (r.t or 0)) <= F.COIN_JOIN then joined = true; break end
-      end
-      if not joined then m.kills = m.kills + 1 end
+      local times = m.times[r.char or ""]
+      if not (times and near(times, r.t or 0)) then m.kills = m.kills + 1 end
     end
   end
   for _, m in ipairs(mobs) do
