@@ -797,6 +797,17 @@ local function missingListError(err)
   return false
 end
 
+-- Does Auctionator have a shopping list of that name? true / false from its list names, else from reading the list (a
+-- "no such list" error: false); nil when it cannot tell.
+function H.ShoppingListExists(listName)
+  local exists = listExists(listName)
+  if exists ~= nil then return exists end
+  local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+  if ok and type(items) == "table" then return true end
+  if not ok and missingListError(items) then return false end
+  return nil
+end
+
 -- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,
 -- a new item is added by creating the list again (CreateShoppingList replaces a list) with the old
 -- entries plus the new one. The list is created with the one entry only when it does not exist (its name
