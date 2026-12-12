@@ -19,7 +19,7 @@ local Q, M, U = A.Query, A.Market, A.Util
 local DD = A.DeskData
 
 -- Row heights are the stock ones; Skin.RowH scales them for compact themes.
-local RECENT_MAX, RECENT_ROW_H = 40, 17 -- the newest events shown, as many as there is room for
+local RECENT_MAX, RECENT_ROW_H = 100, 17 -- the newest events the list scrolls through; older ones are in Activity (a bounded query, one screen of rows)
 -- Where gold came from: rows built (the AH and every Other kind) and the in / out bar's width range (narrower: no bar)
 local SRC_MAX, SRC_ROW_H, SRC_BAR_MIN, SRC_BAR_MAX = 12, 16, 24, 64
 local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
@@ -172,15 +172,21 @@ function UI.CreateLedgerPage(parent, ctx)
   farm:Hide()
   page.farming = farm
 
-  local events, recentFit = {}, 0
+  local events, recentNow, recentExtent = {}, 0, RECENT_ROW_H
   local renderRecent
 
-  -- Rows are built on demand, up to RECENT_MAX, as the page grows.
+  -- The list scrolls (wheel and scroll bar, as the other lists): a ScrollBox builds only the rows on screen
+  -- and reuses them; rrows holds those built.
+  local scrollBox = CreateFrame("Frame", nil, recent, "WowScrollBoxList")
+  local scrollBar = CreateFrame("EventFrame", nil, recent, "MinimalScrollBar")
+  scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
+  scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
+  local recentView = CreateScrollBoxListLinearView()
+  recentView:SetElementExtent(RECENT_ROW_H)
+  page.recentBox = scrollBox
   local rrows = {}
   page.recentRows = rrows
-  local function recentRow(i)
-    if rrows[i] then return rrows[i] end
-    local r = CreateFrame("Button", nil, recent)
+  local function buildRow(r)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     S.SetColor(r:GetHighlightTexture(), C.hi)
     r.ago = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
@@ -211,9 +217,27 @@ function UI.CreateLedgerPage(parent, ctx)
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    rrows[i] = r
-    return r
+    rrows[#rrows + 1] = r
   end
+  local function fillRow(r, e)
+    if not r.built then r.built = true; buildRow(r) end
+    r.icon:SetSize(math.min(14, recentExtent - 2), math.min(14, recentExtent - 2))
+    r.ago:SetText(U.Ago(recentNow - (e.t or recentNow)))
+    r.e = e
+    r.badge:SetKind(e.kind)
+    r.icon:SetShown(not e.other)
+    if e.other then
+      r.name:SetText(A.Other.SourceText(e.source, e.kind))
+      r.qty:SetText("")
+    else
+      r.icon:Set(e.itemID or e.link, e.itemName)
+      r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
+      r.qty:SetText(A.L["x%s"]:format(e.qty))
+    end
+    r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
+  end
+  recentView:SetElementInitializer("AHLedgerRowTemplate", fillRow)
+  ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, recentView)
   local recentEmpty = S.Text(recent, S.FONT_DISABLE, "CENTER")
   recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)
   recentEmpty:SetText(A.L["No activity recorded yet"])
@@ -726,15 +750,12 @@ function UI.CreateLedgerPage(parent, ctx)
     y = y + midH + GAP
 
     place(recent, 0, y, W, recentH)
-    recentFit = math.max(1, math.min(RECENT_MAX, math.floor((recentH - headH - padB) / rh)))
-    for i = 1, recentFit do
-      local r = recentRow(i)
-      r:SetHeight(rh)
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", recent, "TOPLEFT", 4, -headH - (i - 1) * rh)
-      r:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -4, -headH - (i - 1) * rh)
-      r.icon:SetSize(math.min(14, rh - 2), math.min(14, rh - 2))
-    end
+    scrollBox:ClearAllPoints()
+    scrollBox:SetPoint("TOPLEFT", recent, "TOPLEFT", 4, -headH)
+    -- whole rows only: no half row at the bottom, at rest or scrolled to the end
+    local room = recentH - headH - padB
+    scrollBox:SetPoint("BOTTOMRIGHT", recent, "BOTTOMRIGHT", -16, padB + room - math.max(1, math.floor(room / rh)) * rh)
+    if rh ~= recentExtent then recentExtent = rh; recentView:SetElementExtent(rh) end
     more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
     more:SetSize(more.fs:GetStringWidth() + 8, 16)
     -- the farming line only where it fits beside the heading and the link
@@ -852,7 +873,7 @@ function UI.CreateLedgerPage(parent, ctx)
     self:RefreshPanels(db, now, range, char, extra)
     self:RefreshCard()
 
-    -- Recent activity (newest first, AH and other gold): the most the list can hold, so a taller page needs no new query
+    -- Recent activity (newest first, AH and other gold): RECENT_MAX events, so a taller page or a scroll needs no new query
     events = DD.Recent(db, char, now, extra, RECENT_MAX)
     if #events == 0 then
       local hint = UI.FilterHint()
@@ -960,26 +981,8 @@ function UI.CreateLedgerPage(parent, ctx)
   end
 
   function renderRecent(now)
-    now = now or time()
-    for i, r in ipairs(rrows) do
-      local e = i <= recentFit and events[i] or nil
-      r:SetShown(e ~= nil)
-      if e then
-        r.ago:SetText(U.Ago(now - (e.t or now)))
-        r.e = e
-        r.badge:SetKind(e.kind)
-        r.icon:SetShown(not e.other)
-        if e.other then
-          r.name:SetText(A.Other.SourceText(e.source, e.kind))
-          r.qty:SetText("")
-        else
-          r.icon:Set(e.itemID or e.link, e.itemName)
-          r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
-          r.qty:SetText(A.L["x%s"]:format(e.qty))
-        end
-        r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
-      end
-    end
+    recentNow = now or time()
+    scrollBox:SetDataProvider(CreateDataProvider(events), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
   end
 
   function page:Export()
