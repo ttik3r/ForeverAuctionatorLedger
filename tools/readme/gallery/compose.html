@@ -78,7 +78,14 @@ fetch('shots.json').then(r => r.json()).then(list => {
       st = `<div class="win" style="left:0;top:0"><img src="${CAP}${s.pieces[0][0]}.png"></div><div class="chip" style="left:0;top:632px">${s.pieces[0][1]}</div>
             <div class="win" style="right:0;top:44px"><img src="${CAP}${s.pieces[1][0]}.png"></div><div class="chip" style="right:0;top:676px">${s.pieces[1][1]}</div>`;
     } else {
-      st = s.pieces.map(([f, l], i) => `<div class="tile" style="left:${i % 2 ? 890 : 0}px;top:${i > 1 ? 370 : 0}px"><img src="${CAP}${f}.png"><div class="chip">${l}</div></div>`).join('');
+      // 4 tiles: 2x2, each the top of the window; 5: three, then two centred, each the window's top left at a larger size
+      const n = s.pieces.length, cols = n > 4 ? 3 : 2, gap = 20, W = 1740;
+      const tw = (W - gap * (cols - 1)) / cols, th = n > 4 ? Math.round(tw * 1210 / 1928) : 350, iw = n > 4 ? Math.round(tw * 1.5) : tw;
+      st = s.pieces.map(([f, l], i) => {
+        const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols);
+        const left = (W - inRow * tw - (inRow - 1) * gap) / 2 + (i % cols) * (tw + gap);
+        return `<div class="tile" style="left:${left}px;top:${r * (th + gap)}px;width:${tw}px;height:${th}px"><img src="${CAP}${f}.png" style="width:${iw}px"><div class="chip">${l}</div></div>`;
+      }).join('');
     }
     body = head + `<div class="stage">${st}</div>`;
   } else {
