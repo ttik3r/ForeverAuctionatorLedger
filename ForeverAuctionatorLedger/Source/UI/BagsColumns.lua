@@ -12,7 +12,7 @@
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
 -- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
 -- gives its width to the names. settings.bagsView, bagsWindow and bagsNoPct keep the choices; the picked character
--- lasts until logout (each login opens on the character you play).
+-- lasts until logout or /reload (each login opens on the character you play).
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
@@ -28,7 +28,7 @@
 --   bc:View() bc:Window() bc:Char() bc:Pct()   the view ("sell" | "stash"), the window in days (1, 3, 7), the picked
 --                   character and whether the % change shows
 --   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c) bc:SetPct(on)   what the switches and the dropdown call (they save the
---                   choice)
+--                   choice, except SetChar: the picked character lasts until logout or /reload)
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
 local A = AHLedger

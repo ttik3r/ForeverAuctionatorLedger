@@ -7648,6 +7648,12 @@ do
         A.UI.Settings().bagsChar = alt -- a stale saved pick of another character is ignored
         check(bc:Char() == me, "a fresh Stash view opens on the character you play: " .. tostring(bc:Char()))
         A.UI.Settings().bagsChar = nil
+        A.DB.Get().settings.ignoredChars = { [me] = true } -- the character you play is ignored: All characters
+        bc:Render(); tickSeconds(0.3)
+        check(bc:Char() == nil and bc.dropdown.frame:GetText() == "All characters",
+          "an ignored playing character should open on All characters: " .. tostring(bc.dropdown.frame:GetText()))
+        A.DB.Get().settings.ignoredChars = nil
+        bc:Render(); tickSeconds(0.3)
         do -- All characters, picked once, lasts through leaving the page and coming back
           local m = openMenu(bc.dropdown.frame, "Stash character dropdown")
           PG.clickFrame(menuEntry(m, "All characters")); if PG.menu then PG.menu:Hide() end

@@ -3287,6 +3287,8 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(#AHLEDGER_DB.other, 0, "erase clears other records")
   local ms = { activityView = "junk" }; A.DB.MigrateSettings(ms); eq(ms.activityView, nil, "bad activityView reset")
   ms = { activityView = "other" }; A.DB.MigrateSettings(ms); eq(ms.activityView, "other", "activityView other kept")
+  ms = { bagsChar = "X-Y" }; A.DB.MigrateSettings(ms); eq(ms.bagsChar, nil, "a saved bagsChar is cleared")
+  A.DB.MigrateSettings(ms); eq(ms.bagsChar, nil, "clearing bagsChar again leaves it cleared")
 end
 
 do -- gold flow by source (AHL-41)
