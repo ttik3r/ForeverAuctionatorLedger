@@ -11,7 +11,8 @@
 -- character dropdown); a second switch picks the change window (24h, 72h, 7d) in both. The % is today's price against
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
 -- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
--- gives its width to the names. settings.bagsView, bagsWindow, and bagsNoPct keep the choices; the picked character lasts until logout (it opens on the character you play).
+-- gives its width to the names. settings.bagsView, bagsWindow and bagsNoPct keep the choices; the picked character
+-- lasts until logout (each login opens on the character you play).
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
