@@ -299,13 +299,18 @@ function C.Create(parent, opts)
       -- the bars panel's scale tags share this column: its top tag takes the spot just below the price panel
       local barTagY = barLabels and barsTop + 4
       local tagYs = spreadTags(refYs, tagGap, math.min(tm + priceH, barTagY and barTagY - tagGap or math.huge))
+      local lastTickY -- a short plot keeps every other tick's label, so two never overprint
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
         local clash = false -- a reference tag sits on the same spot of the right axis
         for _, ry in ipairs(tagYs) do if math.abs(ry - y) < 11 then clash = true end end
         if barTagY and math.abs(barTagY - y) < tagGap then clash = true end
-        if not clash then label((price.format or tostring)(tv), LM + plotW + 4, y, "LEFT", rm - 6) end
+        if lastTickY and math.abs(lastTickY - y) < tagGap then clash = true end
+        if not clash then
+          label((price.format or tostring)(tv), LM + plotW + 4, y, "LEFT", rm - 6)
+          lastTickY = y
+        end
       end
       local function token(key) return SK[key] or GOLD end
       -- Shaded band (Bollinger): 3 px columns between consecutive points, plus thin edge lines.
@@ -590,11 +595,12 @@ function C.GoldSpec(db, startT, now, other)
 end
 
 -- Spec for the wallet curve: gold held per day (line), daily change as signed bars. char nil =
--- account total. worth = true: net worth (gold plus holdings value). Returns spec, series
+-- account total (realm, when given, leaves out characters whose records are on another realm, as
+-- Wallet.Chars does). worth = true: net worth (gold plus holdings value). Returns spec, series
 -- (Wallet.Series / NetWorth points).
-function C.WalletSpec(db, char, startT, now, worth)
+function C.WalletSpec(db, char, startT, now, worth, realm)
   local M, U, W = A.Market, A.Util, A.Wallet
-  local series = (worth and W.NetWorth or W.Series)(db, char, startT, now)
+  local series = worth and W.NetWorth(db, char, startT, now, realm) or W.Series(db, char, startT, now, realm)
   local day0 = M.Day0()
   for _, p in ipairs(series) do p.day = M.DayOf(p.t, day0) end
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day, day0)) end,

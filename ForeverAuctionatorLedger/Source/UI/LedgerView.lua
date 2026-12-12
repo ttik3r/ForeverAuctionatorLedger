@@ -261,19 +261,19 @@ function UI.CreateLedgerView(parent, opts)
   if dockGear then gear:SetParent(parent); help:SetParent(parent); opts.placeGear(gear, help) end
 
   -- Gold held (the character picked in Filters, else the account) from the wallet snapshots, docked left of the cog
-  -- in the window's title bar. Click: its chart in Market.
+  -- in the window's title bar. Click: the Ledger page's chart on Gold.
   local gold = CreateFrame("Button", nil, gear:GetParent())
   gold:SetHeight(20)
   gold.text = S.Text(gold, S.FONT_SMALL, "RIGHT", C.text)
   gold.text:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
-  gold:SetScript("OnClick", function() view:SetPage("market", A.Market.WALLET_KEY) end)
+  gold:SetScript("OnClick", function() view:SetPage("ledger", "gold") end)
   gold:SetScript("OnEnter", function(self)
     self.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText(UI.state.char or L["All characters"])
     GameTooltip:AddLine(L["Click: your gold over time"], 0.8, 0.8, 0.8)
-    local mail = A.DB.ready and A.Wallet.MailGold(A.DB.Get(), UI.state.char, time()) or 0
+    local mail = A.DB.ready and A.Wallet.MailGold(A.DB.Get(), UI.state.char, time(), UI.Extra().realm) or 0
     if mail > 0 then GameTooltip:AddLine(L["+ %s in the mailbox"]:format(A.Util.Coins(mail, true)), 0.8, 0.8, 0.8) end
     GameTooltip:Show()
   end)
@@ -285,13 +285,13 @@ function UI.CreateLedgerView(parent, opts)
   view.gold = gold
   if dockGear and opts.placeGold then opts.placeGold(gold) end
   local function refreshGold(db, now)
-    local ws = A.Wallet.Series(db, UI.state.char, now - 86400, now)
+    local ws = A.Wallet.Series(db, UI.state.char, now - 86400, now, UI.Extra().realm) -- the realm the Ledger page's Gold chart uses
     local v = ws[#ws] and ws[#ws].value
     gold.text:SetTextColor(C.text[1], C.text[2], C.text[3])
     gold.text:SetText(v and A.Util.CoinsShort(v) or "")
     local fs = gold.text
     gold:SetWidth(math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2)
-    gold:SetShown(dockGear and v ~= nil and A.Modules.On("market") and view.page ~= "setup")
+    gold:SetShown(dockGear and v ~= nil and view.page ~= "setup")
   end
 
   -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
@@ -612,6 +612,7 @@ function UI.CreateLedgerView(parent, opts)
     help:SetSelected(key == "help")
     self:SyncChrome()
     if key == "stats" and arg then self.pages.stats.pendingSection = arg end -- Stats opens on that section
+    if key == "ledger" and arg then self.pages.ledger:ShowChart(arg) end -- the Ledger page's chart: "gold" | "profit"
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
   end
 

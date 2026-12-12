@@ -173,16 +173,16 @@ return {
       P.eq(P.window():GetWidth(), 1280, "the window is large again")
       headWhole(P, det, "item back at 1280x760")
 
-      P.step("the same on Your gold")
-      P.click(P.view().gold)
-      P.eq(mv.sel, A.Market.WALLET_KEY, "Your gold opens")
-      headWhole(P, det, "Your gold at 1280x760", 2)
+      P.step("the same on AH Gold Gains")
+      mv:Select(A.Market.GOLD_KEY)
+      P.eq(mv.sel, A.Market.GOLD_KEY, "AH Gold Gains opens")
+      headWhole(P, det, "AH Gold Gains at 1280x760", 2)
       P.drag(P.window().grip, -440, 262)
       P.eq(P.window():GetWidth(), 840, "the window is at its smallest again")
-      headWhole(P, det, "Your gold at 840x498", 2)
+      headWhole(P, det, "AH Gold Gains at 840x498", 2)
       P.look("market gold header smallest")
       P.drag(P.window().grip, 440, -262)
-      headWhole(P, det, "Your gold back at 1280x760", 2)
+      headWhole(P, det, "AH Gold Gains back at 1280x760", 2)
     end,
   },
 }

@@ -1723,8 +1723,8 @@ if itemRow then -- FAL-360: a drag of the window's resize grip restacks the Mark
   local set = A.DB.Get().settings
   local size0, point0 = set.windowSize, { win:GetPoint(1) }
   Sk.ApplyTextSize(4); win:SetSize(1280, 760); tickSeconds(0.3)
-  -- the selected item, a long name that wraps to two lines in the narrow pane (FAL-355), and Your gold's fitted title
-  for _, k in ipairs({ key, "gr:15150:2", A.Market.WALLET_KEY }) do
+  -- the selected item, a long name that wraps to two lines in the narrow pane (FAL-355), and AH Gold Gains' fitted title
+  for _, k in ipairs({ key, "gr:15150:2", A.Market.GOLD_KEY }) do
     mv:Select(k); tickSeconds(0.3)
     check(mv.sel == k, "Market: could not select " .. k)
     headWhole("Market " .. k .. " at 1280x760")
@@ -1826,7 +1826,7 @@ do
   end
   mv.detail:Refresh()
 end
--- AH Gold Gains, Your gold and Net worth are no list rows; the detail still draws them (links, the title bar gold)
+-- AH Gold Gains is no list row; the detail still draws it (links)
 check(not rowWhere(function(d) return d.kind == "gold" end), "the Market list should hold no gold rows")
 mv:Select(A.Market.GOLD_KEY)
 tickSeconds(0.5); checkNoErrors("gold")
@@ -1855,9 +1855,9 @@ do
   table.remove(db.sales); A.Data.Changed()
   A.UI.SetRange(savedRange); A.UI.ChangedNow(); tickSeconds(0.3)
 end
--- Title bar gold: what the account holds (wallet snapshots); click opens gold held over time in Market
+-- Title bar gold: what the account holds (wallet snapshots); click opens the Ledger page with its chart on Gold, not Market
 do
-  local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time())
+  local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time(), A.UI.Extra().realm)
   check(visible(view.gold) and view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar should show the gold held")
   check(view.gold:GetRight() <= view.gear:GetLeft(), "the title bar gold should sit left of the cog")
 end
@@ -1869,7 +1869,7 @@ do -- the tooltip adds the gold waiting in the mailbox (not in the number), only
   A.Inventory.SetMailGold(db, c, 123456, time())
   local t = tip()
   check(t:find("+ " .. A.Util.Coins(123456, true) .. " in the mailbox", 1, true), "the title bar gold tooltip should show the mailbox gold: " .. t)
-  local ws = A.Wallet.Series(db, nil, time() - 86400, time())
+  local ws = A.Wallet.Series(db, nil, time() - 86400, time(), A.UI.Extra().realm)
   check(view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar number should stay cash")
   local savedChar = A.UI.state.char
   A.UI.state.char = c .. "-other"
@@ -1878,22 +1878,121 @@ do -- the tooltip adds the gold waiting in the mailbox (not in the number), only
   A.Inventory.SetMailGold(db, c, 0, time())
   check(not tip():find("in the mailbox", 1, true), "an emptied mailbox should leave the tooltip line")
 end
+-- the clock is the harness's: the ticks here are few on purpose, a seeded sale leaves the 30 day range a few seconds after the Activity page opens
 click(view.gold, "title bar gold")
-check(mv.sel == A.Market.WALLET_KEY, "the title bar gold did not open __wallet")
-tickSeconds(0.5); checkNoErrors("wallet")
-check(visibleTexts():find("Your gold", 1, true) and visibleTexts():find("CHARACTERS", 1, true), "wallet view not drawn")
-mv:Select(A.Market.WORTH_KEY)
-tickSeconds(0.5); checkNoErrors("net worth")
-check(visibleTexts():find("Net worth", 1, true) and visibleTexts():find("ITEMS", 1, true), "net worth view not drawn")
-mv:Select(A.Market.WALLET_KEY); tickSeconds(0.3)
+tickSeconds(0.25); checkNoErrors("title bar gold")
 do
-  local fe = openMenu(view.filters, "Filters (wallet)")
-  click(menuEntry(fe, "Aldric-Normal"), "filter one character")
-  tickSeconds(0.3); checkNoErrors("wallet one character")
-  check(#A.Wallet.Chars(A.DB.Get(), A.UI.state.char) == 1, "wallet per character should cover one character")
-  fe = openMenu(view.filters, "Filters (wallet again)")
-  click(menuEntry(fe, "All characters"), "filter all characters")
-  tickSeconds(0.3)
+  local lp = view.pages.ledger
+  local panel = lp.panels[2]
+  check(view.page == "ledger" and visible(lp.frame), "the title bar gold should open the Ledger page, got " .. tostring(view.page))
+  check(lp:ChartView() == "gold" and visible(lp.goldChart.frame) and not visible(lp.chart.frame),
+    "the title bar gold should show the Ledger chart on Gold")
+  local db, now = A.DB.Get(), time()
+  local ws = A.Wallet.Series(db, nil, A.Market.StartT(A.UI.Range(), now), now, A.UI.Extra().realm)
+  check(#lp.goldChart.spec.points == #ws and #ws > 0 and lp.goldChart.spec.price, "the Gold view should draw the gold held per day of the range")
+  check(panel.total:GetText():find(A.Util.CoinsShort(ws[#ws].value), 1, true), "the Gold view's head should show the gold held now")
+  check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == ws[#ws].value and view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value),
+    "the Gold chart's last value should be the title bar number")
+  check(visibleTexts():find("YOUR GOLD", 1, true) and not visibleTexts():find("PROFIT CURVE", 1, true), "the Gold view should name itself")
+  check(lp.chartButtons.gold.selected and not lp.chartButtons.profit.selected, "the Gold button should read as picked")
+  check(lp:Export():match("^[^\n]*") == "Date,Gold,Change", "the Gold view should export Date, Gold, Change")
+  click(lp.chartButtons.profit, "Profit"); checkNoErrors("Ledger chart: Profit")
+  check(lp:ChartView() == "profit" and visible(lp.chart.frame) and not visible(lp.goldChart.frame) and visibleTexts():find("PROFIT", 1, true),
+    "the Profit button should bring the profit curve back")
+  check(not lp:Export():match("^[^\n]*"):find("Gold", 1, true), "the Profit view should export its own columns")
+  -- a Net worth row picks its character in Filters and shows Net worth, on the Ledger page
+  local row
+  for _, e in ipairs(PG.frameOrder()) do
+    local d = e.f.d
+    if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) then row = e.f; break end
+  end
+  local picked = row and row.char -- the list narrows to this character once picked: the row is reused
+  click(row, "Net worth row")
+  tickSeconds(0.25); checkNoErrors("Net worth row")
+  check(picked and view.page == "ledger" and A.UI.state.char == picked, "a Net worth row should stay on the Ledger page and pick its character")
+  check(lp:ChartView() == "worth" and visible(lp.goldChart.frame) and not visible(lp.chart.frame) and lp.chartButtons.worth.selected,
+    "a Net worth row should show the Net worth view")
+  check(picked and #lp.goldChart.spec.points == #A.Wallet.NetWorth(db, picked, A.Market.StartT(A.UI.Range(), time()), time(), A.UI.Extra().realm),
+    "the Net worth view should follow the character the row picked")
+  check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == A.Wallet.PerChar(db, picked, time(), A.UI.Extra().realm)[1].value,
+    "the Net worth chart should end on the Net worth row's value")
+  click(lp.chartButtons.profit, "Profit again")
+  A.UI.state.char = nil; A.UI.ChangedNow()
+  -- the Net worth button: gold plus items per day, named in the head, exported with its parts
+  click(lp.chartButtons.worth, "Net worth button"); checkNoErrors("Ledger chart: Net worth")
+  do
+    local nw = A.Wallet.NetWorth(db, nil, A.Market.StartT(A.UI.Range(), time()), time(), A.UI.Extra().realm)
+    check(lp:ChartView() == "worth" and visible(lp.goldChart.frame) and not visible(lp.chart.frame), "the Net worth button should show the Net worth view")
+    check(#nw > 0 and #lp.goldChart.spec.points == #nw and lp.goldChart.spec.points[#nw].value == nw[#nw].value, "the Net worth view should draw gold plus items per day")
+    check(panel.total:GetText():find(A.Util.CoinsShort(nw[#nw].value), 1, true), "the Net worth view's head should show the net worth now")
+    check(panel.title:GetText():find("NET WORTH", 1, true) and not visibleTexts():find("PROFIT CURVE", 1, true), "the Net worth view should name itself")
+    check(lp:Export():match("^[^\n]*") == "Date,Gold,Items,Mail,Net worth", "the Net worth view should export its parts and the net worth")
+    local _, n = lp:Export():gsub("\n", "\n")
+    check(n == #nw, "the Net worth export should hold a row per day, got " .. tostring(n))
+    -- gold waiting in a mailbox is a part of it: in the last point, the head and the export
+    local mc = next(db.gold)
+    A.Inventory.SetMailGold(db, mc, 123456, time()); lp:Refresh()
+    local nw2 = A.Wallet.NetWorth(db, nil, A.Market.StartT(A.UI.Range(), time()), time(), A.UI.Extra().realm)
+    check(nw2[#nw2].mail == 123456 and nw2[#nw2].value == nw[#nw].value + 123456 and lp.goldChart.spec.points[#nw2].value == nw2[#nw2].value,
+      "the Net worth view should count the mailbox gold")
+    check(lp:Export():find(",123456," .. nw2[#nw2].value .. "\n?$"), "the Net worth export should write the mailbox gold")
+    A.Inventory.SetMailGold(db, mc, 0, time()); lp:Refresh()
+  end
+  -- a character on another ruleset counts nowhere: not in the title bar gold, the Gold and Net worth charts, nor the rows
+  do
+    local t = time()
+    local day = A.Wallet.DayOf(t)
+    db.gold["Grisk-PvP"] = { [day] = 777777777 }
+    db.worth = db.worth or {}; db.worth["Grisk-PvP"] = { [day] = 555555555 }
+    db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = t - 60, itemName = "Other realm item", qty = 1, gross = 99999,
+      cut = 0, depositBack = 0, char = "Grisk-PvP", house = "PvP-Horde", ah = "faction" }
+    A.Data.Changed(); tickSeconds(0.25)
+    local ws = A.Wallet.Series(db, nil, t - 86400, t, A.UI.Extra().realm)
+    local nw = A.Wallet.NetWorth(db, nil, A.Market.StartT(A.UI.Range(), t), t, A.UI.Extra().realm)
+    check(view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar gold should leave out a character on another ruleset")
+    check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == nw[#nw].value, "the Net worth chart should leave out a character on another ruleset")
+    local rows = 0
+    for _, e in ipairs(PG.frameOrder()) do
+      local d = e.f.d
+      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) then
+        rows = rows + 1
+        check(d.char ~= "Grisk-PvP", "a Net worth row lists a character on another ruleset")
+      end
+    end
+    check(rows > 0, "the Net worth rows should still list characters")
+    click(lp.chartButtons.gold, "Gold button")
+    check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == ws[#ws].value, "the Gold chart should leave out a character on another ruleset")
+    db.gold["Grisk-PvP"], db.worth["Grisk-PvP"] = nil, nil
+    table.remove(db.sales); A.Data.Changed()
+  end
+  -- Filters pick one character: every Ledger chart view follows it, and All characters brings the rest back
+  do
+    local fe = openMenu(view.filters, "Filters (Ledger charts)")
+    click(menuEntry(fe, "Aldric-Normal"), "filter one character")
+    tickSeconds(0.25); checkNoErrors("Ledger charts one character")
+    local t = time()
+    check(#A.Wallet.Chars(db, A.UI.state.char) == 1, "the wallet should cover one character")
+    check(#lp.goldChart.spec.points == #A.Wallet.Series(db, "Aldric-Normal", A.Market.StartT(A.UI.Range(), t), t, A.UI.Extra().realm),
+      "the Gold view should follow the character Filters picked")
+    click(lp.chartButtons.worth, "Net worth button, one character")
+    check(#lp.goldChart.spec.points == #A.Wallet.NetWorth(db, "Aldric-Normal", A.Market.StartT(A.UI.Range(), t), t, A.UI.Extra().realm),
+      "the Net worth view should follow the character Filters picked")
+    fe = openMenu(view.filters, "Filters (Ledger charts again)")
+    click(menuEntry(fe, "All characters"), "filter all characters")
+    click(lp.chartButtons.profit, "Profit, all characters")
+    tickSeconds(0.25)
+  end
+  -- the Gold view needs nothing from Market: with the module off the title bar gold stays and still opens it
+  A.Modules.Set("market", false); view:Refresh()
+  check(visible(view.gold), "the title bar gold should stay with Market off")
+  click(view.gold, "title bar gold, Market off")
+  check(view.page == "ledger" and lp:ChartView() == "gold" and visible(lp.goldChart.frame), "the title bar gold should open Ledger Gold with Market off")
+  click(lp.chartButtons.profit, "Profit, Market off")
+  A.Modules.Set("market", true); view:Refresh()
+end
+-- Filters list characters and auction houses only
+do
+  local fe
   -- Filters hold characters and auction houses only, and only the current realm's characters: a record on another
   -- realm (ruleset) lists no character and counts nowhere
   local db = A.DB.Get()
@@ -11892,6 +11991,24 @@ do -- Ledger page Settings can link the picks; the header button uses the same p
     check(lit and dimmed, "hovering Auction house lights its bars and dims other sources")
     PG.mouseMove(1, 1); tickSeconds(0.3)
   else fail("no Auction house source to hover in Detailed") end
+  -- the Gold view leaves Wealth and the flow list as they are; Profit brings the link between the list and the bars back
+  click(lp.chartButtons.gold, "Detailed chart: Gold"); tickSeconds(0.3); checkNoErrors("Detailed chart: Gold")
+  check(visible(lp.goldChart.frame) and not visible(lp.chart.frame) and visible(lp.wealth.panel) and visible(lp.flow.panel)
+    and lp.chart.onHover == nil, "Detailed: the Gold view should replace the chart only")
+  click(lp.chartButtons.profit, "Detailed chart: Profit"); tickSeconds(0.3); checkNoErrors("Detailed chart: Profit")
+  check(visible(lp.chart.frame) and not visible(lp.goldChart.frame) and lp.chart.onHover ~= nil and #lp.chart.bars > 0,
+    "Detailed: Profit should bring the profit chart and its link back")
+  if source then
+    local x, y = source:GetCenter()
+    PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local lit, dimmed = false, false
+    for _, bar in ipairs(lp.chart.bars) do
+      lit = lit or bar.key == "ah" and bar.tex:GetAlpha() == 1
+      dimmed = dimmed or bar.key ~= "ah" and bar.tex:GetAlpha() < 1
+    end
+    check(lit and dimmed, "after Gold and back, hovering Auction house still lights its bars")
+    PG.mouseMove(1, 1); tickSeconds(0.3)
+  end
   click(lp.wealth.stashLink, "Bags > Stash"); tickSeconds(0.3)
   check(view.page == "bags" and view.pages.bags.columns:View() == "stash", "Held stock opens the Bags Stash view")
   sp = homeSettings()

@@ -66,10 +66,20 @@ local function modePass(ctx, cell, pro, opts)
   if openPage("ledger", "ledger alternate layout") then
     local lp, st = view.pages.ledger, A.UI.Settings()
     local ledger, gob = st.homeLedger, st.homeGob
+    lp:SetChart("gold")
+    state("ledger gold")
+    lp:SetChart("worth")
+    state("ledger net worth")
+    lp:SetChart("profit")
     local alt = lp:Layout() == "simple" and "detailed" or "simple"
     lp:SetLayout(alt)
     state("ledger " .. alt)
     if opts.hover then ctx.hover(mode .. " ledger " .. alt) end
+    lp:SetChart("gold")
+    state("ledger " .. alt .. " gold")
+    lp:SetChart("worth")
+    state("ledger " .. alt .. " net worth")
+    lp:SetChart("profit")
     st.homeLedger, st.homeGob = ledger, gob
     A.UI.ChangedNow()
   end

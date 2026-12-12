@@ -9,7 +9,8 @@
 -- The money tiles, the chart, the sources and the recent events count all gold: the AH plus quests, loot, vendors,
 -- repairs and the rest of Ledger/Other.lua. In Goblinomics a "From your tools" ribbon (Ledger/ToolsCard.lua) sits
 -- under the tiles: one part per module that is on and has something to say, each opening its tool.
--- Numbers come from Ledger/DeskData.lua; nothing is computed here.
+-- The chart panel has a Profit | Gold | Net worth switch: Gold draws the gold held per day, Net worth gold plus items (A.Chart.WalletSpec).
+-- The title bar gold opens the page on Gold, a Net worth row on Net worth. Numbers come from Ledger/DeskData.lua; nothing is computed here.
 -- See docs/design.md, "UI v2: Trading desk" and docs/plan-modes.md.
 local A = AHLedger
 local UI = A.UI
@@ -251,7 +252,7 @@ function UI.CreateLedgerPage(parent, ctx)
   local chartPanel = S.Panel(f, { title = A.L["Profit curve"] })
   local side = S.Panel(f, { title = A.L["Where gold came from"] })
 
-  -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series), one column per part.
+  -- Net worth per character (Wallet.PerChar: the last point of the Net worth chart's series), one column per part.
   local wrows, worthData, worthAcc = {}, {}, nil
   local function cells(parent, color)
     local t = {}
@@ -269,8 +270,8 @@ function UI.CreateLedgerPage(parent, ctx)
     r:SetScript("OnClick", function(self)
       if not self.char then return end
       UI.state.char = self.char
+      page:ShowChart("worth")
       UI.ChangedNow()
-      ctx.Go("market", M.WORTH_KEY)
     end)
     r:SetScript("OnEnter", function(self)
       local d = self.d
@@ -288,7 +289,7 @@ function UI.CreateLedgerPage(parent, ctx)
       end
       if not d.parts then GameTooltip:AddLine(A.L["Categories show after this character's next login"], 0.7, 0.7, 0.7) end
       GameTooltip:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - d.t))), 0.7, 0.7, 0.7)
-      GameTooltip:AddLine(A.L["Click for the Net worth chart"], 0.7, 0.7, 0.7)
+      GameTooltip:AddLine(A.L["Click for this character's net worth chart"], 0.7, 0.7, 0.7)
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -413,23 +414,60 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   worthPanel:SetScript("OnSizeChanged", layoutWorth)
 
+  -- Profit | Gold | Net worth on a row under the panel's header: the profit curve, the gold held per day, or gold plus
+  -- items per day (the Filters character or all). The pick lasts for the session; the title bar gold opens the page
+  -- on Gold and a Net worth row on Net worth.
+  local chartView = "profit"
+  page.chartButtons = {}
+  do
+    local prev
+    for _, v in ipairs({ { "profit", A.L["Profit"] }, { "gold", A.L["Gold"] }, { "worth", A.L["Net worth"] } }) do
+      local b = S.FitWidth(S.Button(chartPanel, v[2], 40, 18, function() page:SetChart(v[1]) end), 40)
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 8, -24) end
+      page.chartButtons[v[1]], prev = b, b
+    end
+  end
   chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
   chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
   local function textW(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
+  local function fitHeader(room, minStep)
+    if chartView == "gold" then
+      UI.FitRangeHeader(chartPanel.title, room, A.L["YOUR GOLD"], UI.Range(), A.L["GOLD"], minStep)
+    elseif chartView == "worth" then
+      UI.FitRangeHeader(chartPanel.title, room, A.L["NET WORTH"], UI.Range(), A.L["NET WORTH"], minStep)
+    else
+      UI.FitRangeHeader(chartPanel.title, room, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"], minStep)
+    end
+  end
   -- the least width the panel needs to show its short title next to the total
   local function chartTitleNeed()
-    UI.FitRangeHeader(chartPanel.title, 0, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"], 3)
+    fitHeader(0, 3)
     return math.ceil(textW(chartPanel.title) + textW(chartPanel.total)) + 19 + 8
   end
   local function fitChartTitle()
-    local title, total = chartPanel.title, chartPanel.total
-    local room = (chartPanel:GetWidth() or 0) - 19 - 8 - textW(total)
-    UI.FitRangeHeader(title, room, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"])
+    fitHeader((chartPanel:GetWidth() or 0) - 19 - 8 - textW(chartPanel.total))
   end
   local chart = UI.CreateProfitChart(chartPanel)
-  chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 6, -26)
+  chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 6, -46)
   chart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -6, 4)
   page.chart = chart
+  -- the Gold and Net worth views: the gold curve (Chart.WalletSpec) drawn on the panel itself
+  local goldChart = A.Chart.Create(chartPanel, { flat = true })
+  goldChart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 6, -46)
+  goldChart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -6, 4)
+  goldChart.frame:Hide()
+  page.goldChart = goldChart
+  function page:ChartView() return chartView end
+  -- "profit" | "gold" | "worth": what the chart shows; the caller refreshes (SetChart does)
+  function page:ShowChart(v)
+    chartView = (v == "gold" or v == "worth") and v or "profit"
+    for k, b in pairs(page.chartButtons) do b:SetSelected(k == chartView) end
+  end
+  function page:SetChart(v)
+    self:ShowChart(v)
+    self:Refresh()
+  end
+  page:ShowChart("profit")
   -- Detailed: Wealth and where gold came from with diverging bars, linked to the chart
   local wealth = UI.LedgerWealth(f, ctx)
   local flow = UI.LedgerFlow(f, ctx)
@@ -935,13 +973,24 @@ function UI.CreateLedgerPage(parent, ctx)
 
   function page:RefreshPanels(db, now, range, char, extra)
     local detailed = layout() == "detailed"
-    -- Profit chart
-    local P = chartSpec(db, now, range, char, extra, detailed)
-    chart.onHover = detailed and function(i) flow:ShowBucket(i and chart.spec.buckets[i] or nil) end or nil
-    if not detailed then flow:ShowBucket(nil) end
-    chart:SetData(P)
-    local last = P.buckets[#P.buckets]
-    chartPanel.total:SetText(last and S.Signed(last.cum) or "")
+    -- The chart: the profit curve, the gold held per day, or gold plus items. Wealth (Detailed) reads the profit buckets either way.
+    local gold = chartView ~= "profit"
+    local P = (detailed or not gold) and chartSpec(db, now, range, char, extra, detailed) or nil
+    chart.frame:SetShown(not gold)
+    goldChart.frame:SetShown(gold)
+    -- Detailed links the flow list to the profit chart's bars only: the Gold and Net worth views have none to hover
+    chart.onHover = (detailed and not gold) and function(i) flow:ShowBucket(i and chart.spec.buckets[i] or nil) end or nil
+    if not detailed or gold then flow:ShowBucket(nil) end
+    if gold then
+      local spec, series = A.Chart.WalletSpec(db, char, M.StartT(range, now), now, chartView == "worth", extra and extra.realm)
+      goldChart:SetData(spec)
+      local held = series[#series]
+      chartPanel.total:SetText(held and S.Color(U.CoinsShort(held.value), "gold") or "")
+    else
+      chart:SetData(P)
+      local last = P.buckets[#P.buckets]
+      chartPanel.total:SetText(last and S.Signed(last.cum) or "")
+    end
     fitChartTitle()
     -- Stock line (Ledger/Capital.lua): market after the cut, cost, days to turn
     local CPR = A.Capital.Cached(db, char, now, extra)
@@ -954,7 +1003,7 @@ function UI.CreateLedgerPage(parent, ctx)
     fitSourcesTitle()
 
     -- Net worth per character
-    worthData = A.Wallet.PerChar(db, char, now)
+    worthData = A.Wallet.PerChar(db, char, now, extra and extra.realm)
     for i, r in ipairs(wrows) do
       local d = worthData[i]
       r.d, r.char = d, d and d.char
@@ -1004,6 +1053,18 @@ function UI.CreateLedgerPage(parent, ctx)
     local scoped = Q.Scoped(db, char, now, extra)
     local lines = {}
     local startT = M.StartT(UI.Range(), now)
+    local realm = extra and extra.realm
+    if chartView == "gold" then
+      for _, p in ipairs(A.Wallet.Series(db, char, startT, now, realm)) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.change }
+      end
+      return Q.CSV({ "Date", "Gold", "Change" }, lines)
+    elseif chartView == "worth" then
+      for _, p in ipairs(A.Wallet.NetWorth(db, char, startT, now, realm)) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.gold, p.items, p.mail or 0, p.value }
+      end
+      return Q.CSV({ "Date", "Gold", "Items", "Mail", "Net worth" }, lines)
+    end
     local step = M.CurveStep(startT, now)
     for _, p in ipairs(M.NetSeries(scoped, startT, now, M.Day0(), DD.OtherCounted(db, char, now, extra), step)) do
       lines[#lines + 1] = { M.CurveDate(p.t, step), p.ah, p.other, p.inn, p.out, p.net, p.cum }

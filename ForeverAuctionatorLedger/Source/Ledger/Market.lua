@@ -10,9 +10,7 @@ local M = {}
 A.Market = M
 
 M.GOLD_KEY = "__gold"       -- profit curve of the AH ("AH Gold Gains")
-M.WALLET_KEY = "__wallet"   -- gold held over time, per character or account ("Your gold")
-M.WORTH_KEY = "__worth"     -- gold plus the value of holdings, over time
-function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY or key == M.WORTH_KEY end
+function M.IsSpecialKey(key) return key == M.GOLD_KEY end
 M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
 -- Shortest to longest (the range dropdown keeps this order). label: the dropdown's own text; full: the menu entry.
 M.RANGES = { { key = "session", label = L["Session"], full = L["This session"] },
