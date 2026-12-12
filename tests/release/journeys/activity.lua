@@ -361,7 +361,8 @@ J[#J + 1] = {
     P.see("Journey Copper Vein", "the cursor on the world names the node")
     loot(pg.addButton, "Unrelated Cursor Name", 4)
     row = listRows(P, pg.other.list)[1]
-    P.expect(row and row.d.kind == "loot" and row.d.source == "Loot" and row.d.amount == 40000,
+    local newest = row and (row.d.parts and row.d.parts[1] or row.d) -- a run of coins shows folded (Looted × n)
+    P.expect(newest and newest.kind == "loot" and newest.source == "Loot" and newest.amount == 40000,
       "a tooltip owned by a button leaves the node's source generic")
 
     P.step("an opened item gets its name from its bag GUID")
@@ -379,7 +380,11 @@ J[#J + 1] = {
       C_Item.GetItemGUID = function(loc) if loc.bag == 0 and loc.slot == 1 then return guid end end
     end)
     loot(pg.addButton, "Unrelated Cursor Name", 5)
-    P.see("Journey Pouch", "the opened item is found by its bag GUID, not by the cursor tooltip")
+    row = listRows(P, pg.other.list)[1]
+    local tip = row and P.hover(row.f) or ""
+    P.expect(tip:find("Journey Pouch", 1, true), "the opened item is found by its bag GUID, not by the cursor tooltip", tip)
+    P.expect(not tip:find("Unrelated Cursor Name", 1, true), "the cursor tooltip's name is not the source", tip)
+    P.unhover()
     P.notSee("Unrelated Cursor Name")
 
     P.step("an abandoned quest drops its cached title")

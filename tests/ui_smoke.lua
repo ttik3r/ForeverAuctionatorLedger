@@ -2305,6 +2305,47 @@ do
     ap.other.list.sortKey, ap.other.list.sortAsc = "t", false
     tickSeconds(0.3)
   end
+  do -- FAL-425: three corpse coins of one character in a few minutes show as one "Looted × 3" row, parts in its tooltip
+    local fdb, me = A.DB.Get(), A.Util.Char()
+    local house
+    for _, r in ipairs(fdb.other) do if r.char == me then house = r.house end end
+    local who, now = "Foldy-" .. (me:match("%-(.*)$") or ""), time()
+    for i, mob in ipairs({ "Fold Boar", "Fold Wolf", "Fold Crab" }) do
+      fdb.other[#fdb.other + 1] = { id = A.DB.NextId(), t = now - 5 + i, char = who, house = house, kind = "loot", amount = 100 * i, source = mob }
+    end
+    table.sort(fdb.other, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    A.Data.Changed(); A.UI.ChangedNow(); tickSeconds(0.3); checkNoErrors("folded loot")
+    check(visibleTexts():find("Looted \195\151 3", 1, true), "the three coins should show as one Looted × 3 row")
+    local frow
+    ap.other.list.scrollBox:ForEachFrame(function(row)
+      if row.data and row.data.char == who and row.data.n == 3 then frow = row end
+    end)
+    check(frow, "no folded row for the three coins")
+    if frow then
+      frow:GetScript("OnEnter")(frow)
+      local tip = tipText(); GameTooltip:Hide()
+      for _, mob in ipairs({ "Fold Boar", "Fold Wolf", "Fold Crab" }) do
+        check(tip:find(mob, 1, true), "the folded row's tooltip should list " .. mob .. ": " .. tip)
+      end
+      check(tip:find("Received " .. A.Util.Coins(600, true), 1, true), "the folded row's tooltip should sum the coins: " .. tip)
+      local oldCtrl = IsControlKeyDown
+      IsControlKeyDown = function() return true end
+      click(frow, "ctrl-click the folded row")
+      IsControlKeyDown = oldCtrl
+      tickSeconds(0.3)
+      check(visibleTexts():find("3 selected", 1, true), "ctrl-clicking the folded row should select its three records")
+      click(visibleButton("Clear"), "Clear the selection")
+      tickSeconds(0.3)
+    end
+    local t = A.Other.Totals(ap.other:Rows())
+    check(visibleTexts():find(t.count .. " events", 1, true), "the footer should count every record, not the folded rows")
+    goTo("Ledger", "ledger")
+    local seen
+    for _, r in ipairs(lp.recentRows) do if visible(r) and (r.name:GetText() or "") == "Looted \195\151 3" then seen = r end end
+    check(seen, "Recent activity should show the folded Looted × 3 row")
+    goTo("Activity", "activity")
+    check(ap.view == "other", "Activity should come back on the Other view")
+  end
   -- Sessions: the last play sessions with gold per hour
   local sdb = A.DB.Get()
   local sT = time() - 7200

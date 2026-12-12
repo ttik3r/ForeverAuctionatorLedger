@@ -2909,6 +2909,7 @@ dofile("tests/perf.lua")(A, eq, fresh, NOW)
 dofile("tests/phases.lua")(A, eq, fresh, NOW)
 dofile("tests/world_events.lua")(A, eq, fresh, NOW)
 dofile("tests/other_labels.lua")(A, eq, fresh, NOW)
+dofile("tests/activity_fold.lua")(A, eq, fresh, NOW)
 dofile("tests/capture_more.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_openers.lua")(A, eq, fresh, NOW)
@@ -3271,21 +3272,6 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(#rows, 3, "other rows respect the range"); eq(rows[1].kind, "quest", "newest first")
   eq(#O.Rows(db, "all", nil, NOW), 4, "other rows all time")
   eq(#O.Rows(db, "30d", "Alt-Realm", NOW), 1, "other rows respect the character")
-  do -- repairs of one character within a minute of each other fold into one row
-    local g = O.GroupRepairs({
-      { kind = "repair", char = "A", t = 200, amount = -5, inn = 0, out = 5, source = "Repair" },
-      { kind = "repair", char = "A", t = 170, amount = -7, inn = 0, out = 7, source = "Repair" },
-      { kind = "repair", char = "A", t = 120, amount = -1, inn = 0, out = 1, source = "Repair" },
-      { kind = "repair", char = "B", t = 110, amount = -2, inn = 0, out = 2, source = "Repair" },
-      { kind = "repair", char = "B", t = 10, amount = -3, inn = 0, out = 3, source = "Repair" },
-      { kind = "vendor", char = "B", t = 5, amount = 4, inn = 4, out = 0, source = "Junk" },
-    })
-    eq(#g, 4, "repair runs grouped")
-    eq(g[1].n, 3, "three repairs in the run"); eq(g[1].amount, -13, "run amount summed"); eq(g[1].out, 13, "run out summed")
-    eq(g[1].t, 200, "run keeps newest time"); eq(g[1].first, 120, "run oldest time"); eq(g[1].source, "Repair \195\151 3", "run label")
-    eq(g[2].char, "B", "other character not merged"); eq(g[2].n, nil, "single repair stays single")
-    eq(g[3].t, 10, "repair over a minute later stays separate"); eq(g[4].kind, "vendor", "vendor row untouched")
-  end
   eq(#O.Rows(db, "30d", nil, NOW, { loot = true }), 1, "other rows respect type chips")
   local tot = O.Totals(rows)
   eq(tot.inn, 1050, "totals in"); eq(tot.out, 30, "totals out"); eq(tot.net, 1020, "totals net")

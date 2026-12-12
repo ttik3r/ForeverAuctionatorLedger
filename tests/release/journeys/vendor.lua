@@ -42,6 +42,14 @@ local function other(P)
   P.look("Other activity")
 end
 
+-- The Other list's row that shows `text` as its source (a folded row such as "Sold × 3"), for hovering.
+local function otherRow(P, text)
+  for _, c in ipairs(P.all({ within = P.view().pages.activity.other.list.frame })) do
+    local d = c.f.data
+    if d and P.A.Other.SourceText(d.source, d.kind) == text then return c.f end
+  end
+end
+
 local function rows(P, expected)
   local got, sum, want = {}, 0, 0
   for _, r in ipairs(P.db().other) do
@@ -59,8 +67,8 @@ end
 return {
   {
     name = "vendor-and-repairs",
-    title = "Fast vendor sales retain their amounts and small repairs group as repairs",
-    covers = { "fal-310-repairs", "fal-310-vendor-batches" },
+    title = "Fast vendor sales retain their amounts and fold into one Sold row; two repairs stay two rows",
+    covers = { "fal-310-repairs", "fal-310-vendor-batches", "fal-425-activity-fold" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -85,13 +93,16 @@ return {
       P.eq(C_Item.GetItemCount(2589), 25, "the purchased cloth goes into the bags")
       P.vendor.close()
       other(P)
-      P.see("Runecloth × 38")
-      P.see("Linen Cloth × 60")
+      P.see("Sold × 3", "the three sales at one merchant show as one row")
+      local tip = P.hover(otherRow(P, "Sold × 3")) or ""
+      P.expect(tip:find("Runecloth × 38", 1, true) and tip:find("Linen Cloth × 60", 1, true), "the Sold row's tooltip lists each sale", tip)
+      P.unhover()
       P.see("Linen Cloth × 5")
-      P.see("Repair × 2")
+      P.see("Repair")
+      P.notSee("Repair × 2", "two repairs stay two rows: only three or more fold")
       rows(P, { ["vendor:Runecloth × 38"] = 9500, ["vendor:Linen Cloth × 60"] = 780, ["vendor:Vendor"] = 17,
         ["vendor:Linen Cloth × 5"] = -250, ["repair:Repair"] = -2450 })
-      P.eq(#P.db().other, 6, "four vendor lines and two repair records, grouped into one repair row")
+      P.eq(#P.db().other, 6, "four vendor lines and two repair records")
       P.open("ledger")
       P.see("WHERE GOLD CAME FROM")
       P.look("Ledger after visiting a vendor")
@@ -100,7 +111,7 @@ return {
   {
     name = "loot-and-quest-gold",
     title = "Activity names looted sources and quests already removed from the log",
-    covers = { "fal-310-loot-sources", "fal-310-quest-titles" },
+    covers = { "fal-310-loot-sources", "fal-310-quest-titles", "fal-425-activity-fold" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -119,7 +130,11 @@ return {
       P.quest.reward(102, "The Lantern Watch", 0)
       P.quest.turnIn(102, 2114)
       other(P)
-      for _, name in ipairs({ "Ashen Crawler", "Battered Lockbox", "The Last Beacon", "The Lantern Watch" }) do P.see(name) end
+      for _, name in ipairs({ "The Last Beacon", "The Lantern Watch" }) do P.see(name) end
+      P.see("Looted × 3", "three coins looted within minutes show as one row")
+      local tip = P.hover(otherRow(P, "Looted × 3")) or ""
+      P.expect(tip:find("Ashen Crawler", 1, true) and tip:find("Battered Lockbox", 1, true), "the Looted row's tooltip names each source", tip)
+      P.unhover()
       rows(P, { ["loot:Ashen Crawler"] = 235, ["loot:Battered Lockbox"] = 420, ["loot:Loot"] = 531,
         ["quest:The Last Beacon"] = 829, ["quest:The Lantern Watch"] = 2114 })
       P.eq(#P.db().other, 5, "one row for each loot and quest action")

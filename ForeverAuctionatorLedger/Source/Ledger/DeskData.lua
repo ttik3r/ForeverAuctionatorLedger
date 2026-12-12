@@ -115,9 +115,9 @@ function D.Sources(db, range, char, now, extra)
 end
 
 -- The Recent activity feed: the newest n events of the AH (Query.Activity) and of the other gold on extra's realm
--- (Other.Rows, repairs folded), newest first, ties by id. Other rows have other = true and no item.
+-- (Other.Recent, runs folded), newest first, ties by id. Other rows have other = true and no item.
 function D.Recent(db, char, now, extra, n)
-  local ah, oth = Q.Activity(db, "all", char, now, extra, n), A.Other.Rows(db, "all", char, now, nil, n, extra)
+  local ah, oth = Q.Activity(db, "all", char, now, extra, n), A.Other.Recent(db, char, now, n, extra)
   local out, i, j = {}, 1, 1
   while #out < n and (ah[i] or oth[j]) do
     local a, o = ah[i], oth[j]
