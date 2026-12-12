@@ -41,11 +41,15 @@ ln -s "$ROOT/tools/readme/gallery" "$WEB/tools/readme/gallery"; ln -s "$ROOT/too
 python3 playground/fetch_art.py >/dev/null
 if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then echo "port $PORT is taken; set PORT=" >&2; exit 1; fi
 # The playground fetches every add-on file at once; http.server's listen queue of 5 drops some, so a queue of 256.
+# no-store: the browser profile outlives the run, and a cached capture would put an old picture in the composition.
 python3 - "$PORT" "$WEB" >/dev/null 2>&1 <<'PY' & SRV=$!; disown   # local only
 import functools, http.server, sys
 class Server(http.server.ThreadingHTTPServer): request_queue_size = 256
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 Server(("127.0.0.1", int(sys.argv[1])), functools.partial(Quiet, directory=sys.argv[2])).serve_forever()
 PY
 sleep 1
@@ -55,7 +59,7 @@ kill -0 "$SRV" 2>/dev/null || { echo "http.server on port $PORT did not start" >
 # pg.* is the playground's test hook; coordinates are UI pixels (1280x800), canvas shows 1:1 at 2560x1600.
 # Controls are found in Lua (a frame's centre, or a visible text), so a new tab never moves a click.
 click() { $P eval "pg.click($1,$2${3:+,$3})" >/dev/null; sleep .8; $P eval "pg.move(5,5)" >/dev/null; sleep .8; }
-raw()   { $P screenshot '#screen' --filename="$CAP/raw.png" >/dev/null; }
+raw()   { $P screenshot '#screen' --filename="$CAP/raw.png" >/dev/null || { sleep 1; $P screenshot '#screen' --filename="$CAP/raw.png" >/dev/null; }; }   # one retry: a screenshot fails now and then
 win()   { raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:1210:310:185,format=rgb24" -map_metadata -1 "$CAP/$1.png"; }   # the window, 2x
 lua()   { local js; js=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"); $P eval "pg.state.lua.doString($js)" | sed -n 2p | tr -d '"'; }
 boot()  {   # load the playground and wait for its status line; a file the server dropped fails the boot, so retry
@@ -92,6 +96,20 @@ end
 function GAL_rect(f)   -- left top width height, UI pixels
   local s = f:GetEffectiveScale()
   return string.format("%d %d %d %d", f:GetLeft() * s, PG.SH - f:GetTop() * s, f:GetWidth() * s, f:GetHeight() * s)
+end
+-- geq alpha test (2x pixels, origin ox oy) covering the frame and its shown children: the AH panel, its side tabs
+-- (padded for their tab frame art) and the Open Ledger button, so the stage around them goes transparent
+function GAL_mask(f, ox, oy)
+  local out = {}
+  local function add(r, pad)
+    local s = r:GetEffectiveScale()
+    local l, t = r:GetLeft() * s, PG.SH - r:GetTop() * s
+    out[#out + 1] = string.format("between(X,%d,%d)*between(Y,%d,%d)", (l - pad) * 2 - ox,
+      (l + r:GetWidth() * s + pad) * 2 - ox, (t - pad) * 2 - oy, (t + r:GetHeight() * s + pad) * 2 - oy)
+  end
+  add(f, 0)
+  for _, c in ipairs({ f:GetChildren() }) do if c:IsShown() and c:GetLeft() then add(c, c.key and 4 or 0) end end
+  return table.concat(out, "+")
 end
 return 1
 LUA
@@ -156,7 +174,15 @@ capture() {
     raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:985:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
   fi
   if want disenchant; then at "$V.tradeTabs.bags"; lua "AHLedger.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
-    cropf disenchant "AHLedgerDEButton:GetParent():GetParent()"; lua "AHLedger.UI.CloseDisenchant(); return 1" >/dev/null; fi
+    de="AHLedgerDEButton:GetParent():GetParent()"
+    cropf disenchant "$de"
+    # The intro and the column headers keep two lines' height for the locales that wrap them (UI/DEHelper.lua), which
+    # leaves an empty band in English: cut it out between the end of the intro and the top of the header text.
+    read -r cut0 cut1 <<<"$(lua "local f = $de; local s, t = f:GetEffectiveScale(), f:GetTop(); return string.format('%d %d', (t - f.intro:GetTop() + f.intro:GetStringHeight() + 6) * s * 2, (t - f.head:GetBottom() - f.head.faction:GetStringHeight() - 8) * s * 2)")"
+    ffmpeg -loglevel error -y -i "$CAP/disenchant.png" -filter_complex \
+      "[0]split[a][b];[a]crop=iw:$cut0:0:0[t];[b]crop=iw:ih-$cut1:0:$cut1[u];[t][u]vstack,format=rgb24" -map_metadata -1 "$CAP/de.png"
+    mv "$CAP/de.png" "$CAP/disenchant.png"
+    lua "AHLedger.UI.CloseDisenchant(); return 1" >/dev/null; fi
   if want tooltips; then
     $P eval "pg.slash('/fal kept Black Lotus')" >/dev/null; sleep 1
     lua "AHLedger.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage
@@ -170,16 +196,19 @@ capture() {
     if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator ]; then
       boot "?addons=Auctionator"
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
-      local panel="crop=626:1136:1814:212,format=rgb24"                 # the panel and its tabs, no Auctionator edges
+      # the panel, its tabs and Open Ledger, no Auctionator edges; the stage around them goes transparent (cutout kind)
+      panelshot() {
+        raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AHLedger.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/$1.png"
+      }
       if want shopping; then   # right-click > Add to shopping list on panel rows, then the ribbon right of the X and back
         for it in "Black Lotus" "Arcane Crystal" Icecap "Truesilver Bar" "Mithril Ore"; do tap "$it" 1 2; tap "Add to shopping list"; done
         at "AHLedger.UI.AHPanelFrame().shopTab"
-        raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "$panel" -map_metadata -1 "$CAP/shopping.png"
+        panelshot shopping
         at "AHLedger.UI.AHPanelFrame().shopTab"
       fi
       click 478 658                                                       # Auctionator's Selling tab
       click 140 492                                                       # a Trade Goods bag item
-      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "$panel" -map_metadata -1 "$CAP/ah-panel.png"
+      panelshot ah-panel
     else
       echo "SKIP ah-panel, shopping: Auctionator is not installed (set FAL_WOW_ADDONS, see playground/README.md)" >&2
     fi

@@ -244,6 +244,7 @@ local function texStyle(t)
   if fl:find("ui%-chaticon%-scrolldown") then return "arrowdown" end
   if fl:find("tempportraitalphamask", 1, true) then return "disc" end
   if fl:find("minimap\\tracking\\", 1, true) then return "tracking" end
+  if fl:find("spellbook\\spellbook-skilllinetab", 1, true) then return "tex" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
   if fl:find("plusbutton", 1, true) then return "plus" end
@@ -360,7 +361,7 @@ function PG.drawList(withOwners) -- the layout smoke tests request the source re
       prim.c, prim.a = hex(vc), ta * vc[4]
       if style ~= "solid" then prim.k, prim.s = "x", style end
       if style == "icon" then prim.id, prim.tc = iconPath(t._file), t._tc
-      elseif style == "slate" or style == "tracking" then prim.f = t._file end
+      elseif style == "slate" or style == "tracking" or style == "tex" then prim.f = t._file end
       if t._flipY then prim.flip = true end
     end
     if prim.k == "g" then prim.add = t._add or nil end

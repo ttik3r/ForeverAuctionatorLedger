@@ -5,7 +5,7 @@
   {"n":"03","slug":"activity","kind":"plain","title":"Every sale, buy and fee","line":"Sold, posted, expired and cancelled in one list, with the profit on each flip."},
   {"n":"04","slug":"looks","kind":"looks","title":"Pick your look","line":"Stone, Classic, Classic dark or Terminal, plus EllesmereUI if you run it. Pick it in Settings.",
    "pieces":[["skin-stone","Stone"],["skin-blizzard","Classic"],["skin-classicdark","Classic dark"],["skin-terminal","Terminal"],["skin-ellesmere","EllesmereUI"]]},
-  {"n":"05","slug":"ah-panel","kind":"tall","title":"A price hint at the auction house","line":"Beside Auctionator: what to post at, how likely it sells, and what your bags are worth."},
+  {"n":"05","slug":"ah-panel","kind":"cutout","title":"A price hint at the auction house","line":"Beside Auctionator: what to post at, how likely it sells, and what your bags are worth."},
   {"n":"06","slug":"gold","kind":"modes","title":"Know what to do with your gold","line":"Plan ranks buys, crafts, disenchants and vendor deals by return. Crafts shows the profit after the AH cut.",
    "pieces":[["goblinomics","Plan"],["crafts","Crafts"]]},
   {"n":"07","slug":"tooltips","kind":"tips","title":"AH, vendor or keep it?","line":"Item tooltips say where an item sells best, after the cut and deposit risk."},
@@ -14,7 +14,7 @@
   {"n":"10","slug":"stash","kind":"plain","title":"Everything you own in one list","line":"Stash shows the bags, bank and mail of every character, and how their prices moved over 24h, 72h or 7d."},
   {"n":"11","slug":"disenchant","kind":"plain","title":"Disenchant with one key","line":"Disenchant next casts Disenchant on the next item worth more as materials, one item per press."},
   {"n":"12","slug":"sniper","kind":"plain","title":"Your own limits for deals","line":"Type a Min profit and a Max price on the Sniper toolbar and the list of deals follows them."},
-  {"n":"13","slug":"shopping","kind":"tall","title":"Your shopping list at the AH","line":"Right-click an item to add it. The ribbon beside the panel's X shows the list, with Search on AH under it."},
+  {"n":"13","slug":"shopping","kind":"cutout","title":"Your shopping list at the AH","line":"Right-click an item to add it. The ribbon beside the panel's X shows the list, with Search on AH under it."},
   {"n":"14","slug":"languages","kind":"modes","title":"It speaks your language","line":"Spanish, Russian and Chinese clients get the pages, tooltips, settings and help in their own language.",
    "pieces":[["lang-ru","Russian"],["lang-zh","Chinese"]]}
 ]

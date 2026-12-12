@@ -308,6 +308,11 @@ function drawStyled(p) {
       if (im) { ctx.drawImage(im, x, y, w, h); break; }
       ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); break;
     }
+    case 'tex': { // a Blizzard texture drawn as is (art/tex/...); else the outline stand-in below
+      const im = p.f && tinted(`art/tex/${texKey(p.f)}.png`, p.c);
+      if (im) { ctx.drawImage(im, x, y, w, h); break; }
+      ctx.globalAlpha *= 0.5; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); break;
+    }
     case 'icon': drawItemIcon(p); break;
     case 'cog': { // Media/Cog.tga (white cog, alpha) tinted by the vertex colour (art/addon/cog.png); else a drawn stand-in
       const im = tinted('art/addon/cog.png', p.c);

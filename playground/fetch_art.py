@@ -4,7 +4,7 @@
     python3 playground/fetch_art.py        # from the repo root; safe to re-run, existing files are kept
 
 - art/icons/<name>.jpg      item and spell icons named in the addon source and in data/icons.lua (wow.zamimg.com, 56 px)
-- art/tex/<path>.png        the tiled backgrounds and the nav's Shopping list icon (Gethe/wow-ui-textures, forever), lowercase path under Interface
+- art/tex/<path>.png        the tiled backgrounds, the nav's Shopping list icon and the AH panel's side tab frame (Gethe/wow-ui-textures, forever), lowercase path under Interface
 - art/addon/cog.png         the addon's own Media/Cog.tga converted (needs Pillow)
 
 app.js falls back to its drawn stand-ins for anything that is missing.
@@ -17,12 +17,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "playground" / "art"
 ADDON = ROOT / "ForeverAuctionatorLedger"
-TEXTURES = [  # what texStyle in wow/render.lua draws as "slate", then the nav's Shopping list icon ("tracking")
+TEXTURES = [  # what texStyle in wow/render.lua draws as "slate", the nav's Shopping list icon ("tracking"), the side tab frame ("tex")
     "FrameGeneral\\UI-Background-Rock",
     "FrameGeneral\\UI-Background-Marble",
     "DialogFrame\\UI-DialogBox-Background",
     "DialogFrame\\UI-DialogBox-Background-Dark",
     "MINIMAP\\TRACKING\\Auctioneer",
+    "SPELLBOOK\\SpellBook-SkillLineTab",
 ]
 TEX_URL = "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/{}.PNG"
 ICON_URL = "https://wow.zamimg.com/images/wow/icons/large/{}.jpg"
