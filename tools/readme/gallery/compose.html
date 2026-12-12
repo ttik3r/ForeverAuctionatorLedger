@@ -33,6 +33,7 @@
   /* plain pictures: one clean capture and a small caption */
   .plain { position: absolute; left: 80px; right: 80px; top: 36px; bottom: 150px; display: flex; justify-content: center; align-items: center; }
   .plain img { display: block; max-width: 1500px; max-height: 880px; width: auto; height: auto; box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(240,194,74,.35); }
+  .plain img.cutout { box-shadow: none; filter: drop-shadow(0 18px 30px rgba(0,0,0,.6)); }   /* a capture whose stage is transparent */
   .cap { position: absolute; left: 100px; right: 100px; bottom: 40px; }
   .cap h2 { font-size: 44px; color: #f4ecd6; }
   .cap p { font-size: 26px; margin-top: 4px; }
@@ -78,7 +79,14 @@ fetch('shots.json').then(r => r.json()).then(list => {
       st = `<div class="win" style="left:0;top:0"><img src="${CAP}${s.pieces[0][0]}.png"></div><div class="chip" style="left:0;top:632px">${s.pieces[0][1]}</div>
             <div class="win" style="right:0;top:44px"><img src="${CAP}${s.pieces[1][0]}.png"></div><div class="chip" style="right:0;top:676px">${s.pieces[1][1]}</div>`;
     } else {
-      st = s.pieces.map(([f, l], i) => `<div class="tile" style="left:${i % 2 ? 890 : 0}px;top:${i > 1 ? 370 : 0}px"><img src="${CAP}${f}.png"><div class="chip">${l}</div></div>`).join('');
+      // 4 tiles: 2x2, each the top of the window; 5: three, then two centred, each the window's top left at a larger size
+      const n = s.pieces.length, cols = n > 4 ? 3 : 2, gap = 20, W = 1740;
+      const tw = (W - gap * (cols - 1)) / cols, th = n > 4 ? Math.round(tw * 1210 / 1928) : 350, iw = n > 4 ? Math.round(tw * 1.5) : tw;
+      st = s.pieces.map(([f, l], i) => {
+        const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols);
+        const left = (W - inRow * tw - (inRow - 1) * gap) / 2 + (i % cols) * (tw + gap);
+        return `<div class="tile" style="left:${left}px;top:${r * (th + gap)}px;width:${tw}px;height:${th}px"><img src="${CAP}${f}.png" style="width:${iw}px"><div class="chip">${l}</div></div>`;
+      }).join('');
     }
     body = head + `<div class="stage">${st}</div>`;
   } else {
@@ -88,7 +96,7 @@ fetch('shots.json').then(r => r.json()).then(list => {
           ['vendor', 'VENDOR', 'A vendor pays more than the AH would, so do not post it.'],
           ['keep', 'KEEP', 'You marked it: it is never suggested for sale.']].map(([k, w, why]) =>
           `<div class="row"><div><div class="word ${w}">${w}</div><p class="why">${why}</p></div><img src="${CAP}tip-${k}.png"></div>`).join('')}</div>`
-      : `<img src="${CAP}${s.slug}.png">`;
+      : `<img src="${CAP}${s.slug}.png"${s.kind === 'cutout' ? ' class="cutout"' : ''}>`;
     body = `<div class="plain">${inner}</div>${cap}`;
   }
   pic.innerHTML = bg + body + credit;
