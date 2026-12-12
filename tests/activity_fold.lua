@@ -56,10 +56,8 @@ return function(A, eq, fresh, NOW)
   eq(rows[1].amount, 210, "Sold sums the sales only")
   rec("vendor", 50, -30, "Buyback: Copper Ore"); rec("vendor", 60, -10, "Thread")
   rows = shown()
-  eq(shape(rows), "Sold \195\151 3=3;Bought \195\151 3=3", "purchases and buybacks fold apart from the sales")
-  eq(rows[2].amount, -65, "Bought sums the purchases only"); eq(rows[2].inn, 0, "Bought has nothing in")
-  eq(O.SourceText(rows[2].source, rows[2].kind), "Bought \195\151 3", "the folded purchases read Bought x 3")
-  eq(rows[2].parts[2].source, "Buyback: Copper Ore", "a buyback is one of the purchases, named in the tooltip")
+  eq(shape(rows), "Sold \195\151 3=3;Thread \195\151 5;Buyback: Copper Ore;Thread",
+    "purchases and buybacks never fold: each stays its own row")
 
   start()
   for i = 1, 3 do rec("trainer", i * MIN, -1000, "Riding") end

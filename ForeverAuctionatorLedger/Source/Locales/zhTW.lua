@@ -664,7 +664,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Looted × %s"] = "拾取 × %s"
   L["Group share × %s"] = "隊伍分成 × %s"
   L["Sold × %s"] = "出售 × %s"
-  L["Bought × %s"] = "購買 × %s"
   L["Trained × %s"] = "訓練 × %s"
   L["Unexplained (restricted) × %s"] = "無法解釋（受限） × %s"
   L["Postage to %s"] = "郵資：%s"

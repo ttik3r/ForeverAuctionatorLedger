@@ -2403,6 +2403,13 @@ do
     local seen
     for _, r in ipairs(lp.recentRows) do if visible(r) and (r.name:GetText() or "") == "Looted \195\151 3" then seen = r end end
     check(seen, "Recent activity should show the folded Looted × 3 row")
+    if seen then
+      seen:GetScript("OnEnter")(seen)
+      local tip = tipText(); GameTooltip:Hide()
+      for _, mob in ipairs({ "Fold Boar", "Fold Wolf", "Fold Crab" }) do
+        check(tip:find(mob, 1, true), "the Recent folded row's tooltip should list " .. mob .. ": " .. tip)
+      end
+    end
     goTo("Activity", "activity")
     check(ap.view == "other", "Activity should come back on the Other view")
   end

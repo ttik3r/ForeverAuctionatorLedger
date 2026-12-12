@@ -664,7 +664,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Looted × %s"] = "Добыто × %s"
   L["Group share × %s"] = "Доля группы × %s"
   L["Sold × %s"] = "Продано × %s"
-  L["Bought × %s"] = "Куплено × %s"
   L["Trained × %s"] = "Обучение × %s"
   L["Unexplained (restricted) × %s"] = "Без объяснения (ограничено) × %s"
   L["Postage to %s"] = "Почтовый сбор: %s"

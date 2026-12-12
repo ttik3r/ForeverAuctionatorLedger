@@ -11,6 +11,23 @@ local U, O = A.Util, A.Other
 -- The type badge and chips read S.KINDS (UI/Skin.lua); add the types without touching that file.
 for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.color } end
 
+local PARTS_SHOWN = 10 -- the rows of a folded row its tooltip lists; the rest is "+n more"
+
+-- A folded Other row's tooltip lines (Other.Fold: parts, first, t): its time span, then up to PARTS_SHOWN parts
+-- "time  source  amount" and "+n more". Nothing for a plain row. Activity > Other and the Ledger page's Recent activity.
+function UI.AddFoldedParts(tip, d)
+  if not d.parts then return end
+  local day = date("%Y-%m-%d", d.first) == date("%Y-%m-%d", d.t) and "%H:%M:%S" or "%Y-%m-%d %H:%M:%S"
+  tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.first) .. " - " .. date(day, d.t), 0.8, 0.8, 0.8)
+  for i, p in ipairs(d.parts) do
+    if i > PARTS_SHOWN then
+      tip:AddLine(L["+%d more"]:format(#d.parts - PARTS_SHOWN), 0.8, 0.8, 0.8)
+      break
+    end
+    tip:AddDoubleLine(date("%H:%M:%S", p.t or 0) .. "  " .. O.SourceText(p.source, p.kind), S.Signed(p.amount), 0.8, 0.8, 0.8)
+  end
+end
+
 -- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on), Fit(width, y) }. The chips are a Skin.Flow
 -- on the toolbar's second row (y px from its top): Fit lays them out from the left, folding what does not fit into More,
 -- and keeps the Sessions button at the right end free.
@@ -79,28 +96,16 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     hint:SetShown(width == 0 or (width - reserve - used - 12 >= hint:GetStringWidth()))
   end
 
-  local PARTS_SHOWN = 10 -- the rows of a folded row its tooltip lists; the rest is "+n more"
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
-    if d.parts then
-      local day = date("%Y-%m-%d", d.first) == date("%Y-%m-%d", d.t) and "%H:%M:%S" or "%Y-%m-%d %H:%M:%S"
-      tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.first) .. " - " .. date(day, d.t), 0.8, 0.8, 0.8)
-    elseif d.t then
+    if d.t and not d.parts then
       tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8)
     end
     if d.source and d.source ~= "" then tip:AddLine(O.SourceText(d.source, d.kind), 0.8, 0.8, 0.8) end
     tip:AddLine((d.amount >= 0 and L["Received %s"] or L["Paid %s"]):format(U.Coins(math.abs(d.amount), true)), 0.8, 0.8, 0.8)
     if d.itemCount and d.itemCount > 0 then tip:AddLine((d.itemCount == 1 and L["%s item with it"] or L["%s items with it"]):format(d.itemCount), 0.8, 0.8, 0.8) end
     if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
-    if d.parts then
-      for i, p in ipairs(d.parts) do
-        if i > PARTS_SHOWN then
-          tip:AddLine(L["+%d more"]:format(#d.parts - PARTS_SHOWN), 0.8, 0.8, 0.8)
-          break
-        end
-        tip:AddDoubleLine(date("%H:%M:%S", p.t or 0) .. "  " .. O.SourceText(p.source, p.kind), S.Signed(p.amount), 0.8, 0.8, 0.8)
-      end
-    end
+    UI.AddFoldedParts(tip, d)
     if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
     if d.edited then
       tip:AddLine(L["Edited by hand"], 1, 0.82, 0.3)

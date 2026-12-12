@@ -90,7 +90,7 @@ local SOURCE_TEXT = { Unknown = L["Unknown"], Quest = L["Quest"], Loot = L["Loot
 local DETAIL_TEXT = { Bank = L["Bank"], ["Guild bank"] = L["Guild bank"], Barber = L["Barber"], ["Stable master"] = L["Stable master"] }
 -- A folded row's label (Fold: "Looted × 12"), by the kind of its rows.
 local FOLD_TEXT = { loot = { Looted = L["Looted × %s"], ["Group share"] = L["Group share × %s"] },
-  vendor = { Sold = L["Sold × %s"], Bought = L["Bought × %s"] },
+  vendor = { Sold = L["Sold × %s"] },
   trainer = { Trained = L["Trained × %s"] }, repair = { Repair = L["Repair × %s"] },
   other = { ["Unexplained (restricted)"] = L["Unexplained (restricted) × %s"] } }
 
@@ -876,15 +876,14 @@ end
 -- ## Folded runs (display only) ------------------------------------------------------------------
 -- One character's run of FOLD_MIN or more rows of one fold group, each within the group's gap of the next older one,
 -- shows as one row; rows of other groups or characters in between stay where they are and do not break the run.
--- Sales and purchases fold apart (one sign per row). Mail, quests, trades and taxis never fold, nor a line entered or
--- edited by hand.
+-- Only vendor sales fold; every purchase and buyback stays its own row. Mail, quests, trades and taxis never fold, nor
+-- a line entered or edited by hand.
 O.FOLD_MIN = 3
 O.FOLD = {
   looted = { gap = 1800, label = "Looted" }, -- coin looted from corpses, chests and containers
   share = { gap = 1800, label = "Group share" }, -- your share of a group's loot
   unexplained = { gap = 300, label = "Unexplained (restricted)" },
   sold = { gap = 300, label = "Sold" }, -- vendor sales (a merchant visit)
-  bought = { gap = 300, label = "Bought" }, -- vendor purchases and buybacks; never netted with the sales
   trainer = { gap = 300, label = "Trained" },
   repair = { gap = 300, label = "Repair" },
 }
@@ -894,7 +893,7 @@ local function foldGroup(r)
   if r.manual or r.edited then return nil end
   local k = r.kind
   if k == "loot" then return r.source == "group share" and "share" or "looted" end
-  if k == "vendor" then return r.amount > 0 and "sold" or r.amount < 0 and "bought" or nil end
+  if k == "vendor" then return r.amount > 0 and "sold" or nil end
   if k == "trainer" or k == "repair" then return k end
   if k == "other" and r.source == "Unexplained (restricted)" then return "unexplained" end
 end

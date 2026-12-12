@@ -664,7 +664,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Looted × %s"] = "Saqueado × %s"
   L["Group share × %s"] = "Parte del grupo × %s"
   L["Sold × %s"] = "Vendido × %s"
-  L["Bought × %s"] = "Comprado × %s"
   L["Trained × %s"] = "Entrenado × %s"
   L["Unexplained (restricted) × %s"] = "Sin explicar (restringido) × %s"
   L["Postage to %s"] = "Franqueo a %s"

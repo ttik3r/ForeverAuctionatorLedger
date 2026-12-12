@@ -213,6 +213,7 @@ function UI.CreateLedgerPage(parent, ctx)
       if not (GameTooltip and self.e) then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(self.name:GetText() or "")
+      if self.e.other then UI.AddFoldedParts(GameTooltip, self.e) end
       GameTooltip:AddLine(A.L["Click: open it in Activity"], 0.8, 0.8, 0.8)
       GameTooltip:Show()
     end)
