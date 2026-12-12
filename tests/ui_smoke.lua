@@ -837,6 +837,66 @@ do -- the recent list reaches the page bottom and shows rows
   local tip = tipText(); r1:GetScript("OnLeave")(r1)
   check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
+do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Simple and Detailed; All activity > still opens Activity
+  local db, n0 = A.DB.Get(), #A.DB.Get().sales
+  for i = 1, 60 do
+    db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = time() - 5 * i, itemName = "Scroll item " .. i, qty = 1, gross = 1000 + i,
+      cut = 0, depositBack = 0, char = "Aldric-Normal", house = "Normal-Alliance" }
+  end
+  A.Data.Changed(); tickSeconds(0.5)
+  local saved = lp:Layout()
+  for _, layoutName in ipairs({ "simple", "detailed" }) do
+    click(lp.layoutButtons[layoutName], layoutName .. " layout"); tickSeconds(0.3)
+    local box = lp.recentBox
+    local data = box:GetDataProvider()
+    check(data and data:GetSize() > 40, layoutName .. ": the recent list holds too few events to scroll: " .. tostring(data and data:GetSize()))
+    local function shownIndexes()
+      local lo, hi = math.huge, 0
+      for _, r in ipairs(lp.recentRows) do
+        if visible(r) and r.e then
+          for i = 1, data:GetSize() do
+            if data:GetEntryAtIndex(i) == r.e then lo, hi = math.min(lo, i), math.max(hi, i) end
+          end
+        end
+      end
+      return lo, hi
+    end
+    do local x0, y0 = box:GetCenter(); PG.wheel(x0, PG.SH - y0, 100); tickSeconds(0.1) end -- the position is kept across layouts: back to the top
+    local lo0, hi0 = shownIndexes()
+    check(lo0 == 1 and hi0 < data:GetSize(), layoutName .. ": the recent list should start at the newest event (" .. lo0 .. ".." .. hi0 .. ")")
+    local x, y = box:GetCenter()
+    for _ = 1, 3 do PG.wheel(x, PG.SH - y, -1); tickSeconds(0.1) end
+    local lo1, hi1 = shownIndexes()
+    check(lo1 > lo0 and hi1 > hi0, layoutName .. ": the wheel did not scroll the recent list (" .. lo1 .. ".." .. hi1 .. ")")
+    local bl, bb, bw, bh = box:GetRect()
+    local bar = nil
+    for _, c in ipairs({ lp.recent:GetChildren() }) do if c._cname == "ScrollBar" or c.Thumb then bar = c end end
+    check(bar and visible(bar), layoutName .. ": the recent list has no visible scroll bar")
+    if bar then
+      local l, b, w, h = bar:GetRect()
+      -- press the bar, drag the thumb down past its end
+      PG.mouseDown(l + w / 2, PG.SH - (b + h - 6), 1)
+      PG.mouseMove(l + w / 2, PG.SH - (b - 8)); PG.mouseUp(l + w / 2, PG.SH - (b - 8), 1); tickSeconds(0.2)
+      local lo2, hi2 = shownIndexes()
+      check(hi2 == data:GetSize() and lo2 > lo1, layoutName .. ": the scroll bar did not reach the oldest event (" .. lo2 .. ".." .. hi2 .. ")")
+      -- a scrolled row's tooltip and click work
+      local row
+      for _, r in ipairs(lp.recentRows) do if visible(r) and r.e == data:GetEntryAtIndex(hi2) then row = r end end
+      check(row, layoutName .. ": the oldest recent row is not on screen")
+      if row then
+        row:GetScript("OnEnter")(row)
+        local tip = tipText(); row:GetScript("OnLeave")(row)
+        check(tip:find(row.name:GetText(), 1, true), layoutName .. ": a scrolled row's tooltip should name it: " .. tip)
+      end
+    end
+    click(lp.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", layoutName .. ": All activity > did not open Activity after scrolling")
+    goTo("Ledger", "ledger")
+  end
+  click(lp.layoutButtons[saved], "restore layout"); tickSeconds(0.3)
+  for i = #db.sales, n0 + 1, -1 do db.sales[i] = nil end
+  A.Data.Changed(); tickSeconds(0.5)
+end
 do -- FAL-400: with a character picked that has no records, the empty recent list names the filter
   A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); view:Refresh()
   check(visibleTexts():find("Current filters: Nobody-Nowhere", 1, true), "the empty recent list should name the picked character")
@@ -8107,7 +8167,8 @@ do
     for i = 1, #shown do
       for j = i + 1, #shown do
         local a, b = shown[i], shown[j]
-        local nested = (a.f:GetParent() == b.f) or (b.f:GetParent() == a.f)
+        local function under(x, y) while x do if x == y then return true end; x = x:GetParent() end end
+        local nested = under(a.f, b.f) or under(b.f, a.f)
         check(nested or not (a.r and b.r and overlaps(a.r, b.r)), "ledger " .. where .. ": " .. boxName(a.f) .. " overlaps " .. boxName(b.f))
       end
     end
