@@ -1,8 +1,9 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
 -- Saved data stays small: counts by itemID, and version keys only for gear that has a version of its own.
 --   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
---                             slots), mailGold = copper waiting in the inbox (money of its mails, COD ignored; FAL-435),
---                             t = { bags=, bank=, mail=, free=, mailGold= }, worth = parts of the last
+--                             slots), mailGold = { [unixDay] = copper } waiting in the inbox when last read that day
+--                             (money of its mails, COD ignored; FAL-435; Wallet counts it in net worth),
+--                             t = { bags=, bank=, mail=, free= }, worth = parts of the last
 --                             recorded value (see I.Value) plus t and unpriced (items without a price),
 --                             versions = { bags = {[itemID] = {[versionKey] = n}}, bank =, mail = } (FAL-358:
 --                             units of random-suffix gear by History.VersionKey; a location without any is absent,
@@ -115,18 +116,20 @@ function I.SetFree(db, char, free, t)
   c.free, c.t.free = free, t
 end
 
--- The gold waiting in a character's inbox (copper, Recorder/Inventory.R.CountMail) at time t. It replaces the last
--- reading: taking the gold from the mail is the next reading, so the same copper never sits in the mailbox and in
--- the cash of Wallet.
+-- The gold waiting in a character's inbox (copper, Recorder/Inventory.R.CountMail) at time t, one reading per day like
+-- db.gold (the last of the day wins; Wallet.Prune drops old days). Taking the gold from the mail is the next reading,
+-- so the same copper is never in the mailbox and in the cash of Wallet. Returns true when the day's reading changed.
+-- It does not bump I.rev: no stock cache reads it.
 function I.SetMailGold(db, char, copper, t)
-  if not (db and char and type(copper) == "number") then return end
+  if not (db and char and type(copper) == "number" and type(t) == "number") then return false end
   db.inv = db.inv or {}
   local c = db.inv[char] or { t = {} }
   db.inv[char] = c
-  c.t = c.t or {}
-  copper = math.max(0, math.floor(copper))
-  if c.mailGold ~= copper then I.rev = I.rev + 1 end
-  c.mailGold, c.t.mailGold = copper, t
+  if type(c.mailGold) ~= "table" then c.mailGold = {} end
+  local day, v = math.floor(t / 86400), math.max(0, math.floor(copper))
+  local changed = c.mailGold[day] ~= v
+  c.mailGold[day] = v
+  return changed
 end
 
 -- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings. With withVersions, also

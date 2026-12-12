@@ -1,8 +1,8 @@
 -- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
 -- bank window is open), mail (only while the mailbox is open). Counts by itemID, and the units of gear with a version
 -- of its own by version key (random-suffix gear), go to AHLEDGER_DB.inv. The same inbox walk adds up the gold waiting
--- in the mail (the money of every header, COD ignored) into inv[char].mailGold (FAL-435); every MAIL_INBOX_UPDATE reads
--- it again, so gold taken from the mail leaves it as it joins the cash. The value of the items after the AH cut
+-- in the mail (the money of every header, COD ignored) into inv[char].mailGold[day] (FAL-435); every MAIL_INBOX_UPDATE
+-- reads it again, so gold taken from the mail leaves it as it joins the cash, and values the holdings again soon after. The value of the items after the AH cut
 -- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to AHLEDGER_DB.worth once per
 -- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
 local A = AHLedger
@@ -11,7 +11,7 @@ A.InventoryRecorder = R
 
 R.DEBOUNCE = 1.0      -- seconds to wait after the last bag event
 R.WORTH_EVERY = 600   -- seconds between value computations
-R.state = { bankOpen = false, mailOpen = false, lastWorthT = 0, timer = false }
+R.state = { bankOpen = false, mailOpen = false, lastWorthT = 0, timer = false, mailWorth = false }
 
 -- Overridable in tests: after(sec, fn).
 function R.after(sec, fn)
@@ -161,7 +161,15 @@ function R.ScanMail(opening)
   local counts, versions, money = R.CountMail()
   local db, char, now = A.DB.Get(), A.Util.Char(), time()
   A.Inventory.Set(db, char, "mail", counts, now, versions)
-  if money and not (opening and money == 0 and next(counts) == nil) then A.Inventory.SetMailGold(db, char, money, now) end
+  if money and not (opening and money == 0 and next(counts) == nil) and A.Inventory.SetMailGold(db, char, money, now) then
+    A.Data.OtherChanged() -- the Net worth panel and the title bar tooltip read it
+  end
+  -- A sale matched at the mailbox moves from the items to the mail gold: value the holdings again shortly (a burst
+  -- of updates, one pass), not at the next worth tick.
+  if not R.state.mailWorth then
+    R.state.mailWorth = true
+    R.after(R.DEBOUNCE, function() R.state.mailWorth = false; R.Worth(true) end)
+  end
 end
 
 -- Bag events come in bursts: scan once after they stop.

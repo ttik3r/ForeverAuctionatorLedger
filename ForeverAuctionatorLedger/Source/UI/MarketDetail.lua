@@ -420,7 +420,8 @@ function UI.CreateMarketDetail(parent, mv)
       cell(4, L["Low"], R and U.CoinsShort(R.low))
       if worth then
         cell(5, L["Gold"], lastP and U.CoinsShort(lastP.gold))
-        cell(6, L["Items"], lastP and U.CoinsShort(lastP.items))
+        local mailLine = lastP and (lastP.mail or 0) > 0 and ("\n" .. L["Mailbox: %s"]:format(U.CoinsShort(lastP.mail))) or ""
+        cell(6, L["Items"], lastP and (U.CoinsShort(lastP.items) .. mailLine))
       else
         cell(5, L["Characters"], tostring(#chars))
         cell(6, L["Since"], series[1] and date("%m/%d", series[1].t))
@@ -516,9 +517,9 @@ function UI.CreateMarketDetail(parent, mv)
     end
     if mv.sel == M.WORTH_KEY then
       for _, p in ipairs(A.Wallet.NetWorth(db, UI.state.char, startT, now)) do
-        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.gold, p.items, p.mail, p.change }
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.gold, p.items, p.change, p.mail }
       end
-      return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Mailbox", "Change" }, lines)
+      return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Change", "Mailbox" }, lines)
     end
     if mv.sel == M.GOLD_KEY then
       local step = M.CurveStep(startT, now) -- the same buckets as the chart (Chart.GoldSpec)

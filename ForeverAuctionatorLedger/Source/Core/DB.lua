@@ -279,8 +279,11 @@ local function invCombine(dst, src)
   if src.free ~= nil and (dst.free == nil or (st.free or 0) > (dst.t.free or 0)) then
     dst.free, dst.t.free = src.free, st.free
   end
-  if src.mailGold ~= nil and (dst.mailGold == nil or (st.mailGold or 0) > (dst.t.mailGold or 0)) then
-    dst.mailGold, dst.t.mailGold = src.mailGold, st.mailGold
+  if type(src.mailGold) == "table" then -- the inbox gold per day: the bigger reading of a day
+    if type(dst.mailGold) ~= "table" then dst.mailGold = {} end
+    for d, v in pairs(src.mailGold) do
+      if type(v) == "number" and (dst.mailGold[d] or -1) < v then dst.mailGold[d] = v end
+    end
   end
   if type(src.worth) == "table" and (type(dst.worth) ~= "table" or (src.worth.t or 0) > (dst.worth.t or 0)) then
     dst.worth = src.worth -- net worth categories: the newer breakdown
