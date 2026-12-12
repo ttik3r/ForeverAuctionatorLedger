@@ -279,6 +279,9 @@ local function invCombine(dst, src)
   if src.free ~= nil and (dst.free == nil or (st.free or 0) > (dst.t.free or 0)) then
     dst.free, dst.t.free = src.free, st.free
   end
+  if src.mailGold ~= nil and (dst.mailGold == nil or (st.mailGold or 0) > (dst.t.mailGold or 0)) then
+    dst.mailGold, dst.t.mailGold = src.mailGold, st.mailGold
+  end
   if type(src.worth) == "table" and (type(dst.worth) ~= "table" or (src.worth.t or 0) > (dst.worth.t or 0)) then
     dst.worth = src.worth -- net worth categories: the newer breakdown
   end

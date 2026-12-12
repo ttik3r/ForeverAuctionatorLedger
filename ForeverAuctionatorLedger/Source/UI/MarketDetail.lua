@@ -516,9 +516,9 @@ function UI.CreateMarketDetail(parent, mv)
     end
     if mv.sel == M.WORTH_KEY then
       for _, p in ipairs(A.Wallet.NetWorth(db, UI.state.char, startT, now)) do
-        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.gold, p.items, p.change }
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.gold, p.items, p.mail, p.change }
       end
-      return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Change" }, lines)
+      return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Mailbox", "Change" }, lines)
     end
     if mv.sel == M.GOLD_KEY then
       local step = M.CurveStep(startT, now) -- the same buckets as the chart (Chart.GoldSpec)

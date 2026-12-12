@@ -23,15 +23,18 @@ local RECENT_MAX, RECENT_ROW_H = 100, 17 -- the newest events the list scrolls t
 -- Where gold came from: rows built (the AH and every Other kind) and the in / out bar's width range (narrower: no bar)
 local SRC_MAX, SRC_ROW_H, SRC_BAR_MIN, SRC_BAR_MAX = 12, 16, 24, 64
 local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
--- Net worth columns: cash, the holdings by category (Inventory.CATS), the total. A narrow panel keeps cash and the total.
+-- Net worth columns: cash, the holdings by category (Inventory.CATS), the total, and the gold in the mailbox before the
+-- total while some character has any (the widest set only where it fits). A narrow panel keeps cash and the total.
 local WORTH_COL_W, WORTH_NAME_MIN, WORTH_HEAD_H = 46, 56, 14
 local WORTH_COLS = { { key = "gold", title = A.L["CASH"] }, { key = "mat", title = A.L["MATS"] }, { key = "gear", title = A.L["GEAR"] },
   { key = "cons", title = A.L["CONS"] }, { key = "other", title = A.L["OTHER"] }, { key = "value", title = A.L["TOTAL"] } }
 local WORTH_COLS_NARROW = { WORTH_COLS[1], WORTH_COLS[6] }
+local WORTH_COLS_MAIL = { WORTH_COLS[1], WORTH_COLS[2], WORTH_COLS[3], WORTH_COLS[4], WORTH_COLS[5],
+  { key = "mail", title = A.L["MAIL"] }, WORTH_COLS[6] }
 -- The net worth widths are for the normal text size and grow with the small text.
 local function worthScale() local _, size = S.Fonts.small:GetFont(); return math.max(1, (size or 10) / 10) end
 local function worthColW() return math.ceil(WORTH_COL_W * worthScale()) end
-local function worthFullW() return 8 + 12 + math.ceil(WORTH_NAME_MIN * worthScale()) + 6 * worthColW() end -- fits every column
+local function worthFullW(cols) return 8 + 12 + math.ceil(WORTH_NAME_MIN * worthScale()) + #cols * worthColW() end -- fits every column of cols
 local function worthBaseW() return math.ceil(WORTH_W * worthScale()) end
 local GAP = 6
 
@@ -252,7 +255,7 @@ function UI.CreateLedgerPage(parent, ctx)
   local wrows, worthData, worthAcc = {}, {}, nil
   local function cells(parent, color)
     local t = {}
-    for i = 1, #WORTH_COLS do t[i] = S.Text(parent, S.FONT_SMALL, "RIGHT", color) end
+    for i = 1, #WORTH_COLS_MAIL do t[i] = S.Text(parent, S.FONT_SMALL, "RIGHT", color) end
     return t
   end
   local WROWS = 12
@@ -277,6 +280,9 @@ function UI.CreateLedgerPage(parent, ctx)
       GameTooltip:AddDoubleLine(A.L["Net worth"], U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
       GameTooltip:AddDoubleLine(A.L["Cash"], U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
       GameTooltip:AddDoubleLine(A.L["Items and auctions, after the AH cut"], U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      if (d.mail or 0) > 0 then
+        GameTooltip:AddDoubleLine(A.L["Gold in the mailbox"], U.Coins(d.mail, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      end
       if d.parts and (d.parts.unpriced or 0) > 0 then
         GameTooltip:AddLine(A.L["%s items without a price, not counted"]:format(d.parts.unpriced), 0.7, 0.7, 0.7)
       end
@@ -351,7 +357,7 @@ function UI.CreateLedgerPage(parent, ctx)
   -- A cell: "-" for nothing, "?" when the character has no category breakdown yet; under 1g drops the copper,
   -- from 100,000g on "123k" / "1.2M" so it fits the column.
   local function worthText(d, key)
-    local v = (key == "gold" or key == "value") and d[key] or (d.parts and d.parts[key])
+    local v = (key == "gold" or key == "value" or key == "mail") and d[key] or (d.parts and d.parts[key])
     if v == nil then return S.Color("?", "dim") end
     if v <= 0 then return S.Color("-", "dim") end
     if v < 10000 then return U.Coins(v >= 100 and v - v % 100 or v) end
@@ -374,7 +380,9 @@ function UI.CreateLedgerPage(parent, ctx)
     stock:SetHeight(math.max(1, sh))
     local fit = h > 0 and math.max(1, math.floor((h - 62 - WORTH_HEAD_H - sh) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
     local shown = math.min(#worthData, fit, WROWS)
-    local cols = (worthPanel:GetWidth() or 0) >= worthFullW() and WORTH_COLS or WORTH_COLS_NARROW
+    local pw = worthPanel:GetWidth() or 0
+    local cols = (worthAcc and worthAcc.mail > 0 and pw >= worthFullW(WORTH_COLS_MAIL)) and WORTH_COLS_MAIL
+      or pw >= worthFullW(WORTH_COLS) and WORTH_COLS or WORTH_COLS_NARROW
     for i, r in ipairs(wrows) do
       local d = worthData[i]
       r:SetShown(d ~= nil and i <= shown)
@@ -392,7 +400,7 @@ function UI.CreateLedgerPage(parent, ctx)
     for j, col in ipairs(cols) do
       local txt = worthAcc and worthText(worthAcc, col.key) or ""
       if worthAcc and col.key == "value" then txt = S.Color(U.CoinsCompact(worthAcc.value), "gold")
-      elseif worthAcc and worthAcc.partial and col.key ~= "gold" then txt = S.Color(txt, "dim") end
+      elseif worthAcc and worthAcc.partial and col.key ~= "gold" and col.key ~= "mail" then txt = S.Color(txt, "dim") end
       worthTotal.cells[j]:SetText(txt)
     end
     local hidden = #worthData - shown
@@ -677,12 +685,13 @@ function UI.CreateLedgerPage(parent, ctx)
   -- then the recent list down to the bottom edge. The recent list wants RECENT_WANT rows; the panels take the rest,
   -- never less than their content needs.
   local RECENT_WANT, RECENT_MIN = 8, 3
-  local shownLayout
+  local shownLayout, arrangedMail
   local function arrange()
     local W, H = f:GetWidth() or 0, f:GetHeight() or 0
     if W <= 0 or H <= 0 or not A.DB.ready then return end
     local detailed = layout() == "detailed"
     shownLayout = layout()
+    arrangedMail = worthAcc ~= nil and worthAcc.mail > 0 -- the Net worth panel's width follows it
     local kpiH = S.KpiHeight()
     local rh, wh = S.RowH(RECENT_ROW_H, S.Fonts.small), S.RowH(WORTH_ROW_H, S.Fonts.small)
     local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
@@ -734,8 +743,9 @@ function UI.CreateLedgerPage(parent, ctx)
       wealth:Layout(); flow:Layout()
     else
       -- the panel widens to fit the category columns when 40% of the page holds them; else cash and total only
-      local wide = W * 0.4 >= worthFullW()
-      local worthW = wide and math.floor(math.min(WORTH_W_MAX, W * 0.4)) or worthBaseW()
+      local wide = W * 0.4 >= worthFullW(WORTH_COLS)
+      local maxW = (worthAcc and worthAcc.mail > 0) and math.max(WORTH_W_MAX, worthFullW(WORTH_COLS_MAIL)) or WORTH_W_MAX
+      local worthW = wide and math.floor(math.min(maxW, W * 0.4)) or worthBaseW()
       local rest = W - worthW - GAP
       local chartW = math.floor((rest - GAP) * (wide and 0.5 or 0.55))
       chartW = math.max(chartW, math.min(chartTitleNeed(), rest - GAP - 40)) -- its title never runs into its total
@@ -959,9 +969,9 @@ function UI.CreateLedgerPage(parent, ctx)
     -- the total row: category sums cover the characters that have them
     worthAcc = nil
     if #worthData > 0 then
-      worthAcc = { value = 0, gold = 0 }
+      worthAcc = { value = 0, gold = 0, mail = 0 }
       for _, d in ipairs(worthData) do
-        worthAcc.value, worthAcc.gold = worthAcc.value + d.value, worthAcc.gold + d.gold
+        worthAcc.value, worthAcc.gold, worthAcc.mail = worthAcc.value + d.value, worthAcc.gold + d.gold, worthAcc.mail + (d.mail or 0)
         if d.parts then
           worthAcc.parts = worthAcc.parts or {}
           for _, k in ipairs(A.Inventory.CATS) do worthAcc.parts[k] = (worthAcc.parts[k] or 0) + (d.parts[k] or 0) end
@@ -971,6 +981,7 @@ function UI.CreateLedgerPage(parent, ctx)
       end
     end
     worthEmpty:SetShown(#worthData == 0)
+    if not detailed and arrangedMail ~= (worthAcc ~= nil and worthAcc.mail > 0) then arrange() end
     stock.R = CPR
     stock:SetShown(line ~= nil)
     stock.text:SetText(line or "")

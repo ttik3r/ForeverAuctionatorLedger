@@ -685,6 +685,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     onTooltip = function(r, t)
       t:SetText(r.char)
       t:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), 1, 1, 1)
+      if (r.mail or 0) > 0 then t:AddDoubleLine(A.L["Gold in the mailbox"], U.Coins(r.mail, true), 1, 1, 1, 1, 1, 1) end
       if not r.parts then t:AddLine(A.L["Categories show after this character's next login."], 1, 1, 1, true) end
       t:AddLine(A.L["Click to show only this character."], 0.7, 0.7, 0.7)
     end,
@@ -768,7 +769,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     chRow.Relayout()
     local wrows = {}
     for i, d in ipairs(pc) do
-      local r = { _n = i, char = d.char, gold = d.gold, items = d.items, value = d.value, t = d.t, parts = d.parts,
+      local r = { _n = i, char = d.char, gold = d.gold, items = d.items, mail = d.mail, value = d.value, t = d.t, parts = d.parts,
         share = acc.value > 0 and d.value / acc.value or 0 }
       for _, k in ipairs(CATS) do r[k] = d.parts and d.parts[k] end
       wrows[i] = r

@@ -604,6 +604,7 @@ function C.WalletSpec(db, char, startT, now, worth)
       if worth then
         tip:AddLine(L["Gold: %s"]:format(U.Coins(p.gold or 0, true)), 0.8, 0.8, 0.8)
         tip:AddLine(L["Items and auctions: %s"]:format(U.Coins(p.items or 0, true)), 0.8, 0.8, 0.8)
+        if (p.mail or 0) > 0 then tip:AddLine(L["Mailbox: %s"]:format(U.Coins(p.mail, true)), 0.8, 0.8, 0.8) end
       end
       if p.change then
         tip:AddLine(L["Day change: %s"]:format(U.SignedMoney(p.change)), p.change >= 0 and 0.3 or 1, p.change >= 0 and 1 or 0.3, 0.3)

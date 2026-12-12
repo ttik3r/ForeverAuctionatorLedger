@@ -1,6 +1,8 @@
 -- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
 -- bank window is open), mail (only while the mailbox is open). Counts by itemID, and the units of gear with a version
--- of its own by version key (random-suffix gear), go to AHLEDGER_DB.inv; their value after the AH cut
+-- of its own by version key (random-suffix gear), go to AHLEDGER_DB.inv. The same inbox walk adds up the gold waiting
+-- in the mail (the money of every header, COD ignored) into inv[char].mailGold (FAL-435); every MAIL_INBOX_UPDATE reads
+-- it again, so gold taken from the mail leaves it as it joins the cash. The value of the items after the AH cut
 -- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to AHLEDGER_DB.worth once per
 -- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
 local A = AHLedger
@@ -83,14 +85,20 @@ local function containerApi()
   return C.GetContainerNumSlots, C.GetContainerItemInfo, C.GetContainerNumFreeSlots
 end
 
--- Mail attachments of the open inbox: { [itemID] = count }, and versions as R.Count.
+-- Mail attachments of the open inbox: { [itemID] = count }, and versions as R.Count; third, the gold waiting in the
+-- inbox in copper (nil when the headers do not read: a closed mailbox, secret values).
 function R.CountMail()
   local counts, versions = {}, {}
   if not GetInboxNumItems then return counts, versions end
   local okN, n = pcall(GetInboxNumItems)
   if not okN or type(n) ~= "number" then return counts, versions end
   local per = ATTACHMENTS_MAX_RECEIVE or 16
+  local money = GetInboxHeaderInfo and 0 or nil
   for i = 1, n do
+    if money then
+      local ok, _, _, _, _, m = pcall(GetInboxHeaderInfo, i)
+      if ok and type(m) == "number" and A.Util.Readable(m) then money = money + math.max(0, m) else money = nil end
+    end
     for j = 1, per do
       local id, qty, link
       if GetInboxItem then
@@ -111,7 +119,7 @@ function R.CountMail()
       end
     end
   end
-  return counts, versions
+  return counts, versions, money
 end
 
 -- Value of the current character's holdings into db.worth, at most every WORTH_EVERY seconds. The parts keep the
@@ -146,10 +154,14 @@ function R.ScanBank()
   A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", counts, time(), versions)
 end
 
-function R.ScanMail()
+-- opening: the first scan after MAIL_SHOW, when an empty inbox may only be one not loaded yet; the gold keeps its last
+-- reading then (MAIL_INBOX_UPDATE confirms an empty inbox).
+function R.ScanMail(opening)
   if not (A.DB.ready and R.state.mailOpen) then return end
-  local counts, versions = R.CountMail()
-  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "mail", counts, time(), versions)
+  local counts, versions, money = R.CountMail()
+  local db, char, now = A.DB.Get(), A.Util.Char(), time()
+  A.Inventory.Set(db, char, "mail", counts, now, versions)
+  if money and not (opening and money == 0 and next(counts) == nil) then A.Inventory.SetMailGold(db, char, money, now) end
 end
 
 -- Bag events come in bursts: scan once after they stop.
@@ -164,7 +176,7 @@ end
 
 function R.BankOpened() R.state.bankOpen = true; R.after(0.3, R.ScanBank) end
 function R.BankClosed() R.ScanBank(); R.state.bankOpen = false end
-function R.MailOpened() R.state.mailOpen = true; R.ScanMail() end
+function R.MailOpened() R.state.mailOpen = true; R.ScanMail(true) end
 function R.MailClosed() R.state.mailOpen = false end
 
 -- Newer clients report windows through the interaction manager (Enum.PlayerInteractionType).
@@ -182,7 +194,7 @@ A.Events.Register("BANKFRAME_OPENED", R.BankOpened)
 A.Events.Register("BANKFRAME_CLOSED", R.BankClosed)
 A.Events.Register("MAIL_SHOW", R.MailOpened)
 A.Events.Register("MAIL_CLOSED", R.MailClosed)
-A.Events.Register("MAIL_INBOX_UPDATE", R.ScanMail)
+A.Events.Register("MAIL_INBOX_UPDATE", function() R.ScanMail() end)
 A.Events.Register("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", interaction(true))
 A.Events.Register("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", interaction(false))
 A.Events.Register("PLAYER_LOGIN", function() R.after(3, R.ScanBags) end)

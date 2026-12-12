@@ -1,7 +1,8 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
 -- Saved data stays small: counts by itemID, and version keys only for gear that has a version of its own.
 --   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
---                             slots), t = { bags=, bank=, mail=, free= }, worth = parts of the last
+--                             slots), mailGold = copper waiting in the inbox (money of its mails, COD ignored; FAL-435),
+--                             t = { bags=, bank=, mail=, free=, mailGold= }, worth = parts of the last
 --                             recorded value (see I.Value) plus t and unpriced (items without a price),
 --                             versions = { bags = {[itemID] = {[versionKey] = n}}, bank =, mail = } (FAL-358:
 --                             units of random-suffix gear by History.VersionKey; a location without any is absent,
@@ -112,6 +113,20 @@ function I.SetFree(db, char, free, t)
   free = math.max(0, math.floor(free))
   if c.free ~= free then I.rev = I.rev + 1 end
   c.free, c.t.free = free, t
+end
+
+-- The gold waiting in a character's inbox (copper, Recorder/Inventory.R.CountMail) at time t. It replaces the last
+-- reading: taking the gold from the mail is the next reading, so the same copper never sits in the mailbox and in
+-- the cash of Wallet.
+function I.SetMailGold(db, char, copper, t)
+  if not (db and char and type(copper) == "number") then return end
+  db.inv = db.inv or {}
+  local c = db.inv[char] or { t = {} }
+  db.inv[char] = c
+  c.t = c.t or {}
+  copper = math.max(0, math.floor(copper))
+  if c.mailGold ~= copper then I.rev = I.rev + 1 end
+  c.mailGold, c.t.mailGold = copper, t
 end
 
 -- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings. With withVersions, also
