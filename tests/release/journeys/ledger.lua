@@ -219,8 +219,9 @@ return {
       P.wait(3.25)
       P.eq(#P.db().other, initial + 1, "reconciliation does not record the same gold a second time")
       money(P, page.sourceTotal.net, ah + other + 30000, "Where gold came from stays at the real gain")
-      local recent = page.recentRows[1]
-      if P.expect(recent:IsVisible() and recent.e.kind == "loot", "the latest Ledger row is the coin loot") then
+      local first, recent = page.recentBox:GetDataProvider():Find(1), nil
+      for _, r in ipairs(page.recentRows) do if r:IsVisible() and r.e == first then recent = r end end
+      if P.expect(recent and recent.e.kind == "loot", "the latest Ledger row is the coin loot") then
         P.click(recent)
         P.eq(view.page, "activity", "clicking recent loot opens Activity")
         P.see("SOURCE", "the click opens the Other view")
