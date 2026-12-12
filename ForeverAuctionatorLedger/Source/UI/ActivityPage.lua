@@ -175,14 +175,24 @@ function UI.CreateActivityPage(parent, ctx)
     self:AfterSelection()
   end
 
-  -- mode "toggle" (Ctrl-click) or "range" (Shift-click from the last toggled row); list = the list clicked.
+  -- True when the row is selected: a folded Other row (Other.Fold: ids, no id) when every record in it is.
+  function page:IsSelected(d)
+    if not d.ids then return d.id ~= nil and self.sel[d.id] == true end
+    for _, id in ipairs(d.ids) do if not self.sel[id] then return false end end
+    return true
+  end
+
+  -- mode "toggle" (Ctrl-click) or "range" (Shift-click from the last toggled row); list = the list clicked. A folded
+  -- Other row selects or clears every record in it.
   function page:Select(list, d, mode)
-    if d.id == nil then return end
+    local ids = d.ids or (d.id ~= nil and { d.id })
+    if not ids then return end
     if mode == "toggle" then
-      self.sel[d.id] = (not self.sel[d.id]) or nil
-      self.anchor = d.id
+      local on = (not self:IsSelected(d)) or nil
+      for _, id in ipairs(ids) do self.sel[id] = on end
+      self.anchor = ids[1]
     else
-      Q.SelectRange(list.rows or {}, self.sel, self.anchor, d.id)
+      Q.SelectRange(list.rows or {}, self.sel, self.anchor, ids[1])
     end
     self:AfterSelection()
   end

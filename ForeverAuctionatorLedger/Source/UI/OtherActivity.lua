@@ -11,6 +11,23 @@ local U, O = A.Util, A.Other
 -- The type badge and chips read S.KINDS (UI/Skin.lua); add the types without touching that file.
 for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.color } end
 
+local PARTS_SHOWN = 10 -- the rows of a folded row its tooltip lists; the rest is "+n more"
+
+-- A folded Other row's tooltip lines (Other.Fold: parts, first, t): its time span, then up to PARTS_SHOWN parts
+-- "time  source  amount" and "+n more". Nothing for a plain row. Activity > Other and the Ledger page's Recent activity.
+function UI.AddFoldedParts(tip, d)
+  if not d.parts then return end
+  local day = date("%Y-%m-%d", d.first) == date("%Y-%m-%d", d.t) and "%H:%M:%S" or "%Y-%m-%d %H:%M:%S"
+  tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.first) .. " - " .. date(day, d.t), 0.8, 0.8, 0.8)
+  for i, p in ipairs(d.parts) do
+    if i > PARTS_SHOWN then
+      tip:AddLine(L["+%d more"]:format(#d.parts - PARTS_SHOWN), 0.8, 0.8, 0.8)
+      break
+    end
+    tip:AddDoubleLine(date("%H:%M:%S", p.t or 0) .. "  " .. O.SourceText(p.source, p.kind), S.Signed(p.amount), 0.8, 0.8, 0.8)
+  end
+end
+
 -- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on), Fit(width, y) }. The chips are a Skin.Flow
 -- on the toolbar's second row (y px from its top): Fit lays them out from the left, folding what does not fit into More,
 -- and keeps the Sessions button at the right end free.
@@ -81,12 +98,14 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
 
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
-    if d.t then tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8) end
-    if d.n and d.first then tip:AddLine(L["%s repairs from %s"]:format(d.n, date("%H:%M:%S", d.first)), 0.8, 0.8, 0.8) end
+    if d.t and not d.parts then
+      tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8)
+    end
     if d.source and d.source ~= "" then tip:AddLine(O.SourceText(d.source, d.kind), 0.8, 0.8, 0.8) end
     tip:AddLine((d.amount >= 0 and L["Received %s"] or L["Paid %s"]):format(U.Coins(math.abs(d.amount), true)), 0.8, 0.8, 0.8)
     if d.itemCount and d.itemCount > 0 then tip:AddLine((d.itemCount == 1 and L["%s item with it"] or L["%s items with it"]):format(d.itemCount), 0.8, 0.8, 0.8) end
     if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
+    UI.AddFoldedParts(tip, d)
     if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
     if d.edited then
       tip:AddLine(L["Edited by hand"], 1, 0.82, 0.3)
@@ -108,7 +127,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     end,
     onSelect = function(d, mode) page:Select(ov.list, d, mode) end,
     canRange = function() return page:CanRange() end,
-    isSelected = function(d) return d.id ~= nil and page.sel[d.id] == true end })
+    isSelected = function(d) return page:IsSelected(d) end })
   ov.list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   ov.list.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
   ov.list.frame:Hide()
@@ -151,10 +170,17 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     return on
   end
 
-  -- The filtered rows, newest first (or by the list's sort).
-  function ov:Rows()
-    local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self:KindFilter(), nil, UI.Extra())
-    return A.Query.Sort(rows, self.list.sortKey, self.list.sortAsc)
+  -- The filtered rows, one per record, newest first (or by the list's sort): totals, export and the selection sum.
+  -- fold: also return the rows the list shows (O.Fold), in the same sort.
+  function ov:Rows(fold)
+    local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self:KindFilter(), UI.Extra())
+    local shown = fold and O.Fold(rows)
+    local key, asc = self.list.sortKey, self.list.sortAsc
+    if not (key == "t" and asc == false) then
+      A.Query.Sort(rows, key, asc)
+      if shown then A.Query.Sort(shown, key, asc) end
+    end
+    return rows, shown
   end
 
   -- The rows grouped by page.group (Type, Character, Day, Month): transfers stay out unless included, like Totals.
@@ -178,8 +204,8 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       footer:SetText(text)
       return
     end
-    local rows = self:Rows()
-    if page.group == "none" then self.list:SetRows(rows) else page.groups:SetRows(self:GroupRows(rows)) end
+    local rows, shown = self:Rows(page.group == "none")
+    if page.group == "none" then self.list:SetRows(shown) else page.groups:SetRows(self:GroupRows(rows)) end
     local t = O.Totals(rows)
     page:SetFooter(rows, L["%d events    In %s    Out %s    Net %s"]:format(t.count,
       S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net)))

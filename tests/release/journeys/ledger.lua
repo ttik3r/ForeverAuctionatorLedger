@@ -10,7 +10,7 @@ local function net(P, range)
   local extra = A.UI.Extra()
   local ah, other = 0, 0
   for _, e in ipairs(A.Query.Activity(db, range, nil, now, extra)) do ah = ah + e.inn - e.out end
-  for _, e in ipairs(A.Other.Rows(db, range, nil, now, nil, nil, extra)) do
+  for _, e in ipairs(A.Other.Rows(db, range, nil, now, nil, extra)) do
     if e.kind ~= "transfer" then other = other + e.amount end
   end
   return ah, other

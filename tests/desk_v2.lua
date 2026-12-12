@@ -126,7 +126,7 @@ return function(A, eq, fresh, NOW)
     if r.key == "quest" then eq(r.inn, 700, "Sources: the quest row holds the realm's quests only") end
   end
   for _, e in ipairs(DD.Recent(db, nil, now, HERE, 10)) do eq(e.source ~= "Elsewhere", true, "Recent leaves the other realm out") end
-  eq(#A.Other.Rows(db, "all", nil, now, nil, nil, HERE), 4, "Other.Rows: the realm applies")
+  eq(#A.Other.Rows(db, "all", nil, now, nil, HERE), 4, "Other.Rows: the realm applies")
   W.Record(db, "Hero", 10000, (day - 1) * DAY + 10)
   W.Record(db, "Hero", 10000 + 3155 + 6600 + 250, now)
   W.Record(db, "Hc-Char", 50, (day - 1) * DAY + 10)
@@ -175,7 +175,7 @@ return function(A, eq, fresh, NOW)
   R = DD.Recent(db, nil, now, nil, 2)
   eq(R[1].source, "Tie vendor", "same time: the newer id first"); eq(R[2].itemName, "Tie", "then the older id")
 
-  -- ## Other.Rows with a limit: folded repairs do not cut rows short
+  -- ## Other.Recent: folded repairs do not cut rows short
   fresh()
   db = A.DB.Get()
   db.other[1] = { id = A.DB.NextId(), t = now - 1000, char = "Hero", kind = "quest", amount = 50, source = "Old quest" }
@@ -183,11 +183,11 @@ return function(A, eq, fresh, NOW)
     db.other[#db.other + 1] = { id = A.DB.NextId(), t = now - 500 + i, char = "Hero", kind = "repair", amount = -2, source = "Repair" }
   end
   A.Data.Changed()
-  local rows = A.Other.Rows(db, "all", nil, now, nil, 40)
+  local rows = A.Other.Recent(db, nil, now, 40)
   eq(#rows, 2, "45 repairs fold into one row, the older quest still shows")
   eq(rows[1].n, 45, "every repair folded"); eq(rows[1].out, 90, "every repair cost counted")
   eq(rows[2].source, "Old quest", "then the quest")
-  eq(#A.Other.Rows(db, "all", nil, now, nil, 1), 1, "the limit holds")
+  eq(#A.Other.Recent(db, nil, now, 1), 1, "the limit holds")
 
   -- ## Archived and live other records: one list in time order
   db.archive = { ["2020-01"] = { sales = {}, purchases = {}, failures = {}, postings = {},

@@ -88,10 +88,15 @@ local SOURCE_TEXT = { Unknown = L["Unknown"], Quest = L["Quest"], Loot = L["Loot
   ["Dual spec"] = L["Dual spec"], Mount = L["Mount"] }
 -- The facilities an Unattributed line names (stored in English as its detail; an NPC's name is shown as it is).
 local DETAIL_TEXT = { Bank = L["Bank"], ["Guild bank"] = L["Guild bank"], Barber = L["Barber"], ["Stable master"] = L["Stable master"] }
+-- A folded row's label (Fold: "Looted × 12"), by the kind of its rows.
+local FOLD_TEXT = { loot = { Looted = L["Looted × %s"], ["Group share"] = L["Group share × %s"] },
+  vendor = { Sold = L["Sold × %s"] },
+  trainer = { Trained = L["Trained × %s"] }, repair = { Repair = L["Repair × %s"] },
+  other = { ["Unexplained (restricted)"] = L["Unexplained (restricted) × %s"] } }
 
--- A record's source as shown: the stored English fallback or form ("Buyback: item", "Repair \195\151 3", and for mail
--- "To Bob: subject", "COD to Bob: subject", "Postage to Bob") in the player's language; anything else (an item, a quest
--- or character name, a mail subject) is returned as it is.
+-- A record's source as shown: the stored English fallback or form ("Buyback: item", a folded "Looted \195\151 3", and for
+-- mail "To Bob: subject", "COD to Bob: subject", "Postage to Bob") in the player's language; anything else (an item, a
+-- quest or character name, a mail subject) is returned as it is.
 function O.SourceText(source, kind)
   if type(source) ~= "string" then return source end
   local direct = SOURCE_TEXT[source]
@@ -102,8 +107,9 @@ function O.SourceText(source, kind)
   if item then return L["Buyback: %s"]:format(item) end
   item = kind == "other" and source:match("^Mount: (.+)$")
   if item then return L["Mount: %s"]:format(item) end
-  local n = source:match("^Repair \195\151 (%d+)$")
-  if n then return L["Repair × %s"]:format(n) end
+  local head, n = source:match("^(.-) \195\151 (%d+)$")
+  local fmt = head and FOLD_TEXT[kind] and FOLD_TEXT[kind][head]
+  if fmt then return fmt:format(n) end
   if kind == "mail" then
     local who = source:match("^Postage to (.+)$")
     if who then return L["Postage to %s"]:format(who == "Unknown" and L["Unknown"] or who) end
@@ -843,63 +849,124 @@ end
 
 -- ## Queries ----------------------------------------------------------------------------------
 
--- Rows in the range for char (nil = everyone), newest first: id, kind, t, char, source, amount, inn, out,
--- itemCount. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
--- limit (optional, without kinds): only the newest `limit` rows, repairs folded; only the records they need are read.
--- extra: only its realm applies (Query.RealmScope).
-function O.Rows(db, range, char, now, kinds, limit, extra)
+-- The records' rows, newest first (kinds: as Rows).
+local function toRows(recs, own, kinds)
+  local out = {}
+  for _, r in ipairs(recs) do
+    local kind = O.Kind(r, own)
+    if not kinds or kinds[kind] then
+      local amt = r.amount or 0
+      out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "",
+        source = (r.source == "Unattributed" and r.detail) and ("Unattributed: " .. r.detail) or r.source or "",
+        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
+        manual = r.manual, edited = r.edited, orig = r.orig }
+    end
+  end
+  return A.Query.Sort(out, "t", false)
+end
+
+-- Rows in the range for char (nil = everyone), newest first, one per record: id, kind, t, char, source, amount, inn,
+-- out, itemCount. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
+-- extra: only its realm applies (Query.RealmScope). Totals, CSV and the selection sum read these; a list shows Fold(rows).
+function O.Rows(db, range, char, now, kinds, extra)
+  local Q = A.Query
+  return toRows(Q.Filter(A.Archive.OtherList(db), range, char, now, Q.RealmScope(extra)), O.OwnSet(db), kinds)
+end
+
+-- ## Folded runs (display only) ------------------------------------------------------------------
+-- One character's run of FOLD_MIN or more rows of one fold group, each within the group's gap of the next older one,
+-- shows as one row; rows of other groups or characters in between stay where they are and do not break the run.
+-- Only vendor sales fold; every purchase and buyback stays its own row. Mail, quests, trades and taxis never fold, nor
+-- a line entered or edited by hand.
+O.FOLD_MIN = 3
+O.FOLD = {
+  looted = { gap = 1800, label = "Looted" }, -- coin looted from corpses, chests and containers
+  share = { gap = 1800, label = "Group share" }, -- your share of a group's loot
+  unexplained = { gap = 300, label = "Unexplained (restricted)" },
+  sold = { gap = 300, label = "Sold" }, -- vendor sales (a merchant visit)
+  trainer = { gap = 300, label = "Trained" },
+  repair = { gap = 300, label = "Repair" },
+}
+
+-- The fold group of a row (a key of O.FOLD), nil when it never folds.
+local function foldGroup(r)
+  if r.manual or r.edited then return nil end
+  local k = r.kind
+  if k == "loot" then return r.source == "group share" and "share" or "looted" end
+  if k == "vendor" then return r.amount > 0 and "sold" or nil end
+  if k == "trainer" or k == "repair" then return k end
+  if k == "other" and r.source == "Unexplained (restricted)" then return "unexplained" end
+end
+
+-- rows newest first -> the shown rows, and for each shown row that belongs to a run (folded or not) the time an older
+-- record must reach to still join that run (O.Recent reads on until none is left open).
+local function fold(rows)
+  local runOf, open = {}, {}
+  for i, r in ipairs(rows) do
+    local g = foldGroup(r)
+    if g then
+      local key = r.char .. "\0" .. g
+      local run = open[key]
+      if not run or run.first - (r.t or 0) > O.FOLD[g].gap then
+        run = { group = g, parts = {} }
+        open[key] = run
+      end
+      run.parts[#run.parts + 1] = r
+      run.first = r.t or 0
+      runOf[i] = run
+    end
+  end
+  local out, reach = {}, {}
+  for i, r in ipairs(rows) do
+    local run, shown = runOf[i], r
+    if run and #run.parts >= O.FOLD_MIN then
+      shown = nil
+      if run.parts[1] == r then
+        shown = { kind = r.kind, char = r.char, t = r.t, first = run.first, n = #run.parts, amount = 0, inn = 0, out = 0,
+          source = O.FOLD[run.group].label .. " \195\151 " .. #run.parts, parts = run.parts, ids = {} }
+        for k, p in ipairs(run.parts) do
+          shown.amount, shown.inn, shown.out = shown.amount + p.amount, shown.inn + p.inn, shown.out + p.out
+          shown.ids[k] = p.id
+        end
+      end
+    end
+    if shown then
+      out[#out + 1] = shown
+      if run then reach[#out] = run.first - O.FOLD[run.group].gap end
+    end
+  end
+  return out, reach
+end
+
+-- Rows newest first (O.Rows) -> the rows a list shows: each run folded into one row "Looted × n", "Sold × n"...
+-- (t = newest, first = oldest, n = how many, amount/inn/out summed, parts = its rows newest first, ids = their ids;
+-- no id, so no single record is edited or selected through it). The records and the totals stay as they are.
+function O.Fold(rows)
+  return (fold(rows))
+end
+
+-- The newest `limit` rows of every time for char, folded (Fold), for the Recent activity list. Reads only the records
+-- they need: more until every run a kept row belongs to is whole, or every record is read. extra: only its realm applies.
+function O.Recent(db, char, now, limit, extra)
   local Q = A.Query
   local list = A.Archive.OtherList(db)
   local own = O.OwnSet(db)
   local scope = Q.RealmScope(extra)
-  local function rows(recs)
-    local out = {}
-    for _, r in ipairs(recs) do
-      local kind = O.Kind(r, own)
-      if not kinds or kinds[kind] then
-        local amt = r.amount or 0
-        out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "",
-          source = (r.source == "Unattributed" and r.detail) and ("Unattributed: " .. r.detail) or r.source or "",
-          amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
-          manual = r.manual, edited = r.edited, orig = r.orig }
-      end
-    end
-    return O.GroupRepairs(Q.Sort(out, "t", false))
-  end
-  if not limit or kinds then return rows(Q.Filter(list, range, char, now, scope)) end
-  -- Folded repairs make fewer rows than records: read more until a row past the limit shows the last one kept is
-  -- whole, or every record is read.
   local n = math.max(limit, 1)
   while true do
-    local recs, all = Q.FilterNewest(list, range, char, now, scope, n)
-    local out = rows(recs)
-    if #out > limit or all then
+    local recs, all = Q.FilterNewest(list, "all", char, now, scope, n)
+    local out, reach = fold(toRows(recs, own))
+    -- the records not read are older than the oldest read one: a run is whole when none of them can join it
+    local oldest, whole = recs[1] and (recs[1].t or 0), #out >= limit
+    for i = 1, math.min(limit, #out) do
+      if reach[i] and oldest > reach[i] then whole = false end
+    end
+    if all or whole then
       for i = #out, limit + 1, -1 do out[i] = nil end
       return out
     end
     n = n * 2
   end
-end
-
-O.REPAIR_GROUP = 60 -- seconds between repairs of one character that show as one row
-
--- Rows newest first -> the same, with runs of one character's repairs (each within REPAIR_GROUP of the
--- next) folded into one row "Repair × n" (t = newest, first = oldest, n = how many). The records stay.
-function O.GroupRepairs(rows)
-  local out, last = {}, nil
-  for _, r in ipairs(rows) do
-    if r.kind == "repair" and last and last.kind == "repair" and last.char == r.char
-        and (last.first or last.t) - (r.t or 0) <= O.REPAIR_GROUP then
-      last.n = (last.n or 1) + 1
-      last.amount, last.inn, last.out = last.amount + r.amount, last.inn + r.inn, last.out + r.out
-      last.first = r.t
-      last.source = "Repair \195\151 " .. last.n
-    else
-      out[#out + 1] = r
-      last = r
-    end
-  end
-  return out
 end
 
 -- Transfers are left out unless settings.includeTransfers is on.

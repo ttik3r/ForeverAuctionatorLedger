@@ -796,17 +796,28 @@ function Q.SumSelected(rows, sel)
 end
 
 -- Select every row from the row with id fromId to the row with id toId in display order (either way
--- round). Without a visible fromId only toId is selected. Returns how many rows it selected.
+-- round). Without a visible fromId only toId is selected. A folded Other row (ids, Other.Fold) holds every id in
+-- its ids and selects them all. Returns how many rows it selected.
 function Q.SelectRange(rows, sel, fromId, toId)
+  local function holds(r, id)
+    if id == nil then return false end
+    if r.id == id then return true end
+    if r.ids then for _, x in ipairs(r.ids) do if x == id then return true end end end
+    return false
+  end
   local a, b
   for i, r in ipairs(rows or {}) do
-    if r.id == fromId then a = i end
-    if r.id == toId then b = i end
+    if holds(r, fromId) then a = i end
+    if holds(r, toId) then b = i end
   end
   if not b then return 0 end
   a = a or b
   if a > b then a, b = b, a end
-  for i = a, b do if rows[i].id ~= nil then sel[rows[i].id] = true end end
+  for i = a, b do
+    local r = rows[i]
+    if r.ids then for _, id in ipairs(r.ids) do sel[id] = true end
+    elseif r.id ~= nil then sel[r.id] = true end
+  end
   return b - a + 1
 end
 
