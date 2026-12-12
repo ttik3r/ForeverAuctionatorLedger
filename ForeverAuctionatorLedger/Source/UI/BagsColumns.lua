@@ -11,7 +11,7 @@
 -- character dropdown); a second switch picks the change window (24h, 72h, 7d) in both. The % is today's price against
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
 -- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
--- gives its width to the names. settings.bagsView, bagsWindow, bagsNoPct and bagsChar keep the choices.
+-- gives its width to the names. settings.bagsView, bagsWindow, and bagsNoPct keep the choices; the picked character lasts until logout (it opens on the character you play).
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
@@ -36,6 +36,7 @@ local UI = A.UI
 local S = UI.Skin
 local C = S.C
 local U = A.Util
+local pickedChar -- the Stash character picked this session ("" = All characters); nil = the character you play
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
@@ -354,10 +355,12 @@ function UI.CreateBagsColumns(parent)
     table.sort(out)
     return out
   end
-  -- The picked character, nil = all (a character that is gone or ignored counts as all).
+  -- The picked character, nil = all. Not saved: until a pick this session it is the character you play (when it has
+  -- an inventory snapshot and is not ignored); a character that is gone or ignored counts as all.
   function bc:Char()
-    local c = UI.Settings().bagsChar
-    if type(c) ~= "string" then return nil end
+    local c = pickedChar
+    if c == nil then c = U.Char() end
+    if type(c) ~= "string" or c == "" then return nil end
     local inv = A.DB.Get().inv
     return inv and type(inv[c]) == "table" and not A.Query.IsIgnored(c) and c or nil
   end
@@ -379,7 +382,7 @@ function UI.CreateBagsColumns(parent)
     self:Render()
   end
   function bc:SetChar(c)
-    UI.Settings().bagsChar = c ~= "" and c or nil
+    pickedChar = c
     resetScroll()
     self:Render()
   end

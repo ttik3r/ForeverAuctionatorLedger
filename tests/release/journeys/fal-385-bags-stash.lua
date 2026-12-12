@@ -68,6 +68,8 @@ return {
     P.step("switch to Stash for every holder")
     P.click(bc.viewButtons.stash)
     P.eq(A.UI.Settings().bagsView, "stash", "the Stash switch is saved")
+    P.eq(bc:Char(), me, "Stash opens on the character you play")
+    P.choose(bc.dropdown.frame, "All characters")
     P.see("Bank")
     P.see("Mail")
     local bags, bank = bc.cols[1], bc.cols[2]
@@ -81,7 +83,7 @@ return {
 
     P.step("filter to the alt that holds Linen only")
     P.choose(bc.dropdown.frame, "Goldbank")
-    P.eq(A.UI.Settings().bagsChar, alt, "the holder filter is saved")
+    P.eq(bc:Char(), alt, "the holder filter shows")
     rowText(P, bags, LINEN, "tag", "x30", "Linen counts only the alt's units")
     P.eq(rowOf(bags, WOOL), nil, "Wool is hidden for the alt")
     P.see("Goldbank's bank has not been read yet. Open the bank once on Goldbank.")
@@ -94,7 +96,7 @@ return {
 
     P.step("filter to the main character and return to 7 days")
     P.choose(bc.dropdown.frame, myName)
-    P.eq(A.UI.Settings().bagsChar, me, "the main character filter is saved")
+    P.eq(bc:Char(), me, "the main character filter shows")
     rowText(P, bags, LINEN, "tag", "x10", "Linen counts only the main character's units")
     rowText(P, bags, WOOL, "pct", "+5.3%", "Wool 24h change")
     rowText(P, bank, SILK, "pct", "+25.0%", "Silk has a 24h-old price")

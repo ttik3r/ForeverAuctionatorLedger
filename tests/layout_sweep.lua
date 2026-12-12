@@ -276,7 +276,7 @@ local function modePass(ctx, cell, pro, opts)
   -- with the % chip off (FAL-409) the names take the freed width
   if openPage("bags", "bags stash") then
     local bc = view.pages.bags.columns
-    local was = { A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsChar, A.UI.Settings().bagsNoPct }
+    local was = { A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsNoPct }
     bc:SetView("stash")
     ctx.tick(1)
     state("bags stash")
@@ -289,7 +289,7 @@ local function modePass(ctx, cell, pro, opts)
     bc:SetView("sell")
     ctx.tick(1)
     state("bags sell no pct")
-    A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsChar, A.UI.Settings().bagsNoPct = was[1], was[2], was[3], was[4]
+    A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsNoPct = was[1], was[2], was[3]
     bc:Render()
   end
 

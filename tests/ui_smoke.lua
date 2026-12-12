@@ -7645,6 +7645,18 @@ do
           check(cols[i].frame:IsShown() and plain(cols[i].head.name:GetText()):find(want, 1, true), "Stash column " .. i .. " header lacks " .. want)
         end
         check(not bc.de:IsShown() and bc.dropdown.frame:IsShown(), "Stash hides Disenchant and shows the character dropdown")
+        A.UI.Settings().bagsChar = alt -- a stale saved pick of another character is ignored
+        check(bc:Char() == me, "a fresh Stash view opens on the character you play: " .. tostring(bc:Char()))
+        A.UI.Settings().bagsChar = nil
+        do -- All characters, picked once, lasts through leaving the page and coming back
+          local m = openMenu(bc.dropdown.frame, "Stash character dropdown")
+          PG.clickFrame(menuEntry(m, "All characters")); if PG.menu then PG.menu:Hide() end
+          tickSeconds(0.3)
+          check(bc:Char() == nil, "picking All characters should show all")
+          view:SetPage("ledger"); tickSeconds(0.3)
+          view:SetPage("bags"); tickSeconds(0.3)
+          check(bc:Char() == nil, "All characters should stay for the session after leaving the page")
+        end
         local linen, wool = rowOf(cols[1], 2589), rowOf(cols[1], 2592)
         check(linen and wool, "Stash lists the bag items")
         check(cols[1].rows[1].e.sub and cols[3].rows[1] and cols[3].rows[1].e.note, "type sub-headers show in Stash, even for one type")
@@ -7668,7 +7680,7 @@ do
         check(menuEntry(es, "All characters") and menuEntry(es, MY) and menuEntry(es, ALT), "the dropdown lists All characters and each character")
         PG.clickFrame(menuEntry(es, ALT)); if PG.menu then PG.menu:Hide() end
         tickSeconds(0.3)
-        check(bc:Char() == alt and A.UI.Settings().bagsChar == alt, "picking a character should show and save it")
+        check(bc:Char() == alt and A.UI.Settings().bagsChar == nil, "picking a character should show it and not save it")
         check(cols[2].empty:IsShown() and cols[2].empty:GetText() == ALT .. "'s bank has not been read yet. Open the bank once on " .. ALT .. ".", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
         check(cols[3].empty:GetText() == ALT .. "'s mailbox has not been read yet. Open a mailbox once on " .. ALT .. ".", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
         linen = rowOf(cols[1], 2589)
@@ -7727,7 +7739,7 @@ do
         checkNoErrors("stash view switch")
         click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)
         check(A.UI.Settings().bagsWindow == nil, "7d is the default and is not saved")
-        A.UI.Settings().bagsChar = nil
+        bc:SetChar(nil)
         idb.inv, M.HeldPrices = savedInv, savedHeld
         A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
       end
