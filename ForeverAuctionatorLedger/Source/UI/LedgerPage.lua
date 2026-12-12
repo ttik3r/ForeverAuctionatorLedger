@@ -1,6 +1,6 @@
 -- Ledger page (the default page), in two layouts (FAL-402; DeskData.Layout: Settings > Ledger page and the Simple |
 -- Detailed switch in the page's top row pick one per mode). Both: a search box that opens Market, the tiles, three
--- panels side by side and the most recent events, as many as the page has room for, along the bottom.
+-- panels side by side and the newest events, scrolling, along the bottom.
 --   Simple: three tiles (Today, the range net, On the AH), net worth, the profit chart (UI/ProfitChart.lua: bars
 --     stacked Auction house / everything else, the running total) and where gold came from.
 --   Detailed: five tiles (Today, This week, the range net, On the AH, Next move), Wealth with the held stock, the
@@ -19,7 +19,7 @@ local Q, M, U = A.Query, A.Market, A.Util
 local DD = A.DeskData
 
 -- Row heights are the stock ones; Skin.RowH scales them for compact themes.
-local RECENT_MAX, RECENT_ROW_H = 100, 17 -- the newest events the list scrolls through; older ones are in Activity (a bounded query, one screen of rows)
+local RECENT_MAX, RECENT_ROW_H = 100, 17 -- the newest events the list scrolls through; older ones are in Activity
 -- Where gold came from: rows built (the AH and every Other kind) and the in / out bar's width range (narrower: no bar)
 local SRC_MAX, SRC_ROW_H, SRC_BAR_MIN, SRC_BAR_MAX = 12, 16, 24, 64
 local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
