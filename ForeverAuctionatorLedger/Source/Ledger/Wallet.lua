@@ -2,11 +2,17 @@
 -- the end of that day, written by Recorder/Gold.lua). Pure Lua. Per character or the account total
 -- (ignored characters left out). A character first seen on day d counts with its first value
 -- before d, so a new alt does not show up as a jump in the account curve.
+-- Net worth also counts the gold waiting in the mailbox (AHLEDGER_DB.inv[char].mailGold[unixDay] = copper, the last
+-- reading of that day, written by Recorder/Inventory.lua at each mailbox read, FAL-435): its own part next to cash and
+-- items. A day takes the last reading at or before it, and no reading older than MAIL_DAYS counts (mail expires; an alt
+-- never opened again must not hold gold forever), so taking the gold later leaves the days before as they were. Cash
+-- stays the money in the bags (the gold curve and the title bar number).
 local A = AHLedger
 local W = {}
 A.Wallet = W
 
 W.KEEP_DAYS = 800
+W.MAIL_DAYS = 30 -- days a mailbox reading counts after the day it was read
 W.MAX_BREAKDOWN = 12 -- characters listed per day in the hover text
 
 function W.DayOf(t) return math.floor(t / 86400) end
@@ -19,11 +25,16 @@ function W.Record(db, char, copper, t)
   db.gold[char][W.DayOf(t)] = copper
 end
 
--- Drop snapshots older than KEEP_DAYS.
+-- Drop snapshots (and mailbox readings) older than KEEP_DAYS.
 function W.Prune(db, now)
   local cut = W.DayOf(now) - W.KEEP_DAYS
   for _, days in pairs(db.gold or {}) do
     for d in pairs(days) do if d < cut then days[d] = nil end end
+  end
+  for _, inv in pairs(db.inv or {}) do
+    if type(inv) == "table" and type(inv.mailGold) == "table" then
+      for d in pairs(inv.mailGold) do if d < cut then inv.mailGold[d] = nil end end
+    end
   end
 end
 
@@ -43,6 +54,38 @@ function W.Chars(db, char, store, realm)
   end
   table.sort(out)
   return out
+end
+
+-- The mailbox readings of each character covered by the gold series (ignored ones left out): a list of
+-- { days = { [unixDay] = copper }, list = sorted days, i = cursor for MailAt }.
+local function mailReadings(db, char)
+  local out = {}
+  for _, c in ipairs(W.Chars(db, char, "gold")) do
+    local inv = db.inv and db.inv[c]
+    local days = type(inv) == "table" and type(inv.mailGold) == "table" and inv.mailGold
+    if days then
+      local list = {}
+      for d, v in pairs(days) do if type(d) == "number" and type(v) == "number" then list[#list + 1] = d end end
+      if #list > 0 then table.sort(list); out[#out + 1] = { days = days, list = list, i = 0 } end
+    end
+  end
+  return out
+end
+
+-- What a character's mailbox held on a day: the last reading at or before it, 0 when that is MAIL_DAYS old or more.
+-- Days are asked in rising order (the cursor only moves forward).
+local function mailAt(r, day)
+  local list = r.list
+  while list[r.i + 1] and list[r.i + 1] <= day do r.i = r.i + 1 end
+  local d = list[r.i]
+  return d and day - d <= W.MAIL_DAYS and r.days[d] or 0
+end
+
+-- Copper waiting in the mailbox of char (nil: every character not ignored) as last read, not older than MAIL_DAYS at now.
+function W.MailGold(db, char, now)
+  local day, sum = W.DayOf(now or time()), 0
+  for _, r in ipairs(mailReadings(db, char)) do sum = sum + mailAt(r, day) end
+  return sum
 end
 
 -- Every day from the first snapshot to today for db[store]: array { uday, value, chars }.
@@ -101,22 +144,26 @@ end
 
 -- Net worth per day: gold plus the value of holdings and open auctions (db.worth, see
 -- Ledger/Inventory.lua). Days before the first value snapshot use that first value, like a new
--- alt. Points add gold and items.
+-- alt. Points add gold, items and the mailbox gold (from the day it was first read: no jump into the past).
 function W.NetWorth(db, char, startT, now)
   local g, it = full(db, "gold", char, now), full(db, "worth", char, now)
+  local mails = mailReadings(db, char)
   local byDay = {}
   for _, p in ipairs(it) do byDay[p.uday] = p.value end
   local firstItems = it[1] and it[1].value or 0
   local firstDay = it[1] and it[1].uday
   for _, p in ipairs(g) do
     local items = byDay[p.uday] or ((firstDay and p.uday < firstDay) and firstItems or 0)
-    p.gold, p.items, p.value, p.chars = p.value, items, p.value + items, nil
+    local mail = 0
+    for _, r in ipairs(mails) do mail = mail + mailAt(r, p.uday) end
+    p.gold, p.items, p.mail, p.value, p.chars = p.value, items, mail, p.value + items + mail, nil
   end
   return cut(g, startT, now)
 end
 
 -- Latest net worth per character (ignored ones left out), biggest first, same numbers as the last
--- point of NetWorth(db, char): { { char, value, gold, items, t, parts } }, t = unix time of the newest
+-- point of NetWorth(db, char): { { char, value, gold, items, mail, t, parts } } (mail: the gold waiting in the mailbox, part of
+-- value), t = unix time of the newest
 -- gold or holdings snapshot, parts = db.inv[char].worth (Inventory.RecordWorth) when it was taken with
 -- the newest holdings value, else nil. char limits it to that character.
 function W.PerChar(db, char, now, realm)
@@ -141,7 +188,7 @@ function W.PerChar(db, char, now, realm)
       end
       local parts = db.inv and db.inv[c] and db.inv[c].worth
       if not (parts and parts.t and newestWorth == math.floor(parts.t / 86400)) then parts = nil end
-      out[#out + 1] = { char = c, value = last.value, gold = last.gold, items = last.items, t = newest * 86400, parts = parts }
+      out[#out + 1] = { char = c, value = last.value, gold = last.gold, items = last.items, mail = last.mail, t = newest * 86400, parts = parts }
     end
   end
   table.sort(out, function(a, b)

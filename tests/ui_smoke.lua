@@ -694,6 +694,19 @@ do -- net worth columns: cash, the four categories ("?" until a character has a 
     row = worthRow(c)
     check(row.cells[2]:GetText():find("600", 1, true) and row.cells[3]:GetText():find("300", 1, true), "net worth row lacks its MATS and GEAR values")
     check(row.cells[4]:GetText():find("-", 1, true), "an empty category should show -")
+    check(not visibleTexts():find("MAIL", 1, true), "the MAIL column should wait for some mailbox gold")
+    -- the MAIL column: before the total while a character has gold in the mailbox, where the panel is wide enough
+    local w1, h1 = win:GetWidth(), win:GetHeight()
+    A.Inventory.SetMailGold(db, c, 250000, time()); win:SetSize(1500, h1); A.Data.Changed(); tickSeconds(0.25)
+    check(visibleTexts():find("MAIL", 1, true), "net worth panel lacks the column MAIL")
+    row = worthRow(c)
+    check(row.cells[6]:GetText():find("25", 1, true) and row.cells[7]:IsShown(), "net worth row lacks its MAIL gold: " .. tostring(row.cells[6]:GetText()))
+    row:GetScript("OnEnter")(row)
+    check(tipText():find("Gold in the mailbox", 1, true), "the net worth row's tooltip should name the mailbox gold")
+    GameTooltip:Hide()
+    A.Inventory.SetMailGold(db, c, 0, time()); win:SetSize(w1, h1); A.Data.Changed(); tickSeconds(0.25)
+    check(not visibleTexts():find("MAIL", 1, true), "the MAIL column should go with the mailbox gold")
+    row = worthRow(c)
     check(visibleTexts():find("TOTAL", 1, true), "net worth panel lacks the total row")
     -- six-figure gold fits its cell, per character and in the account total; partial category sums are dimmed
     for d in pairs(db.gold[c]) do db.gold[c][d] = 1234567890 end
@@ -1847,6 +1860,23 @@ do
   local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time())
   check(visible(view.gold) and view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar should show the gold held")
   check(view.gold:GetRight() <= view.gear:GetLeft(), "the title bar gold should sit left of the cog")
+end
+do -- the tooltip adds the gold waiting in the mailbox (not in the number), only when there is some
+  local db = A.DB.Get()
+  local c = next(db.gold)
+  local function tip() view.gold:GetScript("OnEnter")(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
+  check(not tip():find("in the mailbox", 1, true), "the title bar gold tooltip should have no mailbox line without mailbox gold")
+  A.Inventory.SetMailGold(db, c, 123456, time())
+  local t = tip()
+  check(t:find("+ " .. A.Util.Coins(123456, true) .. " in the mailbox", 1, true), "the title bar gold tooltip should show the mailbox gold: " .. t)
+  local ws = A.Wallet.Series(db, nil, time() - 86400, time())
+  check(view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar number should stay cash")
+  local savedChar = A.UI.state.char
+  A.UI.state.char = c .. "-other"
+  check(not tip():find("in the mailbox", 1, true), "another character's mailbox gold is not in the tooltip")
+  A.UI.state.char = savedChar
+  A.Inventory.SetMailGold(db, c, 0, time())
+  check(not tip():find("in the mailbox", 1, true), "an emptied mailbox should leave the tooltip line")
 end
 click(view.gold, "title bar gold")
 check(mv.sel == A.Market.WALLET_KEY, "the title bar gold did not open __wallet")

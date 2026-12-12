@@ -273,6 +273,8 @@ function UI.CreateLedgerView(parent, opts)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText(UI.state.char or L["All characters"])
     GameTooltip:AddLine(L["Click: your gold over time"], 0.8, 0.8, 0.8)
+    local mail = A.DB.ready and A.Wallet.MailGold(A.DB.Get(), UI.state.char, time()) or 0
+    if mail > 0 then GameTooltip:AddLine(L["+ %s in the mailbox"]:format(A.Util.Coins(mail, true)), 0.8, 0.8, 0.8) end
     GameTooltip:Show()
   end)
   gold:SetScript("OnLeave", function(self)

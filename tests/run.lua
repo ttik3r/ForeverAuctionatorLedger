@@ -1936,6 +1936,80 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     R.MailOpened(); eq(AHLEDGER_DB.inv["Hero-Realm"].mail[100], 4, "mail attachments counted")
     GetInboxNumItems, GetInboxItem = oldInboxN, nil; R.MailClosed()
     eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "scan records worth")
+    -- gold waiting in the mailbox (FAL-435): the money of the inbox headers, COD ignored, read again at every inbox update
+    do
+      local oldHeader, oldNum = GetInboxHeaderInfo, GetInboxNumItems
+      local box = { { money = 5000 }, { money = 2500, cod = 900 }, { money = 0, cod = 300 } }
+      GetInboxNumItems = function() return #box end
+      GetInboxHeaderInfo = function(i) return nil, nil, "Someone", "Subject", box[i].money, box[i].cod or 0, 20, 0, false end
+      local hero = function() return AHLEDGER_DB.inv["Hero-Realm"] end
+      local stored = function() local m = hero().mailGold; return m and m[math.floor(time() / 86400)] end
+      local cash = 100000
+      local function record() W.Record(AHLEDGER_DB, "Hero-Realm", cash, time()) end
+      R.state.mailOpen = false; R.ScanMail(); eq(hero().mailGold, nil, "mail gold not read while the mailbox is closed")
+      eq(select(3, R.CountMail()), 7500, "the inbox gold adds the headers' money, not the COD")
+      R.MailOpened()
+      eq(stored(), 7500, "opening the mailbox records the inbox gold"); eq(type(hero().mailGold), "table", "inbox gold is kept per day")
+      record()
+      local function worth() local pc = W.PerChar(AHLEDGER_DB, "Hero-Realm", time()); return pc[1] end
+      eq(worth().mail, 7500, "net worth lists the mailbox gold"); eq(worth().gold, 100000, "cash stays cash")
+      local items = worth().items
+      eq(worth().value, 100000 + items + 7500, "net worth adds the mailbox gold to cash and items")
+      eq(W.MailGold(AHLEDGER_DB, "Hero-Realm", time()), 7500, "mailbox gold of one character"); eq(W.MailGold(AHLEDGER_DB, nil, time()), 7500, "mailbox gold of the account")
+      local ws = W.Series(AHLEDGER_DB, "Hero-Realm", nil, time()); eq(ws[#ws].value, 100000, "the gold curve stays cash")
+      -- taking the first mail's money: cash up, the inbox update reads the rest, the total does not change
+      box[1].money = 0; cash = cash + 5000; record()
+      R.state.mailOpen = true; R.ScanMail()
+      eq(stored(), 2500, "taking the money lowers the recorded inbox gold"); eq(worth().value, 100000 + items + 7500, "taking mail money does not count it twice")
+      -- taking the rest empties the inbox: the reading is 0 and the net worth is the cash
+      box[2].money = 0; cash = cash + 2500; record(); R.ScanMail()
+      eq(stored(), 0, "an emptied inbox reads 0"); eq(worth().mail, 0, "no mailbox gold left in net worth"); eq(worth().value, 100000 + items + 7500, "the cash holds what the mail did")
+      eq(W.MailGold(AHLEDGER_DB, nil, time()), 0, "no mailbox gold to show")
+      -- the first read after opening, with nothing loaded yet, keeps the last reading; a header that does not read does too
+      box[1].money = 4000; R.ScanMail(); eq(stored(), 4000, "new mail gold is recorded")
+      box[1].money = 0; local keepN = #box; box[1], box[2], box[3] = nil, nil, nil
+      R.ScanMail(true); eq(stored(), 4000, "an empty inbox at opening is not trusted yet")
+      R.ScanMail(); eq(stored(), 0, "an empty inbox is confirmed by the inbox update")
+      box[1] = { money = 900 }; R.ScanMail(); eq(stored(), 900, "mail gold again")
+      GetInboxHeaderInfo = function() error("closed") end
+      R.ScanMail(); eq(stored(), 900, "an unreadable header keeps the last reading")
+      GetInboxHeaderInfo = function() return nil, nil, "S", "T", nil, 0, 20, 0, false end
+      R.ScanMail(); eq(stored(), 900, "a missing money keeps the last reading")
+      local secret = issecretvalue
+      issecretvalue = function(v) return v == 777 end
+      GetInboxHeaderInfo = function() return nil, nil, "S", "T", 777, 0, 20, 0, false end
+      R.ScanMail(); eq(stored(), 900, "a secret money keeps the last reading")
+      issecretvalue = secret
+      -- the series: a day takes the last reading at or before it; taking the gold later leaves the days before as they were
+      local d6, u = AHLEDGER_DB, math.floor(NOW / 86400)
+      d6.gold["Hero-Realm"] = { [u - 5] = 1000, [u - 4] = 1000, [u - 3] = 1000, [u - 2] = 1000, [u - 1] = 1000, [u] = 1000 }; d6.worth = {}
+      d6.inv["Hero-Realm"].mailGold = nil
+      local rev = I.Stamp()
+      I.SetMailGold(d6, "Hero-Realm", 500, (u - 4) * 86400); I.SetMailGold(d6, "Hero-Realm", 0, (u - 1) * 86400)
+      eq(I.Stamp(), rev, "a mailbox reading does not touch the inventory stamp")
+      eq(I.SetMailGold(d6, "Hero-Realm", 0, (u - 1) * 86400), false, "the same reading again is no change")
+      local nw = W.NetWorth(d6, "Hero-Realm", nil, NOW)
+      eq(nw[1].mail, 0, "no mailbox gold before it was read"); eq(nw[2].mail, 500, "mailbox gold from its reading day on")
+      eq(nw[3].mail, 500, "the days after the reading keep it"); eq(nw[4].mail, 500, "the days up to the taking keep it")
+      eq(nw[5].mail, 0, "the day it was taken reads 0"); eq(nw[6].mail, 0, "nothing in the mailbox after")
+      eq(nw[2].value, 1500, "net worth point adds it"); eq(nw[2].change, 500, "the day it came in is a change")
+      eq(nw[5].change, -500, "the day it was taken leaves the cash to make up for it")
+      eq(W.MailGold(d6, nil, NOW), 0, "taken mail gold is not in the mailbox now")
+      -- a reading counts for MAIL_DAYS: an alt not opened again does not hold gold forever
+      d6.inv["Hero-Realm"].mailGold = {}; I.SetMailGold(d6, "Hero-Realm", 700, (u - 2) * 86400)
+      eq(W.MailGold(d6, nil, (u - 2 + W.MAIL_DAYS) * 86400), 700, "a reading counts on its last day"); eq(W.MailGold(d6, nil, (u - 2 + W.MAIL_DAYS + 1) * 86400), 0, "a reading older than 30 days is dropped")
+      d6.gold["Hero-Realm"][u - 2 + W.MAIL_DAYS + 1] = 1000
+      local late = W.NetWorth(d6, "Hero-Realm", nil, (u - 2 + W.MAIL_DAYS + 1) * 86400)
+      eq(late[#late].mail, 0, "the net worth point after 30 days has no mailbox gold"); eq(late[#late - 1].mail, 700, "and the day before still has")
+      W.Prune(d6, (u + W.KEEP_DAYS + 10) * 86400); eq(next(d6.inv["Hero-Realm"].mailGold), nil, "old mailbox readings are pruned")
+      I.SetMailGold(d6, "Hero-Realm", 500, u * 86400)
+      A.Query.SetIgnored(d6.settings, "Hero-Realm", true)
+      eq(W.MailGold(d6, nil, NOW), 0, "an ignored character's mailbox is not counted"); A.Query.SetIgnored(d6.settings, "Hero-Realm", false)
+      -- a mail scan values the holdings again soon, past the worth throttle
+      AHLEDGER_DB.worth = {}; R.state.lastWorthT = time(); R.ScanMail()
+      eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "a mail scan forces the holdings value")
+      GetInboxHeaderInfo, GetInboxNumItems = oldHeader, oldNum; R.MailClosed()
+    end
     C_Container = nil; fresh()
   end
 
