@@ -128,6 +128,12 @@ return function(A, eq, fresh, NOW)
   DB.RepairKeys(repaired)
   eq(repaired.profiles.Other.ignoredChars["Aldric Stonehand-Normal-Alliance"], true, "repair: a stored profile's ignored key is fixed")
   eq(repaired.profiles.Other.ignoredChars["Aldric-Stonehand"], nil, "repair: the bad key is gone from the stored profile")
+  repaired = { settings = {}, sales = { { char = "Aldric Stonehand-Normal-Alliance" } },
+    reputation = { ["Aldric-Stonehand"] = { [576] = 6, [609] = 5 }, ["Aldric Stonehand-Normal-Alliance"] = { [576] = 5 } } }
+  DB.RepairKeys(repaired)
+  eq(repaired.reputation["Aldric-Stonehand"], nil, "repair: the bad reputation key is gone")
+  eq(repaired.reputation["Aldric Stonehand-Normal-Alliance"][576], 6, "repair: the reputation keeps the higher standing")
+  eq(repaired.reputation["Aldric Stonehand-Normal-Alliance"][609], 5, "repair: the other standings move over")
 
   -- ## Save v4: the setup flag, and the data paths keep the profiles
   fresh()
