@@ -54,6 +54,22 @@ function RS.Static(itemID)
   return row
 end
 
+-- Product item -> the recipe item that teaches it (the lowest id when several do), from the static rows; built on
+-- first use. Recipes with no product or no materials (enchants) are not in it.
+local byProduct
+function RS.StaticByProduct(itemID)
+  if not byProduct then
+    byProduct = {}
+    local D = RS.Data()
+    for rid, raw in pairs(D and D.recipes or {}) do
+      local out = raw[5]
+      if out and raw[7] and (not byProduct[out] or rid < byProduct[out]) then byProduct[out] = rid end
+    end
+  end
+  local rid = byProduct[itemID]
+  return rid and RS.Static(rid) or nil
+end
+
 -- The vendors that sold a recipe item in game, newest first: { { npc, name, zone, price, currency, amount, t } }.
 function RS.Seen(db, itemID)
   local s = type(db.recipeSeen) == "table" and db.recipeSeen[itemID]
@@ -182,12 +198,66 @@ function RS.Recipe(db, row)
   return nil
 end
 
--- What the recipe costs you: the lower of its Auctionator price (ahPrice) and the vendor price. nil without either.
-function RS.Price(row, ahPrice)
-  local p = type(ahPrice) == "number" and ahPrice > 0 and ahPrice or nil
-  local v = type(row.cost) == "number" and row.cost > 0 and row.cost or nil
-  if p and v then return math.min(p, v) end
-  return p or v
+-- How a crafted item is made, for its tooltip: { rec (Crafting.Breakdown's recipe), prof, known = {chars that know the
+-- recipe}, chars } or nil. The recipe cache first (Crafting.ByProduct), then, with useStatic, the static rows.
+function RS.CraftOf(db, itemID, useStatic)
+  local spell, rec, prof = A.Crafting.ByProduct(db, itemID)
+  if spell then prof = rec.p
+  elseif useStatic then
+    local row = RS.StaticByProduct(itemID)
+    rec = row and RS.Recipe(db, row)
+    if rec and rec.o ~= itemID then rec = nil end
+    if not rec then return nil end
+    spell, prof = row.spell, row.prof
+  else
+    return nil
+  end
+  local chars, known = RS.Chars(db), {}
+  if spell then
+    for _, c in ipairs(chars) do
+      if RS.Knower(db, c)({ spell = spell }) then known[#known + 1] = c end
+    end
+  end
+  return { rec = rec, prof = prof, known = known, chars = chars }
+end
+
+local function lower(best, v)
+  if type(v) == "number" and v > 0 and (not best or v < best) then return v end
+  return best
+end
+
+-- What the recipe costs you: the lowest of its Auctionator price (ahPrice), the vendor's gold price and the gold its
+-- Merchant's Favor costs (favorGold). nil without any.
+function RS.Price(row, ahPrice, favorGold)
+  return lower(lower(lower(nil, ahPrice), row.cost), favorGold)
+end
+
+RS.FAVOR_TTL = 60 -- seconds RS.FavorRate is kept
+local favorRate, favorDB, favorT
+
+-- Merchant's Favor as Crates prices it: { name = the currency's name as the merchant shows it, gold = copper per
+-- Favor at the cheapest crate fill (Favor.Crates) }, or nil when no crate has a priced fill and a known Favor. Kept
+-- RS.FAVOR_TTL seconds per db.
+function RS.FavorRate(db, now)
+  now = now or time()
+  if favorDB == db and favorT and now - favorT < RS.FAVOR_TTL then return favorRate end
+  favorDB, favorT, favorRate = db, now, nil
+  local F = A.Favor
+  local best = F and F.Crates(db, now)[1]
+  if not (best and best.perFavor) then return nil end
+  local info = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and select(2, pcall(C_CurrencyInfo.GetCurrencyInfo, F.CURRENCY))
+  local name = type(info) == "table" and type(info.name) == "string" and info.name ~= "" and info.name or "Merchant's Favor"
+  favorRate = { name = name, gold = best.perFavor }
+  return favorRate
+end
+
+-- The Merchant's Favor a vendor seen in game asks for the row's recipe (the highest amount seen), or nil.
+function RS.FavorCost(row, favorName)
+  local amt
+  for _, s in ipairs(row.seen or {}) do
+    if s.currency == favorName and type(s.amount) == "number" and s.amount > 0 and (not amt or s.amount > amt) then amt = s.amount end
+  end
+  return amt
 end
 
 -- Crafts until the recipe has paid for itself, or nil (no price, or a craft makes nothing).
@@ -196,17 +266,28 @@ function RS.Payback(price, profit)
   return math.ceil(price / profit)
 end
 
--- { profit, price, payback } of the row; profit nil when a price is missing or it makes no item. buy, sell:
--- Crafting.Chains; ahPrice(itemID) -> the recipe item's Auctionator price.
-function RS.Quote(db, row, buy, sell, ahPrice)
+-- What getting the recipe item costs: { price, ah, favor, favorGold }. ah = the recipe item's Auctionator price when it
+-- has one (ahPrice(itemID) -> that price); favor = the Merchant's Favor a vendor asks for it, favorGold = that Favor in
+-- gold at favor.gold (RS.FavorRate); price = the lowest of them and the vendor's gold price (RS.Price), nil without one.
+function RS.Offer(row, ahPrice, favor)
+  local ah = ahPrice and ahPrice(row.itemID)
+  ah = type(ah) == "number" and ah > 0 and ah or nil
+  local amt = favor and RS.FavorCost(row, favor.name)
+  local favorGold = amt and math.floor(amt * favor.gold + 0.5)
+  return { price = RS.Price(row, ah, favorGold), ah = ah, favor = amt, favorGold = favorGold }
+end
+
+-- { profit, price, payback, ah, favor, favorGold } of the row (price, ah, favor, favorGold: RS.Offer); profit nil when a
+-- price is missing or it makes no item. buy, sell: Crafting.Chains.
+function RS.Quote(db, row, buy, sell, ahPrice, favor)
   local rec = RS.Recipe(db, row)
   local profit
   if rec then
     local bd = A.Crafting.Breakdown(rec, buy, nil, sell)
     profit = bd.profit
   end
-  local price = RS.Price(row, ahPrice and ahPrice(row.itemID))
-  return { profit = profit, price = price, payback = RS.Payback(price, profit) }
+  local o = RS.Offer(row, ahPrice, favor)
+  return { profit = profit, price = o.price, payback = RS.Payback(o.price, profit), ah = o.ah, favor = o.favor, favorGold = o.favorGold }
 end
 
 -- ## Text ----------------------------------------------------------------------------------------------------
@@ -278,12 +359,15 @@ function RS.WhereText(row)
   return L["New in Forever: no vendor seen yet"], false
 end
 
--- The source in a word, for a list column too narrow for WhereText (the row's tooltip has the whole line).
-function RS.SourceLabel(row)
-  if row.seen or row.kind == "vendor" then return L["Vendor"] end
-  if row.kind == "drop" then return L["Drop"] end
-  if row.kind == "quest" then return L["Quest"] end
-  return L["Not seen yet"]
+-- The source in a word, for a list column too narrow for WhereText (the row's tooltip has the whole line). onAH: the
+-- recipe item has an Auctionator price, so it can be bought there too.
+function RS.SourceLabel(row, onAH)
+  local s
+  if row.seen or row.kind == "vendor" then s = L["Vendor"]
+  elseif row.kind == "drop" then s = L["Drop"]
+  elseif row.kind == "quest" then s = L["Quest"] end
+  if onAH then return s and L["AH, %s"]:format(s) or L["AH"] end
+  return s or L["Not seen yet"]
 end
 
 -- Character list for a line: "A, B" or "A, B +3".
@@ -308,39 +392,96 @@ function RS.ForTooltip(db, itemID, ahPrice)
   local known, can = RS.Who(db, row, chars)
   local where, classic = RS.WhereText(row)
   local buy, sell = A.Crafting.Chains(db)
-  local q = RS.Quote(db, row, buy, sell, ahPrice)
+  local q = RS.Quote(db, row, buy, sell, ahPrice, RS.FavorRate(db))
   return { row = row, where = where, classic = classic, known = known, can = can, chars = chars,
     profit = q.profit, price = q.price, payback = q.payback }
 end
 
--- The Can learn list: recipe items one of your characters does not know yet and has the skill for, in the
--- professions your characters have. Rows { id = itemID, itemID, itemName, prof, skill, chars = {can learn}, who,
--- where, source (SourceLabel), classic, kind, profit, price, payback }. nameOf(itemID) -> name or nil (still loading).
-function RS.CanLearnRows(db, buy, sell, ahPrice, nameOf)
+-- The recipe list (Crafts > Can learn): every recipe item none of your characters knows, in any profession, plus
+-- those one character knows and another can learn now. Rows { id = itemID, itemID, itemName, prof, skill, status,
+-- chars, best, who, where, source (SourceLabel), classic, kind, ah, favor, favorGold, profit, price, payback }.
+-- status: "can" (chars = the characters with the profession at its skill), "skill" (a character has the profession,
+-- below the skill: best = { char, skill } of the highest), "new" (no character has the profession). nameOf(itemID) ->
+-- name or nil (loading); favor: RS.FavorRate, to price recipes sold for Merchant's Favor.
+function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   local D = RS.Data()
   local rows = {}
   if not D then return rows end
   local chars = RS.Chars(db)
-  local profs, knowers, skills = {}, {}, {}
+  local best, knowers, skills = {}, {}, {}
+  -- the Who cell has room for first names only ("Aldric 142/175"): Forever names are "Name Surname-Realm"; the
+  -- row's tooltip names each character in full
+  local first = {}
+  for _, c in ipairs(chars) do first[c] = (c:match("^(.-)%-") or c):match("^%S+") or c end
+  local function firstNames(list)
+    local s = first[list[1]] or list[1]
+    if list[2] then s = s .. ", " .. (first[list[2]] or list[2]) end
+    if list[3] then s = s .. " +" .. (#list - 2) end
+    return s
+  end
   for _, c in ipairs(chars) do
     for _, p in ipairs(D.profs) do
-      if skillOf(db, c, p, skills) then profs[p] = true end
+      local s = skillOf(db, c, p, skills)
+      if s and (not best[p] or s > best[p].skill) then best[p] = { char = c, skill = s } end
     end
   end
   for itemID in pairs(D.recipes) do
-    local st = RS.Static(itemID)
-    if profs[st.prof] then
-      local row = RS.Get(db, itemID)
-      local _, can = RS.Who(db, row, chars, knowers, skills)
-      if #can > 0 then
-        local q = RS.Quote(db, row, buy, sell, ahPrice)
-        local where, classic = RS.WhereText(row)
-        rows[#rows + 1] = { id = itemID, itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof,
-          skill = row.skill, chars = can, who = RS.Names(can, chars, 2), where = where, source = RS.SourceLabel(row),
-          classic = classic, kind = row.kind,
-          profit = q.profit, price = q.price, payback = q.payback }
-      end
+    local row = RS.Get(db, itemID)
+    local known, can = RS.Who(db, row, chars, knowers, skills)
+    if #can > 0 or #known == 0 then
+      local b = best[row.prof]
+      local status = #can > 0 and "can" or b and "skill" or "new"
+      local who
+      if status == "can" then who = firstNames(can)
+      elseif status == "skill" then who = L["%s %d/%d"]:format(first[b.char] or b.char, b.skill, row.skill)
+      else who = L["New profession"] end
+      local q = RS.Quote(db, row, buy, sell, ahPrice, favor)
+      local where, classic = RS.WhereText(row)
+      rows[#rows + 1] = { id = itemID, itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof,
+        skill = row.skill, status = status, chars = can, best = status == "skill" and b or nil, who = who, where = where,
+        source = RS.SourceLabel(row, q.ah ~= nil), classic = classic, kind = row.kind, ah = q.ah,
+        favor = q.favor, favorGold = q.favorGold, profit = q.profit, price = q.price, payback = q.payback }
     end
   end
   return rows
+end
+
+-- The recipes none of your characters knows, as crafts the Crafts list can price (Crafting.Rows' unlearned): every
+-- recipe item of the data that makes an item, whose recipe is not in the recipe cache (those are known: a profession
+-- window listed them) and that no character is marked as knowing. Entries { id = the spell it teaches (the recipe id),
+-- itemID = the recipe item, row = RS.Get, recipe = { o, q, r, p } the craft, can = the characters with the profession
+-- at the skill it needs, nil when none }. Two recipe items that teach one spell give the lower item id's entry.
+-- Kept for the data version (A.Data.Changed moves it when a window, a vendor or a setting changes what is known) and db.
+local unlearnedMemo
+function RS.Unlearned(db)
+  local version = A.Data and A.Data.version
+  if unlearnedMemo and unlearnedMemo.db == db and unlearnedMemo.version == version then return unlearnedMemo.out end
+  local D = RS.Data()
+  local out = {}
+  if not D then return out end
+  local cache = type(db.recipes) == "table" and db.recipes or {}
+  local chars = RS.Chars(db)
+  local knowers, skills, at = {}, {}, {}
+  for itemID in pairs(D.recipes) do
+    local row = RS.Get(db, itemID)
+    local spell = row.spell
+    local prev = spell and at[spell]
+    if spell and not cache[spell] and (not prev or itemID < prev.itemID) then
+      local rec = RS.Recipe(db, row)
+      if rec then
+        local known, can = RS.Who(db, row, chars, knowers, skills)
+        if #known == 0 then
+          local x = { id = spell, itemID = itemID, row = row, recipe = rec, can = #can > 0 and can or nil }
+          if prev then
+            for i, e in ipairs(out) do if e == prev then out[i] = x; break end end
+          else
+            out[#out + 1] = x
+          end
+          at[spell] = x
+        end
+      end
+    end
+  end
+  unlearnedMemo = { db = db, version = version, out = out }
+  return out
 end

@@ -5,7 +5,7 @@
   {"n":"03","slug":"activity","kind":"plain","title":"Every sale, buy and fee","line":"Sold, posted, expired and cancelled in one list, with the profit on each flip."},
   {"n":"04","slug":"looks","kind":"looks","title":"Pick your look","line":"Stone, Classic, Classic dark or Terminal, plus EllesmereUI if you run it. Pick it in Settings.",
    "pieces":[["skin-stone","Stone"],["skin-blizzard","Classic"],["skin-classicdark","Classic dark"],["skin-terminal","Terminal"],["skin-ellesmere","EllesmereUI"]]},
-  {"n":"05","slug":"ah-panel","kind":"cutout","title":"A price hint at the auction house","line":"Beside Auctionator: what to post at, how likely it sells, and what your bags are worth."},
+  {"n":"05","slug":"ah-panel","kind":"cutout","title":"Your day at the auction house","line":"Beside Auctionator: today's net, your auctions, and what each post, sale and expiry cost or earned."},
   {"n":"06","slug":"gold","kind":"modes","title":"Know what to do with your gold","line":"Plan ranks buys, crafts, disenchants and vendor deals by return. Crafts shows the profit after the AH cut.",
    "pieces":[["goblinomics","Plan"],["crafts","Crafts"]]},
   {"n":"07","slug":"tooltips","kind":"tips","title":"AH, vendor or keep it?","line":"Item tooltips say where an item sells best, after the cut and deposit risk."},

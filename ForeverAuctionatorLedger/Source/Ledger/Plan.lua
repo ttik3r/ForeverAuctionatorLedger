@@ -44,6 +44,11 @@
 -- order within the amount (settings.planInvest, else all the gold on hand), at most P.MAX_SHARE of it on
 -- one item, and the free bag slots (unknown = no cap); an action that does not fit is skipped and a cheaper one after
 -- it may still fill.
+-- Filters (settings.planKindsOff, settings.planRisk; P.Filters): the player hides tools (kinds) and actions under a
+-- confidence floor. They only filter the computed actions, before Rank and Fill: nothing is priced again, a hidden
+-- action still counts in the supply the others sell behind, and the gold it would have taken goes to the next one.
+-- What they hide is counted (hidden, kinds in Finish's result). A hidden action still stands for its item: a deal of
+-- the same item that loses to a hidden one is shown instead.
 local A = AHLedger
 local L = A.L
 local U = A.Util
@@ -56,10 +61,10 @@ P.HORIZONS = { quick = { hours = 48, label = L["2 days"] }, week = { hours = 168
 P.DEFAULT_HORIZON = "quick"
 
 P.KINDS = {
-  buy = { label = L["Buy to resell"], color = "green", order = 1, tool = "Sniper" },
-  craft = { label = L["Craft and sell"], color = "orange", order = 3, tool = "Crafts" },
-  de = { label = L["Buy to disenchant"], color = "green", order = 4, tool = "Disenchant" },
-  vendor = { label = L["Buy to vendor"], color = "green", order = 5, tool = "Vendor" },
+  buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = "Sniper", module = "sniper" },
+  craft = { label = L["Craft and sell"], chip = L["Craft"], color = "orange", order = 3, tool = "Crafts", module = "crafts" },
+  de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 4, tool = "Disenchant", module = "disenchant" },
+  vendor = { label = L["Buy to vendor"], chip = L["Vendor"], color = "green", order = 5, tool = "Vendor", module = "vendor" },
 }
 P.DE_LIMIT = 20 -- disenchant actions offered, best profit first
 P.VENDOR_LIMIT = 20 -- vendor actions offered, best profit first
@@ -100,6 +105,28 @@ function P.MinProfit(s)
   local v = num(s and s.planMinProfit)
   if not v or v < 0 then return P.DEFAULT_MIN_PROFIT end
   return v > 0 and math.floor(v) or nil
+end
+
+-- The Plan page's filters from the settings: { off = { [kind] = true } (tools the player turned off; kinds the plan
+-- does not know are ignored), risk = "medium" | "high" (the lowest Confidence an action needs; nil = any) }.
+function P.Filters(s)
+  local off, saved = {}, s and s.planKindsOff
+  if type(saved) == "table" then
+    for k, v in pairs(saved) do if v == true and P.KINDS[k] then off[k] = true end end
+  end
+  local risk = s and s.planRisk
+  return { off = off, risk = (risk == "medium" or risk == "high") and risk or nil }
+end
+
+-- True when a filter hides something by its setting: a confidence floor is set or a tool is off (of a module that is on:
+-- a tool of a module that is off has no chip to turn on again).
+function P.FiltersOn(f)
+  if not f then return false end
+  if f.risk ~= nil then return true end
+  for k in pairs(f.off) do
+    if A.Modules.On(P.KINDS[k].module) then return true end
+  end
+  return false
 end
 
 -- Copper to spend when no amount is typed: all the gold on hand; nil when the gold is unknown.
@@ -570,26 +597,42 @@ end
 -- Adds the buy, disenchant and vendor actions (they change without a new record), keeps one purchase per item (a
 -- Sniper hit wins, then a Recommended deal of an item without a hit; of a disenchant and a vendor deal of the item the
 -- better net, the first disenchant row of an item), drops the actions P.Pays refuses and those whose expected net is
--- under inp.minProfit (nil = no floor), ranks and fills. One queue per item: the units of the kept crafts, then of the
--- kept buys, then of the kept Recommended deals, then the materials of the kept disenchants; each action sells behind
--- what is in it before. slow: P.Slow result (not changed). Returns P.Fill's result plus actions (ranked), caps, dropped
+-- under inp.minProfit (nil = no floor), keeps out of the plan those the filters inp.filters (P.Filters) hide, ranks and
+-- fills. One queue per item: the units of the kept crafts, then of the kept buys, then of the kept Recommended
+-- deals, then the materials of the kept disenchants; each action sells behind what is in it before (a filtered-out
+-- action too: filters hide, they do not reprice). An item's one purchase is chosen among the actions the filters let
+-- through: a buy, disenchant or vendor deal they hide leaves its item to the next deal. slow: P.Slow result (not
+-- changed). Returns P.Fill's result plus actions (ranked, the ones the filters let through), caps, dropped
 -- (actions P.Pays refuses, and buys where no unit pays), small (the others under inp.minProfit) and noData (items left
 -- out for price data that cannot be trusted, each once); left.why = { gold, share, slots }: the actions P.Fill left out
--- by reason.
+-- by reason; hidden (the actions the filters hid) and kinds ({ [kind] = actions of the kind at or over the confidence
+-- floor }: what turning that tool on shows).
 function P.Finish(slow, inp)
   local seen = {}
   for id in pairs(slow.seen or {}) do seen[id] = true end
   local counts = { noData = slow.noData or 0, dropped = 0, seen = seen }
   local actions, small = {}, 0
   local minProfit = inp.minProfit
-  -- whether a goes in the plan; counts it in dropped or small when not
+  local filters = inp.filters
+  local floor = filters and filters.risk and LEVEL[filters.risk] or 0
+  local off = filters and filters.off
+  local hidden, kinds, hid = 0, {}, {}
+  -- whether the filters let a through
+  local function shows(a) return LEVEL[P.Level(a.confidence)] >= floor and not (off and off[a.kind]) end
+  -- whether a stands (it pays and is not under the Min profit; the queues take its units even when the filters hide
+  -- it); counts it in dropped or small when not, and in hidden when the filters keep it out of the plan (hid[a])
   local function take(a)
     if not P.Pays(a) then
       counts.dropped = counts.dropped + 1
     elseif minProfit and a.net < minProfit then
       small = small + 1
     else
-      actions[#actions + 1] = a
+      if LEVEL[P.Level(a.confidence)] >= floor then kinds[a.kind] = (kinds[a.kind] or 0) + 1 end
+      if shows(a) then
+        actions[#actions + 1] = a
+      else
+        hidden, hid[a] = hidden + 1, true
+      end
       return true
     end
     return false
@@ -602,36 +645,45 @@ function P.Finish(slow, inp)
     marketOf = inp.marketOf, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take })
   local bought, skip = {}, {}
   for id in pairs(inp.searched or {}) do skip[id] = true end
-  for _, a in ipairs(buys) do bought[a.itemID], skip[a.itemID] = true, true end
+  for _, a in ipairs(buys) do
+    if not hid[a] then bought[a.itemID], skip[a.itemID] = true, true end
+  end
   local picks = P.FromPicks(inp.picks, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf,
     marketOf = inp.marketOf, haveOf = inp.haveOf, seenOf = inp.seenOf, queued = queued, counts = counts, keep = take,
     skip = skip })
-  for _, a in ipairs(picks) do bought[a.itemID] = true end
-  local vendors = {}
+  for _, a in ipairs(picks) do if not hid[a] then bought[a.itemID] = true end end
+  local vendors, hiddenVendors = {}, {}
   for _, a in ipairs(P.FromVendor(inp.vendor)) do
-    local b = vendors[a.itemID]
-    if not bought[a.itemID] and not (b and b.net >= a.net) then vendors[a.itemID] = a end
+    local list = shows(a) and vendors or hiddenVendors
+    local b = list[a.itemID]
+    if not bought[a.itemID] and not (b and b.net >= a.net) then list[a.itemID] = a end
   end
   local disenchanted = {}
   P.FromDE(inp.de, { skill = inp.deSkill, marketOf = inp.marketOf, haveOf = inp.haveOf, hours = inp.hours, cut = inp.cut,
     counts = counts, queued = queued, keep = function(a)
       local v = vendors[a.itemID]
       if bought[a.itemID] or disenchanted[a.itemID] or (v and v.net > a.net) or not take(a) then return false end
-      disenchanted[a.itemID], vendors[a.itemID] = true, nil
+      disenchanted[a.itemID] = true
+      if not hid[a] then vendors[a.itemID] = nil end
       return true
     end })
   for _, a in pairs(vendors) do take(a) end
+  -- the vendor deals the filters hide still count, unless the item went to another action
+  for id, a in pairs(hiddenVendors) do
+    if not disenchanted[id] and not vendors[id] then take(a) end
+  end
   P.Rank(actions)
   local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE }
   local R = P.Fill(actions, caps)
   R.left.why = { gold = 0, share = 0, slots = 0 }
   for _, a in ipairs(R.rest) do R.left.why[a.blocked] = R.left.why[a.blocked] + 1 end
   R.actions, R.caps, R.dropped, R.small, R.noData = actions, caps, counts.dropped, small, counts.noData
+  R.hidden, R.kinds = hidden, kinds
   return R
 end
 
 -- Everything at once. inp: { buys, picks, searched, seenOf, crafts, de, vendor, stop, marketOf, knows, deSkill, loop,
--- batch, cut, hours, room, haveOf, depositOf, gold, slots, minProfit }.
+-- batch, cut, hours, room, haveOf, depositOf, gold, slots, minProfit, filters }.
 function P.Build(inp)
   inp = inp or {}
   return P.Finish(P.Slow(inp), inp)
@@ -730,7 +782,7 @@ end
 -- actions are cached per data version (A.Data.Memo) and per character, range, hour, horizon, craft batch, resale AH,
 -- inventory stamp (Targets' rooms and the crafts' have count what you hold), Auctionator's data (History.Stamp: the
 -- markets) and key; gold, the amount, free slots, the buy list, the Recommended deals, the searched items and the
--- disenchant and vendor deals are read on every refresh, so a new amount or minimum profit only re-ranks. Returns
+-- disenchant and vendor deals are read on every refresh, so a new amount, minimum profit or filter only re-ranks. Returns
 -- P.Finish's result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan may spend; nil =
 -- unknown), horizon.
 function P.Refresh(db, now, opts)
@@ -747,7 +799,7 @@ function P.Refresh(db, now, opts)
   end)
   local inp = {}
   for k, v in pairs(base.inp) do inp[k] = v end
-  inp.now, inp.amount, inp.minProfit = now, P.Amount(s, opts.gold), P.MinProfit(s)
+  inp.now, inp.amount, inp.minProfit, inp.filters = now, P.Amount(s, opts.gold), P.MinProfit(s), P.Filters(s)
   inp.gold, inp.slots = inp.amount, P.FreeSlots(db, char)
   inp.buys = A.Modules.On("sniper") and opts.buys and opts.buys(inp.hours) or nil
   inp.picks = A.Modules.On("sniper") and opts.picks and opts.picks() or nil
