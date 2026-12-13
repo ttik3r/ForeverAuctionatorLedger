@@ -295,8 +295,10 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       self:SetLearn()
       return self:Layout()
     end
+    -- rows share the room left, up to 26 px; past the learn paragraph's cut they close to the text plus 2 px before the
+    -- table runs out of the panel (a wrapped Crafts toolbar at a big text size)
     local rh = floorH
-    if H > 0 and n > 0 then rh = math.max(floorH, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
+    if H > 0 and n > 0 then rh = math.max(fh("small") + 2, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
     for i = 1, math.max(n, #self.rows) do
       local r = self.rows[i]
       if r then
