@@ -1807,6 +1807,14 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s actions"] = "%s acc."
   L["%d with prices too thin or unsteady left out"] = "%d con precios escasos o inestables excluidos"
   L["Expected: each profit weighted by its chance to sell"] = "Esperado: beneficio x prob. de venta"
+  -- UI/PlanView.lua: filters (FAL-443)
+  L["Any confidence"] = "Cualquier confianza"
+  L["Medium+ confidence"] = "Confianza media+"
+  L["High confidence"] = "Confianza alta"
+  L["Reset filters"] = "Reiniciar filtros"
+  L["%d hidden by filters"] = "%d ocultas por los filtros"
+  L["Every action is hidden by the filters (%d). Reset the filters to see the plan."] = "Los filtros ocultan todas las acciones (%d). Reinicia los filtros para ver el plan."
+  L["Every tool is turned off in the filters. Turn one on, or reset the filters, to see the plan."] = "Todas las herramientas están desactivadas en los filtros. Activa una, o reinicia los filtros, para ver el plan."
   -- UI/ResetDialog.lua
   L["Settings restored from before the reset."] = "Ajustes restaurados de antes del restablecimiento."
   L["Restore"] = "Restaurar"

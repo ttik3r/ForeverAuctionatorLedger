@@ -111,6 +111,17 @@ local function modePass(ctx, cell, pro, opts)
           settings.planInvest = 9700
           plan:Refresh()
           state("goldmaking plan low budget")
+          -- FAL-443: with filters set the bar carries the hidden count and Reset filters beside the summary (worst case:
+          -- the silver and copper amounts), and with every tool off the plan says so
+          local kinds, risk = settings.planKindsOff, settings.planRisk
+          settings.planKindsOff, settings.planRisk = { craft = true }, "medium"
+          plan:Refresh()
+          state("goldmaking plan low budget filters set")
+          settings.planInvest = saved
+          settings.planKindsOff = { buy = true, craft = true, de = true, vendor = true }
+          plan:Refresh()
+          state("goldmaking plan every tool off")
+          settings.planKindsOff, settings.planRisk = kinds, risk
           settings.planInvest = saved
           plan:Refresh()
         end
