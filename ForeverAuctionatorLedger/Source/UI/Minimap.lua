@@ -3,6 +3,7 @@
 local A = AHLedger
 local L = A.L
 local UI = A.UI
+local S = UI.Skin
 
 local button
 
@@ -60,8 +61,9 @@ local function create()
   b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onDragUpdate) end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   b:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Forever Auctionator Ledger")
+    local tip = S.Tip(self, "ANCHOR_LEFT")
+    if not tip then return end
+    tip:Title("Forever Auctionator Ledger")
     -- AH net (cash flow, as the Ledger page shows it) over the same ranges as the range chips
     if A.DB.ready then
       local db, now = A.DB.Get(), time()
@@ -69,8 +71,7 @@ local function create()
         local ok, T = pcall(A.Query.Totals, db, r[1], nil, now)
         local net = ok and T and T.net
         if net then
-          local g = net >= 0 and { 0.3, 1, 0.4 } or { 1, 0.35, 0.3 }
-          GameTooltip:AddDoubleLine(r[2], (net < 0 and "-" or "") .. A.Util.Coins(math.abs(net), true), 1, 1, 1, g[1], g[2], g[3])
+          tip:Data(r[2], (net < 0 and "-" or "") .. A.Util.Coins(math.abs(net), true), net >= 0 and "green" or "red")
         end
       end
       -- mail with items or gold about to expire, per character (Recorder/MailExpiry)
@@ -78,16 +79,15 @@ local function create()
       if A.Modules.On("mailexpiry") then
         local ok, due = pcall(ME.Due, db, now, ME.Days(db.settings))
         for _, d in ipairs(ok and due or {}) do
-          GameTooltip:AddDoubleLine(ME.Name(d.char) .. ": " .. ME.What(d), (d.count == 1 and L["expires in %s"] or L["first in %s"]):format(ME.Left(d.first)), 1, 1, 1, 1, 0.6, 0.2)
+          tip:Data(ME.Name(d.char) .. ": " .. ME.What(d), (d.count == 1 and L["expires in %s"] or L["first in %s"]):format(ME.Left(d.first)), "orange")
         end
       end
-      GameTooltip:AddLine(" ")
     end
-    GameTooltip:AddLine(L["Click: open the ledger"], 1, 1, 1)
-    GameTooltip:AddLine(L["Shift-click: settings"], 1, 1, 1)
-    GameTooltip:AddLine(L["Right-click: menu"], 1, 1, 1)
-    GameTooltip:AddLine(L["Drag: move this button"], 0.7, 0.7, 0.7)
-    GameTooltip:Show()
+    tip:Hint("click", L["open the ledger"])
+    tip:Hint("shift", L["settings"])
+    tip:Hint("right", L["menu"])
+    tip:Hint("drag", L["move this button"])
+    tip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   return b
