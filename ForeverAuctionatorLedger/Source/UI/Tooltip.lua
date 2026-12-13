@@ -426,7 +426,7 @@ function T.AHLowestText(a, now)
 end
 function builders.ahLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now) end
 
--- "Vendor 3g" for a single item; stacks have it in the stack line.
+-- "Vendor 3g" for a single item; a stack has it in the stack line (shown here when that line is off).
 function T.VendorText(v)
   if not (v and v > 0) then return nil end
   return L["%sVendor%s %s"]:format(C_GREY, C_END, money(v))
@@ -467,7 +467,8 @@ end
 function T.AHLowestFor(itemID, dbKey, now)
   local H = A.History
   if not H then return nil end
-  local price = H.HomePrice(itemID, dbKey)
+  -- a version's own key (gr: gear) prices that version, as H.HomePriceOf does; else the item id
+  local price = (dbKey and dbKey ~= tostring(itemID)) and H.HomePrice(nil, dbKey) or H.HomePrice(itemID, dbKey)
   if not (price and price > 0) then return nil end
   local a = { price = price }
   local key = dbKey or (itemID and tostring(itemID))
@@ -587,7 +588,7 @@ function T.Gather(item, dbKey, cfg, now)
   end
   if cfg.lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then extra.stack = T.StackValues(item, now, extra) end
   if cfg.lines.ahLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
-  if cfg.lines.vendorPrice ~= "off" and item.itemID and (item.stack or 1) <= 1 and A.History then
+  if cfg.lines.vendorPrice ~= "off" and item.itemID and ((item.stack or 1) <= 1 or cfg.lines.stack == "off") and A.History then
     extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)
   end
   if cfg.lines.craftCost ~= "off" and item.itemID and A.Modules.On("crafts") then

@@ -60,6 +60,9 @@ return function(A, eq, fresh, NOW)
       eq(T.CraftFor(db, raw[5]).cost > 0, true, "static recipe priced")
       A.RecipeSources.MarkKnown(db, "Aldric-Realm", raw[4])
       eq(#RS.CraftOf(db, raw[5], true).known, 1, "a known recipe names its knower")
+      db.recipes[raw[4]] = { o = 900009, q = 1, r = { { MAT, 1 } } }
+      eq(RS.CraftOf(db, raw[5], true), nil, "a cached recipe of that spell that makes another product is not this item's")
+      db.recipes[raw[4]] = nil
     end
   end
 
@@ -80,6 +83,14 @@ return function(A, eq, fresh, NOW)
   eq(has(txt, "listed") or has(txt, "ago"), false, "unknown count and age are left out: " .. txt)
   H.HomePrice = function() return nil end
   eq(T.AHLowestFor(5, "5", NOW), nil, "no price, no data"); eq(T.AHLowestText(nil, NOW), nil, "no price, no line")
+
+  -- a gear version prices by its own key, with that key's count and age
+  local asked
+  H.HomePrice = function(id, key) asked = { id, key }; return 777 end
+  eq(T.AHLowestFor(5, "gr:5:123", NOW).price, 777, "version price")
+  eq(asked[1], nil, "a version key is priced by key, not item id"); eq(asked[2], "gr:5:123", "the version's key")
+  T.AHLowestFor(5, "5", NOW)
+  eq(asked[1], 5, "the plain key is priced by item id")
 
   -- ## Vendor price line
   eq(has(T.VendorText(300), U.CoinsShort(300)), true, "vendor line"); eq(T.VendorText(nil), nil, "no sell price, no line"); eq(T.VendorText(0), nil, "zero, no line")
@@ -108,6 +119,11 @@ return function(A, eq, fresh, NOW)
   A.DB.Get().settings.modules = nil
   g = T.Gather({ itemID = PRODUCT2, name = "Cap", stack = 5 }, nil, cfg, NOW)
   eq(g.vendorPrice, nil, "a stack has the stack line, no plain vendor line")
+  H.VendorPrice = function() return 300 end
+  cfg.lines.stack = "off"
+  g = T.Gather({ itemID = PRODUCT2, name = "Cap", stack = 5 }, nil, cfg, NOW)
+  eq(g.vendorPrice, 300, "stack line off: a stack gets the vendor line")
+  cfg.lines.stack = "shift"
 
   H.HomePrice, H.LastDay, H.AvailableOn, H.AuctionAge = saved.HomePrice, saved.LastDay, saved.AvailableOn, saved.AuctionAge
   H.LastScanTime, H.VendorPrice = saved.LastScanTime, saved.VendorPrice
