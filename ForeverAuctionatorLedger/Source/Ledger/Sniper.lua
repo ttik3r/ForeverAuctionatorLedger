@@ -518,7 +518,8 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
   return { ah = ah, cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
-    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, inexact = inexact }
+    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, inexact = inexact,
+    seenAt = time() } -- when the scan read it, for the age the detail pane shows
 end
 
 -- A gear listing's own version (FAL-350): random-suffix gear has a price key per suffix (History.DBKeyForItem), and the
