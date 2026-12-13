@@ -53,9 +53,10 @@ function UI.LedgerWealth(parent, ctx)
   local W = { panel = p, rows = {} }
   local MAXR = 10
   local head = CreateFrame("Frame", nil, p)
-  head.trend = S.Text(head, S.FONT_LABEL, "CENTER", C.dim); head.trend:SetText(L["TREND"])
-  head.total = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim); head.total:SetText(L["TOTAL"])
-  head.delta = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim)
+  W.head = head
+  head.trend = S.Text(head, S.FONT_LABEL, "CENTER", C.muted); head.trend:SetText(L["TREND"])
+  head.total = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.total:SetText(L["TOTAL"])
+  head.delta = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted)
   local function row(i)
     if W.rows[i] then return W.rows[i] end
     local r = button(p)
@@ -270,6 +271,7 @@ function UI.LedgerWealth(parent, ctx)
     self:Layout()
   end
   p:SetScript("OnSizeChanged", function() W:Layout() end)
+  S.OnRelayout(function() W:Layout() end) -- the first row sits S.HeadH() under the title, which follows the text size
   return W
 end
 
@@ -278,10 +280,11 @@ function UI.LedgerFlow(parent, ctx)
   local p = S.Panel(parent, { title = L["Where gold came from"] })
   local F = { panel = p, rows = {}, open = {}, offset = 0 }
   local head = CreateFrame("Frame", nil, p)
-  head.src = S.Text(head, S.FONT_LABEL, "LEFT", C.dim); head.src:SetText(L["SOURCE"])
-  head.out = S.Text(head, S.FONT_LABEL, "LEFT", C.dim); head.out:SetText(L["← out"])
-  head.inn = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim); head.inn:SetText(L["in →"])
-  head.net = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim); head.net:SetText(L["NET"])
+  F.head = head
+  head.src = S.Text(head, S.FONT_LABEL, "LEFT", C.muted); head.src:SetText(L["SOURCE"])
+  head.out = S.Text(head, S.FONT_LABEL, "LEFT", C.muted); head.out:SetText(L["← out"])
+  head.inn = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.inn:SetText(L["in →"])
+  head.net = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.net:SetText(L["NET"])
   local foot = CreateFrame("Frame", nil, p)
   foot:EnableMouse(true)
   foot.text = S.Text(foot, S.FONT_SMALL, "LEFT", C.muted)
@@ -516,6 +519,7 @@ function UI.LedgerFlow(parent, ctx)
     if bucket ~= b then bucket = b; self:Draw() end
   end
   p:SetScript("OnSizeChanged", function() F:Layout() end)
+  S.OnRelayout(function() F:Layout() end)
   return F
 end
 

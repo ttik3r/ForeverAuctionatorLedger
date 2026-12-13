@@ -227,7 +227,7 @@ Terminal's flags, layout and compact tables in neutral greys: border #333333, te
 
 ### Named Rules
 **The One Accent Rule.** Terminal and EllesmereUI use their accent for every accent and no gold. Stone and Classic use gold for money, selection and the chart line.
-**The Quiet Gold Rule.** Gold marks money, a total in the gold-coin sense, and selection (the sorted column, the picked chip, a focused field). A heading, a caption, a link or a column head is not gold: panel titles are `label`, captions `muted`, column heads `dim`, links `accent`, a totals row `text`.
+**The Quiet Gold Rule.** Gold marks money, a total in the gold-coin sense, and selection (the sorted column, the picked chip, a focused field). A heading, a caption, a link or a column head is not gold: panel titles are `label`, captions `muted`, column heads `muted`, links `accent`, a totals row `text`.
 **The Token Rule.** Colour a texture or text through a skin token (`Skin.SetColor`, `Skin.Text`, `Skin.Color`) so it follows theme changes. No literal colours in views.
 **The Fixed Blizzard Rule.** A helper attached to a default Blizzard window (the AH helper panel and any like it) uses the Classic look with fixed Blizzard-style colours, whatever the skin.
 
@@ -238,9 +238,9 @@ Fonts are Blizzard font objects owned by the addon (names `AHLedgerFont*`), each
 **Roles:** base (`GameFontHighlight`; raised and flat button text), small (`GameFontHighlightSmall`; KPI captions, range chips), label (`GameFontNormalSmall`; small headings, column heads, badges), big (`GameFontHighlightHuge`, falling back to `GameFontHighlightLarge`; KPI values, 2 pt larger through the `kpi` font), title (`GameFontNormalLarge`), normal (`GameFontNormal`; native button text, flat title bar and panel text), disable and disableSmall (list empty text).
 
 ### Headings
-- **Panel titles** (`Skin.Heading` at the panel level, used by `Skin.Panel` and its callers) are sentence case in the normal font and the `label` colour, followed by a range chip: a second, small font string in `muted` (" · 30 days"). `UI.FitRangeHeader` shortens the chip, then the title, to the room; `UI.HeaderWidth` measures both.
+- **Panel titles** (`Skin.Heading` at the panel level, used by `Skin.Panel` and its callers) are sentence case in the base font and the `label` colour, followed by a range chip: a second, small font string in `muted` (" · 30 days"). `UI.FitRangeHeader` shortens the chip, then the title, to the room; `UI.HeaderWidth` measures both.
 - **KPI captions** are sentence case in the small font and `muted`.
-- **Column heads** stay uppercase (the key is sentence case, the head `:upper()`s it) in `dim`; the sorted column is gold.
+- **Column heads** stay uppercase (the key is sentence case, the head `:upper()`s it) in `muted`; the sorted column is gold.
 - **Unknown values** show a dim en dash (`UI.UNKNOWN`), never "?". A tooltip says why.
 - Other small headings (`Skin.Label`) are uppercase.
 
@@ -326,7 +326,7 @@ Height 74 (Terminal and EllesmereUI 62), a small muted sentence-case caption, th
 One row per source: a bar in its category colour at 30% behind the label, with a 2 px edge at 100%, as wide as the source's share of the largest in or out (never under 4 px; a "+N more" row and the total have none), In in the text colour, Out muted, Net signed green or red, so each row has one coloured amount. The total row is in `text`.
 
 ### Lists
-Header 24 px (Terminal and EllesmereUI 20, column heads `dim`); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`.
+Header 24 px (Terminal and EllesmereUI 20, column heads `muted`); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`.
 
 An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, the line in `muted` (normal font), the reason it is empty in `dim` (small font) and, when something hides the rows, a "Show all" button that clears it (`opts.emptyAction`, built by `UI.ShowAllAction`). The button clears exactly what the reason names, and nothing else. A list with an empty reason and no filter to clear shows the glyph and the line only.
 
@@ -344,7 +344,7 @@ An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, t
 
 ### Headings
 `Skin.Heading(parent, text, level)` is the one heading; levels:
-- **panel:** `normal` font, sentence case, `label` colour, a range chip after it (`fs.chip`, see Headings above; a panel's title, `Skin.Panel` uses it); a gold rule at 55% under it only in themes with `headRule`.
+- **panel:** `base` font, sentence case, `label` colour, a range chip after it (`fs.chip`, see Headings above; a panel's title, `Skin.Panel` uses it); a gold rule at 55% under it only in themes with `headRule`.
 - **section:** `normal` font in `head`, a faint `border` rule under it (optional), a muted count (`SetCount`).
 - **sub:** `label` font in `accent`, no rule.
 

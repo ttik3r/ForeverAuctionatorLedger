@@ -1295,6 +1295,31 @@ do -- where gold came from: the AH row first, the total under the rows
   for _, r in ipairs(lp.sourceRows) do if visible(r) then last = r end end
   check(last and last:GetBottom() >= lp.sourceTotal:GetTop() - 1, "the source rows run into the total")
 end
+do -- FAL-459: after a text size and a skin change every Ledger panel's first row still sits S.HeadH() under its top
+  local Sk, DD = A.UI.Skin, A.DeskData
+  local layout0 = DD.Layout(A.UI.Settings(), A.Mode.Pro())
+  local function under(el, panel, want, what, where)
+    if not (visible(el) and visible(panel)) then return 0 end
+    local d = panel:GetTop() - el:GetTop()
+    check(math.abs(d - want) <= 1, where .. ": " .. what .. " sits " .. tostring(d) .. " px under its panel's top, not " .. want)
+    return 1
+  end
+  for _, layout in ipairs({ "simple", "detailed" }) do
+    click(lp.layoutButtons[layout], layout .. " layout"); tickSeconds(0.3)
+    for _, step in ipairs({ { 3, "terminal" }, { 0, "stone" } }) do
+      Sk.ApplyTextSize(step[1]); tickSeconds(0.1)
+      Sk.SetTheme(step[2]); tickSeconds(0.3)
+      local where, head = layout .. " " .. step[2] .. " +" .. step[1], Sk.HeadH()
+      local n = under(lp.chartButtons.profit, lp.chartButtons.profit:GetParent(), head, "the chart's Profit button", where)
+        + under(lp.sourceRows[1], lp.sourceRows[1]:GetParent(), head + Sk.PanelRowH(), "the first source row", where)
+        + under(lp.wealth.head, lp.wealth.panel, head, "Wealth's head row", where)
+        + under(lp.flow.head, lp.flow.panel, head, "Where gold came from's head row", where)
+      check(n >= (layout == "simple" and 2 or 3), where .. ": only " .. n .. " Ledger panels to check")
+    end
+  end
+  lp:SetLayout(layout0); tickSeconds(0.3)
+  checkNoErrors("panel heads follow the text size and skin")
+end
 checkNoErrors("ledger open")
 
 -- every nav page, in order

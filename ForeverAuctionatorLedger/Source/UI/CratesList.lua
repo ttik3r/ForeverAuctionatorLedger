@@ -1,6 +1,6 @@
 -- Goblinomics Crates tool (AHL-219, WoW: Forever): two views (settings.cratesView), Ledger/Favor.lua has the rules.
 --   * Crates: every Waylaid Crate with its cheapest fill at Auctionator prices, the crate's own price, the Favor a
---     sealed crate gives (learned, else estimated, else "?") and the gold per Favor; cheapest per Favor first.
+--     sealed crate gives (learned, else estimated, else a dim dash, UI.UNKNOWN) and the gold per Favor; cheapest per Favor first.
 --   * Writs: every Craftsman's Writ with the item it asks for, its price to buy or craft, the reputation (estimated) and
 --     the gold per reputation point.
 -- A row click puts that crate's cheapest bundle (or that writ's items) on the Auctionator shopping list "Ledger Crates"
@@ -89,7 +89,7 @@ function UI.CreateCratesList(parent, anchor)
       if r.how then
         tip:Line(L["Cheapest way: %s, %s each"]:format(r.how == "craft" and L["craft it"] or L["buy it"], U.Coins(r.unit, true)), nil, true)
       end
-      tip:Line(L["About %d reputation (from guides)"]:format(r.rep or 0), nil, true)
+      if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
       tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST))
     end,

@@ -687,7 +687,7 @@ end
 -- the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the rule stops
 -- short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller anchors the
 -- font string; the rule hangs 3 px under it and runs to the parent's right edge.
---   "panel"   sentence case in the normal font and the label colour (FAL-460); a gold rule at 55% only where the theme
+--   "panel"   sentence case in the base font and the label colour (FAL-460); a gold rule at 55% only where the theme
 --             has headRule. fs.chip, a small muted font string after it, holds the range or window ("· 30 days");
 --             UI.FitRangeHeader fills it and UI.HeaderWidth measures both.
 --   "section" normal font in the head colour, a faint rule in the border colour; fs:SetCount(n) adds a muted count.

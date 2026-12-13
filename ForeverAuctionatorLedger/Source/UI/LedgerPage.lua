@@ -298,10 +298,10 @@ function UI.CreateLedgerPage(parent, ctx)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     wrows[i] = r
   end
-  -- the head row (column titles, dim capitals) sits one gap under the title; the total row at the bottom, a rule over it
+  -- the head row (column titles, muted capitals) sits one gap under the title; the total row at the bottom, a rule over it
   local worthHead = CreateFrame("Frame", nil, worthPanel)
   worthHead:SetHeight(WORTH_HEAD_H)
-  worthHead.cells = cells(worthHead, C.dim)
+  worthHead.cells = cells(worthHead, C.muted)
   worthPanel.rule = worthPanel:CreateTexture(nil, "ARTWORK")
   worthPanel.rule:SetHeight(1)
   S.SetColor(worthPanel.rule, C.border)
@@ -543,7 +543,7 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   local srcHead = CreateFrame("Frame", nil, side)
   for k, title in pairs({ inn = A.L["IN"], out = A.L["OUT"], net = A.L["NET"] }) do
-    srcHead[k] = S.Text(srcHead, S.FONT_LABEL, "RIGHT", C.dim)
+    srcHead[k] = S.Text(srcHead, S.FONT_LABEL, "RIGHT", C.muted)
     srcHead[k]:SetText(title)
   end
   local srcRows = {}
