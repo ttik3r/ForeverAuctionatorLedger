@@ -36,6 +36,8 @@ local dirty = false -- a refresh was asked in combat
 local openAfterScan = false
 
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
+-- PLAYER_REGEN_DISABLED fires before InCombatLockdown() is true: the pick line says "in combat" from the event on.
+local fighting = false
 
 -- The localized spell name: the Disenchant attribute takes a name; its id when the client has no name for it.
 local function spellName()
@@ -104,7 +106,7 @@ local function paintPick()
   local pick = win and win.pick
   if not pick then return end
   local msg
-  if inCombat() then msg = L["In combat: it comes back when the fight ends."]
+  if fighting or inCombat() then msg = L["In combat: it comes back when the fight ends."]
   elseif not target then msg = whyNot() end
   pick.icon:SetShown(not msg)
   pick.name:SetShown(not msg)
@@ -174,7 +176,9 @@ local function layout()
   local pick = win.pick
   pick:SetWidth(inner)
   pick.msg:SetWidth(inner)
-  local ph = pick.msg:GetText() ~= "" and math.max(textH(pick.msg), PICK_ICON)
+  pick.name:SetWidth(inner - PICK_ICON - GAP)
+  pick.sub:SetWidth(inner - PICK_ICON - GAP)
+  local ph = (pick.msg:GetText() or "") ~= "" and math.max(textH(pick.msg), PICK_ICON)
     or math.max(PICK_ICON, textH(pick.name) + 2 + textH(pick.sub))
   pick:SetHeight(ph)
   put(pick, ph)
@@ -401,6 +405,7 @@ local function build()
   pick.name = S.Text(pick, S.FONT, "LEFT")
   pick.name:SetPoint("TOPLEFT", pick.icon, "TOPRIGHT", GAP, 0)
   pick.name:SetPoint("RIGHT", pick, "RIGHT", 0, 0)
+  pick.name:SetWordWrap(true) -- a long name takes a second line; layout measures it
   pick.sub = S.Text(pick, S.FONT_SMALL, "LEFT", C.muted)
   pick.sub:SetPoint("TOPLEFT", pick.name, "BOTTOMLEFT", 0, -2)
   pick.sub:SetPoint("RIGHT", pick, "RIGHT", 0, 0)
@@ -511,11 +516,12 @@ A.OnReady(function()
   ensure()
   refresh()
   A.Events.Register("PLAYER_REGEN_DISABLED", function()
+    fighting = true
     if btn and not inCombat() then pcall(blank) end
     pcall(paint)
   end)
   A.Events.Register("PLAYER_REGEN_ENABLED", function()
-    hold, skipUp = false, false
+    hold, skipUp, fighting = false, false, false
     if win and win.dragging and not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then
       win.dragging = nil
       win:StopMovingOrSizing()

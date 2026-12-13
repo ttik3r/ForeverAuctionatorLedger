@@ -10542,7 +10542,7 @@ do
     canDE = db.canDE, destroys = db.destroys }
   db.canDE = { [A.Util.Char()] = true }
   db.destroys = {}
-  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. "]|h|r" end
+  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. " of the Unreasonably Long and Winding Name of Eternal Mountain Guardians]|h|r" end
   local bag = { [1] = 10, [2] = 20 }
   local realCount = C_Item.GetItemCount
   C_Item.GetItemCount = function() return 1 end -- one of each in the fake bag
@@ -10592,7 +10592,8 @@ do
   checkNoErrors("disenchant helper press")
 
   -- combat: blanked before the lockdown, nothing changes during it, armed again after
-  PG.fireEvent("PLAYER_REGEN_DISABLED")
+  PG.fireEvent("PLAYER_REGEN_DISABLED") -- the game fires it with the lockdown still off
+  check(win.pick.msg:GetText():find("In combat", 1, true) and not win.pick.name:IsShown(), "the pick line still names the item as the fight starts")
   PG.inCombat = true
   check(btn:GetAttribute("type") == nil and btn:GetAttribute("spell") == nil and btn:GetAttribute("target-bag") == nil
     and btn:GetAttribute("target-slot") == nil, "the button was not blanked on entering combat")
@@ -10708,20 +10709,27 @@ do
       for _, offset in ipairs({ -2, 2 }) do
         Sk.SetTheme(skin); Sk.ApplyTextSize(offset); tickSeconds(0.3); settle()
         local where = "Disenchant helper, " .. skin .. ", text " .. offset
-        local wr = rect(win)
-        local parts = { btn, win.pick, win.status, win.intro, win.head, win.rows[1] }
-        for i, part in ipairs(parts) do
-          local r = rect(part)
-          check(r and inside(r, wr), where .. ": part " .. i .. " is outside the window")
+        local wr = rect(win.Inset or win)
+        local function stack(parts, tag)
+          local last
+          for i, part in ipairs(parts) do
+            local r = rect(part)
+            check(r and inside(r, wr), where .. tag .. ": part " .. i .. " is outside the inset")
+            if last and r then check(r[4] <= last[2] + 1, where .. tag .. ": part " .. i .. " overlaps the one above") end
+            last = r
+          end
         end
-        local last
-        for i, part in ipairs({ btn, win.pick, win.status, win.intro, win.head, win.rows[1] }) do
-          local r = rect(part)
-          if last and r then check(r[4] <= last[2] + 1, where .. ": part " .. i .. " overlaps the one above") end
-          last = r
-        end
+        local lastRow = win.rows[1]
+        for i = 1, 8 do if win.rows[i]:IsShown() then lastRow = win.rows[i] end end
+        stack({ btn, win.pick, win.status, win.intro, win.head, lastRow }, "")
         check(btn.fs:GetStringWidth() <= btn:GetWidth(), where .. ": the button's label does not fit")
-        check(win.pick.name:GetStringWidth() <= win.pick:GetWidth(), where .. ": the item's name does not fit")
+        check(win.pick.name:GetWidth() <= win.pick:GetWidth() - 28 and inside(rect(win.pick.name), rect(win.pick)) and inside(rect(win.pick.sub), rect(win.pick)),
+          where .. ": a long item name spills out of the pick line")
+        -- the one item kept: the note is the bottom part
+        A.Kept.Set(db, 10, true); settle()
+        check(win.note:GetText() ~= "" and rect(win.note) and inside(rect(win.note), wr), where .. ": the left-out note is outside the inset")
+        stack({ btn, win.pick, win.status, win.note }, " (kept)")
+        A.Kept.Set(db, 10, false); settle()
       end
     end
     Sk.SetTheme("stone"); Sk.ApplyTextSize(keep and A.Settings.TextOffset(A.DB.Get().settings) or 0); tickSeconds(0.3); settle()
