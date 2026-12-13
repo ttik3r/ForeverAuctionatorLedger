@@ -260,6 +260,53 @@ function R.OnMerchant()
   return seen
 end
 
+-- Standing with a faction, 1 Hated .. 8 Exalted, or nil: C_Reputation's faction data, else GetFactionInfoByID.
+local function standingOf(id)
+  local data = C_Reputation and call(C_Reputation.GetFactionDataByID, id)
+  local s = type(data) == "table" and tonumber(data.reaction) or nil
+  if not s then
+    local _, _, standing = call(GetFactionInfoByID, id)
+    s = tonumber(standing)
+  end
+  return s
+end
+
+-- Records this character's standing with the factions recipe items need (Ledger/RecipeSources.lua, RS.Factions: about
+-- ten), which the Can learn list and the recipe tooltips show next to the standing a recipe asks. Returns how many
+-- standings changed.
+function R.OnReputation()
+  if not A.DB.ready or not A.Modules.On("recipes") then return 0 end
+  local char = A.Util.Char()
+  if char:find("^Unknown%-") then return 0 end
+  local db, RS, changed = A.DB.Get(), A.RecipeSources, 0
+  for id in pairs(RS.Factions()) do
+    local s = standingOf(id)
+    if s and RS.RecordStanding(db, char, id, s) then changed = changed + 1 end
+  end
+  if changed > 0 then A.Data.Changed() end
+  return changed
+end
+
+-- A reputation gain fires UPDATE_FACTION many times in a row: one pass REP_DELAY seconds after the first. The first
+-- pass of a session comes at the first PLAYER_ENTERING_WORLD, when the standings have loaded.
+R.REP_DELAY = 3
+local repPending, repLogin = false, false
+local function scheduleReputation()
+  if repPending then return end
+  repPending = true
+  R.after(R.REP_DELAY, function()
+    repPending = false
+    local ok, err = pcall(R.OnReputation)
+    if not ok then A.LogError("recipe reputation", err) end
+  end)
+end
+A.Events.Register("PLAYER_ENTERING_WORLD", function()
+  if repLogin then return end
+  repLogin = true
+  scheduleReputation()
+end)
+A.Events.Register("UPDATE_FACTION", scheduleReputation)
+
 A.Events.Register("TRADE_SKILL_SHOW", R.OnWindow)
 A.Events.Register("TRADE_SKILL_LIST_UPDATE", R.OnWindow)
 A.Events.Register("MERCHANT_SHOW", function()

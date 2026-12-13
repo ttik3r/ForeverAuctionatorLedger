@@ -4166,6 +4166,7 @@ do
   local char = A.Util.Char()
   db.profSkill[char] = db.profSkill[char] or {}
   db.profSkill[char].Tailoring = { cur = 300, max = 300, t = time() }
+  A.RecipeSources.RecordStanding(db, char, 576, 5) -- Friendly with Timbermaw Hold (FAL-445)
   goTo("Goblinomics", "goldmaking")
   dp:SetMode("crafts"); dp:CloseCraft(); tickSeconds(0.3)
   local lb, ll = dp.learnButton, dp.learn
@@ -4217,6 +4218,72 @@ do
   for _, r in ipairs(ll.rows) do if r.status == "new" then newProf = r.prof; break end end
   check(newProf ~= nil, "All recipes should list a profession the Tailoring character does not have")
   check((textOf(ll.allChip) or ""):find("^All recipes %(%d+%)$") ~= nil, "the All recipes chip should count its rows")
+  -- Trainer recipes (FAL-444) and recipes that need a standing (FAL-445) are in All recipes, not in Can learn now
+  local srcCol, skillCol
+  for i, c in ipairs(ll.list.columns) do if c.key == "source" then srcCol = i elseif c.key == "skill" then skillCol = i end end
+  local function cellOf(row, i) return row.cells[i] and row.cells[i].fs end
+  local function showRow(pred, what)
+    ll.list:ScrollTo(pred); tickSeconds(0.1)
+    local row = rowWhere(pred)
+    check(row ~= nil, "All recipes should draw " .. what)
+    return row
+  end
+  local function trainerPred(d) return d.trainer and d.status == "new" end
+  local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 end
+  local trainerRow, repRow = showRow(trainerPred, "a trainer recipe"), nil
+  if trainerRow then
+    local d = trainerRow._pgData
+    check(textOf(cellOf(trainerRow, srcCol)) == "Trainer", "a trainer recipe's Source should read Trainer, not " .. tostring(textOf(cellOf(trainerRow, srcCol))))
+    check(textOf(cellOf(trainerRow, skillCol)) == "~" .. d.skill, "a trainer recipe's skill is shown as an estimate")
+    check(d.itemID ~= nil and d.price == nil, "a trainer recipe opens its product and has no price the client could give")
+    local cx, cy = trainerRow:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+    local tip = tipText()
+    check(visible(GameTooltip) and tip:find("Taught by a profession trainer", 1, true) and tip:find("estimate", 1, true),
+      "the trainer recipe's tooltip should say who teaches it and that the skill is an estimate: " .. tip)
+    PG.mouseMove(1, 1); tickSeconds(0.2)
+  end
+  repRow = showRow(repPred, "a recipe that needs standing with Timbermaw Hold")
+  if repRow then
+    local src = textOf(cellOf(repRow, srcCol)) or ""
+    check(src:find("Honored", 1, true) ~= nil, "a reputation recipe's Source should name the standing it needs: " .. src)
+    local cx, cy = repRow:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find("Needs Honored with Timbermaw Hold", 1, true), "the reputation recipe's tooltip should name the faction and the standing: " .. tip)
+    check(tip:find("Your best:", 1, true) and tip:find("Friendly", 1, true), "and your best recorded standing: " .. tip)
+    PG.mouseMove(1, 1); tickSeconds(0.2)
+  end
+  A.UI.Settings().learnScope = nil; ll:Apply()
+  for _, r in ipairs(ll.rows) do check(not r.trainer, "Can learn now should leave the trainer recipes (their skill is an estimate) to All recipes") end
+  A.UI.Settings().learnScope = "all"; ll:Apply()
+  -- the Source and Skill cells hold in every skin and at the largest text in the smallest window
+  do
+    local sk, w1, h1 = A.UI.Skin, win:GetSize()
+    local lg = 0
+    for _, ts in ipairs(A.Settings.TEXT_SIZES) do lg = math.max(lg, ts.offset) end
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      for _, text in ipairs({ 0, lg }) do
+        sk.SetTheme(skin); win:SetSize(840, 498); sk.ApplyTextSize(text); tickSeconds(0.3)
+        dp:Refresh(); tickSeconds(0.2)
+        local where = skin .. " 840x498 text +" .. text
+        for _, pr in ipairs({ { trainerPred, "trainer" }, { repPred, "reputation" } }) do
+          local row = showRow(pr[1], "a " .. pr[2] .. " recipe at " .. where)
+          if row then
+            for _, i in ipairs({ srcCol, skillCol }) do
+              local fs = cellOf(row, i)
+              if fs and visible(fs) then
+                local lay = PG.textLayout(fs, fs:GetWidth())
+                check(lay and not lay.cut, "can learn " .. where .. ": the " .. pr[2] .. " row's " .. ll.list.columns[i].key .. " cell is cut: " .. tostring(textOf(fs)))
+              end
+            end
+          end
+        end
+      end
+    end
+    sk.ApplyTextSize(0); sk.SetTheme("stone"); win:SetSize(w1, h1); tickSeconds(0.3)
+    dp:Refresh(); tickSeconds(0.2)
+  end
   local pick
   for _, r in ipairs(openMenu(ll.profButton, "profession filter")) do
     if newProf and (r.txt:GetText() or ""):find("^" .. newProf .. " %(%d+%)$") then pick = r end
@@ -4248,6 +4315,7 @@ do
   M.Set("recipes", true); dp:Refresh(); tickSeconds(0.2)
   check(visible(lb) and not dp.learnOpen, "Recipe sources on: the button is back, the list closed")
   db.profSkill[char].Tailoring = nil
+  db.reputation[char] = nil
   checkNoErrors("can learn done")
 end
 

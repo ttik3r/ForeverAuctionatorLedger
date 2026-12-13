@@ -729,6 +729,13 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["New in Forever: no vendor seen yet"] = "Nuevo en Forever: aún no se ha visto vendedor"
   L["Drop"] = "Botín"
   L["Not seen yet"] = "Aún no visto"
+  -- Ledger/RecipeSources.lua: trainer recipes and reputation (FAL-444, FAL-445)
+  L["Needs %s with %s"] = "Requiere %s con %s"
+  L["Your best: %s, %s"] = "Tu mejor: %s, %s"
+  L["Taught by a profession trainer"] = "Lo enseña un instructor de profesión"
+  L["Trainer"] = "Instructor"
+  L["%s, %s"] = "%s, %s"
+  L["The skill is an estimate: the game data has no trainer skill or price."] = "La habilidad es una estimación: los datos del juego no incluyen la habilidad ni el precio del instructor."
   -- Ledger/Results.lua
   L["14-30 days"] = "14-30 días"
   L["30-60 days"] = "30-60 días"
@@ -1208,7 +1215,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Can learn now (%d)"] = "Puedes aprender ya (%d)"
   L["All recipes (%d)"] = "Todas las recetas (%d)"
   L["No %s recipes here."] = "No hay recetas de %s aquí."
-  L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop or quest.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "%d recetas que ninguno de tus personajes conoce, de cualquier profesión, por beneficio por fabricación (tras el %.0f%% de comisión).\nQuién: quién puede aprenderla ya, tu mejor habilidad y la que necesita, o una profesión nueva.\nFuente: CS cuando la receta se vende allí; si no, el vendedor, el botín o la misión.\nSe amortiza: fabricaciones para recuperar el precio de la receta.\nGris: datos originales de Classic, hasta que veas la receta en un vendedor."
+  L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "%d recetas que ninguno de tus personajes conoce, de cualquier profesión, por beneficio por fabricación (tras el %.0f%% de comisión).\nQuién: quién puede aprenderla ya, tu mejor habilidad y la que necesita, o una profesión nueva.\nFuente: CS cuando la receta se vende allí; si no, el vendedor, el botín, la misión o el instructor, y después la reputación que pide.\nHabilidad ~N: la habilidad de una receta de instructor es una estimación.\nSe amortiza: fabricaciones para recuperar el precio de la receta.\nGris: datos originales de Classic, hasta que veas la receta en un vendedor."
   L["%d recipes you could get, %d pay for themselves."] = "%d recetas que podrías conseguir, %d se amortizan solas."
   L["AH, %s"] = "CS, %s"
   L["%s: %d of %d"] = "%s: %d de %d"

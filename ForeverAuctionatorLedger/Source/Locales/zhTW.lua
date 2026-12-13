@@ -729,6 +729,13 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["New in Forever: no vendor seen yet"] = "Forever 新增：尚未看到商人"
   L["Drop"] = "掉落"
   L["Not seen yet"] = "尚未看到"
+  -- Ledger/RecipeSources.lua: trainer recipes and reputation (FAL-444, FAL-445)
+  L["Needs %s with %s"] = "需要聲望%s：%s"
+  L["Your best: %s, %s"] = "你的最高：%s，%s"
+  L["Taught by a profession trainer"] = "由專業訓練師傳授"
+  L["Trainer"] = "訓練師"
+  L["%s, %s"] = "%s，%s"
+  L["The skill is an estimate: the game data has no trainer skill or price."] = "技能為估算值：遊戲資料沒有訓練師的技能要求和價格。"
   -- Ledger/Results.lua
   L["14-30 days"] = "14-30 天"
   L["30-60 days"] = "30-60 天"
@@ -1208,7 +1215,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Can learn now (%d)"] = "現在可學（%d）"
   L["All recipes (%d)"] = "全部配方（%d）"
   L["No %s recipes here."] = "這裡沒有%s配方。"
-  L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop or quest.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "你的角色都不會的 %d 個配方（任何專業），依每次製造利潤排序（扣 %.0f%% 手續費後）。\n誰：現在誰能學，你的最高技能和所需技能，或新專業。\n來源：配方在拍賣場有售時為拍賣場，否則為商人、掉落或任務。\n回本：賺回配方價格所需的製造次數。\n灰色：原版經典資料，直到你在商人處見到該配方。"
+  L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "你的角色都不會的 %d 個配方（任何專業），依每次製造利潤排序（扣 %.0f%% 手續費後）。\n誰：現在誰能學，你的最高技能和所需技能，或新專業。\n來源：配方在拍賣場有售時為拍賣場，否則為商人、掉落、任務或訓練師，其後是所需聲望。\n技能 ~N：訓練師配方的技能為估算值。\n回本：賺回配方價格所需的製造次數。\n灰色：原版經典資料，直到你在商人處見到該配方。"
   L["%d recipes you could get, %d pay for themselves."] = "你可取得 %d 個配方，%d 個能回本。"
   L["AH, %s"] = "拍賣場，%s"
   L["%s: %d of %d"] = "%s：%d / %d"

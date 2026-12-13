@@ -729,6 +729,13 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["New in Forever: no vendor seen yet"] = "Новое в Forever: торговец ещё не замечен"
   L["Drop"] = "Добыча"
   L["Not seen yet"] = "Ещё не замечено"
+  -- Ledger/RecipeSources.lua: trainer recipes and reputation (FAL-444, FAL-445)
+  L["Needs %s with %s"] = "Нужна репутация %s с %s"
+  L["Your best: %s, %s"] = "Лучший: %s, %s"
+  L["Taught by a profession trainer"] = "Учит тренер профессии"
+  L["Trainer"] = "Тренер"
+  L["%s, %s"] = "%s, %s"
+  L["The skill is an estimate: the game data has no trainer skill or price."] = "Навык указан приблизительно: в данных игры нет навыка и цены у тренера."
   -- Ledger/Results.lua
   L["14-30 days"] = "14-30 дней"
   L["30-60 days"] = "30-60 дней"
@@ -1208,7 +1215,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Can learn now (%d)"] = "Можно изучить сейчас (%d)"
   L["All recipes (%d)"] = "Все рецепты (%d)"
   L["No %s recipes here."] = "Здесь нет рецептов %s."
-  L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop or quest.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "Рецептов, которых не знает ни один ваш персонаж, в любой профессии: %d, по прибыли за создание (после комиссии %.0f%%).\nКто: кто может изучить сейчас, ваш лучший навык и нужный, или новая профессия.\nИсточник: аукцион, если рецепт там продаётся, иначе торговец, добыча или задание.\nОкупается: сколько созданий вернут цену рецепта.\nСерым: исходные данные Classic, пока вы не увидите рецепт у торговца."
+  L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "Рецептов, которых не знает ни один ваш персонаж, в любой профессии: %d, по прибыли за создание (после комиссии %.0f%%).\nКто: кто может изучить сейчас, ваш лучший навык и нужный, или новая профессия.\nИсточник: аукцион, если рецепт там продаётся, иначе торговец, добыча, задание или тренер, затем нужная репутация.\nНавык ~N: у рецепта тренера навык приблизительный.\nОкупается: сколько созданий вернут цену рецепта.\nСерым: исходные данные Classic, пока вы не увидите рецепт у торговца."
   L["%d recipes you could get, %d pay for themselves."] = "Рецептов, которые можно получить: %d, окупаются: %d."
   L["AH, %s"] = "Аукцион, %s"
   L["%s: %d of %d"] = "%s: %d из %d"
