@@ -135,6 +135,12 @@ local function modePass(ctx, cell, pro, opts)
           settings.sniperView = "list"
           page:Refresh()
           state("goldmaking snipe my list")
+          -- FAL-450: Flips with the low-trust rows shown too, for the most rows and the widest trust column
+          local riskyKept = settings.sniperShowRisky
+          settings.sniperView, settings.sniperShowRisky = "flips", true
+          page:Refresh()
+          state("goldmaking snipe flips")
+          settings.sniperShowRisky = riskyKept
           settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView = minKept, maxKept, viewKept
           page:Refresh()
         end

@@ -131,4 +131,87 @@ return function(A, eq, fresh, NOW)
   both("1", 10000, 5000, 3)
   A.Prices.Prune(db.candlesBW, today + 100, 10)
   eq(B.Candidates(db, NOW).count, 0, "no candidates after the Blackwater side is pruned")
+
+  -- ## Flips: every item cheaper on one AH than it resells for on the other, both ways, no row cap
+  fresh(); db = A.DB.Get()
+  both("1", 10000, 6000, 3)     -- buy on Blackwater, sell at home: 3500
+  both("2", 10000, 8000, 3)     -- toHome 1500
+  both("3", 10000, 9500, 3)     -- toHome 0: no row
+  both("4", 10000, 15000, 3)    -- buy at home, sell on Blackwater: 2750
+  both("6", 10000, 11000, 3)    -- neither way pays
+  candle("candles", "7", 0, 100); candle("candlesBW", "7", 0, 50) -- one sample: not compared
+  for i = 20, 39 do both(tostring(i), 10000, 8000 - i, 3) end -- 20 more toHome rows: past the 8 a direction of Candidates
+  local f = B.Flips(db, NOW)
+  eq(f.count, 25, "flips: items compared"); eq(#f.rows, 23, "flips: 2 + 20 toHome and 1 toBW, no cap beyond Candidates' 8")
+  eq(f.rows[1].key, "1", "flips: best profit first"); eq(f.rows[1].dir, "toHome", "flips: the direction")
+  eq(f.rows[1].buyAH, "blackwater", "flips: buys on Blackwater"); eq(f.rows[1].sellAH, "faction", "flips: sells at home")
+  near(f.rows[1].buy, 6000, "flips: buy price"); near(f.rows[1].sell, 10000, "flips: sell price")
+  near(f.rows[1].afterCut, 10000 * 0.95, "flips: sell after the home cut"); near(f.rows[1].profit, 10000 * 0.95 - 6000, "flips: profit")
+  near(f.rows[1].roi, (10000 * 0.95 - 6000) / 6000, "flips: margin is profit over the buy price")
+  near(f.rows[1].afterCut - f.rows[1].buy, f.rows[1].profit, "flips: sell after the cut less buy is the profit")
+  local toBW
+  for _, r in ipairs(f.rows) do if r.key == "4" then toBW = r end end
+  eq(toBW.dir, "toBW", "flips: the other direction"); eq(toBW.buyAH, "faction", "flips: buys at home"); eq(toBW.sellAH, "blackwater", "flips: sells on Blackwater")
+  near(toBW.afterCut, 15000 * 0.85, "flips: after the Blackwater cut"); near(toBW.profit, 15000 * 0.85 - 10000, "flips: toBW profit")
+  near(toBW.roi, (15000 * 0.85 - 10000) / 10000, "flips: toBW margin")
+  eq(toBW.itemID, 4, "flips: item id"); eq(toBW.confidence, "high", "flips: data confidence")
+  for _, r in ipairs(f.rows) do eq(r.key ~= "3" and r.key ~= "6" and r.key ~= "7", true, "flips: no row for an item that does not pay (" .. r.key .. ")") end
+  db.settings.dealMinProfit = 3000
+  f = B.Flips(db, NOW)
+  eq(#f.rows, 1, "flips: the minimum deal profit drops the rows under it"); eq(f.rows[1].key, "1", "flips: the 3500 stays"); eq(f.count, 25, "flips: the count of compared items stays")
+  db.settings.dealMinProfit = nil
+  -- the buy side's newest price: its listed units and how old it is
+  fresh(); db = A.DB.Get()
+  both("1", 10000, 6000, 3)
+  db.candlesBW["1"][today] = { c = 6000, n = 1, a = 42, t = NOW - 5400 }
+  db.candlesBW["1"][today - 1] = { c = 6000, n = 1, a = 11 }
+  f = B.Flips(db, NOW)
+  eq(f.rows[1].listed, 42, "flips: units listed at the buy side's newest price"); eq(f.rows[1].priceAt, NOW - 5400, "flips: the time of the price is its sample time")
+  db.candlesBW["1"][today].t = nil
+  f = B.Flips(db, NOW)
+  eq(f.rows[1].priceAt, nil, "flips: a price of today with no sample time has no time")
+  db.candlesBW["1"][today] = nil
+  f = B.Flips(db, NOW)
+  eq(f.rows[1].listed, 11, "flips: newest priced day"); eq(f.rows[1].priceAt, M.DayStart(today), "flips: a price of an earlier day dates from the end of that day")
+  -- a buy price older than a Sniper deal's (3 days) makes no row: a 5-day-old Blackwater candle is a guess, a 2-day-old one a flip
+  fresh(); db = A.DB.Get()
+  for d = 0, 9 do candle("candles", "1", d, 10000) end
+  for d = 5, 9 do candle("candlesBW", "1", d, 6000) end
+  f = B.Flips(db, NOW)
+  eq(#f.rows, 0, "flips: no row from a buy price 5 days old")
+  for d = 2, 6 do candle("candlesBW", "1", d, 6000) end
+  f = B.Flips(db, NOW)
+  eq(#f.rows, 1, "flips: a buy price 2 days old still makes a row"); eq(f.rows[1].dir, "toHome", "flips: bought at Blackwater")
+  -- trust is read at the selling AH: Blackwater candles only when selling there
+  fresh(); db = A.DB.Get()
+  both("4", 10000, 15000, 3)
+  f = B.Flips(db, NOW)
+  eq(f.rows[1].dir, "toBW", "flips trust: sells on Blackwater")
+  eq(f.rows[1].trust ~= nil and A.Trust.LEVELS[f.rows[1].trust.level] ~= nil, true, "flips trust: a level")
+  eq(#f.rows[1].trust.checks > 0, true, "flips trust: its checks")
+  local hist
+  for _, c in ipairs(f.rows[1].trust.checks) do if c.check == "history" then hist = c end end
+  eq(hist and hist.text:find("Blackwater price history", 1, true) ~= nil, true, "flips trust: judged on the Blackwater history")
+  local function check(t, name) for _, c in ipairs(t.checks) do if c.check == name then return c end end end
+  -- trust at the faction AH reads our own candles only: an Auctionator low on a day with no home candle changes nothing
+  fresh(); db = A.DB.Get()
+  both("1", 10000, 6000, 3)
+  f = B.Flips(db, NOW)
+  eq(f.rows[1].dir, "toHome", "flips trust: sells at home")
+  local before = f.rows[1].trust
+  local historyKept = A.History.History
+  A.History.History = function() return { { day = M.DayOf(NOW) - 6, t = NOW - 6 * DAY, low = 2000, high = 2000 } } end
+  f = B.Flips(db, NOW)
+  A.History.History = historyKept
+  eq(f.rows[1].trust.score, before.score, "flips trust: an Auctionator low does not move the score")
+  eq(check(f.rows[1].trust, "history").text, check(before, "history").text, "flips trust: nor the days of history")
+  eq(check(before, "history").text:find("3 days", 1, true) ~= nil, true, "flips trust: three days from the candles")
+  -- a far cheaper side is a warning to check it sells, never bait: the row stays visible
+  fresh(); db = A.DB.Get()
+  both("9", 10000, 4000, 14)
+  f = B.Flips(db, NOW)
+  local m = check(f.rows[1].trust, "margin")
+  eq(m.status, "warn", "flips trust: a resale price over twice the buy price is a warning"); eq(m.text:find("bait", 1, true), nil, "flips trust: not worded as bait")
+  eq(m.text:find("check it sells", 1, true) ~= nil, true, "flips trust: says to check it sells")
+  eq(f.rows[1].trust.level ~= "low", true, "flips trust: such a row is not hidden by default")
 end
