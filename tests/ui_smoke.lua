@@ -1752,6 +1752,23 @@ do
     local _, cb = ch:GetRect()
     check(wb and cb and wb - cb >= 100, "Characters net worth list leaves no room for the AH list")
   end
+  do -- FAL-463: the Results Best earners list empties for a character with only quest gold; Show all brings the rows and clears the pick
+    local rs, char0, range0, db = sp.sections.results, A.UI.state.char, A.UI.Range(), A.DB.Get()
+    click(sp.rows.results, "stats results again"); tickSeconds(0.2)
+    local n0 = #rs.earnList.rows
+    check(n0 > 0, "the Best earners list needs rows for the Show all test")
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 3600, char = "Quester-Nowhere", kind = "quest", amount = 123400, source = "Quest" }
+    A.Data.Changed()
+    A.UI.state.char = "Quester-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+    local e = rs.earnList.empty
+    check(#rs.earnList.rows == 0 and visible(e) and e.reason:IsShown(), "the Best earners list should be empty for a character with no AH records")
+    click(visibleButton("Show all"), "Show all on the empty Best earners list")
+    tickSeconds(0.3); checkNoErrors("stats results show all")
+    check(#rs.earnList.rows >= n0 and not visible(e) and A.UI.state.char == nil, "Show all should clear the character pick and bring the Best earners rows back")
+    check(A.UI.Range() == "all", "Show all should put the range back to all time")
+    table.remove(db.other); A.Data.Changed()
+    A.UI.SetRange(range0); A.UI.state.char = char0; A.UI.ChangedNow(); tickSeconds(0.2)
+  end
   do -- Crafts: the craft loop and per-character tables; craft stocks moved to the Targets table (AHL-177)
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(not visibleTexts():find("Craft stocks", 1, true), "Stats > Crafts still has the old craft stocks box")

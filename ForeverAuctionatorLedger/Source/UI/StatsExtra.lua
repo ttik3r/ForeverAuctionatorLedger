@@ -43,12 +43,11 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   local function tip(owner, title, lines)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:SetText(title)
+    local t = S.Tip(owner, "ANCHOR_RIGHT"):Title(title)
     for _, l in ipairs(lines or {}) do
-      if l ~= "" then GameTooltip:AddLine(l, 1, 1, 1, true) end
+      if l ~= "" then t:Line(l, "white", true) end
     end
-    GameTooltip:Show()
+    t:Show()
   end
   local function hideTip() if GameTooltip then GameTooltip:Hide() end end
 
@@ -629,9 +628,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "rate", drop = 1, title = A.L["Sale rate"], width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
   }, { id = "stats.sessions", minFlex = 150, sortKey = "none", rowH = 26,
     onTooltip = function(r, t)
-      t:SetText(r.name)
-      t:AddLine(A.L["%s sold, %s expired, %s cancelled"]:format(plural(r.soldQty, A.L["unit"], A.L["units"]), r.expiredQty, r.cancelledQty), 1, 1, 1)
-      t:AddLine(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), 1, 1, 1)
+      S.TipOn(t):Title(r.name)
+        :Line(A.L["%s sold, %s expired, %s cancelled"]:format(plural(r.soldQty, A.L["unit"], A.L["units"]), r.expiredQty, r.cancelledQty), "white")
+        :Line(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), "white")
     end,
     onClick = function(r)
       if r.isClass then
@@ -710,9 +709,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { id = "stats.characters", minFlex = 130, sortKey = "gross", sortAsc = false, rowH = 28,
     onSort = function(k, asc) if ch.rows then sortRows(ch.rows, k, asc); chList:SetRows(ch.rows) end end,
     onTooltip = function(r, t)
-      t:SetText(r.name)
-      t:AddLine(plural(r.soldCount, A.L["sale"], A.L["sales"]) .. ", " .. plural(r.soldQty, A.L["unit"], A.L["units"]), 1, 1, 1)
-      t:AddLine(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), 1, 1, 1)
+      S.TipOn(t):Title(r.name)
+        :Line(plural(r.soldCount, A.L["sale"], A.L["sales"]) .. ", " .. plural(r.soldQty, A.L["unit"], A.L["units"]), "white")
+        :Line(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), "white")
     end,
     emptyText = A.L["No auction house activity in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   chList.frame:SetPoint("TOPLEFT", ahHead, "BOTTOMLEFT", 0, -8)

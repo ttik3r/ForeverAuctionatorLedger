@@ -68,7 +68,7 @@ local function lineEnter(self)
     or (scan.decides and L["No bag addon: the Ledger's sell verdict picks."] or L["No bag addon found."])
   tip:Line(from, "dim", true)
   if self.action == "alt" then tip:Hint("click", L["pick the alt in Settings"])
-  else tip:Hint("click", L["fill the mail (To: and up to 12 items). You press Send."], true) end
+  else tip:Hint("click", L["fill the mail (To: and up to 12 items). You press Send"], true) end
   tip:Show()
 end
 
@@ -79,7 +79,7 @@ local function toEnter(self)
   local alt = MH.ToAlt(self.route)
   if alt then
     tip:Title(L["To: %s"]:format(MH.ClassName(alt)), "gold")
-    tip:Hint("click", L["fill only To:, nothing attached. You add the items and press Send."], true)
+    tip:Hint("click", L["fill only To:, nothing attached. You add the items and press Send"], true)
   else
     tip:Title((MH.Line(self.route, scan or MH.Scan())), "gold")
   end
@@ -196,9 +196,7 @@ local function toBox() return type(SendMailNameEditBox) == "table" and SendMailN
 
 local function toMenuEnter(self)
   if not GameTooltip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(L["Pick an alt for To:"], 1, 0.82, 0)
-  GameTooltip:Show()
+  S.Tip(self, "ANCHOR_RIGHT"):Title(L["Pick an alt for To:"], "gold"):Show()
 end
 
 -- Read when it opens, so an alt picked or seen since is in it.

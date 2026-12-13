@@ -215,11 +215,10 @@ function UI.CreateStatsPage(parent, ctx)
     row:SetScript("OnClick", function() choose(d.key) end)
     row:SetScript("OnEnter", function(self)
       if not (page.rail and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(d.label)
+      local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.label)
       local head = self.head:GetText()
-      if head and head ~= "" then GameTooltip:AddLine(head, 1, 1, 1) end
-      GameTooltip:Show()
+      if head and head ~= "" then tip:Line(head, "white") end
+      tip:Show()
     end)
     row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     page.rows[d.key] = row
@@ -716,9 +715,7 @@ function UI.CreateStatsPage(parent, ctx)
       r:EnableMouse(true) -- the name may be cut: the tooltip has all of it
       r:SetScript("OnEnter", function(self)
         if not (GameTooltip and self.itemName) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.itemName)
-        GameTooltip:Show()
+        S.Tip(self, "ANCHOR_RIGHT"):Title(self.itemName):Show()
       end)
       r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       col.rows[i] = r

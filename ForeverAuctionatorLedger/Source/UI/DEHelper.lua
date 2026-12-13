@@ -244,7 +244,7 @@ local function buttonTip(self)
     if not ok and target.link then pcall(GameTooltip.SetHyperlink, GameTooltip, target.link) end
     tip:Line(" ")
     tip:Line(itemText(target), "white")
-    tip:Hint("press", L["cast Disenchant on it. One press, one item."], true)
+    tip:Hint("press", L["cast Disenchant on it. One press, one item"], true)
   else
     tip:Title(L["Disenchant next"], "gold")
     tip:Line(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), "white", true)
@@ -284,9 +284,7 @@ local function build()
   cog:SetScript("OnEnter", function(self)
     self.icon:SetVertexColor(1, 0.82, 0)
     if GameTooltip then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L["Disenchant helper settings"])
-      GameTooltip:Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(L["Disenchant helper settings"]):Show()
     end
   end)
   cog:SetScript("OnLeave", function(self) self.icon:SetVertexColor(0.8, 0.8, 0.8); if GameTooltip then GameTooltip:Hide() end end)

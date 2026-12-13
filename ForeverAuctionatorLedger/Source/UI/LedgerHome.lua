@@ -92,9 +92,7 @@ function UI.LedgerWealth(parent, ctx)
   stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
   stock:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.summary) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(self.summary, 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    S.Tip(self, "ANCHOR_RIGHT"):Title(self.summary, nil):Show()
   end)
   W.stock = stock
   -- the held stock block
@@ -113,11 +111,8 @@ function UI.LedgerWealth(parent, ctx)
   held:EnableMouse(true)
   held:SetScript("OnEnter", function()
     if not GameTooltip then return end
-    GameTooltip:SetOwner(held, "ANCHOR_RIGHT")
-    GameTooltip:SetText(held.title:GetText(), C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddLine(held.fullLine, 1, 1, 1, true)
-    GameTooltip:AddLine(held.fullFoot, C.muted[1], C.muted[2], C.muted[3], true)
-    GameTooltip:Show()
+    S.Tip(held, "ANCHOR_RIGHT"):Title(held.title:GetText(), "gold"):Line(held.fullLine, "white", true)
+      :Line(held.fullFoot, "dim", true):Show()
   end)
   held:SetScript("OnLeave", tipOff)
   held.lose = S.Text(held, S.FONT_SMALL, "LEFT", C.red); held.lose:SetText(L["Top losers"])
@@ -133,10 +128,7 @@ function UI.LedgerWealth(parent, ctx)
     it:EnableMouse(true)
     it:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(self.name:GetText())
-      GameTooltip:AddLine(self.v:GetText())
-      GameTooltip:Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(self.name:GetText()):Line(self.v:GetText(), "white"):Show()
     end)
     it:SetScript("OnLeave", tipOff)
     held.items[i] = it
@@ -533,11 +525,10 @@ function UI.LedgerRibbon(parent, ctx)
     b:SetScript("OnEnter", function(self)
       local l = self.line
       if not (l and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-      GameTooltip:SetText(l.label, C.gold[1], C.gold[2], C.gold[3])
-      if l.text then GameTooltip:AddLine(l.text, 1, 1, 1, true) end
-      if self.full and self.full ~= "" then GameTooltip:AddLine(self.full, 1, 1, 1) end
-      GameTooltip:Show()
+      local tip = S.Tip(self, "ANCHOR_BOTTOM"):Title(l.label, "gold")
+      if l.text then tip:Line(l.text, "white", true) end
+      if self.full and self.full ~= "" then tip:Line(self.full, "white") end
+      tip:Show()
     end)
     b:SetScript("OnLeave", tipOff)
     R.items[i] = b

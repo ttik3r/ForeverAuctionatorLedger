@@ -143,9 +143,7 @@ function UI.CreateMarketResults(parent, mv)
     if tip then
       b:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(tip, 1, 1, 1, 1, true)
-        GameTooltip:Show()
+        S.Tip(self, "ANCHOR_BOTTOM"):Title(tip):Show()
       end)
       b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
