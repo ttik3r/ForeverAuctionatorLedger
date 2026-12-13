@@ -709,6 +709,26 @@ do
     check(visibleTexts():find("Already watched", 1, true), "the note says it is all watched")
     click(fp.watchButton, "Watch these a third time"); tickSeconds(0.3)
     check(#A.Watch.Groups(sset) == groupsN, "no second group")
+    -- the note belongs to the list it was made on: a view change clears it
+    click(visibleButton("Gathering"), "Gathering view"); click(visibleButton("Materials"), "Materials view again"); tickSeconds(0.3)
+    check(not visibleTexts():find("Already watched", 1, true) and fp.materialNote:GetText():find("items", 1, true), "the note counts the items again after a view change")
+    -- Type sorts by the label it shows
+    local labels = { herb = "Herbs", ore = "Mining", skin = "Skinning", cloth = "Cloth", fish = "Fish & meat", elemental = "Elementals" }
+    fp.materials.sortKey, fp.materials.sortAsc = "kind", true; fp:RefreshMaterials()
+    local prevLabel = ""
+    for _, r in ipairs(fp.mRows) do
+      check(labels[r.kind]:lower() >= prevLabel, "Type sorts by the shown label (" .. labels[r.kind] .. " after " .. prevLabel .. ")")
+      prevLabel = labels[r.kind]:lower()
+    end
+    fp.materials.sortKey, fp.materials.sortAsc = "gold", false; fp:RefreshMaterials(); tickSeconds(0.2)
+    -- Market off: Watch these has nothing to put the items in
+    A.Modules.Set("market", false); fp:Refresh(); tickSeconds(0.3)
+    check(not visible(fp.watchButton) and not visibleButton("Watch these"), "Watch these is hidden while the Market module is off")
+    local nGroups = #A.Watch.Groups(sset)
+    fp:WatchMaterials()
+    check(#A.Watch.Groups(sset) == nGroups and #A.Watch.Items(sset, gid) == #items, "and does nothing")
+    A.Modules.Set("market", true); fp:Refresh(); tickSeconds(0.3)
+    check(visible(fp.watchButton), "Watch these is back with Market")
     -- the group is in Market
     goTo("Market", "market")
     local mv = view.pages.market
@@ -4410,10 +4430,39 @@ do
       local hw = 0
       for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
       check(hw <= lr[3] - lr[1] + 1, "can learn " .. where .. ": the columns are wider than the list")
+      local nr, ar, pr = rect(ll.nowChip), rect(ll.allChip), rect(ll.profButton)
+      check(nr and ar and pr and inside(nr, lr) and inside(ar, lr) and inside(pr, lr), "can learn " .. where .. ": a scope chip or the profession button leaves the list")
+      check(ar and pr and not overlaps(ar, pr), "can learn " .. where .. ": All recipes overlaps the profession button")
+      local hr = rect(ll.list.frame)
+      check(hr and nr and hr[4] <= nr[2] + 1, "can learn " .. where .. ": the rows start over the scope chips")
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   dp:Refresh(); tickSeconds(0.2)
+  -- All recipes (FAL-440): every recipe none of the characters knows, also of professions none of them has; the
+  -- profession filter narrows both scopes
+  local nNow = #ll.rows
+  click(ll.allChip, "All recipes"); tickSeconds(0.2); checkNoErrors("can learn all recipes")
+  check(A.UI.Settings().learnScope == "all" and #ll.rows > nNow, "All recipes should list more than Can learn now")
+  local newProf
+  for _, r in ipairs(ll.rows) do if r.status == "new" then newProf = r.prof; break end end
+  check(newProf ~= nil, "All recipes should list a profession the Tailoring character does not have")
+  check((textOf(ll.allChip) or ""):find("^All recipes %(%d+%)$") ~= nil, "the All recipes chip should count its rows")
+  local pick
+  for _, r in ipairs(openMenu(ll.profButton, "profession filter")) do
+    if newProf and (r.txt:GetText() or ""):find("^" .. newProf .. " %(%d+%)$") then pick = r end
+  end
+  check(pick ~= nil, "the profession menu should list " .. tostring(newProf) .. " with its count")
+  if pick then click(pick, "profession " .. newProf); tickSeconds(0.2) end
+  local only = #ll.rows > 0
+  for _, r in ipairs(ll.rows) do if r.prof ~= newProf then only = false end end
+  check(only and A.UI.Settings().learnProf == newProf, "the profession filter should leave only " .. tostring(newProf) .. " recipes")
+  check(textOf(ll.profButton) == newProf, "the profession button should name the filter")
+  click(ll.nowChip, "Can learn now"); tickSeconds(0.2); checkNoErrors("can learn now filtered")
+  check(#ll.rows == 0 and visibleTexts():find("No " .. tostring(newProf) .. " recipes here.", 1, true) ~= nil,
+    "Can learn now in a profession nobody has: no rows, and the empty text names it")
+  click(menuEntry(openMenu(ll.profButton, "profession filter again"), "All professions"), "All professions"); tickSeconds(0.2)
+  check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
   local mv = view.pages.market
   local sel0 = mv.sel
   click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)

@@ -24,6 +24,7 @@ local GAP = 4
 local CLASSIC_FIND = 20 -- Find loot: Classic items listed under the ones you looted, at most
 local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
 local MATERIALS_TTL = 60 -- seconds the Materials list is kept (prices and demand are cached a minute each)
+local WALK_EVERY = 2000 -- price keys classified per frame while the Materials list is first built
 
 local KIND_LABEL = { herb = L["Herbs"], ore = L["Mining"], skin = L["Skinning"], cloth = L["Cloth"], fish = L["Fishing"],
   chest = L["Chests"] }
@@ -672,7 +673,7 @@ function UI.CreateFarmingPage(parent, ctx)
     mchipHost:SetShown(self.view == "materials")
     if self.view == "gathering" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     if self.view == "materials" and w > 0 then mflow:Fit(w - left, { x = left, y = 1, align = "right" }) end
-    matNote:SetWidth(math.max(60, (matBar:GetWidth() or 0) - watchBtn:GetWidth() - 16))
+    matNote:SetWidth(math.max(60, (matBar:GetWidth() or 0) - (watchBtn:IsShown() and watchBtn:GetWidth() + 16 or 0) - 8))
     matBar:SetHeight(math.max(BAR_H, math.ceil(matNote:GetStringHeight() or 0) + 10))
     kpiRow:SetHeight(S.KpiHeight("dense"))
     mKpi:SetHeight(S.KpiHeight("dense"))
@@ -688,7 +689,7 @@ function UI.CreateFarmingPage(parent, ctx)
   -- "gathering" | "mobs" | "materials"; remembered in settings.farmingView.
   function page:SetView(view, noSave)
     if view ~= "mobs" and view ~= "materials" then view = "gathering" end
-    self.view = view
+    self.view, self.mMsg = view, nil
     if not noSave then UI.Settings().farmingView = view ~= "gathering" and view or nil end
     gath:SetShown(view == "gathering")
     mobsView:SetShown(view == "mobs")
@@ -1095,45 +1096,87 @@ function UI.CreateFarmingPage(parent, ctx)
     return got
   end
 
-  -- Every material the price database prices, by gold a day: built once per data rebuild, price change or minute, not
-  -- per refresh (a pick of a kind or a sort only filters and sorts it).
-  function page:Materials()
-    local D = self:Data()
-    local H, M = A.History, A.Market
+  -- The ids and kinds of the materials among the price database's keys (tens of thousands on a real save): walked once per
+  -- price database change (History.Stamp), not per loot record. The first walk asks the client for every item's class,
+  -- so it is spread over frames; until it is done the page says so, and a later walk shows the old list meanwhile.
+  function page:MaterialItems()
+    local H = A.History
     local stamp = H and H.Stamp() or 0
+    local c = self.matItems
+    if c and c.stamp == stamp then return c.items end
+    if not (H and H.Keys) then
+      self.matItems = { stamp = stamp, items = {} }
+      return self.matItems.items
+    end
+    if not self.matBuild then
+      local co = coroutine.create(function() return F.MaterialItems(H.Keys(), instant, WALK_EVERY) end)
+      self.matBuild = true
+      local function step(first)
+        local ok, items = coroutine.resume(co)
+        if not ok then self.matBuild = nil; return end -- the database changed under the walk: the next refresh walks again
+        if coroutine.status(co) == "suspended" then
+          if C_Timer and C_Timer.After then return C_Timer.After(0, step) end
+          return step(first)
+        end
+        self.matBuild = nil
+        self.matItems = { stamp = stamp, items = items }
+        if not first and f:IsVisible() and self.view == "materials" then self:RefreshMaterials() end
+      end
+      step(true)
+    end
+    return self.matItems and self.matItems.items
+  end
+
+  -- Every material the price database prices, by gold a day: priced again once a minute or on a new price database
+  -- (prices and demand are cached a minute each), not per refresh or per loot record. A pick of a kind or a sort only
+  -- filters and sorts it. Nil while the first walk is not done.
+  function page:Materials()
+    local items = self:MaterialItems()
+    if not items then return nil end
     local now = time()
     local c = self.mat
-    if c and c.D == D and c.stamp == stamp and now >= c.now and now - c.now < MATERIALS_TTL then return c end
-    D.got = D.got or lootedUnits(D.loot)
-    local rows = {}
-    if H and H.Keys then
-      local db, today = A.DB.Get(), M.DayOf(now, M.Day0())
-      local function quality(id)
+    if c and c.items == items and now >= c.now and now - c.now < MATERIALS_TTL then return c end
+    local H, M = A.History, A.Market
+    local db, today = A.DB.Get(), M.DayOf(now, M.Day0())
+    local lastId, lastQ
+    local function quality(id) -- price and demand come from one Quality
+      if id ~= lastId then
         local ok, q = pcall(A.DealMath.Quality, tostring(id), now)
-        return ok and q or nil
+        lastId, lastQ = id, ok and q or nil
       end
-      rows = F.Gatherables(H.Keys(), {
-        classOf = instant, got = D.got, afterCut = M.AfterCut,
-        price = function(id) local q = quality(id); return q and q.current end,
-        demand = function(id) local q = quality(id); return q and q.demand end,
-        normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
-        assess = assessor(now, quality, {}),
-        change = function(id)
-          local ch = M.Change24h(H.History(tostring(id), today - 3))
-          return ch and ch.pct
-        end })
+      return lastQ
     end
-    c = { D = D, stamp = stamp, now = now, rows = rows }
+    -- the market read behind 7d and Confidence: one per item for as long as the price database and the day stay
+    local stamp = H and H.Stamp() or 0
+    local memo = self.assessMemo
+    if not (memo and memo.stamp == stamp and memo.today == today) then
+      memo = { stamp = stamp, today = today, reads = {} }
+      self.assessMemo = memo
+    end
+    c = { items = items, now = now, rows = F.Gatherables(items, {
+      afterCut = M.AfterCut,
+      assess = assessor(now, quality, memo.reads),
+      price = function(id) local q = quality(id); return q and q.current end,
+      demand = function(id) local q = quality(id); return q and q.demand end,
+      normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
+      change = function(id)
+        local ch = M.Change24h(H.History(tostring(id), today - 3))
+        return ch and ch.pct
+      end }) }
     self.mat = c
     return c
   end
 
+  -- Sorts by the column's shown value: a name or a kind by its text (in the client's language), the rest by number.
   local function sortMaterials(rows, key, asc)
     if key == "item" then
       for _, r in ipairs(rows) do r.sortName = (A.Market.NameOf(r.itemID) or ""):lower() end
       key = "sortName"
     elseif key == "conf" then
       key = "confRank"
+    elseif key == "kind" then
+      for _, r in ipairs(rows) do r.sortName = (MATERIAL_LABEL[r.kind] or ""):lower() end
+      key = "sortName"
     end
     table.sort(rows, function(a, b)
       local x, y = a[key], b[key]
@@ -1149,18 +1192,27 @@ function UI.CreateFarmingPage(parent, ctx)
 
   function page:RefreshMaterials()
     if not A.DB.ready then return end
+    local market = A.Modules.On("market") -- Watch these puts items in Market's watchlist
     local c = self:Materials()
     local rows, looted = {}, 0
-    for _, r in ipairs(c.rows) do
-      if not self.mkind or r.kind == self.mkind then
-        rows[#rows + 1] = r
-        if r.got then looted = looted + 1 end
+    if c then
+      local D = self:Data()
+      D.got = D.got or lootedUnits(D.loot)
+      for _, r in ipairs(c.rows) do
+        if not self.mkind or r.kind == self.mkind then
+          r.got = D.got[r.itemID]
+          rows[#rows + 1] = r
+          if r.got then looted = looted + 1 end
+        end
       end
+      sortMaterials(rows, matList.sortKey, matList.sortAsc)
     end
-    sortMaterials(rows, matList.sortKey, matList.sortAsc)
     self.mRows = rows
     for key, b in pairs(mchips) do b:SetSelected(key == (self.mkind or "all")) end
-    matNote:SetText(self.mMsg or L["%d items, %d you looted"]:format(#rows, looted))
+    local m = self.mMsg
+    if m and m.c ~= c then m = nil end -- a message belongs to the list it was made on
+    matNote:SetText(not c and L["Reading the item list..."] or m and m.text or L["%d items, %d you looted"]:format(#rows, looted))
+    watchBtn:SetShown(market)
     watchBtn:SetEnabled(#rows > 0)
     self.mLoading = false
     matList:SetRows(rows)
@@ -1169,13 +1221,14 @@ function UI.CreateFarmingPage(parent, ctx)
   -- Watch these: each listed item not yet watched goes into its kind's Market group (found by name, else made).
   function page:WatchMaterials()
     local rows = self.mRows
-    if not (rows and #rows > 0) then return end
+    if not A.Modules.On("market") or not (rows and #rows > 0) then return end
     local s, M = UI.Settings(), A.Market
     if #A.Watch.All(s) == 0 then -- an empty watchlist starts from the default list, as pinning an item does
       for _, k in ipairs(M.DefaultWatchlist(A.DB.Get(), time(), 10)) do A.Watch.Add(s, k) end
     end
     local res = F.WatchThese(s, rows, function(kind) return MATERIAL_LABEL[kind] end)
-    self.mMsg = res.added > 0 and L["%d new in Market: %s."]:format(res.added, table.concat(res.groups, ", ")) or L["Already watched."]
+    local c = self:Materials()
+    self.mMsg = { c = c, text = res.added > 0 and L["%d new in Market: %s."]:format(res.added, table.concat(res.groups, ", ")) or L["Already watched."] }
     self:RefreshMaterials()
     self:Layout() -- the note can take a second line
   end

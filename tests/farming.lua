@@ -226,30 +226,44 @@ return function(A, eq, fresh, NOW)
     local PRICE = { [1] = 100, [2] = 5000, [3] = 300, [4] = 40, [5] = 80, [6] = 9999, [7] = 700, [9] = 20 } -- 8 has no price
     local NORMAL = { [1] = 80, [2] = 5000, [3] = 300, [4] = 50, [5] = 80, [6] = 9999, [7] = 700, [8] = 10 }
     local DEMAND = { [1] = 10, [2] = 1, [3] = 2 }
-    local opts = { classOf = classOf, price = function(id) return PRICE[id] end, normal = function(id) return NORMAL[id] end,
+    local opts = { price = function(id) return PRICE[id] end, normal = function(id) return NORMAL[id] end,
       afterCut = function(v) return v - math.floor(v * 0.05) end, demand = function(id) return DEMAND[id] end,
-      change = function(id) return id == 1 and 25 or nil end, got = { [1] = 12, [3] = 1 } }
+      change = function(id) return id == 1 and 25 or nil end }
     local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "gr:2:5", "p:55", "n:Linen", "12x", "99" }
-    local rows = F.Gatherables(keysOf(keys), opts)
+    local items = F.MaterialItems(keysOf(keys), classOf)
+    local kindIds = {}
+    for i, r in ipairs(items) do kindIds[i] = r.itemID .. r.kind end
+    eq(table.concat(kindIds, ","), "1herb,2ore,3skin,4cloth,5fish,8herb,9elemental", "the materials among the keys: no armor, no enchanting, no version, name or odd keys")
+    local rows = F.Gatherables(items, opts)
     local ids = {}
     for i, r in ipairs(rows) do ids[i] = r.itemID end
     -- 1: 76 x 10 = 760, 2: 4750 x 1 = 4750, 3: 285 x 2 = 570, then the ones with no demand by price: 5 (80), 4 (40), 9 (20), 8 (its normal, 10)
-    eq(table.concat(ids, ","), "2,1,3,5,4,9,8", "materials only (no armor, no enchanting, no version or name keys), by gold a day, then price")
+    eq(table.concat(ids, ","), "2,1,3,5,4,9,8", "by gold a day, then price")
     local r1 = rows[2]
     eq(r1.kind, "herb", "kind"); eq(r1.price, 100, "price"); eq(r1.normal, 80, "normal"); eq(r1.gold, 760, "gold a day: normal after the cut x sold a day")
-    near(r1.vs, 0.25, "price against normal"); eq(r1.day, 25, "24h change"); eq(r1.demand, 10, "sold a day"); eq(r1.got, 12, "units you looted")
-    eq(rows[3].got, 1, "looted once"); eq(rows[1].got, nil, "not looted: nothing")
+    near(r1.vs, 0.25, "price against normal"); eq(r1.day, 25, "24h change"); eq(r1.demand, 10, "sold a day")
     eq(rows[6].normal, nil, "an item with a price and no normal is listed"); eq(rows[6].vs, nil, "and has no price against normal")
     eq(rows[4].gold, 0, "no demand: no gold a day")
     -- an item with a normal and no price (8) is listed, one with neither is not
     eq(rows[7].itemID == 8 and rows[7].price == nil, true, "an item with a normal and no price is listed without a price")
     opts.normal = function() return nil end
-    eq(#F.Gatherables(keysOf({ "8" }), opts), 0, "an item with neither is not listed")
+    eq(#F.Gatherables({ items[6] }, opts), 0, "an item with neither is not listed")
+    PRICE[1] = 120
+    opts.normal = function(id) return NORMAL[id] end
+    local again = F.Gatherables(items, opts)
+    eq(again[2] == rows[2] and again[2].price == 120, true, "priced again: the same rows, new numbers")
+    near(again[2].vs, 0.5, "price against normal follows")
+    -- spread over frames: the same list from a walk that yields every 3 keys
+    local steps = 0
+    local co = coroutine.create(function() return F.MaterialItems(keysOf(keys), classOf, 3) end)
+    local ok, walked = coroutine.resume(co)
+    while coroutine.status(co) == "suspended" do steps = steps + 1; ok, walked = coroutine.resume(co) end
+    eq(ok and #walked == #items and steps >= 3, true, "a walk that yields still lists the same materials (yielded " .. steps .. " times)")
     -- the kind of an item is asked once; one the client did not answer for is asked again
     local n1 = asked[1]
-    F.Gatherables(keysOf(keys), opts)
+    F.MaterialItems(keysOf(keys), classOf)
     eq(asked[1], n1, "a known kind is not asked again"); eq(asked[6], 1, "not even for an item that is no material")
-    eq(asked[99], 2, "an item the client has no data for yet is asked again")
+    eq(asked[99], 3, "an item the client has no data for yet is asked again")
   end
 
   -- ## Confidence (FAL-454): the weakest of history, volatility, demand and the market checks; trend on the rows
@@ -339,14 +353,18 @@ return function(A, eq, fresh, NOW)
     F.ResetKinds()
     local good, weak = info(), info({ days = 3, change = -0.1 })
     local function keysOf(list) local i = 0; return function() i = i + 1; return list[i] end end
-    local rows = F.Gatherables(keysOf({ "1", "2" }), { classOf = function() return 7, 9 end, price = function() return 100 end,
+    local classOf = function() return 7, 9 end
+    local reads = 0
+    local items = F.MaterialItems(keysOf({ "1", "2" }), classOf)
+    local rows = F.Gatherables(items, { price = function() return 100 end,
       normal = function() return 100 end, demand = function(id) return id == 1 and 10 or 20 end,
-      assess = function(id) return id == 1 and good or weak end })
+      assess = function(id) reads = reads + 1; return id == 1 and good or weak end })
+    eq(reads, 2, "one read per item")
     eq(#rows, 2, "a low-confidence row is not hidden"); eq(rows[1].itemID, 2, "and it still ranks by gold a day (the most gold first)")
     eq(rows[1].conf, "low", "its confidence"); eq(rows[1].confRank, 1, "its rank"); near(rows[1].trend, -0.1, "its trend")
     eq(rows[1].info, weak, "the read it was graded on, for the tooltip")
     eq(rows[2].conf, "high", "the other is high"); near(rows[2].trend, 0.02, "with its trend")
-    rows = F.Gatherables(keysOf({ "1" }), { classOf = function() return 7, 9 end, price = function() return 100 end, normal = function() return 100 end })
+    rows = F.Gatherables(F.MaterialItems(keysOf({ "1" }), classOf), { price = function() return 100 end, normal = function() return 100 end })
     eq(rows[1].conf, "low", "no read at all: low"); eq(rows[1].trend, nil, "and no trend")
     local G = F.Gathering({ rec(0, 1, { guid = "a", zone = "Here" }), rec(1, 2, { guid = "b", zone = "Here" }) }, { price = price })
     local wt = F.WhatToGather(G, F.Scope(G, "Here"), { price = function() return 10 end, demand = function(id) return id == 1 and 1 or 9 end,
