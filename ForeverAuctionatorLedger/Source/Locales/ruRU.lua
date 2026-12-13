@@ -972,6 +972,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%s too recent to tell"] = "%s — слишком недавно, чтобы судить"
   L[" (%s)"] = " (%s)"
   L["Price from another version: no data for this exact suffix."] = "Цена другой версии: нет данных для этого суффикса."
+  L["Resale price %s is over twice this price: check it sells there."] = "Цена перепродажи %s более чем вдвое выше этой: проверьте, что там это продаётся."
   -- Ledger/Watch.lua
   L["no group name"] = "нет названия группы"
   L["the group name is empty"] = "название группы пустое"
@@ -2387,6 +2388,14 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["shopping list \"%s\" created in Auctionator with %d items%s"] = "список покупок «%s» создан в Auctionator, предметов: %d%s"
   L["Updated the Auctionator shopping list \"%s\" with %d items%s."] = "Обновлён список покупок Auctionator «%s», предметов: %d%s."
   L["Created the Auctionator shopping list \"%s\" with %d items%s."] = "Создан список покупок Auctionator «%s», предметов: %d%s."
+  L["Sell after cut"] = "Продажа за вычетом комиссии"
+  L["Flips (%d)"] = "Перепр. (%d)"
+  L["Low-trust flips hidden: %d. Click Show risky to see them."] = "Скрыто ненадёжных перепродаж: %d. Нажмите «Рискованные», чтобы увидеть."
+  L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."] = "Нет перепродаж: ни один предмет не дешевле на одном аукционе, чем его цена перепродажи на другом.\nСканируйте аукцион своей фракции и Blackwater: нужны цены с обоих."
+  L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."] = "Перепродаж: %d из %d предметов с достаточным числом цен на обоих аукционах, скрыто ненадёжных: %d."
+  L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "Перепродажи: предметы, которые на одном аукционе дешевле, чем их цена перепродажи на другом, в обе стороны, за вычетом комиссии аукциона продажи. Цены — медианы за 14 дней по вашим сканам каждого аукциона.\nЧтобы купить, откройте аукцион покупки (указан в столбце «Тип») и просканируйте его. Из этого списка ничего не покупается.\nДоверие считается по данным аукциона продажи; «Рискованные» показывает и ненадёжные."
+  L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s: покупка за %s, продажа за %s (медианы за 14 дней). За вычетом комиссии %.0f%%: %s, прибыль %s за штуку, маржа %+.0f%%."
+  L["To buy it, open the %s auction house and scan there: this price is from an earlier scan."] = "Чтобы купить, откройте аукцион «%s» и просканируйте его: эта цена взята из прошлого скана."
   -- UI/StatsExtra.lua
   L["Profit per day"] = "Прибыль в день"
   L["Net per day (cost unknown)"] = "Итог в день (стоимость неизвестна)"

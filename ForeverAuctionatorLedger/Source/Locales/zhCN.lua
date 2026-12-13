@@ -972,6 +972,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%s too recent to tell"] = "%s太新，无法判断"
   L[" (%s)"] = " （%s）"
   L["Price from another version: no data for this exact suffix."] = "价格来自其他版本：此后缀无数据。"
+  L["Resale price %s is over twice this price: check it sells there."] = "转售价 %s 是此价格的两倍以上：请确认那边卖得出去。"
   -- Ledger/Watch.lua
   L["no group name"] = "没有分组名称"
   L["the group name is empty"] = "分组名称为空"
@@ -2387,6 +2388,14 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["shopping list \"%s\" created in Auctionator with %d items%s"] = "已在 Auctionator 中创建购物清单“%s”，含 %d 个物品%s"
   L["Updated the Auctionator shopping list \"%s\" with %d items%s."] = "已更新 Auctionator 购物清单“%s”，含 %d 个物品%s。"
   L["Created the Auctionator shopping list \"%s\" with %d items%s."] = "已创建 Auctionator 购物清单“%s”，含 %d 个物品%s。"
+  L["Sell after cut"] = "扣费后售价"
+  L["Flips (%d)"] = "倒卖 (%d)"
+  L["Low-trust flips hidden: %d. Click Show risky to see them."] = "已隐藏 %d 个低信任倒卖。点击显示风险以查看。"
+  L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."] = "没有倒卖机会：没有物品在一个拍卖行比在另一个拍卖行的转售价更便宜。\n请在你的阵营拍卖行和 Blackwater 各扫描一次：两边都需要价格。"
+  L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."] = "%d 个倒卖机会，来自两个拍卖行都有足够价格的 %d 个物品，已隐藏 %d 个低信任。"
+  L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "倒卖：在一个拍卖行比在另一个拍卖行的转售价更便宜的物品，双向都算，已扣除卖出一侧拍卖行的手续费。价格是你在各拍卖行扫描得到的 14 天中位数。\n要购买，请打开“类型”中所示的买入一侧拍卖行并在那里扫描。此列表不会自动购买任何东西。\n信任度按卖出一侧拍卖行的数据计算；显示风险会一并列出低信任项。"
+  L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s：买入 %s，卖出 %s（14 天中位数）。扣除 %.0f%% 手续费后：%s，每件利润 %s，利润率 %+.0f%%。"
+  L["To buy it, open the %s auction house and scan there: this price is from an earlier scan."] = "要购买，请打开 %s 拍卖行并在那里扫描：此价格来自之前的扫描。"
   -- UI/StatsExtra.lua
   L["Profit per day"] = "每日利润"
   L["Net per day (cost unknown)"] = "每日净收入（成本未知）"
