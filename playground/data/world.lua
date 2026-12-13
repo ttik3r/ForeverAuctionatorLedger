@@ -501,8 +501,8 @@ function D.extend(db, c)
     [ALTS[3]] = { Tailoring = { cur = 268, max = 300, t = NOW - 3 * DAY }, Enchanting = { cur = 180, max = 225, t = NOW - 11 * DAY } },
   }
   db.cooldowns = {
-    [ALTS[1]] = { [17187] = { name = "Transmute: Arcanite", readyAt = NOW + 17 * HOUR },
-      [11479] = { name = "Transmute: Iron to Gold", readyAt = NOW - 5 * HOUR }, [11480] = { name = "Transmute: Mithril to Truesilver", readyAt = NOW + 30 * HOUR } },
+    [ALTS[1]] = { [17187] = { name = "Transmute: Arcanite", readyAt = NOW + 17 * HOUR }, -- the transmutes share one cooldown
+      [11479] = { name = "Transmute: Iron to Gold", readyAt = NOW + 17 * HOUR }, [11480] = { name = "Transmute: Mithril to Truesilver", readyAt = NOW + 17 * HOUR } },
     [ALTS[3]] = { [18560] = { name = "Mooncloth", readyAt = NOW + 3 * DAY + 4 * HOUR } },
     [MAIN[2]] = { [19566] = { name = "Salt Shaker", readyAt = NOW - 2 * DAY } },
   }
