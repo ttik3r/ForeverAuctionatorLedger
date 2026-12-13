@@ -25,10 +25,10 @@ function UI.CreateSniperDetail(parent, opts)
   f:Hide()
   d.frame = f
 
-  d.close = S.FitWidth(S.Button(f, "x", 24, 24, function() if opts.onClose then opts.onClose() end end), 24)
+  d.close = S.FitWidth(S.Button(f, "x", 24, "compact", function() if opts.onClose then opts.onClose() end end), 24)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
   d.title:SetWordWrap(false)
-  d.item = S.FitWidth(S.Button(f, L["Item details"], 100, 24, function() if d.model and opts.onItem then opts.onItem(d.model.itemID) end end), 100)
+  d.item = S.FitWidth(S.Button(f, L["Item details"], 100, "compact", function() if d.model and opts.onItem then opts.onItem(d.model.itemID) end end), 100)
   d.rule = S.Divider(f, C.label, 0.35)
 
   d.scroll = CreateFrame("ScrollFrame", nil, f)
@@ -109,9 +109,10 @@ function UI.CreateSniperDetail(parent, opts)
     if not f:IsVisible() or not self.model then return end
     local W = f:GetWidth() or 0
     if W <= 0 then return end
-    local headH = math.max(24, fh("title") + 2)
+    local closeH = self.close:GetHeight() or 24
+    local headH = math.max(closeH, fh("title") + 2)
     self.close:ClearAllPoints()
-    self.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -8 - (headH - 24) / 2)
+    self.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -8 - (headH - closeH) / 2)
     self.title:ClearAllPoints()
     self.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -8)
     self.title:SetPoint("RIGHT", self.close, "LEFT", -8, 0)
@@ -122,7 +123,7 @@ function UI.CreateSniperDetail(parent, opts)
     if self.model.itemID then
       self.item:ClearAllPoints()
       self.item:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
-      y = y + math.max(24, math.ceil(self.item:GetHeight() or 24)) + 6
+      y = y + math.ceil(self.item:GetHeight() or 24) + 6
     end
     self.rule:ClearAllPoints()
     self.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)

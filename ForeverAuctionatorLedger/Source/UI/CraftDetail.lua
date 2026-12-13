@@ -27,6 +27,54 @@ local function nameOf(id)
   return n
 end
 
+-- What an unlearned craft row says about its recipe, as plain lines (the list's tooltip adds them one per line, the detail
+-- joins the first `max` of them): the price and payback first, then where to get it, its AH and Merchant's Favor prices, who can learn it.
+function UI.CraftLearnLines(r, max)
+  local RS, lw, lines = A.RecipeSources, r.learn, {}
+  local row = lw.row
+  if r.recipePrice then
+    lines[#lines + 1] = L["Recipe costs %s"]:format(U.CoinsShort(r.recipePrice))
+  else
+    lines[#lines + 1] = L["Recipe price unknown: not on the AH and no vendor price seen"]
+  end
+  if r.payback then lines[#lines + 1] = L["Pays back"] .. ": " .. (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) end
+  local where, classic = RS.WhereText(row)
+  lines[#lines + 1] = where .. (classic and (" " .. L["(Classic data: not checked in Forever)"]) or "")
+  if lw.ah then lines[#lines + 1] = L["On the AH: %s (Auctionator's last price)"]:format(U.CoinsShort(lw.ah)) end
+  if lw.favorGold then
+    lines[#lines + 1] = L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(lw.favor, U.CoinsShort(lw.favorGold))
+  end
+  if lw.can then
+    lines[#lines + 1] = L["%s %d. Can learn: %s"]:format(row.prof, row.skill, RS.Names(lw.can, nil, 99))
+  elseif row.prof and row.skill then
+    lines[#lines + 1] = L["Needs %s %s"]:format(row.prof, row.skill)
+  end
+  while max and #lines > max do lines[#lines] = nil end
+  return lines
+end
+
+-- The sale options line of a craft's breakdown: the AH after the cut (what is expected when the deal math gave a chance
+-- to sell) against what a vendor pays for the product (History.VendorPrice, per unit x units per craft), and which is
+-- better. Plain text.
+function UI.CraftSaleText(itemID, bd)
+  local H = A.History
+  local unit = H and H.VendorPrice and H.VendorPrice(itemID)
+  local vendor = unit and unit * bd.outQty or nil
+  local ah = bd.net and (bd.expected or bd.net) or nil
+  local cutPct = string.format("%.0f%%", bd.cutRatio * 100)
+  local parts = {}
+  if ah then
+    parts[#parts + 1] = (bd.expected and L["AH %s after the %s cut (expected)"] or L["AH %s after the %s cut"]):format(U.CoinsShort(ah), cutPct)
+  else
+    parts[#parts + 1] = L["AH: no sale price"]
+  end
+  parts[#parts + 1] = vendor and L["vendor %s"]:format(U.CoinsShort(vendor)) or L["vendor: no sell price"]
+  if ah and vendor and ah ~= vendor then
+    parts[#parts + 1] = (ah > vendor and L["better: the AH, by %s"] or L["better: the vendor, by %s"]):format(U.CoinsShort(math.abs(ah - vendor)))
+  end
+  return L["Sale options:"] .. " " .. table.concat(parts, "; ") .. "."
+end
+
 -- parent: the page frame; anchor: the frame the detail sits under (same place as the list);
 -- onBack(): back to the list; onMarket(itemID): open the product in Market.
 -- Returns { frame, Show(row, breakdown), Hide() }.
@@ -39,8 +87,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   d.frame = f
 
   -- Head: Back, the product, Open in Market.
-  d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, 24, function() onBack() end), 80)
-  d.market = S.FitWidth(S.Button(f, L["Open in Market"], 110, 24, function() if d.row then onMarket(d.row.itemID) end end), 110)
+  d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, "compact", function() onBack() end), 80)
+  d.market = S.FitWidth(S.Button(f, L["Open in Market"], 110, "compact", function() if d.row then onMarket(d.row.itemID) end end), 110)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
 
   -- The five tiles with arrows between them, in reading order.
@@ -63,19 +111,23 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   d.note:SetWordWrap(true)
   d.warn = S.Text(f, S.FONT_SMALL, "LEFT", C.orange)
   d.warn:SetWordWrap(true)
+  d.sale = S.Text(f, S.FONT_SMALL, "LEFT", C.text)
+  d.sale:SetWordWrap(true)
+  d.learn = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
+  d.learn:SetWordWrap(true)
+  d.learnMax = 3
 
   -- Keep: the product's target. Enter in the box sets it; - and + step it; 0 removes it.
   local T = A.Targets
-  local BTN_H = S.Compact("btnH")
   d.keepLabel = S.Label(f, L["KEEP"], C.label)
-  d.minus = S.Button(f, "-", 26, BTN_H, function() d:SetKeep(d:Keep() - 1) end)
+  d.minus = S.Button(f, "-", 26, "compact", function() d:SetKeep(d:Keep() - 1) end)
   d.field = S.SearchBox(f, "0")
   d.field:SetWidth(52)
   d.field.edit:SetNumeric(true)
   d.field.edit:SetMaxLetters(5)
   d.field.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); d:SetKeep(tonumber(self:GetText()) or 0) end)
   d.field.edit:HookScript("OnEditFocusLost", function() d:ShowKeep() end)
-  d.plus = S.Button(f, "+", 26, BTN_H, function() d:SetKeep(d:Keep() + 1) end)
+  d.plus = S.Button(f, "+", 26, "compact", function() d:SetKeep(d:Keep() + 1) end)
   d.keepNote = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
   d.keepNote:SetWordWrap(true)
 
@@ -139,6 +191,13 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     fs.name:SetPoint("RIGHT", owner, "RIGHT", -x - 4, 0)
   end
 
+  -- The unlearned recipe's paragraph: the first `learnMax` lines of UI.CraftLearnLines (3 = price, payback, where; the
+  -- layout takes the third off when the reagent table would not fit under it).
+  function d:SetLearn()
+    local r = self.row
+    self.learn:SetText(r and r.unlearned and (L["Unlearned recipe:"] .. " " .. table.concat(UI.CraftLearnLines(r, self.learnMax), "; ") .. ".") or "")
+  end
+
   function d:Layout()
     if not f:IsVisible() or not self.bd then return end -- closed window: the page's refresh on open lays it out
     local W = f:GetWidth() or 0
@@ -184,8 +243,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       end
     end
     y = y + tileH + 6
-    -- notes: the recipe and sale line, and the missing-price notice
-    for _, fs in ipairs({ self.note, self.warn }) do
+    -- notes: the recipe and sale line, the missing-price notice, the sale options and, for an unlearned recipe, its price
+    for _, fs in ipairs({ self.note, self.warn, self.sale, self.learn }) do
       fs:ClearAllPoints()
       if fs:GetText() and fs:GetText() ~= "" then
         fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
@@ -193,14 +252,14 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
         local h = math.max(fh("small"), math.ceil(fs:GetStringHeight() or 0))
         fs:SetHeight(h)
         fs:Show()
-        y = y + h + 2
+        y = y + h + 1
       else
         fs:Hide()
       end
     end
-    y = y + 4
+    y = y + 2
     -- keep: the label, - [n] + on one line, the have / short line under it
-    local kh = math.max(BTN_H, fh("normal") + 6)
+    local kh = math.max(S.Compact("btnH"), fh("normal") + 6)
     self.keepLabel:ClearAllPoints()
     self.keepLabel:SetPoint("LEFT", f, "TOPLEFT", PAD, -(y + kh / 2))
     self.minus:ClearAllPoints()
@@ -216,7 +275,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     self.keepNote:SetWidth(inner)
     local nh = math.max(fh("small"), math.ceil(self.keepNote:GetStringHeight() or 0))
     self.keepNote:SetHeight(nh)
-    y = y + nh + 8
+    y = y + nh + 6
     -- table
     local w = widths(inner)
     local lh = fh("label") + 6
@@ -231,8 +290,15 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     y = y + lh + 1
     local n = #self.bd.reagents
     local floorH = fh("small") + 4
+    if H > 0 and self.learnMax > 2 and self.row and self.row.unlearned and y + n * floorH + 6 > H then
+      self.learnMax = 2
+      self:SetLearn()
+      return self:Layout()
+    end
+    -- rows share the room left, up to 26 px; past the learn paragraph's cut they close to the text plus 2 px before the
+    -- table runs out of the panel (a wrapped Crafts toolbar at a big text size)
     local rh = floorH
-    if H > 0 and n > 0 then rh = math.max(floorH, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
+    if H > 0 and n > 0 then rh = math.max(fh("small") + 2, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
     for i = 1, math.max(n, #self.rows) do
       local r = self.rows[i]
       if r then
@@ -295,6 +361,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       self.warn:SetText(L["Profit unknown: %s%s. Scan the AH so Auctionator has a price."]:format(bd.reason,
         #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or ""))
     end
+    self.sale:SetText(UI.CraftSaleText(rowData.itemID, bd))
+    self.learnMax = 3
+    self:SetLearn()
 
     for i, line in ipairs(bd.reagents) do
       local r = row(i)

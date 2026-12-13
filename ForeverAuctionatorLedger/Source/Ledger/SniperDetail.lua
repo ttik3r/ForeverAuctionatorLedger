@@ -9,11 +9,10 @@ local U = A.Util
 local D = {}
 A.SniperDetail = D
 
--- The name of an auction house for a flip side: "faction" is the player's own (Alliance or Horde), "blackwater" Blackwater.
+-- The name of an auction house for a flip side. The candles are account-wide, not per faction, so the faction side is
+-- "faction AH" and never Alliance or Horde.
 function D.AHName(ah)
-  if ah == "blackwater" then return L["Blackwater"] end
-  local faction = UnitFactionGroup and UnitFactionGroup("player")
-  return faction == "Alliance" and L["Alliance"] or faction == "Horde" and L["Horde"] or L["faction AH"]
+  return ah == "blackwater" and L["Blackwater"] or L["faction AH"]
 end
 
 local function coins(v) return U.CoinsShort(math.floor((v or 0) + 0.5)) end
@@ -68,7 +67,7 @@ function D.Build(kind, row, now)
     fact("profit", L["Profit"], profitText(row.profit, row.buy))
     local age = row.age and U.Ago(row.age) or L["today"]
     fact("age", L["Price age"], row.listed and L["%d listed, %s"]:format(row.listed, age) or age)
-    m.note = L["To buy it, open the %s auction house and scan there: this price is from an earlier scan."]:format(buyAt)
+    m.note = L["To buy it, open the %s and scan there: this price is from an earlier scan."]:format(buyAt)
   end
   if trust then
     local lv = A.Trust.LEVELS[trust.level]

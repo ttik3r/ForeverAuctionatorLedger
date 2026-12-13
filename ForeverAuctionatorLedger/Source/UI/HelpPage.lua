@@ -108,17 +108,16 @@ function UI.CreateHelpPage(parent, ctx)
     body:Hide()
     body.entries = {}
     for _, e in ipairs(t.q) do
-      local q = S.Text(body, S.FONT_NORMAL, "LEFT", C.accent)
+      local q = S.Heading(body, e.q, "section", { rule = false })
       q:SetWordWrap(true)
       q:SetWidth(CONTENT_W - 4)
-      q:SetText(e.q)
       local a = S.Text(body, S.FONT, "LEFT")
       a:SetWordWrap(true)
       a:SetWidth(CONTENT_W - 4)
       a:SetText(e.a)
       local btn
       if e.link then
-        btn = S.Button(body, linkText(e.link), 120, 22, function() follow(e.link) end)
+        btn = S.Button(body, linkText(e.link), 120, nil, function() follow(e.link) end)
         S.FitWidth(btn, 120)
       end
       body.entries[#body.entries + 1] = { q = q, a = a, btn = btn, link = e.link }

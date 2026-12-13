@@ -1,6 +1,7 @@
 -- Tests for Ledger/RecipeSources.lua and its data (AHL-220): the generated file, lookup by recipe item, who knows a
 -- recipe and who can learn it, profit and payback, the merchant capture that replaces the Classic data, the tooltip
--- lines and the Can learn rows. Loaded by tests/run.lua; the Can learn list UI is covered in tests/ui_smoke.lua.
+-- lines and the Can learn rows, the trainer recipes (FAL-444) and the standing a recipe needs (FAL-445). Loaded by
+-- tests/run.lua; the Can learn list UI is covered in tests/ui_smoke.lua.
 return function(A, eq, fresh, NOW)
   local RS = A.RecipeSources
 
@@ -135,6 +136,46 @@ return function(A, eq, fresh, NOW)
   local profit = math.floor((cost + 1000) * (1 - cut)) - cost
   eq(q.profit ~= nil and math.abs(q.profit - profit) <= 1, true, "profit per craft after the cut")
   eq(q.payback, math.ceil(2500 / q.profit), "payback from the AH price of the recipe")
+  -- a recipe a vendor sells for Merchant's Favor costs that Favor at the cheapest crate fill's gold per Favor
+  local favRobe = {}
+  for k, v in pairs(robe) do favRobe[k] = v end
+  favRobe.seen = { { currency = "Merchant's Favor", amount = 12 }, { currency = "Merchant's Favor", amount = 15 },
+    { currency = "Honor", amount = 900 } }
+  eq(RS.FavorCost(favRobe, "Merchant's Favor"), 15, "the highest Favor a vendor asked")
+  eq(RS.FavorCost(robe, "Merchant's Favor"), nil, "no vendor seen: no Favor")
+  local fq = RS.Quote(db, favRobe, buy, buy, nil, { name = "Merchant's Favor", gold = 100 })
+  eq(fq.favor, 15, "the quote keeps the Favor")
+  eq(fq.favorGold, 1500, "and its gold at the crate rate")
+  eq(fq.price, 1500, "the Favor in gold is the recipe's price")
+  eq(fq.payback, math.ceil(1500 / fq.profit), "and pays back like gold")
+  fq = RS.Quote(db, favRobe, buy, buy, function() return 900 end, { name = "Merchant's Favor", gold = 100 })
+  eq(fq.price, 900, "the AH wins when cheaper than the Favor")
+  eq(RS.Quote(db, favRobe, buy, buy, nil, nil).price, nil, "no crate rate: the Favor has no gold price")
+  eq(RS.Price({ cost = 500 }, nil, 300), 300, "Favor gold cheaper than the vendor's gold")
+  -- RS.FavorRate: the cheapest crate fill's gold per Favor, the currency's name, kept RS.FAVOR_TTL seconds per db
+  do
+    local favorKept, currencyKept = A.Favor, _G.C_CurrencyInfo
+    local crates = { { perFavor = 250 } }
+    A.Favor = { CURRENCY = 3402, Crates = function() return crates end }
+    _G.C_CurrencyInfo = { GetCurrencyInfo = function(id) return id == 3402 and { name = "Favor marchand" } or nil end }
+    local fdb = {}
+    local rate = RS.FavorRate(fdb, 1000)
+    eq(rate and rate.gold, 250, "a priced crate gives its gold per Favor")
+    eq(rate and rate.name, "Favor marchand", "the currency's name as the client gives it")
+    crates = { { perFavor = 400 } }
+    eq(RS.FavorRate(fdb, 1000 + RS.FAVOR_TTL - 1), rate, "kept within the cache time")
+    eq(RS.FavorRate(fdb, 1000 + RS.FAVOR_TTL).gold, 400, "computed again after it")
+    eq(RS.FavorRate({}, 1000 + RS.FAVOR_TTL).gold, 400, "another db computes its own")
+    _G.C_CurrencyInfo = { GetCurrencyInfo = function() return nil end }
+    eq(RS.FavorRate({}, 5000).name, "Merchant's Favor", "the English name when the client has none")
+    _G.C_CurrencyInfo = nil
+    eq(RS.FavorRate({}, 5000).name, "Merchant's Favor", "and without C_CurrencyInfo")
+    crates = { { perFavor = nil } }
+    eq(RS.FavorRate({}, 5000), nil, "no crate priced: no rate")
+    crates = {}
+    eq(RS.FavorRate({}, 5000), nil, "no crate at all: no rate")
+    A.Favor, _G.C_CurrencyInfo = favorKept, currencyKept
+  end
   prices[robe.reagents[1][1]] = nil
   q = RS.Quote(db, robe, buy, buy, function() return 2500 end)
   eq(q.profit, nil, "a material without a price: no profit")
@@ -196,32 +237,301 @@ return function(A, eq, fresh, NOW)
   db.knownRecipes = {}
   eq(T.RecipeWhoText(RS.ForTooltip(db, 2598)), "|cff9d9d9dNeeds Tailoring " .. robe.skill .. "|r", "no character: what it needs")
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
-  local rows = RS.CanLearnRows(db, buy, buy, function() return 2500 end, function() return nil end)
+  -- 2601 (a Tailoring 80 drop) is on the AH; 2406 is Leatherworking, which A does not have
+  local onAH = function(id) return id == 2601 and 2500 or nil end
+  local rows = RS.LearnRows(db, buy, buy, onAH, function() return nil end)
   local found, wrong
+  local by = {}
   for _, r in ipairs(rows) do
+    by[r.itemID] = r
     if r.itemID == 2598 then found = r end
-    if r.prof ~= "Tailoring" or r.skill > 50 then wrong = r.itemID end
+    if r.status == "can" and (r.prof ~= "Tailoring" or r.skill > 50) then wrong = r.itemID end
   end
-  eq(found ~= nil and found.who == "A" and found.profit ~= nil, true, "Can learn lists the robe for A with a profit")
-  eq(wrong, nil, "only Tailoring recipes at A's skill or under")
+  eq(found ~= nil and found.status == "can" and found.who == "A" and found.profit ~= nil, true, "Can learn now lists the robe for A with a profit")
+  eq(wrong, nil, "Can learn now: only Tailoring recipes at A's skill or under")
   eq(found and found.id, 2598, "a Can learn row has a stable id")
   eq(found and found.source, "Drop", "the list names the source in a word; the tooltip has the whole line")
+  local above = by[2601]
+  eq(above and above.status, "skill", "a Tailoring recipe above A's skill is listed, as a skill A still needs")
+  eq(above and above.who, "A 50/" .. RS.Static(2601).skill, "it names the best skill against the one it needs")
+  eq(above and above.best and above.best.skill, 50, "and keeps that best skill for the tooltip")
+  eq(above and above.source, "AH, Drop", "a recipe item with an AH price can be bought there too")
+  eq(above and above.ah, 2500, "the row keeps the AH price")
+  local lw = by[2406]
+  eq(lw and lw.status, "new", "a recipe of a profession no character has is listed")
+  eq(lw and lw.who, "New profession", "as a new profession")
+  eq(lw and lw.ah, nil, "no AH price: no AH source")
+  -- Forever names are "Name Surname-Realm": the Who cell has room for the first name only
+  db.profSkill["Zed Longsurname-Elsewhere"] = { Leatherworking = { cur = 20, max = 75, t = NOW } }
+  local lw2
+  for _, r in ipairs(RS.LearnRows(db, buy, buy, onAH, function() return nil end)) do
+    if r.itemID == 2406 then lw2 = r end
+  end
+  eq(lw2 and lw2.who, "Zed 20/" .. RS.Static(2406).skill, "the Who cell shows the first name only")
+  eq(lw2 and lw2.best and lw2.best.char, "Zed Longsurname-Elsewhere", "the tooltip keeps the whole name")
+  db.profSkill["Zed Longsurname-Elsewhere"] = nil
+  local profs = {}
+  for _, r in ipairs(rows) do profs[r.prof] = true end
+  for _, p in ipairs(D.profs) do eq(profs[p], true, "every profession of the data is listed: " .. p) end
   -- the list asks for a character's skill once per character and profession, not per recipe
   local realSkill, calls = A.Crafting.Skill, 0
   A.Crafting.Skill = function(...) calls = calls + 1; return realSkill(...) end
   db.profSkill = { ["F-Realm"] = { Tailoring = { cur = 300, max = 300, t = NOW } },
     ["G-Realm"] = { Tailoring = { cur = 300, max = 300, t = NOW } }, ["H-Realm"] = { Tailoring = { cur = 300, max = 300, t = NOW } } }
   db.knownRecipes = { ["F-Realm"] = {}, ["G-Realm"] = {}, ["H-Realm"] = {} }
-  rows = RS.CanLearnRows(db, buy, buy, nil, nil)
+  rows = RS.LearnRows(db, buy, buy, nil, nil)
   A.Crafting.Skill = realSkill
   eq(#rows > 0, true, "our skill readings fill the Can learn list")
   eq(calls <= 3 * (#D.profs + 1), true, "skill asked once per character and profession, not per recipe: " .. calls)
   db.knownRecipes = {}
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
   RS.MarkKnown(db, "A-Realm", robe.spell)
-  rows = RS.CanLearnRows(db, buy, buy, nil, nil)
+  rows = RS.LearnRows(db, buy, buy, nil, nil)
   found = nil
   for _, r in ipairs(rows) do if r.itemID == 2598 then found = r end end
   eq(found, nil, "a learned recipe leaves the list")
+
+  -- ## What getting a recipe item costs, and the recipes no character knows (FAL-447, the Crafts list's Unlearned rows)
+  local o = RS.Offer({ itemID = 5, cost = 500 }, function(id) return id == 5 and 300 or nil end, nil)
+  eq(o.price == 300 and o.ah == 300, true, "an AH price under the vendor's: the offer's price and its AH price")
+  o = RS.Offer({ itemID = 5, cost = 500 }, function() return nil end, nil)
+  eq(o.price == 500 and o.ah == nil, true, "no AH price: the vendor's")
+  o = RS.Offer({ itemID = 5 }, nil, nil)
+  eq(o.price, nil, "no source of a price: none")
+  o = RS.Offer(favRobe, nil, { name = "Merchant's Favor", gold = 100 })
+  eq(o.favor == 15 and o.favorGold == 1500 and o.price == 1500, true, "a recipe for Merchant's Favor: its Favor and the gold it is worth")
+  db.recipes, db.knownRecipes = {}, {}
+  local un, seen, robeEntry = RS.Unlearned(db), {}, nil
+  for _, x in ipairs(un) do
+    eq(seen[x.id], nil, "one entry for each recipe a spell teaches: " .. x.id)
+    seen[x.id] = true
+    if x.itemID == 2598 then robeEntry = x end
+  end
+  eq(#un > 100, true, "with nothing cached or known, the data's recipes are all unlearned: " .. #un)
+  eq(robeEntry ~= nil and robeEntry.id == robe.spell and robeEntry.recipe.o == robe.out and robeEntry.row.itemID == 2598, true,
+    "an entry is the recipe's data with the craft it makes")
+  eq(robeEntry and robeEntry.can and robeEntry.can[1], "A-Realm", "and who could learn it now")
+  eq(RS.Unlearned(db) == un, true, "the list is kept while the data version holds")
+  db.recipes[robe.spell] = { o = robe.out, q = 1, r = robe.reagents, p = "Tailoring" }
+  A.Data.Invalidate()
+  eq(#RS.Unlearned(db) == #un - 1, true, "a recipe in the recipe cache (a profession window listed it) is not unlearned")
+  db.recipes = {}
+  RS.MarkKnown(db, "A-Realm", robe.spell)
+  A.Data.Invalidate()
+  eq(#RS.Unlearned(db) == #un - 1, true, "a recipe a character is marked as knowing is not unlearned")
+  fresh()
+
+  -- ## Trainer recipes (FAL-444)
+  local nTrainer = 0
+  for _ in pairs(D.trainer) do nTrainer = nTrainer + 1 end
+  eq(nTrainer > 300, true, "the data has the profession trainers' recipes: " .. nTrainer)
+  local pants = RS.StaticTrainer(2153) -- Handstitched Leather Pants: no recipe item teaches it
+  eq(pants and pants.prof, "Leatherworking", "trainer row: profession")
+  eq(pants and pants.out, 2303, "trainer row: product")
+  eq(pants and pants.outQty, 1, "trainer row: units per craft")
+  eq(pants and #pants.reagents, 2, "trainer row: materials as { item, count } pairs")
+  eq(pants and pants.yellow, 45, "trainer row: yellow is SkillLineAbility's TrivialSkillLineRankLow")
+  eq(pants and pants.grey, 75, "trainer row: grey is TrivialSkillLineRankHigh")
+  eq(pants and pants.skill, 25, "trainer row: skill is an estimate, yellow less RS.TRAINER_GAP")
+  eq(pants and pants.skillEst, true, "and says so")
+  eq(pants and pants.cost, nil, "the client has no trainer price")
+  eq(pants and pants.kind, "trainer", "kind trainer")
+  eq(RS.StaticTrainer(2153) == pants, true, "decoded once")
+  eq(RS.StaticTrainer(1), nil, "not a trainer spell")
+  eq(D.trainer[429348], nil, "a craft whose product the Forever client does not have is left out")
+  eq(D.trainer[1244645] ~= nil, true, "a Forever craft with a high spell id is kept")
+  eq(RS.Static(2153), nil, "a trainer spell is not a recipe item")
+  local taughtByItem = {}
+  for _, raw in pairs(D.recipes) do taughtByItem[raw[4]] = true end
+  local badTrainer
+  for spell, raw in pairs(D.trainer) do
+    if taughtByItem[spell] or not (D.profs[raw[1]] and raw[2] > 0 and raw[3] > raw[2] and raw[4] > 0 and raw[5] >= 1 and #raw[6] >= 2) then
+      badTrainer = badTrainer or spell
+    end
+  end
+  eq(badTrainer, nil, "every trainer row has a profession, yellow under grey, a product and materials, and no recipe item teaches it")
+  eq(RS.SourceLabel(pants), "Trainer", "the Source word")
+  eq((RS.WhereText(pants)), "Taught by a profession trainer", "the where line")
+  eq(select(2, RS.WhereText(pants)), false, "it is not Classic data")
+
+  -- the shape the level up planner reads: LevelUp.Plan's opts.recipes
+  local lwRecipes = RS.TrainerRecipes("Leatherworking")
+  local rec = lwRecipes[2153]
+  eq(rec and rec.o == 2303 and rec.q == 1 and rec.p == "Leatherworking" and rec.tr == true, true, "planner recipe: product, units, profession")
+  eq(rec and rec.r[1][1] == 2318 and rec.r[1][2] == 4, true, "planner recipe: materials as { itemID, count }")
+  local clean = A.LevelUp.CleanThresholds(rec.th)
+  eq(clean and clean.yellow == 45 and clean.grey == 75 and clean.green == 60, true, "its thresholds clean to yellow 45, green 60 (midpoint), grey 75")
+  eq(A.LevelUp.ColourAt(rec, 44), "orange", "orange below yellow")
+  eq(A.LevelUp.ColourAt(rec, 45), "yellow", "yellow from TrivialLow")
+  eq(A.LevelUp.ColourAt(rec, 60), "green", "green at the midpoint")
+  eq(A.LevelUp.ColourAt(rec, 75), "grey", "grey from TrivialHigh")
+  for spell, r in pairs(lwRecipes) do if r.p ~= "Leatherworking" then lwRecipes = nil; eq(spell, nil, "TrainerRecipes(prof) keeps to the profession"); break end end
+  local all = RS.TrainerRecipes()
+  local nAll = 0
+  for _ in pairs(all) do nAll = nAll + 1 end
+  eq(nAll, nTrainer, "no profession: every trainer recipe")
+  local plan = A.LevelUp.Plan(AHLEDGER_DB, { prof = "Leatherworking", current = 1, target = 75, max = 75, held = {},
+    recipes = RS.TrainerRecipes("Leatherworking"), costOf = function() return nil end, marketOf = function(id) return 10 end,
+    chanceOf = function() return nil end, cut = 0.05 })
+  eq(plan.to, 75, "a profession nobody opened plans a climb to 75 from the data alone")
+  eq(#plan.steps > 0 and plan.steps[1].colour, "orange", "the first step is an orange craft")
+  eq(plan.skipped.noColour, 0, "no trainer recipe lacks colours")
+
+  -- in the list: All recipes only, Source "Trainer", no price, the product opens in Market
+  fresh()
+  db = AHLEDGER_DB
+  db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
+  rows = RS.LearnRows(db, buy, buy, onAH, nil)
+  local byId = {}
+  for _, r in ipairs(rows) do byId[r.id] = r end
+  local tr = byId[-2153]
+  eq(tr and tr.trainer, true, "a trainer recipe is listed")
+  eq(tr and tr.source, "Trainer", "Source reads Trainer")
+  eq(tr and tr.itemID, 2303, "a row opens its product in Market")
+  eq(tr and tr.status, "new", "Leatherworking: none of the characters has it")
+  eq(tr and tr.skillEst, true, "the row's skill is an estimate")
+  eq(tr and tr.price, nil, "no trainer price known")
+  eq(tr and tr.classic, false, "not Classic data")
+  eq(tr and tr.profit, nil, "no profit while a material has no price")
+  local nTrainerRows = 0
+  for _, r in ipairs(rows) do if r.trainer then nTrainerRows = nTrainerRows + 1 end end
+  eq(nTrainerRows, nTrainer, "every trainer recipe none of the characters knows is listed")
+  -- prices make a profit
+  local lwPrices = { [2303] = 5000 }
+  for _, e in ipairs(pants.reagents) do lwPrices[e[1]] = 100 end
+  local function lwBuy(id) return lwPrices[id], "auctionator" end
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  for _, r in ipairs(rows) do if r.id == -2153 then tr = r end end
+  eq(tr.profit ~= nil and tr.profit > 0, true, "with prices the trainer recipe has a profit per craft")
+  eq(tr.payback, nil, "and no payback without a trainer price")
+  -- a character that has the profession: skill status of the estimate
+  db.profSkill["B-Realm"] = { Leatherworking = { cur = 100, max = 150, t = NOW } }
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  for _, r in ipairs(rows) do if r.id == -2153 then tr = r end end
+  eq(tr.status, "can", "a Leatherworking 100 character can learn the 25-skill estimate")
+  eq(tr.who, "B", "and is named")
+  db.profSkill["B-Realm"] = { Leatherworking = { cur = 10, max = 75, t = NOW } }
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  for _, r in ipairs(rows) do if r.id == -2153 then tr = r end end
+  eq(tr.status, "skill", "a Leatherworking 10 character is short of the estimate")
+  eq(tr.who, "B 10/~25", "the Who text marks the estimated skill")
+  db.profSkill["B-Realm"] = { Leatherworking = { cur = 100, max = 150, t = NOW } }
+  -- a recipe a character knows leaves the list: by spell, by the recipe cache, and by product
+  RS.MarkKnown(db, "B-Realm", 2153)
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  local still = false
+  for _, r in ipairs(rows) do if r.id == -2153 then still = true end end
+  eq(still, false, "a trainer recipe a character knows by its spell leaves the list")
+  db.knownRecipes = {}
+  db.recipes[999001] = { o = 2303, q = 1, r = { { 2318, 1 } }, p = "Leatherworking", kb = { ["B-Realm"] = true } }
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  still = false
+  for _, r in ipairs(rows) do if r.id == -2153 then still = true end end
+  eq(still, false, "a character that knows another recipe making the same product has it already")
+  db.recipes[999001].kb = { ["C-Realm"] = true }
+  db.profSkill["C-Realm"] = { Tailoring = { cur = 5, max = 75, t = NOW } }
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  for _, r in ipairs(rows) do if r.id == -2153 then tr = r end end
+  eq(tr.who, "B", "another character's recipe of that product does not hide it from B")
+  db.recipes[999001] = nil
+
+  -- ## Reputation (FAL-445)
+  local formula = RS.Static(19445) -- Formula: Enchant Weapon - Agility, Meilosh sells it to the Honored of Timbermaw Hold
+  eq(formula.faction, 576, "a recipe item row names the faction it needs")
+  eq(formula.rep, 6, "and the standing, as the client's id (Honored = 6)")
+  eq(RS.Factions()[576], "Timbermaw Hold", "the faction's English name")
+  eq(RS.Static(2598).faction, nil, "a recipe that needs no standing has none")
+  local okFactions = true
+  for _, raw in pairs(D.recipes) do if raw[13] and not (RS.Factions()[raw[13]] and raw[14] >= 1 and raw[14] <= 8) then okFactions = false end end
+  eq(okFactions, true, "every standing a row needs names a known faction")
+  eq(RS.RepText(formula), "Needs Honored with Timbermaw Hold", "the need as a sentence")
+  eq(RS.RepText(RS.Static(2598)), nil, "no sentence without a need")
+  eq(RS.WhereText(formula):find("Needs Honored with Timbermaw Hold$") ~= nil, true, "the where line ends with the need: " .. RS.WhereText(formula))
+  eq(RS.SourceLabel(formula, false), "Vendor, Honored", "the Source word carries the standing")
+  eq(RS.SourceLabel(formula, true), "AH, Vendor", "a recipe on the AH needs no standing there")
+  eq(RS.SourceLabel(RS.Static(2598), false), "Drop", "other rows are unchanged")
+  _G.FACTION_STANDING_LABEL6 = "Geehrt"
+  eq(RS.StandingLabel(6), "Geehrt", "the client's own standing names win")
+  eq(RS.RepText(formula), "Needs Geehrt with Timbermaw Hold", "and show in the sentence")
+  _G.FACTION_STANDING_LABEL6 = nil
+  eq(RS.StandingLabel(8), "Exalted", "without the client's names: English")
+
+  -- the standing recorded per character
+  fresh()
+  db = AHLEDGER_DB
+  eq(type(db.reputation), "table", "new saves have the reputation table")
+  db.profSkill = { ["A-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } }, ["B-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } } }
+  eq(RS.RecordStanding(db, "A-Realm", 576, 5), true, "a standing is recorded")
+  eq(RS.RecordStanding(db, "A-Realm", 576, 5), false, "the same standing again changes nothing")
+  eq(RS.RecordStanding(db, "A-Realm", 576, 9), false, "a standing outside 1..8 is not recorded")
+  eq(RS.RecordStanding(db, "A-Realm", "x", 5), false, "nor one for no faction")
+  local rep = RS.Rep(db, formula)
+  eq(rep.best.char, "A-Realm", "the best recorded standing names its character")
+  eq(rep.best.label, "Friendly", "and the standing")
+  eq(rep.met, false, "Friendly is short of Honored")
+  eq(RS.StandingText(rep, RS.Chars(db)), "Your best: A, Friendly", "the line for the tooltip")
+  RS.RecordStanding(db, "B-Realm", 576, 7)
+  rep = RS.Rep(db, formula)
+  eq(rep.best.char == "B-Realm" and rep.best.label == "Revered" and rep.met, true, "the best of the characters counts; Revered is enough")
+  eq(RS.Rep(db, RS.Static(2598)), nil, "no standing line for a recipe that needs none")
+  eq(RS.StandingText(RS.Rep({ reputation = {} }, formula, {}), {}), nil, "nothing recorded: no line")
+  local T = A.Tooltip
+  local tipRow = RS.ForTooltip(db, 19445, function() return nil end)
+  eq(tipRow.rep.met, true, "the tooltip data carries the standing")
+  eq(T.RecipeWhereText(tipRow):find("Needs Honored with Timbermaw Hold", 1, true) ~= nil, true, "the where line names the faction and standing")
+  eq(T.RecipeStandingText(tipRow), "|cff20ff20Your best: B, Revered|r", "your best standing, green when enough")
+  RS.RecordStanding(db, "B-Realm", 576, 3)
+  tipRow = RS.ForTooltip(db, 19445, function() return nil end)
+  eq(T.RecipeStandingText(tipRow), "|cffff3030Your best: A, Friendly|r", "red when short")
+  eq(T.RecipeStandingText(RS.ForTooltip(db, 2598)), nil, "no standing line on other recipes")
+  local only = {}
+  for _, l in ipairs(T.LINES) do only[l.key] = l.key == "recipeWhere" and "always" or "off" end
+  local lines = T.BuildLines({ recipe = tipRow }, nil, { lines = only, hint = false }, false, NOW)
+  local whereLines = 0
+  for _, l in ipairs(lines) do if l.key == "recipeWhere" then whereLines = whereLines + 1 end end
+  eq(whereLines, 2, "the tooltip's where line is followed by the standing line")
+  -- in the list
+  rows = RS.LearnRows(db, buy, buy, nil, nil)
+  local fr
+  for _, r in ipairs(rows) do if r.itemID == 19445 then fr = r end end
+  eq(fr and fr.rep and fr.rep.need, 6, "the list row keeps the standing it needs")
+  eq(fr and fr.source, "Vendor, Honored", "and the Source column names it")
+  eq(fr and fr.where:find("Needs Honored with Timbermaw Hold$") ~= nil, true, "and the row's tooltip line")
+  -- a character that is Honored already can learn it with the skill
+  RS.RecordStanding(db, "A-Realm", 576, 6)
+  rows = RS.LearnRows(db, buy, buy, nil, nil)
+  for _, r in ipairs(rows) do if r.itemID == 19445 then fr = r end end
+  eq(fr.rep.met and fr.rep.best.char == "A-Realm", true, "A's Honored meets the need")
+
+  -- recording the current character's standing, cheaply and guarded
+  fresh()
+  db = AHLEDGER_DB
+  local realInfo, realData, realRep = GetFactionInfoByID, C_Reputation, nil
+  local asked = 0
+  GetFactionInfoByID = function(id) asked = asked + 1; return "Faction " .. id, "", id == 576 and 6 or 4 end
+  C_Reputation = nil
+  eq(A.Recipes.OnReputation() > 0, true, "the standings of the needed factions are recorded")
+  local me = A.Util.Char()
+  eq(db.reputation[me][576], 6, "this character's standing with Timbermaw Hold")
+  local nFactions = 0
+  for _ in pairs(RS.Factions()) do nFactions = nFactions + 1 end
+  eq(asked, nFactions, "one call per needed faction, no more")
+  eq(A.Recipes.OnReputation(), 0, "nothing changed: nothing written")
+  GetFactionInfoByID = function() return nil end
+  C_Reputation = { GetFactionDataByID = function(id) return id == 576 and { reaction = 7 } or nil end }
+  eq(A.Recipes.OnReputation(), 1, "C_Reputation's faction data is read too")
+  eq(db.reputation[me][576], 7, "and replaces the older standing")
+  GetFactionInfoByID = function() error("boom") end
+  C_Reputation = { GetFactionDataByID = function() error("boom") end }
+  eq(A.Recipes.OnReputation(), 0, "a failing API records nothing and raises nothing")
+  A.Modules.Set("recipes", false)
+  GetFactionInfoByID = function() return "x", "", 5 end
+  C_Reputation = nil
+  eq(A.Recipes.OnReputation(), 0, "Recipe sources off: no standings recorded")
+  eq(db.reputation[me][576], 7, "and the recorded standing stays")
+  db.reputation[me] = nil
+  A.Modules.Set("recipes", true)
+  eq(db.reputation[me] and db.reputation[me][576], 5, "switching the module on mid-session records the standings at once")
+  GetFactionInfoByID, C_Reputation = realInfo, realData
   fresh()
 end

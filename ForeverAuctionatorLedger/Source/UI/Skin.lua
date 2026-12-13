@@ -164,12 +164,32 @@ S.KINDS = {
   cancelled = { label = L["Cancelled"], color = "orange" },
 }
 
+-- Category colour (a cat* token) of an income source: the AH, "rest" (everything but the AH) and each Other kind (its
+-- Other.KINDS colour, which UI/OtherActivity.lua copies into S.KINDS). The same source has this colour on every page:
+-- badges, chips, legends, dots and chart parts. The tables are Skin.C's, which a theme change refills, so a held
+-- colour follows the skin.
+local CAT_OF = { ah = "catAh", rest = "catOther" }
+function S.CatColor(key)
+  local name = CAT_OF[key] or (S.KINDS[key] and S.KINDS[key].color)
+  return C[name] or C.catOther
+end
+-- The same as a table keyed by source (a chart's colors).
+S.CAT_COLORS = setmetatable({}, { __index = function(_, key) return S.CatColor(key) end })
+
+-- Every chip on (what Shift-click does, and the empty list's Show all): keys, on and chips as in S.ChipClick.
+function S.ChipsAll(keys, on, chips)
+  for _, k in ipairs(keys) do
+    on[k] = true
+    if chips[k] then chips[k]:SetSelected(true) end
+  end
+end
+
 -- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows every type;
 -- Ctrl-click shows only this one; Alt-click flips every other type. keys: ordered list,
 -- on: { [key] = bool }, chips: { [key] = button }.
 function S.ChipClick(keys, on, chips, key)
   if IsShiftKeyDown and IsShiftKeyDown() then
-    for _, k in ipairs(keys) do on[k] = true end
+    return S.ChipsAll(keys, on, chips)
   elseif IsControlKeyDown and IsControlKeyDown() then
     for _, k in ipairs(keys) do on[k] = k == key end
   elseif IsAltKeyDown and IsAltKeyDown() then
@@ -180,23 +200,88 @@ function S.ChipClick(keys, on, chips, key)
   for _, k in ipairs(keys) do if chips[k] then chips[k]:SetSelected(on[k]) end end
 end
 
--- The click shortcuts of S.ChipClick, as tooltip lines.
-function S.ChipHelp(tip, what)
-  what = what or L["type"]
-  tip:AddLine(L["Click to show or hide."], 0.8, 0.8, 0.8)
-  tip:AddLine(L["Shift-click: show every %s."]:format(what), 0.8, 0.8, 0.8)
-  tip:AddLine(L["Ctrl-click: only this %s."]:format(what), 0.8, 0.8, 0.8)
-  tip:AddLine(L["Alt-click: flip every other %s."]:format(what), 0.8, 0.8, 0.8)
+-- ## Tooltips ------------------------------------------------------------------
+
+-- GameTooltip is the client's own frame and looks the same in every skin, so its line colours are one fixed palette
+-- defined here, not skin tokens: white titles and values, grey (0.8) plain lines and data labels, dim (0.55) hints and
+-- side notes, gold for a title or a hint's key, green for a gain, orange for a warning, red for a loss, blue for a link.
+S.TIP = {
+  white = { 1, 1, 1 }, grey = { 0.8, 0.8, 0.8 }, dim = { 0.55, 0.55, 0.55 },
+  gold = { 1, 0.82, 0 }, green = { 0.4, 1, 0.4 }, orange = { 1, 0.5, 0.25 }, red = { 1, 0.4, 0.4 }, blue = { 0.5, 0.8, 1 },
+}
+local TIP = S.TIP
+local TIP_KEY = "|cffffd100%s|r"
+
+-- The mouse and key names a hint starts with (tip:Hint("ctrl", ...) or any other text as it is).
+S.KEY = { click = L["Click"], shift = L["Shift-click"], ctrl = L["Ctrl-click"], alt = L["Alt-click"],
+  right = L["Right-click"], drag = L["Drag"], press = L["Press"] }
+
+local Tip = {}
+Tip.__index = Tip
+
+local function rgb(name, default)
+  local c = TIP[name] or TIP[default]
+  return c[1], c[2], c[3]
 end
 
--- Hover help for a filter chip: the click shortcuts, after an optional note (what else the chip covers).
+-- The first line (SetText, the tooltip's header font) when the tooltip is empty, else a line in that colour.
+-- colour: a TIP name, white when omitted.
+function Tip:Title(text, colour)
+  local r, g, b = rgb(colour, "white")
+  if self.gt:NumLines() == 0 then self.gt:SetText(text, r, g, b, 1, true) else self.gt:AddLine(text, r, g, b, true) end
+  return self
+end
+-- A plain line in grey, or in the TIP colour `colour`; wrap lets a long one wrap inside the tooltip.
+function Tip:Line(text, colour, wrap)
+  local r, g, b = rgb(colour, "grey")
+  self.gt:AddLine(text, r, g, b, wrap)
+  return self
+end
+-- A label and its value, side by side: the label grey, the value white or in the TIP colour `valueColour`.
+function Tip:Data(label, value, valueColour)
+  local r, g, b = rgb(valueColour, "white")
+  self.gt:AddDoubleLine(label, value, TIP.grey[1], TIP.grey[2], TIP.grey[3], r, g, b)
+  return self
+end
+function Tip:Good(text, wrap) return self:Line(text, "green", wrap) end
+function Tip:Warn(text, wrap) return self:Line(text, "orange", wrap) end
+-- "<Key> action": the key in gold, the action dim. Hints come last; one blank line goes in before the first.
+-- key: a S.KEY name ("click", "shift", "ctrl", "alt", "right", "drag") or the key's own text.
+function Tip:Hint(key, action, wrap)
+  if not self.hinted and self.gt:NumLines() > 0 then self.gt:AddLine(" ") end
+  self.hinted = true
+  return self:Line(TIP_KEY:format(S.KEY[key] or key) .. " " .. action, "dim", wrap ~= false)
+end
+function Tip:Show() self.gt:Show(); return self end
+
+-- A tooltip helper over an owned GameTooltip (a list row's onTooltip gets one already owned).
+function S.TipOn(gt) return setmetatable({ gt = gt }, Tip) end
+-- tip = S.Tip(owner, anchor): GameTooltip owned by `owner` (anchor "ANCHOR_RIGHT" when omitted), emptied. Nil without GameTooltip.
+function S.Tip(owner, anchor)
+  if not GameTooltip then return nil end
+  GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+  return S.TipOn(GameTooltip)
+end
+
+-- The click shortcuts of S.ChipClick, as tooltip hints.
+function S.ChipHelp(tip, what)
+  what = what or L["type"]
+  tip:Hint("click", L["show or hide"])
+  tip:Hint("shift", L["show every %s"]:format(what))
+  tip:Hint("ctrl", L["show only this %s"]:format(what))
+  tip:Hint("alt", L["flip every other %s"]:format(what))
+end
+
+-- Hover help for a filter chip: its label as the title, an optional note (what else the chip covers), then the click shortcuts.
 function S.ChipTip(b, note)
   b:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    if note then GameTooltip:SetText(note, 1, 1, 1, 1, true) end
-    S.ChipHelp(GameTooltip)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    local label = self.GetText and self:GetText()
+    if label and label ~= "" then tip:Title(label) end
+    if note then tip:Line(note, nil, true) end
+    S.ChipHelp(tip)
+    tip:Show()
   end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
@@ -513,16 +598,8 @@ function S.Panel(parent, opts)
   f.edge = newEdge(f)
   S.Track(f, applyPanel)
   if opts.title then
-    f.title = S.Label(f, opts.title)
+    f.title, f.titleRule = S.Heading(f, opts.title, "panel", { right = 10 })
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
-    f.titleRule = S.Divider(f, C.gold, 0.55) -- thin gold rule under the heading (themes with headRule)
-    f.titleRule:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
-    f.titleRule:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    -- the Divider's own tracker keeps the colour on the theme; only the visibility follows headRule
-    local rule = f.titleRule
-    local function showRule() rule:SetShown(S.theme.headRule and true or false) end
-    showRule()
-    S.OnSkin(showRule)
   end
   return f
 end
@@ -576,6 +653,59 @@ function S.Divider(parent, color, a)
   t:SetHeight(1)
   S.SetColor(t, color or C.gold, a or 0.25)
   return t
+end
+
+-- Heading of a block, one place for all three levels. Returns the font string, its rule (nil at "sub") and the height
+-- the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the rule stops
+-- short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller anchors the
+-- font string; the rule hangs 3 px under it and runs to the parent's right edge.
+--   "panel"   label font in the label colour, upper case; a gold rule at 55% only where the theme has headRule.
+--   "section" normal font in the head colour, a faint rule in the border colour; fs:SetCount(n) adds a muted count.
+--   "sub"     label font in the accent colour, no rule.
+function S.Heading(parent, text, level, opts)
+  opts = opts or {}
+  level = level or "panel"
+  local fs, rule
+  if level == "panel" then
+    fs = S.Label(parent, text)
+  elseif level == "section" then
+    fs = parent:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    bindText(fs, C.head, true)
+    fs:SetText(text or "")
+  else
+    fs = parent:CreateFontString(nil, "OVERLAY", S.FONT_LABEL)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    bindText(fs, C.accent, true)
+    fs:SetText(text or "")
+  end
+  if level ~= "sub" and opts.rule ~= false then
+    rule = parent:CreateTexture(nil, "ARTWORK")
+    rule:SetHeight(1)
+    if level == "panel" then
+      S.Track(rule, function(t) setColor(t, C.gold, 0.55); t:SetShown(S.theme.headRule and true or false) end)
+    else
+      S.SetColor(rule, C.border, 0.5)
+    end
+    rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
+    rule:SetPoint("RIGHT", parent, "RIGHT", -(opts.right or 0), 0)
+  end
+  fs.rule = rule
+  function fs:SetCount(n)
+    if not self.count then
+      self.count = S.Text(parent, S.FONT_SMALL, "LEFT", C.muted)
+      self.count:SetPoint("LEFT", self, "RIGHT", 6, 0)
+    end
+    self.count:SetText(n ~= nil and ("· " .. tostring(n)) or "")
+  end
+  function fs:BlockHeight()
+    local _, size = self:GetFont()
+    return math.ceil((size or 12) * 1.2) + ((self.rule and self.rule:IsShown()) and 4 or 0)
+  end
+  if opts.count ~= nil then fs:SetCount(opts.count) end
+  return fs, rule, fs:BlockHeight()
 end
 
 -- Fill for the selected row: gold gradient fading to the right, else a flat tint.
@@ -661,8 +791,12 @@ local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.22 }
 
 -- ## KPI tile -------------------------------------------------------------------
 
+-- The accent bar sits inside the panel's border (2 px on an inset panel, 1 px on a flat one).
 local function applyKpi(t)
-  t.accent:SetShown(S.theme.kpiAccent and true or false)
+  local w = S.theme.panel and S.theme.panel.w or 1
+  t.accent:ClearAllPoints()
+  t.accent:SetPoint("TOPLEFT", t, "TOPLEFT", w, -w)
+  t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", w, w)
   setColor(t.accent, C[t._accent] or C.gold, 0.85)
 end
 
@@ -697,9 +831,7 @@ end
 function S.Kpi(parent)
   local t = S.Panel(parent)
   t.accent = t:CreateTexture(nil, "ARTWORK")
-  t.accent:SetPoint("TOPLEFT", t, "TOPLEFT", 1, -1)
-  t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 1, 1)
-  t.accent:SetWidth(2)
+  t.accent:SetWidth(3)
   t.label = S.Label(t, "")
   t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
   shadow(t.value)
@@ -759,8 +891,9 @@ end
 
 -- ## Badge ----------------------------------------------------------------------
 
--- Type pill. badge:SetKind("sold" | "bought" | "posted" | "expired" | "cancelled")
--- Themes draw it outlined (dark fill, coloured 1 px border) or as a tinted fill.
+-- Type pill, the label in the type's colour. The theme draws it outlined (badgeBg fill, a 1 px border in the colour)
+-- or as a 20% tint of the colour with no border (theme.badge).
+-- badge:SetKind("sold" | "bought" | ... | an Other kind ("quest", "loot", ...)).
 function S.Badge(parent, w)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(w or 62, 16)
@@ -899,10 +1032,10 @@ local function buttonLook(b)
   b.fs:SetFontObject(font) -- also drops a colour set by a custom look
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
-  b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  b.fs:SetPoint("RIGHT", b, "RIGHT", -(b.padR or 6), 0)
   b.fs:SetWordWrap(false) -- a label is one line: FitWidth widens the button, never a second line
-  b.fs:SetJustifyH("CENTER")
-  if b.autoH then followHeight(b, th.btnH) end
+  b.fs:SetJustifyH(b.labelJustify or "CENTER")
+  if b.autoH then followHeight(b, b.autoH == "compact" and S.Compact("btnH") or th.btnH) end
   if b.fit then b.fit() end -- the theme may swap the label font
   b:Restyle()
 end
@@ -916,8 +1049,10 @@ local function newButton(parent, text, w, h, onClick, action)
   for _, r in ipairs({ b:GetRegions() }) do
     if r:GetObjectType() == "Texture" then b.nativeRegions[#b.nativeRegions + 1] = r end
   end
-  b.autoH = not h
-  b:SetSize(w or 60, h or S.theme.btnH)
+  -- h: nil follows the theme's btnH, "compact" the Goldmaking pages' S.Compact("btnH") (both re-height on a theme
+  -- change); a number is fixed and needs a reason where it is passed.
+  b.autoH = (h == nil and "theme") or (h == "compact" and "compact") or nil
+  b:SetSize(w or 60, type(h) == "number" and h or (b.autoH == "compact" and S.Compact("btnH") or S.theme.btnH))
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
   b.edge = newEdge(b)
@@ -1001,11 +1136,14 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
--- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
+-- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu. The label is
+-- left-aligned and a chevron (the down arrow, button text colour; gold on a native button) sits at the right edge, so
+-- a long label truncates before it.
 -- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
--- widest choice, never under width, so no label truncates in a longer locale or a bigger text size). An item
--- { title = text } is a heading in the menu, not a choice. dd.frame is the button and dd.Update() redraws its label (call
--- it when the value or the choices changed elsewhere).
+-- widest choice and the chevron, never under width, so no label truncates in a longer locale or a bigger text size). An item
+-- { title = text } is a heading in the menu, not a choice. dd.frame is the button (dd.frame.chev the chevron) and
+-- dd.Update() redraws its label (call it when the value or the choices changed elsewhere).
+local CHEV_W, CHEV_H, CHEV_PAD = 8, 7, 6
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
@@ -1018,6 +1156,23 @@ function S.Dropdown(parent, opts)
   end)
   dd.frame = b
   b.dropdown = dd
+  b.chev = b:CreateTexture(nil, "OVERLAY")
+  b.chev:SetTexture("Interface\\Buttons\\UI-SortArrow")
+  b.chev:SetTexCoord(0, 0.5625, 1, 0) -- the sort arrow turned to point down
+  b.chev:SetSize(CHEV_W, CHEV_H)
+  b.chev:SetPoint("RIGHT", b, "RIGHT", -CHEV_PAD, 0)
+  b.padR, b.labelJustify = CHEV_PAD + CHEV_W + CHEV_PAD, "LEFT"
+  b.fs:ClearAllPoints()
+  b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
+  b.fs:SetPoint("RIGHT", b, "RIGHT", -b.padR, 0)
+  b.fs:SetJustifyH("LEFT")
+  local restyle = b.Restyle
+  function b:Restyle() -- runs on every skin change and state change: the chevron follows the label
+    restyle(self)
+    local c = (not self:IsEnabled()) and C.dim or (self.mode == "native" and C.gold or C.btnFg)
+    self.chev:SetVertexColor(c[1], c[2], c[3])
+  end
+  b:Restyle()
   function dd.Update()
     local cur, label, widest = opts.get(), "", 0
     for _, it in ipairs(opts.items()) do
@@ -1027,7 +1182,7 @@ function S.Dropdown(parent, opts)
         widest = math.max(widest, (b.fs.GetUnboundedStringWidth and b.fs:GetUnboundedStringWidth() or b.fs:GetStringWidth()) or 0)
       end
     end
-    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 16)) end
+    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 6 + b.padR)) end
     b:SetText(label)
   end
   if opts.fit then
@@ -1084,7 +1239,7 @@ function S.Dialog(name, w, h, title)
   d.panel = S.Panel(d, { title = title or "", bg = C.dialog, tex = true })
   d.panel:SetAllPoints(d)
   d.panel:SetFrameLevel(d:GetFrameLevel() - 1)
-  d.closeButton = S.Button(d, L["Close"], 70, 22, function() d:Hide() end)
+  d.closeButton = S.Button(d, L["Close"], 70, nil, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
   if name then
@@ -1274,10 +1429,15 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
   end
   lit(b)
   local function look()
+    local on = b:IsEnabled()
     b.tick:SetShown(b.checked and true or false)
-    b.box.edge.SetColor(S.theme.goldCheck and C.gold or C.fieldEdge)
-    local c = (b.checked or boxRight) and C.text or C.muted
+    local c = on and (S.theme.goldCheck and C.gold or C.fieldEdge) or C.dim
+    b.box.edge.SetColor(c)
+    S.SetColor(b.tick, on and C.gold or C.dim)
+    c = on and ((b.checked or boxRight) and C.text or C.muted) or C.dim
     b.fs:SetTextColor(c[1], c[2], c[3])
+    local hl = b:GetHighlightTexture()
+    if hl then hl:SetAlpha(on and 1 or 0) end
     if not wrapW then followHeight(b, S.theme.btnH) end
   end
   local function fit()
@@ -1293,11 +1453,46 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
   end
   function b:SetChecked(on) self.checked = on and true or false; look() end
   function b:GetChecked() return self.checked and true or false end
+  local setEnabled = b.SetEnabled
+  function b:SetEnabled(on) setEnabled(self, on); look() end
   function b:SetLabel(t) self:SetText(t); fit() end
   function b:SetWrapWidth(w, pad) wrapW, padR = w, pad or 0; fit() end
   S.OnTextSize(fit)
   S.Track(b, function() look(); fit() end)
-  b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
+  b:SetScript("OnClick", function(self) if self:IsEnabled() and onClick then onClick(self) end end)
+  return b
+end
+
+-- Icon button: a bare icon (texture path, file id or atlas name) of `size` px, no chrome. Tinted `dim` at rest, `gold`
+-- while on (b:SetOn(true)) or hovered, `muted` at 40% when disabled (b:SetEnabled(false)); every tint is a token, re-applied
+-- on a theme change. opts.fixed: the fixed Blizzard tints instead (grey at rest, Blizzard gold on or hovered), for a
+-- helper under the Fixed Blizzard Rule. Pass `button` to dress an existing Button (it keeps its own size and look); the
+-- icon is centred on it. b.icon is the texture. Add a tooltip with b:HookScript("OnEnter"/"OnLeave", ...), never
+-- SetScript, which would drop the hover tint. Returns the button.
+local ICON_FIXED = { rest = { 0.8, 0.8, 0.8 }, on = { 1, 0.82, 0 }, off = { 0.5, 0.5, 0.5 } }
+function S.IconButton(parent, icon, size, onClick, button, opts)
+  local b = button or CreateFrame("Button", nil, parent)
+  if not button then b:SetSize(size, size) end
+  b.icon = b:CreateTexture(nil, "OVERLAY")
+  b.icon:SetSize(size, size)
+  b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+  if type(icon) == "string" and not icon:find("[\\/]") and b.icon.SetAtlas then b.icon:SetAtlas(icon) else b.icon:SetTexture(icon) end
+  local fixed = opts and opts.fixed
+  local function look()
+    local on = b:IsEnabled()
+    local c
+    if fixed then c = (not on) and ICON_FIXED.off or ((b.on or b.hover) and ICON_FIXED.on or ICON_FIXED.rest)
+    else c = (not on) and C.muted or ((b.on or b.hover) and C.gold or C.dim) end
+    b.icon:SetVertexColor(c[1], c[2], c[3])
+    b.icon:SetAlpha((on or fixed) and 1 or 0.4) -- fixed: the stock grey, as Blizzard dims its own
+  end
+  function b:SetOn(on) self.on = on and true or false; look() end
+  local setEnabled = b.SetEnabled
+  function b:SetEnabled(on) setEnabled(self, on); look() end
+  b:HookScript("OnEnter", function(self) self.hover = true; look() end)
+  b:HookScript("OnLeave", function(self) self.hover = false; look() end)
+  if onClick then b:SetScript("OnClick", function(self, ...) onClick(self, ...) end) end
+  S.Track(b, look)
   return b
 end
 
@@ -1493,6 +1688,7 @@ local function applyFlatChrome(f, on)
     fc.edge = S.Border(f, C.border, "OVERLAY")
     f.flatTitle = S.Text(f, S.FONT_NORMAL, "LEFT", C.text)
     f.flatTitle:SetPoint("LEFT", fc.bar, "LEFT", 32, 0) -- the window re-anchors it right of the logo (Window dock)
+    -- 16 high on purpose: it sits in the flat title bar, which is shorter than a button
     fc.close = S.Button(f, "x", 20, 16, function() f:Hide() end)
     fc.close:SetPoint("RIGHT", fc.bar, "RIGHT", -4, 0)
     f.flatChrome = fc
@@ -1869,4 +2065,81 @@ function S.Icon(parent, size)
   -- a fixed texture path (section icons)
   function f:SetPath(path) self.tex:SetTexture(path or QUESTION) end
   return f
+end
+
+-- ## Empty state ----------------------------------------------------------------
+
+local EMPTY_GLYPH = "Interface\\Common\\UI-Searchbox-Icon"
+local EMPTY_GLYPH_SIZE, EMPTY_GAP, EMPTY_INSET = 28, 6, 12
+
+-- What a list or panel shows when it has no rows: a dim glyph, the line in muted (normal font), the reason it is empty
+-- in dim (small font), and a button that clears what hides the rows. It is a child of `parent` and centres itself in
+-- `anchor` (the parent when omitted) with 12 px side insets; both texts wrap.
+--   empty:SetText(line, reason)   reason may be nil
+--   empty:GetText()   the line, then the reason after a newline
+--   empty:SetAction(text, onClick)   nil hides the button
+--   empty:SetShown(on)
+function S.Empty(parent, anchor)
+  anchor = anchor or parent
+  local e = CreateFrame("Frame", nil, parent)
+  e:SetPoint("LEFT", anchor, "LEFT", EMPTY_INSET, 0)
+  e:SetPoint("RIGHT", anchor, "RIGHT", -EMPTY_INSET, 0)
+  e:SetHeight(EMPTY_GLYPH_SIZE)
+  e.glyph = e:CreateTexture(nil, "ARTWORK")
+  e.glyph:SetSize(EMPTY_GLYPH_SIZE, EMPTY_GLYPH_SIZE)
+  e.glyph:SetTexture(EMPTY_GLYPH)
+  S.Track(e.glyph, function(t) t:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.8) end)
+  e.line = S.Text(e, S.FONT, "CENTER", C.muted)
+  e.line:SetWordWrap(true)
+  e.reason = S.Text(e, S.FONT_SMALL, "CENTER", C.dim)
+  e.reason:SetWordWrap(true)
+  e.button = S.FitWidth(S.Button(e, "", 80, nil, function() if e.onClick then e.onClick() end end), 80)
+  e.button:Hide()
+
+  local function layout()
+    local w = math.max(40, (anchor:GetWidth() or 0) - 2 * EMPTY_INSET)
+    e.line:SetWidth(w)
+    e.reason:SetWidth(w)
+    local y = EMPTY_GLYPH_SIZE + EMPTY_GAP
+    e.glyph:ClearAllPoints()
+    e.glyph:SetPoint("TOP", e, "TOP", 0, 0)
+    e.line:ClearAllPoints()
+    e.line:SetPoint("TOP", e, "TOP", 0, -y)
+    y = y + math.ceil(e.line:GetStringHeight() or 0)
+    if e.reason:GetText() ~= "" then
+      y = y + 2
+      e.reason:ClearAllPoints()
+      e.reason:SetPoint("TOP", e, "TOP", 0, -y)
+      y = y + math.ceil(e.reason:GetStringHeight() or 0)
+    end
+    if e.button:IsShown() then
+      y = y + EMPTY_GAP
+      e.button:ClearAllPoints()
+      e.button:SetPoint("TOP", e, "TOP", 0, -y)
+      y = y + e.button:GetHeight()
+    end
+    e:SetHeight(y)
+  end
+  function e:SetText(line, reason)
+    self.line:SetText(line or "")
+    self.reason:SetText(reason or "")
+    self.reason:SetShown(reason ~= nil and reason ~= "")
+    layout()
+  end
+  -- The line, and under it on a second line the reason: what the player reads.
+  function e:GetText()
+    local reason = self.reason:GetText()
+    return self.line:GetText() .. (reason ~= "" and "\n" .. reason or "")
+  end
+  function e:SetAction(text, onClick)
+    self.onClick = onClick
+    self.button:SetShown(text ~= nil)
+    if text then self.button:SetLabel(text) end
+    layout()
+  end
+  e:SetScript("OnShow", layout)
+  e:SetScript("OnSizeChanged", layout) -- the anchor resized: wrap at the new width
+  S.OnRelayout(layout)
+  e:Hide()
+  return e
 end

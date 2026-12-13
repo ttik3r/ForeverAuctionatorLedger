@@ -173,6 +173,15 @@ return function(A, eq, fresh, NOW)
   db.candlesBW["1"][today] = nil
   f = B.Flips(db, NOW)
   eq(f.rows[1].listed, 11, "flips: newest priced day"); eq(f.rows[1].priceAt, M.DayStart(today), "flips: a price of an earlier day dates from the end of that day")
+  -- a buy price older than a Sniper deal's (3 days) makes no row: a 5-day-old Blackwater candle is a guess, a 2-day-old one a flip
+  fresh(); db = A.DB.Get()
+  for d = 0, 9 do candle("candles", "1", d, 10000) end
+  for d = 5, 9 do candle("candlesBW", "1", d, 6000) end
+  f = B.Flips(db, NOW)
+  eq(#f.rows, 0, "flips: no row from a buy price 5 days old")
+  for d = 2, 6 do candle("candlesBW", "1", d, 6000) end
+  f = B.Flips(db, NOW)
+  eq(#f.rows, 1, "flips: a buy price 2 days old still makes a row"); eq(f.rows[1].dir, "toHome", "flips: bought at Blackwater")
   -- trust is read at the selling AH: Blackwater candles only when selling there
   fresh(); db = A.DB.Get()
   both("4", 10000, 15000, 3)

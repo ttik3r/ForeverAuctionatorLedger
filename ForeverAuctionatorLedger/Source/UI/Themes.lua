@@ -5,7 +5,8 @@
 -- Fields
 --   c        colour tokens (copied into Skin.C): bg (view), panel, border, gold, text, muted, dim, green,
 --            red, blue, orange, grey, label (headings), num (big numbers), line + area (profit line),
---            grid, hi (row hover), rowline, btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark, navBg, badgeBg, field/fieldEdge (search boxes)
+--            grid, hi (row hover), rowline, btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark, navBg, badgeBg, field/fieldEdge (search boxes),
+--            catAh/catMail/catTrade/catQuest/catVendor/catLoot/catSpend/catOther (category colours, set by cats() below)
 --   panel    { kind = "inset" | "flat", w = px, light, dark }   border look
 --   tex      Blizzard tiled textures; first path that loads wins, flat colour otherwise:
 --            panel (noise over the panel fill) and view (backdrop behind the pages), each { paths, tint }
@@ -14,8 +15,7 @@
 --            flat: accent fill; native: the stock button), so a theme never shows another theme's button
 --   nav      "raised" (buttons in an inset bar) | "underline" | "fill" (selected tab gold-filled, text selFg)
 --   headRule thin gold rule under panel headings; goldCheck gold check box edge; sideSel "solid" gold-filled selected sidebar item (text selFg)
---   badge    "outline" | "fill"
---   kpiAccent  coloured bar on the left of KPI tiles
+--   badge    "outline" (badgeBg fill, a 1 px border and the label in the type's colour) | "fill" (a 20% tint of the colour)
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
 --   Optional tokens (fall back to the main panel / border / text / blue / clear / goblin green): side + sideBorder
@@ -45,6 +45,14 @@ local function hex(s, a)
   return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1 }
 end
 
+-- Category colours: one per income source group (Skin.CatColor maps the sources onto them), kept apart from green and
+-- red (gain and loss), the accent and the AH badge colours (blue, orange, grey), so a colour never means both a
+-- source and a result or an AH event.
+local CAT_KEYS = { "catAh", "catMail", "catTrade", "catQuest", "catVendor", "catLoot", "catSpend", "catOther" }
+local function cats(c, ...)
+  for i, h in ipairs({ ... }) do c[CAT_KEYS[i]] = hex(h) end
+end
+
 local ROCK = "Interface\\FrameGeneral\\UI-Background-Rock"
 local DARK = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark"
 local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
@@ -68,7 +76,7 @@ T.stone = {
     panel = { paths = { ROCK, DARK }, tint = { 0.55, 0.57, 0.64, 0.20 } },
     view = { paths = { ROCK, DARK }, tint = { 0.50, 0.52, 0.60, 0.35 } },
   },
-  btn = "raised", btnH = 24, nav = "raised", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
+  btn = "raised", btnH = 24, nav = "raised", badge = "outline", shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true },
   -- bronze-bevelled slate tab with a rock grain and a gold hairline
   plaque = {
@@ -76,6 +84,7 @@ T.stone = {
     edge = "bevel", light = hex("c4a257"), dark = hex("1c150a"), trim = hex("5e5238", 0.9), text = hex("f0c24a"), h = 28,
   },
 }
+cats(T.stone.c, "6cc3ef", "c08ae0", "5db7a9", "dcc77a", "b8c08e", "cc8868", "d47b9b", "b0b4c4")
 
 -- Classic (key "blizzard", kept for saved settings): the game's light marble backdrop (as the classic AH frame), thin dark insets, stock red buttons, portrait and gold title plaque.
 T.blizzard = {
@@ -83,7 +92,7 @@ T.blizzard = {
   c = {
     bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, dialog = hex("15140f"), border = hex("6a5a34", 0.9),
     gold = { 1, 0.82, 0 }, text = { 1, 1, 1 }, muted = hex("b3ad9c"), dim = hex("8a8578"),
-    green = hex("4fe070"), red = hex("ff6a5a"), blue = hex("5aa0f0"), orange = hex("ff9a3a"), grey = hex("a09c90"),
+    green = hex("4fe070"), red = hex("ff6a5a"), blue = hex("5aa0f0"), orange = hex("ff9a3a"), grey = hex("b4afa2"),
     label = { 1, 0.82, 0 }, num = { 1, 1, 1 },
     line = { 1, 0.82, 0 }, area = { 1, 0.82, 0, 0.07 }, grid = { 1, 1, 1, 0.09 }, hi = { 1, 0.9, 0.6, 0.08 },
     rowline = { 1, 1, 1, 0.06 },
@@ -93,7 +102,7 @@ T.blizzard = {
   },
   panel = { kind = "flat", w = 1 },
   tex = { view = { paths = { MARBLE, ROCK }, tint = { 0.82, 0.82, 0.82, 1 } } },
-  btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
+  btn = "native", btnH = 22, nav = "underline", badge = "outline", shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true },
   -- compact near-black tab in the stock grey studded tooltip border, gold title (the classic dialog look)
   plaque = {
@@ -101,6 +110,7 @@ T.blizzard = {
     text = { 1, 0.82, 0 }, h = 26, minW = 170, pad = 40, y = 13,
   },
 }
+cats(T.blizzard.c, "72c0f8", "d09cff", "5fd3c6", "e8d878", "c2cc8a", "db9470", "f07fae", "b8bccc")
 
 -- Classic dark: Classic's code path (native red buttons, portrait and plaque) with the marble off: flat near-black panels,
 -- gold headings over a thin gold rule, gold check boxes and a gold-filled selected nav tab and sidebar item.
@@ -136,7 +146,7 @@ T.terminal = {
   },
   panel = { kind = "flat", w = 1 },
   tex = {},
-  btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", shadow = false, rowSel = "flat",
   chrome = { flat = true },
   layout = {
     winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4,
@@ -146,6 +156,7 @@ T.terminal = {
   -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
   plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },
 }
+cats(T.terminal.c, "3c9add", "c991f0", "68c59a", "ebc65c", "cbbd96", "cf8a74", "e278ad", "bcc8d0")
 
 -- EllesmereUI: the EllesmereUI suite's look (neutral dark greys, 1 px grey lines, one accent colour) on Terminal's flat
 -- chrome and layout (the same tables, so Terminal's layout checks cover it). The accent and the panel tone come from
@@ -164,13 +175,14 @@ T.ellesmere = {
   },
   panel = { kind = "flat", w = 1 },
   tex = {},
-  btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", shadow = false, rowSel = "flat",
   chrome = { flat = true },
   layout = T.terminal.layout,
   compact = T.terminal.compact,
   -- not shown (no plaque chrome); fill and text follow the tint
   plaque = { edge = "line", w = 1, border = grey(0.2), h = 22 },
 }
+cats(T.ellesmere.c, "3c9add", "c991f0", "68c59a", "ebc65c", "cbbd96", "cf8a74", "e278ad", "bcc8d0")
 
 -- Tokens drawn in the accent colour, with their alpha, and tokens drawn in a shade of the panel tone (factor).
 local ACCENT_TOKENS = { gold = 1, label = 1, line = 1, accent = 1, ring = 1, area = 0.10, btnSelBg = 0.22 }

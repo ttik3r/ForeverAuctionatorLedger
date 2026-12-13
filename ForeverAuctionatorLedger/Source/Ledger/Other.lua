@@ -15,18 +15,19 @@ local O = {}
 A.Other = O
 
 -- chip: the Activity filter chip the kind shows under (default: its own); the row keeps its own type badge.
+-- color: the kind's category colour token (UI/Themes.lua cat*); spending (repairs, taxis, trainers, respecs) shares one.
 O.KINDS = {
-  { key = "quest", label = L["Questing"], color = "gold" },
-  { key = "loot", label = L["Looting"], color = "orange" },
-  { key = "mail", label = L["Mail"], color = "blue", chip = "other" },
-  { key = "trade", label = L["Trades"], color = "grey" },
-  { key = "vendor", label = L["Vendors"], color = "green" },
-  { key = "repair", label = L["Repairs"], color = "orange" },
-  { key = "taxi", label = L["Taxis"], color = "accent", chip = "other" },
-  { key = "trainer", label = L["Trainers"], color = "red" },
-  { key = "respec", label = L["Respecs"], color = "red", chip = "other" },
-  { key = "transfer", label = L["Transfers"], color = "grey" },
-  { key = "other", label = L["Other"], color = "grey" },
+  { key = "quest", label = L["Questing"], color = "catQuest" },
+  { key = "loot", label = L["Looting"], color = "catLoot" },
+  { key = "mail", label = L["Mail"], color = "catMail", chip = "other" },
+  { key = "trade", label = L["Trades"], color = "catTrade" },
+  { key = "vendor", label = L["Vendors"], color = "catVendor" },
+  { key = "repair", label = L["Repairs"], color = "catSpend" },
+  { key = "taxi", label = L["Taxis"], color = "catSpend", chip = "other" },
+  { key = "trainer", label = L["Trainers"], color = "catSpend" },
+  { key = "respec", label = L["Respecs"], color = "catSpend", chip = "other" },
+  { key = "transfer", label = L["Transfers"], color = "catOther" },
+  { key = "other", label = L["Other"], color = "catOther" },
 }
 -- KIND_LABEL: the label shown; KIND_NAME: the same in English, for CSV exports.
 O.KIND_NAME = { quest = "Questing", loot = "Looting", mail = "Mail", trade = "Trades", vendor = "Vendors",

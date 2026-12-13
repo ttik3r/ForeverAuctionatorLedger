@@ -79,6 +79,25 @@ function C.Count(db)
   return n
 end
 
+-- Product item -> recipe id (the lowest id when several make it), built on first use for the recipe table it
+-- was built from and dropped when C.Add changes the cache.
+local prodIdx, prodFor = {}, nil
+function C.ByProduct(db, itemID)
+  local all = db.recipes
+  if type(all) ~= "table" or type(itemID) ~= "number" then return nil end
+  if prodFor ~= all then
+    prodIdx, prodFor = {}, all
+    for id, rec in pairs(all) do
+      local o = type(rec) == "table" and rec.o
+      if type(o) == "number" and (not prodIdx[o] or id < prodIdx[o]) then prodIdx[o] = id end
+    end
+  end
+  local id = prodIdx[itemID]
+  local rec = id and all[id]
+  if type(rec) == "table" and rec.o == itemID and type(rec.r) == "table" and #rec.r > 0 then return id, rec end
+  return nil
+end
+
 -- Store one recipe. rec needs an output item and at least one reagent. char (optional): the character that
 -- knows it, added to rec.kb. Returns true when stored.
 function C.Add(db, recipeID, rec, char)
@@ -90,6 +109,7 @@ function C.Add(db, recipeID, rec, char)
   end
   if #clean == 0 then return false end
   db.recipes = db.recipes or {}
+  prodFor = nil -- the product index is stale
   local old = db.recipes[recipeID]
   local keep = type(old) == "table" and old or {} -- skill-up data (Ledger/LevelUp.lua) and knowers survive a rescan
   local kb = type(keep.kb) == "table" and keep.kb or nil
@@ -123,6 +143,27 @@ function C.Knower(db, char)
     if anyProf and rec.p then return profs[rec.p] == true end
     return true
   end
+end
+
+-- Who knows a cached recipe, sorted: the characters rec.kb names and those db.knownRecipes lists it for. A recipe
+-- cached before knowers were kept names nobody: then the characters C.Knower lets in (chars: RecipeSources.Chars;
+-- knowers: optional { [char] = C.Knower fn }, reused across recipes).
+function C.KnownBy(db, id, rec, chars, knowers)
+  local set, list = {}, {}
+  local function add(c) if not set[c] then set[c] = true; list[#list + 1] = c end end
+  if type(rec.kb) == "table" then for c in pairs(rec.kb) do if type(c) == "string" then add(c) end end end
+  if type(db.knownRecipes) == "table" then
+    for c, k in pairs(db.knownRecipes) do if type(c) == "string" and type(k) == "table" and k[id] then add(c) end end
+  end
+  if #list == 0 then
+    for _, c in ipairs(chars or {}) do
+      local fn = knowers and knowers[c]
+      if not fn then fn = C.Knower(db, c); if knowers then knowers[c] = fn end end
+      if fn(id, rec) then add(c) end
+    end
+  end
+  table.sort(list)
+  return list
 end
 
 -- Reads one recipe from a schematic table in the shape of C_TradeSkillUI.GetRecipeSchematic:
@@ -305,54 +346,82 @@ end
 -- Rows for the Sniper page's Crafts mode, most profitable first: the cached recipes that make money by the deal math
 -- (C.Breakdown with opts.market), at least 1c per craft. items: Query.Items rows (own sale rate and per-day by item id
 -- or name; their AH prices the product); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil;
--- marketOf(itemID, ah) -> m (DEDeals.ItemMarket); min: the minimum profit per craft (C.Floor; nil = 1c). Returns rows,
+-- marketOf(itemID, ah) -> m (DEDeals.ItemMarket); min: the minimum profit per craft (C.Floor; nil = 1c).
+-- unlearned (optional, the list's "Known recipes only" off): { list = RecipeSources.Unlearned, offer = function(row) ->
+-- { price, ah, favor, favorGold } (RecipeSources.Offer) }: the recipes no character knows, built the same way.
+-- Returns rows,
 -- { noData (recipes whose materials or product DealMath does not trust but that would make max(1c, min) at least at
 -- today's prices, priceOf pricing the product too: not enough data to call them deals), priced (a row for every recipe
 -- whose materials are all priced, the deals' own tables among them, best profit first, then those without one: Plan
--- weighs them at its own horizon) }.
+-- weighs them at its own horizon), unlearned (the rows of unlearned recipes that make money, best first; never in
+-- rows or priced: no character can craft them) }.
 -- Row: { recipeID, itemName, itemID, recipe, ah, cost, sell (expected per craft), profit, margin, chance, cutRatio,
--- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow), sources }; sell, profit, margin and chance
+-- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow; 0 on an unlearned row), sources, knownBy (the characters that know
+-- it) and who (their names, "A, B +1"), both on rows only }; sell, profit, margin and chance
 -- are nil on a priced row that DealMath has not enough data for. ah and cutRatio are what the profit used:
--- C.Breakdown of the same craft takes them (opts.market at that ah).
-function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min)
+-- C.Breakdown of the same craft takes them (opts.market at that ah). An unlearned row has unlearned = true, learn = { row
+-- (the RecipeSources row), can (characters that could learn it now), ah (the recipe item's AH price), favor, favorGold },
+-- recipePrice (copper, nil when unknown), payback (crafts until recipePrice is earned back, nil without one) and named
+-- (the product's name is known: the static data has none).
+function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
   local byID, byName = {}, {}
   for _, it in ipairs(items or {}) do
     if it.itemID then byID[it.itemID] = it end
     byName[it.itemName] = byName[it.itemName] or it
   end
-  local rows, priced = {}, {}
-  local st = { noData = 0, priced = priced }
+  local rows, priced, lost = {}, {}, {}
+  local st = { noData = 0, priced = priced, unlearned = lost }
   local least = math.max(1, min or 0)
   local marks = db.ignoredItems
-  for id, rec in pairs(C.AllRecipes(db)) do
-    if not (marks and marks[rec.o] ~= nil) then
-      local name = (nameOf and nameOf(rec.o)) or rec.n
-      local own = byID[rec.o] or (name and byName[name]) or nil
-      local ah = own and own.ah == "blackwater" and "blackwater" or "faction"
-      local cutRatio = A.Util.Cut(ah)
-      local B = C.Breakdown(rec, priceOf, cutRatio, nil, { market = function(itemID) return marketOf(itemID, ah) end })
-      if B.cost then
-        if B.noData then
-          local today = C.Breakdown(rec, priceOf, cutRatio)
-          if today.profit and today.profit >= least then st.noData = st.noData + 1 end
-        end
-        local can
-        for _, e in ipairs(rec.r) do
-          local n = math.floor((heldOf(e[1]) or 0) / e[2])
-          can = can and math.min(can, n) or n
-        end
-        local sources = {}
-        for s in pairs(B.sources) do sources[#sources + 1] = s end
-        table.sort(sources)
-        local r = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o, ah = ah,
-          cost = B.cost, sell = B.profit and B.expected, profit = B.profit, margin = B.margin, chance = B.profit and B.chance,
-          cutRatio = cutRatio, saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil,
-          soldQty = own and own.soldQty or 0, canCraft = can or 0, sources = sources, id = id }
-        priced[#priced + 1] = r
-        if B.profit and B.profit >= 1 then rows[#rows + 1] = r end
+  local RS = A.RecipeSources
+  local chars, knowers = RS.Chars(db), {}
+  -- one craft's row; x: an RS.Unlearned entry (nil for a cached recipe)
+  local function build(id, rec, x)
+    if marks and marks[rec.o] ~= nil then return end
+    local name = (nameOf and nameOf(rec.o)) or rec.n
+    local own = byID[rec.o] or (name and byName[name]) or nil
+    local ah = own and own.ah == "blackwater" and "blackwater" or "faction"
+    local cutRatio = A.Util.Cut(ah)
+    local B = C.Breakdown(rec, priceOf, cutRatio, nil, { market = function(itemID) return marketOf(itemID, ah) end })
+    if not B.cost then return end
+    if B.noData and not x then
+      local today = C.Breakdown(rec, priceOf, cutRatio)
+      if today.profit and today.profit >= least then st.noData = st.noData + 1 end
+    end
+    local good = B.profit and B.profit >= 1
+    if x and not good then return end -- an unlearned recipe is a row only while it makes money
+    local can = 0 -- no character can craft an unlearned recipe, whatever it holds
+    if not x then
+      can = nil
+      for _, e in ipairs(rec.r) do
+        local n = math.floor((heldOf(e[1]) or 0) / e[2])
+        can = can and math.min(can, n) or n
       end
     end
+    local sources = {}
+    for s in pairs(B.sources) do sources[#sources + 1] = s end
+    table.sort(sources)
+    local r = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o, ah = ah,
+      cost = B.cost, sell = B.profit and B.expected, profit = B.profit, margin = B.margin, chance = B.profit and B.chance,
+      cutRatio = cutRatio, saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil,
+      soldQty = own and own.soldQty or 0, canCraft = can or 0, sources = sources, id = id }
+    if x then
+      local o = unlearned.offer(x.row)
+      r.unlearned, r.named = true, name ~= nil
+      r.learn = { row = x.row, can = x.can, ah = o.ah, favor = o.favor, favorGold = o.favorGold }
+      r.recipePrice, r.payback = o.price, RS.Payback(o.price, B.profit)
+      lost[#lost + 1] = r
+      return
+    end
+    priced[#priced + 1] = r
+    if good then
+      r.knownBy = C.KnownBy(db, id, rec, chars, knowers)
+      r.who = #r.knownBy > 0 and RS.Names(r.knownBy, chars, 2) or nil
+      rows[#rows + 1] = r
+    end
   end
+  for id, rec in pairs(C.AllRecipes(db)) do build(id, rec) end
+  if unlearned then for _, x in ipairs(unlearned.list) do build(x.id, x.recipe, x) end end
   local function before(a, b)
     if a.profit ~= b.profit then
       if not (a.profit and b.profit) then return a.profit ~= nil end
@@ -363,16 +432,43 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min)
   end
   table.sort(rows, before)
   table.sort(priced, before)
+  table.sort(lost, before)
   return rows, st
 end
 
+-- Trust of each row's product (r.trust = Trust.Assess result, r.trustLevel, r.trustScore): the Sniper's checks of the
+-- price history, a pushed-up or falling price, supply, your sales and the age of the prices, without its margin check
+-- (that one judges a price you would pay, and a craft's price is its materials). contextOf(itemID, ah) -> Trust.Context
+-- (it reads candles, history, your sales and record: asked once per product and AH, into `cache` when the caller keeps
+-- one while its data holds). A product whose context fails gets no trust.
+function C.AssessRows(rows, contextOf, cache)
+  local Tr = A.Trust
+  if not Tr then return end
+  local seen = cache or {}
+  for _, r in ipairs(rows) do
+    local key = r.itemID .. r.ah
+    local t = seen[key]
+    if t == nil then
+      t = false
+      local ok, ctx = pcall(contextOf, r.itemID, r.ah)
+      if ok and type(ctx) == "table" then
+        local ok2, v = pcall(Tr.Assess, ctx, math.floor(r.cost / (r.recipe.q or 1)), r.cutRatio, { noMargin = true })
+        if ok2 then t = v end
+      end
+      seen[key] = t
+    end
+    if t then r.trust, r.trustLevel, r.trustScore = t, t.level, t.score end
+  end
+end
+
 -- Materials to buy for `batch` crafts of each recipe in rows (profitable ones, best first, at most
--- MAX_LIST), minus what is on hand, merged across recipes: array of { itemID, need } by id.
+-- MAX_LIST, none of an unlearned recipe: no character can craft it), minus what is on hand, merged across recipes:
+-- array of { itemID, need } by id.
 function C.Missing(rows, batch, heldOf)
   local want, order = {}, {}
   local used = 0
   for _, row in ipairs(rows) do
-    if row.profit and row.profit > 0 and used < C.MAX_LIST then
+    if row.profit and row.profit > 0 and not row.unlearned and used < C.MAX_LIST then
       used = used + 1
       for _, e in ipairs(row.recipe.r) do
         if not want[e[1]] then want[e[1]] = 0; order[#order + 1] = e[1] end

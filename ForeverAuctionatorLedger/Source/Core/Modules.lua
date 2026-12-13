@@ -26,7 +26,7 @@ M.GROUPS = {
 M.LIST = {
   { key = "farming", group = "pages", label = L["Farming"], page = "farming",
     note = L["The Farming page: gold per hour and mob drops, from your loot.\nOff still records loot."],
-    uses = { { "market", L["item rows can't open Market"] } } },
+    uses = { { "market", L["item rows can't open Market and Materials has no Watch these"] } } },
   { key = "market", group = "pages", label = L["Market"], page = "market",
     note = L["The Market page and every link into it.\nOff still records prices."] },
   { key = "bags", group = "pages", label = L["Bags"], page = "bags",
@@ -64,7 +64,8 @@ M.LIST = {
     uses = { { "vendor", L["the verdict has no vendor way"] }, { "disenchant", L["the verdict has no disenchant way"] },
              { "crafts", L["no \"worth more as\" line"] }, { "crates", L["no crate or writ line"] } } },
   { key = "cooldowns", group = "around", label = L["Profession cooldown alerts"],
-    note = L["Records cooldowns and says what's ready at login (/fal cd)."] },
+    note = L["Records cooldowns and says what's ready at login (/fal cd).\nPrices them per day in Crafts."],
+    uses = { { "crafts", L["no Cooldowns list"] } } },
   { key = "recipes", group = "around", label = L["Recipe sources"],
     note = L["Where to learn each recipe, and who knows it or can learn it.\nRecords vendor recipes when you open a vendor."],
     uses = { { "crafts", L["no Can learn list"] }, { "tooltip", L["no recipe lines on item tooltips"] } } },
