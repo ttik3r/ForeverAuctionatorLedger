@@ -651,7 +651,7 @@ end
 -- / AH filters (extra) apply to the AH only, as in Activity > Other.
 function SM.GoldFlow(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
-  local rows = { { key = "ah", label = A.L["Auction house"], color = "gold", inn = T.inflow, out = T.outflow, net = T.net,
+  local rows = { { key = "ah", label = A.L["Auction house"], color = "catAh", inn = T.inflow, out = T.outflow, net = T.net,
     count = T.soldCount + T.purchaseCount + T.postCount + T.cancelFeeCount } }
   local by = {}
   for _, k in ipairs(A.Other.KINDS) do

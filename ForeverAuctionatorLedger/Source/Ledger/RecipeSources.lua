@@ -54,6 +54,22 @@ function RS.Static(itemID)
   return row
 end
 
+-- Product item -> the recipe item that teaches it (the lowest id when several do), from the static rows; built on
+-- first use. Recipes with no product or no materials (enchants) are not in it.
+local byProduct
+function RS.StaticByProduct(itemID)
+  if not byProduct then
+    byProduct = {}
+    local D = RS.Data()
+    for rid, raw in pairs(D and D.recipes or {}) do
+      local out = raw[5]
+      if out and raw[7] and (not byProduct[out] or rid < byProduct[out]) then byProduct[out] = rid end
+    end
+  end
+  local rid = byProduct[itemID]
+  return rid and RS.Static(rid) or nil
+end
+
 -- The vendors that sold a recipe item in game, newest first: { { npc, name, zone, price, currency, amount, t } }.
 function RS.Seen(db, itemID)
   local s = type(db.recipeSeen) == "table" and db.recipeSeen[itemID]
@@ -180,6 +196,29 @@ function RS.Recipe(db, row)
     return { o = row.out, q = row.outQty or 1, r = row.reagents, p = row.prof }
   end
   return nil
+end
+
+-- How a crafted item is made, for its tooltip: { rec (Crafting.Breakdown's recipe), prof, known = {chars that know the
+-- recipe}, chars } or nil. The recipe cache first (Crafting.ByProduct), then, with useStatic, the static rows.
+function RS.CraftOf(db, itemID, useStatic)
+  local spell, rec, prof = A.Crafting.ByProduct(db, itemID)
+  if spell then prof = rec.p
+  elseif useStatic then
+    local row = RS.StaticByProduct(itemID)
+    rec = row and RS.Recipe(db, row)
+    if rec and rec.o ~= itemID then rec = nil end
+    if not rec then return nil end
+    spell, prof = row.spell, row.prof
+  else
+    return nil
+  end
+  local chars, known = RS.Chars(db), {}
+  if spell then
+    for _, c in ipairs(chars) do
+      if RS.Knower(db, c)({ spell = spell }) then known[#known + 1] = c end
+    end
+  end
+  return { rec = rec, prof = prof, known = known, chars = chars }
 end
 
 local function lower(best, v)
@@ -370,6 +409,16 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   if not D then return rows end
   local chars = RS.Chars(db)
   local best, knowers, skills = {}, {}, {}
+  -- the Who cell has room for first names only ("Aldric 142/175"): Forever names are "Name Surname-Realm"; the
+  -- row's tooltip names each character in full
+  local first = {}
+  for _, c in ipairs(chars) do first[c] = (c:match("^(.-)%-") or c):match("^%S+") or c end
+  local function firstNames(list)
+    local s = first[list[1]] or list[1]
+    if list[2] then s = s .. ", " .. (first[list[2]] or list[2]) end
+    if list[3] then s = s .. " +" .. (#list - 2) end
+    return s
+  end
   for _, c in ipairs(chars) do
     for _, p in ipairs(D.profs) do
       local s = skillOf(db, c, p, skills)
@@ -383,8 +432,8 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
       local b = best[row.prof]
       local status = #can > 0 and "can" or b and "skill" or "new"
       local who
-      if status == "can" then who = RS.Names(can, chars, 2)
-      elseif status == "skill" then who = L["%s %d/%d"]:format(RS.Names({ b.char }, chars, 1), b.skill, row.skill)
+      if status == "can" then who = firstNames(can)
+      elseif status == "skill" then who = L["%s %d/%d"]:format(first[b.char] or b.char, b.skill, row.skill)
       else who = L["New profession"] end
       local q = RS.Quote(db, row, buy, sell, ahPrice, favor)
       local where, classic = RS.WhereText(row)

@@ -196,7 +196,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
   local targetsBtn = S.FitWidth(S.Button(bar, L["Targets"], 90, BTN_H - 4, function()
     page.targetsOpen = not page.targetsOpen
-    if page.targetsOpen then page.learnOpen = nil end
+    if page.targetsOpen then page.learnOpen, page.cdOpen = nil, nil end
     page:Refresh()
   end), 90)
   targetsBtn:Hide()
@@ -204,11 +204,20 @@ function UI.CreateSniperPage(parent, ctx)
   -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
   local learnBtn = S.FitWidth(S.Button(bar, L["Can learn"], 90, BTN_H - 4, function()
     page.learnOpen = not page.learnOpen
-    if page.learnOpen then page.targetsOpen = nil end
+    if page.learnOpen then page.targetsOpen, page.cdOpen = nil, nil end
     page:Refresh()
   end), 90)
   learnBtn:Hide()
   page.learnButton = learnBtn
+  -- Crafts only (Profession cooldown alerts module): Cooldowns opens each cooldown's profit per craft and per day
+  -- (UI/CooldownsList.lua).
+  local cdBtn = S.FitWidth(S.Button(bar, L["Cooldowns"], 90, BTN_H - 4, function()
+    page.cdOpen = not page.cdOpen
+    if page.cdOpen then page.targetsOpen, page.learnOpen = nil, nil end
+    page:Refresh()
+  end), 90)
+  cdBtn:Hide()
+  page.cooldownsButton = cdBtn
   -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
   local riskyBtn = S.FitWidth(S.Button(bar, L["Show risky"], 90, BTN_H - 4, function()
     local s = UI.Settings()
@@ -241,6 +250,7 @@ function UI.CreateSniperPage(parent, ctx)
   helperBtn:Hide()
   page.deHelperButton = helperBtn
   page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
+  page.INFO_FIT = 240 -- px the line may ask for beyond that, when it is short enough to fit whole
 
   function page:ArrangeBar()
     if self.arranging then return end
@@ -271,18 +281,20 @@ function UI.CreateSniperPage(parent, ctx)
     end
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", left, top)
-    -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Known recipes only, Show risky; the info line takes
+    -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Cooldowns, Known recipes only, Show risky; the info line takes
     -- what is left, at least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
     -- right-aligned, and the buttons after it follow there.
     local edge, infoEdge, row2H = help, nil, nil
     local width = bar:GetWidth() or 0
     local used = reserve + (help:IsShown() and help:GetWidth() or 0)
-    for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, knownBtn, riskyBtn }) do
+    -- the line wants its own width (a short one, up to INFO_FIT), so a one-sentence line is not cut by a button
+    local want = math.max(self.INFO_MIN, math.min(math.ceil(info:GetUnboundedStringWidth() or 0) + 4, self.INFO_FIT))
+    for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, cdBtn, knownBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
         -- Known recipes only is the last of the buttons the player rarely needs: it leaves the first row sooner, so the
         -- info line keeps room for its sentence
-        local keep = b == knownBtn and self.INFO_MIN + 110 or self.INFO_MIN
+        local keep = b == knownBtn and want + 110 or want
         if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - keep then
           infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
@@ -412,6 +424,9 @@ function UI.CreateSniperPage(parent, ctx)
   local learn = UI.CreateCanLearnList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
   learn.onMessage = function(text, short) page:SetInfo(text, short) end
   page.learn = learn
+  local cooldowns = UI.CreateCooldownsList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
+  cooldowns.onMessage = function(text, short) page:SetInfo(text, short) end
+  page.cooldowns = cooldowns
   local de = UI.CreateDEDealsList(f, bar)
   de.onMessage = function(text, short) page:SetInfo(text, short) end
   page.de = de
@@ -1383,30 +1398,41 @@ function UI.CreateSniperPage(parent, ctx)
     local all, st = A.Crafting.Rows(db, (craftChains(db)), items, heldOfID, function(id) return M.NameOf(id) end,
       function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end, min, unlearned)
     local rows = A.Crafting.AtLeast(all, min)
+    -- the AH panel, the Ledger tiles and the shopping list read the known rows, which have no use for trust: it is
+    -- asked only when the Crafts list asks for its rows (craftData.list)
+    local byTrust = clist.sortKey == "trustScore"
+    Q.Sort(rows, byTrust and "profit" or clist.sortKey, byTrust and false or clist.sortAsc)
+    craftMemo = { db = db, key = key, rows = rows, total = #all, noData = st.noData, priced = st.priced, more = st.unlearned,
+      now = now, min = min, lost = lost }
+    return craftMemo
+  end
+  -- The Crafts list's rows: the known rows and, with Known recipes only off, the unlearned ones, each with the trust of
+  -- its product (Crafting.AssessRows, once per product and AH until the data version, the price history or the hour moves).
+  local function craftList(d)
+    if d.list then return d end
+    local now = d.now
     local trustKey = A.Data.version .. "|" .. (A.History and A.History.Stamp() or 0) .. "|" .. math.floor(now / 3600)
     if trustMemo.key ~= trustKey then trustMemo = { key = trustKey } end
     local function trustOf(id, ah) return A.Trust.Context(id, now, nil, ah) end
-    A.Crafting.AssessRows(rows, trustOf, trustMemo)
-    Q.Sort(rows, clist.sortKey, clist.sortAsc)
-    local list, listTotal = rows, #all
-    if lost then
+    local list, listTotal = d.rows, d.total
+    if d.lost then
       list = {}
-      for _, r in ipairs(rows) do list[#list + 1] = r end
-      local more = A.Crafting.AtLeast(st.unlearned, min)
-      A.Crafting.AssessRows(more, trustOf, trustMemo)
-      for _, r in ipairs(more) do list[#list + 1] = r end
-      Q.Sort(list, clist.sortKey, clist.sortAsc)
-      listTotal = listTotal + #st.unlearned
+      for _, r in ipairs(d.rows) do list[#list + 1] = r end
+      for _, r in ipairs(A.Crafting.AtLeast(d.more, d.min)) do list[#list + 1] = r end
+      listTotal = listTotal + #d.more
     end
-    craftMemo = { db = db, key = key, rows = rows, total = #all, list = list, listTotal = listTotal, noData = st.noData, priced = st.priced }
-    return craftMemo
+    A.Crafting.AssessRows(list, trustOf, trustMemo)
+    if list == d.rows then list = {}; for i, r in ipairs(d.rows) do list[i] = r end end
+    Q.Sort(list, clist.sortKey, clist.sortAsc)
+    d.list, d.listTotal = list, listTotal
+    return d
   end
   function page:CraftRows()
     local d = craftData()
     return d.rows, d.total, d.noData
   end
   function page:CraftListRows()
-    local d = craftData()
+    local d = craftList(craftData())
     return d.list, d.listTotal, d.noData
   end
   function page:PlanCrafts()
@@ -1502,21 +1528,26 @@ function UI.CreateSniperPage(parent, ctx)
     local hasTargets = crafts or m == "snipe"
     if not hasTargets then self.targetsOpen = nil end
     if not (crafts and A.Modules.On("recipes")) then self.learnOpen = nil end
+    if not (crafts and A.Modules.On("cooldowns")) then self.cdOpen = nil end
     local tg = self.targetsOpen and true or false
     local lo = self.learnOpen and true or false
+    local co = self.cdOpen and true or false
     sn:SetShown(m == "snipe" and not tg)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     learn.frame:SetShown(lo)
+    cooldowns.frame:SetShown(co)
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
     cr.frame:SetShown(m == "crates")
-    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and not lo)
-    minProfit:SetShown(crafts and not lo)
-    knownBtn:SetShown(crafts and not lo and A.Modules.On("recipes"))
+    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and not lo and not co)
+    minProfit:SetShown(crafts and not lo and not co)
+    knownBtn:SetShown(crafts and not lo and not co and A.Modules.On("recipes"))
     knownBtn:SetSelected(not unlearnedOn())
     targetsBtn:SetShown(hasTargets)
     learnBtn:SetShown(crafts and A.Modules.On("recipes"))
     learnBtn:SetSelected(lo)
+    cdBtn:SetShown(crafts and A.Modules.On("cooldowns"))
+    cdBtn:SetSelected(co)
     helperBtn:SetShown(m == "de" and A.Modules.On("disenchant"))
     riskyBtn:SetShown(m == "snipe" and not tg)
     for _, w in ipairs(filters) do w:SetShown(m == "snipe" and not tg and not listView()) end
@@ -1551,6 +1582,11 @@ function UI.CreateSniperPage(parent, ctx)
     if crafts and lo then
       clist.frame:Hide(); cdetail:Hide()
       self:SetInfo(learn:Refresh())
+      return
+    end
+    if crafts and co then
+      clist.frame:Hide(); cdetail:Hide()
+      self:SetInfo(cooldowns:Refresh())
       return
     end
     if crafts then

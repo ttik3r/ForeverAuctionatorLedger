@@ -149,6 +149,7 @@ Source/UI/CratesList.lua
 Source/UI/CraftDetail.lua
 Source/UI/TargetsPanel.lua
 Source/UI/CanLearnList.lua
+Source/UI/CooldownsList.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua

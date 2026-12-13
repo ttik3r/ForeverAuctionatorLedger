@@ -78,7 +78,7 @@ Only actions that spend gold and bring more back: **Buy to resell** (Sniper's bu
 ## Data and settings migration
 
 - `settings.planMinutes` removed. `settings.planReserve` stays (now edited in Settings > Goblinomics).
-- New: `settings.planInvest`, `settings.planHorizon`.
+- New: `settings.planInvest`, `settings.planHorizon`. Later: `settings.planMinProfit`, and the filters `settings.planKindsOff`, `settings.planRisk` (FAL-443).
 - `settings.goldTab = "plan"` keeps opening Plan.
 
 ## Docs
