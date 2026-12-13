@@ -3742,6 +3742,76 @@ do
     SP.Compute, s.sniperMinProfit, s.sniperMaxPrice = computeKept, minKept, maxKept
     dp:RefreshSnipe()
   end
+  do -- FAL-450: the Flips view lists items cheaper on one AH than they resell for on the other, both ways
+    local db, UIm = A.DB.Get(), A.UI
+    local day = A.Market.DayOf(time())
+    local keptC, keptBW, keptRisky = db.candles, db.candlesBW, db.settings.sniperShowRisky
+    local function both(id, home, bw)
+      local k = tostring(id)
+      db.candles[k], db.candlesBW[k] = {}, {}
+      for d = 0, 3 do
+        db.candles[k][day - d] = { o = home, h = home, l = home, c = home, n = 3, a = 40 }
+        db.candlesBW[k][day - d] = { o = bw, h = bw, l = bw, c = bw, n = 3, a = 12 }
+      end
+    end
+    db.candles, db.candlesBW, db.settings.sniperShowRisky = {}, {}, nil
+    both(2589, 10000, 6000)   -- buy on Blackwater, sell at home
+    both(14047, 10000, 15000) -- buy at home, sell on Blackwater
+    both(3858, 100000, 30000) -- far under the resale price: a bait, low trust
+    A.Data.Changed(); dp:RefreshSnipe()
+    click(dp.flipsChip, "Flips"); tickSeconds(0.3); checkNoErrors("sniper flips")
+    check(db.settings.sniperView == "flips" and dp.flist.frame:IsShown() and not dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(),
+      "Flips chip did not switch the view")
+    check(not dp.minProfitBox:IsShown() and not dp.maxPriceBox:IsShown(), "Flips: the Recommended limits should be hidden")
+    local ft = visibleTexts()
+    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "SELL AFTER CUT", "PROFIT", "MARGIN", "TRUST" }) do
+      check(ft:find(h, 1, true), "Flips: column header missing: " .. h)
+    end
+    -- trust is read at the selling AH from the playground's price history, so which rows are low-trust is not pinned
+    -- here: the shown and hidden rows together are the three items, and the hidden count is the low-trust rows
+    local data, low = dp:FlipData(), 0
+    for _, r in ipairs(data.rows) do if r.trust and r.trust.level == "low" then low = low + 1 end end
+    check(#data.rows == 3 and data.count == 3, "Flips: the three seeded items should all be rows, got " .. #data.rows)
+    check(low >= 1 and #dp.flips == 3 - low and dp.flipsHidden == low, "Flips: low-trust rows should be hidden and counted, got "
+      .. #dp.flips .. " shown, " .. tostring(dp.flipsHidden) .. " hidden, " .. low .. " low")
+    check((dp.infoFull or ""):find(low .. " low-trust hidden", 1, true), "Flips: the hidden count is not in the toolbar help: " .. tostring(dp.infoFull))
+    for _, r in ipairs(dp.flips) do
+      check(r.trust and r.trust.level ~= "low", "Flips: a low-trust row is shown without Show risky")
+    end
+    -- Show risky brings every row, with the count of hidden ones at zero
+    click(dp.riskyButton, "Show risky"); tickSeconds(0.3); checkNoErrors("sniper flips risky")
+    check(#dp.flips == 3 and dp.flipsHidden == 0, "Flips: Show risky should add the low-trust rows")
+    ft = visibleTexts()
+    check(ft:find("faction AH -> Blackwater", 1, true) and ft:find("Blackwater -> faction AH", 1, true),
+      "Flips: both directions should read faction AH -> Blackwater and back: " .. ft)
+    check(ft:find("Linen Cloth", 1, true) and ft:find("Runecloth", 1, true) and ft:find("Mithril Ore", 1, true), "Flips: the item names are missing")
+    for _, r in ipairs(dp.flips) do
+      local lv = A.Trust.LEVELS[r.trust.level].label
+      check(ft:find(lv .. " " .. r.trust.score, 1, true), "Flips: the trust (" .. lv .. " " .. r.trust.score .. ") of item " .. r.itemID .. " is not drawn")
+    end
+    check(ft:find("%+%d+%%") ~= nil, "Flips: the margin is not drawn")
+    check(ft:find("40 \194\183 today", 1, true), "Flips: the listed units and age are not drawn")
+    local row = rowWhere(function(d) return d.itemID == 2589 end)
+    check(row, "Flips: no clickable Linen Cloth row")
+    if row then
+      local rx, ry = row:GetCenter()
+      PG.mouseMove(rx, PG.SH - ry); tickSeconds(0.25)
+      check(visible(GameTooltip) and tipText():find("open the Blackwater and scan there", 1, true)
+        and tipText():find("Trust:", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
+      PG.mouseMove(1, 1); tickSeconds(0.1)
+      local shown, keptShow = nil, UIm.ShowItem
+      UIm.ShowItem = function(id) shown = id end
+      click(row, "flip row"); tickSeconds(0.2)
+      UIm.ShowItem = keptShow
+      check(shown == 2589, "Flips: clicking a row should open the item, got " .. tostring(shown))
+    end
+    click(dp.riskyButton, "Hide risky"); tickSeconds(0.2)
+    check(#dp.flips == 3 - low, "Flips: hiding risky should drop the low-trust rows again")
+    db.candles, db.candlesBW, db.settings.sniperShowRisky = keptC, keptBW, keptRisky
+    A.Data.Changed()
+    click(dp.picksChip, "Recommended"); tickSeconds(0.2); checkNoErrors("sniper flips back")
+    check(db.settings.sniperView == nil and dp.plist.frame:IsShown() and not dp.flist.frame:IsShown(), "Recommended chip did not leave Flips")
+  end
   click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
   check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
   check(visibleTexts():find("My list is empty", 1, true), "empty snipe list text missing")
@@ -4733,6 +4803,7 @@ do
   -- All recipes (FAL-440): every recipe none of the characters knows, also of professions none of them has; the
   -- profession filter narrows both scopes
   local nNow = #ll.rows
+  for _, r in ipairs(ll.all) do check(r.climb == nil and r.climbTo == nil, "Can learn now should not have computed any climb") end
   click(ll.allChip, "All recipes"); tickSeconds(0.2); checkNoErrors("can learn all recipes")
   check(A.UI.Settings().learnScope == "all" and #ll.rows > nNow, "All recipes should list more than Can learn now")
   local newProf
@@ -4776,6 +4847,49 @@ do
     check(tip:find("Your best:", 1, true) and tip:find("Friendly", 1, true), "and your best recorded standing: " .. tip)
     PG.mouseMove(1, 1); tickSeconds(0.2)
   end
+  -- Skill climb (FAL-446): recipes above your best skill, or of a profession nobody has, show what the climb costs
+  local climbCol
+  local whoCol
+  for i, c in ipairs(ll.list.columns) do if c.key == "climb" then climbCol = i elseif c.key == "who" then whoCol = i end end
+  check(climbCol ~= nil and not ll.list.off[climbCol], "All recipes should show the Climb column")
+  local realFair = A.Market.FairPrice
+  A.Market.FairPrice = function() return 100 end
+  local climbProf = newProf -- the profession nobody has; giveSkill gives this character its first 20 points
+  local function giveSkill(on)
+    db.profSkill[char][climbProf] = on and { cur = 20, max = 75, t = time() } or nil
+    dp:Refresh(); tickSeconds(0.2)
+  end
+  local function climbSkillPred(d) return d.status == "skill" and d.prof == climbProf and d.climb ~= nil end
+  local function climbNewPred(d) return d.status == "new" and d.climb ~= nil end
+  local function checkClimbRow(pred, what)
+    local row = showRow(pred, what .. " with its climb")
+    if row then
+      local d = row._pgData
+      local cell = textOf(cellOf(row, climbCol)) or ""
+      check(cell:find("%d") ~= nil and not cell:find("^[^%d]*%-[^%d]*$"), "the Climb cell should hold the climb's cost, not " .. cell)
+      check(d.climbFrom == (d.status == "skill" and 20 or 1) and d.climbTo == d.skill, "the climb runs from your best skill (or 1) to the recipe's")
+      local cx, cy = row:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
+      if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
+      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+    end
+  end
+  dp:Refresh(); tickSeconds(0.2)
+  checkClimbRow(climbNewPred, "a recipe of a profession nobody has")
+  giveSkill(true)
+  checkClimbRow(climbSkillPred, "a recipe above your best skill")
+  giveSkill(false)
+  local nCanRows = 0
+  for _, r in ipairs(ll.rows) do if r.status == "can" and not r.trainer then nCanRows = nCanRows + 1 end end
+  local canRow = showRow(function(d) return d.status == "can" and not d.trainer end, "a recipe you can learn now (" .. nCanRows .. " of " .. #ll.rows .. " rows, scope " .. tostring(A.UI.Settings().learnScope) .. ")")
+  if canRow then check((textOf(cellOf(canRow, climbCol)) or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "-", "a recipe you can learn now has no climb: " .. tostring(textOf(cellOf(canRow, climbCol)))) end
+  A.UI.Settings().learnScope = nil; ll:Apply(); tickSeconds(0.1)
+  check(ll.list.off[climbCol] == true, "Can learn now should leave the Climb column out")
+  A.UI.Settings().learnScope = "all"; ll:Apply(); tickSeconds(0.1)
+  check(not ll.list.off[climbCol], "All recipes should bring the Climb column back")
   A.UI.Settings().learnScope = nil; ll:Apply()
   for _, r in ipairs(ll.rows) do check(not r.trainer, "Can learn now should leave the trainer recipes (their skill is an estimate) to All recipes") end
   A.UI.Settings().learnScope = "all"; ll:Apply()
@@ -4789,23 +4903,33 @@ do
         sk.SetTheme(skin); win:SetSize(840, 498); sk.ApplyTextSize(text); tickSeconds(0.3)
         dp:Refresh(); tickSeconds(0.2)
         local where = skin .. " 840x498 text +" .. text
-        for _, pr in ipairs({ { trainerPred, "trainer" }, { repPred, "reputation" } }) do
-          local row = showRow(pr[1], "a " .. pr[2] .. " recipe at " .. where)
+        local hw = 0
+        for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
+        local lw = ll.list.frame:GetWidth()
+        check(hw <= lw + 1, "can learn all recipes " .. where .. ": the columns are wider than the list")
+        check((text > 0) == (ll.list.off[climbCol] == true), "can learn all recipes " .. where .. ": the Climb column shows at the stock text size only")
+        local function cellsHold(pred, what)
+          local row = showRow(pred, "a " .. what .. " recipe at " .. where)
           if row then
-            for _, i in ipairs({ srcCol, skillCol }) do
+            for _, i in ipairs({ srcCol, skillCol, climbCol, whoCol }) do
               local fs = cellOf(row, i)
-              if fs and visible(fs) then
+              if fs and visible(fs) and not ll.list.off[i] then
                 local lay = PG.textLayout(fs, fs:GetWidth())
-                check(lay and not lay.cut, "can learn " .. where .. ": the " .. pr[2] .. " row's " .. ll.list.columns[i].key .. " cell is cut: " .. tostring(textOf(fs)))
+                check(lay and not lay.cut, "can learn " .. where .. ": the " .. what .. " row's " .. ll.list.columns[i].key .. " cell is cut: " .. tostring(textOf(fs)))
               end
             end
           end
         end
+        for _, pr in ipairs({ { trainerPred, "trainer" }, { repPred, "reputation" }, { climbNewPred, "new climb" } }) do cellsHold(pr[1], pr[2]) end
+        giveSkill(true)
+        cellsHold(climbSkillPred, "skill climb")
+        giveSkill(false)
       end
     end
     sk.ApplyTextSize(0); sk.SetTheme("stone"); win:SetSize(w1, h1); tickSeconds(0.3)
-    dp:Refresh(); tickSeconds(0.2)
   end
+  A.Market.FairPrice = realFair
+  dp:Refresh(); tickSeconds(0.2)
   local pick
   for _, r in ipairs(openMenu(ll.profButton, "profession filter")) do
     if newProf and (r.txt:GetText() or ""):find("^" .. newProf .. " %(%d+%)$") then pick = r end
@@ -4823,8 +4947,17 @@ do
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
   local mv = view.pages.market
   local sel0 = mv.sel
+  local learnWin = A.UI.GetWindow()
   click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)
-  check(view.page == "market", "a Can learn row should open Market")
+  check(view.page ~= "market" and learnWin.peek and learnWin.peek.frame:IsVisible(), "a plain click on a Can learn row should peek at the item, not open Market")
+  learnWin.peek:Close()
+  do
+    local oldShift = IsShiftKeyDown
+    IsShiftKeyDown = function() return true end
+    click(rowWhere(function(d) return d.where ~= nil and d.itemName ~= nil end), "can learn row (shift)"); tickSeconds(0.2)
+    IsShiftKeyDown = oldShift
+  end
+  check(view.page == "market", "Shift-click on a Can learn row should open Market")
   mv:Select(sel0) -- later checks expect the Market item they left
   goTo("Crafts", "goldmaking"); tickSeconds(0.2)
   check(ll.frame:IsShown(), "Can learn stays open after Market")

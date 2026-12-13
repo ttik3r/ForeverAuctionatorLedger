@@ -74,16 +74,17 @@ end
 
 -- ## Spread ----------------------------------------------------------------------------------------
 
--- Median close and day counts of one item over the last `days` days (ending today), from both sides.
+-- Median close and day counts of one item over the last `days` days (ending today), from both sides, then the
+-- newest priced day and its candle (read-only: it carries the listed quantity `a` and the sample time `t`).
 local function readSide(byDay, today, days, set)
-  local closes, n = {}, 0
+  local closes, n, lastDay, last = {}, 0, nil, nil
   if byDay then
     for d = today - days + 1, today do
       local c = byDay[d]
-      if c and c.c then closes[#closes + 1] = c.c; n = n + 1; if set then set[d] = true end end
+      if c and c.c then closes[#closes + 1] = c.c; n = n + 1; lastDay, last = d, c; if set then set[d] = true end end
     end
   end
-  return median(closes), n
+  return median(closes), n, lastDay, last
 end
 
 local function confidence(paired, samples)
@@ -97,7 +98,8 @@ end
 -- (days with both prices), samples (min of the two day counts), enough (samples >= minSamples),
 -- confidence ("high": 3+ paired days, "medium": 3+ days on each side, "low"), premium (bw / home - 1),
 -- toHome = buy on Blackwater, sell at home: profit (home x (1 - home cut) - bw) and roi,
--- toBW = buy at home, sell on Blackwater: profit (bw x (1 - Blackwater cut) - home) and roi }.
+-- toBW = buy at home, sell on Blackwater: profit (bw x (1 - Blackwater cut) - home) and roi,
+-- homeDay / homeLast, bwDay / bwLast = the newest priced day on each side and its candle (read-only) }.
 -- Deposits are not part of the profit (they come back when the item sells).
 function B.Spread(itemKey, now, opts, db)
   opts = opts or {}
@@ -106,15 +108,16 @@ function B.Spread(itemKey, now, opts, db)
   local today = M.DayOf(now)
   local days, minS = opts.days or B.DAYS, opts.minSamples or B.MIN_SAMPLES
   local homeSet = {}
-  local home, hn = readSide((db.candles or {})[itemKey], today, days, homeSet)
+  local home, hn, homeDay, homeLast = readSide((db.candles or {})[itemKey], today, days, homeSet)
   local bwSet = {}
-  local bw, bn = readSide((db.candlesBW or {})[itemKey], today, days, bwSet)
+  local bw, bn, bwDay, bwLast = readSide((db.candlesBW or {})[itemKey], today, days, bwSet)
   if not home or not bw or home <= 0 or bw <= 0 then return nil end
   local paired = 0
   for d in pairs(bwSet) do if homeSet[d] then paired = paired + 1 end end
   local samples = math.min(hn, bn)
   local s = { key = itemKey, home = home, bw = bw, homeDays = hn, bwDays = bn, paired = paired, samples = samples,
-    enough = samples >= minS, confidence = confidence(paired, samples), premium = bw / home - 1 }
+    enough = samples >= minS, confidence = confidence(paired, samples), premium = bw / home - 1,
+    homeDay = homeDay, homeLast = homeLast, bwDay = bwDay, bwLast = bwLast }
   local pHome = home * (1 - U.Cut("faction")) - bw
   local pBW = bw * (1 - U.Cut("blackwater")) - home
   s.toHome = { profit = pHome, roi = pHome / bw }
@@ -170,6 +173,79 @@ function B.Candidates(db, now, opts)
   local list = spreads(db, now, opts)
   local min = A.Market.MinDealProfit(db.settings)
   return { toHome = ranked(list, "toHome", limit, min), toBW = ranked(list, "toBW", limit, min), count = #list }
+end
+
+-- ## Flips -------------------------------------------------------------------------------------------
+
+-- When the newest price of a side was taken: its candle's sample time when stored, else the end of its day (so at
+-- least that old); nil for a price of today with no sample time ("today").
+local function priceTime(day, candle, today)
+  if candle and candle.t then return tonumber(candle.t) end
+  if day and day < today then return A.Market.DayStart(day + 1) end
+  return nil
+end
+
+-- The item id of a row, and the name of a key that has no item (a pet): the shown rows get their item name from the page.
+local function itemOf(r)
+  local d = A.Market.ParseKey(r.key)
+  r.itemID = (d.kind == "item" or d.kind == "gear") and d.itemID or nil
+  r.name = not r.itemID and (d.kind == "name" and d.name or r.key) or nil
+  return r
+end
+
+local DIRS = { "toBW", "toHome" }
+
+local function trustOf(s, itemID, sellAH, buy, cut, now)
+  if not (itemID and A.Trust) then return nil end
+  -- our own candles only: Auctionator's one history mixes both houses' lows into the faction usual price
+  local ok, ctx = pcall(A.Trust.Context, itemID, now, nil, sellAH, s.key, { noHistory = true })
+  if not ok then return nil end
+  local ok2, t = pcall(A.Trust.Assess, ctx, buy, cut, { flip = true })
+  return ok2 and t or nil
+end
+
+-- Every item with prices on both AHs that is cheaper on one than it resells for on the other, both directions (the
+-- 14-day medians of Spread, after the cut of the selling AH), best profit first, no row cap. A row is one item in
+-- one direction, from at least the minimum deal profit (Market.MinDealProfit). opts = { days, minSamples }.
+-- Returns { rows, count (items compared) }; row = { key, itemID, name, dir ("toBW" = buy at home, sell on Blackwater;
+-- "toHome" = buy on Blackwater, sell at home), buyAH, sellAH ("faction" | "blackwater"), buy, sell (14-day medians),
+-- afterCut (sell less the selling AH's cut), cut, profit, roi (profit / buy), listed (units on the buy side at its
+-- newest price, nil when unknown), priceAt (when that price was taken, nil = today: the page turns it into an age), samples, paired, confidence,
+-- trust (Trust.Assess on the selling AH's data at the buy price; nil without an item id) }.
+-- Trust is read for the profitable rows only (one Trust.Context each): call once per refresh, not per frame.
+function B.Flips(db, now, opts)
+  opts = opts or {}
+  local list = spreads(db, now, opts)
+  local min = A.Market.MinDealProfit(db.settings)
+  local today = A.Market.DayOf(now)
+  local cuts, rows = { faction = U.Cut("faction"), blackwater = U.Cut("blackwater") }, {}
+  for _, s in ipairs(list) do
+    for _, dir in ipairs(DIRS) do
+      local d = s[dir]
+      if d.profit > 0 and d.profit >= min then
+        local toBW = dir == "toBW"
+        local buyAH, sellAH = toBW and "faction" or "blackwater", toBW and "blackwater" or "faction"
+        local buy, sell = toBW and s.home or s.bw, toBW and s.bw or s.home
+        local day, candle = toBW and s.homeDay or s.bwDay, toBW and s.homeLast or s.bwLast
+        local at = priceTime(day, candle, today)
+        -- the buy price must be as fresh as a Sniper deal's (DealMath.MAX_AGE): an older one is a guess, not a flip
+        if not (at and now - at > A.DealMath.MAX_AGE * 86400) then
+          local r = itemOf({ key = s.key, dir = dir, buyAH = buyAH, sellAH = sellAH, buy = buy, sell = sell,
+            cut = cuts[sellAH], profit = d.profit, roi = d.roi, listed = candle and candle.a, priceAt = at,
+            samples = s.samples, paired = s.paired, confidence = s.confidence })
+          r.afterCut = sell * (1 - r.cut)
+          r.trust = trustOf(s, r.itemID, sellAH, buy, r.cut, now)
+          rows[#rows + 1] = r
+        end
+      end
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    if a.key ~= b.key then return a.key < b.key end
+    return a.dir < b.dir
+  end)
+  return { rows = rows, count = #list }
 end
 
 -- Median Blackwater premium over the home price (0.45 = 45% higher) across items seen on both.
