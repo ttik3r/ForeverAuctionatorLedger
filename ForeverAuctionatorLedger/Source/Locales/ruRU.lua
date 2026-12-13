@@ -2746,7 +2746,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["The cheapest now"] = "Самая дешёвая сейчас"
   L["%sCheapest now:%s %s %s a slot"] = "%sСамая дешёвая сейчас:%s %s %s за ячейку"
   L["disenchant"] = "распыление"
-  L["%s%s %sbeats%s %s"] = "%s%s %sвыгоднее%s %s"
+  L["%s%s %sbeats%s %s %s"] = "%s%s %sвыгоднее%s %s %s"
   L["VENDOR"] = "ТОРГОВЕЦ"
   L["DISENCHANT"] = "РАСПЫЛИТЬ"
   L["DESTROY"] = "УНИЧТОЖИТЬ"

@@ -2746,7 +2746,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["The cheapest now"] = "La más barata ahora"
   L["%sCheapest now:%s %s %s a slot"] = "%sMás barata ahora:%s %s %s por casilla"
   L["disenchant"] = "desencantar"
-  L["%s%s %sbeats%s %s"] = "%s%s %ssupera a%s %s"
+  L["%s%s %sbeats%s %s %s"] = "%s%s %ssupera a%s %s %s"
   L["VENDOR"] = "VENDEDOR"
   L["DISENCHANT"] = "DESENCANTAR"
   L["DESTROY"] = "DESTRUIR"

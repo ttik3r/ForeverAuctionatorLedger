@@ -36,6 +36,7 @@ return function(A, eq, fresh, NOW)
   -- ## Text: the runner-up and the margin, no chance (the sell chance line has it)
   local up = RUtext({ best = "ah", runner = "de", runnerNet = 4400, margin = 12610 })
   eq(up:find("AH", 1, true) ~= nil and up:find("beats", 1, true) ~= nil and up:find("disenchant", 1, true) ~= nil
+    and up:find(A.Util.CoinsShort(4400), 1, true) ~= nil
     and up:find("+" .. A.Util.CoinsShort(12610), 1, true) ~= nil, true, "AH beats disenchant: " .. up)
   eq(up:find("sells", 1, true), nil, "no chance in the runner-up line")
   local dn = RUtext({ best = "vendor", runner = "ah", runnerNet = 700, margin = 300 })

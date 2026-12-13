@@ -2746,7 +2746,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["The cheapest now"] = "当前最便宜"
   L["%sCheapest now:%s %s %s a slot"] = "%s当前最便宜：%s %s 每格 %s"
   L["disenchant"] = "分解"
-  L["%s%s %sbeats%s %s"] = "%s%s %s胜过%s %s"
+  L["%s%s %sbeats%s %s %s"] = "%s%s %s胜过%s %s %s"
   L["VENDOR"] = "商人"
   L["DISENCHANT"] = "分解"
   L["DESTROY"] = "摧毁"

@@ -345,7 +345,7 @@ local WAY_NAME = { ah = L["AH"], vendor = L["vendor"], de = L["disenchant"] }
 local WAY_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["Vendor"], de = "|cffa335ee" .. L["Disenchant"] }
 function T.RunnerUpText(v)
   if not (v and v.runner) then return nil end
-  return { text = L["%s%s %sbeats%s %s"]:format(WAY_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner]),
+  return { text = L["%s%s %sbeats%s %s %s"]:format(WAY_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
     right = C_UP .. "+" .. money(v.margin) .. C_END }
 end
 
@@ -402,6 +402,7 @@ function T.DisenchantLines(d)
     or d.source == "estimate" and L["estimate"]
     or d.mats and L["Auctionator, materials not priced"] or "Auctionator"
   local out = { { text = C_GREY .. L["Disenchant"] .. " (" .. src .. ")" .. C_END, right = money(d.net) } }
+  local keep = d.ah and 1 - U.Cut(d.ah) or 1 -- rows after the AH cut, like the header
   local function qualityColor(id)
     local ok, q = pcall(C_Item and C_Item.GetItemQualityByID or error, id)
     local c = ok and q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
@@ -412,7 +413,7 @@ function T.DisenchantLines(d)
     local name = (A.Market.NameOf and A.Market.NameOf(m.id)) or L["item %s"]:format(m.id)
     local color = qualityColor(m.id)
     local lo, hi = m.low or m.qty, m.high or m.qty
-    local value = m.price and m.price > 0 and money(U.Round(m.price * (m.qty or (lo + hi) / 2) * m.chance))
+    local value = m.price and m.price > 0 and money(U.Round(m.price * (m.qty or (lo + hi) / 2) * m.chance * keep))
       or (C_GREY .. L["no price"] .. C_END)
     out[#out + 1] = { text = T.DE_INDENT .. itemIcon(m.id) .. color .. name .. C_END .. " " .. C_GREY
       .. rangeText(lo, hi) .. "x " .. U.Round(m.chance * 100) .. "%" .. C_END, right = value }
