@@ -245,21 +245,27 @@ local function skillOf(db, char, prof, skills)
   return s or nil
 end
 
--- known, can: the characters (of chars, default RS.Chars) that know the row's recipe, and those that do not but
--- have its profession at the skill it needs. knowers: optional { [char] = RS.Knower fn }, skills: optional skill
--- memo (skillOf), both reused across rows.
+-- known, can, short: the characters (of chars, default RS.Chars) that know the row's recipe, those that do not but
+-- have its profession at the skill it needs, and those with the skill whose recorded standing is below the one the
+-- recipe needs (a standing nobody recorded does not count against a character). knowers: optional { [char] = RS.Knower
+-- fn }, skills: optional skill memo (skillOf), both reused across rows.
 function RS.Who(db, row, chars, knowers, skills)
-  local known, can = {}, {}
+  local known, can, short = {}, {}, {}
+  local rep = type(db.reputation) == "table" and row.faction and row.rep and db.reputation
   for _, c in ipairs(chars or RS.Chars(db)) do
     local k = knowers and knowers[c]
     if not k then k = RS.Knower(db, c); if knowers then knowers[c] = k end end
     if k(row) then known[#known + 1] = c
     elseif row.prof and row.skill then
       local s = skillOf(db, c, row.prof, skills)
-      if s and s >= row.skill then can[#can + 1] = c end
+      if s and s >= row.skill then
+        local r = rep and rep[c]
+        local st = type(r) == "table" and r[row.faction]
+        if type(st) == "number" and st < row.rep then short[#short + 1] = c else can[#can + 1] = c end
+      end
     end
   end
-  return known, can
+  return known, can, short
 end
 
 -- ## Profit and payback ----------------------------------------------------------------------------------------
@@ -506,6 +512,16 @@ end
 -- table, so the reputation recorder never builds that).
 function RS.Factions() return A.RecipeFactions or {} end
 
+-- The client's own name of a faction, as the recorder read it this session (RS.SetFactionName); the English name
+-- from the data until then.
+local factionNames = {}
+function RS.SetFactionName(id, name)
+  if type(id) ~= "number" or type(name) ~= "string" or name == "" or factionNames[id] == name then return false end
+  factionNames[id] = name
+  return true
+end
+function RS.FactionName(id) return factionNames[id] or RS.Factions()[id] end
+
 -- The name of a standing id: the client's own word (FACTION_STANDING_LABEL<id>, in its language) when it has one.
 function RS.StandingLabel(id)
   local g = type(id) == "number" and _G["FACTION_STANDING_LABEL" .. id]
@@ -526,14 +542,14 @@ end
 
 -- "Needs Honored with Timbermaw Hold" for a row that needs a standing, else nil.
 function RS.RepText(row)
-  local name = row.faction and row.rep and RS.Factions()[row.faction]
+  local name = row.faction and row.rep and RS.FactionName(row.faction)
   return name and L["Needs %s with %s"]:format(RS.StandingLabel(row.rep), name) or nil
 end
 
 -- What the row's standing asks and how far you are: { faction, name, need (standing id), label, best = { char,
 -- standing, label } (the highest standing any of chars recorded), met (best >= need) } or nil for a row that needs none.
 function RS.Rep(db, row, chars)
-  local name = row.faction and row.rep and RS.Factions()[row.faction]
+  local name = row.faction and row.rep and RS.FactionName(row.faction)
   if not name then return nil end
   local out = { faction = row.faction, name = name, need = row.rep, label = RS.StandingLabel(row.rep) }
   local all = type(db.reputation) == "table" and db.reputation or {}
@@ -548,9 +564,10 @@ function RS.Rep(db, row, chars)
   return out
 end
 
--- "Your best: Aldric, Friendly" for a row's RS.Rep, or nil when no standing is recorded.
+-- "Your best: Aldric, Friendly" for a row's RS.Rep; "Standing not recorded yet: counted as enough." when none is.
 function RS.StandingText(rep, chars)
-  if not (rep and rep.best) then return nil end
+  if not rep then return nil end
+  if not rep.best then return L["Standing not recorded yet: counted as enough."] end
   return L["Your best: %s, %s"]:format(RS.Names({ rep.best.char }, chars, 1), rep.best.label)
 end
 
@@ -602,9 +619,10 @@ function RS.SourceLabel(row, onAH)
   elseif row.kind == "drop" then s = L["Drop"]
   elseif row.kind == "quest" then s = L["Quest"] end
   if onAH then return s and L["AH, %s"]:format(s) or L["AH"] end
-  s = s or L["Not seen yet"]
-  if RS.RepText(row) then return L["%s, %s"]:format(s, RS.StandingLabel(row.rep)) end -- bought with the standing: the AH needs none
-  return s
+  -- the standing goes after a known source ("Vendor, Honored"; the AH needs none); with no source seen yet the
+  -- tooltip has it
+  if s and RS.RepText(row) then return L["%s, %s"]:format(s, RS.StandingLabel(row.rep)) end
+  return s or L["Not seen yet"]
 end
 
 -- Character list for a line: "A, B" or "A, B +3".
@@ -626,11 +644,11 @@ function RS.ForTooltip(db, itemID, ahPrice)
   local row = RS.Get(db, itemID)
   if not row then return nil end
   local chars = RS.Chars(db)
-  local known, can = RS.Who(db, row, chars)
+  local known, can, short = RS.Who(db, row, chars)
   local where, classic = RS.WhereText(row)
   local buy, sell = A.Crafting.Chains(db)
   local q = RS.Quote(db, row, buy, sell, ahPrice, RS.FavorRate(db))
-  return { row = row, where = where, classic = classic, known = known, can = can, chars = chars,
+  return { row = row, where = where, classic = classic, known = known, can = can, short = short, chars = chars,
     profit = q.profit, price = q.price, payback = q.payback, rep = RS.Rep(db, row, chars) }
 end
 
@@ -667,26 +685,33 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   end
   -- status and who of a row for the characters that can learn it
   local function place(row)
-    local known, can = RS.Who(db, row, chars, knowers, skills)
+    local known, can, short = RS.Who(db, row, chars, knowers, skills)
     if #can == 0 and #known > 0 then return nil end
     local b = best[row.prof]
-    local status = #can > 0 and "can" or b and "skill" or "new"
+    local status = #can > 0 and "can" or #short > 0 and "standing" or b and "skill" or "new"
     local who
     if status == "can" then who = firstNames(can)
+    elseif status == "standing" then -- the character with the skill and the highest standing: "Aldric is Friendly"
+      local top, topS = short[1], db.reputation[short[1]][row.faction]
+      for i = 2, #short do
+        local st = db.reputation[short[i]][row.faction]
+        if st > topS then top, topS = short[i], st end
+      end
+      who = L["%s is %s"]:format(first[top] or top, RS.StandingLabel(topS))
     elseif status == "skill" then who = L["%s %d/%d"]:format(first[b.char] or b.char, b.skill, row.skill)
     else who = L["New profession"] end
     -- a trainer row's skill is an estimate: its number, the last in the text, reads ~N
     if row.skillEst and status == "skill" then who = (who:gsub("(%d+)$", "~%1")) end
-    return status, who, can, b
+    return status, who, can, b, short
   end
   for itemID in pairs(D.recipes) do
     local row = RS.Get(db, itemID)
-    local status, who, can, b = place(row)
+    local status, who, can, b, short = place(row)
     if status then
       local q = RS.Quote(db, row, buy, sell, ahPrice, favor)
       local where, classic = RS.WhereText(row)
       rows[#rows + 1] = { id = itemID, itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof,
-        skill = row.skill, status = status, chars = can, best = status == "skill" and b or nil, who = who, where = where,
+        skill = row.skill, status = status, chars = can, short = short, best = status == "skill" and b or nil, who = who, where = where,
         source = RS.SourceLabel(row, q.ah ~= nil), classic = classic, kind = row.kind, ah = q.ah,
         favor = q.favor, favorGold = q.favorGold, profit = q.profit, price = q.price, payback = q.payback,
         rep = RS.Rep(db, row, chars) }

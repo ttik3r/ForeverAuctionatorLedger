@@ -176,6 +176,8 @@ async function build() {
     const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
     const made = creates.get(a.Spell), mats = reagents.get(a.Spell);
     if (made && !inClient.has(made[0])) { skip("product is not an item in the Forever client"); continue; }
+    // Classic's skill cap is 300: a craft that turns yellow above it is a quest or discovery craft, not a trainer's.
+    if (yellow > 300) { skip("yellow above the skill cap of 300 (a quest or discovery craft)"); continue; }
     if (!made || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
     trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, out: made[0], outQty: made[1], reagents: mats });
   }

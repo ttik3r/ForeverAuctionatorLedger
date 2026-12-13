@@ -30,7 +30,7 @@ end
 --   "flip" a Flips row (Blackwater.Flips)
 -- Returns { kind, itemID, facts = { { key, label, text }, ... }, trust = { score, level, label, color, checks }|nil,
 -- note = text|nil }. facts, in order: lowest (the listing or price to buy at), value (the normal value, a 14-day
--- median), cut (the value after the AH cut), profit, age. trust.checks are { status, points, text } in the order of the
+-- median), cut (the value after the AH cut), profit, age (a pick has none: its price is always today's). trust.checks are { status, points, text } in the order of the
 -- score; status "ok" passed, "warn" or "bad" did not, "unknown" has no data. now: seconds, default time().
 function D.Build(kind, row, now)
   now = now or time()
@@ -51,7 +51,6 @@ function D.Build(kind, row, now)
     fact("value", L["Usual price"], coins(row.value))
     fact("cut", L["Safe price after the %.0f%% cut"]:format(cut * 100), coins(A.Market.AfterCut(row.safe, nil, cut)))
     fact("profit", L["Profit"], profitText(row.profit, row.current))
-    fact("age", L["Price age"], L["Seen today in Auctionator"])
     if not trust and A.Trust then
       local ok, ctx = pcall(A.Trust.Context, row.itemID, now, nil, nil, row.key)
       if ok then

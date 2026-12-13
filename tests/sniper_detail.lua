@@ -54,7 +54,7 @@ return function(A, eq, fresh, NOW)
   eq(cutLabel:find("Safe price", 1, true) ~= nil, true, "pick: the cut line says it is the safe price")
   eq(select(2, fact(m, "value")), "Usual price", "pick: the value is the usual price, as in the table")
   eq(math.floor(A.Market.AfterCut(900, nil, pcut) - 600 + 0.5), math.floor(pprofit + 0.5), "pick: the cut line less the price is the row's profit")
-  eq(fact(m, "age"), "Seen today in Auctionator", "pick: the price was seen today")
+  eq(fact(m, "age"), nil, "pick: no age line, a Recommended price is always today's")
   eq(m.trust ~= nil and type(m.trust.score) == "number" and #m.trust.checks > 0, true, "pick: a trust is read for it")
   eq(pick.trust, nil, "pick: the row itself is left alone")
 

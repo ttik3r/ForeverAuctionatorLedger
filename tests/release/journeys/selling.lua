@@ -259,7 +259,7 @@ return {
       end
       P.eq(#db.other, 0, "the sale's gold is not counted again as other gold")
       P.open("ledger")
-      P.see("WHERE GOLD CAME FROM")
+      P.see("Where gold came from")
       P.look("Ledger after the sale")
     end,
   },

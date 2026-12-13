@@ -996,13 +996,15 @@ local function nameLoaded() nameEpoch = nameEpoch + 1 end
 A.Events.Register("GET_ITEM_INFO_RECEIVED", nameLoaded)
 A.Events.Register("ITEM_DATA_LOAD_RESULT", nameLoaded)
 
--- Ask the client to load an item once per session; the view refreshes on the load event.
+-- Ask the client to load an item once per session; the view refreshes on the load event. True when it asked just now,
+-- false when the item was asked for before (or has no id).
 function M.RequestName(itemID)
-  if not itemID or requested[itemID] then return end
+  if not itemID or requested[itemID] then return false end
   requested[itemID] = true
   if C_Item and C_Item.RequestLoadItemDataByID then
     if pcall(C_Item.RequestLoadItemDataByID, itemID) then M.waiting = true end
   end
+  return true
 end
 
 -- Descriptor for an item key: our record when we have one (ours = OurItems map), else the parsed
@@ -1024,6 +1026,55 @@ function M.Resolve(key, ours)
   item.displayName = M.DisplayName(item, M.NameOf)
   if not item.displayName and item.itemID then M.RequestName(item.itemID) end
   return item
+end
+
+-- ## Gear variants (FAL-449) -------------------------------------------------------
+
+-- Auctionator keeps one price entry per version of a piece of gear: "g:<id>:<item level>" for gear that scales with its
+-- level, "gr:<id>:<suffix>" for random-suffix gear ("of the Bear"). Groups the keys of `keys` (an iterator) by item id:
+-- map item id -> list of { key, kind ("g" | "gr"), variant (the key's last part), ilvl (g keys only) }, item level
+-- versions first by level, then the suffix versions by suffix.
+local function variantBefore(a, b)
+  if a.kind ~= b.kind then return a.kind == "g" end
+  if a.kind == "g" then
+    if a.ilvl ~= b.ilvl then return (a.ilvl or math.huge) < (b.ilvl or math.huge) end
+  else
+    local x, y = tonumber(a.variant), tonumber(b.variant)
+    if x and y and x ~= y then return x < y end
+    if (x ~= nil) ~= (y ~= nil) then return x ~= nil end
+  end
+  return a.key < b.key
+end
+
+function M.GroupVariants(keys)
+  local map = {}
+  for key in keys do
+    local pre, id, v = key:match("^(g[r]?):(%d+):(.+)$")
+    if pre then
+      id = tonumber(id)
+      local list = map[id]
+      if not list then list = {}; map[id] = list end
+      list[#list + 1] = { key = key, kind = pre, variant = v, ilvl = pre == "g" and tonumber(v) or nil }
+    end
+  end
+  for _, list in pairs(map) do table.sort(list, variantBefore) end
+  return map
+end
+
+-- The versions Auctionator prices, by item id (see GroupVariants): one map built from the price database once and kept while
+-- History.Stamp holds (a minute, or five seconds without a tracking stamp, as the search index). The map and its lists are
+-- shared, callers must not change them. A caller that looks up many items takes the map once.
+local variantMap, variantStamp, variantAt
+local NO_VARIANTS = {}
+function M.VariantMap()
+  local H = A.History
+  if not (H and H.Keys and H.Stamp) then return NO_VARIANTS end
+  local stamp, follows = H.Stamp()
+  local now = time()
+  if not variantMap or stamp ~= variantStamp or now - variantAt >= (follows and KEYS_TTL or KEYS_TTL_LOOSE) then
+    variantMap, variantStamp, variantAt = M.GroupVariants(H.Keys()), stamp, now
+  end
+  return variantMap
 end
 
 -- ## Item facts and the search filters (FAL-448) ----------------------------------

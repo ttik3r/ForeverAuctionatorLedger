@@ -345,7 +345,7 @@ do
   local fp = view.pages.farming
   check(fp.view == "gathering", "Farming should open on Gathering")
   local t = visibleTexts()
-  for _, s in ipairs({ "GATHERS", "VALUE GOT", "GOLD PER HOUR", "BEST PLACE", "WHERE", "Items got", "Trips", "What to gather" }) do
+  for _, s in ipairs({ "GATHERS", "VALUE GOT", "Gold per hour", "Best place", "WHERE", "Items got", "Trips", "What to gather" }) do
     check(t:find(s, 1, true), "Farming Gathering should show " .. s)
   end
   check(#fp.places.rows > 0 or (fp.places.data and #fp.places.data > 0) or rowWhere(function(d) return d.place ~= nil end),
@@ -540,7 +540,7 @@ do
   click(visibleButton("Mobs & Drops"), "Mobs & Drops view"); tickSeconds(0.3)
   check(fp.view == "mobs" and A.DB.Get().settings.farmingView == "mobs", "the Mobs & Drops view is shown and remembered")
   t = visibleTexts()
-  for _, s in ipairs({ "LOOTED", "COIN", "GOLD PER HOUR", "BEST MOB", "WHERE TO FARM", "FIND LOOT", "Open world", "Loot", "Runs" }) do
+  for _, s in ipairs({ "LOOTED", "COIN", "Gold per hour", "Best mob", "Where to farm", "Find loot", "Open world", "Loot", "Runs" }) do
     check(t:find(s, 1, true), "Mobs & Drops should show " .. s)
   end
   check(not visible(fp.kindChips.all), "the gather chips hide in Mobs & Drops")
@@ -897,11 +897,11 @@ end
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "ON THE AH", "PROFIT CURVE", "Auction house", "Total",
-  "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
+for _, label in ipairs({ "Today", "On the AH", "Profit curve", "Auction house", "Total",
+  "Net worth", "Recent activity", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
-check(#lp.tiles == 3 and not t:find("THIS WEEK", 1, true) and not t:find("NEXT MOVE", 1, true),
+check(#lp.tiles == 3 and not t:find("This week", 1, true) and not t:find("Next move", 1, true),
   "Simple Ledger shows only its three tiles")
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
 do -- AHL-167: every range-dependent header names the range; the chip follows the mode default, the dropdown and the size
@@ -913,12 +913,22 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
     local function has(head)
       return tx:find(head .. " · " .. longName, 1, true) or tx:find(head .. " · " .. short, 1, true)
     end
-    check(has("NET"), where .. ": the Net tile does not name the range")
-    if lp:Layout() == "detailed" then
-      check(has("NEXT MOVE") or has("NEXT"), where .. ": the Next move tile does not name the range")
+    -- a panel's title and its range chip are two font strings: sentence case, the chip small and muted (FAL-460)
+    local function titled(panel, ...)
+      local ti = panel.title
+      local shown = (ti:GetText() or "") .. (ti.chip:GetText() or "")
+      for _, head in ipairs({ ... }) do
+        if shown == head .. " · " .. longName or shown == head .. " · " .. short then return true end
+      end
     end
-    check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
-    check(has("WHERE GOLD CAME FROM") or has("SOURCES"), where .. ": where gold came from does not name the range")
+    check(has("Net"), where .. ": the Net tile does not name the range")
+    if lp:Layout() == "detailed" then
+      check(has("Next move") or has("Next"), where .. ": the Next move tile does not name the range")
+    end
+    check(titled(lp.panels[2], "Profit curve", "Profit"), where .. ": the Profit curve does not name the range")
+    check(titled(lp.panels[3], "Where gold came from", "Sources"), where .. ": where gold came from does not name the range")
+    check(lp.panels[2].title.chip._ahlColor == Sk.C.muted and lp.panels[2].title._ahlColor == Sk.C.label,
+      where .. ": a panel title is the label colour with a muted range chip")
   end
   do -- headings side by side shorten together: a later step can be forced
     local fs = { t = "" }
@@ -982,7 +992,8 @@ do -- FAL-457/458: a source's colour is its skin's category colour, apart from t
         if not outRow and (r.d.out or 0) > 0 and not r.d.excluded then outRow = r end
       end
     end
-    check(ahRow and ahRow.dot._ahlC == C.catAh and rgbIs(ahRow.dot._color, C.catAh), skin .. ": the Auction house dot is not the AH category colour")
+    check(ahRow and ahRow.catBar._ahlC == C.catAh and ahRow.catEdge._ahlC == C.catAh and rgbIs(ahRow.catBar._color, C.catAh),
+      skin .. ": the Auction house bar is not the AH category colour")
     check(outRow and outRow.out:GetText():find("|c" .. Sk.Hex(C.muted), 1, true),
       skin .. ": the Out column of Where gold came from is not muted")
     local ahTile
@@ -1010,6 +1021,27 @@ do -- FAL-457/458: a source's colour is its skin's category colour, apart from t
   end
   Sk.SetTheme("stone"); tickSeconds(0.3)
 end
+do -- FAL-459: a category bar behind each source's label, as wide as the source's share of the largest in or out
+  local rows = {}
+  for _, r in ipairs(lp.sourceRows) do
+    if r:IsShown() and r.d and r.d.color and not r.d.excluded then rows[#rows + 1] = r end
+  end
+  check(#rows >= 2, "the sources panel shows two sources with a category bar, got " .. #rows)
+  local strict
+  for _, r in ipairs(rows) do
+    check(r.catBar:IsShown() and r.catEdge:GetWidth() == 2, "a source row lacks its category bar and 2 px edge")
+  end
+  for _, a in ipairs(rows) do
+    for _, b in ipairs(rows) do
+      if math.max(a.d.inn, a.d.out) > math.max(b.d.inn, b.d.out) then
+        check(a.catBar:GetWidth() >= b.catBar:GetWidth(), "a bigger source should not get a narrower bar: " .. a.d.label .. " vs " .. b.d.label)
+        strict = strict or a.catBar:GetWidth() > b.catBar:GetWidth()
+      end
+    end
+  end
+  check(strict, "a bigger source should get a wider bar")
+  check(not lp.sourceTotal.catBar:IsShown(), "the total row has no category bar")
+end
 check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
 do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
   local tx = visibleTexts()
@@ -1024,7 +1056,8 @@ do -- net worth columns: cash, the four categories ("?" until a character has a 
   check(row, "no net worth row")
   if row then
     local db, c = A.DB.Get(), row.d.char
-    check(row.cells[2]:GetText():find("?", 1, true), "a character without a breakdown should show ? under MATS")
+    check(row.cells[2]:GetText():find(A.UI.UNKNOWN, 1, true) and not row.cells[2]:GetText():find("?", 1, true),
+      "a character without a breakdown should show a dim dash under MATS")
     local newest = 0
     for d in pairs(db.worth[c] or {}) do if d > newest then newest = d end end
     db.inv[c].worth = { t = newest * 86400, mat = 6000000, gear = 3000000, cons = 0, other = 1000000 }
@@ -1045,7 +1078,7 @@ do -- net worth columns: cash, the four categories ("?" until a character has a 
     A.Inventory.SetMailGold(db, c, 0, time()); win:SetSize(w1, h1); A.Data.Changed(); tickSeconds(0.25)
     check(not visibleTexts():find("MAIL", 1, true), "the MAIL column should go with the mailbox gold")
     row = worthRow(c)
-    check(visibleTexts():find("TOTAL", 1, true), "net worth panel lacks the total row")
+    check(visibleTexts():find("Total", 1, true), "net worth panel lacks the total row")
     -- six-figure gold fits its cell, per character and in the account total; partial category sums are dimmed
     for d in pairs(db.gold[c]) do db.gold[c][d] = 1234567890 end
     A.Data.Changed(); tickSeconds(0.5)
@@ -1261,6 +1294,31 @@ do -- where gold came from: the AH row first, the total under the rows
   local last
   for _, r in ipairs(lp.sourceRows) do if visible(r) then last = r end end
   check(last and last:GetBottom() >= lp.sourceTotal:GetTop() - 1, "the source rows run into the total")
+end
+do -- FAL-459: after a text size and a skin change every Ledger panel's first row still sits S.HeadH() under its top
+  local Sk, DD = A.UI.Skin, A.DeskData
+  local layout0 = DD.Layout(A.UI.Settings(), A.Mode.Pro())
+  local function under(el, panel, want, what, where)
+    if not (visible(el) and visible(panel)) then return 0 end
+    local d = panel:GetTop() - el:GetTop()
+    check(math.abs(d - want) <= 1, where .. ": " .. what .. " sits " .. tostring(d) .. " px under its panel's top, not " .. want)
+    return 1
+  end
+  for _, layout in ipairs({ "simple", "detailed" }) do
+    click(lp.layoutButtons[layout], layout .. " layout"); tickSeconds(0.3)
+    for _, step in ipairs({ { 3, "terminal" }, { 0, "stone" } }) do
+      Sk.ApplyTextSize(step[1]); tickSeconds(0.1)
+      Sk.SetTheme(step[2]); tickSeconds(0.3)
+      local where, head = layout .. " " .. step[2] .. " +" .. step[1], Sk.HeadH()
+      local n = under(lp.chartButtons.profit, lp.chartButtons.profit:GetParent(), head, "the chart's Profit button", where)
+        + under(lp.sourceRows[1], lp.sourceRows[1]:GetParent(), head + Sk.PanelRowH(), "the first source row", where)
+        + under(lp.wealth.head, lp.wealth.panel, head, "Wealth's head row", where)
+        + under(lp.flow.head, lp.flow.panel, head, "Where gold came from's head row", where)
+      check(n >= (layout == "simple" and 2 or 3), where .. ": only " .. n .. " Ledger panels to check")
+    end
+  end
+  lp:SetLayout(layout0); tickSeconds(0.3)
+  checkNoErrors("panel heads follow the text size and skin")
 end
 checkNoErrors("ledger open")
 
@@ -2254,11 +2312,11 @@ do
   local ws = A.Wallet.Series(db, nil, A.Market.StartT(A.UI.Range(), now), now, A.UI.Extra().realm)
   check(#lp.goldChart.spec.points == #ws and #ws > 0 and lp.goldChart.spec.price, "the Gold view should draw the gold held per day of the range")
   check(panel.total:GetText():find(A.Util.CoinsShort(ws[#ws].value), 1, true), "the Gold view's head should show the gold held now")
-  check(visibleTexts():find("YOUR GOLD", 1, true) and not visibleTexts():find("PROFIT CURVE", 1, true), "the Gold view should name itself")
+  check(visibleTexts():find("Your gold", 1, true) and not visibleTexts():find("Profit curve", 1, true), "the Gold view should name itself")
   check(lp.chartButtons.gold.selected and not lp.chartButtons.profit.selected, "the Gold button should read as picked")
   check(lp:Export():match("^[^\n]*") == "Date,Gold,Change", "the Gold view should export Date, Gold, Change")
   click(lp.chartButtons.profit, "Profit"); checkNoErrors("Ledger chart: Profit")
-  check(lp:ChartView() == "profit" and visible(lp.chart.frame) and not visible(lp.goldChart.frame) and visibleTexts():find("PROFIT", 1, true),
+  check(lp:ChartView() == "profit" and visible(lp.chart.frame) and not visible(lp.goldChart.frame) and visibleTexts():find("Profit curve", 1, true),
     "the Profit button should bring the profit curve back")
   check(not lp:Export():match("^[^\n]*"):find("Gold", 1, true), "the Profit view should export its own columns")
   -- a Net worth row picks its character in Filters and shows Net worth, on the Ledger page
@@ -2288,7 +2346,7 @@ do
     check(lp:ChartView() == "worth" and visible(lp.goldChart.frame) and not visible(lp.chart.frame), "the Net worth button should show the Net worth view")
     check(#nw > 0 and #lp.goldChart.spec.points == #nw and lp.goldChart.spec.points[#nw].value == nw[#nw].value, "the Net worth view should draw gold plus items per day")
     check(panel.total:GetText():find(A.Util.CoinsShort(nw[#nw].value), 1, true), "the Net worth view's head should show the net worth now")
-    check(panel.title:GetText():find("NET WORTH", 1, true) and not visibleTexts():find("PROFIT CURVE", 1, true), "the Net worth view should name itself")
+    check(panel.title:GetText():find("Net worth", 1, true) and not visibleTexts():find("Profit curve", 1, true), "the Net worth view should name itself")
     check(lp:Export():match("^[^\n]*") == "Date,Gold,Items,Mail,Net worth", "the Net worth view should export its parts and the net worth")
     local _, n = lp:Export():gsub("\n", "\n")
     check(n == #nw, "the Net worth export should hold a row per day, got " .. tostring(n))
@@ -3589,6 +3647,51 @@ A.DB.Get().sniper = {}
 for _, p in ipairs(A.DB.Get().purchases) do p.snipe = nil end
 goTo("Sniper", "goldmaking")
 local dp = view.pages.goldmaking
+-- FAL-452: the footer under a Goldmaking list: "N shown, N profitable, total profit X, N risky hidden" counted from
+-- the rows the page listed (rows; field: their profit field; risky: the hidden count, nil for a page without the
+-- filter) and the age of Auctionator's last scan on the right. list: the list the footer sits under.
+local function plainText(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "")) end
+local function expectFooter(label, rows, field, risky, list, total, ft)
+  ft = ft or dp.footer
+  check(ft.frame:IsShown(), label .. ": the footer should show")
+  local left, right = plainText(ft.left:GetText()), plainText(ft.right:GetText())
+  local n, sum = 0, 0
+  for _, r in ipairs(rows) do if field and (r[field] or 0) > 0 then n = n + 1; sum = sum + r[field] end end -- no field: no profit part
+  if total and total > #rows then
+    check(left:match("^(%d+) of (%d+) shown") == tostring(#rows) and select(2, left:match("^(%d+) of (%d+) shown")) == tostring(total),
+      label .. ": should say " .. #rows .. " of " .. total .. " shown: " .. left)
+  else
+    check(left:match("^(%d+) shown") == tostring(#rows), label .. ": should say " .. #rows .. " shown: " .. left)
+  end
+  check(left:match("(%d+) profitable") == (n > 0 and n < #rows and tostring(n) or nil),
+    label .. ": profitable should read " .. n .. " of " .. #rows .. ": " .. left)
+  check(left:find("total profit", 1, true) == (sum > 0 and left:find("total profit " .. plainText(A.Util.CoinsShort(sum)), 1, true) or nil),
+    label .. ": total profit should read " .. sum .. ": " .. left)
+  check(left:match("(%d+) risky hidden") == (risky and risky > 0 and tostring(risky) or nil),
+    label .. ": risky hidden should read " .. tostring(risky) .. ": " .. left)
+  local scan = A.History.LastScanTime()
+  check(right == (scan and "Your scan " .. A.Util.Ago(time() - scan) or "No scan yet"), label .. ": the scan age reads '" .. right .. "'")
+  check(ft.frame:GetWidth() > 0 and ft.frame:GetHeight() > 0 and ft.left:GetStringWidth() + ft.right:GetStringWidth() <= ft.frame:GetWidth(),
+    label .. ": the footer text should fit its width")
+  if list then check(list.frame:GetBottom() >= ft.frame:GetTop() - 0.5, label .. ": the list should end above the footer") end
+end
+do -- FAL-452: a narrow footer drops the parts in order: profitable, risky hidden, the scan age, total profit
+  local st, gold = { shown = 12, profitable = 9, profit = 34000, risky = 2 }, plainText(A.Util.CoinsShort(34000))
+  local want = {
+    "12 shown, 9 profitable, total profit " .. gold .. ", 2 risky hidden",
+    "12 shown, total profit " .. gold .. ", 2 risky hidden",
+    "12 shown, total profit " .. gold,
+    "12 shown, total profit " .. gold,
+    "12 shown",
+  }
+  for tier = 1, 5 do
+    local left, right = A.UI.ToolFooterText(st, tier, time())
+    check(plainText(left) == want[tier], "footer tier " .. tier .. " should read '" .. want[tier] .. "': " .. plainText(left))
+    check((right ~= "") == (tier < 4), "footer tier " .. tier .. ": the scan age shows until tier 4: '" .. right .. "'")
+  end
+  check(plainText((A.UI.ToolFooterText({ shown = 3, total = 40, profit = 0 }, 5, time()))) == "3 of 40 shown", "a list cut short by a limit says how many exist")
+  check(plainText((A.UI.ToolFooterText({ shown = 3, profitable = 3, profit = 0 }, 1, time()))) == "3 shown", "every row profitable and no profit: only the shown count")
+end
 check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Snipe mode")
 do
   local Sn = A.Sniper
@@ -3729,13 +3832,16 @@ do
     check(#data.rows == 3 and data.count == 3, "Flips: the three seeded items should all be rows, got " .. #data.rows)
     check(low >= 1 and #dp.flips == 3 - low and dp.flipsHidden == low, "Flips: low-trust rows should be hidden and counted, got "
       .. #dp.flips .. " shown, " .. tostring(dp.flipsHidden) .. " hidden, " .. low .. " low")
-    check((dp.infoFull or ""):find(low .. " low-trust hidden", 1, true), "Flips: the hidden count is not in the toolbar help: " .. tostring(dp.infoFull))
+    check((dp.infoFull or ""):find(("Flips from %d items"):format(data.count), 1, true), "Flips: the toolbar help should say how many items were compared: " .. tostring(dp.infoFull))
+    -- FAL-452: the footer under the Flips list counts the rows shown and the low-trust ones left out (a unit profit has no total)
+    expectFooter("Flips", dp.flips, nil, low, dp.flist, nil, dp.flipFooter)
     for _, r in ipairs(dp.flips) do
       check(r.trust and r.trust.level ~= "low", "Flips: a low-trust row is shown without Show risky")
     end
     -- Show risky brings every row, with the count of hidden ones at zero
     click(dp.riskyButton, "Show risky"); tickSeconds(0.3); checkNoErrors("sniper flips risky")
     check(#dp.flips == 3 and dp.flipsHidden == 0, "Flips: Show risky should add the low-trust rows")
+    expectFooter("Flips, risky shown", dp.flips, nil, 0, dp.flist, nil, dp.flipFooter)
     ft = visibleTexts()
     check(ft:find("faction AH -> Blackwater", 1, true) and ft:find("Blackwater -> faction AH", 1, true),
       "Flips: both directions should read faction AH -> Blackwater and back: " .. ft)
@@ -3792,7 +3898,7 @@ do
         click(rowWhere(function(d) return d == pick end), "recommended row"); tickSeconds(0.3); checkNoErrors("sniper pick detail")
         check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Recommended row should open its detail pane")
         pt = visibleTexts()
-        check(pt:find("Lowest listing", 1, true) and pt:find("Seen today in Auctionator", 1, true) and pt:find("Trust:", 1, true), "Recommended: the pane lines are missing: " .. pt)
+        check(pt:find("Lowest listing", 1, true) and pt:find("Price age", 1, true) == nil and pt:find("Trust:", 1, true), "Recommended: the pane lines are missing: " .. pt)
         check(pt:find("Usual price", 1, true) and pt:find("Safe price after the", 1, true), "Recommended: the pane should name the usual and the safe price")
         click(dp.listChip, "My list"); tickSeconds(0.2)
         check(not dp.detail.frame:IsShown(), "switching view should close a Recommended row's pane")
@@ -3966,6 +4072,22 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   check(#dp.hits == 3 - low and dp.hiddenRisky == low, "Hide risky should drop the low-trust hits")
   click(visibleButton("Show risky"), "Show risky again"); tickSeconds(0.1)
   check(#dp.hits == 3, "Show risky should bring every hit back")
+  do -- FAL-452: the footer counts the hits listed; risky hidden changes with Show risky
+    expectFooter("Sniper results", dp.hits, "estProfit", 0)
+    local realFilter = A.Trust.Filter
+    A.Trust.Filter = function(hits, show)
+      if show then return hits, 0 end
+      local kept = {}
+      for i = 2, #hits do kept[#kept + 1] = hits[i] end
+      return kept, 1
+    end
+    click(visibleButton("Hide risky"), "Hide risky (footer)"); tickSeconds(0.1)
+    check(#dp.hits == 2 and dp.hiddenRisky == 1, "Hide risky should drop the first hit here")
+    expectFooter("Sniper results, risky hidden", dp.hits, "estProfit", 1)
+    A.Trust.Filter = realFilter
+    click(visibleButton("Show risky"), "Show risky (footer)"); tickSeconds(0.1)
+    expectFooter("Sniper results, risky shown", dp.hits, "estProfit", 0)
+  end
   do -- hovering a hit lists its trust level and reasons
     local hrow
     for _, e in ipairs(PG.frameOrder()) do
@@ -4187,6 +4309,30 @@ do
   check(A.DB.Get().settings.goldTab == "crafts", "crafts mode not saved")
   check(dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "crafts list should replace the Sniper panel")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
+  expectFooter("Crafts", dp.rows, "profit", nil, dp.clist, dp.craftTotal)
+  do -- FAL-452: with no scan in Auctionator's data the footer says so
+    local st = Auctionator.SavedState
+    local keep = { st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan }
+    check(A.History.LastScanTime() ~= nil, "the dummy data should carry a scan time")
+    st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan = nil, nil, nil
+    dp:Refresh()
+    check(plainText(dp.footer.right:GetText()) == "No scan yet", "no scan: the footer says so: " .. tostring(dp.footer.right:GetText()))
+    st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan = keep[1], keep[2], keep[3]
+    dp:Refresh()
+    expectFooter("Crafts (scan back)", dp.rows, "profit", nil, dp.clist, dp.craftTotal)
+  end
+  do -- FAL-452: the scan age moves on with time, and at once when a scan finishes
+    local st = Auctionator.SavedState
+    local keep = st.TimeOfLastBrowseScan
+    st.TimeOfLastBrowseScan = time() - 5 * 60
+    tickSeconds(16)
+    check(plainText(dp.footer.right:GetText()) == "Your scan " .. A.Util.Ago(5 * 60), "the footer's scan age should follow the time: " .. tostring(dp.footer.right:GetText()))
+    st.TimeOfLastBrowseScan = time() - 90 * 60
+    Auctionator.EventBus:Fire(nil, "FullScanComplete", {})
+    check(plainText(dp.footer.right:GetText()) == "Your scan " .. A.Util.Ago(90 * 60), "a finished scan should update the footer's scan age: " .. tostring(dp.footer.right:GetText()))
+    st.TimeOfLastBrowseScan = keep
+    dp:Refresh()
+  end
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
   -- FAL-344: the sale column is what a craft is expected to bring (its chance to sell within a day, the deposit lost
   -- when it does not), and a craft that loses money at that is no row
@@ -4330,7 +4476,7 @@ do
   end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
-    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Open in Market goes to Market
+    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Item details peeks at the product
     click(crow, "crafts row"); tickSeconds(0.3); checkNoErrors("craft detail")
     local cd = dp.craftDetail
     check(dp.craftRecipe and cd.frame:IsShown() and not dp.clist.frame:IsShown(), "a crafts row click should open the detail over the list")
@@ -4368,8 +4514,13 @@ do
       tickSeconds(0.3)
     end
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
-    click(visibleButton("Open in Market"), "craft detail Open in Market")
-    check(view.page == "market", "Open in Market did not open Market")
+    do
+      local row = dp.craftDetail.row
+      click(visibleButton("Item details"), "craft detail Item details"); tickSeconds(0.2)
+      check(view.page == "goldmaking" and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(row.itemID),
+        "craft detail Item details should peek at the product and keep the page")
+      win.peek:Close()
+    end
     goTo("Crafts", "goldmaking")
     check(dp.craftRecipe == nil or dp.craftDetail.frame:IsShown(), "craft detail state after leaving")
   end
@@ -4853,6 +5004,42 @@ do
     check(tip:find("Your best:", 1, true) and tip:find("Friendly", 1, true), "and your best recorded standing: " .. tip)
     PG.mouseMove(1, 1); tickSeconds(0.2)
   end
+  -- a character with the skill but a recorded standing short of the recipe's does not count as able to learn it (FAL-445)
+  do
+    local whoCol
+    for i, c in ipairs(ll.list.columns) do if c.key == "who" then whoCol = i end end
+    -- a profession other than Enchanting (the Disenchant deals read that skill) with a recipe that needs Honored
+    local prof
+    for _, r in ipairs(ll.all) do
+      if r.rep and r.rep.faction == 576 and r.rep.need == 6 and r.prof ~= "Enchanting" and not db.profSkill[char][r.prof] then prof = r.prof; break end
+    end
+    check(prof ~= nil, "some profession has a recipe that needs Honored with Timbermaw Hold")
+    local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 and d.prof == prof end
+    db.profSkill[char][prof] = { cur = 300, max = 300, t = time() }
+    dp:Refresh(); tickSeconds(0.3)
+    local row = showRow(repPred, "the standing recipe with a character at the skill")
+    if row then
+      local d = row._pgData
+      check(d.status == "standing", "a character short of the standing is not 'can learn': " .. tostring(d.status))
+      local who = (textOf(cellOf(row, whoCol)) or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      check(who:find(" is Friendly$") ~= nil, "the Who cell names the character and the standing it has: " .. who)
+      local cx, cy = row:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find("has the skill, short of the standing.", 1, true), "the tooltip says the character has the skill but not the standing: " .. tip)
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+    end
+    A.UI.Settings().learnScope = nil; ll:Apply()
+    for _, r in ipairs(ll.rows) do check(not repPred(r), "Can learn now should not list a recipe whose standing is short") end
+    A.UI.Settings().learnScope = "all"; ll:Apply()
+    A.RecipeSources.RecordStanding(db, char, 576, 6)
+    dp:Refresh(); tickSeconds(0.3)
+    row = showRow(repPred, "the standing recipe once the standing is enough")
+    check(row and row._pgData.status == "can", "at Honored the recipe is 'can learn'")
+    A.RecipeSources.RecordStanding(db, char, 576, 5)
+    db.profSkill[char][prof] = nil
+    dp:Refresh(); tickSeconds(0.3)
+  end
   -- Skill climb (FAL-446): recipes above your best skill, or of a profession nobody has, show what the climb costs
   local climbCol
   local whoCol
@@ -5053,8 +5240,13 @@ do
   dp:Refresh(); tickSeconds(0.2)
   local mv = view.pages.market
   local sel0 = mv.sel
-  click(rowWhere(function(d) return d.name == "Mooncloth" end), "cooldowns row"); tickSeconds(0.2)
-  check(view.page == "market", "a Cooldowns row should open its product in Market")
+  do
+    local r = rowWhere(function(d) return d.name == "Mooncloth" end)
+    local page0, id = view.page, r and r._pgData.itemID
+    click(r, "cooldowns row"); tickSeconds(0.2)
+    check(view.page == page0 and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(id), "a Cooldowns row click should peek at its product and keep the page")
+    win.peek:Close()
+  end
   mv:Select(sel0)
   goTo("Crafts", "goldmaking"); tickSeconds(0.2)
   check(cl.frame:IsShown(), "Cooldowns stays open after Market")
@@ -5538,6 +5730,14 @@ do
     check(pv.go:IsEnabled(), "a selected action should enable the detail button")
     check(plain(pv.title:GetText()):find(act.itemName, 1, true), "the detail does not show the selected item")
     check((pv.why:GetText() or "") ~= "", "the detail has no why line")
+    -- FAL-471: the detail's text scrolls above its button, at the smallest window and the largest text too
+    for _, size in ipairs({ { w0, h0, 0 }, { 820, 470, 4 } }) do
+      win:SetSize(size[1], size[2]); Sk.ApplyTextSize(size[3]); tickSeconds(0.3)
+      local where = size[1] .. "x" .. size[2] .. " text +" .. size[3]
+      check(apart(box(pv.detailScroll), box(pv.go)) and within(box(pv.detailScroll), box(pv.detail)),
+        "plan detail " .. where .. ": the text area meets the button or leaves the panel")
+    end
+    Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     pv:Refresh(); tickSeconds(0.2)
     check(pv.sel == act.key, "the selection did not survive a recompute")
     click(prow, "plan row again"); tickSeconds(0.3)
@@ -5850,6 +6050,7 @@ do
     st.dealMinProfit = nil; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
     check(#de.rows >= 3 and not (de.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the Disenchant rows back and drop the second line")
   end
+  expectFooter("Disenchant", de.rows, "profit", nil, de.list, de.stats.rows)
   -- FAL-344: a listing last seen over a day ago is gone (an auction runs 24 h at most): no row, and the info line says
   -- there is not enough data for it
   do
@@ -5940,8 +6141,9 @@ do
     click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
     local want = ("%d deals"):format(all)
     check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
-    check((dp.info:GetText() or ""):find(want, 1, true) and (dp.infoFull or ""):find(want, 1, true),
-      "limit 2: the header should read '" .. want .. "': " .. tostring(dp.info:GetText()))
+    check((dp.infoFull or ""):find(want, 1, true) and not (dp.info:GetText() or ""):find("deals", 1, true),
+      "limit 2: the full header should read '" .. want .. "' and the info line count no deals: " .. tostring(dp.info:GetText()))
+    expectFooter("Disenchant (limit 2)", de.rows, "profit", nil, de.list, all)
     DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
   end
@@ -6019,6 +6221,7 @@ do
   check(#vd.craftRows >= 1, "craft for vendor has no rows from the dummy recipes")
   check(visibleTexts():find("VENDOR PAYS", 1, true) and visibleTexts():find("BUY, UP TO", 1, true), "craft for vendor headers not drawn")
   check(dp:Export() and dp:Export():find("Vendor pays", 1, true), "craft for vendor export empty")
+  expectFooter("Craft for vendor", vd.craftRows, "profit", nil, vd.craftList, vd.craftStats.seen)
   local crow = rowWhere(function(d) return d.materials ~= nil end)
   check(crow, "no row frame for a craft deal")
   PG.data.shoppingLists[VD.CRAFT_LIST_NAME] = nil
@@ -6028,6 +6231,7 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  expectFooter("Vendor", vd.rows, "profit", nil, vd.list, vd.stats.under + vd.stats.use)
   -- every deal under Min profit per deal: both empty lists name the floor on a second line (FAL-399)
   do
     local st = A.DB.Get().settings
@@ -10955,6 +11159,7 @@ do
       A.History.Bump()
       mv.searchBox:SetText("Zorbstone"); tickSeconds(0.4)
       check(#items() == 1, "the search should find the new item, got " .. #items())
+      check(res.pending == 0 and res.pendingIDs[id] == true, "a shown row waiting for its item is awaited, not held back")
       asked = {} -- what the list showing the item asked for before is no matter here
       mv:SetCategory(4, nil); mv:SetFilter("fQuality", 4); tickSeconds(0.3)
       check(#items() == 0 and res.pending == 0 and not res.pendingIDs[id], "an armor filter drops a weapon without waiting for it")
@@ -11004,8 +11209,25 @@ do
 
   -- FAL-448: the new columns: item level, normal price, price against normal, listed
   do
+    -- the normal price is only worked out for rows that draw it (or a sort reads it): a window too small for the columns does not
+    local w0s, h0s = win:GetSize()
+    local hiddenAt
+    for _, sz in ipairs({ { w0s, h0s }, { 820, 470 }, { 700, 440 } }) do
+      win:SetSize(sz[1], sz[2]); tickSeconds(0.4)
+      if not (res.pos.normal or res.pos.vs) then hiddenAt = sz; break end
+    end
+    check(hiddenAt, "a small window should leave out the Normal and vs Normal columns")
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    local worked = 0
+    for _, r in ipairs(items()) do if r.valued then worked = worked + 1 end end
+    check(#items() > 0 and worked == 0, "no normal price should be worked out while its columns are left out, got " .. worked)
+    win:SetSize(1500, 700); tickSeconds(0.4)
+    local drawn = rowWhere(function(d) return d.kind == "item" end)
+    check(drawn and drawn.data.valued == true, "a window wide enough for the columns should work the normal price out for the rows it draws")
+    win:SetSize(w0s, h0s); tickSeconds(0.3)
     local withVs, shown = 0, nil
     for _, r in ipairs(items()) do
+      res.EnsureValue(r)
       if r.normal and r.price then
         withVs = withVs + 1
         check(math.abs(r.vs - (r.price / r.normal - 1) * 100) < 1e-6, "vs normal is not the price against the normal price: " .. tostring(r.key))
@@ -11027,6 +11249,87 @@ do
     check(ok and mv.sortKey == "vs" and not mv.sortAsc, "vs normal should sort high to low")
     mv.sortKey = nil; sset.marketSort = nil; mv:Refresh()
     win:SetSize(w1, h1); tickSeconds(0.4)
+  end
+
+  -- FAL-449: a row with other gear versions has a [+] that lists them under it
+  do
+    local D = PG.data
+    local base, extra = "gr:15811:10", { "gr:15811:11", "gr:15811:12", "g:15811:55" }
+    local db, now = A.DB.Get(), time()
+    for i, k in ipairs(extra) do
+      D.hist[k], D.cur[k] = D.hist[base], D.cur[base] + 1000 * i
+      Auctionator.Database.db[k] = { m = D.cur[k] }
+    end
+    A.History.Bump()
+    check(#A.Market.VariantMap()[15811] == 4 and A.Market.VariantMap()[99] == nil, "the item should have 4 versions and an item with none no list")
+    local gid = Wt.Create(sset, "Gear versions")
+    Wt.Add(sset, base, gid)
+    mv:SetGroup(gid); tickSeconds(0.3)
+    local rows = items()
+    check(#rows == 1 and rows[1].key == base and rows[1].nVariants == 3, "the pinned version should know its 3 siblings")
+    local parent = rowWhere(function(d) return d.key == base end)
+    check(parent and visible(parent.expand) and textOf(parent.expand.fs) == "+", "the row should offer a [+]")
+    check(parent.expand:GetRight() <= parent.icon:GetLeft() + 1, "the [+] should sit left of the icon")
+    click(parent.expand, "[+] of the pinned version"); tickSeconds(0.3); checkNoErrors("expand variants")
+    rows = items()
+    local want = { base, "g:15811:55", "gr:15811:11", "gr:15811:12" }
+    local got = {}
+    for i, r in ipairs(rows) do got[i] = r.key end
+    check(table.concat(got, " ") == table.concat(want, " "), "the versions should follow the item: " .. table.concat(got, " "))
+    for i = 2, #rows do
+      check(rows[i].depth == 1 and rows[i].nVariants == nil and rows[i].price and rows[i].listed, "a version row needs a price and the units listed: " .. rows[i].key)
+    end
+    check(textOf(rowWhere(function(d) return d.key == base end).expand.fs) == "-", "an expanded row should offer a [-]")
+    local child = rowWhere(function(d) return d.key == "gr:15811:11" end)
+    check(child and not visible(child.expand), "a version row has nothing to expand")
+    check(child.icon:GetLeft() > parent.icon:GetLeft() + 1, "a version row sits in from its item")
+    check(textOf(child.name):find("variant 11", 1, true), "a version row names its version, got " .. tostring(textOf(child.name)))
+    click(child, "a version row"); tickSeconds(0.3)
+    check(mv.sel == "gr:15811:11", "a click on a version row should select it")
+    click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version"); tickSeconds(0.3)
+    check(#items() == 1, "[-] should hide the versions again")
+    -- more versions than fit: 30 rows and a note with the rest
+    local many = {}
+    for i = 1, 32 do
+      local k = "g:15811:" .. (100 + i)
+      many[i] = k
+      D.hist[k], D.cur[k] = D.hist[base], D.cur[base] + 2000 + i
+      Auctionator.Database.db[k] = { m = D.cur[k] }
+    end
+    A.History.Bump(); mv.sel = nil; tickSeconds(0.3)
+    click(rowWhere(function(d) return d.key == base end).expand, "[+] of the pinned version (many)"); tickSeconds(0.3)
+    local noteText
+    for _, r in ipairs(res.rows) do if r.kind == "note" and r.text:find("Not listed", 1, true) then noteText = r.text end end
+    check(#items() == 31 and noteText == "Not listed: 5 more", "35 versions should list 30 and say 5 are not listed, got " .. #items() .. " rows and " .. tostring(noteText))
+    click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version (many)"); tickSeconds(0.3)
+    for _, k in ipairs(many) do D.hist[k], D.cur[k], Auctionator.Database.db[k] = nil, nil, nil end
+    A.History.Bump(); tickSeconds(0.3)
+    -- a search that lists every version as a row of its own has nothing to open under them
+    mv:SetGroup("all"); mv.searchBox:SetText("Imperial Plate Boots"); tickSeconds(0.4)
+    local seen, dup = {}, nil
+    for _, r in ipairs(items()) do
+      if seen[r.key] then dup = r.key end
+      seen[r.key] = true
+    end
+    check(#items() == 4 and dup == nil, "the search should list the 4 versions once each, got " .. #items())
+    for _, r in ipairs(items()) do check(r.nVariants == nil, "a version the list shows already has no [+]: " .. r.key) end
+    check(rowWhere(function(d) return d.key == "gr:15811:10" end) and not visible(rowWhere(function(d) return d.key == "gr:15811:10" end).expand), "no [+] is drawn when every version is a row already")
+    -- a search for one version offers the other three, and they are not listed twice once opened
+    Wt.Remove(sset, base); Wt.Add(sset, "gr:15811:11", gid); mv:SetGroup(gid); tickSeconds(0.3)
+    mv.searchBox:SetText("Imperial Plate Boots"); tickSeconds(0.4)
+    local one = items()
+    check(#one == 1 and one[1].key == "gr:15811:11" and one[1].nVariants == 3, "a search for one version should offer the other 3, got " .. #one)
+    click(rowWhere(function(d) return d.key == "gr:15811:11" end).expand, "[+] in a search"); tickSeconds(0.3)
+    seen, dup = {}, nil
+    for _, r in ipairs(items()) do if seen[r.key] then dup = r.key end; seen[r.key] = true end
+    check(#items() == 4 and dup == nil, "opened, the search lists each version once, got " .. #items() .. " rows, twice: " .. tostring(dup))
+    mv.searchBox:SetText(""); tickSeconds(0.3)
+    -- cleanup
+    res.expanded = {}; res:Invalidate()
+    Wt.Remove(sset, base); Wt.Remove(sset, "gr:15811:11"); Wt.Delete(sset, gid); mv:SetGroup("all")
+    for _, k in ipairs(extra) do D.hist[k], D.cur[k], Auctionator.Database.db[k] = nil, nil, nil end
+    A.History.Bump(); mv.sel = nil; reset()
+    check(A.Market.VariantMap()[15811] == nil or #A.Market.VariantMap()[15811] == 1, "the versions are gone with their keys")
   end
 
   -- results are built once, not per frame: idle ticks, a selection change and a repeat refresh rebuild nothing
@@ -11885,7 +12188,7 @@ do
     canDE = db.canDE, destroys = db.destroys }
   db.canDE = { [A.Util.Char()] = true }
   db.destroys = {}
-  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. "]|h|r" end
+  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. " of the Unreasonably Long and Winding Name of Eternal Mountain Guardians]|h|r" end
   local bag = { [1] = 10, [2] = 20 }
   local realCount = C_Item.GetItemCount
   C_Item.GetItemCount = function() return 1 end -- one of each in the fake bag
@@ -11909,8 +12212,8 @@ do
   check(btn:GetAttribute("type") == "spell" and btn:GetAttribute("macrotext") == nil, "the button is not a plain spell cast")
   check(btn:GetAttribute("target-bag") == 0 and btn:GetAttribute("target-slot") == 2, "the button does not point at the best item")
   check(btn:GetAttribute("spell") ~= nil, "the button has no spell")
-  check(btn.text:GetText():find("Helper Item 20", 1, true), "the label does not name the next item: " .. tostring(btn.text:GetText()))
-  check(btn.text:GetText():find("Rare", 1, true) and btn.text:GetText():find("Not soulbound", 1, true), "the label lacks the quality and bound state")
+  check(win.pick.name:GetText():find("Helper Item 20", 1, true), "the pick does not name the next item: " .. tostring(win.pick.name:GetText()))
+  check(win.pick.sub:GetText():find("Rare", 1, true) and win.pick.sub:GetText():find("Not soulbound", 1, true), "the pick lacks the quality and bound state")
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
@@ -11935,7 +12238,8 @@ do
   checkNoErrors("disenchant helper press")
 
   -- combat: blanked before the lockdown, nothing changes during it, armed again after
-  PG.fireEvent("PLAYER_REGEN_DISABLED")
+  PG.fireEvent("PLAYER_REGEN_DISABLED") -- the game fires it with the lockdown still off
+  check(win.pick.msg:GetText():find("In combat", 1, true) and not win.pick.name:IsShown(), "the pick line still names the item as the fight starts")
   PG.inCombat = true
   check(btn:GetAttribute("type") == nil and btn:GetAttribute("spell") == nil and btn:GetAttribute("target-bag") == nil
     and btn:GetAttribute("target-slot") == nil, "the button was not blanked on entering combat")
@@ -11970,7 +12274,7 @@ do
   n = #PG.secureClicks
   btn:_click("LeftButton", true); btn:_click("LeftButton", false)
   check(#PG.secureClicks == n, "a press on an emptied slot acted")
-  check(btn.text:GetText():find("Helper Item 10", 1, true), "the label did not move to the next item after a blanked press")
+  check(win.pick.name:GetText():find("Helper Item 10", 1, true), "the label did not move to the next item after a blanked press")
   tickSeconds(0.5)
   check(btn:GetAttribute("target-slot") == 1, "the next press is not armed on the next item")
   checkNoErrors("disenchant helper stale")
@@ -12032,10 +12336,54 @@ do
   -- kept items leave the list
   A.Kept.Set(db, 10, true)
   UIx.RefreshDisenchant()
-  check(btn:GetAttribute("type") == nil and btn.text:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
+  check(btn:GetAttribute("type") == nil and win.pick.msg:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
+  check(not btn:IsEnabled(), "the button looks enabled with nothing to disenchant")
   A.Kept.Set(db, 10, false)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == "spell", "the item is not offered again once released")
+  check(btn:IsEnabled(), "the button stayed disabled once an item is offered again")
+
+  -- the layout follows the skin and the text size: every control sits inside the window, and the parts stack without overlap
+  do
+    local Sk = A.UI.Skin
+    local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+    local function inside(a, b) return a[1] >= b[1] - 1 and a[3] <= b[3] + 1 and a[2] >= b[2] - 1 and a[4] <= b[4] + 1 end
+    local keep = A.DB.Get().settings.textSize
+    local fixture = SA.state.result -- the pass a data change would replace
+    local request = SA.Request
+    SA.Request = function() end -- no new pass while the skins change
+    local function settle() SA.state.result = fixture; UIx.RefreshDisenchant() end
+    for _, skin in ipairs(A.DB.SKIN_KEYS) do
+      for _, offset in ipairs({ -2, 2 }) do
+        Sk.SetTheme(skin); Sk.ApplyTextSize(offset); tickSeconds(0.3); settle()
+        local where = "Disenchant helper, " .. skin .. ", text " .. offset
+        local wr = rect(win.Inset or win)
+        local function stack(parts, tag)
+          local last
+          for i, part in ipairs(parts) do
+            local r = rect(part)
+            check(r and inside(r, wr), where .. tag .. ": part " .. i .. " is outside the inset")
+            if last and r then check(r[4] <= last[2] + 1, where .. tag .. ": part " .. i .. " overlaps the one above") end
+            last = r
+          end
+        end
+        local lastRow = win.rows[1]
+        for i = 1, 8 do if win.rows[i]:IsShown() then lastRow = win.rows[i] end end
+        stack({ btn, win.pick, win.status, win.intro, win.head, lastRow }, "")
+        check(btn.fs:GetStringWidth() <= btn:GetWidth(), where .. ": the button's label does not fit")
+        check(win.pick.name:GetWidth() <= win.pick:GetWidth() - 28 and inside(rect(win.pick.name), rect(win.pick)) and inside(rect(win.pick.sub), rect(win.pick)),
+          where .. ": a long item name spills out of the pick line")
+        -- the one item kept: the note is the bottom part
+        A.Kept.Set(db, 10, true); settle()
+        check(win.note:GetText() ~= "" and rect(win.note) and inside(rect(win.note), wr), where .. ": the left-out note is outside the inset")
+        stack({ btn, win.pick, win.status, win.note }, " (kept)")
+        A.Kept.Set(db, 10, false); settle()
+      end
+    end
+    Sk.SetTheme("stone"); Sk.ApplyTextSize(keep and A.Settings.TextOffset(A.DB.Get().settings) or 0); tickSeconds(0.3); settle()
+    SA.Request = request
+    checkNoErrors("disenchant helper skins")
+  end
 
   -- entry points: the Bags page's header button and its Disenchant column header open the window
   UIx.CloseDisenchant()
@@ -12073,10 +12421,29 @@ do
     check(win:IsShown(), "the AH panel's Disenchant group header did not open the helper")
     UIx.CloseDisenchant()
   end
+  -- FAL-469: with the AH closed a plain click on an item row peeks at it and the page stays
+  local W = A.UI.GetWindow()
+  local ahShown = AuctionHouseFrame.IsShown
+  AuctionHouseFrame.IsShown = function() return false end
+  for _, r in ipairs(list.rows) do
+    if r:IsShown() and r.e and r.e.it and r.e.it.itemID then
+      local page0, id = W.view.page, r.e.it.itemID
+      r._scripts.OnClick(r, "LeftButton"); tickSeconds(0.2)
+      check(W.view.page == page0 and W.peek and W.peek.frame:IsVisible() and W.peek:Key() == tostring(id), "a Bags list row click (AH closed) should peek at the item and keep the page")
+      if W.peek then W.peek:Close() end
+      local oldShift = IsShiftKeyDown
+      IsShiftKeyDown = function() return true end
+      r._scripts.OnClick(r, "LeftButton"); tickSeconds(0.2)
+      IsShiftKeyDown = oldShift
+      check(W.view.page == "market" and W.view.pages.market.sel == tostring(id), "Shift-click on a Bags list row (AH closed) should open Market on the item, page " .. tostring(W.view.page))
+      break
+    end
+  end
+  AuctionHouseFrame.IsShown = ahShown
 
   -- the module off: nothing opens and the button stays blank
   A.Modules.Set("disenchant", false)
-  tickSeconds(0.5)
+  tickSeconds(1)
   check(btn:GetAttribute("type") == nil, "the button is armed with the Disenchant module off")
   check(UIx.OpenDisenchant() == false and not win:IsShown(), "the helper opened with the module off")
   A.Modules.Set("disenchant", true)
@@ -13352,18 +13719,25 @@ do -- Ledger page Settings can link the picks; the header button uses the same p
   -- FAL-420: an open Other or fold row fades its Net (the rows under it repeat the amount), full again when closed
   local function parentFade(where)
     local n = 0
-    for _, r in ipairs(lp.flow.rows) do
-      local d = visible(r) and r.d
-      if d and (d.fold or (d.kids and #d.kids > 0)) then
-        -- the same frame after each click: the rows above it do not move (a fold row's d is rebuilt on each fill)
-        n = n + 1
-        local name = where .. ": " .. tostring(d.label or "the fold row")
-        click(r, name .. " open"); tickSeconds(0.2)
-        check(r.net:GetAlpha() == 0.25 and r.label:GetText():find(" -", 1, true), name .. ": the open row's Net should fade to 0.25")
-        click(r, name .. " close"); tickSeconds(0.2)
-        check(r.net:GetAlpha() == 1 and r.label:GetText():find(" +", 1, true), name .. ": the closed row's Net should be back to full")
+    local flowPanel = lp.flow.panel -- the rows are 21 px: scroll the list until an Other or fold row shows
+    local wheel = flowPanel:GetScript("OnMouseWheel")
+    for _ = 0, 12 do
+      for _, r in ipairs(lp.flow.rows) do
+        local d = visible(r) and r.d
+        if d and (d.fold or (d.kids and #d.kids > 0)) then
+          -- the same frame after each click: the rows above it do not move (a fold row's d is rebuilt on each fill)
+          n = n + 1
+          local name = where .. ": " .. tostring(d.label or "the fold row")
+          click(r, name .. " open"); tickSeconds(0.2)
+          check(r.net:GetAlpha() == 0.25 and r.label:GetText():find(" -", 1, true), name .. ": the open row's Net should fade to 0.25")
+          click(r, name .. " close"); tickSeconds(0.2)
+          check(r.net:GetAlpha() == 1 and r.label:GetText():find(" +", 1, true), name .. ": the closed row's Net should be back to full")
+        end
       end
+      if n > 0 then break end
+      wheel(flowPanel, -1)
     end
+    for _ = 1, 12 do wheel(flowPanel, 1) end
     check(n > 0, where .. ": no Other or fold row to open")
   end
   local sp = homeSettings()
