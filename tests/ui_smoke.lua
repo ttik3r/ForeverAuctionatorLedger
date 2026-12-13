@@ -12348,6 +12348,9 @@ do
   AuctionHouseFrame.IsShown = ahShown
 
   -- the module off: nothing opens and the button stays blank
+  -- One second, not 0.5: the helper's refresh waits on its 0.2 s timer (DEHelper later), and by here the mock holds ~2400
+  -- timers, mostly S.FitWidth's re-measure (C_Timer.After(0)) from every skin and text size switch above. PG.runTimers runs
+  -- at most 1000 per tick, earliest first, so the refresh fires on the second tick.
   A.Modules.Set("disenchant", false)
   tickSeconds(1)
   check(btn:GetAttribute("type") == nil, "the button is armed with the Disenchant module off")
