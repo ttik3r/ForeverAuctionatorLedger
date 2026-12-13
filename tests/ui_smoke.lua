@@ -4753,8 +4753,17 @@ do
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
   local mv = view.pages.market
   local sel0 = mv.sel
+  local learnWin = A.UI.GetWindow()
   click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)
-  check(view.page == "market", "a Can learn row should open Market")
+  check(view.page ~= "market" and learnWin.peek and learnWin.peek.frame:IsVisible(), "a plain click on a Can learn row should peek at the item, not open Market")
+  learnWin.peek:Close()
+  do
+    local oldShift = IsShiftKeyDown
+    IsShiftKeyDown = function() return true end
+    click(rowWhere(function(d) return d.where ~= nil and d.itemName ~= nil end), "can learn row (shift)"); tickSeconds(0.2)
+    IsShiftKeyDown = oldShift
+  end
+  check(view.page == "market", "Shift-click on a Can learn row should open Market")
   mv:Select(sel0) -- later checks expect the Market item they left
   goTo("Crafts", "goldmaking"); tickSeconds(0.2)
   check(ll.frame:IsShown(), "Can learn stays open after Market")

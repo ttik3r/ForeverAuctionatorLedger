@@ -2,8 +2,8 @@
 -- how to get them (a word in the list, the whole line in the row's tooltip), what one craft makes and after how many
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
 -- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
--- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a row opens the recipe
--- item in Market.
+-- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
+-- recipe item (UI.ShowItem), Shift-click opens it in Market.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -12,9 +12,9 @@ local U, Q, M = A.Util, A.Query, A.Market
 
 local EMPTY = L["Nothing to learn yet.\nOpen each character's profession windows."]
 
--- parent: the page frame; anchor: the frame the list sits under; onMarket(itemID): open the item in Market.
+-- parent: the page frame; anchor: the frame the list sits under.
 -- Returns { list, frame, rows, Refresh() -> info text, short }.
-function UI.CreateCanLearnList(parent, anchor, onMarket)
+function UI.CreateCanLearnList(parent, anchor)
   local RS = A.RecipeSources
   local obj = { rows = {}, all = {} }
   local function dash() return S.Color("-", "dim") end
@@ -86,8 +86,8 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   }
   local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
-    onItemOpen = function(r) if onMarket then onMarket(r.itemID) end end,
-    onClick = function(r) if onMarket then onMarket(r.itemID) end end,
+    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
+    onClick = function(r) UI.ShowItem(r.itemID) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
       tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
@@ -119,7 +119,6 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
       if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
       if r.price and r.climb then tip:AddLine(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true)), 0.8, 0.8, 0.8) end
       if not r.profit then tip:AddLine(L["No profit: a price is missing, or it makes no item"], 0.6, 0.6, 0.6, true) end
-      tip:AddLine(L["Click: open it in Market"], 0.5, 0.8, 1)
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
