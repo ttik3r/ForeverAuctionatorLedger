@@ -148,6 +148,7 @@ function Button:Enable() self._enabled = true; PG.touch() end
 function Button:Disable() self._enabled = false; PG.touch() end
 function Button:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
 function Button:IsEnabled() return self._enabled end
+function Button:SetMotionScriptsWhileDisabled(b) self._motionDisabled = b end
 function Button:LockHighlight() self._locked = true; PG.touch() end
 function Button:UnlockHighlight() self._locked = false; PG.touch() end
 function Button:RegisterForClicks(...)
