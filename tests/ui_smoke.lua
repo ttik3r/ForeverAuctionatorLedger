@@ -6334,6 +6334,43 @@ do
   click(sp.rows.look, "settings Look")
   local dds = dropdowns()
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
+  do -- every dropdown draws its chevron at the right edge on every skin, and the label stops short of it
+    local Sk = A.UI.Skin
+    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal" }) do
+      Sk.SetTheme(skin); tickSeconds(0.2)
+      for i, dd in ipairs(dropdowns()) do
+        local ch = dd.chev
+        local where = "dropdown " .. i .. " on " .. skin
+        check(ch and ch:IsVisible() and ch:GetWidth() > 0 and ch:GetHeight() > 0, where .. " has no visible chevron")
+        if ch then
+          local cr, cg, cb = ch:GetVertexColor()
+          check(cr and (cr + cg + cb) > 0.3, where .. ": the chevron is too dark to read")
+          check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
+          check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
+        end
+      end
+    end
+    Sk.SetTheme("stone"); tickSeconds(0.2)
+  end
+  do -- a disabled check box dims and ignores a click; enabled again it works
+    local Sk = A.UI.Skin
+    local n = 0
+    local cb = Sk.Check(UIParent, "Disabled check", function(c) n = n + 1; c:SetChecked(not c:GetChecked()) end)
+    cb:SetFrameStrata("TOOLTIP")
+    cb:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    cb:Show()
+    tickSeconds(0.1)
+    cb:SetEnabled(false)
+    local dr, dg, db = Sk.C.dim[1], Sk.C.dim[2], Sk.C.dim[3]
+    local tr, tg, tb = cb.fs:GetTextColor()
+    check(math.abs(tr - dr) < 0.01 and math.abs(tg - dg) < 0.01 and math.abs(tb - db) < 0.01, "a disabled check box should show its label in the dim colour")
+    PG.clickFrame(cb); tickSeconds(0.1)
+    check(n == 0 and not cb:GetChecked(), "a disabled check box must ignore a click")
+    cb:SetEnabled(true)
+    PG.clickFrame(cb); tickSeconds(0.1)
+    check(n == 1 and cb:GetChecked(), "an enabled check box should take the click")
+    cb:Hide()
+  end
   if #dds >= 2 then
     pickFromDropdown(dds[1], "Terminal")
     check(sset.skin == "terminal", "skin dropdown did not store terminal")

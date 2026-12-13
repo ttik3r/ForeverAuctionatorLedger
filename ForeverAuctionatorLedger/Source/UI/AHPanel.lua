@@ -84,6 +84,7 @@ local function newFrame()
   inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -26)
   inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 30)
   local okc, close = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
+  -- the AH helper panel keeps its fixed Classic look (Fixed Blizzard Rule): 22 x 20 whatever the skin, only when the stock close button is missing
   if not okc then close = S.Button(f, "x", 22, 20) end
   close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
   close:SetScript("OnClick", function() dismissed = true; UI.UpdateAHPanel() end)

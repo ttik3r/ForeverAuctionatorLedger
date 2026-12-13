@@ -78,11 +78,10 @@ local function separator(row)
   return l
 end
 
--- Sub-heading (accent colour) at y in parent.
+-- Section heading (S.Heading, no rule) at y in parent.
 local function subheading(parent, text, x, y)
-  local fs = S.Text(parent, S.FONT_NORMAL, "LEFT", C.accent)
+  local fs = S.Heading(parent, text, "section", { rule = false })
   fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, -(y or 0))
-  fs:SetText(text)
   return fs
 end
 
@@ -778,9 +777,8 @@ function UI.CreateStatsPage(parent, ctx)
     r.fallback = d[4]
     r.value = S.Text(r, S.FONT_NORMAL, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-    r.label = S.Text(r, S.FONT_LABEL, "LEFT", C.accent)
+    r.label = S.Heading(r, d[2], "sub")
     r.label:SetPoint("TOPLEFT", r, "TOPLEFT", 44, -4)
-    r.label:SetText(d[2])
     r.name = S.Text(r, S.FONT)
     r.name:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -1)
     r.name:SetPoint("RIGHT", r.value, "LEFT", -10, 0)

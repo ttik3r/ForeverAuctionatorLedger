@@ -46,7 +46,7 @@ function UI.BuildPhases(page, ctx, section, H)
 
   -- ## Markers and the chosen one
   H.subheading(ph, L["Markers"], 0, 0)
-  local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, 22, function(self)
+  local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, marker in ipairs(P.Markers(settings())) do
         root:CreateButton(marker.label, function() StaticPopup_Show("AHLEDGER_REMOVE_MARKER", marker.label, nil, marker.id) end)
@@ -54,14 +54,14 @@ function UI.BuildPhases(page, ctx, section, H)
     end)
   end), 130)
   removeMarker:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, 0)
-  local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, 22, function()
+  local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, nil, function()
     StaticPopup_Show("AHLEDGER_ADD_MARKER")
   end), 110)
   addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
   local markerFS = H.textBlock(ph, S.FONT, nil, 8)
   markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
   markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
-  local cycle = S.FitWidth(S.Button(ph, L["Marker"], 270, 22, function()
+  local cycle = S.FitWidth(S.Button(ph, L["Marker"], 270, nil, function()
     local ms = P.All(settings(), time())
     local nextM = ms[((indexOf(ms, chosenId) or 1) % math.max(1, #ms)) + 1]
     chosenId = nextM and nextM.id

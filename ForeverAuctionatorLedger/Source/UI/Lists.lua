@@ -107,7 +107,7 @@ local function relayout(list, row)
     if cell.icon then cell.icon:SetSize(h - 8, h - 8) end
     if cell.bar then fitBar(cell) end
     if cell.spark then cell.spark:SetHeight(h - 10) end
-    if cell.btn then cell.btn:SetHeight(math.min(22, h - 2)) end
+    if cell.btn then cell.btn:SetHeight(math.min(S.theme.btnH, h - 2)) end
     if cell.edit then cell.edit:SetHeight(math.min(cell.edit._skinH or 24, h - 2)) end
   end
 end
@@ -136,7 +136,8 @@ local function makeCell(list, row, col)
     cell.fs:SetWidth(34)
     cell.bar:SetPoint("LEFT", f, "LEFT", 0, 0)
   elseif kind == "button" then
-    cell.btn = S.Button(f, "", 60, math.min(22, list.rowH - 2), function(b)
+    -- a row button: the theme height, never taller than its row
+    cell.btn = S.Button(f, "", 60, math.min(S.theme.btnH, list.rowH - 2), function(b)
       if row.data and col.click then col.click(row.data, b) end
     end)
     cell.btn:SetPoint("LEFT", f, "LEFT", 0, 0)

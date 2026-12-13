@@ -124,10 +124,10 @@ local function pricer(db, now)
 end
 UI.FarmPricer = pricer -- the Ledger home prices today's farming the same way
 
--- A heading over a list: the title (uppercase, gold) and a dim note on the right.
+-- A heading over a list: the title (S.Heading, panel level, no rule: the list's frame has one) and a dim note on the right.
 local function heading(parent, title, note)
   local h = CreateFrame("Frame", nil, parent)
-  h.title = S.Label(h, title)
+  h.title = S.Heading(h, title, "panel", { rule = false })
   h.title:SetPoint("LEFT", h, "LEFT", 4, 0)
   h.note = S.Text(h, S.FONT_LABEL, "RIGHT", C.muted)
   h.note:SetPoint("RIGHT", h, "RIGHT", -4, 0)
@@ -245,9 +245,9 @@ function UI.CreateFarmingPage(parent, ctx)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(BAR_H)
-  local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, 22, function() page:SetView("gathering") end), 84)
+  local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, nil, function() page:SetView("gathering") end), 84)
   viewG:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
-  local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, 22, function() page:SetView("mobs") end), 100)
+  local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, nil, function() page:SetView("mobs") end), 100)
   viewM:SetPoint("LEFT", viewG, "RIGHT", 4, 0)
   local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, 22, function() page:SetView("materials") end), 76)
   viewT:SetPoint("LEFT", viewM, "RIGHT", 4, 0)
@@ -255,7 +255,7 @@ function UI.CreateFarmingPage(parent, ctx)
 
   local chipHost = CreateFrame("Frame", nil, bar)
   chipHost:SetAllPoints(bar)
-  local flow = S.Flow(chipHost, { gap = 4, maxLines = 1, btnH = 22 })
+  local flow = S.Flow(chipHost, { gap = 4, maxLines = 1 })
   local chips, chipItems = {}, {}
   page.kindChips = chips
   local function pickKind(k)
@@ -269,7 +269,7 @@ function UI.CreateFarmingPage(parent, ctx)
   for _, k in ipairs(F.KINDS) do chipKeys[#chipKeys + 1] = k end
   for _, k in ipairs(chipKeys) do
     local label = k == "all" and L["All"] or KIND_LABEL[k]
-    local b = S.FitWidth(S.Button(chipHost, label, 40, 22, function() pickKind(k ~= "all" and k or nil) end), 40)
+    local b = S.FitWidth(S.Button(chipHost, label, 40, nil, function() pickKind(k ~= "all" and k or nil) end), 40)
     b:SetSelected(k == "all")
     chips[k] = b
     chipItems[#chipItems + 1] = { b = b, label = label, selected = function() return (page.kind or "all") == k end,
@@ -381,7 +381,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local tabDefs = { { "items", L["Items got"] }, { "trips", L["Trips"] }, { "what", L["What to gather"] } }
   local tabs = {}
   for i, td in ipairs(tabDefs) do
-    local b = S.FitWidth(S.Button(right, td[2], 60, 20, function() page:SetTab(td[1]) end), 60)
+    local b = S.FitWidth(S.Button(right, td[2], 60, nil, function() page:SetTab(td[1]) end), 60)
     if i == 1 then b:SetPoint("TOPLEFT", stats[4].value, "BOTTOMLEFT", 0, -6)
     else b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end
     tabs[td[1]] = b
@@ -464,7 +464,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local farmHead = heading(farmBox, L["Where to farm"], L["gold per hour"])
   farmHead:SetPoint("TOPLEFT", farmBox, "TOPLEFT", 0, 0)
   farmHead:SetPoint("TOPRIGHT", farmBox, "TOPRIGHT", 0, 0)
-  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, 20, function()
+  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, nil, function()
     page.openWorld = not page.openWorld
     page:Refresh()
   end), 80)
@@ -539,7 +539,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local mTabDefs = { { "loot", L["Loot"] }, { "runs", L["Runs"] } }
   local mTabs = {}
   for i, td in ipairs(mTabDefs) do
-    local b = S.FitWidth(S.Button(mRight, td[2], 60, 20, function() page:SetMobTab(td[1]) end), 60)
+    local b = S.FitWidth(S.Button(mRight, td[2], 60, nil, function() page:SetMobTab(td[1]) end), 60)
     if i == 1 then b:SetPoint("TOPLEFT", mHead.stats[4].value, "BOTTOMLEFT", 0, -6)
     else b:SetPoint("LEFT", mTabs[mTabDefs[i - 1][1]], "RIGHT", 4, 0) end
     mTabs[td[1]] = b

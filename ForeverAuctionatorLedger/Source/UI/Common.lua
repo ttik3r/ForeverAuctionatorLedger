@@ -391,7 +391,7 @@ function UI.ShowTSMImport()
   if not importFrame then
     local S = UI.Skin
     local d = S.Dialog("AHLedgerImportFrame", 560, 400, L["Import TSM Accounting CSV"])
-    local function button(text, w) return S.Button(d, text, w, 22) end
+    local function button(text, w) return S.Button(d, text, w, nil) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
@@ -468,7 +468,7 @@ function UI.ShowDataImport()
   if not dataFrame then
     local S = UI.Skin
     local d = S.Dialog("AHLedgerDataImportFrame", 520, 340, L["Import export string"])
-    local function button(text, w) return S.Button(d, text, w, 22) end
+    local function button(text, w) return S.Button(d, text, w, nil) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)

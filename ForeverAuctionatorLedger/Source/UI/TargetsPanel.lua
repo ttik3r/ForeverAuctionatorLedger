@@ -110,16 +110,15 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   f:Hide()
   p.frame = f
-  local BTN_H = S.Compact("btnH")
 
-  local back = S.FitWidth(S.Button(f, L["< Back"], 70, BTN_H, function() onClose() end), 70)
+  local back = S.FitWidth(S.Button(f, L["< Back"], 70, "compact", function() onClose() end), 70)
   back:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -8)
   p.back = back
   local title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
   title:SetPoint("LEFT", back, "RIGHT", 12, 0)
   title:SetText(L["Targets"])
 
-  local add = S.FitWidth(S.Button(f, L["Add..."], 70, BTN_H, function()
+  local add = S.FitWidth(S.Button(f, L["Add..."], 70, "compact", function()
     local set = p.set and T.Store(A.DB.Get()).sets[p.set]
     StaticPopup_Show("AHLEDGER_TARGET_ADD", set and (" " .. L["in %s"]:format(T.SetLabel(set))) or "", nil, { panel = p, set = p.set })
   end), 70)
@@ -127,7 +126,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   p.add = add
 
   local picker
-  picker = S.FitWidth(S.Button(f, "", 150, BTN_H, function(self)
+  picker = S.FitWidth(S.Button(f, "", 150, "compact", function(self)
     local db, now = A.DB.Get(), time()
     UI.OpenMenu(self, function(_, root)
       root:CreateRadio(L["All targets"], function() return p.set == nil end, function() p.set = nil; p:Refresh() end)

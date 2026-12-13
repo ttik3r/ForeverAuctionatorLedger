@@ -56,12 +56,12 @@ function UI.CreateMarketDetail(parent, mv)
   statFS:SetJustifyH("LEFT")
   statFS:SetWordWrap(true) -- like the value line: a narrow pane or a big text size wraps it
 
-  local modeButton = S.FitWidth(S.Button(head, L["Line"], 76, 22, function()
+  local modeButton = S.FitWidth(S.Button(head, L["Line"], 76, nil, function()
     settings().marketMode = mode() == "line" and "candles" or "line"
     mv:Refresh()
   end), 76)
   modeButton:SetPoint("TOPRIGHT", head, "TOPRIGHT", -10, -8)
-  local pinButton = S.FitWidth(S.Button(head, L["Pin"], 56, 22, function()
+  local pinButton = S.FitWidth(S.Button(head, L["Pin"], 56, nil, function()
     if mv.sel and not M.IsSpecialKey(mv.sel) then mv:TogglePin(mv.sel) end
   end), 56)
   pinButton:SetPoint("RIGHT", modeButton, "LEFT", -4, 0)
@@ -165,7 +165,7 @@ function UI.CreateMarketDetail(parent, mv)
   local toggles, toggleKeys, toolOrder = {}, {}, {}
   for _, t in ipairs(A.Indicators.TOGGLES) do toggleKeys[#toggleKeys + 1] = t.key end
   for _, t in ipairs(A.Indicators.TOGGLES) do
-    local b = S.FitWidth(S.Button(tools, t.label, t.key == "ref" and 84 or 64, 22, function()
+    local b = S.FitWidth(S.Button(tools, t.label, t.key == "ref" and 84 or 64, nil, function()
       S.ChipClick(toggleKeys, A.Indicators.Config(settings()), toggles, t.key)
       det:Refresh()
     end), t.key == "ref" and 84 or 64)

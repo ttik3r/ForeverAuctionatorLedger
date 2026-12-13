@@ -598,16 +598,8 @@ function S.Panel(parent, opts)
   f.edge = newEdge(f)
   S.Track(f, applyPanel)
   if opts.title then
-    f.title = S.Label(f, opts.title)
+    f.title, f.titleRule = S.Heading(f, opts.title, "panel", { right = 10 })
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
-    f.titleRule = S.Divider(f, C.gold, 0.55) -- thin gold rule under the heading (themes with headRule)
-    f.titleRule:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
-    f.titleRule:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    -- the Divider's own tracker keeps the colour on the theme; only the visibility follows headRule
-    local rule = f.titleRule
-    local function showRule() rule:SetShown(S.theme.headRule and true or false) end
-    showRule()
-    S.OnSkin(showRule)
   end
   return f
 end
@@ -661,6 +653,59 @@ function S.Divider(parent, color, a)
   t:SetHeight(1)
   S.SetColor(t, color or C.gold, a or 0.25)
   return t
+end
+
+-- Heading of a block, one place for all three levels. Returns the font string, its rule (nil at "sub") and the height
+-- the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the rule stops
+-- short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller anchors the
+-- font string; the rule hangs 3 px under it and runs to the parent's right edge.
+--   "panel"   label font in the label colour, upper case; a gold rule at 55% only where the theme has headRule.
+--   "section" normal font in the head colour, a faint rule in the border colour; fs:SetCount(n) adds a muted count.
+--   "sub"     label font in the accent colour, no rule.
+function S.Heading(parent, text, level, opts)
+  opts = opts or {}
+  level = level or "panel"
+  local fs, rule
+  if level == "panel" then
+    fs = S.Label(parent, text)
+  elseif level == "section" then
+    fs = parent:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    bindText(fs, C.head, true)
+    fs:SetText(text or "")
+  else
+    fs = parent:CreateFontString(nil, "OVERLAY", S.FONT_LABEL)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    bindText(fs, C.accent, true)
+    fs:SetText(text or "")
+  end
+  if level ~= "sub" and opts.rule ~= false then
+    rule = parent:CreateTexture(nil, "ARTWORK")
+    rule:SetHeight(1)
+    if level == "panel" then
+      S.Track(rule, function(t) setColor(t, C.gold, 0.55); t:SetShown(S.theme.headRule and true or false) end)
+    else
+      S.SetColor(rule, C.border, 0.5)
+    end
+    rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
+    rule:SetPoint("RIGHT", parent, "RIGHT", -(opts.right or 0), 0)
+  end
+  fs.rule = rule
+  function fs:SetCount(n)
+    if not self.count then
+      self.count = S.Text(parent, S.FONT_SMALL, "LEFT", C.muted)
+      self.count:SetPoint("LEFT", self, "RIGHT", 6, 0)
+    end
+    self.count:SetText(n ~= nil and ("· " .. tostring(n)) or "")
+  end
+  function fs:BlockHeight()
+    local _, size = self:GetFont()
+    return math.ceil((size or 12) * 1.2) + ((self.rule and self.rule:IsShown()) and 4 or 0)
+  end
+  if opts.count ~= nil then fs:SetCount(opts.count) end
+  return fs, rule, fs:BlockHeight()
 end
 
 -- Fill for the selected row: gold gradient fading to the right, else a flat tint.
@@ -987,10 +1032,10 @@ local function buttonLook(b)
   b.fs:SetFontObject(font) -- also drops a colour set by a custom look
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
-  b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  b.fs:SetPoint("RIGHT", b, "RIGHT", -(b.padR or 6), 0)
   b.fs:SetWordWrap(false) -- a label is one line: FitWidth widens the button, never a second line
-  b.fs:SetJustifyH("CENTER")
-  if b.autoH then followHeight(b, th.btnH) end
+  b.fs:SetJustifyH(b.labelJustify or "CENTER")
+  if b.autoH then followHeight(b, b.autoH == "compact" and S.Compact("btnH") or th.btnH) end
   if b.fit then b.fit() end -- the theme may swap the label font
   b:Restyle()
 end
@@ -1004,8 +1049,10 @@ local function newButton(parent, text, w, h, onClick, action)
   for _, r in ipairs({ b:GetRegions() }) do
     if r:GetObjectType() == "Texture" then b.nativeRegions[#b.nativeRegions + 1] = r end
   end
-  b.autoH = not h
-  b:SetSize(w or 60, h or S.theme.btnH)
+  -- h: nil follows the theme's btnH, "compact" the Goldmaking pages' S.Compact("btnH") (both re-height on a theme
+  -- change); a number is fixed and needs a reason where it is passed.
+  b.autoH = (h == nil and "theme") or (h == "compact" and "compact") or nil
+  b:SetSize(w or 60, type(h) == "number" and h or (b.autoH == "compact" and S.Compact("btnH") or S.theme.btnH))
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
   b.edge = newEdge(b)
@@ -1089,11 +1136,14 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
--- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
+-- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu. The label is
+-- left-aligned and a chevron (the down arrow, button text colour; gold on a native button) sits at the right edge, so
+-- a long label truncates before it.
 -- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
--- widest choice, never under width, so no label truncates in a longer locale or a bigger text size). An item
--- { title = text } is a heading in the menu, not a choice. dd.frame is the button and dd.Update() redraws its label (call
--- it when the value or the choices changed elsewhere).
+-- widest choice and the chevron, never under width, so no label truncates in a longer locale or a bigger text size). An item
+-- { title = text } is a heading in the menu, not a choice. dd.frame is the button (dd.frame.chev the chevron) and
+-- dd.Update() redraws its label (call it when the value or the choices changed elsewhere).
+local CHEV_W, CHEV_H, CHEV_PAD = 8, 7, 6
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
@@ -1106,6 +1156,23 @@ function S.Dropdown(parent, opts)
   end)
   dd.frame = b
   b.dropdown = dd
+  b.chev = b:CreateTexture(nil, "OVERLAY")
+  b.chev:SetTexture("Interface\\Buttons\\UI-SortArrow")
+  b.chev:SetTexCoord(0, 0.5625, 1, 0) -- the sort arrow turned to point down
+  b.chev:SetSize(CHEV_W, CHEV_H)
+  b.chev:SetPoint("RIGHT", b, "RIGHT", -CHEV_PAD, 0)
+  b.padR, b.labelJustify = CHEV_PAD + CHEV_W + CHEV_PAD, "LEFT"
+  b.fs:ClearAllPoints()
+  b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
+  b.fs:SetPoint("RIGHT", b, "RIGHT", -b.padR, 0)
+  b.fs:SetJustifyH("LEFT")
+  local restyle = b.Restyle
+  function b:Restyle() -- runs on every skin change and state change: the chevron follows the label
+    restyle(self)
+    local c = (not self:IsEnabled()) and C.dim or (self.mode == "native" and C.gold or C.btnFg)
+    self.chev:SetVertexColor(c[1], c[2], c[3])
+  end
+  b:Restyle()
   function dd.Update()
     local cur, label, widest = opts.get(), "", 0
     for _, it in ipairs(opts.items()) do
@@ -1115,7 +1182,7 @@ function S.Dropdown(parent, opts)
         widest = math.max(widest, (b.fs.GetUnboundedStringWidth and b.fs:GetUnboundedStringWidth() or b.fs:GetStringWidth()) or 0)
       end
     end
-    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 16)) end
+    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 6 + b.padR)) end
     b:SetText(label)
   end
   if opts.fit then
@@ -1172,7 +1239,7 @@ function S.Dialog(name, w, h, title)
   d.panel = S.Panel(d, { title = title or "", bg = C.dialog, tex = true })
   d.panel:SetAllPoints(d)
   d.panel:SetFrameLevel(d:GetFrameLevel() - 1)
-  d.closeButton = S.Button(d, L["Close"], 70, 22, function() d:Hide() end)
+  d.closeButton = S.Button(d, L["Close"], 70, nil, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
   if name then
@@ -1362,10 +1429,15 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
   end
   lit(b)
   local function look()
+    local on = b:IsEnabled()
     b.tick:SetShown(b.checked and true or false)
-    b.box.edge.SetColor(S.theme.goldCheck and C.gold or C.fieldEdge)
-    local c = (b.checked or boxRight) and C.text or C.muted
+    local c = on and (S.theme.goldCheck and C.gold or C.fieldEdge) or C.dim
+    b.box.edge.SetColor(c)
+    S.SetColor(b.tick, on and C.gold or C.dim)
+    c = on and ((b.checked or boxRight) and C.text or C.muted) or C.dim
     b.fs:SetTextColor(c[1], c[2], c[3])
+    local hl = b:GetHighlightTexture()
+    if hl then hl:SetAlpha(on and 1 or 0) end
     if not wrapW then followHeight(b, S.theme.btnH) end
   end
   local function fit()
@@ -1381,11 +1453,41 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
   end
   function b:SetChecked(on) self.checked = on and true or false; look() end
   function b:GetChecked() return self.checked and true or false end
+  local setEnabled = b.SetEnabled
+  function b:SetEnabled(on) setEnabled(self, on); look() end
   function b:SetLabel(t) self:SetText(t); fit() end
   function b:SetWrapWidth(w, pad) wrapW, padR = w, pad or 0; fit() end
   S.OnTextSize(fit)
   S.Track(b, function() look(); fit() end)
-  b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
+  b:SetScript("OnClick", function(self) if self:IsEnabled() and onClick then onClick(self) end end)
+  return b
+end
+
+-- Icon button: a bare icon (texture path, file id or atlas name) of `size` px, no chrome. Tinted `dim` at rest, `gold`
+-- while on (b:SetOn(true)) or hovered, `muted` at 40% when disabled (b:SetEnabled(false)); every tint is a token, re-applied
+-- on a theme change. Pass `button` to dress an existing Button (it keeps its own size and look); the icon is centred on
+-- it. b.icon is the texture. Add a tooltip with b:HookScript("OnEnter"/"OnLeave", ...), never SetScript, which would
+-- drop the hover tint. Returns the button.
+function S.IconButton(parent, icon, size, onClick, button)
+  local b = button or CreateFrame("Button", nil, parent)
+  if not button then b:SetSize(size, size) end
+  b.icon = b:CreateTexture(nil, "OVERLAY")
+  b.icon:SetSize(size, size)
+  b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+  if type(icon) == "string" and not icon:find("[\\/]") and b.icon.SetAtlas then b.icon:SetAtlas(icon) else b.icon:SetTexture(icon) end
+  local function look()
+    local on = b:IsEnabled()
+    local c = (not on) and C.muted or ((b.on or b.hover) and C.gold or C.dim)
+    b.icon:SetVertexColor(c[1], c[2], c[3])
+    b.icon:SetAlpha(on and 1 or 0.4)
+  end
+  function b:SetOn(on) self.on = on and true or false; look() end
+  local setEnabled = b.SetEnabled
+  function b:SetEnabled(on) setEnabled(self, on); look() end
+  b:HookScript("OnEnter", function(self) self.hover = true; look() end)
+  b:HookScript("OnLeave", function(self) self.hover = false; look() end)
+  if onClick then b:SetScript("OnClick", function(self, ...) onClick(self, ...) end) end
+  S.Track(b, look)
   return b
 end
 
@@ -1581,6 +1683,7 @@ local function applyFlatChrome(f, on)
     fc.edge = S.Border(f, C.border, "OVERLAY")
     f.flatTitle = S.Text(f, S.FONT_NORMAL, "LEFT", C.text)
     f.flatTitle:SetPoint("LEFT", fc.bar, "LEFT", 32, 0) -- the window re-anchors it right of the logo (Window dock)
+    -- 16 high on purpose: it sits in the flat title bar, which is shorter than a button
     fc.close = S.Button(f, "x", 20, 16, function() f:Hide() end)
     fc.close:SetPoint("RIGHT", fc.bar, "RIGHT", -4, 0)
     f.flatChrome = fc

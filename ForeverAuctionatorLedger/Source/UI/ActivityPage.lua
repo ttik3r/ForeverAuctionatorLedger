@@ -44,9 +44,9 @@ function UI.CreateActivityPage(parent, ctx)
   page.bar = bar
 
   -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
-  local viewAH = S.FitWidth(S.Button(bar, L["Auction House"], 104, 22, function() page:SetView("ah") end), 104)
+  local viewAH = S.FitWidth(S.Button(bar, L["Auction House"], 104, nil, function() page:SetView("ah") end), 104)
   viewAH:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
-  local viewOther = S.FitWidth(S.Button(bar, L["Other"], 56, 22, function() page:SetView("other") end), 56)
+  local viewOther = S.FitWidth(S.Button(bar, L["Other"], 56, nil, function() page:SetView("other") end), 56)
   viewOther:SetPoint("LEFT", viewAH, "RIGHT", 4, 0)
   page.viewButtons = { ah = viewAH, other = viewOther }
   local ahControls = {}
@@ -63,12 +63,12 @@ function UI.CreateActivityPage(parent, ctx)
   local ahBar = CreateFrame("Frame", nil, bar)
   ahBar:SetAllPoints(bar)
   ahControls[#ahControls + 1] = ahBar
-  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
+  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 1 })
   local chips, kindItems = {}, {}
   page.kindChips, page.chipFlow = chips, ahFlow
   for _, k in ipairs(Q.KINDS) do
     local kind = S.KINDS[k]
-    local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, 22, function()
+    local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, nil, function()
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
       page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
@@ -93,7 +93,7 @@ function UI.CreateActivityPage(parent, ctx)
     page:Layout()
     page:Refresh()
   end
-  local flipChip = S.FitWidth(S.Button(ahBar, L["Flips"], 52, 22, toggleFlips), 52)
+  local flipChip = S.FitWidth(S.Button(ahBar, L["Flips"], 52, nil, toggleFlips), 52)
   page.flipChip = flipChip
   -- lead + rule: a wider gap with a divider sets it apart from the kind chips (a different kind of filter). The rule
   -- is the chip's own texture, so it hides with the chip (Ledger mode, folded into More).
@@ -105,7 +105,7 @@ function UI.CreateActivityPage(parent, ctx)
   local proItems = { unpack(kindItems) }
   proItems[#proItems + 1] = flipItem
 
-  local addBtn = S.FitWidth(S.Button(bar, L["Add entry"], 76, 22, function() UI.ShowEntryDialog() end), 76)
+  local addBtn = S.FitWidth(S.Button(bar, L["Add entry"], 76, nil, function() UI.ShowEntryDialog() end), 76)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
   addBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
@@ -114,7 +114,7 @@ function UI.CreateActivityPage(parent, ctx)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
 
-  local groupBtn = S.FitWidth(S.Button(bar, "", 130, 22, function(self)
+  local groupBtn = S.FitWidth(S.Button(bar, "", 130, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, g in ipairs(GROUPS) do
         root:CreateRadio(g.label, function() return page.group == g.key end,
@@ -133,7 +133,7 @@ function UI.CreateActivityPage(parent, ctx)
 
   -- Row selection (shared by the AH feed and the Other view): page.sel = { [id] = true }.
   page.sel = {}
-  local clearBtn = S.Button(f, L["Clear"], 50, 18, function() page:ClearSelection() end)
+  local clearBtn = S.Button(f, L["Clear"], 50, nil, function() page:ClearSelection() end)
   clearBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
   clearBtn:Hide()
   page.clearButton = clearBtn

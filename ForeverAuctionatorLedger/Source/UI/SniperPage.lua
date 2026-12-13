@@ -152,15 +152,14 @@ function UI.CreateSniperPage(parent, ctx)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(S.Compact("barH"))
-  local BTN_H = S.Compact("btnH")
-  local create = S.FitWidth(S.ActionButton(bar, L["Create shopping list"], 150, BTN_H, function() page:CreateList() end), 150) -- primary action
+  local create = S.FitWidth(S.ActionButton(bar, L["Create shopping list"], 150, "compact", function() page:CreateList() end), 150) -- primary action
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
   info:SetWordWrap(false)
   info:SetMaxLines(1)
   page.info = info
-  local help = S.FitWidth(S.Button(bar, "(?)", 26, BTN_H - 4, function() end), 26)
+  local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
   help:HookScript("OnEnter", function(self)
     if not (page.infoFull and page.infoFull ~= "") then return end
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
@@ -171,7 +170,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Crafts only: the minimum profit per craft (Crafting.MinProfit). Recipes under it leave the list, its shopping
   -- list, the Plan page. The label shows the minimum the list uses (Crafting.Floor): the minimum deal profit when higher.
-  local minProfit = S.FitWidth(S.Button(bar, "", 90, BTN_H - 4, function(self)
+  local minProfit = S.FitWidth(S.Button(bar, "", 90, "compact", function(self)
     UI.OpenMenu(self, function(_, root)
       for _, v in ipairs(A.Crafting.MIN_PROFITS) do
         root:CreateRadio(v > 0 and L["%s or more"]:format(U.CoinsShort(v)) or L["Any (losses too)"],
@@ -193,7 +192,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.knownButton = knownBtn
 
   -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
-  local targetsBtn = S.FitWidth(S.Button(bar, L["Targets"], 90, BTN_H - 4, function()
+  local targetsBtn = S.FitWidth(S.Button(bar, L["Targets"], 90, "compact", function()
     page.targetsOpen = not page.targetsOpen
     if page.targetsOpen then page.learnOpen, page.cdOpen = nil, nil end
     page:Refresh()
@@ -201,7 +200,7 @@ function UI.CreateSniperPage(parent, ctx)
   targetsBtn:Hide()
   page.targetsButton = targetsBtn
   -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
-  local learnBtn = S.FitWidth(S.Button(bar, L["Can learn"], 90, BTN_H - 4, function()
+  local learnBtn = S.FitWidth(S.Button(bar, L["Can learn"], 90, "compact", function()
     page.learnOpen = not page.learnOpen
     if page.learnOpen then page.targetsOpen, page.cdOpen = nil, nil end
     page:Refresh()
@@ -218,7 +217,7 @@ function UI.CreateSniperPage(parent, ctx)
   cdBtn:Hide()
   page.cooldownsButton = cdBtn
   -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
-  local riskyBtn = S.FitWidth(S.Button(bar, L["Show risky"], 90, BTN_H - 4, function()
+  local riskyBtn = S.FitWidth(S.Button(bar, L["Show risky"], 90, "compact", function()
     local s = UI.Settings()
     s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
     page:RefreshScan()
@@ -245,7 +244,7 @@ function UI.CreateSniperPage(parent, ctx)
   for _, w in ipairs(filters) do w:Hide() end
   -- Disenchant only (Disenchant helper module): opens the Disenchant helper (UI/DEHelper.lua), as the Bags page's
   -- Disenchant button does.
-  local helperBtn = S.FitWidth(S.Button(bar, L["Disenchant helper"], 90, BTN_H - 4, function() UI.OpenDisenchant() end), 90)
+  local helperBtn = S.FitWidth(S.Button(bar, L["Disenchant helper"], 90, "compact", function() UI.OpenDisenchant() end), 90)
   helperBtn:Hide()
   page.deHelperButton = helperBtn
   page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
@@ -256,11 +255,12 @@ function UI.CreateSniperPage(parent, ctx)
     self.arranging = true
     local filtersOn = minBox:IsShown()
     local reserve = create:IsShown() and (create:GetWidth() + 8) or 0
-    local ih = math.max(math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3, help:GetHeight())
-    local h = math.max(ih, create:IsShown() and create:GetHeight() or 0, filtersOn and minBox:GetHeight() or 0)
-    local top = -math.floor((h - ih) / 2) -- the info line and the (?) sit centred beside the button
+    local ih = math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3
+    local h = math.max(ih, help:GetHeight(), create:IsShown() and create:GetHeight() or 0, filtersOn and minBox:GetHeight() or 0)
+    local top = -math.floor((h - ih) / 2) -- the info line sits centred beside the buttons
+    local btnTop = -math.floor((h - help:GetHeight()) / 2) -- and so do the buttons, all as tall as the (?)
     help:ClearAllPoints()
-    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
+    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, btnTop)
     -- the Min profit and Max price boxes come first on the left; the info line starts after them
     local left = 8 -- the page edge is the window's border: keep the text off it
     if filtersOn then
@@ -298,7 +298,7 @@ function UI.CreateSniperPage(parent, ctx)
           infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
         elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
-        else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
+        else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, btnTop) end
         if row2H then row2H = math.max(row2H, b:GetHeight()) end
         used = used + 6 + b:GetWidth()
         edge = b
@@ -463,8 +463,8 @@ function UI.CreateSniperPage(parent, ctx)
   viewBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
   viewBar:SetPoint("TOPRIGHT", sn, "TOPRIGHT", 0, 0)
   viewBar:SetHeight(26)
-  local picksChip = S.FitWidth(S.Button(viewBar, L["Recommended"], 130, 24, function() page:SetView("picks") end), 130)
-  local listChip = S.FitWidth(S.Button(viewBar, L["My list"], 90, 24, function() page:SetView("list") end), 90)
+  local picksChip = S.FitWidth(S.Button(viewBar, L["Recommended"], 130, "compact", function() page:SetView("picks") end), 130)
+  local listChip = S.FitWidth(S.Button(viewBar, L["My list"], 90, "compact", function() page:SetView("list") end), 90)
   picksChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
   page.picksChip, page.listChip = picksChip, listChip
@@ -596,14 +596,14 @@ function UI.CreateSniperPage(parent, ctx)
   -- A bulk-add button: adds what ids() returns, or undoes its last add while it reads "Undo add".
   local function bulkButton(label, w, ids, what)
     local b
-    b = S.FitWidth(S.Button(addBar, label, w, 24, function()
+    b = S.FitWidth(S.Button(addBar, label, w, "compact", function()
       if armed == b then page:UndoAdd() else addMany(b, ids(), what) end
     end), w)
     b.addLabel = label
     return b
   end
 
-  local addBtn = S.FitWidth(S.Button(addBar, L["Add"], 50, 24, function() page:AddItem() end), 50)
+  local addBtn = S.FitWidth(S.Button(addBar, L["Add"], 50, "compact", function() page:AddItem() end), 50)
   addBtn:SetPoint("LEFT", itemBox, "RIGHT", 6, 0)
   itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
   local wlBtn = bulkButton(L["Add watchlist"], 100, function() return Sn.FromWatchlist() end, L["pinned on the Market page"])
