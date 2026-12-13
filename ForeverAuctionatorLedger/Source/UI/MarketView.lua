@@ -353,7 +353,7 @@ function UI.CreateMarketView(parent, ctx)
     local lh = math.ceil(labelSize) + 4
     searchBox:SetHeight(sh)
     local filts = self:FilterCount()
-    local picks = filts + (self.cat and 1 or 0) -- the category pick counts with the filters
+    local picks = filts + (self.cat and 1 or 0) -- the category pick counts with the filters, and Clear filters clears it
     tabFilt:SetLabel(picks > 0 and L["Filters (%s)"]:format(picks) or L["Filters"]); tabFilt.fit()
     local pane = self.pane
     tabGroups:SetSelected(pane == "groups")
@@ -400,7 +400,7 @@ function UI.CreateMarketView(parent, ctx)
       put(boxes.ilvlMin, 0, half); put(boxes.ilvlMax, half + 4, half); y = y + sh + 6
       y = y + checkFlow:Fit(inner, { y = y }) + 6
       put(clearBtn, 0, inner)
-      clearBtn:SetEnabled(filts > 0)
+      clearBtn:SetEnabled(picks > 0)
       y = y + sh + 6
       -- the category tree takes the height that is left, and scrolls
       put(catLabel, 2); y = y + lh
@@ -535,11 +535,14 @@ function UI.CreateMarketView(parent, ctx)
     self:SetFilter(maxName, hi)
   end
 
-  -- Clears every filter of the Filters tab (the category and the group stay).
+  -- Clears every filter of the Filters tab and the category pick (the group stays).
   function mv:ClearFilters()
     for name in pairs(FILTER_KEYS) do
       self:SetFilter(name, (name == "fUsable" or name == "fExact" or name == "fOwned" or name == "fSold") and false or nil, true)
     end
+    self.cat, self.sub = nil, nil
+    local s = settings()
+    s.marketCat, s.marketSub = nil, nil
     self:Refresh()
   end
 

@@ -127,7 +127,7 @@ local function migrateWatch(s)
   end
   if type(ungrouped.items) ~= "table" then ungrouped.items = {} end
   -- v1 of the group kinds (FAL-481): the groups Watch these made before they carried a kind are marked, once
-  if s.watchKindsV ~= 1 then
+  if not s.watchKindsV then
     A.Watch.MarkKinds(s)
     s.watchKindsV = 1
   end

@@ -114,21 +114,30 @@ function W.Create(s, name, kind)
   return id
 end
 
+-- The material kind whose English or local name is this group name (case-insensitive) and that is not in held, or nil.
+local function kindNamed(name, held)
+  local lo = name:lower()
+  for kind, en in pairs(W.KIND_NAME) do
+    if not held[kind] and (en:lower() == lo or W.KIND_LOCAL[kind]:lower() == lo) then return kind end
+  end
+end
+
+-- The kinds of the groups that carry one.
+local function heldKinds(groups)
+  local held = {}
+  for _, g in ipairs(groups) do if type(g.kind) == "string" then held[g.kind] = true end end
+  return held
+end
+
 -- The one-time migration (DB.MigrateSettings): a group named like a material kind, in English or the client's language,
 -- was made by Watch these before groups carried a kind, so it gets the kind. A kind already held stays with its group.
 function W.MarkKinds(s)
   local groups = ensure(s)
-  local held = {}
-  for _, g in ipairs(groups) do if type(g.kind) == "string" then held[g.kind] = true end end
+  local held = heldKinds(groups)
   for _, g in ipairs(groups) do
     if g.id ~= UNGROUPED and type(g.kind) ~= "string" and type(g.name) == "string" then
-      local lo = g.name:lower()
-      for kind, en in pairs(W.KIND_NAME) do
-        if not held[kind] and (en:lower() == lo or W.KIND_LOCAL[kind]:lower() == lo) then
-          g.kind, held[kind] = kind, true
-          break
-        end
-      end
+      local kind = kindNamed(g.name, held)
+      if kind then g.kind, held[kind] = kind, true end
     end
   end
 end
@@ -241,7 +250,9 @@ function W.Merge(s, incoming)
           local id = W.Find(s, n)
           if id then dest = select(2, find(groups, id)) end
           if not dest then
-            groups[#groups + 1] = { id = nextId(groups), name = n, items = {}, kind = W.KIND_NAME[src.kind] and src.kind or nil }
+            -- a group from an export made before kinds (no kind stored) is taken by its name, as the migration does
+            local kind = W.KIND_NAME[src.kind] and src.kind or kindNamed(n, heldKinds(groups))
+            groups[#groups + 1] = { id = nextId(groups), name = n, items = {}, kind = kind }
             dest = groups[#groups]
           end
         end

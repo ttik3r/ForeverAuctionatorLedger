@@ -457,12 +457,17 @@ local POSITIONS = L["Window size and position, minimap button, Mail helper panel
 local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
+-- The marks of what you made (they go and stay with it: watchKindsV says the watch groups were migrated, so without it
+-- a kept hand-made group named like a material kind would be marked a default group).
+local MADE_MARK = { watchKindsV = "watchGroups" }
+
 local function made(k)
+  k = MADE_MARK[k] or k
   for _, m in ipairs(SE.MADE) do if m.key == k then return m end end
 end
 
 -- Whether a reset keeps key k (everything: "Reset everything I made"): the page memory and the shared data settings
--- always, what you made only for Reset settings.
+-- always, what you made (and its marks) only for Reset settings.
 function SE.ResetKeeps(k, everything)
   return SE.AccountWide(k) or (not everything and made(k) ~= nil) or false
 end

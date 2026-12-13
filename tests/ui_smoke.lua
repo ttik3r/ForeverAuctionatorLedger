@@ -11265,6 +11265,14 @@ do
   mv:SetFilter("cat", 0)
   check(mv.cat == 0 and mv.sub == nil, "SetFilter cat should still pick a class")
   mv:SetFilter("cat", nil)
+  -- Clear filters also clears the category: with only a category picked it is enabled, and a click brings All Categories back
+  do
+    click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row (Clear filters)"); tickSeconds(0.2)
+    check(mv:FilterCount() == 0 and mv.cat == 0 and mv.buttons.clear:IsEnabled(), "Clear filters should be enabled with only a category picked")
+    click(mv.buttons.clear, "Clear filters (category only)"); tickSeconds(0.2)
+    check(mv.cat == nil and mv.sub == nil and sset.marketCat == nil and sset.marketSub == nil and #items() == all, "Clear filters should clear the category")
+    check(mv.buttons.filters:GetText() == "Filters" and not mv.buttons.clear:IsEnabled(), "the count should be gone and Clear filters disabled, got " .. tostring(mv.buttons.filters:GetText()))
+  end
 
   -- the Filters tab: owned and sold before
   click(mv.buttons.filters, "Filters tab"); tickSeconds(0.2)

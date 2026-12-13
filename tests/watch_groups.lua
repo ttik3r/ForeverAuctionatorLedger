@@ -166,6 +166,19 @@ return function(A, eq, fresh, NOW)
   W.Merge(s, { { id = "g7", name = "Mining", items = { "1" }, kind = "ore" }, { id = "g8", name = "Odd", items = {}, kind = "nonsense" } })
   eq(W.FindKind(s, "ore") ~= nil and s.watchGroups[before + 1].kind, "ore", "merge keeps a known kind on the group it creates")
   eq(s.watchGroups[before + 2].kind, nil, "merge drops an unknown kind")
+  -- an export from before kinds: a new group named like a kind is taken as that kind; one named like an existing group matches it
+  local n0 = #s.watchGroups
+  W.Merge(s, { { id = "g9", name = "herbs", items = {} }, { id = "g10", name = "Mining", items = {} }, { id = "g11", name = "Cloth", items = {} } })
+  eq(s.watchGroups[n0 + 1].kind, "herb", "merge takes an old group named like a kind as that kind")
+  eq(#s.watchGroups, n0 + 2, "an old group named like an existing group matches it, not a new group")
+  eq(s.watchGroups[n0 + 2].kind, "cloth", "and each new one gets its own kind")
+  -- Reset settings keeps the groups and the mark that they were migrated: a hand-made group named like a kind stays the player's
+  fresh()
+  s = DB.Get().settings
+  W.Create(s, "Cloth")
+  A.Settings.Reset(s)
+  eq(s.watchGroups[2].kind, nil, "reset settings does not turn a hand-made Cloth group into a default group")
+  eq(s.watchKindsV, 1, "and keeps the migration mark")
 
   -- migration: once, a group named like a material kind (English or the client's language) gets the kind
   local function migrated(groups, v)
