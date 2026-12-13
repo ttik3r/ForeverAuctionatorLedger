@@ -2907,6 +2907,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%d items, %d you looted"] = "%d objetos, %d que has saqueado"
   L["%d new in Market: %s."] = "%d nuevos en Mercado: %s."
   L["Already watched."] = "Ya se siguen."
+  L["item rows can't open Market and Materials has no Watch these"] = "las filas de objetos no pueden abrir Mercado y Materiales no tiene Seguir estos"
+  L["Reading the item list..."] = "Leyendo la lista de objetos..."
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s objetos no tenían precio entonces, excluidos"
   L["%s now, %s %s ago"] = "%s ahora, %s hace %s"

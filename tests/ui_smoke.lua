@@ -618,6 +618,26 @@ do
     check(visibleTexts():find("Already watched", 1, true), "the note says it is all watched")
     click(fp.watchButton, "Watch these a third time"); tickSeconds(0.3)
     check(#A.Watch.Groups(sset) == groupsN, "no second group")
+    -- the note belongs to the list it was made on: a view change clears it
+    click(visibleButton("Gathering"), "Gathering view"); click(visibleButton("Materials"), "Materials view again"); tickSeconds(0.3)
+    check(not visibleTexts():find("Already watched", 1, true) and fp.materialNote:GetText():find("items", 1, true), "the note counts the items again after a view change")
+    -- Type sorts by the label it shows
+    local labels = { herb = "Herbs", ore = "Mining", skin = "Skinning", cloth = "Cloth", fish = "Fish & meat", elemental = "Elementals" }
+    fp.materials.sortKey, fp.materials.sortAsc = "kind", true; fp:RefreshMaterials()
+    local prevLabel = ""
+    for _, r in ipairs(fp.mRows) do
+      check(labels[r.kind]:lower() >= prevLabel, "Type sorts by the shown label (" .. labels[r.kind] .. " after " .. prevLabel .. ")")
+      prevLabel = labels[r.kind]:lower()
+    end
+    fp.materials.sortKey, fp.materials.sortAsc = "gold", false; fp:RefreshMaterials(); tickSeconds(0.2)
+    -- Market off: Watch these has nothing to put the items in
+    A.Modules.Set("market", false); fp:Refresh(); tickSeconds(0.3)
+    check(not visible(fp.watchButton) and not visibleButton("Watch these"), "Watch these is hidden while the Market module is off")
+    local nGroups = #A.Watch.Groups(sset)
+    fp:WatchMaterials()
+    check(#A.Watch.Groups(sset) == nGroups and #A.Watch.Items(sset, gid) == #items, "and does nothing")
+    A.Modules.Set("market", true); fp:Refresh(); tickSeconds(0.3)
+    check(visible(fp.watchButton), "Watch these is back with Market")
     -- the group is in Market
     goTo("Market", "market")
     local mv = view.pages.market

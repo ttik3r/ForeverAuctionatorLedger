@@ -2907,6 +2907,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%d items, %d you looted"] = "%d 件物品，你拾取过 %d 件"
   L["%d new in Market: %s."] = "市场新增 %d 件：%s。"
   L["Already watched."] = "已全部关注。"
+  L["item rows can't open Market and Materials has no Watch these"] = "物品行无法打开市场，材料视图没有“关注这些”"
+  L["Reading the item list..."] = "正在读取物品列表..."
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s 件物品当时没有价格，未计入"
   L["%s now, %s %s ago"] = "现在 %s，%s 前 %s"

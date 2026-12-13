@@ -26,7 +26,7 @@ M.GROUPS = {
 M.LIST = {
   { key = "farming", group = "pages", label = L["Farming"], page = "farming",
     note = L["The Farming page: gold per hour and mob drops, from your loot.\nOff still records loot."],
-    uses = { { "market", L["item rows can't open Market"] } } },
+    uses = { { "market", L["item rows can't open Market and Materials has no Watch these"] } } },
   { key = "market", group = "pages", label = L["Market"], page = "market",
     note = L["The Market page and every link into it.\nOff still records prices."] },
   { key = "bags", group = "pages", label = L["Bags"], page = "bags",

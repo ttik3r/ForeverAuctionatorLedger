@@ -40,12 +40,15 @@
 --   MaterialKind(classID, subClassID) -> "herb" | "ore" | "skin" | "cloth" | "fish" | "elemental" | nil   the Trade Goods
 --       subclass of an item (herbs; ore, stone and bars; leather, hides and scales; cloth and bolts; raw fish and meat;
 --       elemental essences), nil for any other item
---   Gatherables(keys, opts) -> { { itemID, kind, price, normal, vs, day, demand, gold, got } } by gold a day: the
---       plain item ids (a key of digits) among the price database's keys that are materials, priced ones only, looted
---       by you or not. opts: classOf(itemID) -> classID, subClassID (the client's static item data), price(itemID) ->
---       copper now, normal(itemID) -> the 14-day median, afterCut(copper) -> copper (default as is), change(itemID) ->
---       the 24h change in percent, demand(itemID) -> units sold a day, got = { [itemID] = units you looted }. vs =
---       price / normal - 1, gold = the normal price after the cut x demand (0 without a demand)
+--   MaterialItems(keys, classOf, yieldEvery) -> { { itemID, kind } }   the plain item ids (a key of digits) among the price
+--       database's keys (an iterator, as History.Keys) that are materials. classOf(itemID) -> classID, subClassID (the
+--       client's static item data). yieldEvery: inside a coroutine, yields after that many keys, so a caller can spread
+--       the walk over frames. The kind of an item is asked once per session.
+--   Gatherables(items, opts) -> { { itemID, kind, price, normal, vs, day, demand, gold } } by gold a day: the MaterialItems
+--       that have a price or a normal, their rows filled in place (the list is built again at every pricing). opts:
+--       price(itemID) -> copper now, normal(itemID) -> the 14-day median, afterCut(copper) -> copper (default as is),
+--       change(itemID) -> the 24h change in percent, demand(itemID) -> units sold a day. vs = price / normal - 1,
+--       gold = the normal price after the cut x demand (0 without a demand)
 --   WatchThese(settings, rows, groupName) -> { added, groups = { name, ... } }   puts the rows' items on the Market
 --       watchlist (Ledger/Watch.lua), each into the group groupName(kind) names (found by name, else created: never two
 --       groups of one name); an item that is already watched anywhere stays where it is
@@ -466,11 +469,11 @@ local function byDay(a, b)
 end
 F.ByDay = byDay
 
-function F.Gatherables(keys, opts)
-  local classOf, price, normal = opts.classOf, opts.price, opts.normal
-  local afterCut, change, demand, got = opts.afterCut, opts.change, opts.demand, opts.got or {}
-  local rows = {}
+function F.MaterialItems(keys, classOf, yieldEvery)
+  local items, n = {}, 0
   for key in keys do
+    n = n + 1
+    if yieldEvery and n % yieldEvery == 0 then coroutine.yield() end
     local id = type(key) == "string" and key:find("^%d+$") and tonumber(key)
     if id then
       local kind = kindOf[id]
@@ -479,15 +482,24 @@ function F.Gatherables(keys, opts)
         kind = F.MaterialKind(class, sub) or false
         if class ~= nil then kindOf[id] = kind end
       end
-      if kind then
-        local p, n = price(id), normal(id)
-        if p or n then
-          local d = demand and demand(id)
-          local worth = n and (afterCut and afterCut(n) or n) or 0
-          rows[#rows + 1] = { itemID = id, kind = kind, price = p, normal = n, vs = (p and n and n > 0) and (p / n - 1) or nil,
-            day = change and change(id), demand = d, gold = worth * (d or 0), got = got[id] }
-        end
-      end
+      if kind then items[#items + 1] = { itemID = id, kind = kind } end
+    end
+  end
+  return items
+end
+
+function F.Gatherables(items, opts)
+  local price, normal, afterCut, change, demand = opts.price, opts.normal, opts.afterCut, opts.change, opts.demand
+  local rows = {}
+  for _, r in ipairs(items) do
+    local id = r.itemID
+    local p, n = price(id), normal(id)
+    if p or n then
+      local d = demand and demand(id)
+      local worth = n and (afterCut and afterCut(n) or n) or 0
+      r.price, r.normal, r.vs = p, n, (p and n and n > 0) and (p / n - 1) or nil
+      r.day, r.demand, r.gold = change and change(id), d, worth * (d or 0)
+      rows[#rows + 1] = r
     end
   end
   table.sort(rows, byDay)
