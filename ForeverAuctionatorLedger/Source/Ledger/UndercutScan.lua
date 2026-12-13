@@ -7,13 +7,19 @@
 --   VariantKey(itemID, ilvl, suffix)  "itemID:ilvl:suffix": auctions of one variant share a search
 --   Press(rows)            the Undercut scan button: starts a scan (none running, or the last one done) of the rows'
 --                          variants (rows without ilvl, from before the snapshot kept it, are left out), then one
---                          search. ok, why: true, "searching <key>"; false, "closed" | "waiting" | "throttled" |
---                          "done" | "nothing to scan"
+--                          search. ok, why: true, "searching <key>"; false, "closed" | "sniper" (a Sniper search or
+--                          purchase check waits for its answer: both read the same AH events by item id) | "waiting" |
+--                          "throttled" | "done" | "nothing to scan"
 --   Verdict(row)           nil (no scan saw its variant) or { status = "undercut"|"lowest", under (row.unit - the
 --                          cheapest other seller's unit), ahead (their units cheaper than row.unit), cheapest, t }
 --   Status()               { running, index, total, awaiting, throttled, done, failed, t (when the last scan ended) }
---   CancelTarget(rows)     the undercut row to cancel next: the largest under, no bid, the client allows it, not sent
---   CancelNext(rows)       the Cancel undercut button: CancelAuction of CancelTarget, once per press. ok, row | false, why
+--   Busy()                 true while a search of this scan waits for its answer (Sniper.Step holds its searches)
+--   CancelTarget(rows)     the undercut row to cancel next: the largest under, seen by a scan within RESULT_MAX_AGE, no
+--                          bid, CanCancelAuction true (missing or an error = no), not sent or refused this session
+--   CancelNext(rows)       the Cancel undercut button: CancelAuction of CancelTarget, once per press, only when the live
+--                          GetOwnedAuctions() still lists it with the snapshot's item, quantity and buyout and no
+--                          bidder. ok, row | false, why: "closed" | "none" | "changed" | "gone" | "missing" (a refused
+--                          row is skipped from then on)
 --   OnUpdate(fn)           fn(kind): "start", "progress", "throttle", "stopped", "cancel"; returns the remover
 --   Clear()                forget every scan and result
 local A = AHLedger
@@ -23,10 +29,12 @@ A.UndercutScan = US
 
 US.SEARCH_TIMEOUT = 8 -- seconds before an unanswered search is given up (checked on the next press)
 US.MAX_ROWS = 200     -- listings read per search
+US.RESULT_MAX_AGE = 30 * 60 -- seconds a scan result may back a cancel: older ones need a rescan
 
 local scan      -- { queue = { { key, itemID, ilvl, suffix } }, idx, awaiting = { key, itemID, t }, throttled, failed, done }
 local results = {} -- [variant key] = { t, listings = { { unit, qty }, ... } cheapest first }
 local sent = {}    -- [auctionID] = true: cancels sent this session
+local refused = {} -- [auctionID] = why: the live check refused it this session (changed, gone, no live list)
 local lastT
 local callbacks = {}
 
@@ -43,7 +51,7 @@ end
 function US.VariantKey(itemID, ilvl, suffix) return (itemID or 0) .. ":" .. (ilvl or 0) .. ":" .. (suffix or 0) end
 local function keyOf(r) return US.VariantKey(r.itemID, r.ilvl, r.suffix) end
 
-function US.Clear() scan, results, sent, lastT = nil, {}, {}, nil end
+function US.Clear() scan, results, sent, refused, lastT = nil, {}, {}, {}, nil end
 
 function US.Start(rows)
   local queue, seen = {}, {}
@@ -56,7 +64,7 @@ function US.Start(rows)
       end
     end
   end
-  scan = { queue = queue, idx = 1, failed = 0 }
+  scan, refused = { queue = queue, idx = 1, failed = 0 }, {} -- a new scan reads a fresh snapshot: refused rows get a new look
   fire("start")
   return #queue
 end
@@ -96,6 +104,7 @@ end
 
 function US.Press(rows)
   if not AS.Open() then return false, "closed" end
+  if A.Sniper and A.Sniper.Busy and A.Sniper.Busy() then return false, "sniper" end
   if not scan or scan.done then
     if US.Start(rows) == 0 then return false, "nothing to scan" end
   end
@@ -163,22 +172,53 @@ function US.Status()
     done = st ~= nil and st.done or false, failed = st and st.failed or 0, t = lastT }
 end
 
+function US.Busy()
+  local aw = scan and not scan.done and scan.awaiting
+  return aw and now() - aw.t < US.SEARCH_TIMEOUT or false
+end
+
 function US.CancelTarget(rows)
   local best
+  local t = time()
   for _, r in ipairs(rows or {}) do
-    local v = r.auctionID and not r.bid and not sent[r.auctionID] and US.Verdict(r)
-    if v and v.status == "undercut" and (not best or v.under > best.under) then
+    local v = r.auctionID and not r.bid and not sent[r.auctionID] and not refused[r.auctionID] and US.Verdict(r)
+    if v and v.status == "undercut" and t - v.t <= US.RESULT_MAX_AGE and (not best or v.under > best.under) then
       local ok, can = AS.Call("CanCancelAuction", r.auctionID)
-      if not (ok and can == false) then best = { row = r, under = v.under } end
+      if ok and can == true then best = { row = r, under = v.under } end
     end
   end
   return best and best.row
+end
+
+-- The live check before a cancel: the row's auction as GetOwnedAuctions() lists it now, with the snapshot's item,
+-- quantity and buyout and no bidder. nil, "missing" (no live list) | "gone" | "changed" otherwise.
+local function live(r)
+  local ok, list = AS.Call("GetOwnedAuctions")
+  if not (ok and type(list) == "table") then return nil, "missing" end
+  for _, info in ipairs(list) do
+    if type(info) == "table" and info.auctionID == r.auctionID then
+      local k = type(info.itemKey) == "table" and info.itemKey or {}
+      local active = info.status == nil or info.status == 0 -- Enum.AuctionStatus.Active; 1 = sold
+      if active and k.itemID == r.itemID and (info.quantity or 1) == r.qty and r.buyout ~= nil
+        and info.buyoutAmount == r.buyout and info.bidder == nil then
+        return info
+      end
+      return nil, "changed"
+    end
+  end
+  return nil, "gone"
 end
 
 function US.CancelNext(rows)
   if not AS.Open() then return false, "closed" end
   local r = US.CancelTarget(rows)
   if not r then return false, "none" end
+  local info, why = live(r)
+  if not info then
+    refused[r.auctionID] = why
+    fire("cancel") -- the button moves on to the next undercut, or turns off
+    return false, why
+  end
   if not AS.Call("CancelAuction", r.auctionID) then return false, "missing" end
   sent[r.auctionID] = true
   fire("cancel")
@@ -199,7 +239,7 @@ A.Events.Register("AUCTION_HOUSE_BROWSE_FAILURE", function()
   if st and st.awaiting then
     st.awaiting = nil
     st.failed = st.failed + 1
-    fire("progress")
+    if st.idx > #st.queue then finish() else fire("progress") end -- a failed last search ends the scan too
   end
 end)
 

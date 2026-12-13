@@ -8357,9 +8357,17 @@ do
     check(panel.rows[1]:IsShown(), "undercut row not shown")
     do -- FAL-474: Undercut scan checks the AH, one search per press; Cancel undercut cancels a confirmed one, one per press
       local AH, cancels = C_AuctionHouse, {}
-      local savedCan, savedCancel = AH.CanCancelAuction, AH.CancelAuction
+      local savedCan, savedCancel, savedOwned = AH.CanCancelAuction, AH.CancelAuction, AH.GetOwnedAuctions
       AH.CanCancelAuction = function() return true end
       AH.CancelAuction = function(id) cancels[#cancels + 1] = id end
+      AH.GetOwnedAuctions = function() -- the live list the cancel checks: the snapshot's auctions, unchanged
+        local out = {}
+        for i, o in ipairs(ownedList()) do
+          out[i] = { auctionID = o.auctionID, itemKey = { itemID = o.itemID, itemLevel = o.ilvl, itemSuffix = o.suffix },
+            quantity = o.qty, buyoutAmount = o.buyout, status = 0 }
+        end
+        return out
+      end
       local desc = panel.section.desc
       for _, e in ipairs(panel.events) do check(plain(e.kindText):find("Not checked", 1, true), "a row before a scan: " .. plain(e.kindText)) end
       check(desc:GetText() == "Not checked yet", "Undercut header before a scan: " .. tostring(desc:GetText()))
@@ -8401,7 +8409,7 @@ do
       A.DB.Get().owned[ownedChar].list = {}
       A.Data.Changed(); tickSeconds(0.5)
       check(not panel.cancelBtn:IsShown() and not panel.undercutScanBtn:IsShown(), "Undercut buttons shown without rows")
-      AH.CanCancelAuction, AH.CancelAuction = savedCan, savedCancel
+      AH.CanCancelAuction, AH.CancelAuction, AH.GetOwnedAuctions = savedCan, savedCancel, savedOwned
       A.UndercutScan.Clear()
     end
     checkNoErrors("undercut tab")

@@ -1,7 +1,8 @@
 -- Data behind the AH side panel's Undercut tab (UI/AHPanel.lua); no frames in here. The post price hint above it
 -- is ItemStats.Hint, the one the tooltip shows.
 -- PH.Undercuts(db, char, now, verdictFn) -> list of own auctions, undercut ones first:
---   { auctionID, itemID, ilvl, suffix, link, qty, unit, bid, left (seconds, nil when unknown), soon (left <= 2 h),
+--   { auctionID, itemID, ilvl, suffix, link, qty, unit, buyout (the snapshot's, for the live check before a cancel), bid,
+--     left (seconds, nil when unknown), soon (left <= 2 h),
 --     status = "undercut"|"lowest"|"unchecked", under (unit - the cheapest other seller's), ahead (units cheaper
 --     from other sellers), checked (when the scan saw them) }
 --   Source: the own-auction snapshot db.owned[char] (sold entries skipped, time left aged by the
@@ -33,7 +34,7 @@ local function ownedRows(db, char, now)
       local left = o.timeLeftSeconds and (o.timeLeftSeconds - age) or nil
       if not (left and left <= 0) then
         rows[#rows + 1] = { auctionID = o.auctionID, itemID = o.itemID, ilvl = o.ilvl, suffix = o.suffix,
-          link = p and p.link or o.link, qty = qty, unit = unit, bid = o.bid, left = left }
+          link = p and p.link or o.link, qty = qty, unit = unit, buyout = o.buyout, bid = o.bid, left = left }
       end
     end
   end

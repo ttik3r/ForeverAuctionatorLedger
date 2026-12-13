@@ -2944,6 +2944,7 @@ do -- Sniper engine
   eq(SN.Start(SN.List()), true, "start")
   ok, why = SN.Step(); eq(ok, true, "step 1"); eq(#calls, 1, "one search"); eq(calls[1], "search:100", "first item")
   ok, why = SN.Step(); eq(ok, false, "second click waits"); eq(why, "waiting for results", "reason waiting"); eq(#calls, 1, "still one search")
+  eq(SN.Busy(), true, "a search waiting for its answer: busy (the Undercut scan holds its searches)")
   rows[100] = { { unitPrice = 900, quantity = 5, auctionID = 11 }, { unitPrice = 650, quantity = 2, auctionID = 15 },
     { unitPrice = 600, quantity = 2, auctionID = 12 }, { unitPrice = 701, quantity = 1, auctionID = 13 },
     { unitPrice = 500, quantity = 1, auctionID = 14, containsOwnerItem = true } }
@@ -2958,6 +2959,14 @@ do -- Sniper engine
   eq(hits[1].estProfitUnit, 350, "profit per unit after 5% cut"); eq(hits[1].estProfit, 700, "total profit")
   eq(hits[1].commodity, true, "commodity flag"); eq(hits[1].threshold, 700, "threshold on the hit")
   eq(seen[#seen], "hits", "update callback fired")
+  eq(SN.Busy(), false, "answered: not busy")
+  do -- an Undercut scan search waiting for its answer holds the Sniper's next search
+    local usBusy, nCalls = A.UndercutScan.Busy, #calls
+    A.UndercutScan.Busy = function() return true end
+    ok, why = SN.Step()
+    eq(why, "waiting for results", "an Undercut scan search waiting: the Sniper holds its own"); eq(#calls, nCalls, "no search sent")
+    A.UndercutScan.Busy = usBusy
+  end
   ok = SN.Step(); eq(ok, true, "step 2"); eq(calls[2], "search:200", "second item")
   rows[200] = { { buyoutAmount = 4000, quantity = 1, auctionID = 21 }, { buyoutAmount = 2000, quantity = 1, auctionID = 22 },
     { buyoutAmount = 0, quantity = 1, auctionID = 23 }, { buyoutAmount = 3000, quantity = 1, auctionID = 24 } }

@@ -428,8 +428,9 @@ local function build()
   f.undercutScanBtn:SetPoint("RIGHT", bar, "CENTER", -2, 0)
   f.undercutScanBtn:SetText(A.L["Undercut scan"])
   f.undercutScanBtn:SetScript("OnClick", function(self)
-    A.UndercutScan.Press(f.undercutRows)
-    self:SetText(undercutScanLabel()) -- Waiting... at once: the search's answer refreshes the panel later
+    local _, why = A.UndercutScan.Press(f.undercutRows)
+    -- Waiting... at once (also while a Sniper search holds this one): the answer refreshes the panel later
+    self:SetText(why == "sniper" and A.L["Waiting..."] or undercutScanLabel())
   end)
   f.cancelBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.cancelBtn:SetHeight(BTN_H)

@@ -426,6 +426,8 @@ function S.Step()
   if not ok then return false, why end
   local st = scan
   if not st or st.done then return false, st and "done" or "no scan started" end
+  -- an Undercut scan search waits for its answer: the two read the same search events by item id
+  if A.UndercutScan and A.UndercutScan.Busy() then return false, "waiting for results" end
   if st.awaiting then
     if now() - st.awaiting.t < S.SEARCH_TIMEOUT then return false, "waiting for results" end
     st.failed = st.failed + 1 -- unanswered: give the item up and move on
@@ -1087,6 +1089,14 @@ function S.Pending()
   return { kind = p.kind, itemID = p.itemID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice,
     threshold = p.threshold, auctionID = p.auctionID, status = p.status, armed = p.status == "confirm",
     why = p.why, offer = p.offer }
+end
+
+-- True while a Sniper search or an auction's purchase check waits for its answer: UndercutScan.Press holds its own
+-- searches then, since both read ITEM_SEARCH_RESULTS_UPDATED by item id.
+function S.Busy()
+  local st, p = scan, pending
+  if st and not st.done and st.awaiting and now() - st.awaiting.t < S.SEARCH_TIMEOUT then return true end
+  return p ~= nil and p.status == "waiting" and now() - (p.t or 0) < S.SEARCH_TIMEOUT
 end
 
 -- { itemID, reason } of the last single auction dropped at its re-check ("no longer listed", "price rose"), or nil.
