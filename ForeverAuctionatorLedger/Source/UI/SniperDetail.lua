@@ -110,7 +110,7 @@ function UI.CreateSniperDetail(parent, opts)
     local W = f:GetWidth() or 0
     if W <= 0 then return end
     local closeH = self.close:GetHeight() or 24
-    local headH = math.max(closeH, fh("title") + 2)
+    local headH = math.max(closeH, math.ceil(self.title:GetStringHeight() or fh("title")) + 2)
     self.close:ClearAllPoints()
     self.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -8 - (headH - closeH) / 2)
     self.title:ClearAllPoints()
