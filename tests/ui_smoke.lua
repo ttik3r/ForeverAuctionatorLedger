@@ -3378,11 +3378,18 @@ do
       check(visible(GameTooltip) and tipText():find("open the Blackwater auction house", 1, true)
         and tipText():find("Trust:", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.1)
+      click(row, "flip row"); tickSeconds(0.3); checkNoErrors("sniper flips detail")
+      check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "flip" and dp.sel.itemID == 2589, "Flips: clicking a row should open its detail pane")
+      local pt = visibleTexts()
+      check(pt:find("Buy at Blackwater", 1, true) and pt:find("Sell at Alliance (14-day median)", 1, true) and pt:find("Normal value", 1, true) == nil,
+        "Flips: the pane should name both sides: " .. pt)
+      check(pt:find("40 listed", 1, true) or pt:find("12 listed", 1, true) or pt:find("listed, today", 1, true), "Flips: the units and age of the buy price are missing")
+      check(pt:find("open the Blackwater auction house", 1, true), "Flips: the pane should say where to buy")
       local shown, keptShow = nil, UIm.ShowItem
       UIm.ShowItem = function(id) shown = id end
-      click(row, "flip row"); tickSeconds(0.2)
+      click(dp.detail.item, "Item details"); tickSeconds(0.2)
       UIm.ShowItem = keptShow
-      check(shown == 2589, "Flips: clicking a row should open the item, got " .. tostring(shown))
+      check(shown == 2589, "Flips: Item details should open the item, got " .. tostring(shown))
     end
     click(dp.riskyButton, "Hide risky"); tickSeconds(0.2)
     check(#dp.flips == 3 - low, "Flips: hiding risky should drop the low-trust rows again")
@@ -3390,6 +3397,33 @@ do
     A.Data.Changed()
     click(dp.picksChip, "Recommended"); tickSeconds(0.2); checkNoErrors("sniper flips back")
     check(db.settings.sniperView == nil and dp.plist.frame:IsShown() and not dp.flist.frame:IsShown(), "Recommended chip did not leave Flips")
+    check(not dp.detail.frame:IsShown() and dp.sel == nil, "leaving Flips should close a Flips row's pane")
+    do -- a Recommended row: the Margin and Age columns, and the pane with a trust read for it
+      local SP = A.SniperPicks
+      local computeKept = SP.Compute
+      SP.Compute = function()
+        return { { itemID = 2589, key = "2589", current = 10000, safe = 150000, value = 150000, volume = 20, pct = 0.07, profit = 120000, days = 14,
+          held = 0, score = 120000 } }, { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
+          notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 1 }
+      end
+      dp:RefreshSnipe(); tickSeconds(0.2)
+      local pick = dp.picks[1]
+      check(pick, "the stubbed deal should be recommended")
+      if pick then
+        local pt = visibleTexts()
+        check(pt:find("MARGIN", 1, true) and pt:find("AGE", 1, true), "Recommended: the Margin and Age columns are missing")
+        check(pt:find(string.format("%+.0f%%", pick.margin * 100), 1, true), "Recommended: the margin of the first row is not drawn")
+        click(rowWhere(function(d) return d == pick end), "recommended row"); tickSeconds(0.3); checkNoErrors("sniper pick detail")
+        check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Recommended row should open its detail pane")
+        pt = visibleTexts()
+        check(pt:find("Lowest listing", 1, true) and pt:find("Seen today in Auctionator", 1, true) and pt:find("Trust:", 1, true), "Recommended: the pane lines are missing: " .. pt)
+        click(dp.listChip, "My list"); tickSeconds(0.2)
+        check(not dp.detail.frame:IsShown(), "switching view should close a Recommended row's pane")
+        click(dp.picksChip, "Recommended"); tickSeconds(0.2)
+      end
+      SP.Compute = computeKept
+      dp:RefreshSnipe()
+    end
   end
   click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
   check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
@@ -3566,9 +3600,41 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       local txt = {}
       for _, l in ipairs(GameTooltip._lines or {}) do txt[#txt + 1] = l.text end
       txt = table.concat(txt, "\n")
-      check(txt:find("Trust: ", 1, true) and txt:find(dp.hits[1].trust.checks[1].text, 1, true), "hit tooltip lacks the trust reasons")
+      check(txt:find("Trust: ", 1, true) and txt:find("Click the row to see each check", 1, true), "hit tooltip lacks the trust level and the pointer to the pane")
       GameTooltip:Hide()
     end
+  end
+  do -- FAL-451: the scan table has Margin and Age columns; a click opens the detail pane with the numbers and every trust check
+    local vt = visibleTexts()
+    check(vt:find("MARGIN", 1, true) and vt:find("AGE", 1, true), "scan table: the Margin and Age columns are missing")
+    local h = dp.hits[1]
+    check(vt:find(string.format("%+.0f%%", h.margin * 100), 1, true), "scan table: the margin of the first hit is not drawn")
+    check(h.ageSec and vt:find("now", 1, true), "scan table: a fresh scan reads now in the Age column")
+    check(not dp.detail.frame:IsShown() and dp.sel == nil, "the pane should be closed before a row is clicked")
+    local listW = dp.rlist.frame:GetWidth()
+    local row = rowWhere(function(d) return d == h end)
+    click(row, "scan row"); tickSeconds(0.3); checkNoErrors("sniper detail")
+    check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "hit" and dp.sel.itemID == h.itemID, "clicking a scan row should open its detail pane")
+    check(dp.rlist.frame:GetWidth() < listW and dp.rlist.frame:GetRight() <= dp.detail.frame:GetLeft() + 1,
+      "the pane should narrow the results, not cover them")
+    check(dp.detail.frame:GetRight() <= dp.snipe:GetRight() + 1 and dp.detail.frame:GetLeft() >= dp.snipe:GetLeft(), "the pane should sit inside the Sniper page")
+    local pt = visibleTexts()
+    for _, label in ipairs({ "Lowest listing", "Normal value (14-day median)", "After the", "Profit", "Price age" }) do
+      check(pt:find(label, 1, true), "detail pane: line missing: " .. label)
+    end
+    check(pt:find("Scanned now", 1, true) or pt:find("Scanned 0", 1, true) or pt:find("Scanned", 1, true), "detail pane: the price age is missing")
+    check(pt:find("Trust: " .. A.Trust.LEVELS[h.trust.level].label, 1, true), "detail pane: the trust level is missing")
+    for i, c in ipairs(h.trust.checks) do
+      local fs = dp.detail.checks[i]
+      check(fs and (fs:GetText() or ""):find(c.text, 1, true), "detail pane: the trust check is missing: " .. c.text)
+    end
+    check(dp.detail.title:GetText() == h.itemName, "detail pane: the item name is the title")
+    click(dp.detail.close, "pane close"); tickSeconds(0.2); checkNoErrors("sniper detail close")
+    check(not dp.detail.frame:IsShown() and dp.sel == nil and dp.rlist.frame:GetWidth() >= listW - 1, "the x should close the pane and give the results their width back")
+    click(rowWhere(function(d) return d == h end), "scan row again"); tickSeconds(0.2)
+    check(dp.detail.frame:IsShown(), "the pane should open again")
+    click(rowWhere(function(d) return d == h end), "scan row to close"); tickSeconds(0.2)
+    check(not dp.detail.frame:IsShown(), "clicking the selected row should close the pane")
   end
   -- item buy: one click, a bid at the buyout
   local rows = {}

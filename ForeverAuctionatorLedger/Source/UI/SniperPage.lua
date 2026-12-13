@@ -13,7 +13,7 @@
 --     bindings and the mouse wheel over the results (up buys or confirms the top listing, down skips it)
 --     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
 --     a click, key press or wheel tick, one purchase each. Each hit carries a trust score (Ledger/Trust.lua,
---     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" (toolbar) is on
+--     reasons in the detail pane a click on a row opens: UI/SniperDetail.lua, also for Recommended and Flips rows); low-trust hits are hidden and kept off the buy list unless "Show risky" (toolbar) is on
 --     (settings.sniperShowRisky). The toolbar's info line carries the scan's summary and messages; on Recommended
 --     the toolbar opens with Min profit and Max price (settings.sniperMinProfit / sniperMaxPrice). Above the
 --     results, the deals you bought through the Sniper and how
@@ -636,16 +636,21 @@ function UI.CreateSniperPage(parent, ctx)
   local pcols = {
     { key = "itemName", title = L["Item"], weight = 26, firstAsc = true, kind = "item" },
     { key = "current", title = L["Price now"], width = 84, align = "RIGHT", firstAsc = true, text = function(r) return money(r.current) end },
-    { key = "value", title = L["Usual"], width = 84, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "value", title = L["Usual"], width = 84, drop = 4, align = "RIGHT", text = function(r) return money(r.value) end },
     { key = "pct", title = L["% of usual"], width = 72, align = "RIGHT", firstAsc = true,
       text = function(r) return S.Color(string.format("%.0f%%", r.pct * 100), "green") end },
     { key = "profit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
-    { key = "volume", title = L["Listed / day"], width = 76, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
+    { key = "margin", title = L["Margin"], width = 62, drop = 6, align = "RIGHT",
+      text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
+    { key = "volume", title = L["Listed / day"], width = 76, drop = 5, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
+    { key = "age", title = L["Age"], width = 60, drop = 7, align = "RIGHT", nosort = true, text = function() return L["today"] end }, -- every pick was seen today
     { key = "tags", title = "", weight = 18, nosort = true, text = tagsText },
   }
   local plist = UI.CreateList(sn, pcols, { id = "sniper.pending", sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"),
+    dropAnySize = true,
+    isSelected = function(r) return page:IsSelected("pick", r) end,
     onSort = function() page:RefreshSnipe() end,
-    onClick = function(r) UI.ShowItem(r.itemID) end,
+    onClick = function(r) page:Select("pick", r) end,
     onItemOpen = function(r) ctx.Go("market", tostring(r.itemID)) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -918,15 +923,10 @@ function UI.CreateSniperPage(parent, ctx)
     local lv = A.Trust.LEVELS[t.level]
     return S.Color(lv.label .. " " .. t.score, lv.color)
   end
-  local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red", unknown = "dim" }
-  -- The trust level of an assessment and each check with its points, coloured by status, on a tooltip.
-  local function trustLines(tip, t)
+  -- The trust level on a tooltip: one line; the checks are in the detail pane a click opens.
+  local function trustLine(tip, t)
     local lv = A.Trust.LEVELS[t.level]
-    tip:AddLine(S.Color(L["Trust: %s (%d/100)"]:format(lv.label, t.score), lv.color))
-    for _, c in ipairs(t.checks) do
-      local pts = c.points ~= 0 and string.format("%+d  ", c.points) or ""
-      tip:AddLine(S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted"), 1, 1, 1, true)
-    end
+    tip:AddLine(S.Color(L["Trust: %s (%d/100). Click the row to see each check."]:format(lv.label, t.score), lv.color), 1, 1, 1, true)
   end
   local rcols = {
     { key = "rank", title = L["#"], width = 30, align = "RIGHT", firstAsc = true,
@@ -934,12 +934,16 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "itemName", title = L["Item"], weight = 26, firstAsc = true, kind = "item" },
     { key = "unitPrice", title = L["Unit price"], width = 78, align = "RIGHT", firstAsc = true,
       text = function(h) return U.CoinsShort(h.unitPrice) end },
-    { key = "pctOfValue", title = L["% of value"], width = 78, align = "RIGHT", firstAsc = true, text = pctText },
-    { key = "trustScore", title = L["Trust"], width = 78, align = "RIGHT", text = trustText },
-    { key = "qty", title = L["Qty"], width = 44, align = "RIGHT", text = function(h) return tostring(h.qty) end },
+    { key = "pctOfValue", title = L["% of value"], width = 78, drop = 3, align = "RIGHT", firstAsc = true, text = pctText },
+    { key = "trustScore", title = L["Trust"], width = 78, drop = 2, align = "RIGHT", text = trustText },
+    { key = "qty", title = L["Qty"], width = 44, drop = 4, align = "RIGHT", text = function(h) return tostring(h.qty) end },
     { key = "estProfitUnit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
-    { key = "estProfit", title = L["Profit total"], width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
-    { key = "chance", title = L["Sells"], width = 96, align = "RIGHT",
+    { key = "margin", title = L["Margin"], width = 62, drop = 7, align = "RIGHT",
+      text = function(h) return S.Color(string.format("%+.0f%%", h.margin * 100), h.margin >= 0 and "green" or "red") end },
+    { key = "ageSec", title = L["Age"], width = 66, drop = 8, align = "RIGHT", firstAsc = true,
+      text = function(h) return h.ageSec and U.Ago(h.ageSec) or S.Color("-", "dim") end },
+    { key = "estProfit", title = L["Profit total"], width = 84, drop = 5, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
+    { key = "chance", title = L["Sells"], width = 96, drop = 6, align = "RIGHT",
       text = function(h)
         local c = h.confidence == "high" and "green" or (h.confidence == "medium" and "muted" or "orange")
         return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(U.ConfText(h.confidence or ""), c)
@@ -960,9 +964,10 @@ function UI.CreateSniperPage(parent, ctx)
       end },
   }
   local rlist = UI.CreateList(sn, rcols, { id = "sniper.ranks", sortKey = "rank", sortAsc = true, rowH = S.Compact("rowH"),
-    isSelected = function(h) return page.focus ~= nil and page.focus(h) == true end,
+    dropAnySize = true,
+    isSelected = function(h) return page:IsSelected("hit", h) or (page.focus ~= nil and page.focus(h) == true) end,
     onSort = function() page:RefreshScan() end,
-    onClick = function(h) UI.ShowItem(h.itemID) end,
+    onClick = function(h) page:Select("hit", h) end,
     onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
     onTooltip = function(h, tip)
       tip:AddLine(" ")
@@ -974,7 +979,7 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine(L["Chance to sell within %d h: %.0f%% (%s: %s).\nRank = profit per unit x chance = %s"]:format(
           h.horizon, h.chance * 100, U.ConfText(h.confidence), h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
       end
-      if h.trust then trustLines(tip, h.trust) end
+      if h.trust then trustLine(tip, h.trust) end
       if h.flipN and h.flipN > 0 and h.flipROI then
         tip:AddLine(L["Your flips of this item: %d, average ROI %+.0f%%."]:format( h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
@@ -994,11 +999,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- Flips (FAL-450): every item cheaper on one AH than it resells for on the other, both ways, from the prices of earlier
   -- scans at each (Blackwater.Flips). Low-trust rows are left out unless Show risky is on, and counted. Nothing here
   -- buys: to buy one, open the buy-side AH and scan there.
-  local function ahName(ah)
-    if ah == "blackwater" then return UI.AH_LABEL.blackwater end
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    return UI.AH_LABEL[faction] or L["faction AH"]
-  end
+  local ahName = A.SniperDetail.AHName
   local function listedText(r)
     local age = r.age and U.Ago(r.age) or L["today"]
     return r.listed and (string.format("%d", r.listed) .. DOT .. age) or age
@@ -1015,8 +1016,9 @@ function UI.CreateSniperPage(parent, ctx)
   }
   local flist = UI.CreateList(sn, fcols, { id = "sniper.flips", sortKey = "profit", sortAsc = false, rowH = S.Compact("rowH"),
     dropAnySize = true,
+    isSelected = function(r) return page:IsSelected("flip", r) end,
     onSort = function() page:RefreshSnipe() end,
-    onClick = function(r) if r.itemID then UI.ShowItem(r.itemID) end end,
+    onClick = function(r) page:Select("flip", r) end,
     onItemOpen = function(r) if r.itemID then ctx.Go("market", tostring(r.itemID)) end end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -1024,7 +1026,7 @@ function UI.CreateSniperPage(parent, ctx)
         r.typeText, U.Coins(math.floor(r.buy + 0.5), true), U.Coins(math.floor(r.sell + 0.5), true), r.cut * 100,
         U.Coins(math.floor(r.afterCut + 0.5), true), U.Coins(math.floor(r.profit + 0.5), true), r.roi * 100), 0.8, 0.8, 0.8, true)
       tip:AddLine(L["To buy it, open the %s auction house and scan there: this price is from an earlier scan."]:format(ahName(r.buyAH)), 0.5, 0.8, 1, true)
-      if r.trust then trustLines(tip, r.trust) end
+      if r.trust then trustLine(tip, r.trust) end
     end,
     emptyText = "" })
   flist.frame:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
@@ -1067,6 +1069,88 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, flist.sortKey, flist.sortAsc), hidden, data.count
   end
 
+  -- The detail pane (FAL-451): a click on a scan listing, a Recommended deal or a Flips row selects it and the pane on the
+  -- right says why it is there (Ledger/SniperDetail.lua). It narrows the lists, which drop their optional columns for
+  -- it. Clicking the selected row, the x or leaving the view closes it; Item details opens the item peek. One
+  -- selection at a time: { kind = "hit" | "pick" | "flip", itemID, auctionID (hit), key and dir (flip) }.
+  local detail = UI.CreateSniperDetail(sn, {
+    onClose = function() page:Select() end,
+    onItem = function(itemID) UI.ShowItem(itemID) end })
+  page.detail = detail
+  local PANE_GAP = 6
+  local function sameRow(sel, r)
+    if sel.itemID ~= r.itemID then return false end
+    if sel.kind == "hit" then return sel.auctionID == r.auctionID end
+    if sel.kind == "flip" then return sel.key == r.key and sel.dir == r.dir end
+    return true
+  end
+  local function selected(sel)
+    local list = sel.kind == "hit" and page.hits or sel.kind == "pick" and page.picks or page.flips
+    for _, r in ipairs(list or {}) do if sameRow(sel, r) then return r end end
+  end
+  function page:IsSelected(kind, r) return self.sel ~= nil and self.sel.kind == kind and sameRow(self.sel, r) end
+
+  -- Select a row (the same row again, or no row: close the pane); force keeps it open.
+  function page:Select(kind, r, force)
+    local was = self.sel
+    if r and not (force or not self:IsSelected(kind, r)) then r = nil end
+    self.sel = r and { kind = kind, itemID = r.itemID, auctionID = r.auctionID, key = r.key, dir = r.dir } or nil
+    if was or self.sel then
+      self:RefreshDetail()
+      rlist:RefreshSelection(); plist:RefreshSelection(); flist:RefreshSelection()
+    end
+  end
+
+  -- The pane's width: a third of the page, never under what its lines need at the text size, and the lists keep the rest.
+  function page:ArrangePane()
+    local W = sn:GetWidth() or 0
+    local on = self.sel ~= nil and detail.frame:IsShown()
+    local dx = 0
+    if on and W > 0 then
+      local k = math.max(1, math.ceil(select(2, S.Fonts.normal:GetFont()) or 12) / 12)
+      local pw = math.min(math.floor(W * 0.42), math.ceil(280 * k))
+      dx = pw + PANE_GAP
+      detail.frame:ClearAllPoints()
+      detail.frame:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
+      detail.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
+      detail.frame:SetWidth(pw)
+    end
+    if dx == self.paneDX then return end
+    self.paneDX = dx
+    slot:ClearAllPoints()
+    slot:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -6)
+    slot:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", -dx, -6)
+    rlist.frame:ClearAllPoints()
+    rlist.frame:SetPoint("TOPLEFT", calib, "BOTTOMLEFT", 0, -2)
+    rlist.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", -dx, 0)
+  end
+
+  -- Show, refresh or close the pane for the selection: the row is found again in its list (a listing that was bought,
+  -- a deal that left Recommended or a view that is not showing closes it). Called after each list refresh.
+  function page:RefreshDetail()
+    local sel, row = self.sel, nil
+    if sel then
+      local v = curView()
+      if (sel.kind == "pick" and v ~= "picks") or (sel.kind == "flip" and v ~= "flips") then sel = nil
+      else row = selected(sel) end
+    end
+    if not row then
+      self.sel = nil
+      if detail.frame:IsShown() then
+        detail:Hide()
+        self:ArrangePane()
+      end
+      return
+    end
+    local now = time()
+    local stamp = row == self.detailRow and math.floor(now / 30) == self.detailBucket
+    if stamp and detail.frame:IsShown() then return end
+    self.detailRow, self.detailBucket = row, math.floor(now / 30)
+    detail.frame:Show() -- ArrangePane reads it; Show lays the lines out
+    self:ArrangePane()
+    detail:Show(A.SniperDetail.Build(sel.kind, row, now), row.itemName)
+  end
+
   -- Snipe mode fits its height and width: the item box gives up width (down to 140 px) so the add message
   -- keeps 160 px; the view bar and the editor (or the Recommended list in its place) take TOP_SHARE of the
   -- height, giving up rows (down to two) so the results keep their header and three rows.
@@ -1082,6 +1166,7 @@ function UI.CreateSniperPage(parent, ctx)
     local h = math.max(editorMin, math.min(math.floor(Hgt * TOP_SHARE) - top, Hgt - others - resultsMin))
     elist.frame:SetHeight(h)
     slot:SetHeight(26 + 6 + h)
+    self:ArrangePane()
   end
   sn:SetScript("OnSizeChanged", function() page:ArrangeSnipe() end)
   S.OnRelayout(function() page:ArrangeSnipe() end)
@@ -1123,7 +1208,12 @@ function UI.CreateSniperPage(parent, ctx)
     local showRisky = A.Trust.ShowRisky(UI.Settings())
     riskyBtn:SetSelected(showRisky)
     riskyBtn:SetLabel(showRisky and L["Hide risky"] or L["Show risky"])
-    for _, h in ipairs(hits) do h.itemName = nameOf(h.itemID) end
+    local clock = time()
+    for _, h in ipairs(hits) do
+      h.itemName = nameOf(h.itemID)
+      h.margin = h.unitPrice > 0 and h.estProfitUnit / h.unitPrice or 0
+      h.ageSec = h.seenAt and math.max(0, clock - h.seenAt) or nil
+    end
     Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
     self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
@@ -1153,6 +1243,7 @@ function UI.CreateSniperPage(parent, ctx)
     else empty = L["No listings under your thresholds yet. Keep pressing Scan."] end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
+    self:RefreshDetail()
   end
 
   -- The toolbar's info line in Snipe mode: a message that needs reading (a refusal, an error, a quote), else the
@@ -1203,6 +1294,7 @@ function UI.CreateSniperPage(parent, ctx)
         r.itemName = M.NameOf(r.itemID)
         if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
         r.link = linkOf(r.itemID)
+        r.margin = r.current > 0 and r.profit / r.current or 0
         rows[#rows + 1] = r
       end
     end
@@ -1358,11 +1450,17 @@ function UI.CreateSniperPage(parent, ctx)
     if t.kind == "hit" then
       self:SetMode("snipe")
       self.focus = function(h) return h.itemID == t.itemID and (t.auctionID == nil or h.auctionID == t.auctionID) end
+      for _, h in ipairs(self.hits or {}) do
+        if self.focus(h) then self:Select("hit", h, true); break end
+      end
       rlist:RefreshSelection()
       rlist:ScrollTo(self.focus)
     elseif t.kind == "pick" then
       self:SetMode("snipe")
       self:SetView("picks")
+      for _, r in ipairs(self.picks or {}) do
+        if r.itemID == t.itemID then self:Select("pick", r, true); break end
+      end
       self.plist:ScrollTo(function(r) return r.itemID == t.itemID end)
     elseif t.kind == "craft" then
       self:SetMode("crafts")

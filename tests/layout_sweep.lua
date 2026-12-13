@@ -129,6 +129,19 @@ local function modePass(ctx, cell, pro, opts)
           settings.sniperView, settings.sniperShowRisky = "flips", true
           page:Refresh()
           state("goldmaking snipe flips")
+          -- FAL-451: the detail pane beside the Flips list and the Recommended list (the lists give up columns for it)
+          if page.flips and page.flips[1] then
+            page:Select("flip", page.flips[1], true)
+            state("goldmaking snipe flips detail")
+            page:Select()
+          end
+          settings.sniperView = nil
+          page:Refresh()
+          if page.picks and page.picks[1] then
+            page:Select("pick", page.picks[1], true)
+            state("goldmaking snipe recommended detail")
+            page:Select()
+          end
           settings.sniperShowRisky = riskyKept
           settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView = minKept, maxKept, viewKept
           page:Refresh()
