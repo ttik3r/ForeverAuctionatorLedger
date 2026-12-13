@@ -321,10 +321,8 @@ function UI.CreateMarketResults(parent, mv)
       row.expand.fs:SetPoint("CENTER", row.expand, "CENTER", 0, 0)
       row.expand:SetScript("OnClick", function() if row.data and row.data.nVariants then res:ToggleVariants(row.data.key) end end)
       row.expand:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Show or hide the other versions of this gear"])
-        GameTooltip:Show()
+        local tip = S.Tip(self, "ANCHOR_RIGHT")
+        if tip then tip:Title(L["Show or hide the other versions of this gear"]):Show() end
       end)
       row.expand:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       for _, c in ipairs(COLS) do row[c.key] = S.Text(row, S.FONT_SMALL, "RIGHT") end
