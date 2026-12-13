@@ -1281,13 +1281,21 @@ function UI.CreateSniperPage(parent, ctx)
       UI.Settings().vendorView = nil -- the deals section, where the row is
       self:SetMode("vendor")
       vd.list:ScrollTo(function(r) return r.key == t.key end)
+    elseif t.kind == "cooldown" then
+      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Cooldowns list of Crafts
+      self:SetMode("crafts")
+      cooldowns.list:ScrollTo(function(r) return r.kind == "known" and r.char == t.char and r.name == t.name end)
+    elseif t.kind == "crate" then
+      UI.Settings().cratesView = nil -- the crates section, where the row is
+      self:SetMode("crates")
+      cr.list:ScrollTo(function(r) return r.crateID == t.itemID end)
     end
   end
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo(L["Buys, crafts, disenchants and vendor deals, best return per gold first, until your amount is used.\nNet = chance x (profit + cost) - cost - (1 - chance) x deposit x reposts\nReturn = net / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
-      L["Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest."])
+    self:SetInfo(L["Buys, crafts, cooldowns, crates, disenchants and vendor deals, best return per gold first, until your amount is used.\nNet = chance x (profit + cost) - cost - (1 - chance) x deposit x reposts\nReturn = net / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
+      L["Buys, crafts, cooldowns, crates, disenchants and vendor deals ranked by return on the gold you invest."])
   end
 
   local function mode() return UI.GoldMode(page) end

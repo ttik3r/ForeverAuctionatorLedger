@@ -4621,7 +4621,7 @@ do
     check(pv.result.hidden == 0 and not pv.reset:IsShown() and db.settings.planKindsOff == nil and db.settings.planRisk == nil,
       "plan filters: nothing is hidden and Reset filters is not offered at first")
     local total, kind = #pv.result.actions, nil
-    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do
+    for _, k in ipairs({ "buy", "craft", "cooldown", "de", "vendor", "crates" }) do
       check(pv.chips[k]:IsVisible() and visibleButton(chipLabel(k)), "plan filters: the " .. k .. " chip should show its count: " .. chipLabel(k))
       if not kind and (pv.result.kinds[k] or 0) > 0 then kind = k end
     end
@@ -4648,7 +4648,7 @@ do
     for _, a in ipairs(pv.result.actions) do check(a.confidence == "high", "plan filters: an action under the floor stayed: " .. tostring(a.itemName)) end
     check(pv.result.hidden >= n and rowsOfKind(kind) == 0, "plan filters: the floor hides more, the tool stays off")
     -- everything hidden: the plan says so and offers the way back
-    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do
+    for _, k in ipairs({ "buy", "craft", "cooldown", "de", "vendor", "crates" }) do
       if not (db.settings.planKindsOff or {})[k] then click(visibleButton(chipLabel(k)), k .. " chip off"); tickSeconds(0.2) end
     end
     check(#pv.result.actions == 0 and #pv.rows == 0 and pv.result.hidden > 0, "plan filters: every tool off leaves an empty plan")
@@ -4681,7 +4681,7 @@ do
     M.Set("sniper", true)
     -- every shown tool off and nothing hidden by it: the empty plan names the filters
     local minKept = db.settings.planMinProfit
-    db.settings.planKindsOff = { buy = true, craft = true, de = true, vendor = true }
+    db.settings.planKindsOff = { buy = true, craft = true, cooldown = true, de = true, vendor = true, crates = true }
     db.settings.planMinProfit = 9999990000; M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
     check(pv.result.hidden == 0 and #pv.result.actions == 0, "plan filters: nothing for the filters to hide under a huge Min profit")
     check(plain(pv.summary:GetText()):find("Every tool is turned off in the filters", 1, true) == 1,
@@ -4879,6 +4879,76 @@ do
     for k, v in pairs(modKept) do M.Set(k, v) end
     refresh()
   end
+  -- FAL-455: a ready cooldown craft and a crate fill are plan actions, each with its chip, count and a button that opens its page
+  do
+    local DMq, CDm, RSm, Fm = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor
+    local kept = { quality = DMq.Quality, rows = CDm.Rows, rate = RSm.FavorRate, learn = RSm.LearnRows, crates = Fm.Crates,
+      invest = db.settings.planInvest, minP = db.settings.planMinProfit, off = db.settings.planKindsOff, risk = db.settings.planRisk }
+    local modKept = {}
+    for _, k in ipairs({ "crafts", "cooldowns", "crates", "recipes" }) do modKept[k] = M.On(k); M.Set(k, true) end
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+    DMq.Quality = function(key, ...) if tonumber(key) == 9201 then return steady end return kept.quality(key, ...) end
+    local crateID
+    for id in pairs(A.CrateData.CRATES) do if not crateID or id < crateID then crateID = id end end
+    local who = "Aldric-Realm"
+    CDm.Rows = function()
+      return { { kind = "known", char = who, name = "Mooncloth", itemID = 9201, ready = true, readyAt = 0, cost = 100, units = 1, profit = 28400, reagents = {} },
+        { kind = "known", char = who, name = "Transmute", itemID = 9202, ready = false, readyAt = 2e9, cost = 100, units = 1, profit = 28400, reagents = {} } }
+    end
+    RSm.FavorRate = function() return { name = "Merchant's Favor", gold = 10 } end
+    RSm.LearnRows = function() return { { itemID = 9401, status = "can", favor = 200, ah = 500000, profit = 10000 } } end
+    Fm.Crates = function()
+      return { { crateID = crateID, itemID = crateID, best = { itemID = 9301, qty = 5 }, fill = 1000, cratePrice = 500, owned = 2, favor = 100, favorSource = "learned" } }
+    end
+    db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = 1e9, 0, nil, nil
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds")
+    local P = A.Plan
+    local function of(kind) for _, a in ipairs(pv.result.actions) do if a.kind == kind then return a end end end
+    local cd, cr = of("cooldown"), of("crates")
+    check(cd ~= nil and cd.itemName == "Mooncloth on Aldric" and cd.target.char == who, "plan feeds: the ready cooldown should be one action named by recipe and character")
+    check(not (function() for _, a in ipairs(pv.result.actions) do if a.itemID == 9202 then return true end end end)(), "plan feeds: a cooldown that is not ready gives no action")
+    check(cr ~= nil and cr.qty == 2 and cr.itemID == crateID, "plan feeds: the crate fill should be one action for two crates, got " .. tostring(cr and cr.qty))
+    for _, k in ipairs({ "cooldown", "crates" }) do
+      local label = P.KINDS[k].chip .. " 1"
+      check(pv.chips[k]:IsVisible() and visibleButton(label), "plan feeds: the " .. k .. " chip should show its count: " .. label)
+    end
+    -- a row opens its detail; the button names the tool and opens the right page
+    local rowCD = rowWhere(function(d) return d.kind == "cooldown" end)
+    check(rowCD ~= nil, "plan feeds: the cooldown row should be drawn")
+    click(rowCD, "cooldown row"); tickSeconds(0.3)
+    check(plain(pv.go:GetText()) == "Open in Crafts" and pv.go:IsEnabled(), "plan feeds: the cooldown's button should read Open in Crafts, got " .. plain(pv.go:GetText()))
+    check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
+    click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
+    check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
+    dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
+    local rowCr = rowWhere(function(d) return d.kind == "crates" end)
+    check(rowCr ~= nil, "plan feeds: the crate row should be drawn")
+    click(rowCr, "crate row"); tickSeconds(0.3)
+    check(plain(pv.go:GetText()) == "Open in Crates" and pv.go:IsEnabled(), "plan feeds: the crate's button should read Open in Crates, got " .. plain(pv.go:GetText()))
+    click(pv.go, "crates: Open in Crates"); tickSeconds(0.3)
+    check(dp.mode == "crates" and dp.cr.frame:IsShown(), "plan feeds: a crate action should open Crates, got mode " .. tostring(dp.mode))
+    dp:SetMode("plan"); tickSeconds(0.3)
+    -- the chips filter them like any tool; the confidence floor hides the crate (a learned Favor is medium) under High
+    click(visibleButton(P.KINDS.cooldown.chip .. " 1"), "cooldown chip off"); tickSeconds(0.3)
+    check(db.settings.planKindsOff and db.settings.planKindsOff.cooldown and not of("cooldown") and pv.result.kinds.cooldown == 1,
+      "plan feeds: the Cooldown chip off hides the action and keeps its count")
+    click(visibleButton(P.KINDS.cooldown.chip .. " 1"), "cooldown chip on"); tickSeconds(0.3)
+    check(of("cooldown") ~= nil, "plan feeds: the Cooldown chip on brings it back")
+    db.settings.planRisk = "high"; dp:RefreshPlan(); tickSeconds(0.2)
+    check(not of("cooldown") and not of("crates") and pv.result.kinds.cooldown == nil and pv.result.kinds.crates == nil,
+      "plan feeds: High confidence hides both and the chips count none")
+    db.settings.planRisk = nil
+    -- the Crafts or Recipe sources module off takes the chip away with the tool it reads
+    M.Set("recipes", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.crates:IsShown() and pv.chips.cooldown:IsShown() and not of("crates"), "plan feeds: Recipe sources off: no Crates chip, no crate action")
+    M.Set("recipes", true)
+    M.Set("cooldowns", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.cooldown:IsShown() and not of("cooldown"), "plan feeds: Profession cooldown alerts off: no Cooldown chip, no action")
+    DMq.Quality, CDm.Rows, RSm.FavorRate, RSm.LearnRows, Fm.Crates = kept.quality, kept.rows, kept.rate, kept.learn, kept.crates
+    db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = kept.invest, kept.minP, kept.off, kept.risk
+    for k, v in pairs(modKept) do M.Set(k, v) end
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds done")
+  end
   -- empty states
   local getMoney = GetMoney
   GetMoney = function() return 0 end; dp:RefreshPlan(); tickSeconds(0.2)
@@ -4907,9 +4977,10 @@ do
     dp:SetMode("plan"); tickSeconds(0.2)
   end
   db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, false) end
+  local offKept = {}
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates" }) do offKept[k] = M.On(k); M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
   check(pv.modulesLink:IsShown(), "all tools off: the Settings > Modules link should show")
   do
     local before = view.page
@@ -4917,7 +4988,7 @@ do
     check(view.page == "settings" and view.pages.settings.section == "modules", "the Plan link should open Settings at Modules")
     view:SetPage(before); tickSeconds(0.2)
   end
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, true) end
+  for k, v in pairs(offKept) do M.Set(k, v) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows > 0, "plan rows should come back with the tools")
   check(not pv.modulesLink:IsShown(), "the Settings > Modules link should hide once a tool is on")
