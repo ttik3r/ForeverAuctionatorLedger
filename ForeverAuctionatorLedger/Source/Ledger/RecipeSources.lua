@@ -500,6 +500,16 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   if not D then return rows end
   local chars = RS.Chars(db)
   local best, knowers, skills = {}, {}, {}
+  -- the Who cell has room for first names only ("Aldric 142/175"): Forever names are "Name Surname-Realm"; the
+  -- row's tooltip names each character in full
+  local first = {}
+  for _, c in ipairs(chars) do first[c] = (c:match("^(.-)%-") or c):match("^%S+") or c end
+  local function firstNames(list)
+    local s = first[list[1]] or list[1]
+    if list[2] then s = s .. ", " .. (first[list[2]] or list[2]) end
+    if list[3] then s = s .. " +" .. (#list - 2) end
+    return s
+  end
   for _, c in ipairs(chars) do
     for _, p in ipairs(D.profs) do
       local s = skillOf(db, c, p, skills)
@@ -513,8 +523,8 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     local b = best[row.prof]
     local status = #can > 0 and "can" or b and "skill" or "new"
     local who
-    if status == "can" then who = RS.Names(can, chars, 2)
-    elseif status == "skill" then who = L["%s %d/%d"]:format(RS.Names({ b.char }, chars, 1), b.skill, row.skill)
+    if status == "can" then who = firstNames(can)
+    elseif status == "skill" then who = L["%s %d/%d"]:format(first[b.char] or b.char, b.skill, row.skill)
     else who = L["New profession"] end
     -- a trainer row's skill is an estimate: its number, the last in the text, reads ~N
     if row.skillEst and status == "skill" then who = (who:gsub("(%d+)$", "~%1")) end

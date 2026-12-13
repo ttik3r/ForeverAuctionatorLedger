@@ -261,6 +261,15 @@ return function(A, eq, fresh, NOW)
   eq(lw and lw.status, "new", "a recipe of a profession no character has is listed")
   eq(lw and lw.who, "New profession", "as a new profession")
   eq(lw and lw.ah, nil, "no AH price: no AH source")
+  -- Forever names are "Name Surname-Realm": the Who cell has room for the first name only
+  db.profSkill["Zed Longsurname-Elsewhere"] = { Leatherworking = { cur = 20, max = 75, t = NOW } }
+  local lw2
+  for _, r in ipairs(RS.LearnRows(db, buy, buy, onAH, function() return nil end)) do
+    if r.itemID == 2406 then lw2 = r end
+  end
+  eq(lw2 and lw2.who, "Zed 20/" .. RS.Static(2406).skill, "the Who cell shows the first name only")
+  eq(lw2 and lw2.best and lw2.best.char, "Zed Longsurname-Elsewhere", "the tooltip keeps the whole name")
+  db.profSkill["Zed Longsurname-Elsewhere"] = nil
   local profs = {}
   for _, r in ipairs(rows) do profs[r.prof] = true end
   for _, p in ipairs(D.profs) do eq(profs[p], true, "every profession of the data is listed: " .. p) end
