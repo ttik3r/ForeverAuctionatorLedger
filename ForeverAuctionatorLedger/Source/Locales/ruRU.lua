@@ -2921,4 +2921,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   -- UI/BagsColumns.lua
   L["Change in percent"] = "Изменение в процентах"
   L["Click to show or hide it beside the amounts. The gold change in the headline stays."] = "Нажмите, чтобы показать или скрыть его рядом с суммами. Изменение в золоте в заголовке остаётся."
+  L["Character names"] = "Имена персонажей"
+  L["Click to show or hide who holds each item"] = "Нажмите, чтобы показать или скрыть, у кого лежит каждый предмет"
 end)

@@ -11,7 +11,8 @@
 -- character dropdown); a second switch picks the change window (24h, 72h, 7d) in both. The % is today's price against
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
 -- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
--- gives its width to the names. settings.bagsView, bagsWindow and bagsNoPct keep the choices; the picked character
+-- gives its width to the names. In Stash a person chip left of the % chip hides the holder part of the "xN · holder"
+-- tags the same way. settings.bagsView, bagsWindow, bagsNoPct and bagsNoNames keep the choices; the picked character
 -- lasts until logout or /reload (each login opens on the character you play).
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
@@ -25,10 +26,10 @@
 --   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
 --   bc:Entries(a)   the entries column a ("ah", "vendor", "de"; in Stash "bags", "bank", "mail") draws, in order,
 --                   collapsed groups left out; a second value is the column's empty or not-read-yet line
---   bc:View() bc:Window() bc:Char() bc:Pct()   the view ("sell" | "stash"), the window in days (1, 3, 7), the picked
---                   character and whether the % change shows
---   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c) bc:SetPct(on)   what the switches and the dropdown call (they save the
---                   choice, except SetChar: the picked character lasts until logout or /reload)
+--   bc:View() bc:Window() bc:Char() bc:Pct() bc:Names()   the view ("sell" | "stash"), the window in days (1, 3, 7),
+--                   the picked character, whether the % change shows and whether Stash names the holders
+--   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c) bc:SetPct(on) bc:SetNames(on)   what the switches and the dropdown
+--                   call (they save the choice, except SetChar: the picked character lasts until logout or /reload)
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
 local A = AHLedger
@@ -41,6 +42,8 @@ local pickedChar -- the Stash character picked this session ("" = All characters
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
+-- the repo's characters icon (Settings, Stats), on the names chip
+local PERSON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
 local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell to a vendor"], de = L["Nothing to disenchant"] }
 local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
@@ -77,8 +80,8 @@ end
 -- Hover of a Stash item: the item, where it is held, its price now, the price and the held units' gain or loss at
 -- each window (the % too unless the Bags % chip hides it), and each character's units when several hold it. it = a
 -- Stash row item (units, value, win by window, chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the
--- characters (for short names).
-function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
+-- characters (for short names), picked = the character the Stash dropdown shows (nil = all).
+function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
   local shown = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID)
@@ -99,7 +102,8 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   end
   local n = 0
   for _ in pairs(it.chars or {}) do n = n + 1 end
-  if n > 1 then
+  -- the holders stay in the hover when the rows hide them (not for a picked character: the rows show only theirs)
+  if n > 1 or (n == 1 and UI.Settings().bagsNoNames and not picked) then
     local list = {}
     for c in pairs(it.chars) do list[#list + 1] = c end
     table.sort(list)
@@ -157,6 +161,22 @@ function UI.CreateBagsColumns(parent)
     GameTooltip:Show()
   end)
   bc.pctButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  -- the person chip (Stash only, where the rows carry a holder): shows (selected) or hides the holder part of the tags
+  bc.namesButton = S.FitWidth(S.Button(row1, "", 30, 22, function() bc:SetNames(not bc:Names()) end), 30)
+  bc.namesButton:SetPoint("RIGHT", bc.pctButton, "LEFT", -4, 0)
+  bc.namesButton.icon = bc.namesButton:CreateTexture(nil, "OVERLAY")
+  bc.namesButton.icon:SetTexture(PERSON)
+  bc.namesButton.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  bc.namesButton.icon:SetSize(16, 16)
+  bc.namesButton.icon:SetPoint("CENTER", bc.namesButton, "CENTER", 0, 0)
+  bc.namesButton:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(L["Character names"], 1, 0.82, 0)
+    GameTooltip:AddLine(L["Click to show or hide who holds each item"], 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  bc.namesButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, 20, function() UI.OpenDisenchant() end)
   S.FitWidth(bc.de, 110)
   bc.de:SetPoint("RIGHT", row2, "RIGHT", -6, 0)
@@ -230,7 +250,7 @@ function UI.CreateBagsColumns(parent)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
       local anchor = col.index == 3 and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
-      if it and it.stash then UI.ShowStashTooltip(self, anchor, it, self.e.name, bc.stash.prices, bc.stash.chars)
+      if it and it.stash then UI.ShowStashTooltip(self, anchor, it, self.e.name, bc.stash.prices, bc.stash.chars, bc.stash.char)
       elseif it then UI.ShowBagsTooltip(self, anchor, it, self.e.name) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -347,6 +367,7 @@ function UI.CreateBagsColumns(parent)
     return (d == 1 or d == 3) and d or 7
   end
   function bc:Pct() return not UI.Settings().bagsNoPct end
+  function bc:Names() return not UI.Settings().bagsNoNames end
   -- The characters Stash can show: every one with a snapshot that is not ignored.
   local function knownChars()
     local out = {}
@@ -380,6 +401,10 @@ function UI.CreateBagsColumns(parent)
   end
   function bc:SetPct(on)
     UI.Settings().bagsNoPct = not on or nil
+    self:Render()
+  end
+  function bc:SetNames(on)
+    UI.Settings().bagsNoNames = not on or nil
     self:Render()
   end
   function bc:SetChar(c)
@@ -615,7 +640,7 @@ function UI.CreateBagsColumns(parent)
         local room = rw > 0 and (rw - (r.x or 0) - 20 - (r.amount:GetStringWidth() or 0)
           - (col.noPct and 0 or bc.pctW) - GUTTER - 6 - NAME_MIN) or math.huge -- not laid out yet: no cap
         local count = L["x%s"]:format(it.count)
-        local who = not col.narrow and not bc.stash.char and holderTag(it)
+        local who = not col.narrow and bc.showNames and not bc.stash.char and holderTag(it)
         local tw = 0
         for _, text in ipairs(who and { count .. " · " .. who, count } or { count }) do
           r.tag:SetText(GREY .. text .. "|r")
@@ -658,6 +683,9 @@ function UI.CreateBagsColumns(parent)
     for v, b in pairs(bc.viewButtons) do b:SetSelected((v == "stash") == stash) end
     for d, b in pairs(bc.windowButtons) do b:SetSelected(d == win) end
     bc.pctButton:SetSelected(bc.showPct)
+    bc.namesButton:SetSelected(bc.showNames)
+    bc.namesButton.icon:SetAlpha(bc.showNames and 1 or 0.5) -- off reads dim, like the chips' grey label
+    bc.namesButton:SetShown(stash)
     bc.de:SetShown(not stash)
     bc.dropdown.frame:SetShown(stash)
     if stash then bc.dropdown.Update() end
@@ -670,6 +698,7 @@ function UI.CreateBagsColumns(parent)
     local stash = self:View() == "stash"
     local win = self:Window()
     self.showPct = self:Pct()
+    self.showNames = self:Names()
     local R = SA.state.result
     local rh, hh = rowH(), headH()
     bc.rowH = rh
