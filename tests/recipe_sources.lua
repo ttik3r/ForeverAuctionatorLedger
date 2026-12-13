@@ -340,6 +340,10 @@ return function(A, eq, fresh, NOW)
   eq(RS.StaticTrainer(1), nil, "not a trainer spell")
   eq(D.trainer[429348], nil, "a craft whose product the Forever client does not have is left out")
   eq(D.trainer[1244645] ~= nil, true, "a Forever craft with a high spell id is kept")
+  eq(D.trainer[24801], nil, "a craft that turns yellow above the skill cap of 300 is a quest craft, not a trainer's")
+  local overCap
+  for spell, raw in pairs(D.trainer) do if raw[2] > 300 then overCap = spell end end
+  eq(overCap, nil, "no trainer recipe starts above the skill cap")
   eq(RS.Static(2153), nil, "a trainer spell is not a recipe item")
   local taughtByItem = {}
   for _, raw in pairs(D.recipes) do taughtByItem[raw[4]] = true end
@@ -695,7 +699,18 @@ return function(A, eq, fresh, NOW)
   rep = RS.Rep(db, formula)
   eq(rep.best.char == "B-Realm" and rep.best.label == "Revered" and rep.met, true, "the best of the characters counts; Revered is enough")
   eq(RS.Rep(db, RS.Static(2598)), nil, "no standing line for a recipe that needs none")
-  eq(RS.StandingText(RS.Rep({ reputation = {} }, formula, {}), {}), nil, "nothing recorded: no line")
+  eq(RS.StandingText(RS.Rep({ reputation = {} }, formula, {}), {}), "Standing not recorded yet: counted as enough.", "nothing recorded: the line says so")
+  eq(RS.StandingText(nil, {}), nil, "a recipe that needs no standing: no line")
+  -- an unrecorded standing counts as enough; a recorded one below the need does not
+  local who = { reputation = { ["A-Realm"] = { [576] = 5 } }, profSkill = { ["A-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } },
+    ["B-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } }, ["C-Realm"] = { Enchanting = { cur = 100, max = 300, t = NOW } } } }
+  local known, can, short = RS.Who(who, formula, { "A-Realm", "B-Realm", "C-Realm" })
+  eq(table.concat(can, ","), "B-Realm", "Who: B (no standing recorded) can learn it")
+  eq(table.concat(short, ","), "A-Realm", "Who: A has the skill but Friendly is short of Honored")
+  who.reputation["A-Realm"][576] = 6
+  known, can, short = RS.Who(who, formula, { "A-Realm", "B-Realm", "C-Realm" })
+  eq(table.concat(can, ","), "A-Realm,B-Realm", "Who: A at Honored can learn it")
+  eq(#short, 0, "and none is short")
   local T = A.Tooltip
   local tipRow = RS.ForTooltip(db, 19445, function() return nil end)
   eq(tipRow.rep.met, true, "the tooltip data carries the standing")
@@ -718,11 +733,24 @@ return function(A, eq, fresh, NOW)
   eq(fr and fr.rep and fr.rep.need, 6, "the list row keeps the standing it needs")
   eq(fr and fr.source, "Vendor, Honored", "and the Source column names it")
   eq(fr and fr.where:find("Needs Honored with Timbermaw Hold$") ~= nil, true, "and the row's tooltip line")
+  eq(fr and fr.status, "standing", "A and B have the skill but their recorded standings are short: not Can learn now")
+  eq(fr and fr.who, "A is Friendly", "Who names the character with the highest standing")
+  eq(fr and #fr.short, 2, "and the row keeps who is short")
+  tipRow = RS.ForTooltip(db, 19445, function() return nil end)
+  eq(#tipRow.can, 0, "the item tooltip does not offer them the recipe")
+  eq(T.RecipeWhoText(tipRow), "|cff9d9d9dShort of the standing:|r A, B", "it names who is short of the standing")
+  -- a recipe with no source seen yet keeps its standing for the tooltip: the Source column says only that
+  local forever = RS.Static(251470)
+  eq(forever.kind, "forever", "a Forever recipe of Timbermaw Hold")
+  eq(RS.SourceLabel(forever, false), "Not seen yet", "no source seen: the Source column does not run a standing after it")
+  eq(RS.WhereText(forever):find("Needs Revered with Timbermaw Hold$") ~= nil, true, "and the tooltip line has it")
   -- a character that is Honored already can learn it with the skill
   RS.RecordStanding(db, "A-Realm", 576, 6)
   rows = RS.LearnRows(db, buy, buy, nil, nil)
   for _, r in ipairs(rows) do if r.itemID == 19445 then fr = r end end
   eq(fr.rep.met and fr.rep.best.char == "A-Realm", true, "A's Honored meets the need")
+  eq(fr.status == "can" and fr.who == "A", true, "A's Honored makes it Can learn now: " .. tostring(fr.status))
+  eq(RS.StandingText(RS.Rep(db, formula, RS.Chars(db)), RS.Chars(db)), "Your best: A, Honored", "the standing line")
 
   -- recording the current character's standing, cheaply and guarded
   fresh()
@@ -738,6 +766,9 @@ return function(A, eq, fresh, NOW)
   for _ in pairs(RS.Factions()) do nFactions = nFactions + 1 end
   eq(asked, nFactions, "one call per needed faction, no more")
   eq(A.Recipes.OnReputation(), 0, "nothing changed: nothing written")
+  eq(RS.FactionName(576), "Faction 576", "the client's name of the faction is kept")
+  eq(RS.RepText(formula), "Needs Honored with Faction 576", "and the standing sentence uses it")
+  eq(RS.Rep(db, formula).name, "Faction 576", "and the list row")
   GetFactionInfoByID = function() return nil end
   C_Reputation = { GetFactionDataByID = function(id) return id == 576 and { reaction = 7 } or nil end }
   eq(A.Recipes.OnReputation(), 1, "C_Reputation's faction data is read too")
@@ -754,5 +785,7 @@ return function(A, eq, fresh, NOW)
   A.Modules.Set("recipes", true)
   eq(db.reputation[me] and db.reputation[me][576], 5, "switching the module on mid-session records the standings at once")
   GetFactionInfoByID, C_Reputation = realInfo, realData
+  for id, name in pairs(RS.Factions()) do RS.SetFactionName(id, name) end
+  eq(RS.FactionName(576), "Timbermaw Hold", "the English name is the fallback")
   fresh()
 end
