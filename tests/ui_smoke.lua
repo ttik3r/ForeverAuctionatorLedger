@@ -438,6 +438,27 @@ do
           "the low row's tooltip gives the reasons and says it is dimmed: " .. tip)
       end
       fp:RefreshDetail(); tickSeconds(0.1)
+      -- the market reads behind 7d and Confidence are made once per item, and again after a scan (History.Stamp) or a new day
+      do
+        local T, realVal, reads = A.Trust, A.Trust.Valuation, 0
+        T.Valuation = function(...) reads = reads + 1; return realVal(...) end
+        fp:RefreshDetail(); fp:RefreshDetail()
+        local first = reads
+        fp:RefreshDetail()
+        check(reads == first, "a repeated refresh reads nothing again: " .. first .. " -> " .. reads)
+        A.History.Bump(); fp:RefreshDetail()
+        check(reads > first, "a new scan makes What to gather read again: " .. first .. " -> " .. reads)
+        local afterScan = reads
+        fp:RefreshDetail()
+        check(reads == afterScan, "and once only")
+        local realTime = time
+        time = function() return realTime() + 86400 end
+        fp:RefreshDetail()
+        check(reads > afterScan, "a new day makes it read again: " .. afterScan .. " -> " .. reads)
+        time = realTime
+        T.Valuation = realVal
+        fp:RefreshDetail(); tickSeconds(0.1)
+      end
       win:SetSize(wide0[1], wide0[2]); tickSeconds(0.3)
     end
     click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
