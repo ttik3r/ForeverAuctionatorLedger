@@ -773,13 +773,15 @@ end
 
 -- ## Badge ----------------------------------------------------------------------
 
--- Type pill: the type's label in its colour over a 20% tint of it, no border.
+-- Type pill: the type's label in its colour over a 20% tint of it, a 2 px left edge in the colour, no border.
 -- badge:SetKind("sold" | "bought" | ... | an Other kind ("quest", "loot", ...)).
 function S.Badge(parent, w)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(w or 62, 16)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
+  b.edge = b:CreateTexture(nil, "BORDER")
+  b.edge:SetPoint("TOPLEFT"); b.edge:SetPoint("BOTTOMLEFT"); b.edge:SetWidth(2)
   b.text = S.Text(b, S.FONT_LABEL, "CENTER")
   b.text:SetAllPoints()
   function b:SetKind(kind)
@@ -787,6 +789,7 @@ function S.Badge(parent, w)
     local k = S.KINDS[kind]
     local c = k and C[k.color] or C.grey
     setColor(self.bg, c, 0.20)
+    setColor(self.edge, c, 1)
     S.BindText(self.text, c)
     self.text:SetText(k and k.label or tostring(kind or ""))
   end

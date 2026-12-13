@@ -290,7 +290,7 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 - **Classic:** portrait plus compact near-black plaque (gradient #1c1d22 to #0b0b0e) in the stock grey tooltip border (0.62, 0.62, 0.64), gold title (255, 209, 0), height 26, min width 170, pad 40, y 13.
 - **Terminal, EllesmereUI:** `chrome.flat`: the template's border and title bar give way to a flat panel with a slim title bar of the addon's own (22 px), title in `normal` font. No portrait, no plaque.
 - Item icons: 1 px white edge at 18%, texture cropped 7% on each side. (Themes.lua lists an `iconQuality` flag for a quality-coloured edge; no theme sets it.)
-- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour over a 20% tint of it, no border, on every skin. Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
+- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour over a 20% tint of it with a 2 px left edge in the colour, no border, on every skin. Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
 
 ## Components
 
