@@ -145,4 +145,64 @@ return function(A, eq, fresh, NOW)
   A.SlashHandler("group delete Ungrouped")
   eq(said[#said], "/fal group delete: Ungrouped cannot be deleted", "slash delete refuses Ungrouped")
   A.Print = oldPrint
+
+  -- FAL-481: a group made for a material kind stores it; it is found by it, and renaming or reordering keeps it
+  fresh()
+  s = DB.Get().settings
+  local mine = W.Create(s, "Targets")
+  local herbs = W.Create(s, "Herbs", "herb")
+  eq(W.IsDefault(s.watchGroups[2]), false, "a group made by name only is the player's")
+  eq(W.IsDefault(s.watchGroups[3]), true, "a group made with a kind is a default group")
+  eq(s.watchGroups[3].kind, "herb", "the kind is stored on the group")
+  eq(W.FindKind(s, "herb"), herbs, "FindKind returns the group of the kind")
+  eq(W.FindKind(s, "ore"), nil, "FindKind is nil for a kind with no group")
+  eq(W.Rename(s, herbs, "Flowers"), true, "a default group can be renamed")
+  eq(W.FindKind(s, "herb"), herbs, "a renamed default group is still found by its kind")
+  eq(W.IsDefault(s.watchGroups[3]), true, "and is still a default group")
+  eq(W.Delete(s, herbs), true, "a default group can be deleted")
+  eq(W.FindKind(s, "herb"), nil, "a deleted default group is not found")
+  -- an import creates a missing group with its kind, and ignores a kind it does not know
+  local before = #s.watchGroups
+  W.Merge(s, { { id = "g7", name = "Mining", items = { "1" }, kind = "ore" }, { id = "g8", name = "Odd", items = {}, kind = "nonsense" } })
+  eq(W.FindKind(s, "ore") ~= nil and s.watchGroups[before + 1].kind, "ore", "merge keeps a known kind on the group it creates")
+  eq(s.watchGroups[before + 2].kind, nil, "merge drops an unknown kind")
+  -- an export from before kinds: a new group named like a kind is taken as that kind; one named like an existing group matches it
+  local n0 = #s.watchGroups
+  W.Merge(s, { { id = "g9", name = "herbs", items = {} }, { id = "g10", name = "Mining", items = {} }, { id = "g11", name = "Cloth", items = {} } })
+  eq(s.watchGroups[n0 + 1].kind, "herb", "merge takes an old group named like a kind as that kind")
+  eq(#s.watchGroups, n0 + 2, "an old group named like an existing group matches it, not a new group")
+  eq(s.watchGroups[n0 + 2].kind, "cloth", "and each new one gets its own kind")
+  -- Reset settings keeps the groups and the mark that they were migrated: a hand-made group named like a kind stays the player's
+  fresh()
+  s = DB.Get().settings
+  W.Create(s, "Cloth")
+  A.Settings.Reset(s)
+  eq(s.watchGroups[2].kind, nil, "reset settings does not turn a hand-made Cloth group into a default group")
+  eq(s.watchKindsV, 1, "and keeps the migration mark")
+
+  -- migration: once, a group named like a material kind (English or the client's language) gets the kind
+  local function migrated(groups, v)
+    local t = { watchGroups = groups, watchKindsV = v }
+    DB.MigrateSettings(t)
+    return t
+  end
+  local function kinds(t)
+    local out = {}
+    for _, g in ipairs(t.watchGroups) do out[#out + 1] = g.id .. "=" .. tostring(g.kind) end
+    return table.concat(out, " ")
+  end
+  local t = migrated({ { id = "ungrouped", name = "Ungrouped", items = {} }, { id = "g1", name = "herbs", items = {} },
+    { id = "g2", name = "Fish & meat", items = {} }, { id = "g3", name = "My herbs", items = {} }, { id = "g4", name = "Herbs", items = {} } })
+  eq(kinds(t), "ungrouped=nil g1=herb g2=fish g3=nil g4=nil", "English names get their kind; the first group of a kind keeps it; other names stay the player's")
+  eq(t.watchKindsV, 1, "the migration marks itself done")
+  t.watchGroups[#t.watchGroups + 1] = { id = "g5", name = "Mining", items = {} }
+  DB.MigrateSettings(t)
+  eq(t.watchGroups[5].kind, nil, "the migration does not run again: a group made later by hand stays the player's")
+  local oldLocal = W.KIND_LOCAL.skin
+  W.KIND_LOCAL.skin = "Desollar"
+  t = migrated({ { id = "ungrouped", name = "Ungrouped", items = {} }, { id = "g1", name = "desollar", items = {} } })
+  W.KIND_LOCAL.skin = oldLocal
+  eq(kinds(t), "ungrouped=nil g1=skin", "a name in the client's language gets its kind too")
+  t = migrated({ { id = "ungrouped", name = "Ungrouped", items = {} }, { id = "g1", name = "Cloth", items = {}, kind = "ore" } })
+  eq(kinds(t), "ungrouped=nil g1=ore", "a group that has a kind keeps it")
 end

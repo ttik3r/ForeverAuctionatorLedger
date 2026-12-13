@@ -11299,6 +11299,47 @@ do
   click(rowWhere(function(d) return d.id == "all" end), "All watched row (third)")
   tickSeconds(0.2)
 
+  -- FAL-481: All watched and Ungrouped, then My groups (the player's), then Default groups (the addon's, made by Watch these)
+  do
+    local function names()
+      local out = {}
+      for _, d in ipairs(mv.groupRows) do out[#out + 1] = d.header and ("#" .. d.name) or d.name end
+      return table.concat(out, "|")
+    end
+    local function headings() local n = 0; for _, d in ipairs(mv.groupRows) do if d.header then n = n + 1 end end; return n end
+    local function headRow(name) return rowWhere(function(d) return d.header and d.name == name end) end
+    check(#sset.watchGroups == 1 and headings() == 0 and headRow("My groups") == nil and headRow("Default groups") == nil,
+      "with only Ungrouped the list should show no section heading: " .. names())
+    local mine = Wt.Create(sset, "Targets mine")
+    mv:Refresh(); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine", "a group the player made should sit under My groups: " .. names())
+    check(headRow("Default groups") == nil, "without a default group there should be no Default groups heading")
+    local herbs = Wt.Create(sset, "Herbs", "herb")
+    Wt.Create(sset, "Mining", "ore")
+    mv:Refresh(); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs|Mining", "the groups Watch these makes should sit under Default groups, in stored order: " .. names())
+    local head = headRow("My groups")
+    check(head and head.head:GetText() == "MY GROUPS" and visibleTexts():find("DEFAULT GROUPS", 1, true), "the section headings should draw in capitals like the pane's other labels")
+    local open = mv:Group()
+    check(head and PG.clickFrame(head) ~= head and mv:Group() == open, "a section heading should not be a button")
+    click(rowWhere(function(d) return d.id == herbs end), "Herbs default group row"); tickSeconds(0.2)
+    check(mv:Group() == herbs and mv.buttons.rename:IsEnabled() and mv.buttons.delete:IsEnabled(), "a default group should open and allow Rename and Delete")
+    -- a default group that is renamed stays under Default groups
+    check(Wt.Rename(sset, herbs, "Herbs and flowers"), "renaming a default group failed")
+    mv:Refresh(); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs and flowers|Mining", "a renamed default group should stay under Default groups: " .. names())
+    -- the shopping list menu works on a row of either section
+    for _, id in ipairs({ mine, herbs }) do
+      check(menuEntry(rightClickMenu(rowWhere(function(d) return d.id == id end), "group row " .. id), "Send to Auctionator shopping list"),
+        "the group row menu should work in both sections")
+      PG.closeMenu()
+    end
+    for _, g in ipairs({ mine, herbs, Wt.Find(sset, "Mining") }) do Wt.Delete(sset, g) end
+    mv:SetGroup("all"); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped" and headRow("My groups") == nil and headRow("Default groups") == nil, "deleting the groups should drop their headings: " .. names())
+    checkNoErrors("group sections")
+  end
+
   -- Unwatch from the row menu
   local victim = items()[2]
   PG.clickFrame(rowWhere(function(d) return d == victim end), 2); tickSeconds(0.1)
@@ -11331,10 +11372,16 @@ do
   click(res.header.buttons.name, "Item header (cycle)"); click(res.header.buttons.name, "Item header (cycle 2)")
   mv.sortKey = nil; mv:Refresh()
 
-  -- category tree (FAL-448): the Category tab lists the item classes, a class opens to its subclasses
+  -- category tree (FAL-448, FAL-481): the Filters tab lists the item classes under the filters, a class opens to its subclasses
   local all = #items()
-  click(mv.buttons.category, "Category tab"); tickSeconds(0.2)
-  check(mv.pane == "category" and visible(mv.catList) and not visible(mv.groupList), "the Category tab should show the category tree instead of the groups")
+  check(mv.buttons.category == nil and visibleButton("Category") == nil, "the pane should have no Category tab")
+  click(mv.buttons.filters, "Filters tab (category)"); tickSeconds(0.2)
+  check(mv.pane == "filters" and visible(mv.catList) and visible(mv.buttons.owned) and not visible(mv.groupList), "the Filters tab should show the category tree with the filters")
+  do
+    local clearR, treeR, paneR = rect(mv.buttons.clear), rect(mv.catList), rect(mv.filters)
+    check(clearR and treeR and paneR and treeR[4] <= clearR[2] + 1 and treeR[2] >= paneR[2] - 1,
+      "the category tree should sit under the filters and inside the pane")
+  end
   check(mv.catRows[1].all and mv.catRows[1].name == "All Categories" and mv.catRows[2].name == "Trade goods", "the tree should start with All Categories and the classes")
   check(rowWhere(function(d) return d.sub ~= nil end) == nil, "the subclasses should stay closed until their class opens")
   click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row"); tickSeconds(0.2)
@@ -11342,7 +11389,7 @@ do
   check(mv.cat == 0 and mv.sub == nil and sset.marketCat == 0 and sset.marketSub == nil, "the category was not saved")
   check(#cons < all and #cons > 0, "a category should narrow the list")
   for _, r in ipairs(cons) do check(A.Market.ItemFacts(r.itemID).class == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
-  check(mv.buttons.category:GetText() == "Category (1)", "the Category tab should count the pick, got " .. tostring(mv.buttons.category:GetText()))
+  check(mv.buttons.filters:GetText() == "Filters (1)", "the Filters tab should count the category pick, got " .. tostring(mv.buttons.filters:GetText()))
   check(rowWhere(function(d) return d.class == 0 and d.sub == 1 end), "picking Consumables should open its subclasses")
   click(rowWhere(function(d) return d.class == 0 and d.sub == nil end).expand, "Consumables expander"); tickSeconds(0.1)
   check(rowWhere(function(d) return d.class == 0 and d.sub ~= nil end) == nil and mv.cat == 0, "the expander should close the subclasses and keep the pick")
@@ -11363,10 +11410,18 @@ do
   mv:SetFilter("cat", 0)
   check(mv.cat == 0 and mv.sub == nil, "SetFilter cat should still pick a class")
   mv:SetFilter("cat", nil)
+  -- Clear filters also clears the category: with only a category picked it is enabled, and a click brings All Categories back
+  do
+    click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row (Clear filters)"); tickSeconds(0.2)
+    check(mv:FilterCount() == 0 and mv.cat == 0 and mv.buttons.clear:IsEnabled(), "Clear filters should be enabled with only a category picked")
+    click(mv.buttons.clear, "Clear filters (category only)"); tickSeconds(0.2)
+    check(mv.cat == nil and mv.sub == nil and sset.marketCat == nil and sset.marketSub == nil and #items() == all, "Clear filters should clear the category")
+    check(mv.buttons.filters:GetText() == "Filters" and not mv.buttons.clear:IsEnabled(), "the count should be gone and Clear filters disabled, got " .. tostring(mv.buttons.filters:GetText()))
+  end
 
   -- the Filters tab: owned and sold before
   click(mv.buttons.filters, "Filters tab"); tickSeconds(0.2)
-  check(mv.pane == "filters" and visible(mv.buttons.owned) and not visible(mv.catList) and not visible(mv.groupList), "the Filters tab should show the filters")
+  check(mv.pane == "filters" and visible(mv.buttons.owned) and visible(mv.catList) and not visible(mv.groupList), "the Filters tab should show the filters and the category tree")
   click(mv.buttons.sold, "Sold before check"); tickSeconds(0.2)
   check(mv.fSold and sset.marketSold == true, "Sold before was not saved")
   check(mv.buttons.filters:GetText() == "Filters (1)", "the Filters tab should count the filter, got " .. tostring(mv.buttons.filters:GetText()))
@@ -11886,16 +11941,14 @@ do
     end
     if mv:Layout() == "wide" then
       -- every view of the pane: its controls stay inside it and apart
-      for _, pane in ipairs({ "groups", "category", "filters" }) do
+      for _, pane in ipairs({ "groups", "filters" }) do
         mv:SetPane(pane); tickSeconds(0.2)
-        local l = { mv.searchBox, mv.buttons.groups, mv.buttons.category, mv.buttons.filters }
+        local l = { mv.searchBox, mv.buttons.groups, mv.buttons.filters }
         if pane == "groups" then
           for _, b in ipairs({ mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete }) do l[#l + 1] = b end
-        elseif pane == "category" then
-          l[#l + 1] = mv.catList
         else
           for _, b in ipairs({ mv.buttons.quality, mv.boxes.reqMin, mv.boxes.reqMax, mv.boxes.ilvlMin, mv.boxes.ilvlMax, mv.buttons.usable,
-            mv.buttons.exact, mv.buttons.owned, mv.buttons.sold, mv.buttons.clear }) do l[#l + 1] = b end
+            mv.buttons.exact, mv.buttons.owned, mv.buttons.sold, mv.buttons.clear, mv.catList }) do l[#l + 1] = b end
         end
         group("filters pane (" .. pane .. ")", l, mv.filters)
       end

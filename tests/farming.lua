@@ -421,6 +421,18 @@ return function(A, eq, fresh, NOW)
     eq(W.GroupOf(s, 2), mine, "an item you moved stays in your group")
     local none = F.WatchThese(s, { row(1, "herb"), row(3, "ore") }, function(k) return name[k] end)
     eq(none.added, 0, "nothing new: nothing added"); eq(#none.groups, 0, "and no group named")
+    -- FAL-481: the groups it makes carry their kind and are found by it, whatever they are renamed to
+    eq(s.watchGroups[2].kind, "herb", "the Herbs group is marked as the herb kind"); eq(s.watchGroups[3].kind, "ore", "and Mining as ore")
+    eq(W.FindKind(s, "herb"), herbs, "found by the kind")
+    s.watchGroups[2].name = "Flowers"
+    local renamed = F.WatchThese(s, { row(5, "herb") }, function(k) return name[k] end)
+    eq(renamed.added, 1, "a renamed default group still takes its kind's items"); eq(#W.Groups(s), 4, "and no second group of the kind is made")
+    eq(table.concat(W.Items(s, herbs), ","), "1,4,5", "the new herb joined the renamed group")
+    -- a group the player made with the kind's name, with no kind stored, is found by name and not marked
+    local t = {}
+    W.Create(t, "Cloth")
+    F.WatchThese(t, { row(9, "cloth") }, function() return "Cloth" end)
+    eq(#W.Groups(t), 2, "a player's group named like the kind is used, not duplicated"); eq(t.watchGroups[2].kind, nil, "and stays the player's")
     -- an item that is watched in Ungrouped stays there
     W.Add(s, 7)
     F.WatchThese(s, { row(7, "ore") }, function(k) return name[k] end)
