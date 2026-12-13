@@ -9529,8 +9529,11 @@ do
   local res, det = mv.results, mv.detail
   local function reset()
     mv.searchBox:SetText(""); mv.query = ""; sset.marketQuery = nil
-    mv:SetGroup("all"); mv.cat, mv.fOwned, mv.fSold, mv.sortKey = nil, false, false, nil
-    sset.marketCat, sset.marketOwned, sset.marketSold, sset.marketSort = nil, nil, nil, nil
+    mv:SetGroup("all"); mv.cat, mv.sub, mv.fOwned, mv.fSold, mv.sortKey = nil, nil, false, false, nil
+    mv.fQuality, mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax, mv.fUsable, mv.fExact = nil, nil, nil, nil, nil, false, false
+    mv.pane = "groups"
+    for _, k in ipairs({ "marketCat", "marketSub", "marketOwned", "marketSold", "marketSort", "marketQuality", "marketReqMin", "marketReqMax",
+      "marketIlvlMin", "marketIlvlMax", "marketUsable", "marketExact" }) do sset[k] = nil end
     mv:Refresh(); tickSeconds(0.2)
   end
   reset()
@@ -9723,7 +9726,7 @@ do
   check(ok and mv.sortAsc, "Price should then sort low to high")
   click(res.header.buttons.price, "Price header (third)"); tickSeconds(0.2)
   check(mv.sortKey == nil and keys() == natural, "a third click should restore the list order")
-  for _, key in ipairs({ "name", "change24", "change", "sold", "net" }) do
+  for _, key in ipairs({ "name", "change24", "change", "sold", "net", "ilvl", "normal", "vs", "listed" }) do
     if visible(res.header.buttons[key]) then
       click(res.header.buttons[key], key .. " header"); tickSeconds(0.1); checkNoErrors("sort " .. key)
       check(mv.sortKey == key, "the " .. key .. " header did not sort")
@@ -9732,20 +9735,45 @@ do
   click(res.header.buttons.name, "Item header (cycle)"); click(res.header.buttons.name, "Item header (cycle 2)")
   mv.sortKey = nil; mv:Refresh()
 
-  -- category and quick filters
+  -- category tree (FAL-448): the Category tab lists the item classes, a class opens to its subclasses
   local all = #items()
-  local ce = openMenu(mv.buttons.category, "Category dropdown")
-  check(ce[1] and ce[1].txt:GetText() == "All Categories", "Category should open with a choice, not a title")
-  check(PG.menu:GetBottom() >= 0 and PG.menu:GetTop() <= UIParent:GetHeight(), "Category menu must stay on-screen")
-  click(menuEntry(ce, "Consumables"), "Consumables category"); tickSeconds(0.2)
+  click(mv.buttons.category, "Category tab"); tickSeconds(0.2)
+  check(mv.pane == "category" and visible(mv.catList) and not visible(mv.groupList), "the Category tab should show the category tree instead of the groups")
+  check(mv.catRows[1].all and mv.catRows[1].name == "All Categories" and mv.catRows[2].name == "Trade goods", "the tree should start with All Categories and the classes")
+  check(rowWhere(function(d) return d.sub ~= nil end) == nil, "the subclasses should stay closed until their class opens")
+  click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row"); tickSeconds(0.2)
   local cons = items()
-  check(mv.cat == 0 and sset.marketCat == 0, "the category was not saved")
-  check(#cons < all, "a category should narrow the list")
+  check(mv.cat == 0 and mv.sub == nil and sset.marketCat == 0 and sset.marketSub == nil, "the category was not saved")
+  check(#cons < all and #cons > 0, "a category should narrow the list")
   for _, r in ipairs(cons) do check(R.ClassOf(r.itemID) == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
-  check(mv.buttons.category:GetText():find("Consumables", 1, true), "the category button should name the category")
+  check(mv.buttons.category:GetText() == "Category (1)", "the Category tab should count the pick, got " .. tostring(mv.buttons.category:GetText()))
+  check(rowWhere(function(d) return d.class == 0 and d.sub == 1 end), "picking Consumables should open its subclasses")
+  click(rowWhere(function(d) return d.class == 0 and d.sub == nil end).expand, "Consumables expander"); tickSeconds(0.1)
+  check(rowWhere(function(d) return d.class == 0 and d.sub ~= nil end) == nil and mv.cat == 0, "the expander should close the subclasses and keep the pick")
+  click(rowWhere(function(d) return d.class == 7 and d.sub == nil end), "Trade goods row"); tickSeconds(0.2)
+  local goods = items()
+  check(mv.cat == 7 and #goods > 0 and #goods < all, "Trade goods should narrow the list")
+  local cloth = rowWhere(function(d) return d.class == 7 and d.sub == 5 end)
+  check(cloth and textOf(cloth.name) == "Cloth", "picking Trade goods should open its subclasses")
+  click(cloth, "Cloth row"); tickSeconds(0.2)
+  local cloths = items()
+  check(mv.cat == 7 and mv.sub == 5 and sset.marketCat == 7 and sset.marketSub == 5, "the subclass was not saved")
+  check(#cloths > 0 and #cloths < #goods, "a subclass should narrow the class")
+  for _, r in ipairs(cloths) do check(A.Market.ItemFacts(r.itemID).sub == 5, "a non-cloth item passed the subclass filter: " .. tostring(r.key)) end
+  click(rowWhere(function(d) return d.class == 7 and d.sub == nil end).expand, "Trade goods expander"); tickSeconds(0.1)
+  check(rowWhere(function(d) return d.class == 7 and d.sub ~= nil end) == nil and mv.sub == 5, "the expander should close the subclasses and keep the pick")
+  click(rowWhere(function(d) return d.all end), "All Categories row"); tickSeconds(0.2)
+  check(mv.cat == nil and mv.sub == nil and sset.marketCat == nil and sset.marketSub == nil and #items() == all, "All Categories should clear the pick")
+  mv:SetFilter("cat", 0)
+  check(mv.cat == 0 and mv.sub == nil, "SetFilter cat should still pick a class")
   mv:SetFilter("cat", nil)
+
+  -- the Filters tab: owned and sold before
+  click(mv.buttons.filters, "Filters tab"); tickSeconds(0.2)
+  check(mv.pane == "filters" and visible(mv.buttons.owned) and not visible(mv.catList) and not visible(mv.groupList), "the Filters tab should show the filters")
   click(mv.buttons.sold, "Sold before check"); tickSeconds(0.2)
   check(mv.fSold and sset.marketSold == true, "Sold before was not saved")
+  check(mv.buttons.filters:GetText() == "Filters (1)", "the Filters tab should count the filter, got " .. tostring(mv.buttons.filters:GetText()))
   local sbl = A.ItemStats.SoldLostByItem(A.DB.Get(), nil)
   for _, r in ipairs(items()) do check(sbl.sold(r.itemID, r.name) > 0, "Sold before listed an item never sold: " .. tostring(r.key)) end
   click(mv.buttons.sold, "Sold before check (off)")
@@ -9753,6 +9781,116 @@ do
   check(mv.fOwned and sset.marketOwned == true, "Owned was not saved")
   click(mv.buttons.owned, "Owned check (off)"); tickSeconds(0.2)
   check(#items() == all, "turning the filters off should restore the list")
+  click(mv.buttons.groups, "Groups tab"); tickSeconds(0.1)
+  check(mv.pane == "groups" and visible(mv.groupList), "the Groups tab should bring the groups back")
+
+  -- FAL-448: the Filters tab narrows the results by item level, required level, quality, usable and exact name
+  do
+    local F = A.Market.ItemFacts
+    click(mv.buttons.filters, "Filters tab (search filters)"); tickSeconds(0.2)
+    local function typeInto(b, text, what)
+      b:SetText("")
+      click(b.edit, what)
+      for ch in text:gmatch(".") do PG.char(ch) end
+      tickSeconds(0.7); checkNoErrors(what)
+      b.edit:ClearFocus()
+    end
+    mv.searchBox:SetText("of the"); tickSeconds(0.3)
+    local base = items()
+    check(#base >= 6, "the gear search lists too few items to test the filters: " .. #base)
+    typeInto(mv.boxes.ilvlMin, "40", "item level at least")
+    check(mv.fIlvlMin == 40 and sset.marketIlvlMin == 40, "the item level floor was not saved")
+    local hi = items()
+    check(#hi > 0 and #hi < #base, "an item level floor should narrow the list, " .. #hi .. " of " .. #base)
+    for _, r in ipairs(hi) do check((r.ilvl or 0) >= 40, "item level " .. tostring(r.ilvl) .. " passed the floor of 40: " .. tostring(r.key)) end
+    check(visible(mv.boxes.ilvlMin) and visible(mv.boxes.ilvlMax), "the item level boxes are hidden")
+    typeInto(mv.boxes.ilvlMax, "50", "item level at most")
+    for _, r in ipairs(items()) do check(r.ilvl and r.ilvl >= 40 and r.ilvl <= 50, "item level " .. tostring(r.ilvl) .. " passed 40-50: " .. tostring(r.key)) end
+    check(mv.buttons.filters:GetText() == "Filters (1)", "a range counts once, got " .. tostring(mv.buttons.filters:GetText()))
+    typeInto(mv.boxes.ilvlMax, "x", "item level at most (not a number)")
+    check(mv.fIlvlMax == nil, "text that is no number should leave the filter off")
+    mv.boxes.ilvlMin:SetText(""); tickSeconds(0.2)
+    check(mv.fIlvlMin == nil and sset.marketIlvlMin == nil and #items() == #base, "clearing the box should restore the list")
+    typeInto(mv.boxes.reqMin, "30", "required level at least")
+    check(mv.fReqMin == 30 and #items() > 0 and #items() < #base, "a required level floor should narrow the list")
+    for _, r in ipairs(items()) do check(F(r.itemID).req >= 30, "required level " .. tostring(F(r.itemID).req) .. " passed the floor of 30") end
+    mv.boxes.reqMin:SetText(""); tickSeconds(0.2)
+    check(#items() == #base, "clearing the required level should restore the list")
+
+    local q = F(base[1].itemID).quality
+    local qe = openMenu(mv.buttons.quality, "Quality dropdown")
+    click(menuEntry(qe, R.QualityName(q)), "quality " .. q); tickSeconds(0.2)
+    check(mv.fQuality == q and sset.marketQuality == q, "the quality was not saved")
+    check(#items() > 0 and mv.buttons.quality:GetText() == R.QualityName(q), "the quality button should name the pick")
+    for _, r in ipairs(items()) do check(F(r.itemID).quality == q, "another quality passed the filter: " .. tostring(r.key)) end
+    qe = openMenu(mv.buttons.quality, "Quality dropdown (Poor)")
+    click(menuEntry(qe, R.QualityName(0)), "quality Poor"); tickSeconds(0.2)
+    check(#items() == 0 and visibleTexts():find("Current filters: ", 1, true) and visibleTexts():find(R.QualityName(0), 1, true), "an empty list should name the quality filter")
+    click(mv.buttons.clear, "Clear filters"); tickSeconds(0.2)
+    check(mv.fQuality == nil and sset.marketQuality == nil and #items() == #base, "Clear filters should remove the quality filter")
+
+    -- Usable: the level and the class of the character that plays (the mock is a level 60 warrior)
+    mv.searchBox:SetText("plate"); tickSeconds(0.3)
+    local plate = #items()
+    check(plate >= 1, "no plate item in the mock to test Usable")
+    local realClass, realLevel = UnitClass, UnitLevel
+    UnitClass = function() return "Mage", "MAGE", 8 end
+    click(mv.buttons.usable, "Usable check"); tickSeconds(0.2)
+    check(mv.fUsable and sset.marketUsable == true and #items() == 0, "a mage cannot wear plate: " .. #items() .. " left")
+    UnitClass = function() return "Warrior", "WARRIOR", 1 end
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    check(#items() == plate, "a warrior of level 60 can use the plate")
+    UnitLevel = function() return 10 end
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    check(#items() == 0, "a level 10 character cannot use level 48 plate")
+    UnitClass, UnitLevel = realClass, realLevel
+    click(mv.buttons.usable, "Usable check (off)"); tickSeconds(0.2)
+    check(#items() == plate and not mv.fUsable, "turning Usable off should restore the list")
+
+    -- Exact name: with a search, only the item that is called like it
+    mv.searchBox:SetText("Linen Cloth"); tickSeconds(0.3)
+    local loose = #items()
+    click(mv.buttons.exact, "Exact name check"); tickSeconds(0.2)
+    check(mv.fExact and sset.marketExact == true and #items() == 1 and items()[1].itemID == 2589, "Exact name should leave only Linen Cloth, got " .. #items())
+    click(mv.buttons.exact, "Exact name check (off)"); tickSeconds(0.2)
+    check(#items() == loose, "turning Exact name off should restore the search")
+    mv.searchBox:SetText(""); tickSeconds(0.3)
+
+    -- Clear filters removes them all
+    mv:SetFilter("fQuality", 2, true); mv:SetFilter("fReqMin", 5, true); mv:SetFilter("fUsable", true, true); mv:SetFilter("fSold", true)
+    check(mv.buttons.filters:GetText() == "Filters (4)", "the Filters tab should count four filters, got " .. tostring(mv.buttons.filters:GetText()))
+    click(mv.buttons.clear, "Clear filters (all)"); tickSeconds(0.2)
+    check(mv:FilterCount() == 0 and sset.marketQuality == nil and sset.marketReqMin == nil and sset.marketUsable == nil and sset.marketSold == nil, "Clear filters should remove every filter and its saved value")
+    check(mv.boxes.reqMin:GetText() == "", "Clear filters should empty the boxes")
+    click(mv.buttons.groups, "Groups tab (after the filters)"); tickSeconds(0.1)
+  end
+
+  -- FAL-448: the new columns: item level, normal price, price against normal, listed
+  do
+    local withVs, shown = 0, nil
+    for _, r in ipairs(items()) do
+      if r.normal and r.price then
+        withVs = withVs + 1
+        check(math.abs(r.vs - (r.price / r.normal - 1) * 100) < 1e-6, "vs normal is not the price against the normal price: " .. tostring(r.key))
+        shown = shown or r
+      else
+        check(r.vs == nil, "a row without a normal price has a vs normal: " .. tostring(r.key))
+      end
+      check(r.listed == nil or type(r.listed) == "number", "listed is no number: " .. tostring(r.key))
+    end
+    check(withVs >= 3, "too few rows with a normal price: " .. withVs)
+    local w1, h1 = win:GetSize()
+    win:SetSize(1500, 700); tickSeconds(0.4)
+    check(visible(res.header.buttons.vs) and visible(res.header.buttons.sold), "the vs normal column is hidden in a wide window")
+    local frame = shown and rowWhere(function(d) return d == shown end)
+    check(frame and (textOf(frame.vs) or ""):find("%%") and textOf(frame.normal) ~= "", "a row should draw its vs normal as a percent")
+    click(res.header.buttons.vs, "vs normal header"); tickSeconds(0.2)
+    local prev, ok = math.huge, true
+    for _, r in ipairs(items()) do if r.vs then if r.vs > prev + 1e-9 then ok = false end; prev = r.vs end end
+    check(ok and mv.sortKey == "vs" and not mv.sortAsc, "vs normal should sort high to low")
+    mv.sortKey = nil; sset.marketSort = nil; mv:Refresh()
+    win:SetSize(w1, h1); tickSeconds(0.4)
+  end
 
   -- results are built once, not per frame: idle ticks, a selection change and a repeat refresh rebuild nothing
   do
@@ -9943,15 +10081,26 @@ do
       for _, p in ipairs(rs) do check(p.r and box and inside(p.r, box, 2), "market " .. where .. ": " .. boxName(p.f) .. " leaves the " .. name) end
     end
     if mv:Layout() == "wide" then
-      local l = { mv.searchBox, mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete, mv.buttons.category, mv.buttons.owned, mv.buttons.sold }
-      group("filters pane", l, mv.filters)
-      local ot, st = mv.buttons.owned:GetTop(), mv.buttons.sold:GetTop()
-      check(ot and st and math.abs(ot - st) < 1, "market " .. where .. ": the Owned and Sold before checks are not on one line")
+      -- every view of the pane: its controls stay inside it and apart
+      for _, pane in ipairs({ "groups", "category", "filters" }) do
+        mv:SetPane(pane); tickSeconds(0.2)
+        local l = { mv.searchBox, mv.buttons.groups, mv.buttons.category, mv.buttons.filters }
+        if pane == "groups" then
+          for _, b in ipairs({ mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete }) do l[#l + 1] = b end
+        elseif pane == "category" then
+          l[#l + 1] = mv.catList
+        else
+          for _, b in ipairs({ mv.buttons.quality, mv.boxes.reqMin, mv.boxes.reqMax, mv.boxes.ilvlMin, mv.boxes.ilvlMax, mv.buttons.usable,
+            mv.buttons.exact, mv.buttons.owned, mv.buttons.sold, mv.buttons.clear }) do l[#l + 1] = b end
+        end
+        group("filters pane (" .. pane .. ")", l, mv.filters)
+      end
+      mv:SetPane("groups")
     else
       group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
     end
     local hb = {}
-    for _, c in ipairs({ "name", "price", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
+    for _, c in ipairs({ "name", "ilvl", "price", "normal", "vs", "listed", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
     group("sort header", hb, res.frame)
     -- the Hist / Mkt tags on the chart's right axis keep a text line apart
     local _, fsize = Sk.Fonts.label:GetFont()
@@ -9998,12 +10147,45 @@ do
         check(menuEntry(fe, "Consumables") and menuEntry(fe, "Owned") and menuEntry(fe, "Sold before") and menuEntry(fe, "New group..."), where .. ": the Filters menu lacks the filters")
         click(menuEntry(fe, "Ungrouped (" .. #Wt.Items(sset, Wt.UNGROUPED) .. ")") or menuEntry(fe, "Ungrouped (0)"), "Ungrouped in the Filters menu")
         check(mv:Group() == Wt.UNGROUPED and mv.filtersButton:GetText() == "Filters (1)", where .. ": a group chosen in the menu should count in the button")
+        -- FAL-448: the menu also holds the subclasses, the quality, the level ranges, Usable and Exact name
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (category)")
+        check(menuEntry(fe, "Quality") and menuEntry(fe, "Required level...") and menuEntry(fe, "Item level...") and menuEntry(fe, "Usable") and menuEntry(fe, "Exact name"), where .. ": the Filters menu lacks the new filters")
+        click(menuEntry(fe, "Potion"), "Potion in the Filters menu"); tickSeconds(0.2)
+        check(mv.cat == 0 and mv.sub == 1 and mv.filtersButton:GetText() == "Filters (2)", where .. ": a subclass chosen in the menu should count once, got " .. tostring(mv.filtersButton:GetText()))
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (quality)")
+        click(menuEntry(fe, R.QualityName(2)), "quality in the Filters menu"); tickSeconds(0.2)
+        check(mv.fQuality == 2 and mv.filtersButton:GetText() == "Filters (3)", where .. ": a quality chosen in the menu should count in the button")
+        local popup, realShow = nil, StaticPopup_Show
+        StaticPopup_Show = function(which, text, _, data) popup = { which = which, text = text, data = data } end
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (level)")
+        click(menuEntry(fe, "Required level..."), "Required level in the Filters menu")
+        check(popup and popup.which == "AHLEDGER_MARKET_RANGE" and popup.text:find("10-40", 1, true), where .. ": Required level... did not ask for a range")
+        StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "10-40" end } }, popup.data); tickSeconds(0.2)
+        check(mv.fReqMin == 10 and mv.fReqMax == 40 and sset.marketReqMin == 10 and sset.marketReqMax == 40, where .. ": the range from the popup was not applied")
+        StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "" end } }, popup.data); tickSeconds(0.2)
+        check(mv.fReqMin == nil and mv.fReqMax == nil, where .. ": an empty range should clear the filter")
+        StaticPopup_Show = realShow
         reset()
       end
       check(#items() >= 1, where .. ": no results")
       checkPage(where)
     end
   end
+
+  -- the three-pane layout at its smallest and with the largest text: the pane's views fit, the columns stay in the results
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    A.Mode.Set(true); goTo("Market", "market")
+    local W = 900
+    repeat W = W + 10; win:SetSize(W, 498); tickSeconds(0.1) until mv:Layout() == "wide" or W >= 1100
+    tickSeconds(0.4); checkNoErrors("market wide small " .. skin)
+    local where = skin .. " " .. W .. "x498 text 15 wide"
+    check(mv:Layout() == "wide", where .. ": layout " .. tostring(mv:Layout()))
+    checkPage(where)
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
+  check(#items() >= 1, "no results after the small-window checks")
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(true); goTo("Market", "market")
   A.DB.Get().scanDiff = {}; SDf.version = SDf.version + 1; A.ItemStats.Invalidate()
 

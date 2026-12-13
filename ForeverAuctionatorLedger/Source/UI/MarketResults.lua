@@ -43,10 +43,14 @@ end
 -- Columns left to right. prio: the order they are kept in when the pane is narrow; tip: header tooltip, only
 -- where the header alone does not say it.
 local COLS = {
+  { key = "ilvl", title = L["iLvl"], w = 34, prio = 7 },
   { key = "price", title = L["Price"], w = 62, prio = 1 },
-  { key = "change24", title = L["24h"], w = 46, prio = 5 },
+  { key = "normal", title = L["Normal"], w = 62, prio = 8, tip = L["The usual price: the middle of the last 14 days' daily prices"] },
+  { key = "vs", title = L["vs"] .. "\n" .. L["Normal"], w = 46, prio = 4, tip = L["The price now against the normal price: green below it, red above"] },
+  { key = "listed", title = L["Listed"], w = 40, prio = 6, tip = L["Units on the auction house at the latest scan"] },
+  { key = "change24", title = L["24h"], w = 46, prio = 9 },
   { key = "change", title = L["Trend"], w = 46, prio = 2, range = true, tip = L["Price change over the chosen time range"] },
-  { key = "sold", title = L["Sold"], w = 40, prio = 4, range = true },
+  { key = "sold", title = L["Sold"], w = 40, prio = 5, range = true },
   { key = "net", title = L["Net"], w = 62, prio = 3, range = true, tip = L["Your net on it in the chosen range: sales minus the AH cut and lost deposits"] },
 }
 R.COLS = COLS
@@ -82,6 +86,53 @@ R.CATEGORIES = {
   { 9, L["Recipes"] }, { 1, L["Containers"] }, { 15, L["Miscellaneous"] },
 }
 
+-- The category tree (M.CategoryTree over R.CATEGORIES), built once: the client's subclass names do not change in a session.
+local tree
+function R.Tree()
+  tree = tree or M.CategoryTree(R.CATEGORIES)
+  return tree
+end
+
+-- "Armor" or "Armor > Cloth" for the class and subclass of a category pick.
+function R.CategoryName(cat, sub)
+  for _, c in ipairs(R.Tree()) do
+    if c.class == cat then
+      if sub ~= nil then
+        for _, s in ipairs(c.subs or {}) do
+          if s.sub == sub then return c.name .. " > " .. s.name end
+        end
+      end
+      return c.name
+    end
+  end
+end
+
+-- Quality filter: the client's own names (ITEM_QUALITYn_DESC), English where it has none.
+local QUALITY_FALLBACK = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+R.QUALITIES = { 0, 1, 2, 3, 4, 5 }
+function R.QualityName(q) return _G["ITEM_QUALITY" .. q .. "_DESC"] or QUALITY_FALLBACK[q] or tostring(q) end
+
+-- Who the Usable filter asks about: the character in the game now (level and class file; nil for what the client does not say).
+function R.Viewer()
+  local level, class
+  if UnitLevel then
+    local ok, v = pcall(UnitLevel, "player")
+    if ok and type(v) == "number" then level = v end
+  end
+  if UnitClass then
+    local ok, _, file = pcall(UnitClass, "player")
+    if ok and type(file) == "string" then class = file end
+  end
+  return { level = level, class = class }
+end
+
+-- The vs normal cell: price against the normal price, green when it is under it (cheap), red when over.
+function R.VsText(vs)
+  if not vs then return S.Color("-", "dim") end
+  if math.abs(vs) < 0.05 then return S.Color("0%", "muted") end
+  return S.Color(math.abs(vs) >= 100 and string.format("%+.0f%%", vs) or M.PctText(vs), vs < 0 and "green" or "red")
+end
+
 local function sortValue(d, key)
   if key == "name" then return d.displayName and d.displayName:lower() or nil end
   if key == "price" then return d.price end
@@ -89,6 +140,10 @@ local function sortValue(d, key)
   if key == "change" then return d.change and d.change.pct end
   if key == "sold" then return d.sold end
   if key == "net" then return d.net end
+  if key == "ilvl" then return d.ilvl end
+  if key == "normal" then return d.normal end
+  if key == "vs" then return d.vs end
+  if key == "listed" then return d.listed end
 end
 
 -- Stable sort of item rows by a column; rows without a value go last either way.
@@ -321,7 +376,11 @@ function UI.CreateMarketResults(parent, mv)
     else
       row.icon:Set(data.itemID or data.link, data.name or data.displayName)
       row.name:SetText(R.ColoredName(data, data.displayName))
+      row.ilvl:SetText(data.ilvl and tostring(data.ilvl) or S.Color("-", "dim"))
       row.price:SetText(data.price and U.CoinsShort(data.price) or S.Color("-", "dim"))
+      row.normal:SetText(data.normal and U.CoinsShort(data.normal) or S.Color("-", "dim"))
+      row.vs:SetText(R.VsText(data.vs))
+      row.listed:SetText(data.listed and tostring(data.listed) or S.Color("-", "dim"))
       row.change24:SetText(R.ChangeText(data.change24))
       row.change:SetText(R.ChangeText(data.change))
       row.sold:SetText(data.sold and data.sold > 0 and tostring(data.sold) or S.Color("-", "dim"))
@@ -410,26 +469,54 @@ function UI.CreateMarketResults(parent, mv)
     return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
   end
 
-  local function rowFor(item, startT, pinnedSet)
+  local function rowFor(item, startT, pinnedSet, db, now)
     local hist = H.History(item.key)
     local change = M.HistoryChange(hist, startT)
     local d = item
     local p = price(item)  -- needs the original kind (plain items use the id API)
+    -- item facts of a shown row only: asks the client for an item it does not have yet
+    d.ilvl = M.RowLevel(d, d.itemID and M.ItemFacts(d.itemID, true))
     d.kind = "item"        -- list row kind
     d.change = change
     d.change24 = M.Change24h(hist)
     d.price = p or (change and change.last) or (#hist > 0 and hist[#hist].low) or nil
     d.pinned = pinnedSet[item.key] == true
+    -- the latest scan's listed units, and the normal price (the 14-day median, only with enough days behind it)
+    d.listed = #hist > 0 and hist[#hist].available or nil
+    local v = M.ValueOf(item.key, now, db)
+    d.normal = v.source == "median" and v.value or nil
+    d.vs = M.VsNormal(d.price, d.normal)
     return d
   end
 
-  -- Quick filters of the filter pane: category, owned, sold before. Returns a predicate or nil.
-  local function filterOf(db, now)
-    local cat, owned, sold = mv.cat, mv.fOwned, mv.fSold
-    if not (cat or owned or sold) then return nil end
+  -- The search filters of the page as M.MatchesFilter reads them; q: the search text (Exact name needs it).
+  local function filterSpec(q)
+    local f = { cat = mv.cat, sub = mv.sub, quality = mv.fQuality, reqMin = mv.fReqMin, reqMax = mv.fReqMax,
+      ilvlMin = mv.fIlvlMin, ilvlMax = mv.fIlvlMax }
+    if mv.fUsable then f.usable = R.Viewer() end
+    if mv.fExact and q then f.exact = q:match("^%s*(.-)%s*$"):lower() end
+    return M.FilterActive(f) and f or nil
+  end
+
+  -- Filters of the filter pane: category, quality, levels, usable, exact name, owned, sold before. Returns a predicate or
+  -- nil. The predicate counts the items it had to hold back for lack of item info (res.pending) and asks the client for up
+  -- to NAME_REQUEST_BUDGET of them; the view builds again when they arrive.
+  local function filterOf(db, now, q)
+    local spec, owned, sold = filterSpec(q), mv.fOwned, mv.fSold
+    if not (spec or owned or sold) then return nil end
     local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil) or nil
+    local needInfo = spec and M.FilterNeedsInfo(spec)
+    local budget = NAME_REQUEST_BUDGET
     return function(item)
-      if cat and classOf(item.itemID) ~= cat then return false end
+      if spec then
+        local fact = item.itemID and M.ItemFacts(item.itemID)
+        if needInfo and not (fact and fact.full) then
+          res.pending = res.pending + 1
+          if item.itemID and budget > 0 then budget = budget - 1; M.RequestName(item.itemID) end
+          return false
+        end
+        if not M.MatchesFilter(item, spec, fact) then return false end
+      end
       if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now)) then return false end
       if soldBy and soldBy.sold(item.itemID, item.name) <= 0 then return false end
       return true
@@ -440,14 +527,22 @@ function UI.CreateMarketResults(parent, mv)
     for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
   end
 
-  -- What hides the watchlist's rows, named for the note row under an empty list: the group, category, Owned, Sold before and
-  -- the search. The picks in the Ledger's Filters cut none of its rows.
+  local function rangeText(lo, hi)
+    if lo and hi then return lo .. "-" .. hi end
+    return lo and (lo .. "+") or ("-" .. hi)
+  end
+
+  -- What hides the watchlist's rows, named for the note row under an empty list: the group, the filters and the search.
+  -- The picks in the Ledger's Filters cut none of its rows.
   local function hiddenBy(group, searching, q)
     local extra = {}
     if group ~= "all" then extra[#extra + 1] = groupName(group) or L["Group"] end
-    if mv.cat then
-      for _, c in ipairs(R.CATEGORIES) do if c[1] == mv.cat then extra[#extra + 1] = c[2] end end
-    end
+    if mv.cat then extra[#extra + 1] = R.CategoryName(mv.cat, mv.sub) end
+    if mv.fQuality then extra[#extra + 1] = R.QualityName(mv.fQuality) end
+    if mv.fReqMin or mv.fReqMax then extra[#extra + 1] = L["Level %s"]:format(rangeText(mv.fReqMin, mv.fReqMax)) end
+    if mv.fIlvlMin or mv.fIlvlMax then extra[#extra + 1] = L["iLvl %s"]:format(rangeText(mv.fIlvlMin, mv.fIlvlMax)) end
+    if mv.fUsable then extra[#extra + 1] = L["Usable"] end
+    if mv.fExact and searching then extra[#extra + 1] = L["Exact name"] end
     if mv.fOwned then extra[#extra + 1] = L["Owned"] end
     if mv.fSold then extra[#extra + 1] = L["Sold before"] end
     if searching then extra[#extra + 1] = '"' .. q:match("^%s*(.-)%s*$") .. '"' end
@@ -464,18 +559,21 @@ function UI.CreateMarketResults(parent, mv)
   function res:Build(db, now)
     local startT = M.StartT(range(), now)
     local ours = self.ours
-    local s = settings()
+    local cfg = settings()
     local group = mv:Group()
-    local all = M.Watchlist(s, db, now)
+    local all = M.Watchlist(cfg, db, now)
     local pinnedSet = {}
     for _, k in ipairs(all) do pinnedSet[k] = true end
     local list, inGroup = all, nil
     if group ~= "all" then
-      list = W.Items(s, group) or {}
+      list = W.Items(cfg, group) or {}
       inGroup = {}
       for _, k in ipairs(list) do inGroup[tostring(k)] = true end
     end
-    local keep = filterOf(db, now)
+    local q = mv.query or ""
+    local searching = #q:gsub("%s", "") >= 2
+    self.pending = 0
+    local keep = filterOf(db, now, searching and q or nil)
     local extra = mv.Extra()
 
     local rows = {}
@@ -485,8 +583,6 @@ function UI.CreateMarketResults(parent, mv)
       history(db, item, startT, extra)
       items[#items + 1] = item
     end
-    local q = mv.query or ""
-    local searching = #q:gsub("%s", "") >= 2
     local header, note
     self.searchFirst = nil -- the best match of this search (before the group and filters cut the list), for OpenSearch
     if searching then
@@ -500,7 +596,7 @@ function UI.CreateMarketResults(parent, mv)
         if not inGroup or inGroup[it.key] then
           local copy = M.Resolve(it.key, ours)
           copy.displayName = it.displayName
-          if not keep or keep(copy) then add(rowFor(copy, startT, pinnedSet)) end
+          if not keep or keep(copy) then add(rowFor(copy, startT, pinnedSet, db, now)) end
         end
       end
       header = L["Search results"]
@@ -512,13 +608,14 @@ function UI.CreateMarketResults(parent, mv)
     else
       for _, key in ipairs(list) do
         local item = M.Resolve(key, ours)
-        if not keep or keep(item) then add(rowFor(item, startT, pinnedSet)) end
+        if not keep or keep(item) then add(rowFor(item, startT, pinnedSet, db, now)) end
       end
       header = group == "all" and L["Watchlist"] or (groupName(group) or L["Group"])
       if #items == 0 then
         header = #list > 0 and L["Nothing matches the filters"] or (group == "all" and L["Nothing pinned yet"] or L["Nothing in this group yet"])
       end
     end
+    if #items == 0 and self.pending > 0 then note = L["Item details are still loading."] end
     rows[#rows + 1] = { kind = "header", text = header }
     if note then rows[#rows + 1] = { kind = "note", text = note } end
     if #items == 0 and (searching or #list > 0) then
@@ -541,8 +638,9 @@ function UI.CreateMarketResults(parent, mv)
   local function signature()
     local st = UI.state
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
-      mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.fOwned), tostring(mv.fSold), tostring(mv.sortKey),
-      tostring(mv.sortAsc), rowH }, "\031")
+      mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.sub), tostring(mv.fQuality), tostring(mv.fReqMin),
+      tostring(mv.fReqMax), tostring(mv.fIlvlMin), tostring(mv.fIlvlMax), tostring(mv.fUsable), tostring(mv.fExact),
+      tostring(mv.fOwned), tostring(mv.fSold), tostring(mv.sortKey), tostring(mv.sortAsc), rowH }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end

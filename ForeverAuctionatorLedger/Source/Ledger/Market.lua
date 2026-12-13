@@ -1026,6 +1026,144 @@ function M.Resolve(key, ours)
   return item
 end
 
+-- ## Item facts and the search filters (FAL-448) ----------------------------------
+
+-- What the filters read of an item, cached per item id once known: class and subclass at once (GetItemInfoInstant, the
+-- client knows them before the item loads), and once the item is in the client's cache its quality, item level and
+-- required level (`full`). An item the client does not know is not cached, so a later call asks again. request: ask the
+-- client to load a missing item (RequestName: once per item and session); the view refreshes when it arrives.
+local facts = {}
+function M.ItemFacts(itemID, request)
+  if type(itemID) ~= "number" then return nil end
+  local f = facts[itemID]
+  if f and f.full then return f end
+  if not f and C_Item and C_Item.GetItemInfoInstant then
+    local ok, _, _, _, equip, _, class, sub = pcall(C_Item.GetItemInfoInstant, itemID)
+    if ok and class then f = { class = class, sub = sub or 0, equip = equip } end
+  end
+  local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+  if info then
+    local ok, name, _, quality, ilvl, req, _, _, _, equip, _, _, class, sub = pcall(info, itemID)
+    if ok and name then
+      f = f or (class and { class = class, sub = sub or 0, equip = equip }) or nil
+      if f then f.quality, f.ilvl, f.req, f.full = quality or 1, ilvl or 0, req or 0, true end
+    end
+  end
+  if f then facts[itemID] = f end
+  if not (f and f.full) and request then M.RequestName(itemID) end
+  return f
+end
+
+-- The item level a row stands for: a "g:<id>:<ilvl>" key names its own level, any other key has the item's.
+function M.RowLevel(item, fact)
+  if item.kind == "gear" and item.variantKind == "g" then return tonumber(item.variant) end
+  local lvl = fact and fact.full and fact.ilvl
+  return lvl and lvl > 0 and lvl or nil
+end
+
+-- Price against the normal price as a percent ( -12.5 = 12.5% under), nil without both.
+function M.VsNormal(price, normal)
+  if type(price) ~= "number" or type(normal) ~= "number" or price <= 0 or normal <= 0 then return nil end
+  return (price / normal - 1) * 100
+end
+
+-- What the Usable filter means: the character's level is at least the item's required level, and armor is a type the
+-- class wears (cloth to plate by class, class-only shields, librams, idols, totems and sigils; cloaks and jewelry are for
+-- everyone). Weapons, professions and class-only items are not checked. who = { level, class (the class file, "MAGE") }; a
+-- part that is nil is not checked. fact = M.ItemFacts.
+local ARMOR_MAX = { WARRIOR = 4, PALADIN = 4, DEATHKNIGHT = 4, HUNTER = 3, SHAMAN = 3, EVOKER = 3, ROGUE = 2, DRUID = 2,
+  MONK = 2, DEMONHUNTER = 2, PRIEST = 1, MAGE = 1, WARLOCK = 1 }
+local ARMOR_ONLY = { [6] = { WARRIOR = true, PALADIN = true, SHAMAN = true }, [7] = { PALADIN = true }, [8] = { DRUID = true },
+  [9] = { SHAMAN = true }, [10] = { DEATHKNIGHT = true } }
+function M.UsableBy(fact, who)
+  if not (fact and who) then return false end
+  if who.level and (fact.req or 0) > who.level then return false end
+  if fact.class == 4 and fact.equip ~= "INVTYPE_CLOAK" and who.class then
+    local sub = fact.sub
+    if sub >= 1 and sub <= 4 then
+      local max = ARMOR_MAX[who.class]
+      if max and sub > max then return false end
+    elseif ARMOR_ONLY[sub] and not ARMOR_ONLY[sub][who.class] then
+      return false
+    end
+  end
+  return true
+end
+
+-- The search filters as one table: cat (item class id), sub (subclass id), quality (exact), reqMin/reqMax (required level),
+-- ilvlMin/ilvlMax (item level), usable (a `who` for M.UsableBy), exact (lowercase name the item must have). A nil field is
+-- no filter.
+function M.FilterActive(f)
+  return f ~= nil and (f.cat ~= nil or f.sub ~= nil or f.quality ~= nil or f.reqMin ~= nil or f.reqMax ~= nil
+    or f.ilvlMin ~= nil or f.ilvlMax ~= nil or f.usable ~= nil or f.exact ~= nil)
+end
+
+-- True when the filter reads what only a loaded item has (quality, levels, usable).
+function M.FilterNeedsInfo(f)
+  return f.quality ~= nil or f.reqMin ~= nil or f.reqMax ~= nil or f.ilvlMin ~= nil or f.ilvlMax ~= nil or f.usable ~= nil
+end
+
+-- Does the item pass the filter? item = a ParseKey / Resolve descriptor, fact = M.ItemFacts of its id (nil for a key with
+-- no item id). An item whose info has not loaded fails a filter that needs it, so it shows once the data arrives.
+function M.MatchesFilter(item, f, fact)
+  if f.exact then
+    local n = item.name or (item.itemID and M.NameOf(item.itemID))
+    if not n or n:lower() ~= f.exact then return false end
+  end
+  if f.cat and not (fact and fact.class == f.cat) then return false end
+  if f.sub and not (fact and fact.sub == f.sub) then return false end
+  if M.FilterNeedsInfo(f) then
+    if not (fact and fact.full) then return false end
+    if f.quality and fact.quality ~= f.quality then return false end
+    if f.reqMin and fact.req < f.reqMin then return false end
+    if f.reqMax and fact.req > f.reqMax then return false end
+    if f.ilvlMin or f.ilvlMax then
+      local lvl = M.RowLevel(item, fact)
+      if not lvl or (f.ilvlMin and lvl < f.ilvlMin) or (f.ilvlMax and lvl > f.ilvlMax) then return false end
+    end
+    if f.usable and not M.UsableBy(fact, f.usable) then return false end
+  end
+  return true
+end
+
+-- The category tree: one entry per item class of `classes` ({ { classID, name }, ... } in menu order), with `subs` = the
+-- subclasses the client names (GetItemSubClassInfo), { { sub, name }, ... } in id order; nil when it names none (or the
+-- API is missing, which leaves the flat class list).
+function M.CategoryTree(classes)
+  local tree = {}
+  local subName = C_Item and C_Item.GetItemSubClassInfo
+  for _, c in ipairs(classes) do
+    local subs
+    if subName then
+      for s = 0, 24 do
+        local ok, n = pcall(subName, c[1], s)
+        if ok and type(n) == "string" and n ~= "" then
+          subs = subs or {}
+          subs[#subs + 1] = { sub = s, name = n }
+        end
+      end
+    end
+    tree[#tree + 1] = { class = c[1], name = c[2], subs = subs }
+  end
+  return tree
+end
+
+-- A level range as the player types it: "10-40", "10+" (at least), "-40" (at most) or "25" (exactly). Returns lo, hi
+-- (either nil for no bound) and true; empty text is no range at all (nil, nil, true); anything else returns nil, nil, false.
+function M.ParseRange(text)
+  text = (text or ""):match("^%s*(.-)%s*$")
+  if text == "" then return nil, nil, true end
+  local a, b = text:match("^(%d+)%s*%-%s*(%d+)$")
+  if a then return tonumber(a), tonumber(b), true end
+  a = text:match("^(%d+)%s*%+$")
+  if a then return tonumber(a), nil, true end
+  b = text:match("^%-%s*(%d+)$")
+  if b then return nil, tonumber(b), true end
+  a = text:match("^(%d+)$")
+  if a then return tonumber(a), tonumber(a), true end
+  return nil, nil, false
+end
+
 -- Biggest price moves. entries: array of { key, history (oldest-first { t, low }) ... any extra
 -- fields are kept }. Returns up to n of { entry, change { first, last, diff, pct }, values }
 -- ordered by absolute % change, largest first; entries with fewer than 2 priced points are skipped.
