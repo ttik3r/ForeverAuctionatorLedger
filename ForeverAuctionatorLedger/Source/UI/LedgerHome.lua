@@ -63,14 +63,15 @@ function UI.LedgerWealth(parent, ctx)
     r.delta = S.Text(r, S.FONT_SMALL, "RIGHT")
     r:SetScript("OnEnter", function(self)
       local d = self.d
-      if not (d and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(self.title or d.char, C.gold[1], C.gold[2], C.gold[3])
-      GameTooltip:AddDoubleLine(L["Net worth"], U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine(L["Recorded"], U.SignedMoney(d.recorded), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine(L["Held stock change"] .. " · " .. WINDOW_NAME[W.deltaDays], U.SignedMoney(d.held), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddLine(L["Δ: the gold its records made plus what its held stock gained or lost in value."], 0.7, 0.7, 0.7, true)
-      GameTooltip:Show()
+      if not d then return end
+      local tip = S.Tip(self, "ANCHOR_RIGHT")
+      if not tip then return end
+      tip:Title(self.title or d.char, "gold")
+      tip:Data(L["Net worth"], U.Coins(d.value, true))
+      tip:Data(L["Recorded"], U.SignedMoney(d.recorded))
+      tip:Data(L["Held stock change"] .. " · " .. WINDOW_NAME[W.deltaDays], U.SignedMoney(d.held))
+      tip:Line(L["Δ: the gold its records made plus what its held stock gained or lost in value."], "dim", true)
+      tip:Show()
     end)
     W.rows[i] = r
     return r
@@ -289,17 +290,17 @@ function UI.LedgerFlow(parent, ctx)
   foot.text:SetPoint("BOTTOMRIGHT", foot, "BOTTOMRIGHT", -6, 0)
   foot.text:SetWordWrap(true)
   foot:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Recorded · Gold on hand · Not explained"], C.gold[1], C.gold[2], C.gold[3])
+    local tip = S.Tip(self, "ANCHOR_LEFT")
+    if not tip then return end
+    tip:Title(L["Recorded · Gold on hand · Not explained"], "gold")
     local R = self.data
     if R.since then
-      GameTooltip:AddDoubleLine(L["Change since %s"]:format(date("%Y-%m-%d %H:%M", R.since)), U.SignedMoney(R.held))
-      GameTooltip:AddDoubleLine(L["Recorded, transfers included"], U.SignedMoney(R.held - R.unexplained))
-      GameTooltip:AddDoubleLine(L["Not explained"], U.SignedMoney(R.unexplained))
-      GameTooltip:AddLine(L["Not explained: gold with no record,\nlike mail taken before the addon loaded\nor a character played without it."], 0.8, 0.8, 0.8, true)
+      tip:Data(L["Change since %s"]:format(date("%Y-%m-%d %H:%M", R.since)), U.SignedMoney(R.held))
+      tip:Data(L["Recorded, transfers included"], U.SignedMoney(R.held - R.unexplained))
+      tip:Data(L["Not explained"], U.SignedMoney(R.unexplained))
+      tip:Line(L["Not explained: gold with no record,\nlike mail taken before the addon loaded\nor a character played without it."], nil, true)
     end
-    GameTooltip:Show()
+    tip:Show()
   end)
   foot:SetScript("OnLeave", tipOff)
   F.foot = foot
@@ -334,18 +335,18 @@ function UI.LedgerFlow(parent, ctx)
       local d = self.d
       if not d then return end
       if F.chart then F.chart:Highlight(keysOf(d)) end
-      if not GameTooltip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-      GameTooltip:SetText(self.label:GetText() or "", C.gold[1], C.gold[2], C.gold[3])
-      GameTooltip:AddDoubleLine(L["In"], U.Coins(d.inn, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine(L["Out"], U.Coins(d.out, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine(L["Net"], U.SignedMoney(d.net), 0.8, 0.8, 0.8, 1, 1, 1)
+      local tip = S.Tip(self, "ANCHOR_LEFT")
+      if not tip then return end
+      tip:Title(self.label:GetText() or "", "gold")
+      tip:Data(L["In"], U.Coins(d.inn, true))
+      tip:Data(L["Out"], U.Coins(d.out, true))
+      tip:Data(L["Net"], U.SignedMoney(d.net))
       if d.fold then
-        for _, r in ipairs(d.rows) do GameTooltip:AddDoubleLine(r.label, U.SignedMoney(r.net), 0.7, 0.7, 0.7, 1, 1, 1) end
+        for _, r in ipairs(d.rows) do tip:Data(r.label, U.SignedMoney(r.net)) end
       end
-      if d.fold or d.kids then GameTooltip:AddLine(L["Click to open or close."], 0.7, 0.7, 0.7)
-      elseif A.Modules.On("stats") then GameTooltip:AddLine(L["Click for Stats > Money."], 0.7, 0.7, 0.7) end
-      GameTooltip:Show()
+      if d.fold or d.kids then tip:Hint("click", L["open or close it"])
+      elseif A.Modules.On("stats") then tip:Hint("click", L["open Stats > Money"]) end
+      tip:Show()
     end)
     r:SetScript("OnLeave", function()
       tipOff()

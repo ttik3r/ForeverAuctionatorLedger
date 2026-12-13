@@ -28,6 +28,7 @@ function UI.BuildCapital(page, ctx, section, H)
     return cache.v
   end
   local function emptyHint() return UI.FilterHint({ noAH = true }) end
+  local showAll = UI.ShowAllAction({ noAH = true })
   local cs = section("capital")
   cs.Data = data
 
@@ -61,16 +62,17 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "unrealised", title = L["P/L"], width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
     { key = "turnDays", drop = 1, title = L["Turn"], width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and A.Capital.DaysText(r.turnDays, true) or dim("-") end },
-  }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = L["No stock recorded"], emptyHint = emptyHint,
+  }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = L["No stock recorded"], emptyHint = emptyHint, emptyAction = showAll,
     onClick = function(d) UI.state.char = d.char; UI.ChangedNow() end,
     isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
-      t:AddLine(" ")
-      t:AddDoubleLine(L["Units held"], tostring(r.qty), rgb(C.muted))
-      t:AddDoubleLine(L["Items"], tostring(r.items), rgb(C.muted))
-      if r.costUnknownQty > 0 then t:AddDoubleLine(L["Units with no known cost"], tostring(r.costUnknownQty), rgb(C.muted)) end
-      if r.unpricedQty > 0 then t:AddDoubleLine(L["Units with no market price"], tostring(r.unpricedQty), rgb(C.muted)) end
-      t:AddLine(L["Click to show only this character."], rgb(C.muted))
+      t = S.TipOn(t)
+      t:Line(" ")
+      t:Data(L["Units held"], tostring(r.qty))
+      t:Data(L["Items"], tostring(r.items))
+      if r.costUnknownQty > 0 then t:Data(L["Units with no known cost"], tostring(r.costUnknownQty)) end
+      if r.unpricedQty > 0 then t:Data(L["Units with no market price"], tostring(r.unpricedQty)) end
+      t:Hint("click", L["show only this character"])
     end })
   charList.frame:SetPoint("TOPLEFT", byChar, "TOPLEFT", 0, -22)
   charList.frame:SetPoint("TOPRIGHT", byChar, "TOPRIGHT", 0, -22)
@@ -100,33 +102,34 @@ function UI.BuildCapital(page, ctx, section, H)
   }, { id = "capital.items", minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
     onSort = function(k, asc) if cs.rows then A.Capital.Sort(cs.rows, k, asc); itemList:SetRows(cs.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No stock recorded: open your bags, bank and mailbox"], emptyHint = emptyHint,
+    emptyText = L["No stock recorded: open your bags, bank and mailbox"], emptyHint = emptyHint, emptyAction = showAll,
     onTooltip = function(r, t)
-      t:AddLine(" ")
+      t = S.TipOn(t)
+      t:Line(" ")
       local where = {}
       for _, loc in ipairs({ "bags", "bank", "mail", "ah" }) do
         if r[loc] > 0 then where[#where + 1] = r[loc] .. " " .. A.Inventory.LOC_LABEL[loc] end
       end
-      t:AddDoubleLine(L["Held"], table.concat(where, ", "), rgb(C.muted))
-      for i = 1, math.min(4, #r.chars) do t:AddDoubleLine("  " .. r.chars[i].char, tostring(r.chars[i].qty), rgb(C.muted)) end
-      t:AddDoubleLine(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.CoinsShort(r.unitCost), A.Cost.SOURCE_LABEL[r.costSource] or "?")
-        or L["unknown"], rgb(C.muted))
+      t:Data(L["Held"], table.concat(where, ", "))
+      for i = 1, math.min(4, #r.chars) do t:Data("  " .. r.chars[i].char, tostring(r.chars[i].qty)) end
+      t:Data(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.CoinsShort(r.unitCost), A.Cost.SOURCE_LABEL[r.costSource] or "?")
+        or L["unknown"])
       if r.market then
-        t:AddDoubleLine(L["Market value (latest)"], U.CoinsShort(r.latest), rgb(C.muted))
-        t:AddDoubleLine(L["14-day median, after the cut"], U.CoinsShort(r.marketNet), rgb(C.muted))
+        t:Data(L["Market value (latest)"], U.CoinsShort(r.latest))
+        t:Data(L["14-day median, after the cut"], U.CoinsShort(r.marketNet))
       end
-      if not r.counted then t:AddLine(L["Not counted in the totals: %s"]:format(r.market and L["no known cost."] or L["no price."]), rgb(C.orange)) end
+      if not r.counted then t:Warn(L["Not counted in the totals: %s"]:format(r.market and L["no known cost."] or L["no price."])) end
       if r.days then
-        t:AddDoubleLine(L["Days to sell"], A.Capital.DaysText(r.days) .. " " .. L["(%.2f a day)"]:format(r.rate), rgb(C.muted))
-        if r.inferred then t:AddLine(L["Inferred: you never posted it, so the rate is the class prior."], rgb(C.orange)) end
+        t:Data(L["Days to sell"], A.Capital.DaysText(r.days) .. " " .. L["(%.2f a day)"]:format(r.rate))
+        if r.inferred then t:Warn(L["Inferred: you never posted it, so the rate is the class prior."]) end
       end
       if r.breakEven then
-        t:AddDoubleLine(L["Break-even"], U.CoinsShort(r.breakEven), rgb(C.muted))
-        t:AddLine(L["Recovers the cost after the %d%% cut and %s expected deposit loss (%d%% sell chance)."]:format(
-          math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), 1, 1, 1, true)
+        t:Data(L["Break-even"], U.CoinsShort(r.breakEven))
+        t:Line(L["Recovers the cost after the %d%% cut and %s expected deposit loss (%d%% sell chance)."]:format(
+          math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "white", true)
       end
-      if r.underwater then t:AddLine(L["Underwater: %s lost if sold at market now."]:format(U.CoinsShort(r.atRisk)), rgb(C.red)) end
-      if r.bucket then t:AddDoubleLine(L["Aging"], r.bucket, rgb(C.muted)) end
+      if r.underwater then t:Line(L["Underwater: %s lost if sold at market now."]:format(U.CoinsShort(r.atRisk)), "red") end
+      if r.bucket then t:Data(L["Aging"], r.bucket) end
     end })
   cs.itemList = itemList
 

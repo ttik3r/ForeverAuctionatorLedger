@@ -31,10 +31,12 @@ Auctionator.API.v1.IsAuctionDataExactByItemLink = function(_, link) return EXACT
 Auctionator.API.v1.IsAuctionDataExactByItemID = function() return false end
 -- the boot already asked (and cached "unknown"): an Auctionator database update drops those answers
 for _, cb in ipairs(PG.data.dbCallbacks) do cb() end
+-- Text without colour codes: a tooltip as the player reads it (a hint reads "Click open it in Activity").
+local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function tipText()
   local lines = {}
   for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
-  return table.concat(lines, "\n")
+  return plain(table.concat(lines, "\n"))
 end
 
 -- Text of a FontString, Button or EditBox. Plain Frames and ScrollFrames have no GetText; the class chain is walked
@@ -1184,7 +1186,7 @@ do -- the recent list reaches the page bottom and shows rows
   local r1 = lp.recentRows[1]
   r1:GetScript("OnEnter")(r1)
   local tip = tipText(); r1:GetScript("OnLeave")(r1)
-  check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
+  check(tip:find(plain(r1.name:GetText()), 1, true) and tip:find("Click open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Simple and Detailed; All activity > still opens Activity
   local db, n0 = A.DB.Get(), #A.DB.Get().sales
@@ -1235,7 +1237,7 @@ do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Sim
       if row then
         row:GetScript("OnEnter")(row)
         local tip = tipText(); row:GetScript("OnLeave")(row)
-        check(tip:find(row.name:GetText(), 1, true), layoutName .. ": a scrolled row's tooltip should name it: " .. tip)
+        check(tip:find(plain(row.name:GetText()), 1, true), layoutName .. ": a scrolled row's tooltip should name it: " .. tip)
       end
     end
     click(lp.allActivity, "All activity >"); tickSeconds(0.5)
@@ -2805,9 +2807,17 @@ do
   click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
-  check((ap.other.list.empty:GetText() or ""):find("\nCurrent range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
-  for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
-  click(ap.other.chips.other, "Other chip on")
+  check((ap.other.list.empty:GetText() or ""):find("Current range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
+  do -- FAL-463: the empty list shows its glyph, line and reason with a Show all button; a click brings every type back
+    local e, range0 = ap.other.list.empty, A.UI.Range()
+    check(visible(e) and e.glyph:IsShown() and e.line:GetText() == "No other activity for this filter" and e.reason:IsShown(), "the empty Other list should show its glyph, line and reason")
+    click(visibleButton("Show all"), "Show all on the empty Other list")
+    tickSeconds(0.3); checkNoErrors("other show all")
+    for k, on in pairs(ap.other.kinds) do check(on == true, "Show all should turn the " .. k .. " chip back on") end
+    check(#ap.other:Rows() > 0 and not visible(ap.other.list.empty), "Show all should bring the Other rows back")
+    check(A.UI.Range() == "all", "Show all should put the range back to all time")
+    A.UI.SetRange(range0)
+  end
   do -- FAL-308: money no recorder explained shows as "Unattributed" (with what was open) under the Other chip, in the totals
     local oldCtrl, oldShift = IsControlKeyDown, IsShiftKeyDown
     IsControlKeyDown = function() return true end
@@ -2934,6 +2944,19 @@ do -- FAL-400: an empty feed names the picked character, the search and the rang
   click(menuEntry(openMenu(view.filters, "Activity filters again"), "All available"), "clear Activity AH pick")
   A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
   check(feedCount() == n0, "without filters the feed shows its rows again")
+end
+do -- FAL-463: an empty feed shows a glyph, the line, the reason and a Show all button; clicking it clears what the reason names
+  local n0, range0 = feedCount(), A.UI.Range()
+  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
+  local e = ap.feed.empty
+  check(feedCount() == 0 and visible(e) and e.glyph:IsShown() and e.line:GetText() == "No activity for this filter" and e.reason:IsShown(),
+    "the empty feed should show its glyph, line and reason")
+  click(visibleButton("Show all"), "Show all on the empty feed")
+  tickSeconds(0.3); checkNoErrors("feed show all")
+  check(feedCount() >= n0 and A.UI.state.char == nil and ap.searchBox:GetText() == "" and not visible(e),
+    "Show all should clear the character and the search and bring the feed rows back, got " .. feedCount() .. " of " .. n0)
+  check(A.UI.Range() == "all", "Show all should put the range back to all time")
+  A.UI.SetRange(range0)
 end
 -- Activity toolbar (AHL-103): in both views the chips, the view switch, the search and the right-hand buttons stay inside
 -- the toolbar and never overlap, at 960x588 and at 820x470 with text 15, Blizzard, Stone and Terminal; the list sits below it.
@@ -8112,7 +8135,9 @@ do
       if row then
         row:GetScript("OnEnter")(row)
         local tip = tipText()
-        check(tip:find("Click: put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click: open it in the Ledger", 1, true), "bag row hover lacks the click lines")
+        check(tip:find("Click put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
+        -- every hint reads "<Key> action" and comes last, after one blank line
+        check(tip:find("\n  \nClick put it up for sale in Auctionator", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
         GameTooltip:Hide()
         win:Hide()
         click(row, "AH panel bag row")
@@ -8189,11 +8214,11 @@ do
       check(#fired == 0 and searched and searched[1] == "Not In Bags", "an expired posting whose item is not in the bags should search")
       r1.e = { itemID = 2589, kind = "expired", itemName = "Linen Cloth" }
       r1:GetScript("OnEnter")(r1)
-      check(tipText():find("Click: put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click: search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
+      check(tipText():find("Click put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
       GameTooltip:Hide()
       r1.e = { itemID = 2589, kind = "sold", itemName = "Linen Cloth" }
       r1:GetScript("OnEnter")(r1)
-      check(tipText():find("Click: search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
+      check(tipText():find("Click search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
       GameTooltip:Hide()
       click(panel.tabs[3], "AH panel Undercut tab")
       press({ itemID = 2589, itemName = "Linen Cloth", qty = 3 })

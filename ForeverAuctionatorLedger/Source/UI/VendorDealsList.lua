@@ -58,16 +58,17 @@ function UI.CreateVendorDealsList(parent, anchor)
     onClick = function(r) obj:Click(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["Vendor pays %s for it"]:format(U.Coins(r.vendor, true)), 1, 0.82, 0)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["Vendor pays %s for it"]:format(U.Coins(r.vendor, true)), "gold")
       if r.kind == "under" then
-        tip:AddLine(L["Bought at %s, sold to a vendor: %s profit per unit, no AH cut"]:format(
-          U.Coins(r.price, true), U.Coins(r.profit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["Bought at %s, sold to a vendor: %s profit per unit, no AH cut"]:format(
+          U.Coins(r.price, true), U.Coins(r.profit, true)), nil, true)
       else
-        tip:AddLine(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
-          VD.Margin() * 100, U.Coins(-r.profit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
+          VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME), 0.5, 0.8, 1, true)
+      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
   obj.list, obj.frame = list, box
@@ -94,14 +95,16 @@ function UI.CreateVendorDealsList(parent, anchor)
     onClick = function(r) obj:ClickCraft(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["%s%s: %d per craft, the vendor pays %s each (%s), no AH cut"]:format(r.profession and (r.profession .. ": ") or "",
-        r.itemName, r.q, U.Coins(r.vendor, true), U.Coins(r.revenue, true)), 1, 0.82, 0, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["%s%s: %d per craft, the vendor pays %s each (%s), no AH cut"]:format(r.profession and (r.profession .. ": ") or "",
+        r.itemName, r.q, U.Coins(r.vendor, true), U.Coins(r.revenue, true)), "gold", true)
       for _, m in ipairs(r.materials) do
-        tip:AddLine(L["%d x %s: %s each now (%s), break-even at %s"]:format(m.qty, nameOf(m.itemID), U.Coins(m.unit, true),
-          A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%d x %s: %s each now (%s), break-even at %s"]:format(m.qty, nameOf(m.itemID), U.Coins(m.unit, true),
+          A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
-      tip:AddLine(L["Max price: the most one unit may cost with the other materials as priced. Click: put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME), 0.5, 0.8, 1, true)
+      tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
+      tip:Hint("click", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
   obj.craftList = clist

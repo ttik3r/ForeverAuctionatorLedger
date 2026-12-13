@@ -106,12 +106,13 @@ end
 
 local function rowTip(self)
   local e = self.e
-  if not (e and GameTooltip) then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(e.name, 1, 1, 1)
-  GameTooltip:AddLine(UI.AHOpen() and L["Click: search the Auction House"] or L["Click: search the Auction House (closed now)"], 0.7, 0.7, 0.7)
-  GameTooltip:AddLine(L["Right-click: the item menu"], 0.7, 0.7, 0.7)
-  GameTooltip:Show()
+  if not e then return end
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
+  tip:Title(e.name)
+  tip:Hint("click", UI.AHOpen() and L["search the Auction House"] or L["search the Auction House (closed now)"])
+  tip:Hint("right", L["the item menu"])
+  tip:Show()
 end
 
 -- Column and window widths follow the text size: the money columns hold the widest unit price (9,999,999g) and total

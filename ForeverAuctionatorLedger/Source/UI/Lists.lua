@@ -816,7 +816,8 @@ end
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
 -- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
--- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's second line or nil;
+-- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's reason line or nil; emptyAction = { text, run } is the
+-- empty state's button (clear what the reason names, "Show all"), shown only while emptyHint() gives a reason;
 -- rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); dropAnySize:
 -- col.drop columns hide at every text size, not only above the normal one (a list whose fixed columns can outgrow it).
 function UI.CreateList(parent, columns, opts)
@@ -919,13 +920,9 @@ function UI.CreateList(parent, columns, opts)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   list.scrollBox = scrollBox
 
-  local empty = S.Text(f, S.FONT_DISABLE, "CENTER")
-  empty:SetPoint("LEFT", scrollBox, "LEFT", 12, 0) -- a long message wraps inside the list instead of running past its edges
-  empty:SetPoint("RIGHT", scrollBox, "RIGHT", -12, 0)
-  empty:SetWordWrap(true)
+  local empty = S.Empty(f, scrollBox) -- centred in the rows' area; a long message wraps inside it instead of running past the list's edges
   list.emptyBase = opts.emptyText or L["No records for this filter"]
   empty:SetText(list.emptyBase)
-  empty:Hide()
   list.empty = empty
 
   content:SetScript("OnSizeChanged", function() layoutColumns(list) end)
@@ -977,11 +974,13 @@ function UI.CreateList(parent, columns, opts)
     local minFlex = flex and math.floor((self.opts.minFlex or MIN_FLEX) * textScale() + 0.5) or 0
     return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
   end
-  -- The empty text: the base line, and a second line from opts.emptyHint() (what hides the rows, UI.FilterHint) when it
-  -- gives one.
+  -- The empty state: the base line, the reason from opts.emptyHint() (what hides the rows, UI.FilterHint) when it gives
+  -- one, and with a reason the button of opts.emptyAction.
   function list:ShowEmptyText()
     local hint = self.opts.emptyHint and self.opts.emptyHint()
-    self.empty:SetText(hint and (self.emptyBase .. "\n" .. hint) or self.emptyBase)
+    local act = hint and self.opts.emptyAction
+    self.empty:SetText(self.emptyBase, hint)
+    self.empty:SetAction(act and act.text, act and act.run)
   end
   function list:SetEmptyText(t) self.emptyBase = t; self:ShowEmptyText() end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.

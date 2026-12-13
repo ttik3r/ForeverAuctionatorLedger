@@ -136,18 +136,18 @@ function UI.CreateLedgerPage(parent, ctx)
   S.SetColor(change:GetHighlightTexture(), C.hi)
   change:SetScript("OnClick", function() ctx.Go("stats", "results") end)
   change:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(A.L["Next moves"] .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    tip:Title(A.L["Next moves"] .. " · " .. UI.RANGE_NAME[UI.Range()], "gold")
     local weekly = false
     for i, c in ipairs(self.changes or {}) do
-      GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
-      GameTooltip:AddLine(c.reason, C.muted[1], C.muted[2], C.muted[3], true)
+      tip:Data(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c))
+      tip:Line(c.reason, "dim", true)
       weekly = weekly or c.perWeek
     end
-    if weekly then GameTooltip:AddLine(A.L["/week: gold lost per week over the last 30 days."], C.muted[1], C.muted[2], C.muted[3], true) end
-    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine(A.L["Click for Stats > Results."], C.muted[1], C.muted[2], C.muted[3], true) end
-    GameTooltip:Show()
+    if weekly then tip:Line(A.L["/week: gold lost per week over the last 30 days."], "dim", true) end
+    if A.Mode.Pro() and A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Results"]) end
+    tip:Show()
   end)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.change = change
@@ -214,12 +214,12 @@ function UI.CreateLedgerPage(parent, ctx)
       if ap and self.e then ap:SetView(self.e.other and "other" or "ah") end
     end)
     r:SetScript("OnEnter", function(self)
-      if not (GameTooltip and self.e) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(self.name:GetText() or "")
-      if self.e.other then UI.AddFoldedParts(GameTooltip, self.e) end
-      GameTooltip:AddLine(A.L["Click: open it in Activity"], 0.8, 0.8, 0.8)
-      GameTooltip:Show()
+      if not self.e then return end
+      local tip = S.Tip(self, "ANCHOR_RIGHT")
+      if not tip then return end
+      tip:Title(self.name:GetText() or "")
+      if self.e.other then UI.AddFoldedParts(tip, self.e) end
+      tip:Hint("click", A.L["open it in Activity"]):Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     rrows[#rrows + 1] = r
@@ -275,22 +275,22 @@ function UI.CreateLedgerPage(parent, ctx)
     end)
     r:SetScript("OnEnter", function(self)
       local d = self.d
-      if not (d and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(d.char, 1, 0.82, 0)
-      GameTooltip:AddDoubleLine(A.L["Net worth"], U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine(A.L["Cash"], U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
-      GameTooltip:AddDoubleLine(A.L["Items and auctions, after the AH cut"], U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      if not d then return end
+      local tip = S.Tip(self, "ANCHOR_RIGHT")
+      if not tip then return end
+      tip:Title(d.char, "gold")
+      tip:Data(A.L["Net worth"], U.Coins(d.value, true))
+      tip:Data(A.L["Cash"], U.Coins(d.gold, true))
+      tip:Data(A.L["Items and auctions, after the AH cut"], U.Coins(d.items, true))
       if (d.mail or 0) > 0 then
-        GameTooltip:AddDoubleLine(A.L["Gold in the mailbox"], U.Coins(d.mail, true), 0.6, 0.6, 0.6, 1, 1, 1)
+        tip:Data(A.L["Gold in the mailbox"], U.Coins(d.mail, true))
       end
       if d.parts and (d.parts.unpriced or 0) > 0 then
-        GameTooltip:AddLine(A.L["%s items without a price, not counted"]:format(d.parts.unpriced), 0.7, 0.7, 0.7)
+        tip:Line(A.L["%s items without a price, not counted"]:format(d.parts.unpriced), "dim")
       end
-      if not d.parts then GameTooltip:AddLine(A.L["Categories show after this character's next login"], 0.7, 0.7, 0.7) end
-      GameTooltip:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - d.t))), 0.7, 0.7, 0.7)
-      GameTooltip:AddLine(A.L["Click for this character's net worth chart"], 0.7, 0.7, 0.7)
-      GameTooltip:Show()
+      if not d.parts then tip:Line(A.L["Categories show after this character's next login"], "dim") end
+      tip:Line(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - d.t))), "dim")
+      tip:Hint("click", A.L["open this character's net worth chart"]):Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     wrows[i] = r
@@ -334,19 +334,20 @@ function UI.CreateLedgerPage(parent, ctx)
   stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
   stock:SetScript("OnEnter", function(self)
     local R = self.R
-    if not (R and GameTooltip) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(A.L["Capital tied up"], C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine(A.L["After the AH cut (14-day median)"], U.CoinsShort(R.value), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["At cost"], U.CoinsShort(R.cost), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["Unrealised P/L"], S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
+    if not R then return end
+    local tip = S.Tip(self, "ANCHOR_RIGHT")
+    if not tip then return end
+    tip:Title(A.L["Capital tied up"], "gold")
+    tip:Data(A.L["After the AH cut (14-day median)"], U.CoinsShort(R.value))
+    tip:Data(A.L["At cost"], U.CoinsShort(R.cost))
+    tip:Data(A.L["Unrealised P/L"], S.Signed(R.unrealised))
     if R.uncounted > 0 then
-      GameTooltip:AddLine((R.uncounted == 1 and A.L["%s item not counted: no price or no known cost."] or A.L["%s items not counted: no price or no known cost."]):format(R.uncounted), 0.7, 0.7, 0.7, true)
+      tip:Line((R.uncounted == 1 and A.L["%s item not counted: no price or no known cost."] or A.L["%s items not counted: no price or no known cost."]):format(R.uncounted), "dim", true)
     end
-    if R.underwater > 0 then GameTooltip:AddDoubleLine(A.L["Underwater"], A.L["%s items, %s at risk"]:format(R.underwater, U.CoinsShort(R.atRisk)), 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
-    GameTooltip:AddLine(A.L["Days to turn: held units over your own sale rate, weighted by gold."], 0.7, 0.7, 0.7, true)
-    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine(A.L["Click for Stats > Capital."], 0.7, 0.7, 0.7) end
-    GameTooltip:Show()
+    if R.underwater > 0 then tip:Data(A.L["Underwater"], A.L["%s items, %s at risk"]:format(R.underwater, U.CoinsShort(R.atRisk)), "red") end
+    tip:Line(A.L["Days to turn: held units over your own sale rate, weighted by gold."], "dim", true)
+    if A.Mode.Pro() and A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Capital"]) end
+    tip:Show()
   end)
   stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.stock = stock
@@ -959,15 +960,16 @@ function UI.CreateLedgerPage(parent, ctx)
     P.tooltip = function(i, tip)
       local b = P.buckets[i]
       if not b then return end
-      tip:SetText(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", b.t), C.gold[1], C.gold[2], C.gold[3])
+      tip = S.TipOn(tip)
+      tip:Title(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", b.t), "gold")
       for _, k in ipairs(P.keys) do
         local v = b.parts[k]
-        if v then tip:AddDoubleLine(partName(k), U.SignedMoney(v), 0.8, 0.8, 0.8, 1, 1, 1) end
+        if v then tip:Data(partName(k), U.SignedMoney(v)) end
       end
-      tip:AddDoubleLine(A.L["Net"], U.SignedMoney(b.net), 1, 1, 1, 1, 1, 1)
-      tip:AddDoubleLine(A.L["Running total"], U.SignedMoney(b.cum), 0.8, 0.8, 0.8, 1, 1, 1)
-      if i == P.best then tip:AddLine(A.L["Best of the range"], C.green[1], C.green[2], C.green[3]) end
-      if i == P.worst then tip:AddLine(A.L["Worst of the range"], C.red[1], C.red[2], C.red[3]) end
+      tip:Data(A.L["Net"], U.SignedMoney(b.net))
+      tip:Data(A.L["Running total"], U.SignedMoney(b.cum))
+      if i == P.best then tip:Good(A.L["Best of the range"]) end
+      if i == P.worst then tip:Line(A.L["Worst of the range"], "red") end
     end
     return P
   end

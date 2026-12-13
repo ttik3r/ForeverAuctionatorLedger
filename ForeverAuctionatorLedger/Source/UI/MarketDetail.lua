@@ -170,13 +170,14 @@ function UI.CreateMarketDetail(parent, mv)
       det:Refresh()
     end), t.key == "ref" and 84 or 64)
     b:HookScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:SetText(t.tip, 1, 1, 1, 1, true)
+      local tip = S.Tip(self, "ANCHOR_TOP")
+      if not tip then return end
+      tip:Title(t.tip)
       if t.days and self.haveDays and self.haveDays < t.days then
-        GameTooltip:AddLine(L["Needs %d days of prices; this item has %d, so nothing is drawn yet."]:format( t.days, self.haveDays), 1, 0.4, 0.4, true)
+        tip:Warn(L["Needs %d days of prices; this item has %d, so nothing is drawn yet."]:format(t.days, self.haveDays), true)
       end
-      S.ChipHelp(GameTooltip, L["line"])
-      GameTooltip:Show()
+      S.ChipHelp(tip, L["line"])
+      tip:Show()
     end)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     toggles[t.key] = b
@@ -215,9 +216,9 @@ function UI.CreateMarketDetail(parent, mv)
   -- ## Data -------------------------------------------------------------------
   local function dayText(day) return date("%m/%d", M.DayStart(day)) end
 
-  local function salesLines(tip, label, list, r, g, b)
+  local function salesLines(tip, label, list, colour)
     for _, s in ipairs(list) do
-      tip:AddLine(string.format("%s %dx @ %s", label, s.qty, U.Coins(s.unit, true)), r, g, b)
+      tip:Line(string.format("%s %dx @ %s", label, s.qty, U.Coins(s.unit, true)), colour)
     end
   end
 
@@ -253,22 +254,23 @@ function UI.CreateMarketDetail(parent, mv)
     end
     local phaseMarks = A.Phases.All(settings(), now)
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
-      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
+      tip = S.TipOn(tip)
+      tip:Title(date("%Y-%m-%d", p.t))
       if p.low then
-        tip:AddLine(L["Low: %s"]:format(U.Coins(p.low, true)), 1, 0.82, 0)
-        tip:AddLine(L["High: %s"]:format(U.Coins(p.high or p.low, true)), 1, 0.82, 0)
+        tip:Line(L["Low: %s"]:format(U.Coins(p.low, true)), "gold")
+        tip:Line(L["High: %s"]:format(U.Coins(p.high or p.low, true)), "gold")
       end
       if p.open then
-        tip:AddLine(L["Open: %s   Close: %s"]:format(U.Coins(p.open, true), U.Coins(p.close, true)), 1, 0.82, 0)
+        tip:Line(L["Open: %s   Close: %s"]:format(U.Coins(p.open, true), U.Coins(p.close, true)), "gold")
       end
-      if p.weekly then tip:AddLine(L["Week of %s (rolled up)"]:format(dayText(p.day)), 0.8, 0.8, 0.8) end
-      if p.samples then tip:AddLine(L["Samples: %s"]:format(p.samples), 0.8, 0.8, 0.8) end
-      if p.available then tip:AddLine(L["Available: %s"]:format(p.available), 0.8, 0.8, 0.8) end
-      salesLines(tip, L["Sold"], p.sells, 1, 0.3, 0.3)
-      salesLines(tip, L["Bought"], p.buys, 0.3, 1, 0.3)
-      if p.lostQty > 0 then tip:AddLine(L["Expired/cancelled: %s"]:format(p.lostQty), 0.6, 0.6, 0.6) end
+      if p.weekly then tip:Line(L["Week of %s (rolled up)"]:format(dayText(p.day))) end
+      if p.samples then tip:Line(L["Samples: %s"]:format(p.samples)) end
+      if p.available then tip:Line(L["Available: %s"]:format(p.available)) end
+      salesLines(tip, L["Sold"], p.sells, "red")
+      salesLines(tip, L["Bought"], p.buys, "green")
+      if p.lostQty > 0 then tip:Line(L["Expired/cancelled: %s"]:format(p.lostQty), "dim") end
       for _, m in ipairs(phaseMarks) do
-        if M.DayOf(m.t, day0) == p.day then tip:AddLine(L["Phase: %s"]:format(m.label), 1, 0.5, 0.1) end
+        if M.DayOf(m.t, day0) == p.day then tip:Line(L["Phase: %s"]:format(m.label), "orange") end
       end
     end }
     if #points > 0 then spec.xmin, spec.xmax = points[1].day, points[#points].day end

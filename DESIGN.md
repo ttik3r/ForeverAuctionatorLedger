@@ -315,7 +315,16 @@ Height 74 (Terminal and EllesmereUI 62), label font for the caption, big font fo
 One row per source: a dot in its category colour, In in the text colour, Out muted, Net signed green or red, so each row has one coloured amount.
 
 ### Lists
-Header 24 px (Terminal and EllesmereUI 20); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`. An empty list shows its empty text (and a second line saying what hides the rows) centred in the disable font.
+Header 24 px (Terminal and EllesmereUI 20); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`.
+
+An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, the line in `muted` (normal font), the reason it is empty in `dim` (small font) and, when something hides the rows, a "Show all" button that clears it (`opts.emptyAction`, built by `UI.ShowAllAction`). The button clears exactly what the reason names, and nothing else. A list with an empty reason and no filter to clear shows the glyph and the line only.
+
+### Tooltips
+`Skin.Tip(owner, anchor)` builds every tooltip from line kinds; no view sets a tooltip colour itself. GameTooltip is the client's frame and looks the same in every skin, so the colours are one fixed palette (`Skin.TIP`), not theme tokens.
+- **Title:** white, or gold for a heading. **Line:** grey (0.8), wrapped; `"dim"` for a side note. **Data:** a grey label with a white value on the right.
+- **Good:** green. **Warn:** orange. A loss is a red line.
+- **Hint:** `<Key> action`, the key in gold and the action in dim (0.55), for example "Click open it in Activity". Keys are the `Skin.KEY` labels: Click, Shift-click, Ctrl-click, Alt-click, Right-click, Drag, Press. Hints come last, after one blank line, one per line; the action has no trailing period.
+- **Show** ends the chain. List `onTooltip` callbacks get the open GameTooltip and wrap it with `Skin.TipOn`.
 
 ### Fields
 - Search boxes (`Skin.SearchBox`) use `field` fill and `fieldEdge` outline; the edge turns gold while the box has focus.

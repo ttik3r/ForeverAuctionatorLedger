@@ -176,12 +176,20 @@ end
 -- The same as a table keyed by source (a chart's colors).
 S.CAT_COLORS = setmetatable({}, { __index = function(_, key) return S.CatColor(key) end })
 
+-- Every chip on (what Shift-click does, and the empty list's Show all): keys, on and chips as in S.ChipClick.
+function S.ChipsAll(keys, on, chips)
+  for _, k in ipairs(keys) do
+    on[k] = true
+    if chips[k] then chips[k]:SetSelected(true) end
+  end
+end
+
 -- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows every type;
 -- Ctrl-click shows only this one; Alt-click flips every other type. keys: ordered list,
 -- on: { [key] = bool }, chips: { [key] = button }.
 function S.ChipClick(keys, on, chips, key)
   if IsShiftKeyDown and IsShiftKeyDown() then
-    for _, k in ipairs(keys) do on[k] = true end
+    return S.ChipsAll(keys, on, chips)
   elseif IsControlKeyDown and IsControlKeyDown() then
     for _, k in ipairs(keys) do on[k] = k == key end
   elseif IsAltKeyDown and IsAltKeyDown() then
@@ -192,23 +200,88 @@ function S.ChipClick(keys, on, chips, key)
   for _, k in ipairs(keys) do if chips[k] then chips[k]:SetSelected(on[k]) end end
 end
 
--- The click shortcuts of S.ChipClick, as tooltip lines.
-function S.ChipHelp(tip, what)
-  what = what or L["type"]
-  tip:AddLine(L["Click to show or hide."], 0.8, 0.8, 0.8)
-  tip:AddLine(L["Shift-click: show every %s."]:format(what), 0.8, 0.8, 0.8)
-  tip:AddLine(L["Ctrl-click: only this %s."]:format(what), 0.8, 0.8, 0.8)
-  tip:AddLine(L["Alt-click: flip every other %s."]:format(what), 0.8, 0.8, 0.8)
+-- ## Tooltips ------------------------------------------------------------------
+
+-- GameTooltip is the client's own frame and looks the same in every skin, so its line colours are one fixed palette
+-- defined here, not skin tokens: white titles and values, grey (0.8) plain lines and data labels, dim (0.55) hints and
+-- side notes, gold for a title or a hint's key, green for a gain, orange for a warning, red for a loss, blue for a link.
+S.TIP = {
+  white = { 1, 1, 1 }, grey = { 0.8, 0.8, 0.8 }, dim = { 0.55, 0.55, 0.55 },
+  gold = { 1, 0.82, 0 }, green = { 0.4, 1, 0.4 }, orange = { 1, 0.5, 0.25 }, red = { 1, 0.4, 0.4 }, blue = { 0.5, 0.8, 1 },
+}
+local TIP = S.TIP
+local TIP_KEY = "|cffffd100%s|r"
+
+-- The mouse and key names a hint starts with (tip:Hint("ctrl", ...) or any other text as it is).
+S.KEY = { click = L["Click"], shift = L["Shift-click"], ctrl = L["Ctrl-click"], alt = L["Alt-click"],
+  right = L["Right-click"], drag = L["Drag"], press = L["Press"] }
+
+local Tip = {}
+Tip.__index = Tip
+
+local function rgb(name, default)
+  local c = TIP[name] or TIP[default]
+  return c[1], c[2], c[3]
 end
 
--- Hover help for a filter chip: the click shortcuts, after an optional note (what else the chip covers).
+-- The first line (SetText, the tooltip's header font) when the tooltip is empty, else a line in that colour.
+-- colour: a TIP name, white when omitted.
+function Tip:Title(text, colour)
+  local r, g, b = rgb(colour, "white")
+  if self.gt:NumLines() == 0 then self.gt:SetText(text, r, g, b, 1, true) else self.gt:AddLine(text, r, g, b, true) end
+  return self
+end
+-- A plain line in grey, or in the TIP colour `colour`; wrap lets a long one wrap inside the tooltip.
+function Tip:Line(text, colour, wrap)
+  local r, g, b = rgb(colour, "grey")
+  self.gt:AddLine(text, r, g, b, wrap)
+  return self
+end
+-- A label and its value, side by side: the label grey, the value white or in the TIP colour `valueColour`.
+function Tip:Data(label, value, valueColour)
+  local r, g, b = rgb(valueColour, "white")
+  self.gt:AddDoubleLine(label, value, TIP.grey[1], TIP.grey[2], TIP.grey[3], r, g, b)
+  return self
+end
+function Tip:Good(text, wrap) return self:Line(text, "green", wrap) end
+function Tip:Warn(text, wrap) return self:Line(text, "orange", wrap) end
+-- "<Key> action": the key in gold, the action dim. Hints come last; one blank line goes in before the first.
+-- key: a S.KEY name ("click", "shift", "ctrl", "alt", "right", "drag") or the key's own text.
+function Tip:Hint(key, action, wrap)
+  if not self.hinted and self.gt:NumLines() > 0 then self.gt:AddLine(" ") end
+  self.hinted = true
+  return self:Line(TIP_KEY:format(S.KEY[key] or key) .. " " .. action, "dim", wrap ~= false)
+end
+function Tip:Show() self.gt:Show(); return self end
+
+-- A tooltip helper over an owned GameTooltip (a list row's onTooltip gets one already owned).
+function S.TipOn(gt) return setmetatable({ gt = gt }, Tip) end
+-- tip = S.Tip(owner, anchor): GameTooltip owned by `owner` (anchor "ANCHOR_RIGHT" when omitted), emptied. Nil without GameTooltip.
+function S.Tip(owner, anchor)
+  if not GameTooltip then return nil end
+  GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+  return S.TipOn(GameTooltip)
+end
+
+-- The click shortcuts of S.ChipClick, as tooltip hints.
+function S.ChipHelp(tip, what)
+  what = what or L["type"]
+  tip:Hint("click", L["show or hide"])
+  tip:Hint("shift", L["show every %s"]:format(what))
+  tip:Hint("ctrl", L["show only this %s"]:format(what))
+  tip:Hint("alt", L["flip every other %s"]:format(what))
+end
+
+-- Hover help for a filter chip: its label as the title, an optional note (what else the chip covers), then the click shortcuts.
 function S.ChipTip(b, note)
   b:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    if note then GameTooltip:SetText(note, 1, 1, 1, 1, true) end
-    S.ChipHelp(GameTooltip)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    local label = self.GetText and self:GetText()
+    if label and label ~= "" then tip:Title(label) end
+    if note then tip:Line(note, nil, true) end
+    S.ChipHelp(tip)
+    tip:Show()
   end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
@@ -1884,4 +1957,81 @@ function S.Icon(parent, size)
   -- a fixed texture path (section icons)
   function f:SetPath(path) self.tex:SetTexture(path or QUESTION) end
   return f
+end
+
+-- ## Empty state ----------------------------------------------------------------
+
+local EMPTY_GLYPH = "Interface\\Common\\UI-Searchbox-Icon"
+local EMPTY_GLYPH_SIZE, EMPTY_GAP, EMPTY_INSET = 28, 6, 12
+
+-- What a list or panel shows when it has no rows: a dim glyph, the line in muted (normal font), the reason it is empty
+-- in dim (small font), and a button that clears what hides the rows. It is a child of `parent` and centres itself in
+-- `anchor` (the parent when omitted) with 12 px side insets; both texts wrap.
+--   empty:SetText(line, reason)   reason may be nil
+--   empty:GetText()   the line, then the reason after a newline
+--   empty:SetAction(text, onClick)   nil hides the button
+--   empty:SetShown(on)
+function S.Empty(parent, anchor)
+  anchor = anchor or parent
+  local e = CreateFrame("Frame", nil, parent)
+  e:SetPoint("LEFT", anchor, "LEFT", EMPTY_INSET, 0)
+  e:SetPoint("RIGHT", anchor, "RIGHT", -EMPTY_INSET, 0)
+  e:SetHeight(EMPTY_GLYPH_SIZE)
+  e.glyph = e:CreateTexture(nil, "ARTWORK")
+  e.glyph:SetSize(EMPTY_GLYPH_SIZE, EMPTY_GLYPH_SIZE)
+  e.glyph:SetTexture(EMPTY_GLYPH)
+  S.Track(e.glyph, function(t) t:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.8) end)
+  e.line = S.Text(e, S.FONT, "CENTER", C.muted)
+  e.line:SetWordWrap(true)
+  e.reason = S.Text(e, S.FONT_SMALL, "CENTER", C.dim)
+  e.reason:SetWordWrap(true)
+  e.button = S.FitWidth(S.Button(e, "", 80, nil, function() if e.onClick then e.onClick() end end), 80)
+  e.button:Hide()
+
+  local function layout()
+    local w = math.max(40, (anchor:GetWidth() or 0) - 2 * EMPTY_INSET)
+    e.line:SetWidth(w)
+    e.reason:SetWidth(w)
+    local y = EMPTY_GLYPH_SIZE + EMPTY_GAP
+    e.glyph:ClearAllPoints()
+    e.glyph:SetPoint("TOP", e, "TOP", 0, 0)
+    e.line:ClearAllPoints()
+    e.line:SetPoint("TOP", e, "TOP", 0, -y)
+    y = y + math.ceil(e.line:GetStringHeight() or 0)
+    if e.reason:GetText() ~= "" then
+      y = y + 2
+      e.reason:ClearAllPoints()
+      e.reason:SetPoint("TOP", e, "TOP", 0, -y)
+      y = y + math.ceil(e.reason:GetStringHeight() or 0)
+    end
+    if e.button:IsShown() then
+      y = y + EMPTY_GAP
+      e.button:ClearAllPoints()
+      e.button:SetPoint("TOP", e, "TOP", 0, -y)
+      y = y + e.button:GetHeight()
+    end
+    e:SetHeight(y)
+  end
+  function e:SetText(line, reason)
+    self.line:SetText(line or "")
+    self.reason:SetText(reason or "")
+    self.reason:SetShown(reason ~= nil and reason ~= "")
+    layout()
+  end
+  -- The line, and under it on a second line the reason: what the player reads.
+  function e:GetText()
+    local reason = self.reason:GetText()
+    return self.line:GetText() .. (reason ~= "" and "\n" .. reason or "")
+  end
+  function e:SetAction(text, onClick)
+    self.onClick = onClick
+    self.button:SetShown(text ~= nil)
+    if text then self.button:SetLabel(text) end
+    layout()
+  end
+  e:SetScript("OnShow", layout)
+  e:SetScript("OnSizeChanged", layout) -- the anchor resized: wrap at the new width
+  S.OnRelayout(layout)
+  e:Hide()
+  return e
 end
