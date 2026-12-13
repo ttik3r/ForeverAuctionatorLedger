@@ -1233,6 +1233,13 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["AH, %s"] = "CS, %s"
   L["%s %d/%d"] = "%s %d/%d"
   L["New profession"] = "Profesión nueva"
+  L["Climb"] = "Subida"
+  L["Climb from %d to %s: %s"] = "Subida de %d a %s: %s"
+  L["Climb from %d to %s: %s (estimate)"] = "Subida de %d a %s: %s (estimación)"
+  L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"] = "Subida de %d a %s: sin precio, ninguna receta da puntos de habilidad en %d"
+  L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"] = "Subida de %d a %s: sin precio, ninguna receta con colores de habilidad y precios"
+  L["Recipe and climb: %s"] = "Receta y subida: %s"
+  L["Climb: the net cost of the skill climb to the recipe's skill (materials minus what the crafts sell for), counted in Pays back."] = "Subida: lo que cuesta subir la habilidad hasta la de la receta (materiales menos lo que se vende lo fabricado); cuenta en Se amortiza."
   -- UI/CapitalPanel.lua
   L["Stock held"] = "Existencias"
   L["Held (bags, bank, mail, auctions)"] = "Guardado (bolsas, banco, correo, subastas)"
