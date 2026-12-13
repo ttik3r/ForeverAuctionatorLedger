@@ -71,7 +71,7 @@ local function classOf(itemID)
     local ok, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, itemID)
     if ok and class then return class end
   end
-  local ok, _, _, _, _, _, _, _, _, _, _, class = pcall(GetItemInfo, itemID)
+  local ok, _, _, _, _, _, _, _, _, _, _, class = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, itemID)
   return ok and class or nil
 end
 R.ClassOf = classOf

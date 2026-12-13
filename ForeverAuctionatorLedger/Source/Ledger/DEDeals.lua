@@ -218,9 +218,11 @@ function DD.InfoVersion() return infoVersion end
 A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID, success) DD.ItemLoaded(itemID, success) end)
 A.Events.Register("ITEM_DATA_LOAD_RESULT", function(_, itemID, success) DD.ItemLoaded(itemID, success) end)
 
--- Can an item with these facts be disenchanted (armor or a weapon, green to epic, a slot that has a yield)?
-function DD.Disenchantable(info)
+-- Can an item with these facts be disenchanted (armor or a weapon, green to epic, a slot that has a yield, not one the
+-- client flags: Data/NoDisenchant.lua)? itemID: the item's id (nil: not known).
+function DD.Disenchantable(info, itemID)
   if type(info) ~= "table" or type(info.quality) ~= "number" then return false end
+  if itemID and A.NoDisenchant[itemID] then return false end
   if info.classID ~= DD.ARMOR and info.classID ~= DD.WEAPON then return false end
   if info.quality < 2 or info.quality > 4 then return false end
   if NO_DE_SLOT[info.equipLoc] then return false end
@@ -419,7 +421,7 @@ function DD.Candidate(key, ctx)
   if not itemID or (marks and marks[itemID] ~= nil) then return nil end
   local info, loading = ctx.infoOf(itemID)
   if loading then return nil, "loading", itemID end
-  if not DD.Disenchantable(info) then return nil end
+  if not DD.Disenchantable(info, itemID) then return nil end
   local ilvl = (variantKind == "g" and tonumber(variant)) or info.ilvl
   if type(ilvl) ~= "number" then return nil end
   local y = yieldFor(ctx, info.quality, ilvl, info.classID)
