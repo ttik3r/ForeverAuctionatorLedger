@@ -1721,6 +1721,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   -- Market: other versions of gear under a row (FAL-449)
   L["Show or hide the other versions of this gear"] = "显示或隐藏这件装备的其他版本"
   L["Not listed: %s more"] = "未列出：还有 %s 个"
+  L["All versions hidden by the filters"] = "所有版本都被筛选条件隐藏了"
   -- UI/Minimap.lua
   L["%s net"] = "%s净收入"
   L["Last 7 days"] = "最近7天"
