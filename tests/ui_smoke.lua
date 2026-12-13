@@ -11288,6 +11288,56 @@ do
     check(mv.sel == "gr:15811:11", "a click on a version row should select it")
     click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version"); tickSeconds(0.3)
     check(#items() == 1, "[-] should hide the versions again")
+    -- a suffix named in words is a version too, listed after the numbered ones
+    local named = "gr:15811:of the Boar"
+    D.hist[named], D.cur[named] = D.hist[base], D.cur[base] + 5000
+    Auctionator.Database.db[named] = { m = D.cur[named] }
+    A.History.Bump(); tickSeconds(0.3)
+    click(rowWhere(function(d) return d.key == base end).expand, "[+] of the pinned version (named)"); tickSeconds(0.3)
+    got = {}
+    for i, r in ipairs(items()) do got[i] = r.key end
+    check(table.concat(got, "|") == table.concat({ base, "g:15811:55", "gr:15811:11", "gr:15811:12", named }, "|"), "a suffix named in words should come last: " .. table.concat(got, "|"))
+    local namedRow = rowWhere(function(d) return d.key == named end)
+    check(namedRow and textOf(namedRow.name):find("variant of the Boar", 1, true), "a named suffix should name its version, got " .. tostring(namedRow and textOf(namedRow.name)))
+    -- sorting while a row is open: the versions stay under their item, whichever way the list is sorted
+    local oldGroup = Wt.GroupOf(sset, "2589") -- Add moves it out of its group: it goes back afterwards
+    Wt.Add(sset, "2589", gid); mv:Refresh(); tickSeconds(0.3)
+    for _, asc in ipairs({ true, false }) do
+      mv.sortKey, mv.sortAsc = "price", asc; mv:Refresh(); tickSeconds(0.3)
+      local at, tops = nil, 0
+      for i, r in ipairs(res.rows) do
+        if r.key == base then at = i end
+        if r.kind == "item" and r.depth ~= 1 then tops = tops + 1 end
+      end
+      local under = {}
+      for i = 1, 4 do local r = at and res.rows[at + i]; under[i] = r and r.depth == 1 and r.key or "?" end
+      check(tops == 2 and table.concat(under, "|") == "g:15811:55|gr:15811:11|gr:15811:12|" .. named,
+        "the versions should stay under their item when sorted by price " .. (asc and "up" or "down") .. ": " .. table.concat(under, "|"))
+    end
+    mv.sortKey = nil; sset.marketSort = nil; if oldGroup then Wt.Add(sset, "2589", oldGroup) else Wt.Remove(sset, "2589") end; mv:Refresh(); tickSeconds(0.3)
+    click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version (named)"); tickSeconds(0.3)
+    -- filters that drop every version keep the [+] and say why
+    do
+      Wt.Remove(sset, base); Wt.Add(sset, "g:15811:55", gid); res.expanded = {}; mv:Refresh(); tickSeconds(0.3)
+      local itemIlvl = A.Market.ItemFacts(15811).ilvl
+      check(itemIlvl and itemIlvl ~= 55, "the test needs an item level other than the version's 55")
+      click(rowWhere(function(d) return d.key == "g:15811:55" end).expand, "[+] of the level version"); tickSeconds(0.3)
+      check(#items() == 5, "the level version should list its 4 siblings, got " .. #items())
+      mv:SetFilter("fIlvlMin", 55); mv:SetFilter("fIlvlMax", 55); tickSeconds(0.3)
+      check(#items() == 1 and items()[1].key == "g:15811:55", "the item level range should leave the version itself, got " .. #items())
+      local opener = rowWhere(function(d) return d.key == "g:15811:55" end)
+      check(opener and visible(opener.expand) and textOf(opener.expand.fs) == "-", "a row whose versions the filters drop keeps its [-]")
+      check(visibleTexts():find("All versions hidden by the filters", 1, true), "the list should say the filters hide the versions")
+      click(opener.expand, "[-] of the level version (filtered)"); tickSeconds(0.3)
+      check(not visibleTexts():find("All versions hidden by the filters", 1, true), "closed, the row has no note under it")
+      click(rowWhere(function(d) return d.key == "g:15811:55" end).expand, "[+] of the level version (filtered)"); tickSeconds(0.3)
+      mv:SetFilter("fIlvlMin", nil); mv:SetFilter("fIlvlMax", nil); tickSeconds(0.3)
+      check(#items() == 5 and not visibleTexts():find("All versions hidden by the filters", 1, true), "without the filter the versions are listed again, got " .. #items())
+      click(rowWhere(function(d) return d.key == "g:15811:55" end).expand, "[-] of the level version"); tickSeconds(0.3)
+      Wt.Remove(sset, "g:15811:55"); Wt.Add(sset, base, gid); res.expanded = {}
+      D.hist[named], D.cur[named], Auctionator.Database.db[named] = nil, nil, nil
+      A.History.Bump(); mv:Refresh(); tickSeconds(0.3)
+    end
     -- more versions than fit: 30 rows and a note with the rest
     local many = {}
     for i = 1, 32 do

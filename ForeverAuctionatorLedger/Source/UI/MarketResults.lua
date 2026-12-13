@@ -262,7 +262,7 @@ function UI.CreateMarketResults(parent, mv)
   local function ensureValue(d)
     if d.valued then return end
     d.valued = true
-    local v = M.ValueOf(d.key, time(), A.DB.Get())
+    local v = M.ValueOf(d.key, res.buildNow, res.buildDb)
     d.normal = v.source == "median" and v.value or nil
     d.vs = M.VsNormal(d.price, d.normal)
   end
@@ -596,8 +596,7 @@ function UI.CreateMarketResults(parent, mv)
   -- The versions of the gear of row `it` (M.VariantMap's list), nil for what has none: only armor and weapons have them.
   local function variantsOf(vmap, it)
     if not it.itemID then return nil end
-    if it.kind ~= "gear" then
-      if it.kind ~= "item" then return nil end
+    if not it.variantKind then -- a g:/gr: key is gear by its key; a plain key is when its item is armor or a weapon
       local f = M.ItemFacts(it.itemID)
       if not (f and (f.class == 2 or f.class == 4)) then return nil end
     end
@@ -605,6 +604,7 @@ function UI.CreateMarketResults(parent, mv)
   end
 
   function res:Build(db, now)
+    res.buildDb, res.buildNow = db, now -- what ensureValue reads the normal price with
     local startT = M.StartT(range(), now)
     local ours = self.ours
     local cfg = settings()
@@ -687,9 +687,10 @@ function UI.CreateMarketResults(parent, mv)
           for _, v in ipairs(list) do if v.key ~= it.key and not shown[v.key] then count = count + 1 end end
           it.nVariants = count > 0 and count or nil
         else
-          local first, n, more = #rows, 0, 0
+          local n, more, others = 0, 0, 0
           for _, v in ipairs(list) do
             if v.key ~= it.key and not shown[v.key] then
+              others = others + 1
               if n >= MAX_VARIANT_ROWS and not keep then
                 more = more + 1 -- past the cap only the count matters: no row to build
               else
@@ -709,8 +710,11 @@ function UI.CreateMarketResults(parent, mv)
             end
           end
           if more > 0 then rows[#rows + 1] = { kind = "note", text = L["Not listed: %s more"]:format(more) } end
-          it.nVariants = (n + more) > 0 and (n + more) or nil
-          if #rows == first then self.expanded[it.key] = nil end
+          if others > 0 and n + more == 0 then -- the filters drop every version: keep the [+] to close it again, and say why
+            rows[#rows + 1] = { kind = "note", text = L["All versions hidden by the filters"] }
+          end
+          it.nVariants = others > 0 and others or nil
+          if others == 0 then self.expanded[it.key] = nil end
         end
       end
     end

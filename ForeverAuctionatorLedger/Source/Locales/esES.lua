@@ -1721,6 +1721,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   -- Market: other versions of gear under a row (FAL-449)
   L["Show or hide the other versions of this gear"] = "Mostrar u ocultar las otras versiones de este equipo"
   L["Not listed: %s more"] = "Sin mostrar: %s más"
+  L["All versions hidden by the filters"] = "Todas las versiones están ocultas por los filtros"
   -- UI/Minimap.lua
   L["%s net"] = "%s neto"
   L["Last 7 days"] = "Últimos 7 días"
