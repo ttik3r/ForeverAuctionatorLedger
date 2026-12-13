@@ -355,9 +355,7 @@ function Body:gear(fill)
     self_.hover = true
     look()
     if not GameTooltip then return end
-    GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-    GameTooltip:SetText(L["Less common settings"])
-    GameTooltip:Show()
+    S.Tip(self_, "ANCHOR_RIGHT"):Title(L["Less common settings"]):Show()
   end)
   cog:SetScript("OnLeave", function(self_)
     self_.hover = nil
@@ -683,16 +681,15 @@ function Body:cycle(text, options, get, set, offKey)
   lbl:SetWordWrap(true) -- a long label wraps under itself, the row grows
   lbl:SetText(text)
   btn:SetScript("OnEnter", function(self_)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-    GameTooltip:SetText(text)
+    local tip = S.Tip(self_, "ANCHOR_RIGHT")
+    if not tip then return end
+    tip:Title(text)
     local cur = index()
     for i, o in ipairs(options) do
-      if i == cur then GameTooltip:AddLine("> " .. o.label, C.gold[1], C.gold[2], C.gold[3])
-      else GameTooltip:AddLine("   " .. o.label, 0.8, 0.8, 0.8) end
+      if i == cur then tip:Line("> " .. o.label, "gold")
+      else tip:Line("   " .. o.label) end
     end
-    GameTooltip:AddLine(L["Click: next. Right-click: previous."], 0.6, 0.6, 0.6)
-    GameTooltip:Show()
+    tip:Hint("click", L["next"]):Hint("right", L["previous"]):Show()
   end)
   btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local function look()
@@ -1573,11 +1570,10 @@ local function buildSections(add, page)
       ap:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
         local ok, why = A.AuctionatorPosts.Available()
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Import posting history"])
-        GameTooltip:AddLine(L["Adds Auctionator's past posts to your postings.\nTheir outcome is unknown, so sale rates and expiries skip them."], 1, 1, 1, true)
-        if not ok then GameTooltip:AddLine(why, 1, 0.4, 0.4, true) end
-        GameTooltip:Show()
+        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(L["Import posting history"], "gold")
+          :Line(L["Adds Auctionator's past posts to your postings.\nTheir outcome is unknown, so sale rates and expiries skip them."], "white", true)
+        if not ok then tip:Line(why, "red", true) end
+        tip:Show()
       end)
       ap:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       b:action(L["Import Journalator history"], function() A.JImport.Run() end, {
@@ -1896,11 +1892,12 @@ function UI.CreateSettingsPage(parent, ctx)
       end)
       power:SetPoint("RIGHT", row, "RIGHT", -6, 0)
       power:SetScript("OnEnter", function(self_)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-        GameTooltip:SetText(A.Modules.Label(d.module))
-        GameTooltip:AddLine(A.Modules.On(d.module) and L["On. Click to turn it off."] or L["Off. Click to turn it on."], 1, 1, 1, true)
-        GameTooltip:Show()
+        local tip = S.Tip(self_, "ANCHOR_RIGHT")
+        if not tip then return end
+        local on = A.Modules.On(d.module)
+        tip:Title(A.Modules.Label(d.module))
+        tip:Line(on and L["On"] or L["Off"], "white")
+        tip:Hint("click", on and L["turn it off"] or L["turn it on"]):Show()
       end)
       power:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row.power, power.module = power, d.module

@@ -86,14 +86,15 @@ function UI.BuildPhases(page, ctx, section, H)
   }, { id = "phases.compare", minFlex = 180, sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No watched items. Pin items on the Market page."],
     onTooltip = function(r, tip)
+      tip = S.TipOn(tip)
       if r.R.ok then
-        tip:AddLine(L["Median close: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), 1, 1, 1)
+        tip:Line(L["Median close: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), "white")
         if r.R.before.volume and r.R.after.volume then
-          tip:AddLine(L["Median volume: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), 1, 1, 1)
+          tip:Line(L["Median volume: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), "white")
         end
       else
-        tip:AddLine(L["%d days before, %d days after; each side needs %d days with a recorded close."]:format(
-          r.R.before.days, r.R.after.days, P.MIN_DAYS), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%d days before, %d days after; each side needs %d days with a recorded close."]:format(
+          r.R.before.days, r.R.after.days, P.MIN_DAYS), nil, true)
       end
     end })
   clist.frame:SetPoint("TOPLEFT", cbox, "TOPLEFT", 0, -24)

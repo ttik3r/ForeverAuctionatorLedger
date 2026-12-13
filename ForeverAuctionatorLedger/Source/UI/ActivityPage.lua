@@ -108,10 +108,8 @@ function UI.CreateActivityPage(parent, ctx)
   local addBtn = S.FitWidth(S.Button(bar, L["Add entry"], 76, 22, function() UI.ShowEntryDialog() end), 76)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
   addBtn:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Also /fal add sale|purchase|other <item or text> <qty> <gold>"], 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if tip then tip:Title(L["Also /fal add sale|purchase|other <item or text> <qty> <gold>"]):Show() end
   end)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
@@ -210,33 +208,34 @@ function UI.CreateActivityPage(parent, ctx)
 
   local function amount(r) return r.amount and S.Signed(r.amount) or S.Color("-", "dim") end
   local function rowTip(d, tip)
-    if d.t then tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8) end
+    tip = S.TipOn(tip)
+    if d.t then tip:Line(date("%Y-%m-%d %H:%M:%S", d.t)) end
     if d.kind == "sold" then
       local fl = d.flip -- only in Goblinomics (page:Events)
       if fl then
-        tip:AddLine(L["Flip: %d of %d units bought on the AH, %s, held %s%s"]:format(fl.qty, fl.saleQty,
+        tip:Good(L["Flip: %d of %d units bought on the AH, %s, held %s%s"]:format(fl.qty, fl.saleQty,
           (fl.net >= 0 and "+" or "-") .. U.Coins(math.abs(fl.net), true), U.Elapsed(fl.hold),
-          fl.roi and (", " .. L["ROI %+.0f%%"]:format(fl.roi)) or ""), 0.4, 1, 0.4)
+          fl.roi and (", " .. L["ROI %+.0f%%"]:format(fl.roi)) or ""))
       end
-      tip:AddLine(L["Received %s, AH cut %s"]:format(U.Coins(d.inn, true), U.Coins(d.out, true)), 0.8, 0.8, 0.8)
-      if d.buyer then tip:AddLine(L["Buyer: %s"]:format(d.buyer), 0.8, 0.8, 0.8) end
+      tip:Line(L["Received %s, AH cut %s"]:format(U.Coins(d.inn, true), U.Coins(d.out, true)))
+      if d.buyer then tip:Line(L["Buyer: %s"]:format(d.buyer)) end
     elseif d.kind == "bought" and d.seller and d.seller ~= "" then
-      tip:AddLine(L["Seller: %s"]:format(d.seller), 0.8, 0.8, 0.8)
+      tip:Line(L["Seller: %s"]:format(d.seller))
     elseif d.kind == "posted" then
-      tip:AddLine(L["Deposit %s"]:format(U.Coins(d.out, true)), 0.8, 0.8, 0.8)
+      tip:Line(L["Deposit %s"]:format(U.Coins(d.out, true)))
     elseif (d.kind == "expired" or d.kind == "cancelled") and d.depositLost then
-      tip:AddLine(L["Deposit lost %s"]:format(U.Coins(d.depositLost, true)), 0.8, 0.8, 0.8)
+      tip:Line(L["Deposit lost %s"]:format(U.Coins(d.depositLost, true)))
     end
-    if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
+    if d.char and d.char ~= "" then tip:Line(L["Character: %s"]:format(d.char)) end
     if d.estimated then
-      tip:AddLine(L["Estimated at the market price (invoice not readable)"], 1, 0.82, 0.3)
+      tip:Warn(L["Estimated at the market price (invoice not readable)"])
     elseif d.provisional then
-      tip:AddLine(L["Estimated from the mail (invoice not readable)"], 1, 0.82, 0.3)
+      tip:Warn(L["Estimated from the mail (invoice not readable)"])
     end
-    if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
+    if d.manual then tip:Line(L["Manual entry (right-click to edit or delete)"], "gold") end
     if d.edited then
-      tip:AddLine(L["Edited by hand"], 1, 0.82, 0.3)
-      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:AddLine(line, 0.8, 0.8, 0.8) end
+      tip:Line(L["Edited by hand"], "gold")
+      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:Line(line) end
     end
   end
 
@@ -286,9 +285,12 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "char", title = L["Character"], weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
+  -- The empty lists' Show all button (page:ClearOwnFilters, then the shared character, AH and range picks).
+  page.showAll = UI.ShowAllAction(function() return page:HintOpts() end, function() page:ClearOwnFilters() end)
   local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", minFlex = FEED_FLEX, ownMenu = true,
     onSort = function() page:Refresh() end,
     onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"], emptyHint = function() return page:EmptyHint() end,
+    emptyAction = page.showAll,
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end
     end,
@@ -308,7 +310,7 @@ function UI.CreateActivityPage(parent, ctx)
   }
   local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26, id = "activity.groups",
     onSort = function() page:Refresh() end, emptyText = L["No activity for this filter"],
-    emptyHint = function() return page:EmptyHint() end })
+    emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll })
   groups.frame:SetAllPoints(feed.frame)
   groups.frame:Hide()
   page.feed, page.groups = feed, groups
@@ -412,11 +414,39 @@ function UI.CreateActivityPage(parent, ctx)
     return base
   end
 
-  -- Other activity uses realm, character and range, but neither the AH pick nor the item search.
-  function page:EmptyHint()
+  -- The reason an empty list gives (UI.FilterHint): realm, character and range apply to both views; the AH pick and the item
+  -- search only to the AH view, which also names the types its chips hide and the Flips chip. Other has no AH pick or search.
+  function page:HintOpts()
     local otherView = self.view == "other"
+    local extra = {}
     local q = not otherView and (self.search or ""):match("^%s*(.-)%s*$")
-    return UI.FilterHint({ range = true, noAH = otherView, extra = q and q ~= "" and { '"' .. q .. '"' } })
+    if q and q ~= "" then extra[#extra + 1] = '"' .. q .. '"' end
+    local hidden = {}
+    if otherView then
+      for _, label in ipairs(other:HiddenKinds()) do hidden[#hidden + 1] = label end
+    else
+      for _, k in ipairs(Q.KINDS) do if not self.kinds[k] then hidden[#hidden + 1] = S.KINDS[k].label end end
+      if self.flipsOnly and A.Mode.Pro() then extra[#extra + 1] = L["Flips"] end
+    end
+    if #hidden > 0 then extra[#extra + 1] = L["hiding %s"]:format(table.concat(hidden, ", ")) end
+    return { range = true, noAH = otherView, extra = extra }
+  end
+  function page:EmptyHint() return UI.FilterHint(self:HintOpts()) end
+
+  -- The empty list's Show all: every type chip on (what Shift-click on a chip does), the search and the Flips chip off,
+  -- and the character, AH and range picks the reason names back to all.
+  function page:ClearOwnFilters()
+    if self.view == "other" then
+      other:ShowAllKinds()
+    else
+      S.ChipsAll(Q.KINDS, self.kinds, chips)
+      self.flipsOnly = false
+      flipChip:SetSelected(false)
+      self.search = ""
+      search:SetText("")
+    end
+    self:Layout() -- More shows whether a folded chip is on
+    self:Refresh()
   end
 
   -- The events the chips and the search let through: newest first, or in the order of column `key` (asc) when given.

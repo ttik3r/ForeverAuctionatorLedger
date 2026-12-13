@@ -136,6 +136,25 @@ function UI.FilterHint(o)
   return out[1] and table.concat(out, "; ") or nil
 end
 
+-- Clear what UI.FilterHint(o) names: the character and AH picks back to all and, with o.range, the range to all time;
+-- every page refreshes at once (UI.ChangedNow).
+function UI.ClearFilters(o)
+  o = o or {}
+  if not o.noChar then UI.state.char = nil end
+  if not o.noAH then UI.state.ah = nil end
+  if o.range then UI.SetRange("all") end
+  UI.ChangedNow()
+end
+
+-- The empty list's "Show all" button (opts.emptyAction) for a reason made by UI.FilterHint(o): it runs own() first (the
+-- page's own filters: a search, chips), then UI.ClearFilters(o). o may be a function returning the table.
+function UI.ShowAllAction(o, own)
+  return { text = L["Show all"], run = function()
+    if own then own() end
+    UI.ClearFilters(type(o) == "function" and o() or o)
+  end }
+end
+
 -- A money box (Plan's Invest and Min profit, the Sniper's Min profit and Max price): an S.SearchBox read with
 -- Cost.ParseMoney ("2g", "50s", "1g 50s", "12.5"). box.shown is the saved amount as text, which the owner sets and the
 -- box shows while it is not edited. onValue(copper, or nil for an empty box) runs on Enter and when the box loses focus,

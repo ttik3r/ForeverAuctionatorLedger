@@ -43,12 +43,11 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   local function tip(owner, title, lines)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:SetText(title)
+    local t = S.Tip(owner, "ANCHOR_RIGHT"):Title(title)
     for _, l in ipairs(lines or {}) do
-      if l ~= "" then GameTooltip:AddLine(l, 1, 1, 1, true) end
+      if l ~= "" then t:Line(l, "white", true) end
     end
-    GameTooltip:Show()
+    t:Show()
   end
   local function hideTip() if GameTooltip then GameTooltip:Hide() end end
 
@@ -322,7 +321,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { id = "stats.posting", sortKey = "sales", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if tt.rows then sortRows(tt.rows, k, asc); ttList:SetRows(tt.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = A.L["No sales in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+    emptyText = A.L["No sales in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   ttList.frame:SetPoint("TOPLEFT", ttRow, "BOTTOMLEFT", 0, -8)
   ttList.frame:SetPoint("BOTTOMRIGHT", ttNote, "TOPRIGHT", 0, 0)
 
@@ -629,16 +628,16 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "rate", drop = 1, title = A.L["Sale rate"], width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
   }, { id = "stats.sessions", minFlex = 150, sortKey = "none", rowH = 26,
     onTooltip = function(r, t)
-      t:SetText(r.name)
-      t:AddLine(A.L["%s sold, %s expired, %s cancelled"]:format(plural(r.soldQty, A.L["unit"], A.L["units"]), r.expiredQty, r.cancelledQty), 1, 1, 1)
-      t:AddLine(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), 1, 1, 1)
+      S.TipOn(t):Title(r.name)
+        :Line(A.L["%s sold, %s expired, %s cancelled"]:format(plural(r.soldQty, A.L["unit"], A.L["units"]), r.expiredQty, r.cancelledQty), "white")
+        :Line(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), "white")
     end,
     onClick = function(r)
       if r.isClass then
         cs.open[r.key] = not cs.open[r.key]
         csList:SetRows(catRows(cs.data))
       end
-    end, emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+    end, emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   csList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
   local csNote = textBlock(cs, nil, "foot", 6)
   csList.frame:SetPoint("BOTTOMRIGHT", csNote, "TOPRIGHT", 0, 0)
@@ -683,11 +682,12 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     onClick = function(r) UI.state.char = r.char; UI.ChangedNow() end,
     isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
-      t:SetText(r.char)
-      t:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), 1, 1, 1)
-      if (r.mail or 0) > 0 then t:AddDoubleLine(A.L["Gold in the mailbox"], U.Coins(r.mail, true), 1, 1, 1, 1, 1, 1) end
-      if not r.parts then t:AddLine(A.L["Categories show after this character's next login."], 1, 1, 1, true) end
-      t:AddLine(A.L["Click to show only this character."], 0.7, 0.7, 0.7)
+      t = S.TipOn(t)
+      t:Title(r.char)
+      t:Line(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), "white")
+      if (r.mail or 0) > 0 then t:Data(A.L["Gold in the mailbox"], U.Coins(r.mail, true)) end
+      if not r.parts then t:Line(A.L["Categories show after this character's next login."], "white", true) end
+      t:Hint("click", A.L["show only this character"])
     end,
     emptyText = A.L["No net worth recorded yet: log in and open your bags"] })
   worthList.frame:SetPoint("TOPLEFT", ch, "TOPLEFT", 0, -(62 + 32))
@@ -709,11 +709,11 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { id = "stats.characters", minFlex = 130, sortKey = "gross", sortAsc = false, rowH = 28,
     onSort = function(k, asc) if ch.rows then sortRows(ch.rows, k, asc); chList:SetRows(ch.rows) end end,
     onTooltip = function(r, t)
-      t:SetText(r.name)
-      t:AddLine(plural(r.soldCount, A.L["sale"], A.L["sales"]) .. ", " .. plural(r.soldQty, A.L["unit"], A.L["units"]), 1, 1, 1)
-      t:AddLine(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), 1, 1, 1)
+      S.TipOn(t):Title(r.name)
+        :Line(plural(r.soldCount, A.L["sale"], A.L["sales"]) .. ", " .. plural(r.soldQty, A.L["unit"], A.L["units"]), "white")
+        :Line(A.L["Cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), "white")
     end,
-    emptyText = A.L["No auction house activity in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+    emptyText = A.L["No auction house activity in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   chList.frame:SetPoint("TOPLEFT", ahHead, "BOTTOMLEFT", 0, -8)
   chList.frame:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 0)
   ch.ahList = chList
@@ -823,7 +823,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "roi", title = A.L["ROI"], width = 56, align = "RIGHT", nosort = true,
         text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },
     }, { id = "stats.items." .. idKey, sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-      emptyText = A.L["No flips in this range"], emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end })
+      emptyText = A.L["No flips in this range"], emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end, emptyAction = UI.ShowAllAction({ range = true, noAH = true }) })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
@@ -892,7 +892,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = A.L["Per hour"], width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
   }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"],
-    emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end })
+    emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end, emptyAction = UI.ShowAllAction({ range = true, noAH = true }) })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
   cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and auctions.\nProfit = sales - AH cut - reagent cost at craft time\n~ = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
@@ -944,7 +944,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "sold", title = A.L["Sold"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
   }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = A.L["No auction house sales or purchases in this range"],
     -- PerAH splits rows by AH, but still applies a selected faction to the records.
-    emptyHint = function() return UI.FilterHint({ range = true, noAH = UI.state.ah == "blackwater" }) end })
+    emptyHint = function() return UI.FilterHint({ range = true, noAH = UI.state.ah == "blackwater" }) end,
+    emptyAction = UI.ShowAllAction(function() return { range = true, noAH = UI.state.ah == "blackwater" } end) })
   bwTable.frame:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -24)
   bwTable.frame:SetPoint("TOPRIGHT", bw, "TOPRIGHT", 0, -24)
   local function bwPlace() bwTable.frame:SetHeight(bwTable.headerH + 3 * bwTable.rowH + 6) end

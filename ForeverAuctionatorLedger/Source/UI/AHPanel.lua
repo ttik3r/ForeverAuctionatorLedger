@@ -177,11 +177,11 @@ local function newSideTab(f, key, text, size)
   b.key, b.text, b.desc = key, text, info[2]
   b:SetScript("OnClick", function(self) pickTab(self.key) end)
   b:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(self.text, 1, 1, 1)
-    if self.desc then GameTooltip:AddLine(self.desc, 0.7, 0.7, 0.7, true) end
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_RIGHT")
+    if not tip then return end
+    tip:Title(self.text)
+    if self.desc then tip:Line(self.desc, nil, true) end
+    tip:Show()
   end)
   b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   return b
@@ -248,23 +248,24 @@ end
 
 local function rowEnter(self)
   local e = self.e
-  if not (e and GameTooltip) then return end
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  if not e then return end
+  local tip = S.Tip(self, "ANCHOR_LEFT")
+  if not tip then return end
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
-  if not shown then GameTooltip:SetText(nameOf(e) or "?") end
+  if not shown then tip:Title(nameOf(e) or "?") end
   local search = e.search and A.L["search the Auction House for %s"]:format(e.what or A.L["its materials"]) or A.L["search the Auction House"]
   if sellsOnClick(e) then
-    GameTooltip:AddLine(A.L["Click: put it up for sale in Auctionator"], 0.7, 0.7, 0.7)
-    GameTooltip:AddLine(A.L["Alt-click: %s"]:format(search), 0.7, 0.7, 0.7)
+    tip:Hint("click", A.L["put it up for sale in Auctionator"])
+    tip:Hint("alt", search)
   else
-    GameTooltip:AddLine(A.L["Click: %s"]:format(search), 0.7, 0.7, 0.7)
+    tip:Hint("click", search)
   end
   if (e.specs or e.spec or not TOOLS[tab]) and tab ~= "shopping" then
-    GameTooltip:AddLine(A.L["Shift-click: add %s to the shopping list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()), 0.7, 0.7, 0.7)
+    tip:Hint("shift", A.L["add %s to the shopping list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
   end
-  GameTooltip:AddLine(A.L["Ctrl-click: open it in the Ledger"], 0.7, 0.7, 0.7)
-  if e.itemID then GameTooltip:AddLine(A.L["Right-click: the item menu"], 0.7, 0.7, 0.7) end
-  GameTooltip:Show()
+  tip:Hint("ctrl", A.L["open it in the Ledger"])
+  if e.itemID then tip:Hint("right", A.L["the item menu"]) end
+  tip:Show()
 end
 
 -- The Scan button's label: progress while a scan runs, what holds it up, Rescan once it is done.
@@ -345,9 +346,7 @@ local function build()
   f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(A.L["On: adds the Plan, Sniper, Crafts, Disenchant, Vendor and Crates tabs and the price advice under the post hint."], 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    S.Tip(self, "ANCHOR_BOTTOM"):Title(A.L["On: adds the Plan, Sniper, Crafts, Disenchant, Vendor and Crates tabs and the price advice under the post hint."]):Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
@@ -406,9 +405,7 @@ local function build()
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(A.L["Put these rows on the Auctionator shopping list \"%s\""]:format(self.listName), 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator shopping list \"%s\""]:format(self.listName)):Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.cancelBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -422,9 +419,7 @@ local function build()
   end)
   f.cancelBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(A.L["Opens Auctionator's Cancelling tab.\nCancelling loses the deposit."], 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Opens Auctionator's Cancelling tab.\nCancelling loses the deposit."]):Show()
   end)
   f.cancelBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -966,9 +961,7 @@ local function placeReopen(ah, show)
     reopen:SetScript("OnClick", function() UI.ShowAHPanel() end)
     reopen:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(A.L["Show the Ledger panel"], 1, 1, 1)
-      GameTooltip:Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(A.L["Show the Ledger panel"]):Show()
     end)
     reopen:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end

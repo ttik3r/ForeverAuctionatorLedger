@@ -29,9 +29,7 @@ local HINTS = { mode = L["Click a card, or press its number"], alts = L["Click a
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(type(text) == "function" and text() or text, 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(type(text) == "function" and text() or text):Show()
   end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end

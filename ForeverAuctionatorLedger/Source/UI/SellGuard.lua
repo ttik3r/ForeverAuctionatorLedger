@@ -102,15 +102,16 @@ end
 
 local function showTip(o)
   local r = o.res
-  if not (r and GameTooltip) then return end
-  GameTooltip:SetOwner(o, "ANCHOR_TOP")
-  GameTooltip:AddLine(L["Below what a vendor pays"], 1, 0.35, 0.3)
-  GameTooltip:AddLine(L["After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s."]:format(
-    U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), 1, 1, 1, true)
-  GameTooltip:AddLine(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), 1, 0.82, 0, true)
-  GameTooltip:AddLine(L["Alt-click to post anyway.\nChanging the item, price, quantity or duration locks Post again."], 1, 1, 1, true)
-  GameTooltip:AddLine(L["Keys, macros and Enter in Auctionator still post."], 0.6, 0.6, 0.6, true)
-  GameTooltip:Show()
+  if not r then return end
+  local tip = S.Tip(o, "ANCHOR_TOP")
+  if not tip then return end
+  tip:Title(L["Below what a vendor pays"], "red")
+  tip:Line(L["After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s."]:format(
+    U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), "white", true)
+  tip:Line(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), "gold", true)
+  tip:Line(L["Changing the item, price, quantity or duration locks Post again."], "white", true)
+  tip:Line(L["Keys, macros and Enter in Auctionator still post."], "dim", true)
+  tip:Hint("alt", L["post anyway"]):Show()
 end
 
 local function build(key)
