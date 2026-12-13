@@ -379,6 +379,17 @@ local function modePass(ctx, cell, pro, opts)
       dp:Refresh()
       ctx.tick(1)
     end
+    -- Cooldowns (FAL-442): each cooldown with its profit per craft and per day, over the Crafts list
+    if A.Modules.On("cooldowns") then
+      dp.cdOpen = true
+      dp:Refresh()
+      ctx.tick(1)
+      if not dp.cooldowns.frame:IsVisible() then ctx.fail(mode .. " cooldowns", "the Cooldowns list did not open") end
+      state("cooldowns")
+      dp.cdOpen = nil
+      dp:Refresh()
+      ctx.tick(1)
+    end
   end
 
   if not pro then

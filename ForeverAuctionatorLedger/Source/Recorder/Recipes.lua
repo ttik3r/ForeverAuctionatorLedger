@@ -65,24 +65,31 @@ function R.Skill()
   end
 end
 
+-- A spell's base cooldown in seconds as the client gives it (GetSpellBaseCooldown), 0 when it has none or the API is missing.
+function R.BaseSeconds(spellID)
+  local base = (type(GetSpellBaseCooldown) == "function" and GetSpellBaseCooldown)
+    or (type(C_Spell) == "table" and type(C_Spell.GetSpellBaseCooldown) == "function" and C_Spell.GetSpellBaseCooldown)
+  if not base then return 0 end
+  local ok, ms = pcall(base, spellID)
+  ms = ok and tonumber(ms) or 0
+  return ms > 0 and ms / 1000 or 0
+end
+
 -- The client's cooldown for the recipe: true when it reports one (on cooldown now, a daily cooldown,
--- charges, or a base spell cooldown), and the seconds left on the recipe cooldown (0 when none).
+-- charges, or a base spell cooldown), the seconds left on the recipe cooldown (0 when none) and the cooldown's length
+-- in seconds when the client gives it (the base spell cooldown, a day for a daily one), else nil.
 function R.Cooldown(recipeID)
   local TS = C_TradeSkillUI
-  local left = 0
+  local left, daily, charges = 0, false, 0
   if type(TS) == "table" and type(TS.GetRecipeCooldown) == "function" then
     local ok, cd, isDay, _, maxCharges = pcall(TS.GetRecipeCooldown, recipeID)
     if ok then
-      left = tonumber(cd) or 0
-      if left > 0 or isDay == true or (tonumber(maxCharges) or 0) > 0 then return true, left end
+      left, daily, charges = tonumber(cd) or 0, isDay == true, tonumber(maxCharges) or 0
     end
   end
-  local base = (type(GetSpellBaseCooldown) == "function" and GetSpellBaseCooldown)
-    or (type(C_Spell) == "table" and type(C_Spell.GetSpellBaseCooldown) == "function" and C_Spell.GetSpellBaseCooldown)
-  if base then
-    local ok, ms = pcall(base, recipeID)
-    if ok and (tonumber(ms) or 0) > 0 then return true, left end
-  end
+  local len = R.BaseSeconds(recipeID)
+  if len <= 0 and daily then len = 86400 end
+  if left > 0 or daily or charges > 0 or len > 0 then return true, left, len > 0 and len or nil end
   return false, left
 end
 
@@ -118,7 +125,10 @@ function R.CaptureClassic()
         left = okC and tonumber(secs) or 0
         cd = left > 0
       end
-      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id or name, name, left, time()) end
+      if A.Cooldowns.Enabled() then
+        local len = id and R.BaseSeconds(id) or 0
+        A.Cooldowns.Record(db, char, id or name, name, left, time(), len > 0 and len or nil)
+      end
       if id and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
       if rec then
         if type(rec.kb) ~= "table" then rec.kb = {} end
@@ -157,9 +167,9 @@ function R.Scan()
     if info and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
     local stored = rec and db.recipes[id]
     if stored then
-      local cdOn, left = R.Cooldown(id)
+      local cdOn, left, len = R.Cooldown(id)
       A.LevelUp.Capture(stored, info, skill, cdOn)
-      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id, stored.n or (info and info.name), left, time()) end
+      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id, stored.n or (info and info.name), left, time(), len) end
     end
   end
   -- A recipe that fails (an odd cached record, an API returning the wrong type) is skipped and logged;
