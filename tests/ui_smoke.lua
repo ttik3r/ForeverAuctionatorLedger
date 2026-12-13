@@ -4635,8 +4635,14 @@ do
   do
     local whoCol
     for i, c in ipairs(ll.list.columns) do if c.key == "who" then whoCol = i end end
-    local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 and d.prof == "Enchanting" end
-    db.profSkill[char].Enchanting = { cur = 300, max = 300, t = time() }
+    -- a profession other than Enchanting (the Disenchant deals read that skill) with a recipe that needs Honored
+    local prof
+    for _, r in ipairs(ll.all) do
+      if r.rep and r.rep.faction == 576 and r.rep.need == 6 and r.prof ~= "Enchanting" and not db.profSkill[char][r.prof] then prof = r.prof; break end
+    end
+    check(prof ~= nil, "some profession has a recipe that needs Honored with Timbermaw Hold")
+    local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 and d.prof == prof end
+    db.profSkill[char][prof] = { cur = 300, max = 300, t = time() }
     dp:Refresh(); tickSeconds(0.3)
     local row = showRow(repPred, "the standing recipe with a character at the skill")
     if row then
@@ -4658,7 +4664,7 @@ do
     row = showRow(repPred, "the standing recipe once the standing is enough")
     check(row and row._pgData.status == "can", "at Honored the recipe is 'can learn'")
     A.RecipeSources.RecordStanding(db, char, 576, 5)
-    db.profSkill[char].Enchanting = nil
+    db.profSkill[char][prof] = nil
     dp:Refresh(); tickSeconds(0.3)
   end
   A.UI.Settings().learnScope = nil; ll:Apply()
