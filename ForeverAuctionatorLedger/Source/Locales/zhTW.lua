@@ -2920,6 +2920,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Sells slowly: %.1f a day."] = "售出較慢：每天 %.1f 件。"
   L["Sells little: %.1f a day."] = "售出很少：每天 %.1f 件。"
   L["A low confidence row is dimmed: its value a day may not hold."] = "低可信度的行會變暗：其每日價值可能不成立。"
+  L["%d listed is %.0f days of sales."] = "上架 %d 個等於 %.0f 天的銷量。"
+  L["Supply: %d listed, %.0f days of sales."] = "供給：上架 %d，相當於 %.0f 天的銷量。"
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s 件物品當時沒有價格，未計入"
   L["%s now, %s %s ago"] = "現在 %s，%s 前 %s"

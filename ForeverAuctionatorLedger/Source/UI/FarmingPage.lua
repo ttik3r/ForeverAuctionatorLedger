@@ -74,8 +74,8 @@ local function confTip(d, tip)
 end
 
 -- The market read behind a row's trend and confidence (Farming.Confidence), memoised in `memo` so an item is read once:
--- days with a price in the last Trust.LONG_DAYS, DealMath's volatility and demand, Trust's 7-day trend and its market
--- checks. quality(id) -> DealMath.Quality or nil.
+-- days with a price in the last Trust.LONG_DAYS, DealMath's volatility, demand and age of the price, Trust's 7-day trend
+-- and its market checks (statuses; the context stays for the tooltip's words). quality(id) -> DealMath.Quality or nil.
 local function assessor(now, quality, memo)
   local H, M, T = A.History, A.Market, A.Trust
   local db, day0 = A.DB.Get(), M.Day0()
@@ -86,7 +86,9 @@ local function assessor(now, quality, memo)
       local key = tostring(id)
       local ctx = T.Build((db.candles or {})[key], H and H.History(key, from) or {}, now, day0)
       local q = quality(id)
-      info = { days = ctx.days, sigma = q and q.sigma, demand = q and q.demand, change = ctx.change, checks = T.Valuation(ctx) }
+      ctx.perDay = q and q.demand -- the market's sales: a busy item is not pushed, and a flood counts days of them
+      info = { days = ctx.days, sigma = q and q.sigma, demand = q and q.demand, age = q and q.age, change = ctx.change,
+        checks = T.Valuation(ctx, true), ctx = ctx } -- statuses now; the words when a tooltip asks (Farming.Why)
       memo[id] = info
     end
     return info
@@ -401,9 +403,9 @@ function UI.CreateFarmingPage(parent, ctx)
         return d.conf == "low" and S.Color(d.itemName or "?", "dim") or S.ItemName(d.itemName, d.itemID, d.link)
       end },
     { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.price)) or "" end },
-    { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true, drop = 2,
+    { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true, drop = 1,
       text = function(d) return d.span and "" or d.perDay and fade(d, string.format("%.1f", d.perDay)) or S.Color("-", "dim") end },
-    { key = "trend", title = L["7d"], width = 46, align = "RIGHT", nosort = true, drop = 1,
+    { key = "trend", title = L["7d"], width = 46, align = "RIGHT", nosort = true, drop = 2,
       text = function(d) return not d.span and signed(d.trend, d.conf == "low") or "" end },
     { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.gold)) or "" end },
     { key = "conf", title = L["Confidence"], width = 78, nosort = true, text = function(d) return not d.span and confCell(d) or "" end },

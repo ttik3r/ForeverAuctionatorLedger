@@ -43,13 +43,16 @@
 --       elemental essences), nil for any other item
 --   Confidence(info) -> "high" | "medium" | "low", rank (3 | 2 | 1)   how far a gold-a-day figure can be believed, from
 --       info = { days (days with a price in the last Trust.LONG_DAYS), sigma (DealMath's robust volatility), demand
---       (units sold a day), change (the 7-day price change as a fraction, Trust's trend), checks (Trust.Valuation) },
---       nil = low. The weakest of: history (days: high from Trust.HISTORY_GOOD, medium from Trust.SHORT_DAYS, else low),
---       volatility (sigma: high up to CALM_SIGMA, medium under DealMath.MAX_SIGMA, else low; unknown = low), demand
---       (high from DEMAND_HIGH a day, medium from DEMAND_MEDIUM, else low; unknown = low) and the market checks of
---       Trust.Valuation (pushed up or a supply flood = low; any warning, a fast fall or stale prices = at most medium)
---   Why(info) -> { { status = "ok" | "warn" | "bad", text } }   the reasons behind it, for the row's tooltip: the days of
---       history, the volatility, what sells a day, then the Trust checks that are not fine (and the trend)
+--       (units sold a day), age (days since the newest price, DealMath), change (the 7-day price change as a fraction,
+--       Trust's trend), checks (Trust.Valuation, quiet), ctx (what Why builds the checks' words from) }, nil = low.
+--       The weakest of: history (days: high from Trust.HISTORY_GOOD, medium from Trust.SHORT_DAYS, else low), volatility
+--       (sigma: high up to CALM_SIGMA, medium under DealMath.MAX_SIGMA, else low; unknown = low), demand (high from
+--       DEMAND_HIGH a day, medium from DEMAND_MEDIUM, else low; unknown = low), and the market checks of Trust.Valuation
+--       (pushed up or a supply flood = low; a warning or a fast fall = at most medium). Prices older than DealMath.MAX_AGE
+--       days cap it at medium; the hours since the last scan (the Trust fresh check) are a note in Why, not a cap.
+--   Why(info) -> { { status = "ok" | "warn" | "bad", text } }   the reasons behind it, for the row's tooltip, built when
+--       asked: the days of history, the volatility, what sells a day, the age of the prices, then the Trust checks that
+--       are not fine (and the trend)
 --   MaterialItems(keys, classOf, yieldEvery) -> { { itemID, kind } }   the plain item ids (a key of digits) among the price
 --       database's keys (an iterator, as History.Keys) that are materials. classOf(itemID) -> classID, subClassID (the
 --       client's static item data). yieldEvery: inside a coroutine, yields after that many keys, so a caller can spread
@@ -211,10 +214,7 @@ function F.WhatToGather(G, here, opts)
   local out = { here = {}, elsewhere = {} }
   local function row(id)
     local p, d = price(id), demand(id)
-    local info = assess and assess(id)
-    local conf, rank = F.Confidence(info)
-    return { itemID = id, price = p, perDay = d, gold = (p or 0) * (d or 0), trend = info and info.change, conf = conf,
-      confRank = rank, info = info }
+    return { itemID = id, price = p, perDay = d, gold = (p or 0) * (d or 0) }
   end
   for _, g in ipairs(G.list) do
     for id in pairs(g.items) do
@@ -233,6 +233,14 @@ function F.WhatToGather(G, here, opts)
   end
   sort(out.here); sort(out.elsewhere)
   for i = #out.elsewhere, F.ELSEWHERE + 1, -1 do out.elsewhere[i] = nil end
+  -- only the rows kept are read: the market read behind a confidence is the dear part
+  for _, list in pairs(out) do
+    for _, r in ipairs(list) do
+      local info = assess and assess(r.itemID)
+      r.info, r.trend = info, info and info.change
+      r.conf, r.confRank = F.Confidence(info)
+    end
+  end
   return out
 end
 
@@ -509,8 +517,11 @@ end
 function F.Confidence(info)
   if not info then return "low", 1 end
   local rank = math.min(daysRank(info.days or 0), sigmaRank(info.sigma), demandRank(info.demand))
+  -- prices older than DealMath's limit cap it at medium; how many hours old they are is only a note (Why), not a cap:
+  -- a scan every few hours is not required for a value a day
+  if info.age and info.age > A.DealMath.MAX_AGE then rank = math.min(rank, 2) end
   for _, c in ipairs(info.checks or {}) do
-    if c.check ~= "history" and rank > 1 then rank = math.min(rank, checkRank(c)) end
+    if c.check ~= "history" and c.check ~= "fresh" and rank > 1 then rank = math.min(rank, checkRank(c)) end
   end
   return RANKS[rank], rank
 end
@@ -534,8 +545,12 @@ function F.Why(info)
     local r = demandRank(demand)
     add(r, (r == 3 and L["Sells %.1f a day."] or r == 2 and L["Sells slowly: %.1f a day."] or L["Sells little: %.1f a day."]):format(demand))
   end
-  for _, c in ipairs(info.checks or {}) do
-    if c.check ~= "history" and c.status ~= "unknown" and (c.check == "trend" or c.status ~= "ok") then
+  -- the words of the checks are built here, when a tooltip asks: a graded list keeps only the context behind them
+  local checks = info.ctx and A.Trust.Valuation(info.ctx) or info.checks or {}
+  for _, c in ipairs(checks) do
+    if c.check == "fresh" then
+      if c.status ~= "unknown" then add(info.age and info.age > A.DealMath.MAX_AGE and 2 or 3, c.text) end
+    elseif c.check ~= "history" and c.status ~= "unknown" and (c.check == "trend" or c.status ~= "ok") then
       add(checkRank(c), c.text)
     end
   end

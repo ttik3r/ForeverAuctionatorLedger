@@ -64,6 +64,19 @@ return function(A, eq, fresh, NOW)
     local function of(list, name) for _, c in ipairs(list) do if c.check == name then return c end end end
     eq(of(T.Valuation(T.Build(falling, nil, NOW, day0)), "trend").status, "bad", "a steep fall is bad in a valuation too")
     eq(of(T.Valuation(T.Build({}, nil, NOW, day0)), "history").status, "unknown", "no prices: history unknown")
+    -- quiet: the same statuses and points, no words
+    local loud, quiet = T.Valuation(T.Build(falling, nil, NOW, day0)), T.Valuation(T.Build(falling, nil, NOW, day0), true)
+    for i, c in ipairs(loud) do
+      eq(quiet[i].check, c.check, "same checks"); eq(quiet[i].status, c.status, "same status: " .. c.check); eq(quiet[i].points, c.points, "same points: " .. c.check)
+      eq(quiet[i].text, nil, "no text: " .. c.check)
+    end
+    -- the market's sales a day: a flood counts days of them (not "your" sales)
+    local ctx = T.Build(series(20, function() return 1000, nil end), nil, NOW, day0, nil, { listed = 80 })
+    ctx.perDay = 1
+    local fl = of(T.Valuation(ctx), "flood")
+    eq(fl.status, "warn", "80 listed at 1 a day is 80 days of sales"); eq(has(fl.text, "days of sales"), true, "market wording: " .. fl.text)
+    eq(has(fl.text, "your sales"), false, "not your sales")
+    eq(of(T.Valuation(ctx, true), "flood").status, "warn", "quiet gives the same status")
   end
 
   -- ## Supply flood: listed now vs the usual listed quantity, or vs your sales per day
@@ -124,6 +137,14 @@ return function(A, eq, fresh, NOW)
   r = T.Assess(T.Build(big, nil, NOW, day0, busy, { listed = 5000, listings = depth(3, 140000) }), 140000, 0.05)
   eq(check(r, "pushed").status, "ok", "high volume: not pushed")
   eq(r.resell, 150000, "high volume resell capped at 1.5x the 30-day usual")
+  -- Valuation: a busy market (ctx.perDay = what it sells a day) is not pushed either; the same prices with no sales read are
+  do
+    local ctx = T.Build(big, nil, NOW, day0)
+    local function pushedOf() for _, c in ipairs(T.Valuation(ctx, true)) do if c.check == "pushed" then return c.status end end end
+    eq(pushedOf(), "bad", "a jump with no sales read is pushed")
+    ctx.perDay = 150
+    eq(pushedOf(), "ok", "the same jump on a busy market is not")
+  end
 
   -- ## Freshness: points off by price age (candle sample time when stored)
   local stale = series(20, function() return 1000, 50 end)

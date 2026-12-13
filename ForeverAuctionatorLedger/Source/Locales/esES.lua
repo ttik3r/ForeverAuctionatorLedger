@@ -2920,6 +2920,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Sells slowly: %.1f a day."] = "Se vende despacio: %.1f al día."
   L["Sells little: %.1f a day."] = "Se vende poco: %.1f al día."
   L["A low confidence row is dimmed: its value a day may not hold."] = "Una fila de confianza baja se atenúa: su valor por día puede no mantenerse."
+  L["%d listed is %.0f days of sales."] = "%d publicados son %.0f días de ventas."
+  L["Supply: %d listed, %.0f days of sales."] = "Oferta: %d publicados, %.0f días de ventas."
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s objetos no tenían precio entonces, excluidos"
   L["%s now, %s %s ago"] = "%s ahora, %s hace %s"

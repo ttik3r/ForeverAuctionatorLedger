@@ -376,8 +376,15 @@ do
     click(visibleButton("What to gather"), "What to gather tab"); tickSeconds(0.2)
     check(fp.detailLists.what.frame:IsShown(), "the What to gather tab shows its list")
     do -- FAL-454: a 7d trend and a confidence on each row, the reasons in the tooltip, low confidence dimmed and not hidden
+      local wl0 = fp.detailLists.what
+      local idx = {}
+      for i, col in ipairs(wl0.columns) do idx[col.key] = i end
+      check(idx.trend and idx.conf and not wl0.off[idx.conf] and visibleTexts():upper():find("CONFIDENCE", 1, true), "What to gather has a Confidence column")
+      check(wl0.off[idx.perDay] == false or wl0.off[idx.trend] == true, "7d gives way before Sold/day when the pane is narrow")
+      local wide0 = { win:GetSize() }
+      win:SetSize(1300, 700); tickSeconds(0.3) -- room for every column
       local up = visibleTexts():upper()
-      check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "What to gather shows its 7d and Confidence columns")
+      check(not wl0.off[idx.trend] and up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "What to gather shows its 7d and Confidence columns")
       local graded, lows = 0, 0
       for _, e in ipairs(PG.frameOrder()) do
         local d = e.f._pgData
@@ -431,6 +438,7 @@ do
           "the low row's tooltip gives the reasons and says it is dimmed: " .. tip)
       end
       fp:RefreshDetail(); tickSeconds(0.1)
+      win:SetSize(wide0[1], wide0[2]); tickSeconds(0.3)
     end
     click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
   end
