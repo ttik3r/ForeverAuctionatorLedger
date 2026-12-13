@@ -30,6 +30,9 @@ T.LINES = {
   { key = "postHint", label = L["Post price hint (90 days)"], def = "shift" },
   { key = "owned", label = L["Owned by your characters"], def = "shift" },
   { key = "stack", label = L["Whole stack: market, vendor and disenchant value"], def = "shift" },
+  { key = "ahLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
+  { key = "vendorPrice", label = L["Vendor sell price of one item"], def = "shift" },
+  { key = "craftCost", label = L["Crafted items: cost to make and profit if made and sold"], def = "shift" },
   { key = "bagSlot", label = L["Bags: slots, price a slot, cheapest bag a slot"], def = "shift" },
   { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"], def = "always" },
   { key = "disenchant", label = L["Disenchant: what it gives"], def = "shift" },
@@ -411,6 +414,78 @@ function T.StackText(st)
 end
 function builders.stack(S) return T.StackText(S.stack) end
 
+-- "AH lowest 12g (14 listed, 1h ago)"; a = { price, listed, t } (t: when the price was seen), the parts left out when unknown.
+function T.AHLowestText(a, now)
+  if not (a and a.price and a.price > 0) then return nil end
+  local parts = {}
+  if a.listed then parts[#parts + 1] = L["%d listed"]:format(a.listed) end
+  if a.t then parts[#parts + 1] = L["%s ago"]:format(ago(now, a.t)) end
+  local text = L["%sAH lowest%s %s"]:format(C_GREY, C_END, money(a.price))
+  if #parts == 0 then return text end
+  return text .. " " .. C_GREY .. "(" .. table.concat(parts, ", ") .. ")" .. C_END
+end
+function builders.ahLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now) end
+
+-- "Vendor 3g" for a single item; a stack has it in the stack line (shown here when that line is off).
+function T.VendorText(v)
+  if not (v and v > 0) then return nil end
+  return L["%sVendor%s %s"]:format(C_GREY, C_END, money(v))
+end
+function builders.vendorPrice(S) return T.VendorText(S.vendorPrice) end
+
+-- Crafted item: "Cost to make 12g (Tailoring, known by Aldric)" / "(Tailoring, not learned)" and "Profit if made and
+-- sold +3g after the cut" (the loss in red). c = { cost, profit, prof, known = {chars}, chars } per item.
+function T.CraftLines(c)
+  if not (c and c.cost) then return nil end
+  local who = #c.known > 0 and L["known by %s"]:format(A.RecipeSources.Names(c.known, c.chars)) or L["not learned"]
+  local out = { L["%sCost to make%s %s %s(%s)%s"]:format(C_GREY, C_END, money(c.cost), C_GREY,
+    c.prof and (c.prof .. ", " .. who) or who, C_END) }
+  if c.profit then
+    out[2] = L["%sProfit if made and sold%s %s%s%s%s %safter the cut%s"]:format(C_GREY, C_END, c.profit >= 0 and C_UP or C_DOWN,
+      c.profit >= 0 and "+" or "-", money(math.abs(c.profit)), C_END, C_GREY, C_END)
+  end
+  return out
+end
+function builders.craftCost(S) return T.CraftLines(S.craft) end
+
+-- What making one unit of a crafted item costs and earns, or nil (not a product we know a recipe of, a material
+-- with no price). Prices follow the Crafts page's chains; the recipe is found through an index built once.
+function T.CraftFor(db, itemID)
+  local c = A.RecipeSources.CraftOf(db, itemID, A.Modules.On("recipes"))
+  if not c then return nil end
+  local buy, sell = A.Crafting.Chains(db)
+  local bd = A.Crafting.Breakdown(c.rec, buy, nil, sell)
+  if not bd.cost then return nil end
+  local q = c.rec.q or 1
+  c.cost = U.Round(bd.cost / q)
+  c.profit = bd.profit and U.Round(bd.profit / q) or nil
+  return c
+end
+
+-- Auctionator's lowest price now with the units listed (its last scan day's quantity) and when it was seen: the
+-- last scan's time on the day of a scan, else the day. nil without a price.
+function T.AHLowestFor(itemID, dbKey, now)
+  local H = A.History
+  if not H then return nil end
+  -- a version's own key (gr: gear) prices that version, as H.HomePriceOf does; else the item id
+  local price
+  if dbKey and dbKey ~= tostring(itemID) then price = H.HomePrice(nil, dbKey) -- no own price: no line, never the base item's
+  else price = H.HomePrice(itemID, dbKey) end
+  if not (price and price > 0) then return nil end
+  local a = { price = price }
+  local key = dbKey or (itemID and tostring(itemID))
+  local day = key and H.LastDay(key)
+  a.listed = day and H.AvailableOn(key, day) or nil
+  local days = H.AuctionAge(dbKey or itemID)
+  if days == 0 then
+    local t = H.LastScanTime()
+    a.t = t and t <= now and now - t < 86400 and t or nil
+  elseif days then
+    a.t = now - days * 86400
+  end
+  return a
+end
+
 function builders.convert(S) return T.ConvertText(S.convert) end
 function builders.crate(S) return S.crate end
 
@@ -484,7 +559,11 @@ function T.BuildLines(S, Mk, cfg, shift, now)
   local out, need = {}, {}
   for _, l in ipairs(T.LINES) do
     local mode = cfg.lines[l.key] or l.def
-    if mode ~= "off" then
+    -- a stack's vendor value is in the stack line: the plain Vendor line is for single items and for stacks whose stack
+    -- line is not shown now (off, or waiting for a key that is not held)
+    local stackShown = l.key == "vendorPrice" and S.stack and cfg.lines.stack ~= "off" and T.Visible(cfg.lines.stack, shift)
+      and T.StackText(S.stack)
+    if mode ~= "off" and not stackShown then
       local text = builders[l.key](S, Mk, cfg, now)
       if text then
         if not T.Visible(mode, shift) then need[mode] = true
@@ -527,6 +606,13 @@ function T.Gather(item, dbKey, cfg, now)
     extra.deValue = d and d.net and d or nil
   end
   if cfg.lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then extra.stack = T.StackValues(item, now, extra) end
+  if cfg.lines.ahLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
+  if cfg.lines.vendorPrice ~= "off" and item.itemID and A.History then -- BuildLines drops it where the stack line shows
+    extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)
+  end
+  if cfg.lines.craftCost ~= "off" and item.itemID and A.Modules.On("crafts") then
+    extra.craft = T.CraftFor(A.DB.Get(), item.itemID)
+  end
   if cfg.lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
   if cfg.lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
   if cfg.lines.market ~= "off" then

@@ -111,6 +111,17 @@ local function modePass(ctx, cell, pro, opts)
           settings.planInvest = 9700
           plan:Refresh()
           state("goldmaking plan low budget")
+          -- FAL-443: with filters set the bar carries the hidden count and Reset filters beside the summary (worst case:
+          -- the silver and copper amounts), and with every tool off the plan says so
+          local kinds, risk = settings.planKindsOff, settings.planRisk
+          settings.planKindsOff, settings.planRisk = { craft = true }, "medium"
+          plan:Refresh()
+          state("goldmaking plan low budget filters set")
+          settings.planInvest = saved
+          settings.planKindsOff = { buy = true, craft = true, de = true, vendor = true }
+          plan:Refresh()
+          state("goldmaking plan every tool off")
+          settings.planKindsOff, settings.planRisk = kinds, risk
           settings.planInvest = saved
           plan:Refresh()
         end
@@ -214,7 +225,7 @@ local function modePass(ctx, cell, pro, opts)
   end
 
   -- Farming (FAL-285, FAL-71): Gathering with a place open and a subzone picked, each detail tab, then Mobs & Drops
-  -- with a mob's Runs, an item picked and Find loot filled
+  -- with a mob's Runs, an item picked and Find loot filled, then Materials with a kind picked
   if openPage("farming", "farming") then
     local fp = view.pages.farming
     local savedView, savedRange = A.UI.Settings().farmingView, A.UI.Settings().range
@@ -251,7 +262,14 @@ local function modePass(ctx, cell, pro, opts)
       end
     end
     fp:Find("")
-    fp:SetView(savedView == "mobs" and "mobs" or "gathering")
+    -- Materials (FAL-441): every kind, then one kind picked
+    fp:SetView("materials")
+    if fp.view ~= "materials" then ctx.fail(mode .. " farming materials", "Farming did not switch to Materials") end
+    state("farming materials")
+    fp.materialChips.herb:Click()
+    state("farming materials herbs")
+    fp.materialChips.all:Click()
+    fp:SetView(savedView == "mobs" and "mobs" or savedView == "materials" and "materials" or "gathering")
     A.UI.SetRange(savedRange); A.UI.ChangedNow()
   end
 

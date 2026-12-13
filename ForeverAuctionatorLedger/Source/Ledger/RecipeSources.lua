@@ -103,6 +103,22 @@ function RS.TrainerRecipes(prof)
   return out
 end
 
+-- Product item -> the recipe item that teaches it (the lowest id when several do), from the static rows; built on
+-- first use. Recipes with no product or no materials (enchants) are not in it.
+local byProduct
+function RS.StaticByProduct(itemID)
+  if not byProduct then
+    byProduct = {}
+    local D = RS.Data()
+    for rid, raw in pairs(D and D.recipes or {}) do
+      local out = raw[5]
+      if out and raw[7] and (not byProduct[out] or rid < byProduct[out]) then byProduct[out] = rid end
+    end
+  end
+  local rid = byProduct[itemID]
+  return rid and RS.Static(rid) or nil
+end
+
 -- The vendors that sold a recipe item in game, newest first: { { npc, name, zone, price, currency, amount, t } }.
 function RS.Seen(db, itemID)
   local s = type(db.recipeSeen) == "table" and db.recipeSeen[itemID]
@@ -246,6 +262,29 @@ function RS.Recipe(db, row)
     return { o = row.out, q = row.outQty or 1, r = row.reagents, p = row.prof, th = row.th }
   end
   return nil
+end
+
+-- How a crafted item is made, for its tooltip: { rec (Crafting.Breakdown's recipe), prof, known = {chars that know the
+-- recipe}, chars } or nil. The recipe cache first (Crafting.ByProduct), then, with useStatic, the static rows.
+function RS.CraftOf(db, itemID, useStatic)
+  local spell, rec, prof = A.Crafting.ByProduct(db, itemID)
+  if spell then prof = rec.p
+  elseif useStatic then
+    local row = RS.StaticByProduct(itemID)
+    rec = row and RS.Recipe(db, row)
+    if rec and rec.o ~= itemID then rec = nil end
+    if not rec then return nil end
+    spell, prof = row.spell, row.prof
+  else
+    return nil
+  end
+  local chars, known = RS.Chars(db), {}
+  if spell then
+    for _, c in ipairs(chars) do
+      if RS.Knower(db, c)({ spell = spell }) then known[#known + 1] = c end
+    end
+  end
+  return { rec = rec, prof = prof, known = known, chars = chars }
 end
 
 local function lower(best, v)

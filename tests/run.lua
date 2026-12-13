@@ -2283,7 +2283,8 @@ do -- skins: theme lookup and the settings.skin migration
     eq(th.name, k, "theme " .. k .. " found")
     eq(T[k].label ~= nil, true, "theme " .. k .. " has a label")
     for _, tok in ipairs({ "bg", "panel", "border", "gold", "text", "muted", "dim", "green", "red", "label", "num", "line", "area", "grid", "hi",
-      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "badgeBg", "field", "fieldEdge" }) do
+      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "field", "fieldEdge",
+      "catAh", "catMail", "catTrade", "catQuest", "catVendor", "catLoot", "catSpend", "catOther" }) do
       eq(type(th.c[tok]), "table", "theme " .. k .. " colour " .. tok)
     end
     eq(th.btn ~= nil and th.nav ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
@@ -3006,6 +3007,7 @@ dofile("tests/deal_chime.lua")(A, eq, fresh, NOW)
 dofile("tests/window_fade.lua")(A, eq, fresh, NOW)
 dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_disenchant.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_lines.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)

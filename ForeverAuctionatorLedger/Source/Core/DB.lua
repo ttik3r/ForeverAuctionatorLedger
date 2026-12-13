@@ -163,12 +163,14 @@ function DB.MigrateSettings(s)
   s.planMinutes = nil -- Plan has no minutes cap any more
   s.planReserve = nil -- nor a reserve: an empty Invest box is all the gold on hand
   if s.planHorizon ~= "week" then s.planHorizon = nil end
+  if s.planRisk ~= "medium" and s.planRisk ~= "high" then s.planRisk = nil end -- Plan filter: lowest Confidence (nil = any)
+  if type(s.planKindsOff) ~= "table" or next(s.planKindsOff) == nil then s.planKindsOff = nil end -- Plan filter: tools turned off
   if s.showTab ~= nil then -- the Auction House tab became a side panel
     if s.showTab == false and s.ahPanel == nil then s.ahPanel = false end
     s.showTab = nil
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
-  if s.farmingView ~= "mobs" then s.farmingView = nil end -- Farming page view: Gathering (default) or Mobs & Drops
+  if s.farmingView ~= "mobs" and s.farmingView ~= "materials" then s.farmingView = nil end -- Farming page view: Gathering (default), Mobs & Drops or Materials
   if s.bagsView ~= "stash" then s.bagsView = nil end -- Bags page view: Sell action (default) or Stash
   if s.bagsWindow ~= 1 and s.bagsWindow ~= 3 then s.bagsWindow = nil end -- Bags change window in days: 7 (default), 1 or 3
   if s.bagsNoPct ~= true then s.bagsNoPct = nil end -- Bags % change: shown (default) or hidden by the % chip
