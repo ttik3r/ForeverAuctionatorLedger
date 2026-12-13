@@ -1,7 +1,9 @@
--- Profession cooldown tracker (AHL-68). The recipe scan (Recorder/Recipes.lua) records the seconds left
--- on a recipe's cooldown per character as an absolute time: AHLEDGER_DB.cooldowns[char][id] = { name, readyAt }.
--- id is the recipe id (or the recipe name when the client gives no id). Pure functions, no frames.
--- Shows in `/fal cd` and as one ready line at login (the Profession cooldown alerts module).
+-- Profession cooldown tracker (AHL-68, FAL-442). The recipe scan (Recorder/Recipes.lua) records each cooldown recipe a
+-- character knows as an absolute time: AHLEDGER_DB.cooldowns[char][id] = { name, readyAt, len, est }, kept while the
+-- cooldown is ready. len = the cooldown's length in seconds (the client's, else the longest time left seen, est = true).
+-- id is the recipe id (or the recipe name when the client gives no id). Shows in `/fal cd`, as one ready line at login
+-- (the Profession cooldown alerts module) and, priced, in the Crafts tool's Cooldowns list (CD.Rows: profit per
+-- cooldown and per day, and for a recipe nobody knows yet the days its price takes to pay back). Pure functions, no frames.
 local A = AHLedger
 local L = A.L
 local CD = {}
@@ -17,23 +19,32 @@ function CD.Left(sec)
   return L["%ss"]:format(sec)
 end
 
--- Record the seconds left on one cooldown. remaining <= 0 means ready: the entry is dropped.
-function CD.Record(db, char, id, name, remaining, now)
+-- Record one cooldown recipe: remaining = the seconds left on it, len = the cooldown's length in seconds when the client
+-- gives it. A known cooldown recipe is kept while it is ready (its entry says so: readyAt in the past), so the list can
+-- price it. A recipe with nothing left and no length that was never recorded is not a cooldown recipe: nothing is stored.
+-- The length is the client's (len); else the longest time left seen so far, flagged est = true as it only grows
+-- toward the real length. Entries from before lengths were kept hold { name, readyAt } and gain them on the next record.
+function CD.Record(db, char, id, name, remaining, now, len)
   if not (db and char and id) then return end
   local left = tonumber(remaining) or 0
-  local byChar = db.cooldowns
-  if left <= 0 then
-    local list = byChar and byChar[char]
-    if list then
-      list[id] = nil
-      if next(list) == nil then byChar[char] = nil end
-    end
-    return
+  len = tonumber(len)
+  if len and len <= 0 then len = nil end
+  local list = db.cooldowns and db.cooldowns[char]
+  local e = list and list[id]
+  if type(e) ~= "table" then e = nil end
+  if not e then
+    if left <= 0 and not len then return end
+    db.cooldowns = db.cooldowns or {}
+    list = db.cooldowns[char] or {}
+    db.cooldowns[char] = list
+    e = {}
+    list[id] = e
   end
-  db.cooldowns = db.cooldowns or {}
-  local list = db.cooldowns[char] or {}
-  db.cooldowns[char] = list
-  list[id] = { name = name or tostring(id), readyAt = now + left }
+  e.name = name or e.name or tostring(id)
+  if left > 0 then e.readyAt = now + left
+  else e.readyAt = math.min(tonumber(e.readyAt) or now, now) end -- the client says it is ready now
+  if len then e.len, e.est = len, nil
+  elseif left > 0 and (not e.len or (e.est and left > e.len)) then e.len, e.est = left, true end
 end
 
 -- Forget one cooldown (the entry is removed; nothing else changes).
@@ -44,12 +55,17 @@ function CD.Forget(db, char, id)
   if next(list) == nil then db.cooldowns[char] = nil end
 end
 
--- Rows { char, id, name, readyAt, ready }, ready ones first, then the soonest to be ready.
+-- Rows { char, id, name, readyAt, ready, len, est }, ready ones first, then the soonest to be ready. len (seconds, may
+-- be nil on an entry from an older version) is the cooldown's length; est = it is a guess from the time left when
+-- first seen.
 function CD.List(db, now)
   local rows = {}
   for char, list in pairs((db and db.cooldowns) or {}) do
     for id, e in pairs(list) do
-      rows[#rows + 1] = { char = char, id = id, name = e.name, readyAt = e.readyAt, ready = e.readyAt <= now }
+      if type(e) == "table" and type(e.readyAt) == "number" then
+        rows[#rows + 1] = { char = char, id = id, name = e.name, readyAt = e.readyAt, ready = e.readyAt <= now,
+          len = type(e.len) == "number" and e.len > 0 and e.len or nil, est = e.est == true }
+      end
     end
   end
   table.sort(rows, function(a, b)
@@ -79,6 +95,106 @@ function CD.ReadyLine(db, now)
   end
   if #names == 0 then return nil end
   return L["Profession cooldown ready: %s."]:format(table.concat(names, ", "))
+end
+
+-- ## Profit ---------------------------------------------------------------------------------------------------------
+
+local DAY = 86400
+
+-- Profit per day of a craft made every time its cooldown (len seconds) ends, rounded to copper; nil without either.
+function CD.PerDay(profit, len)
+  if type(profit) ~= "number" or type(len) ~= "number" or len <= 0 then return nil end
+  return math.floor(profit * DAY / len + 0.5)
+end
+
+-- Days of cooldown profit (perDay copper a day) that earn back a recipe's price, rounded up, at least 1; nil when either is
+-- missing or the craft makes no money. The recipe is learned once, so its price is paid once; later cooldowns are profit.
+function CD.PaybackDays(price, perDay)
+  if type(price) ~= "number" or price <= 0 or type(perDay) ~= "number" or perDay <= 0 then return nil end
+  return math.max(1, math.ceil(price / perDay))
+end
+
+-- A spell's base cooldown in seconds as the client gives it, memoised (the recipe data names a thousand spells).
+CD.baseLen = {}
+local function baseLen(spell)
+  local v = CD.baseLen[spell]
+  if v == nil then
+    v = A.Recipes.BaseSeconds(spell)
+    CD.baseLen[spell] = v
+  end
+  return v
+end
+
+-- Rows of the Cooldowns list: one per cooldown recipe a character knows, then the cooldown recipes (in the recipe data of
+-- the professions your characters have) that none of them knows yet when unlearned is true. buy, sell: Crafting.Chains;
+-- ahPrice(itemID) -> the Auctionator price of a recipe item; nameOf(itemID) -> a recipe item's name or nil (loading).
+-- Row: { id, kind = "known" | "unlearned", char (known), name, itemID (the product), readyAt, ready, len, est, profit
+-- (copper per craft after the AH cut, nil without prices), cost, net (what the product sells for after the cut),
+-- perDay, reason (why there is no profit); unlearned rows add recipeItemID, price (what the recipe costs), payback (days),
+-- prof, skill, where, classic, source }. Unsorted.
+function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned)
+  local C, RS = A.Crafting, A.RecipeSources
+  local rows, byRecipe, byName = {}, {}, nil
+  local function quote(rec)
+    local q = byRecipe[rec]
+    if not q then
+      local bd = C.Breakdown(rec, buy, nil, sell)
+      q = { profit = bd.profit, cost = bd.cost, net = bd.net, reason = bd.reason, itemID = rec.o }
+      byRecipe[rec] = q
+    end
+    return q
+  end
+  local function recipeOf(id, name)
+    local own = db.recipes
+    if type(own) ~= "table" then return nil end
+    local rec = type(id) == "number" and own[id]
+    if type(rec) == "table" then return rec end
+    if not byName then -- an entry keyed by name (the client gave no recipe id): match the cached recipe by name
+      byName = {}
+      for _, r in pairs(own) do if type(r) == "table" and type(r.n) == "string" then byName[r.n] = r end end
+    end
+    return byName[name]
+  end
+  local knownSpell = {}
+  for _, c in ipairs(CD.List(db, now)) do
+    local rec = recipeOf(c.id, c.name)
+    local q = rec and quote(rec)
+    if type(c.id) == "number" then knownSpell[c.id] = true end
+    rows[#rows + 1] = { kind = "known", char = c.char, name = tostring(c.name), itemID = q and q.itemID, readyAt = c.readyAt,
+      ready = c.ready, len = c.len, est = c.est, profit = q and q.profit, cost = q and q.cost, net = q and q.net,
+      perDay = q and CD.PerDay(q.profit, c.len), reason = q and q.reason or L["not cached: open its profession window"] }
+  end
+  local D = unlearned and RS.Data()
+  if D then
+    local chars = RS.Chars(db)
+    local profs, knowers, skills = {}, {}, {}
+    for _, p in ipairs(D.profs) do
+      for _, c in ipairs(chars) do
+        if C.Skill(db, c, p) then profs[p] = true; break end
+      end
+    end
+    for itemID, raw in pairs(D.recipes) do
+      -- cheapest tests first: a profession of yours, a product and materials, a spell the client gives a cooldown
+      local len = profs[D.profs[raw[1]]] and raw[5] and raw[7] and not knownSpell[raw[4]] and baseLen(raw[4]) or 0
+      if len > 0 then
+        local row = RS.Get(db, itemID)
+        local known = RS.Who(db, row, chars, knowers, skills)
+        local rec = #known == 0 and RS.Recipe(db, row)
+        if rec then
+          local q = quote(rec)
+          local price = RS.Price(row, ahPrice and ahPrice(itemID))
+          local perDay = CD.PerDay(q.profit, len)
+          local where, classic = RS.WhereText(row)
+          rows[#rows + 1] = { kind = "unlearned", name = nameOf and nameOf(itemID) or L["Item %s"]:format(itemID), itemID = q.itemID,
+            recipeItemID = itemID, len = len, profit = q.profit, cost = q.cost, net = q.net, reason = q.reason, perDay = perDay,
+            price = price, payback = CD.PaybackDays(price, perDay), prof = row.prof, skill = row.skill, where = where,
+            classic = classic, source = RS.SourceLabel(row) }
+        end
+      end
+    end
+  end
+  for i, r in ipairs(rows) do r.id = i end
+  return rows
 end
 
 -- The Profession cooldown alerts module (A.Modules, "cooldowns"): off, nothing records a cooldown, the login line is

@@ -4222,6 +4222,100 @@ do
   checkNoErrors("can learn done")
 end
 
+-- Crafts > Cooldowns (FAL-442): every cooldown your characters know with its profit per craft and per day, and the
+-- cooldown recipes none of them has learned with the days they take to pay back; opened by the Crafts bar's Cooldowns
+-- button, holds at the minimum window size and the largest text in every skin; a row opens its product in Market
+do
+  local db, M, Sk, CD = A.DB.Get(), A.Modules, A.UI.Skin, A.Cooldowns
+  local H = A.History
+  local mooncloth, owner = 18560, nil
+  for c, list in pairs(db.cooldowns) do if list[mooncloth] then owner = c end end
+  check(owner ~= nil, "the dummy data has a Mooncloth cooldown")
+  local savedRec, savedEntry, savedHome, savedBase = db.recipes[mooncloth], db.cooldowns[owner][mooncloth], H.HomePrice, GetSpellBaseCooldown
+  -- Mooncloth cached and priced (Felcloth x2 in, one bolt out), a 4 day cooldown; the Essence of Fire transmute
+  -- (recipe item 13482, spell 17559) is a cooldown recipe none of the dummy characters knows
+  db.recipes[mooncloth] = { n = "Mooncloth", o = 14342, q = 1, r = { { 14256, 2 } }, p = "Tailoring", kb = { [owner] = true } }
+  db.cooldowns[owner][mooncloth] = { name = "Mooncloth", readyAt = time() + 3 * 86400, len = 4 * 86400 }
+  local PRICE = { [14256] = 20000, [14342] = 120000, [7082] = 1000, [7078] = 6000 }
+  H.HomePrice = function(id, ...) return PRICE[id] or savedHome(id, ...) end
+  GetSpellBaseCooldown = function(spell) if spell == 17559 then return 86400 * 1000, 0 end return 0, 0 end
+  CD.baseLen = {}
+  goTo("Goblinomics", "goldmaking")
+  dp:SetMode("crafts"); dp:CloseCraft(); dp.learnOpen, dp.targetsOpen, dp.cdOpen = nil, nil, nil
+  M.Set("cooldowns", true); dp:Refresh(); tickSeconds(0.3)
+  local cb, cl = dp.cooldownsButton, dp.cooldowns
+  check(visible(cb), "the Crafts bar should show Cooldowns")
+  click(cb, "Cooldowns"); tickSeconds(0.3); checkNoErrors("cooldowns open")
+  check(dp.cdOpen and cl.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.learn.frame:IsShown(), "Cooldowns should open over the crafts list")
+  check(not visible(dp.minProfitButton) and not visible(dp.createButton), "Min profit and the crafts list button belong to the crafts list")
+  local function rowOf(pred) for _, r in ipairs(cl.rows) do if pred(r) then return r end end end
+  local moon = rowOf(function(r) return r.name == "Mooncloth" end)
+  local gold = rowOf(function(r) return r.name == "Transmute: Iron to Gold" end)
+  local unlearned = rowOf(function(r) return r.kind == "unlearned" and r.recipeItemID == 13482 end)
+  check(moon and gold and unlearned, "Cooldowns lists the known cooldowns and the recipe nobody has learned")
+  local expectProfit = A.Market.AfterCut(PRICE[14342], nil, A.Util.Cut()) - 2 * PRICE[14256]
+  check(moon and moon.profit == expectProfit and moon.perDay == math.floor(expectProfit / 4 + 0.5), "Mooncloth: profit per craft and per day over its 4 day cooldown")
+  check(unlearned and unlearned.len == 86400 and unlearned.price == 15000, "the unlearned recipe takes its length from the client and its price from the data")
+  local t = visibleTexts()
+  check(t:find("CHARACTER", 1, true) and t:find("RECIPE", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "Cooldowns headers not drawn")
+  check(t:find("Mooncloth", 1, true) and t:find("Ready", 1, true) and t:find("Not learned", 1, true), "Cooldowns rows: the recipe, Ready and Not learned are drawn")
+  check(gold and gold.ready, "a recipe whose time passed is ready")
+  local shown = rowWhere(function(d) return d.name == "Mooncloth" end)
+  check(shown ~= nil, "the Mooncloth row is drawn")
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function inside(a, b) return a[1] >= b[1] - 1 and a[3] <= b[3] + 1 and a[2] >= b[2] - 1 and a[4] <= b[4] + 1 end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local w0, h0 = win:GetSize()
+  local largest = 0
+  for _, ts in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, ts.offset) end
+  for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+    for _, text in ipairs({ 0, largest }) do
+      Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(text); tickSeconds(0.3)
+      dp:Refresh(); tickSeconds(0.2)
+      local where = skin .. " 840x498 text +" .. text
+      checkNoErrors("cooldowns " .. where)
+      local page, lr, br = rect(dp.frame), rect(cl.frame), rect(cb)
+      check(lr and inside(lr, page), "cooldowns " .. where .. ": the list leaves the page")
+      check(br and inside(br, page), "cooldowns " .. where .. ": the Cooldowns button leaves the page")
+      for _, other in ipairs({ dp.targetsButton, dp.learnButton, dp.helpButton }) do
+        if visible(other) then check(not overlaps(br, rect(other)), "cooldowns " .. where .. ": Cooldowns overlaps " .. tostring(textOf(other))) end
+      end
+      check(lr and br and lr[4] <= br[2] + 1, "cooldowns " .. where .. ": the list starts under the bar's buttons")
+      check(rowWhere(function(d) return d.name == "Mooncloth" end) ~= nil, "cooldowns " .. where .. ": no row drawn")
+      local hw = 0
+      for i, h in ipairs(cl.list.headers) do if h:IsShown() then hw = hw + (cl.list.w[i] or 0) end end
+      check(hw <= lr[3] - lr[1] + 1, "cooldowns " .. where .. ": the columns are wider than the list")
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  dp:Refresh(); tickSeconds(0.2)
+  local mv = view.pages.market
+  local sel0 = mv.sel
+  click(rowWhere(function(d) return d.name == "Mooncloth" end), "cooldowns row"); tickSeconds(0.2)
+  check(view.page == "market", "a Cooldowns row should open its product in Market")
+  mv:Select(sel0)
+  goTo("Crafts", "goldmaking"); tickSeconds(0.2)
+  check(cl.frame:IsShown(), "Cooldowns stays open after Market")
+  click(dp.learnButton, "Can learn over Cooldowns"); tickSeconds(0.2)
+  check(not dp.cdOpen and not cl.frame:IsShown() and dp.learn.frame:IsShown(), "Can learn should replace Cooldowns")
+  click(dp.learnButton, "Can learn closed"); tickSeconds(0.2)
+  click(cb, "Cooldowns again"); tickSeconds(0.2)
+  click(dp.targetsButton, "Targets over Cooldowns"); tickSeconds(0.2)
+  check(not dp.cdOpen and not cl.frame:IsShown() and dp.targets.frame:IsShown(), "Targets should replace Cooldowns")
+  click(dp.targetsButton, "Targets closed"); tickSeconds(0.2)
+  click(cb, "Cooldowns once more"); tickSeconds(0.2)
+  M.Set("recipes", false); dp:Refresh(); tickSeconds(0.2)
+  check(cl.frame:IsShown() and not rowOf(function(r) return r.kind == "unlearned" end), "Recipe sources off: the list drops the unlearned recipes")
+  M.Set("recipes", true)
+  M.Set("cooldowns", false); dp:Refresh(); tickSeconds(0.2)
+  check(not visible(cb) and not cl.frame:IsShown() and dp.clist.frame:IsShown(), "Cooldown alerts off: no Cooldowns button or list")
+  M.Set("cooldowns", true); dp:Refresh(); tickSeconds(0.2)
+  check(visible(cb) and not dp.cdOpen, "Cooldown alerts on: the button is back, the list closed")
+  db.recipes[mooncloth], db.cooldowns[owner][mooncloth], H.HomePrice, GetSpellBaseCooldown = savedRec, savedEntry, savedHome, savedBase
+  CD.baseLen = {}
+  checkNoErrors("cooldowns done")
+end
+
 -- Plan (AHL-105): buys and crafts ranked by return and filled within the gold to invest; read-only, the detail
 -- panel's button opens the tool
 do
@@ -4611,7 +4705,7 @@ do
   -- FAL-346: the (?) comes and goes with the info line; the bar buttons move with it at once, not on the next refresh
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
-  local barButtons = { dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton }
+  local barButtons = { dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.cooldownsButton, dp.riskyButton }
   dp:SetInfo("")
   check(not dp.helpButton:IsShown(), "(?) hidden with no info line")
   dp:SetInfo("First sentence. Second sentence.")
@@ -5200,7 +5294,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.minProfitBox, dp.maxPriceBox, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.riskyButton, dp.minProfitBox, dp.maxPriceBox, dp.learnButton, dp.cooldownsButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
           dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
