@@ -169,6 +169,7 @@ SE.NO_CONTROL = {
   bagsView = "the Bags page's own view switch (Sell action, Stash)",
   bagsWindow = "the Bags page's own change window switch (24h, 72h, 7d)",
   bagsNoPct = "the Bags page's own % chip",
+  bagsNoNames = "the Bags page's own person chip (Stash character names)",
   columns = "list column widths, hidden columns and column order (drag a header edge, right-click a header; Reset columns there)",
   statsSection = "the Stats page's own section",
   planInvest = "typed on the Plan page, with Quick and Week",
