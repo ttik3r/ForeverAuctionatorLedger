@@ -375,6 +375,71 @@ do
     check(fp.detailLists.trips.frame:IsShown() and not fp.detailLists.items.frame:IsShown(), "the Trips tab shows the trips")
     click(visibleButton("What to gather"), "What to gather tab"); tickSeconds(0.2)
     check(fp.detailLists.what.frame:IsShown(), "the What to gather tab shows its list")
+    do -- FAL-454: a 7d trend and a confidence on each row, the reasons in the tooltip, low confidence dimmed and not hidden
+      local wl0 = fp.detailLists.what
+      local idx = {}
+      for i, col in ipairs(wl0.columns) do idx[col.key] = i end
+      check(idx.trend and idx.conf and not wl0.off[idx.conf] and visibleTexts():upper():find("CONFIDENCE", 1, true), "What to gather has a Confidence column")
+      check(wl0.off[idx.perDay] == false or wl0.off[idx.trend] == true, "7d gives way before Sold/day when the pane is narrow")
+      local wide0 = { win:GetSize() }
+      win:SetSize(1300, 700); tickSeconds(0.3) -- room for every column
+      local up = visibleTexts():upper()
+      check(not wl0.off[idx.trend] and up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "What to gather shows its 7d and Confidence columns")
+      local graded, lows = 0, 0
+      for _, e in ipairs(PG.frameOrder()) do
+        local d = e.f._pgData
+        if d and d.itemID and d.conf and visible(e.f) and e.f._parent and e.f._parent._cname == "ScrollBox" then
+          graded = graded + 1
+          if d.conf == "low" then lows = lows + 1 end
+        end
+      end
+      check(graded > 0, "What to gather grades its rows")
+      local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
+      if crow then
+        local d = crow._pgData
+        check(d.conf == "high" or d.conf == "medium" or d.conf == "low", "a row's confidence is a level: " .. tostring(d.conf))
+        crow:GetScript("OnEnter")(crow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true) and tip:find("a day", 1, true),
+          "a What to gather row's tooltip lists the reasons: " .. tip)
+        local dim = A.UI.Skin.Color("x", "dim"):match("^(|c%x+)")
+        local colText = {}
+        for i, col in ipairs(fp.detailLists.what.columns) do colText[col.key] = crow.cells[i] and crow.cells[i].fs and crow.cells[i].fs:GetText() or nil end
+        check(colText.conf and colText.conf:find(A.Util.ConfText(d.conf), 1, true), "the Confidence cell names the level: " .. tostring(colText.conf))
+        check(colText.trend ~= nil, "the 7d cell shows a trend or a dash")
+        check((d.conf == "low") == ((colText.item or ""):sub(1, #dim) == dim), "only a low-confidence row's name is dimmed")
+      end
+      -- a low-confidence row is dimmed in every cell but stays listed, the tooltip says why; a high one is not dimmed
+      local wl = fp.detailLists.what
+      local mk = function(id, name, conf, trend) return { itemID = id, itemName = name, price = 1000, perDay = 4, gold = 4000, trend = trend,
+        conf = conf, confRank = conf == "low" and 1 or 3, info = { days = 2, sigma = 0.7, demand = 4, change = trend, checks = {} } } end
+      wl:SetRows({ mk(2589, "Linen Cloth", "high", 0.05), mk(2592, "Wool Cloth", "low", -0.12) })
+      tickSeconds(0.1)
+      local dim = A.UI.Skin.Color("x", "dim"):match("^(|c%x+)")
+      local function cellsOf(row)
+        local t = {}
+        for i, col in ipairs(wl.columns) do t[col.key] = row.cells[i] and row.cells[i].fs and row.cells[i].fs:GetText() or "" end
+        return t
+      end
+      local lowRow = rowWhere(function(d) return d.conf == "low" end)
+      local highRow = rowWhere(function(d) return d.conf == "high" end)
+      check(lowRow and highRow, "a low and a high confidence row are both listed")
+      if lowRow and highRow then
+        local lo, hi = cellsOf(lowRow), cellsOf(highRow)
+        for _, key in ipairs({ "item", "price", "trend", "gold" }) do
+          check(lo[key]:sub(1, #dim) == dim, "a low-confidence row's " .. key .. " cell is dimmed: " .. lo[key])
+        end
+        check(lo.trend:find("-12%", 1, true), "the 7d cell shows the trend with its sign: " .. lo.trend)
+        check(hi.trend:find("+5%", 1, true) and hi.trend:sub(1, #dim) ~= dim, "a high-confidence trend keeps its colour: " .. hi.trend)
+        check(hi.item:sub(1, #dim) ~= dim and hi.price:sub(1, #dim) ~= dim, "a high-confidence row is not dimmed")
+        lowRow:GetScript("OnEnter")(lowRow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("2 of the last 30 days have a price", 1, true) and tip:find("Volatile price", 1, true) and tip:find("dimmed", 1, true),
+          "the low row's tooltip gives the reasons and says it is dimmed: " .. tip)
+      end
+      fp:RefreshDetail(); tickSeconds(0.1)
+      win:SetSize(wide0[1], wide0[2]); tickSeconds(0.3)
+    end
     click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
   end
   -- FAL-378: at the smallest windows, every zone and subzone name shows whole in Where (the column grows to the longest
@@ -597,6 +662,40 @@ do
     for _, r in ipairs(all or {}) do kinds[r.kind] = (kinds[r.kind] or 0) + 1 end
     check(kinds.herb and kinds.ore, "the dummy prices hold herbs and ore")
     check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS NORMAL", 1, true), "Materials shows its columns")
+    do -- FAL-454: a 7d trend and a confidence on each material, the reasons in the tooltip, a sort by confidence
+      local up = visibleTexts():upper()
+      check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "Materials shows its 7d and Confidence columns")
+      local graded = 0
+      for _, r in ipairs(all) do
+        check(r.conf == "high" or r.conf == "medium" or r.conf == "low", "every material has a confidence level: " .. tostring(r.conf))
+        check(r.confRank == (r.conf == "high" and 3 or r.conf == "medium" and 2 or 1), "and its rank")
+        if r.trend ~= nil then graded = graded + 1; check(type(r.trend) == "number", "a trend is a fraction") end
+      end
+      check(graded > 0, "some materials have a 7-day trend in the dummy prices")
+      local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
+      check(crow, "a material row is shown")
+      if crow then
+        crow:GetScript("OnEnter")(crow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true), "a Materials row's tooltip lists the reasons: " .. tip)
+      end
+      for i, col in ipairs(fp.materials.columns) do
+        if col.key == "conf" then
+          click(fp.materials.headers[i], "Confidence header"); tickSeconds(0.2)
+          check(fp.materials.sortKey == "conf", "the Confidence header sorts the list")
+          local up_, down_ = true, true
+          for k = 2, #fp.mRows do
+            if fp.mRows[k].confRank > fp.mRows[k - 1].confRank then down_ = false end
+            if fp.mRows[k].confRank < fp.mRows[k - 1].confRank then up_ = false end
+          end
+          check(up_ or down_, "the list is in order of confidence")
+          for j, c2 in ipairs(fp.materials.columns) do
+            if c2.key == "gold" then click(fp.materials.headers[j], "Per day header"); tickSeconds(0.2) end
+          end
+          check(fp.materials.sortKey == "gold", "back to the gold a day order")
+        end
+      end
+    end
     check(fp.materialNote:GetText():find(tostring(#all) .. " items", 1, true), "the note counts the items: " .. tostring(fp.materialNote:GetText()))
     -- a kind chip only filters
     local cache0 = fp.mat
@@ -685,9 +784,49 @@ do
           if b:IsShown() then check(b:GetRight() <= fx + fw + 0.5 and b:GetLeft() >= fx - 0.5, where .. ": a chip leaves the page") end
           prev = b
         end
+        -- FAL-454: the new columns fit: every shown header is inside the list, none overlaps the next, and the
+        -- Item column keeps room for a name; at the smallest window the droppable columns give way instead
+        local shownH = {}
+        for i, col in ipairs(fp.materials.columns) do
+          if not fp.materials.off[i] then shownH[#shownH + 1] = { key = col.key, b = fp.materials.headers[i] } end
+        end
+        local pv
+        for _, h in ipairs(shownH) do
+          check(h.b:GetLeft() >= lst:GetLeft() - 0.5 and h.b:GetRight() <= lst:GetRight() + 0.5, where .. ": the " .. h.key .. " header leaves the list")
+          if pv then check(h.b:GetLeft() >= pv.b:GetRight() - 0.5, where .. ": the " .. h.key .. " header overlaps " .. pv.key) end
+          if h.key == "item" then check(h.b:GetWidth() >= 100, where .. ": the Item column is squeezed to " .. h.b:GetWidth()) end
+          pv = h
+        end
+        check(shownH[1] and shownH[1].key == "item" and #shownH >= 4, where .. ": Materials keeps Item and at least three more columns")
         checkNoErrors(where)
       end
     end
+    -- What to gather (FAL-454): the same on the detail tab of Gathering, at the smallest window and the largest text
+    click(visibleButton("Gathering"), "Gathering for the What tab"); tickSeconds(0.3)
+    click(visibleButton("What to gather"), "What to gather tab for layout"); tickSeconds(0.3)
+    local wl = fp.detailLists.what
+    for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
+      win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3])
+      for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+        Sk.SetTheme(skin); tickSeconds(0.3)
+        local where = skin .. " " .. cell[1] .. "x" .. cell[2] .. " What to gather"
+        local pv
+        for i, col in ipairs(wl.columns) do
+          if not wl.off[i] then
+            local b = wl.headers[i]
+            check(b:GetLeft() >= wl.frame:GetLeft() - 0.5 and b:GetRight() <= wl.frame:GetRight() + 0.5, where .. ": the " .. col.key .. " header leaves the list")
+            if pv then check(b:GetLeft() >= pv:GetRight() - 0.5, where .. ": the " .. col.key .. " header overlaps the one before") end
+            if col.key == "item" then check(b:GetWidth() >= 80, where .. ": the Item column is squeezed to " .. b:GetWidth()) end
+            pv = b
+          end
+        end
+        check(not wl.off[1] and not wl.off[#wl.columns - 1], where .. ": Item and Per day stay")
+        checkNoErrors(where)
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    click(visibleButton("Items got"), "Items got after What layout"); tickSeconds(0.2)
+    click(visibleButton("Materials"), "back to Materials"); tickSeconds(0.3)
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
     -- clean up: no trace on the watchlist, back on Gathering
     sset.watchGroups = groups0
@@ -834,8 +973,17 @@ do -- FAL-457/458: a source's colour is its skin's category colour, apart from t
       end
     end
     local kc = otherBadge and Sk.CatColor(otherBadge._kind)
-    check(otherBadge and rgbIs(otherBadge.bg._color, kc) and rgbIs(otherBadge.edge._color, kc),
-      skin .. ": a source badge's tint does not follow the skin")
+    local bg, edge = otherBadge and otherBadge.bg._color, otherBadge and otherBadge.edge.c1
+    if Sk.theme.badge == "outline" then -- Stone, Classic: badgeBg inside a 1 px border in the colour
+      check(otherBadge and rgbIs(bg, C.badgeBg) and rgbIs(edge, kc) and (edge[4] or 1) == 1,
+        skin .. ": an outlined source badge is not a border in its category colour")
+    else -- Terminal, EllesmereUI: a 20% tint of the colour, no border
+      check(otherBadge and rgbIs(bg, kc) and math.abs((bg[4] or 1) - 0.2) < 0.01 and edge and (edge[4] or 1) == 0,
+        skin .. ": a filled source badge is not a 20% tint of its category colour")
+    end
+    local tr, tg, tb
+    if otherBadge then tr, tg, tb = otherBadge.text:GetTextColor() end
+    check(otherBadge and rgbIs({ tr, tg, tb }, kc), skin .. ": a source badge's label is not its category colour")
   end
   Sk.SetTheme("stone"); tickSeconds(0.3)
 end
@@ -3844,6 +3992,60 @@ do
     A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (data back)"); tickSeconds(0.4)
     check(first and dp.rows[1] and dp.rows[1].recipeID == first.recipeID, "the craft is back once its data is trusted")
   end
+  -- FAL-447: Known recipes only (on by default) lists the recipes a character knows; off adds the ones no character knows
+  -- (Unlearned in Known by), and their detail says what the recipe costs and in how many crafts it pays back
+  do
+    local RS, db = A.RecipeSources, A.DB.Get()
+    local set = db.settings
+    local base = dp.rows[1]
+    local taught = {}
+    for k, v in pairs(RS.Get(db, 2598)) do taught[k] = v end
+    taught.cost = 5000
+    local realUnlearned = RS.Unlearned
+    RS.Unlearned = function()
+      return { { id = -9001, itemID = 2598, row = taught, can = { "Tester-Realm" },
+        recipe = { o = base.recipe.o, q = base.recipe.q, r = base.recipe.r, p = base.recipe.p } } }
+    end
+    A.Data.Changed(); dp:Refresh(); tickSeconds(0.3)
+    check(visible(dp.knownButton) and dp.knownButton:GetText() == "Known recipes only", "Crafts should show the Known recipes only button")
+    check(visibleTexts():find("KNOWN BY", 1, true) and visibleTexts():find("TRUST", 1, true), "the crafts list should head Known by and Trust")
+    check(not visibleTexts():find("RECIPE", 1, true) and not visibleTexts():find("PAYS BACK", 1, true), "Recipe and Pays back columns belong to the unlearned view")
+    local known
+    for _, r in ipairs(dp.rows) do
+      check(not r.unlearned, "with Known recipes only on, no row is unlearned")
+      if r.who or r.trust then known = r end
+    end
+    check(known and known.trust, "a known row carries the trust of its product")
+    click(dp.knownButton, "Known recipes only (off)"); tickSeconds(0.4)
+    checkNoErrors("crafts known off")
+    check(set.craftUnlearned == true, "the button should turn Known recipes only off")
+    dp.clist.sortKey, dp.clist.sortAsc = "recipePrice", true; dp:Refresh(); tickSeconds(0.2)
+    local un
+    for _, r in ipairs(dp.rows) do if r.unlearned then un = r end end
+    check(un and un.recipePrice and un.recipePrice <= 5000 and un.payback == RS.Payback(un.recipePrice, un.profit), "the unlearned craft should have a recipe price and payback")
+    local shownTexts = visibleTexts()
+    check(shownTexts:find("Unlearned", 1, true), "the list should show Unlearned in Known by (rows " .. #dp.rows .. ", drawn " .. tostring(rowWhere(function(d) return d.unlearned end) ~= nil) .. "): " .. shownTexts:sub(1, 900))
+    check(shownTexts:find("RECIPE", 1, true) and shownTexts:find("PAYS", 1, true), "the list should head Recipe and Pays back")
+    for _, r in ipairs(dp:PlanCrafts()) do check(not r.unlearned, "Plan must not weigh an unlearned craft") end
+    click(rowWhere(function(d) return d.unlearned end), "unlearned craft row"); tickSeconds(0.2)
+    local t = visibleTexts()
+    check(dp.craftDetail.frame:IsShown() and t:find("Unlearned recipe:", 1, true) and t:find("Recipe costs ", 1, true)
+      and t:find("Pays back: ", 1, true), "the unlearned craft's detail should say the recipe price and payback: " .. t)
+    check(t:find("Sale options:", 1, true) and t:find("vendor", 1, true), "the detail should compare the AH with the vendor")
+    checkNoErrors("unlearned craft detail")
+    dp:CloseCraft()
+    click(dp.knownButton, "Known recipes only (on)"); tickSeconds(0.4)
+    check(not set.craftUnlearned, "the button should turn Known recipes only back on")
+    for _, r in ipairs(dp.rows) do check(not r.unlearned, "Known recipes only on hides the unlearned craft again") end
+    check(not rowWhere(function(d) return d.unlearned end), "no unlearned row is drawn when Known recipes only is on")
+    click(rowWhere(function(d) return d.recipe ~= nil end), "known craft row"); tickSeconds(0.2)
+    t = visibleTexts()
+    check(t:find("Sale options:", 1, true) and not t:find("Unlearned recipe:", 1, true), "a known craft's detail has sale options and no recipe line")
+    dp:CloseCraft()
+    RS.Unlearned = realUnlearned
+    dp.clist.sortKey, dp.clist.sortAsc = "profit", false
+    A.Data.Changed(); dp:Refresh(); tickSeconds(0.2); checkNoErrors("crafts known filter end")
+  end
   -- Min profit hides recipes under it; off brings every row back
   do
     local before, st, below = #dp.rows, A.DB.Get().settings, 0
@@ -3885,7 +4087,8 @@ do
     check(arow, "the dummy recipes have a craft priced from Auctionator alone")
     if arow then
       arow:GetScript("OnEnter")(arow); local tip = tipText(); GameTooltip:Hide()
-      check(tip:find("per craft", 1, true) and not tip:find("Prices from", 1, true),
+      -- the trust lines may say "Prices from today."; the Prices from line names sources
+      check(tip:find("per craft", 1, true) and not tip:gsub("Prices from today", ""):find("Prices from", 1, true),
         "an all-Auctionator craft's tooltip should have no Prices from line: " .. tip)
       local rec, H, Mk, Cost = arow._pgData.recipe, A.History, A.Market, A.Cost
       local mat, realHome, realFair, realBasis = rec.r[1][1], H.HomePrice, Mk.FairPrice, Cost.Basis
@@ -4139,6 +4342,11 @@ do
     { "missing price", row, A.Crafting.Breakdown(row.recipe, function(id) if id ~= row.recipe.r[1][1] then return priced(id) end end, 0.05, priced, { heldOf = function() return 0 end }) },
     { "eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -1 },
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "unlearned eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 0, recipeID = -2,
+        unlearned = true, recipePrice = 123456, payback = 12, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598), can = { "Alpha-Realm", "Beta-Realm" }, ah = 120000 } },
+      A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "unlearned", { itemName = "Potion", itemID = row.itemID, recipe = row.recipe, canCraft = 0, recipeID = -3,
+        unlearned = true, recipePrice = 5000, payback = 1, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598) } }, dp:CraftBreakdown(row) },
   }
   check(cases[2][3].profit == nil and cases[2][3].reason, "the missing-price breakdown should have no profit")
   Sk.ApplyTextSize(3)
@@ -4151,7 +4359,7 @@ do
       local where = skin .. " " .. c[1]
       checkNoErrors("craft detail " .. where)
       local page, shown = rect(cd.frame), {}
-      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
       for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
       for _, f in ipairs(frames) do
@@ -9705,6 +9913,45 @@ do
   end
   PG.setMode("normal"); tickSeconds(0.5)
   A.Mode.Set(bootPro); tickSeconds(0.1)
+end
+-- FAL-447: with Known recipes only off, the Crafts list shows recipes nobody knows; the AH panel's Crafts tab, the Ledger
+-- ribbon (both read page:CraftRows) and the shopping lists never do (no character can craft them)
+do
+  local RS, db, dp = A.RecipeSources, A.DB.Get(), A.UI.sniperPage
+  local base = dp:CraftRows()[1]
+  check(base, "an unlearned-recipe check needs a known craft to copy")
+  if base then
+    local taught = {}
+    for k, v in pairs(RS.Get(db, 2598)) do taught[k] = v end
+    taught.cost = 5000
+    local realUnlearned = RS.Unlearned
+    RS.Unlearned = function()
+      return { { id = -9002, itemID = 2598, row = taught, can = { "Tester-Realm" },
+        recipe = { o = base.recipe.o, q = base.recipe.q, r = base.recipe.r, p = base.recipe.p } } }
+    end
+    db.settings.craftUnlearned = true
+    A.Data.Changed(); tickSeconds(0.2)
+    local listed, craftable = false, false
+    for _, r in ipairs(dp:CraftListRows()) do if r.unlearned then listed = true; craftable = craftable or r.canCraft ~= 0 end end
+    check(listed, "the Crafts list should hold the unlearned craft")
+    check(not craftable, "an unlearned craft can make 0, whatever the bags hold")
+    for _, r in ipairs(dp:CraftRows()) do check(not r.unlearned, "page:CraftRows is the known crafts only") end
+    for _, r in ipairs(dp:PlanCrafts()) do check(not r.unlearned, "Plan only weighs the known crafts") end
+    A.Mode.Set(true); tickSeconds(0.2)
+    PG.setMode("ah"); tickSeconds(1)
+    local panel = A.UI.AHPanelFrame()
+    local tab
+    for _, b in ipairs(panel and panel.tabs or {}) do if b.key == "crafts" then tab = b end end
+    if tab and tab:IsShown() then
+      click(tab, "AH panel Crafts tab (Known recipes only off)"); tickSeconds(0.3)
+      check(#panel.toolRows > 0, "the AH panel Crafts tab should list the known crafts")
+      for _, r in ipairs(panel.toolRows) do check(not r.unlearned, "the AH panel Crafts tab never lists an unlearned craft") end
+    else fail("AH panel Crafts tab missing") end
+    PG.setMode("normal"); tickSeconds(0.3)
+    RS.Unlearned = realUnlearned
+    db.settings.craftUnlearned = nil
+    A.Data.Changed(); tickSeconds(0.2)
+  end
 end
 -- AH panel Goldmaking tool tabs (Goblinomics): each lists its tool's rows, a row click searches the AH, the button fills
 -- the tool's shopping list; a tool whose module is off has no tab.

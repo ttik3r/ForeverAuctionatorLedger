@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# The CurseForge gallery: 1920x1080 JPGs of the real add-on (playground, generated demo data only) on the dark brand
-# tile with a gold frame, each with the title and line from tools/readme/gallery/shots.json.
+# The CurseForge gallery: 1920x1080 JPGs of the real add-on (playground, generated demo data only, except ah-panel: an
+# in-game screenshot, tools/readme/gallery/ah-panel-ingame.png) on the dark brand tile with a gold frame, each with the
+# title and line from tools/readme/gallery/shots.json.
 # Needs: python3, playwright-cli, ffmpeg, jq, nc, network (art + wasmoon), the brand fonts in tools/readme/.cache/
-# (bun tools/readme/brand.ts), and Auctionator linked for ah-panel (scripts/link-addons.sh).
+# (bun tools/readme/brand.ts), and Auctionator linked for shopping (scripts/link-addons.sh).
 #
 # Usage: tools/readme/gallery.sh [slug ...]      (no slug: all of shots.json)
 #   OUT=dir       where the JPGs go (default docs/curseforge/gallery)
 #   SKIP_CAPTURE=1  reuse the captures in tools/readme/.cache/gallery/ and only compose
 #   ONLY_CAPTURE=1  capture only
 #   QUALITY=n     ffmpeg JPG quality, 2 (best) to 31 (default 3)
-# The sets for tooltips and ah-panel need the playground's Auctionator mode; every capture is demo data, never ?data=real.
+# The shopping set needs the playground's Auctionator mode; every capture is demo data, never ?data=real.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
@@ -28,7 +29,6 @@ mkdir -p "$CAP" "$OUT"
 WANT=" $* "
 [[ "$WANT" == *" modes "* ]] && WANT="$WANT ledger goblinomics "   # slides reuse the window captures
 [[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics crafts "
-[[ "$WANT" == *" shopping "* ]] && WANT="$WANT ah-panel "         # one Auctionator boot for both panel pictures
 want() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 
 # The server sees only what the playground and compose.html load, never the rest of the checkout (.fal_local, saves).
@@ -192,25 +192,20 @@ capture() {
     boot "?locale=ruRU"; click $LOGO; win lang-ru
     boot "?locale=zhCN"; win lang-zh
   fi
-  if want ah-panel; then   # its own boot, last
+  # In game, cut out of the screenshot: the panel, its tabs and Open Ledger, the world and other players masked away.
+  # The playground draws stand-in borders, buttons and fonts, so its panel does not look like the game.
+  if want ah-panel; then cp tools/readme/gallery/ah-panel-ingame.png "$CAP/ah-panel.png"; fi
+  if want shopping; then   # its own boot, last
     if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator ]; then
       boot "?addons=Auctionator"
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
+      # right-click > Add to shopping list on panel rows, then the ribbon right of the X
+      for it in "Black Lotus" "Arcane Crystal" Icecap "Truesilver Bar" "Mithril Ore"; do tap "$it" 1 2; tap "Add to shopping list"; done
+      at "AHLedger.UI.AHPanelFrame().shopTab"
       # the panel, its tabs and Open Ledger, no Auctionator edges; the stage around them goes transparent (cutout kind)
-      panelshot() {
-        raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AHLedger.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/$1.png"
-      }
-      if want shopping; then   # right-click > Add to shopping list on panel rows, then the ribbon right of the X and back
-        for it in "Black Lotus" "Arcane Crystal" Icecap "Truesilver Bar" "Mithril Ore"; do tap "$it" 1 2; tap "Add to shopping list"; done
-        at "AHLedger.UI.AHPanelFrame().shopTab"
-        panelshot shopping
-        at "AHLedger.UI.AHPanelFrame().shopTab"
-      fi
-      click 478 658                                                       # Auctionator's Selling tab
-      click 140 492                                                       # a Trade Goods bag item
-      panelshot ah-panel
+      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AHLedger.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
     else
-      echo "SKIP ah-panel, shopping: Auctionator is not installed (set FAL_WOW_ADDONS, see playground/README.md)" >&2
+      echo "SKIP shopping: Auctionator is not installed (set FAL_WOW_ADDONS, see playground/README.md)" >&2
     fi
   fi
 }
