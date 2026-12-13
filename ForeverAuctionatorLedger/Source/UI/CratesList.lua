@@ -113,8 +113,8 @@ function UI.CreateCratesList(parent, anchor)
     wlist.frame:SetShown(w)
     layout()
   end
-  chips.crates = S.FitWidth(S.Button(box, L["Crates"], 80, 24, function() obj:SetSection("crates") end), 80)
-  chips.writs = S.FitWidth(S.Button(box, L["Writs"], 80, 24, function() obj:SetSection("writs") end), 80)
+  chips.crates = S.FitWidth(S.Button(box, L["Crates"], 80, "compact", function() obj:SetSection("crates") end), 80)
+  chips.writs = S.FitWidth(S.Button(box, L["Writs"], 80, "compact", function() obj:SetSection("writs") end), 80)
   chips.crates:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.writs:SetPoint("LEFT", chips.crates, "RIGHT", 6, 0)
   obj.chips = chips

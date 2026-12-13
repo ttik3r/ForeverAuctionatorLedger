@@ -2980,13 +2980,12 @@ end
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
-  local TOOLBAR_H -- the bar's one height, whatever the view, width, mode, skin or text size
+  local function toolbarH() return 2 * Sk.theme.btnH + 6 end -- two button rows, whatever the view, width, mode or text size
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function toolbar(where, sessions)
     local bar = rect(ap.bar)
-    TOOLBAR_H = TOOLBAR_H or ap.bar:GetHeight()
-    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    check(math.abs(ap.bar:GetHeight() - toolbarH()) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. toolbarH() .. ")")
     local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
     if ap.view == "other" then
       frames[#frames + 1] = ap.other.toggle
@@ -3051,14 +3050,14 @@ do
           local where = string.format("activity %s %dx%d %s %s", skin, size[1], size[2], pro and "goblinomics" or "ledger", v)
           local bh = ap.bar:GetHeight()
           local vb = rect(ap.viewButtons.ah)
-          barH = barH or bh; row1Y = row1Y or vb[4]
+          barH = 2 * Sk.theme.btnH + 6; row1Y = row1Y or vb[4] -- two button rows of this skin
           check(math.abs(bh - barH) < 0.5, where .. ": the toolbar height changed (" .. bh .. " vs " .. barH .. ")")
           check(math.abs(rect(ap.viewButtons.ah)[4] - rect(ap.viewButtons.other)[4]) < 0.5, where .. ": view buttons are not level")
           local flow = v == "ah" and ap.chipFlow or ap.other.flow
           local gl, ar = rect(ap.groupButton), rect(ap.addButton)
           check(math.abs(gl[4] - ar[4]) < 0.5 and math.abs(vb[4] - ar[4]) < 0.5, where .. ": row 1 is not one line")
           if v == "ah" then check(math.abs(rect(ap.searchBox)[4] - vb[4]) < 3, where .. ": the search box is not on row 1") end
-          local row2Top = rect(ap.bar)[4] - 27
+          local row2Top = rect(ap.bar)[4] - (1 + Sk.theme.btnH + 4)
           local nShown, firstFolded = 0, nil
           for i, it in ipairs(flow.items) do
             local shown = visible(it.b)
@@ -3066,7 +3065,7 @@ do
               if shown then
                 nShown = nShown + 1
                 check(not firstFolded, where .. ": " .. it.label .. " is shown after a folded chip")
-                check(math.abs(rect(it.b)[4] - (row2Top - (22 - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
+                check(math.abs(rect(it.b)[4] - (row2Top - (Sk.theme.btnH - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
               else firstFolded = firstFolded or i end
             end
           end
@@ -3109,7 +3108,7 @@ do
     local want = expectedFolded(flow.items, ap.bar:GetWidth(), flow.more:GetWidth())
     check(got == want, "at " .. width .. " the folded chips are [" .. got .. "], expected [" .. want .. "]")
     check(#flow.hidden >= prevN, "narrowing to " .. width .. " unfolded a chip")
-    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    check(math.abs(ap.bar:GetHeight() - toolbarH()) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. toolbarH() .. ")")
     prevN = #flow.hidden
     widths[#widths + 1] = prevN
   end
@@ -6334,6 +6333,95 @@ do
   click(sp.rows.look, "settings Look")
   local dds = dropdowns()
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
+  do -- every dropdown draws its chevron at the right edge on every skin, and the label stops short of it
+    local Sk = A.UI.Skin
+    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal" }) do
+      Sk.SetTheme(skin); tickSeconds(0.2)
+      for i, dd in ipairs(dropdowns()) do
+        local ch = dd.chev
+        local where = "dropdown " .. i .. " on " .. skin
+        check(ch and ch:IsVisible() and ch:GetWidth() > 0 and ch:GetHeight() > 0, where .. " has no visible chevron")
+        if ch then
+          local cr, cg, cb = ch:GetVertexColor()
+          check(cr and (cr + cg + cb) > 0.3, where .. ": the chevron is too dark to read")
+          check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
+          check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
+        end
+      end
+    end
+    Sk.SetTheme("stone"); tickSeconds(0.2)
+  end
+  do -- a long label in a fixed-width dropdown truncates clear of the chevron, on every skin
+    local Sk = A.UI.Skin
+    local long = "A dropdown label far too long for its ninety pixel button"
+    local dd = Sk.Dropdown(UIParent, { width = 90, items = function() return { { value = 1, text = long } } end,
+      get = function() return 1 end, set = function() end })
+    local b = dd.frame
+    b:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    b:Show()
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin); dd.Update(); tickSeconds(0.1)
+      check(b:GetWidth() == 90, "the fixed-width dropdown keeps its width on " .. skin)
+      check(b.fs:GetText() == long and b.fs:GetStringWidth() > b.fs:GetWidth(), "the long label is wider than its room on " .. skin)
+      check(b.fs:GetRight() <= b.chev:GetLeft() + 0.5, "the long label truncates before the chevron on " .. skin)
+    end
+    b:Hide()
+    Sk.SetTheme("stone"); tickSeconds(0.1)
+  end
+  do -- buttons without a height follow the skin's btnH, "compact" ones S.Compact("btnH"), through skin switches
+    local Sk = A.UI.Skin
+    local plain = Sk.Button(UIParent, "Plain", 60, nil, function() end)
+    local compact = Sk.Button(UIParent, "Compact", 60, "compact", function() end)
+    local action = Sk.ActionButton(UIParent, "Action", 60, nil, function() end)
+    for _, skin in ipairs({ "stone", "terminal", "blizzard", "stone" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      check(plain:GetHeight() == Sk.theme.btnH and action:GetHeight() == Sk.theme.btnH,
+        "a button without a height is btnH (" .. Sk.theme.btnH .. ") on " .. skin .. ": " .. plain:GetHeight() .. ", " .. action:GetHeight())
+      check(compact:GetHeight() == Sk.Compact("btnH"), "a compact button is Compact(btnH) on " .. skin .. ": " .. compact:GetHeight())
+    end
+    plain:Hide(); compact:Hide(); action:Hide()
+  end
+  do -- a fixed icon button keeps the Blizzard grey and gold on every skin (the Fixed Blizzard Rule)
+    local Sk = A.UI.Skin
+    local ib = Sk.IconButton(UIParent, A.UI.COG, 14, nil, nil, { fixed = true })
+    ib:SetFrameStrata("TOOLTIP"); ib:SetPoint("CENTER", UIParent, "CENTER", 0, 0); ib:Show()
+    local function over(on)
+      local l, b, w, h = ib:GetRect()
+      if on then PG.mouseMove(l + w / 2, PG.SH - (b + h / 2)) else PG.mouseMove(2, 2) end
+      PG.tick(0.05)
+    end
+    local function tint() local r, g, bl = ib.icon:GetVertexColor(); return r, g, bl end
+    for _, skin in ipairs({ "terminal", "stone", "blizzard" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      local r, g, bl = tint()
+      check(math.abs(r - 0.8) < 0.01 and math.abs(g - 0.8) < 0.01 and math.abs(bl - 0.8) < 0.01, "a fixed icon button rests grey on " .. skin)
+      over(true)
+      r, g, bl = tint()
+      check(math.abs(r - 1) < 0.01 and math.abs(g - 0.82) < 0.01 and bl < 0.01, "a fixed icon button turns Blizzard gold on hover on " .. skin)
+      over(false)
+    end
+    ib:Hide()
+    Sk.SetTheme("stone"); tickSeconds(0.1)
+  end
+  do -- a disabled check box dims and ignores a click; enabled again it works
+    local Sk = A.UI.Skin
+    local n = 0
+    local cb = Sk.Check(UIParent, "Disabled check", function(c) n = n + 1; c:SetChecked(not c:GetChecked()) end)
+    cb:SetFrameStrata("TOOLTIP")
+    cb:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    cb:Show()
+    tickSeconds(0.1)
+    cb:SetEnabled(false)
+    local dr, dg, db = Sk.C.dim[1], Sk.C.dim[2], Sk.C.dim[3]
+    local tr, tg, tb = cb.fs:GetTextColor()
+    check(math.abs(tr - dr) < 0.01 and math.abs(tg - dg) < 0.01 and math.abs(tb - db) < 0.01, "a disabled check box should show its label in the dim colour")
+    PG.clickFrame(cb); tickSeconds(0.1)
+    check(n == 0 and not cb:GetChecked(), "a disabled check box must ignore a click")
+    cb:SetEnabled(true)
+    PG.clickFrame(cb); tickSeconds(0.1)
+    check(n == 1 and cb:GetChecked(), "an enabled check box should take the click")
+    cb:Hide()
+  end
   if #dds >= 2 then
     pickFromDropdown(dds[1], "Terminal")
     check(sset.skin == "terminal", "skin dropdown did not store terminal")

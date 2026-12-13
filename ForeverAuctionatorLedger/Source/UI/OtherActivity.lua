@@ -49,11 +49,11 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
 
   ov.bar = CreateFrame("Frame", nil, bar) -- the whole toolbar: its children are placed by ov:Fit
   ov.bar:SetAllPoints(bar)
-  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
+  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 1 })
   ov.chips = {}
   local items = {}
   for _, k in ipairs(O.KINDS) do if not k.chip then
-    local b = S.FitWidth(S.Button(ov.bar, k.label, 62, 22, function()
+    local b = S.FitWidth(S.Button(ov.bar, k.label, 62, nil, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
@@ -72,7 +72,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   end end
   ov.flow:Set(items)
   ov.sessionsOn = false
-  ov.toggle = S.FitWidth(S.Button(ov.bar, L["Sessions"], 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
+  ov.toggle = S.FitWidth(S.Button(ov.bar, L["Sessions"], 72, nil, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
   local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
   hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
   hint:SetText(L["Not part of AH profit."])

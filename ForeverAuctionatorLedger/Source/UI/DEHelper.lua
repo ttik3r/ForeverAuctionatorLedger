@@ -273,21 +273,14 @@ local function build()
   f:Hide()
   local inset = f.Inset or f
 
-  local cog = CreateFrame("Button", nil, f)
-  cog:SetSize(14, 14)
+  local cog = S.IconButton(f, UI.COG, 14, function() if UI.OpenSettings then UI.OpenSettings("de") end end, nil, { fixed = true })
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5)
-  cog.icon = cog:CreateTexture(nil, "ARTWORK")
-  cog.icon:SetAllPoints()
-  cog.icon:SetTexture(UI.COG)
-  cog.icon:SetVertexColor(0.8, 0.8, 0.8)
-  cog:SetScript("OnClick", function() if UI.OpenSettings then UI.OpenSettings("de") end end)
-  cog:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(1, 0.82, 0)
+  cog:HookScript("OnEnter", function(self)
     if GameTooltip then
       S.Tip(self, "ANCHOR_RIGHT"):Title(L["Disenchant helper settings"]):Show()
     end
   end)
-  cog:SetScript("OnLeave", function(self) self.icon:SetVertexColor(0.8, 0.8, 0.8); if GameTooltip then GameTooltip:Hide() end end)
+  cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- the secure button: a named frame so the key binding can click it (Bindings.xml)
   local b = CreateFrame("Button", "AHLedgerDEButton", inset, "SecureActionButtonTemplate, UIPanelButtonTemplate")

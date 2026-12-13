@@ -295,7 +295,7 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 ## Components
 
 ### Buttons
-One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Height is the theme's `btnH` unless the caller passes one.
+One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Button heights come from `btnH`, or `Skin.Compact("btnH")` on the Goldmaking pages (pass `"compact"` as the height), never a literal; both re-height on a skin change. A height that is deliberately different (a title-bar close X, a row button capped at its row) is a number with a one-line reason beside it.
 - **Stone (`raised`, 24 px):** bevelled bronze; selected fill #41361d with gold text #ffd24a; pressed flips the bevel.
 - **Classic, Classic dark (`native`, 22 px):** stock `UIPanelButtonTemplate`; the primary action is the stock button; an unselected chip's label is `chipOff`.
 - **Terminal, EllesmereUI (`flat`, 20 px):** flat fill, 1 px line (`btnLight`); primary action is the accent fill.
@@ -328,8 +328,17 @@ An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, t
 
 ### Fields
 - Search boxes (`Skin.SearchBox`) use `field` fill and `fieldEdge` outline; the edge turns gold while the box has focus.
-- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold.
-- Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry, that opens a radio menu; `fit` grows it to the widest choice.
+- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold. Disabled (`SetEnabled(false)`): box edge, tick and label in `dim`, no hover light, clicks ignored.
+- Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry (left-aligned) that opens a radio menu. A down chevron sits at the right edge (`btnFg`; gold on a native button; `dim` when disabled); the label truncates before it and `fit` grows the button to the widest choice plus the chevron.
+
+### Headings
+`Skin.Heading(parent, text, level)` is the one heading; levels:
+- **panel:** `label` font, upper case, `label` colour (a panel's title; `Skin.Panel` uses it); a gold rule at 55% under it only in themes with `headRule`.
+- **section:** `normal` font in `head`, a faint `border` rule under it (optional), a muted count (`SetCount`).
+- **sub:** `label` font in `accent`, no rule.
+
+### Icon buttons
+`Skin.IconButton(parent, icon, size, onClick, button, opts)`: a bare icon (texture or atlas), no chrome. `dim` at rest, `gold` while on (`SetOn`) or hovered, `muted` at 40% when disabled; every tint is a token and follows the skin. `opts.fixed` (sixth argument, after an optional existing `button`) keeps the Blizzard grey and gold for a helper under the Fixed Blizzard Rule.
 
 ### Money
 - `Skin.Money(v, colour)` formats with the short coin text; `Skin.Signed(v)` is "+1g" in green, "-1g" in red and "0" in muted.
@@ -353,11 +362,14 @@ A lit ring in goblin green (0.55, 1, 0.33) where drawn as a line, or the theme's
 - **Do** put new window-owned drawers in the window's frame, inset by winPad / winTop / winBottom, over an opaque page backdrop.
 - **Do** give a new helper attached to a default Blizzard window the Classic look.
 - **Do** re-skin live: register view code with `Skin.OnSkin` / `Skin.OnRelayout`.
+- **Do** make headings with `Skin.Heading` and icon-only buttons with `Skin.IconButton`.
 
 ### Don't:
 - **Don't** give a drawer or side frame its own title, portrait or close X.
 - **Don't** rely on a theme's panel fill for opacity; Classic's is 38% black.
 - **Don't** add gold to Terminal or EllesmereUI, or a second accent colour.
 - **Don't** hard-code a colour, font size or row height in a view.
+- **Don't** pass a literal height to a button; it comes from `btnH` or `Skin.Compact("btnH")`.
+- **Don't** colour an icon button with literals (grey at rest, gold on hover); use `Skin.IconButton`.
 - **Don't** show one theme's button or nav style in another theme.
 - **Don't** colour a source of gold green or red, or a gain or loss in a category colour.

@@ -18,8 +18,10 @@ local GROUPS = {
 UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
-local ROW2_Y = 27 -- the chip row's top: row 1 is 22 px high at y 1, then a 4 px gap
-local BAR_H = ROW2_Y + 22 + 1 -- two fixed rows, whatever the view, width or text size
+-- the chip row's top: row 1 is a button high at y 1, then a 4 px gap; the bar holds two such rows, whatever the
+-- view, width or text size (the skin sets the button height)
+local function row2Y() return 1 + S.theme.btnH + 4 end
+local function barH() return row2Y() + S.theme.btnH + 1 end
 local FEED_FLEX = 310 -- least room for the AH feed's Item and Character together, at the normal text size
 local SEARCH_MAX, SEARCH_MIN = 320, 140 -- the search box fills row 1 between the view switch and Group by, within these
 
@@ -40,13 +42,13 @@ function UI.CreateActivityPage(parent, ctx)
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(BAR_H)
+  bar:SetHeight(barH())
   page.bar = bar
 
   -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
-  local viewAH = S.FitWidth(S.Button(bar, L["Auction House"], 104, 22, function() page:SetView("ah") end), 104)
+  local viewAH = S.FitWidth(S.Button(bar, L["Auction House"], 104, nil, function() page:SetView("ah") end), 104)
   viewAH:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
-  local viewOther = S.FitWidth(S.Button(bar, L["Other"], 56, 22, function() page:SetView("other") end), 56)
+  local viewOther = S.FitWidth(S.Button(bar, L["Other"], 56, nil, function() page:SetView("other") end), 56)
   viewOther:SetPoint("LEFT", viewAH, "RIGHT", 4, 0)
   page.viewButtons = { ah = viewAH, other = viewOther }
   local ahControls = {}
@@ -63,12 +65,12 @@ function UI.CreateActivityPage(parent, ctx)
   local ahBar = CreateFrame("Frame", nil, bar)
   ahBar:SetAllPoints(bar)
   ahControls[#ahControls + 1] = ahBar
-  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
+  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 1 })
   local chips, kindItems = {}, {}
   page.kindChips, page.chipFlow = chips, ahFlow
   for _, k in ipairs(Q.KINDS) do
     local kind = S.KINDS[k]
-    local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, 22, function()
+    local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, nil, function()
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
       page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
@@ -93,7 +95,7 @@ function UI.CreateActivityPage(parent, ctx)
     page:Layout()
     page:Refresh()
   end
-  local flipChip = S.FitWidth(S.Button(ahBar, L["Flips"], 52, 22, toggleFlips), 52)
+  local flipChip = S.FitWidth(S.Button(ahBar, L["Flips"], 52, nil, toggleFlips), 52)
   page.flipChip = flipChip
   -- lead + rule: a wider gap with a divider sets it apart from the kind chips (a different kind of filter). The rule
   -- is the chip's own texture, so it hides with the chip (Ledger mode, folded into More).
@@ -105,7 +107,7 @@ function UI.CreateActivityPage(parent, ctx)
   local proItems = { unpack(kindItems) }
   proItems[#proItems + 1] = flipItem
 
-  local addBtn = S.FitWidth(S.Button(bar, L["Add entry"], 76, 22, function() UI.ShowEntryDialog() end), 76)
+  local addBtn = S.FitWidth(S.Button(bar, L["Add entry"], 76, nil, function() UI.ShowEntryDialog() end), 76)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
   addBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
@@ -114,7 +116,7 @@ function UI.CreateActivityPage(parent, ctx)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
 
-  local groupBtn = S.FitWidth(S.Button(bar, "", 130, 22, function(self)
+  local groupBtn = S.FitWidth(S.Button(bar, "", 130, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, g in ipairs(GROUPS) do
         root:CreateRadio(g.label, function() return page.group == g.key end,
@@ -133,7 +135,7 @@ function UI.CreateActivityPage(parent, ctx)
 
   -- Row selection (shared by the AH feed and the Other view): page.sel = { [id] = true }.
   page.sel = {}
-  local clearBtn = S.Button(f, L["Clear"], 50, 18, function() page:ClearSelection() end)
+  local clearBtn = S.Button(f, L["Clear"], 50, nil, function() page:ClearSelection() end)
   clearBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
   clearBtn:Hide()
   page.clearButton = clearBtn
@@ -327,7 +329,7 @@ function UI.CreateActivityPage(parent, ctx)
     if self.view == "other" then
       local sessions = other.sessionsOn
       groupBtn:SetShown(not sessions)
-      other:Fit(w, ROW2_Y)
+      other:Fit(w, row2Y())
     else
       groupBtn:Show()
       local items = A.Mode.Pro() and proItems or kindItems
@@ -339,9 +341,9 @@ function UI.CreateActivityPage(parent, ctx)
       end
       search:SetWidth(sw)
       ahFlow:Set(items)
-      ahFlow:Fit(w, { x = 0, y = ROW2_Y })
+      ahFlow:Fit(w, { x = 0, y = row2Y() })
     end
-    if math.abs((bar:GetHeight() or 0) - BAR_H) > 0.5 then bar:SetHeight(BAR_H) end
+    if math.abs((bar:GetHeight() or 0) - barH()) > 0.5 then bar:SetHeight(barH()) end
   end
   bar:SetScript("OnSizeChanged", function() page:Layout() end)
   S.OnRelayout(function() page:Layout() end) -- after every button's own text size / skin refit

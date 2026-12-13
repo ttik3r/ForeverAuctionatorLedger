@@ -227,8 +227,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   ov.cells, ov.heads, ov.grids = {}, {}, {}
   for ri, rd in ipairs(rowsDef) do
-    local head = S.Text(ov, S.FONT_LABEL, "LEFT", C.accent)
-    head:SetText(rd.title:upper())
+    local head = S.Heading(ov, rd.title:upper(), "sub")
     local row = CreateFrame("Frame", nil, ov)
     ov.heads[ri], ov.grids[ri] = head, row
     local cells = {}
@@ -356,9 +355,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     for k, b in pairs(modes) do b:SetSelected(k == m) end
     bt.Refresh()
   end
-  modes.rate = S.FitWidth(S.Button(bt, A.L["Sale rate by posting time"], 170, 22, function() setMode("rate") end), 170)
+  modes.rate = S.FitWidth(S.Button(bt, A.L["Sale rate by posting time"], 170, nil, function() setMode("rate") end), 170)
   modes.rate:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, 0)
-  modes.sales = S.FitWidth(S.Button(bt, A.L["Sales by time of sale"], 150, 22, function() setMode("sales") end), 150)
+  modes.sales = S.FitWidth(S.Button(bt, A.L["Sales by time of sale"], 150, nil, function() setMode("sales") end), 150)
   modes.sales:SetPoint("LEFT", modes.rate, "RIGHT", 6, 0)
   modes.rate:SetSelected(true)
   local rateBox = CreateFrame("Frame", nil, bt)
@@ -373,9 +372,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- Row of sale-rate bars (n slots) in a titled area. Set(buckets, best).
   local function rateBars(parent, titleText, n, labelEvery)
     local box = CreateFrame("Frame", nil, parent)
-    local head = S.Text(box, S.FONT_NORMAL, "LEFT", C.accent)
+    local head = S.Heading(box, titleText, "section", { rule = false })
     head:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
-    head:SetText(titleText)
     box.hint = S.Text(box, S.FONT_LABEL, "RIGHT", C.dim)
     box.hint:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, -2)
     local area = CreateFrame("Frame", nil, box)
@@ -694,7 +692,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   worthList.frame:SetPoint("TOPRIGHT", ch, "TOPRIGHT", 0, -(62 + 32))
   ch.worthList = worthList
 
-  local ahHead = S.Text(ch, S.FONT_NORMAL, "LEFT", C.accent)
+  local ahHead = S.Heading(ch, "", "section", { rule = false })
   ahHead:SetPoint("TOPLEFT", worthList.frame, "BOTTOMLEFT", 0, -12)
   local chList
   chList = UI.CreateList(ch, {

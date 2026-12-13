@@ -114,7 +114,7 @@ function UI.CreateLedgerPage(parent, ctx)
   do
     local prev
     for _, v in ipairs({ { "simple", A.L["Simple"] }, { "detailed", A.L["Detailed"] } }) do
-      local b = S.FitWidth(S.Button(switch, v[2], 64, 24, function() page:SetLayout(v[1]) end), 64)
+      local b = S.FitWidth(S.Button(switch, v[2], 64, nil, function() page:SetLayout(v[1]) end), 64)
       b:SetPoint("LEFT", prev or switch, prev and "RIGHT" or "LEFT", prev and 4 or 0, 0)
       page.layoutButtons[v[1]], prev = b, b
     end
@@ -423,7 +423,7 @@ function UI.CreateLedgerPage(parent, ctx)
   do
     local prev
     for _, v in ipairs({ { "profit", A.L["Profit"] }, { "gold", A.L["Gold"] }, { "worth", A.L["Net worth"] } }) do
-      local b = S.FitWidth(S.Button(chartPanel, v[2], 40, 18, function() page:SetChart(v[1]) end), 40)
+      local b = S.FitWidth(S.Button(chartPanel, v[2], 40, nil, function() page:SetChart(v[1]) end), 40)
       if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 8, -24) end
       page.chartButtons[v[1]], prev = b, b
     end

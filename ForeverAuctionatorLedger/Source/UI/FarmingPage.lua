@@ -19,7 +19,7 @@ local S = UI.Skin
 local C = S.C
 local U, Q, F = A.Util, A.Query, A.Farming
 
-local BAR_H = 24
+local function barH() return S.theme.btnH + 1 end -- the view buttons sit 1 px down; the skin sets their height
 local GAP = 4
 local CLASSIC_FIND = 20 -- Find loot: Classic items listed under the ones you looted, at most
 local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
@@ -124,10 +124,10 @@ local function pricer(db, now)
 end
 UI.FarmPricer = pricer -- the Ledger home prices today's farming the same way
 
--- A heading over a list: the title (uppercase, gold) and a dim note on the right.
+-- A heading over a list: the title (S.Heading, panel level, no rule: the list's frame has one) and a dim note on the right.
 local function heading(parent, title, note)
   local h = CreateFrame("Frame", nil, parent)
-  h.title = S.Label(h, title)
+  h.title = S.Heading(h, title, "panel", { rule = false })
   h.title:SetPoint("LEFT", h, "LEFT", 4, 0)
   h.note = S.Text(h, S.FONT_LABEL, "RIGHT", C.muted)
   h.note:SetPoint("RIGHT", h, "RIGHT", -4, 0)
@@ -244,18 +244,18 @@ function UI.CreateFarmingPage(parent, ctx)
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(BAR_H)
-  local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, 22, function() page:SetView("gathering") end), 84)
+  bar:SetHeight(barH())
+  local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, nil, function() page:SetView("gathering") end), 84)
   viewG:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
-  local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, 22, function() page:SetView("mobs") end), 100)
+  local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, nil, function() page:SetView("mobs") end), 100)
   viewM:SetPoint("LEFT", viewG, "RIGHT", 4, 0)
-  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, 22, function() page:SetView("materials") end), 76)
+  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, nil, function() page:SetView("materials") end), 76)
   viewT:SetPoint("LEFT", viewM, "RIGHT", 4, 0)
   page.viewButtons = { gathering = viewG, mobs = viewM, materials = viewT }
 
   local chipHost = CreateFrame("Frame", nil, bar)
   chipHost:SetAllPoints(bar)
-  local flow = S.Flow(chipHost, { gap = 4, maxLines = 1, btnH = 22 })
+  local flow = S.Flow(chipHost, { gap = 4, maxLines = 1 })
   local chips, chipItems = {}, {}
   page.kindChips = chips
   local function pickKind(k)
@@ -269,7 +269,7 @@ function UI.CreateFarmingPage(parent, ctx)
   for _, k in ipairs(F.KINDS) do chipKeys[#chipKeys + 1] = k end
   for _, k in ipairs(chipKeys) do
     local label = k == "all" and L["All"] or KIND_LABEL[k]
-    local b = S.FitWidth(S.Button(chipHost, label, 40, 22, function() pickKind(k ~= "all" and k or nil) end), 40)
+    local b = S.FitWidth(S.Button(chipHost, label, 40, nil, function() pickKind(k ~= "all" and k or nil) end), 40)
     b:SetSelected(k == "all")
     chips[k] = b
     chipItems[#chipItems + 1] = { b = b, label = label, selected = function() return (page.kind or "all") == k end,
@@ -293,7 +293,7 @@ function UI.CreateFarmingPage(parent, ctx)
   end
   for _, k in ipairs({ "all", unpack(F.MATERIAL_KINDS) }) do
     local label = k == "all" and L["All"] or MATERIAL_LABEL[k]
-    local b = S.FitWidth(S.Button(mchipHost, label, 40, 22, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
+    local b = S.FitWidth(S.Button(mchipHost, label, 40, nil, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
     b:SetSelected(k == "all")
     mchips[k] = b
     mchipItems[#mchipItems + 1] = { b = b, label = label, selected = function() return (page.mkind or "all") == k end,
@@ -381,7 +381,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local tabDefs = { { "items", L["Items got"] }, { "trips", L["Trips"] }, { "what", L["What to gather"] } }
   local tabs = {}
   for i, td in ipairs(tabDefs) do
-    local b = S.FitWidth(S.Button(right, td[2], 60, 20, function() page:SetTab(td[1]) end), 60)
+    local b = S.FitWidth(S.Button(right, td[2], 60, nil, function() page:SetTab(td[1]) end), 60)
     if i == 1 then b:SetPoint("TOPLEFT", stats[4].value, "BOTTOMLEFT", 0, -6)
     else b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end
     tabs[td[1]] = b
@@ -464,7 +464,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local farmHead = heading(farmBox, L["Where to farm"], L["gold per hour"])
   farmHead:SetPoint("TOPLEFT", farmBox, "TOPLEFT", 0, 0)
   farmHead:SetPoint("TOPRIGHT", farmBox, "TOPRIGHT", 0, 0)
-  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, 20, function()
+  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, nil, function()
     page.openWorld = not page.openWorld
     page:Refresh()
   end), 80)
@@ -539,7 +539,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local mTabDefs = { { "loot", L["Loot"] }, { "runs", L["Runs"] } }
   local mTabs = {}
   for i, td in ipairs(mTabDefs) do
-    local b = S.FitWidth(S.Button(mRight, td[2], 60, 20, function() page:SetMobTab(td[1]) end), 60)
+    local b = S.FitWidth(S.Button(mRight, td[2], 60, nil, function() page:SetMobTab(td[1]) end), 60)
     if i == 1 then b:SetPoint("TOPLEFT", mHead.stats[4].value, "BOTTOMLEFT", 0, -6)
     else b:SetPoint("LEFT", mTabs[mTabDefs[i - 1][1]], "RIGHT", 4, 0) end
     mTabs[td[1]] = b
@@ -624,8 +624,8 @@ function UI.CreateFarmingPage(parent, ctx)
   local matBar = CreateFrame("Frame", nil, matView)
   matBar:SetPoint("TOPLEFT", matView, "TOPLEFT", 0, 0)
   matBar:SetPoint("TOPRIGHT", matView, "TOPRIGHT", 0, 0)
-  matBar:SetHeight(BAR_H)
-  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, 22, function() page:WatchMaterials() end), 90)
+  matBar:SetHeight(barH())
+  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, nil, function() page:WatchMaterials() end), 90)
   watchBtn:SetPoint("TOPRIGHT", matBar, "TOPRIGHT", 0, -1)
   page.watchButton = watchBtn
   watchBtn:HookScript("OnEnter", function(self)
@@ -684,13 +684,14 @@ function UI.CreateFarmingPage(parent, ctx)
   -- ## Layout ------------------------------------------------------------------------------------------------------
   function page:Layout()
     local w = bar:GetWidth() or 0
+    if math.abs((bar:GetHeight() or 0) - barH()) > 0.5 then bar:SetHeight(barH()) end
     local left = viewG:GetWidth() + 4 + viewM:GetWidth() + 4 + viewT:GetWidth() + 12
     chipHost:SetShown(self.view == "gathering")
     mchipHost:SetShown(self.view == "materials")
     if self.view == "gathering" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     if self.view == "materials" and w > 0 then mflow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     matNote:SetWidth(math.max(60, (matBar:GetWidth() or 0) - (watchBtn:IsShown() and watchBtn:GetWidth() + 16 or 0) - 8))
-    matBar:SetHeight(math.max(BAR_H, math.ceil(matNote:GetStringHeight() or 0) + 10))
+    matBar:SetHeight(math.max(barH(), math.ceil(matNote:GetStringHeight() or 0) + 10))
     kpiRow:SetHeight(S.KpiHeight("dense"))
     mKpi:SetHeight(S.KpiHeight("dense"))
     for _, h in ipairs({ whereHead, farmHead, lootHead }) do h:Fit() end

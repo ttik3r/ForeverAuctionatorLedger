@@ -139,19 +139,19 @@ function UI.CreateBagsColumns(parent)
   bc.viewButtons, bc.windowButtons = {}, {}
   local prev
   for _, v in ipairs({ { "sell", L["Sell action"] }, { "stash", L["Stash"] } }) do
-    local b = S.FitWidth(S.Button(row1, v[2], 84, 22, function() bc:SetView(v[1]) end), 84)
+    local b = S.FitWidth(S.Button(row1, v[2], 84, nil, function() bc:SetView(v[1]) end), 84)
     b:SetPoint("LEFT", prev or row1, prev and "RIGHT" or "LEFT", prev and 4 or 6, 0)
     bc.viewButtons[v[1]], prev = b, b
   end
   prev = nil
   for i = #WINDOWS, 1, -1 do
     local d = WINDOWS[i]
-    local b = S.FitWidth(S.Button(row1, WINDOW_LABEL[d], 40, 22, function() bc:SetWindow(d) end), 40)
+    local b = S.FitWidth(S.Button(row1, WINDOW_LABEL[d], 40, nil, function() bc:SetWindow(d) end), 40)
     b:SetPoint("RIGHT", prev or row1, prev and "LEFT" or "RIGHT", prev and -4 or -6, 0)
     bc.windowButtons[d], prev = b, b
   end
   -- the % chip: shows (selected) or hides the % change
-  bc.pctButton = S.FitWidth(S.Button(row1, "%", 30, 22, function() bc:SetPct(not bc:Pct()) end), 30)
+  bc.pctButton = S.FitWidth(S.Button(row1, "%", 30, nil, function() bc:SetPct(not bc:Pct()) end), 30)
   bc.pctButton:SetPoint("RIGHT", prev, "LEFT", -12, 0)
   bc.pctButton:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
@@ -162,7 +162,7 @@ function UI.CreateBagsColumns(parent)
   end)
   bc.pctButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- the person chip (Stash only, where the rows carry a holder): shows (selected) or hides the holder part of the tags
-  bc.namesButton = S.FitWidth(S.Button(row1, "", 30, 22, function() bc:SetNames(not bc:Names()) end), 30)
+  bc.namesButton = S.FitWidth(S.Button(row1, "", 30, nil, function() bc:SetNames(not bc:Names()) end), 30)
   bc.namesButton:SetPoint("RIGHT", bc.pctButton, "LEFT", -4, 0)
   bc.namesButton.icon = bc.namesButton:CreateTexture(nil, "OVERLAY")
   bc.namesButton.icon:SetTexture(PERSON)
@@ -174,7 +174,7 @@ function UI.CreateBagsColumns(parent)
     if tip then tip:Title(L["Character names"], "gold"):Hint("click", L["show or hide who holds each item"]):Show() end
   end)
   bc.namesButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, 20, function() UI.OpenDisenchant() end)
+  bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, nil, function() UI.OpenDisenchant() end)
   S.FitWidth(bc.de, 110)
   bc.de:SetPoint("RIGHT", row2, "RIGHT", -6, 0)
   bc.total = fs(row2)

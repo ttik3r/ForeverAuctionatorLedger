@@ -128,8 +128,8 @@ function UI.CreateVendorDealsList(parent, anchor)
     clist.frame:SetShown(craft)
     layout()
   end
-  chips.deals = S.FitWidth(S.Button(box, L["Under the vendor price"], 150, 24, function() obj:SetSection("deals") end), 150)
-  chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, 24, function() obj:SetSection("craft") end), 110)
+  chips.deals = S.FitWidth(S.Button(box, L["Under the vendor price"], 150, "compact", function() obj:SetSection("deals") end), 150)
+  chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, "compact", function() obj:SetSection("craft") end), 110)
   chips.deals:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.craft:SetPoint("LEFT", chips.deals, "RIGHT", 6, 0)
   obj.chips = chips

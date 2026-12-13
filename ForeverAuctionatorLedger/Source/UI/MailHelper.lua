@@ -110,20 +110,13 @@ local function build()
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailPanel") end)
   f:Hide()
 
-  local cog = CreateFrame("Button", nil, f)
-  cog:SetSize(14, 14)
+  local cog = UI.Skin.IconButton(f, UI.COG, 14, openSettings, nil, { fixed = true }) -- the Fixed Blizzard Rule
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5) -- the title fills the middle of the narrow bar
-  cog.icon = cog:CreateTexture(nil, "ARTWORK")
-  cog.icon:SetAllPoints()
-  cog.icon:SetTexture(UI.COG)
-  cog.icon:SetVertexColor(0.8, 0.8, 0.8)
-  cog:SetScript("OnClick", openSettings)
-  cog:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(1, 0.82, 0)
+  cog:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
     if tip then tip:Title(L["Mail helper settings"]):Hint("drag", L["move the panel"]):Show() end
   end)
-  cog:SetScript("OnLeave", function(self) self.icon:SetVertexColor(0.8, 0.8, 0.8); if GameTooltip then GameTooltip:Hide() end end)
+  cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.cog = cog
 
   f.lines = {}
@@ -157,10 +150,7 @@ local function build()
     local to = CreateFrame("Button", nil, inset, "UIPanelButtonTemplate")
     to:SetSize(LINE_H, LINE_H)
     to:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LINE_X, y)
-    to.icon = to:CreateTexture(nil, "OVERLAY")
-    to.icon:SetSize(PLANE, PLANE)
-    to.icon:SetPoint("CENTER")
-    to.icon:SetTexture(UI.PAPER_PLANE)
+    UI.Skin.IconButton(inset, UI.PAPER_PLANE, PLANE, nil, to, { fixed = true }) -- the plane on the stock button: gold while it can send
     to.route = i
     to:SetScript("OnClick", function(self) mailError(MH.FillTo(self.route)) end)
     to:HookScript("OnEnter", toEnter)
@@ -182,9 +172,9 @@ function UI.RefreshMailHelper()
     b:SetEnabled(action ~= nil)
     widest = math.max(widest, labelWidth(b))
     local can = MH.ToAlt(i) ~= nil
+    b.to:SetOn(can)
     b.to:SetEnabled(can)
     b.to.icon:SetDesaturated(not can)
-    if can then b.to.icon:SetVertexColor(1, 0.82, 0) else b.to.icon:SetVertexColor(0.5, 0.5, 0.5) end
   end
   -- a longer translation or a bigger text size widens the panel, the rows keep their margins
   panel:SetWidth(math.max(W, math.ceil(widest) + 24 + 2 * LINE_X + LINE_H + TO_GAP))
