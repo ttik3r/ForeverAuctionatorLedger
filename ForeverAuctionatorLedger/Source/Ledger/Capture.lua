@@ -487,14 +487,16 @@ A.Owned = Owned
 
 Owned.MAX = 300
 
--- GetOwnedAuctions() entries -> list { auctionID, itemID, qty, buyout, timeLeftSeconds, status }.
+-- GetOwnedAuctions() entries -> list { auctionID, itemID, ilvl, suffix (the item key's variant: what the undercut scan
+-- searches), link, qty, buyout, timeLeftSeconds, status, bid (true when someone bid: it can't be cancelled) }.
 function Owned.Snapshot(owned)
   local out = {}
   for _, info in ipairs(type(owned) == "table" and owned or {}) do
     if type(info) == "table" and #out < Owned.MAX then
       local key = type(info.itemKey) == "table" and info.itemKey or {}
-      out[#out + 1] = { auctionID = info.auctionID, itemID = key.itemID, qty = info.quantity,
-        buyout = info.buyoutAmount, timeLeftSeconds = info.timeLeftSeconds, status = info.status }
+      out[#out + 1] = { auctionID = info.auctionID, itemID = key.itemID, ilvl = key.itemLevel, suffix = key.itemSuffix,
+        link = info.itemLink, qty = info.quantity, buyout = info.buyoutAmount, timeLeftSeconds = info.timeLeftSeconds,
+        status = info.status, bid = info.bidder ~= nil or nil }
     end
   end
   return out

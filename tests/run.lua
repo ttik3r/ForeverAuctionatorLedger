@@ -2262,7 +2262,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   -- line filtering
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
-  local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
+  local function keys(lines) local o = {}; for _, l in ipairs(lines) do if o[#o] ~= l.key then o[#o + 1] = l.key end end; return table.concat(o, ",") end
   local compact = "rate,market,hint"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
   eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
@@ -2283,11 +2283,11 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
-  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 14, true, "shift block within 15 lines with header")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 19, true, "shift block within 20 lines with header")
   local nl = T.BuildLines(none, nil, T.Defaults(), true, NOW)
   eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
   local line
-  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text end end
+  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(T.Config({}).period, "7d", "config default period")
   local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
@@ -2427,9 +2427,10 @@ do -- movers, settings migration
     eq(M.ComputeValue({ h(98, 100), h(99, 100), h(100, 100) }, nil, nil, now, day0).volatility, 0, "flat prices have zero volatility")
     eq(M.VolatilityLabel(2), "steady", "volatility steady"); eq(M.VolatilityLabel(10), "moderate", "volatility moderate")
     eq(M.VolatilityLabel(40), "volatile", "volatility volatile"); eq(M.VolatilityLabel(nil), nil, "no volatility label")
-    local tx = A.Tooltip.MarketText(v)
+    local function flat(rows) local o = {}; for _, r in ipairs(rows) do o[#o + 1] = (r.text or r) .. " " .. (r.right or "") end; return table.concat(o, "\n") end
+    local tx = flat(A.Tooltip.MarketText(v))
     eq(tx:find("Market value", 1, true) ~= nil and tx:find("Volatility", 1, true) ~= nil and tx:find("Volume", 1, true) ~= nil, true, "market tooltip line")
-    eq(A.Tooltip.MarketText(thin):find("current price", 1, true) ~= nil, true, "market tooltip names the fallback")
+    eq(flat(A.Tooltip.MarketText(thin)):find("current price", 1, true) ~= nil, true, "market tooltip names the fallback")
     eq(A.Tooltip.MarketText({ days = 0 }), nil, "no market line without a value")
   end
 
@@ -2944,6 +2945,7 @@ do -- Sniper engine
   eq(SN.Start(SN.List()), true, "start")
   ok, why = SN.Step(); eq(ok, true, "step 1"); eq(#calls, 1, "one search"); eq(calls[1], "search:100", "first item")
   ok, why = SN.Step(); eq(ok, false, "second click waits"); eq(why, "waiting for results", "reason waiting"); eq(#calls, 1, "still one search")
+  eq(SN.Busy(), true, "a search waiting for its answer: busy (the Undercut scan holds its searches)")
   rows[100] = { { unitPrice = 900, quantity = 5, auctionID = 11 }, { unitPrice = 650, quantity = 2, auctionID = 15 },
     { unitPrice = 600, quantity = 2, auctionID = 12 }, { unitPrice = 701, quantity = 1, auctionID = 13 },
     { unitPrice = 500, quantity = 1, auctionID = 14, containsOwnerItem = true } }
@@ -2958,6 +2960,14 @@ do -- Sniper engine
   eq(hits[1].estProfitUnit, 350, "profit per unit after 5% cut"); eq(hits[1].estProfit, 700, "total profit")
   eq(hits[1].commodity, true, "commodity flag"); eq(hits[1].threshold, 700, "threshold on the hit")
   eq(seen[#seen], "hits", "update callback fired")
+  eq(SN.Busy(), false, "answered: not busy")
+  do -- an Undercut scan search waiting for its answer holds the Sniper's next search
+    local usBusy, nCalls = A.UndercutScan.Busy, #calls
+    A.UndercutScan.Busy = function() return true end
+    ok, why = SN.Step()
+    eq(why, "waiting for results", "an Undercut scan search waiting: the Sniper holds its own"); eq(#calls, nCalls, "no search sent")
+    A.UndercutScan.Busy = usBusy
+  end
   ok = SN.Step(); eq(ok, true, "step 2"); eq(calls[2], "search:200", "second item")
   rows[200] = { { buyoutAmount = 4000, quantity = 1, auctionID = 21 }, { buyoutAmount = 2000, quantity = 1, auctionID = 22 },
     { buyoutAmount = 0, quantity = 1, auctionID = 23 }, { buyoutAmount = 3000, quantity = 1, auctionID = 24 } }
@@ -3181,6 +3191,7 @@ dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_openers.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_summary.lua")(A, eq, fresh, NOW)
 dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
+dofile("tests/undercut_scan.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)

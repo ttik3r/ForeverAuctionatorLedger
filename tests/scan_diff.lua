@@ -251,7 +251,7 @@ return function(A, eq, fresh, NOW)
       AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }, nil)
     local plain = table.concat(texts, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     eq(plain:find("(inferred)", 1, true) ~= nil, true, "tooltip: the chance is badged inferred")
-    eq(plain:find("Speed Slow (inferred, low confidence)", 1, true) ~= nil, true, "tooltip: speed and its confidence")
+    eq(plain:find("Speed|Slow (inferred, low confidence)", 1, true) ~= nil, true, "tooltip: speed and its confidence")
     IsShiftKeyDown = savedShift
   end
   -- the Stats rows and the Post near hint badge a scan-only chance too

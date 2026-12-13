@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
   local IS, SC = A.ItemStats, A.SellChance
   reset()
   eq(IS.Hint(db, { itemID = 5 }, NOW), nil, "no sales no hint")
-  eq(#PH.Undercuts(db, char, NOW, function() return 1 end), 0, "no auctions no rows")
+  eq(#PH.Undercuts(db, char, NOW, function() return nil end), 0, "no auctions no rows")
 
   -- ## Its sell chance is SellChance's: 4 sales (each after 12 h), one expiry (24 h), one cancel after 6 h
   -- (exposure, no failure)
@@ -61,34 +61,38 @@ return function(A, eq, fresh, NOW)
   for i = 1, 10 do local p = post(9, NOW - i * 4 * HOUR, 1, 100); sale(p, p.t + 3 * HOUR, 1, 100) end
   eq(IS.Hint(db, { itemID = 9 }, NOW).confidence, "high", "ten recent sales over 30 h listed is high")
 
-  -- ## Undercuts from the snapshot
+  -- ## Undercuts from the snapshot, each row judged by the undercut scan (verdictFn stands in for UndercutScan.Verdict)
   reset()
-  post(1, NOW - 2 * HOUR, 1, 900, 3, "open", { auctionID = 11 })
+  post(1, NOW - 2 * HOUR, 1, 900, 3, "open", { auctionID = 11, link = "posted-link" })
   db.owned[char] = { t = NOW - 600, list = {
-    { auctionID = 11, itemID = 1, qty = 1, buyout = 900, timeLeftSeconds = 2 * HOUR },
-    { auctionID = 12, itemID = 2, qty = 5, buyout = 5000, timeLeftSeconds = 20 * HOUR },
-    { auctionID = 13, itemID = 3, qty = 1, buyout = 700, timeLeftSeconds = 3 * HOUR },
+    { auctionID = 11, itemID = 1, ilvl = 20, suffix = 0, qty = 1, buyout = 900, timeLeftSeconds = 2 * HOUR },
+    { auctionID = 12, itemID = 2, ilvl = 30, suffix = 7, link = "snap-link", qty = 5, buyout = 5000, timeLeftSeconds = 20 * HOUR, bid = true },
+    { auctionID = 13, itemID = 3, ilvl = 10, suffix = 0, qty = 1, buyout = 700, timeLeftSeconds = 3 * HOUR },
     { auctionID = 14, itemID = 4, qty = 1, buyout = 100, timeLeftSeconds = 5 * HOUR, status = 1 },
     { auctionID = 15, itemID = 5, qty = 1, buyout = 800, timeLeftSeconds = 300 },
+    { auctionID = 16, itemID = 6, qty = 1, buyout = 600, timeLeftSeconds = 4 * HOUR },
   } }
-  local prices = { [1] = 800, [2] = 1000 }
-  local rows = PH.Undercuts(db, char, NOW, function(id) return prices[id] end)
-  eq(#rows, 3, "sold and gone auctions skipped")
+  local verdicts = { [1] = { status = "undercut", under = 100, ahead = 3, t = NOW - 60 }, [2] = { status = "lowest", t = NOW - 60 } }
+  local rows = PH.Undercuts(db, char, NOW, function(r) return verdicts[r.itemID] end)
+  eq(#rows, 4, "sold and gone auctions skipped")
   eq(rows[1].itemID, 1, "undercut first"); eq(rows[1].status, "undercut", "undercut status"); eq(rows[1].under, 100, "undercut by")
-  eq(rows[1].lowest, 800, "lowest"); eq(rows[1].soon, true, "expires within 2h")
+  eq(rows[1].ahead, 3, "units ahead"); eq(rows[1].checked, NOW - 60, "when it was checked"); eq(rows[1].soon, true, "expires within 2h")
+  eq(rows[1].auctionID, 11, "auction id"); eq(rows[1].ilvl, 20, "item level"); eq(rows[1].link, "posted-link", "the posting's link first")
   near(rows[1].left, 2 * HOUR - 600, "time left aged by the snapshot")
   eq(rows[2].itemID, 2, "lowest second"); eq(rows[2].status, "lowest", "lowest status")
   eq(rows[2].unit, 1000, "unit from buyout / qty"); eq(rows[2].soon, false, "not soon")
-  eq(rows[3].status, "unknown", "no market price is unknown")
-  eq(#PH.Undercuts(db, "Other-R", NOW, function() return 1 end), 0, "another character has no snapshot and no postings")
+  eq(rows[2].suffix, 7, "suffix"); eq(rows[2].bid, true, "bid"); eq(rows[2].link, "snap-link", "else the snapshot's link")
+  eq(rows[3].status, "unchecked", "no verdict is not checked"); eq(rows[3].itemID, 3, "not checked by time left")
+  eq(rows[4].itemID, 6, "the later one last")
+  eq(#PH.Undercuts(db, "Other-R", NOW, function() return nil end), 0, "another character has no snapshot and no postings")
 
-  -- ## Without a snapshot: open postings
+  -- ## Without a snapshot: open postings, never checked (no variant to search)
   db.owned = {}
   post(6, NOW - 1 * HOUR, 2, 300, 1, "open")
   post(6, NOW - 3 * HOUR, 2, 300, 1, "open")
-  rows = PH.Undercuts(db, char, NOW, function() return 250 end)
+  rows = PH.Undercuts(db, char, NOW, function() return { status = "undercut", under = 50, ahead = 1, t = NOW } end)
   local only = {}
   for _, r in ipairs(rows) do if r.itemID == 6 then only[#only + 1] = r end end
-  eq(#only, 1, "overdue posting left out"); eq(only[1].status, "undercut", "posting vs lowest")
-  eq(only[1].under, 50, "posting undercut by"); near(only[1].left, HOUR, "posting time left from its duration")
+  eq(#only, 1, "overdue posting left out"); eq(only[1].status, "unchecked", "a posting row is not checked")
+  near(only[1].left, HOUR, "posting time left from its duration")
 end
