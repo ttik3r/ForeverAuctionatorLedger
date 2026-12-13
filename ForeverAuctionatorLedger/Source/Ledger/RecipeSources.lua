@@ -514,7 +514,7 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     local status = #can > 0 and "can" or b and "skill" or "new"
     local who
     if status == "can" then who = RS.Names(can, chars, 2)
-    elseif status == "skill" then who = L["%s: %d of %d"]:format(RS.Names({ b.char }, chars, 1), b.skill, row.skill)
+    elseif status == "skill" then who = L["%s %d/%d"]:format(RS.Names({ b.char }, chars, 1), b.skill, row.skill)
     else who = L["New profession"] end
     return status, who, can, b
   end

@@ -66,10 +66,10 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   obj.nowChip, obj.allChip, obj.profButton = nowChip, allChip, profBtn
 
   local cols = {
-    { key = "itemName", title = L["Recipe"], weight = 30, firstAsc = true, kind = "item" },
+    { key = "itemName", title = L["Recipe"], weight = 25, firstAsc = true, kind = "item" },
     { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
     { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = function(r) return (r.skillEst and "~" or "") .. r.skill end },
-    { key = "who", title = L["Who"], weight = 16, firstAsc = true,
+    { key = "who", title = L["Who"], weight = 21, firstAsc = true,
       text = function(r) return r.status == "can" and r.who or S.Color(r.who, "dim") end },
     { key = "source", title = L["Source"], width = 120, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
