@@ -3751,7 +3751,7 @@ do
     if row then
       local rx, ry = row:GetCenter()
       PG.mouseMove(rx, PG.SH - ry); tickSeconds(0.25)
-      check(visible(GameTooltip) and tipText():find("open the Blackwater auction house", 1, true)
+      check(visible(GameTooltip) and tipText():find("open the Blackwater and scan there", 1, true)
         and tipText():find("Trust:", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.1)
       local shown, keptShow = nil, UIm.ShowItem
