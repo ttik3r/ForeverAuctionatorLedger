@@ -7975,6 +7975,9 @@ end
 -- AH panel Bags tab: bag items grouped by best way to sell, with totals; rebuilt once a bag burst settles
 do
   local panel = A.UI.AHPanelFrame()
+  -- no character disenchants here: the demo gear has a disenchant value, and these checks are about the AH and vendor
+  local oldCanDE, oldKnows = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = nil, function() return false end
   local oldC, oldV = C_Container, Auctionator.API.v1.GetVendorPriceByItemID
   local slots = {
     { itemID = 2589, stackCount = 20, hyperlink = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r" },
@@ -8647,12 +8650,16 @@ do
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = oldCanDE, oldKnows
 end
 
 -- FAL-350: random-suffix gear on the AH panel's Bags tab is priced per suffix. The Bear version has an Auctionator price
 -- of its own (50000) and sells on the AH; the plain copy is priced from the item id's (520, any suffix's cheapest
 -- listing), under its vendor price.
 do
+  -- no character disenchants: the plain copy's best way is the vendor
+  local oldCanDE, oldKnows = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = nil, function() return false end
   local panel = A.UI.AHPanelFrame()
   local ID, GR = 7455, "gr:7455:7"
   local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
@@ -8705,6 +8712,7 @@ do
   C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
   adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
   A.History.Bump(); A.ItemStats.Invalidate()
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = oldCanDE, oldKnows
 end
 PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
