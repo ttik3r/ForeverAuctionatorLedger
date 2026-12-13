@@ -629,11 +629,9 @@ function UI.CreateFarmingPage(parent, ctx)
   watchBtn:SetPoint("TOPRIGHT", matBar, "TOPRIGHT", 0, -1)
   page.watchButton = watchBtn
   watchBtn:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Watch these"], 1, 0.82, 0)
-    GameTooltip:AddLine(L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."], 1, 1, 1, true)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    tip:Title(L["Watch these"], "gold"):Line(L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."], "white", true):Show()
   end)
   watchBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local matNote = S.Text(matBar, S.FONT_SMALL, "LEFT", C.muted)
