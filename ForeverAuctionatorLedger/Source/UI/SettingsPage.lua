@@ -259,8 +259,7 @@ end
 -- A small-caps sub-heading with room above it (none for the first row). Its search record is marked head (the Jump
 -- to row lists them) and the rows after it record it as the one they sit under.
 function Body:head(str)
-  local fs = S.Label(self.f, str, C.accent)
-  fs:SetWordWrap(false)
+  local fs = S.Heading(self.f, str:upper(), "sub")
   local rec = self:index(str)
   if rec then rec.head, rec.fs, self.records.under = true, fs, str end
   self:row(function(x, y, w)
@@ -341,33 +340,16 @@ function Body:gear(fill)
   local c, page, list = self.lastCell, self.page, self.records
   local g = {} -- this cog's key in page.gearOpen
   local function open() return st().settingsExpand == true or page.gearOpen[g] == true end
-  local cog = CreateFrame("Button", nil, self.f)
-  cog:SetSize(COG, COG)
-  cog:SetFrameLevel(c.ctl:GetFrameLevel() + 2)
-  cog.icon = cog:CreateTexture(nil, "ARTWORK")
-  cog.icon:SetAllPoints()
-  cog.icon:SetTexture(UI.COG)
-  local function look()
-    local col = cog.hover and C.text or (page.gearOpen[g] and C.gold or C.muted)
-    cog.icon:SetVertexColor(col[1], col[2], col[3])
-  end
-  cog:SetScript("OnEnter", function(self_)
-    self_.hover = true
-    look()
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-    GameTooltip:SetText(L["Less common settings"])
-    GameTooltip:Show()
-  end)
-  cog:SetScript("OnLeave", function(self_)
-    self_.hover = nil
-    look()
-    if GameTooltip then GameTooltip:Hide() end
-  end)
-  cog:SetScript("OnClick", function()
+  local cog = S.IconButton(self.f, UI.COG, COG, function()
     page.gearOpen[g] = not page.gearOpen[g] or nil
     self.refresh()
   end)
+  cog:SetFrameLevel(c.ctl:GetFrameLevel() + 2)
+  cog:HookScript("OnEnter", function(self_)
+    if not GameTooltip then return end
+    S.Tip(self_, "ANCHOR_RIGHT"):Title(L["Less common settings"]):Show()
+  end)
+  cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   cog:SetPoint("LEFT", c.box or c.ctl, "RIGHT", 6, 0) -- in the cell's cog column
   c.cog = cog
   local outer = list.gear
@@ -379,7 +361,7 @@ function Body:gear(fill)
   self:reg(function()
     blk:setShown(open())
     cog:SetShown(st().settingsExpand ~= true)
-    look()
+    cog:SetOn(page.gearOpen[g] == true)
   end)
   return blk
 end
@@ -398,7 +380,7 @@ function Body:check(label, get, set, enabled, wide)
     cb:SetChecked(get() and true or false)
     if enabled then
       local on = enabled() and true or false
-      cb:SetEnabled(on); cb:SetAlpha(on and 1 or DIM)
+      cb:SetEnabled(on)
     end
   end)
   local c = addCell(self, nil, cb, function(c, x, y, cw)
@@ -538,7 +520,7 @@ function Body:segments(text, options, get, set, shown)
   local n, gap = #options, 4
   local btns = {}
   for i, o in ipairs(options) do
-    local b = S.Button(self.f, o.label, 80, 24, function() set(o.key); self.refresh() end)
+    local b = S.Button(self.f, o.label, 80, nil, function() set(o.key); self.refresh() end)
     btns[o.key] = b
     btns[i] = b
   end
@@ -579,7 +561,7 @@ function Body:buttons(defs)
   local btns = {}
   if not defs.noIndex then for _, d in ipairs(defs) do self:index(d.label) end end
   for i, d in ipairs(defs) do
-    local b = S.Button(self.f, d.label, d.w or 120, 24, function(...)
+    local b = S.Button(self.f, d.label, d.w or 120, nil, function(...)
       d.onClick(...)
       self.refresh()
     end)
@@ -612,7 +594,7 @@ local ACTION_MAX_W = 272 -- the longest label at the largest text size (ruRU "Me
 function Body:action(text, onClick, o)
   o = o or {}
   self:index(text)
-  local b = S.Button(self.f, text, o.w or 200, 24, function(...) onClick(...); self.refresh() end)
+  local b = S.Button(self.f, text, o.w or 200, nil, function(...) onClick(...); self.refresh() end)
   S.FitWidth(b, o.w or 200)
   claim(self, b)
   b.natural = function()
@@ -661,7 +643,7 @@ function Body:cycle(text, options, get, set, offKey)
     return 1
   end
   local btn
-  btn = S.Button(self.f, options[1].label, 60, 24, function(_, mouse)
+  btn = S.Button(self.f, options[1].label, 60, nil, function(_, mouse)
     local i = index() + (mouse == "RightButton" and -1 or 1)
     set(options[(i - 1) % n + 1].key)
     self.refresh()
@@ -683,16 +665,15 @@ function Body:cycle(text, options, get, set, offKey)
   lbl:SetWordWrap(true) -- a long label wraps under itself, the row grows
   lbl:SetText(text)
   btn:SetScript("OnEnter", function(self_)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-    GameTooltip:SetText(text)
+    local tip = S.Tip(self_, "ANCHOR_RIGHT")
+    if not tip then return end
+    tip:Title(text)
     local cur = index()
     for i, o in ipairs(options) do
-      if i == cur then GameTooltip:AddLine("> " .. o.label, C.gold[1], C.gold[2], C.gold[3])
-      else GameTooltip:AddLine("   " .. o.label, 0.8, 0.8, 0.8) end
+      if i == cur then tip:Line("> " .. o.label, "gold")
+      else tip:Line("   " .. o.label) end
     end
-    GameTooltip:AddLine(L["Click: next. Right-click: previous."], 0.6, 0.6, 0.6)
-    GameTooltip:Show()
+    tip:Hint("click", L["next"]):Hint("right", L["previous"]):Show()
   end)
   btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local function look()
@@ -769,7 +750,7 @@ function Body:needs(mod, fill, tab)
   banner.text = S.Text(banner, S.FONT_SMALL, "LEFT", C.orange)
   banner.text:SetWordWrap(true)
   banner.text:SetText(L["%s is off in Modules. These settings do nothing."]:format(A.Modules.Label(mod)))
-  banner.turnOn = S.Button(banner, L["Turn on"], 70, 22, function()
+  banner.turnOn = S.Button(banner, L["Turn on"], 70, nil, function()
     A.Modules.Set(mod, true)
     self.refresh()
   end)
@@ -998,11 +979,11 @@ local function buildSections(add, page)
           row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
           row.name:SetWidth(240)
           row.name:SetWordWrap(false)
-          row.del = S.Button(row, L["Delete"], 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", row.profile, nil, row.profile) end)
+          row.del = S.Button(row, L["Delete"], 70, nil, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", row.profile, nil, row.profile) end)
           row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-          row.ren = S.Button(row, L["Rename"], 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", row.profile, nil, row.profile) end)
+          row.ren = S.Button(row, L["Rename"], 70, nil, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", row.profile, nil, row.profile) end)
           row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
-          row.use = S.Button(row, L["Use"], 60, 22, function() UI.SwitchProfile(row.profile) end)
+          row.use = S.Button(row, L["Use"], 60, nil, function() UI.SwitchProfile(row.profile) end)
           row.use:SetPoint("RIGHT", row.ren, "LEFT", -4, 0)
         end,
         fill = function(row, name, i)
@@ -1101,7 +1082,7 @@ local function buildSections(add, page)
           local link
           if m.settings then
             local section, tab = m.settings[1], m.settings[2]
-            link = S.Button(b.f, L["Settings >"], 90, 22, function() UI.OpenSettings(section, tab) end)
+            link = S.Button(b.f, L["Settings >"], 90, nil, function() UI.OpenSettings(section, tab) end)
             S.FitWidth(link, 90)
           end
           local note = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
@@ -1415,9 +1396,9 @@ local function buildSections(add, page)
           row.count = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
           row.count:SetPoint("LEFT", row, "LEFT", 210, 0)
           row.count:SetWidth(80)
-          row.del = S.Button(row, L["Delete"], 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_TAG", row.tag, nil, row.tag) end)
+          row.del = S.Button(row, L["Delete"], 70, nil, function() StaticPopup_Show("AHLEDGER_DELETE_TAG", row.tag, nil, row.tag) end)
           row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-          row.ren = S.Button(row, L["Rename"], 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_TAG", row.tag, nil, row.tag) end)
+          row.ren = S.Button(row, L["Rename"], 70, nil, function() StaticPopup_Show("AHLEDGER_RENAME_TAG", row.tag, nil, row.tag) end)
           row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
         end,
         fill = function(row, tag)
@@ -1447,11 +1428,11 @@ local function buildSections(add, page)
           row.count = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
           row.count:SetPoint("LEFT", row, "LEFT", 210, 0)
           row.count:SetWidth(80)
-          row.del = S.Button(row, L["Delete"], 70, 22, function()
+          row.del = S.Button(row, L["Delete"], 70, nil, function()
             StaticPopup_Show("AHLEDGER_DELETE_GROUP", A.Watch.GroupName(row.group), nil, { id = row.group.id })
           end)
           row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-          row.ren = S.Button(row, L["Rename"], 70, 22, function()
+          row.ren = S.Button(row, L["Rename"], 70, nil, function()
             StaticPopup_Show("AHLEDGER_RENAME_GROUP", row.group.name, nil, { id = row.group.id })
           end)
           row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
@@ -1485,7 +1466,7 @@ local function buildSections(add, page)
             row.when = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
             row.when:SetPoint("LEFT", row, "LEFT", 290, 0)
             row.when:SetWidth(110)
-            row.del = S.Button(row, L["Remove"], 70, 22, function() marks.Set(A.DB.Get(), row.id, false) end)
+            row.del = S.Button(row, L["Remove"], 70, nil, function() marks.Set(A.DB.Get(), row.id, false) end)
             row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
           end,
           fill = function(row, id)
@@ -1573,11 +1554,10 @@ local function buildSections(add, page)
       ap:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
         local ok, why = A.AuctionatorPosts.Available()
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Import posting history"])
-        GameTooltip:AddLine(L["Adds Auctionator's past posts to your postings.\nTheir outcome is unknown, so sale rates and expiries skip them."], 1, 1, 1, true)
-        if not ok then GameTooltip:AddLine(why, 1, 0.4, 0.4, true) end
-        GameTooltip:Show()
+        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(L["Import posting history"], "gold")
+          :Line(L["Adds Auctionator's past posts to your postings.\nTheir outcome is unknown, so sale rates and expiries skip them."], "white", true)
+        if not ok then tip:Line(why, "red", true) end
+        tip:Show()
       end)
       ap:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       b:action(L["Import Journalator history"], function() A.JImport.Run() end, {
@@ -1711,7 +1691,7 @@ local function buildSections(add, page)
   add("integrations", function(b)
     -- Addon heading: name on the left, install state on the right, a muted line on what we use it for.
     local function addon(title, name, uses, loadedExtra)
-      local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
+      local head = S.Heading(b.f, "", "section", { rule = false })
       head:SetText(title)
       b:index(title)
       local state = S.Text(b.f, S.FONT, "RIGHT")
@@ -1750,8 +1730,8 @@ local function buildSections(add, page)
     local function showAll() for _, r in ipairs(rows) do r.show() end end
     -- one binding: the label on the left, the key button and Clear at the right (click, press a key, Escape cancels)
     local function keyRow(text, action)
-      local keyBtn = S.Button(b.f, L["Not Bound"], 170, 24)
-      local clear = S.Button(b.f, L["Clear"], 70, 24)
+      local keyBtn = S.Button(b.f, L["Not Bound"], 170, nil)
+      local clear = S.Button(b.f, L["Clear"], 70, nil)
       local lbl = label(b, text)
       local cap
       local function show()
@@ -1896,11 +1876,12 @@ function UI.CreateSettingsPage(parent, ctx)
       end)
       power:SetPoint("RIGHT", row, "RIGHT", -6, 0)
       power:SetScript("OnEnter", function(self_)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-        GameTooltip:SetText(A.Modules.Label(d.module))
-        GameTooltip:AddLine(A.Modules.On(d.module) and L["On. Click to turn it off."] or L["Off. Click to turn it on."], 1, 1, 1, true)
-        GameTooltip:Show()
+        local tip = S.Tip(self_, "ANCHOR_RIGHT")
+        if not tip then return end
+        local on = A.Modules.On(d.module)
+        tip:Title(A.Modules.Label(d.module))
+        tip:Line(on and L["On"] or L["Off"], "white")
+        tip:Hint("click", on and L["turn it off"] or L["turn it on"]):Show()
       end)
       power:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row.power, power.module = power, d.module
@@ -2169,7 +2150,7 @@ function UI.CreateSettingsPage(parent, ctx)
     bar.flow = S.Flow(fr, { maxLines = 1 })
     for _, t in ipairs(defs) do
       local key = t.key
-      local b = S.Button(fr, t.label, 60, 24, function() page:SetTab(section, key) end)
+      local b = S.Button(fr, t.label, 60, nil, function() page:SetTab(section, key) end)
       S.FitWidth(b, 60, 20)
       bar.buttons[key] = b
       bar.items[#bar.items + 1] = { b = b, label = t.label, selected = function() return page:TabOf(section) == key end,
@@ -2198,7 +2179,7 @@ function UI.CreateSettingsPage(parent, ctx)
   local function chip(i)
     local b = jump.chips[i]
     if b then return b end
-    b = S.Button(jump, "", 40, 22, function(c) scrollToRec(c.rec) end)
+    b = S.Button(jump, "", 40, nil, function(c) scrollToRec(c.rec) end)
     S.FitWidth(b, 40, 14)
     jump.chips[i] = b
     return b
@@ -2225,12 +2206,12 @@ function UI.CreateSettingsPage(parent, ctx)
     for _, d in ipairs(SE.SECTIONS) do if d.key == key then return d.label end end
     return key
   end
-  page.resetBtn = S.FitWidth(S.Button(footer, "", 120, 24, function()
+  page.resetBtn = S.FitWidth(S.Button(footer, "", 120, nil, function()
     local key = page.section
     if key then popup("AHLEDGER_RESET_SECTION", sectionLabel(key), { key = key, label = sectionLabel(key) }) end
   end), 120)
-  page.reloadBtn = S.FitWidth(S.Button(footer, L["Reload UI"], 90, 24, function() if ReloadUI then ReloadUI() end end), 90)
-  page.doneBtn = S.FitWidth(S.ActionButton(footer, L["Done"], 80, 24, function()
+  page.reloadBtn = S.FitWidth(S.Button(footer, L["Reload UI"], 90, nil, function() if ReloadUI then ReloadUI() end end), 90)
+  page.doneBtn = S.FitWidth(S.ActionButton(footer, L["Done"], 80, nil, function()
     if ctx and ctx.CloseSettings then ctx.CloseSettings() end
   end), 80)
   local resetCount = {} -- section -> #SE.SectionResetKeys; SE.WHERE and the kept keys are fixed at load
@@ -2486,7 +2467,7 @@ end
 
 -- A small button that opens Settings at a section; the one way a "Settings > X" hint on another page links.
 function UI.SettingsLink(parent, text, section, tab)
-  local b = S.Button(parent, text, 90, 22, function() UI.OpenSettings(section, tab) end)
+  local b = S.Button(parent, text, 90, nil, function() UI.OpenSettings(section, tab) end)
   S.FitWidth(b, 90)
   return b
 end

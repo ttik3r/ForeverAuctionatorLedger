@@ -32,13 +32,14 @@ local function changeRow(parent, onClick)
   r:SetScript("OnClick", function(self) if self.d then onClick(self.d) end end)
   r:SetScript("OnEnter", function(self)
     local d = self.d
-    if not (d and GameTooltip) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(d.label .. ": " .. (d.itemName or "?"), rgb(C.gold))
-    GameTooltip:AddLine(d.reason, 1, 1, 1, true)
-    GameTooltip:AddLine(d.perWeek and L["Impact: gold lost per week over the last 30 days, whatever the page range"]
-      or L["Impact: what the aged stock is worth"], rgb(C.muted))
-    GameTooltip:Show()
+    if not d then return end
+    local tip = S.Tip(self, "ANCHOR_RIGHT")
+    if not tip then return end
+    tip:Title(d.label .. ": " .. (d.itemName or "?"), "gold")
+    tip:Line(d.reason, "white", true)
+    tip:Line(d.perWeek and L["Impact: gold lost per week over the last 30 days, whatever the page range"]
+      or L["Impact: what the aged stock is worth"], "dim", true)
+    tip:Show()
   end)
   r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   return r
@@ -83,19 +84,20 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "ldr", title = L["Dep. lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = L["Action"], width = 96, nosort = true, text = actionText },
   }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end,
+    emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end, emptyAction = UI.ShowAllAction(),
     onTooltip = function(r, t)
-      t:AddLine(" ")
-      t:AddLine(r.label, rgb(C.gold))
-      t:AddLine(r.reason, 1, 1, 1, true)
-      t:AddDoubleLine(L["Deposits lost"], U.CoinsShort(r.depositLost), rgb(C.muted))
-      if r.fees > 0 then t:AddDoubleLine(L["Cancel fees"], U.CoinsShort(r.fees), rgb(C.muted)) end
-      t:AddDoubleLine(L["Sold / expired / cancelled"], string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0), rgb(C.muted))
+      t = S.TipOn(t)
+      t:Line(" ")
+      t:Line(r.label, "gold")
+      t:Line(r.reason, "white", true)
+      t:Data(L["Deposits lost"], U.CoinsShort(r.depositLost))
+      if r.fees > 0 then t:Data(L["Cancel fees"], U.CoinsShort(r.fees)) end
+      t:Data(L["Sold / expired / cancelled"], string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0))
       if r.verdict then
-        t:AddDoubleLine(L["Sell chance"], L["%d%% in %d h"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours), rgb(C.muted))
+        t:Data(L["Sell chance"], L["%d%% in %d h"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours))
       end
       local function sideLine(label, s)
-        if s.resolved > 0 then t:AddDoubleLine(label, L["%s of %d"]:format(pctText(s.sellThrough), s.resolved), rgb(C.muted)) end
+        if s.resolved > 0 then t:Data(label, L["%s of %d"]:format(pctText(s.sellThrough), s.resolved)) end
       end
       sideLine(L["Sell-thru at 24 h"], r.long); sideLine(L["Sell-thru at 2 h / 8 h"], r.short)
       sideLine(L["Sell-thru at or under market"], r.under); sideLine(L["Sell-thru above market"], r.above)
@@ -121,7 +123,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "net", title = L["Net"], width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "sold", title = L["Sold"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
   }, { id = "results.earnings", sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No item earned in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+    emptyText = L["No item earned in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
   earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)
   rs.earnList = earnList
@@ -190,17 +192,17 @@ function UI.BuildResults(page, ctx, section, H)
     r:EnableMouse(true)
     r:SetScript("OnEnter", function(self)
       local ag = data().drains.aging
-      if not GameTooltip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L["Aging stock"], rgb(C.gold))
-      GameTooltip:AddLine(L["Flip lots and held stock older than %s days.\nHeld units date from your newest craft or loot of the item."]:format(A.Results.AGE_DAYS), 1, 1, 1, true)
+      local tip = S.Tip(self, "ANCHOR_RIGHT")
+      if not tip then return end
+      tip:Title(L["Aging stock"], "gold")
+      tip:Line(L["Flip lots and held stock older than %s days.\nHeld units date from your newest craft or loot of the item."]:format(A.Results.AGE_DAYS), "white", true)
       for i = 1, math.min(6, #ag.rows) do
         local r2 = ag.rows[i]
-        GameTooltip:AddDoubleLine(L["%s x%d (%d days)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
-          math.floor(r2.age / 86400)), U.CoinsShort(r2.value or r2.cost), 1, 1, 1, 1, 1, 1)
+        tip:Data(L["%s x%d (%d days)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
+          math.floor(r2.age / 86400)), U.CoinsShort(r2.value or r2.cost))
       end
-      if ag.unknownQty > 0 then GameTooltip:AddLine(L["%s held units have no recorded date"]:format(ag.unknownQty), rgb(C.muted)) end
-      GameTooltip:Show()
+      if ag.unknownQty > 0 then tip:Line(L["%s held units have no recorded date"]:format(ag.unknownQty), "dim") end
+      tip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
