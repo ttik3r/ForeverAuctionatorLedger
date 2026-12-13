@@ -1859,6 +1859,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Buy %d at %s for %s each and post them at %s at about %s each: you keep %s each after the %s cut, if they sell within %s."] = "买入 %d 件（在 %s，每件 %s），在 %s 以每件约 %s 上架：每件可得 %s，已扣除 %s 手续费，前提是在 %s 内售出。"
   L["Craft %d and post them at about %s each: you keep %s in all after the %s cut and the materials, if they sell within %s."] = "制造 %d 件，以每件约 %s 上架：共可得 %s，已扣除 %s 手续费和材料，前提是在 %s 内售出。"
   L["Craft it with the ready cooldown and post the result at about %s: you keep %s after the %s cut and the materials, if it sells within %s."] = "用就绪的冷却制造，成品以约 %s 上架：可得 %s，已扣除 %s 手续费和材料，前提是在 %s 内售出。"
+  L["Craft %d with the ready cooldown and post them at about %s each: you keep %s in all after the %s cut and the materials, if they sell within %s."] = "用就绪的冷却制造 %d 件，以每件约 %s 上架：共可得 %s，已扣除 %s 手续费和材料，前提是在 %s 内售出。"
   L["Buy it at %s, disenchant it and post the materials, worth about %s in all: you keep %s after the %s cut, if they sell within %s."] = "以 %s 买入并分解，把共约值 %s 的材料上架：可得 %s，已扣除 %s 手续费，前提是在 %s 内售出。"
   L["Buy it at %s and sell it to a vendor for %s: you keep %s, with no AH cut and no deposit."] = "以 %s 买入，卖给商人得 %s：可得 %s，没有拍卖行手续费和保证金。"
   L["Fill %d crates and turn them in for Merchant's Favor worth %s: you keep %s after the materials and the crates."] = "装满 %d 个箱子并上交，换取价值 %s 的商人好感：扣除材料和箱子后可得 %s。"

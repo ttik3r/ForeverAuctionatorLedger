@@ -82,7 +82,11 @@ function D.Build(a, opts)
     each = a.net / qty, ret = a.ret, profit = a.profit }
   local function row(label, sub, copper, neg) m.prices[#m.prices + 1] = { label = label, sub = sub, copper = copper, neg = neg } end
   local function parts() for _, p in ipairs(a.parts or {}) do row(p[1], nil, p[2]) end end
-  local function cutRow(perUnit) if a.sale then row(L["After the %.0f%% cut"]:format(cutPct), nil, gain / perUnit) end end
+  local function cutRow(perUnit)
+    if not a.sale then return end
+    row(L["AH cut"], nil, a.cut / perUnit, true)
+    row(L["After the %.0f%% cut"]:format(cutPct), nil, gain / perUnit)
+  end
   local function deposit()
     if (a.deposit or 0) > 0 then row(L["Deposit to post it"], L["lost if it doesn't sell"], a.deposit, true) end
   end
@@ -116,6 +120,9 @@ function D.Build(a, opts)
     if kind == "craft" then
       m.what = L["Craft %d and post them at about %s each: you keep %s in all after the %s cut and the materials, if they sell within %s."]:format(
         qty, coins(sellUnit), coins(a.profit), cutText, hLabel)
+    elseif units > 1 then
+      m.what = L["Craft %d with the ready cooldown and post them at about %s each: you keep %s in all after the %s cut and the materials, if they sell within %s."]:format(
+        units, coins(sellUnit), coins(a.profit), cutText, hLabel)
     else
       m.what = L["Craft it with the ready cooldown and post the result at about %s: you keep %s after the %s cut and the materials, if it sells within %s."]:format(
         coins(sellUnit), coins(a.profit), cutText, hLabel)

@@ -5965,6 +5965,39 @@ do
       pv:ShowDetail(shown)
     end
     Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+    -- FAL-478: a row of several units shows the expected profit in all beside each; shrinking the window to the smallest
+    -- with the largest text and growing it back re-measures every wrapped line to where a fresh panel puts it
+    do
+      local many, shown = nil, pv.action
+      for _, x in ipairs(pv.result.actions) do if (x.qty or 1) > 1 then many = x; break end end
+      check(many ~= nil, "plan detail: the plan has no row of several units")
+      if many then
+        local function lines()
+          local out, top = {}, select(4, pv.body:GetRect()) + select(2, pv.body:GetRect())
+          for _, r in ipairs(pv.body._regions) do
+            if r.CanWordWrap and r:IsShown() and (r:GetText() or "") ~= "" then
+              local l, b, w, h = r:GetRect()
+              out[#out + 1] = string.format("%s|%d|%d|%d", plain(r:GetText()), math.floor(top - b - h + 0.5), math.floor(w + 0.5), math.floor(h + 0.5))
+            end
+          end
+          table.sort(out)
+          return table.concat(out, "\n"), out
+        end
+        pv:ShowDetail(many); tickSeconds(0.2)
+        local before, list = lines()
+        local each, total = false, false
+        for _, s in ipairs(list) do
+          if s:find("^Expected profit each|", 1) then each = true elseif s:find("^Expected profit|", 1) then total = true end
+        end
+        check(each and total, "plan detail: a row of " .. many.qty .. " units should show the expected profit each and in all")
+        win:SetSize(820, 470); Sk.ApplyTextSize(4); tickSeconds(0.3)
+        checkDetail("shrunk")
+        win:SetSize(w0, h0); Sk.ApplyTextSize(0); tickSeconds(0.3)
+        checkDetail("grown back")
+        check(lines() == before, "plan detail: after shrinking and growing the window a line sits elsewhere or is another height:\n" .. before .. "\nnow:\n" .. lines())
+        pv:ShowDetail(shown)
+      end
+    end
     pv:Refresh(); tickSeconds(0.2)
     check(pv.sel == act.key, "the selection did not survive a recompute")
     click(prow, "plan row again"); tickSeconds(0.3)
