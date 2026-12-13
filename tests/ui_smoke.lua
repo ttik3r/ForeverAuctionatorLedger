@@ -4423,6 +4423,36 @@ do
     check(tip:find("Your best:", 1, true) and tip:find("Friendly", 1, true), "and your best recorded standing: " .. tip)
     PG.mouseMove(1, 1); tickSeconds(0.2)
   end
+  -- a character with the skill but a recorded standing short of the recipe's does not count as able to learn it (FAL-445)
+  do
+    local whoCol
+    for i, c in ipairs(ll.list.columns) do if c.key == "who" then whoCol = i end end
+    local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 and d.prof == "Enchanting" end
+    db.profSkill[char].Enchanting = { cur = 300, max = 300, t = time() }
+    dp:Refresh(); tickSeconds(0.3)
+    local row = showRow(repPred, "the standing recipe with a character at the skill")
+    if row then
+      local d = row._pgData
+      check(d.status == "standing", "a character short of the standing is not 'can learn': " .. tostring(d.status))
+      local who = (textOf(cellOf(row, whoCol)) or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      check(who:find(" is Friendly$") ~= nil, "the Who cell names the character and the standing it has: " .. who)
+      local cx, cy = row:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find("has the skill, short of the standing.", 1, true), "the tooltip says the character has the skill but not the standing: " .. tip)
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+    end
+    A.UI.Settings().learnScope = nil; ll:Apply()
+    for _, r in ipairs(ll.rows) do check(not repPred(r), "Can learn now should not list a recipe whose standing is short") end
+    A.UI.Settings().learnScope = "all"; ll:Apply()
+    A.RecipeSources.RecordStanding(db, char, 576, 6)
+    dp:Refresh(); tickSeconds(0.3)
+    row = showRow(repPred, "the standing recipe once the standing is enough")
+    check(row and row._pgData.status == "can", "at Honored the recipe is 'can learn'")
+    A.RecipeSources.RecordStanding(db, char, 576, 5)
+    db.profSkill[char].Enchanting = nil
+    dp:Refresh(); tickSeconds(0.3)
+  end
   A.UI.Settings().learnScope = nil; ll:Apply()
   for _, r in ipairs(ll.rows) do check(not r.trainer, "Can learn now should leave the trainer recipes (their skill is an estimate) to All recipes") end
   A.UI.Settings().learnScope = "all"; ll:Apply()
