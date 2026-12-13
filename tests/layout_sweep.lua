@@ -133,11 +133,11 @@ local function modePass(ctx, cell, pro, opts)
             DMq.Quality = function(key, ...) if tonumber(key) == 9201 or tonumber(key) == 9203 then return steady end return kept.quality(key, ...) end
             local crateID = 248692
             assert(A.CrateData.CRATES[crateID], "crate data changed")
-            -- the Plan's Item column is 55 px at 840x498: a short name stands in for "Expert Ore"
+            -- the Plan's Item column is 55 px at 840x498 (about 8 letters): short names stand in
             local keptName = A.Market.NameOf
-            A.Market.NameOf = function(id, ...) if id == crateID then return "Ore" end return keptName(id, ...) end
+            A.Market.NameOf = function(id, ...) if id == crateID then return "Ore" elseif id == 9203 then return "Bolt" end return keptName(id, ...) end
             CDm.Rows = function()
-              return { { kind = "known", char = "Ann-Realm", name = "Cloth",
+              return { { kind = "known", char = "A-Realm", name = "Ore",
                 itemID = 9201, ready = true, readyAt = 0, cost = 100, units = 1, profit = 28400, reagents = {} } }
             end
             RSm.FavorRate = function() return { name = "Merchant's Favor", gold = 10 } end
