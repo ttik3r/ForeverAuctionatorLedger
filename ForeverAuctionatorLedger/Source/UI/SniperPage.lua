@@ -421,7 +421,7 @@ function UI.CreateSniperPage(parent, ctx)
   local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
     function() page:Refresh() end)
   page.targets = targets
-  local learn = UI.CreateCanLearnList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
+  local learn = UI.CreateCanLearnList(f, bar)
   learn.onMessage = function(text, short) page:SetInfo(text, short) end
   page.learn = learn
   local cooldowns = UI.CreateCooldownsList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
