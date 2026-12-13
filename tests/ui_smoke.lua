@@ -5025,13 +5025,18 @@ do
     check(visibleTexts():find("FILTERS", 1, true), "plan: the Filters label is not drawn")
     prev = nil
     local rowOrder = { { "Quick", pv.quick }, { "Week", pv.week } }
-    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do rowOrder[#rowOrder + 1] = { k .. " chip", pv.chips[k] } end
+    local kinds = {}
+    for k in pairs(A.Plan.KINDS) do kinds[#kinds + 1] = k end
+    table.sort(kinds, function(x, y) return A.Plan.KINDS[x].order < A.Plan.KINDS[y].order end)
+    for _, k in ipairs(kinds) do if pv.chips[k]:IsShown() then rowOrder[#rowOrder + 1] = { k .. " chip", pv.chips[k] } end end
     rowOrder[#rowOrder + 1] = { "confidence menu", pv.riskMenu.frame }
+    local prevBottom
     for _, e in ipairs(rowOrder) do
       local l, b, w, h = e[2]:GetRect()
       check(l and b + h <= rowBottom + 0.5, "plan filter row: " .. e[1] .. " is not under the Invest row")
-      check(l and (not prev or l >= prev + 0.5), "plan filter row: " .. e[1] .. " is out of order")
-      prev = l and l + w or prev
+      -- the chips wrap to a line below when the row is full: then the next item starts left of the last
+      check(l and (not prev or l >= prev + 0.5 or b + h <= prevBottom + 0.5), "plan filter row: " .. e[1] .. " is out of order")
+      prev, prevBottom = l and l + w or prev, b
     end
     check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
     check(plain(pv.box.edit.placeholder:GetText()) == U.PlainMoney(GetMoney()), "plan: an empty Invest box should offer the gold on hand, got " .. plain(pv.box.edit.placeholder:GetText()))
