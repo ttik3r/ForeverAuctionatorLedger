@@ -15,6 +15,10 @@
 -- Trainer recipes (FAL-444): the data also lists the profession spells no recipe item teaches (the trainer's), with
 -- their skill-up colours, product and materials. The client's tables have no trainer skill or price, so a trainer
 -- row's skill is estimated from its colours (RS.TRAINER_GAP) and it has no price.
+-- Skill climb (FAL-446): a recipe above your best skill, or in a profession no character has, also costs the climb to its
+-- skill. RS.Climbs prices it with the level up planner (Ledger/LevelUp.lua) over the cached recipes and the trainer's;
+-- the cost is the planner's net (materials at your cost basis or market value, minus what the crafted items sell for
+-- after the cut at your own sell chance), counted in the payback.
 local A = AHLedger
 local L = A.L
 local RS = {}
@@ -87,18 +91,25 @@ function RS.StaticTrainer(spell)
   return row
 end
 
+local trainerPlanned, trainerPlannedFor = {}, nil
+
 -- The trainer recipes of one profession as the level up planner reads recipes (LevelUp.Plan opts.recipes: [spell] =
 -- { o = product, q = units per craft, r = { { itemID, count } }, p = profession, th = { yellow, grey } (no orange: below
--- yellow every craft is orange), tr = true }), skill-up colours known without the profession window ever opened.
--- prof nil: every profession. A fresh table each call; the rows inside are shared, do not change them.
+-- yellow every craft is orange), tr = true }), skill-up colours known without the profession window ever opened. prof
+-- nil: every profession. A fresh table each call; the rows inside are built once per data table and shared, do not
+-- change them.
 function RS.TrainerRecipes(prof)
   local D = RS.Data()
-  local out = {}
-  for spell in pairs(D and D.trainer or {}) do
-    local row = RS.StaticTrainer(spell)
-    if not prof or row.prof == prof then
-      out[spell] = { o = row.out, q = row.outQty, r = row.reagents, p = row.prof, th = row.th, tr = true }
+  if trainerPlannedFor ~= D then
+    trainerPlanned, trainerPlannedFor = {}, D
+    for spell in pairs(D and D.trainer or {}) do
+      local row = RS.StaticTrainer(spell)
+      trainerPlanned[spell] = { o = row.out, q = row.outQty, r = row.reagents, p = row.prof, th = row.th, tr = true }
     end
+  end
+  local out = {}
+  for spell, rec in pairs(trainerPlanned) do
+    if not prof or rec.p == prof then out[spell] = rec end
   end
   return out
 end
@@ -234,21 +245,27 @@ local function skillOf(db, char, prof, skills)
   return s or nil
 end
 
--- known, can: the characters (of chars, default RS.Chars) that know the row's recipe, and those that do not but
--- have its profession at the skill it needs. knowers: optional { [char] = RS.Knower fn }, skills: optional skill
--- memo (skillOf), both reused across rows.
+-- known, can, short: the characters (of chars, default RS.Chars) that know the row's recipe, those that do not but
+-- have its profession at the skill it needs, and those with the skill whose recorded standing is below the one the
+-- recipe needs (a standing nobody recorded does not count against a character). knowers: optional { [char] = RS.Knower
+-- fn }, skills: optional skill memo (skillOf), both reused across rows.
 function RS.Who(db, row, chars, knowers, skills)
-  local known, can = {}, {}
+  local known, can, short = {}, {}, {}
+  local rep = type(db.reputation) == "table" and row.faction and row.rep and db.reputation
   for _, c in ipairs(chars or RS.Chars(db)) do
     local k = knowers and knowers[c]
     if not k then k = RS.Knower(db, c); if knowers then knowers[c] = k end end
     if k(row) then known[#known + 1] = c
     elseif row.prof and row.skill then
       local s = skillOf(db, c, row.prof, skills)
-      if s and s >= row.skill then can[#can + 1] = c end
+      if s and s >= row.skill then
+        local r = rep and rep[c]
+        local st = type(r) == "table" and r[row.faction]
+        if type(st) == "number" and st < row.rep then short[#short + 1] = c else can[#can + 1] = c end
+      end
     end
   end
-  return known, can
+  return known, can, short
 end
 
 -- ## Profit and payback ----------------------------------------------------------------------------------------
@@ -332,6 +349,100 @@ function RS.Payback(price, profit)
   return math.ceil(price / profit)
 end
 
+-- ## Skill climb -----------------------------------------------------------------------------------------------
+
+-- The recipes the planner climbs prof with: the cached recipes of the profession and the trainer's (TrainerRecipes). A
+-- cached recipe wins over a trainer recipe of the same spell, or of the same product when it has colours to plan with.
+-- A cached recipe whose orange threshold is known (the skill it is learned at), else the lowest skill a colour was seen
+-- at (rec.d), gets it as lo, so the climb never crafts it below that. A trainer recipe gets its taught-at skill as lo (RS.StaticTrainer's estimate, loEst), except the
+-- profession's lowest-yellow recipes, which a new character must be able to learn: lo 1 (also an estimate). Without
+-- lo the plan from skill 1 would craft every recipe of the profession at once. cached: Crafting.AllRecipes(db)
+-- (default), trainer: RS.TrainerRecipes() (default), given once for several professions.
+function RS.ClimbRecipes(db, prof, cached, trainer)
+  local LU = A.LevelUp
+  local out, made = {}, {}
+  for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
+    if type(rec) == "table" and rec.p == prof then
+      local th = LU.CleanThresholds(rec.th)
+      local lo = th and th.orange
+      if not lo and type(rec.d) == "table" then -- no orange threshold: the lowest skill a colour was seen at
+        for _, r in pairs(rec.d) do
+          if type(r) == "table" and type(r[1]) == "number" and (not lo or r[1] < lo) then lo = r[1] end
+        end
+      end
+      if lo and lo > 1 then
+        local copy = {}
+        for k, v in pairs(rec) do copy[k] = v end
+        copy.lo = lo
+        rec = copy
+      end
+      out[id] = rec
+      if type(rec.o) == "number" and (th or (type(rec.d) == "table" and next(rec.d))) then made[rec.o] = true end
+    end
+  end
+  trainer = trainer or RS.TrainerRecipes(prof)
+  local lowest
+  for _, rec in pairs(trainer) do
+    if rec.p == prof and (not lowest or rec.th.yellow < lowest) then lowest = rec.th.yellow end
+  end
+  for spell, rec in pairs(trainer) do
+    if rec.p == prof and not out[spell] and not made[rec.o] then
+      local copy = {}
+      for k, v in pairs(rec) do copy[k] = v end
+      copy.lo, copy.loEst = rec.th.yellow <= lowest and 1 or math.max(1, rec.th.yellow - RS.TRAINER_GAP), true
+      out[spell] = copy
+    end
+  end
+  return out
+end
+
+-- The climb curves of wants = { [prof] = { [from skill] = highest skill asked } }: one planner run per profession and
+-- start, not per recipe: the plan to the highest skill passes every lower one, and LevelUp.Plan's opts.curve gives the
+-- net cost at each. src: { costOf, marketOf, chanceOf, cut, now } (LevelUp.Sources); src.memo = true keeps the curves
+-- until the data version, the recipe count, the price data (History.Stamp) or the hour moves, per prof:from:top.
+-- Returns { [prof] = { [from] = { net = { [skill] = copper }, est = { [skill] = true when a step is an estimate }, to
+-- (highest skill reached), stuckAt, why } } }.
+function RS.Climbs(db, wants, src, cached)
+  local LU = A.LevelUp
+  local memo
+  if src.memo then
+    local now = src.now or time()
+    memo = A.Data.Memo(db, "recipeClimbs", function() return {} end)
+    local stamp = table.concat({ tostring(A.Crafting.Count(db)), tostring(A.History.Stamp()), tostring(math.floor(now / 3600)) }, "|")
+    if memo.stamp ~= stamp then memo.stamp, memo.curves = stamp, {} end
+  end
+  cached = cached or A.Crafting.AllRecipes(db)
+  local trainer = RS.TrainerRecipes()
+  local out = {}
+  for prof, froms in pairs(wants) do
+    local recipes
+    out[prof] = {}
+    for from, top in pairs(froms) do
+      local key = memo and (prof .. ":" .. from .. ":" .. top)
+      local c = memo and memo.curves[key]
+      if not c then
+        recipes = recipes or RS.ClimbRecipes(db, prof, cached, trainer)
+        local curve = {}
+        local plan = LU.Plan(db, { prof = prof, current = from, target = top, recipes = recipes, held = {}, now = src.now,
+          costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, curve = curve })
+        c = { net = curve.net or {}, est = curve.est or {}, to = plan.to, stuckAt = plan.stuckAt, why = plan.why }
+        if memo then memo.curves[key] = c end
+      end
+      out[prof][from] = c
+    end
+  end
+  return out
+end
+
+-- What the climb to `skill` costs on a curve of RS.Climbs: net copper (at least 0: a climb that earns money costs
+-- nothing), whether it holds an estimate step; or nil, the reason ("no recipes" or "stuck") and the skill it stops at.
+function RS.ClimbCost(curve, skill)
+  if not curve then return nil end
+  local net = curve.net[skill]
+  if net then return math.max(0, net), curve.est[skill] == true end
+  return nil, curve.why == "no recipes" and "no recipes" or "stuck", curve.stuckAt or curve.to
+end
+
 -- What getting the recipe item costs: { price, ah, favor, favorGold }. ah = the recipe item's Auctionator price when it
 -- has one (ahPrice(itemID) -> that price); favor = the Merchant's Favor a vendor asks for it, favorGold = that Favor in
 -- gold at favor.gold (RS.FavorRate); price = the lowest of them and the vendor's gold price (RS.Price), nil without one.
@@ -401,6 +512,16 @@ end
 -- table, so the reputation recorder never builds that).
 function RS.Factions() return A.RecipeFactions or {} end
 
+-- The client's own name of a faction, as the recorder read it this session (RS.SetFactionName); the English name
+-- from the data until then.
+local factionNames = {}
+function RS.SetFactionName(id, name)
+  if type(id) ~= "number" or type(name) ~= "string" or name == "" or factionNames[id] == name then return false end
+  factionNames[id] = name
+  return true
+end
+function RS.FactionName(id) return factionNames[id] or RS.Factions()[id] end
+
 -- The name of a standing id: the client's own word (FACTION_STANDING_LABEL<id>, in its language) when it has one.
 function RS.StandingLabel(id)
   local g = type(id) == "number" and _G["FACTION_STANDING_LABEL" .. id]
@@ -421,14 +542,14 @@ end
 
 -- "Needs Honored with Timbermaw Hold" for a row that needs a standing, else nil.
 function RS.RepText(row)
-  local name = row.faction and row.rep and RS.Factions()[row.faction]
+  local name = row.faction and row.rep and RS.FactionName(row.faction)
   return name and L["Needs %s with %s"]:format(RS.StandingLabel(row.rep), name) or nil
 end
 
 -- What the row's standing asks and how far you are: { faction, name, need (standing id), label, best = { char,
 -- standing, label } (the highest standing any of chars recorded), met (best >= need) } or nil for a row that needs none.
 function RS.Rep(db, row, chars)
-  local name = row.faction and row.rep and RS.Factions()[row.faction]
+  local name = row.faction and row.rep and RS.FactionName(row.faction)
   if not name then return nil end
   local out = { faction = row.faction, name = name, need = row.rep, label = RS.StandingLabel(row.rep) }
   local all = type(db.reputation) == "table" and db.reputation or {}
@@ -443,9 +564,10 @@ function RS.Rep(db, row, chars)
   return out
 end
 
--- "Your best: Aldric, Friendly" for a row's RS.Rep, or nil when no standing is recorded.
+-- "Your best: Aldric, Friendly" for a row's RS.Rep; "Standing not recorded yet: counted as enough." when none is.
 function RS.StandingText(rep, chars)
-  if not (rep and rep.best) then return nil end
+  if not rep then return nil end
+  if not rep.best then return L["Standing not recorded yet: counted as enough."] end
   return L["Your best: %s, %s"]:format(RS.Names({ rep.best.char }, chars, 1), rep.best.label)
 end
 
@@ -497,9 +619,10 @@ function RS.SourceLabel(row, onAH)
   elseif row.kind == "drop" then s = L["Drop"]
   elseif row.kind == "quest" then s = L["Quest"] end
   if onAH then return s and L["AH, %s"]:format(s) or L["AH"] end
-  s = s or L["Not seen yet"]
-  if RS.RepText(row) then return L["%s, %s"]:format(s, RS.StandingLabel(row.rep)) end -- bought with the standing: the AH needs none
-  return s
+  -- the standing goes after a known source ("Vendor, Honored"; the AH needs none); with no source seen yet the
+  -- tooltip has it
+  if s and RS.RepText(row) then return L["%s, %s"]:format(s, RS.StandingLabel(row.rep)) end
+  return s or L["Not seen yet"]
 end
 
 -- Character list for a line: "A, B" or "A, B +3".
@@ -521,11 +644,11 @@ function RS.ForTooltip(db, itemID, ahPrice)
   local row = RS.Get(db, itemID)
   if not row then return nil end
   local chars = RS.Chars(db)
-  local known, can = RS.Who(db, row, chars)
+  local known, can, short = RS.Who(db, row, chars)
   local where, classic = RS.WhereText(row)
   local buy, sell = A.Crafting.Chains(db)
   local q = RS.Quote(db, row, buy, sell, ahPrice, RS.FavorRate(db))
-  return { row = row, where = where, classic = classic, known = known, can = can, chars = chars,
+  return { row = row, where = where, classic = classic, known = known, can = can, short = short, chars = chars,
     profit = q.profit, price = q.price, payback = q.payback, rep = RS.Rep(db, row, chars) }
 end
 
@@ -537,7 +660,7 @@ end
 -- (the skill is an estimate, RS.TRAINER_GAP). status: "can" (chars = the characters with the profession at its skill),
 -- "skill" (a character has the profession, below the skill: best = { char, skill } of the highest), "new" (no character
 -- has the profession). nameOf(itemID) -> name or nil (loading); favor: RS.FavorRate, to price recipes sold for Merchant's
--- Favor.
+-- Favor. The rows have no climb yet: RS.AddClimbs gives it to those in the All recipes scope.
 function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   local D = RS.Data()
   local rows = {}
@@ -562,26 +685,33 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   end
   -- status and who of a row for the characters that can learn it
   local function place(row)
-    local known, can = RS.Who(db, row, chars, knowers, skills)
+    local known, can, short = RS.Who(db, row, chars, knowers, skills)
     if #can == 0 and #known > 0 then return nil end
     local b = best[row.prof]
-    local status = #can > 0 and "can" or b and "skill" or "new"
+    local status = #can > 0 and "can" or #short > 0 and "standing" or b and "skill" or "new"
     local who
     if status == "can" then who = firstNames(can)
+    elseif status == "standing" then -- the character with the skill and the highest standing: "Aldric is Friendly"
+      local top, topS = short[1], db.reputation[short[1]][row.faction]
+      for i = 2, #short do
+        local st = db.reputation[short[i]][row.faction]
+        if st > topS then top, topS = short[i], st end
+      end
+      who = L["%s is %s"]:format(first[top] or top, RS.StandingLabel(topS))
     elseif status == "skill" then who = L["%s %d/%d"]:format(first[b.char] or b.char, b.skill, row.skill)
     else who = L["New profession"] end
     -- a trainer row's skill is an estimate: its number, the last in the text, reads ~N
     if row.skillEst and status == "skill" then who = (who:gsub("(%d+)$", "~%1")) end
-    return status, who, can, b
+    return status, who, can, b, short
   end
   for itemID in pairs(D.recipes) do
     local row = RS.Get(db, itemID)
-    local status, who, can, b = place(row)
+    local status, who, can, b, short = place(row)
     if status then
       local q = RS.Quote(db, row, buy, sell, ahPrice, favor)
       local where, classic = RS.WhereText(row)
       rows[#rows + 1] = { id = itemID, itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof,
-        skill = row.skill, status = status, chars = can, best = status == "skill" and b or nil, who = who, where = where,
+        skill = row.skill, status = status, chars = can, short = short, best = status == "skill" and b or nil, who = who, where = where,
         source = RS.SourceLabel(row, q.ah ~= nil), classic = classic, kind = row.kind, ah = q.ah,
         favor = q.favor, favorGold = q.favorGold, profit = q.profit, price = q.price, payback = q.payback,
         rep = RS.Rep(db, row, chars) }
@@ -599,6 +729,38 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     end
   end
   return rows
+end
+
+-- Gives the "skill" and "new" rows of RS.LearnRows their climb: climb (the net cost to reach the row's skill from your best
+-- skill or 1, RS.ClimbCost), climbFrom, climbTo, climbEst (a step is an estimate), and when the planner cannot price it
+-- climbWhy ("stuck" or "no recipes") and climbStuck (the skill it stops at); payback then counts price + climb. The planner
+-- runs once per profession and starting skill, up to the highest skill a row of it needs. src: RS.Climbs's. Call it once
+-- per set of rows.
+function RS.AddClimbs(db, rows, src)
+  local wants = {}
+  for _, r in ipairs(rows) do
+    if r.status ~= "can" then
+      r.climbFrom = r.status == "skill" and r.best.skill or 1
+      local w = wants[r.prof]
+      if not w then w = {}; wants[r.prof] = w end
+      if r.skill > math.max(r.climbFrom, w[r.climbFrom] or 0) then w[r.climbFrom] = r.skill end
+    end
+  end
+  local curves = RS.Climbs(db, wants, src)
+  for _, r in ipairs(rows) do
+    if r.status ~= "can" then
+      r.climbTo = r.skill
+      local net, est, stuck
+      if r.skill <= r.climbFrom then net, est = 0, false
+      else net, est, stuck = RS.ClimbCost(curves[r.prof][r.climbFrom], r.skill) end
+      if net then
+        r.climb, r.climbEst = net, est
+        if r.price then r.payback = RS.Payback(r.price + net, r.profit) end
+      else
+        r.climbWhy, r.climbStuck = est, stuck
+      end
+    end
+  end
 end
 
 -- The recipes none of your characters knows, as crafts the Crafts list can price (Crafting.Rows' unlearned): every

@@ -107,7 +107,7 @@ local function relayout(list, row)
     if cell.icon then cell.icon:SetSize(h - 8, h - 8) end
     if cell.bar then fitBar(cell) end
     if cell.spark then cell.spark:SetHeight(h - 10) end
-    if cell.btn then cell.btn:SetHeight(math.min(22, h - 2)) end
+    if cell.btn then cell.btn:SetHeight(math.min(S.theme.btnH, h - 2)) end
     if cell.edit then cell.edit:SetHeight(math.min(cell.edit._skinH or 24, h - 2)) end
   end
 end
@@ -136,7 +136,8 @@ local function makeCell(list, row, col)
     cell.fs:SetWidth(34)
     cell.bar:SetPoint("LEFT", f, "LEFT", 0, 0)
   elseif kind == "button" then
-    cell.btn = S.Button(f, "", 60, math.min(22, list.rowH - 2), function(b)
+    -- a row button: the theme height, never taller than its row
+    cell.btn = S.Button(f, "", 60, math.min(S.theme.btnH, list.rowH - 2), function(b)
       if row.data and col.click then col.click(row.data, b) end
     end)
     cell.btn:SetPoint("LEFT", f, "LEFT", 0, 0)
@@ -728,7 +729,7 @@ local function buildMenu()
   pop.panel = S.Panel(pop, { bg = C.dialog, tex = true })
   pop.panel:SetAllPoints(pop)
   pop.panel:SetFrameLevel(pop:GetFrameLevel() - 1)
-  pop.title = S.Label(pop, L["Columns"], C.gold)
+  pop.title = S.Label(pop, L["Columns"])
   pop.title:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
   pop.rows = {}
   pop.line = S.Divider(pop)
@@ -816,7 +817,8 @@ end
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
 -- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
--- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's second line or nil;
+-- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's reason line or nil; emptyAction = { text, run } is the
+-- empty state's button (clear what the reason names, "Show all"), shown only while emptyHint() gives a reason;
 -- rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); dropAnySize:
 -- col.drop columns hide at every text size, not only above the normal one (a list whose fixed columns can outgrow it).
 function UI.CreateList(parent, columns, opts)
@@ -919,13 +921,9 @@ function UI.CreateList(parent, columns, opts)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   list.scrollBox = scrollBox
 
-  local empty = S.Text(f, S.FONT_DISABLE, "CENTER")
-  empty:SetPoint("LEFT", scrollBox, "LEFT", 12, 0) -- a long message wraps inside the list instead of running past its edges
-  empty:SetPoint("RIGHT", scrollBox, "RIGHT", -12, 0)
-  empty:SetWordWrap(true)
+  local empty = S.Empty(f, scrollBox) -- centred in the rows' area; a long message wraps inside it instead of running past the list's edges
   list.emptyBase = opts.emptyText or L["No records for this filter"]
   empty:SetText(list.emptyBase)
-  empty:Hide()
   list.empty = empty
 
   content:SetScript("OnSizeChanged", function() layoutColumns(list) end)
@@ -977,11 +975,13 @@ function UI.CreateList(parent, columns, opts)
     local minFlex = flex and math.floor((self.opts.minFlex or MIN_FLEX) * textScale() + 0.5) or 0
     return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
   end
-  -- The empty text: the base line, and a second line from opts.emptyHint() (what hides the rows, UI.FilterHint) when it
-  -- gives one.
+  -- The empty state: the base line, the reason from opts.emptyHint() (what hides the rows, UI.FilterHint) when it gives
+  -- one, and with a reason the button of opts.emptyAction.
   function list:ShowEmptyText()
     local hint = self.opts.emptyHint and self.opts.emptyHint()
-    self.empty:SetText(hint and (self.emptyBase .. "\n" .. hint) or self.emptyBase)
+    local act = hint and self.opts.emptyAction
+    self.empty:SetText(self.emptyBase, hint)
+    self.empty:SetAction(act and act.text, act and act.run)
   end
   function list:SetEmptyText(t) self.emptyBase = t; self:ShowEmptyText() end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.

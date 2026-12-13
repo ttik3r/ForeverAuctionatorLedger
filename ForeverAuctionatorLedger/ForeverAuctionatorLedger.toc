@@ -77,6 +77,7 @@ Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
 Source/Ledger/Outcomes.lua
 Source/Ledger/SniperPicks.lua
+Source/Ledger/SniperDetail.lua
 Source/Ledger/Chime.lua
 Source/Ledger/BagSlots.lua
 Source/Ledger/PanelHints.lua
@@ -130,6 +131,7 @@ Source/UI/Themes.lua
 Source/UI/Skin.lua
 Source/UI/BugReport.lua
 Source/UI/Lists.lua
+Source/UI/ToolFooter.lua
 Source/UI/Chart.lua
 Source/UI/ProfitChart.lua
 Source/UI/LedgerHome.lua
@@ -150,6 +152,7 @@ Source/UI/CratesList.lua
 Source/UI/CraftDetail.lua
 Source/UI/TargetsPanel.lua
 Source/UI/CanLearnList.lua
+Source/UI/SniperDetail.lua
 Source/UI/CooldownsList.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua

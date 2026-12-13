@@ -149,7 +149,7 @@ return {
   {
     name = "market-watch",
     title = "A player organises the Market watch groups, pins and unwatches items, filters and sorts the list, then reloads",
-    covers = {},
+    covers = { "fal-448-market-filters" },
     features = { "How it works", "Selling" },
     boot = { pro = false },
     phases = {
@@ -246,14 +246,19 @@ return {
         P.click({ text = "All watched", within = mv.groupList })
         local n0 = #itemRows(mv)
         P.click(mv.buttons.category)
-        P.expect(P.menuOpen(), "the category button opens a menu")
-        P.pick("Trade goods")
+        P.expect(mv.pane == "category", "the Category tab shows the category tree")
+        P.click({ text = "Trade goods", within = mv.catList })
         P.eq(mv.cat, 7, "the category is picked")
         P.expect(#itemRows(mv) < n0, "the category cuts the list")
         P.eq(P.db().settings.marketCat, 7, "the category is saved")
-        P.click(mv.buttons.category)
-        P.pick("All Categories")
+        P.click({ text = "Cloth", within = mv.catList })
+        P.eq(mv.sub, 5, "a subclass is picked")
+        P.eq(P.db().settings.marketSub, 5, "the subclass is saved")
+        P.click({ text = "All Categories", within = mv.catList })
         P.eq(#itemRows(mv), n0, "All Categories brings the whole list back")
+        P.eq(P.db().settings.marketSub, nil, "All Categories drops the subclass too")
+        P.click(mv.buttons.filters)
+        P.expect(mv.pane == "filters", "the Filters tab shows the filters")
         P.click(mv.buttons.owned)
         P.eq(mv.fOwned, true, "Owned filters to what you hold")
         local owned = #itemRows(mv)
@@ -264,6 +269,7 @@ return {
         P.eq(mv.fSold, true, "Sold before filters to items you sold")
         P.expect(#itemRows(mv) >= 1, "some watched items were sold before")
         P.click(mv.buttons.sold)
+        P.click(mv.buttons.groups)
         local hdr = mv.results.header.buttons
         P.click(hdr.name)
         local names = {}
@@ -321,9 +327,55 @@ return {
     },
   },
   {
+    name = "market-variants",
+    title = "A player opens the other versions of a piece of gear under its Market row and closes them again",
+    covers = { "fal-449-market-variants" },
+    features = { "How it works" },
+    boot = { pro = false },
+    run = function(P)
+      local A, D = P.A, P.PG.data
+      local base, extra = "gr:15811:10", { "gr:15811:11", "g:15811:55" }
+      for i, k in ipairs(extra) do
+        D.hist[k], D.cur[k] = D.hist[base], D.cur[base] + 1000 * i
+        Auctionator.Database.db[k] = { m = D.cur[k] }
+      end
+      A.History.Bump()
+      local s = P.db().settings
+      local gid = A.Watch.Create(s, "Gear")
+      A.Watch.Add(s, base, gid)
+
+      P.step("open the gear group")
+      P.open("market")
+      local mv = mkt(P)
+      P.click({ text = "Gear", within = mv.groupList })
+      P.eq(#itemRows(mv), 1, "the group lists the one pinned version")
+
+      P.step("open its other versions")
+      P.click({ path = "expand", within = mv.results.frame })
+      local rows = itemRows(mv)
+      P.eq(#rows, 3, "the other two versions sit under the item")
+      P.eq(rows[2].key, "g:15811:55", "the item level version comes first")
+      P.expect(rows[2].price and rows[3].price, "each version has its own price")
+      P.look("market variants open")
+
+      P.step("pick a version")
+      local versionRow
+      for _, c in ipairs(P.all({ within = mv.results.frame })) do
+        if c.f.data and c.f.data.key == "gr:15811:11" then versionRow = c.f end
+      end
+      P.expect(versionRow ~= nil, "the second version has a row on screen")
+      P.click(versionRow)
+      P.eq(mv.sel, "gr:15811:11", "a click on a version selects it")
+
+      P.step("close the versions")
+      P.click({ path = "expand", within = mv.results.frame })
+      P.eq(#itemRows(mv), 1, "the versions fold away")
+    end,
+  },
+  {
     name = "market-narrow",
     title = "A player on a small window finds the Market filters in one menu",
-    covers = { "fal-256-search-debounce" },
+    covers = { "fal-256-search-debounce", "fal-448-market-filters" },
     features = { "How it works" },
     boot = { pro = false, size = "840x498" },
     run = function(P)

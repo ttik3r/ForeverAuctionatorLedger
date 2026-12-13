@@ -82,14 +82,14 @@ end
 -- Stash row item (units, value, win by window, chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the
 -- characters (for short names), picked = the character the Stash dropdown shows (nil = all).
 function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
-  if not GameTooltip then return end
-  GameTooltip:SetOwner(owner, anchor)
+  local tip = S.Tip(owner, anchor)
+  if not tip then return end
   local shown = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID)
   if not shown then shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
-  if not shown then GameTooltip:SetText(name or "?") end
-  GameTooltip:AddLine(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), 1, 0.82, 0)
+  if not shown then tip:Title(name or "?") end
+  tip:Line(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), "gold")
   local now, showPct = prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
-  GameTooltip:AddDoubleLine(L["Price now"], now and U.CoinsShort(now) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  tip:Data(L["Price now"], now and U.CoinsShort(now) or "-")
   for _, d in ipairs(WINDOWS) do
     local was, w = prices.thenOf(it.itemID, d), it.wins and it.wins[d]
     local right = was and U.CoinsShort(was) or S.Color(L["no old price"], "dim")
@@ -98,7 +98,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
       right = right .. "  " .. S.Color((diff > 0 and "+" or "") .. U.CoinsShort(diff) .. (showPct and " " .. A.Market.PctText(pctOf(w)) or ""),
         diff > 0 and "green" or diff < 0 and "red" or "dim")
     end
-    GameTooltip:AddDoubleLine(L["%s ago"]:format(WINDOW_LABEL[d]), right, 0.7, 0.7, 0.7, 1, 1, 1)
+    tip:Data(L["%s ago"]:format(WINDOW_LABEL[d]), right)
   end
   local n = 0
   for _ in pairs(it.chars or {}) do n = n + 1 end
@@ -107,11 +107,12 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     local list = {}
     for c in pairs(it.chars) do list[#list + 1] = c end
     table.sort(list)
-    for _, c in ipairs(list) do GameTooltip:AddDoubleLine(A.Inventory.ShortName(c, all), it.chars[c], 0.7, 0.7, 0.7, 1, 1, 1) end
+    for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
-  GameTooltip:AddLine(L["Click to open in the Ledger"], 0.7, 0.7, 0.7)
-  GameTooltip:AddLine(L["Right-click: shopping list, Market watch, keep or ignore"], 0.7, 0.7, 0.7)
-  GameTooltip:Show()
+  tip:Hint("click", L["show its details"])
+  tip:Hint("shift", L["open it in Market"])
+  tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
+  tip:Show()
 end
 
 function UI.CreateBagsColumns(parent)
@@ -139,30 +140,30 @@ function UI.CreateBagsColumns(parent)
   bc.viewButtons, bc.windowButtons = {}, {}
   local prev
   for _, v in ipairs({ { "sell", L["Sell action"] }, { "stash", L["Stash"] } }) do
-    local b = S.FitWidth(S.Button(row1, v[2], 84, 22, function() bc:SetView(v[1]) end), 84)
+    local b = S.FitWidth(S.Button(row1, v[2], 84, nil, function() bc:SetView(v[1]) end), 84)
     b:SetPoint("LEFT", prev or row1, prev and "RIGHT" or "LEFT", prev and 4 or 6, 0)
     bc.viewButtons[v[1]], prev = b, b
   end
   prev = nil
   for i = #WINDOWS, 1, -1 do
     local d = WINDOWS[i]
-    local b = S.FitWidth(S.Button(row1, WINDOW_LABEL[d], 40, 22, function() bc:SetWindow(d) end), 40)
+    local b = S.FitWidth(S.Button(row1, WINDOW_LABEL[d], 40, nil, function() bc:SetWindow(d) end), 40)
     b:SetPoint("RIGHT", prev or row1, prev and "LEFT" or "RIGHT", prev and -4 or -6, 0)
     bc.windowButtons[d], prev = b, b
   end
   -- the % chip: shows (selected) or hides the % change
-  bc.pctButton = S.FitWidth(S.Button(row1, "%", 30, 22, function() bc:SetPct(not bc:Pct()) end), 30)
+  bc.pctButton = S.FitWidth(S.Button(row1, "%", 30, nil, function() bc:SetPct(not bc:Pct()) end), 30)
   bc.pctButton:SetPoint("RIGHT", prev, "LEFT", -12, 0)
   bc.pctButton:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Change in percent"], 1, 0.82, 0)
-    GameTooltip:AddLine(L["Click to show or hide it beside the amounts. The gold change in the headline stays."], 0.7, 0.7, 0.7, true)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    tip:Title(L["Change in percent"], "gold")
+    tip:Line(L["The gold change in the headline stays."], nil, true)
+    tip:Hint("click", L["show or hide it beside the amounts"]):Show()
   end)
   bc.pctButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- the person chip (Stash only, where the rows carry a holder): shows (selected) or hides the holder part of the tags
-  bc.namesButton = S.FitWidth(S.Button(row1, "", 30, 22, function() bc:SetNames(not bc:Names()) end), 30)
+  bc.namesButton = S.FitWidth(S.Button(row1, "", 30, nil, function() bc:SetNames(not bc:Names()) end), 30)
   bc.namesButton:SetPoint("RIGHT", bc.pctButton, "LEFT", -4, 0)
   bc.namesButton.icon = bc.namesButton:CreateTexture(nil, "OVERLAY")
   bc.namesButton.icon:SetTexture(PERSON)
@@ -170,14 +171,11 @@ function UI.CreateBagsColumns(parent)
   bc.namesButton.icon:SetSize(16, 16)
   bc.namesButton.icon:SetPoint("CENTER", bc.namesButton, "CENTER", 0, 0)
   bc.namesButton:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Character names"], 1, 0.82, 0)
-    GameTooltip:AddLine(L["Click to show or hide who holds each item"], 0.7, 0.7, 0.7, true)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if tip then tip:Title(L["Character names"], "gold"):Hint("click", L["show or hide who holds each item"]):Show() end
   end)
   bc.namesButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, 20, function() UI.OpenDisenchant() end)
+  bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, nil, function() UI.OpenDisenchant() end)
   S.FitWidth(bc.de, 110)
   bc.de:SetPoint("RIGHT", row2, "RIGHT", -6, 0)
   bc.total = fs(row2)
@@ -307,11 +305,9 @@ function UI.CreateBagsColumns(parent)
       head:EnableMouse(true)
       head:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" and bc:View() == "sell" then UI.OpenDisenchant() end end)
       head:SetScript("OnEnter", function(self)
-        if not GameTooltip or bc:View() ~= "sell" then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(L["Disenchant helper"], 1, 0.82, 0)
-        GameTooltip:AddLine(L["Click: open the Disenchant helper"], 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
+        if bc:View() ~= "sell" then return end
+        local tip = S.Tip(self, "ANCHOR_BOTTOM")
+        if tip then tip:Title(L["Disenchant helper"], "gold"):Hint("click", L["open the Disenchant helper"]):Show() end
       end)
       head:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end

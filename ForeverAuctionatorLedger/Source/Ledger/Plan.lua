@@ -28,6 +28,23 @@
 --            chance = the materials' chances weighted by their share of the DE value; the P.DE_LIMIT best
 --   vendor   Vendor deals (VendorDeals.Compute) priced under the vendor, with a fresh price: one item, profit = vendor
 --            price - price, chance 1 (a vendor always buys), no AH cut, no deposit; the P.VENDOR_LIMIT best
+--   cooldown a ready profession cooldown (Cooldowns.Rows: one per group of recipes that share it, per character, with the
+--            group's best recipe) of a recipe a character knows whose craft makes money (FAL-455): one craft of the
+--            product, priced and sold like a craft (its market, craft loop and sell chance), labelled with the
+--            character it is on; a cooldown that is not ready is no action, and an item a shown craft action makes
+--            already gets none
+--   crates   Waylaid Crates (Favor.Crates, FAL-455): filling n crates for their Merchant's Favor, worth what that Favor
+--            buys: the recipes a vendor sells for Favor (RecipeSources.FavorSinks) that a character can learn and that
+--            make money, at the gold they cost without Favor, the Favor in hand buying the first ones. n is the number
+--            that leaves the most over the fills and the crates, and only when that is more than nothing. gold = the
+--            materials and crates not on hand, chance 1 (a turn-in pays), no deposit. A writ gives reputation, which
+--            nothing prices in gold: no writ action
+--   flips    Sniper Flips (Blackwater.Flips, FAL-455): an item cheaper on one AH than it resells for on the other, from the
+--            14-day medians at each: buy at the cheap AH, sell at the other after its cut, the units that pay on the
+--            selling AH's market (never more than the cheap side listed, at most P.FLIP_MAX). Not checked live:
+--            the plan only advises, the buying is the player's, by scanning at the buy-side AH. Confidence is the
+--            flip row's trust level (no trust = low), so the confidence floor hides the risky ones; the Sniper
+--            click opens Sniper > Flips. An item another action already buys is left out
 -- Supply and demand (P.UnitChance): the market (ctx.marketOf, DealMath) takes demand units a day; the k-th unit of
 -- yours on it (counting what you hold and list, then the crafts in the plan, then the buys) sells within the horizon
 -- with DealMath.Marginal, your own sell chance (SellChance) blended in by DealMath.OwnScale. So every unit you add
@@ -61,10 +78,13 @@ P.HORIZONS = { quick = { hours = 48, label = L["2 days"] }, week = { hours = 168
 P.DEFAULT_HORIZON = "quick"
 
 P.KINDS = {
-  buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = "Sniper", module = "sniper" },
+  buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = "Sniper", module = "sniper", buys = true },
+  flips = { label = L["Cross-AH flip"], chip = L["Flips"], color = "green", order = 2, tool = "Sniper", module = "sniper", buys = true },
   craft = { label = L["Craft and sell"], chip = L["Craft"], color = "orange", order = 3, tool = "Crafts", module = "crafts" },
-  de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 4, tool = "Disenchant", module = "disenchant" },
-  vendor = { label = L["Buy to vendor"], chip = L["Vendor"], color = "green", order = 5, tool = "Vendor", module = "vendor" },
+  cooldown = { label = L["Cooldown craft"], chip = L["Cooldown"], color = "orange", order = 4, tool = "Crafts", module = "cooldowns", needs = "crafts" },
+  de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 5, tool = "Disenchant", module = "disenchant", buys = true },
+  vendor = { label = L["Buy to vendor"], chip = L["Vendor"], color = "green", order = 6, tool = "Vendor", module = "vendor", buys = true },
+  crates = { label = L["Fill crates"], chip = L["Crates"], color = "gold", order = 7, tool = "Crates", module = "crates", needs = "recipes" },
 }
 P.DE_LIMIT = 20 -- disenchant actions offered, best profit first
 P.VENDOR_LIMIT = 20 -- vendor actions offered, best profit first
@@ -73,9 +93,12 @@ P.DEFAULT_MIN_PROFIT = 10000 -- expected copper an action needs to stay in the p
 P.GONE = "gone" -- P.SeenOf: the item ScanDiff saw sold out since Auctionator's price
 P.MAX_SHARE = 0.25 -- of the amount on one item
 P.CRAFT_MAX = 50 -- crafts of one recipe
+P.CRATE_MAX = 50 -- crates of one kind
+P.FLIP_MAX = 20 -- units of one flip
 P.BLOCKED = { gold = L["over budget"], slots = L["no bag space"], share = L["over a quarter of the amount on one item"] }
 -- English, for CSV exports
-P.KIND_NAME = { buy = "Buy to resell", craft = "Craft and sell", de = "Buy to disenchant", vendor = "Buy to vendor" }
+P.KIND_NAME = { buy = "Buy to resell", flips = "Cross-AH flip", craft = "Craft and sell", cooldown = "Cooldown craft", de = "Buy to disenchant",
+  vendor = "Buy to vendor", crates = "Fill crates" }
 P.BLOCKED_NAME = { gold = "over budget", slots = "no bag space", share = "over a quarter of the amount on one item" }
 
 local DAY = 86400
@@ -118,13 +141,19 @@ function P.Filters(s)
   return { off = off, risk = (risk == "medium" or risk == "high") and risk or nil }
 end
 
+-- True when the tool of a kind is available: its module is on, and the module of another tool it reads (KINDS' needs).
+function P.KindOn(k)
+  local d = P.KINDS[k]
+  return A.Modules.On(d.module) and (not d.needs or A.Modules.On(d.needs))
+end
+
 -- True when a filter hides something by its setting: a confidence floor is set or a tool is off (of a module that is on:
 -- a tool of a module that is off has no chip to turn on again).
 function P.FiltersOn(f)
   if not f then return false end
   if f.risk ~= nil then return true end
   for k in pairs(f.off) do
-    if A.Modules.On(P.KINDS[k].module) then return true end
+    if P.KindOn(k) then return true end
   end
   return false
 end
@@ -497,6 +526,203 @@ function P.FromVendor(rows)
   return out
 end
 
+-- Ready profession cooldowns (Cooldowns.Rows' known rows: char, name (the group's best recipe), itemID (its product),
+-- ready, readyAt, cost, units (the product's units per craft), reagents, profit (per craft, after the cut)) as craft
+-- actions: one craft of the product on that character, when the craft makes money at Crafts' own prices and again at the
+-- market's (the product sells at min(safe price, today's price), as a craft does). A cooldown that is not ready gives
+-- none, unless ctx.readyBy (seconds) is set and it is ready by then: its action carries readyAt, and P.Finish leaves it
+-- out until then (the plan's cache lives an hour). ctx: FromCrafts' (stop, ignoredItems, loop, marketOf, haveOf,
+-- depositOf, hours, cut, counts) plus queued ({ [itemID] = units the plan already puts on the market }: the cooldown
+-- crafts add theirs), readyBy. Returns every cooldown action.
+function P.FromCooldowns(rows, ctx)
+  local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
+  local marks, queued, reposts = ctx.ignoredItems, ctx.queued or {}, hours / 24
+  local chars, seen = {}, {}
+  for _, r in ipairs(rows or {}) do
+    if r.char and not seen[r.char] then seen[r.char] = true; chars[#chars + 1] = r.char end
+  end
+  for _, r in ipairs(rows or {}) do
+    local id, cost = r.itemID, num(r.cost)
+    local l = id and loop[id]
+    local lp = l and num(l.profit)
+    local soon = not r.ready and ctx.readyBy and num(r.readyAt) and r.readyAt <= ctx.readyBy
+    if r.kind == "known" and (r.ready or soon) and id and cost and (num(r.profit) or 0) > 0
+      and not (marks and marks[id] ~= nil) and not stop[id] and not (lp and lp <= 0) then
+      local m = market(ctx, id)
+      local per = num(r.units) or 1
+      local sellNet = m and A.Market.AfterCut(m.sell, nil, ctx.cut)
+      if m and sellNet * per > cost then
+        local have = ctx.haveOf and ctx.haveOf(id) or 0
+        local dep = depositOf(ctx, id)
+        local ev, sold = -cost, 0
+        for j = 1, per do
+          local p = P.UnitChance(m, have + (queued[id] or 0) + j, hours)
+          sold, ev = sold + p, ev + DM.EV(1, p, sellNet, 0, dep, reposts)
+        end
+        if ev >= 0 then
+          local onHand = type(r.reagents) == "table" and #r.reagents > 0
+          for _, e in ipairs(onHand and r.reagents or {}) do
+            if (ctx.haveOf and ctx.haveOf(e[1]) or 0) < (e[2] or 1) then onHand = false; break end
+          end
+          local profit, chance = sellNet * per - cost, sold / per
+          local who = A.Inventory.ShortName(r.char, chars)
+          local function whyIn(L)
+            return L["Cooldown ready on %s: "]:format(r.char) .. L["+%s per craft, %d%% sells within %s, %s%s%s%s"]:format(
+              U.CoinsShort(math.floor(profit + 0.5)), pct(chance), hoursText(hours, L),
+              onHand and L["%s of %s from your materials"]:format(1, 1) or L["materials %s each"]:format(U.CoinsShort(cost)),
+              lp and L[", made %d sold %d"]:format(l.made or 0, l.sold or 0) or L[", no crafts recorded yet"],
+              L[", the market takes %s a day, you have %d"]:format(unitsText(m.demand), have), "")
+          end
+          local a = action({ kind = "cooldown", itemID = id, itemName = L["%s on %s"]:format(r.name, who), qty = 1, units = per,
+            gold = onHand and 0 or cost, cost = cost, profit = profit, chance = chance, slots = 1, source = "cooldowns",
+            deposit = math.floor(dep * per + 0.5), reposts = reposts, days = math.min(hours / 24, per / m.demand),
+            confidence = lp and P.MarketLevel(m) or "low",
+            parts = { { onHand and L["Materials, %d of %d on hand"]:format(1, 1) or L["Materials"], cost } },
+            target = { kind = "cooldown", itemID = id, char = r.char, name = r.name, key = r.char .. "|" .. tostring(r.name) },
+            why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
+          a.readyAt = soon and r.readyAt or nil
+          out[#out + 1] = a
+          if not soon then queued[id] = (queued[id] or 0) + per end -- a craft not ready yet is no supply for the next one
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- The Merchant's Favor sinks of P.FromCrates from RecipeSources.LearnRows (with RecipeSources.FavorRate as favor): the
+-- recipes a vendor sells for Favor that a character can learn now and that make money, worth the gold they cost on the
+-- AH (a recipe with no AH price is left out). { { itemID, favor, gold } }, the most gold per Favor first.
+function P.FavorSinks(learn)
+  local out = {}
+  for _, r in ipairs(learn or {}) do
+    if r.status == "can" and num(r.favor) and r.favor > 0 and num(r.ah) and r.ah > 0 and (num(r.profit) or 0) > 0 then
+      out[#out + 1] = { itemID = r.itemID, favor = r.favor, gold = r.ah }
+    end
+  end
+  table.sort(out, function(a, b)
+    local ra, rb = a.gold / a.favor, b.gold / b.favor
+    if ra ~= rb then return ra > rb end
+    return a.itemID < b.itemID
+  end)
+  return out
+end
+
+-- Waylaid Crates (Favor.Crates rows, cheapest gold per Favor first: crateID, best (the cheapest priced bundle: itemID,
+-- qty), fill, cratePrice, owned, favor, favorSource) as actions that fill n of one crate for its Merchant's Favor.
+-- The Favor is worth what it buys: ctx.sinks (P.FavorSinks: { favor, gold } best gold per Favor first) are bought in
+-- that order, the Favor in hand (ctx.favorHeld) the first ones, a recipe counting once its whole Favor is there.
+-- n = the crates (up to P.CRATE_MAX: the ones you hold plus as many as the crate's price lets you buy) that leave the
+-- most gold over the fills and the crates (the empty crate at its AH price, held or bought), only when that is more
+-- than nothing; the Favor of a kept action is spoken for, so the next crate fills what is left. ctx: sinks, favorHeld,
+-- haveOf(itemID) -> units you hold (the bundle's items on hand need no gold), skip ({ [itemID] = true }: crates a
+-- purchase of the plan covers already), keep(action) -> whether the plan takes it. Returns every crate action, kept or not.
+function P.FromCrates(rows, ctx)
+  local out, sinks = {}, ctx.sinks or {}
+  if #sinks == 0 then return out end
+  local cum, total = {}, 0
+  for i, s in ipairs(sinks) do total = total + s.favor; cum[i] = total end
+  local function worth(f)
+    local g = 0
+    for i, s in ipairs(sinks) do
+      if cum[i] > f then break end
+      g = g + s.gold
+    end
+    return g
+  end
+  local used = math.max(0, num(ctx.favorHeld) or 0)
+  for _, r in ipairs(rows or {}) do
+    local favor, fill = num(r.favor), num(r.fill)
+    if favor and favor > 0 and fill and r.best and not (ctx.skip and ctx.skip[r.crateID]) then
+      local price, owned = num(r.cratePrice), r.owned or 0
+      local per = fill + (price or 0)
+      local most = math.min(P.CRATE_MAX, owned + (price and P.CRATE_MAX or 0), math.ceil((total - used) / favor - 1e-9))
+      local base, n, over = worth(used), nil, 0
+      for k = 1, most do
+        local p = worth(used + k * favor) - base - k * per
+        if p > over then n, over = k, p end
+      end
+      if n then
+        local fills = r.best.itemID and ctx.haveOf and math.floor((ctx.haveOf(r.best.itemID) or 0) / r.best.qty) or 0
+        local gold = math.max(0, n - fills) * fill + math.max(0, n - owned) * (price or 0)
+        local value = worth(used + n * favor) - base
+        local est = r.favorSource == "estimate"
+        local id = r.crateID
+        local c = A.CrateData and A.CrateData.CRATES[id]
+        local function whyIn(L)
+          return L["Fill %d (%s each) for %d Merchant's Favor%s, worth %s: it buys recipes you can learn that cost more on the AH"]:format(
+            n, U.CoinsShort(math.floor(per + 0.5)), n * favor, est and L[" (est.)"] or "", U.CoinsShort(value))
+        end
+        -- the name without "Waylaid Crate:" (the Action column says it): a crate's full name is wider than the Item column
+        local name = A.Market.NameOf(id) or (c and (A.CrateData.TIERS[c.tier] .. " " .. c.kind)) or nil
+        local a = action({ kind = "crates", itemID = id, itemName = name and name:gsub("^Waylaid Crate:%s*", "") or nil,
+          qty = n, gold = gold, cost = n * per, profit = value - n * per, chance = 1, slots = gold > 0 and 1 or 0, source = "crates",
+          days = 1, confidence = est and "low" or "medium",
+          parts = price and { { L["Materials"], n * fill }, { L["Crate"], n * price } } or { { L["Materials"], n * fill } },
+          target = { kind = "crate", itemID = id }, why = whyIn(L), whyEn = whyIn(A.EN) }, {}) -- a turn-in has no AH cut
+        out[#out + 1] = a
+        if not ctx.keep or ctx.keep(a) then used = used + n * favor end
+      end
+    end
+  end
+  return out
+end
+
+-- Cross-AH flips (Blackwater.Flips rows: key, itemID, dir, buyAH, sellAH, buy, sell, afterCut, cut, listed, trust): buy at the
+-- cheap AH, sell on the other. The units sell on the selling AH's market (ctx.marketAt(itemID, sellAH), P.Inputs'): the
+-- first unit that pays up to the units the cheap side listed (1 when unknown, at most P.FLIP_MAX), each priced at the
+-- lower of the row's median after the cut and the market's price after it. The price is an earlier scan's, not checked
+-- live. ctx: FromBuys' (stop, ignoredItems, haveOf, queued, hours, depositOf, counts, keep) plus resaleAH (where what you hold
+-- and queued resells: a flip selling at the other AH has none of that supply) and skip ({ [itemID] = true }:
+-- items another action buys). Confidence is the row's trust level, low without trust. Returns every flip action.
+function P.FromFlips(rows, ctx)
+  local out, stop, skip, hours = {}, ctx.stop or {}, ctx.skip or {}, ctx.hours or P.Hours()
+  local queued, counts, ignored = ctx.queued or {}, ctx.counts or {}, ctx.ignoredItems or {}
+  local flipped = {} -- units of each item the flips queue to sell at each AH
+  local function ahText(L, ah) return ah == "blackwater" and L["Blackwater"] or L["faction AH"] end
+  for _, r in ipairs(rows or {}) do
+    local id = r.itemID
+    if id and not stop[id] and not skip[id] and not ignored[id] and num(r.buy) and r.buy > 0 and num(r.afterCut) then
+      local m = ctx.marketAt and ctx.marketAt(id, r.sellAH)
+      if not (m and m.ok) then
+        countOnce(counts, id)
+      else
+        local sellNet = math.floor(math.min(r.afterCut, A.Market.AfterCut(m.buySell, nil, r.cut)))
+        local price = math.floor(r.buy + 0.5)
+        local dep = depositOf(ctx, id)
+        -- the supply at the selling AH: what you hold and the crafts and buys queued (they resell at the resale AH, so only
+        -- count there) and the flips already queued to sell at it
+        local own = r.sellAH .. "|" .. id
+        local k = (ctx.resaleAH == r.sellAH and ((ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)) or 0) + (flipped[own] or 0)
+        local units = math.min(P.FLIP_MAX, (num(r.listed) and r.listed >= 1) and math.floor(r.listed) or 1)
+        local n, sold, ev = marginalUnits(m, hours, price, units, false, k, sellNet, dep)
+        if n == 0 or ev < 0 then
+          countDropped(counts, id)
+        else
+          local trust = r.trust and r.trust.level
+          local cost = price * n
+          local function whyIn(L)
+            return L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s after the cut: %d%% sells within %s%s"]:format(
+              n, ahText(L, r.buyAH), U.CoinsShort(price), ahText(L, r.sellAH), U.CoinsShort(sellNet),
+              pct(sold / n), hoursText(hours, L),
+              r.trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. " " .. r.trust.score) or "")
+          end
+          local a = action({ kind = "flips", itemID = id, itemName = A.Market.NameOf(id) or L["Item %s"]:format(id), qty = n,
+            gold = cost, cost = cost, profit = sellNet * n - cost, chance = sold / n, slots = 1, source = "flips",
+            deposit = math.floor(dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand),
+            confidence = P.Level(trust),
+            parts = { { L["%d at %s"]:format(n, U.CoinsShort(price)), cost } },
+            target = { kind = "flip", itemID = id, key = r.key, dir = r.dir },
+            why = whyIn(L), whyEn = whyIn(A.EN) }, ctx, r.cut)
+          out[#out + 1] = a
+          if not ctx.keep or ctx.keep(a) then flipped[own] = (flipped[own] or 0) + n end
+        end
+      end
+    end
+  end
+  return out
+end
+
 -- Your expired auctions still in char's mail: { { itemID, qty } } by item id. Expiries of the last
 -- P.RELIST_DAYS days (lost ones left out), capped by the item's count in the last mail snapshot; nothing
 -- without a mail snapshot.
@@ -584,14 +810,22 @@ function P.Blocked(res)
   return share and "share" or slots and "slots" or nil
 end
 
--- The actions that depend only on the records and the settings (P.Refresh caches them): crafts.
+-- The actions that depend only on the records and the settings (P.Refresh caches them): crafts, then cooldown crafts.
 -- Returns { actions (unranked), noData (crafts whose product's price data cannot be trusted), seen (those items) }.
 function P.Slow(inp)
   local counts = {}
   local ctx = { stop = inp.stop or {}, marketOf = inp.marketOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
     hours = inp.hours, knows = inp.knows, room = inp.room, haveOf = inp.haveOf, depositOf = inp.depositOf,
     ignoredItems = inp.ignoredItems, counts = counts }
-  return { actions = P.FromCrafts(inp.crafts, ctx), noData = counts.noData or 0, seen = counts.seen or {} }
+  local actions = P.FromCrafts(inp.crafts, ctx)
+  -- the cooldown crafts sell behind the crafts of the same item (a hidden craft stands in the supply too)
+  local queued = {}
+  for _, a in ipairs(actions) do
+    if a.units then queued[a.itemID] = (queued[a.itemID] or 0) + a.units end
+  end
+  ctx.queued, ctx.readyBy = queued, inp.readyBy
+  for _, a in ipairs(P.FromCooldowns(inp.cooldowns, ctx)) do actions[#actions + 1] = a end
+  return { actions = actions, noData = counts.noData or 0, seen = counts.seen or {} }
 end
 
 -- Adds the buy, disenchant and vendor actions (they change without a new record), keeps one purchase per item (a
@@ -637,9 +871,16 @@ function P.Finish(slow, inp)
     end
     return false
   end
-  local queued = {}
+  local queued, crafted = {}, {}
   for _, a in ipairs(slow.actions) do
-    if take(a) and a.units then queued[a.itemID] = (queued[a.itemID] or 0) + a.units end
+    if a.readyAt and a.readyAt > (inp.now or 0) then
+      -- a cooldown not ready yet (the cache is an hour old): no action
+    elseif a.kind == "cooldown" and crafted[a.itemID] then
+      -- a shown craft of the item stands for it
+    elseif take(a) then
+      if a.units then queued[a.itemID] = (queued[a.itemID] or 0) + a.units end
+      if a.kind == "craft" and not hid[a] then crafted[a.itemID] = true end
+    end
   end
   local buys = P.FromBuys(inp.buys, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf,
     marketOf = inp.marketOf, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take })
@@ -672,6 +913,18 @@ function P.Finish(slow, inp)
   for id, a in pairs(hiddenVendors) do
     if not disenchanted[id] and not vendors[id] then take(a) end
   end
+  -- a flip buys at the cheap AH what no other shown action buys
+  if inp.flips then
+    local taken = {}
+    for id in pairs(bought) do taken[id] = true end
+    for id in pairs(disenchanted) do taken[id] = true end
+    for _, a in pairs(vendors) do taken[a.itemID] = true end
+    P.FromFlips(inp.flips, { stop = inp.stop or {}, ignoredItems = inp.ignoredItems, hours = inp.hours, depositOf = inp.depositOf,
+      marketAt = inp.marketAt, resaleAH = inp.ah, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take, skip = taken })
+  end
+  if inp.crates and inp.sinks then
+    P.FromCrates(inp.crates, { sinks = inp.sinks, favorHeld = inp.favorHeld, haveOf = inp.haveOf, skip = bought, keep = take })
+  end
   P.Rank(actions)
   local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE }
   local R = P.Fill(actions, caps)
@@ -682,14 +935,21 @@ function P.Finish(slow, inp)
   return R
 end
 
--- Everything at once. inp: { buys, picks, searched, seenOf, crafts, de, vendor, stop, marketOf, knows, deSkill, loop,
--- batch, cut, hours, room, haveOf, depositOf, gold, slots, minProfit, filters }.
+-- Everything at once. inp: { buys, picks, searched, seenOf, crafts, flips, marketAt, cooldowns, readyBy, de, vendor, crates, sinks,
+-- favorHeld, stop, marketOf, knows, deSkill, loop, batch, cut, hours, room, haveOf, depositOf, gold, slots, minProfit,
+-- filters, now }.
 function P.Build(inp)
   inp = inp or {}
   return P.Finish(P.Slow(inp), inp)
 end
 
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
+
+-- Merchant's Favor in hand (the game's currency), nil when unknown. Read on every refresh: it changes without a record.
+function P.FavorHeld()
+  local R = A.FavorRec
+  return R and R.FavorHeld and (R.FavorHeld()) or nil
+end
 
 -- Seconds since an item's price was last seen in a scan at the resale AH ah (the last ScanDiff entry of the item with
 -- units listed), when that entry is from today; else nil. P.GONE when the item's last entry is today's sell-out
@@ -728,24 +988,33 @@ function P.Inputs(db, now, opts)
   local SC = A.SellChance
   local stop = A.Results.StopList(db, now).byID
   local ah = opts.ah or A.Sniper.ResaleAH() -- crafts resell where the buys do: sell chance and cut at that one AH
-  local build = SC.Build(db, now, ah)
-  local chances = {}
-  local function chanceOf(id)
-    local c = chances[id or false]
-    if not c then
-      c = SC.Chance(id, { build = build, now = now, hours = hours })
-      chances[id or false] = c
+  -- the market of an item at an AH: built once per AH on its first use (a flip sells at the other one)
+  local atAH = {}
+  local function marketAt(id, at)
+    local e = atAH[at]
+    if not e then
+      e = { build = SC.Build(db, now, at), chances = {}, markets = {} }
+      atAH[at] = e
     end
-    return c
-  end
-  local markets = {}
-  local function marketOf(id)
-    local m = markets[id]
+    local m = e.markets[id]
     if not m then
-      m = DM.Market(DM.Quality(tostring(id), now, ah), chanceOf(id), opts.demandMult)
-      markets[id] = m
+      local c = e.chances[id or false]
+      if not c then
+        c = SC.Chance(id, { build = e.build, now = now, hours = hours })
+        e.chances[id or false] = c
+      end
+      m = DM.Market(DM.Quality(tostring(id), now, at), c, opts.demandMult)
+      e.markets[id] = m
     end
     return m
+  end
+  local function marketOf(id) return marketAt(id, ah) end
+  local flips
+  if A.Modules.On("sniper") and next(db.candlesBW or {}) then
+    flips = {}
+    for _, r in ipairs(A.Blackwater.Flips(db, now).rows) do
+      if r.itemID then flips[#flips + 1] = r end
+    end
   end
   local okL, loop = false, nil
   if A.Modules.On("crafts") then okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now) end
@@ -763,8 +1032,30 @@ function P.Inputs(db, now, opts)
     end
     return d or nil
   end
+  -- the feeds that read other tools' lists: ready cooldowns (cooldowns, readyBy) and Favor (crates, sinks)
+  local cooldowns, readyBy, crates, sinks
+  local M = A.Modules
+  local wantCD, wantCrates = M.On("cooldowns") and M.On("crafts"), M.On("crates") and M.On("recipes")
+  if wantCD or wantCrates then
+    local buy, sell = A.Crafting.Chains(db)
+    local price = H and H.HomePrice
+    if wantCD then
+      readyBy, cooldowns = (math.floor(now / 3600) + 1) * 3600, {}
+      for _, r in ipairs(A.Cooldowns.Rows(db, now, buy, sell, price, nil, false, nil)) do
+        if r.kind == "known" and (num(r.profit) or 0) > 0 and (r.ready or (num(r.readyAt) or math.huge) <= readyBy) then
+          cooldowns[#cooldowns + 1] = r
+        end
+      end
+    end
+    local favor = wantCrates and A.RecipeSources.FavorRate(db, now)
+    if favor then
+      crates = A.Favor.Crates(db, now)
+      sinks = P.FavorSinks(A.RecipeSources.LearnRows(db, buy, sell, price, nil, favor))
+    end
+  end
   return {
     crafts = opts.crafts, stop = stop, marketOf = marketOf, hours = hours, ignoredItems = db.ignoredItems,
+    ah = ah, marketAt = marketAt, flips = flips, cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
     room = function(id) return A.Targets.Room(db, id, now) end,
@@ -807,6 +1098,7 @@ function P.Refresh(db, now, opts)
   inp.seenOf = P.SeenOf(db, ah, now)
   inp.de = A.Modules.On("disenchant") and opts.de and opts.de() or nil
   inp.vendor = A.Modules.On("vendor") and opts.vendor and opts.vendor() or nil
+  inp.favorHeld = inp.crates and P.FavorHeld() or nil
   local R = P.Finish(base.slow, inp)
   R.inputs, R.amount, R.horizon = inp, inp.amount, horizon
   return R

@@ -1,7 +1,8 @@
 -- Sniper page, Vendor mode (AHL-74, FAL-344): items the AH sells under the price a vendor pays (profit = vendor price
 -- - AH price), and with settings.vendorGear armor and weapons priced up to a margin over that vendor price (loss = AH
 -- price - vendor price, the cost of using the item and then selling it to a vendor), from listings Auctionator saw
--- within a day. Ledger/VendorDeals.lua has the rules; the info line counts the older listings.
+-- within a day. Ledger/VendorDeals.lua has the rules; the info line counts the older listings; the page's footer
+-- (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
 -- One click on a row: AH open, a one-item Sniper search with VendorDeals.Max as the maximum (the page switches
 -- to Snipe to show the hits); AH closed, the item goes on the Auctionator shopping list "Ledger Vendor".
 -- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
@@ -13,7 +14,8 @@ local UI = A.UI
 local S = UI.Skin
 local U, Q = A.Util, A.Query
 
--- parent: the page frame; anchor: the frame the list sits under.
+-- parent: the page frame; anchor: the frame the list sits under; bottom: the frame whose top edge the list ends at (the
+-- page's footer).
 -- Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
 -- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
@@ -26,12 +28,12 @@ end
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 local CRAFT_EMPTY = L["No craft pays off at a vendor.\nOpen your profession windows and scan the AH."]
 
-function UI.CreateVendorDealsList(parent, anchor)
+function UI.CreateVendorDealsList(parent, anchor, bottom)
   local VD = A.VendorDeals
   local obj = { rows = {}, craftRows = {} }
   local box = CreateFrame("Frame", nil, parent)
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+  box:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT", 0, 0)
   box:Hide()
   local function craftOn() return UI.Settings().vendorView == "craft" and A.Modules.On("crafts") end -- the section is the Crafts module's recipes
   function obj:Craft() return craftOn() end
@@ -58,16 +60,17 @@ function UI.CreateVendorDealsList(parent, anchor)
     onClick = function(r) obj:Click(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["Vendor pays %s for it"]:format(U.Coins(r.vendor, true)), 1, 0.82, 0)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["Vendor pays %s for it"]:format(U.Coins(r.vendor, true)), "gold")
       if r.kind == "under" then
-        tip:AddLine(L["Bought at %s, sold to a vendor: %s profit per unit, no AH cut"]:format(
-          U.Coins(r.price, true), U.Coins(r.profit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["Bought at %s, sold to a vendor: %s profit per unit, no AH cut"]:format(
+          U.Coins(r.price, true), U.Coins(r.profit, true)), nil, true)
       else
-        tip:AddLine(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
-          VD.Margin() * 100, U.Coins(-r.profit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
+          VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME), 0.5, 0.8, 1, true)
+      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
   obj.list, obj.frame = list, box
@@ -94,14 +97,16 @@ function UI.CreateVendorDealsList(parent, anchor)
     onClick = function(r) obj:ClickCraft(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["%s%s: %d per craft, the vendor pays %s each (%s), no AH cut"]:format(r.profession and (r.profession .. ": ") or "",
-        r.itemName, r.q, U.Coins(r.vendor, true), U.Coins(r.revenue, true)), 1, 0.82, 0, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["%s%s: %d per craft, the vendor pays %s each (%s), no AH cut"]:format(r.profession and (r.profession .. ": ") or "",
+        r.itemName, r.q, U.Coins(r.vendor, true), U.Coins(r.revenue, true)), "gold", true)
       for _, m in ipairs(r.materials) do
-        tip:AddLine(L["%d x %s: %s each now (%s), break-even at %s"]:format(m.qty, nameOf(m.itemID), U.Coins(m.unit, true),
-          A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%d x %s: %s each now (%s), break-even at %s"]:format(m.qty, nameOf(m.itemID), U.Coins(m.unit, true),
+          A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
-      tip:AddLine(L["Max price: the most one unit may cost with the other materials as priced. Click: put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME), 0.5, 0.8, 1, true)
+      tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
+      tip:Hint("click", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
   obj.craftList = clist
@@ -125,8 +130,8 @@ function UI.CreateVendorDealsList(parent, anchor)
     clist.frame:SetShown(craft)
     layout()
   end
-  chips.deals = S.FitWidth(S.Button(box, L["Under the vendor price"], 150, 24, function() obj:SetSection("deals") end), 150)
-  chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, 24, function() obj:SetSection("craft") end), 110)
+  chips.deals = S.FitWidth(S.Button(box, L["Under the vendor price"], 150, "compact", function() obj:SetSection("deals") end), 150)
+  chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, "compact", function() obj:SetSection("craft") end), 110)
   chips.deals:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.craft:SetPoint("LEFT", chips.deals, "RIGHT", 6, 0)
   obj.chips = chips
@@ -197,13 +202,13 @@ function UI.CreateVendorDealsList(parent, anchor)
     local rows, st = VD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
+    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local text = L["Items the AH sells under the vendor price (seen within a day).\nProfit = vendor price - AH price, no AH cut\n%d deals. Click: %s."]:format(
       st.under, L["add to a shopping list"])
-    local short = L["Items under the vendor price: %d deals. Click: %s."]:format(st.under, L["add to a shopping list"])
+    local short = L["Items under the vendor price. Click: %s."]:format(L["add to a shopping list"])
     if VD.GearOn() then
       text = text .. "\n" .. L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
-      short = short .. " " .. L["Gear to use, then vendor: %d."]:format(st.use)
     end
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. "\n" .. L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
@@ -228,12 +233,13 @@ function UI.CreateVendorDealsList(parent, anchor)
     local rows, st = VD.CraftCompute({})
     self.craftRows, self.craftStats, self.infoVersion = rows, st, VD.InfoVersion()
     self:SortCraft()
+    self.footerStats = UI.ToolFooterStats(self.craftRows, "profit", st.seen)
     clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
     local text = L["Recipes whose product a vendor buys for more than the materials cost.\nProfit = vendor price - materials, no AH cut\n%d of %d recipes pay off. Click a row: materials for %d crafts, up to break-even, on the list \"%s\"."]:format(
       st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. "\n" .. L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["%d of %d recipes pay off at a vendor. Click a row: its materials on the shopping list."]:format(st.rows, st.seen)
+    local short = L["Recipes that pay off at a vendor. Click a row: its materials on the shopping list."]
     if (st.noData or 0) > 0 then
       local more = " " .. L["Not enough data for %d more (scan the AH)."]:format(st.noData)
       text, short = text .. more, short .. more

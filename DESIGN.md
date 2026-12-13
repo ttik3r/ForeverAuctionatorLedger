@@ -226,7 +226,8 @@ Classic's tables and code path (native red buttons, portrait, plaque) with the m
 Terminal's flags, layout and compact tables in neutral greys: border #333333, text #ebebeb, muted #9e9e9e, dim #6b6b6b, Terminal's semantic colours. `Themes.TintEllesmere(accent, panel)` takes the accent and panel tone from EllesmereUI while it is loaded (defaults #0cd29d and #141414): the accent fills `gold`, `label`, `line`, `accent`, `ring`, `area` (10%) and `btnSelBg` (22%); the panel tone sets `panel` and `dialog`, and darker or lighter shades for `bg`, `side`, `navBg`, `field` and `btnBg`.
 
 ### Named Rules
-**The One Accent Rule.** Terminal and EllesmereUI use their accent for every accent and no gold. Stone and Classic use gold for headings and the chart line.
+**The One Accent Rule.** Terminal and EllesmereUI use their accent for every accent and no gold. Stone and Classic use gold for money, selection and the chart line.
+**The Quiet Gold Rule.** Gold marks money, a total in the gold-coin sense, and selection (the sorted column, the picked chip, a focused field). A heading, a caption, a link or a column head is not gold: panel titles are `label`, captions `muted`, column heads `muted`, links `accent`, a totals row `text`.
 **The Token Rule.** Colour a texture or text through a skin token (`Skin.SetColor`, `Skin.Text`, `Skin.Color`) so it follows theme changes. No literal colours in views.
 **The Fixed Blizzard Rule.** A helper attached to a default Blizzard window (the AH helper panel and any like it) uses the Classic look with fixed Blizzard-style colours, whatever the skin.
 
@@ -234,7 +235,14 @@ Terminal's flags, layout and compact tables in neutral greys: border #333333, te
 
 Fonts are Blizzard font objects owned by the addon (names `AHLedgerFont*`), each a copy of a game font. No custom typefaces. Headings use the game's Friz Quadrata via the font objects.
 
-**Roles:** base (`GameFontHighlight`; raised and flat button text), small (`GameFontHighlightSmall`), label (`GameFontNormalSmall`; small headings, panel titles, KPI captions, badges), big (`GameFontHighlightHuge`, falling back to `GameFontHighlightLarge`; KPI values), title (`GameFontNormalLarge`), normal (`GameFontNormal`; native button text, flat title bar and panel text), disable and disableSmall (list empty text).
+**Roles:** base (`GameFontHighlight`; raised and flat button text), small (`GameFontHighlightSmall`; KPI captions, range chips), label (`GameFontNormalSmall`; small headings, column heads, badges), big (`GameFontHighlightHuge`, falling back to `GameFontHighlightLarge`; KPI values, 2 pt larger through the `kpi` font), title (`GameFontNormalLarge`), normal (`GameFontNormal`; native button text, flat title bar and panel text), disable and disableSmall (list empty text).
+
+### Headings
+- **Panel titles** (`Skin.Heading` at the panel level, used by `Skin.Panel` and its callers) are sentence case in the base font and the `label` colour, followed by a range chip: a second, small font string in `muted` (" · 30 days"). `UI.FitRangeHeader` shortens the chip, then the title, to the room; `UI.HeaderWidth` measures both.
+- **KPI captions** are sentence case in the small font and `muted`.
+- **Column heads** stay uppercase (the key is sentence case, the head `:upper()`s it) in `muted`; the sorted column is gold.
+- **Unknown values** show a dim en dash (`UI.UNKNOWN`), never "?". A tooltip says why.
+- Other small headings (`Skin.Label`) are uppercase.
 
 ### Text size
 - `Skin.ApplyTextSize(offset)` sets every addon font to its Blizzard base size plus `offset` points (minimum 8 pt). It runs live; font objects update their users.
@@ -244,6 +252,9 @@ Fonts are Blizzard font objects owned by the addon (names `AHLedgerFont*`), each
 - Stone and Classic headings carry a dark text shadow (`shadow`); Terminal and EllesmereUI have none.
 
 ## Layout
+
+### Spacing
+One scale, `Skin.Space`: xs 4, s 8, m 12, l 16. Panels and tiles sit 8 apart (`Space.s`: the Ledger, Stats and Market gutters), a panel's contents 12 in (`Space.m`), a row's rows 4 in from the panel edge with 8 of text padding so the text lines up with the title. A panel's first row starts a fixed 10 px below the title line (`Skin.HEAD_GAP`; `Skin.HeadH()` is the whole head: 8 above, the title's height, the gap). Ledger panel rows are 21 px (`Skin.PanelRowH()`: the theme's `layout.rowH` where it sets one, Terminal 20, and never under the text height plus 6). KPI tiles pad 10 above and below, 14 left and 12 right (`Skin.KPI_INSET` 26 in all).
 
 Window: Blizzard `ButtonFrameTemplate` outside; the skinned view inside. Minimum size 840 x 498, default 960 x 560 plus the title offset. Panels have roles `main` and `side` (`side` list panels use `side`/`sideBorder` where a theme defines them).
 
@@ -280,7 +291,7 @@ Depth comes from borders, bevels and tonal layers; there are no drop shadows on 
 - **Classic:** flat 1 px panels at 38% black over the marble view; thin dark insets; native buttons. Classic dark: the same panels opaque (#141416) on a near-black view.
 - **Terminal, EllesmereUI:** flat 1 px lines, no textures, tonal steps between view, panel and side (Terminal #111116, #17171e, #1a1a23).
 - Panel kinds: `inset`, `flat`, and `thin` (1 px dark line plus a faint lighter inner line; supported by `Skin.Panel`, no theme uses it).
-- Panel titles: `label` font at (10, -9); themes with `headRule` draw a gold rule under them at 55%.
+- Panel titles: the title style from Typography at (12, -8); themes with `headRule` draw a gold rule under them at 55%.
 - Selected rows: `gradient` fill (Stone, Classic, Classic dark) or `flat` fill (Terminal, EllesmereUI).
 
 ## Shapes
@@ -295,7 +306,7 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 ## Components
 
 ### Buttons
-One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Height is the theme's `btnH` unless the caller passes one.
+One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Button heights come from `btnH`, or `Skin.Compact("btnH")` on the Goldmaking pages (pass `"compact"` as the height), never a literal; both re-height on a skin change. A height that is deliberately different (a title-bar close X, a row button capped at its row) is a number with a one-line reason beside it.
 - **Stone (`raised`, 24 px):** bevelled bronze; selected fill #41361d with gold text #ffd24a; pressed flips the bevel.
 - **Classic, Classic dark (`native`, 22 px):** stock `UIPanelButtonTemplate`; the primary action is the stock button; an unselected chip's label is `chipOff`.
 - **Terminal, EllesmereUI (`flat`, 20 px):** flat fill, 1 px line (`btnLight`); primary action is the accent fill.
@@ -309,18 +320,36 @@ One style per theme for every button; a primary action (`Skin.ActionButton`) is 
 - **Terminal, EllesmereUI:** `underline`, selected tab in the accent.
 
 ### KPI tiles
-Height 74 (Terminal and EllesmereUI 62), label font for the caption, big font for the value in `num`, muted sub-line. A 3 px bar inside the left border, in the colour the tile passes (gain, loss, the AH, a warning), on every skin.
+Height 74 (Terminal and EllesmereUI 62), a small muted sentence-case caption, the `kpi` font (big plus 2 pt) for the value in `num`, muted sub-line; padding 10 / 12 / 10 / 14. A 3 px bar inside the left border, in the colour the tile passes (gain, loss, the AH, a warning), on every skin.
 
 ### Where gold came from
-One row per source: a dot in its category colour, In in the text colour, Out muted, Net signed green or red, so each row has one coloured amount.
+One row per source: a bar in its category colour at 30% behind the label, with a 2 px edge at 100%, as wide as the source's share of the largest in or out (never under 4 px; a "+N more" row and the total have none), In in the text colour, Out muted, Net signed green or red, so each row has one coloured amount. The total row is in `text`.
 
 ### Lists
-Header 24 px (Terminal and EllesmereUI 20); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`. An empty list shows its empty text (and a second line saying what hides the rows) centred in the disable font.
+Header 24 px (Terminal and EllesmereUI 20, column heads `muted`); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`.
+
+An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, the line in `muted` (normal font), the reason it is empty in `dim` (small font) and, when something hides the rows, a "Show all" button that clears it (`opts.emptyAction`, built by `UI.ShowAllAction`). The button clears exactly what the reason names, and nothing else. A list with an empty reason and no filter to clear shows the glyph and the line only.
+
+### Tooltips
+`Skin.Tip(owner, anchor)` builds every tooltip from line kinds; no view sets a tooltip colour itself. GameTooltip is the client's frame and looks the same in every skin, so the colours are one fixed palette (`Skin.TIP`), not theme tokens.
+- **Title:** white, or gold for a heading. **Line:** grey (0.8), wrapped; `"dim"` for a side note. **Data:** a grey label with a white value on the right.
+- **Good:** green. **Warn:** orange. A loss is a red line.
+- **Hint:** `<Key> action`, the key in gold and the action in dim (0.55), for example "Click open it in Activity". Keys are the `Skin.KEY` labels: Click, Shift-click, Ctrl-click, Alt-click, Right-click, Drag, Press. Hints come last, after one blank line, one per line; the action has no trailing period.
+- **Show** ends the chain. List `onTooltip` callbacks get the open GameTooltip and wrap it with `Skin.TipOn`.
 
 ### Fields
 - Search boxes (`Skin.SearchBox`) use `field` fill and `fieldEdge` outline; the edge turns gold while the box has focus.
-- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold.
-- Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry, that opens a radio menu; `fit` grows it to the widest choice.
+- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold. Disabled (`SetEnabled(false)`): box edge, tick and label in `dim`, no hover light, clicks ignored.
+- Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry (left-aligned) that opens a radio menu. A down chevron sits at the right edge (`btnFg`; gold on a native button; `dim` when disabled); the label truncates before it and `fit` grows the button to the widest choice plus the chevron.
+
+### Headings
+`Skin.Heading(parent, text, level)` is the one heading; levels:
+- **panel:** `base` font, sentence case, `label` colour, a range chip after it (`fs.chip`, see Headings above; a panel's title, `Skin.Panel` uses it); a gold rule at 55% under it only in themes with `headRule`.
+- **section:** `normal` font in `head`, a faint `border` rule under it (optional), a muted count (`SetCount`).
+- **sub:** `label` font in `accent`, no rule.
+
+### Icon buttons
+`Skin.IconButton(parent, icon, size, onClick, button, opts)`: a bare icon (texture or atlas), no chrome. `dim` at rest, `gold` while on (`SetOn`) or hovered, `muted` at 40% when disabled; every tint is a token and follows the skin. `opts.fixed` (sixth argument, after an optional existing `button`) keeps the Blizzard grey and gold for a helper under the Fixed Blizzard Rule.
 
 ### Money
 - `Skin.Money(v, colour)` formats with the short coin text; `Skin.Signed(v)` is "+1g" in green, "-1g" in red and "0" in muted.
@@ -344,11 +373,15 @@ A lit ring in goblin green (0.55, 1, 0.33) where drawn as a line, or the theme's
 - **Do** put new window-owned drawers in the window's frame, inset by winPad / winTop / winBottom, over an opaque page backdrop.
 - **Do** give a new helper attached to a default Blizzard window the Classic look.
 - **Do** re-skin live: register view code with `Skin.OnSkin` / `Skin.OnRelayout`.
+- **Do** make headings with `Skin.Heading` and icon-only buttons with `Skin.IconButton`.
 
 ### Don't:
 - **Don't** give a drawer or side frame its own title, portrait or close X.
 - **Don't** rely on a theme's panel fill for opacity; Classic's is 38% black.
 - **Don't** add gold to Terminal or EllesmereUI, or a second accent colour.
-- **Don't** hard-code a colour, font size or row height in a view.
+- **Don't** hard-code a colour, font size or row height in a view, or a 6 / 10 / 14 gap where the spacing scale has a step.
+- **Don't** pass a literal height to a button; it comes from `btnH` or `Skin.Compact("btnH")`.
+- **Don't** colour an icon button with literals (grey at rest, gold on hover); use `Skin.IconButton`.
+- **Don't** set a heading, caption or link in gold, or write a heading in capitals except a column head.
 - **Don't** show one theme's button or nav style in another theme.
 - **Don't** colour a source of gold green or red, or a gain or loss in a category colour.

@@ -22,9 +22,11 @@ local C = S.C
 local U = A.Util
 local DH = A.DEHelper
 
-local W, TOP, BTN_H, ROWS, ROW_H = 440, 26, 46, 8, 18
-local INTRO_H, HEAD_H, COL_W = 30, 30, 72 -- the intro line may wrap to two; a column header too
-local GREY = "|cff9d9d9d"
+-- Spacing as the other panels (Shopping list, Ledger Mail): PAD inside the inset, GAP between neighbours. Heights that hold
+-- text are measured, not fixed (the text size and the language change them); the window is only as tall as what shows.
+local W_MIN, TOP, ROWS, PAD, GAP = 440, 26, 8, 8, 6
+-- BTN_H: deliberately taller than the skin's btnH, the one primary action of the window
+local BTN_H, PICK_ICON, ROW_ICON, NAME_MIN, COL_MIN = 30, 28, 18, 140, 72
 local win, btn
 local built, failed
 local state -- DH.Build's last answer
@@ -35,6 +37,8 @@ local dirty = false -- a refresh was asked in combat
 local openAfterScan = false
 
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
+-- PLAYER_REGEN_DISABLED fires before InCombatLockdown() is true: the pick line says "in combat" from the event on.
+local fighting = false
 
 -- The localized spell name: the Disenchant attribute takes a name; its id when the client has no name for it.
 local function spellName()
@@ -77,10 +81,14 @@ local function whyNot()
   return L["Nothing to disenchant"]
 end
 
+-- "Rare, Not soulbound": the pick's second line (and the tooltip's).
+local function itemDetail(t)
+  return string.format("%s, %s", DH.QualityName(t.quality), t.bound and L["Soulbound"] or L["Not soulbound"])
+end
+
 local function itemText(t)
   local name = UI.RecordItemName(t) or ("item:" .. tostring(t.itemID))
-  local q = DH.QualityName(t.quality)
-  return string.format("%s %s(%s, %s)|r", S.ItemName(name, t.itemID, t.link), GREY, q, t.bound and L["Soulbound"] or L["Not soulbound"])
+  return string.format("%s %s", S.ItemName(name, t.itemID, t.link), S.Color("(" .. itemDetail(t) .. ")", "muted"))
 end
 
 local function skippedText()
@@ -94,13 +102,21 @@ local function skippedText()
   return #parts > 0 and (L["Left out: %s"]:format(table.concat(parts, ", "))) or ""
 end
 
-local function paintButton()
-  if not btn then return end
-  local second
-  if inCombat() then second = L["In combat: it comes back when the fight ends."]
-  elseif target then second = itemText(target)
-  else second = GREY .. whyNot() .. "|r" end
-  btn.text:SetText(L["Disenchant next"] .. "\n" .. second)
+-- The line under the button: the next item (icon, name, quality and bound state), or why there is none.
+local function paintPick()
+  local pick = win and win.pick
+  if not pick then return end
+  local msg
+  if fighting or inCombat() then msg = L["In combat: it comes back when the fight ends."]
+  elseif not target then msg = whyNot() end
+  pick.icon:SetShown(not msg)
+  pick.name:SetShown(not msg)
+  pick.sub:SetShown(not msg)
+  pick.msg:SetText(msg or "")
+  if msg then return end
+  pick.icon:Set(target.itemID or target.link, UI.RecordItemName(target))
+  pick.name:SetText(S.ItemName(UI.RecordItemName(target) or ("item:" .. tostring(target.itemID)), target.itemID, target.link))
+  pick.sub:SetText(itemDetail(target))
 end
 
 local function paintList()
@@ -112,9 +128,9 @@ local function paintList()
     if t then
       local w = DH.Worth(db, t, now)
       row.icon:Set(t.itemID or t.link, UI.RecordItemName(t))
-      row.name:SetText((i == 1 and "|cffffd100> |r" or "") .. S.ItemName(UI.RecordItemName(t), t.itemID, t.link))
-      row.faction:SetText(w.faction and U.CoinsShort(w.faction) or GREY .. "-|r")
-      row.bw:SetText(w.blackwater and U.CoinsShort(w.blackwater) or GREY .. "-|r")
+      row.name:SetText((i == 1 and S.Color("> ", "gold") or "") .. S.ItemName(UI.RecordItemName(t), t.itemID, t.link))
+      row.faction:SetText(w.faction and U.CoinsShort(w.faction) or S.Color("-", "muted"))
+      row.bw:SetText(w.blackwater and U.CoinsShort(w.blackwater) or S.Color("-", "muted"))
       row:Show()
     else
       row:Hide()
@@ -126,6 +142,95 @@ local function paintList()
   win.intro:SetShown(#list > 0)
 end
 
+-- The text's height once wrapped at its width (an empty text takes none).
+local function textH(fs)
+  if (fs:GetText() or "") == "" then return 0 end
+  return math.ceil(fs:GetStringHeight() or 12)
+end
+
+-- Place every part from the top and size the window to what shows: a pick or not, the list's rows, the note. The widths
+-- follow the text size: the worth columns hold the widest amount, the name keeps NAME_MIN. Out of combat only (the secure
+-- button makes the window protected: the client blocks moving or resizing it in a fight; refresh lays out again after).
+local function layout()
+  if not win then return end
+  if inCombat() then dirty = true; return end
+  local probe = win.probe
+  probe:SetText(U.CoinsShort(99999990000))
+  local colW = math.max(COL_MIN, math.ceil(probe.GetUnboundedStringWidth and probe:GetUnboundedStringWidth() or probe:GetStringWidth() or 0) + GAP)
+  -- a header wraps between words, never inside one: the column holds the longest word of either
+  for _, key in ipairs({ "faction", "bw" }) do
+    for word in (win.head[key]:GetText() or ""):gmatch("%S+") do
+      probe:SetText(word)
+      colW = math.max(colW, math.ceil(probe.GetUnboundedStringWidth and probe:GetUnboundedStringWidth() or probe:GetStringWidth() or 0) + GAP)
+    end
+  end
+  local w = math.max(W_MIN, 2 * PAD + 10 + ROW_ICON + GAP + NAME_MIN + GAP + 2 * colW + GAP)
+  local inner = w - 10 - 2 * PAD -- the inset keeps 4 px on the left and 6 on the right of the window
+  win:SetWidth(w)
+  probe:SetText("Ag")
+  local lineH = textH(probe)
+  local rowH = math.max(22, lineH + 8)
+  local n = state and #state.list or 0
+  local shown = math.min(n, ROWS)
+  local inset = win.Inset or win
+  local y = PAD
+  local function put(f, h, x)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", inset, "TOPLEFT", x or PAD, -y)
+    y = y + h
+  end
+  btn:SetWidth(inner)
+  put(btn, BTN_H)
+  y = y + GAP
+  local pick = win.pick
+  pick:SetWidth(inner)
+  pick.msg:SetWidth(inner)
+  pick.name:SetWidth(inner - PICK_ICON - GAP)
+  pick.sub:SetWidth(inner - PICK_ICON - GAP)
+  local ph = (pick.msg:GetText() or "") ~= "" and math.max(textH(pick.msg), PICK_ICON)
+    or math.max(PICK_ICON, textH(pick.name) + 2 + textH(pick.sub))
+  pick:SetHeight(ph)
+  put(pick, ph)
+  y = y + GAP
+  win.status:SetWidth(inner)
+  put(win.status, textH(win.status))
+  if n > 0 then
+    y = y + GAP
+    win.intro:SetWidth(inner)
+    put(win.intro, textH(win.intro))
+    y = y + GAP / 2
+    local head = win.head
+    head.faction:SetWidth(colW)
+    head.bw:SetWidth(colW)
+    local hh = math.max(rowH, 2 * lineH + 2, textH(head.faction), textH(head.bw)) -- up to two lines
+    head:SetWidth(inner)
+    head:SetHeight(hh)
+    head.faction:SetHeight(hh)
+    head.bw:SetHeight(hh)
+    put(head, hh)
+    for i = 1, ROWS do
+      local r = win.rows[i]
+      r:SetHeight(rowH)
+      r:SetWidth(inner)
+      r.bw:SetWidth(colW)
+      r.faction:SetWidth(colW)
+      if i <= shown then put(r, rowH) end
+    end
+    if n > ROWS then
+      win.more:ClearAllPoints()
+      win.more:SetPoint("TOPLEFT", inset, "TOPLEFT", PAD + ROW_ICON + GAP, -y - 2)
+      y = y + rowH
+    end
+  end
+  win.note:SetWidth(inner)
+  local nh = textH(win.note)
+  if nh > 0 then
+    y = y + GAP
+    put(win.note, nh)
+  end
+  win:SetHeight(TOP + y + PAD + 6)
+end
+
 local function paintStatus()
   if not win then return end
   local n = state and #state.list or 0
@@ -134,9 +239,10 @@ local function paintStatus()
 end
 
 local function paint()
-  paintButton()
+  paintPick()
   paintList()
   paintStatus()
+  layout()
 end
 
 -- Bound to a key: the button works with the window closed, so it keeps its pick fresh.
@@ -162,6 +268,7 @@ local function refresh()
   target = state.list[1]
   paint()
   if target and not hold then arm(target) else blank() end
+  btn:SetEnabled(target ~= nil) -- the skin's disabled look with no pick (out of combat only: the button is protected)
 end
 UI.RefreshDisenchant = refresh
 
@@ -237,25 +344,24 @@ local function place(f)
 end
 
 local function buttonTip(self)
-  if not GameTooltip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
   if target and not inCombat() then
     local ok = pcall(GameTooltip.SetBagItem, GameTooltip, target.bag, target.slot)
     if not ok and target.link then pcall(GameTooltip.SetHyperlink, GameTooltip, target.link) end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(itemText(target), 1, 1, 1)
-    GameTooltip:AddLine(L["Press: cast Disenchant on it. One press, one item."], 0.7, 0.7, 0.7, true)
+    tip:Line(" ")
+    tip:Line(itemText(target), "white")
+    tip:Hint("press", L["cast Disenchant on it. One press, one item"], true)
   else
-    GameTooltip:SetText(L["Disenchant next"], 1, 0.82, 0)
-    GameTooltip:AddLine(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), 1, 1, 1, true)
+    tip:Title(L["Disenchant next"], "gold")
+    tip:Line(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), "white", true)
   end
-  GameTooltip:Show()
+  tip:Show()
 end
 
 local function build()
   local f = UI.MailPanel(L["Disenchant helper"], TOP)
-  f:SetWidth(W)
-  f:SetHeight(TOP + 10 + BTN_H + 8 + 20 + INTRO_H + 8 + HEAD_H + ROWS * ROW_H + 18 + 52)
+  f:SetWidth(W_MIN)
   f:SetMovable(true)
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
@@ -273,36 +379,18 @@ local function build()
   f:Hide()
   local inset = f.Inset or f
 
-  local cog = CreateFrame("Button", nil, f)
-  cog:SetSize(14, 14)
+  local cog = S.IconButton(f, UI.COG, 14, function() if UI.OpenSettings then UI.OpenSettings("de") end end, nil, { fixed = true })
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5)
-  cog.icon = cog:CreateTexture(nil, "ARTWORK")
-  cog.icon:SetAllPoints()
-  cog.icon:SetTexture(UI.COG)
-  cog.icon:SetVertexColor(0.8, 0.8, 0.8)
-  cog:SetScript("OnClick", function() if UI.OpenSettings then UI.OpenSettings("de") end end)
-  cog:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(1, 0.82, 0)
+  cog:HookScript("OnEnter", function(self)
     if GameTooltip then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L["Disenchant helper settings"])
-      GameTooltip:Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(L["Disenchant helper settings"]):Show()
     end
   end)
-  cog:SetScript("OnLeave", function(self) self.icon:SetVertexColor(0.8, 0.8, 0.8); if GameTooltip then GameTooltip:Hide() end end)
+  cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
-  -- the secure button: a named frame so the key binding can click it (Bindings.xml)
-  local b = CreateFrame("Button", "AHLedgerDEButton", inset, "SecureActionButtonTemplate, UIPanelButtonTemplate")
-  b:SetSize(W - 28, BTN_H)
-  b:SetPoint("TOPLEFT", inset, "TOPLEFT", 8, -8)
+  -- the secure button: a named frame so the key binding can click it (Bindings.xml); the skin's primary-action look
+  local b = S.SecureActionButton(inset, "AHLedgerDEButton", L["Disenchant next"], W_MIN - 2 * PAD, BTN_H)
   b:RegisterForClicks("AnyDown", "AnyUp")
-  b:SetText(" ")
-  b.text = b:GetFontString()
-  b.text:ClearAllPoints()
-  b.text:SetPoint("LEFT", b, "LEFT", 10, 0)
-  b.text:SetPoint("RIGHT", b, "RIGHT", -10, 0)
-  b.text:SetJustifyH("CENTER")
-  b.text:SetWordWrap(true)
   b:SetScript("PreClick", preClick)
   b:SetScript("PostClick", postClick)
   b:HookScript("OnEnter", buttonTip)
@@ -310,63 +398,62 @@ local function build()
   if RegisterStateDriver then pcall(RegisterStateDriver, b, "visibility", "[combat] hide; show") end
   btn = b
 
-  f.status = S.Text(inset, S.FONT_SMALL, "LEFT", C.text)
-  f.status:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 2, -8)
-  f.status:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
+  -- the next item: icon, name, quality and bound state; or the one line that says why there is none
+  local pick = CreateFrame("Frame", nil, inset)
+  f.pick = pick
+  pick.icon = S.Icon(pick, PICK_ICON)
+  pick.icon:SetPoint("TOPLEFT", pick, "TOPLEFT", 0, 0)
+  pick.name = S.Text(pick, S.FONT, "LEFT")
+  pick.name:SetPoint("TOPLEFT", pick.icon, "TOPRIGHT", GAP, 0)
+  pick.name:SetPoint("RIGHT", pick, "RIGHT", 0, 0)
+  pick.name:SetWordWrap(true) -- a long name takes a second line; layout measures it
+  pick.sub = S.Text(pick, S.FONT_SMALL, "LEFT", C.muted)
+  pick.sub:SetPoint("TOPLEFT", pick.name, "BOTTOMLEFT", 0, -2)
+  pick.sub:SetPoint("RIGHT", pick, "RIGHT", 0, 0)
+  pick.msg = S.Text(pick, S.FONT_SMALL, "CENTER", C.muted)
+  pick.msg:SetWordWrap(true)
+  pick.msg:SetPoint("TOPLEFT", pick, "TOPLEFT", 0, 0)
+
+  f.status = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
+  f.status:SetWordWrap(true)
+  f.probe = S.Text(inset, S.FONT_SMALL, "LEFT")
+  f.probe:Hide()
 
   -- what the worth columns mean, then their headers (which may wrap: "Casa de subastas de facción" is long)
   f.intro = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
   f.intro:SetWordWrap(true)
-  f.intro:SetPoint("TOPLEFT", f.status, "BOTTOMLEFT", 0, -6)
-  f.intro:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
-  f.intro:SetHeight(INTRO_H)
-  f.intro:SetJustifyV("TOP")
   f.intro:SetText(L["Materials sell for, after the cut"])
   f.head = CreateFrame("Frame", nil, inset)
-  f.head:SetPoint("TOPLEFT", f.intro, "BOTTOMLEFT", 0, -2)
-  f.head:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
-  f.head:SetHeight(HEAD_H)
   f.head.bw = S.Text(f.head, S.FONT_SMALL, "RIGHT", C.muted)
   f.head.bw:SetWordWrap(true)
   f.head.bw:SetJustifyV("BOTTOM")
-  f.head.bw:SetPoint("BOTTOMRIGHT", f.head, "BOTTOMRIGHT", 0, 2)
-  f.head.bw:SetWidth(COL_W)
-  f.head.bw:SetHeight(HEAD_H)
+  f.head.bw:SetPoint("BOTTOMRIGHT", f.head, "BOTTOMRIGHT", 0, 0)
   f.head.bw:SetText(L["Blackwater"])
   f.head.faction = S.Text(f.head, S.FONT_SMALL, "RIGHT", C.muted)
   f.head.faction:SetWordWrap(true)
   f.head.faction:SetJustifyV("BOTTOM")
-  f.head.faction:SetPoint("BOTTOMRIGHT", f.head.bw, "BOTTOMLEFT", -6, 0)
-  f.head.faction:SetWidth(COL_W)
-  f.head.faction:SetHeight(HEAD_H)
+  f.head.faction:SetPoint("BOTTOMRIGHT", f.head.bw, "BOTTOMLEFT", -GAP, 0)
   f.head.faction:SetText(L["Faction AH"])
 
   f.rows = {}
   for i = 1, ROWS do
     local r = CreateFrame("Frame", nil, inset)
-    r:SetHeight(ROW_H)
-    r:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 0, -(i - 1) * ROW_H)
-    r:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
-    r.icon = S.Icon(r, 16)
+    r.icon = S.Icon(r, ROW_ICON)
     r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
     r.bw = S.Text(r, S.FONT_SMALL, "RIGHT", C.num)
     r.bw:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-    r.bw:SetWidth(COL_W)
     r.faction = S.Text(r, S.FONT_SMALL, "RIGHT", C.num)
-    r.faction:SetPoint("RIGHT", r.bw, "LEFT", -6, 0)
-    r.faction:SetWidth(COL_W)
+    r.faction:SetPoint("RIGHT", r.bw, "LEFT", -GAP, 0)
     r.name = S.Text(r, S.FONT_SMALL, "LEFT")
-    r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
-    r.name:SetPoint("RIGHT", r.faction, "LEFT", -6, 0)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", GAP, 0)
+    r.name:SetPoint("RIGHT", r.faction, "LEFT", -GAP, 0)
     r:Hide()
     f.rows[i] = r
   end
   f.more = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
-  f.more:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 20, -ROWS * ROW_H - 2)
   f.note = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
   f.note:SetWordWrap(true)
-  f.note:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 10, 8)
-  f.note:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
+  S.OnRelayout(function() if win then if inCombat() then dirty = true else paint() end end end)
   return f
 end
 
@@ -430,11 +517,12 @@ A.OnReady(function()
   ensure()
   refresh()
   A.Events.Register("PLAYER_REGEN_DISABLED", function()
+    fighting = true
     if btn and not inCombat() then pcall(blank) end
-    pcall(paintButton)
+    pcall(paint)
   end)
   A.Events.Register("PLAYER_REGEN_ENABLED", function()
-    hold, skipUp = false, false
+    hold, skipUp, fighting = false, false, false
     if win and win.dragging and not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then
       win.dragging = nil
       win:StopMovingOrSizing()

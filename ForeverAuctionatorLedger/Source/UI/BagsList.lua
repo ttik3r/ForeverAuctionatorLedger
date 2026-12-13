@@ -8,7 +8,7 @@
 -- UI.BagsGroupEntries and show an item's hover with UI.ShowBagsTooltip. The verdicts come from SellAdvisor
 -- (Verdict underneath); nothing is decided here.
 -- A click puts the item up for sale on Auctionator's Selling tab while the Auction House is open (History.SellItem;
--- the player presses Post); Ctrl-click, or the AH closed, opens the item in the Ledger. A right-click keeps the item
+-- the player presses Post); Ctrl-click opens it in Market; with the AH closed a click peeks at it (UI.ShowItem). A right-click keeps the item
 -- or lets it go (Ledger/Kept.lua): kept items sit in a Keep group after the ways, outside the total.
 --   bl = UI.CreateBagsList(parent, { font, dimFont, rowH })
 --   bl.frame        the widget's frame: the host anchors, shows and hides it
@@ -72,38 +72,39 @@ end
 -- convert hint (a kept item, a profession tool you use among them: what it is worth at its best way). sell: a click
 -- puts the item up for sale (the AH panel's list), else it opens the Ledger. Right-click opens the Keep / Ignore menu.
 function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
-  if not GameTooltip then return end
-  GameTooltip:SetOwner(owner, anchor)
+  local tip = S.Tip(owner, anchor)
+  if not tip then return end
   local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
   if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
-  if not shown then GameTooltip:SetText(name or "?") end
+  if not shown then tip:Title(name or "?") end
   local v = it.verdict
   if it.kept or it.held then
-    GameTooltip:AddLine((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
-      v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""), 0.5, 0.75, 1)
+    tip:Line((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
+      v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""), "blue")
   else
-    GameTooltip:AddLine(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
+    tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
     if v.runner then
-      GameTooltip:AddLine(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
+      tip:Line(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), "dim")
     end
   end
-  if v and v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
+  if v and v.inexact then tip:Line(S.Color(S.INEXACT_REASON, "orange"), "white", true) end
   local cv = not (it.kept or it.held) and A.Convert and A.Convert.ForItem(it.itemID, time())
   if cv and v.best == "ah" then
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
       local out = (A.Market.NameOf(cv.outputID)) or cv.name or L["item %s"]:format(cv.outputID)
-      GameTooltip:AddLine(L["Worth more as %s: +%s for %d of them after the cut"]:format(out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
+      tip:Good(L["Worth more as %s: +%s for %d of them after the cut"]:format(out, U.CoinsShort(cv.gain * units), units), true)
     end
   end
   if sell then
-    GameTooltip:AddLine(L["Click: put it up for sale in Auctionator"], 0.7, 0.7, 0.7)
-    GameTooltip:AddLine(L["Ctrl-click: open it in the Ledger"], 0.7, 0.7, 0.7)
+    tip:Hint("click", L["put it up for sale in Auctionator"])
+    tip:Hint("ctrl", L["open it in the Ledger"])
   else
-    GameTooltip:AddLine(L["Click to open in the Ledger"], 0.7, 0.7, 0.7)
+    tip:Hint("click", L["show its details"])
+    tip:Hint("shift", L["open it in Market"])
   end
-  GameTooltip:AddLine(L["Right-click: shopping list, Market watch, keep or ignore"], 0.7, 0.7, 0.7)
-  GameTooltip:Show()
+  tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
+  tip:Show()
 end
 
 function UI.CreateBagsList(parent, opts)
@@ -153,21 +154,21 @@ function UI.CreateBagsList(parent, opts)
         if GameTooltip then GameTooltip:Hide() end
         return UI.OpenItemMenu(self, it.itemID)
       end
-      -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click, or the AH closed: the Ledger
+      -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click opens Market; the AH closed: the item peek
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
         local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)
         if not ok then A.Print(L["can't put it up for sale: %s"]:format(tostring(why))) end
-      else
+      elseif IsControlKeyDown and IsControlKeyDown() then
         UI.OpenItem(it.itemID)
+      else
+        UI.ShowItem(it.itemID) -- a click peeks at the item, Shift-click opens Market
       end
     end)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
-      if self.e and self.e.g and self.e.g.action == "de" and GameTooltip then
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(L["Disenchant helper"], 1, 0.82, 0)
-        GameTooltip:AddLine(L["Click: open the Disenchant helper"], 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
+      if self.e and self.e.g and self.e.g.action == "de" then
+        local tip = S.Tip(self, "ANCHOR_LEFT")
+        if tip then tip:Title(L["Disenchant helper"], "gold"):Hint("click", L["open the Disenchant helper"]):Show() end
       elseif it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name, ahOpen()) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

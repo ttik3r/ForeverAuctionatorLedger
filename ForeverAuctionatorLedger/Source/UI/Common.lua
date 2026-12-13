@@ -94,19 +94,32 @@ function UI.ShortRangeName(range)
   for _, r in ipairs(A.Market.RANGES) do if r.key == range then return r.label end end
 end
 
--- Keep the range even when the full heading doesn't fit. Steps: 1 full ("NET · 30 days"), 2 short chip ("NET · 30d"),
+-- A value that is not known yet (shown dim: S.Color(UI.UNKNOWN, "dim")): an en dash, never "?" (the tooltip says why).
+UI.UNKNOWN = "\226\128\147"
+
+-- A heading's width: its text plus the chip after it (a panel heading's fs.chip, S.Heading).
+function UI.HeaderWidth(fs)
+  local function w(x) return (x.GetUnboundedStringWidth or x.GetStringWidth)(x) or 0 end
+  return w(fs) + (fs.chip and w(fs.chip) or 0)
+end
+
+-- Keep the range even when the full heading doesn't fit. Steps: 1 full ("Net · 30 days"), 2 short chip ("Net · 30d"),
 -- 3 short title too. Returns the step used; minStep starts there (headings shown side by side shorten together).
+-- A panel heading (S.Heading "panel") shows the chip " · 30 days" in its own small muted font string; any other font string
+-- gets the whole text.
 function UI.FitRangeHeader(fs, room, title, range, shortTitle, minStep)
-  local width = fs.GetUnboundedStringWidth or fs.GetStringWidth
   minStep = minStep or 1
-  if minStep <= 1 then
-    fs:SetText(title .. " · " .. UI.RANGE_NAME[range])
-    if width(fs) <= room then return 1 end
+  local function set(t, chip)
+    if fs.chip then fs:SetText(t); fs.chip:SetText(chip) else fs:SetText(t .. chip) end
+    return UI.HeaderWidth(fs)
   end
+  if minStep <= 1 and set(title, " · " .. UI.RANGE_NAME[range]) <= room then return 1 end
   local chip = " · " .. UI.ShortRangeName(range)
-  fs:SetText(title .. chip)
-  if not shortTitle or (minStep <= 2 and width(fs) <= room) then return 2 end
-  fs:SetText(shortTitle .. chip)
+  if not shortTitle or (minStep <= 2 and set(title, chip) <= room) then
+    set(title, chip)
+    return 2
+  end
+  set(shortTitle, chip)
   return 3
 end
 
@@ -134,6 +147,25 @@ function UI.FilterHint(o)
   local range = o.range and UI.Range()
   if range and range ~= "all" then out[#out + 1] = L["Current range: %s"]:format(UI.RANGE_NAME[range] or tostring(range)) end
   return out[1] and table.concat(out, "; ") or nil
+end
+
+-- Clear what UI.FilterHint(o) names: the character and AH picks back to all and, with o.range, the range to all time;
+-- every page refreshes at once (UI.ChangedNow).
+function UI.ClearFilters(o)
+  o = o or {}
+  if not o.noChar then UI.state.char = nil end
+  if not o.noAH then UI.state.ah = nil end
+  if o.range then UI.SetRange("all") end
+  UI.ChangedNow()
+end
+
+-- The empty list's "Show all" button (opts.emptyAction) for a reason made by UI.FilterHint(o): it runs own() first (the
+-- page's own filters: a search, chips), then UI.ClearFilters(o). o may be a function returning the table.
+function UI.ShowAllAction(o, own)
+  return { text = L["Show all"], run = function()
+    if own then own() end
+    UI.ClearFilters(type(o) == "function" and o() or o)
+  end }
 end
 
 -- A money box (Plan's Invest and Min profit, the Sniper's Min profit and Max price): an S.SearchBox read with
@@ -372,7 +404,7 @@ function UI.ShowTSMImport()
   if not importFrame then
     local S = UI.Skin
     local d = S.Dialog("AHLedgerImportFrame", 560, 400, L["Import TSM Accounting CSV"])
-    local function button(text, w) return S.Button(d, text, w, 22) end
+    local function button(text, w) return S.Button(d, text, w, nil) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
@@ -449,7 +481,7 @@ function UI.ShowDataImport()
   if not dataFrame then
     local S = UI.Skin
     local d = S.Dialog("AHLedgerDataImportFrame", 520, 340, L["Import export string"])
-    local function button(text, w) return S.Button(d, text, w, 22) end
+    local function button(text, w) return S.Button(d, text, w, nil) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)

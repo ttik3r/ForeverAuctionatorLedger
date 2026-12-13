@@ -2,7 +2,8 @@
 -- (Ledger/DEDeals.lua). Hovering a row lists each material's chance, quantity, realistic price and chance to sell
 -- and the DE value at both AHs. One click on a row: AH open, a one-item Sniper search with the DE value as the
 -- maximum (the page switches to Snipe to show the hits); AH closed, the item goes on the Auctionator
--- shopping list "Ledger Disenchant". The info line counts the would-be deals there is not enough data for.
+-- shopping list "Ledger Disenchant". The info line counts the would-be deals there is not enough data for; the page's
+-- footer (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -11,8 +12,9 @@ local U, Q, M = A.Util, A.Query, A.Market
 
 local AH_LABEL = { faction = L["faction AH"], blackwater = L["Blackwater"] }
 
--- parent: the page frame; anchor: the frame the list sits under.
--- Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
+-- parent: the page frame; anchor: the frame the list sits under; bottom: the frame whose top edge the list ends at (the
+-- page's footer).
+-- Returns { list, frame, rows, footerStats, Refresh() -> info text, Export() -> csv }.
 local EMPTY = L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."]
 -- The extra line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off).
 local function minHint()
@@ -21,7 +23,7 @@ local function minHint()
 end
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 
-function UI.CreateDEDealsList(parent, anchor)
+function UI.CreateDEDealsList(parent, anchor, bottom)
   local DD = A.DEDeals
   local obj = { rows = {} }
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
@@ -46,32 +48,30 @@ function UI.CreateDEDealsList(parent, anchor)
     onClick = function(r) obj:Click(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
-        U.Cut(r.ah) * 100), 1, 0.82, 0)
-      tip:AddLine(L["Value = material price x chance to sell in a day - deposit lost"],
-        0.8, 0.8, 0.8, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
+        U.Cut(r.ah) * 100), "gold")
+      tip:Line(L["Value = material price x chance to sell in a day - deposit lost"], nil, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
         if not name then M.RequestName(m.id); name = L["Item %s"]:format(m.id) end
-        tip:AddDoubleLine(string.format("%s: %.1f%% x %.2g", name, m.chance * 100, m.qty),
-          m.price and L["%s, %d%% sell"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5)) or L["not enough data"],
-          0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+        tip:Data(string.format("%s: %.1f%% x %.2g", name, m.chance * 100, m.qty),
+          m.price and L["%s, %d%% sell"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5)) or L["not enough data"])
       end
       if (r.untrusted or 0) > 0 then
-        tip:AddLine(L["%s material(s) without price data good enough to trust count as nothing"]:format(r.untrusted), 1, 0.5, 0.25, true)
+        tip:Warn(L["%s material(s) without price data good enough to trust count as nothing"]:format(r.untrusted), true)
       end
       if r.deFaction and r.deBW then
-        tip:AddLine(L["Materials sold at the faction AH: %s; at Blackwater: %s"]:format(U.Coins(r.deFaction, true), U.Coins(r.deBW, true)),
-          0.8, 0.8, 0.8, true)
+        tip:Line(L["Materials sold at the faction AH: %s; at Blackwater: %s"]:format(U.Coins(r.deFaction, true), U.Coins(r.deBW, true)), nil, true)
       end
-      tip:AddLine(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
-        or L["Yield is an estimate from Classic's disenchanting table"], 0.6, 0.6, 0.6, true)
-      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME), 0.5, 0.8, 1, true)
+      tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
+        or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
+      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  list.frame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+  list.frame:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT", 0, 0)
   list.frame:Hide()
   obj.list, obj.frame = list, list.frame
 
@@ -96,14 +96,15 @@ function UI.CreateDEDealsList(parent, anchor)
     local rows, st = DD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
+    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.rows) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
     local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Click: %s."]:format(
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.rows, L["add to a shopping list"])
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. "\n" .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["Gear that makes money disenchanted, after the %.0f%% cut: %d deals. Click: %s."]:format(U.Cut(ah) * 100,
-      st.rows, L["add to a shopping list"])
+    local short = L["Gear that makes money disenchanted, after the %.0f%% cut. Click: %s."]:format(U.Cut(ah) * 100,
+      L["add to a shopping list"])
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then
       text = text .. "\n" .. L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(

@@ -134,13 +134,18 @@ end
 for _, g in ipairs(GEAR) do byId[g[2]].key = g[1] end
 -- Item subclass (GetItemInfo's 13th value, GetItemInfoInstant's 7th): trade goods by kind (5 cloth, 6 leather, 7 metal and
 -- stone, 8 cooking, 9 herb, 10 elemental, 12 enchanting, 1 parts, 2 explosives), consumables by kind (1 potion, 2 elixir,
--- 3 flask, 5 food and drink); everything else 0.
+-- 3 flask, 5 food and drink), armor by what it is made of (1 cloth, 2 leather, 3 mail, 4 plate); everything else 0.
 local function subClassOf(name, classID)
   if classID == 0 then
     if name:find("Potion") then return 1 end
     if name:find("Flask") then return 3 end
     if name:find("Elixir") then return 2 end
     if name:find("Steak") or name:find("Squid") or name:find("Rum") then return 5 end
+  elseif classID == 4 then
+    if name:find("[Pp]late") then return 4 end
+    if name:find("Chestguard") or name:find("Gauntlets") or name:find("Shoulders") then return 3 end
+    if name:find("Tunic") or name:find("Boots") or name:find("Bracers") or name:find("Belt") then return 2 end
+    if name:find("Robe") or name:find("Cowl") or name:find("Hat") or name:find("Pants") or name:find("Gloves") then return 1 end
   elseif classID == 7 then
     if name:find("Dynamite") or name:find("Grenade") then return 2 end
     if name:find("Vial") or name:find("Salt") then return 1 end
@@ -154,7 +159,11 @@ local function subClassOf(name, classID)
   end
   return 0
 end
-for _, it in pairs(byId) do it.subClassID = subClassOf(it.name, it.classID) end
+-- Gear needs a level to use it: 4 under its item level (at least 1).
+for _, it in pairs(byId) do
+  it.subClassID = subClassOf(it.name, it.classID)
+  if it.ilvl then it.minLevel = math.max(1, it.ilvl - 4) end
+end
 D.DIPS = { -- item id -> today's price / its usual price
   [4306] = 0.78, [4338] = 0.8, [2447] = 0.72, [785] = 0.8, [3356] = 0.76, [929] = 0.78, [2997] = 0.76,
   [14048] = 0.8, [4305] = 0.77, [8836] = 0.74, [13466] = 0.82, [13464] = 0.8, [13446] = 0.84, [3928] = 0.8, [12359] = 0.82,
@@ -179,7 +188,7 @@ C_Item = {
   GetItemInfo = function(id)
     if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
     local i = byId[id]; if not i then return nil end
-    return i.name, linkOf(i), i.quality, i.ilvl, nil, nil, nil, nil, nil, nil, i.vendor, i.classID, i.subClassID
+    return i.name, linkOf(i), i.quality, i.ilvl, i.minLevel, nil, nil, nil, nil, nil, i.vendor, i.classID, i.subClassID
   end,
   -- Real client: itemID, type, subtype, equip slot, icon, classID, subClassID of an id, link or name (works before the item is cached).
   GetItemInfoInstant = function(x)
@@ -412,6 +421,8 @@ function D.installAuctionator(o)
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
       RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },
+    -- the scan events History.RegisterForScanComplete listens on (the UI's scan age reads again when one fires)
+    FullScan = { Events = { ScanComplete = "FullScanComplete" } },
     -- its saved state: when it last started a scan (the window's "Last scan", History.LastScanTime)
     SavedState = { TimeOfLastBrowseScan = time() - 25 * 60 },
   }

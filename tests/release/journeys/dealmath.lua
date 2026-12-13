@@ -380,8 +380,8 @@ return {
       P.step("the deal tabs are read after the records")
       P.open("de")
       P.wait(3)
-      local n = tonumber(oneLine(P.text()):match("cut: (%d+) deals"))
-      P.expect(n and n > 0, "the Disenchant header counts the deals (\"N deals\") after the records")
+      local n = tonumber(oneLine(P.text()):match("(%d+) shown"))
+      P.expect(n and n > 0, "the Disenchant footer counts the deals (\"N shown\") after the records")
       P.eq(#P.view().pages.goldmaking.de.rows, n, "the Disenchant list holds a row for each deal")
     end,
   },

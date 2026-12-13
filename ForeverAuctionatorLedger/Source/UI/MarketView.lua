@@ -4,8 +4,9 @@
 --   Narrow window: results (search + Filters menu) | detail
 -- The layout is the same in Ledger and Goblinomics mode.
 -- The page state (search, group, category and quick filters, sort, selection) is saved in settings
--- (marketQuery, marketGroup, marketCat, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a
--- rebuilt window opens as it was. Watch groups change only through A.Watch.
+-- (marketQuery, marketGroup, marketCat, marketSub, marketQuality, marketReqMin/Max, marketIlvlMin/Max, marketUsable,
+-- marketExact, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a rebuilt window opens as it was.
+-- Watch groups change only through A.Watch.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -18,17 +19,28 @@ local R = UI.MarketRow
 -- Looked up per call: AuctionatorHistory.lua may load after this file.
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local FILTERS_W = 178   -- filters pane (wide layout)
+local FILTERS_W = 178   -- filters pane (wide layout) at the normal text size; it grows with larger text
 local MIN_RESULTS = 330
 local MIN_DETAIL = 400
-local GAP = 6
+local GAP = 6 -- the Market page keeps 6: its stat cells and result columns are tight at 840 wide
 local ROW_H = 24
 
 local function settings() return UI.Settings() end
 
+local function editBoxOf(self)
+  return self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+end
+
 local function boxText(self)
-  local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+  local box = editBoxOf(self)
   return box and box:GetText() or ""
+end
+
+-- A range as the player types it: "10-40", "10+", "-40", "25"; "" without bounds.
+local function rangeString(lo, hi)
+  if lo and hi then return lo == hi and tostring(lo) or (lo .. "-" .. hi) end
+  if lo then return lo .. "+" end
+  return hi and ("-" .. hi) or ""
 end
 
 -- ## Group popups: new, rename, delete. data = { mv, id, key }: key is an item to put in the new group.
@@ -73,6 +85,28 @@ StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
+-- Required level and item level from the narrow Filters menu: the player types a range (M.ParseRange).
+-- data = { mv, min, max: the two filter names, current: the range now on }; the box starts with the current range.
+StaticPopupDialogs["AHLEDGER_MARKET_RANGE"] = {
+  text = "%s",
+  button1 = ACCEPT or "Accept",
+  button2 = CANCEL or "Cancel",
+  hasEditBox = true,
+  OnShow = function(self, data)
+    local box = editBoxOf(self)
+    if box and data and data.current then
+      box:SetText(data.current)
+      if box.HighlightText then box:HighlightText() end
+    end
+  end,
+  OnAccept = function(self, data)
+    local lo, hi, ok = M.ParseRange(boxText(self))
+    if not ok then A.Print(L["Not a range. Type 10-40, 10+, -40 or one number; empty for any."]); return end
+    data.mv:SetBounds(data.min, data.max, lo, hi)
+  end,
+  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 local function groupName(id)
   for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
 end
@@ -86,7 +120,13 @@ function UI.CreateMarketView(parent, ctx)
   local s0 = A.DB.ready and settings() or {}
   mv.query = s0.marketQuery or ""
   mv.group = s0.marketGroup or "all"
-  mv.cat, mv.fOwned, mv.fSold = s0.marketCat, s0.marketOwned == true, s0.marketSold == true
+  mv.cat, mv.sub = s0.marketCat, s0.marketCat ~= nil and s0.marketSub or nil
+  mv.fQuality = s0.marketQuality
+  mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax = s0.marketReqMin, s0.marketReqMax, s0.marketIlvlMin, s0.marketIlvlMax
+  mv.fUsable, mv.fExact = s0.marketUsable == true, s0.marketExact == true
+  mv.fOwned, mv.fSold = s0.marketOwned == true, s0.marketSold == true
+  mv.pane = "groups"  -- the filters pane's view: "groups", "category" or "filters" (not saved)
+  mv.catOpen = {}     -- item classes open in the category tree (not saved)
   mv.sortKey, mv.sortAsc = s0.marketSort, s0.marketSortAsc == true
   mv.sel = s0.marketSel
 
@@ -148,10 +188,8 @@ function UI.CreateMarketView(parent, ctx)
       row:SetScript("OnEnter", function(self)
         local c = self.data and self.data.change
         if not (c and GameTooltip) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.data.name, 1, 0.82, 0)
-        GameTooltip:AddLine(L["24h price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), 1, 1, 1, true)
-        GameTooltip:Show()
+        S.Tip(self, "ANCHOR_RIGHT"):Title(self.data.name, "gold")
+          :Line(L["24h price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), "white", true):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self, button)
@@ -169,72 +207,200 @@ function UI.CreateMarketView(parent, ctx)
   end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
-  -- The block under the list: the group buttons, the category dropdown on a line of its own (full width, names
-  -- the chosen category), then the Owned and Sold before checks on one line (the pane widens to fit them).
+  -- The group buttons under the groups list.
   local block = CreateFrame("Frame", nil, left)
   block:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 8)
   block:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
   local newBtn = S.FitWidth(S.Button(block, L["New"], 40, nil, function() mv:NewGroup() end), 40, 14)
   local renBtn = S.FitWidth(S.Button(block, L["Rename"], 50, nil, function() mv:RenameGroup() end), 50, 14)
   local delBtn = S.FitWidth(S.Button(block, L["Delete"], 46, nil, function() mv:DeleteGroup() end), 46, 14)
-  local catBtn = S.Button(block, L["All Categories"], 80, nil, function(self) mv:CategoryMenu(self) end)
-  local ownedCheck = S.Check(block, L["Owned"], function(self)
-    self:SetChecked(not self:GetChecked()); mv:SetFilter("fOwned", self:GetChecked())
-  end)
-  local soldCheck = S.Check(block, L["Sold before"], function(self)
-    self:SetChecked(not self:GetChecked()); mv:SetFilter("fSold", self:GetChecked())
-  end)
   local groupFlow = S.Flow(block, { gap = 4, wrap = true })
   groupFlow:Set({ { b = newBtn }, { b = renBtn }, { b = delBtn } })
-  local CHECK_GAP = 8
-  local checkFlow = S.Flow(block, { gap = CHECK_GAP, wrap = true })
-  checkFlow:Set({ { b = ownedCheck }, { b = soldCheck } })
-  -- The filters pane's width: FILTERS_W, wider when the text size needs it for both checks on one line.
-  local function filtersW()
-    return math.max(FILTERS_W, math.ceil(ownedCheck:GetWidth() + CHECK_GAP + soldCheck:GetWidth()) + 16)
+
+  -- The pane has three views under the search box, picked by the tabs: Groups (the watch groups), Category (the item class
+  -- tree, a class opens to its subclasses) and Filters (quality, levels, usable, exact name, owned, sold before).
+  local tabBar = CreateFrame("Frame", nil, left)
+  local function tab(label, pane)
+    return S.FitWidth(S.Button(tabBar, label, 40, nil, function() mv:SetPane(pane) end), 40, 12)
   end
-  mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, category = catBtn, owned = ownedCheck, sold = soldCheck }
+  local tabGroups, tabCat, tabFilt = tab(L["Groups"], "groups"), tab(L["Category"], "category"), tab(L["Filters"], "filters")
+  local tabFlow = S.Flow(tabBar, { gap = 4, wrap = true })
+  tabFlow:Set({ { b = tabGroups }, { b = tabCat }, { b = tabFilt } })
+
+  -- Category view
+  local catContent = CreateFrame("Frame", nil, left)
+  local catBox = CreateFrame("Frame", nil, catContent, "WowScrollBoxList")
+  local catBar = CreateFrame("EventFrame", nil, left, "MinimalScrollBar")
+  catBox:SetAllPoints(catContent)
+  catBar:SetPoint("TOPLEFT", catBox, "TOPRIGHT", 2, -2)
+  catBar:SetPoint("BOTTOMLEFT", catBox, "BOTTOMRIGHT", 2, 2)
+  mv.catBox, mv.catList = catBox, catContent
+  local catView = CreateScrollBoxListLinearView()
+  catView:SetElementExtent(rowH)
+  local EXPAND_W, INDENT = 16, 14
+  catView:SetElementInitializer("AHLedgerRowTemplate", function(row, d)
+    if not row.name then
+      row:RegisterForClicks("LeftButtonUp")
+      row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+      row.sel:SetAllPoints(); S.SelectFill(row.sel)
+      row.selBar = row:CreateTexture(nil, "ARTWORK")
+      row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.selBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+      row.selBar:SetWidth(2); S.SetColor(row.selBar, C.gold)
+      row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+      local hl = row:GetHighlightTexture()
+      if hl then S.SetColor(hl, C.hi) end
+      row.expand = CreateFrame("Button", nil, row)
+      row.expand.fs = S.Text(row.expand, S.FONT_SMALL, "CENTER", C.muted)
+      row.expand.fs:SetPoint("CENTER", row.expand, "CENTER", 0, 0)
+      row.expand:SetScript("OnClick", function(self) if row.data and row.data.expandable then mv:ToggleClass(row.data.class) end end)
+      row.name = S.Text(row, S.FONT_SMALL)
+      row:SetScript("OnClick", function(self) if self.data then mv:PickCategory(self.data) end end)
+    end
+    row.data = d
+    row:SetHeight(rowH)
+    local on
+    if d.all then on = mv.cat == nil
+    elseif d.sub ~= nil then on = mv.cat == d.class and mv.sub == d.sub
+    else on = mv.cat == d.class and mv.sub == nil end
+    row.sel:SetShown(on); row.selBar:SetShown(on)
+    local x = 4 + d.level * INDENT
+    row.expand:ClearAllPoints()
+    row.expand:SetPoint("LEFT", row, "LEFT", x, 0)
+    row.expand:SetSize(EXPAND_W, rowH)
+    row.expand:SetShown(d.expandable == true)
+    row.expand.fs:SetText(d.open and "-" or "+")
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row, "LEFT", x + EXPAND_W + 2, 0)
+    row.name:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row.name:SetText(d.name)
+  end)
+  ScrollUtil.InitScrollBoxListWithScrollBar(catBox, catBar, catView)
+
+  -- Filters view
+  local fBody = CreateFrame("Frame", nil, left)
+  local qualityLabel, levelLabel, ilvlLabel = S.Label(fBody, L["Quality"]), S.Label(fBody, L["Level"]), S.Label(fBody, L["Item level"])
+  local qualityDD = S.Dropdown(fBody, {
+    width = 100,
+    items = function()
+      local t = { { value = false, text = L["Any quality"] } }
+      for _, q in ipairs(R.QUALITIES) do t[#t + 1] = { value = q, text = R.QualityName(q) } end
+      return t
+    end,
+    get = function() return mv.fQuality or false end,
+    set = function(v) mv:SetFilter("fQuality", v or nil) end,
+  })
+  local function numberBox(placeholder, name)
+    local b = S.SearchBox(fBody, placeholder, function(t) mv:SetNumber(name, t) end, 0.4)
+    b.edit:SetMaxLetters(4)
+    return b
+  end
+  local boxes = {
+    reqMin = numberBox(L["At least"], "fReqMin"), reqMax = numberBox(L["At most"], "fReqMax"),
+    ilvlMin = numberBox(L["At least"], "fIlvlMin"), ilvlMax = numberBox(L["At most"], "fIlvlMax"),
+  }
+  local function filterCheck(label, name)
+    return S.Check(fBody, label, function(self) self:SetChecked(not self:GetChecked()); mv:SetFilter(name, self:GetChecked()) end)
+  end
+  local usableCheck, exactCheck = filterCheck(L["Usable"], "fUsable"), filterCheck(L["Exact name"], "fExact")
+  local ownedCheck, soldCheck = filterCheck(L["Owned"], "fOwned"), filterCheck(L["Sold before"], "fSold")
+  local clearBtn = S.Button(fBody, L["Clear filters"], 80, nil, function() mv:ClearFilters() end)
+  local checkFlow = S.Flow(fBody, { gap = 8, wrap = true })
+  checkFlow:Set({ { b = usableCheck }, { b = exactCheck }, { b = ownedCheck }, { b = soldCheck } })
+  mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, groups = tabGroups, category = tabCat, filters = tabFilt,
+    quality = qualityDD.frame, usable = usableCheck, exact = exactCheck, owned = ownedCheck, sold = soldCheck, clear = clearBtn }
+  mv.boxes = boxes
   local function hintOn(b, title, text)
     b:HookScript("OnEnter", function(self)
       if not GameTooltip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(title, 1, 0.82, 0)
-      GameTooltip:AddLine(text, 1, 1, 1, true)
-      GameTooltip:Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(title, "gold"):Line(text, "white", true):Show()
     end)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
   hintOn(ownedCheck, L["Owned"], L["Only items you hold (bags, bank, mail or listed on the AH, any character)."])
+  hintOn(usableCheck, L["Usable"], L["Only items your character can use: its level is high enough and, for armor, a type its class wears. Weapons are not checked."])
+  hintOn(exactCheck, L["Exact name"], L["With a search: only the item named exactly like the search."])
+  hintOn(boxes.reqMin.edit, L["Level"], L["The level an item needs to be used. Items the game has not loaded yet show once it has."])
+  hintOn(boxes.ilvlMin.edit, L["Item level"], L["The item level of the item, or of the gear variant in a row."])
 
-  local function categoryLabel()
-    for _, c in ipairs(R.CATEGORIES) do if c[1] == mv.cat then return c[2] end end
+  -- Filters of the Filters tab that are on (a level range counts once).
+  function mv:FilterCount()
+    local n = 0
+    if self.fQuality then n = n + 1 end
+    if self.fReqMin or self.fReqMax then n = n + 1 end
+    if self.fIlvlMin or self.fIlvlMax then n = n + 1 end
+    if self.fUsable then n = n + 1 end
+    if self.fExact then n = n + 1 end
+    if self.fOwned then n = n + 1 end
+    if self.fSold then n = n + 1 end
+    return n
   end
 
-  -- Vertical layout of the pane: search, label, list, then the block.
+  -- Vertical layout of the pane: search, tabs, then the picked view.
   function mv:ArrangeFilters()
     local pw = left:GetWidth() or FILTERS_W
     local inner = math.max(40, pw - 16)
     local sh = S.theme.btnH
+    local _, labelSize = S.Fonts.label:GetFont()
+    local lh = math.ceil(labelSize) + 4
     searchBox:SetHeight(sh)
-    groupsLabel:ClearAllPoints()
-    groupsLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -(8 + sh + 10))
-    catBtn:SetLabel(categoryLabel() or L["All Categories"])
-    renBtn:SetEnabled(self:EditableGroup() ~= nil)
-    delBtn:SetEnabled(self:EditableGroup() ~= nil)
-    local gap = 6
-    local y = groupFlow:Fit(inner) + gap
-    catBtn:SetWidth(inner)
-    catBtn:ClearAllPoints()
-    catBtn:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -y)
-    y = y + catBtn:GetHeight() + gap
-    y = y + checkFlow:Fit(inner, { y = y })
-    block:SetHeight(math.max(1, y))
-    local bh = block:GetHeight()
+    local cats, filts = self.cat and 1 or 0, self:FilterCount()
+    tabCat:SetLabel(cats > 0 and L["Category (%s)"]:format(cats) or L["Category"]); tabCat.fit()
+    tabFilt:SetLabel(filts > 0 and L["Filters (%s)"]:format(filts) or L["Filters"]); tabFilt.fit()
+    local pane = self.pane
+    tabGroups:SetSelected(pane == "groups")
+    tabCat:SetSelected(pane == "category")
+    tabFilt:SetSelected(pane == "filters")
+    tabBar:ClearAllPoints()
+    tabBar:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -(8 + sh + 6))
+    tabBar:SetWidth(inner)
+    local th = tabFlow:Fit(inner)
+    tabBar:SetHeight(math.max(1, th))
+    local top = 8 + sh + 6 + th + 8
     local rh = S.RowH(ROW_H)
-    if rh ~= rowH then rowH = rh; view:SetElementExtent(rh) end
-    content:ClearAllPoints()
-    content:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -(8 + sh + 10 + 16))
-    content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8 + bh + 8)
+    if rh ~= rowH then rowH = rh; view:SetElementExtent(rh); catView:SetElementExtent(rh) end
+
+    local g = pane == "groups"
+    groupsLabel:SetShown(g); content:SetShown(g); scrollBar:SetShown(g); block:SetShown(g)
+    if g then
+      groupsLabel:ClearAllPoints()
+      groupsLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -top)
+      renBtn:SetEnabled(self:EditableGroup() ~= nil)
+      delBtn:SetEnabled(self:EditableGroup() ~= nil)
+      block:SetHeight(math.max(1, groupFlow:Fit(inner)))
+      content:ClearAllPoints()
+      content:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -(top + 16))
+      content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8 + block:GetHeight() + 8)
+    end
+
+    local c = pane == "category"
+    catContent:SetShown(c); catBar:SetShown(c)
+    if c then
+      catContent:ClearAllPoints()
+      catContent:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -top)
+      catContent:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8)
+    end
+
+    fBody:SetShown(pane == "filters")
+    if pane == "filters" then
+      fBody:ClearAllPoints()
+      fBody:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -top)
+      fBody:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
+      local y, half = 0, math.floor((inner - 4) / 2)
+      local function put(w, x, width)
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", fBody, "TOPLEFT", x, -y)
+        if width then w:SetWidth(width) end
+      end
+      put(qualityLabel, 2); y = y + lh
+      put(qualityDD.frame, 0, inner); y = y + qualityDD.frame:GetHeight() + 6
+      put(levelLabel, 2); y = y + lh
+      put(boxes.reqMin, 0, half); put(boxes.reqMax, half + 4, half); y = y + sh + 6
+      put(ilvlLabel, 2); y = y + lh
+      put(boxes.ilvlMin, 0, half); put(boxes.ilvlMax, half + 4, half); y = y + sh + 6
+      y = y + checkFlow:Fit(inner, { y = y }) + 6
+      put(clearBtn, 0, inner)
+      clearBtn:SetEnabled(filts > 0)
+    end
   end
 
   -- 24h change per item key ({ first, last, ... } or false), dropped when the price data moves (History.Stamp).
@@ -255,8 +421,28 @@ function UI.CreateMarketView(parent, ctx)
       rows[#rows + 1] = { id = g.id, name = W.GroupName(g), count = #g.items, change = M.SumChange(g.items, changeOf) }
     end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
+    if self.pane == "category" then
+      local trows = { { all = true, name = L["All Categories"], level = 0 } }
+      for _, c in ipairs(R.Tree()) do
+        local open = self.catOpen[c.class] == true
+        trows[#trows + 1] = { class = c.class, name = c.name, level = 0, expandable = c.subs ~= nil, open = open and c.subs ~= nil }
+        if open and c.subs then
+          for _, sc in ipairs(c.subs) do trows[#trows + 1] = { class = c.class, sub = sc.sub, name = sc.name, level = 1 } end
+        end
+      end
+      catBox:SetDataProvider(CreateDataProvider(trows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
+      self.catRows = trows
+    end
+    usableCheck:SetChecked(self.fUsable)
+    exactCheck:SetChecked(self.fExact)
     ownedCheck:SetChecked(self.fOwned)
     soldCheck:SetChecked(self.fSold)
+    qualityDD.Update()
+    for name, box in pairs({ fReqMin = boxes.reqMin, fReqMax = boxes.reqMax, fIlvlMin = boxes.ilvlMin, fIlvlMax = boxes.ilvlMax }) do
+      local want = self[name] and tostring(self[name]) or ""
+      -- a box being typed in keeps its text; it is the filter that follows it
+      if box:GetText() ~= want and not box.edit:HasFocus() then box:SetText(want) end
+    end
     self:ArrangeFilters()
     self.groupRows = rows
   end
@@ -281,10 +467,61 @@ function UI.CreateMarketView(parent, ctx)
     self:Refresh()
   end
 
-  function mv:SetFilter(name, value)
+  local FILTER_KEYS = { fOwned = "marketOwned", fSold = "marketSold", fQuality = "marketQuality", fReqMin = "marketReqMin",
+    fReqMax = "marketReqMax", fIlvlMin = "marketIlvlMin", fIlvlMax = "marketIlvlMax", fUsable = "marketUsable",
+    fExact = "marketExact" }
+
+  -- One filter (a name of FILTER_KEYS) changes; the list follows unless the caller sets more first (norefresh).
+  function mv:SetFilter(name, value, norefresh)
+    if name == "cat" then return self:SetCategory(value, nil) end
     self[name] = value
-    local keys = { fOwned = "marketOwned", fSold = "marketSold", cat = "marketCat" }
-    settings()[keys[name]] = value or nil
+    settings()[FILTER_KEYS[name]] = value or nil
+    if not norefresh then self:Refresh() end
+  end
+
+  -- The category pick: an item class and, inside it, a subclass (nil: the whole class, or all items).
+  function mv:SetCategory(cat, sub)
+    self.cat, self.sub = cat, cat ~= nil and sub or nil
+    local s = settings()
+    s.marketCat, s.marketSub = self.cat, self.sub
+    if cat ~= nil then self.catOpen[cat] = true end
+    self:Refresh()
+  end
+
+  -- A pick in the category tree (a row of mv.catRows).
+  function mv:PickCategory(d)
+    if d.all then self:SetCategory(nil, nil) else self:SetCategory(d.class, d.sub) end
+  end
+
+  function mv:ToggleClass(class)
+    self.catOpen[class] = not self.catOpen[class] or nil
+    self:RefreshGroups()
+  end
+
+  function mv:SetPane(pane)
+    self.pane = pane
+    self:Refresh()
+  end
+
+  -- A level box: whole numbers only; anything else leaves the filter off.
+  function mv:SetNumber(name, text)
+    local n = tonumber(text)
+    n = n and n >= 0 and math.floor(n) or nil
+    if self[name] == n then return end
+    self:SetFilter(name, n)
+  end
+
+  -- A level range from the Filters menu's popup: both bounds at once.
+  function mv:SetBounds(minName, maxName, lo, hi)
+    self:SetFilter(minName, lo, true)
+    self:SetFilter(maxName, hi)
+  end
+
+  -- Clears every filter of the Filters tab (the category and the group stay).
+  function mv:ClearFilters()
+    for name in pairs(FILTER_KEYS) do
+      self:SetFilter(name, (name == "fUsable" or name == "fExact" or name == "fOwned" or name == "fSold") and false or nil, true)
+    end
     self:Refresh()
   end
 
@@ -312,16 +549,16 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   -- ## Menus -----------------------------------------------------------------------
-  function mv:CategoryMenu(owner)
-    UI.OpenMenu(owner, function(_, root)
-      root:CreateRadio(L["All Categories"], function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
-      for _, c in ipairs(R.CATEGORIES) do
-        root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
-      end
-    end)
+  -- Asks for a level range in a popup (narrow layout; the wide pane has boxes).
+  function mv:RangePopup(minName, maxName, text)
+    if StaticPopup_Show then
+      StaticPopup_Show("AHLEDGER_MARKET_RANGE", text, nil,
+        { mv = self, min = minName, max = maxName, current = rangeString(self[minName], self[maxName]) })
+    end
   end
 
-  -- The whole filters pane as one menu, for the narrow layout.
+  -- The whole filters pane as one menu, for the narrow layout. A class with subclasses is a submenu: its first entry is
+  -- the whole class.
   function mv:FiltersMenu(owner)
     UI.OpenMenu(owner, function(_, root)
       for _, g in ipairs(self.groupRows or {}) do
@@ -334,13 +571,38 @@ function UI.CreateMarketView(parent, ctx)
         root:CreateButton(L["Delete group..."], function() self:DeleteGroup() end)
       end
       root:CreateDivider()
-      root:CreateRadio(L["All Categories"], function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
-      for _, c in ipairs(R.CATEGORIES) do
-        root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
+      root:CreateRadio(L["All Categories"], function() return self.cat == nil end, function() self:SetCategory(nil, nil) end)
+      for _, c in ipairs(R.Tree()) do
+        local whole = function() return self.cat == c.class and self.sub == nil end
+        if c.subs then
+          local sub = root:CreateButton(c.name)
+          sub:CreateRadio(c.name, whole, function() self:SetCategory(c.class, nil) end)
+          for _, sc in ipairs(c.subs) do
+            sub:CreateRadio(sc.name, function() return self.cat == c.class and self.sub == sc.sub end,
+              function() self:SetCategory(c.class, sc.sub) end)
+          end
+        else
+          root:CreateRadio(c.name, whole, function() self:SetCategory(c.class, nil) end)
+        end
       end
       root:CreateDivider()
+      local q = root:CreateButton(L["Quality"])
+      q:CreateRadio(L["Any quality"], function() return self.fQuality == nil end, function() self:SetFilter("fQuality", nil) end)
+      for _, qv in ipairs(R.QUALITIES) do
+        q:CreateRadio(R.QualityName(qv), function() return self.fQuality == qv end, function() self:SetFilter("fQuality", qv) end)
+      end
+      root:CreateButton(L["Required level..."], function()
+        self:RangePopup("fReqMin", "fReqMax", L["Required level (like 10-40, 10+ or -40; empty for any):"])
+      end)
+      root:CreateButton(L["Item level..."], function()
+        self:RangePopup("fIlvlMin", "fIlvlMax", L["Item level (like 200-300, 200+ or -300; empty for any):"])
+      end)
+      root:CreateCheckbox(L["Usable"], function() return self.fUsable end, function() self:SetFilter("fUsable", not self.fUsable) end)
+      root:CreateCheckbox(L["Exact name"], function() return self.fExact end, function() self:SetFilter("fExact", not self.fExact) end)
       root:CreateCheckbox(L["Owned"], function() return self.fOwned end, function() self:SetFilter("fOwned", not self.fOwned) end)
       root:CreateCheckbox(L["Sold before"], function() return self.fSold end, function() self:SetFilter("fSold", not self.fSold) end)
+      root:CreateDivider()
+      root:CreateButton(L["Clear filters"], function() self:ClearFilters() end)
     end)
   end
 
@@ -393,7 +655,7 @@ function UI.CreateMarketView(parent, ctx)
   function mv:Arrange()
     local w = f:GetWidth() or 0
     if w <= 0 then return end
-    local fw = filtersW()
+    local fw = math.ceil(FILTERS_W * (1 + 0.08 * math.max(0, S.textOffset or 0))) -- the pane grows with the text size
     local layout = w >= fw + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow"
     local resW
     if layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
@@ -422,7 +684,7 @@ function UI.CreateMarketView(parent, ctx)
     filtersButton:SetShown(layout == "narrow")
     filtersButton:ClearAllPoints()
     filtersButton:SetPoint("TOPRIGHT", res.toolbar, "TOPRIGHT", 0, 0)
-    local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + (self.fOwned and 1 or 0) + (self.fSold and 1 or 0)
+    local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + self:FilterCount()
     filtersButton:SetLabel(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
     filtersButton:SetSelected(n > 0)
     res:Arrange(layout == "wide" and 0 or S.theme.btnH)
@@ -511,10 +773,12 @@ function UI.CreateMarketView(parent, ctx)
     if not ok then UI.LogOnce("market", "Market view error: " .. tostring(err)) end
   end
 
-  -- Item names arrive asynchronously: refresh once after a burst of load events.
+  -- Item names arrive asynchronously: refresh once after a burst of load events. An item a filter holds back for its info
+  -- (res.pendingIDs) refreshes the list whenever it arrives, however late; M.waiting covers the names the rows wait for.
   local pending
-  local function onItemInfo()
-    if not M.waiting or pending or not f:IsVisible() then return end
+  local function onItemInfo(_, itemID)
+    if pending or not f:IsVisible() then return end
+    if not (M.waiting or (itemID and res.pendingIDs[itemID])) then return end
     pending = true
     local function go()
       pending = false
