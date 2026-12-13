@@ -236,6 +236,15 @@ return function(A, eq, fresh, NOW)
   for _, a in ipairs(fin.actions) do kindOf[a.itemID] = (kindOf[a.itemID] and (kindOf[a.itemID] .. ",") or "") .. a.kind end
   eq(kindOf[601], "vendor", "Disenchant off: the vendor deal of its item stands in"); eq(kindOf[605], "vendor", "the other vendor deal stays")
   eq(fin.kinds.vendor, 2, "the Vendor chip counts both"); eq(fin.hidden >= 1, true, "the disenchants are hidden")
+  -- with Vendor off the vendor deals do not compete: the disenchant of 605 (a better net as a vendor deal) is still there
+  fin = P.Finish({ actions = {} }, { de = deRows, deSkill = 27, marketOf = dctx.marketOf, hours = 48, cut = 0.05, gold = 1e9,
+    filters = P.Filters({ planKindsOff = { vendor = true } }),
+    vendor = { { key = "x", itemID = 601, kind = "under", price = 3 * G, vendor = 4 * G, profit = G },
+      { key = "y", itemID = 605, kind = "under", price = G, vendor = 10 * G, profit = 9 * G } } })
+  kindOf = {}
+  for _, a in ipairs(fin.actions) do kindOf[a.itemID] = (kindOf[a.itemID] and (kindOf[a.itemID] .. ",") or "") .. a.kind end
+  eq(kindOf[605], "de", "Vendor off: the item's disenchant stays, not nothing"); eq(kindOf[601], "de", "and the other disenchant")
+  eq(fin.kinds.de, 2, "the Disenchant chip counts them"); eq(fin.hidden, 0, "the vendor deals of items a disenchant took are not counted")
 
   -- ## Minimum return and net: thin and tiny actions are dropped and counted
   local function sells(v) return function() return market({ sell = v }) end end
@@ -464,6 +473,16 @@ return function(A, eq, fresh, NOW)
   local LB = P.Build(lowBuy)
   eq(kindsOf(LB), "vendor", "High confidence: the vendor deal stands in for the hidden buy"); eq(LB.hidden, 1, "the buy is hidden")
   eq(LB.kinds.vendor, 1, "and the Vendor chip counts the vendor deal"); eq(LB.kinds.buy, nil, "the Buy chip counts none at that floor")
+  -- a Sniper hit the filters hide does not block the Recommended pick of its item (Medium+ hides the low-trust hit)
+  local hitAndPick = { now = NOW, gold = 1e9, slots = 99, cut = 0.05, hours = 48, marketOf = fm,
+    buys = { { itemID = 711, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30, trustLevel = "low" } },
+    picks = { pick(711) } }
+  local HA = P.Build(hitAndPick)
+  eq(#HA.actions, 1, "no filter: one purchase of the item"); eq(HA.actions[1].source, "sniper", "the hit")
+  hitAndPick.filters = P.Filters({ planRisk = "medium" })
+  local HB = P.Build(hitAndPick)
+  eq(#HB.actions, 1, "Medium+: the low-trust hit is hidden"); eq(HB.actions[1].source, "picks", "and the pick of the item shows")
+  eq(HB.hidden, 1, "one hidden"); eq(HB.kinds.buy, 1, "the Buy chip counts the pick")
 
   -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)
   fresh()

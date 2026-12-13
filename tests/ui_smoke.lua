@@ -4459,8 +4459,24 @@ do
     local offNow = db.settings.planKindsOff or {}
     check(offNow.buy and offNow.vendor and not offNow.craft and not offNow.de,
       "plan filters: Ctrl-click Craft should turn off the other shown tools and leave the hidden one alone")
-    M.Set("disenchant", true); click(pv.reset, "plan reset filters again"); tickSeconds(0.2)
-    check(pv.chips.de:IsShown() and db.settings.planKindsOff == nil, "plan filters: the chip is back with its module and the filters are clear")
+    -- only a hidden tool saved as off: no Reset (nothing the player can see is filtered)
+    db.settings.planKindsOff = { de = true }; dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.reset:IsShown(), "plan filters: Reset should not show for a tool of a module that is off")
+    -- the rule between Quick | Week and the tools follows the first chip shown
+    check(pv.toolRule:IsShown(), "plan filters: the rule before the tools is drawn")
+    M.Set("sniper", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.buy:IsShown() and pv.chips.craft:IsShown() and pv.toolRule:IsShown(), "plan filters: with Sniper off the rule goes to the Craft chip")
+    M.Set("sniper", true)
+    -- every shown tool off and nothing hidden by it: the empty plan names the filters
+    local minKept = db.settings.planMinProfit
+    db.settings.planKindsOff = { buy = true, craft = true, de = true, vendor = true }
+    db.settings.planMinProfit = 9999990000; M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
+    check(pv.result.hidden == 0 and #pv.result.actions == 0, "plan filters: nothing for the filters to hide under a huge Min profit")
+    check(plain(pv.summary:GetText()):find("Every tool is turned off in the filters", 1, true) == 1,
+      "plan filters: the empty plan should name the filters: " .. plain(pv.summary:GetText()))
+    db.settings.planMinProfit = minKept; db.settings.planKindsOff = nil; dp:RefreshPlan(); tickSeconds(0.2)
+    M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
+    check(pv.chips.de:IsShown() and db.settings.planKindsOff == nil and not pv.reset:IsShown(), "plan filters: the chip is back with its module and the filters are clear")
   end
   -- Min profit (FAL-318): the box right of Invest saves a minimum (copper); actions under it leave the plan and the
   -- note counts them; a minimum nothing reaches says so; an empty box takes it off

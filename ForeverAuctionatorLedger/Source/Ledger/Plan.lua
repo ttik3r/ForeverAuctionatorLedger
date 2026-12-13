@@ -118,8 +118,16 @@ function P.Filters(s)
   return { off = off, risk = (risk == "medium" or risk == "high") and risk or nil }
 end
 
--- True when a filter hides something by its setting (a tool is off or a confidence floor is set).
-function P.FiltersOn(f) return f ~= nil and (f.risk ~= nil or next(f.off) ~= nil) end
+-- True when a filter hides something by its setting: a confidence floor is set or a tool is off (of a module that is on:
+-- a tool of a module that is off has no chip to turn on again).
+function P.FiltersOn(f)
+  if not f then return false end
+  if f.risk ~= nil then return true end
+  for k in pairs(f.off) do
+    if A.Modules.On(P.KINDS[k].module) then return true end
+  end
+  return false
+end
 
 -- Copper to spend when no amount is typed: all the gold on hand; nil when the gold is unknown.
 function P.Budget(gold)
@@ -609,6 +617,8 @@ function P.Finish(slow, inp)
   local floor = filters and filters.risk and LEVEL[filters.risk] or 0
   local off = filters and filters.off
   local hidden, kinds, hid = 0, {}, {}
+  -- whether the filters let a through
+  local function shows(a) return LEVEL[P.Level(a.confidence)] >= floor and not (off and off[a.kind]) end
   -- whether a stands (it pays and is not under the Min profit; the queues take its units even when the filters hide
   -- it); counts it in dropped or small when not, and in hidden when the filters keep it out of the plan (hid[a])
   local function take(a)
@@ -617,9 +627,8 @@ function P.Finish(slow, inp)
     elseif minProfit and a.net < minProfit then
       small = small + 1
     else
-      local sure = LEVEL[P.Level(a.confidence)] >= floor
-      if sure then kinds[a.kind] = (kinds[a.kind] or 0) + 1 end
-      if sure and not (off and off[a.kind]) then
+      if LEVEL[P.Level(a.confidence)] >= floor then kinds[a.kind] = (kinds[a.kind] or 0) + 1 end
+      if shows(a) then
         actions[#actions + 1] = a
       else
         hidden, hid[a] = hidden + 1, true
@@ -637,17 +646,17 @@ function P.Finish(slow, inp)
   local bought, skip = {}, {}
   for id in pairs(inp.searched or {}) do skip[id] = true end
   for _, a in ipairs(buys) do
-    if not hid[a] then bought[a.itemID] = true end
-    skip[a.itemID] = true
+    if not hid[a] then bought[a.itemID], skip[a.itemID] = true, true end
   end
   local picks = P.FromPicks(inp.picks, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf,
     marketOf = inp.marketOf, haveOf = inp.haveOf, seenOf = inp.seenOf, queued = queued, counts = counts, keep = take,
     skip = skip })
   for _, a in ipairs(picks) do if not hid[a] then bought[a.itemID] = true end end
-  local vendors = {}
+  local vendors, hiddenVendors = {}, {}
   for _, a in ipairs(P.FromVendor(inp.vendor)) do
-    local b = vendors[a.itemID]
-    if not bought[a.itemID] and not (b and b.net >= a.net) then vendors[a.itemID] = a end
+    local list = shows(a) and vendors or hiddenVendors
+    local b = list[a.itemID]
+    if not bought[a.itemID] and not (b and b.net >= a.net) then list[a.itemID] = a end
   end
   local disenchanted = {}
   P.FromDE(inp.de, { skill = inp.deSkill, marketOf = inp.marketOf, haveOf = inp.haveOf, hours = inp.hours, cut = inp.cut,
@@ -659,6 +668,10 @@ function P.Finish(slow, inp)
       return true
     end })
   for _, a in pairs(vendors) do take(a) end
+  -- the vendor deals the filters hide still count, unless the item went to another action
+  for id, a in pairs(hiddenVendors) do
+    if not disenchanted[id] and not vendors[id] then take(a) end
+  end
   P.Rank(actions)
   local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE }
   local R = P.Fill(actions, caps)

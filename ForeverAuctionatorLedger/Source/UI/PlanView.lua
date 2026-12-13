@@ -75,22 +75,21 @@ function UI.CreatePlanView(parent, ctx, opts)
 
   -- ## Filter row: Quick | Week (time), a chip per tool, the lowest confidence
   local filterLabel = S.Label(f, A.L["Filters"])
-  local toolKeys, chips, flowItems = {}, {}, { { b = quick }, { b = week } }
+  local toolKeys, chips, toolItems, flowItems = {}, {}, {}, { { b = quick }, { b = week } }
   for k in pairs(KINDS) do toolKeys[#toolKeys + 1] = k end
   table.sort(toolKeys, function(a, b) return KINDS[a].order < KINDS[b].order end)
-  for i, k in ipairs(toolKeys) do
+  for _, k in ipairs(toolKeys) do
     local d = KINDS[k]
     local b = S.FitWidth(S.Button(f, d.chip, 56, nil, function() view:ToggleTool(k) end), 56)
     b:SetAccent(d.color)
     S.ChipTip(b, d.label)
     chips[k] = b
-    local item = { b = b }
-    if i == 1 then -- a rule sets the tools apart from the time
-      item.lead, item.rule = 8, S.Divider(b, C.border, 0.9)
-      item.rule:SetSize(1, 14)
-    end
-    flowItems[#flowItems + 1] = item
+    toolItems[k] = { b = b }
+    flowItems[#flowItems + 1] = toolItems[k]
   end
+  -- a rule sets the tools apart from the time: it goes with the first chip shown (Refresh)
+  local toolRule = S.Divider(f, C.border, 0.9)
+  toolRule:SetSize(1, 14)
   local RISKS = { { value = "any", text = A.L["Any confidence"] }, { value = "medium", text = A.L["Medium+ confidence"] },
     { value = "high", text = A.L["High confidence"] } }
   local riskMenu = S.Dropdown(f, { width = 120, fit = true, items = function() return RISKS end,
@@ -100,7 +99,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   flowItems[#flowItems].rule:SetSize(1, 14)
   local flow = S.Flow(f, { gap = 4, rowGap = 4, wrap = true })
   flow:Set(flowItems)
-  view.chips, view.riskMenu = chips, riskMenu
+  view.chips, view.riskMenu, view.toolRule = chips, riskMenu, toolRule
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -438,11 +437,20 @@ function UI.CreatePlanView(parent, ctx, opts)
     box.shown = invest and U.PlainMoney(invest) or ""
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     local filters = P.Filters(s)
+    local firstTool, allOff = nil, true
     for _, k in ipairs(toolKeys) do
-      chips[k]:SetShown(A.Modules.On(KINDS[k].module) and true or false)
+      local shown = A.Modules.On(KINDS[k].module) and true or false
+      chips[k]:SetShown(shown)
       chips[k]:SetLabel(string.format("%s %d", KINDS[k].chip, res.kinds[k] or 0))
       chips[k]:SetSelected(not filters.off[k])
+      toolItems[k].lead, toolItems[k].rule = nil, nil
+      if shown then
+        firstTool = firstTool or k
+        if not filters.off[k] then allOff = false end
+      end
     end
+    if firstTool then toolItems[firstTool].lead, toolItems[firstTool].rule = 8, toolRule else toolRule:Hide() end
+    allOff = allOff and firstTool ~= nil
     riskMenu.Update()
     riskMenu.frame:SetSelected(filters.risk ~= nil)
     resetBtn:SetShown(any and P.FiltersOn(filters) and true or false)
@@ -466,6 +474,9 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg = why == "gold" and A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
         or why == "share" and A.L["Nothing fits %s: every action would put more than a quarter of it on one item."]:format(money(amount or 0))
         or A.L["Nothing fits: no bag space left."]
+    elseif #res.steps == 0 and #res.rest == 0 and allOff and res.hidden == 0 then
+      msg = A.L["Every tool is turned off in the filters. Turn one on, or reset the filters, to see the plan."]
+      listMsg = msg
     elseif #res.steps == 0 and #res.rest == 0 and res.hidden > 0 then
       msg = A.L["Every action is hidden by the filters (%d). Reset the filters to see the plan."]:format(res.hidden)
       listMsg = msg

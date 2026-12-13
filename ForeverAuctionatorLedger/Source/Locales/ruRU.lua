@@ -1814,6 +1814,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Reset filters"] = "Сбросить фильтры"
   L["%d hidden by filters"] = "%d скрыто фильтрами"
   L["Every action is hidden by the filters (%d). Reset the filters to see the plan."] = "Фильтры скрыли все действия (%d). Сбросьте фильтры, чтобы увидеть план."
+  L["Every tool is turned off in the filters. Turn one on, or reset the filters, to see the plan."] = "В фильтрах отключены все инструменты. Включите один или сбросьте фильтры, чтобы увидеть план."
   -- UI/ResetDialog.lua
   L["Settings restored from before the reset."] = "Настройки восстановлены до сброса."
   L["Restore"] = "Восстановить"
