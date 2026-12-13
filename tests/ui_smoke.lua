@@ -12094,7 +12094,7 @@ do
     canDE = db.canDE, destroys = db.destroys }
   db.canDE = { [A.Util.Char()] = true }
   db.destroys = {}
-  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. "]|h|r" end
+  local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. " of the Unreasonably Long and Winding Name of Eternal Mountain Guardians]|h|r" end
   local bag = { [1] = 10, [2] = 20 }
   local realCount = C_Item.GetItemCount
   C_Item.GetItemCount = function() return 1 end -- one of each in the fake bag
@@ -12118,8 +12118,8 @@ do
   check(btn:GetAttribute("type") == "spell" and btn:GetAttribute("macrotext") == nil, "the button is not a plain spell cast")
   check(btn:GetAttribute("target-bag") == 0 and btn:GetAttribute("target-slot") == 2, "the button does not point at the best item")
   check(btn:GetAttribute("spell") ~= nil, "the button has no spell")
-  check(btn.text:GetText():find("Helper Item 20", 1, true), "the label does not name the next item: " .. tostring(btn.text:GetText()))
-  check(btn.text:GetText():find("Rare", 1, true) and btn.text:GetText():find("Not soulbound", 1, true), "the label lacks the quality and bound state")
+  check(win.pick.name:GetText():find("Helper Item 20", 1, true), "the pick does not name the next item: " .. tostring(win.pick.name:GetText()))
+  check(win.pick.sub:GetText():find("Rare", 1, true) and win.pick.sub:GetText():find("Not soulbound", 1, true), "the pick lacks the quality and bound state")
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
@@ -12144,7 +12144,8 @@ do
   checkNoErrors("disenchant helper press")
 
   -- combat: blanked before the lockdown, nothing changes during it, armed again after
-  PG.fireEvent("PLAYER_REGEN_DISABLED")
+  PG.fireEvent("PLAYER_REGEN_DISABLED") -- the game fires it with the lockdown still off
+  check(win.pick.msg:GetText():find("In combat", 1, true) and not win.pick.name:IsShown(), "the pick line still names the item as the fight starts")
   PG.inCombat = true
   check(btn:GetAttribute("type") == nil and btn:GetAttribute("spell") == nil and btn:GetAttribute("target-bag") == nil
     and btn:GetAttribute("target-slot") == nil, "the button was not blanked on entering combat")
@@ -12179,7 +12180,7 @@ do
   n = #PG.secureClicks
   btn:_click("LeftButton", true); btn:_click("LeftButton", false)
   check(#PG.secureClicks == n, "a press on an emptied slot acted")
-  check(btn.text:GetText():find("Helper Item 10", 1, true), "the label did not move to the next item after a blanked press")
+  check(win.pick.name:GetText():find("Helper Item 10", 1, true), "the label did not move to the next item after a blanked press")
   tickSeconds(0.5)
   check(btn:GetAttribute("target-slot") == 1, "the next press is not armed on the next item")
   checkNoErrors("disenchant helper stale")
@@ -12241,10 +12242,54 @@ do
   -- kept items leave the list
   A.Kept.Set(db, 10, true)
   UIx.RefreshDisenchant()
-  check(btn:GetAttribute("type") == nil and btn.text:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
+  check(btn:GetAttribute("type") == nil and win.pick.msg:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
+  check(not btn:IsEnabled(), "the button looks enabled with nothing to disenchant")
   A.Kept.Set(db, 10, false)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == "spell", "the item is not offered again once released")
+  check(btn:IsEnabled(), "the button stayed disabled once an item is offered again")
+
+  -- the layout follows the skin and the text size: every control sits inside the window, and the parts stack without overlap
+  do
+    local Sk = A.UI.Skin
+    local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+    local function inside(a, b) return a[1] >= b[1] - 1 and a[3] <= b[3] + 1 and a[2] >= b[2] - 1 and a[4] <= b[4] + 1 end
+    local keep = A.DB.Get().settings.textSize
+    local fixture = SA.state.result -- the pass a data change would replace
+    local request = SA.Request
+    SA.Request = function() end -- no new pass while the skins change
+    local function settle() SA.state.result = fixture; UIx.RefreshDisenchant() end
+    for _, skin in ipairs(A.DB.SKIN_KEYS) do
+      for _, offset in ipairs({ -2, 2 }) do
+        Sk.SetTheme(skin); Sk.ApplyTextSize(offset); tickSeconds(0.3); settle()
+        local where = "Disenchant helper, " .. skin .. ", text " .. offset
+        local wr = rect(win.Inset or win)
+        local function stack(parts, tag)
+          local last
+          for i, part in ipairs(parts) do
+            local r = rect(part)
+            check(r and inside(r, wr), where .. tag .. ": part " .. i .. " is outside the inset")
+            if last and r then check(r[4] <= last[2] + 1, where .. tag .. ": part " .. i .. " overlaps the one above") end
+            last = r
+          end
+        end
+        local lastRow = win.rows[1]
+        for i = 1, 8 do if win.rows[i]:IsShown() then lastRow = win.rows[i] end end
+        stack({ btn, win.pick, win.status, win.intro, win.head, lastRow }, "")
+        check(btn.fs:GetStringWidth() <= btn:GetWidth(), where .. ": the button's label does not fit")
+        check(win.pick.name:GetWidth() <= win.pick:GetWidth() - 28 and inside(rect(win.pick.name), rect(win.pick)) and inside(rect(win.pick.sub), rect(win.pick)),
+          where .. ": a long item name spills out of the pick line")
+        -- the one item kept: the note is the bottom part
+        A.Kept.Set(db, 10, true); settle()
+        check(win.note:GetText() ~= "" and rect(win.note) and inside(rect(win.note), wr), where .. ": the left-out note is outside the inset")
+        stack({ btn, win.pick, win.status, win.note }, " (kept)")
+        A.Kept.Set(db, 10, false); settle()
+      end
+    end
+    Sk.SetTheme("stone"); Sk.ApplyTextSize(keep and A.Settings.TextOffset(A.DB.Get().settings) or 0); tickSeconds(0.3); settle()
+    SA.Request = request
+    checkNoErrors("disenchant helper skins")
+  end
 
   -- entry points: the Bags page's header button and its Disenchant column header open the window
   UIx.CloseDisenchant()
@@ -12304,7 +12349,7 @@ do
 
   -- the module off: nothing opens and the button stays blank
   A.Modules.Set("disenchant", false)
-  tickSeconds(0.5)
+  tickSeconds(1)
   check(btn:GetAttribute("type") == nil, "the button is armed with the Disenchant module off")
   check(UIx.OpenDisenchant() == false and not win:IsShown(), "the helper opened with the module off")
   A.Modules.Set("disenchant", true)

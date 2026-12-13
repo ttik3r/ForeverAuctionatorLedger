@@ -1083,10 +1083,11 @@ local function buttonLook(b)
   b:Restyle()
 end
 
-local function newButton(parent, text, w, h, onClick, action)
-  local ok, b = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
+local function newButton(parent, text, w, h, onClick, action, secureName)
+  local ok, b = pcall(CreateFrame, "Button", secureName, parent,
+    secureName and "SecureActionButtonTemplate, UIPanelButtonTemplate" or "UIPanelButtonTemplate")
   b = ok and b or nil
-  b = b or CreateFrame("Button", nil, parent)
+  b = b or CreateFrame("Button", secureName, parent, secureName and "SecureActionButtonTemplate" or nil)
   b.native, b.action, b._ahlOwnText = ok and true or false, action, true
   b.nativeRegions = {}
   for _, r in ipairs({ b:GetRegions() }) do
@@ -1147,7 +1148,7 @@ local function newButton(parent, text, w, h, onClick, action)
   function b:SetEnabled(on) setEnabled(self, on); self:Restyle() end
   b:HookScript("OnMouseDown", function(self) self.down = true; if self.mode == "raised" then self:Restyle() end end)
   b:HookScript("OnMouseUp", function(self) self.down = false; if self.mode == "raised" then self:Restyle() end end)
-  b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end)
+  if not secureName then b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end) end -- a secure button keeps its own
   S.Track(b, buttonLook)
   return b
 end
@@ -1156,6 +1157,10 @@ function S.Button(parent, text, w, h, onClick) return newButton(parent, text, w,
 
 -- Primary action: a highlighted button in the theme's own button style (see newButton).
 function S.ActionButton(parent, text, w, h, onClick) return newButton(parent, text, w, h, onClick, true) end
+
+-- A primary action that is a secure button (SecureActionButtonTemplate, named so a key binding can click it): the same
+-- look as S.ActionButton; its OnClick stays the template's, the caller sets attributes and PreClick/PostClick.
+function S.SecureActionButton(parent, name, text, w, h) return newButton(parent, text, w, h, nil, true, name) end
 
 -- Button width that follows its label: at least minW (the width it was designed at, so the normal text size
 -- keeps it), wider when the label needs it (a bigger text size, a longer SetLabel). Re-fits after a text size
