@@ -65,6 +65,11 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   profBtn:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   obj.nowChip, obj.allChip, obj.profButton = nowChip, allChip, profBtn
 
+  -- The Climb column is All recipes only, and only at the stock text size. col.drop is not enough: it hides a column
+  -- only when the fixed columns outgrow the list, and grown text squeezes the Who cell (flexible) long before that;
+  -- the tooltip has the climb.
+  local function climbShown() return allScope() and (S.textOffset or 0) <= 0 end
+
   local cols = {
     { key = "itemName", title = L["Recipe"], weight = 25, firstAsc = true, kind = "item" },
     { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
@@ -74,7 +79,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "source", title = L["Source"], width = 120, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
-    { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", drop = 3, shown = allScope,
+    { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", shown = climbShown,
       text = function(r) return r.climb and S.Color(U.CoinsCompact(r.climb), "dim") or dash() end },
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
