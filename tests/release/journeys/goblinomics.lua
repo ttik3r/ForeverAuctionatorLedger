@@ -1637,7 +1637,7 @@ return {
   },
   {
     name = "goblinomics-deal-clicks",
-    title = "A click on a Disenchant or Vendor row puts that item on its Auctionator shopping list, with the AH shut or open",
+    title = "A Shift-click on a Disenchant or Vendor row puts that item on its Auctionator shopping list, with the AH shut or open; a plain click peeks at it",
     covers = { "fal-320-deal-clicks" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -1694,7 +1694,7 @@ return {
         P.eq(writesTo(listName), nWrites, "looking at the row writes no shopping list")
         P.eq(#(before or {}), #(listItems(listName) or {}), "the list is unchanged before the click")
         local entries = #(before or {})
-        P.click(row)
+        P.shiftClick(row)
         P.eq(writesTo(listName), nWrites + 1, "the click writes the shopping list once")
         local last
         for _, w in ipairs(writes) do if w.name == listName then last = w end end
@@ -1736,7 +1736,7 @@ return {
       local list = listItems("Ledger Vendor")
       local n = #list
       local seen = 0
-      P.click(rowFor(sniperPage(P).vd.list, function(d)
+      P.shiftClick(rowFor(sniperPage(P).vd.list, function(d)
         if d.kind == "under" then seen = seen + 1; return seen == 2 end
       end))
       P.eq(#(listItems("Ledger Vendor")), n, "the same item is not added twice")
@@ -1745,76 +1745,38 @@ return {
   },
   {
     name = "goblinomics-deal-shift-click",
-    title = "Shift-click on a Disenchant, Vendor or Writs row opens the item in Market, a plain click still fills the shopping list",
+    title = "Shift-click on a Disenchant, Vendor or Writs row does not open Market",
     covers = { "fal-335-shift-click", "fal-355-356-cuts" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
-      local api = Auctionator.API.v1
-      -- every write to a shopping list, by list name (the add-on also keeps its own lists up to date)
-      local writes = {}
-      P.game("Auctionator records the shopping list writes", function()
-        local create = api.CreateShoppingList
-        api.CreateShoppingList = function(caller, name, strings)
-          writes[name] = (writes[name] or 0) + 1
-          return create(caller, name, strings)
-        end
-      end)
-      local function listCount(name)
-        local ok, items = pcall(api.GetShoppingListItems, nil, name)
-        return ok and #items or 0
-      end
-      local market = function() return P.view().pages.market end
-
-      -- One kind of row: Shift-click opens the item in Market and writes no shopping list; back on the tool, a plain
-      -- click on the same kind of row still puts it on the shopping list `listName`.
+      -- One kind of row: Shift-click no longer opens the item in Market (the item peek's Open in Market does).
       -- label: what the player calls it; open(): gets to the list; pick(): the row to click
-      -- many: the click writes the list once per material
-      local function rowClicks(label, listName, open, pick, many)
-        P.step(label .. ": Shift-click opens Market")
+      local function rowClicks(label, open, pick)
+        P.step(label .. ": Shift-click does not open Market")
         open()
         P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
         local row = pick()
         if not P.expect(row ~= nil, label .. " lists a row to click") then return end
-        local d = row.data
-        local n0, w0 = listCount(listName), writes[listName] or 0
         P.shiftClick(row)
-        P.eq(P.view().page, "market", "Shift-click on a " .. label .. " row opens the Market page")
-        P.eq(market().sel, tostring(d.itemID), "Market has the clicked " .. label .. " item selected")
-        P.see(d.itemName, "Market's item detail names " .. d.itemName)
-        P.look(label .. " item in Market")
-        P.eq(writes[listName] or 0, w0, "Shift-click does not write the " .. label .. " shopping list")
-        P.eq(listCount(listName), n0, "Shift-click leaves the " .. label .. " shopping list as it was")
-
-        P.step(label .. ": a plain click still fills the shopping list")
-        open()
-        P.wait(3)
-        row = pick()
-        if not P.expect(row ~= nil, label .. " still lists the row after coming back") then return end
-        P.click(row)
-        P.eq(P.view().page, "goldmaking", "a plain click stays on the " .. label .. " page")
-        if many then
-          P.expect((writes[listName] or 0) > w0, "a plain click writes the \"" .. listName .. "\" shopping list")
-        else
-          P.eq(writes[listName] or 0, w0 + 1, "a plain click writes the \"" .. listName .. "\" shopping list once")
-        end
-        P.expect(listCount(listName) > n0, "a plain click puts the " .. label .. " row on the \"" .. listName .. "\" list")
-        P.expect(P.view().pages.goldmaking.frame:IsVisible(), "the " .. label .. " page is still showing")
+        P.expect(P.view().page ~= "market", "Shift-click on a " .. label .. " row does not open the Market page")
+        local peek = P.window().peek
+        if peek and peek.frame:IsVisible() then P.click(peek.closeButton) end
       end
 
-      rowClicks("Disenchant", "Ledger Disenchant", function() P.open("de") end, function()
+      rowClicks("Disenchant", function() P.open("de") end, function()
         return rowOf(P, sniperPage(P).de.list, function(d) return d.de and d.profit > 0 and d.itemID and d.name end)
       end)
-      rowClicks("Vendor", "Ledger Vendor", function() P.open("vendor") end, function()
+      rowClicks("Vendor", function() P.open("vendor") end, function()
         return rowOf(P, sniperPage(P).vd.list, function(d) return d.kind == "under" and d.itemID and d.name end)
       end)
-      rowClicks("Craft for vendor", "Ledger Craft Vendor", function()
+      rowClicks("Craft for vendor", function()
         P.open("vendor")
         P.click("Craft for vendor")
       end, function()
         return rowOf(P, sniperPage(P).vd.craftList, function(d) return d.itemID and d.itemName end)
-      end, true)
-      rowClicks("Writs", "Ledger Writs", function()
+      end)
+      rowClicks("Writs", function()
         P.open("crates")
         P.click("Writs")
         -- the client knows a writ's item by name once it has loaded it

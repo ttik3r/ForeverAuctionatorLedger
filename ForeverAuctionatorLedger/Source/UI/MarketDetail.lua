@@ -434,7 +434,10 @@ function UI.CreateMarketDetail(parent, mv)
     pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and L["Unpin"] or L["Pin"])
     local cur = price(item)
     local change = M.Change(points)
-    priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last)) or S.Color(L["no price"], "dim"))
+    -- no Auctionator price: the vendor price (FAL-475) before "no price"
+    local vendor = not (cur or change) and H.VendorPrice(item.itemID, item.link)
+    priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last))
+      or (vendor and S.Color(L["vendor %s"]:format(U.CoinsShort(vendor)), "dim")) or S.Color(L["no price"], "dim"))
     if change then
       local col = signedColor(change.diff)
       local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""

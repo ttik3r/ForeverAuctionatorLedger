@@ -9,10 +9,13 @@ return function(A, eq, fresh, NOW)
     ["11"] = { { day = day - 1, low = 300 } },
     ["12"] = {},
     ["13"] = { { day = day - 40, low = 900 }, { day = day, low = 1000 } },
+    ["14"] = { { day = day - 3, low = 700 } }, -- priced once, no price today
   }
+  local vendorPrices = { [20] = 40, [10] = 99, [14] = 60 }
   local reads = 0
   A.History = { Day0 = real and real.Day0, Stamp = function() return 1 end,
     HomePrice = function(id, key) return ({ ["10"] = 1000, ["11"] = 300 })[tostring(key or id)] end,
+    VendorPrice = function(id) return vendorPrices[id] end,
     History = function(key) reads = reads + 1; return hist[tostring(key)] or {} end }
   local now, before = M.HeldPrices(NOW)
   local cut = function(v) return M.AfterCut(v) end
@@ -28,6 +31,18 @@ return function(A, eq, fresh, NOW)
   eq(before(12, 1), nil, "no history: nil")
   eq(before(13, 7), nil, "the newest price before the window is months old: nil, not a 7d change against it")
   eq(before(10, 6), nil, "the newest price is 3 days older than asked, past HELD_STALE_DAYS: nil")
+  -- FAL-475: a plain item with no Auctionator price is worth its vendor price, now and N days ago, with no AH cut
+  eq(now(20), 40, "no Auctionator price: the vendor price, whole")
+  eq(now("20"), 40, "a key string works for the vendor price too")
+  eq(before(20, 7), 40, "no Auctionator price: the same vendor price then, so the change is 0")
+  eq(now(10), cut(1000), "an item Auctionator prices keeps its Auctionator price over its vendor price")
+  eq(before(10, 1), cut(800), "and its old Auctionator price")
+  eq(now(14), 60, "no price today, an old one: the vendor price now")
+  eq(before(14, 3), 60, "and then (never Auctionator-then against vendor-now)")
+  eq(now(15), nil, "no Auctionator price and no vendor price: nil")
+  eq(before(15, 1), nil, "and nil then")
+  eq(now("g:12:7"), nil, "a gear key has no vendor fallback here")
+  eq(before("g:12:7", 1), nil, "nor then")
   local n = reads
   before(10, 1); before(10, 7)
   eq(reads, n, "a key's history is read once per pair")

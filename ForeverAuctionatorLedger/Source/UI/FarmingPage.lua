@@ -368,7 +368,7 @@ function UI.CreateFarmingPage(parent, ctx)
       local s = page.sel
       return s ~= nil and s.zone == d.place.zone and s.sub == (d.sub and d.place.subzone or nil)
     end,
-    onItemOpen = function(d) UI.OpenItem(d.itemID) end, onTooltip = placeTip })
+    onTooltip = placeTip })
   places.frame:SetPoint("TOPLEFT", whereHead, "BOTTOMLEFT", 0, -2)
   places.frame:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
   page.places = places
@@ -399,7 +399,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "value", title = L["Worth now"], width = 70, align = "RIGHT", text = function(d) return money(d.value) end },
     { key = "share", title = L["Share"], width = 46, align = "RIGHT", text = function(d) return pct(d.share) end },
   }, { id = "farming.items", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
-    onSort = function() page:RefreshDetail() end, onItemOpen = function(d) UI.OpenItem(d.itemID) end })
+    onSort = function() page:RefreshDetail() end, onClick = UI.PeekRow })
   local tripsList = UI.CreateList(right, {
     { key = "start", title = L["Trip"], weight = 1, firstAsc = false, text = function(d) return date("%m/%d %H:%M", d.start) end },
     { key = "secs", title = L["Min"], width = 36, align = "RIGHT", drop = 2, text = function(d) return tostring(math.floor(d.secs / 60 + 0.5)) end },
@@ -421,9 +421,9 @@ function UI.CreateFarmingPage(parent, ctx)
       text = function(d) return not d.span and signed(d.trend, d.conf == "low") or "" end },
     { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.gold)) or "" end },
     { key = "conf", title = L["Confidence"], width = 78, nosort = true, text = function(d) return not d.span and confCell(d) or "" end },
-  }, { id = "farming.what", sortKey = "none", rowH = 22, minFlex = 100, dropAnySize = true,
+  }, { id = "farming.what", sortKey = "none", rowH = 22, minFlex = 100, dropAnySize = true, onClick = UI.PeekRow,
     emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
-    isSelected = function(d) return d.here == true end, onItemOpen = function(d) if d.itemID then UI.OpenItem(d.itemID) end end,
+    isSelected = function(d) return d.here == true end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       if d.here then tip:Good(L["You gathered it here."]) end
@@ -526,8 +526,7 @@ function UI.CreateFarmingPage(parent, ctx)
       return d.span and "" or d.classic and S.Color("-", "dim") or money(d.value)
     end },
   }, { id = "farming.loot", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing looted with these filters."],
-    onSort = function() page:RefreshLoot() end, onClick = pickItem, isSelected = isItemPicked,
-    onItemOpen = function(d) UI.OpenItem(d.itemID) end })
+    onSort = function() page:RefreshLoot() end, onClick = pickItem, isSelected = isItemPicked })
   loot.frame:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -3)
   loot.frame:SetPoint("BOTTOMRIGHT", lootBox, "BOTTOMRIGHT", 0, 0)
   page.loot = loot
@@ -564,7 +563,6 @@ function UI.CreateFarmingPage(parent, ctx)
     end },
   }, { id = "farming.mobloot", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing looted with these filters."],
     onSort = function() page:RefreshDetailMobs() end, onClick = pickItem,
-    onItemOpen = function(d) UI.OpenItem(d.itemID) end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       if d.n then tip:Line(L["%d of %d kills"]:format(d.n, d.m)) end
@@ -668,7 +666,7 @@ function UI.CreateFarmingPage(parent, ctx)
   }
   local matList = UI.CreateList(matView, matCols, { id = "farming.materials", sortKey = "gold", sortAsc = false, rowH = 22,
     minFlex = 110, dropAnySize = true, emptyText = L["No prices for these yet. Scan the Auction House."],
-    onSort = function() page:RefreshMaterials() end, onItemOpen = function(d) UI.OpenItem(d.itemID) end,
+    onSort = function() page:RefreshMaterials() end, onClick = UI.PeekRow,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")

@@ -406,7 +406,7 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters).
-  local function openMarketItem(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
+  local function openMarketItem(d) UI.PeekItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, textBlock = textBlock, openMarket = openMarketItem })
 
@@ -1029,9 +1029,8 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "profit", title = A.L["Profit"], width = 70, align = "RIGHT", text = profit },
     { key = "profitPct", drop = 4, title = A.L["Profit %"], width = 48, align = "RIGHT", text = profitPct },
   }
-  local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
+  local function openMarket(d) UI.PeekItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
   local ilist = UI.CreateList(its, icols, { id = "stats.items", ownMenu = true, minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
-    onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:OpenItemMenu(d) end
       openMarket(d)

@@ -275,14 +275,10 @@ local function initRow(list, row, data)
       end
       if o.onSelect and button ~= "RightButton" then
         -- Ctrl-click toggles the row; Shift-click extends from the last toggled row once there is one
-        -- (without it Shift-click keeps opening the item).
         if IsControlKeyDown and IsControlKeyDown() then return o.onSelect(d, "toggle") end
         if IsShiftKeyDown and IsShiftKeyDown() and o.canRange and o.canRange() then return o.onSelect(d, "range") end
       end
-      if IsShiftKeyDown and IsShiftKeyDown() and d.itemName and list.opts.onItemOpen
-        and not (d.link and chatBoxActive()) then
-        list.opts.onItemOpen(d)
-      elseif d.link and IsModifiedClick and IsModifiedClick("CHATLINK") then
+      if d.link and chatBoxActive() and IsModifiedClick and IsModifiedClick("CHATLINK") then
         pcall(ChatEdit_InsertLink, d.link)
       elseif list.opts.onClick then
         list.opts.onClick(d, button, self)
@@ -812,10 +808,24 @@ local function columnMenu(list)
   pop:Show()
 end
 
+-- The click of an item row that only shows the item (FAL-480): the item peek, the Market helper drawer. A right-click
+-- opens the item menu (the list's default).
+function UI.PeekRow(d)
+  if d.itemID then UI.PeekItem(d.itemID) end
+end
+
+-- The click of an item row of a tool whose rows go on a shopping list (Disenchant, Vendor, Crates): a click peeks at the
+-- item, Shift-click runs act(row data), the list's old click. Shift-click never opens the Market page.
+function UI.ActionRowClick(act)
+  return function(d)
+    if IsShiftKeyDown and IsShiftKeyDown() then return act(d) end
+    UI.PeekRow(d)
+  end
+end
+
 -- opts: id (a stable name, e.g. "activity.feed": the player can size, hide and order its columns, saved under it);
 -- onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
--- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
--- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
+-- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
 -- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
 -- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's reason line or nil; emptyAction = { text, run } is the
 -- empty state's button (clear what the reason names, "Show all"), shown only while emptyHint() gives a reason;

@@ -8,7 +8,7 @@
 -- UI.BagsGroupEntries and show an item's hover with UI.ShowBagsTooltip. The verdicts come from SellAdvisor
 -- (Verdict underneath); nothing is decided here.
 -- A click puts the item up for sale on Auctionator's Selling tab while the Auction House is open (History.SellItem;
--- the player presses Post); Ctrl-click opens it in Market; with the AH closed a click peeks at it (UI.ShowItem). A right-click keeps the item
+-- the player presses Post); Ctrl-click opens it in Market; with the AH closed a click peeks at it (UI.PeekItem). A right-click keeps the item
 -- or lets it go (Ledger/Kept.lua): kept items sit in a Keep group after the ways, outside the total.
 --   bl = UI.CreateBagsList(parent, { font, dimFont, rowH })
 --   bl.frame        the widget's frame: the host anchors, shows and hides it
@@ -101,7 +101,6 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     tip:Hint("ctrl", L["open it in the Ledger"])
   else
     tip:Hint("click", L["show its details"])
-    tip:Hint("shift", L["open it in Market"])
   end
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
   tip:Show()
@@ -161,7 +160,7 @@ function UI.CreateBagsList(parent, opts)
       elseif IsControlKeyDown and IsControlKeyDown() then
         UI.OpenItem(it.itemID)
       else
-        UI.ShowItem(it.itemID) -- a click peeks at the item, Shift-click opens Market
+        UI.PeekItem(it.itemID)
       end
     end)
     r:SetScript("OnEnter", function(self)

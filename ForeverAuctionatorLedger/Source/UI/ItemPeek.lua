@@ -1,7 +1,7 @@
 -- Item peek (AHL-150): the Market detail of one item in a drawer beside the window, so a click on an item row
 -- (Bags, Activity, Stats, Goldmaking) shows its price and chart while the page stays. It docks outside the
 -- window's right edge, else its left edge, else over the window's right side when the screen has room on
--- neither. It wears the window's frame (AHL-199). Open in Market (and Shift-click on a row, UI.ShowItem) opens the
+-- neither. It wears the window's frame (AHL-199). Open in Market opens the
 -- Market page instead; Close, Escape, hiding the window and opening Market close it. See docs/design.md, "Item peek".
 local A = AHLedger
 local L = A.L
@@ -74,11 +74,6 @@ function UI.CreateItemPeek(win)
     if mv.sel then UI.OpenItem(mv.sel) end
   end), 110)
   open:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  local hint = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
-  hint:SetPoint("LEFT", bar, "LEFT", 2, 0)
-  hint:SetPoint("RIGHT", open, "LEFT", -8, 0)
-  hint:SetWordWrap(false)
-  hint:SetText(L["Shift-click a row: Market"])
   peek.openButton, peek.closeButton = open, close
 
   local det = UI.CreateMarketDetail(body, mv)

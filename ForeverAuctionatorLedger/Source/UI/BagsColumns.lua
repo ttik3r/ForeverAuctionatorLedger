@@ -110,7 +110,6 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
   tip:Hint("click", L["show its details"])
-  tip:Hint("shift", L["open it in Market"])
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
   tip:Show()
 end
@@ -242,7 +241,7 @@ function UI.CreateBagsColumns(parent)
         if GameTooltip then GameTooltip:Hide() end
         UI.OpenItemMenu(self, e.it.itemID)
       elseif e and e.it and e.it.itemID then
-        UI.ShowItem(e.it.itemID)
+        UI.PeekItem(e.it.itemID)
       end
     end)
     r:SetScript("OnEnter", function(self)
