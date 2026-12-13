@@ -41,11 +41,19 @@ return function(A, eq, fresh, NOW)
   local db = A.DB.Get()
   db.candles["1"] = {}
   for d = 0, 9 do db.candles["1"][today - d] = { o = 600, h = 600, l = 600, c = 600, n = 3, a = 30 } end
-  local pick = { itemID = 1, key = "1", current = 600, value = 1000, profit = 350, volume = 20, days = 14, held = 0 }
+  -- the usual price is above the safe price the profit rests on (Picks: AfterCut(safe) - price now)
+  local pcut = A.Sniper.Cut()
+  local pprofit = A.Market.AfterCut(900, nil, pcut) - 600
+  local pick = { itemID = 1, key = "1", current = 600, value = 1000, safe = 900, profit = pprofit, volume = 20, days = 14, held = 0 }
   m = D.Build("pick", pick, NOW)
   eq(keys(m), "lowest,value,cut,profit,age", "pick: the lines, in order")
   eq(fact(m, "lowest"), U.CoinsShort(600), "pick: the price now"); eq(fact(m, "value"), U.CoinsShort(1000), "pick: the usual price")
-  eq(fact(m, "profit"):find("+58%", 1, true) ~= nil, true, "pick: the margin is profit over the price")
+  eq(fact(m, "profit"):find(string.format("%+.0f%%", pprofit / 600 * 100), 1, true) ~= nil, true, "pick: the margin is profit over the price")
+  local cutText, cutLabel = fact(m, "cut")
+  eq(cutText, U.CoinsShort(A.Market.AfterCut(900, nil, pcut)), "pick: the cut line is the safe price after the cut, as the profit is")
+  eq(cutLabel:find("Safe price", 1, true) ~= nil, true, "pick: the cut line says it is the safe price")
+  eq(select(2, fact(m, "value")), "Usual price", "pick: the value is the usual price, as in the table")
+  eq(math.floor(A.Market.AfterCut(900, nil, pcut) - 600 + 0.5), math.floor(pprofit + 0.5), "pick: the cut line less the price is the row's profit")
   eq(fact(m, "age"), "Seen today in Auctionator", "pick: the price was seen today")
   eq(m.trust ~= nil and type(m.trust.score) == "number" and #m.trust.checks > 0, true, "pick: a trust is read for it")
   eq(pick.trust, nil, "pick: the row itself is left alone")

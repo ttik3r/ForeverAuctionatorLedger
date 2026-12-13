@@ -3402,8 +3402,8 @@ do
       local SP = A.SniperPicks
       local computeKept = SP.Compute
       SP.Compute = function()
-        return { { itemID = 2589, key = "2589", current = 10000, safe = 150000, value = 150000, volume = 20, pct = 0.07, profit = 120000, days = 14,
-          held = 0, score = 120000 } }, { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
+        return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
+          profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } }, { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
           notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 1 }
       end
       dp:RefreshSnipe(); tickSeconds(0.2)
@@ -3417,6 +3417,7 @@ do
         check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Recommended row should open its detail pane")
         pt = visibleTexts()
         check(pt:find("Lowest listing", 1, true) and pt:find("Seen today in Auctionator", 1, true) and pt:find("Trust:", 1, true), "Recommended: the pane lines are missing: " .. pt)
+        check(pt:find("Usual price", 1, true) and pt:find("Safe price after the", 1, true), "Recommended: the pane should name the usual and the safe price")
         click(dp.listChip, "My list"); tickSeconds(0.2)
         check(not dp.detail.frame:IsShown(), "switching view should close a Recommended row's pane")
         click(dp.picksChip, "Recommended"); tickSeconds(0.2)
@@ -3613,8 +3614,32 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
     check(not dp.detail.frame:IsShown() and dp.sel == nil, "the pane should be closed before a row is clicked")
     local listW = dp.rlist.frame:GetWidth()
     local row = rowWhere(function(d) return d == h end)
+    dp.focus = function(r) return r == h end -- what a jump from Plan leaves behind
     click(row, "scan row"); tickSeconds(0.3); checkNoErrors("sniper detail")
+    check(dp.focus == nil, "a click on a row should clear the highlight a Plan jump left")
     check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "hit" and dp.sel.itemID == h.itemID, "clicking a scan row should open its detail pane")
+    do -- a scan listing's pane sits beside the results: My list's add row and editor keep their width
+      local keptView = A.DB.Get().settings.sniperView
+      local chip = keptView == "list" and dp.listChip or keptView == "flips" and dp.flipsChip or dp.picksChip
+      click(dp.listChip, "My list"); tickSeconds(0.3); checkNoErrors("sniper detail my list")
+      check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "hit", "the pane should stay open on My list")
+      for name, w in pairs({ itemBox = dp.itemBox, addButton = dp.addButton, watchlistButton = dp.watchlistButton }) do
+        check(w:GetBottom() >= dp.detail.frame:GetTop() - 1 or w:GetRight() <= dp.detail.frame:GetLeft() + 1,
+          "the add row's " .. name .. " runs under the detail pane")
+      end
+      check(dp.elist.frame:GetBottom() >= dp.detail.frame:GetTop() - 1, "the pane should start under My list's editor")
+      click(dp.detail.close, "pane close"); tickSeconds(0.2)
+      click(chip, "back to the view"); tickSeconds(0.2)
+      for _, x in ipairs(dp.hits) do if x.itemID == h.itemID and x.auctionID == h.auctionID then h = x end end -- a refresh rebuilds the rows
+      click(rowWhere(function(d) return d == h end), "scan row"); tickSeconds(0.3)
+    end
+    do -- a key that is no item (a pet) has no item peek to open
+      dp.detail:Show({ kind = "flip", itemID = nil, facts = { { key = "lowest", label = "Buy at Blackwater", text = "1g" } } }, "A Pet")
+      tickSeconds(0.1)
+      check(not dp.detail.item:IsShown(), "Item details must be hidden for a row with no item")
+      dp:RefreshDetail(); dp.detailRow = nil; dp:RefreshDetail(); tickSeconds(0.1)
+      check(dp.detail.item:IsShown(), "Item details should come back for a row with an item")
+    end
     check(dp.rlist.frame:GetWidth() < listW and dp.rlist.frame:GetRight() <= dp.detail.frame:GetLeft() + 1,
       "the pane should narrow the results, not cover them")
     check(dp.detail.frame:GetRight() <= dp.snipe:GetRight() + 1 and dp.detail.frame:GetLeft() >= dp.snipe:GetLeft(), "the pane should sit inside the Sniper page")

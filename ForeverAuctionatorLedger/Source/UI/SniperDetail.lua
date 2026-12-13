@@ -117,9 +117,13 @@ function UI.CreateSniperDetail(parent, opts)
     self.title:SetPoint("RIGHT", self.close, "LEFT", -8, 0)
     self.title:SetHeight(headH)
     local y = 8 + headH + 6
-    self.item:ClearAllPoints()
-    self.item:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
-    y = y + math.max(24, math.ceil(self.item:GetHeight() or 24)) + 6
+    -- a pet or other key that is no item has no peek to open
+    self.item:SetShown(self.model.itemID ~= nil)
+    if self.model.itemID then
+      self.item:ClearAllPoints()
+      self.item:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
+      y = y + math.max(24, math.ceil(self.item:GetHeight() or 24)) + 6
+    end
     self.rule:ClearAllPoints()
     self.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
     self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y)

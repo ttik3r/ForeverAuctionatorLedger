@@ -129,19 +129,44 @@ local function modePass(ctx, cell, pro, opts)
           settings.sniperView, settings.sniperShowRisky = "flips", true
           page:Refresh()
           state("goldmaking snipe flips")
-          -- FAL-451: the detail pane beside the Flips list and the Recommended list (the lists give up columns for it)
+          -- FAL-451: the detail pane beside each list (the lists give up columns for it, the add row fits what is left)
           if page.flips and page.flips[1] then
             page:Select("flip", page.flips[1], true)
             state("goldmaking snipe flips detail")
             page:Select()
           end
           settings.sniperView = nil
+          local SP = A.SniperPicks
+          local computeKept = SP.Compute
+          SP.Compute = function()
+            return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
+              profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } },
+              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
+                lowProfit = 0, held = 0, over = 0, picked = 1 }
+          end
           page:Refresh()
           if page.picks and page.picks[1] then
             page:Select("pick", page.picks[1], true)
             state("goldmaking snipe recommended detail")
             page:Select()
           end
+          SP.Compute = computeKept
+          settings.sniperView = "list"
+          page:Refresh()
+          local hit = { itemID = 2589, itemName = "Linen Cloth", unitPrice = 6000, qty = 12, value = 10000, cut = 0.05,
+            estProfitUnit = 3500, estProfit = 42000, pctOfValue = 0.6, threshold = 7000, auctionID = 1, seenAt = time() - 7200, margin = 0.58,
+            ageSec = 7200, rank = 1, trustScore = 55,
+            trust = { score = 55, level = "medium", resell = 10000, checks = {
+              { check = "history", status = "ok", points = 10, text = "21 days of price history. A longer line, to wrap in the narrowest pane." },
+              { check = "margin", status = "warn", points = -5, text = "Possible bait: 40% of the usual 1g, though it sells for you." },
+              { check = "flood", status = "bad", points = -15, text = "Far more listed than usual." },
+              { check = "seller", status = "unknown", points = 0, text = "No data about your sales of it." } } } }
+          page.hits = { hit }
+          page.rlist:SetRows(page.hits)
+          ctx.tick(1) -- the list hears of its width change when it lays out: let the closed pane's width settle first
+          page:Select("hit", hit, true)
+          state("goldmaking snipe list detail")
+          page:Select()
           settings.sniperShowRisky = riskyKept
           settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView = minKept, maxKept, viewKept
           page:Refresh()

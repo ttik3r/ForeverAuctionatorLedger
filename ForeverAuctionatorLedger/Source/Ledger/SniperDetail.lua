@@ -47,9 +47,10 @@ function D.Build(kind, row, now)
     fact("age", L["Price age"], row.seenAt and L["Scanned %s"]:format(U.Ago(now - row.seenAt)) or "-")
   elseif kind == "pick" then
     local cut = A.Sniper.Cut()
+    -- the row's profit is its safe price after the cut less the price now: the cut line is the safe price's
     fact("lowest", L["Lowest listing"], coins(row.current))
-    fact("value", L["Normal value (14-day median)"], coins(row.value))
-    fact("cut", L["After the %.0f%% cut"]:format(cut * 100), coins(A.Market.AfterCut(row.value, nil, cut)))
+    fact("value", L["Usual price"], coins(row.value))
+    fact("cut", L["Safe price after the %.0f%% cut"]:format(cut * 100), coins(A.Market.AfterCut(row.safe, nil, cut)))
     fact("profit", L["Profit"], profitText(row.profit, row.current))
     fact("age", L["Price age"], L["Seen today in Auctionator"])
     if not trust and A.Trust then

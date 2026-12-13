@@ -2362,6 +2362,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Buy at %s"] = "Купить: %s"
   L["Sell at %s (14-day median)"] = "Продать: %s (медиана за 14 дней)"
   L["%d listed, %s"] = "Выставлено: %d, %s"
+  L["Usual price"] = "Обычная цена"
+  L["Safe price after the %.0f%% cut"] = "Безопасная цена за вычетом комиссии %.0f%%"
   -- UI/StatsExtra.lua
   L["Profit per day"] = "Прибыль в день"
   L["Net per day (cost unknown)"] = "Итог в день (стоимость неизвестна)"

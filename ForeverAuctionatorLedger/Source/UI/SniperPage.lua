@@ -1098,6 +1098,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- Select a row (the same row again, or no row: close the pane); force keeps it open.
   function page:Select(kind, r, force)
     local was = self.sel
+    self.focus = nil -- the highlight a Plan jump left gives way to the player's own selection
     if r and not (force or not self:IsSelected(kind, r)) then r = nil end
     self.sel = r and { kind = kind, itemID = r.itemID, auctionID = r.auctionID, key = r.key, dir = r.dir } or nil
     if was or self.sel then
@@ -1106,25 +1107,33 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
 
-  -- The pane's width: a third of the page, never under what its lines need at the text size, and the lists keep the rest.
+  -- Where the pane sits and how much room the lists give it. A Recommended or Flips row's pane runs the page's height
+  -- under the view chips and narrows both lists (the Recommended or Flips list in the top area, the results below). A
+  -- scan listing's pane sits beside the results alone, from under the calibration strip down: the top area (My list's
+  -- add row and editor, whose columns cannot give way) keeps its width. Width: at most 42% of the page and 280 px
+  -- grown with the text size.
   function page:ArrangePane()
     local W = sn:GetWidth() or 0
-    local on = self.sel ~= nil and detail.frame:IsShown()
-    local dx = 0
-    if on and W > 0 then
+    local sel = self.sel
+    local on = sel ~= nil and detail.frame:IsShown() and W > 0
+    local dx, topDX, full = 0, 0, false
+    if on then
       local k = math.max(1, math.ceil(select(2, S.Fonts.normal:GetFont()) or 12) / 12)
       local pw = math.min(math.floor(W * 0.42), math.ceil(280 * k))
       dx = pw + PANE_GAP
+      full = sel.kind ~= "hit"
+      topDX = full and dx or 0
       detail.frame:ClearAllPoints()
-      detail.frame:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
+      if full then detail.frame:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
+      else detail.frame:SetPoint("TOPRIGHT", calib, "BOTTOMRIGHT", 0, -2) end
       detail.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
       detail.frame:SetWidth(pw)
     end
-    if dx == self.paneDX then return end
-    self.paneDX = dx
+    if dx == self.paneDX and topDX == self.paneTopDX then return end
+    self.paneDX, self.paneTopDX = dx, topDX
     slot:ClearAllPoints()
     slot:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -6)
-    slot:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", -dx, -6)
+    slot:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", -topDX, -6)
     rlist.frame:ClearAllPoints()
     rlist.frame:SetPoint("TOPLEFT", calib, "BOTTOMLEFT", 0, -2)
     rlist.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", -dx, 0)
@@ -1454,12 +1463,14 @@ function UI.CreateSniperPage(parent, ctx)
     if not t then return end
     if t.kind == "hit" then
       self:SetMode("snipe")
-      self.focus = function(h) return h.itemID == t.itemID and (t.auctionID == nil or h.auctionID == t.auctionID) end
+      local function match(h) return h.itemID == t.itemID and (t.auctionID == nil or h.auctionID == t.auctionID) end
+      local found
       for _, h in ipairs(self.hits or {}) do
-        if self.focus(h) then self:Select("hit", h, true); break end
+        if match(h) then found = h; break end
       end
-      rlist:RefreshSelection()
-      rlist:ScrollTo(self.focus)
+      if found then self:Select("hit", found, true) -- the row is selected, with its pane
+      else self.focus = match; rlist:RefreshSelection() end
+      rlist:ScrollTo(match)
     elseif t.kind == "pick" then
       self:SetMode("snipe")
       self:SetView("picks")

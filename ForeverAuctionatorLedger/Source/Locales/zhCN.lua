@@ -2362,6 +2362,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Buy at %s"] = "在 %s 买入"
   L["Sell at %s (14-day median)"] = "在 %s 卖出（14 天中位数）"
   L["%d listed, %s"] = "在售 %d 件，%s"
+  L["Usual price"] = "常规价格"
+  L["Safe price after the %.0f%% cut"] = "扣除 %.0f%% 手续费后的稳妥价"
   -- UI/StatsExtra.lua
   L["Profit per day"] = "每日利润"
   L["Net per day (cost unknown)"] = "每日净收入（成本未知）"
