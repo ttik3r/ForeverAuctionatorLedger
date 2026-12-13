@@ -30,6 +30,9 @@
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
 --       opts.exact = false: the market value is not for this exact version (see the exact check)
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
+--   Valuation(ctx, quiet) -> { {check, status, points, text} }   the checks that read the market alone, for valuing an item
+--       you hold or gather (no price of a listing, no seller or record): history, pushed, trend, flood, fresh. ctx.perDay
+--       is then the market's units sold a day. quiet = no text (statuses only). Farming's confidence reads them.
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
 local A = AHLedger
@@ -91,6 +94,8 @@ end
 
 local function coins(c) return A.Util.CoinsShort(math.floor(c + 0.5)) end
 local function pct(f) return string.format("%.0f%%", f * 100) end
+-- A check's text, nil when only its status is wanted (quiet: Valuation for a long list, the words built on demand).
+local function say(quiet, s, ...) if not quiet then return s:format(...) end end
 
 -- candles: [day] = { c, a, src?, t? } (our recorder) or nil; history: Auctionator { day, low, available }.
 -- A day's close is our full candle's close, else Auctionator's low (as Market.ComputeValue); a partial
@@ -206,15 +211,19 @@ function T.Resell(ctx)
   return math.min(s, l)
 end
 
-local function history(ctx)
+local function history(ctx, quiet)
   local n = ctx.days
+  local status, points = "unknown", T.HISTORY_NONE_PTS
+  if n >= T.HISTORY_GOOD then status, points = "ok", T.HISTORY_GOOD_PTS
+  elseif n >= T.SHORT_DAYS then status, points = "ok", T.HISTORY_OK_PTS
+  elseif n >= T.MIN_DAYS then status, points = "warn", T.HISTORY_SHORT_PTS end
+  if quiet then return status, points end
   local where = ctx.ah == "blackwater" and L["Blackwater price history"] or L["price history"]
   local partial = (ctx.partialDays or 0) > 0 and L[" %d more %s from searches only, not counted."]:format(
     ctx.partialDays, ctx.partialDays == 1 and L["day"] or L["days"]) or ""
-  if n >= T.HISTORY_GOOD then return "ok", T.HISTORY_GOOD_PTS, L["%d days of %s."]:format(n, where) .. partial end
-  if n >= T.SHORT_DAYS then return "ok", T.HISTORY_OK_PTS, L["%d days of %s."]:format(n, where) .. partial end
-  if n >= T.MIN_DAYS then return "warn", T.HISTORY_SHORT_PTS, L["Short %s: %d days."]:format(where, n) .. partial end
-  return "unknown", T.HISTORY_NONE_PTS, L["%s%s: %d %s in %d, bait and trend unknown."]:format(where:sub(1, 1):upper(),
+  if status == "ok" then return status, points, L["%d days of %s."]:format(n, where) .. partial end
+  if status == "warn" then return status, points, L["Short %s: %d days."]:format(where, n) .. partial end
+  return status, points, L["%s%s: %d %s in %d, bait and trend unknown."]:format(where:sub(1, 1):upper(),
     where:sub(2), n, n == 1 and L["day"] or L["days"], T.LONG_DAYS) .. partial
 end
 
@@ -235,50 +244,57 @@ local function margin(ctx, price, cut, resell)
   return "ok", T.MARGIN_OK_PTS, L["Believable margin: resells at %s, %s a unit after the %s cut."]:format(coins(resell), coins(m), pct(cut))
 end
 
-local function pushed(ctx)
+local function pushed(ctx, quiet)
   local l = ctx.usualLong
   local r1 = l and ctx.usualShort and l > 0 and ctx.usualShort / l or nil
   local r2 = ctx.usualBefore and ctx.usualBefore > 0 and ctx.lastClose / ctx.usualBefore or nil
-  if not (r1 or r2) then return "unknown", 0, L["Pushed-up price: unknown, not enough history."] end
+  if not (r1 or r2) then return "unknown", 0, say(quiet, L["Pushed-up price: unknown, not enough history."]) end
   local r = math.max(r1 or 0, r2 or 0)
-  if r < T.PUSHED_RATIO then return "ok", 0, L["Usual price in line with the last 30 days."] end
+  if r < T.PUSHED_RATIO then return "ok", 0, say(quiet, L["Usual price in line with the last 30 days."]) end
+  local high = highVolume(ctx, l or ctx.usualBefore)
+  if quiet then return high and "ok" or "bad", high and 0 or T.PUSHED_PTS end
   local what = (r1 or 0) >= (r2 or 0) and L["7-day usual price"] or L["latest day's low"]
-  if highVolume(ctx, l or ctx.usualBefore) then
+  if high then
     return "ok", 0, L["The %s is x%.1f the 30-day usual, backed by high volume (valued at most x%.1f)."]:format(what, r, T.RESELL_CAP)
   end
   return "bad", T.PUSHED_PTS, L["Pushed-up price: the %s is x%.1f the 30-day usual."]:format(what, r)
 end
 
-local function trend(ctx)
-  if not ctx.change then return "unknown", 0, L["Trend: unknown, under %s days of prices in the last %s."]:format(T.MIN_DAYS, T.SHORT_DAYS) end
-  local c = L["%s over %s days."]:format(string.format("%+.0f%%", ctx.change * 100), T.SHORT_DAYS)
-  if ctx.change <= T.FALL_BAD then return "bad", T.FALL_BAD_PTS, L["Falling fast: %s"]:format(c) end
-  if ctx.change <= T.FALL_WARN then return "warn", T.FALL_WARN_PTS, L["Falling price: %s"]:format(c) end
-  return "ok", ctx.change >= 0 and T.RISE_PTS or 0, L["Trend: %s"]:format(c)
+local function trend(ctx, quiet)
+  if not ctx.change then return "unknown", 0, say(quiet, L["Trend: unknown, under %s days of prices in the last %s."], T.MIN_DAYS, T.SHORT_DAYS) end
+  local c = not quiet and L["%s over %s days."]:format(string.format("%+.0f%%", ctx.change * 100), T.SHORT_DAYS)
+  if ctx.change <= T.FALL_BAD then return "bad", T.FALL_BAD_PTS, say(quiet, L["Falling fast: %s"], c) end
+  if ctx.change <= T.FALL_WARN then return "warn", T.FALL_WARN_PTS, say(quiet, L["Falling price: %s"], c) end
+  return "ok", ctx.change >= 0 and T.RISE_PTS or 0, say(quiet, L["Trend: %s"], c)
 end
 
-local function flood(ctx)
+-- market: ctx.perDay is what the whole market sells a day (Valuation), else your own sales (Assess).
+local function flood(ctx, quiet, market)
   local now = ctx.listedNow
-  if not now then return "unknown", 0, L["Supply: unknown, no listed quantity."] end
+  if not now then return "unknown", 0, say(quiet, L["Supply: unknown, no listed quantity."]) end
   local status, points, text = "unknown", 0, nil
   if ctx.usualListed and ctx.usualListed > 0 then
     local r = now / ctx.usualListed
     if r >= T.FLOOD_BAD then status, points = "bad", T.FLOOD_BAD_PTS
     elseif r >= T.FLOOD_WARN then status, points = "warn", T.FLOOD_WARN_PTS
     else status = "ok" end
-    text = (status == "ok" and L["Supply: %d listed vs usually %d (x%.1f)."] or L["Supply flood: %d listed vs usually %d (x%.1f)."]):format(
+    text = say(quiet, status == "ok" and L["Supply: %d listed vs usually %d (x%.1f)."] or L["Supply flood: %d listed vs usually %d (x%.1f)."],
       now, math.floor(ctx.usualListed + 0.5), r)
   end
   if ctx.perDay and ctx.perDay > 0 then
     local days = now / ctx.perDay
     if days > T.FLOOD_DAYS and status ~= "bad" then
       status, points = "warn", T.FLOOD_WARN_PTS
-      text = (text and (text .. " ") or L["Supply flood: "]) .. L["%d listed is %.0f days of your sales."]:format(now, days)
+      if not quiet then
+        text = (text and (text .. " ") or L["Supply flood: "]) .. (market and L["%d listed is %.0f days of sales."]
+          or L["%d listed is %.0f days of your sales."]):format(now, days)
+      end
     elseif status == "unknown" then
-      status, text = "ok", L["Supply: %d listed, %.0f days of your sales."]:format(now, days)
+      status = "ok"
+      text = say(quiet, market and L["Supply: %d listed, %.0f days of sales."] or L["Supply: %d listed, %.0f days of your sales."], now, days)
     end
   end
-  if status == "unknown" then return status, 0, L["Supply: unknown, no listed-quantity history for the last days."] end
+  if status == "unknown" then return status, 0, say(quiet, L["Supply: unknown, no listed-quantity history for the last days."]) end
   return status, points, text
 end
 
@@ -306,14 +322,14 @@ local function seller(ctx)
   return "ok", points, L["Sells: %s"]:format(summary)
 end
 
-local function fresh(ctx)
-  if ctx.pricedToday then return "ok", 0, L["Prices from today."] end
+local function fresh(ctx, quiet)
+  if ctx.pricedToday then return "ok", 0, say(quiet, L["Prices from today."]) end
   local h = ctx.ageHours
-  if not h then return "unknown", 0, L["Price age: unknown, no prices."] end
+  if not h then return "unknown", 0, say(quiet, L["Price age: unknown, no prices."]) end
   for _, f in ipairs(T.FRESH) do
-    if h >= f.hours then return "warn", f.points, L["Stale prices: newest is %.0f hours old."]:format(h) end
+    if h >= f.hours then return "warn", f.points, say(quiet, L["Stale prices: newest is %.0f hours old."], h) end
   end
-  return "ok", 0, L["Prices %.0f hours old."]:format(h)
+  return "ok", 0, say(quiet, L["Prices %.0f hours old."], h)
 end
 
 local function floor(ctx, price)
@@ -395,6 +411,21 @@ function T.Assess(ctx, price, cut, opts)
   elseif score >= T.MEDIUM then level = "medium"
   else level = "low" end
   return { score = score, level = level, resell = resell, checks = checks }
+end
+
+-- The market-only checks of Assess for valuing what you hold or gather: no listing price, so no margin or floor, and
+-- no seller or record. ctx from Build/Context. ctx.perDay is then what the whole market sells a day (the Supply check
+-- counts days of sales and a high-volume price is not pushed). quiet: statuses and points only, no text (a long list
+-- is graded without building its words; Valuation(ctx) again gives them).
+function T.Valuation(ctx, quiet)
+  local checks = {}
+  local function add(name, status, points, text) checks[#checks + 1] = { check = name, status = status, points = points, text = text } end
+  add("history", history(ctx, quiet))
+  add("pushed", pushed(ctx, quiet))
+  add("trend", trend(ctx, quiet))
+  add("flood", flood(ctx, quiet, true))
+  add("fresh", fresh(ctx, quiet))
+  return checks
 end
 
 -- Hits without the low-trust ones unless showRisky; second return = how many were hidden.
