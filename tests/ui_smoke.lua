@@ -6469,11 +6469,18 @@ do
           end
         end
         if mode == "crafts" and visible(dp.learnButton) then
-          -- 520 wide cannot hold Create, (?), Min profit, Targets and Can learn beside a usable info line: the bar
-          -- wraps them to a second row, and the crafts list starts under it
-          local cb, lb, lr = rect(dp.createButton), rect(dp.learnButton), rect(dp.clist.frame)
-          if size[1] == 520 then check(lb[4] <= cb[2] + 1, "sniper " .. where .. ": Can learn should wrap to the bar's second row") end
-          if size[1] == 820 then check(lb[2] >= cb[2] - 1, "sniper " .. where .. ": Can learn should stay on the bar's first row") end
+          -- The Crafts bar (FAL-477): the info line on its own row, the filters (Min profit, Known recipes only) on the
+          -- next, the views (Targets, Can learn, Cooldowns) and Create shopping list on the last; the list starts under it
+          local lb, lr, ir = rect(dp.learnButton), rect(dp.clist.frame), rect(dp.info)
+          local cb = rect(dp.createButton)
+          check(lb[4] <= ir[2] + 4, "sniper " .. where .. ": Can learn should be under the info line")
+          check(cb and math.abs(cb[4] - lb[4]) <= 1.5 and cb[1] >= lb[3] - 1, "sniper " .. where .. ": Create shopping list should end the views row")
+          for _, btn in ipairs({ dp.minProfitButton, dp.knownButton }) do
+            if visible(btn) then
+              local r = rect(btn)
+              check(r[4] <= ir[2] + 4 and r[2] >= lb[4] - 1, "sniper " .. where .. ": " .. tostring(textOf(btn)) .. " should sit between the info line and the views row")
+            end
+          end
           check(lr[4] <= lb[2] + 1, "sniper " .. where .. ": the crafts list starts above the bar's buttons")
           check(dp.info:GetWidth() >= dp.INFO_MIN - 1, "sniper " .. where .. ": the info line is narrower than INFO_MIN: " .. dp.info:GetWidth())
         end
