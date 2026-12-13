@@ -24,9 +24,8 @@ local DH = A.DEHelper
 
 -- Spacing as the other panels (Shopping list, Ledger Mail): PAD inside the inset, GAP between neighbours. Heights that hold
 -- text are measured, not fixed (the text size and the language change them); the window is only as tall as what shows.
-local W_MIN, TOP, ROWS, PAD, GAP = 440, 26, 8, 8, 6
--- BTN_H: deliberately taller than the skin's btnH, the one primary action of the window
-local BTN_H, PICK_ICON, ROW_ICON, NAME_MIN, COL_MIN = 30, 28, 18, 140, 72
+local W_MIN, TOP, ROWS, PAD, GAP = 300, 26, 8, 8, 6
+local PICK_ICON, ROW_ICON, NAME_MIN, COL_MIN = 28, 18, 110, 72
 local win, btn
 local built, failed
 local state -- DH.Build's last answer
@@ -128,7 +127,9 @@ local function paintList()
     if t then
       local w = DH.Worth(db, t, now)
       row.icon:Set(t.itemID or t.link, UI.RecordItemName(t))
-      row.name:SetText((i == 1 and S.Color("> ", "gold") or "") .. S.ItemName(UI.RecordItemName(t), t.itemID, t.link))
+      row.item = t
+      row.mark:SetShown(i == 1) -- the next one the button takes
+      row.name:SetText(S.ItemName(UI.RecordItemName(t), t.itemID, t.link))
       row.faction:SetText(w.faction and U.CoinsShort(w.faction) or S.Color("-", "muted"))
       row.bw:SetText(w.blackwater and U.CoinsShort(w.blackwater) or S.Color("-", "muted"))
       row:Show()
@@ -164,7 +165,9 @@ local function layout()
       colW = math.max(colW, math.ceil(probe.GetUnboundedStringWidth and probe:GetUnboundedStringWidth() or probe:GetStringWidth() or 0) + GAP)
     end
   end
-  local w = math.max(W_MIN, 2 * PAD + 10 + ROW_ICON + GAP + NAME_MIN + GAP + 2 * colW + GAP)
+  -- the window is as narrow as its content: the list's columns, or the button's label (at the text size) when wider
+  local labelW = math.ceil(btn.fs.GetUnboundedStringWidth and btn.fs:GetUnboundedStringWidth() or btn.fs:GetStringWidth() or 0) + 24
+  local w = math.max(W_MIN, 2 * PAD + 10 + 4 + ROW_ICON + GAP + NAME_MIN + GAP + 2 * colW + GAP, 2 * PAD + 10 + labelW)
   local inner = w - 10 - 2 * PAD -- the inset keeps 4 px on the left and 6 on the right of the window
   win:SetWidth(w)
   probe:SetText("Ag")
@@ -180,7 +183,7 @@ local function layout()
     y = y + h
   end
   btn:SetWidth(inner)
-  put(btn, BTN_H)
+  put(btn, btn:GetHeight()) -- the theme's button height
   y = y + GAP
   local pick = win.pick
   pick:SetWidth(inner)
@@ -268,7 +271,9 @@ local function refresh()
   target = state.list[1]
   paint()
   if target and not hold then arm(target) else blank() end
-  btn:SetEnabled(target ~= nil) -- the skin's disabled look with no pick (out of combat only: the button is protected)
+  -- no pick: the themed button dimmed, not disabled (the stock disabled look is a flat grey outside the theme). It is
+  -- blanked, so a press does nothing.
+  btn:SetAlpha(target and 1 or 0.55)
 end
 UI.RefreshDisenchant = refresh
 
@@ -389,7 +394,7 @@ local function build()
   cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- the secure button: a named frame so the key binding can click it (Bindings.xml); the skin's primary-action look
-  local b = S.SecureActionButton(inset, "AHLedgerDEButton", L["Disenchant next"], W_MIN - 2 * PAD, BTN_H)
+  local b = S.SecureActionButton(inset, "AHLedgerDEButton", L["Disenchant next"], W_MIN - 2 * PAD)
   b:RegisterForClicks("AnyDown", "AnyUp")
   b:SetScript("PreClick", preClick)
   b:SetScript("PostClick", postClick)
@@ -438,8 +443,13 @@ local function build()
   f.rows = {}
   for i = 1, ROWS do
     local r = CreateFrame("Frame", nil, inset)
+    r.mark = r:CreateTexture(nil, "ARTWORK")
+    r.mark:SetSize(2, ROW_ICON)
+    r.mark:SetPoint("LEFT", r, "LEFT", 0, 0)
+    S.SetColor(r.mark, C.gold)
+    r.mark:Hide()
     r.icon = S.Icon(r, ROW_ICON)
-    r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
+    r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
     r.bw = S.Text(r, S.FONT_SMALL, "RIGHT", C.num)
     r.bw:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.faction = S.Text(r, S.FONT_SMALL, "RIGHT", C.num)
@@ -447,6 +457,17 @@ local function build()
     r.name = S.Text(r, S.FONT_SMALL, "LEFT")
     r.name:SetPoint("LEFT", r.icon, "RIGHT", GAP, 0)
     r.name:SetPoint("RIGHT", r.faction, "LEFT", -GAP, 0)
+    -- a long name is cut to the row: the item's tooltip shows it whole
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+      local t = self.item
+      local tip = t and S.Tip(self, "ANCHOR_RIGHT")
+      if not tip then return end
+      local shown = t.link and pcall(GameTooltip.SetHyperlink, GameTooltip, t.link)
+      if not shown then tip:Title(UI.RecordItemName(t) or ("item:" .. tostring(t.itemID))) end
+      tip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     r:Hide()
     f.rows[i] = r
   end

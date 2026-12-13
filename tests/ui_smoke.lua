@@ -12519,6 +12519,11 @@ do
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
+  -- FAL-483: the window is as narrow as its content, and its button wears the skin (a skin button with its bevel and fill)
+  check(win:GetWidth() <= 340, "the Disenchant helper is wider than 340 px: " .. tostring(win:GetWidth()))
+  check(btn.bg and btn.edge and btn.lit and btn.mode == (A.UI.Skin.theme.btn == "native" and "native" or A.UI.Skin.theme.btn),
+    "the Disenchant next button is not a skin button")
+  check(btn:GetHeight() >= A.UI.Skin.theme.btnH, "the Disenchant next button is shorter than the theme's buttons")
   -- FAL-299: its cog lands on Settings > Chat & alerts > Disenchant helper, at the tab's top
   do
     local cog
@@ -12639,11 +12644,17 @@ do
   A.Kept.Set(db, 10, true)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == nil and win.pick.msg:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
-  check(not btn:IsEnabled(), "the button looks enabled with nothing to disenchant")
+  -- FAL-483: never the stock disabled grey (flat, outside the theme): the themed button stays, dimmed, and a press does nothing
+  check(btn:IsEnabled() and btn:GetAlpha() < 1, "the button does not look idle (dimmed, themed) with nothing to disenchant")
+  do
+    local n0 = #PG.secureClicks
+    btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+    check(#PG.secureClicks == n0, "a press with nothing to disenchant acted")
+  end
   A.Kept.Set(db, 10, false)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == "spell", "the item is not offered again once released")
-  check(btn:IsEnabled(), "the button stayed disabled once an item is offered again")
+  check(btn:IsEnabled() and btn:GetAlpha() == 1, "the button stayed dimmed once an item is offered again")
 
   -- the layout follows the skin and the text size: every control sits inside the window, and the parts stack without overlap
   do
@@ -12673,6 +12684,8 @@ do
         for i = 1, 8 do if win.rows[i]:IsShown() then lastRow = win.rows[i] end end
         stack({ btn, win.pick, win.status, win.intro, win.head, lastRow }, "")
         check(btn.fs:GetStringWidth() <= btn:GetWidth(), where .. ": the button's label does not fit")
+        check(btn.mode == (A.UI.Skin.theme.btn == "native" and "native" or A.UI.Skin.theme.btn), where .. ": the button did not follow the skin")
+        check(win:GetWidth() <= (offset > 0 and 420 or 360), where .. ": the window is wider than its content needs: " .. tostring(win:GetWidth()))
         check(win.pick.name:GetWidth() <= win.pick:GetWidth() - 28 and inside(rect(win.pick.name), rect(win.pick)) and inside(rect(win.pick.sub), rect(win.pick)),
           where .. ": a long item name spills out of the pick line")
         -- the one item kept: the note is the bottom part
