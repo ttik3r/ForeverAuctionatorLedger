@@ -4199,10 +4199,39 @@ do
       local hw = 0
       for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
       check(hw <= lr[3] - lr[1] + 1, "can learn " .. where .. ": the columns are wider than the list")
+      local nr, ar, pr = rect(ll.nowChip), rect(ll.allChip), rect(ll.profButton)
+      check(nr and ar and pr and inside(nr, lr) and inside(ar, lr) and inside(pr, lr), "can learn " .. where .. ": a scope chip or the profession button leaves the list")
+      check(ar and pr and not overlaps(ar, pr), "can learn " .. where .. ": All recipes overlaps the profession button")
+      local hr = rect(ll.list.frame)
+      check(hr and nr and hr[4] <= nr[2] + 1, "can learn " .. where .. ": the rows start over the scope chips")
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   dp:Refresh(); tickSeconds(0.2)
+  -- All recipes (FAL-440): every recipe none of the characters knows, also of professions none of them has; the
+  -- profession filter narrows both scopes
+  local nNow = #ll.rows
+  click(ll.allChip, "All recipes"); tickSeconds(0.2); checkNoErrors("can learn all recipes")
+  check(A.UI.Settings().learnScope == "all" and #ll.rows > nNow, "All recipes should list more than Can learn now")
+  local newProf
+  for _, r in ipairs(ll.rows) do if r.status == "new" then newProf = r.prof; break end end
+  check(newProf ~= nil, "All recipes should list a profession the Tailoring character does not have")
+  check((textOf(ll.allChip) or ""):find("^All recipes %(%d+%)$") ~= nil, "the All recipes chip should count its rows")
+  local pick
+  for _, r in ipairs(openMenu(ll.profButton, "profession filter")) do
+    if newProf and (r.txt:GetText() or ""):find("^" .. newProf .. " %(%d+%)$") then pick = r end
+  end
+  check(pick ~= nil, "the profession menu should list " .. tostring(newProf) .. " with its count")
+  if pick then click(pick, "profession " .. newProf); tickSeconds(0.2) end
+  local only = #ll.rows > 0
+  for _, r in ipairs(ll.rows) do if r.prof ~= newProf then only = false end end
+  check(only and A.UI.Settings().learnProf == newProf, "the profession filter should leave only " .. tostring(newProf) .. " recipes")
+  check(textOf(ll.profButton) == newProf, "the profession button should name the filter")
+  click(ll.nowChip, "Can learn now"); tickSeconds(0.2); checkNoErrors("can learn now filtered")
+  check(#ll.rows == 0 and visibleTexts():find("No " .. tostring(newProf) .. " recipes here.", 1, true) ~= nil,
+    "Can learn now in a profession nobody has: no rows, and the empty text names it")
+  click(menuEntry(openMenu(ll.profButton, "profession filter again"), "All professions"), "All professions"); tickSeconds(0.2)
+  check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
   local mv = view.pages.market
   local sel0 = mv.sel
   click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)
