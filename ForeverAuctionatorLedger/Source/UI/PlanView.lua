@@ -352,14 +352,19 @@ function UI.CreatePlanView(parent, ctx, opts)
     self:Refresh()
   end
 
-  -- A tool chip: click toggles it; Shift shows every tool, Ctrl only this one, Alt flips the others (S.ChipClick).
+  -- A tool chip: click toggles it; Shift shows every tool, Ctrl only this one, Alt flips the others (S.ChipClick). Only
+  -- the tools of the modules that are on have a chip; the others keep what they were.
   function view:ToggleTool(k)
-    local off, on = P.Filters(UI.Settings()).off, {}
-    for _, key in ipairs(toolKeys) do on[key] = not off[key] end
-    S.ChipClick(toolKeys, on, chips, k)
+    local off, on, keys = P.Filters(UI.Settings()).off, {}, {}
+    for _, key in ipairs(toolKeys) do
+      if A.Modules.On(KINDS[key].module) then keys[#keys + 1] = key; on[key] = not off[key] end
+    end
+    S.ChipClick(keys, on, chips, k)
     local now
     for _, key in ipairs(toolKeys) do
-      if not on[key] then now = now or {}; now[key] = true end
+      local keep = on[key]
+      if keep == nil then keep = not off[key] end
+      if not keep then now = now or {}; now[key] = true end
     end
     UI.Settings().planKindsOff = now
     self:Refresh()
@@ -434,6 +439,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     local filters = P.Filters(s)
     for _, k in ipairs(toolKeys) do
+      chips[k]:SetShown(A.Modules.On(KINDS[k].module) and true or false)
       chips[k]:SetLabel(string.format("%s %d", KINDS[k].chip, res.kinds[k] or 0))
       chips[k]:SetSelected(not filters.off[k])
     end

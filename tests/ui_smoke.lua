@@ -4396,6 +4396,18 @@ do
     check(pv.result.hidden == 0 and #pv.result.actions == total and not pv.reset:IsShown(), "plan filters: Reset brings every action back")
     check(pv.riskMenu.frame:GetText() == "Any confidence" and pv.chips[kind].selected == true, "plan filters: the chip and the menu are back to on / any")
     check(rowsOfKind(kind) > 0 or n == 0, "plan filters: the tool's rows are back")
+    -- a tool whose module is off has no chip, and Ctrl-click "only this tool" leaves it as it was
+    M.Set("disenchant", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.de:IsShown() and pv.chips.craft:IsShown(), "plan filters: the Disenchant chip should go with its module")
+    local ctrlKept = IsControlKeyDown
+    IsControlKeyDown = function() return true end
+    click(pv.chips.craft, "plan craft chip ctrl"); tickSeconds(0.2)
+    IsControlKeyDown = ctrlKept
+    local offNow = db.settings.planKindsOff or {}
+    check(offNow.buy and offNow.vendor and not offNow.craft and not offNow.de,
+      "plan filters: Ctrl-click Craft should turn off the other shown tools and leave the hidden one alone")
+    M.Set("disenchant", true); click(pv.reset, "plan reset filters again"); tickSeconds(0.2)
+    check(pv.chips.de:IsShown() and db.settings.planKindsOff == nil, "plan filters: the chip is back with its module and the filters are clear")
   end
   -- Min profit (FAL-318): the box right of Invest saves a minimum (copper); actions under it leave the plan and the
   -- note counts them; a minimum nothing reaches says so; an empty box takes it off

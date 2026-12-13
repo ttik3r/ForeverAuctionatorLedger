@@ -227,6 +227,15 @@ return function(A, eq, fresh, NOW)
   local kindOf = {}
   for _, a in ipairs(fin.actions) do kindOf[a.itemID] = (kindOf[a.itemID] and (kindOf[a.itemID] .. ",") or "") .. a.kind end
   eq(kindOf[601], "de", "the disenchant nets more: it stays alone"); eq(kindOf[605], "vendor", "the vendor pays more: it stays alone")
+  -- a Disenchant the filters hide leaves its item to the vendor deal, which the Vendor chip counts (FAL-443)
+  fin = P.Finish({ actions = {} }, { de = deRows, deSkill = 27, marketOf = dctx.marketOf, hours = 48, cut = 0.05, gold = 1e9,
+    filters = P.Filters({ planKindsOff = { de = true } }),
+    vendor = { { key = "x", itemID = 601, kind = "under", price = 3 * G, vendor = 4 * G, profit = G },
+      { key = "y", itemID = 605, kind = "under", price = G, vendor = 10 * G, profit = 9 * G } } })
+  kindOf = {}
+  for _, a in ipairs(fin.actions) do kindOf[a.itemID] = (kindOf[a.itemID] and (kindOf[a.itemID] .. ",") or "") .. a.kind end
+  eq(kindOf[601], "vendor", "Disenchant off: the vendor deal of its item stands in"); eq(kindOf[605], "vendor", "the other vendor deal stays")
+  eq(fin.kinds.vendor, 2, "the Vendor chip counts both"); eq(fin.hidden >= 1, true, "the disenchants are hidden")
 
   -- ## Minimum return and net: thin and tiny actions are dropped and counted
   local function sells(v) return function() return market({ sell = v }) end end
@@ -411,16 +420,7 @@ return function(A, eq, fresh, NOW)
   eq(fs.risk, "high", "the confidence floor is read"); eq(P.FiltersOn(fs), true, "a filter set: on")
   eq(filters({ planRisk = "low" }).risk, nil, "low is no floor"); eq(filters({ planRisk = 5 }).risk, nil, "junk is no floor")
   eq(filters({ planKindsOff = 7 }).off.craft, nil, "a saved tools-off that is no table is ignored")
-  local sample = { { kind = "buy", confidence = "medium" }, { kind = "craft", confidence = "low" }, { kind = "craft" },
-    { kind = "vendor", confidence = "high" } }
-  local kept, info = P.Filter(sample, nil)
-  eq(#kept, 4, "no filters: every action"); eq(info.hidden, 0, "none hidden"); eq(info.kinds.craft, 2, "counted per tool")
-  kept, info = P.Filter(sample, filters({ planKindsOff = { craft = true } }))
-  eq(#kept, 2, "a tool off hides its rows"); eq(info.hidden, 2, "and counts them"); eq(info.kinds.craft, 2, "the chip still says how many it would show")
-  kept, info = P.Filter(sample, filters({ planRisk = "medium" }))
-  eq(#kept, 2, "medium keeps medium and high (no confidence reads low)"); eq(info.hidden, 2, "the low ones are hidden"); eq(info.kinds.craft, nil, "a tool's count leaves out what the floor hides")
-  kept, info = P.Filter(sample, filters({ planRisk = "high", planKindsOff = { vendor = true } }))
-  eq(#kept, 0, "high only with the one high action's tool off: nothing"); eq(info.hidden, 4, "all four hidden, each once"); eq(info.kinds.vendor, 1, "the vendor chip would show its one")
+  eq(P.Filters({ planKindsOff = { craft = true } }).off.craft, true, "the filters of the settings")
 
   -- through P.Build: a craft (no craft recorded: low), a buy (steady market, high trust: medium) and a vendor deal (high)
   local fin3 = { now = NOW, gold = 1e9, slots = 99, cut = 0, hours = 48, batch = 5, marketOf = function() return deep end,
@@ -454,6 +454,16 @@ return function(A, eq, fresh, NOW)
   local freed = withFilters({ planKindsOff = { craft = true } })
   eq(#freed.steps, 1, "craft off: the slot goes to another action"); eq(freed.steps[1].kind ~= "craft", true, "not the hidden craft")
   fin3.slots, fin3.filters = nil, nil
+  -- a hidden buy leaves its item to the vendor deal: under High, a low-confidence buy of an item that also has a vendor deal
+  local lowBuy = { now = NOW, gold = 1e9, slots = 99, cut = 0, hours = 48, batch = 5, marketOf = function() return deep end,
+    buys = { { itemID = 231, itemName = "Bought", unitPrice = G, qty = 1, units = 1, commodity = true, score = 30, trustLevel = "low" } },
+    vendor = { { key = "fv", itemID = 231, itemName = "Bought", kind = "under", price = G, vendor = 3 * G, profit = 2 * G } } }
+  local LA = P.Build(lowBuy)
+  eq(kindsOf(LA), "buy", "no filter: the buy keeps the item alone"); eq(LA.actions[1].confidence, "low", "a low-trust buy is low confidence")
+  lowBuy.filters = P.Filters({ planRisk = "high" })
+  local LB = P.Build(lowBuy)
+  eq(kindsOf(LB), "vendor", "High confidence: the vendor deal stands in for the hidden buy"); eq(LB.hidden, 1, "the buy is hidden")
+  eq(LB.kinds.vendor, 1, "and the Vendor chip counts the vendor deal"); eq(LB.kinds.buy, nil, "the Buy chip counts none at that floor")
 
   -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)
   fresh()
