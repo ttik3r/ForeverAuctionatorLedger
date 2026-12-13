@@ -1,9 +1,9 @@
--- The Ledger page's chart panel switches between Profit, Gold and Net worth; the title bar gold opens it on Gold and
--- a Net worth row opens it on that character's Net worth.
+-- The Ledger page's chart panel switches between Profit, Gold and Net worth; the title bar net worth (FAL-439) and a Net worth
+-- row open it on Net worth (the row for its character).
 return {
   name = "fal-434-ledger-gold-chart",
-  title = "A player reads their gold and net worth over time on the Ledger page's chart, from the title bar gold and a Net worth row",
-  covers = { "fal-434-ledger-gold-chart" },
+  title = "A player reads their gold and net worth over time on the Ledger page's chart, from the title bar net worth and a Net worth row",
+  covers = { "fal-434-ledger-gold-chart", "fal-439-title-worth" },
   features = { "How it works" },
   boot = { pro = false },
   run = function(P)
@@ -11,10 +11,12 @@ return {
     local view = P.view()
     local page = view.pages.ledger
 
-    P.step("the title bar gold opens the Ledger page on Gold")
+    P.step("the title bar net worth opens the Ledger page on Net worth, and Gold is a click away")
     P.open("activity")
     P.click(view.gold)
-    P.eq(view.page, "ledger", "the title bar gold stays on the Ledger page")
+    P.eq(view.page, "ledger", "the title bar net worth stays on the Ledger page")
+    P.eq(page:ChartView(), "worth", "the chart shows Net worth")
+    P.click(page.chartButtons.gold)
     P.eq(page:ChartView(), "gold", "the chart shows Gold")
     local title = function() return P.Ids.plain(page.panels[2].title:GetText() or "") end
     P.expect(title():find("GOLD", 1, true) and not title():find("PROFIT", 1, true), "the chart is titled for Gold", title())

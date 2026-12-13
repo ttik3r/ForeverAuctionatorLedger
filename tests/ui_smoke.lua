@@ -1855,44 +1855,49 @@ do
   table.remove(db.sales); A.Data.Changed()
   A.UI.SetRange(savedRange); A.UI.ChangedNow(); tickSeconds(0.3)
 end
--- Title bar gold: what the account holds (wallet snapshots); click opens the Ledger page with its chart on Gold, not Market
-do
-  local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time(), A.UI.Extra().realm)
-  check(visible(view.gold) and view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar should show the gold held")
-  check(view.gold:GetRight() <= view.gear:GetLeft(), "the title bar gold should sit left of the cog")
+-- Title bar net worth: what the account is worth (the Ledger page's Net worth TOTAL); click opens the Ledger page with
+-- its chart on Net worth, not Market
+local function titleWorthNow() -- the net worth now on the current realm, for Filters' character or the account
+  local nw = A.Wallet.NetWorth(A.DB.Get(), A.UI.state.char, time() - 86400, time(), A.UI.Extra().realm)
+  return nw[#nw].value
 end
-do -- the tooltip adds the gold waiting in the mailbox (not in the number), only when there is some
+do
+  check(visible(view.gold) and view.gold.text:GetText() == A.Util.CoinsShort(titleWorthNow()), "the title bar should show the net worth")
+  check(view.gold:GetRight() <= view.gear:GetLeft(), "the title bar net worth should sit left of the cog")
+end
+do -- the tooltip splits it into cash, items and the gold waiting in the mailbox (only when there is some)
   local db = A.DB.Get()
   local c = next(db.gold)
   local function tip() view.gold:GetScript("OnEnter")(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
-  check(not tip():find("in the mailbox", 1, true), "the title bar gold tooltip should have no mailbox line without mailbox gold")
-  A.Inventory.SetMailGold(db, c, 123456, time())
   local t = tip()
-  check(t:find("+ " .. A.Util.Coins(123456, true) .. " in the mailbox", 1, true), "the title bar gold tooltip should show the mailbox gold: " .. t)
-  local ws = A.Wallet.Series(db, nil, time() - 86400, time(), A.UI.Extra().realm)
-  check(view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar number should stay cash")
-  local savedChar = A.UI.state.char
-  A.UI.state.char = c .. "-other"
-  check(not tip():find("in the mailbox", 1, true), "another character's mailbox gold is not in the tooltip")
-  A.UI.state.char = savedChar
-  A.Inventory.SetMailGold(db, c, 0, time())
-  check(not tip():find("in the mailbox", 1, true), "an emptied mailbox should leave the tooltip line")
+  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and auctions", 1, true) and not t:find("in the mailbox", 1, true),
+    "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold: " .. t)
+  local before = titleWorthNow()
+  A.Inventory.SetMailGold(db, c, 123456, time()); view:Refresh()
+  t = tip()
+  check(t:find("Gold in the mailbox", 1, true) and t:find(A.Util.Coins(123456, true), 1, true), "the title bar tooltip should show the mailbox gold: " .. t)
+  check(titleWorthNow() == before + 123456 and view.gold.text:GetText() == A.Util.CoinsShort(before + 123456),
+    "the title bar number should count the mailbox gold")
+  A.Inventory.SetMailGold(db, c, 0, time()); view:Refresh()
+  check(not tip():find("in the mailbox", 1, true) and view.gold.text:GetText() == A.Util.CoinsShort(before),
+    "an emptied mailbox should leave the tooltip line and the number")
 end
--- the clock is the harness's: the ticks here are few on purpose, a seeded sale leaves the 30 day range a few seconds after the Activity page opens
-click(view.gold, "title bar gold")
-tickSeconds(0.25); checkNoErrors("title bar gold")
+click(view.gold, "title bar net worth")
+tickSeconds(0.25); checkNoErrors("title bar net worth")
 do
   local lp = view.pages.ledger
   local panel = lp.panels[2]
-  check(view.page == "ledger" and visible(lp.frame), "the title bar gold should open the Ledger page, got " .. tostring(view.page))
-  check(lp:ChartView() == "gold" and visible(lp.goldChart.frame) and not visible(lp.chart.frame),
-    "the title bar gold should show the Ledger chart on Gold")
+  check(view.page == "ledger" and visible(lp.frame), "the title bar net worth should open the Ledger page, got " .. tostring(view.page))
+  check(lp:ChartView() == "worth" and visible(lp.goldChart.frame) and not visible(lp.chart.frame) and lp.chartButtons.worth.selected,
+    "the title bar net worth should show the Ledger chart on Net worth")
+  check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == titleWorthNow() and view.gold.text:GetText() == A.Util.CoinsShort(titleWorthNow()),
+    "the Net worth chart's last value should be the title bar number")
+  click(lp.chartButtons.gold, "Gold"); checkNoErrors("Ledger chart: Gold")
+  check(lp:ChartView() == "gold" and visible(lp.goldChart.frame) and not visible(lp.chart.frame), "the Gold button should show the Gold view")
   local db, now = A.DB.Get(), time()
   local ws = A.Wallet.Series(db, nil, A.Market.StartT(A.UI.Range(), now), now, A.UI.Extra().realm)
   check(#lp.goldChart.spec.points == #ws and #ws > 0 and lp.goldChart.spec.price, "the Gold view should draw the gold held per day of the range")
   check(panel.total:GetText():find(A.Util.CoinsShort(ws[#ws].value), 1, true), "the Gold view's head should show the gold held now")
-  check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == ws[#ws].value and view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value),
-    "the Gold chart's last value should be the title bar number")
   check(visibleTexts():find("YOUR GOLD", 1, true) and not visibleTexts():find("PROFIT CURVE", 1, true), "the Gold view should name itself")
   check(lp.chartButtons.gold.selected and not lp.chartButtons.profit.selected, "the Gold button should read as picked")
   check(lp:Export():match("^[^\n]*") == "Date,Gold,Change", "the Gold view should export Date, Gold, Change")
@@ -1949,7 +1954,7 @@ do
     A.Data.Changed(); tickSeconds(0.25)
     local ws = A.Wallet.Series(db, nil, t - 86400, t, A.UI.Extra().realm)
     local nw = A.Wallet.NetWorth(db, nil, A.Market.StartT(A.UI.Range(), t), t, A.UI.Extra().realm)
-    check(view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar gold should leave out a character on another ruleset")
+    check(view.gold.text:GetText() == A.Util.CoinsShort(nw[#nw].value), "the title bar net worth should leave out a character on another ruleset")
     check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == nw[#nw].value, "the Net worth chart should leave out a character on another ruleset")
     local rows = 0
     for _, e in ipairs(PG.frameOrder()) do
@@ -1982,11 +1987,11 @@ do
     click(lp.chartButtons.profit, "Profit, all characters")
     tickSeconds(0.25)
   end
-  -- the Gold view needs nothing from Market: with the module off the title bar gold stays and still opens it
+  -- the chart needs nothing from Market: with the module off the title bar net worth stays and still opens it
   A.Modules.Set("market", false); view:Refresh()
-  check(visible(view.gold), "the title bar gold should stay with Market off")
-  click(view.gold, "title bar gold, Market off")
-  check(view.page == "ledger" and lp:ChartView() == "gold" and visible(lp.goldChart.frame), "the title bar gold should open Ledger Gold with Market off")
+  check(visible(view.gold), "the title bar net worth should stay with Market off")
+  click(view.gold, "title bar net worth, Market off")
+  check(view.page == "ledger" and lp:ChartView() == "worth" and visible(lp.goldChart.frame), "the title bar net worth should open Ledger Net worth with Market off")
   click(lp.chartButtons.profit, "Profit, Market off")
   A.Modules.Set("market", true); view:Refresh()
 end

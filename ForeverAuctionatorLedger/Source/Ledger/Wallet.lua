@@ -81,13 +81,6 @@ local function mailAt(r, day)
   return d and day - d <= W.MAIL_DAYS and r.days[d] or 0
 end
 
--- Copper waiting in the mailbox of char (nil: every character not ignored) as last read, not older than MAIL_DAYS at now.
-function W.MailGold(db, char, now, realm)
-  local day, sum = W.DayOf(now or time()), 0
-  for _, r in ipairs(mailReadings(db, char, realm)) do sum = sum + mailAt(r, day) end
-  return sum
-end
-
 -- Every day from the first snapshot to today for db[store]: array { uday, value, chars }.
 local function full(db, store, char, now, realm)
   local chars = W.Chars(db, char, store, realm)

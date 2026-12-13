@@ -260,21 +260,25 @@ function UI.CreateLedgerView(parent, opts)
   local dockGear = opts.placeGear ~= nil and not gobInNav
   if dockGear then gear:SetParent(parent); help:SetParent(parent); opts.placeGear(gear, help) end
 
-  -- Gold held (the character picked in Filters, else the account) from the wallet snapshots, docked left of the cog
-  -- in the window's title bar. Click: the Ledger page's chart on Gold.
+  -- Net worth (the character picked in Filters, else the account; the Ledger page's Net worth TOTAL: cash, items and
+  -- auctions after the AH cut, gold in the mailbox), docked left of the cog in the window's title bar. Click: the
+  -- Ledger page's chart on Net worth.
   local gold = CreateFrame("Button", nil, gear:GetParent())
   gold:SetHeight(20)
   gold.text = S.Text(gold, S.FONT_SMALL, "RIGHT", C.text)
   gold.text:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
-  gold:SetScript("OnClick", function() view:SetPage("ledger", "gold") end)
+  gold:SetScript("OnClick", function() view:SetPage("ledger", "worth") end)
   gold:SetScript("OnEnter", function(self)
     self.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-    if not GameTooltip then return end
+    local w = self.worth
+    if not (GameTooltip and w) then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText(UI.state.char or L["All characters"])
-    GameTooltip:AddLine(L["Click: your gold over time"], 0.8, 0.8, 0.8)
-    local mail = A.DB.ready and A.Wallet.MailGold(A.DB.Get(), UI.state.char, time(), UI.Extra().realm) or 0
-    if mail > 0 then GameTooltip:AddLine(L["+ %s in the mailbox"]:format(A.Util.Coins(mail, true)), 0.8, 0.8, 0.8) end
+    GameTooltip:AddDoubleLine(L["Net worth"], A.Util.Coins(w.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Cash"], A.Util.Coins(w.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Items and auctions, after the AH cut"], A.Util.Coins(w.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+    if w.mail > 0 then GameTooltip:AddDoubleLine(L["Gold in the mailbox"], A.Util.Coins(w.mail, true), 0.6, 0.6, 0.6, 1, 1, 1) end
+    GameTooltip:AddLine(L["Click: your net worth over time"], 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
   gold:SetScript("OnLeave", function(self)
@@ -285,13 +289,17 @@ function UI.CreateLedgerView(parent, opts)
   view.gold = gold
   if dockGear and opts.placeGold then opts.placeGold(gold) end
   local function refreshGold(db, now)
-    local ws = A.Wallet.Series(db, UI.state.char, now - 86400, now, UI.Extra().realm) -- the realm the Ledger page's Gold chart uses
-    local v = ws[#ws] and ws[#ws].value
+    local w -- summed as the Ledger page's Net worth TOTAL: same characters, same realm
+    for _, d in ipairs(A.Wallet.PerChar(db, UI.state.char, now, UI.Extra().realm)) do
+      w = w or { value = 0, gold = 0, items = 0, mail = 0 }
+      w.value, w.gold, w.items, w.mail = w.value + d.value, w.gold + d.gold, w.items + d.items, w.mail + (d.mail or 0)
+    end
+    gold.worth = w
     gold.text:SetTextColor(C.text[1], C.text[2], C.text[3])
-    gold.text:SetText(v and A.Util.CoinsShort(v) or "")
+    gold.text:SetText(w and A.Util.CoinsShort(w.value) or "")
     local fs = gold.text
     gold:SetWidth(math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2)
-    gold:SetShown(dockGear and v ~= nil and view.page ~= "setup")
+    gold:SetShown(dockGear and w ~= nil and view.page ~= "setup")
   end
 
   -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
