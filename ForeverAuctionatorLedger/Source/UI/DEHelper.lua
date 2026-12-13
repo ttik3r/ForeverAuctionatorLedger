@@ -156,11 +156,19 @@ local function layout()
   local probe = win.probe
   probe:SetText(U.CoinsShort(99999990000))
   local colW = math.max(COL_MIN, math.ceil(probe.GetUnboundedStringWidth and probe:GetUnboundedStringWidth() or probe:GetStringWidth() or 0) + GAP)
+  -- a header wraps between words, never inside one: the column holds the longest word of either
+  for _, key in ipairs({ "faction", "bw" }) do
+    for word in (win.head[key]:GetText() or ""):gmatch("%S+") do
+      probe:SetText(word)
+      colW = math.max(colW, math.ceil(probe.GetUnboundedStringWidth and probe:GetUnboundedStringWidth() or probe:GetStringWidth() or 0) + GAP)
+    end
+  end
   local w = math.max(W_MIN, 2 * PAD + 10 + ROW_ICON + GAP + NAME_MIN + GAP + 2 * colW + GAP)
   local inner = w - 10 - 2 * PAD -- the inset keeps 4 px on the left and 6 on the right of the window
   win:SetWidth(w)
   probe:SetText("Ag")
-  local rowH = math.max(22, textH(probe) + 8)
+  local lineH = textH(probe)
+  local rowH = math.max(22, lineH + 8)
   local n = state and #state.list or 0
   local shown = math.min(n, ROWS)
   local inset = win.Inset or win
@@ -193,7 +201,7 @@ local function layout()
     local head = win.head
     head.faction:SetWidth(colW)
     head.bw:SetWidth(colW)
-    local hh = math.max(rowH, textH(head.faction), textH(head.bw))
+    local hh = math.max(rowH, 2 * lineH + 2, textH(head.faction), textH(head.bw)) -- up to two lines
     head:SetWidth(inner)
     head:SetHeight(hh)
     head.faction:SetHeight(hh)
