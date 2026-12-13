@@ -166,6 +166,7 @@ SE.NO_CONTROL = {
   cratesView = "the Crates list's own view switch",
   learnScope = "the Can learn list's own scope switch (Can learn now, All recipes)",
   learnProf = "the Can learn list's own profession filter",
+  craftUnlearned = "the Crafts list's own Known recipes only switch (on unless true)",
   activityView = "the Activity page's own view switch",
   farmingView = "the Farming page's own view switch",
   bagsView = "the Bags page's own view switch (Sell action, Stash)",

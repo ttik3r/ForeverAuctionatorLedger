@@ -1,5 +1,5 @@
 -- Tests for FAL-285 / FAL-71: the Farming tab's numbers (Ledger/Farming.lua). Loaded by tests/run.lua.
-return function(A, eq)
+return function(A, eq, fresh, NOW)
   local F = A.Farming
   local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
   local PRICE = { [1] = 100, [2] = 50, [3] = 1000, [4] = 7 }
@@ -264,6 +264,138 @@ return function(A, eq)
     F.MaterialItems(keysOf(keys), classOf)
     eq(asked[1], n1, "a known kind is not asked again"); eq(asked[6], 1, "not even for an item that is no material")
     eq(asked[99], 3, "an item the client has no data for yet is asked again")
+  end
+
+  -- ## Confidence (FAL-454): the weakest of history, volatility, demand and the market checks; trend on the rows
+  do
+    local T, DM = A.Trust, A.DealMath
+    local ok = { { check = "history", status = "ok", text = "h" }, { check = "pushed", status = "ok", text = "p" },
+      { check = "trend", status = "ok", text = "Trend: +2% over 7 days." }, { check = "flood", status = "ok", text = "f" },
+      { check = "fresh", status = "ok", text = "n" } }
+    local function info(o)
+      local i = { days = 20, sigma = 0.05, demand = 10, change = 0.02, checks = ok }
+      for k, v in pairs(o or {}) do i[k] = v end
+      if o and o.sigma == false then i.sigma = nil end
+      if o and o.demand == false then i.demand = nil end
+      if o and o.age == false then i.age = nil end
+      return i
+    end
+    local function level(o) return (F.Confidence(info(o))) end
+    local function check(name, status) return { { check = name, status = status, text = name } } end
+    eq(level(), "high", "a long, steady, selling item with sound checks is high")
+    local _, rank = F.Confidence(info())
+    eq(rank, 3, "high is rank 3")
+    eq(F.Confidence(nil), "low", "no read at all is low"); eq(select(2, F.Confidence(nil)), 1, "low is rank 1")
+    -- history: Trust.HISTORY_GOOD days high, from Trust.SHORT_DAYS medium, under that low
+    eq(level({ days = T.HISTORY_GOOD }), "high", "14 days of prices")
+    eq(level({ days = T.HISTORY_GOOD - 1 }), "medium", "13 days")
+    eq(level({ days = T.SHORT_DAYS }), "medium", "7 days")
+    eq(level({ days = T.SHORT_DAYS - 1 }), "low", "6 days")
+    -- volatility: up to CALM_SIGMA high, under DealMath.MAX_SIGMA medium, else low; unknown is low
+    eq(level({ sigma = F.CALM_SIGMA }), "high", "a calm price")
+    eq(level({ sigma = F.CALM_SIGMA + 0.01 }), "medium", "a swinging price")
+    eq(level({ sigma = DM.MAX_SIGMA - 0.01 }), "medium", "just under the volatile limit")
+    eq(level({ sigma = DM.MAX_SIGMA }), "low", "a volatile price")
+    eq(level({ sigma = false }), "low", "no volatility read")
+    -- demand
+    eq(level({ demand = F.DEMAND_HIGH }), "high", "5 a day"); eq(level({ demand = F.DEMAND_HIGH - 0.1 }), "medium", "just under 5 a day")
+    eq(level({ demand = F.DEMAND_MEDIUM }), "medium", "1 a day"); eq(level({ demand = F.DEMAND_MEDIUM - 0.1 }), "low", "under 1 a day")
+    eq(level({ demand = false }), "low", "no demand read")
+    -- the market checks: a pushed-up price or a supply flood is low; a warning, stale prices or a fast fall medium
+    eq(level({ checks = check("pushed", "bad") }), "low", "a pushed-up price")
+    eq(level({ checks = check("flood", "bad") }), "low", "a supply flood")
+    eq(level({ checks = check("flood", "warn") }), "medium", "a supply warning")
+    eq(level({ checks = check("fresh", "warn") }), "high", "hours since the last scan are a note, not a cap: only DealMath's age caps")
+    eq(level({ age = DM.MAX_AGE }), "high", "prices at the age limit"); eq(level({ age = DM.MAX_AGE + 1 }), "medium", "older prices cap at medium")
+    eq(level({ age = false }), "high", "an unknown age costs nothing")
+    eq(level({ checks = check("trend", "bad") }), "medium", "a fast fall is shown in the trend, and caps at medium")
+    eq(level({ checks = check("trend", "warn") }), "medium", "a falling price")
+    eq(level({ checks = check("pushed", "unknown") }), "high", "a check without data costs nothing: history says the rest")
+    eq(level({ checks = check("history", "bad") }), "high", "the history check is not counted twice: the days are")
+    eq(level({ days = 5, sigma = 0.3 }), "low", "the weakest factor wins")
+
+    -- the reasons: the days, the volatility and what sells, then the checks that are not fine, and the trend always
+    local why = F.Why(info({ days = 9, sigma = 0.6, demand = 2.5, checks = { ok[2], ok[3], { check = "flood", status = "bad", text = "Supply flood: x" },
+      { check = "fresh", status = "unknown", text = "no prices" } } }))
+    local texts, statuses = {}, {}
+    for i, r in ipairs(why) do texts[i], statuses[i] = r.text, r.status end
+    eq(#why, 5, "days, volatility, demand, trend and the flood: not the ok pushed check or the unknown fresh one")
+    eq(texts[1], "9 of the last 30 days have a price.", "days of history"); eq(statuses[1], "warn", "9 days is a warning")
+    eq(texts[2]:find("Volatile price", 1, true) ~= nil and texts[2]:find("60%", 1, true) ~= nil, true, "volatility: " .. texts[2]); eq(statuses[2], "bad", "and bad")
+    eq(texts[3], "Sells slowly: 2.5 a day.", "demand"); eq(statuses[3], "warn", "a slow seller is a warning")
+    eq(texts[4], "Trend: +2% over 7 days.", "the trend is always listed"); eq(statuses[4], "ok", "ok")
+    eq(texts[5], "Supply flood: x", "a check that is not fine is listed"); eq(statuses[5], "bad", "as bad")
+    -- the age of the prices is a note: ok within DealMath's limit, a warning past it
+    local function freshLine(age)
+      for _, r in ipairs(F.Why(info({ age = age, checks = { { check = "fresh", status = "warn", text = "Stale prices: newest is 9 hours old." } } }))) do
+        if r.text:find("Stale prices", 1, true) then return r.status end
+      end
+    end
+    eq(freshLine(1), "ok", "9 hours old is a note"); eq(freshLine(DM.MAX_AGE + 1), "warn", "past the age limit it is a warning")
+    local nowhy = F.Why(nil)
+    eq(#nowhy, 3, "no read: days, volatility and demand, each unknown or none")
+    eq(nowhy[1].text, "0 of the last 30 days have a price.", "no days"); eq(nowhy[2].status, "bad", "no volatility is bad")
+    eq(nowhy[3].text:find("unknown", 1, true) ~= nil, true, "no demand is unknown")
+
+    -- from real price series: a steady 20-day series is high and flat, a slide shows as a falling trend
+    local M = A.Market
+    local day0, now = M.Day0(), NOW or time()
+    local today = M.DayOf(now, day0)
+    local function series(fn)
+      local c = {}
+      for i = 1, 20 do c[today - 20 + i] = { c = fn(i), a = 50 } end
+      return c
+    end
+    local function read(candles, demand)
+      local ctx = T.Build(candles, nil, now, day0)
+      ctx.perDay = demand
+      return { days = ctx.days, sigma = 0.05, demand = demand, change = ctx.change, checks = T.Valuation(ctx, true), ctx = ctx }
+    end
+    local steady = read(series(function() return 1000 end), 10)
+    eq(F.Confidence(steady), "high", "a steady series")
+    near(steady.change, 0, "no trend")
+    local slide = read(series(function(i) return i <= 13 and 1300 or 1300 - (i - 13) * 100 end), 10)
+    eq(slide.change < -0.25, true, "a slide of a quarter or more over 7 days: " .. tostring(slide.change))
+    eq(F.Confidence(slide), "medium", "a falling price lowers the confidence to medium only: it has its own column")
+    eq(read(series(function() return 1000 end), nil).days, 20, "twenty days read")
+    -- statuses at grading time, the words only when a tooltip asks
+    eq(steady.checks[1].text, nil, "a graded read carries no words")
+    local texts = {}
+    for _, r in ipairs(F.Why(slide)) do texts[#texts + 1] = r.text end
+    eq(table.concat(texts, "\n"):find("Falling", 1, true) ~= nil, true, "Why builds the trend's words from the context: " .. table.concat(texts, " | "))
+    eq(read({}, 10).change, nil, "no prices: no trend"); eq(F.Confidence(read({}, 10)), "low", "and low confidence")
+
+    -- rows: Materials and What to gather carry the trend and confidence, and still rank by gold a day
+    F.ResetKinds()
+    local good, weak = info(), info({ days = 3, change = -0.1 })
+    local function keysOf(list) local i = 0; return function() i = i + 1; return list[i] end end
+    local classOf = function() return 7, 9 end
+    local reads = 0
+    local items = F.MaterialItems(keysOf({ "1", "2" }), classOf)
+    local rows = F.Gatherables(items, { price = function() return 100 end,
+      normal = function() return 100 end, demand = function(id) return id == 1 and 10 or 20 end,
+      assess = function(id) reads = reads + 1; return id == 1 and good or weak end })
+    eq(reads, 2, "one read per item")
+    eq(#rows, 2, "a low-confidence row is not hidden"); eq(rows[1].itemID, 2, "and it still ranks by gold a day (the most gold first)")
+    eq(rows[1].conf, "low", "its confidence"); eq(rows[1].confRank, 1, "its rank"); near(rows[1].trend, -0.1, "its trend")
+    eq(rows[1].info, weak, "the read it was graded on, for the tooltip")
+    eq(rows[2].conf, "high", "the other is high"); near(rows[2].trend, 0.02, "with its trend")
+    rows = F.Gatherables(F.MaterialItems(keysOf({ "1" }), classOf), { price = function() return 100 end, normal = function() return 100 end })
+    eq(rows[1].conf, "low", "no read at all: low"); eq(rows[1].trend, nil, "and no trend")
+    local G = F.Gathering({ rec(0, 1, { guid = "a", zone = "Here" }), rec(1, 2, { guid = "b", zone = "Here" }) }, { price = price })
+    local wt = F.WhatToGather(G, F.Scope(G, "Here"), { price = function() return 10 end, demand = function(id) return id == 1 and 1 or 9 end,
+      assess = function(id) return id == 1 and good or weak end })
+    eq(#wt.here, 2, "both items listed"); eq(wt.here[1].itemID, 2, "the one with the most gold a day first, low confidence or not")
+    eq(wt.here[1].conf, "low", "its confidence"); near(wt.here[1].trend, -0.1, "its trend"); eq(wt.here[2].conf, "high", "the other's")
+    -- only the rows kept are read: the elsewhere list is trimmed to F.ELSEWHERE before anything is assessed
+    local recs = { rec(0, 1, { guid = "h", zone = "Here" }) }
+    for i = 1, F.ELSEWHERE + 5 do recs[#recs + 1] = rec(i, 100 + i, { guid = "e" .. i, zone = "Far" }) end
+    local G2 = F.Gathering(recs, { price = price })
+    local read = {}
+    local wt2 = F.WhatToGather(G2, F.Scope(G2, "Here"), { price = function(id) return id end, demand = function() return 1 end,
+      assess = function(id) read[#read + 1] = id; return good end })
+    eq(#wt2.elsewhere, F.ELSEWHERE, "trimmed"); eq(#read, 1 + F.ELSEWHERE, "one read per kept row, none for the trimmed ones")
+    eq(wt2.elsewhere[1].itemID, 100 + F.ELSEWHERE + 5, "the best by gold a day kept")
   end
 
   -- ## Watch these: a Market group for each kind, made once, then only the new items are added

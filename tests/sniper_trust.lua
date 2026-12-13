@@ -42,6 +42,11 @@ return function(A, eq, fresh, NOW)
   -- a listing above the resell value after the cut has no margin
   r = T.Assess(ctx, 980, 0.05)
   eq(check(r, "margin").status, "bad", "no margin after the cut")
+  -- a craft's product: no margin check (its price is its materials), the other checks stay (FAL-447)
+  r = T.Assess(ctx, 980, 0.05, { noMargin = true })
+  eq(check(r, "margin"), nil, "noMargin: no margin check")
+  eq(#r.checks, 8, "noMargin: the other checks report")
+  eq(r.level, "high", "noMargin: a price equal to the resell value does not lower the trust")
 
   -- ## Falling price: negative 7-day slope of the close
   local falling = series(20, function(i) if i <= 13 then return 1300, 50 end return 1300 - (i - 13) * 100, 50 end)
@@ -53,6 +58,31 @@ return function(A, eq, fresh, NOW)
   r = T.Assess(T.Build(easing, nil, NOW, day0, seller, calm), 600, 0.05)
   eq(check(r, "trend").status, "warn", "gentle fall is a warning")
   eq(check(T.Assess(ctx, 700, 0.05), "trend").status, "ok", "flat trend ok")
+
+  -- ## Valuation: the market-only checks (no listing price, seller or record), for valuing what you gather
+  do
+    local names = {}
+    local v = T.Valuation(T.Build(flat, nil, NOW, day0))
+    for i, c in ipairs(v) do names[i] = c.check; eq(type(c.text) == "string" and #c.text > 0, true, "reason text for " .. c.check) end
+    eq(table.concat(names, ","), "history,pushed,trend,flood,fresh", "only the checks that read the market")
+    for _, c in ipairs(v) do eq(c.status, "ok", "a steady, supplied market is ok: " .. c.check) end
+    local function of(list, name) for _, c in ipairs(list) do if c.check == name then return c end end end
+    eq(of(T.Valuation(T.Build(falling, nil, NOW, day0)), "trend").status, "bad", "a steep fall is bad in a valuation too")
+    eq(of(T.Valuation(T.Build({}, nil, NOW, day0)), "history").status, "unknown", "no prices: history unknown")
+    -- quiet: the same statuses and points, no words
+    local loud, quiet = T.Valuation(T.Build(falling, nil, NOW, day0)), T.Valuation(T.Build(falling, nil, NOW, day0), true)
+    for i, c in ipairs(loud) do
+      eq(quiet[i].check, c.check, "same checks"); eq(quiet[i].status, c.status, "same status: " .. c.check); eq(quiet[i].points, c.points, "same points: " .. c.check)
+      eq(quiet[i].text, nil, "no text: " .. c.check)
+    end
+    -- the market's sales a day: a flood counts days of them (not "your" sales)
+    local ctx = T.Build(series(20, function() return 1000, nil end), nil, NOW, day0, nil, { listed = 80 })
+    ctx.perDay = 1
+    local fl = of(T.Valuation(ctx), "flood")
+    eq(fl.status, "warn", "80 listed at 1 a day is 80 days of sales"); eq(has(fl.text, "days of sales"), true, "market wording: " .. fl.text)
+    eq(has(fl.text, "your sales"), false, "not your sales")
+    eq(of(T.Valuation(ctx, true), "flood").status, "warn", "quiet gives the same status")
+  end
 
   -- ## Supply flood: listed now vs the usual listed quantity, or vs your sales per day
   r = T.Assess(T.Build(flat, nil, NOW, day0, seller, { listed = 200, listings = depth(3, 700) }), 700, 0.05)
@@ -112,6 +142,14 @@ return function(A, eq, fresh, NOW)
   r = T.Assess(T.Build(big, nil, NOW, day0, busy, { listed = 5000, listings = depth(3, 140000) }), 140000, 0.05)
   eq(check(r, "pushed").status, "ok", "high volume: not pushed")
   eq(r.resell, 150000, "high volume resell capped at 1.5x the 30-day usual")
+  -- Valuation: a busy market (ctx.perDay = what it sells a day) is not pushed either; the same prices with no sales read are
+  do
+    local ctx = T.Build(big, nil, NOW, day0)
+    local function pushedOf() for _, c in ipairs(T.Valuation(ctx, true)) do if c.check == "pushed" then return c.status end end end
+    eq(pushedOf(), "bad", "a jump with no sales read is pushed")
+    ctx.perDay = 150
+    eq(pushedOf(), "ok", "the same jump on a busy market is not")
+  end
 
   -- ## Freshness: points off by price age (candle sample time when stored)
   local stale = series(20, function() return 1000, 50 end)
