@@ -3676,6 +3676,60 @@ do
     A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (data back)"); tickSeconds(0.4)
     check(first and dp.rows[1] and dp.rows[1].recipeID == first.recipeID, "the craft is back once its data is trusted")
   end
+  -- FAL-447: Known recipes only (on by default) lists the recipes a character knows; off adds the ones no character knows
+  -- (Unlearned in Known by), and their detail says what the recipe costs and in how many crafts it pays back
+  do
+    local RS, db = A.RecipeSources, A.DB.Get()
+    local set = db.settings
+    local base = dp.rows[1]
+    local taught = {}
+    for k, v in pairs(RS.Get(db, 2598)) do taught[k] = v end
+    taught.cost = 5000
+    local realUnlearned = RS.Unlearned
+    RS.Unlearned = function()
+      return { { id = -9001, itemID = 2598, row = taught, can = { "Tester-Realm" },
+        recipe = { o = base.recipe.o, q = base.recipe.q, r = base.recipe.r, p = base.recipe.p } } }
+    end
+    A.Data.Changed(); dp:Refresh(); tickSeconds(0.3)
+    check(visible(dp.knownButton) and dp.knownButton:GetText() == "Known recipes only", "Crafts should show the Known recipes only button")
+    check(visibleTexts():find("KNOWN BY", 1, true) and visibleTexts():find("TRUST", 1, true), "the crafts list should head Known by and Trust")
+    check(not visibleTexts():find("RECIPE", 1, true) and not visibleTexts():find("PAYS BACK", 1, true), "Recipe and Pays back columns belong to the unlearned view")
+    local known
+    for _, r in ipairs(dp.rows) do
+      check(not r.unlearned, "with Known recipes only on, no row is unlearned")
+      if r.who or r.trust then known = r end
+    end
+    check(known and known.trust, "a known row carries the trust of its product")
+    click(dp.knownButton, "Known recipes only (off)"); tickSeconds(0.4)
+    checkNoErrors("crafts known off")
+    check(set.craftUnlearned == true, "the button should turn Known recipes only off")
+    dp.clist.sortKey, dp.clist.sortAsc = "recipePrice", true; dp:Refresh(); tickSeconds(0.2)
+    local un
+    for _, r in ipairs(dp.rows) do if r.unlearned then un = r end end
+    check(un and un.recipePrice and un.recipePrice <= 5000 and un.payback == RS.Payback(un.recipePrice, un.profit), "the unlearned craft should have a recipe price and payback")
+    local shownTexts = visibleTexts()
+    check(shownTexts:find("Unlearned", 1, true), "the list should show Unlearned in Known by (rows " .. #dp.rows .. ", drawn " .. tostring(rowWhere(function(d) return d.unlearned end) ~= nil) .. "): " .. shownTexts:sub(1, 900))
+    check(shownTexts:find("RECIPE", 1, true) and shownTexts:find("PAYS", 1, true), "the list should head Recipe and Pays back")
+    for _, r in ipairs(dp:PlanCrafts()) do check(not r.unlearned, "Plan must not weigh an unlearned craft") end
+    click(rowWhere(function(d) return d.unlearned end), "unlearned craft row"); tickSeconds(0.2)
+    local t = visibleTexts()
+    check(dp.craftDetail.frame:IsShown() and t:find("Unlearned recipe:", 1, true) and t:find("Recipe costs ", 1, true)
+      and t:find("Pays back: ", 1, true), "the unlearned craft's detail should say the recipe price and payback: " .. t)
+    check(t:find("Sale options:", 1, true) and t:find("vendor", 1, true), "the detail should compare the AH with the vendor")
+    checkNoErrors("unlearned craft detail")
+    dp:CloseCraft()
+    click(dp.knownButton, "Known recipes only (on)"); tickSeconds(0.4)
+    check(not set.craftUnlearned, "the button should turn Known recipes only back on")
+    for _, r in ipairs(dp.rows) do check(not r.unlearned, "Known recipes only on hides the unlearned craft again") end
+    check(not rowWhere(function(d) return d.unlearned end), "no unlearned row is drawn when Known recipes only is on")
+    click(rowWhere(function(d) return d.recipe ~= nil end), "known craft row"); tickSeconds(0.2)
+    t = visibleTexts()
+    check(t:find("Sale options:", 1, true) and not t:find("Unlearned recipe:", 1, true), "a known craft's detail has sale options and no recipe line")
+    dp:CloseCraft()
+    RS.Unlearned = realUnlearned
+    dp.clist.sortKey, dp.clist.sortAsc = "profit", false
+    A.Data.Changed(); dp:Refresh(); tickSeconds(0.2); checkNoErrors("crafts known filter end")
+  end
   -- Min profit hides recipes under it; off brings every row back
   do
     local before, st, below = #dp.rows, A.DB.Get().settings, 0
@@ -3717,7 +3771,8 @@ do
     check(arow, "the dummy recipes have a craft priced from Auctionator alone")
     if arow then
       arow:GetScript("OnEnter")(arow); local tip = tipText(); GameTooltip:Hide()
-      check(tip:find("per craft", 1, true) and not tip:find("Prices from", 1, true),
+      -- the trust lines may say "Prices from today."; the Prices from line names sources
+      check(tip:find("per craft", 1, true) and not tip:gsub("Prices from today", ""):find("Prices from", 1, true),
         "an all-Auctionator craft's tooltip should have no Prices from line: " .. tip)
       local rec, H, Mk, Cost = arow._pgData.recipe, A.History, A.Market, A.Cost
       local mat, realHome, realFair, realBasis = rec.r[1][1], H.HomePrice, Mk.FairPrice, Cost.Basis
@@ -3971,6 +4026,11 @@ do
     { "missing price", row, A.Crafting.Breakdown(row.recipe, function(id) if id ~= row.recipe.r[1][1] then return priced(id) end end, 0.05, priced, { heldOf = function() return 0 end }) },
     { "eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -1 },
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "unlearned eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 0, recipeID = -2,
+        unlearned = true, recipePrice = 123456, payback = 12, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598), can = { "Alpha-Realm", "Beta-Realm" }, ah = 120000 } },
+      A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "unlearned", { itemName = "Potion", itemID = row.itemID, recipe = row.recipe, canCraft = 0, recipeID = -3,
+        unlearned = true, recipePrice = 5000, payback = 1, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598) } }, dp:CraftBreakdown(row) },
   }
   check(cases[2][3].profit == nil and cases[2][3].reason, "the missing-price breakdown should have no profit")
   Sk.ApplyTextSize(3)
@@ -3983,7 +4043,7 @@ do
       local where = skin .. " " .. c[1]
       checkNoErrors("craft detail " .. where)
       local page, shown = rect(cd.frame), {}
-      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
       for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
       for _, f in ipairs(frames) do

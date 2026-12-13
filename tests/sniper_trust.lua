@@ -42,6 +42,11 @@ return function(A, eq, fresh, NOW)
   -- a listing above the resell value after the cut has no margin
   r = T.Assess(ctx, 980, 0.05)
   eq(check(r, "margin").status, "bad", "no margin after the cut")
+  -- a craft's product: no margin check (its price is its materials), the other checks stay (FAL-447)
+  r = T.Assess(ctx, 980, 0.05, { noMargin = true })
+  eq(check(r, "margin"), nil, "noMargin: no margin check")
+  eq(#r.checks, 8, "noMargin: the other checks report")
+  eq(r.level, "high", "noMargin: a price equal to the resell value does not lower the trust")
 
   -- ## Falling price: negative 7-day slope of the close
   local falling = series(20, function(i) if i <= 13 then return 1300, 50 end return 1300 - (i - 13) * 100, 50 end)
