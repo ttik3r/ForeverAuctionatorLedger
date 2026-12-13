@@ -910,7 +910,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     cfSummary:SetText(table.concat(lines, "\n"))
     local rows = {}
     for i, r in ipairs(d.items) do
-      local name = GetItemInfo and GetItemInfo(r.itemID)
+      local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+      local name = get and get(r.itemID)
       rows[i] = { itemName = name or A.L["item %s"]:format(r.itemID), itemID = r.itemID, made = r.made, sold = r.sold, held = r.held,
         profit = r.profit, estimated = r.estimated, perHour = r.perHour }
     end

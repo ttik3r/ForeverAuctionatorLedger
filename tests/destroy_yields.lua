@@ -173,6 +173,18 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("LOOT_OPENED")
   local de = db.destroys[#db.destroys]
   eq(de.method, "de", "disenchant recorded"); eq(de.srcItemID, 555, "source from the target name"); eq(de.srcQty, 1, "one item"); eq(de.q, 3, "quality"); eq(de.il, 41, "item level")
+  -- the Forever client: C_Item only, no global GetItemInfo or GetItemInfoInstant; quality and level are still kept
+  timeNow = 100; REC.Reset()
+  local itemGlobals, savedItem = { GetItemInfoInstant, GetItemInfo }, C_Item
+  C_Item = { GetItemInfoInstant = itemGlobals[1], GetItemInfo = itemGlobals[2] }
+  GetItemInfoInstant, GetItemInfo = nil, nil
+  A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "Sword", "g", 13262)
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 13262)
+  A.Events.Dispatch("LOOT_OPENED")
+  local deC = db.destroys[#db.destroys]
+  eq(deC ~= de, true, "C_Item only: the disenchant recorded")
+  eq(deC.srcItemID, 555, "C_Item only: source from the target name"); eq(deC.q, 3, "C_Item only: quality"); eq(deC.il, 41, "C_Item only: item level")
+  GetItemInfoInstant, GetItemInfo, C_Item = itemGlobals[1], itemGlobals[2], savedItem
 
   C_Container, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, GetTime, GetItemInfoInstant, GetItemInfo =
     nil, nil, nil, nil, nil, nil, nil, nil, nil

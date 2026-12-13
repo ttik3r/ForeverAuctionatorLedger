@@ -134,6 +134,36 @@ return function(A, eq, fresh, NOW)
   GetItemInfo = realInfo
   eq(rawequal(other, IS.Destroy({ itemID = 6, link = l1 }, NOW)), false, "another level is another entry")
 
+  -- ## The Forever client has C_Item.GetItemInfo and no global GetItemInfo: the table's materials, not Auctionator's price
+  price[STRANGE], price[LASTRAL], price[SGLIM] = 100, 1000, 400
+  fresh(); IS.Invalidate()
+  local globalInfo, savedItem = GetItemInfo, C_Item
+  GetItemInfo, C_Item = nil, { GetItemInfo = globalInfo }
+  d = IS.Destroy(item, NOW)
+  GetItemInfo, C_Item = globalInfo, savedItem
+  eq(d and d.source, "estimate", "C_Item only: the table's estimate")
+  eq(d and d.mats and #d.mats, 3, "C_Item only: the tooltip lists the three materials")
+
+  -- ## Gear the client flags as not disenchantable (Data/NoDisenchant.lua): Greater Magic Wand has no disenchant value,
+  -- not the table's and not Auctionator's, and no deal row
+  local WAND = 11288
+  local wandInfo = { name = "Greater Magic Wand", quality = 2, ilvl = 23, classID = 2, subclassID = 19, equipLoc = "INVTYPE_RANGEDRIGHT", vendor = 0 }
+  eq(DD.Disenchantable(wandInfo, WAND), false, "the flagged wand is not disenchantable")
+  eq(DD.Disenchantable(wandInfo, 6), true, "the same facts on an unflagged item are")
+  local coifInfo = GetItemInfo
+  function GetItemInfo() return "Greater Magic Wand", nil, 2, 23, nil, nil, nil, nil, "INVTYPE_RANGEDRIGHT", nil, nil, 2, 19 end
+  IS.Invalidate()
+  eq(IS.Destroy({ itemID = WAND }, NOW), nil, "the wand: no disenchant value, Auctionator's included")
+  GetItemInfo = function() end
+  IS.Invalidate()
+  eq(IS.Destroy({ itemID = WAND }, NOW), nil, "the wand while the client has not loaded it: still none")
+  GetItemInfo = coifInfo
+  local wandRows = DD.Compute({ db = A.DB.Get(), now = NOW, ah = "faction", keys = { tostring(WAND) }, infoOf = function() return wandInfo end,
+    priceOf = function(key, ah) if key == tostring(WAND) then return 1 end return DD.PriceAt(key, ah, A.DB.Get(), NOW, { kind = "item", itemID = tonumber(key) }) end,
+    marketOf = function(id) return price[id] and { ok = true, sell = price[id], demand = math.huge, listed = 0, deposit = 0 } or nil end,
+    ageOf = function() return 0 end })
+  eq(#wandRows, 0, "the deals leave the wand out")
+
   -- ## Alt and Ctrl presses rebuild the tooltip only when a line uses that key
   local refreshed, savedTip = 0, GameTooltip
   GameTooltip = { IsShown = function() return true end, GetItem = function() return "x", "y" end,

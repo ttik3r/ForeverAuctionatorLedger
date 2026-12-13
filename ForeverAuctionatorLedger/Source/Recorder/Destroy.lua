@@ -76,7 +76,7 @@ local function onSent(_, unit, target, _, spellID)
   local src
   target = U.ReadableString(target, "destroy target")
   if target then
-    local id = safe(GetItemInfoInstant, target)
+    local id = safe((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, target)
     if type(id) == "number" then src = id end
   end
   pend = { method = method, spellID = spellID, before = bagCounts(), srcItemID = src, t = now() }
@@ -114,7 +114,7 @@ local function itemSlots()
 end
 
 local function qualityLevel(itemID)
-  local _, _, quality, ilvl = safe(GetItemInfo, itemID)
+  local _, _, quality, ilvl = safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, itemID)
   if type(quality) == "number" and type(ilvl) == "number" then return quality, ilvl end
 end
 
