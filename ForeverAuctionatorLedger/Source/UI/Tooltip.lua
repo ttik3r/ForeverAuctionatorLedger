@@ -150,18 +150,18 @@ function builders.trendVol(S, Mk, cfg, now)
   if not Mk then return nil end
   local label = C_GREY .. L["Trend %s"]:format(IS.PeriodLabel(cfg.period)) .. C_END
   if not Mk.enough then
-    return label .. "  " .. C_GREY .. L["Not enough history (%d/%d)"]:format(Mk.n, Mk.need) .. C_END
+    return { text = label, right = C_GREY .. L["Not enough history (%d/%d)"]:format(Mk.n, Mk.need) .. C_END }
   end
   local col = Mk.dir == "up" and C_UP or (Mk.dir == "down" and C_DOWN or C_GREY)
   local words = { up = L["Up"], down = L["Down"], stable = L["Stable"] }
-  local parts = { label .. " " .. col .. words[Mk.dir] .. string.format(" %+.1f%%", Mk.pct) .. C_END }
+  local rows = { { text = label, right = col .. words[Mk.dir] .. string.format(" %+.1f%%", Mk.pct) .. C_END } }
   if Mk.listedNow then
-    local v = C_GREY .. L["Listed"] .. " " .. C_END .. num(Mk.listedNow)
-    if Mk.avgListed then v = v .. " " .. L["(avg %s)"]:format(num(Mk.avgListed)) end
-    parts[#parts + 1] = v
+    local v = num(Mk.listedNow)
+    if Mk.avgListed then v = v .. " " .. C_GREY .. L["(avg %s)"]:format(num(Mk.avgListed)) .. C_END end
+    rows[#rows + 1] = { text = C_GREY .. L["Listed"] .. C_END, right = v }
   end
-  if Mk.lowSupply then parts[#parts + 1] = C_LOW .. L["Low supply"] .. C_END end
-  return join(parts)
+  if Mk.lowSupply then rows[#rows + 1] = C_LOW .. L["Low supply"] .. C_END end
+  return rows
 end
 
 -- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(estimate)" when it is
@@ -169,32 +169,33 @@ end
 -- from Auctionator's scans (ScanDiff) when the item has any stored, and the stop-posting flag of the last 30 days
 -- (Results.StopOf).
 function builders.rate(S)
-  local parts = {}
+  local rows = {}
   local c = S.exposure
   if c then
     local badge = S.confidence or (c.confidence == "inferred" and L["estimate"] or nil)
-    parts[#parts + 1] = L["%sSell chance%s %d%% in %dh%s"]:format(C_GREY, C_END, U.Round(c.chance * 100),
-      c.horizon, badge and (" " .. C_GREY .. "(" .. badge .. ")" .. C_END) or "")
-    if c.speed then parts[#parts + 1] = C_GREY .. L["Speed"] .. C_END .. " " .. A.ScanDiff.Text(c.speed) end
+    rows[#rows + 1] = { text = C_GREY .. L["Sell chance"] .. (badge and (" (" .. badge .. ")") or "") .. C_END,
+      right = string.format("%d%% ", U.Round(c.chance * 100)) .. C_GREY .. "(" .. L["%sh"]:format(c.horizon) .. ")" .. C_END }
+    if c.speed then rows[#rows + 1] = { text = C_GREY .. L["Speed"] .. C_END, right = A.ScanDiff.Text(c.speed) } end
   end
-  if S.stop then parts[#parts + 1] = C_DOWN .. L["Stop posting"] .. C_END .. " " .. C_GREY .. L["(%s, 30 days)"]:format(S.stop) .. C_END end
-  return join(parts)
+  if S.stop then rows[#rows + 1] = { text = C_DOWN .. L["Stop posting"] .. C_END, right = C_GREY .. L["(%s, 30 days)"]:format(S.stop) .. C_END } end
+  return #rows > 0 and rows or nil
 end
 
--- "Market value 12g 5s   Volatility 6% steady   Volume 340/day". S.value = Market.ComputeValue result.
+-- Market value (value right), Volatility and Volume rows. S.value = Market.ComputeValue result.
 function T.MarketText(v)
   if not v or not v.value then return nil end
-  local parts = { C_GREY .. L["Market value"] .. " " .. C_END .. money(v.value) }
+  local left = C_GREY .. L["Market value"] .. C_END
   if v.source == "current" or v.source == "thin" then
-    parts[1] = parts[1] .. " " .. C_GREY .. L["(current price, %s/%s days of history)"]:format(v.days, A.Market.VALUE_MIN_DAYS) .. C_END
+    left = left .. " " .. C_GREY .. L["(current price, %s/%s days of history)"]:format(v.days, A.Market.VALUE_MIN_DAYS) .. C_END
   end
+  local rows = { { text = left, right = money(v.value) } }
   if v.volatility then
     local word, col = A.Market.VolatilityLabel(v.volatility)
     local rgb = col == "green" and C_UP or (col == "red" and C_DOWN or C_LOW)
-    parts[#parts + 1] = L["%sVolatility%s %s%.0f%% %s%s"]:format(C_GREY, C_END, rgb, v.volatility, word, C_END)
+    rows[#rows + 1] = { text = C_GREY .. L["Volatility"] .. C_END, right = rgb .. string.format("%.0f%% %s", v.volatility, word) .. C_END }
   end
-  if v.volume then parts[#parts + 1] = L["%sVolume%s %s/day"]:format(C_GREY, C_END, num(v.volume)) end
-  return join(parts)
+  if v.volume then rows[#rows + 1] = { text = C_GREY .. L["Volume"] .. C_END, right = L["%s/day"]:format(num(v.volume)) } end
+  return rows
 end
 
 function builders.market(S) return T.MarketText(S.value) end
@@ -338,14 +339,14 @@ end
 
 function builders.bagSlot(S) return T.BagSlotText(S.bagSlot) end
 
--- "AH beats disenchant 4g 40s by 12g 61s": the verdict's runner-up and the margin. v = Verdict.Compute result;
+-- "AH beats vendor" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
 -- nil without a runner-up (nothing to compare).
 local WAY_NAME = { ah = L["AH"], vendor = L["vendor"], de = L["disenchant"] }
 local WAY_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["Vendor"], de = "|cffa335ee" .. L["Disenchant"] }
 function T.RunnerUpText(v)
   if not (v and v.runner) then return nil end
-  return L["%s%s %sbeats%s %s %s %sby%s %s%s%s"]:format(WAY_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner],
-    money(v.runnerNet), C_GREY, C_END, C_UP, money(v.margin), C_END)
+  return { text = L["%s%s %sbeats%s %s %s"]:format(WAY_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
+    right = C_UP .. "+" .. money(v.margin) .. C_END }
 end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
@@ -376,7 +377,8 @@ function T.ConvertText(v)
   return L["Worth more as %s %s(%s+%s%s each after the cut)%s"]:format(name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
 end
 
--- "Disenchant 1g 20s (estimate)" then one indented line per material: "4-6 Strange Dust  75%  12s each". d =
+-- "Disenchant (estimate)" with the value right, then one indented row per material: icon, name in its quality colour, dim
+-- "4-6x 75%", and the line's expected value right. d =
 -- ItemStats.Destroy result: the one disenchant value (after the AH cut, as the deals and the bag advisor show it) and
 -- its source: "estimate" (the static table), "your N casts" (measured) or "Auctionator" (its own price; when our yield is known
 -- but none of its materials is priced, its materials and chances are listed too, as "Auctionator, materials not priced").
@@ -386,17 +388,35 @@ local function rangeText(lo, hi)
   if lo == hi then return n(lo) end
   return n(lo) .. "-" .. n(hi)
 end
+-- The item's inline icon, "" while the client has not loaded it.
+local function itemIcon(id)
+  local get = C_Item and C_Item.GetItemIconByID or GetItemIcon
+  if not get then return "" end
+  local ok, icon = pcall(get, id)
+  if ok and icon then return "|T" .. icon .. ":0|t " end
+  return ""
+end
 function T.DisenchantLines(d)
   if not (d and d.net and d.source) then return nil end
   local src = d.source == "measured" and L["your %d casts"]:format(d.deN or 0)
     or d.source == "estimate" and L["estimate"]
     or d.mats and L["Auctionator, materials not priced"] or "Auctionator"
-  local out = { L["%sDisenchant%s %s %s(%s)%s"]:format(C_GREY, C_END, money(d.net), C_GREY, src, C_END) }
+  local out = { { text = C_GREY .. L["Disenchant"] .. " (" .. src .. ")" .. C_END, right = money(d.net) } }
+  local keep = d.ah and 1 - U.Cut(d.ah) or 1 -- rows after the AH cut, like the header
+  local function qualityColor(id)
+    local ok, q = pcall(C_Item and C_Item.GetItemQualityByID or error, id)
+    local c = ok and q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+    local hex = c and c.hex
+    return hex and (hex:sub(1, 2) == "|c" and hex or "|c" .. hex) or C_WHITE
+  end
   for _, m in ipairs(d.mats or {}) do
     local name = (A.Market.NameOf and A.Market.NameOf(m.id)) or L["item %s"]:format(m.id)
-    local price = m.price and m.price > 0 and L["%s each"]:format(money(m.price)) or (C_GREY .. L["no price"] .. C_END)
-    out[#out + 1] = L["%s%s %s   %s%d%%%s   %s"]:format(T.DE_INDENT, rangeText(m.low or m.qty, m.high or m.qty), name,
-      C_GREY, U.Round(m.chance * 100), C_END, price)
+    local color = qualityColor(m.id)
+    local lo, hi = m.low or m.qty, m.high or m.qty
+    local value = m.price and m.price > 0 and money(U.Round(m.price * (m.qty or (lo + hi) / 2) * m.chance * keep))
+      or (C_GREY .. L["no price"] .. C_END)
+    out[#out + 1] = { text = T.DE_INDENT .. itemIcon(m.id) .. color .. name .. C_END .. " " .. C_GREY
+      .. rangeText(lo, hi) .. "x " .. U.Round(m.chance * 100) .. "%" .. C_END, right = value }
   end
   return out
 end
@@ -420,16 +440,16 @@ function T.AHLowestText(a, now)
   local parts = {}
   if a.listed then parts[#parts + 1] = L["%d listed"]:format(a.listed) end
   if a.t then parts[#parts + 1] = L["%s ago"]:format(ago(now, a.t)) end
-  local text = L["%sAH lowest%s %s"]:format(C_GREY, C_END, money(a.price))
-  if #parts == 0 then return text end
-  return text .. " " .. C_GREY .. "(" .. table.concat(parts, ", ") .. ")" .. C_END
+  local text = C_GREY .. L["AH lowest"] .. C_END
+  if #parts > 0 then text = text .. " " .. C_GREY .. table.concat(parts, ", ") .. C_END end
+  return { text = text, right = money(a.price) }
 end
 function builders.ahLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now) end
 
 -- "Vendor 3g" for a single item; a stack has it in the stack line (shown here when that line is off).
 function T.VendorText(v)
   if not (v and v > 0) then return nil end
-  return L["%sVendor%s %s"]:format(C_GREY, C_END, money(v))
+  return { text = C_GREY .. L["Vendor"] .. C_END, right = money(v) }
 end
 function builders.vendorPrice(S) return T.VendorText(S.vendorPrice) end
 
@@ -546,6 +566,13 @@ function T.Visible(mode, mods)
   return type(mods) == "table" and (mode == "shift" or mode == "alt" or mode == "ctrl") and mods[mode] == true
 end
 
+-- A builder returns a string, a row { text, right } (right: the value, right-aligned by AddDoubleLine) or a list of those.
+local function pushRows(out, key, t)
+  if type(t) ~= "table" then out[#out + 1] = { key = key, text = t }
+  elseif t.text ~= nil then out[#out + 1] = { key = key, text = t.text, right = t.right }
+  else for _, x in ipairs(t) do pushRows(out, key, x) end end
+end
+
 local HOLD = { shift = L["Shift"], alt = L["Alt"], ctrl = L["Ctrl"] }
 local function holdHint(need)
   if need.shift and not (need.alt or need.ctrl) then return L["Hold Shift for more"] end
@@ -571,8 +598,7 @@ function T.BuildLines(S, Mk, cfg, shift, now)
       if text then
         if not T.Visible(mode, shift) then need[mode] = true
         elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
-        elseif type(text) == "table" then for _, t in ipairs(text) do out[#out + 1] = { key = l.key, text = t } end
-        else out[#out + 1] = { key = l.key, text = text } end
+        else pushRows(out, l.key, text) end
       end
     end
   end
@@ -669,6 +695,7 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   else tooltip:AddLine(C_BRAND .. "Ledger" .. C_END) end
   for _, l in ipairs(lines) do
     if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
+    elseif l.right then tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1)
     else tooltip:AddLine(l.text, 1, 1, 1, false) end
   end
   return true

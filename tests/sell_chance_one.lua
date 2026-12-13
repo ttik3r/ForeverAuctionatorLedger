@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
     p.state, p.remaining = "cancelled", 0
   end
   local function lineWith(lines, s)
-    for _, l in ipairs(lines) do if l.text:find(s, 1, true) then return l.text end end
+    for _, l in ipairs(lines) do if l.text:find(s, 1, true) then return l.text .. " " .. (l.right or "") end end
   end
 
   -- ## Horizon: always 24 h (the 24 h posting), whatever lengths you post
@@ -94,7 +94,7 @@ return function(A, eq, fresh, NOW)
   local c = SC.Chance(ID, { db = db, now = NOW, name = NAME })
   eq(c.confidence ~= "inferred" and c.chance > 0 and c.chance < 1, true, "the item has its own chance (" .. c.chance .. ")")
   eq(c.horizon, 24, "horizon: 24 h")
-  local pct = string.format("%d%% in %dh", U.Round(c.chance * 100), c.horizon)
+  local pct = string.format("%d%% ", U.Round(c.chance * 100))
 
   -- tooltip: the Your sales line
   local cfg = T.Config({})

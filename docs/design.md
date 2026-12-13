@@ -205,6 +205,7 @@ Goal: replace Journalator for auction house tracking. First reach parity on its 
 - Views: Summary (by type, character, day, month), Sales (invoices), Purchases, Posting, Failures, Sale rates per item.
 - Filters: search, time range, faction, characters (with ignore list), reset buttons.
 - Item tooltips: last sold, last bought, sale rate, sold and bought stats (mean, min, max), success and failure counts. Each toggleable.
+- Layout of the Ledger block (`UI/Tooltip.lua`, FAL-479): a line is a left label with its dim context and, where it has a value, the value on the right (`AddDoubleLine`), so every amount, percentage and word-value forms one right-hand column. A builder returns a string, a row `{ text, right }` or a list of them; one fact per row (Market value, Volatility and Volume; Trend and Listed). The Disenchant block is a header (source dim, total on the right) and one row per material: its inline icon (`C_Item.GetItemIconByID`, none while the client has not cached it), its name in the quality colour (white when unknown), a dim "min-maxx chance%" ("1x 5%" when min and max are equal) and the line's expected value (price x average count x chance) on the right.
 - CSV export of any list.
 - Settings panel: tooltip options, default time range, column visibility.
 - Import Journalator history (`JOURNALATOR_ARCHIVE` stores), so switching loses nothing.
