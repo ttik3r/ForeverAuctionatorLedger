@@ -11614,6 +11614,11 @@ do
       r._scripts.OnClick(r, "LeftButton"); tickSeconds(0.2)
       check(W.view.page == page0 and W.peek and W.peek.frame:IsVisible() and W.peek:Key() == tostring(id), "a Bags list row click (AH closed) should peek at the item and keep the page")
       if W.peek then W.peek:Close() end
+      local oldShift = IsShiftKeyDown
+      IsShiftKeyDown = function() return true end
+      r._scripts.OnClick(r, "LeftButton"); tickSeconds(0.2)
+      IsShiftKeyDown = oldShift
+      check(W.view.page == "market" and W.view.pages.market.sel == tostring(id), "Shift-click on a Bags list row (AH closed) should open Market on the item, page " .. tostring(W.view.page))
       break
     end
   end
