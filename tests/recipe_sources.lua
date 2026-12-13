@@ -290,6 +290,35 @@ return function(A, eq, fresh, NOW)
   found = nil
   for _, r in ipairs(rows) do if r.itemID == 2598 then found = r end end
   eq(found, nil, "a learned recipe leaves the list")
+
+  -- ## What getting a recipe item costs, and the recipes no character knows (FAL-447, the Crafts list's Unlearned rows)
+  local o = RS.Offer({ itemID = 5, cost = 500 }, function(id) return id == 5 and 300 or nil end, nil)
+  eq(o.price == 300 and o.ah == 300, true, "an AH price under the vendor's: the offer's price and its AH price")
+  o = RS.Offer({ itemID = 5, cost = 500 }, function() return nil end, nil)
+  eq(o.price == 500 and o.ah == nil, true, "no AH price: the vendor's")
+  o = RS.Offer({ itemID = 5 }, nil, nil)
+  eq(o.price, nil, "no source of a price: none")
+  o = RS.Offer(favRobe, nil, { name = "Merchant's Favor", gold = 100 })
+  eq(o.favor == 15 and o.favorGold == 1500 and o.price == 1500, true, "a recipe for Merchant's Favor: its Favor and the gold it is worth")
+  db.recipes, db.knownRecipes = {}, {}
+  local un, seen, robeEntry = RS.Unlearned(db), {}, nil
+  for _, x in ipairs(un) do
+    eq(seen[x.id], nil, "one entry for each recipe a spell teaches: " .. x.id)
+    seen[x.id] = true
+    if x.itemID == 2598 then robeEntry = x end
+  end
+  eq(#un > 100, true, "with nothing cached or known, the data's recipes are all unlearned: " .. #un)
+  eq(robeEntry ~= nil and robeEntry.id == robe.spell and robeEntry.recipe.o == robe.out and robeEntry.row.itemID == 2598, true,
+    "an entry is the recipe's data with the craft it makes")
+  eq(robeEntry and robeEntry.can and robeEntry.can[1], "A-Realm", "and who could learn it now")
+  eq(RS.Unlearned(db) == un, true, "the list is kept while the data version holds")
+  db.recipes[robe.spell] = { o = robe.out, q = 1, r = robe.reagents, p = "Tailoring" }
+  A.Data.Invalidate()
+  eq(#RS.Unlearned(db) == #un - 1, true, "a recipe in the recipe cache (a profession window listed it) is not unlearned")
+  db.recipes = {}
+  RS.MarkKnown(db, "A-Realm", robe.spell)
+  A.Data.Invalidate()
+  eq(#RS.Unlearned(db) == #un - 1, true, "a recipe a character is marked as knowing is not unlearned")
   fresh()
 
   -- ## Trainer recipes (FAL-444)

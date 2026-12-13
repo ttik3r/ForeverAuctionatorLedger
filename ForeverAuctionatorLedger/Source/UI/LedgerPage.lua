@@ -86,7 +86,7 @@ local function setMoneyTiles(t, db, now, range, char, extra)
   local soon = L.soon > 0 and S.Color(A.L["%d expire in 2h"]:format(L.soon), "orange")
     or S.Color(A.L["none expire in 2h"], "muted")
   local count = (L.count == 1 and A.L["%d posting"] or A.L["%d postings"]):format(L.count)
-  t.ah:Set(A.L["On the AH"], U.CoinsShort(L.gold), count .. ", " .. soon, "gold",
+  t.ah:Set(A.L["On the AH"], U.CoinsShort(L.gold), count .. ", " .. soon, "catAh",
     count .. (L.soon > 0 and S.Color(", " .. A.L["%d soon"]:format(L.soon), "orange") or ""))
 end
 
@@ -560,18 +560,19 @@ function UI.CreateLedgerPage(parent, ctx)
   local function fitSourcesTitle()
     UI.FitRangeHeader(side.title, (side:GetWidth() or 0) - 20, A.L["WHERE GOLD CAME FROM"], UI.Range(), A.L["SOURCES"])
   end
-  local function srcMoney(v, dim)
+  -- tone: a colour name for the amount (the excluded rows dim, the Out column muted), nil for plain text
+  local function srcMoney(v, tone)
     if v == 0 then return S.Color("-", "dim") end
-    return dim and S.Color(U.CoinsShort(v), "dim") or U.CoinsShort(v)
+    return tone and S.Color(U.CoinsShort(v), tone) or U.CoinsShort(v)
   end
   local function setSrc(row, d)
     row.d = d
     if d.color then S.SetColor(row.dot, C[d.color] or C.grey) end
     row.dot:SetShown(d.color ~= nil and row ~= srcTotal)
     row.label:SetText(d.excluded and S.Color(d.label, "dim") or d.label)
-    row.inn:SetText(srcMoney(d.inn, d.excluded))
-    row.out:SetText(srcMoney(-d.out, d.excluded))
-    row.net:SetText(d.excluded and srcMoney(d.net, true) or S.Signed(d.net))
+    row.inn:SetText(srcMoney(d.inn, d.excluded and "dim"))
+    row.out:SetText(srcMoney(-d.out, d.excluded and "dim" or "muted")) -- Net carries the gain or loss colour
+    row.net:SetText(d.excluded and srcMoney(d.net, "dim") or S.Signed(d.net))
   end
   -- max: the largest in or out of the rows shown (nil: no bar, the total)
   local function setBar(row, max)
@@ -943,12 +944,12 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   local function chartSpec(db, now, range, char, extra, detailed)
     local P = DD.ProfitBuckets(db, range, char, now, extra, detailed)
-    P.colors = UI.SOURCE_RGB
+    P.colors = S.CAT_COLORS
     local hourly = P.step < 86400
     local legend = {}
     if not detailed then
-      legend[1] = { color = UI.SOURCE_RGB.ah, text = A.L["Auction house"] }
-      legend[2] = { color = UI.SOURCE_RGB.rest, text = A.L["Everything else"] }
+      legend[1] = { color = S.CatColor("ah"), text = A.L["Auction house"] }
+      legend[2] = { color = S.CatColor("rest"), text = A.L["Everything else"] }
     end
     legend[#legend + 1] = { text = A.L["running total"] }
     legend[#legend + 1] = { plain = true, text = hourly and A.L["Per hour"] or A.L["Per day"] }

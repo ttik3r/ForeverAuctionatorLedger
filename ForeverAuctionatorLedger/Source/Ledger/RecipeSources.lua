@@ -114,6 +114,22 @@ function RS.TrainerRecipes(prof)
   return out
 end
 
+-- Product item -> the recipe item that teaches it (the lowest id when several do), from the static rows; built on
+-- first use. Recipes with no product or no materials (enchants) are not in it.
+local byProduct
+function RS.StaticByProduct(itemID)
+  if not byProduct then
+    byProduct = {}
+    local D = RS.Data()
+    for rid, raw in pairs(D and D.recipes or {}) do
+      local out = raw[5]
+      if out and raw[7] and (not byProduct[out] or rid < byProduct[out]) then byProduct[out] = rid end
+    end
+  end
+  local rid = byProduct[itemID]
+  return rid and RS.Static(rid) or nil
+end
+
 -- The vendors that sold a recipe item in game, newest first: { { npc, name, zone, price, currency, amount, t } }.
 function RS.Seen(db, itemID)
   local s = type(db.recipeSeen) == "table" and db.recipeSeen[itemID]
@@ -259,6 +275,29 @@ function RS.Recipe(db, row)
   return nil
 end
 
+-- How a crafted item is made, for its tooltip: { rec (Crafting.Breakdown's recipe), prof, known = {chars that know the
+-- recipe}, chars } or nil. The recipe cache first (Crafting.ByProduct), then, with useStatic, the static rows.
+function RS.CraftOf(db, itemID, useStatic)
+  local spell, rec, prof = A.Crafting.ByProduct(db, itemID)
+  if spell then prof = rec.p
+  elseif useStatic then
+    local row = RS.StaticByProduct(itemID)
+    rec = row and RS.Recipe(db, row)
+    if rec and rec.o ~= itemID then rec = nil end
+    if not rec then return nil end
+    spell, prof = row.spell, row.prof
+  else
+    return nil
+  end
+  local chars, known = RS.Chars(db), {}
+  if spell then
+    for _, c in ipairs(chars) do
+      if RS.Knower(db, c)({ spell = spell }) then known[#known + 1] = c end
+    end
+  end
+  return { rec = rec, prof = prof, known = known, chars = chars }
+end
+
 local function lower(best, v)
   if type(v) == "number" and v > 0 and (not best or v < best) then return v end
   return best
@@ -392,10 +431,19 @@ function RS.ClimbCost(curve, skill)
   return nil, curve.why == "no recipes" and "no recipes" or "stuck", curve.stuckAt or curve.to
 end
 
--- { profit, price, payback, ah, favor, favorGold } of the row; profit nil when a price is missing or it makes no
--- item; ah = the recipe item's Auctionator price when it has one; favor = the Merchant's Favor a vendor asks for it,
--- favorGold = that Favor in gold at favor.gold (RS.FavorRate). buy, sell: Crafting.Chains; ahPrice(itemID) -> that
--- Auctionator price.
+-- What getting the recipe item costs: { price, ah, favor, favorGold }. ah = the recipe item's Auctionator price when it
+-- has one (ahPrice(itemID) -> that price); favor = the Merchant's Favor a vendor asks for it, favorGold = that Favor in
+-- gold at favor.gold (RS.FavorRate); price = the lowest of them and the vendor's gold price (RS.Price), nil without one.
+function RS.Offer(row, ahPrice, favor)
+  local ah = ahPrice and row.itemID and ahPrice(row.itemID)
+  ah = type(ah) == "number" and ah > 0 and ah or nil
+  local amt = favor and RS.FavorCost(row, favor.name)
+  local favorGold = amt and math.floor(amt * favor.gold + 0.5)
+  return { price = RS.Price(row, ah, favorGold), ah = ah, favor = amt, favorGold = favorGold }
+end
+
+-- { profit, price, payback, ah, favor, favorGold } of the row (price, ah, favor, favorGold: RS.Offer); profit nil when a
+-- price is missing or it makes no item. buy, sell: Crafting.Chains.
 function RS.Quote(db, row, buy, sell, ahPrice, favor)
   local rec = RS.Recipe(db, row)
   local profit
@@ -403,12 +451,8 @@ function RS.Quote(db, row, buy, sell, ahPrice, favor)
     local bd = A.Crafting.Breakdown(rec, buy, nil, sell)
     profit = bd.profit
   end
-  local ah = ahPrice and row.itemID and ahPrice(row.itemID)
-  ah = type(ah) == "number" and ah > 0 and ah or nil
-  local amt = favor and RS.FavorCost(row, favor.name)
-  local favorGold = amt and math.floor(amt * favor.gold + 0.5)
-  local price = RS.Price(row, ah, favorGold)
-  return { profit = profit, price = price, payback = RS.Payback(price, profit), ah = ah, favor = amt, favorGold = favorGold }
+  local o = RS.Offer(row, ahPrice, favor)
+  return { profit = profit, price = o.price, payback = RS.Payback(o.price, profit), ah = o.ah, favor = o.favor, favorGold = o.favorGold }
 end
 
 -- ## Text ----------------------------------------------------------------------------------------------------
@@ -686,4 +730,44 @@ function RS.AddClimbs(db, rows, src)
       end
     end
   end
+end
+
+-- The recipes none of your characters knows, as crafts the Crafts list can price (Crafting.Rows' unlearned): every
+-- recipe item of the data that makes an item, whose recipe is not in the recipe cache (those are known: a profession
+-- window listed them) and that no character is marked as knowing. Entries { id = the spell it teaches (the recipe id),
+-- itemID = the recipe item, row = RS.Get, recipe = { o, q, r, p } the craft, can = the characters with the profession
+-- at the skill it needs, nil when none }. Two recipe items that teach one spell give the lower item id's entry.
+-- Kept for the data version (A.Data.Changed moves it when a window, a vendor or a setting changes what is known) and db.
+local unlearnedMemo
+function RS.Unlearned(db)
+  local version = A.Data and A.Data.version
+  if unlearnedMemo and unlearnedMemo.db == db and unlearnedMemo.version == version then return unlearnedMemo.out end
+  local D = RS.Data()
+  local out = {}
+  if not D then return out end
+  local cache = type(db.recipes) == "table" and db.recipes or {}
+  local chars = RS.Chars(db)
+  local knowers, skills, at = {}, {}, {}
+  for itemID in pairs(D.recipes) do
+    local row = RS.Get(db, itemID)
+    local spell = row.spell
+    local prev = spell and at[spell]
+    if spell and not cache[spell] and (not prev or itemID < prev.itemID) then
+      local rec = RS.Recipe(db, row)
+      if rec then
+        local known, can = RS.Who(db, row, chars, knowers, skills)
+        if #known == 0 then
+          local x = { id = spell, itemID = itemID, row = row, recipe = rec, can = #can > 0 and can or nil }
+          if prev then
+            for i, e in ipairs(out) do if e == prev then out[i] = x; break end end
+          else
+            out[#out + 1] = x
+          end
+          at[spell] = x
+        end
+      end
+    end
+  end
+  unlearnedMemo = { db = db, version = version, out = out }
+  return out
 end

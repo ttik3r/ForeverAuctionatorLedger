@@ -71,12 +71,12 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   local function climbShown() return allScope() and (S.textOffset or 0) <= 0 end
 
   local cols = {
-    { key = "itemName", title = L["Recipe"], weight = 25, firstAsc = true, kind = "item" },
+    { key = "itemName", title = L["Recipe"], weight = 1, firstAsc = true, kind = "item" },
     { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
     { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = function(r) return (r.skillEst and "~" or "") .. r.skill end },
-    { key = "who", title = L["Who"], weight = 21, firstAsc = true,
+    { key = "who", title = L["Who"], width = 100, firstAsc = true, -- fixed: it grows with the longest "Name 262/300" drawn
       text = function(r) return r.status == "can" and r.who or S.Color(r.who, "dim") end },
-    { key = "source", title = L["Source"], width = 120, firstAsc = true,
+    { key = "source", title = L["Source"], width = 96, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
     { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", shown = climbShown,
@@ -84,7 +84,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
   }
-  local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
+  local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
     onItemOpen = function(r) if onMarket then onMarket(r.itemID) end end,
     onClick = function(r) if onMarket then onMarket(r.itemID) end end,

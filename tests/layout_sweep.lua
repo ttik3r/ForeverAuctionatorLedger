@@ -111,6 +111,17 @@ local function modePass(ctx, cell, pro, opts)
           settings.planInvest = 9700
           plan:Refresh()
           state("goldmaking plan low budget")
+          -- FAL-443: with filters set the bar carries the hidden count and Reset filters beside the summary (worst case:
+          -- the silver and copper amounts), and with every tool off the plan says so
+          local kinds, risk = settings.planKindsOff, settings.planRisk
+          settings.planKindsOff, settings.planRisk = { craft = true }, "medium"
+          plan:Refresh()
+          state("goldmaking plan low budget filters set")
+          settings.planInvest = saved
+          settings.planKindsOff = { buy = true, craft = true, de = true, vendor = true }
+          plan:Refresh()
+          state("goldmaking plan every tool off")
+          settings.planKindsOff, settings.planRisk = kinds, risk
           settings.planInvest = saved
           plan:Refresh()
         end
@@ -214,7 +225,7 @@ local function modePass(ctx, cell, pro, opts)
   end
 
   -- Farming (FAL-285, FAL-71): Gathering with a place open and a subzone picked, each detail tab, then Mobs & Drops
-  -- with a mob's Runs, an item picked and Find loot filled
+  -- with a mob's Runs, an item picked and Find loot filled, then Materials with a kind picked
   if openPage("farming", "farming") then
     local fp = view.pages.farming
     local savedView, savedRange = A.UI.Settings().farmingView, A.UI.Settings().range
@@ -251,7 +262,14 @@ local function modePass(ctx, cell, pro, opts)
       end
     end
     fp:Find("")
-    fp:SetView(savedView == "mobs" and "mobs" or "gathering")
+    -- Materials (FAL-441): every kind, then one kind picked
+    fp:SetView("materials")
+    if fp.view ~= "materials" then ctx.fail(mode .. " farming materials", "Farming did not switch to Materials") end
+    state("farming materials")
+    fp.materialChips.herb:Click()
+    state("farming materials herbs")
+    fp.materialChips.all:Click()
+    fp:SetView(savedView == "mobs" and "mobs" or savedView == "materials" and "materials" or "gathering")
     A.UI.SetRange(savedRange); A.UI.ChangedNow()
   end
 
@@ -341,6 +359,26 @@ local function modePass(ctx, cell, pro, opts)
     elseif not ctx.PG.realLoaded then
       ctx.fail(mode .. " craft detail", "generated data has no craft row")
     end
+    -- Known recipes only off (FAL-447): the Unlearned rows with the Recipe and Pays back columns, and the first one's detail
+    if A.Modules.On("recipes") then
+      local settings = A.UI.Settings()
+      settings.craftUnlearned = true
+      dp:Refresh()
+      ctx.tick(1)
+      state("crafts known off")
+      for _, r in ipairs(dp.rows or {}) do
+        if r.unlearned then
+          dp:OpenCraft(r)
+          ctx.tick(1)
+          state("craft detail unlearned")
+          dp:CloseCraft()
+          break
+        end
+      end
+      settings.craftUnlearned = nil
+      dp:Refresh()
+      ctx.tick(1)
+    end
     -- Targets (AHL-177): the keep-N table the bar's Targets (n) button opens over the Crafts list
     dp.targetsOpen = true
     dp:Refresh()
@@ -358,6 +396,17 @@ local function modePass(ctx, cell, pro, opts)
       if not dp.learn.frame:IsVisible() then ctx.fail(mode .. " can learn", "the Can learn list did not open") end
       state("can learn")
       dp.learnOpen = nil
+      dp:Refresh()
+      ctx.tick(1)
+    end
+    -- Cooldowns (FAL-442): each cooldown with its profit per craft and per day, over the Crafts list
+    if A.Modules.On("cooldowns") then
+      dp.cdOpen = true
+      dp:Refresh()
+      ctx.tick(1)
+      if not dp.cooldowns.frame:IsVisible() then ctx.fail(mode .. " cooldowns", "the Cooldowns list did not open") end
+      state("cooldowns")
+      dp.cdOpen = nil
       dp:Refresh()
       ctx.tick(1)
     end
