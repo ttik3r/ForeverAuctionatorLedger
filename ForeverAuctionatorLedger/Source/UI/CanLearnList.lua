@@ -86,13 +86,17 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
       tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
       local standing = RS.StandingText(r.rep, nil)
       if standing then
-        if r.rep.met then tip:AddLine(standing, 0.4, 1, 0.4, true) else tip:AddLine(standing, 1, 0.5, 0.5, true) end
+        if not r.rep.best then tip:AddLine(standing, 0.6, 0.6, 0.6, true)
+        elseif r.rep.met then tip:AddLine(standing, 0.4, 1, 0.4, true)
+        else tip:AddLine(standing, 1, 0.5, 0.5, true) end
       end
       if r.ah then tip:AddLine(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), 0.8, 0.8, 0.8, true) end
       if r.favorGold then tip:AddLine(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), 0.8, 0.8, 0.8, true) end
       local need = (r.skillEst and "~" or "") .. r.skill
       if r.status == "can" then
         tip:AddLine(L["%s %s. Can learn: %s"]:format(r.prof, need, RS.Names(r.chars, nil, 99)), 0.8, 0.8, 0.8, true)
+      elseif r.status == "standing" then
+        tip:AddLine(L["%s %s. %s has the skill, short of the standing."]:format(r.prof, need, RS.Names(r.short, nil, 99)), 0.8, 0.8, 0.8, true)
       elseif r.status == "skill" then
         tip:AddLine(L["%s %s. Your best: %s at %d"]:format(r.prof, need, RS.Names({ r.best.char }, nil, 1), r.best.skill), 0.8, 0.8, 0.8, true)
       else

@@ -736,6 +736,10 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Trainer"] = "訓練師"
   L["%s, %s"] = "%s，%s"
   L["The skill is an estimate: the game data has no trainer skill or price."] = "技能為估算值：遊戲資料沒有訓練師的技能要求和價格。"
+  L["%s is %s"] = "%s：%s"
+  L["%s %s. %s has the skill, short of the standing."] = "%s %s。%s 有技能，但聲望不足。"
+  L["Short of the standing:"] = "聲望不足："
+  L["Standing not recorded yet: counted as enough."] = "聲望尚未記錄：視為足夠。"
   -- Ledger/Results.lua
   L["14-30 days"] = "14-30 天"
   L["30-60 days"] = "30-60 天"

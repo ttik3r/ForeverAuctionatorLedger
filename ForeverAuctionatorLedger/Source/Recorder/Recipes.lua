@@ -260,15 +260,17 @@ function R.OnMerchant()
   return seen
 end
 
--- Standing with a faction, 1 Hated .. 8 Exalted, or nil: C_Reputation's faction data, else GetFactionInfoByID.
+-- Standing with a faction, 1 Hated .. 8 Exalted, and the faction's name in the client's language, or nil:
+-- C_Reputation's faction data, else GetFactionInfoByID.
 local function standingOf(id)
   local data = C_Reputation and call(C_Reputation.GetFactionDataByID, id)
   local s = type(data) == "table" and tonumber(data.reaction) or nil
+  local name = type(data) == "table" and data.name or nil
   if not s then
-    local _, _, standing = call(GetFactionInfoByID, id)
-    s = tonumber(standing)
+    local n, _, standing = call(GetFactionInfoByID, id)
+    s, name = tonumber(standing), n
   end
-  return s
+  return s, name
 end
 
 -- Records this character's standing with the factions recipe items need (Ledger/RecipeSources.lua, RS.Factions: about
@@ -278,12 +280,13 @@ function R.OnReputation()
   if not A.DB.ready or not A.Modules.On("recipes") then return 0 end
   local char = A.Util.Char()
   if char:find("^Unknown%-") then return 0 end
-  local db, RS, changed = A.DB.Get(), A.RecipeSources, 0
+  local db, RS, changed, renamed = A.DB.Get(), A.RecipeSources, 0, false
   for id in pairs(RS.Factions()) do
-    local s = standingOf(id)
+    local s, name = standingOf(id)
     if s and RS.RecordStanding(db, char, id, s) then changed = changed + 1 end
+    if s and RS.SetFactionName(id, name) then renamed = true end
   end
-  if changed > 0 then A.Data.Changed() end
+  if changed > 0 or renamed then A.Data.Changed() end
   return changed
 end
 

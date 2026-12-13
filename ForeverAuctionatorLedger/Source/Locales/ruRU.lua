@@ -736,6 +736,10 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Trainer"] = "Тренер"
   L["%s, %s"] = "%s, %s"
   L["The skill is an estimate: the game data has no trainer skill or price."] = "Навык указан приблизительно: в данных игры нет навыка и цены у тренера."
+  L["%s is %s"] = "%s: %s"
+  L["%s %s. %s has the skill, short of the standing."] = "%s %s. У %s есть навык, но не хватает репутации."
+  L["Short of the standing:"] = "Не хватает репутации:"
+  L["Standing not recorded yet: counted as enough."] = "Репутация ещё не записана: считается достаточной."
   -- Ledger/Results.lua
   L["14-30 days"] = "14-30 дней"
   L["30-60 days"] = "30-60 дней"
