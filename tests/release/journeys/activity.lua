@@ -178,9 +178,9 @@ J[#J + 1] = {
     P.look("sale item peek")
     P.click(peek.closeButton)
     P.shiftClick(first.f)
-    P.eq(P.view().page, "market", "Shift-click without a selection opens the full Market page")
-    P.see(first.d.itemName)
-    P.look("item in Market")
+    P.expect(P.view().page ~= "market", "Shift-click without a selection no longer opens Market")
+    peek = P.window().peek
+    if peek and peek.frame:IsVisible() then P.click(peek.closeButton) end
     P.open("activity")
     rows = listRows(P, pg.feed)
     P.ctrlClick(rows[1].f)

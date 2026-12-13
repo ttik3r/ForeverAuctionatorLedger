@@ -3,7 +3,7 @@
 --     sealed crate gives (learned, else estimated, else a dim dash, UI.UNKNOWN) and the gold per Favor; cheapest per Favor first.
 --   * Writs: every Craftsman's Writ with the item it asks for, its price to buy or craft, the reputation (estimated) and
 --     the gold per reputation point.
--- A row click puts that crate's cheapest bundle (or that writ's items) on the Auctionator shopping list "Ledger Crates"
+-- A click on a row peeks at the item (UI.PeekItem); Shift-click puts that crate's cheapest bundle (or that writ's items) on the Auctionator shopping list "Ledger Crates"
 -- ("Ledger Writs"); the page's Create shopping list button puts the fills of every crate (writ) you hold.
 local A = AHLedger
 local L = A.L
@@ -46,7 +46,7 @@ function UI.CreateCratesList(parent, anchor)
   local msg -- result of the last click, shown in the info line until the next refresh
   local list = UI.CreateList(box, cols, { id = "crates.crates", rowH = S.Compact("rowH"), sortKey = "perFavor", sortAsc = true,
     onSort = function() obj:Sort() end,
-    onClick = function(r) obj:Click(r) end,
+    onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -61,7 +61,8 @@ function UI.CreateCratesList(parent, anchor)
       else
         tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
       end
-      tip:Hint("click", L["put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST))
+      tip:Hint("click", L["show its details"])
+      tip:Hint("shift", L["put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST))
     end,
     emptyText = CRATE_EMPTY })
   obj.list, obj.frame = list, box
@@ -80,8 +81,7 @@ function UI.CreateCratesList(parent, anchor)
   }
   local wlist = UI.CreateList(box, wcols, { id = "crates.writs", rowH = S.Compact("rowH"), sortKey = "perRep", sortAsc = true,
     onSort = function() obj:SortWrits() end,
-    onClick = function(r) obj:Click(r) end,
-    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
+    onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -91,7 +91,8 @@ function UI.CreateCratesList(parent, anchor)
       end
       if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
-      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST))
+      tip:Hint("click", L["show its details"])
+      tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST))
     end,
     emptyText = WRIT_EMPTY })
   obj.writList = wlist
@@ -175,9 +176,9 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.rows = rows
     self:Sort()
-    local text = L["The cheapest fill for each Waylaid Crate at Auctionator prices.\nPer Favor = (fill + crate price) / Favor\n~ = guide estimate until you turn one in; ? = unknown.\n%d of %d crates priced. Click a row: its fill on a shopping list."]:format(
+    local text = L["The cheapest fill for each Waylaid Crate at Auctionator prices.\nPer Favor = (fill + crate price) / Favor\n~ = guide estimate until you turn one in; ? = unknown.\n%d of %d crates priced. Shift-click a row: its fill on a shopping list."]:format(
       ranked, #rows)
-    local short = L["%d of %d crates priced, cheapest gold per Favor first. Click: list its fill."]:format(ranked, #rows)
+    local short = L["%d of %d crates priced, cheapest gold per Favor first. Shift-click: list its fill."]:format(ranked, #rows)
     if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their fills."]:format(held) end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
@@ -194,9 +195,9 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.writRows = rows
     self:SortWrits()
-    local text = L["Every Craftsman's Writ, at the cheaper of AH price and craft cost.\nPer rep = cost / reputation (~ from guides)\nQuantity comes from your quest log once you take it (1? until then).\n%d of %d priced. Click a row: its items on a shopping list."]:format(
+    local text = L["Every Craftsman's Writ, at the cheaper of AH price and craft cost.\nPer rep = cost / reputation (~ from guides)\nQuantity comes from your quest log once you take it (1? until then).\n%d of %d priced. Shift-click a row: its items on a shopping list."]:format(
       priced, #rows)
-    local short = L["%d of %d writs priced, cheapest gold per rep first. Click: list its items."]:format(priced, #rows)
+    local short = L["%d of %d writs priced, cheapest gold per rep first. Shift-click: list its items."]:format(priced, #rows)
     if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their items."]:format(held) end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short

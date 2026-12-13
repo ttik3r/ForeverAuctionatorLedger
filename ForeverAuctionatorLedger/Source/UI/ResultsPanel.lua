@@ -16,7 +16,7 @@ local STOP_ROWS, STOP_ROW_H = 4, 24
 local function pctText(v) return v and string.format("%.0f%%", v * 100) or "-" end
 local function rgb(c) return c[1], c[2], c[3] end
 
--- One "1. Vendor it  Item  reason" line with the impact on the right. Click: item drawer; Shift-click: Market.
+-- One "1. Vendor it  Item  reason" line with the impact on the right. Click: item drawer.
 local function changeRow(parent, onClick)
   local r = CreateFrame("Button", nil, parent)
   r:SetHighlightTexture(WHITE, "ADD")
@@ -83,7 +83,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "st", title = L["Sell-thru"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
     { key = "ldr", title = L["Dep. lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = L["Action"], width = 96, nosort = true, text = actionText },
-  }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end, emptyAction = UI.ShowAllAction(),
     onTooltip = function(r, t)
       t = S.TipOn(t)
@@ -122,7 +122,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "net", title = L["Net"], width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "sold", title = L["Sold"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
-  }, { id = "results.earnings", sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "results.earnings", sortKey = "none", rowH = 20, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No item earned in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
   earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)

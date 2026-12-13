@@ -67,7 +67,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "total", title = L["Units"], width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.total) end },
     itemCol(1, L["2 h"]), itemCol(2, L["8 h"]), itemCol(3, L["24 h"]),
-  }, { id = "counterparties.items", sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "counterparties.items", sortKey = "none", rowH = 26, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No items in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }),
     onTooltip = function(r, t)
       t = S.TipOn(t)

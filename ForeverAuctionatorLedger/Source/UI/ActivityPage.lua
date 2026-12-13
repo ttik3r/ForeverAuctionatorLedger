@@ -243,7 +243,7 @@ function UI.CreateActivityPage(parent, ctx)
 
   local function goMarket(d)
     local key = d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)
-    UI.ShowItem(key)
+    UI.PeekItem(key)
   end
 
   -- Right-click menu: edit quantity / amount of any record, delete a manual entry.
@@ -291,7 +291,7 @@ function UI.CreateActivityPage(parent, ctx)
   page.showAll = UI.ShowAllAction(function() return page:HintOpts() end, function() page:ClearOwnFilters() end)
   local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", minFlex = FEED_FLEX, ownMenu = true,
     onSort = function() page:Refresh() end,
-    onTooltip = rowTip, onItemOpen = goMarket, emptyText = L["No activity for this filter"], emptyHint = function() return page:EmptyHint() end,
+    onTooltip = rowTip, emptyText = L["No activity for this filter"], emptyHint = function() return page:EmptyHint() end,
     emptyAction = page.showAll,
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end
