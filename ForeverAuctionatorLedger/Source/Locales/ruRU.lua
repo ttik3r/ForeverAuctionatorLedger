@@ -1703,6 +1703,9 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Item level..."] = "Уровень предмета..."
   L["Required level (like 10-40, 10+ or -40; empty for any):"] = "Требуемый уровень (например 10-40, 10+ или -40; пусто — любой):"
   L["Item level (like 200-300, 200+ or -300; empty for any):"] = "Уровень предмета (например 200-300, 200+ или -300; пусто — любой):"
+  -- Market: other versions of gear under a row (FAL-449)
+  L["Show or hide the other versions of this gear"] = "Показать или скрыть другие версии этого предмета"
+  L["%s more versions are not listed"] = "Ещё версий не показано: %s"
   -- UI/Minimap.lua
   L["%s net"] = "%s итог"
   L["Last 7 days"] = "Последние 7 дней"

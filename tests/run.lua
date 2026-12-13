@@ -1377,6 +1377,19 @@ do
     eq(ok, true, "facts and tree run on a client that answers: " .. tostring(err))
   end
 
+  -- gear versions of an item (FAL-449)
+  do
+    local list = { "100", "g:7:60", "g:7:45", "gr:7:12", "gr:7:3", "gr:7:x", "g:8:20", "p:5", "gr:abc:1", "n:Thing" }
+    local i = 0
+    local map = M.GroupVariants(function() i = i + 1; return list[i] end)
+    local order = {}
+    for _, v in ipairs(map[7] or {}) do order[#order + 1] = v.key end
+    eq(table.concat(order, " "), "g:7:45 g:7:60 gr:7:3 gr:7:12 gr:7:x", "variants: item level versions first by level, then suffixes by number")
+    eq(map[7][1].kind == "g" and map[7][1].ilvl == 45 and map[7][3].kind == "gr" and map[7][3].ilvl == nil, true, "variants: a g key carries its item level, a gr key none")
+    eq(#map[8] == 1 and map[8][1].variant, "20", "variants: another item has its own list")
+    eq(map[100] == nil and map[5] == nil and map.Thing == nil, true, "variants: plain, pet and name keys are no versions")
+  end
+
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")

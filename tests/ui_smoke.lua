@@ -9892,6 +9892,61 @@ do
     win:SetSize(w1, h1); tickSeconds(0.4)
   end
 
+  -- FAL-449: a row with other gear versions has a [+] that lists them under it
+  do
+    local D = PG.data
+    local base, extra = "gr:15811:10", { "gr:15811:11", "gr:15811:12", "g:15811:55" }
+    local db, now = A.DB.Get(), time()
+    for i, k in ipairs(extra) do
+      D.hist[k], D.cur[k] = D.hist[base], D.cur[base] + 1000 * i
+      Auctionator.Database.db[k] = { m = D.cur[k] }
+    end
+    A.History.Bump()
+    check(#A.Market.Variants(15811) == 4 and A.Market.OtherVariants(15811, base) == 3, "the item should have 4 versions, 3 besides the pinned one")
+    check(A.Market.OtherVariants(15811, "15811") == 4 and A.Market.OtherVariants(99, "99") == 0, "a plain key has all the versions, an item with none has 0")
+    local gid = Wt.Create(sset, "Gear versions")
+    Wt.Add(sset, base, gid)
+    mv:SetGroup(gid); tickSeconds(0.3)
+    local rows = items()
+    check(#rows == 1 and rows[1].key == base and rows[1].nVariants == 3, "the pinned version should know its 3 siblings")
+    local parent = rowWhere(function(d) return d.key == base end)
+    check(parent and visible(parent.expand) and textOf(parent.expand.fs) == "+", "the row should offer a [+]")
+    check(parent.expand:GetRight() <= parent.icon:GetLeft() + 1, "the [+] should sit left of the icon")
+    click(parent.expand, "[+] of the pinned version"); tickSeconds(0.3); checkNoErrors("expand variants")
+    rows = items()
+    local want = { base, "g:15811:55", "gr:15811:11", "gr:15811:12" }
+    local got = {}
+    for i, r in ipairs(rows) do got[i] = r.key end
+    check(table.concat(got, " ") == table.concat(want, " "), "the versions should follow the item: " .. table.concat(got, " "))
+    for i = 2, #rows do
+      check(rows[i].depth == 1 and rows[i].nVariants == nil and rows[i].price and rows[i].listed, "a version row needs a price and the units listed: " .. rows[i].key)
+    end
+    check(textOf(rowWhere(function(d) return d.key == base end).expand.fs) == "-", "an expanded row should offer a [-]")
+    local child = rowWhere(function(d) return d.key == "gr:15811:11" end)
+    check(child and not visible(child.expand), "a version row has nothing to expand")
+    check(child.icon:GetLeft() > parent.icon:GetLeft() + 1, "a version row sits in from its item")
+    check(textOf(child.name):find("variant 11", 1, true), "a version row names its version, got " .. tostring(textOf(child.name)))
+    click(child, "a version row"); tickSeconds(0.3)
+    check(mv.sel == "gr:15811:11", "a click on a version row should select it")
+    click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version"); tickSeconds(0.3)
+    check(#items() == 1, "[-] should hide the versions again")
+    -- a search that lists the versions as rows of their own does not list them twice
+    mv:SetGroup("all"); mv.searchBox:SetText("Imperial Plate Boots"); tickSeconds(0.4)
+    local seen, dup = {}, nil
+    local first = items()[1]
+    check(first ~= nil and first.nVariants ~= nil, "a search result should offer its other versions")
+    click(rowWhere(function(d) return d.key == first.key end).expand, "[+] in a search"); tickSeconds(0.3)
+    for _, r in ipairs(items()) do if seen[r.key] then dup = r.key end; seen[r.key] = true end
+    check(dup == nil and #items() == 4, "a search lists each version once, got " .. #items() .. " rows, twice: " .. tostring(dup))
+    mv.searchBox:SetText(""); tickSeconds(0.3)
+    -- cleanup
+    res.expanded = {}; res:Invalidate()
+    Wt.Remove(sset, base); Wt.Delete(sset, gid); mv:SetGroup("all")
+    for _, k in ipairs(extra) do D.hist[k], D.cur[k], Auctionator.Database.db[k] = nil, nil, nil end
+    A.History.Bump(); mv.sel = nil; reset()
+    check(A.Market.OtherVariants(15811, base) == 0, "the versions are gone with their keys")
+  end
+
   -- results are built once, not per frame: idle ticks, a selection change and a repeat refresh rebuild nothing
   do
     local builds, realBuild = 0, res.Build

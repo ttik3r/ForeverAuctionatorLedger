@@ -1026,6 +1026,64 @@ function M.Resolve(key, ours)
   return item
 end
 
+-- ## Gear variants (FAL-449) -------------------------------------------------------
+
+-- Auctionator keeps one price entry per version of a piece of gear: "g:<id>:<item level>" for gear that scales with its
+-- level, "gr:<id>:<suffix>" for random-suffix gear ("of the Bear"). Groups the keys of `keys` (an iterator) by item id:
+-- map item id -> list of { key, kind ("g" | "gr"), variant (the key's last part), ilvl (g keys only) }, item level
+-- versions first by level, then the suffix versions by suffix.
+local function variantBefore(a, b)
+  if a.kind ~= b.kind then return a.kind == "g" end
+  if a.kind == "g" then
+    if a.ilvl ~= b.ilvl then return (a.ilvl or math.huge) < (b.ilvl or math.huge) end
+  else
+    local x, y = tonumber(a.variant), tonumber(b.variant)
+    if x and y and x ~= y then return x < y end
+    if (x ~= nil) ~= (y ~= nil) then return x ~= nil end
+  end
+  return a.key < b.key
+end
+
+function M.GroupVariants(keys)
+  local map = {}
+  for key in keys do
+    local pre, id, v = key:match("^(g[r]?):(%d+):(.+)$")
+    if pre then
+      id = tonumber(id)
+      local list = map[id]
+      if not list then list = {}; map[id] = list end
+      list[#list + 1] = { key = key, kind = pre, variant = v, ilvl = pre == "g" and tonumber(v) or nil }
+    end
+  end
+  for _, list in pairs(map) do table.sort(list, variantBefore) end
+  return map
+end
+
+-- The versions Auctionator prices for an item id (see GroupVariants), nil when it has none. Built from the price database
+-- once and kept while History.Stamp holds (a few seconds, or a minute, without a tracking stamp, as the search index);
+-- the list is shared, callers must not change it.
+local variantMap, variantStamp, variantAt
+function M.Variants(itemID)
+  local H = A.History
+  if not (H and H.Keys and H.Stamp) then return nil end
+  local stamp, follows = H.Stamp()
+  local now = time()
+  if not variantMap or stamp ~= variantStamp or now - variantAt >= (follows and KEYS_TTL or KEYS_TTL_LOOSE) then
+    variantMap, variantStamp, variantAt = M.GroupVariants(H.Keys()), stamp, now
+  end
+  return variantMap[itemID]
+end
+
+-- How many versions of the item of `key` besides that one itself.
+function M.OtherVariants(itemID, key)
+  local list = itemID and M.Variants(itemID)
+  if not list then return 0 end
+  for _, v in ipairs(list) do
+    if v.key == key then return #list - 1 end
+  end
+  return #list
+end
+
 -- ## Item facts and the search filters (FAL-448) ----------------------------------
 
 -- What the filters read of an item, cached per item id once known: class and subclass at once (GetItemInfoInstant, the

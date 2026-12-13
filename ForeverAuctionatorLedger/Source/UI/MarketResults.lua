@@ -20,6 +20,9 @@ local SEARCH_LIMIT = 50
 local SEARCH_POOL = 400 -- search candidates before the category and quick filters cut them to SEARCH_LIMIT
 local NAME_REQUEST_BUDGET = 150
 local NAME_MIN = 104 -- least room for the item name; columns that do not fit are left out, last priority first
+local GUTTER = 12 -- the strip left of the item icon that holds the [+] / [-] of a row with other gear versions
+local INDENT = 10 -- how far a version row sits in from its item
+local MAX_VARIANT_ROWS = 30 -- versions listed under one item
 
 -- Shared by the results and the detail pane.
 local R = {}
@@ -230,6 +233,7 @@ function UI.CreateMarketResults(parent, mv)
   -- ## Columns -------------------------------------------------------------------
   -- res.pos[key] = { off, w }: right offset and width of a column that is shown; the name takes what is left.
   res.pos = {}
+  res.expanded, res.expandRev = {}, 0 -- row keys whose other gear versions are listed under them (this session only)
   res.nameRight = 8
   local function arrangeCols()
     -- The chip sits under the column name so it doesn't take width from the item names or the other columns.
@@ -325,6 +329,17 @@ function UI.CreateMarketResults(parent, mv)
       row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.star = star(row)
       row.star:SetPoint("CENTER", row.icon, "TOPLEFT", 1, -1)
+      row.expand = CreateFrame("Button", nil, row)
+      row.expand.fs = S.Text(row.expand, S.FONT_SMALL, "CENTER", C.muted)
+      row.expand.fs:SetPoint("CENTER", row.expand, "CENTER", 0, 0)
+      row.expand:SetScript("OnClick", function() if row.data and row.data.nVariants then res:ToggleVariants(row.data.key) end end)
+      row.expand:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L["Show or hide the other versions of this gear"])
+        GameTooltip:Show()
+      end)
+      row.expand:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       for _, c in ipairs(COLS) do row[c.key] = S.Text(row, S.FONT_SMALL, "RIGHT") end
       row.name = S.Text(row, S.FONT_SMALL)
       row.head = S.Label(row, "")
@@ -358,6 +373,8 @@ function UI.CreateMarketResults(parent, mv)
     row.data = data
     row:SetHeight(rowH)
     row.icon:SetSize(math.min(18, rowH - 4), math.min(18, rowH - 4))
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("LEFT", row, "LEFT", 4 + GUTTER + (data.depth or 0) * INDENT, 0)
     local isHeader, isNote = data.kind == "header", data.kind == "note"
     row.cellsShown = not (isHeader or isNote)
     placeRow(row)
@@ -369,6 +386,12 @@ function UI.CreateMarketResults(parent, mv)
     row.icon:SetShown(row.cellsShown)
     row.name:SetShown(row.cellsShown)
     row.star:SetShown(data.kind == "item" and data.pinned == true)
+    local expandable = row.cellsShown and data.nVariants ~= nil
+    row.expand:ClearAllPoints()
+    row.expand:SetPoint("LEFT", row, "LEFT", 2, 0)
+    row.expand:SetSize(GUTTER, rowH)
+    row.expand:SetShown(expandable)
+    if expandable then row.expand.fs:SetText(res.expanded[data.key] and "-" or "+") end
     if isHeader then
       row.head:SetText(data.text:upper())
     elseif isNote then
@@ -486,6 +509,9 @@ function UI.CreateMarketResults(parent, mv)
     local v = M.ValueOf(item.key, now, db)
     d.normal = v.source == "median" and v.value or nil
     d.vs = M.VsNormal(d.price, d.normal)
+    -- the other versions of this gear Auctionator prices (a version row itself has none to expand)
+    local others = not d.depth and M.OtherVariants(d.itemID, d.key) or 0
+    d.nVariants = others > 0 and others or nil
     return d
   end
 
@@ -623,7 +649,33 @@ function UI.CreateMarketResults(parent, mv)
       if hint then rows[#rows + 1] = { kind = "note", text = hint } end
     end
     if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
-    for _, it in ipairs(items) do rows[#rows + 1] = it end
+    -- the other versions of an expanded item sit right under it: item level and suffix versions with their own price,
+    -- normal price and units listed, kept out when the list shows them as rows of their own already
+    local shown = {}
+    for _, it in ipairs(items) do shown[it.key] = true end
+    for _, it in ipairs(items) do
+      rows[#rows + 1] = it
+      if it.nVariants and self.expanded[it.key] then
+        local n, more = 0, 0
+        for _, v in ipairs(M.Variants(it.itemID) or {}) do
+          if v.key ~= it.key and not shown[v.key] then
+            local child = M.Resolve(v.key, ours)
+            if not keep or keep(child) then
+              if n >= MAX_VARIANT_ROWS then
+                more = more + 1
+              else
+                n = n + 1
+                shown[v.key] = true
+                child.depth = 1
+                history(db, child, startT, extra)
+                rows[#rows + 1] = rowFor(child, startT, pinnedSet, db, now)
+              end
+            end
+          end
+        end
+        if more > 0 then rows[#rows + 1] = { kind = "note", text = L["%s more versions are not listed"]:format(more) } end
+      end
+    end
     for i, r in ipairs(rows) do r._i = i end
     return rows, #items
   end
@@ -640,10 +692,17 @@ function UI.CreateMarketResults(parent, mv)
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
       mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.sub), tostring(mv.fQuality), tostring(mv.fReqMin),
       tostring(mv.fReqMax), tostring(mv.fIlvlMin), tostring(mv.fIlvlMax), tostring(mv.fUsable), tostring(mv.fExact),
-      tostring(mv.fOwned), tostring(mv.fSold), tostring(mv.sortKey), tostring(mv.sortAsc), rowH }, "\031")
+      tostring(mv.fOwned), tostring(mv.fSold), tostring(mv.sortKey), tostring(mv.sortAsc), rowH, res.expandRev }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end
+
+  -- Lists or hides the other versions of the item of row `key`.
+  function res:ToggleVariants(key)
+    self.expanded[key] = not self.expanded[key] or nil
+    self.expandRev = self.expandRev + 1
+    mv:Refresh()
+  end
 
   -- Rebuilds when the signature changed. Returns the number of item rows.
   function res:Refresh()
