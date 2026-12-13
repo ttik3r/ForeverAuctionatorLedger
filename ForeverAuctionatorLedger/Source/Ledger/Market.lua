@@ -1059,29 +1059,20 @@ function M.GroupVariants(keys)
   return map
 end
 
--- The versions Auctionator prices for an item id (see GroupVariants), nil when it has none. Built from the price database
--- once and kept while History.Stamp holds (a few seconds, or a minute, without a tracking stamp, as the search index);
--- the list is shared, callers must not change it.
+-- The versions Auctionator prices, by item id (see GroupVariants): one map built from the price database once and kept while
+-- History.Stamp holds (a minute, or five seconds without a tracking stamp, as the search index). The map and its lists are
+-- shared, callers must not change them. A caller that looks up many items takes the map once.
 local variantMap, variantStamp, variantAt
-function M.Variants(itemID)
+local NO_VARIANTS = {}
+function M.VariantMap()
   local H = A.History
-  if not (H and H.Keys and H.Stamp) then return nil end
+  if not (H and H.Keys and H.Stamp) then return NO_VARIANTS end
   local stamp, follows = H.Stamp()
   local now = time()
   if not variantMap or stamp ~= variantStamp or now - variantAt >= (follows and KEYS_TTL or KEYS_TTL_LOOSE) then
     variantMap, variantStamp, variantAt = M.GroupVariants(H.Keys()), stamp, now
   end
-  return variantMap[itemID]
-end
-
--- How many versions of the item of `key` besides that one itself.
-function M.OtherVariants(itemID, key)
-  local list = itemID and M.Variants(itemID)
-  if not list then return 0 end
-  for _, v in ipairs(list) do
-    if v.key == key then return #list - 1 end
-  end
-  return #list
+  return variantMap
 end
 
 -- ## Item facts and the search filters (FAL-448) ----------------------------------
@@ -1127,10 +1118,13 @@ end
 
 -- What the Usable filter means: the character's level is at least the item's required level, and armor is a type the
 -- class wears (cloth to plate by class, class-only shields, librams, idols, totems and sigils; cloaks and jewelry are for
--- everyone). Weapons, professions and class-only items are not checked. who = { level, class (the class file, "MAGE") }; a
--- part that is nil is not checked. fact = M.ItemFacts.
+-- everyone). Classic rules: warriors and paladins wear mail until HEAVY_ARMOR_LEVEL and plate from it, hunters and shamans
+-- leather until then and mail from it. Weapons, professions and class-only items are not checked. who = { level, class
+-- (the class file, "MAGE") }; a part that is nil is not checked (no level: the class's best type). fact = M.ItemFacts.
+M.HEAVY_ARMOR_LEVEL = 40
 local ARMOR_MAX = { WARRIOR = 4, PALADIN = 4, DEATHKNIGHT = 4, HUNTER = 3, SHAMAN = 3, EVOKER = 3, ROGUE = 2, DRUID = 2,
   MONK = 2, DEMONHUNTER = 2, PRIEST = 1, MAGE = 1, WARLOCK = 1 }
+local ARMOR_BEFORE_HEAVY = { WARRIOR = 3, PALADIN = 3, HUNTER = 2, SHAMAN = 2 } -- the best type below HEAVY_ARMOR_LEVEL
 local ARMOR_ONLY = { [6] = { WARRIOR = true, PALADIN = true, SHAMAN = true }, [7] = { PALADIN = true }, [8] = { DRUID = true },
   [9] = { SHAMAN = true }, [10] = { DEATHKNIGHT = true } }
 function M.UsableBy(fact, who)
@@ -1140,6 +1134,7 @@ function M.UsableBy(fact, who)
     local sub = fact.sub
     if sub >= 1 and sub <= 4 then
       local max = ARMOR_MAX[who.class]
+      if who.level and who.level < M.HEAVY_ARMOR_LEVEL and ARMOR_BEFORE_HEAVY[who.class] then max = ARMOR_BEFORE_HEAVY[who.class] end
       if max and sub > max then return false end
     elseif ARMOR_ONLY[sub] and not ARMOR_ONLY[sub][who.class] then
       return false
@@ -1161,6 +1156,13 @@ function M.FilterNeedsInfo(f)
   return f.quality ~= nil or f.reqMin ~= nil or f.reqMax ~= nil or f.ilvlMin ~= nil or f.ilvlMax ~= nil or f.usable ~= nil
 end
 
+-- Does this item need its loaded info to pass the filter? An item level filter on a "g:<id>:<ilvl>" key reads the key's own
+-- level, so it waits for nothing.
+function M.ItemNeedsInfo(item, f)
+  if f.quality ~= nil or f.reqMin ~= nil or f.reqMax ~= nil or f.usable ~= nil then return true end
+  return (f.ilvlMin ~= nil or f.ilvlMax ~= nil) and M.RowLevel(item, nil) == nil
+end
+
 -- Does the item pass the filter? item = a ParseKey / Resolve descriptor, fact = M.ItemFacts of its id (nil for a key with
 -- no item id). An item whose info has not loaded fails a filter that needs it, so it shows once the data arrives.
 function M.MatchesFilter(item, f, fact)
@@ -1170,17 +1172,15 @@ function M.MatchesFilter(item, f, fact)
   end
   if f.cat and not (fact and fact.class == f.cat) then return false end
   if f.sub and not (fact and fact.sub == f.sub) then return false end
-  if M.FilterNeedsInfo(f) then
-    if not (fact and fact.full) then return false end
-    if f.quality and fact.quality ~= f.quality then return false end
-    if f.reqMin and fact.req < f.reqMin then return false end
-    if f.reqMax and fact.req > f.reqMax then return false end
-    if f.ilvlMin or f.ilvlMax then
-      local lvl = M.RowLevel(item, fact)
-      if not lvl or (f.ilvlMin and lvl < f.ilvlMin) or (f.ilvlMax and lvl > f.ilvlMax) then return false end
-    end
-    if f.usable and not M.UsableBy(fact, f.usable) then return false end
+  if M.ItemNeedsInfo(item, f) and not (fact and fact.full) then return false end
+  if f.quality and fact.quality ~= f.quality then return false end
+  if f.reqMin and fact.req < f.reqMin then return false end
+  if f.reqMax and fact.req > f.reqMax then return false end
+  if f.ilvlMin or f.ilvlMax then
+    local lvl = M.RowLevel(item, fact)
+    if not lvl or (f.ilvlMin and lvl < f.ilvlMin) or (f.ilvlMax and lvl > f.ilvlMax) then return false end
   end
+  if f.usable and not M.UsableBy(fact, f.usable) then return false end
   return true
 end
 
@@ -1206,13 +1206,17 @@ function M.CategoryTree(classes)
   return tree
 end
 
--- A level range as the player types it: "10-40", "10+" (at least), "-40" (at most) or "25" (exactly). Returns lo, hi
+-- A level range as the player types it: "10-40" (typed the other way round, "40-10", is the same), "10+" (at least), "-40" (at most) or "25" (exactly). Returns lo, hi
 -- (either nil for no bound) and true; empty text is no range at all (nil, nil, true); anything else returns nil, nil, false.
 function M.ParseRange(text)
   text = (text or ""):match("^%s*(.-)%s*$")
   if text == "" then return nil, nil, true end
   local a, b = text:match("^(%d+)%s*%-%s*(%d+)$")
-  if a then return tonumber(a), tonumber(b), true end
+  if a then
+    a, b = tonumber(a), tonumber(b)
+    if a > b then a, b = b, a end
+    return a, b, true
+  end
   a = text:match("^(%d+)%s*%+$")
   if a then return tonumber(a), nil, true end
   b = text:match("^%-%s*(%d+)$")
