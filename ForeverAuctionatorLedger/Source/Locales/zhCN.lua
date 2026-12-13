@@ -1791,6 +1791,13 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%s actions"] = "%s个操作"
   L["%d with prices too thin or unsteady left out"] = "%d个价格数据太少或不稳定的已排除"
   L["Expected: each profit weighted by its chance to sell"] = "预期：每项利润按其售出几率加权"
+  -- UI/PlanView.lua: filters (FAL-443)
+  L["Any confidence"] = "任意置信度"
+  L["Medium+ confidence"] = "中等以上置信度"
+  L["High confidence"] = "高置信度"
+  L["Reset filters"] = "重置筛选"
+  L["%d hidden by filters"] = "%d个被筛选隐藏"
+  L["Every action is hidden by the filters (%d). Reset the filters to see the plan."] = "所有操作都被筛选隐藏了（%d）。重置筛选即可查看计划。"
   -- UI/ResetDialog.lua
   L["Settings restored from before the reset."] = "已恢复重置前的设置。"
   L["Restore"] = "恢复"

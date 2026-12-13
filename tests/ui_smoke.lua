@@ -1056,6 +1056,7 @@ do
   plan.box.edit:SetText("")
   for ch in ("97s"):gmatch(".") do PG.char(ch) end
   PG.key("Enter"); tickSeconds(0.5)
+  plan.list:ScrollTo(function(a) return a.divider end); tickSeconds(0.2) -- the filter row took a line off the list
   local divider = cell(plan.list, function(a) return a.divider end, "itemName")
   check(plan.result.amount == 9700 and #plan.result.steps > 0 and fits(plan.summary) and fits(plan.note),
     "Plan: the summary under a gold should fit, its note giving way")
@@ -4247,12 +4248,25 @@ do
   end
   check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
   check(plain(pv.hint:GetText()) == plain(U.CoinsShort(GetMoney())) .. " on hand", "plan: the hint should name the gold on hand, got " .. plain(pv.hint:GetText()))
-  -- FAL-367: the top row reads Invest, Min profit, Quick, Week, then the gold on hand; the Plan has no reserve
+  -- FAL-367, FAL-443: the top row reads Invest, Min profit, then the gold on hand; the filter row under it; the Plan has no reserve
   do
-    local order, prev = { { "Invest box", pv.box }, { "Min profit box", pv.minBox }, { "Quick", pv.quick }, { "Week", pv.week }, { "gold on hand", pv.hint } }, nil
+    local order, prev = { { "Invest box", pv.box }, { "Min profit box", pv.minBox }, { "gold on hand", pv.hint } }, nil
     for _, e in ipairs(order) do
       local l, _, w = e[2]:GetRect()
       check(l and (not prev or l >= prev + 0.5), "plan top row: " .. e[1] .. " is out of order")
+      prev = l and l + w or prev
+    end
+    -- the filter row under it: the label, Quick, Week, a chip per tool, the confidence menu, in that order
+    local _, rowBottom = pv.box:GetRect()
+    check(visibleTexts():find("FILTERS", 1, true), "plan: the Filters label is not drawn")
+    prev = nil
+    local rowOrder = { { "Quick", pv.quick }, { "Week", pv.week } }
+    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do rowOrder[#rowOrder + 1] = { k .. " chip", pv.chips[k] } end
+    rowOrder[#rowOrder + 1] = { "confidence menu", pv.riskMenu.frame }
+    for _, e in ipairs(rowOrder) do
+      local l, b, w, h = e[2]:GetRect()
+      check(l and b + h <= rowBottom + 0.5, "plan filter row: " .. e[1] .. " is not under the Invest row")
+      check(l and (not prev or l >= prev + 0.5), "plan filter row: " .. e[1] .. " is out of order")
       prev = l and l + w or prev
     end
     check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
@@ -4304,6 +4318,56 @@ do
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
   click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
+  -- FAL-443: the filters. A chip per tool (with its number of actions) and a confidence menu hide what the plan computed;
+  -- the bar counts what they hide and Reset filters brings it back
+  do
+    local P = A.Plan
+    local function rowsOfKind(kind) local n = 0; for _, a in ipairs(pv.rows) do if a.kind == kind then n = n + 1 end end; return n end
+    local function chipLabel(kind) return P.KINDS[kind].chip .. " " .. (pv.result.kinds[kind] or 0) end
+    check(pv.result.hidden == 0 and not pv.reset:IsShown() and db.settings.planKindsOff == nil and db.settings.planRisk == nil,
+      "plan filters: nothing is hidden and Reset filters is not offered at first")
+    local total, kind = #pv.result.actions, nil
+    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do
+      check(pv.chips[k]:IsVisible() and visibleButton(chipLabel(k)), "plan filters: the " .. k .. " chip should show its count: " .. chipLabel(k))
+      if not kind and (pv.result.kinds[k] or 0) > 0 then kind = k end
+    end
+    check(kind ~= nil and total > 0, "plan filters: the dummy data should propose something")
+    check(pv.riskMenu.frame:GetText() == "Any confidence", "plan filters: the confidence menu starts on Any confidence, got " .. tostring(pv.riskMenu.frame:GetText()))
+    -- turn the tool off: its rows go, the chip keeps its count, the bar says how many are hidden
+    local n, label = pv.result.kinds[kind], chipLabel(kind)
+    click(visibleButton(label), kind .. " chip"); tickSeconds(0.3); checkNoErrors("plan tool off")
+    check(db.settings.planKindsOff and db.settings.planKindsOff[kind] == true, "plan filters: the " .. kind .. " chip should save the tool as off")
+    check(rowsOfKind(kind) == 0, "plan filters: a tool turned off leaves no rows")
+    check(pv.result.hidden == n and #pv.result.actions == total - n, "plan filters: the plan hides exactly the " .. n .. " " .. kind .. " actions")
+    check(chipLabel(kind) == label and visibleButton(label), "plan filters: the chip still counts what it would show")
+    check(pv.reset:IsShown(), "plan filters: Reset filters is offered once a tool is off")
+    local note = plain(pv.note:GetText())
+    check(note:find(n .. " hidden by filters", 1, true) == 1 or total - n == 0,
+      "plan filters: the bar should say " .. n .. " are hidden by the filters: " .. note)
+    -- a confidence floor on top: only high rows stay, the menu names it
+    local entries = openMenu(pv.riskMenu.frame, "plan confidence menu")
+    local got = {}
+    for _, e in ipairs(entries) do got[#got + 1] = e.txt:GetText() end
+    check(table.concat(got, ",") == "Any confidence,Medium+ confidence,High confidence", "plan filters: the confidence menu entries: " .. table.concat(got, ","))
+    click(menuEntry(entries, "High confidence"), "plan confidence high"); tickSeconds(0.3); checkNoErrors("plan confidence high")
+    check(db.settings.planRisk == "high" and pv.riskMenu.frame:GetText() == "High confidence", "plan filters: the pick is saved and shown")
+    for _, a in ipairs(pv.result.actions) do check(a.confidence == "high", "plan filters: an action under the floor stayed: " .. tostring(a.itemName)) end
+    check(pv.result.hidden >= n and rowsOfKind(kind) == 0, "plan filters: the floor hides more, the tool stays off")
+    -- everything hidden: the plan says so and offers the way back
+    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do
+      if not (db.settings.planKindsOff or {})[k] then click(visibleButton(chipLabel(k)), k .. " chip off"); tickSeconds(0.2) end
+    end
+    check(#pv.result.actions == 0 and #pv.rows == 0 and pv.result.hidden > 0, "plan filters: every tool off leaves an empty plan")
+    check(plain(pv.summary:GetText()):find("Every action is hidden by the filters (" .. pv.result.hidden .. ")", 1, true) == 1,
+      "plan filters: the summary should say the filters hide every action: " .. plain(pv.summary:GetText()))
+    check(pv.reset:IsShown(), "plan filters: Reset filters is there when the plan is empty")
+    -- Reset filters: tools on, any confidence, the plan is back (the time stays as it was)
+    click(pv.reset, "plan reset filters"); tickSeconds(0.3); checkNoErrors("plan reset filters")
+    check(db.settings.planKindsOff == nil and db.settings.planRisk == nil, "plan filters: Reset clears both settings")
+    check(pv.result.hidden == 0 and #pv.result.actions == total and not pv.reset:IsShown(), "plan filters: Reset brings every action back")
+    check(pv.riskMenu.frame:GetText() == "Any confidence" and pv.chips[kind].selected == true, "plan filters: the chip and the menu are back to on / any")
+    check(rowsOfKind(kind) > 0 or n == 0, "plan filters: the tool's rows are back")
+  end
   -- Min profit (FAL-318): the box right of Invest saves a minimum (copper); actions under it leave the plan and the
   -- note counts them; a minimum nothing reaches says so; an empty box takes it off
   do
@@ -4338,8 +4402,9 @@ do
       check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
       local fl, _, fw = pv.frame:GetRect()
       local hl, _, hw = pv.hint:GetRect()
+      local ml, _, mw = pv.minBox:GetRect()
       local wl, _, ww = pv.week:GetRect()
-      check(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "smallest window: the hint leaves its room right of Week")
+      check(pv.hint:GetText() == "" or (hl >= ml + mw and hl + hw <= fl + fw + 0.5), "smallest window: the hint leaves its room right of the Min profit box")
       check(wl + ww <= fl + fw + 0.5, "smallest window: Week runs off the page")
       Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     end
@@ -4368,7 +4433,7 @@ do
           local ql, qb, _, qh = pv.quick:GetRect()
           check(qb + qh <= bb + 0.5 or bl + bw <= ql + 0.5, "Min profit box runs under Quick: " .. where)
           check(wl + ww <= fl + fw + 0.5, "Week leaves the page: " .. where)
-          check(pv.hint:GetText() == "" or (hl >= wl + ww and hl + hw <= fl + fw + 0.5), "the hint runs under Week or off the page: " .. where)
+          check(pv.hint:GetText() == "" or (hl >= bl + bw and hl + hw <= fl + fw + 0.5), "the hint runs under the Min profit box or off the page: " .. where)
         end
         Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
       end
