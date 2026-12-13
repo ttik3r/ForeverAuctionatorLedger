@@ -118,6 +118,16 @@ local function paintPick()
   pick.sub:SetText(itemDetail(target))
 end
 
+-- A list row's tooltip: the item, whole (a long name is cut to the row).
+local function rowTip(self)
+  local t = self.item
+  local tip = t and S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
+  local shown = t.link and pcall(GameTooltip.SetHyperlink, GameTooltip, t.link)
+  if not shown then tip:Title(UI.RecordItemName(t) or ("item:" .. tostring(t.itemID))) end
+  tip:Show()
+end
+
 local function paintList()
   if not win then return end
   local list = state and state.list or {}
@@ -134,7 +144,12 @@ local function paintList()
       row.bw:SetText(w.blackwater and U.CoinsShort(w.blackwater) or S.Color("-", "muted"))
       row:Show()
     else
+      row.item = nil
       row:Hide()
+    end
+    -- a repaint under the mouse: the tooltip follows the row's new item, or goes with an emptied row
+    if GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner() == row then
+      if t then rowTip(row) else GameTooltip:Hide() end
     end
   end
   local more = #list - ROWS
@@ -459,14 +474,11 @@ local function build()
     r.name:SetPoint("RIGHT", r.faction, "LEFT", -GAP, 0)
     -- a long name is cut to the row: the item's tooltip shows it whole
     r:EnableMouse(true)
-    r:SetScript("OnEnter", function(self)
-      local t = self.item
-      local tip = t and S.Tip(self, "ANCHOR_RIGHT")
-      if not tip then return end
-      local shown = t.link and pcall(GameTooltip.SetHyperlink, GameTooltip, t.link)
-      if not shown then tip:Title(UI.RecordItemName(t) or ("item:" .. tostring(t.itemID))) end
-      tip:Show()
-    end)
+    r:SetScript("OnEnter", rowTip)
+    -- a row takes the mouse, so a drag that starts on it moves the window like one anywhere else
+    r:RegisterForDrag("LeftButton")
+    r:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
+    r:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     r:Hide()
     f.rows[i] = r

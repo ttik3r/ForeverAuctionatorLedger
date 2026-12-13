@@ -12519,6 +12519,33 @@ do
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
+  -- a list row takes the mouse, but a drag that starts on it still moves the window (FAL-483)
+  do
+    local row = win.rows[1]
+    local moved0, stopped0 = 0, 0
+    local realStart, realStop = win.StartMoving, win.StopMovingOrSizing
+    win.StartMoving = function() moved0 = moved0 + 1 end
+    win.StopMovingOrSizing = function() stopped0 = stopped0 + 1 end
+    check(row:GetScript("OnDragStart") and row:GetScript("OnDragStop"), "a list row has no drag scripts")
+    row:GetScript("OnDragStart")(row)
+    check(moved0 == 1 and win.dragging, "dragging a list row did not move the window")
+    row:GetScript("OnDragStop")(row)
+    check(stopped0 == 1 and not win.dragging, "releasing a list row did not stop moving the window")
+    win.StartMoving, win.StopMovingOrSizing = realStart, realStop
+  end
+  -- a repaint under the mouse: the row's tooltip follows its new item, and goes when the row empties
+  do
+    local row = win.rows[1]
+    row:GetScript("OnEnter")(row)
+    check(GameTooltip:IsShown() and GameTooltip:GetOwner() == row and tipText():find("Helper Item 20", 1, true), "a list row's tooltip does not name its item")
+    A.Kept.Set(db, 20, true); UIx.RefreshDisenchant()
+    check(GameTooltip:IsShown() and GameTooltip:GetOwner() == row and tipText():find("Helper Item 10", 1, true) and not tipText():find("Helper Item 20", 1, true),
+      "the hovered row's tooltip went stale when the list repainted")
+    A.Kept.Set(db, 10, true); UIx.RefreshDisenchant()
+    check(not (GameTooltip:IsShown() and GameTooltip:GetOwner() == row), "an emptied row left its tooltip up")
+    A.Kept.Set(db, 10, false); A.Kept.Set(db, 20, false); UIx.RefreshDisenchant()
+    GameTooltip:Hide()
+  end
   -- FAL-483: the window is as narrow as its content, and its button wears the skin (a skin button with its bevel and fill)
   check(win:GetWidth() <= 340, "the Disenchant helper is wider than 340 px: " .. tostring(win:GetWidth()))
   check(btn.bg and btn.edge and btn.lit and btn.mode == (A.UI.Skin.theme.btn == "native" and "native" or A.UI.Skin.theme.btn),
