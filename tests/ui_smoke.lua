@@ -13973,6 +13973,19 @@ do -- Ledger page Settings can link the picks; the header button uses the same p
   check(#lp.tiles == 3 and not visible(lp.wealth.panel), "the header switch restores Simple's Net worth")
   checkNoErrors("home layout picks")
 end
+do -- a wrapped tooltip line takes all its lines' height: the line under it starts below it
+  GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
+  GameTooltip:SetText("Wrapped tooltip")
+  GameTooltip:AddLine(("a long reason that has to wrap over several lines "):rep(4), 1, 1, 1, true)
+  GameTooltip:AddLine("the line under it")
+  GameTooltip:Show(); tickSeconds(0.1)
+  local long, under = GameTooltip._fs[2], GameTooltip._fs[3]
+  check(long:GetStringHeight() > under:GetStringHeight() * 2, "wrapped tooltip: the long line did not wrap: " .. long:GetStringHeight())
+  check(under:GetTop() <= long:GetBottom() + 0.5,
+    ("wrapped tooltip: the next line overlaps the wrapped one (top %.1f, wrapped bottom %.1f)"):format(under:GetTop(), long:GetBottom()))
+  check(GameTooltip:GetBottom() <= math.min(long:GetBottom(), under:GetBottom()), "wrapped tooltip: a line hangs below the tooltip")
+  GameTooltip:Hide()
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")

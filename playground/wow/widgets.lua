@@ -583,7 +583,7 @@ function Tooltip:Show()
     if ln.right then w = w + 20 + fs.rt:GetStringWidth() end
     maxW = math.max(maxW, w)
     fs._y = y
-    y = y + fs:GetStringHeight() + 2
+    y = y + PG.textLayout(fs, fs._w).h + 2 -- at the line's own width: rect() still holds the last layout's size
   end
   maxW = math.max(maxW, 40)
   for i, fs in ipairs(m._fs) do
