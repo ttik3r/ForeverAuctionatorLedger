@@ -36,7 +36,7 @@ return function(A, eq, fresh, NOW)
   local counts = {}
   local ctx = { stop = { [104] = true }, cut = 0.05, hours = 48, counts = counts, marketOf = function(id) return mk[id] end }
   local buys = P.FromBuys({
-    { itemID = 201, unitPrice = G, qty = 10, units = 4, commodity = true, score = 30, trustLevel = "medium", auctionID = 9 },
+    { itemID = 201, unitPrice = G, qty = 10, units = 4, commodity = true, score = 30, trustLevel = "medium", auctionID = 9, seenAt = NOW - 60, trust = { score = 70, level = "medium", checks = {} } },
     { itemID = 202, unitPrice = G, qty = 2, buyout = 2 * G, score = 50, trustLevel = "high" },
     { itemID = 203, unitPrice = G, qty = 1, score = 0 },
     { itemID = 104, unitPrice = G, qty = 1, score = 90 },
@@ -48,6 +48,7 @@ return function(A, eq, fresh, NOW)
   eq(buys[1].gold, 4 * G, "commodity cost"); eq(buys[1].cost, 4 * G, "cost")
   eq(buys[1].confidence, "medium", "confidence = the lower of trust and the market's")
   eq(buys[1].target.auctionID, 9, "buy targets the Sniper hit"); eq(buys[1].slots, 1, "a buy takes a slot")
+  eq(buys[1].seenAt, NOW - 60, "a buy keeps the time of the scan that saw it"); eq(buys[1].trust.score, 70, "and the Sniper row's trust, for the detail panel")
   eq(buys[2].qty, 2, "a single auction is bought whole"); eq(buys[2].gold, 2 * G, "single auction cost = buyout")
   near(buys[1].cut + buys[1].profit + buys[1].cost, buys[1].sale, "sale = cost + profit + cut")
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
@@ -184,6 +185,7 @@ return function(A, eq, fresh, NOW)
   near(des[1].chance, 10 * 0.9 / 11, "chance = materials' chances weighted by their value (no trusted market: 0)")
   eq(des[1].confidence, "low", "an estimated yield: low"); eq(des[2].confidence, "high", "a measured yield: the main material's")
   eq(des[1].target.kind, "de", "targets the Disenchant row"); eq(des[1].target.key, "a", "by its key")
+  eq(des[1].deSource, "estimate", "a disenchant keeps where its yields come from"); eq(des[2].deSource, "measured", "measured or estimated")
   eq(#P.FromDE(deRows, { marketOf = dctx.marketOf }), 0, "no Enchanting skill: nothing to disenchant")
   local many = {}
   for i = 1, P.DE_LIMIT + 5 do
@@ -947,6 +949,7 @@ return function(A, eq, fresh, NOW)
     local list, R = flips(t + 3600)
     eq(#list, 1, "Refresh reads the flips into the plan"); eq(calls, 1, "once")
     eq(list[1].itemID, 301, "the item"); eq(list[1].qty, 2, "the units the cheap side listed"); eq(list[1].confidence, "medium", "the row's trust")
+    eq(list[1].buyAH .. list[1].sellAH, "factionblackwater", "a flip keeps its two AHs"); eq(list[1].trust.score, 70, "and its trust, for the detail panel")
     eq(R.kinds.flips, 1, "the chip counts it; a row without an item id (a pet) is left out")
     flips(t + 3600); eq(calls, 1, "a second refresh within the hour reuses them")
     db.settings.planRisk = "high"

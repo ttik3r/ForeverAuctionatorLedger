@@ -17,6 +17,13 @@ local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12)
 -- check.status -> colour: passed, did not pass, did not pass badly, no data
 local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red", unknown = "dim" }
 
+-- One check of a trust score as the panes list it: its points ("+10  ", "-15  ", none at 0) then its reason, in the
+-- colour of its status. The Plan's detail panel lists its reasons the same way.
+function UI.TrustCheckText(c)
+  local pts = (c.points or 0) ~= 0 and string.format("%+d  ", c.points) or ""
+  return S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted")
+end
+
 -- parent: the Sniper frame the pane sits on; opts.onClose(): the x button; opts.onItem(itemID): Item details.
 -- Returns { frame, Show(model, name), Hide(), Layout(), Key() }.
 function UI.CreateSniperDetail(parent, opts)
@@ -88,8 +95,7 @@ function UI.CreateSniperDetail(parent, opts)
     local n = t and #t.checks or 0
     for i = 1, n do
       local c = t.checks[i]
-      local pts = c.points ~= 0 and string.format("%+d  ", c.points) or ""
-      checkRow(i):SetText(S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted"))
+      checkRow(i):SetText(UI.TrustCheckText(c))
     end
     self.nChecks = n
     self.note:SetText(model.note or "")

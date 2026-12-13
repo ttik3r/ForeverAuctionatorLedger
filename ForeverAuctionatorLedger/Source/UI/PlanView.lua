@@ -174,12 +174,15 @@ function UI.CreatePlanView(parent, ctx, opts)
   view.list = list
 
   -- ## Detail panel
+  -- Sections in a scroll body above the button (FAL-478): the item and what the action is, what to do (one sentence, then
+  -- why the plan took it), the prices, how far to trust it, and the profit. Every line is its own font string: a label
+  -- and a value, or one wrapped text, so the client never cuts a text to its first line. FitDetail measures each one.
   local det = S.Panel(f, { role = "side" })
   local dEmpty = S.Text(det, S.FONT_SMALL, "CENTER", C.dim)
   dEmpty:SetWordWrap(true)
   dEmpty:SetText(A.L["Select an action to see why it is here."])
-  -- The text scrolls in its own frame above the button, so a long title, a long why or the many lines of the breakdown
-  -- never run into the button, however small the window or large the text (FitDetail measures them).
+  -- The text scrolls in its own frame above the button, so a long title, a long why or the many lines of the sections
+  -- never run into the button, however small the window or large the text.
   local dScroll = CreateFrame("ScrollFrame", nil, det)
   dScroll:EnableMouseWheel(true)
   local dBody = CreateFrame("Frame", nil, dScroll)
@@ -189,68 +192,167 @@ function UI.CreatePlanView(parent, ctx, opts)
     dScroll:SetVerticalScroll(math.max(0, math.min(dScroll:GetVerticalScrollRange() or 0, (dScroll:GetVerticalScroll() or 0) - d * 3 * fh("small"))))
   end)
   S.ScrollIndicator(det, dScroll, dBody, 4)
+  local ICON = 24
+  local dIcon = S.Icon(dBody, ICON)
   local dTitle = S.Text(dBody, S.FONT_NORMAL, "LEFT", C.head)
   dTitle:SetWordWrap(true)
   local dSub = S.Text(dBody, S.FONT_SMALL, "LEFT", C.muted)
-  dSub:SetWordWrap(false)
-  local dWhy = S.Text(dBody, S.FONT_SMALL, "LEFT", C.text)
+  dSub:SetWordWrap(true)
+  local dListed = S.Text(dBody, S.FONT_SMALL, "RIGHT", C.muted)
+  dListed:SetWordWrap(false)
+  local dWhat = S.Text(dBody, S.FONT_SMALL, "LEFT", C.text)
+  dWhat:SetWordWrap(true)
+  local dWhy = S.Text(dBody, S.FONT_SMALL, "LEFT", C.muted)
   dWhy:SetWordWrap(true)
-  dWhy:SetJustifyV("TOP")
-  local dLeft = S.Text(dBody, S.FONT_SMALL, "LEFT", C.muted)
-  dLeft:SetWordWrap(false)
-  dLeft:SetJustifyV("TOP")
-  local dRight = S.Text(dBody, S.FONT_SMALL, "RIGHT", C.num)
-  dRight:SetWordWrap(false)
-  dRight:SetJustifyV("TOP")
   local goBtn = S.Button(det, A.L["Open tool"], 96, nil, function() if view.action and opts.go then opts.go(view.action) end end)
-  view.detail, view.title, view.why, view.go, view.detailScroll = det, dTitle, dWhy, goBtn, dScroll
+  view.detail, view.title, view.why, view.go, view.detailScroll, view.body = det, dTitle, dWhy, goBtn, dScroll, dBody
+
+  -- The lines of the sections come from pools, taken in order for each action: a heading, a wrapped text, or a row (a
+  -- label, a grey line under it and a value at the right).
+  local pools, used, items = { head = {}, text = {}, row = {} }, { head = 0, text = 0, row = 0 }, {}
+  local function take(kind)
+    used[kind] = used[kind] + 1
+    local p = pools[kind][used[kind]]
+    if not p then
+      if kind == "head" then
+        p = { fs = S.Label(dBody, "", C.label) }
+        p.fs:SetWordWrap(true)
+      elseif kind == "text" then
+        p = { fs = S.Text(dBody, S.FONT_SMALL, "LEFT", C.text) }
+        p.fs:SetWordWrap(true)
+      else
+        p = { label = S.Text(dBody, S.FONT_SMALL, "LEFT", C.muted), sub = S.Text(dBody, S.FONT_SMALL, "LEFT", C.dim),
+          value = S.Text(dBody, S.FONT_SMALL, "RIGHT", C.num) }
+        p.label:SetWordWrap(true)
+        p.sub:SetWordWrap(true)
+        p.value:SetWordWrap(false)
+      end
+      pools[kind][used[kind]] = p
+    end
+    return p
+  end
+  local function head(text) local p = take("head"); p.fs:SetText(text:upper()); items[#items + 1] = { k = "head", fs = p.fs } end
+  local function para(text) local p = take("text"); p.fs:SetText(text); items[#items + 1] = { k = "text", fs = p.fs } end
+  local function row(label, sub, value)
+    local p = take("row")
+    p.label:SetText(label); p.sub:SetText(sub or ""); p.value:SetText(value)
+    items[#items + 1] = { k = "row", p = p }
+  end
 
   function view:ShowDetail(a)
     self.action = a
     dEmpty:SetShown(a == nil)
-    for _, r in ipairs({ dScroll, dTitle, dSub, dWhy, dLeft, dRight, goBtn }) do r:SetShown(a ~= nil) end
+    for _, r in ipairs({ dScroll, goBtn }) do r:SetShown(a ~= nil) end
     goBtn:SetEnabled(a ~= nil and a.target ~= nil)
     if not a then return end
     local k = KINDS[a.kind]
+    goBtn:SetLabel(A.L["Open in %s"]:format(k.tool))
+    local m = A.PlanDetail.Build(a, { horizon = view.horizon, ah = view.result and view.result.inputs and view.result.inputs.ah })
+    for _, pool in pairs(pools) do
+      for _, p in ipairs(pool) do
+        for _, fs in pairs(p) do fs:Hide() end
+      end
+    end
+    used.head, used.text, used.row, items = 0, 0, 0, {}
+    -- the item and what the action is
+    dIcon:Set(a.itemID or a.link, a.itemName)
     dTitle:SetText(S.ItemName(a.itemName, a.itemID, a.link))
     dSub:SetText(S.Color(k.label, k.color) .. S.Color(" · " .. A.L["x%s"]:format(a.qty), "muted")
       .. (a.blocked and S.Color(" · " .. P.BLOCKED[a.blocked] .. (a.blocked == "gold" and ", " .. A.L["needs %s"]:format(money(a.gold)) or ""), "orange") or ""))
+    dListed:SetText(m.listed and A.L["%d listed"]:format(m.listed) or "")
+    -- what to do, and why the plan has it
+    head(A.L["What to do"])
+    dWhat:SetText(m.what or "")
     dWhy:SetText(a.why or "")
-    local L, R = {}, {}
-    local function add(l, r, header)
-      L[#L + 1] = header and S.Color(l:upper(), "label") or l
-      R[#R + 1] = r or ""
+    items[#items + 1] = { k = "text", fs = dWhat }
+    items[#items + 1] = { k = "text", fs = dWhy }
+    -- prices
+    if #m.prices > 0 then
+      head(A.L["Prices"])
+      for _, r in ipairs(m.prices) do
+        local t = money(r.copper)
+        row(r.label, r.sub, r.neg and S.Color("-" .. t, "red") or t)
+      end
     end
-    add(A.L["Chance"], nil, true)
-    add(A.L["Sells within %s"]:format(P.HORIZONS[view.horizon or "quick"].label), pct(a.chance))
-    add(A.L["Confidence"], S.Color(U.ConfText(a.confidence), CONF[a.confidence]))
-    if a.deposit > 0 then add(A.L["Deposit if unsold"], S.Color("-" .. money(a.deposit), "red")) end
-    add("", nil)
-    add(A.L["If it sells"], nil, true)
-    for _, p in ipairs(a.parts or {}) do add(p[1], money(p[2])) end
-    if a.sale then
-      add(A.L["Price"], money(a.sale))
-      add(A.L["AH cut"], S.Color("-" .. money(a.cut), "red"))
-      add(A.L["Sells for"], money(a.sale - a.cut))
+    -- confidence: the score with the reasons behind it, then how soon it sells
+    head(A.L["Confidence"])
+    local c = m.conf
+    if c.score then
+      row(A.L["Score"], nil, S.Color(A.L["%s (%d/100)"]:format(c.label, c.score), c.color))
+      if c.rated then para(S.Color(A.L["The plan rates it %s: the market behind it is thin or unsteady."]:format(U.ConfText(c.level)), "muted")) end
+    else
+      row(A.L["Level"], nil, S.Color(U.ConfText(c.level), CONF[c.level]))
     end
-    add(A.L["Profit"], S.Signed(math.floor(a.net + 0.5)) .. (a.ret and S.Color(" " .. pct(a.ret), "muted") or ""))
-    add(A.L["If everything sells"], S.Signed(math.floor(a.profit + 0.5)))
-    dLeft:SetText(table.concat(L, "\n"))
-    dRight:SetText(table.concat(R, "\n"))
-    goBtn:SetLabel(A.L["Open in %s"]:format(k.tool))
+    for _, check in ipairs(c.checks) do para(UI.TrustCheckText(check)) end
+    row(A.L["Sells within %s"]:format(m.horizonLabel), m.speed and A.PlanDetail.SpeedText(m.speed) or nil, pct(m.chance))
+    -- the bottom line
+    head(A.L["Profit"])
+    row(m.qty > 1 and A.L["Expected profit each"] or A.L["Expected profit"], nil,
+      S.Signed(math.floor(m.each + 0.5)) .. (m.ret and S.Color(" " .. pct(m.ret), "muted") or ""))
+    if m.qty > 1 then row(A.L["Expected profit"], nil, S.Signed(math.floor(m.net + 0.5))) end
+    row(A.L["If everything sells"], nil, S.Signed(math.floor(m.profit + 0.5)))
     dScroll:SetVerticalScroll(0)
     view:FitDetail()
   end
 
-  -- Sizes the text in the scroll body from what it measures: the width is the panel's less the padding and the scroll
-  -- indicator's strip, each wrapped text takes the height of its lines, and the body is as tall as the lot.
+  -- Sizes and places every line of the scroll body from what it measures: the width is the panel's less the padding and
+  -- the scroll indicator's strip, each wrapped text takes the height of its lines, a row's label gives way to its
+  -- value, and the body is as tall as the lot.
   function view:FitDetail()
+    if not view.action then return end
     local w = math.max(1, (view.detailW or DETAIL_MIN) - 2 * PAD - 6)
     dBody:SetWidth(w)
-    dTitle:SetWidth(w); dSub:SetWidth(w); dWhy:SetWidth(w); dLeft:SetWidth(w); dRight:SetWidth(w)
-    local function h(fs) return math.ceil(fs:GetStringHeight() or 0) end
-    local th, sh, wh, lh = math.max(h(dTitle), fh("normal")), math.max(h(dSub), fh("small")), h(dWhy), h(dLeft)
-    dBody:SetHeight(th + 3 + sh + 8 + wh + 10 + lh)
+    local function h(fs) return math.max(fh("small"), math.ceil(fs:GetStringHeight() or 0)) end
+    -- puts fs at (x, y) from the body's top left (right: from its top right), width wide and as tall as its text
+    local function put(fs, x, y, width, right)
+      fs:ClearAllPoints()
+      fs:SetPoint(right and "TOPRIGHT" or "TOPLEFT", dBody, right and "TOPRIGHT" or "TOPLEFT", right and -x or x, -y)
+      fs:SetHeight(0) -- a height left from the last text or width would be measured back; the text sets its own
+      fs:SetWidth(width)
+      local hh = h(fs)
+      fs:SetHeight(hh)
+      fs:Show()
+      return hh
+    end
+    dIcon:ClearAllPoints()
+    dIcon:SetPoint("TOPLEFT", dBody, "TOPLEFT", 0, 0)
+    dIcon:Show()
+    dTitle:ClearAllPoints()
+    dTitle:SetPoint("TOPLEFT", dBody, "TOPLEFT", ICON + 6, 0)
+    dTitle:SetHeight(0)
+    dTitle:SetWidth(w - ICON - 6)
+    local th = math.max(fh("normal"), math.ceil(dTitle:GetStringHeight() or 0))
+    dTitle:SetHeight(th)
+    dTitle:Show()
+    local y = math.max(ICON, th) + 3
+    local listed = (dListed:GetText() or "") ~= ""
+    local lw = listed and math.ceil(dListed:GetUnboundedStringWidth() or 0) + 2 or 0
+    local lh = listed and put(dListed, 0, y, lw, true) or 0
+    dListed:SetShown(listed)
+    y = y + math.max(put(dSub, 0, y, w - (listed and lw + 6 or 0)), lh) + 8
+    local prev
+    for _, it in ipairs(items) do
+      if it.k == "head" then
+        if prev then y = y + 8 end
+        y = y + put(it.fs, 0, y, w) + 3
+      elseif it.k == "text" then
+        local has = (it.fs:GetText() or "") ~= ""
+        it.fs:SetShown(has)
+        if has then y = y + put(it.fs, 0, y, w) + 4 end
+      else
+        local p = it.p
+        local vw = math.ceil(p.value:GetUnboundedStringWidth() or 0) + 2
+        local lbw = math.max(40, w - vw - 8)
+        local hv = put(p.value, 0, y, vw, true)
+        local hl = put(p.label, 0, y, lbw)
+        local hasSub = (p.sub:GetText() or "") ~= ""
+        p.sub:SetShown(hasSub)
+        local hs = hasSub and put(p.sub, 0, y + hl, lbw) or 0
+        y = y + math.max(hv, hl + hs) + 3
+      end
+      prev = it.k
+    end
+    dBody:SetHeight(math.max(1, y))
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
@@ -339,16 +441,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     dScroll:ClearAllPoints()
     dScroll:SetPoint("TOPLEFT", det, "TOPLEFT", PAD, -PAD)
     dScroll:SetPoint("BOTTOMRIGHT", goBtn, "TOPRIGHT", -6, 6)
-    dTitle:ClearAllPoints()
-    dTitle:SetPoint("TOPLEFT", dBody, "TOPLEFT", 0, 0)
-    dSub:ClearAllPoints()
-    dSub:SetPoint("TOPLEFT", dTitle, "BOTTOMLEFT", 0, -3)
-    dWhy:ClearAllPoints()
-    dWhy:SetPoint("TOPLEFT", dSub, "BOTTOMLEFT", 0, -8)
-    dLeft:ClearAllPoints()
-    dLeft:SetPoint("TOPLEFT", dWhy, "BOTTOMLEFT", 0, -10)
-    dRight:ClearAllPoints()
-    dRight:SetPoint("TOPLEFT", dLeft, "TOPLEFT", 0, 0)
     view:FitDetail()
     banner:ClearAllPoints()
     banner:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -top)
