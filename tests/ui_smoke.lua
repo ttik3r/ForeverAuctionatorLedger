@@ -5636,6 +5636,14 @@ do
     check(pv.go:IsEnabled(), "a selected action should enable the detail button")
     check(plain(pv.title:GetText()):find(act.itemName, 1, true), "the detail does not show the selected item")
     check((pv.why:GetText() or "") ~= "", "the detail has no why line")
+    -- FAL-471: the detail's text scrolls above its button, at the smallest window and the largest text too
+    for _, size in ipairs({ { w0, h0, 0 }, { 820, 470, 4 } }) do
+      win:SetSize(size[1], size[2]); Sk.ApplyTextSize(size[3]); tickSeconds(0.3)
+      local where = size[1] .. "x" .. size[2] .. " text +" .. size[3]
+      check(apart(box(pv.detailScroll), box(pv.go)) and within(box(pv.detailScroll), box(pv.detail)),
+        "plan detail " .. where .. ": the text area meets the button or leaves the panel")
+    end
+    Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     pv:Refresh(); tickSeconds(0.2)
     check(pv.sel == act.key, "the selection did not survive a recompute")
     click(prow, "plan row again"); tickSeconds(0.3)
