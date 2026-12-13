@@ -79,6 +79,25 @@ function C.Count(db)
   return n
 end
 
+-- Product item -> recipe id (the lowest id when several make it), built on first use for the recipe table it
+-- was built from and dropped when C.Add changes the cache.
+local prodIdx, prodFor = {}, nil
+function C.ByProduct(db, itemID)
+  local all = db.recipes
+  if type(all) ~= "table" or type(itemID) ~= "number" then return nil end
+  if prodFor ~= all then
+    prodIdx, prodFor = {}, all
+    for id, rec in pairs(all) do
+      local o = type(rec) == "table" and rec.o
+      if type(o) == "number" and (not prodIdx[o] or id < prodIdx[o]) then prodIdx[o] = id end
+    end
+  end
+  local id = prodIdx[itemID]
+  local rec = id and all[id]
+  if type(rec) == "table" and rec.o == itemID and type(rec.r) == "table" and #rec.r > 0 then return id, rec end
+  return nil
+end
+
 -- Store one recipe. rec needs an output item and at least one reagent. char (optional): the character that
 -- knows it, added to rec.kb. Returns true when stored.
 function C.Add(db, recipeID, rec, char)
@@ -90,6 +109,7 @@ function C.Add(db, recipeID, rec, char)
   end
   if #clean == 0 then return false end
   db.recipes = db.recipes or {}
+  prodFor = nil -- the product index is stale
   local old = db.recipes[recipeID]
   local keep = type(old) == "table" and old or {} -- skill-up data (Ledger/LevelUp.lua) and knowers survive a rescan
   local kb = type(keep.kb) == "table" and keep.kb or nil
