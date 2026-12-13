@@ -13,18 +13,19 @@ for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.col
 
 local PARTS_SHOWN = 10 -- the rows of a folded row its tooltip lists; the rest is "+n more"
 
--- A folded Other row's tooltip lines (Other.Fold: parts, first, t): its time span, then up to PARTS_SHOWN parts
--- "time  source  amount" and "+n more". Nothing for a plain row. Activity > Other and the Ledger page's Recent activity.
+-- A folded Other row's tooltip lines (Other.Fold: parts, first, t), added to the S.Tip `tip`: its time span, then up to
+-- PARTS_SHOWN parts "time  source  amount" and "+n more". Nothing for a plain row. Activity > Other and the Ledger page's
+-- Recent activity.
 function UI.AddFoldedParts(tip, d)
   if not d.parts then return end
   local day = date("%Y-%m-%d", d.first) == date("%Y-%m-%d", d.t) and "%H:%M:%S" or "%Y-%m-%d %H:%M:%S"
-  tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.first) .. " - " .. date(day, d.t), 0.8, 0.8, 0.8)
+  tip:Line(date("%Y-%m-%d %H:%M:%S", d.first) .. " - " .. date(day, d.t))
   for i, p in ipairs(d.parts) do
     if i > PARTS_SHOWN then
-      tip:AddLine(L["+%d more"]:format(#d.parts - PARTS_SHOWN), 0.8, 0.8, 0.8)
+      tip:Line(L["+%d more"]:format(#d.parts - PARTS_SHOWN))
       break
     end
-    tip:AddDoubleLine(date("%H:%M:%S", p.t or 0) .. "  " .. O.SourceText(p.source, p.kind), S.Signed(p.amount), 0.8, 0.8, 0.8)
+    tip:Data(date("%H:%M:%S", p.t or 0) .. "  " .. O.SourceText(p.source, p.kind), S.Signed(p.amount))
   end
 end
 
@@ -48,11 +49,11 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
 
   ov.bar = CreateFrame("Frame", nil, bar) -- the whole toolbar: its children are placed by ov:Fit
   ov.bar:SetAllPoints(bar)
-  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
+  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 1 })
   ov.chips = {}
   local items = {}
   for _, k in ipairs(O.KINDS) do if not k.chip then
-    local b = S.FitWidth(S.Button(ov.bar, k.label, 62, 22, function()
+    local b = S.FitWidth(S.Button(ov.bar, k.label, 62, nil, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
@@ -71,7 +72,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   end end
   ov.flow:Set(items)
   ov.sessionsOn = false
-  ov.toggle = S.FitWidth(S.Button(ov.bar, L["Sessions"], 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
+  ov.toggle = S.FitWidth(S.Button(ov.bar, L["Sessions"], 72, nil, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
   local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
   hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
   hint:SetText(L["Not part of AH profit."])
@@ -97,19 +98,20 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   end
 
   local function rowTip(d, tip)
-    tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
+    tip = S.TipOn(tip)
+    tip:Title(O.KIND_LABEL[d.kind] or d.kind)
     if d.t and not d.parts then
-      tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8)
+      tip:Line(date("%Y-%m-%d %H:%M:%S", d.t))
     end
-    if d.source and d.source ~= "" then tip:AddLine(O.SourceText(d.source, d.kind), 0.8, 0.8, 0.8) end
-    tip:AddLine((d.amount >= 0 and L["Received %s"] or L["Paid %s"]):format(U.Coins(math.abs(d.amount), true)), 0.8, 0.8, 0.8)
-    if d.itemCount and d.itemCount > 0 then tip:AddLine((d.itemCount == 1 and L["%s item with it"] or L["%s items with it"]):format(d.itemCount), 0.8, 0.8, 0.8) end
-    if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
+    if d.source and d.source ~= "" then tip:Line(O.SourceText(d.source, d.kind)) end
+    tip:Line((d.amount >= 0 and L["Received %s"] or L["Paid %s"]):format(U.Coins(math.abs(d.amount), true)))
+    if d.itemCount and d.itemCount > 0 then tip:Line((d.itemCount == 1 and L["%s item with it"] or L["%s items with it"]):format(d.itemCount)) end
+    if d.char and d.char ~= "" then tip:Line(L["Character: %s"]:format(d.char)) end
     UI.AddFoldedParts(tip, d)
-    if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
+    if d.manual then tip:Line(L["Manual entry (right-click to edit or delete)"], "gold") end
     if d.edited then
-      tip:AddLine(L["Edited by hand"], 1, 0.82, 0.3)
-      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:AddLine(line, 0.8, 0.8, 0.8) end
+      tip:Line(L["Edited by hand"], "gold")
+      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:Line(line) end
     end
   end
 
@@ -122,6 +124,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   }
   ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, id = "activity.other", ownMenu = true, onSort = function() page:Refresh() end,
     onTooltip = rowTip, emptyText = L["No other activity for this filter"], emptyHint = function() return page:EmptyHint() end,
+    emptyAction = page.showAll,
     onClick = function(d, button, row)
       if button == "RightButton" and row and not d.n then page.RowMenu(row, d) end
     end,
@@ -149,9 +152,10 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   }
   ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26, id = "activity.sessions",
     onTooltip = function(r, tip)
-      tip:AddLine((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0), 1, 1, 1)
-      tip:AddLine(L["%s items looted, net %s"]:format(r.items, U.Coins(math.floor(r.net), true)), 0.8, 0.8, 0.8)
-      if r.played then tip:AddLine(L["Played %s on this character"]:format(hours(r.played / 3600)), 0.8, 0.8, 0.8) end
+      tip = S.TipOn(tip)
+      tip:Title((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0))
+      tip:Line(L["%s items looted, net %s"]:format(r.items, U.Coins(math.floor(r.net), true)))
+      if r.played then tip:Line(L["Played %s on this character"]:format(hours(r.played / 3600))) end
     end, emptyText = L["No sessions recorded yet"] })
   ov.sessions.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   ov.sessions.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
@@ -162,6 +166,14 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     self.toggle:SetSelected(self.sessionsOn)
     page:Layout()
   end
+
+  -- The type labels the chips hide (the empty list names them), and every chip on again (the empty list's Show all).
+  function ov:HiddenKinds()
+    local hidden = {}
+    for _, k in ipairs(keys) do if not self.kinds[k] then hidden[#hidden + 1] = S.KINDS[k].label end end
+    return hidden
+  end
+  function ov:ShowAllKinds() S.ChipsAll(keys, self.kinds, self.chips) end
 
   -- The chip filter for every kind: a kind shown under another chip follows that chip.
   function ov:KindFilter()

@@ -110,16 +110,15 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   f:Hide()
   p.frame = f
-  local BTN_H = S.Compact("btnH")
 
-  local back = S.FitWidth(S.Button(f, L["< Back"], 70, BTN_H, function() onClose() end), 70)
+  local back = S.FitWidth(S.Button(f, L["< Back"], 70, "compact", function() onClose() end), 70)
   back:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -8)
   p.back = back
   local title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
   title:SetPoint("LEFT", back, "RIGHT", 12, 0)
   title:SetText(L["Targets"])
 
-  local add = S.FitWidth(S.Button(f, L["Add..."], 70, BTN_H, function()
+  local add = S.FitWidth(S.Button(f, L["Add..."], 70, "compact", function()
     local set = p.set and T.Store(A.DB.Get()).sets[p.set]
     StaticPopup_Show("AHLEDGER_TARGET_ADD", set and (" " .. L["in %s"]:format(T.SetLabel(set))) or "", nil, { panel = p, set = p.set })
   end), 70)
@@ -127,7 +126,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   p.add = add
 
   local picker
-  picker = S.FitWidth(S.Button(f, "", 150, BTN_H, function(self)
+  picker = S.FitWidth(S.Button(f, "", 150, "compact", function(self)
     local db, now = A.DB.Get(), time()
     UI.OpenMenu(self, function(_, root)
       root:CreateRadio(L["All targets"], function() return p.set == nil end, function() p.set = nil; p:Refresh() end)
@@ -174,14 +173,15 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
         { panel = p, itemID = r.itemID, keep = not cap and r.keep or nil, set = r.kind == "set" and r.set or nil })
     end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddDoubleLine(L["On \"%s\""]:format(T.LIST_NAME), T.Status(r), 0.75, 0.75, 0.75, 1, 1, 1)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Data(L["On \"%s\""]:format(T.LIST_NAME), T.Status(r))
       local how = r.kind == "craft" and L["Its materials go on the list while the craft profits."]
         or r.kind == "cap" and L["No target of its own: the Sniper buys up to its stock cap."]
         or r.ended and L["The set has ended: move its day (Edit set) to use it again."]
         or L["The units short go on the list."]
-      tip:AddLine(how, 0.8, 0.8, 0.8, true)
-      tip:AddLine(r.kind == "cap" and L["Click to give it a target of its own."] or L["Click to change the keep (0 removes it)."], 0.5, 0.8, 1, true)
+      tip:Line(how, nil, true)
+      tip:Hint("click", r.kind == "cap" and L["give it a target of its own"] or L["change the keep (0 removes it)"])
     end })
   list.frame:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 0, -8)
   list.frame:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)

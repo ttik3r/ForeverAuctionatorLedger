@@ -25,7 +25,7 @@ local function build()
   d.kindButtons = {}
   local prev
   for _, k in ipairs(KINDS) do
-    local b = S.Button(d, k.label, 80, 22, function() d:SetKind(k.key) end)
+    local b = S.Button(d, k.label, 80, nil, function() d:SetKind(k.key) end)
     if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -50) end
     d.kindButtons[k.key] = b
     prev = b
@@ -48,9 +48,9 @@ local function build()
   d.status:SetWordWrap(true)
   d.status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
   d.status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
-  d.ok = S.ActionButton(d, L["Save"], 90, 22, function() d:Submit() end)
+  d.ok = S.ActionButton(d, L["Save"], 90, nil, function() d:Submit() end)
   d.ok:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
-  d.cancel = S.Button(d, L["Cancel"], 90, 22, function() d:Hide() end)
+  d.cancel = S.Button(d, L["Cancel"], 90, nil, function() d:Hide() end)
   d.cancel:SetPoint("RIGHT", d.ok, "LEFT", -6, 0)
 
   function d:SetKind(k)
