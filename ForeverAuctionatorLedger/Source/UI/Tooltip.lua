@@ -468,7 +468,9 @@ function T.AHLowestFor(itemID, dbKey, now)
   local H = A.History
   if not H then return nil end
   -- a version's own key (gr: gear) prices that version, as H.HomePriceOf does; else the item id
-  local price = (dbKey and dbKey ~= tostring(itemID)) and H.HomePrice(nil, dbKey) or H.HomePrice(itemID, dbKey)
+  local price
+  if dbKey and dbKey ~= tostring(itemID) then price = H.HomePrice(nil, dbKey) -- no own price: no line, never the base item's
+  else price = H.HomePrice(itemID, dbKey) end
   if not (price and price > 0) then return nil end
   local a = { price = price }
   local key = dbKey or (itemID and tostring(itemID))
@@ -544,7 +546,11 @@ function T.BuildLines(S, Mk, cfg, shift, now)
   local out, need = {}, {}
   for _, l in ipairs(T.LINES) do
     local mode = cfg.lines[l.key] or l.def
-    if mode ~= "off" then
+    -- a stack's vendor value is in the stack line: the plain Vendor line is for single items and for stacks whose stack
+    -- line is not shown now (off, or waiting for a key that is not held)
+    local stackShown = l.key == "vendorPrice" and S.stack and cfg.lines.stack ~= "off" and T.Visible(cfg.lines.stack, shift)
+      and T.StackText(S.stack)
+    if mode ~= "off" and not stackShown then
       local text = builders[l.key](S, Mk, cfg, now)
       if text then
         if not T.Visible(mode, shift) then need[mode] = true
@@ -588,7 +594,7 @@ function T.Gather(item, dbKey, cfg, now)
   end
   if cfg.lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then extra.stack = T.StackValues(item, now, extra) end
   if cfg.lines.ahLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
-  if cfg.lines.vendorPrice ~= "off" and item.itemID and ((item.stack or 1) <= 1 or cfg.lines.stack == "off") and A.History then
+  if cfg.lines.vendorPrice ~= "off" and item.itemID and A.History then -- BuildLines drops it where the stack line shows
     extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)
   end
   if cfg.lines.craftCost ~= "off" and item.itemID and A.Modules.On("crafts") then

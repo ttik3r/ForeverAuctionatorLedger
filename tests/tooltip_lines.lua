@@ -90,6 +90,9 @@ return function(A, eq, fresh, NOW)
   eq(T.AHLowestFor(5, "gr:5:123", NOW).price, 777, "version price")
   eq(asked[1], nil, "a version key is priced by key, not item id"); eq(asked[2], "gr:5:123", "the version's key")
   T.AHLowestFor(5, "5", NOW)
+  H.HomePrice = function(id, key) if id then return 999 end return nil end
+  eq(T.AHLowestFor(5, "gr:5:123", NOW), nil, "a version with no own price: no line, never the base item's price")
+  eq(T.AHLowestFor(5, "5", NOW).price, 999, "the plain item keeps its price")
   eq(asked[1], 5, "the plain key is priced by item id")
 
   -- ## Vendor price line
@@ -117,13 +120,27 @@ return function(A, eq, fresh, NOW)
   local g = T.Gather({ itemID = PRODUCT2, name = "Cap" }, nil, cfg, NOW)
   eq(g.craft, nil, "crafts module off: no cost to make")
   A.DB.Get().settings.modules = nil
-  g = T.Gather({ itemID = PRODUCT2, name = "Cap", stack = 5 }, nil, cfg, NOW)
-  eq(g.vendorPrice, nil, "a stack has the stack line, no plain vendor line")
   H.VendorPrice = function() return 300 end
-  cfg.lines.stack = "off"
   g = T.Gather({ itemID = PRODUCT2, name = "Cap", stack = 5 }, nil, cfg, NOW)
-  eq(g.vendorPrice, 300, "stack line off: a stack gets the vendor line")
-  cfg.lines.stack = "shift"
+  eq(g.vendorPrice, 300, "a stack's vendor price is gathered; BuildLines decides")
+  local function vendorLine(stackMode, mods)
+    cfg.lines.stack, cfg.lines.vendorPrice = stackMode, "always"
+    local n = 0
+    local S2 = T.Sample(NOW)
+    S2.stack, S2.vendorPrice = { n = 5, vendor = 300 }, 300
+    for _, l in ipairs(T.BuildLines(S2, nil, cfg, mods, NOW)) do
+      if l.key == "vendorPrice" then n = n + 1 end
+    end
+    return n
+  end
+  eq(vendorLine("always", false), 0, "stack line shown: no plain vendor line")
+  eq(vendorLine("off", false), 1, "stack line off: a stack gets the vendor line")
+  eq(vendorLine("shift", false), 1, "stack line waits for Shift, not held: vendor line")
+  eq(vendorLine("shift", { shift = true }), 0, "stack line shown with Shift: no vendor line")
+  eq(vendorLine("alt", { shift = true }), 1, "stack line waits for Alt, only Shift held: vendor line")
+  eq(vendorLine("alt", { alt = true }), 0, "stack line shown with Alt: no vendor line")
+  eq(vendorLine("ctrl", { alt = true }), 1, "stack line waits for Ctrl: vendor line")
+  cfg.lines.stack, cfg.lines.vendorPrice = "shift", "shift"
 
   H.HomePrice, H.LastDay, H.AvailableOn, H.AuctionAge = saved.HomePrice, saved.LastDay, saved.AvailableOn, saved.AuctionAge
   H.LastScanTime, H.VendorPrice = saved.LastScanTime, saved.VendorPrice
