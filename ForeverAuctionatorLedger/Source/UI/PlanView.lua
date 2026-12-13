@@ -153,7 +153,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true,
       text = function(a) return a.divider and "" or S.Color(U.ConfText(a.confidence), a.blocked and "dim" or CONF[a.confidence]) end },
   }
-  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150,
+  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150, dropAnySize = true,
     isSelected = function(a) return view.sel ~= nil and a.key == view.sel end,
     onClick = function(a)
       if a.divider then return end
