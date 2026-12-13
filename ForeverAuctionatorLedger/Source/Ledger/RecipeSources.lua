@@ -266,10 +266,19 @@ function RS.Payback(price, profit)
   return math.ceil(price / profit)
 end
 
--- { profit, price, payback, ah, favor, favorGold } of the row; profit nil when a price is missing or it makes no
--- item; ah = the recipe item's Auctionator price when it has one; favor = the Merchant's Favor a vendor asks for it,
--- favorGold = that Favor in gold at favor.gold (RS.FavorRate). buy, sell: Crafting.Chains; ahPrice(itemID) -> that
--- Auctionator price.
+-- What getting the recipe item costs: { price, ah, favor, favorGold }. ah = the recipe item's Auctionator price when it
+-- has one (ahPrice(itemID) -> that price); favor = the Merchant's Favor a vendor asks for it, favorGold = that Favor in
+-- gold at favor.gold (RS.FavorRate); price = the lowest of them and the vendor's gold price (RS.Price), nil without one.
+function RS.Offer(row, ahPrice, favor)
+  local ah = ahPrice and ahPrice(row.itemID)
+  ah = type(ah) == "number" and ah > 0 and ah or nil
+  local amt = favor and RS.FavorCost(row, favor.name)
+  local favorGold = amt and math.floor(amt * favor.gold + 0.5)
+  return { price = RS.Price(row, ah, favorGold), ah = ah, favor = amt, favorGold = favorGold }
+end
+
+-- { profit, price, payback, ah, favor, favorGold } of the row (price, ah, favor, favorGold: RS.Offer); profit nil when a
+-- price is missing or it makes no item. buy, sell: Crafting.Chains.
 function RS.Quote(db, row, buy, sell, ahPrice, favor)
   local rec = RS.Recipe(db, row)
   local profit
@@ -277,12 +286,8 @@ function RS.Quote(db, row, buy, sell, ahPrice, favor)
     local bd = A.Crafting.Breakdown(rec, buy, nil, sell)
     profit = bd.profit
   end
-  local ah = ahPrice and ahPrice(row.itemID)
-  ah = type(ah) == "number" and ah > 0 and ah or nil
-  local amt = favor and RS.FavorCost(row, favor.name)
-  local favorGold = amt and math.floor(amt * favor.gold + 0.5)
-  local price = RS.Price(row, ah, favorGold)
-  return { profit = profit, price = price, payback = RS.Payback(price, profit), ah = ah, favor = amt, favorGold = favorGold }
+  local o = RS.Offer(row, ahPrice, favor)
+  return { profit = profit, price = o.price, payback = RS.Payback(o.price, profit), ah = o.ah, favor = o.favor, favorGold = o.favorGold }
 end
 
 -- ## Text ----------------------------------------------------------------------------------------------------
@@ -439,4 +444,44 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     end
   end
   return rows
+end
+
+-- The recipes none of your characters knows, as crafts the Crafts list can price (Crafting.Rows' unlearned): every
+-- recipe item of the data that makes an item, whose recipe is not in the recipe cache (those are known: a profession
+-- window listed them) and that no character is marked as knowing. Entries { id = the spell it teaches (the recipe id),
+-- itemID = the recipe item, row = RS.Get, recipe = { o, q, r, p } the craft, can = the characters with the profession
+-- at the skill it needs, nil when none }. Two recipe items that teach one spell give the lower item id's entry.
+-- Kept for the data version (A.Data.Changed moves it when a window, a vendor or a setting changes what is known) and db.
+local unlearnedMemo
+function RS.Unlearned(db)
+  local version = A.Data and A.Data.version
+  if unlearnedMemo and unlearnedMemo.db == db and unlearnedMemo.version == version then return unlearnedMemo.out end
+  local D = RS.Data()
+  local out = {}
+  if not D then return out end
+  local cache = type(db.recipes) == "table" and db.recipes or {}
+  local chars = RS.Chars(db)
+  local knowers, skills, at = {}, {}, {}
+  for itemID in pairs(D.recipes) do
+    local row = RS.Get(db, itemID)
+    local spell = row.spell
+    local prev = spell and at[spell]
+    if spell and not cache[spell] and (not prev or itemID < prev.itemID) then
+      local rec = RS.Recipe(db, row)
+      if rec then
+        local known, can = RS.Who(db, row, chars, knowers, skills)
+        if #known == 0 then
+          local x = { id = spell, itemID = itemID, row = row, recipe = rec, can = #can > 0 and can or nil }
+          if prev then
+            for i, e in ipairs(out) do if e == prev then out[i] = x; break end end
+          else
+            out[#out + 1] = x
+          end
+          at[spell] = x
+        end
+      end
+    end
+  end
+  unlearnedMemo = { db = db, version = version, out = out }
+  return out
 end
