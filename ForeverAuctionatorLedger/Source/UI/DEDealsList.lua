@@ -46,28 +46,26 @@ function UI.CreateDEDealsList(parent, anchor)
     onClick = function(r) obj:Click(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
-        U.Cut(r.ah) * 100), 1, 0.82, 0)
-      tip:AddLine(L["Value = material price x chance to sell in a day - deposit lost"],
-        0.8, 0.8, 0.8, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
+        U.Cut(r.ah) * 100), "gold")
+      tip:Line(L["Value = material price x chance to sell in a day - deposit lost"], nil, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
         if not name then M.RequestName(m.id); name = L["Item %s"]:format(m.id) end
-        tip:AddDoubleLine(string.format("%s: %.1f%% x %.2g", name, m.chance * 100, m.qty),
-          m.price and L["%s, %d%% sell"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5)) or L["not enough data"],
-          0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+        tip:Data(string.format("%s: %.1f%% x %.2g", name, m.chance * 100, m.qty),
+          m.price and L["%s, %d%% sell"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5)) or L["not enough data"])
       end
       if (r.untrusted or 0) > 0 then
-        tip:AddLine(L["%s material(s) without price data good enough to trust count as nothing"]:format(r.untrusted), 1, 0.5, 0.25, true)
+        tip:Warn(L["%s material(s) without price data good enough to trust count as nothing"]:format(r.untrusted), true)
       end
       if r.deFaction and r.deBW then
-        tip:AddLine(L["Materials sold at the faction AH: %s; at Blackwater: %s"]:format(U.Coins(r.deFaction, true), U.Coins(r.deBW, true)),
-          0.8, 0.8, 0.8, true)
+        tip:Line(L["Materials sold at the faction AH: %s; at Blackwater: %s"]:format(U.Coins(r.deFaction, true), U.Coins(r.deBW, true)), nil, true)
       end
-      tip:AddLine(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
-        or L["Yield is an estimate from Classic's disenchanting table"], 0.6, 0.6, 0.6, true)
-      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME), 0.5, 0.8, 1, true)
+      tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
+        or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
+      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))

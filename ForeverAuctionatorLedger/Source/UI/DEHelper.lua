@@ -25,6 +25,7 @@ local DH = A.DEHelper
 -- Spacing as the other panels (Shopping list, Ledger Mail): PAD inside the inset, GAP between neighbours. Heights that hold
 -- text are measured, not fixed (the text size and the language change them); the window is only as tall as what shows.
 local W_MIN, TOP, ROWS, PAD, GAP = 440, 26, 8, 8, 6
+-- BTN_H: deliberately taller than the skin's btnH, the one primary action of the window
 local BTN_H, PICK_ICON, ROW_ICON, NAME_MIN, COL_MIN = 30, 28, 18, 140, 72
 local win, btn
 local built, failed
@@ -343,19 +344,19 @@ local function place(f)
 end
 
 local function buttonTip(self)
-  if not GameTooltip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
   if target and not inCombat() then
     local ok = pcall(GameTooltip.SetBagItem, GameTooltip, target.bag, target.slot)
     if not ok and target.link then pcall(GameTooltip.SetHyperlink, GameTooltip, target.link) end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(itemText(target), 1, 1, 1)
-    GameTooltip:AddLine(L["Press: cast Disenchant on it. One press, one item."], 0.7, 0.7, 0.7, true)
+    tip:Line(" ")
+    tip:Line(itemText(target), "white")
+    tip:Hint("press", L["cast Disenchant on it. One press, one item"], true)
   else
-    GameTooltip:SetText(L["Disenchant next"], 1, 0.82, 0)
-    GameTooltip:AddLine(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), 1, 1, 1, true)
+    tip:Title(L["Disenchant next"], "gold")
+    tip:Line(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), "white", true)
   end
-  GameTooltip:Show()
+  tip:Show()
 end
 
 local function build()
@@ -378,23 +379,14 @@ local function build()
   f:Hide()
   local inset = f.Inset or f
 
-  local cog = CreateFrame("Button", nil, f)
-  cog:SetSize(14, 14)
-  cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5) -- as the Mail helper's
-  cog.icon = cog:CreateTexture(nil, "ARTWORK")
-  cog.icon:SetAllPoints()
-  cog.icon:SetTexture(UI.COG)
-  cog.icon:SetVertexColor(0.8, 0.8, 0.8)
-  cog:SetScript("OnClick", function() if UI.OpenSettings then UI.OpenSettings("de") end end)
-  cog:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(1, 0.82, 0)
+  local cog = S.IconButton(f, UI.COG, 14, function() if UI.OpenSettings then UI.OpenSettings("de") end end, nil, { fixed = true })
+  cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5)
+  cog:HookScript("OnEnter", function(self)
     if GameTooltip then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L["Disenchant helper settings"])
-      GameTooltip:Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(L["Disenchant helper settings"]):Show()
     end
   end)
-  cog:SetScript("OnLeave", function(self) self.icon:SetVertexColor(0.8, 0.8, 0.8); if GameTooltip then GameTooltip:Hide() end end)
+  cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- the secure button: a named frame so the key binding can click it (Bindings.xml); the skin's primary-action look
   local b = S.SecureActionButton(inset, "AHLedgerDEButton", L["Disenchant next"], W_MIN - 2 * PAD, BTN_H)
