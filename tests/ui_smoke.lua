@@ -375,6 +375,63 @@ do
     check(fp.detailLists.trips.frame:IsShown() and not fp.detailLists.items.frame:IsShown(), "the Trips tab shows the trips")
     click(visibleButton("What to gather"), "What to gather tab"); tickSeconds(0.2)
     check(fp.detailLists.what.frame:IsShown(), "the What to gather tab shows its list")
+    do -- FAL-454: a 7d trend and a confidence on each row, the reasons in the tooltip, low confidence dimmed and not hidden
+      local up = visibleTexts():upper()
+      check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "What to gather shows its 7d and Confidence columns")
+      local graded, lows = 0, 0
+      for _, e in ipairs(PG.frameOrder()) do
+        local d = e.f._pgData
+        if d and d.itemID and d.conf and visible(e.f) and e.f._parent and e.f._parent._cname == "ScrollBox" then
+          graded = graded + 1
+          if d.conf == "low" then lows = lows + 1 end
+        end
+      end
+      check(graded > 0, "What to gather grades its rows")
+      local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
+      if crow then
+        local d = crow._pgData
+        check(d.conf == "high" or d.conf == "medium" or d.conf == "low", "a row's confidence is a level: " .. tostring(d.conf))
+        crow:GetScript("OnEnter")(crow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true) and tip:find("a day", 1, true),
+          "a What to gather row's tooltip lists the reasons: " .. tip)
+        local dim = A.UI.Skin.Color("x", "dim"):match("^(|c%x+)")
+        local colText = {}
+        for i, col in ipairs(fp.detailLists.what.columns) do colText[col.key] = crow.cells[i] and crow.cells[i].fs and crow.cells[i].fs:GetText() or nil end
+        check(colText.conf and colText.conf:find(A.Util.ConfText(d.conf), 1, true), "the Confidence cell names the level: " .. tostring(colText.conf))
+        check(colText.trend ~= nil, "the 7d cell shows a trend or a dash")
+        check((d.conf == "low") == ((colText.item or ""):sub(1, #dim) == dim), "only a low-confidence row's name is dimmed")
+      end
+      -- a low-confidence row is dimmed in every cell but stays listed, the tooltip says why; a high one is not dimmed
+      local wl = fp.detailLists.what
+      local mk = function(id, name, conf, trend) return { itemID = id, itemName = name, price = 1000, perDay = 4, gold = 4000, trend = trend,
+        conf = conf, confRank = conf == "low" and 1 or 3, info = { days = 2, sigma = 0.7, demand = 4, change = trend, checks = {} } } end
+      wl:SetRows({ mk(2589, "Linen Cloth", "high", 0.05), mk(2592, "Wool Cloth", "low", -0.12) })
+      tickSeconds(0.1)
+      local dim = A.UI.Skin.Color("x", "dim"):match("^(|c%x+)")
+      local function cellsOf(row)
+        local t = {}
+        for i, col in ipairs(wl.columns) do t[col.key] = row.cells[i] and row.cells[i].fs and row.cells[i].fs:GetText() or "" end
+        return t
+      end
+      local lowRow = rowWhere(function(d) return d.conf == "low" end)
+      local highRow = rowWhere(function(d) return d.conf == "high" end)
+      check(lowRow and highRow, "a low and a high confidence row are both listed")
+      if lowRow and highRow then
+        local lo, hi = cellsOf(lowRow), cellsOf(highRow)
+        for _, key in ipairs({ "item", "price", "trend", "gold" }) do
+          check(lo[key]:sub(1, #dim) == dim, "a low-confidence row's " .. key .. " cell is dimmed: " .. lo[key])
+        end
+        check(lo.trend:find("-12%", 1, true), "the 7d cell shows the trend with its sign: " .. lo.trend)
+        check(hi.trend:find("+5%", 1, true) and hi.trend:sub(1, #dim) ~= dim, "a high-confidence trend keeps its colour: " .. hi.trend)
+        check(hi.item:sub(1, #dim) ~= dim and hi.price:sub(1, #dim) ~= dim, "a high-confidence row is not dimmed")
+        lowRow:GetScript("OnEnter")(lowRow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("2 of the last 30 days have a price", 1, true) and tip:find("Volatile price", 1, true) and tip:find("dimmed", 1, true),
+          "the low row's tooltip gives the reasons and says it is dimmed: " .. tip)
+      end
+      fp:RefreshDetail(); tickSeconds(0.1)
+    end
     click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
   end
   -- FAL-378: at the smallest windows, every zone and subzone name shows whole in Where (the column grows to the longest
@@ -597,6 +654,40 @@ do
     for _, r in ipairs(all or {}) do kinds[r.kind] = (kinds[r.kind] or 0) + 1 end
     check(kinds.herb and kinds.ore, "the dummy prices hold herbs and ore")
     check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS NORMAL", 1, true), "Materials shows its columns")
+    do -- FAL-454: a 7d trend and a confidence on each material, the reasons in the tooltip, a sort by confidence
+      local up = visibleTexts():upper()
+      check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "Materials shows its 7d and Confidence columns")
+      local graded = 0
+      for _, r in ipairs(all) do
+        check(r.conf == "high" or r.conf == "medium" or r.conf == "low", "every material has a confidence level: " .. tostring(r.conf))
+        check(r.confRank == (r.conf == "high" and 3 or r.conf == "medium" and 2 or 1), "and its rank")
+        if r.trend ~= nil then graded = graded + 1; check(type(r.trend) == "number", "a trend is a fraction") end
+      end
+      check(graded > 0, "some materials have a 7-day trend in the dummy prices")
+      local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
+      check(crow, "a material row is shown")
+      if crow then
+        crow:GetScript("OnEnter")(crow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true), "a Materials row's tooltip lists the reasons: " .. tip)
+      end
+      for i, col in ipairs(fp.materials.columns) do
+        if col.key == "conf" then
+          click(fp.materials.headers[i], "Confidence header"); tickSeconds(0.2)
+          check(fp.materials.sortKey == "conf", "the Confidence header sorts the list")
+          local up_, down_ = true, true
+          for k = 2, #fp.mRows do
+            if fp.mRows[k].confRank > fp.mRows[k - 1].confRank then down_ = false end
+            if fp.mRows[k].confRank < fp.mRows[k - 1].confRank then up_ = false end
+          end
+          check(up_ or down_, "the list is in order of confidence")
+          for j, c2 in ipairs(fp.materials.columns) do
+            if c2.key == "gold" then click(fp.materials.headers[j], "Per day header"); tickSeconds(0.2) end
+          end
+          check(fp.materials.sortKey == "gold", "back to the gold a day order")
+        end
+      end
+    end
     check(fp.materialNote:GetText():find(tostring(#all) .. " items", 1, true), "the note counts the items: " .. tostring(fp.materialNote:GetText()))
     -- a kind chip only filters
     local cache0 = fp.mat
@@ -651,9 +742,49 @@ do
           if b:IsShown() then check(b:GetRight() <= fx + fw + 0.5 and b:GetLeft() >= fx - 0.5, where .. ": a chip leaves the page") end
           prev = b
         end
+        -- FAL-454: the new columns fit: every shown header is inside the list, none overlaps the next, and the
+        -- Item column keeps room for a name; at the smallest window the droppable columns give way instead
+        local shownH = {}
+        for i, col in ipairs(fp.materials.columns) do
+          if not fp.materials.off[i] then shownH[#shownH + 1] = { key = col.key, b = fp.materials.headers[i] } end
+        end
+        local pv
+        for _, h in ipairs(shownH) do
+          check(h.b:GetLeft() >= lst:GetLeft() - 0.5 and h.b:GetRight() <= lst:GetRight() + 0.5, where .. ": the " .. h.key .. " header leaves the list")
+          if pv then check(h.b:GetLeft() >= pv.b:GetRight() - 0.5, where .. ": the " .. h.key .. " header overlaps " .. pv.key) end
+          if h.key == "item" then check(h.b:GetWidth() >= 100, where .. ": the Item column is squeezed to " .. h.b:GetWidth()) end
+          pv = h
+        end
+        check(shownH[1] and shownH[1].key == "item" and #shownH >= 4, where .. ": Materials keeps Item and at least three more columns")
         checkNoErrors(where)
       end
     end
+    -- What to gather (FAL-454): the same on the detail tab of Gathering, at the smallest window and the largest text
+    click(visibleButton("Gathering"), "Gathering for the What tab"); tickSeconds(0.3)
+    click(visibleButton("What to gather"), "What to gather tab for layout"); tickSeconds(0.3)
+    local wl = fp.detailLists.what
+    for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
+      win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3])
+      for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+        Sk.SetTheme(skin); tickSeconds(0.3)
+        local where = skin .. " " .. cell[1] .. "x" .. cell[2] .. " What to gather"
+        local pv
+        for i, col in ipairs(wl.columns) do
+          if not wl.off[i] then
+            local b = wl.headers[i]
+            check(b:GetLeft() >= wl.frame:GetLeft() - 0.5 and b:GetRight() <= wl.frame:GetRight() + 0.5, where .. ": the " .. col.key .. " header leaves the list")
+            if pv then check(b:GetLeft() >= pv:GetRight() - 0.5, where .. ": the " .. col.key .. " header overlaps the one before") end
+            if col.key == "item" then check(b:GetWidth() >= 80, where .. ": the Item column is squeezed to " .. b:GetWidth()) end
+            pv = b
+          end
+        end
+        check(not wl.off[1] and not wl.off[#wl.columns - 1], where .. ": Item and Per day stay")
+        checkNoErrors(where)
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    click(visibleButton("Items got"), "Items got after What layout"); tickSeconds(0.2)
+    click(visibleButton("Materials"), "back to Materials"); tickSeconds(0.3)
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
     -- clean up: no trace on the watchlist, back on Gathering
     sset.watchGroups = groups0

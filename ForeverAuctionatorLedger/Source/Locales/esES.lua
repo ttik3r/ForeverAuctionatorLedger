@@ -2891,6 +2891,17 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%d items, %d you looted"] = "%d objetos, %d que has saqueado"
   L["%d new in Market: %s."] = "%d nuevos en Mercado: %s."
   L["Already watched."] = "Ya se siguen."
+  -- UI/FarmingPage.lua, Ledger/Farming.lua: trend and confidence (FAL-454)
+  L["%d of the last %d days have a price."] = "%d de los últimos %d días tienen precio."
+  L["Volatility: unknown, no prices in the last %d days."] = "Volatilidad: desconocida, sin precios en los últimos %d días."
+  L["Steady price: it stays within about %s of its usual."] = "Precio estable: se mantiene a un %s aproximadamente de su valor habitual."
+  L["Price swings: it moves about %s around its usual."] = "Precio cambiante: se mueve un %s en torno a su valor habitual."
+  L["Volatile price: it moves about %s around its usual."] = "Precio volátil: se mueve un %s en torno a su valor habitual."
+  L["Sold a day: unknown, not enough listed-quantity history."] = "Ventas al día: desconocidas, sin suficiente historial de cantidad publicada."
+  L["Sells %.1f a day."] = "Se venden %.1f al día."
+  L["Sells slowly: %.1f a day."] = "Se vende despacio: %.1f al día."
+  L["Sells little: %.1f a day."] = "Se vende poco: %.1f al día."
+  L["A low confidence row is dimmed: its value a day may not hold."] = "Una fila de confianza baja se atenúa: su valor por día puede no mantenerse."
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s objetos no tenían precio entonces, excluidos"
   L["%s now, %s %s ago"] = "%s ahora, %s hace %s"

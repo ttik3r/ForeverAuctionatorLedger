@@ -30,6 +30,9 @@
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
 --       opts.exact = false: the market value is not for this exact version (see the exact check)
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
+--   Valuation(ctx) -> { {check, status, points, text} }   the checks that read the market alone, for valuing an item you
+--       hold or gather (no price of a listing, no seller or record): history, pushed, trend, flood, fresh. Farming's
+--       confidence (Ledger/Farming.lua) reads them.
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
 local A = AHLedger
@@ -395,6 +398,19 @@ function T.Assess(ctx, price, cut, opts)
   elseif score >= T.MEDIUM then level = "medium"
   else level = "low" end
   return { score = score, level = level, resell = resell, checks = checks }
+end
+
+-- The market-only checks of Assess for valuing what you hold or gather: no listing price, so no margin or floor, and
+-- no seller or record. ctx from Build/Context.
+function T.Valuation(ctx)
+  local checks = {}
+  local function add(name, status, points, text) checks[#checks + 1] = { check = name, status = status, points = points, text = text } end
+  add("history", history(ctx))
+  add("pushed", pushed(ctx))
+  add("trend", trend(ctx))
+  add("flood", flood(ctx))
+  add("fresh", fresh(ctx))
+  return checks
 end
 
 -- Hits without the low-trust ones unless showRisky; second return = how many were hidden.

@@ -2891,6 +2891,17 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%d items, %d you looted"] = "%d 件物品，你拾取过 %d 件"
   L["%d new in Market: %s."] = "市场新增 %d 件：%s。"
   L["Already watched."] = "已全部关注。"
+  -- UI/FarmingPage.lua, Ledger/Farming.lua: trend and confidence (FAL-454)
+  L["%d of the last %d days have a price."] = "有价格的天数：%d（最近 %d 天）。"
+  L["Volatility: unknown, no prices in the last %d days."] = "波动：未知，最近 %d 天没有价格。"
+  L["Steady price: it stays within about %s of its usual."] = "价格稳定：约在常规价的 %s 之内。"
+  L["Price swings: it moves about %s around its usual."] = "价格起伏：在常规价上下约 %s。"
+  L["Volatile price: it moves about %s around its usual."] = "价格剧烈波动：在常规价上下约 %s。"
+  L["Sold a day: unknown, not enough listed-quantity history."] = "每日售出：未知，已上架数量的历史不足。"
+  L["Sells %.1f a day."] = "每天售出 %.1f 件。"
+  L["Sells slowly: %.1f a day."] = "售出较慢：每天 %.1f 件。"
+  L["Sells little: %.1f a day."] = "售出很少：每天 %.1f 件。"
+  L["A low confidence row is dimmed: its value a day may not hold."] = "低置信度的行会变暗：其每日价值可能不成立。"
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s 件物品当时没有价格，未计入"
   L["%s now, %s %s ago"] = "现在 %s，%s 前 %s"

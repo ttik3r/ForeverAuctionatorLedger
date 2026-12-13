@@ -54,6 +54,18 @@ return function(A, eq, fresh, NOW)
   eq(check(r, "trend").status, "warn", "gentle fall is a warning")
   eq(check(T.Assess(ctx, 700, 0.05), "trend").status, "ok", "flat trend ok")
 
+  -- ## Valuation: the market-only checks (no listing price, seller or record), for valuing what you gather
+  do
+    local names = {}
+    local v = T.Valuation(T.Build(flat, nil, NOW, day0))
+    for i, c in ipairs(v) do names[i] = c.check; eq(type(c.text) == "string" and #c.text > 0, true, "reason text for " .. c.check) end
+    eq(table.concat(names, ","), "history,pushed,trend,flood,fresh", "only the checks that read the market")
+    for _, c in ipairs(v) do eq(c.status, "ok", "a steady, supplied market is ok: " .. c.check) end
+    local function of(list, name) for _, c in ipairs(list) do if c.check == name then return c end end end
+    eq(of(T.Valuation(T.Build(falling, nil, NOW, day0)), "trend").status, "bad", "a steep fall is bad in a valuation too")
+    eq(of(T.Valuation(T.Build({}, nil, NOW, day0)), "history").status, "unknown", "no prices: history unknown")
+  end
+
   -- ## Supply flood: listed now vs the usual listed quantity, or vs your sales per day
   r = T.Assess(T.Build(flat, nil, NOW, day0, seller, { listed = 200, listings = depth(3, 700) }), 700, 0.05)
   eq(check(r, "flood").status, "bad", "x4 supply is a flood")

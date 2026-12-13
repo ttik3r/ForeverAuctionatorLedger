@@ -2,13 +2,14 @@
 -- materials sell for, in three views.
 --   Gathering: four tiles (gathers, value got, gold per hour, best place), the places (zones, the arrow opens their
 --     subzones) by gold per hour, and the selected place's detail: gold per hour per trip, six figures and the tabs
---     Items got, Trips and What to gather. Chips pick one gather kind.
+--     Items got, Trips and What to gather (price, sold a day, 7d trend, per day and a Confidence, high, medium or low;
+--     low rows are dimmed, the tooltip gives the reasons). Chips pick one gather kind.
 --   Mobs & Drops: four tiles (looted, coin, gold per hour, best mob), Where to farm (the mobs by gold per hour, Open
 --     world) over Find loot (what you looted, searched by name; with the Classic drop data, items you never looted),
 --     and the detail of the picked mob (its loot and its runs) or item (who drops it, you and Classic data).
 --   Materials: every herb, ore, leather, cloth, fish and elemental in Auctionator's price database, looted by you or not:
---     price, normal (14-day median), price against normal, 24h change, sold a day and the gold a day it makes, by gold a
---     day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
+--     price, normal (14-day median), price against normal, 24h change, 7d trend, sold a day, the gold a day it makes and a
+--     Confidence, by gold a day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
 -- The numbers come from Ledger/Farming.lua over the loot in the window's range and character filter, valued at today's
 -- prices after the AH cut (the vendor price when the item has none). The view is remembered in settings.farmingView.
 local A = AHLedger
@@ -42,6 +43,54 @@ end
 local function pct(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
 -- A drop rate: whole percent from 10%, one decimal under it (a 0.4% drop is not 0%).
 local function rate(v) return v >= 0.1 and pct(v) or string.format("%.1f%%", v * 100) end
+
+-- A change as a fraction, shown in percent with its sign: up green, down red; faded (a low-confidence row) all dim.
+local function signed(v, faded)
+  if not v then return S.Color("-", "dim") end
+  local p = math.floor(math.abs(v) * 100 + 0.5)
+  if p == 0 then return faded and S.Color("0%", "dim") or "0%" end
+  if faded then return S.Color((v > 0 and "+" or "-") .. p .. "%", "dim") end
+  return v > 0 and S.Color("+" .. p .. "%", "green") or S.Color("-" .. p .. "%", "red")
+end
+-- Low-confidence rows (Farming.Confidence) are dimmed, not hidden.
+local function fade(d, text) return d.conf == "low" and S.Color(text, "dim") or text end
+local CONF_COLOR = { high = "green", medium = "orange", low = "red" }
+local function confCell(d) return d.conf and S.Color(U.ConfText(d.conf), CONF_COLOR[d.conf]) or "" end
+-- The confidence of a row in its tooltip: the level, then the reasons (days of history, volatility, sold a day, ...).
+local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red" }
+local function confTip(d, tip)
+  if not d.conf then return end
+  tip:AddLine(" ")
+  local c = C[CONF_COLOR[d.conf]]
+  tip:AddDoubleLine(L["Confidence"], U.ConfText(d.conf), 0.8, 0.8, 0.8, c[1], c[2], c[3])
+  for _, r in ipairs(F.Why(d.info)) do
+    local sc = C[STATUS_COLOR[r.status]] or C.muted
+    tip:AddLine(r.text, sc[1], sc[2], sc[3], true)
+  end
+  if d.conf == "low" then
+    tip:AddLine(L["A low confidence row is dimmed: its value a day may not hold."], C.muted[1], C.muted[2], C.muted[3], true)
+  end
+end
+
+-- The market read behind a row's trend and confidence (Farming.Confidence), memoised in `memo` so an item is read once:
+-- days with a price in the last Trust.LONG_DAYS, DealMath's volatility and demand, Trust's 7-day trend and its market
+-- checks. quality(id) -> DealMath.Quality or nil.
+local function assessor(now, quality, memo)
+  local H, M, T = A.History, A.Market, A.Trust
+  local db, day0 = A.DB.Get(), M.Day0()
+  local from = M.DayOf(now, day0) - T.LONG_DAYS + 1
+  return function(id)
+    local info = memo[id]
+    if info == nil then
+      local key = tostring(id)
+      local ctx = T.Build((db.candles or {})[key], H and H.History(key, from) or {}, now, day0)
+      local q = quality(id)
+      info = { days = ctx.days, sigma = q and q.sigma, demand = q and q.demand, change = ctx.change, checks = T.Valuation(ctx) }
+      memo[id] = info
+    end
+    return info
+  end
+end
 -- The Classic drop data (A.DropSources, Ledger/DropSources.lua), nil when it is missing or has no data.
 local function dropData()
   local DS = A.DropSources
@@ -346,15 +395,23 @@ function UI.CreateFarmingPage(parent, ctx)
     onSort = function() page:RefreshDetail() end })
   local whatList = UI.CreateList(right, {
     { key = "item", title = L["Item"], weight = 40, kind = "item", nosort = true,
-      text = function(d) return d.span and S.Color(L["Worth gathering elsewhere"]:upper(), "label") or nil end },
-    { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return not d.span and money(d.price) or "" end },
-    { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true,
-      text = function(d) return d.span and "" or d.perDay and string.format("%.1f", d.perDay) or S.Color("-", "dim") end },
-    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and money(d.gold) or "" end },
-  }, { id = "farming.what", sortKey = "none", rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
+      text = function(d)
+        if d.span then return S.Color(L["Worth gathering elsewhere"]:upper(), "label") end
+        return d.conf == "low" and S.Color(d.itemName or "?", "dim") or S.ItemName(d.itemName, d.itemID, d.link)
+      end },
+    { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.price)) or "" end },
+    { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true, drop = 2,
+      text = function(d) return d.span and "" or d.perDay and fade(d, string.format("%.1f", d.perDay)) or S.Color("-", "dim") end },
+    { key = "trend", title = L["7d"], width = 46, align = "RIGHT", nosort = true, drop = 1,
+      text = function(d) return not d.span and signed(d.trend, d.conf == "low") or "" end },
+    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.gold)) or "" end },
+    { key = "conf", title = L["Confidence"], width = 78, nosort = true, text = function(d) return not d.span and confCell(d) or "" end },
+  }, { id = "farming.what", sortKey = "none", rowH = 22, minFlex = 100, dropAnySize = true,
+    emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
     isSelected = function(d) return d.here == true end, onItemOpen = function(d) if d.itemID then UI.OpenItem(d.itemID) end end,
     onTooltip = function(d, tip)
       if d.here then tip:AddLine(L["You gathered it here."], C.green[1], C.green[2], C.green[3]) end
+      confTip(d, tip)
     end })
   local detailLists = { items = itemsList, trips = tripsList, what = whatList }
   for _, l in pairs(detailLists) do
@@ -577,26 +634,21 @@ function UI.CreateFarmingPage(parent, ctx)
     end
     return n
   end
-  local function plain(v, fmt) return v and string.format(fmt, v) or S.Color("-", "dim") end
-  -- A change as a fraction, shown in percent with its sign: up green, down red.
-  local function signed(v)
-    if not v then return S.Color("-", "dim") end
-    local p = math.floor(math.abs(v) * 100 + 0.5)
-    if p == 0 then return "0%" end
-    return v > 0 and S.Color("+" .. p .. "%", "green") or S.Color("-" .. p .. "%", "red")
-  end
+  local function plain(v, fmt, d) return v and fade(d, string.format(fmt, v)) or S.Color("-", "dim") end
   local matCols = {
     { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true,
-      text = function(d) return S.ItemName(matName(d) or "?", d.itemID) end },
+      text = function(d) return d.conf == "low" and S.Color(matName(d) or "?", "dim") or S.ItemName(matName(d) or "?", d.itemID) end },
     { key = "kind", title = L["Type"], width = 84, firstAsc = true, drop = 4,
       text = function(d) return S.Color(MATERIAL_LABEL[d.kind] or "", "muted") end },
-    { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return money(d.price) end },
-    { key = "normal", title = L["Normal"], width = 66, align = "RIGHT", text = function(d) return money(d.normal) end },
-    { key = "vs", title = L["vs normal"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs) end },
-    { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100) end },
-    { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f") end },
-    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", text = function(d) return money(d.gold) end },
-    { key = "got", title = L["Looted"], width = 60, align = "RIGHT", drop = 1, text = function(d) return d.got and tostring(d.got) or S.Color("-", "dim") end },
+    { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.price)) end },
+    { key = "normal", title = L["Normal"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.normal)) end },
+    { key = "vs", title = L["vs normal"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs, d.conf == "low") end },
+    { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100, d.conf == "low") end },
+    { key = "trend", title = L["7d"], width = 46, align = "RIGHT", drop = 3, text = function(d) return signed(d.trend, d.conf == "low") end },
+    { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f", d) end },
+    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", text = function(d) return fade(d, money(d.gold)) end },
+    { key = "conf", title = L["Confidence"], width = 78, text = function(d) return confCell(d) end },
+    { key = "got", title = L["Looted"], width = 60, align = "RIGHT", drop = 1, text = function(d) return d.got and fade(d, tostring(d.got)) or S.Color("-", "dim") end },
   }
   local matList = UI.CreateList(matView, matCols, { id = "farming.materials", sortKey = "gold", sortAsc = false, rowH = 22,
     minFlex = 110, dropAnySize = true, emptyText = L["No prices for these yet. Scan the Auction House."],
@@ -605,6 +657,7 @@ function UI.CreateFarmingPage(parent, ctx)
       tip:AddLine(" ")
       tip:AddLine(L["Per day is the normal price after the AH cut times what sells a day."], C.muted[1], C.muted[2], C.muted[3], true)
       if d.got then tip:AddLine(L["You looted %d in this range."]:format(d.got), C.green[1], C.green[2], C.green[3]) end
+      confTip(d, tip)
     end })
   matList.frame:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, -2)
   matList.frame:SetPoint("BOTTOMRIGHT", matView, "BOTTOMRIGHT", 0, 0)
@@ -805,12 +858,15 @@ function UI.CreateFarmingPage(parent, ctx)
       list:SetRows(rows)
     else
       local Mk = A.Market
+      local function quality(id)
+        local ok, q = pcall(A.DealMath.Quality, id, D.now)
+        return ok and q or nil
+      end
+      D.assess = D.assess or {} -- one market read per item for the life of this data
       local W = F.WhatToGather(D.G, sc, {
         price = function(id) return Mk.HeldValue(tostring(id), D.now, A.DB.Get()) end,
-        demand = function(id)
-          local ok, q = pcall(A.DealMath.Quality, id, D.now)
-          return ok and q and q.demand or nil
-        end })
+        demand = function(id) local q = quality(id); return q and q.demand or nil end,
+        assess = assessor(D.now, quality, D.assess) })
       local rows = {}
       for _, r in ipairs(W.here) do r.here = true; rows[#rows + 1] = itemRow(r.itemID, r) end
       if #W.elsewhere > 0 then rows[#rows + 1] = { span = "item", noIcon = true } end
@@ -1061,6 +1117,7 @@ function UI.CreateFarmingPage(parent, ctx)
         price = function(id) local q = quality(id); return q and q.current end,
         demand = function(id) local q = quality(id); return q and q.demand end,
         normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
+        assess = assessor(now, quality, {}),
         change = function(id)
           local ch = M.Change24h(H.History(tostring(id), today - 3))
           return ch and ch.pct
@@ -1075,6 +1132,8 @@ function UI.CreateFarmingPage(parent, ctx)
     if key == "item" then
       for _, r in ipairs(rows) do r.sortName = (A.Market.NameOf(r.itemID) or ""):lower() end
       key = "sortName"
+    elseif key == "conf" then
+      key = "confRank"
     end
     table.sort(rows, function(a, b)
       local x, y = a[key], b[key]
