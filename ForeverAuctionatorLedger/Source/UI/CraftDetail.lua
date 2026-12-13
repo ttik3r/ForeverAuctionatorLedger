@@ -76,9 +76,9 @@ function UI.CraftSaleText(itemID, bd)
 end
 
 -- parent: the page frame; anchor: the frame the detail sits under (same place as the list);
--- onBack(): back to the list; onMarket(itemID): open the product in Market.
+-- onBack(): back to the list; onPeek(itemID): show the product in the item peek.
 -- Returns { frame, Show(row, breakdown), Hide() }.
-function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
+function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
   local d = { rows = {} }
   local f = S.Panel(parent, { role = "main" })
   f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -86,9 +86,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   f:Hide()
   d.frame = f
 
-  -- Head: Back, the product, Open in Market.
+  -- Head: Back, the product, Item details (the peek).
   d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, "compact", function() onBack() end), 80)
-  d.market = S.FitWidth(S.Button(f, L["Open in Market"], 110, "compact", function() if d.row then onMarket(d.row.itemID) end end), 110)
+  d.peekButton = S.FitWidth(S.Button(f, L["Item details"], 110, "compact", function() if d.row then onPeek(d.row.itemID) end end), 110)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
 
   -- The five tiles with arrows between them, in reading order.
@@ -209,11 +209,11 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     local headH = math.max(24, fh("title") + 2)
     self.back:ClearAllPoints()
     self.back:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y - (headH - 24) / 2)
-    self.market:ClearAllPoints()
-    self.market:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y - (headH - 24) / 2)
+    self.peekButton:ClearAllPoints()
+    self.peekButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y - (headH - 24) / 2)
     self.title:ClearAllPoints()
     self.title:SetPoint("LEFT", self.back, "RIGHT", 12, 0)
-    self.title:SetPoint("RIGHT", self.market, "LEFT", -12, 0)
+    self.title:SetPoint("RIGHT", self.peekButton, "LEFT", -12, 0)
     y = y + headH + 6
     -- tiles: as tall as the tallest label and value measure (coin icons run taller than the font), 5 px above and
     -- below, 4 px between

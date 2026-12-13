@@ -1196,6 +1196,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%s %s. Can learn: %s"] = "%s %s。可学习：%s"
   L["Recipe costs %s"] = "配方价格%s"
   L["No profit: a price is missing, or it makes no item"] = "无利润：缺少价格，或不产出物品"
+  L["show its details"] = "查看物品详情"
+  L["Item details"] = "物品详情"
   L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "你的角色现在能学的 %d 个配方，按每次制造利润排序（扣 %.0f%% 手续费后）。\n回本：赚回配方价格所需的制造次数。\n灰色：原版经典数据，直到你在商人处见到该配方。"
   L["%d recipes you can learn, %d pay for themselves."] = "你可学习%d个配方，%d个能回本。"
   -- UI/CooldownsList.lua, Ledger/Cooldowns.lua
