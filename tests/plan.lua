@@ -524,6 +524,11 @@ return function(A, eq, fresh, NOW)
     eq(#build(soon, { readyBy = NOW + 3600 }).actions, 0, "ready later within the hour: not yet")
     eq(#build(soon, { readyBy = NOW + 3600, now = NOW + 601 }).actions, 1, "and an action once its time comes")
     eq(#build(soon, { readyBy = NOW + 300 }).actions, 0, "not ready by the cache's end: none")
+    -- a craft not ready yet is no supply for the ready one of the same item
+    local thin = { marketOf = function() return market({ demand = 1, listed = 0, sell = 5 * G }) end, readyBy = NOW + 3600 }
+    local alone = build({ cd({ char = "Bela-Realm", units = 1 }) }, thin).actions[1]
+    local behind = build({ cd({ ready = false, readyAt = NOW + 600, units = 30 }), cd({ char = "Bela-Realm", units = 1 }) }, thin).actions[1]
+    eq(alone and behind and behind.chance == alone.chance, true, "units of a cooldown not ready yet do not queue ahead of a ready one")
     -- confidence and the floor: a recorded craft with a steady market is medium
     local loop = { [901] = { profit = 5, made = 3, sold = 3 } }
     eq(build({ cd() }, { loop = loop }).actions[1].confidence, "medium", "crafts recorded, a steady market: medium")
@@ -668,8 +673,12 @@ return function(A, eq, fresh, NOW)
     local hid = build({ flip() }, { marketOf = function() return deep end, buys = { hit }, filters = P.Filters({ planKindsOff = { buy = true } }) })
     eq(kinds(hid), "flips", "a hit the filters hide does not block the flip")
     -- the flip's units sell behind the held ones: 200 held, a market taking 1 a day
-    local held = build({ flip() }, { haveOf = function() return 200 end, marketAt = at(market({ demand = 1, listed = 0 })) })
-    eq(#held.actions, 0, "units behind a stock the market takes weeks to sell: none")
+    local stock = { haveOf = function() return 200 end, marketAt = at(market({ demand = 1, listed = 0 })) }
+    local held = build({ flip() }, { haveOf = stock.haveOf, marketAt = stock.marketAt, ah = "blackwater" })
+    eq(#held.actions, 0, "units behind a stock the market takes weeks to sell at the selling AH: none")
+    -- the held units, crafts and buys resell at the resale AH: they are no supply at the other AH
+    local other = build({ flip() }, { haveOf = stock.haveOf, marketAt = stock.marketAt, ah = "faction" })
+    eq(#other.actions, 1, "a stock that resells at the faction AH does not queue ahead of a flip selling at Blackwater")
   end
 
   -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)

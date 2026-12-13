@@ -582,7 +582,7 @@ function P.FromCooldowns(rows, ctx)
             why = whyIn(L), whyEn = whyIn(A.EN) }, ctx)
           a.readyAt = soon and r.readyAt or nil
           out[#out + 1] = a
-          queued[id] = (queued[id] or 0) + per
+          if not soon then queued[id] = (queued[id] or 0) + per end -- a craft not ready yet is no supply for the next one
         end
       end
     end
@@ -672,11 +672,13 @@ end
 -- cheap AH, sell on the other. The units sell on the selling AH's market (ctx.marketAt(itemID, sellAH), P.Inputs'): the
 -- first unit that pays up to the units the cheap side listed (1 when unknown, at most P.FLIP_MAX), each priced at the
 -- lower of the row's median after the cut and the market's price after it. The price is an earlier scan's, not checked
--- live. ctx: FromBuys' (stop, ignoredItems, haveOf, queued, hours, depositOf, counts, keep) plus skip ({ [itemID] = true }:
+-- live. ctx: FromBuys' (stop, ignoredItems, haveOf, queued, hours, depositOf, counts, keep) plus resaleAH (where what you hold
+-- and queued resells: a flip selling at the other AH has none of that supply) and skip ({ [itemID] = true }:
 -- items another action buys). Confidence is the row's trust level, low without trust. Returns every flip action.
 function P.FromFlips(rows, ctx)
   local out, stop, skip, hours = {}, ctx.stop or {}, ctx.skip or {}, ctx.hours or P.Hours()
   local queued, counts, ignored = ctx.queued or {}, ctx.counts or {}, ctx.ignoredItems or {}
+  local flipped = {} -- units of each item the flips queue to sell at each AH
   local function ahText(L, ah) return ah == "blackwater" and L["Blackwater"] or L["faction AH"] end
   for _, r in ipairs(rows or {}) do
     local id = r.itemID
@@ -688,7 +690,10 @@ function P.FromFlips(rows, ctx)
         local sellNet = math.floor(math.min(r.afterCut, A.Market.AfterCut(m.buySell, nil, r.cut)))
         local price = math.floor(r.buy + 0.5)
         local dep = depositOf(ctx, id)
-        local k = (ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)
+        -- the supply at the selling AH: what you hold and the crafts and buys queued (they resell at the resale AH, so only
+        -- count there) and the flips already queued to sell at it
+        local own = r.sellAH .. "|" .. id
+        local k = (ctx.resaleAH == r.sellAH and ((ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)) or 0) + (flipped[own] or 0)
         local units = math.min(P.FLIP_MAX, (num(r.listed) and r.listed >= 1) and math.floor(r.listed) or 1)
         local n, sold, ev = marginalUnits(m, hours, price, units, false, k, sellNet, dep)
         if n == 0 or ev < 0 then
@@ -710,7 +715,7 @@ function P.FromFlips(rows, ctx)
             target = { kind = "flip", itemID = id, key = r.key, dir = r.dir },
             why = whyIn(L), whyEn = whyIn(A.EN) }, ctx, r.cut)
           out[#out + 1] = a
-          if not ctx.keep or ctx.keep(a) then queued[id] = (queued[id] or 0) + n end
+          if not ctx.keep or ctx.keep(a) then flipped[own] = (flipped[own] or 0) + n end
         end
       end
     end
@@ -915,7 +920,7 @@ function P.Finish(slow, inp)
     for id in pairs(disenchanted) do taken[id] = true end
     for _, a in pairs(vendors) do taken[a.itemID] = true end
     P.FromFlips(inp.flips, { stop = inp.stop or {}, ignoredItems = inp.ignoredItems, hours = inp.hours, depositOf = inp.depositOf,
-      marketAt = inp.marketAt, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take, skip = taken })
+      marketAt = inp.marketAt, resaleAH = inp.ah, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take, skip = taken })
   end
   if inp.crates and inp.sinks then
     P.FromCrates(inp.crates, { sinks = inp.sinks, favorHeld = inp.favorHeld, haveOf = inp.haveOf, skip = bought, keep = take })
@@ -1050,7 +1055,7 @@ function P.Inputs(db, now, opts)
   end
   return {
     crafts = opts.crafts, stop = stop, marketOf = marketOf, hours = hours, ignoredItems = db.ignoredItems,
-    marketAt = marketAt, flips = flips, cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks,
+    ah = ah, marketAt = marketAt, flips = flips, cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
     room = function(id) return A.Targets.Room(db, id, now) end,

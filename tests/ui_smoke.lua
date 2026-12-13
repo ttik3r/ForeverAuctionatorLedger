@@ -10549,6 +10549,28 @@ do
           check(net ~= math.floor(a.profit + 0.5), where .. ": the test needs a row whose net is not its profit")
           check(txt:find(A.Util.CoinsShort(math.abs(net)), 1, true) and (net >= 0) == (txt:find("+", 1, true) ~= nil or net == 0),
             where .. ": the amount should be the net " .. net .. ", got " .. txt)
+          -- FAL-455: a cooldown row ("<recipe> on <character>") searches the item, not the row's text
+          local gpv = A.UI.sniperPage.planView
+          local keptRefresh, keptName = gpv.Refresh, A.Market.NameOf
+          gpv.Refresh = function(self, ...)
+            keptRefresh(self, ...)
+            table.insert(self.rows, 1, { kind = "cooldown", itemID = 2589, itemName = "Linen Cloth on Aldric", qty = 1, gold = 0, net = 100,
+              profit = 100, target = { kind = "cooldown" } })
+          end
+          A.Market.NameOf = function(id, ...) if id == 2589 then return "Linen Cloth" end return keptName(id, ...) end
+          A.Data.Changed(); A.UI.RefreshAHPanel(); tickSeconds(0.5)
+          local cdRow
+          for _, row in ipairs(panel.rows) do
+            if row:IsShown() and row.e and row.e.itemID == 2589 then cdRow = row end
+          end
+          check(cdRow, where .. ": the cooldown row is not listed")
+          if cdRow then
+            searched = nil
+            click(cdRow, where .. " cooldown row")
+            check(searched and searched[1] == "Linen Cloth", where .. ": a cooldown row searches the item, got " .. tostring(searched and searched[1]))
+          end
+          gpv.Refresh, A.Market.NameOf = keptRefresh, keptName
+          A.Data.Changed(); A.UI.RefreshAHPanel(); tickSeconds(0.5)
         end
         local L = panel.listBtn.listName
         check(L and L ~= "", where .. ": the list button names no list")
