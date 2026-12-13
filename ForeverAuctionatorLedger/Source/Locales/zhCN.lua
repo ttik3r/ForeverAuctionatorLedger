@@ -2356,6 +2356,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Updated the Auctionator shopping list \"%s\" with %d items%s."] = "已更新 Auctionator 购物清单“%s”，含 %d 个物品%s。"
   L["Created the Auctionator shopping list \"%s\" with %d items%s."] = "已创建 Auctionator 购物清单“%s”，含 %d 个物品%s。"
   -- UI/SniperPage.lua + CraftDetail.lua: Crafts known filter, who knows, sale options
+  L["%d of %d recipes make %s+."] = "%d / %d 个配方可赚 %s+。"
   L["Known recipes only"] = "仅已学配方"
   L["Known by"] = "已学角色"
   L["Unlearned"] = "未学"

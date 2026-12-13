@@ -2356,6 +2356,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Updated the Auctionator shopping list \"%s\" with %d items%s."] = "Actualizada la lista de la compra de Auctionator \"%s\" con %d objetos%s."
   L["Created the Auctionator shopping list \"%s\" with %d items%s."] = "Creada la lista de la compra de Auctionator \"%s\" con %d objetos%s."
   -- UI/SniperPage.lua + CraftDetail.lua: Crafts known filter, who knows, sale options
+  L["%d of %d recipes make %s+."] = "%d de %d recetas dan %s+."
   L["Known recipes only"] = "Solo recetas conocidas"
   L["Known by"] = "Conocida por"
   L["Unlearned"] = "Sin aprender"

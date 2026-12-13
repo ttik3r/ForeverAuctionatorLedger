@@ -280,7 +280,10 @@ function UI.CreateSniperPage(parent, ctx)
     for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, knownBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - self.INFO_MIN then
+        -- Known recipes only is the last of the buttons the player rarely needs: it leaves the first row sooner, so the
+        -- info line keeps room for its sentence
+        local keep = b == knownBtn and self.INFO_MIN + 110 or self.INFO_MIN
+        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - keep then
           infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
         elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
@@ -1460,7 +1463,8 @@ function UI.CreateSniperPage(parent, ctx)
       local at = U.CoinsShort(min)
       full = full .. L["\nRecipes under %s profit per craft are hidden (%s)."]:format(at,
         deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
-      short = L["%d of %d recipes make %s+ per craft."]:format(#self.rows, self.craftTotal or #self.rows, at)
+      -- with Unlearned rows the counts are 3 digits: the shorter sentence keeps the line inside its box
+      short = (unlearnedOn() and L["%d of %d recipes make %s+."] or L["%d of %d recipes make %s+ per craft."]):format(#self.rows, self.craftTotal or #self.rows, at)
     end
     if unlearnedOn() then
       full = full .. "\n" .. L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
