@@ -271,6 +271,8 @@ local function heldMap(db, now)
   return {}
 end
 
+-- A recipe may carry lo (the lowest skill it can be crafted at, e.g. the skill a trainer teaches it at) and loEst (true:
+-- lo is an estimate); the plan never uses it below lo, and a step on it counts as an estimate. Cached recipes have neither.
 -- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap), recipes (default
 -- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
 -- costOf, marketOf, chanceOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
@@ -294,7 +296,7 @@ function LU.Plan(db, opts)
   if max and max > 0 and goal > max then goal, R.capped = max, max end
   if s >= goal then R.reached = true; return R end
 
-  local def = LU.Sources(db, now)
+  local def = opts.costOf and opts.marketOf and opts.chanceOf and opts.cut and opts or LU.Sources(db, now)
   local src = { costOf = opts.costOf or def.costOf, marketOf = opts.marketOf or def.marketOf,
     chanceOf = opts.chanceOf or def.chanceOf, cut = opts.cut or def.cut }
   local cands = {}
@@ -306,7 +308,8 @@ function LU.Plan(db, opts)
         R.skipped.noColour = R.skipped.noColour + 1
       else
         local v = LU.CraftValue(rec, src)
-        if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false } else R.skipped.noPrice = R.skipped.noPrice + 1 end
+        if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false,
+          lo = skillNum(rec.lo), loEst = rec.loEst == true } else R.skipped.noPrice = R.skipped.noPrice + 1 end
       end
     end
   end
@@ -320,10 +323,10 @@ function LU.Plan(db, opts)
     local best, bestPer, bestUp, bestColour, bestEst
     for _, c in ipairs(cands) do
       local up, colour, est = LU.SkillUps(c.rec, s, c.th)
-      if up and up > 0 then
+      if up and up > 0 and not (c.lo and s < c.lo) then
         local per = c.v.net / up
         if not best or per < bestPer - 1e-9 or (math.abs(per - bestPer) <= 1e-9 and up > bestUp) then
-          best, bestPer, bestUp, bestColour, bestEst = c, per, up, colour, est
+          best, bestPer, bestUp, bestColour, bestEst = c, per, up, colour, est or c.loEst
         end
       end
     end

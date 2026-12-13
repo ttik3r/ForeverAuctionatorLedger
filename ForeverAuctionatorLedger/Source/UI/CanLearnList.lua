@@ -25,9 +25,6 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   obj.frame = frame
 
   local function allScope() return UI.Settings().learnScope == "all" end
-  -- The Climb column is All recipes only, and only at the stock text size: grown text leaves the Who cell (the longest
-  -- character names) no room for it, and the tooltip has the climb.
-  local function climbShown() return allScope() and (S.textOffset or 0) <= 0 end
   local function canNow(r) return r.status == "can" and not r.trainer end
   local function apply()
     local text, short = obj:Apply()
@@ -77,7 +74,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "source", title = L["Source"], width = 120, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
-    { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", shown = climbShown,
+    { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", drop = 3, shown = allScope,
       text = function(r) return r.climb and S.Color(U.CoinsCompact(r.climb), "dim") or dash() end },
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
@@ -103,12 +100,13 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
         tip:AddLine(L["%s %d. None of your characters has %s."]:format(r.prof, r.skill, r.prof), 0.8, 0.8, 0.8, true)
       end
       if r.climbTo then
+        local to = (r.skillEst and "~" or "") .. r.climbTo
         if r.climb then
-          tip:AddLine((r.climbEst and L["Climb from %d to %d: %s (estimate)"] or L["Climb from %d to %d: %s"]):format(r.climbFrom, r.climbTo, U.Coins(r.climb, true)), 0.8, 0.8, 0.8, true)
+          tip:AddLine((r.climbEst and L["Climb from %d to %s: %s (estimate)"] or L["Climb from %d to %s: %s"]):format(r.climbFrom, to, U.Coins(r.climb, true)), 0.8, 0.8, 0.8, true)
         elseif r.climbWhy == "no recipes" then
-          tip:AddLine(L["Climb from %d to %d: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, r.climbTo), 0.6, 0.6, 0.6, true)
+          tip:AddLine(L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, to), 0.6, 0.6, 0.6, true)
         else
-          tip:AddLine(L["Climb from %d to %d: not priced, no recipe gives skill-ups at %d"]:format(r.climbFrom, r.climbTo, r.climbStuck), 0.6, 0.6, 0.6, true)
+          tip:AddLine(L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"]:format(r.climbFrom, to, r.climbStuck), 0.6, 0.6, 0.6, true)
         end
       end
       if r.skillEst then tip:AddLine(L["The skill is an estimate: the game data has no trainer skill or price."], 0.6, 0.6, 0.6, true) end
@@ -160,6 +158,14 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     local all, prof = allScope(), s.learnProf
     local rows, nNow, nAll, paying = {}, 0, 0, 0
     self.loading = false
+    if all and not self.climbed then
+      -- the climbs cost a planner run per profession: only the scope that shows them, once per refresh of the rows
+      local db = A.DB.Get()
+      local src = A.LevelUp.Sources(db)
+      src.memo = true
+      RS.AddClimbs(db, self.all, src)
+      self.climbed = true
+    end
     for _, r in ipairs(self.all) do
       if not prof or r.prof == prof then
         nAll = nAll + 1
@@ -192,7 +198,8 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   function obj:Refresh()
     local db = A.DB.Get()
     local buy, sell = A.Crafting.Chains(db)
-    self.all = RS.LearnRows(db, buy, sell, A.History and A.History.HomePrice, nil, RS.FavorRate(db), A.LevelUp.Sources(db))
+    self.all = RS.LearnRows(db, buy, sell, A.History and A.History.HomePrice, nil, RS.FavorRate(db))
+    self.climbed = false
     return self:Apply()
   end
 

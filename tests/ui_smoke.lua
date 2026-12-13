@@ -4212,6 +4212,7 @@ do
   -- All recipes (FAL-440): every recipe none of the characters knows, also of professions none of them has; the
   -- profession filter narrows both scopes
   local nNow = #ll.rows
+  for _, r in ipairs(ll.all) do check(r.climb == nil and r.climbTo == nil, "Can learn now should not have computed any climb") end
   click(ll.allChip, "All recipes"); tickSeconds(0.2); checkNoErrors("can learn all recipes")
   check(A.UI.Settings().learnScope == "all" and #ll.rows > nNow, "All recipes should list more than Can learn now")
   local newProf
@@ -4278,8 +4279,9 @@ do
       local cx, cy = row:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
       local tip = tipText()
-      check(tip:find("Climb from " .. d.climbFrom .. " to " .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
+      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
       if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
+      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
   end
@@ -4313,7 +4315,7 @@ do
         for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
         local lw = ll.list.frame:GetWidth()
         check(hw <= lw + 1, "can learn all recipes " .. where .. ": the columns are wider than the list")
-        check((text > 0) == (ll.list.off[climbCol] == true), "can learn all recipes " .. where .. ": the Climb column shows at the stock text size only")
+        check(text > 0 or not ll.list.off[climbCol], "can learn all recipes " .. where .. ": the Climb column should show at the stock text size")
         local function cellsHold(pred, what)
           local row = showRow(pred, "a " .. what .. " recipe at " .. where)
           if row then

@@ -126,6 +126,31 @@ return function(A, eq, fresh, NOW)
     eq(stuck.net[56] ~= nil and stuck.net[57] == nil, true, "and the curve stops with it")
   end
 
+  -- lo: the lowest skill a recipe can be crafted at. Below it the plan uses another recipe, or is stuck; a recipe that
+  -- carries loEst makes its steps an estimate; recipes without lo plan as before
+  do
+    local early = { n = "Early", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, th = { yellow = 70, grey = 100 }, lo = 1 }
+    local late = { n = "Late", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } }, th = { yellow = 70, grey = 100 }, lo = 55, loEst = true }
+    local cheapLate = { [1] = early, [2] = late } -- Late is cheaper per point (12 a craft against 20)
+    local r1 = LU.Plan(db, base({ current = 50, target = 60, recipes = cheapLate }))
+    eq(r1.to, 60, "with lo, the plan still reaches the target")
+    eq(#r1.steps, 2, "Early below Late's lo, then Late")
+    eq(r1.steps[1].name .. r1.steps[1].from .. "-" .. r1.steps[1].to, "Early50-55", "the cheaper recipe is not used below its lo")
+    eq(r1.steps[2].name .. r1.steps[2].from .. "-" .. r1.steps[2].to, "Late55-60", "and is used from its lo")
+    eq(r1.steps[1].estimate, false, "a step on a recipe with an exact lo is exact")
+    eq(r1.steps[2].estimate, true, "a step on a recipe whose lo is an estimate is an estimate")
+    eq(r1.estimate, true, "so is the plan")
+    local c = {}
+    LU.Plan(db, base({ current = 50, target = 60, recipes = cheapLate, curve = c }))
+    eq(c.est[55], false, "the curve's estimate flag stays off before the estimate step")
+    eq(c.est[56], true, "and turns on with it")
+    local r2 = LU.Plan(db, base({ current = 40, target = 60, recipes = { [2] = late } }))
+    eq(r2.stuckAt, 40, "with only a recipe above the skill: stuck where it starts")
+    eq(r2.to, 40, "and no step is taken")
+    local noLo = { n = "Free", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } }, th = { yellow = 70, grey = 100 } }
+    eq(LU.Plan(db, base({ current = 40, target = 60, recipes = { [2] = noLo } })).to, 60, "a recipe without lo works at any skill")
+  end
+
   -- ## Held reagents and the shopping list
   res = LU.Plan(db, base({ recipes = recipes, held = { [11] = 5, [10] = 50 } }))
   local by = {}

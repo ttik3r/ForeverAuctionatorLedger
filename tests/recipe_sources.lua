@@ -413,8 +413,13 @@ return function(A, eq, fresh, NOW)
     end
     local function byItem(rows) local m = {}; for _, r in ipairs(rows) do m[r.itemID] = r end; return m end
 
-    local plain = byItem(RS.LearnRows(db, climbBuy, climbBuy, onAH2, nil, nil, nil))
-    eq(plain[2601].climb, nil, "without climb sources: no climb")
+    local function withClimbs(s)
+      local r = RS.LearnRows(db, climbBuy, climbBuy, onAH2, nil, nil)
+      RS.AddClimbs(db, r, s)
+      return r
+    end
+    local plain = byItem(RS.LearnRows(db, climbBuy, climbBuy, onAH2, nil, nil))
+    eq(plain[2601].climb, nil, "the rows carry no climb until RS.AddClimbs gives it")
     local profit, price = plain[2601].profit, plain[2601].price
     eq(price, 2500, "the recipe's price is its AH price")
     eq(plain[2601].payback, RS.Payback(price, profit), "and the payback counts the recipe only")
@@ -422,7 +427,7 @@ return function(A, eq, fresh, NOW)
     -- a recipe above A's best skill: the climb from 50 to its skill, and the payback counts it
     local plans, realPlan = 0, LU.Plan
     LU.Plan = function(...) plans = plans + 1; return realPlan(...) end
-    local rows = RS.LearnRows(db, climbBuy, climbBuy, onAH2, nil, nil, src)
+    local rows = withClimbs(src)
     LU.Plan = realPlan
     local by = byItem(rows)
     local row = by[2601]
@@ -480,7 +485,7 @@ return function(A, eq, fresh, NOW)
 
     -- nothing priced: no climb, the reason, and the payback is the recipe's alone
     local noPrice = { costOf = src.costOf, marketOf = function() return nil end, chanceOf = src.chanceOf, cut = src.cut, now = NOW }
-    local un = byItem(RS.LearnRows(db, climbBuy, climbBuy, onAH2, nil, nil, noPrice))
+    local un = byItem(withClimbs(noPrice))
     eq(un[2601].climb, nil, "no priced recipe: no climb")
     eq(un[2601].climbWhy, "no recipes", "it says why")
     eq(un[2601].climbStuck, 50, "and where it stops")
@@ -519,6 +524,72 @@ return function(A, eq, fresh, NOW)
     if trainerMakes2304 then eq(cr[trainerMakes2304], nil, "a cached recipe with colours wins over a trainer recipe of the same product") end
     eq(cr[999003] ~= nil, true, "a cached recipe without colours is still handed over")
     eq(cr[999004], nil, "other professions' recipes stay out")
+
+    -- lo: a trainer recipe is not crafted below the skill it is taught at (the profession's lowest-yellow recipes from 1),
+    -- a cached recipe not below its orange threshold; a cached one without it has none
+    db.recipes = {
+      [999010] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Leatherworking", th = { orange = 40, yellow = 60, grey = 90 } },
+      [999011] = { o = 2305, q = 1, r = { { 2318, 1 } }, p = "Leatherworking", th = { yellow = 20, grey = 50 } },
+    }
+    cr = RS.ClimbRecipes(db, "Leatherworking")
+    eq(cr[999010].lo, 40, "a cached recipe's lo is its orange threshold")
+    eq(cr[999010].loEst, nil, "which is not an estimate")
+    eq(db.recipes[999010].lo, nil, "the cache's own recipe is not changed")
+    eq(cr[999011].lo, nil, "a cached recipe without an orange threshold has no lo")
+    local lowestYellow, spellLowest, spellHigh
+    for spell, r in pairs(RS.TrainerRecipes("Leatherworking")) do
+      if not lowestYellow or r.th.yellow < lowestYellow then lowestYellow = r.th.yellow end
+    end
+    for spell, r in pairs(RS.TrainerRecipes("Leatherworking")) do
+      if r.th.yellow == lowestYellow then spellLowest = spellLowest or spell end
+      if r.th.yellow >= lowestYellow + 60 then spellHigh = spellHigh or spell end
+    end
+    eq(cr[spellLowest] and cr[spellLowest].lo, 1, "the profession's lowest-yellow trainer recipe is learnable from 1")
+    eq(cr[spellHigh] and cr[spellHigh].lo, RS.StaticTrainer(spellHigh).skill, "another trainer recipe from the skill it is taught at")
+    eq(cr[spellHigh] and cr[spellHigh].loEst, true, "an estimate")
+    eq(RS.TrainerRecipes("Leatherworking")[spellHigh].lo, nil, "TrainerRecipes itself has no lo")
+    -- a climb from 1 never crafts a recipe above the skill it is at, in any profession
+    for _, p in ipairs(D.profs) do
+      local recipes = RS.ClimbRecipes(db, p)
+      local plan = LU.Plan(db, { prof = p, current = 1, target = 300, recipes = recipes, held = {}, now = NOW,
+        costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut })
+      local bad
+      for _, st in ipairs(plan.steps) do
+        local lo = recipes[st.recipeID].lo
+        if lo and lo > st.from then bad = bad or (st.recipeID .. " from " .. st.from .. " lo " .. lo) end
+      end
+      eq(bad, nil, p .. ": a climb from 1 never uses a recipe above the current skill")
+      eq(#plan.steps > 0, true, p .. ": and still climbs from 1")
+      eq(plan.estimate, true, p .. ": a climb on trainer recipes is an estimate")
+    end
+
+    -- memo: with src.memo a repeat climb costs no planner run until the data, the recipes, the prices or the hour move
+    db.recipes = {}
+    local memoSrc = { costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, now = NOW, memo = true }
+    local function climbRuns(s)
+      local n, real = 0, LU.Plan
+      LU.Plan = function(...) n = n + 1; return real(...) end
+      local r = RS.LearnRows(db, climbBuy, climbBuy, onAH2, nil, nil)
+      RS.AddClimbs(db, r, s)
+      LU.Plan = real
+      return n, byItem(r)
+    end
+    local first, firstRows = climbRuns(memoSrc)
+    eq(first > 0, true, "the first climbs run the planner: " .. first)
+    local again, againRows = climbRuns(memoSrc)
+    eq(again, 0, "a repeat refresh runs no planner")
+    eq(againRows[2601].climb, firstRows[2601].climb, "and gives the same climb")
+    eq(againRows[2601].payback, firstRows[2601].payback, "and the same payback")
+    A.Data.Changed()
+    eq((climbRuns(memoSrc)), first, "changed data: the climbs are planned again")
+    eq((climbRuns(memoSrc)), 0, "and kept again")
+    db.recipes[999020] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Tailoring", th = { yellow = 20, grey = 50 } }
+    eq((climbRuns(memoSrc)), first, "a new cached recipe: planned again")
+    memoSrc.now = NOW + 3600
+    eq((climbRuns(memoSrc)), first, "the next hour: planned again")
+    local plain2 = climbRuns(src)
+    eq(plain2, first, "without src.memo every call plans")
+    db.recipes = {}
     fresh()
   end
 
