@@ -128,11 +128,12 @@ end
 -- Rows of the Cooldowns list: one per cooldown recipe a character knows, then the cooldown recipes (in the recipe data of
 -- the professions your characters have) that none of them knows yet when unlearned is true. buy, sell: Crafting.Chains;
 -- ahPrice(itemID) -> the Auctionator price of a recipe item; nameOf(itemID) -> a recipe item's name or nil (loading).
+-- favor: RS.FavorRate, to price a recipe a vendor sells for Merchant's Favor (its gold value is the price when lowest).
 -- Row: { id, kind = "known" | "unlearned", char (known), name, itemID (the product), readyAt, ready, len, est, profit
 -- (copper per craft after the AH cut, nil without prices), cost, net (what the product sells for after the cut),
 -- perDay, reason (why there is no profit); unlearned rows add recipeItemID, price (what the recipe costs), payback (days),
 -- prof, skill, where, classic, source }. Unsorted.
-function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned)
+function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
   local C, RS = A.Crafting, A.RecipeSources
   local rows, byRecipe, byName = {}, {}, nil
   local function quote(rec)
@@ -182,12 +183,14 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned)
         local rec = #known == 0 and RS.Recipe(db, row)
         if rec then
           local q = quote(rec)
-          local price = RS.Price(row, ahPrice and ahPrice(itemID))
+          local amt = favor and RS.FavorCost(row, favor.name)
+          local favorGold = amt and math.floor(amt * favor.gold + 0.5)
+          local price = RS.Price(row, ahPrice and ahPrice(itemID), favorGold)
           local perDay = CD.PerDay(q.profit, len)
           local where, classic = RS.WhereText(row)
           rows[#rows + 1] = { kind = "unlearned", name = nameOf and nameOf(itemID) or L["Item %s"]:format(itemID), itemID = q.itemID,
             recipeItemID = itemID, len = len, profit = q.profit, cost = q.cost, net = q.net, reason = q.reason, perDay = perDay,
-            price = price, payback = CD.PaybackDays(price, perDay), prof = row.prof, skill = row.skill, where = where,
+            price = price, payback = CD.PaybackDays(price, perDay), favor = amt, favorGold = favorGold, prof = row.prof, skill = row.skill, where = where,
             classic = classic, source = RS.SourceLabel(row) }
         end
       end

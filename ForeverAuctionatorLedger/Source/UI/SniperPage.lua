@@ -241,6 +241,7 @@ function UI.CreateSniperPage(parent, ctx)
   helperBtn:Hide()
   page.deHelperButton = helperBtn
   page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
+  page.INFO_FIT = 240 -- px the line may ask for beyond that, when it is short enough to fit whole
 
   function page:ArrangeBar()
     if self.arranging then return end
@@ -277,10 +278,12 @@ function UI.CreateSniperPage(parent, ctx)
     local edge, infoEdge, row2H = help, nil, nil
     local width = bar:GetWidth() or 0
     local used = reserve + (help:IsShown() and help:GetWidth() or 0)
+    -- the line wants its own width (a short one, up to INFO_FIT), so a one-sentence line is not cut by a button
+    local want = math.max(self.INFO_MIN, math.min(math.ceil(info:GetUnboundedStringWidth() or 0) + 4, self.INFO_FIT))
     for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, cdBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - self.INFO_MIN then
+        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - want then
           infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
         elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)

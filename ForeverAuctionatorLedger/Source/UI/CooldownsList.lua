@@ -46,6 +46,7 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
       if r.kind == "unlearned" then
         tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
         if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
+        if r.favorGold then tip:AddLine(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), 0.8, 0.8, 0.8, true) end
         if r.payback then
           tip:AddLine(L["Pays for itself after %s days of cooldown profit, then every cooldown is profit"]:format(r.payback), 0.5, 1, 0.5, true)
         end
@@ -93,7 +94,9 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
     self.loading = false
     self.now = time()
     local buy, sell = A.Crafting.Chains(db)
-    local rows = CD.Rows(db, self.now, buy, sell, A.History and A.History.HomePrice, nameOf, A.Modules.On("recipes"))
+    local recipes = A.Modules.On("recipes")
+    local rows = CD.Rows(db, self.now, buy, sell, A.History and A.History.HomePrice, nameOf, recipes,
+      recipes and A.RecipeSources.FavorRate(db) or nil)
     local chars, seen = {}, {}
     for _, r in ipairs(rows) do
       if r.char and not seen[r.char] then seen[r.char] = true; chars[#chars + 1] = r.char end

@@ -141,6 +141,15 @@ return function(A, eq, fresh, NOW)
     eq(find(cheap, "recipeItemID", 14526).price, 15000, "the lower Auctionator price is the recipe price")
     eq(find(cheap, "recipeItemID", 14526).name, "Item 14526", "an unnamed recipe item reads as its id")
     eq(find(CD.Rows(db2, NOW, price, price, nil, nil, false), "recipeItemID", 14526), nil, "unlearned rows are optional")
+    -- a vendor that sells the recipe for Merchant's Favor: the Favor in gold is the price when it is the lowest
+    RS.RecordSeen(db2, 14526, 777, { name = "Favor Vendor", currency = "Merchant's Favor", amount = 10 }, NOW)
+    local favored = find(CD.Rows(db2, NOW, price, price, nil, nil, true, { name = "Merchant's Favor", gold = 1000 }), "recipeItemID", 14526)
+    eq(favored.favor, 10, "the Favor the vendor asks")
+    eq(favored.favorGold, 10000, "its gold value at the crate rate")
+    eq(favored.price, 10000, "the recipe costs the Favor's gold")
+    eq(favored.payback, CD.PaybackDays(10000, favored.perDay), "and pays back from it")
+    eq(find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526).price, nil, "without a Favor rate a Favor-only recipe has no price")
+    db2.recipeSeen = nil
     prices[14342] = nil
     u = find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526)
     eq(u.profit, nil, "no product price: no profit")
