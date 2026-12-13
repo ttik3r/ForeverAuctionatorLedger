@@ -2390,7 +2390,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "Перепродажи: предметы, которые на одном аукционе дешевле, чем их цена перепродажи на другом, в обе стороны, за вычетом комиссии аукциона продажи. Цены — медианы за 14 дней по вашим сканам каждого аукциона.\nЧтобы купить, откройте аукцион покупки (указан в столбце «Тип») и просканируйте его. Из этого списка ничего не покупается.\nДоверие считается по данным аукциона продажи; «Рискованные» показывает и ненадёжные."
   L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s: покупка за %s, продажа за %s (медианы за 14 дней). За вычетом комиссии %.0f%%: %s, прибыль %s за штуку, маржа %+.0f%%."
   L["Age"] = "Возраст"
-  L["Item details"] = "О предмете"
   L["Trust: not rated"] = "Доверие: не оценено"
   L["Trust: %s (%d/100). Click the row to see each check."] = "Доверие: %s (%d/100). Нажмите на строку, чтобы увидеть каждую проверку."
   L["%s a unit (%+.0f%% margin)"] = "%s за штуку (маржа %+.0f%%)"

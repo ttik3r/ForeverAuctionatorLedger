@@ -46,7 +46,7 @@ return function(A, eq, fresh, NOW)
   local pprofit = A.Market.AfterCut(900, nil, pcut) - 600
   local pick = { itemID = 1, key = "1", current = 600, value = 1000, safe = 900, profit = pprofit, volume = 20, days = 14, held = 0 }
   m = D.Build("pick", pick, NOW)
-  eq(keys(m), "lowest,value,cut,profit,age", "pick: the lines, in order")
+  eq(keys(m), "lowest,value,cut,profit", "pick: the lines, in order")
   eq(fact(m, "lowest"), U.CoinsShort(600), "pick: the price now"); eq(fact(m, "value"), U.CoinsShort(1000), "pick: the usual price")
   eq(fact(m, "profit"):find(string.format("%+.0f%%", pprofit / 600 * 100), 1, true) ~= nil, true, "pick: the margin is profit over the price")
   local cutText, cutLabel = fact(m, "cut")

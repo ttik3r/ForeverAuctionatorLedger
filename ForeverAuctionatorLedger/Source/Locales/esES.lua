@@ -2390,7 +2390,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "Reventas: objetos más baratos en una casa de subastas que lo que se revenden en la otra, en ambos sentidos, tras la comisión de la CS donde se vende. Los precios son medianas de 14 días de tus escaneos en cada CS.\nPara comprar uno, abre la CS de compra que indica Tipo y escanea allí. Nada se compra desde esta lista.\nLa confianza se lee con los datos de la CS donde se vende; Mostrar riesgos incluye también las de baja confianza."
   L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s: compra a %s, vende a %s (medianas de 14 días). Tras la comisión del %.0f%%: %s, %s de beneficio por unidad, margen %+.0f%%."
   L["Age"] = "Antigüedad"
-  L["Item details"] = "Detalles del objeto"
   L["Trust: not rated"] = "Confianza: sin valorar"
   L["Trust: %s (%d/100). Click the row to see each check."] = "Confianza: %s (%d/100). Haz clic en la fila para ver cada comprobación."
   L["%s a unit (%+.0f%% margin)"] = "%s por unidad (margen %+.0f%%)"

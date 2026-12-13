@@ -2390,7 +2390,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "倒賣：在一個拍賣場比在另一個拍賣場的轉售價更便宜的物品，雙向都算，已扣除賣出一側拍賣場的手續費。價格是你在各拍賣場掃描得到的 14 天中位數。\n要購買，請打開「類型」中所示的買入一側拍賣場並在那裡掃描。此列表不會自動購買任何東西。\n可信度依賣出一側拍賣場的資料計算；顯示有風險會一併列出低可信度項目。"
   L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s：買入 %s，賣出 %s（14 天中位數）。扣除 %.0f%% 手續費後：%s，每件利潤 %s，利潤率 %+.0f%%。"
   L["Age"] = "時效"
-  L["Item details"] = "物品詳情"
   L["Trust: not rated"] = "可信度：未評估"
   L["Trust: %s (%d/100). Click the row to see each check."] = "可信度：%s (%d/100)。點擊該列查看每項檢查。"
   L["%s a unit (%+.0f%% margin)"] = "每件 %s（利潤率 %+.0f%%）"
