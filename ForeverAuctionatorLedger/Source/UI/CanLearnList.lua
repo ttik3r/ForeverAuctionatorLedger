@@ -2,8 +2,8 @@
 -- how to get them (a word in the list, the whole line in the row's tooltip), what one craft makes and after how many
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
 -- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
--- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a row opens the recipe
--- item in Market.
+-- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
+-- recipe item (UI.ShowItem), Shift-click opens it in Market.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -12,9 +12,9 @@ local U, Q, M = A.Util, A.Query, A.Market
 
 local EMPTY = L["Nothing to learn yet.\nOpen each character's profession windows."]
 
--- parent: the page frame; anchor: the frame the list sits under; onMarket(itemID): open the item in Market.
+-- parent: the page frame; anchor: the frame the list sits under.
 -- Returns { list, frame, rows, Refresh() -> info text, short }.
-function UI.CreateCanLearnList(parent, anchor, onMarket)
+function UI.CreateCanLearnList(parent, anchor)
   local RS = A.RecipeSources
   local obj = { rows = {}, all = {} }
   local function dash() return S.Color("-", "dim") end
@@ -65,6 +65,11 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   profBtn:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   obj.nowChip, obj.allChip, obj.profButton = nowChip, allChip, profBtn
 
+  -- The Climb column is All recipes only, and only at the stock text size. col.drop is not enough: it hides a column
+  -- only when the fixed columns outgrow the list, and grown text squeezes the Who cell (flexible) long before that;
+  -- the tooltip has the climb.
+  local function climbShown() return allScope() and (S.textOffset or 0) <= 0 end
+
   local cols = {
     { key = "itemName", title = L["Recipe"], weight = 1, firstAsc = true, kind = "item" },
     { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
@@ -74,13 +79,15 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "source", title = L["Source"], width = 96, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
+    { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", shown = climbShown,
+      text = function(r) return r.climb and S.Color(U.CoinsCompact(r.climb), "dim") or dash() end },
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
   }
   local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
-    onItemOpen = function(r) if onMarket then onMarket(r.itemID) end end,
-    onClick = function(r) if onMarket then onMarket(r.itemID) end end,
+    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
+    onClick = function(r) UI.ShowItem(r.itemID) end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -99,10 +106,21 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
       else
         tip:Line(L["%s %s. None of your characters has %s."]:format(r.prof, need, r.prof), nil, true)
       end
+      if r.climbTo then
+        local to = (r.skillEst and "~" or "") .. r.climbTo
+        if r.climb then
+          tip:Line((r.climbEst and L["Climb from %d to %s: %s (estimate)"] or L["Climb from %d to %s: %s"]):format(r.climbFrom, to, U.Coins(r.climb, true)), nil, true)
+        elseif r.climbWhy == "no recipes" then
+          tip:Line(L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, to), "dim", true)
+        else
+          tip:Line(L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"]:format(r.climbFrom, to, r.climbStuck), "dim", true)
+        end
+      end
       if r.skillEst then tip:Line(L["The skill is an estimate: the game data has no trainer skill or price."], "dim", true) end
       if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
+      if r.price and r.climb then tip:Line(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true))) end
       if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      tip:Hint("click", L["open it in Market"])
+      tip:Hint("shift", L["open it in Market"])
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -147,6 +165,14 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     local all, prof = allScope(), s.learnProf
     local rows, nNow, nAll, paying = {}, 0, 0, 0
     self.loading = false
+    if all and not self.climbed then
+      -- the climbs cost a planner run per profession: only the scope that shows them, once per refresh of the rows
+      local db = A.DB.Get()
+      local src = A.LevelUp.Sources(db)
+      src.memo = true
+      RS.AddClimbs(db, self.all, src)
+      self.climbed = true
+    end
     for _, r in ipairs(self.all) do
       if not prof or r.prof == prof then
         nAll = nAll + 1
@@ -165,11 +191,12 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     allChip:SetSelected(all)
     profBtn:SetLabel(prof or L["All professions"])
     profBtn:SetSelected(prof ~= nil)
+    list:Reflow()
     list:SetEmptyText(prof and L["No %s recipes here."]:format(prof) or EMPTY)
     self:Sort()
     if all then
       return L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
-        #rows, U.Cut() * 100), L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
+        #rows, U.Cut() * 100) .. "\n" .. L["Climb: the net cost of the skill climb to the recipe's skill (materials minus what the crafts sell for), counted in Pays back."], L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
     end
     return L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
       #rows, U.Cut() * 100), L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
@@ -179,6 +206,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     local db = A.DB.Get()
     local buy, sell = A.Crafting.Chains(db)
     self.all = RS.LearnRows(db, buy, sell, A.History and A.History.HomePrice, nil, RS.FavorRate(db))
+    self.climbed = false
     return self:Apply()
   end
 
