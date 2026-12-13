@@ -106,12 +106,13 @@ end
 
 local function rowTip(self)
   local e = self.e
-  if not (e and GameTooltip) then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(e.name, 1, 1, 1)
-  GameTooltip:AddLine(UI.AHOpen() and L["Click: search the Auction House"] or L["Click: search the Auction House (closed now)"], 0.7, 0.7, 0.7)
-  GameTooltip:AddLine(L["Right-click: the item menu"], 0.7, 0.7, 0.7)
-  GameTooltip:Show()
+  if not e then return end
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
+  tip:Title(e.name)
+  tip:Hint("click", UI.AHOpen() and L["search the Auction House"] or L["search the Auction House (closed now)"])
+  tip:Hint("right", L["the item menu"])
+  tip:Show()
 end
 
 -- Column and window widths follow the text size: the money columns hold the widest unit price (9,999,999g) and total
@@ -171,7 +172,7 @@ local function build()
     if hl then S.SetColor(hl, C.hi) end
     r.icon = S.Icon(r, ICON_W)
     r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.remove = S.Button(r, "x", X_W, 20, function() if r.e then Sh.Remove(A.DB.Get(), r.e.itemID) end end)
+    r.remove = S.Button(r, "x", X_W, nil, function() if r.e then Sh.Remove(A.DB.Get(), r.e.itemID) end end)
     r.remove:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.total = S.Text(r, S.FONT_SMALL, "RIGHT")
     r.total:SetPoint("RIGHT", r.remove, "LEFT", -GAP, 0)
@@ -216,11 +217,11 @@ local function build()
   f.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -28)
   f.empty:SetPoint("RIGHT", inset, "RIGHT", -14, 0)
   f.empty:SetText(L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."])
-  f.clear = S.Button(inset, L["Clear"], 90, 22, function()
+  f.clear = S.Button(inset, L["Clear"], 90, nil, function()
     if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end
   end)
   f.clear:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -10, 8)
-  f.search = S.FitWidth(S.Button(inset, L["Search on AH"], 110, 22, UI.SearchShoppingList), 110)
+  f.search = S.FitWidth(S.Button(inset, L["Search on AH"], 110, nil, UI.SearchShoppingList), 110)
   f.search:SetPoint("RIGHT", f.clear, "LEFT", -GAP, 0)
   f.total = S.Text(inset, S.FONT_SMALL, "LEFT")
   f.total:SetPoint("LEFT", inset, "BOTTOMLEFT", 12, 19)

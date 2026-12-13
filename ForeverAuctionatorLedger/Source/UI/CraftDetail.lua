@@ -87,8 +87,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
   d.frame = f
 
   -- Head: Back, the product, Item details (the peek).
-  d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, 24, function() onBack() end), 80)
-  d.peekButton = S.FitWidth(S.Button(f, L["Item details"], 110, 24, function() if d.row then onPeek(d.row.itemID) end end), 110)
+  d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, "compact", function() onBack() end), 80)
+  d.peekButton = S.FitWidth(S.Button(f, L["Item details"], 110, "compact", function() if d.row then onPeek(d.row.itemID) end end), 110)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
 
   -- The five tiles with arrows between them, in reading order.
@@ -119,16 +119,15 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
 
   -- Keep: the product's target. Enter in the box sets it; - and + step it; 0 removes it.
   local T = A.Targets
-  local BTN_H = S.Compact("btnH")
   d.keepLabel = S.Label(f, L["KEEP"], C.label)
-  d.minus = S.Button(f, "-", 26, BTN_H, function() d:SetKeep(d:Keep() - 1) end)
+  d.minus = S.Button(f, "-", 26, "compact", function() d:SetKeep(d:Keep() - 1) end)
   d.field = S.SearchBox(f, "0")
   d.field:SetWidth(52)
   d.field.edit:SetNumeric(true)
   d.field.edit:SetMaxLetters(5)
   d.field.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); d:SetKeep(tonumber(self:GetText()) or 0) end)
   d.field.edit:HookScript("OnEditFocusLost", function() d:ShowKeep() end)
-  d.plus = S.Button(f, "+", 26, BTN_H, function() d:SetKeep(d:Keep() + 1) end)
+  d.plus = S.Button(f, "+", 26, "compact", function() d:SetKeep(d:Keep() + 1) end)
   d.keepNote = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
   d.keepNote:SetWordWrap(true)
 
@@ -260,7 +259,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     end
     y = y + 2
     -- keep: the label, - [n] + on one line, the have / short line under it
-    local kh = math.max(BTN_H, fh("normal") + 6)
+    local kh = math.max(S.Compact("btnH"), fh("normal") + 6)
     self.keepLabel:ClearAllPoints()
     self.keepLabel:SetPoint("LEFT", f, "TOPLEFT", PAD, -(y + kh / 2))
     self.minus:ClearAllPoints()
@@ -296,8 +295,10 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
       self:SetLearn()
       return self:Layout()
     end
+    -- rows share the room left, up to 26 px; past the learn paragraph's cut they close to the text plus 2 px before the
+    -- table runs out of the panel (a wrapped Crafts toolbar at a big text size)
     local rh = floorH
-    if H > 0 and n > 0 then rh = math.max(floorH, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
+    if H > 0 and n > 0 then rh = math.max(fh("small") + 2, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
     for i = 1, math.max(n, #self.rows) do
       local r = self.rows[i]
       if r then

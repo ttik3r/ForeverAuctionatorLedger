@@ -18,6 +18,7 @@ local A = AHLedger
 local L = A.L
 local UI = A.UI
 local MH = A.MailHelper
+local S = UI.Skin
 
 local W, LINE_H, LINE_GAP, TOP, LINE_X = 208, 24, 4, 26, 12 -- LINE_X: each side of a row, from the panel's edge
 local TO_GAP, PLANE = 4, 14 -- between a line and its paper plane (a LINE_H square), and the plane's size
@@ -52,36 +53,37 @@ end
 local function openSettings() if UI.OpenSettings then UI.OpenSettings("mail") end end
 
 local function lineEnter(self)
-  if not (GameTooltip and scan) then return end
+  if not scan then return end
   local i = self.route
   local r = scan.routes[i]
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText((MH.Line(i, scan)), 1, 0.82, 0, 1, true)
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
+  tip:Title((MH.Line(i, scan)), "gold")
   for k, e in ipairs(r.items) do
-    if k > 12 then GameTooltip:AddLine(L["+%d more"]:format(#r.items - 12), 0.7, 0.7, 0.7); break end
-    GameTooltip:AddLine((e.link or L["item %s"]:format(e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), 1, 1, 1)
+    if k > 12 then tip:Line(L["+%d more"]:format(#r.items - 12), "dim"); break end
+    tip:Line((e.link or L["item %s"]:format(e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), "white")
   end
-  if #r.items == 0 then GameTooltip:AddLine(L["None in your bags."], 0.7, 0.7, 0.7) end
+  if #r.items == 0 then tip:Line(L["None in your bags."], "dim") end
   local from = scan.source and L["From your %s."]:format(MH.SOURCE_LABEL[scan.source])
     or (scan.decides and L["No bag addon: the Ledger's sell verdict picks."] or L["No bag addon found."])
-  GameTooltip:AddLine(from, 0.7, 0.7, 0.7, true)
-  if self.action == "alt" then GameTooltip:AddLine(L["Click: pick the alt in Settings"], 0.7, 0.7, 0.7)
-  else GameTooltip:AddLine(L["Click: fill the mail (To: and up to 12 items). You press Send."], 0.7, 0.7, 0.7, true) end
-  GameTooltip:Show()
+  tip:Line(from, "dim", true)
+  if self.action == "alt" then tip:Hint("click", L["pick the alt in Settings"])
+  else tip:Hint("click", L["fill the mail (To: and up to 12 items). You press Send"], true) end
+  tip:Show()
 end
 
 -- The paper plane: To: becomes the route's alt, or the tooltip says why it cannot.
 local function toEnter(self)
-  if not GameTooltip then return end
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
   local alt = MH.ToAlt(self.route)
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   if alt then
-    GameTooltip:SetText(L["To: %s"]:format(MH.ClassName(alt)), 1, 0.82, 0)
-    GameTooltip:AddLine(L["Click: fill only To:, nothing attached. You add the items and press Send."], 0.7, 0.7, 0.7, true)
+    tip:Title(L["To: %s"]:format(MH.ClassName(alt)), "gold")
+    tip:Hint("click", L["fill only To:, nothing attached. You add the items and press Send"], true)
   else
-    GameTooltip:SetText((MH.Line(self.route, scan or MH.Scan())), 1, 0.82, 0, 1, true)
+    tip:Title((MH.Line(self.route, scan or MH.Scan())), "gold")
   end
-  GameTooltip:Show()
+  tip:Show()
 end
 
 local function mailError(ok, why) if not ok then A.Print(L["Mail helper: %s."]:format(tostring(why))) end end
@@ -108,24 +110,13 @@ local function build()
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailPanel") end)
   f:Hide()
 
-  local cog = CreateFrame("Button", nil, f)
-  cog:SetSize(14, 14)
+  local cog = UI.Skin.IconButton(f, UI.COG, 14, openSettings, nil, { fixed = true }) -- the Fixed Blizzard Rule
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5) -- the title fills the middle of the narrow bar
-  cog.icon = cog:CreateTexture(nil, "ARTWORK")
-  cog.icon:SetAllPoints()
-  cog.icon:SetTexture(UI.COG)
-  cog.icon:SetVertexColor(0.8, 0.8, 0.8)
-  cog:SetScript("OnClick", openSettings)
-  cog:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(1, 0.82, 0)
-    if GameTooltip then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L["Mail helper settings"])
-      GameTooltip:AddLine(L["Drag the panel to move it."], 0.7, 0.7, 0.7)
-      GameTooltip:Show()
-    end
+  cog:HookScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_RIGHT")
+    if tip then tip:Title(L["Mail helper settings"]):Hint("drag", L["move the panel"]):Show() end
   end)
-  cog:SetScript("OnLeave", function(self) self.icon:SetVertexColor(0.8, 0.8, 0.8); if GameTooltip then GameTooltip:Hide() end end)
+  cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.cog = cog
 
   f.lines = {}
@@ -159,10 +150,7 @@ local function build()
     local to = CreateFrame("Button", nil, inset, "UIPanelButtonTemplate")
     to:SetSize(LINE_H, LINE_H)
     to:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LINE_X, y)
-    to.icon = to:CreateTexture(nil, "OVERLAY")
-    to.icon:SetSize(PLANE, PLANE)
-    to.icon:SetPoint("CENTER")
-    to.icon:SetTexture(UI.PAPER_PLANE)
+    UI.Skin.IconButton(inset, UI.PAPER_PLANE, PLANE, nil, to, { fixed = true }) -- the plane on the stock button: gold while it can send
     to.route = i
     to:SetScript("OnClick", function(self) mailError(MH.FillTo(self.route)) end)
     to:HookScript("OnEnter", toEnter)
@@ -184,9 +172,9 @@ function UI.RefreshMailHelper()
     b:SetEnabled(action ~= nil)
     widest = math.max(widest, labelWidth(b))
     local can = MH.ToAlt(i) ~= nil
+    b.to:SetOn(can)
     b.to:SetEnabled(can)
     b.to.icon:SetDesaturated(not can)
-    if can then b.to.icon:SetVertexColor(1, 0.82, 0) else b.to.icon:SetVertexColor(0.5, 0.5, 0.5) end
   end
   -- a longer translation or a bigger text size widens the panel, the rows keep their margins
   panel:SetWidth(math.max(W, math.ceil(widest) + 24 + 2 * LINE_X + LINE_H + TO_GAP))
@@ -198,9 +186,7 @@ local function toBox() return type(SendMailNameEditBox) == "table" and SendMailN
 
 local function toMenuEnter(self)
   if not GameTooltip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(L["Pick an alt for To:"], 1, 0.82, 0)
-  GameTooltip:Show()
+  S.Tip(self, "ANCHOR_RIGHT"):Title(L["Pick an alt for To:"], "gold"):Show()
 end
 
 -- Read when it opens, so an alt picked or seen since is in it.
@@ -269,24 +255,23 @@ local function front(f)
 end
 
 local function goldEnter(self, scan)
-  if not GameTooltip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(L["Gold only"], 1, 0.82, 0)
+  local tip = S.Tip(self, "ANCHOR_RIGHT")
+  if not tip then return end
+  tip:Title(L["Gold only"], "gold")
+  local take
   if MH.GoldRunning() then
     local n = MH.GoldTaken()
-    GameTooltip:AddLine((n == 1 and L["Taking the gold: %d mail so far. Click to stop."]
-      or L["Taking the gold: %d mails so far. Click to stop."]):format(n), 1, 1, 1, true)
+    tip:Line((n == 1 and L["Taking the gold: %d mail so far. Click to stop."]
+      or L["Taking the gold: %d mails so far. Click to stop."]):format(n), "white", true)
   else
     local g = scan or MH.GoldScan()
-    if g.n == 0 then GameTooltip:AddLine(L["No gold in your mail."], 1, 1, 1)
-    else
-      GameTooltip:AddLine((g.n == 1 and L["Click: take %s from %d mail."] or L["Click: take %s from %d mails."])
-        :format(A.Util.Coins(g.money), g.n), 1, 1, 1, true)
-    end
+    if g.n == 0 then tip:Line(L["No gold in your mail."], "white")
+    else take = (g.n == 1 and L["take %s from %d mail"] or L["take %s from %d mails"]):format(A.Util.Coins(g.money), g.n) end
   end
-  GameTooltip:AddLine(L["Items, letters and C.O.D. mail stay in your inbox."], 0.7, 0.7, 0.7, true)
-  GameTooltip:AddLine(L["Drag to move it. Settings > Chat & alerts > Mail helper turns it off."], 0.7, 0.7, 0.7, true)
-  GameTooltip:Show()
+  tip:Line(L["Items, letters and C.O.D. mail stay in your inbox."], "dim", true)
+  tip:Line(L["Drag to move it. Settings > Chat & alerts > Mail helper turns it off."], "dim", true)
+  if take then tip:Hint("click", take, true) end
+  tip:Show()
 end
 
 local function buildGold()
