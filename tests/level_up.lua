@@ -105,6 +105,27 @@ return function(A, eq, fresh, NOW)
     r = { { 11, 1 } }, th = { yellow = 50, grey = 70 } } } }))
   eq(res.steps[1].crafts, 5, "formula: 1/0.5 + 1/0.45 = 4.2 crafts, 5"); eq(res.steps[1].estimate, false, "thresholds: exact")
 
+  -- the curve: one plan to the highest target gives the net of the climb to every skill below it, equal to a plan to that
+  -- skill (crafts round up per step, so the partial last step counts its crafts so far); the drift step is an estimate
+  do
+    local curveRecipes = { [1] = recipes[1], [2] = recipes[2],
+      [5] = { n = "Drift", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } }, d = { orange = { 50, 54 }, yellow = { 58, 58 } } } }
+    local curve = {}
+    local top = LU.Plan(db, base({ recipes = curveRecipes, target = 90, curve = curve }))
+    eq(top.to, 90, "the curve plan reaches its top")
+    for _, t in ipairs({ 51, 52, 55, 56, 60, 61, 75, 90 }) do
+      local one = LU.Plan(db, base({ recipes = curveRecipes, target = t }))
+      eq(curve.net[t], one.net, "the curve's net at " .. t .. " is a plan to " .. t .. "'s net")
+      eq(curve.est[t], one.estimate, "the curve's estimate flag at " .. t)
+    end
+    eq(curve.net[50], nil, "no entry for the skill you start at")
+    local stuck = {}
+    local capped = LU.Plan(db, base({ recipes = { [1] = { n = "Short", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, th = { yellow = 40, grey = 56 } } },
+      target = 70, curve = stuck }))
+    eq(capped.stuckAt, 56, "a plan with no recipe past grey stops there")
+    eq(stuck.net[56] ~= nil and stuck.net[57] == nil, true, "and the curve stops with it")
+  end
+
   -- ## Held reagents and the shopping list
   res = LU.Plan(db, base({ recipes = recipes, held = { [11] = 5, [10] = 50 } }))
   local by = {}

@@ -337,6 +337,12 @@ local function modePass(ctx, cell, pro, opts)
       ctx.tick(1)
       if not dp.learn.frame:IsVisible() then ctx.fail(mode .. " can learn", "the Can learn list did not open") end
       state("can learn")
+      -- All recipes (FAL-440, FAL-446): the Who cell holds the longest character names, and the Climb column joins the rest
+      A.UI.Settings().learnScope = "all"
+      dp:Refresh()
+      ctx.tick(1)
+      state("can learn all recipes")
+      A.UI.Settings().learnScope = nil
       dp.learnOpen = nil
       dp:Refresh()
       ctx.tick(1)

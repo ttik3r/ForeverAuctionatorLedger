@@ -15,6 +15,10 @@
 -- Trainer recipes (FAL-444): the data also lists the profession spells no recipe item teaches (the trainer's), with
 -- their skill-up colours, product and materials. The client's tables have no trainer skill or price, so a trainer
 -- row's skill is estimated from its colours (RS.TRAINER_GAP) and it has no price.
+-- Skill climb (FAL-446): a recipe above your best skill, or in a profession no character has, also costs the climb to its
+-- skill. RS.Climbs prices it with the level up planner (Ledger/LevelUp.lua) over the cached recipes and the trainer's;
+-- the cost is the planner's net (materials at your cost basis or market value, minus what the crafted items sell for
+-- after the cut at your own sell chance), counted in the payback.
 local A = AHLedger
 local L = A.L
 local RS = {}
@@ -293,6 +297,57 @@ function RS.Payback(price, profit)
   return math.ceil(price / profit)
 end
 
+-- ## Skill climb -----------------------------------------------------------------------------------------------
+
+-- The recipes the planner climbs prof with: the cached recipes of the profession and the trainer's (TrainerRecipes). A
+-- cached recipe wins over a trainer recipe of the same spell, or of the same product when it has colours to plan with.
+-- cached: Crafting.AllRecipes(db) (default; give it once for several professions).
+function RS.ClimbRecipes(db, prof, cached)
+  local LU = A.LevelUp
+  local out, made = {}, {}
+  for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
+    if type(rec) == "table" and rec.p == prof then
+      out[id] = rec
+      if type(rec.o) == "number" and (LU.CleanThresholds(rec.th) or (type(rec.d) == "table" and next(rec.d))) then made[rec.o] = true end
+    end
+  end
+  for spell, rec in pairs(RS.TrainerRecipes(prof)) do
+    if not out[spell] and not made[rec.o] then out[spell] = rec end
+  end
+  return out
+end
+
+-- The climb curves of wants = { [prof] = { [from skill] = highest skill asked } }: one planner run per profession and
+-- start, not per recipe: the plan to the highest skill passes every lower one, and LevelUp.Plan's opts.curve gives the
+-- net cost at each. src: { costOf, marketOf, chanceOf, cut, now } (LevelUp.Sources). Returns { [prof] = { [from] = {
+-- net = { [skill] = copper }, est = { [skill] = true when a step is an estimate }, to (highest skill reached), stuckAt,
+-- why } } }.
+function RS.Climbs(db, wants, src, cached)
+  local LU = A.LevelUp
+  cached = cached or A.Crafting.AllRecipes(db)
+  local out = {}
+  for prof, froms in pairs(wants) do
+    local recipes = RS.ClimbRecipes(db, prof, cached)
+    out[prof] = {}
+    for from, top in pairs(froms) do
+      local curve = {}
+      local plan = LU.Plan(db, { prof = prof, current = from, target = top, recipes = recipes, held = {}, now = src.now,
+        costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, curve = curve })
+      out[prof][from] = { net = curve.net or {}, est = curve.est or {}, to = plan.to, stuckAt = plan.stuckAt, why = plan.why }
+    end
+  end
+  return out
+end
+
+-- What the climb to `skill` costs on a curve of RS.Climbs: net copper (at least 0: a climb that earns money costs
+-- nothing), whether it holds an estimate step; or nil, the reason ("no recipes" or "stuck") and the skill it stops at.
+function RS.ClimbCost(curve, skill)
+  if not curve then return nil end
+  local net = curve.net[skill]
+  if net then return math.max(0, net), curve.est[skill] == true end
+  return nil, curve.why == "no recipes" and "no recipes" or "stuck", curve.stuckAt or curve.to
+end
+
 -- { profit, price, payback, ah, favor, favorGold } of the row; profit nil when a price is missing or it makes no
 -- item; ah = the recipe item's Auctionator price when it has one; favor = the Merchant's Favor a vendor asks for it,
 -- favorGold = that Favor in gold at favor.gold (RS.FavorRate). buy, sell: Crafting.Chains; ahPrice(itemID) -> that
@@ -493,8 +548,10 @@ end
 -- (the skill is an estimate, RS.TRAINER_GAP). status: "can" (chars = the characters with the profession at its skill),
 -- "skill" (a character has the profession, below the skill: best = { char, skill } of the highest), "new" (no character
 -- has the profession). nameOf(itemID) -> name or nil (loading); favor: RS.FavorRate, to price recipes sold for Merchant's
--- Favor.
-function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
+-- Favor. climb: LevelUp.Sources (nil: no climbs): a "skill" or "new" row also gets climb (the net cost to reach its skill
+-- from your best skill or 1, RS.ClimbCost), climbFrom, climbTo, climbEst (an estimate step), and when the planner cannot
+-- price it climbWhy ("stuck" or "no recipes") and climbStuck (the skill it stops at); its payback counts price + climb.
+function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor, climb)
   local D = RS.Data()
   local rows = {}
   if not D then return rows end
@@ -542,5 +599,35 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
         profit = q.profit, price = q.price, payback = q.payback }
     end
   end
+  if climb then RS.AddClimbs(db, rows, climb) end
   return rows
+end
+
+-- Gives the "skill" and "new" rows their climb (RS.LearnRows): the planner runs once per profession, from your best skill
+-- (rows[].best.skill) or from 1, up to the highest skill a row of it needs.
+function RS.AddClimbs(db, rows, src)
+  local wants = {}
+  for _, r in ipairs(rows) do
+    if r.status ~= "can" then
+      r.climbFrom = r.status == "skill" and r.best.skill or 1
+      local w = wants[r.prof]
+      if not w then w = {}; wants[r.prof] = w end
+      if r.skill > math.max(r.climbFrom, w[r.climbFrom] or 0) then w[r.climbFrom] = r.skill end
+    end
+  end
+  local curves = RS.Climbs(db, wants, src)
+  for _, r in ipairs(rows) do
+    if r.status ~= "can" then
+      r.climbTo = r.skill
+      local net, est, stuck
+      if r.skill <= r.climbFrom then net, est = 0, false
+      else net, est, stuck = RS.ClimbCost(curves[r.prof][r.climbFrom], r.skill) end
+      if net then
+        r.climb, r.climbEst = net, est
+        if r.price then r.payback = RS.Payback(r.price + net, r.profit) end
+      else
+        r.climbWhy, r.climbStuck = est, stuck
+      end
+    end
+  end
 end

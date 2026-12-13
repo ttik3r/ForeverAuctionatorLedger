@@ -1220,6 +1220,13 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["AH, %s"] = "拍卖行，%s"
   L["%s: %d of %d"] = "%s：%d / %d"
   L["New profession"] = "新专业"
+  L["Climb"] = "练级"
+  L["Climb from %d to %d: %s"] = "从 %d 练到 %d：%s"
+  L["Climb from %d to %d: %s (estimate)"] = "从 %d 练到 %d：%s（估算）"
+  L["Climb from %d to %d: not priced, no recipe gives skill-ups at %d"] = "从 %d 练到 %d：无法估价，在 %d 没有能提升技能的配方"
+  L["Climb from %d to %d: not priced, no recipe with skill-up colours and prices"] = "从 %d 练到 %d：无法估价，没有带技能颜色和价格的配方"
+  L["Recipe and climb: %s"] = "配方加练级：%s"
+  L["Climb: the net cost of the skill climb to the recipe's skill (materials minus what the crafts sell for), counted in Pays back."] = "练级：把技能练到配方所需技能的花费（材料减去制成品的卖价）；计入回本。"
   -- UI/CapitalPanel.lua
   L["Stock held"] = "持有库存"
   L["Held (bags, bank, mail, auctions)"] = "持有（背包银行邮件拍卖）"

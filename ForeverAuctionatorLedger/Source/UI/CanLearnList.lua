@@ -74,6 +74,8 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "source", title = L["Source"], width = 120, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
+    { key = "climb", title = L["Climb"], width = 76, align = "RIGHT", drop = 3, shown = allScope,
+      text = function(r) return r.climb and S.Color(U.CoinsShort(r.climb), "dim") or dash() end },
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
   }
@@ -97,8 +99,18 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
       else
         tip:AddLine(L["%s %d. None of your characters has %s."]:format(r.prof, r.skill, r.prof), 0.8, 0.8, 0.8, true)
       end
+      if r.climbTo then
+        if r.climb then
+          tip:AddLine((r.climbEst and L["Climb from %d to %d: %s (estimate)"] or L["Climb from %d to %d: %s"]):format(r.climbFrom, r.climbTo, U.Coins(r.climb, true)), 0.8, 0.8, 0.8, true)
+        elseif r.climbWhy == "no recipes" then
+          tip:AddLine(L["Climb from %d to %d: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, r.climbTo), 0.6, 0.6, 0.6, true)
+        else
+          tip:AddLine(L["Climb from %d to %d: not priced, no recipe gives skill-ups at %d"]:format(r.climbFrom, r.climbTo, r.climbStuck), 0.6, 0.6, 0.6, true)
+        end
+      end
       if r.skillEst then tip:AddLine(L["The skill is an estimate: the game data has no trainer skill or price."], 0.6, 0.6, 0.6, true) end
       if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
+      if r.price and r.climb then tip:AddLine(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true)), 0.8, 0.8, 0.8) end
       if not r.profit then tip:AddLine(L["No profit: a price is missing, or it makes no item"], 0.6, 0.6, 0.6, true) end
       tip:AddLine(L["Click: open it in Market"], 0.5, 0.8, 1)
     end,
@@ -163,11 +175,12 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     allChip:SetSelected(all)
     profBtn:SetLabel(prof or L["All professions"])
     profBtn:SetSelected(prof ~= nil)
+    list:Reflow()
     list:SetEmptyText(prof and L["No %s recipes here."]:format(prof) or EMPTY)
     self:Sort()
     if all then
       return L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
-        #rows, U.Cut() * 100), L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
+        #rows, U.Cut() * 100) .. "\n" .. L["Climb: the net cost of the skill climb to the recipe's skill (materials minus what the crafts sell for), counted in Pays back."], L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
     end
     return L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
       #rows, U.Cut() * 100), L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
@@ -176,7 +189,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   function obj:Refresh()
     local db = A.DB.Get()
     local buy, sell = A.Crafting.Chains(db)
-    self.all = RS.LearnRows(db, buy, sell, A.History and A.History.HomePrice, nil, RS.FavorRate(db))
+    self.all = RS.LearnRows(db, buy, sell, A.History and A.History.HomePrice, nil, RS.FavorRate(db), A.LevelUp.Sources(db))
     return self:Apply()
   end
 

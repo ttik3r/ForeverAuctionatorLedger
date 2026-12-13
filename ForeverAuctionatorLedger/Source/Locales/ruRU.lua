@@ -1220,6 +1220,13 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["AH, %s"] = "Аукцион, %s"
   L["%s: %d of %d"] = "%s: %d из %d"
   L["New profession"] = "Новая профессия"
+  L["Climb"] = "Прокачка"
+  L["Climb from %d to %d: %s"] = "Прокачка с %d до %d: %s"
+  L["Climb from %d to %d: %s (estimate)"] = "Прокачка с %d до %d: %s (оценка)"
+  L["Climb from %d to %d: not priced, no recipe gives skill-ups at %d"] = "Прокачка с %d до %d: цены нет, ни один рецепт не даёт очков навыка на %d"
+  L["Climb from %d to %d: not priced, no recipe with skill-up colours and prices"] = "Прокачка с %d до %d: цены нет, нет рецептов с цветами навыка и ценами"
+  L["Recipe and climb: %s"] = "Рецепт и прокачка: %s"
+  L["Climb: the net cost of the skill climb to the recipe's skill (materials minus what the crafts sell for), counted in Pays back."] = "Прокачка: во сколько обходится подъём навыка до навыка рецепта (материалы минус выручка от изготовленного); входит в «Окупается»."
   -- UI/CapitalPanel.lua
   L["Stock held"] = "Запасы"
   L["Held (bags, bank, mail, auctions)"] = "В наличии (сумки, банк, почта, лоты)"

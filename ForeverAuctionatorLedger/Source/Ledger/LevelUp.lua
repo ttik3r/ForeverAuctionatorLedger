@@ -172,9 +172,11 @@ end
 
 -- ## Skill-ups ------------------------------------------------------------------------------------------
 
--- Colour of rec at skill s and whether it is an estimate (not observed at s and no thresholds), or nil.
-function LU.ColourAt(rec, s)
-  local th = LU.CleanThresholds(rec.th)
+-- Colour of rec at skill s and whether it is an estimate (not observed at s and no thresholds), or nil. th: rec.th
+-- already cleaned (LU.CleanThresholds), or false for a recipe without usable ones: the planner asks per skill point and
+-- cleans each recipe's once.
+function LU.ColourAt(rec, s, th)
+  if th == nil then th = LU.CleanThresholds(rec.th) end
   if th then
     if s >= th.grey then return "grey", false end
     if s >= th.green then return "green", false end
@@ -194,11 +196,11 @@ function LU.ColourAt(rec, s)
   if above then return above, true end
 end
 
--- Expected skill points of one craft at skill s: points, colour, estimate; nil without colour data.
-function LU.SkillUps(rec, s)
-  local colour, est = LU.ColourAt(rec, s)
+-- Expected skill points of one craft at skill s: points, colour, estimate; nil without colour data. th: as LU.ColourAt.
+function LU.SkillUps(rec, s, th)
+  if th == nil then th = LU.CleanThresholds(rec.th) end
+  local colour, est = LU.ColourAt(rec, s, th)
   if not colour then return nil end
-  local th = LU.CleanThresholds(rec.th)
   local p
   if th then
     if s < th.yellow then p = 1 elseif s >= th.grey then p = 0 else p = (th.grey - s) / (th.grey - th.yellow) end
@@ -271,7 +273,9 @@ end
 
 -- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap), recipes (default
 -- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
--- costOf, marketOf, chanceOf, cut (default LU.Sources) }.
+-- costOf, marketOf, chanceOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
+-- the climb from `current` to each skill s it reaches, and curve.est[s] whether that climb has an estimate step, so
+-- one plan to the highest target prices every lower one: the same net as a plan to s) }.
 -- Returns { prof, from, to (skill the plan reaches), target, capped (max when the target was above it),
 --   reached (already at the target), stuckAt (no recipe gives skill-ups there), why ("no skill", "no recipes"),
 --   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross, credit, net,
@@ -302,18 +306,20 @@ function LU.Plan(db, opts)
         R.skipped.noColour = R.skipped.noColour + 1
       else
         local v = LU.CraftValue(rec, src)
-        if v then cands[#cands + 1] = { id = id, rec = rec, v = v } else R.skipped.noPrice = R.skipped.noPrice + 1 end
+        if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false } else R.skipped.noPrice = R.skipped.noPrice + 1 end
       end
     end
   end
   if #cands == 0 then R.why = "no recipes"; R.stuckAt = s; return R end
   table.sort(cands, function(a, b) return tostring(a.id) < tostring(b.id) end)
 
-  local step
+  local step, done, curve = nil, 0, opts.curve
+  if curve then curve.net, curve.est = {}, {} end
+  local anyEst = false
   while s < goal do
     local best, bestPer, bestUp, bestColour, bestEst
     for _, c in ipairs(cands) do
-      local up, colour, est = LU.SkillUps(c.rec, s)
+      local up, colour, est = LU.SkillUps(c.rec, s, c.th)
       if up and up > 0 then
         local per = c.v.net / up
         if not best or per < bestPer - 1e-9 or (math.abs(per - bestPer) <= 1e-9 and up > bestUp) then
@@ -323,6 +329,7 @@ function LU.Plan(db, opts)
     end
     if not best then R.stuckAt = s; break end
     if not (step and step.recipeID == best.id) then
+      if step then done = done + math.ceil(step.exp - 1e-9) * step.perCraft.net end
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
         from = s, exp = 0, estimate = false }
       step.name = best.rec.n or A.Market.NameOf(best.rec.o) or L["Recipe %s"]:format(tostring(best.id))
@@ -332,6 +339,10 @@ function LU.Plan(db, opts)
     step.estimate = step.estimate or bestEst
     s = s + 1
     step.to = s
+    if curve then
+      anyEst = anyEst or bestEst == true
+      curve.net[s], curve.est[s] = done + math.ceil(step.exp - 1e-9) * step.perCraft.net, anyEst
+    end
   end
   R.to = s
 
