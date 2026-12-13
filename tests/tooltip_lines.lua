@@ -2,6 +2,8 @@
 -- price lines. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T, RS, C, U = A.Tooltip, A.RecipeSources, A.Crafting, A.Util
+  local function VNtext(...) local r = T.VendorText(...); return r and (r.text .. " " .. r.right) end
+  local function AHtext(...) local r = T.AHLowestText(...); return r and (r.text .. " " .. r.right) end
   local H = A.History
   local saved = { HomePrice = H.HomePrice, LastDay = H.LastDay, AvailableOn = H.AvailableOn, AuctionAge = H.AuctionAge,
     LastScanTime = H.LastScanTime, VendorPrice = H.VendorPrice, Chains = C.Chains }
@@ -74,15 +76,15 @@ return function(A, eq, fresh, NOW)
   H.LastScanTime = function() return NOW - 3600 end
   local a = T.AHLowestFor(5, "5", NOW)
   eq(a.price, 12345, "price"); eq(a.listed, 14, "units listed"); eq(a.t, NOW - 3600, "a price of today is as old as the last scan")
-  local txt = T.AHLowestText(a, NOW)
+  local txt = AHtext(a, NOW)
   eq(has(txt, "AH lowest") and has(txt, U.CoinsShort(12345)) and has(txt, "14 listed") and has(txt, "1h ago"), true, "line: " .. txt)
   H.AuctionAge = function() return 2 end
-  eq(has(T.AHLowestText(T.AHLowestFor(5, "5", NOW), NOW), "2d ago"), true, "age in days")
+  eq(has(AHtext(T.AHLowestFor(5, "5", NOW), NOW), "2d ago"), true, "age in days")
   H.AuctionAge = function() return nil end; H.AvailableOn = function() return nil end
-  txt = T.AHLowestText(T.AHLowestFor(5, "5", NOW), NOW)
+  txt = AHtext(T.AHLowestFor(5, "5", NOW), NOW)
   eq(has(txt, "listed") or has(txt, "ago"), false, "unknown count and age are left out: " .. txt)
   H.HomePrice = function() return nil end
-  eq(T.AHLowestFor(5, "5", NOW), nil, "no price, no data"); eq(T.AHLowestText(nil, NOW), nil, "no price, no line")
+  eq(T.AHLowestFor(5, "5", NOW), nil, "no price, no data"); eq(AHtext(nil, NOW), nil, "no price, no line")
 
   -- a gear version prices by its own key, with that key's count and age
   local asked
@@ -96,7 +98,7 @@ return function(A, eq, fresh, NOW)
   eq(asked[1], 5, "the plain key is priced by item id")
 
   -- ## Vendor price line
-  eq(has(T.VendorText(300), U.CoinsShort(300)), true, "vendor line"); eq(T.VendorText(nil), nil, "no sell price, no line"); eq(T.VendorText(0), nil, "zero, no line")
+  eq(has(VNtext(300), U.CoinsShort(300)), true, "vendor line"); eq(VNtext(nil), nil, "no sell price, no line"); eq(VNtext(0), nil, "zero, no line")
 
   -- ## Gating: modes follow the settings; the crafts module and a stack
   local cfg = T.Config()

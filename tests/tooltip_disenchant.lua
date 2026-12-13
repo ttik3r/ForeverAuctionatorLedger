@@ -63,26 +63,45 @@ return function(A, eq, fresh, NOW)
   eq(d.mats ~= nil and #d.mats, 2, "unpriced measured materials still come with Auctionator's value")
   local ul = T.DisenchantLines(d)
   eq(#ul, 3, "header and one line per material")
-  eq(ul[1]:find("Auctionator, materials not priced", 1, true) ~= nil, true, "the label says why: " .. ul[1])
-  eq(ul[2]:find("3-6 Strange Dust", 1, true) ~= nil and ul[2]:find("100%%") ~= nil and ul[2]:find("no price", 1, true) ~= nil, true, "unpriced material: range, chance, no price: " .. ul[2])
+  eq(ul[1].text:find("Auctionator, materials not priced", 1, true) ~= nil, true, "the label says why: " .. ul[1].text)
+  eq(ul[2].text:find("3-6x 100%%") ~= nil and ul[2].right:find("no price", 1, true) ~= nil, true, "unpriced material: range, chance, no price: " .. ul[2].text .. " | " .. ul[2].right)
   eq(d.net, math.floor(99999 * keep), "the value stays Auctionator's")
   price[STRANGE], price[LASTRAL], price[SGLIM] = 100, 1000, 400
 
-  -- ## Tooltip lines: header, then indented material lines with range, chance and price
+  -- ## Tooltip lines: header with the value right, then indented material rows: name, odds, the line's value right
   IS.Invalidate()
   local lines = T.DisenchantLines(IS.Destroy(item, NOW))
-  eq(lines[1]:find("Disenchant", 1, true) ~= nil and lines[1]:find("your 5 casts", 1, true) ~= nil, true, "header names the value and source: " .. lines[1])
-  eq(lines[1]:sub(1, 1) ~= " ", true, "the header is not indented")
+  eq(lines[1].text:find("Disenchant", 1, true) ~= nil and lines[1].text:find("your 5 casts", 1, true) ~= nil, true, "header names the source: " .. lines[1].text)
+  eq(lines[1].right, U.CoinsShort(IS.Destroy(item, NOW).net), "the header's value is on the right")
+  eq(lines[1].text:sub(1, 1) ~= " ", true, "the header is not indented")
   eq(#lines, 3, "one line per material")
-  eq(lines[2]:sub(1, #T.DE_INDENT), T.DE_INDENT, "material lines are indented")
-  eq(lines[2]:find("3-6 Strange Dust", 1, true) ~= nil, true, "material: range and name: " .. lines[2])
-  eq(lines[2]:find("100%%") ~= nil, true, "material: chance"); eq(lines[2]:find(U.CoinsShort(100), 1, true) ~= nil, true, "material: price: " .. lines[2])
-  eq(lines[3]:find("20%%") ~= nil, true, "material: the essence's chance")
+  eq(lines[2].text:sub(1, #T.DE_INDENT), T.DE_INDENT, "material lines are indented")
+  eq(lines[2].text:find("Strange Dust", 1, true) ~= nil and lines[2].text:find("3-6x 100%%") ~= nil, true, "material: name, range and chance: " .. lines[2].text)
+  eq(lines[2].right, U.CoinsShort(460), "material: price times the average count times the chance, on the right")
+  eq(lines[3].text:find("2x 20%%") ~= nil, true, "material: one count shows as 2x, with the essence's chance")
+  eq(lines[3].right, U.CoinsShort(400), "material: the essence's value")
+  eq(lines[2].text:find("|T", 1, true), nil, "no icon while the client has none cached")
+  eq(lines[2].text:find("|cffffffffStrange Dust|r", 1, true) ~= nil, true, "no quality known: the name is white")
+  -- icon and quality colour once the client knows the materials
+  local savedItem, savedColors = C_Item, ITEM_QUALITY_COLORS
+  local qual = { [STRANGE] = 1, [LASTRAL] = 2, [SGLIM] = 3 }
+  C_Item = { GetItemIconByID = function(id) return 130000 + id end, GetItemQualityByID = function(id) return qual[id] end }
+  ITEM_QUALITY_COLORS = { [1] = { hex = "|cffffffff" }, [2] = { hex = "|cff1eff00" }, [3] = { hex = "|cff0070dd" } }
+  lines = T.DisenchantLines(IS.Destroy(item, NOW))
+  eq(lines[2].text:find("|T" .. 130000 + STRANGE .. ":0|t", 1, true) ~= nil, true, "material: the inline icon: " .. lines[2].text)
+  eq(lines[3].text:find("|cff1eff00Lesser Astral Essence|r", 1, true) ~= nil, true, "material: the name in its quality colour: " .. lines[3].text)
+  eq(lines[2].text:find("|cffffffffStrange Dust|r", 1, true) ~= nil, true, "material: white for common")
+  C_Item = { GetItemIconByID = function() error("not cached") end, GetItemQualityByID = function() error("not cached") end }
+  lines = T.DisenchantLines(IS.Destroy(item, NOW))
+  eq(lines[2].text:find("|T", 1, true), nil, "an icon lookup that errors: no icon, no error")
+  eq(lines[2].text:find("Strange Dust", 1, true) ~= nil, true, "a quality lookup that errors: the name stays")
+  C_Item, ITEM_QUALITY_COLORS = savedItem, savedColors
   D.Prune(db); db.destroys = {}; IS.Invalidate()
   lines = T.DisenchantLines(IS.Destroy(item, NOW))
-  eq(lines[1]:find("(estimate)", 1, true) ~= nil, true, "no casts: the line says estimate")
-  eq(lines[1]:find("materials not priced", 1, true), nil, "a priced yield is not labelled unpriced")
-  eq(lines[2]:find("4-6 Strange Dust", 1, true) ~= nil, true, "estimate: the table's range")
+  eq(lines[1].text:find("(estimate)", 1, true) ~= nil, true, "no casts: the line says estimate")
+  eq(lines[1].text:find("materials not priced", 1, true), nil, "a priced yield is not labelled unpriced")
+  eq(lines[2].text:find("4-6x 75%%") ~= nil, true, "estimate: the table's range and chance")
+  eq(#lines, 4, "estimate: header and three materials")
   eq(T.DisenchantLines(nil), nil, "no value, no line")
 
   -- ## Modes: Alt and Ctrl per line

@@ -1,6 +1,7 @@
 -- Tests for the tooltip sell verdict (Source/Ledger/Verdict.lua, SellAdvisor.Evaluate, Tooltip line).
 return function(A, eq, fresh, NOW)
   local V, T = A.Verdict, A.Tooltip
+  local function RUtext(...) local r = T.RunnerUpText(...); return r and (r.text .. " " .. r.right) end
 
   -- ## Formula: 5% of vendor per 2 h x 1 / 4 / 12, at least 1c
   eq(V.FormulaDeposit(10000, 1), 500, "deposit 2h")
@@ -29,17 +30,17 @@ return function(A, eq, fresh, NOW)
   eq(math.abs(r.lossExpected - 100) < 1e-6, true, "loss 1000 x 0.1"); eq(r.margin, 44900, "margin AH wins"); eq(r.best, "ah", "AH wins")
   eq(V.Compute({ market = 100000, vendor = 50000, deposit = 0, chance = 1 }).lossExpected, 0, "zero deposit")
   eq(V.Compute({ market = 100000, vendor = 50000, cut = 0.15, deposit = 0, chance = 1 }).options.ah.net, 85000, "custom cut")
-  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
-  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = 5 })), nil, "no vendor: nothing to compare, no line")
+  eq(RUtext(V.Compute({ chance = 0.5, market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
+  eq(RUtext(V.Compute({ chance = 0.5, market = 5 })), nil, "no vendor: nothing to compare, no line")
 
   -- ## Text: the runner-up and the margin, no chance (the sell chance line has it)
-  local up = T.RunnerUpText({ best = "ah", runner = "de", runnerNet = 4400, margin = 12610 })
-  eq(up:find("AH", 1, true) ~= nil and up:find("beats", 1, true) ~= nil and up:find("disenchant " .. A.Util.CoinsShort(4400), 1, true) ~= nil
-    and up:find("by", 1, true) ~= nil and up:find(A.Util.CoinsShort(12610), 1, true) ~= nil, true, "AH beats disenchant: " .. up)
+  local up = RUtext({ best = "ah", runner = "de", runnerNet = 4400, margin = 12610 })
+  eq(up:find("AH", 1, true) ~= nil and up:find("beats", 1, true) ~= nil and up:find("disenchant", 1, true) ~= nil
+    and up:find("+" .. A.Util.CoinsShort(12610), 1, true) ~= nil, true, "AH beats disenchant: " .. up)
   eq(up:find("sells", 1, true), nil, "no chance in the runner-up line")
-  local dn = T.RunnerUpText({ best = "vendor", runner = "ah", runnerNet = 700, margin = 300 })
-  eq(dn:find("Vendor", 1, true) ~= nil and dn:find(" AH " .. A.Util.CoinsShort(700), 1, true) ~= nil and dn:find(A.Util.CoinsShort(300), 1, true) ~= nil, true, "vendor text: " .. dn)
-  eq(T.RunnerUpText(nil), nil, "no verdict, no line")
+  local dn = RUtext({ best = "vendor", runner = "ah", runnerNet = 700, margin = 300 })
+  eq(dn:find("Vendor", 1, true) ~= nil and dn:find(" AH", 1, true) ~= nil and dn:find(A.Util.CoinsShort(300), 1, true) ~= nil, true, "vendor text: " .. dn)
+  eq(RUtext(nil), nil, "no verdict, no line")
   eq(T.VerdictWord({ best = "vendor", runner = "ah", margin = 300 }):find("VENDOR", 1, true) ~= nil, true, "header word vendor")
   eq(T.VerdictWord({ best = "de", runner = "ah", margin = 300 }):find("DISENCHANT", 1, true) ~= nil, true, "header word DE")
   eq(T.VerdictWord({ best = "ah", net = 5 }), nil, "no runner-up, no header word")
