@@ -399,11 +399,27 @@ function UI.CreateLedgerView(parent, opts)
   placeShopIcon()
   shop:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Title(L["Shopping list"]):Hint("click", L["open it, or /fal shopping"]):Show() end
+    if tip then
+      local n = shop.badge.count
+      tip:Title(L["Shopping list"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
+        :Hint("click", L["open it, or /fal shopping"]):Show()
+    end
   end)
   shop:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   shop:Hide()
   view.shopBtn = shop
+  -- The count of items on the list, at the button's corner; it pops when an item is added while the button is shown.
+  -- The data hub tells us about every list change (Shopping's changed()); counting is O(1).
+  shop.badge = S.CountBadge(shop)
+  local function shopCount()
+    return A.DB.ready and A.Shopping.Count(A.DB.Get()) or 0
+  end
+  local function syncShopBadge()
+    local n, was = shopCount(), shop.badge.count
+    shop.badge:SetCount(n)
+    if n > was and shop:IsVisible() then shop.badge:Pop() end
+  end
+  A.Data.Subscribe(syncShopBadge)
   local fitNav
   local function gearDocked() return dockGear end
 
@@ -438,6 +454,7 @@ function UI.CreateLedgerView(parent, opts)
     end
     local showShop = A.Modules.On("shopping") and view.page ~= "setup"
     shop:SetShown(showShop)
+    shop.badge:SetCount(shopCount())
     if showShop then
       shop:ClearAllPoints()
       if edge then shop:SetPoint("RIGHT", edge, "LEFT", -SHOP_GAP, 0)
