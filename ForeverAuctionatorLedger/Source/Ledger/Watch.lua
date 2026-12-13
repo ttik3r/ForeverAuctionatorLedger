@@ -1,4 +1,6 @@
 -- Watchlist groups (AHL-92): settings.watchGroups = { {id, name, items}, ... }, see docs/plan-modes.md.
+-- A group the addon made for a material kind (Farming's Watch these) also stores kind = "herb" etc.; the Market
+-- page lists those under Default groups, the player's own under My groups, and renaming keeps the kind.
 -- Pure: every function takes the settings table first and touches nothing else. This is the only runtime
 -- writer of watchGroups (DB.MigrateSettings fills it once, at the v2 migration). Items are item keys
 -- ("123", "gr:123:7", "p:55", "n:Name"), stored as strings; an item lives in exactly one group.
@@ -19,6 +21,12 @@ local function ensure(s)
   table.insert(groups, 1, { id = UNGROUPED, name = UNGROUPED_NAME, items = {} })
   return groups
 end
+
+-- The material kinds Watch these makes a group for, and the English name each group is made with.
+W.KIND_NAME = { herb = "Herbs", ore = "Mining", skin = "Skinning", cloth = "Cloth", fish = "Fish & meat", elemental = "Elementals" }
+-- the same in the client's language (the English again without a translation)
+W.KIND_LOCAL = { herb = L["Herbs"], ore = L["Mining"], skin = L["Skinning"], cloth = L["Cloth"], fish = L["Fish & meat"],
+  elemental = L["Elementals"] }
 
 local function find(groups, id)
   for i, g in ipairs(groups) do if g.id == id then return i, g end end
@@ -84,15 +92,45 @@ function W.Find(s, name)
   end
 end
 
--- New group at the end; returns its id, or nil and a reason.
-function W.Create(s, name)
+-- Whether the addon made the group for a material kind (a Default group on the Market page).
+function W.IsDefault(g) return type(g.kind) == "string" end
+
+-- Id of the group made for this material kind, or nil.
+function W.FindKind(s, kind)
+  for _, g in ipairs(ensure(s)) do
+    if g.kind == kind then return g.id end
+  end
+end
+
+-- New group at the end; returns its id, or nil and a reason. kind (optional) marks it as the addon's group for that
+-- material kind.
+function W.Create(s, name, kind)
   local groups = ensure(s)
   local n, err = cleanName(name)
   if not n then return nil, err end
   if nameTaken(groups, n) then return nil, L["a group named %s already exists"]:format(n) end
   local id = nextId(groups)
-  groups[#groups + 1] = { id = id, name = n, items = {} }
+  groups[#groups + 1] = { id = id, name = n, items = {}, kind = kind }
   return id
+end
+
+-- The one-time migration (DB.MigrateSettings): a group named like a material kind, in English or the client's language,
+-- was made by Watch these before groups carried a kind, so it gets the kind. A kind already held stays with its group.
+function W.MarkKinds(s)
+  local groups = ensure(s)
+  local held = {}
+  for _, g in ipairs(groups) do if type(g.kind) == "string" then held[g.kind] = true end end
+  for _, g in ipairs(groups) do
+    if g.id ~= UNGROUPED and type(g.kind) ~= "string" and type(g.name) == "string" then
+      local lo = g.name:lower()
+      for kind, en in pairs(W.KIND_NAME) do
+        if not held[kind] and (en:lower() == lo or W.KIND_LOCAL[kind]:lower() == lo) then
+          g.kind, held[kind] = kind, true
+          break
+        end
+      end
+    end
+  end
 end
 
 -- Renames a group. Ungrouped keeps its name.
@@ -203,7 +241,7 @@ function W.Merge(s, incoming)
           local id = W.Find(s, n)
           if id then dest = select(2, find(groups, id)) end
           if not dest then
-            groups[#groups + 1] = { id = nextId(groups), name = n, items = {} }
+            groups[#groups + 1] = { id = nextId(groups), name = n, items = {}, kind = W.KIND_NAME[src.kind] and src.kind or nil }
             dest = groups[#groups]
           end
         end

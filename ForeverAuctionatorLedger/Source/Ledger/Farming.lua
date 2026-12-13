@@ -64,8 +64,8 @@
 --       Confidence; trend = info.change, the 7-day change as a fraction; read again at every pricing, so memoise it).
 --       vs = price / normal - 1, gold = the normal price after the cut x demand (0 without a demand)
 --   WatchThese(settings, rows, groupName) -> { added, groups = { name, ... } }   puts the rows' items on the Market
---       watchlist (Ledger/Watch.lua), each into the group groupName(kind) names (found by name, else created: never two
---       groups of one name); an item that is already watched anywhere stays where it is
+--       watchlist (Ledger/Watch.lua), each into the group of its kind (found by its stored kind, then by the name
+--       groupName(kind) gives, else created with that name and kind: never two groups of one name); an item that is already watched anywhere stays where it is
 local A = AHLedger
 local L = A.L
 local F = {}
@@ -614,7 +614,7 @@ function F.WatchThese(settings, rows, groupName)
     local gid = ids[r.kind]
     if gid == nil then
       local name = groupName(r.kind)
-      gid = W.Find(settings, name) or W.Create(settings, name) or false
+      gid = W.FindKind(settings, r.kind) or W.Find(settings, name) or W.Create(settings, name, r.kind) or false
       ids[r.kind] = gid
     end
     if gid and not W.GroupOf(settings, r.itemID) then

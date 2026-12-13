@@ -160,6 +160,7 @@ SE.NO_CONTROL = {
   settingsSection = "the Settings page's own selection",
   settingsGoblinTab = "the Settings page's own selection",
   goblinHintSeen = "first-run pointer flag",
+  watchKindsV = "one-time migration mark (DB.MigrateSettings): groups made by Watch these carry their kind",
   goldTab = "the Goblinomics page's last tool",
   sniperView = "the Sniper page's own view switch",
   vendorView = "the Vendor list's own view switch",
