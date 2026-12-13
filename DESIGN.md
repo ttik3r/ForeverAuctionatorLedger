@@ -290,12 +290,12 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 - **Classic:** portrait plus compact near-black plaque (gradient #1c1d22 to #0b0b0e) in the stock grey tooltip border (0.62, 0.62, 0.64), gold title (255, 209, 0), height 26, min width 170, pad 40, y 13.
 - **Terminal, EllesmereUI:** `chrome.flat`: the template's border and title bar give way to a flat panel with a slim title bar of the addon's own (22 px), title in `normal` font. No portrait, no plaque.
 - Item icons: 1 px white edge at 18%, texture cropped 7% on each side. (Themes.lua lists an `iconQuality` flag for a quality-coloured edge; no theme sets it.)
-- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour over a 20% tint of it with a 2 px left edge in the colour, over 40% black so the label reads on Classic's marble, no border, on every skin. Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
+- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour. Stone and Classic draw it outlined (`badgeBg` fill, 1 px border in the colour); Terminal and EllesmereUI as a 20% tint of the colour with no border (theme `badge`). Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
 
 ## Components
 
 ### Buttons
-One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Height is the theme's `btnH` unless the caller passes one.
+One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Button heights come from `btnH`, or `Skin.Compact("btnH")` on the Goldmaking pages (pass `"compact"` as the height), never a literal; both re-height on a skin change. A height that is deliberately different (a title-bar close X, a row button capped at its row) is a number with a one-line reason beside it.
 - **Stone (`raised`, 24 px):** bevelled bronze; selected fill #41361d with gold text #ffd24a; pressed flips the bevel.
 - **Classic, Classic dark (`native`, 22 px):** stock `UIPanelButtonTemplate`; the primary action is the stock button; an unselected chip's label is `chipOff`.
 - **Terminal, EllesmereUI (`flat`, 20 px):** flat fill, 1 px line (`btnLight`); primary action is the accent fill.
@@ -315,12 +315,30 @@ Height 74 (Terminal and EllesmereUI 62), label font for the caption, big font fo
 One row per source: a dot in its category colour, In in the text colour, Out muted, Net signed green or red, so each row has one coloured amount.
 
 ### Lists
-Header 24 px (Terminal and EllesmereUI 20); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`. An empty list shows its empty text (and a second line saying what hides the rows) centred in the disable font.
+Header 24 px (Terminal and EllesmereUI 20); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`.
+
+An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, the line in `muted` (normal font), the reason it is empty in `dim` (small font) and, when something hides the rows, a "Show all" button that clears it (`opts.emptyAction`, built by `UI.ShowAllAction`). The button clears exactly what the reason names, and nothing else. A list with an empty reason and no filter to clear shows the glyph and the line only.
+
+### Tooltips
+`Skin.Tip(owner, anchor)` builds every tooltip from line kinds; no view sets a tooltip colour itself. GameTooltip is the client's frame and looks the same in every skin, so the colours are one fixed palette (`Skin.TIP`), not theme tokens.
+- **Title:** white, or gold for a heading. **Line:** grey (0.8), wrapped; `"dim"` for a side note. **Data:** a grey label with a white value on the right.
+- **Good:** green. **Warn:** orange. A loss is a red line.
+- **Hint:** `<Key> action`, the key in gold and the action in dim (0.55), for example "Click open it in Activity". Keys are the `Skin.KEY` labels: Click, Shift-click, Ctrl-click, Alt-click, Right-click, Drag, Press. Hints come last, after one blank line, one per line; the action has no trailing period.
+- **Show** ends the chain. List `onTooltip` callbacks get the open GameTooltip and wrap it with `Skin.TipOn`.
 
 ### Fields
 - Search boxes (`Skin.SearchBox`) use `field` fill and `fieldEdge` outline; the edge turns gold while the box has focus.
-- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold.
-- Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry, that opens a radio menu; `fit` grows it to the widest choice.
+- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold. Disabled (`SetEnabled(false)`): box edge, tick and label in `dim`, no hover light, clicks ignored.
+- Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry (left-aligned) that opens a radio menu. A down chevron sits at the right edge (`btnFg`; gold on a native button; `dim` when disabled); the label truncates before it and `fit` grows the button to the widest choice plus the chevron.
+
+### Headings
+`Skin.Heading(parent, text, level)` is the one heading; levels:
+- **panel:** `label` font, upper case, `label` colour (a panel's title; `Skin.Panel` uses it); a gold rule at 55% under it only in themes with `headRule`.
+- **section:** `normal` font in `head`, a faint `border` rule under it (optional), a muted count (`SetCount`).
+- **sub:** `label` font in `accent`, no rule.
+
+### Icon buttons
+`Skin.IconButton(parent, icon, size, onClick, button, opts)`: a bare icon (texture or atlas), no chrome. `dim` at rest, `gold` while on (`SetOn`) or hovered, `muted` at 40% when disabled; every tint is a token and follows the skin. `opts.fixed` (sixth argument, after an optional existing `button`) keeps the Blizzard grey and gold for a helper under the Fixed Blizzard Rule.
 
 ### Money
 - `Skin.Money(v, colour)` formats with the short coin text; `Skin.Signed(v)` is "+1g" in green, "-1g" in red and "0" in muted.
@@ -344,11 +362,14 @@ A lit ring in goblin green (0.55, 1, 0.33) where drawn as a line, or the theme's
 - **Do** put new window-owned drawers in the window's frame, inset by winPad / winTop / winBottom, over an opaque page backdrop.
 - **Do** give a new helper attached to a default Blizzard window the Classic look.
 - **Do** re-skin live: register view code with `Skin.OnSkin` / `Skin.OnRelayout`.
+- **Do** make headings with `Skin.Heading` and icon-only buttons with `Skin.IconButton`.
 
 ### Don't:
 - **Don't** give a drawer or side frame its own title, portrait or close X.
 - **Don't** rely on a theme's panel fill for opacity; Classic's is 38% black.
 - **Don't** add gold to Terminal or EllesmereUI, or a second accent colour.
 - **Don't** hard-code a colour, font size or row height in a view.
+- **Don't** pass a literal height to a button; it comes from `btnH` or `Skin.Compact("btnH")`.
+- **Don't** colour an icon button with literals (grey at rest, gold on hover); use `Skin.IconButton`.
 - **Don't** show one theme's button or nav style in another theme.
 - **Don't** colour a source of gold green or red, or a gain or loss in a category colour.

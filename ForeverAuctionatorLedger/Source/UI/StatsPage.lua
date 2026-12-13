@@ -78,11 +78,10 @@ local function separator(row)
   return l
 end
 
--- Sub-heading (accent colour) at y in parent.
+-- Section heading (S.Heading, no rule) at y in parent.
 local function subheading(parent, text, x, y)
-  local fs = S.Text(parent, S.FONT_NORMAL, "LEFT", C.accent)
+  local fs = S.Heading(parent, text, "section", { rule = false })
   fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, -(y or 0))
-  fs:SetText(text)
   return fs
 end
 
@@ -215,11 +214,10 @@ function UI.CreateStatsPage(parent, ctx)
     row:SetScript("OnClick", function() choose(d.key) end)
     row:SetScript("OnEnter", function(self)
       if not (page.rail and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(d.label)
+      local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.label)
       local head = self.head:GetText()
-      if head and head ~= "" then GameTooltip:AddLine(head, 1, 1, 1) end
-      GameTooltip:Show()
+      if head and head ~= "" then tip:Line(head, "white") end
+      tip:Show()
     end)
     row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     page.rows[d.key] = row
@@ -716,9 +714,7 @@ function UI.CreateStatsPage(parent, ctx)
       r:EnableMouse(true) -- the name may be cut: the tooltip has all of it
       r:SetScript("OnEnter", function(self)
         if not (GameTooltip and self.itemName) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.itemName)
-        GameTooltip:Show()
+        S.Tip(self, "ANCHOR_RIGHT"):Title(self.itemName):Show()
       end)
       r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       col.rows[i] = r
@@ -781,9 +777,8 @@ function UI.CreateStatsPage(parent, ctx)
     r.fallback = d[4]
     r.value = S.Text(r, S.FONT_NORMAL, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-    r.label = S.Text(r, S.FONT_LABEL, "LEFT", C.accent)
+    r.label = S.Heading(r, d[2], "sub")
     r.label:SetPoint("TOPLEFT", r, "TOPLEFT", 44, -4)
-    r.label:SetText(d[2])
     r.name = S.Text(r, S.FONT)
     r.name:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -1)
     r.name:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
@@ -1042,28 +1037,29 @@ function UI.CreateStatsPage(parent, ctx)
       openMarket(d)
     end,
     onTooltip = function(d, tip)
+      tip = S.TipOn(tip)
       if d.avgCost then
-        tip:AddLine(" ")
-        tip:AddLine(A.L["Cost basis %s (%s)"]:format(U.CoinsShort(d.avgCost), A.Cost.SOURCE_LABEL[d.costSource]), 1, 1, 1)
+        tip:Line(" ")
+        tip:Line(A.L["Cost basis %s (%s)"]:format(U.CoinsShort(d.avgCost), A.Cost.SOURCE_LABEL[d.costSource]), "white")
       end
       if d.sellChance then
-        tip:AddLine(" ")
-        tip:AddLine(A.L["Sell chance %.0f%% in %d h (%s)"]:format(d.sellChance * 100,
-          d.exposure.horizon, d.exposure.confidence), 1, 1, 1, true)
+        tip:Line(" ")
+        tip:Line(A.L["Sell chance %.0f%% in %d h (%s)"]:format(d.sellChance * 100,
+          d.exposure.horizon, d.exposure.confidence), "white", true)
         if A.Mode.Pro() then
-          tip:AddLine(A.L["Rate: %.2f sold per listed unit-day"]:format(d.exposure.lambda), 0.6, 0.6, 0.6)
+          tip:Line(A.L["Rate: %.2f sold per listed unit-day"]:format(d.exposure.lambda), "dim")
         end
       end
       local stop = stopOf(d)
-      if stop then tip:AddLine(A.L["Stop posting: %s (last 30 days)"]:format(stop), 1, 0.3, 0.3, true) end
+      if stop then tip:Line(A.L["Stop posting: %s (last 30 days)"]:format(stop), "red", true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local text = A.Tooltip.HintText(h)
-      if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
+      if text then tip:Line(" "); tip:Line(text, "white", true) end
       local tags = A.Tags.TagsOf(A.DB.Get(), { itemID = d.itemID, itemName = d.itemName, link = d.link })
-      if #tags > 0 then tip:AddLine(A.L["Tags: %s"]:format(table.concat(tags, ", ")), 0.7, 0.85, 1) end
-      tip:AddLine(A.L["Right-click: cost and tags"], 0.6, 0.6, 0.6)
+      if #tags > 0 then tip:Line(A.L["Tags: %s"]:format(table.concat(tags, ", ")), "blue") end
+      tip:Hint("right", A.L["cost and tags"])
     end,
-    emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+    emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   ilist.frame:SetPoint("TOPLEFT", ibar, "BOTTOMLEFT", 0, -6)
   ilist.frame:SetPoint("BOTTOMRIGHT", its, "BOTTOMRIGHT", 0, 0)
   page.itemList = ilist

@@ -29,6 +29,7 @@
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
 --       opts.exact = false: the market value is not for this exact version (see the exact check)
+--       opts.noMargin = true: no margin check (a product you make: its price is its materials, not a price you pay)
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
 --   Valuation(ctx, quiet) -> { {check, status, points, text} }   the checks that read the market alone, for valuing an item
 --       you hold or gather (no price of a listing, no seller or record): history, pushed, trend, flood, fresh. ctx.perDay
@@ -394,7 +395,7 @@ function T.Assess(ctx, price, cut, opts)
     if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "exact" then known = true end
   end
   add("history", history(ctx))
-  add("margin", margin(ctx, price, cut, resell))
+  if not (type(opts) == "table" and opts.noMargin) then add("margin", margin(ctx, price, cut, resell)) end
   add("pushed", pushed(ctx))
   add("trend", trend(ctx))
   add("flood", flood(ctx))

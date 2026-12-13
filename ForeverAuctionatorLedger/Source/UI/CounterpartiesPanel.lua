@@ -44,7 +44,8 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "cancelled", title = L["Cancelled"], width = 70, align = "RIGHT", nosort = true, text = function(r) return tostring(r.cancelled) end },
     { key = "lost", title = L["Lost"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
     { key = "st", title = L["Sell-through"], width = 90, align = "RIGHT", nosort = true, text = rate },
-  }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = L["No postings in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+  }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = L["No postings in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
+    emptyAction = UI.ShowAllAction({ range = true }) })
   dlist.frame:SetPoint("TOPLEFT", du, "TOPLEFT", 0, -24)
   dlist.frame:SetPoint("TOPRIGHT", du, "TOPRIGHT", 0, -24)
   local function duPlace() dlist.frame:SetHeight(dlist.headerH + 4 * dlist.rowH + 6) end
@@ -67,12 +68,13 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "total", title = L["Units"], width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.total) end },
     itemCol(1, L["2 h"]), itemCol(2, L["8 h"]), itemCol(3, L["24 h"]),
   }, { id = "counterparties.items", sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No items in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
+    emptyText = L["No items in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }),
     onTooltip = function(r, t)
-      t:AddLine(" ")
+      t = S.TipOn(t)
+      t:Line(" ")
       for i, d in ipairs(A.StatsMore.DURATIONS) do
         local x = r.byDuration[i]
-        t:AddLine(L["%s: %d sold, %d expired, %d cancelled, %d lost"]:format( d.label, x.sold, x.expired, x.cancelled, x.lost), 1, 1, 1)
+        t:Line(L["%s: %d sold, %d expired, %d cancelled, %d lost"]:format( d.label, x.sold, x.expired, x.cancelled, x.lost), "white")
       end
     end })
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)
@@ -116,7 +118,8 @@ function UI.BuildCounterparties(page, ctx, section, H)
       { key = "units", drop = 1, title = L["Units"], width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
       { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.gold) end },
       { key = "share", drop = 2, title = L["Share"], width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
-    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, emptyText = L["No named counterparties in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end })
+    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, emptyText = L["No named counterparties in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
+      emptyAction = UI.ShowAllAction({ range = true }) })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
