@@ -3651,12 +3651,12 @@ local dp = view.pages.goldmaking
 -- the rows the page listed (rows; field: their profit field; risky: the hidden count, nil for a page without the
 -- filter) and the age of Auctionator's last scan on the right. list: the list the footer sits under.
 local function plainText(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "")) end
-local function expectFooter(label, rows, field, risky, list, total)
-  local ft = dp.footer
+local function expectFooter(label, rows, field, risky, list, total, ft)
+  ft = ft or dp.footer
   check(ft.frame:IsShown(), label .. ": the footer should show")
   local left, right = plainText(ft.left:GetText()), plainText(ft.right:GetText())
   local n, sum = 0, 0
-  for _, r in ipairs(rows) do if (r[field] or 0) > 0 then n = n + 1; sum = sum + r[field] end end
+  for _, r in ipairs(rows) do if field and (r[field] or 0) > 0 then n = n + 1; sum = sum + r[field] end end -- no field: no profit part
   if total and total > #rows then
     check(left:match("^(%d+) of (%d+) shown") == tostring(#rows) and select(2, left:match("^(%d+) of (%d+) shown")) == tostring(total),
       label .. ": should say " .. #rows .. " of " .. total .. " shown: " .. left)
@@ -3832,13 +3832,16 @@ do
     check(#data.rows == 3 and data.count == 3, "Flips: the three seeded items should all be rows, got " .. #data.rows)
     check(low >= 1 and #dp.flips == 3 - low and dp.flipsHidden == low, "Flips: low-trust rows should be hidden and counted, got "
       .. #dp.flips .. " shown, " .. tostring(dp.flipsHidden) .. " hidden, " .. low .. " low")
-    check((dp.infoFull or ""):find(low .. " low-trust hidden", 1, true), "Flips: the hidden count is not in the toolbar help: " .. tostring(dp.infoFull))
+    check((dp.infoFull or ""):find(("Flips from %d items"):format(data.count), 1, true), "Flips: the toolbar help should say how many items were compared: " .. tostring(dp.infoFull))
+    -- FAL-452: the footer under the Flips list counts the rows shown and the low-trust ones left out (a unit profit has no total)
+    expectFooter("Flips", dp.flips, nil, low, dp.flist, nil, dp.flipFooter)
     for _, r in ipairs(dp.flips) do
       check(r.trust and r.trust.level ~= "low", "Flips: a low-trust row is shown without Show risky")
     end
     -- Show risky brings every row, with the count of hidden ones at zero
     click(dp.riskyButton, "Show risky"); tickSeconds(0.3); checkNoErrors("sniper flips risky")
     check(#dp.flips == 3 and dp.flipsHidden == 0, "Flips: Show risky should add the low-trust rows")
+    expectFooter("Flips, risky shown", dp.flips, nil, 0, dp.flist, nil, dp.flipFooter)
     ft = visibleTexts()
     check(ft:find("faction AH -> Blackwater", 1, true) and ft:find("Blackwater -> faction AH", 1, true),
       "Flips: both directions should read faction AH -> Blackwater and back: " .. ft)
