@@ -648,11 +648,28 @@ function M.MinDealProfit(settings)
   return type(v) == "number" and v >= 1 and v < 1e12 and math.floor(v) or 0
 end
 
+-- The vendor price of a plain item Auctionator has never priced (FAL-475): no current price and no history at all, not
+-- just none today; else nil. Whole, with no AH cut. A gear or variant key has none. list = the key's History.History
+-- when the caller has read it. HeldValue and HeldPrices both fall back to it, so Stock, Held stock and the recorded net
+-- worth agree on such an item.
+function M.VendorOnlyPrice(key, list)
+  local H = A.History
+  if not (H and H.VendorPrice) then return nil end
+  local d = M.ParseKey(key)
+  if d.kind ~= "item" or M.CurrentPrice(key) then return nil end
+  local v = H.VendorPrice(d.itemID)
+  if not (v and v > 0) then return nil end
+  list = list or H.History(key) or {}
+  return #list == 0 and v or nil
+end
+
 -- What one unit of an item key is worth to you held: its value (ValueOf, the 14-day median) after the faction AH
--- cut. Stock (Capital) and the net worth item columns use it. Nil without a price.
+-- cut, else the vendor price of an item Auctionator has never priced (VendorOnlyPrice). Stock (Capital), the net worth
+-- item columns and the recorded net worth use it. Nil without a price.
 function M.HeldValue(key, now, db)
   local v = M.ValueOf(key, now, db).value
-  return v and v > 0 and M.AfterCut(v) or nil
+  if v and v > 0 then return M.AfterCut(v) end
+  return M.VendorOnlyPrice(tostring(key))
 end
 
 -- How many days older than asked an old price may be: no priced day within it counts as no old price, so a 7d change
@@ -662,9 +679,9 @@ M.HELD_STALE_DAYS = 2
 -- The two price callbacks of Inventory.Storage (FAL-385): priceOf(key) = today's price of one unit after the faction AH
 -- cut (Auctionator's current price), priceThenOf(key, days) = the price on the newest priced day at or before `days`
 -- days ago and at most HELD_STALE_DAYS older (Auctionator's daily low, History.History), after the same cut. A plain
--- item with no Auctionator price today is worth its vendor price (FAL-475; no AH cut on that), now and then, so its
--- change is 0; gear and other keys have none. Nil without a price. key is a number or a key string (M.PriceKey). Each
--- key's lookups are made once per pair, so make a new pair per pass.
+-- item Auctionator has never priced is worth its vendor price (M.VendorOnlyPrice; no AH cut), now and then, so its
+-- change is 0; an item with a history but no price today stays unpriced. Nil without a price. key is a number or a key
+-- string (M.PriceKey). Each key's lookups are made once per pair, so make a new pair per pass.
 function M.HeldPrices(now)
   now = now or time()
   local H = A.History
@@ -680,12 +697,16 @@ function M.HeldPrices(now)
     end
     return p or nil
   end
-  -- A plain item's vendor price (false for a key that has none), read once per key.
+  local function historyOf(key)
+    local list = hist[key]
+    if not list then list = H.History(key) or {}; hist[key] = list end
+    return list
+  end
+  -- The key's vendor-only price (false for none), read once per key.
   local function vendorOf(key)
     local v = vendor[key]
     if v == nil then
-      local d = M.ParseKey(key)
-      v = d.kind == "item" and H and H.VendorPrice(d.itemID) or false
+      v = H and not currentOf(key) and M.VendorOnlyPrice(key, historyOf(key)) or false
       vendor[key] = v
     end
     return v or nil
@@ -698,12 +719,9 @@ function M.HeldPrices(now)
   local function priceThenOf(key, days)
     if not H then return nil end
     key = tostring(key)
-    if not currentOf(key) then
-      local v = vendorOf(key) -- valued at its vendor price now: the same price then
-      if v then return v end
-    end
-    local list = hist[key]
-    if not list then list = H.History(key) or {}; hist[key] = list end
+    local v = vendorOf(key) -- valued at its vendor price now: the same price then
+    if v then return v end
+    local list = historyOf(key)
     local want, low = today - days, nil
     for i = #list, 1, -1 do
       local d = list[i].day

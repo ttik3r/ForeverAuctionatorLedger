@@ -41,7 +41,7 @@ function UI.CreateItemPeek(win)
   S.Backdrop(body)
   peek.body = body
 
-  -- The hint and the actions ride in the frame's title strip, as the window's gold, gear and close do in its own.
+  -- The actions ride in the frame's title strip, as the window's gold, gear and close do in its own.
   local bar = CreateFrame("Frame", nil, f)
 
   -- the frame per the theme, and the drawer as wide as the content box plus the window's side insets
