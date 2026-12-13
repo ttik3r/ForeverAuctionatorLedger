@@ -166,13 +166,13 @@ return function(A, eq, fresh, NOW)
   db.candlesBW["1"][today] = { c = 6000, n = 1, a = 42, t = NOW - 5400 }
   db.candlesBW["1"][today - 1] = { c = 6000, n = 1, a = 11 }
   f = B.Flips(db, NOW)
-  eq(f.rows[1].listed, 42, "flips: units listed at the buy side's newest price"); eq(f.rows[1].age, 5400, "flips: age from the sample time")
+  eq(f.rows[1].listed, 42, "flips: units listed at the buy side's newest price"); eq(f.rows[1].priceAt, NOW - 5400, "flips: the time of the price is its sample time")
   db.candlesBW["1"][today].t = nil
   f = B.Flips(db, NOW)
-  eq(f.rows[1].age, nil, "flips: a price of today with no sample time has no age")
+  eq(f.rows[1].priceAt, nil, "flips: a price of today with no sample time has no time")
   db.candlesBW["1"][today] = nil
   f = B.Flips(db, NOW)
-  eq(f.rows[1].listed, 11, "flips: newest priced day"); eq(f.rows[1].age, NOW - M.DayStart(today), "flips: at least the time since that day ended")
+  eq(f.rows[1].listed, 11, "flips: newest priced day"); eq(f.rows[1].priceAt, M.DayStart(today), "flips: a price of an earlier day dates from the end of that day")
   -- trust is read at the selling AH: Blackwater candles only when selling there
   fresh(); db = A.DB.Get()
   both("4", 10000, 15000, 3)
@@ -183,7 +183,26 @@ return function(A, eq, fresh, NOW)
   local hist
   for _, c in ipairs(f.rows[1].trust.checks) do if c.check == "history" then hist = c end end
   eq(hist and hist.text:find("Blackwater price history", 1, true) ~= nil, true, "flips trust: judged on the Blackwater history")
-  -- 3 days of history and a 15000 resell: believable margin; the low-trust filter hides what Trust marks low
-  local kept, hidden = A.Trust.Filter({ { trust = { level = "low" } }, { trust = { level = "high" } }, {} }, false)
-  eq(#kept, 2, "flips trust filter: low hidden"); eq(hidden, 1, "flips trust filter: counted")
+  local function check(t, name) for _, c in ipairs(t.checks) do if c.check == name then return c end end end
+  -- trust at the faction AH reads our own candles only: an Auctionator low on a day with no home candle changes nothing
+  fresh(); db = A.DB.Get()
+  both("1", 10000, 6000, 3)
+  f = B.Flips(db, NOW)
+  eq(f.rows[1].dir, "toHome", "flips trust: sells at home")
+  local before = f.rows[1].trust
+  local historyKept = A.History.History
+  A.History.History = function() return { { day = M.DayOf(NOW) - 6, t = NOW - 6 * DAY, low = 2000, high = 2000 } } end
+  f = B.Flips(db, NOW)
+  A.History.History = historyKept
+  eq(f.rows[1].trust.score, before.score, "flips trust: an Auctionator low does not move the score")
+  eq(check(f.rows[1].trust, "history").text, check(before, "history").text, "flips trust: nor the days of history")
+  eq(check(before, "history").text:find("3 days", 1, true) ~= nil, true, "flips trust: three days from the candles")
+  -- a far cheaper side is a warning to check it sells, never bait: the row stays visible
+  fresh(); db = A.DB.Get()
+  both("9", 10000, 4000, 14)
+  f = B.Flips(db, NOW)
+  local m = check(f.rows[1].trust, "margin")
+  eq(m.status, "warn", "flips trust: a resale price over twice the buy price is a warning"); eq(m.text:find("bait", 1, true), nil, "flips trust: not worded as bait")
+  eq(m.text:find("check it sells", 1, true) ~= nil, true, "flips trust: says to check it sells")
+  eq(f.rows[1].trust.level ~= "low", true, "flips trust: such a row is not hidden by default")
 end

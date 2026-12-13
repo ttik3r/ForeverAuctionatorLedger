@@ -1033,12 +1033,13 @@ function UI.CreateSniperPage(parent, ctx)
   page.flist = flist
 
   -- The rows of Blackwater.Flips, kept while nothing they read moved: the trade records, the price data, the minimum
-  -- deal profit, and a minute of the clock (a price's age). Computing them reads trust for every profitable row.
+  -- deal profit, and an hour of the clock (trust reads the age of the price). Computing them reads trust for every
+  -- profitable row; a price's age shown is worked out per refresh from the time on the row.
   local flipMemo
   function page:FlipData()
     local db, now = A.DB.Get(), time()
     local key = table.concat({ A.Data.tradeVersion, A.History and A.History.Stamp() or 0, tostring(db.settings.dealMinProfit),
-      math.floor(now / 60) }, "|")
+      math.floor(now / 3600) }, "|")
     if not (flipMemo and flipMemo.db == db and flipMemo.key == key) then
       flipMemo = { db = db, key = key, data = A.Blackwater.Flips(db, now) }
     end
@@ -1054,6 +1055,9 @@ function UI.CreateSniperPage(parent, ctx)
       rows = {}
       for i, r in ipairs(data.rows) do rows[i] = r end
     end
+    local now = time()
+    local home, bw = ahName("faction"), ahName("blackwater")
+    local types = { toBW = home .. " -> " .. bw, toHome = bw .. " -> " .. home }
     for _, r in ipairs(rows) do
       if r.itemID then
         r.itemName = M.NameOf(r.itemID)
@@ -1061,7 +1065,8 @@ function UI.CreateSniperPage(parent, ctx)
       else
         r.itemName = r.name
       end
-      r.typeText = ahName(r.buyAH) .. " -> " .. ahName(r.sellAH)
+      r.typeText = types[r.dir]
+      r.age = r.priceAt and math.max(0, now - r.priceAt) or nil
       r.trustScore = r.trust and r.trust.score or -1
     end
     return Q.Sort(rows, flist.sortKey, flist.sortAsc), hidden, data.count
@@ -1254,7 +1259,7 @@ function UI.CreateSniperPage(parent, ctx)
       flist:SetEmptyText(hidden > 0 and L["Low-trust flips hidden: %d. Click Show risky to see them."]:format(hidden)
         or L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."])
       flist.empty:SetShown(#flips == 0)
-      self.flipLine = L["%d flips from %d items priced at both AHs, %d low-trust hidden."]:format(
+      self.flipLine = L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."]:format(
         #flips, compared, hidden)
     else
       self.flips, self.flipsHidden, self.flipLine = nil, nil, nil

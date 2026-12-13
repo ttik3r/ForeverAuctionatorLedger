@@ -966,6 +966,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["%s too recent to tell"] = "%s 太新，無法判斷"
   L[" (%s)"] = " (%s)"
   L["Price from another version: no data for this exact suffix."] = "價格來自其他版本：此字尾無資料。"
+  L["Resale price %s is over twice this price: check it sells there."] = "轉售價 %s 是此價格的兩倍以上：請確認那邊賣得出去。"
   -- Ledger/Watch.lua
   L["no group name"] = "沒有群組名稱"
   L["the group name is empty"] = "群組名稱為空"
@@ -2343,7 +2344,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Flips (%d)"] = "倒賣 (%d)"
   L["Low-trust flips hidden: %d. Click Show risky to see them."] = "已隱藏 %d 個低可信度倒賣。點擊顯示有風險以查看。"
   L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."] = "沒有倒賣機會：沒有物品在一個拍賣場比在另一個拍賣場的轉售價更便宜。\n請在你的陣營拍賣場和 Blackwater 各掃描一次：兩邊都需要價格。"
-  L["%d flips from %d items priced at both AHs, %d low-trust hidden."] = "%d 個倒賣機會，來自在兩個拍賣場都有價格的 %d 個物品，已隱藏 %d 個低可信度。"
+  L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."] = "%d 個倒賣機會，來自兩個拍賣場都有足夠價格的 %d 個物品，已隱藏 %d 個低可信度。"
   L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "倒賣：在一個拍賣場比在另一個拍賣場的轉售價更便宜的物品，雙向都算，已扣除賣出一側拍賣場的手續費。價格是你在各拍賣場掃描得到的 14 天中位數。\n要購買，請打開「類型」中所示的買入一側拍賣場並在那裡掃描。此列表不會自動購買任何東西。\n可信度依賣出一側拍賣場的資料計算；顯示有風險會一併列出低可信度項目。"
   L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s：買入 %s，賣出 %s（14 天中位數）。扣除 %.0f%% 手續費後：%s，每件利潤 %s，利潤率 %+.0f%%。"
   L["To buy it, open the %s auction house and scan there: this price is from an earlier scan."] = "要購買，請打開 %s 拍賣場並在那裡掃描：此價格來自之前的掃描。"
