@@ -729,7 +729,7 @@ local function buildMenu()
   pop.panel = S.Panel(pop, { bg = C.dialog, tex = true })
   pop.panel:SetAllPoints(pop)
   pop.panel:SetFrameLevel(pop:GetFrameLevel() - 1)
-  pop.title = S.Label(pop, L["Columns"], C.gold)
+  pop.title = S.Label(pop, L["Columns"])
   pop.title:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
   pop.rows = {}
   pop.line = S.Divider(pop)

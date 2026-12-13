@@ -19,16 +19,16 @@ return {
     P.click(page.chartButtons.gold)
     P.eq(page:ChartView(), "gold", "the chart shows Gold")
     local title = function() return P.Ids.plain(page.panels[2].title:GetText() or "") end
-    P.expect(title():find("GOLD", 1, true) and not title():find("PROFIT", 1, true), "the chart is titled for Gold", title())
+    P.expect(title():find("gold", 1, true) and not title():find("Profit", 1, true), "the chart is titled for Gold", title())
     P.look("Ledger chart on Gold")
 
     P.step("Net worth shows gold plus items; Profit brings the curve back")
     P.click(page.chartButtons.worth)
     P.eq(page:ChartView(), "worth", "the chart shows Net worth")
-    P.expect(title():find("NET WORTH", 1, true), "the chart is titled for Net worth", title())
+    P.expect(title():find("Net worth", 1, true), "the chart is titled for Net worth", title())
     P.click(page.chartButtons.profit)
     P.eq(page:ChartView(), "profit", "the chart shows Profit")
-    P.expect(title():find("PROFIT", 1, true), "the chart is titled for Profit", title())
+    P.expect(title():find("Profit", 1, true), "the chart is titled for Profit", title())
 
     P.step("a Net worth row picks its character and shows its Net worth chart")
     local row

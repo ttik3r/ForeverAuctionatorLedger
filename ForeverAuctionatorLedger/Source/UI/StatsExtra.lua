@@ -12,7 +12,7 @@ local S = UI.Skin
 local C = S.C
 local U = A.Util
 
-local GAP = 6
+local GAP = 6 -- the stat cells are tight: they keep 6 (the panel and tile gutter is Space.s)
 
 local function pctText(v, digits) return v and string.format("%." .. (digits or 0) .. "f%%", v * 100) or nil end
 
@@ -660,7 +660,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   for i, d in ipairs(KPI) do ch.kpis[i] = newCell(chRow, d[2], nil, KPI_SHORT[d[1]]); ch.kpis[i].key = d[1] end
   layoutCells(chRow, ch.kpis)
 
-  local function worthMoney(v) return v == nil and tint("?", "dim") or money(v) end
+  local function worthMoney(v) return v == nil and tint(UI.UNKNOWN, "dim") or money(v) end
   H.subheading(ch, A.L["By character"], 0, 62 + 10)
   local wcols = {
     { key = "char", title = A.L["Character"], weight = 1, firstAsc = true, text = function(r) return r.char end },
@@ -750,7 +750,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         value = money(v)
         if acc.value > 0 then short = pctText(v / acc.value); sub = A.L["%s share"]:format(short) else sub = "" end
       elseif v == nil then
-        value, sub, short = tint("?", "dim"), A.L["after each character's next login"], A.L["next login"]
+        value, sub, short = tint(UI.UNKNOWN, "dim"), A.L["after each character's next login"], A.L["next login"]
       else
         value = money(v)
         if withParts < #pc then

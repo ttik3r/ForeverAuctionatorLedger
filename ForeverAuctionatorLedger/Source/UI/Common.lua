@@ -94,19 +94,32 @@ function UI.ShortRangeName(range)
   for _, r in ipairs(A.Market.RANGES) do if r.key == range then return r.label end end
 end
 
--- Keep the range even when the full heading doesn't fit. Steps: 1 full ("NET · 30 days"), 2 short chip ("NET · 30d"),
+-- A value that is not known yet (shown dim: S.Color(UI.UNKNOWN, "dim")): an en dash, never "?" (the tooltip says why).
+UI.UNKNOWN = "\226\128\147"
+
+-- A heading's width: its text plus the chip after it (a panel heading's fs.chip, S.Heading).
+function UI.HeaderWidth(fs)
+  local function w(x) return (x.GetUnboundedStringWidth or x.GetStringWidth)(x) or 0 end
+  return w(fs) + (fs.chip and w(fs.chip) or 0)
+end
+
+-- Keep the range even when the full heading doesn't fit. Steps: 1 full ("Net · 30 days"), 2 short chip ("Net · 30d"),
 -- 3 short title too. Returns the step used; minStep starts there (headings shown side by side shorten together).
+-- A panel heading (S.Heading "panel") shows the chip " · 30 days" in its own small muted font string; any other font string
+-- gets the whole text.
 function UI.FitRangeHeader(fs, room, title, range, shortTitle, minStep)
-  local width = fs.GetUnboundedStringWidth or fs.GetStringWidth
   minStep = minStep or 1
-  if minStep <= 1 then
-    fs:SetText(title .. " · " .. UI.RANGE_NAME[range])
-    if width(fs) <= room then return 1 end
+  local function set(t, chip)
+    if fs.chip then fs:SetText(t); fs.chip:SetText(chip) else fs:SetText(t .. chip) end
+    return UI.HeaderWidth(fs)
   end
+  if minStep <= 1 and set(title, " · " .. UI.RANGE_NAME[range]) <= room then return 1 end
   local chip = " · " .. UI.ShortRangeName(range)
-  fs:SetText(title .. chip)
-  if not shortTitle or (minStep <= 2 and width(fs) <= room) then return 2 end
-  fs:SetText(shortTitle .. chip)
+  if not shortTitle or (minStep <= 2 and set(title, chip) <= room) then
+    set(title, chip)
+    return 2
+  end
+  set(shortTitle, chip)
   return 3
 end
 
