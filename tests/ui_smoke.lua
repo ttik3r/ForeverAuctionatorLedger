@@ -729,6 +729,20 @@ do
       prevLabel = labels[r.kind]:lower()
     end
     fp.materials.sortKey, fp.materials.sortAsc = "gold", false; fp:RefreshMaterials(); tickSeconds(0.2)
+    -- a walk that fails is reported, and the next refresh walks again
+    do
+      local H, keys0, handler0 = A.History, A.History.Keys, geterrorhandler
+      local reported
+      geterrorhandler = function() return function(msg) reported = msg end end
+      H.Keys = function() return function() error("walk boom") end end
+      fp.matItems, fp.mat = nil, nil
+      fp:RefreshMaterials(); tickSeconds(0.3)
+      H.Keys, geterrorhandler = keys0, handler0
+      check(reported and tostring(reported):find("walk boom", 1, true), "a failed walk of the price keys is reported")
+      check(not fp.matBuild and not fp.matItems, "and leaves no walk running or list kept")
+      fp:RefreshMaterials(); tickSeconds(0.3)
+      check(fp.matItems and #fp.mRows > 0, "the next refresh walks again and lists the materials")
+    end
     -- Market off: Watch these has nothing to put the items in
     A.Modules.Set("market", false); fp:Refresh(); tickSeconds(0.3)
     check(not visible(fp.watchButton) and not visibleButton("Watch these"), "Watch these is hidden while the Market module is off")
