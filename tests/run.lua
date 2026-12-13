@@ -1938,6 +1938,11 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "scan records worth")
     -- gold waiting in the mailbox (FAL-435): the money of the inbox headers, COD ignored, read again at every inbox update
     do
+      local function mailGold(db, char, now) -- the mailbox part of net worth, summed as the title bar does
+        local s = 0
+        for _, d in ipairs(W.PerChar(db, char, now)) do s = s + (d.mail or 0) end
+        return s
+      end
       local oldHeader, oldNum = GetInboxHeaderInfo, GetInboxNumItems
       local box = { { money = 5000 }, { money = 2500, cod = 900 }, { money = 0, cod = 300 } }
       GetInboxNumItems = function() return #box end
@@ -1955,7 +1960,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       eq(worth().mail, 7500, "net worth lists the mailbox gold"); eq(worth().gold, 100000, "cash stays cash")
       local items = worth().items
       eq(worth().value, 100000 + items + 7500, "net worth adds the mailbox gold to cash and items")
-      eq(W.MailGold(AHLEDGER_DB, "Hero-Realm", time()), 7500, "mailbox gold of one character"); eq(W.MailGold(AHLEDGER_DB, nil, time()), 7500, "mailbox gold of the account")
+      eq(mailGold(AHLEDGER_DB, "Hero-Realm", time()), 7500, "mailbox gold of one character"); eq(mailGold(AHLEDGER_DB, nil, time()), 7500, "mailbox gold of the account")
       local ws = W.Series(AHLEDGER_DB, "Hero-Realm", nil, time()); eq(ws[#ws].value, 100000, "the gold curve stays cash")
       -- taking the first mail's money: cash up, the inbox update reads the rest, the total does not change
       box[1].money = 0; cash = cash + 5000; record()
@@ -1964,7 +1969,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       -- taking the rest empties the inbox: the reading is 0 and the net worth is the cash
       box[2].money = 0; cash = cash + 2500; record(); R.ScanMail()
       eq(stored(), 0, "an emptied inbox reads 0"); eq(worth().mail, 0, "no mailbox gold left in net worth"); eq(worth().value, 100000 + items + 7500, "the cash holds what the mail did")
-      eq(W.MailGold(AHLEDGER_DB, nil, time()), 0, "no mailbox gold to show")
+      eq(mailGold(AHLEDGER_DB, nil, time()), 0, "no mailbox gold to show")
       -- the first read after opening, with nothing loaded yet, keeps the last reading; a header that does not read does too
       box[1].money = 4000; R.ScanMail(); eq(stored(), 4000, "new mail gold is recorded")
       box[1].money = 0; local keepN = #box; box[1], box[2], box[3] = nil, nil, nil
@@ -1994,17 +1999,17 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       eq(nw[5].mail, 0, "the day it was taken reads 0"); eq(nw[6].mail, 0, "nothing in the mailbox after")
       eq(nw[2].value, 1500, "net worth point adds it"); eq(nw[2].change, 500, "the day it came in is a change")
       eq(nw[5].change, -500, "the day it was taken leaves the cash to make up for it")
-      eq(W.MailGold(d6, nil, NOW), 0, "taken mail gold is not in the mailbox now")
+      eq(mailGold(d6, nil, NOW), 0, "taken mail gold is not in the mailbox now")
       -- a reading counts for MAIL_DAYS: an alt not opened again does not hold gold forever
       d6.inv["Hero-Realm"].mailGold = {}; I.SetMailGold(d6, "Hero-Realm", 700, (u - 2) * 86400)
-      eq(W.MailGold(d6, nil, (u - 2 + W.MAIL_DAYS) * 86400), 700, "a reading counts on its last day"); eq(W.MailGold(d6, nil, (u - 2 + W.MAIL_DAYS + 1) * 86400), 0, "a reading older than 30 days is dropped")
+      eq(mailGold(d6, nil, (u - 2 + W.MAIL_DAYS) * 86400), 700, "a reading counts on its last day"); eq(mailGold(d6, nil, (u - 2 + W.MAIL_DAYS + 1) * 86400), 0, "a reading older than 30 days is dropped")
       d6.gold["Hero-Realm"][u - 2 + W.MAIL_DAYS + 1] = 1000
       local late = W.NetWorth(d6, "Hero-Realm", nil, (u - 2 + W.MAIL_DAYS + 1) * 86400)
       eq(late[#late].mail, 0, "the net worth point after 30 days has no mailbox gold"); eq(late[#late - 1].mail, 700, "and the day before still has")
       W.Prune(d6, (u + W.KEEP_DAYS + 10) * 86400); eq(next(d6.inv["Hero-Realm"].mailGold), nil, "old mailbox readings are pruned")
       I.SetMailGold(d6, "Hero-Realm", 500, u * 86400)
       A.Query.SetIgnored(d6.settings, "Hero-Realm", true)
-      eq(W.MailGold(d6, nil, NOW), 0, "an ignored character's mailbox is not counted"); A.Query.SetIgnored(d6.settings, "Hero-Realm", false)
+      eq(mailGold(d6, nil, NOW), 0, "an ignored character's mailbox is not counted"); A.Query.SetIgnored(d6.settings, "Hero-Realm", false)
       -- a mail scan values the holdings again soon, past the worth throttle
       AHLEDGER_DB.worth = {}; R.state.lastWorthT = time(); R.ScanMail()
       eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "a mail scan forces the holdings value")

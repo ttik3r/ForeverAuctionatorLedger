@@ -129,6 +129,7 @@ function I.SetMailGold(db, char, copper, t)
   local day, v = math.floor(t / 86400), math.max(0, math.floor(copper))
   local changed = c.mailGold[day] ~= v
   c.mailGold[day] = v
+  A.Wallet.version = A.Wallet.version + 1
   return changed
 end
 
@@ -245,6 +246,7 @@ function I.RecordWorth(db, char, value, t, parts)
     for k, v in pairs(parts) do w[k] = math.floor(v) end
     db.inv[char].worth = w
   end
+  A.Wallet.version = A.Wallet.version + 1
 end
 
 -- What chars hold, by place, valued now and N days ago (Bags page, Storage view; the Ledger home's held stock).
