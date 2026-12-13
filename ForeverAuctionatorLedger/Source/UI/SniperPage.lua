@@ -209,7 +209,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.learnButton = learnBtn
   -- Crafts only (Profession cooldown alerts module): Cooldowns opens each cooldown's profit per craft and per day
   -- (UI/CooldownsList.lua).
-  local cdBtn = S.FitWidth(S.Button(bar, L["Cooldowns"], 90, BTN_H - 4, function()
+  local cdBtn = S.FitWidth(S.Button(bar, L["Cooldowns"], 90, "compact", function()
     page.cdOpen = not page.cdOpen
     if page.cdOpen then page.targetsOpen, page.learnOpen = nil, nil end
     page:Refresh()

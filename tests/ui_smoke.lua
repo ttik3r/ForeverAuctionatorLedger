@@ -2980,13 +2980,12 @@ end
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
-  local TOOLBAR_H -- the bar's one height, whatever the view, width, mode, skin or text size
+  local function toolbarH() return 2 * Sk.theme.btnH + 6 end -- two button rows, whatever the view, width, mode or text size
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function toolbar(where, sessions)
     local bar = rect(ap.bar)
-    TOOLBAR_H = TOOLBAR_H or ap.bar:GetHeight()
-    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    check(math.abs(ap.bar:GetHeight() - toolbarH()) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. toolbarH() .. ")")
     local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
     if ap.view == "other" then
       frames[#frames + 1] = ap.other.toggle
@@ -3051,14 +3050,14 @@ do
           local where = string.format("activity %s %dx%d %s %s", skin, size[1], size[2], pro and "goblinomics" or "ledger", v)
           local bh = ap.bar:GetHeight()
           local vb = rect(ap.viewButtons.ah)
-          barH = barH or bh; row1Y = row1Y or vb[4]
+          barH = 2 * Sk.theme.btnH + 6; row1Y = row1Y or vb[4] -- two button rows of this skin
           check(math.abs(bh - barH) < 0.5, where .. ": the toolbar height changed (" .. bh .. " vs " .. barH .. ")")
           check(math.abs(rect(ap.viewButtons.ah)[4] - rect(ap.viewButtons.other)[4]) < 0.5, where .. ": view buttons are not level")
           local flow = v == "ah" and ap.chipFlow or ap.other.flow
           local gl, ar = rect(ap.groupButton), rect(ap.addButton)
           check(math.abs(gl[4] - ar[4]) < 0.5 and math.abs(vb[4] - ar[4]) < 0.5, where .. ": row 1 is not one line")
           if v == "ah" then check(math.abs(rect(ap.searchBox)[4] - vb[4]) < 3, where .. ": the search box is not on row 1") end
-          local row2Top = rect(ap.bar)[4] - 27
+          local row2Top = rect(ap.bar)[4] - (1 + Sk.theme.btnH + 4)
           local nShown, firstFolded = 0, nil
           for i, it in ipairs(flow.items) do
             local shown = visible(it.b)
@@ -3066,7 +3065,7 @@ do
               if shown then
                 nShown = nShown + 1
                 check(not firstFolded, where .. ": " .. it.label .. " is shown after a folded chip")
-                check(math.abs(rect(it.b)[4] - (row2Top - (22 - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
+                check(math.abs(rect(it.b)[4] - (row2Top - (Sk.theme.btnH - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
               else firstFolded = firstFolded or i end
             end
           end
@@ -3109,7 +3108,7 @@ do
     local want = expectedFolded(flow.items, ap.bar:GetWidth(), flow.more:GetWidth())
     check(got == want, "at " .. width .. " the folded chips are [" .. got .. "], expected [" .. want .. "]")
     check(#flow.hidden >= prevN, "narrowing to " .. width .. " unfolded a chip")
-    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    check(math.abs(ap.bar:GetHeight() - toolbarH()) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. toolbarH() .. ")")
     prevN = #flow.hidden
     widths[#widths + 1] = prevN
   end
@@ -6385,15 +6384,21 @@ do
   do -- a fixed icon button keeps the Blizzard grey and gold on every skin (the Fixed Blizzard Rule)
     local Sk = A.UI.Skin
     local ib = Sk.IconButton(UIParent, A.UI.COG, 14, nil, nil, { fixed = true })
+    ib:SetFrameStrata("TOOLTIP"); ib:SetPoint("CENTER", UIParent, "CENTER", 0, 0); ib:Show()
+    local function over(on)
+      local l, b, w, h = ib:GetRect()
+      if on then PG.mouseMove(l + w / 2, PG.SH - (b + h / 2)) else PG.mouseMove(2, 2) end
+      PG.tick(0.05)
+    end
     local function tint() local r, g, bl = ib.icon:GetVertexColor(); return r, g, bl end
     for _, skin in ipairs({ "terminal", "stone", "blizzard" }) do
       Sk.SetTheme(skin); tickSeconds(0.1)
       local r, g, bl = tint()
       check(math.abs(r - 0.8) < 0.01 and math.abs(g - 0.8) < 0.01 and math.abs(bl - 0.8) < 0.01, "a fixed icon button rests grey on " .. skin)
-      ib:GetScript("OnEnter")(ib)
+      over(true)
       r, g, bl = tint()
       check(math.abs(r - 1) < 0.01 and math.abs(g - 0.82) < 0.01 and bl < 0.01, "a fixed icon button turns Blizzard gold on hover on " .. skin)
-      ib:GetScript("OnLeave")(ib)
+      over(false)
     end
     ib:Hide()
     Sk.SetTheme("stone"); tickSeconds(0.1)

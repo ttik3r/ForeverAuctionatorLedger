@@ -249,7 +249,7 @@ function UI.CreateFarmingPage(parent, ctx)
   viewG:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
   local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, nil, function() page:SetView("mobs") end), 100)
   viewM:SetPoint("LEFT", viewG, "RIGHT", 4, 0)
-  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, 22, function() page:SetView("materials") end), 76)
+  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, nil, function() page:SetView("materials") end), 76)
   viewT:SetPoint("LEFT", viewM, "RIGHT", 4, 0)
   page.viewButtons = { gathering = viewG, mobs = viewM, materials = viewT }
 
@@ -293,7 +293,7 @@ function UI.CreateFarmingPage(parent, ctx)
   end
   for _, k in ipairs({ "all", unpack(F.MATERIAL_KINDS) }) do
     local label = k == "all" and L["All"] or MATERIAL_LABEL[k]
-    local b = S.FitWidth(S.Button(mchipHost, label, 40, 22, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
+    local b = S.FitWidth(S.Button(mchipHost, label, 40, nil, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
     b:SetSelected(k == "all")
     mchips[k] = b
     mchipItems[#mchipItems + 1] = { b = b, label = label, selected = function() return (page.mkind or "all") == k end,
@@ -624,8 +624,8 @@ function UI.CreateFarmingPage(parent, ctx)
   local matBar = CreateFrame("Frame", nil, matView)
   matBar:SetPoint("TOPLEFT", matView, "TOPLEFT", 0, 0)
   matBar:SetPoint("TOPRIGHT", matView, "TOPRIGHT", 0, 0)
-  matBar:SetHeight(BAR_H)
-  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, 22, function() page:WatchMaterials() end), 90)
+  matBar:SetHeight(barH())
+  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, nil, function() page:WatchMaterials() end), 90)
   watchBtn:SetPoint("TOPRIGHT", matBar, "TOPRIGHT", 0, -1)
   page.watchButton = watchBtn
   watchBtn:HookScript("OnEnter", function(self)
