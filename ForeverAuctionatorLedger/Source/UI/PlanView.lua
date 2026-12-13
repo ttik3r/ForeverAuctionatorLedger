@@ -5,12 +5,17 @@
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
 --   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
---     actions whose expected net is less are left out), the Quick | Week switch and, on the right, the gold on hand;
---     Quick | Week and the gold on hand fold to a second line when the row is too narrow. The boxes read 2g, 50s,
---     1g 50s or 12.5.
+--     actions whose expected net is less are left out) and, on the right, the gold on hand. The boxes read 2g, 50s,
+--     1g 50s or 12.5. Invest and Min profit are the gold filters; one item takes at most a quarter of the amount
+--     (Plan.MAX_SHARE), so no separate cap per action.
+--   * Filter row (FAL-443; Plan.Filters): the time (Quick | Week), a chip per tool with the number of its actions
+--     (settings.planKindsOff; click, Shift, Ctrl and Alt-click as on the Activity chips) and the lowest confidence
+--     an action needs (settings.planRisk). They only filter what the plan computed: nothing is priced again, and the
+--     gold a hidden action would have taken goes to the next. The row wraps to more lines when it is too narrow.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
---     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN, under Min
---     profit, prices too thin or unsteady to trust: Plan's noData).
+--     expected gain and the number of actions; on the right what the filters hid and what was left out (under
+--     Plan.MIN_RETURN, under Min profit, prices too thin or unsteady to trust: Plan's noData), and Reset filters
+--     while a tool is off or a confidence floor is set.
 --   * Unused banner: shown when gold stays unused or there is no live Sniper scan: the unused gold with the reasons
 --     counted (over what is left, over a quarter of the amount on one item, no bag space, under Min profit, under
 --     the return, prices too thin or unsteady), the way to a live scan and the Open Sniper button.
@@ -47,7 +52,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   view.frame = f
   f:Hide()
 
-  -- ## Top row: Invest, Min profit, Quick | Week, the gold on hand
+  -- ## Top row: Invest, Min profit, the gold on hand
   -- A box saves settings[key] (copper; empty = none, and 0 too except for Min profit, where 0 means no floor):
   -- UI.MoneyBox reads it on Enter or when the box loses focus; a typo keeps the saved amount.
   local function save(key)
@@ -68,6 +73,34 @@ function UI.CreatePlanView(parent, ctx, opts)
   hint:SetWordWrap(false)
   view.box, view.minBox, view.quick, view.week, view.hint = box, minBox, quick, week, hint
 
+  -- ## Filter row: Quick | Week (time), a chip per tool, the lowest confidence
+  local filterLabel = S.Label(f, A.L["Filters"])
+  local toolKeys, chips, toolItems, flowItems = {}, {}, {}, { { b = quick }, { b = week } }
+  for k in pairs(KINDS) do toolKeys[#toolKeys + 1] = k end
+  table.sort(toolKeys, function(a, b) return KINDS[a].order < KINDS[b].order end)
+  for _, k in ipairs(toolKeys) do
+    local d = KINDS[k]
+    local b = S.FitWidth(S.Button(f, d.chip, 56, nil, function() view:ToggleTool(k) end), 56)
+    b:SetAccent(d.color)
+    S.ChipTip(b, d.label)
+    chips[k] = b
+    toolItems[k] = { b = b }
+    flowItems[#flowItems + 1] = toolItems[k]
+  end
+  -- a rule sets the tools apart from the time: it goes with the first chip shown (Refresh)
+  local toolRule = S.Divider(f, C.border, 0.9)
+  toolRule:SetSize(1, 14)
+  local RISKS = { { value = "any", text = A.L["Any confidence"] }, { value = "medium", text = A.L["Medium+ confidence"] },
+    { value = "high", text = A.L["High confidence"] } }
+  local riskMenu = S.Dropdown(f, { width = 120, fit = true, items = function() return RISKS end,
+    get = function() return P.Filters(UI.Settings()).risk or "any" end,
+    set = function(v) UI.Settings().planRisk = v ~= "any" and v or nil; view:Refresh() end })
+  flowItems[#flowItems + 1] = { b = riskMenu.frame, lead = 8, rule = S.Divider(riskMenu.frame, C.border, 0.9) }
+  flowItems[#flowItems].rule:SetSize(1, 14)
+  local flow = S.Flow(f, { gap = 4, rowGap = 4, wrap = true })
+  flow:Set(flowItems)
+  view.chips, view.riskMenu, view.toolRule = chips, riskMenu, toolRule
+
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
   local sumText = S.Text(bar, S.FONT, "LEFT", C.text)
@@ -79,6 +112,9 @@ function UI.CreatePlanView(parent, ctx, opts)
   modulesLink:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
   modulesLink:Hide()
   view.modulesLink = modulesLink
+  local resetBtn = S.FitWidth(S.Button(bar, A.L["Reset filters"], 40, nil, function() view:ResetFilters() end), 40)
+  resetBtn:Hide()
+  view.reset = resetBtn
 
   -- ## Table
   local banner = S.Panel(f, { role = "side" })
@@ -193,7 +229,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
-  -- The gold on hand right of Quick | Week (an empty Invest box plans with all of it), dropped when there is no room.
+  -- The gold on hand right of the Min profit box (an empty Invest box plans with all of it), dropped when there is no room.
   local function fitHint()
     local gold = view.gold
     hint:SetText(gold and A.L["%s on hand"]:format(money(gold)) or A.L["Gold on hand unknown"])
@@ -201,9 +237,15 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- The summary note (view.noteFull) beside the summary, which stays whole: a bar too narrow for both drops the note to
-  -- view.noteShort (the Min profit count), then to nothing (amounts in silver and copper, a large text size).
+  -- view.noteShort (what the filters hid, else the Min profit count), then to nothing (amounts in silver and copper, a
+  -- large text size). Reset filters, when shown, keeps the right edge and shortens to Reset when the summary needs the room.
   local function fitNote()
     local room = (bar:GetWidth() or 0) - 2 * (PAD + 4) - 12 - sumText:GetUnboundedStringWidth()
+    if resetBtn:IsShown() then
+      resetBtn:SetLabel(A.L["Reset filters"])
+      if resetBtn:GetWidth() + 8 > room then resetBtn:SetLabel(A.L["Reset"]) end
+      room = room - resetBtn:GetWidth() - 8
+    end
     for _, t in ipairs({ view.noteFull or "", view.noteShort or "", "" }) do
       sumNote:SetText(t)
       if sumNote:GetUnboundedStringWidth() <= room then return end
@@ -224,11 +266,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local nf, sf = fh("normal"), fh("small")
     UI.FitMoneyBox(box, 110)
     UI.FitMoneyBox(minBox, 70)
-    -- Quick | Week (and the gold on hand) go to a second line when the row is too narrow for both boxes and them
-    local boxesW = investLabel:GetUnboundedStringWidth() + 8 + box:GetWidth() + 12 + minLabel:GetUnboundedStringWidth() + 8 + minBox:GetWidth()
-    local fold = boxesW + 12 + quick:GetWidth() + 4 + week:GetWidth() > (f:GetWidth() or 0) - 4
-    local topH = fold and 2 * bh + gap or bh
-    local y1, y2 = -math.floor(bh / 2), -(bh + gap + math.floor(bh / 2))
+    local y1 = -math.floor(bh / 2)
     investLabel:ClearAllPoints()
     investLabel:SetPoint("LEFT", f, "TOPLEFT", 2, y1)
     box:ClearAllPoints()
@@ -237,13 +275,16 @@ function UI.CreatePlanView(parent, ctx, opts)
     minLabel:SetPoint("LEFT", box, "RIGHT", 12, 0)
     minBox:ClearAllPoints()
     minBox:SetPoint("LEFT", minLabel, "RIGHT", 8, 0)
-    quick:ClearAllPoints()
-    if fold then quick:SetPoint("LEFT", f, "TOPLEFT", 2, y2) else quick:SetPoint("LEFT", minBox, "RIGHT", 12, 0) end
-    week:ClearAllPoints()
-    week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
-    hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
-    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, fold and y2 or y1)
+    hint:SetPoint("LEFT", minBox, "RIGHT", 12, 0)
+    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, y1)
+    -- the filter row under it: the label, then the flow, which wraps to more lines when it must
+    local labelW = math.ceil(filterLabel:GetUnboundedStringWidth()) + 8
+    local fw = f:GetWidth() or 0
+    local flowH = flow:Fit(fw > 0 and math.max(1, fw - labelW - 2) or 0, { x = labelW + 2, y = bh + gap })
+    filterLabel:ClearAllPoints()
+    filterLabel:SetPoint("LEFT", f, "TOPLEFT", 2, -(bh + gap + math.floor(math.min(flowH, bh) / 2)))
+    local topH = bh + gap + flowH
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(topH + gap))
@@ -251,8 +292,11 @@ function UI.CreatePlanView(parent, ctx, opts)
     bar:SetHeight(barH)
     sumText:ClearAllPoints()
     sumText:SetPoint("LEFT", bar, "LEFT", PAD + 4, 0)
+    resetBtn:ClearAllPoints()
+    resetBtn:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
     sumNote:ClearAllPoints()
-    sumNote:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
+    if resetBtn:IsShown() then sumNote:SetPoint("RIGHT", resetBtn, "LEFT", -8, 0)
+    else sumNote:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0) end
     sumText:SetPoint("RIGHT", sumNote, "LEFT", -12, 0)
     local top = topH + gap + barH + gap
     det:ClearAllPoints()
@@ -307,6 +351,31 @@ function UI.CreatePlanView(parent, ctx, opts)
     self:Refresh()
   end
 
+  -- A tool chip: click toggles it; Shift shows every tool, Ctrl only this one, Alt flips the others (S.ChipClick). Only
+  -- the tools of the modules that are on have a chip; the others keep what they were.
+  function view:ToggleTool(k)
+    local off, on, keys = P.Filters(UI.Settings()).off, {}, {}
+    for _, key in ipairs(toolKeys) do
+      if A.Modules.On(KINDS[key].module) then keys[#keys + 1] = key; on[key] = not off[key] end
+    end
+    S.ChipClick(keys, on, chips, k)
+    local now
+    for _, key in ipairs(toolKeys) do
+      local keep = on[key]
+      if keep == nil then keep = not off[key] end
+      if not keep then now = now or {}; now[key] = true end
+    end
+    UI.Settings().planKindsOff = now
+    self:Refresh()
+  end
+
+  -- Reset filters: every tool on, any confidence. The time (Quick | Week) is a setting of the plan, not a hide: it stays.
+  function view:ResetFilters()
+    local s = UI.Settings()
+    s.planKindsOff, s.planRisk = nil, nil
+    self:Refresh()
+  end
+
   -- ## Refresh
   -- Every action in display order: funded rows, the divider, the rest. Sets a.key (selection follows the action).
   local function build(res)
@@ -350,7 +419,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     local reasons = {}
     for _, t in ipairs({
       { why.gold, A.L["%d over what is left"] }, { why.share, A.L["%d over a quarter of the amount on one item"] },
-      { why.slots, A.L["%d with no bag space"] }, { minP and res.small, A.L["%d under Min profit %s"], minP and money(minP) },
+      { why.slots, A.L["%d with no bag space"] }, { res.hidden, A.L["%d hidden by filters"] },
+      { minP and res.small, A.L["%d under Min profit %s"], minP and money(minP) },
       { res.dropped, A.L["%d under %s return"], pct(P.MIN_RETURN) },
       { res.noData, A.L["%d with prices too thin or unsteady"] } }) do
       if (t[1] or 0) > 0 then reasons[#reasons + 1] = t[2]:format(t[1], t[3]) end
@@ -366,6 +436,24 @@ function UI.CreatePlanView(parent, ctx, opts)
     local invest, default = P.Invest(s), P.Budget(gold)
     box.shown = invest and U.PlainMoney(invest) or ""
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
+    local filters = P.Filters(s)
+    local firstTool, allOff = nil, true
+    for _, k in ipairs(toolKeys) do
+      local shown = A.Modules.On(KINDS[k].module) and true or false
+      chips[k]:SetShown(shown)
+      chips[k]:SetLabel(string.format("%s %d", KINDS[k].chip, res.kinds[k] or 0))
+      chips[k]:SetSelected(not filters.off[k])
+      toolItems[k].lead, toolItems[k].rule = nil, nil
+      if shown then
+        firstTool = firstTool or k
+        if not filters.off[k] then allOff = false end
+      end
+    end
+    if firstTool then toolItems[firstTool].lead, toolItems[firstTool].rule = 8, toolRule else toolRule:Hide() end
+    allOff = allOff and firstTool ~= nil
+    riskMenu.Update()
+    riskMenu.frame:SetSelected(filters.risk ~= nil)
+    resetBtn:SetShown(any and P.FiltersOn(filters) and true or false)
     layout()
     fitBanner()
     -- top row
@@ -386,6 +474,12 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg = why == "gold" and A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
         or why == "share" and A.L["Nothing fits %s: every action would put more than a quarter of it on one item."]:format(money(amount or 0))
         or A.L["Nothing fits: no bag space left."]
+    elseif #res.steps == 0 and #res.rest == 0 and allOff and res.hidden == 0 then
+      msg = A.L["Every tool is turned off in the filters. Turn one on, or reset the filters, to see the plan."]
+      listMsg = msg
+    elseif #res.steps == 0 and #res.rest == 0 and res.hidden > 0 then
+      msg = A.L["Every action is hidden by the filters (%d). Reset the filters to see the plan."]:format(res.hidden)
+      listMsg = msg
     elseif #res.steps == 0 then
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
         or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan the AH in Sniper for new buys."]:format(money(minP))
@@ -408,11 +502,12 @@ function UI.CreatePlanView(parent, ctx, opts)
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
       local why = res.dropped > 0 and A.L["%d under %s return left out"]:format(res.dropped, pct(P.MIN_RETURN))
         or A.L["Expected: each profit weighted by its chance to sell"]
+      local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
       local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
       local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady left out"]:format(res.noData) or nil
       local parts = {}
-      for _, t in ipairs({ small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
-      view.noteFull, view.noteShort = table.concat(parts, " · "), small or noData
+      for _, t in ipairs({ hid or false, small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
+      view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData
     end
     fitNote()
     list:SetEmptyText(listMsg or "")

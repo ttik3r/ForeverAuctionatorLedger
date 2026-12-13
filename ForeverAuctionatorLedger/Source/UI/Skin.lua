@@ -164,6 +164,18 @@ S.KINDS = {
   cancelled = { label = L["Cancelled"], color = "orange" },
 }
 
+-- Category colour (a cat* token) of an income source: the AH, "rest" (everything but the AH) and each Other kind (its
+-- Other.KINDS colour, which UI/OtherActivity.lua copies into S.KINDS). The same source has this colour on every page:
+-- badges, chips, legends, dots and chart parts. The tables are Skin.C's, which a theme change refills, so a held
+-- colour follows the skin.
+local CAT_OF = { ah = "catAh", rest = "catOther" }
+function S.CatColor(key)
+  local name = CAT_OF[key] or (S.KINDS[key] and S.KINDS[key].color)
+  return C[name] or C.catOther
+end
+-- The same as a table keyed by source (a chart's colors).
+S.CAT_COLORS = setmetatable({}, { __index = function(_, key) return S.CatColor(key) end })
+
 -- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows every type;
 -- Ctrl-click shows only this one; Alt-click flips every other type. keys: ordered list,
 -- on: { [key] = bool }, chips: { [key] = button }.
@@ -657,12 +669,16 @@ function S.SplitH(parent, frames, weights, gap, minW)
   layout()
 end
 
-local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.22 }
+local DISABLED_EDGE = { 1, 1, 1, 0.22 }
 
 -- ## KPI tile -------------------------------------------------------------------
 
+-- The accent bar sits inside the panel's border (2 px on an inset panel, 1 px on a flat one).
 local function applyKpi(t)
-  t.accent:SetShown(S.theme.kpiAccent and true or false)
+  local w = S.theme.panel and S.theme.panel.w or 1
+  t.accent:ClearAllPoints()
+  t.accent:SetPoint("TOPLEFT", t, "TOPLEFT", w, -w)
+  t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", w, w)
   setColor(t.accent, C[t._accent] or C.gold, 0.85)
 end
 
@@ -697,9 +713,7 @@ end
 function S.Kpi(parent)
   local t = S.Panel(parent)
   t.accent = t:CreateTexture(nil, "ARTWORK")
-  t.accent:SetPoint("TOPLEFT", t, "TOPLEFT", 1, -1)
-  t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 1, 1)
-  t.accent:SetWidth(2)
+  t.accent:SetWidth(3)
   t.label = S.Label(t, "")
   t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
   shadow(t.value)
@@ -759,27 +773,28 @@ end
 
 -- ## Badge ----------------------------------------------------------------------
 
--- Type pill. badge:SetKind("sold" | "bought" | "posted" | "expired" | "cancelled")
--- Themes draw it outlined (dark fill, coloured 1 px border) or as a tinted fill.
+-- Type pill: the type's label in its colour over a 20% tint of it, a 2 px left edge in the colour, no border. A 40%
+-- black under the tint keeps the label readable on light panels (Classic's marble).
+-- badge:SetKind("sold" | "bought" | ... | an Other kind ("quest", "loot", ...)).
+local BADGE_UNDER = { 0, 0, 0, 0.4 }
 function S.Badge(parent, w)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(w or 62, 16)
+  b.under = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+  b.under:SetAllPoints()
+  setColor(b.under, BADGE_UNDER)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
-  b.edge = S.Border(b, C.grey)
+  b.edge = b:CreateTexture(nil, "BORDER")
+  b.edge:SetPoint("TOPLEFT"); b.edge:SetPoint("BOTTOMLEFT"); b.edge:SetWidth(2)
   b.text = S.Text(b, S.FONT_LABEL, "CENTER")
   b.text:SetAllPoints()
   function b:SetKind(kind)
     self._kind = kind
     local k = S.KINDS[kind]
     local c = k and C[k.color] or C.grey
-    if S.theme.badge == "outline" then
-      setColor(self.bg, C.badgeBg)
-      self.edge.SetColor(c)
-    else
-      setColor(self.bg, c, 0.20)
-      self.edge.SetColor(CLEAR)
-    end
+    setColor(self.bg, c, 0.20)
+    setColor(self.edge, c, 1)
     S.BindText(self.text, c)
     self.text:SetText(k and k.label or tostring(kind or ""))
   end

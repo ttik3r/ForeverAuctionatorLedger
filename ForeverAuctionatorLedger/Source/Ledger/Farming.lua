@@ -20,9 +20,10 @@
 --   Scope(G, zone, subzone) -> the detail of a place or one of its subzones (subzone nil = the whole zone): { gathers,
 --       secs, value, gph, items = { { itemID, qty, value, each, share } } by value, trips = { { start, secs, gathers,
 --       value, gph } } oldest first, best (the subzone of the most value, zone only), top, last (the last trip's start) }
---   WhatToGather(G, here, opts) -> { here = rows, elsewhere = rows }   rows { itemID, price, perDay, gold } by gold a
---       day: the items gathered in `here` (a Scope), then up to ELSEWHERE others gathered anywhere. opts: price(itemID)
---       -> copper a unit, demand(itemID) -> units the market takes a day (nil = unknown)
+--   WhatToGather(G, here, opts) -> { here = rows, elsewhere = rows }   rows { itemID, price, perDay, gold, trend, conf,
+--       confRank, info } by gold a day: the items gathered in `here` (a Scope), then up to ELSEWHERE others gathered
+--       anywhere. opts: price(itemID) -> copper a unit, demand(itemID) -> units the market takes a day (nil = unknown),
+--       assess(itemID) -> info (see Confidence), which gives the row its trend, conf (level) and confRank
 --   Mobs(loot, coins, opts) -> { mob } by gold per kill   coins: coin loot records { t, char, amount, source };
 --       opts: price(itemID, vk). mob = { name, kills, coin, value, perKill, few, level (the newest recorded), zone (where
 --       most of its loot was), inst (looted in an instance), drops = { [itemID] = { qty, kills, value } }, runs = { run }
@@ -37,7 +38,36 @@
 --       of their m kills, perKill = the item's value / m
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
+--   MaterialKind(classID, subClassID) -> "herb" | "ore" | "skin" | "cloth" | "fish" | "elemental" | nil   the Trade Goods
+--       subclass of an item (herbs; ore, stone and bars; leather, hides and scales; cloth and bolts; raw fish and meat;
+--       elemental essences), nil for any other item
+--   Confidence(info) -> "high" | "medium" | "low", rank (3 | 2 | 1)   how far a gold-a-day figure can be believed, from
+--       info = { days (days with a price in the last Trust.LONG_DAYS), sigma (DealMath's robust volatility), demand
+--       (units sold a day), age (days since the newest price, DealMath), change (the 7-day price change as a fraction,
+--       Trust's trend), checks (Trust.Valuation, quiet), ctx (what Why builds the checks' words from) }, nil = low.
+--       The weakest of: history (days: high from Trust.HISTORY_GOOD, medium from Trust.SHORT_DAYS, else low), volatility
+--       (sigma: high up to CALM_SIGMA, medium under DealMath.MAX_SIGMA, else low; unknown = low), demand (high from
+--       DEMAND_HIGH a day, medium from DEMAND_MEDIUM, else low; unknown = low), and the market checks of Trust.Valuation
+--       (pushed up or a supply flood = low; a warning or a fast fall = at most medium). Prices older than DealMath.MAX_AGE
+--       days cap it at medium; the hours since the last scan (the Trust fresh check) are a note in Why, not a cap.
+--   Why(info) -> { { status = "ok" | "warn" | "bad", text } }   the reasons behind it, for the row's tooltip, built when
+--       asked: the days of history, the volatility, what sells a day, the age of the prices, then the Trust checks that
+--       are not fine (and the trend)
+--   MaterialItems(keys, classOf, yieldEvery) -> { { itemID, kind } }   the plain item ids (a key of digits) among the price
+--       database's keys (an iterator, as History.Keys) that are materials. classOf(itemID) -> classID, subClassID (the
+--       client's static item data). yieldEvery: inside a coroutine, yields after that many keys, so a caller can spread
+--       the walk over frames. The kind of an item is asked once per session.
+--   Gatherables(items, opts) -> { { itemID, kind, price, normal, vs, day, demand, gold, trend, conf, confRank, info } } by gold a day: the MaterialItems
+--       that have a price or a normal, their rows filled in place (the list is built again at every pricing). opts:
+--       price(itemID) -> copper now, normal(itemID) -> the 14-day median, afterCut(copper) -> copper (default as is),
+--       change(itemID) -> the 24h change in percent, demand(itemID) -> units sold a day, assess(itemID) -> info (see
+--       Confidence; trend = info.change, the 7-day change as a fraction; read again at every pricing, so memoise it).
+--       vs = price / normal - 1, gold = the normal price after the cut x demand (0 without a demand)
+--   WatchThese(settings, rows, groupName) -> { added, groups = { name, ... } }   puts the rows' items on the Market
+--       watchlist (Ledger/Watch.lua), each into the group groupName(kind) names (found by name, else created: never two
+--       groups of one name); an item that is already watched anywhere stays where it is
 local A = AHLedger
+local L = A.L
 local F = {}
 A.Farming = F
 
@@ -48,6 +78,9 @@ F.COIN_JOIN = 5       -- seconds: coin and items of the same mob looted this clo
 F.FEW_GATHERS = 10    -- a place with fewer gathers is flagged and cannot be the best place
 F.FEW_KILLS = 20      -- a mob with fewer kills is faded and flagged
 F.ELSEWHERE = 4       -- What to gather: items from other places listed under this place's own
+F.CALM_SIGMA = 0.15   -- confidence: volatility (DealMath sigma) up to this is a steady price
+F.DEMAND_HIGH = 5     -- confidence: units sold a day from which the demand is good
+F.DEMAND_MEDIUM = 1   -- and from which it is slow but there (under it: little)
 F.KINDS = { "herb", "ore", "skin", "cloth", "fish", "chest" }
 
 local function gph(value, secs) return secs > 0 and value * 3600 / secs or 0 end
@@ -175,6 +208,7 @@ end
 function F.WhatToGather(G, here, opts)
   opts = opts or {}
   local price, demand = opts.price or function() return nil end, opts.demand or function() return nil end
+  local assess = opts.assess
   local mine, seen = {}, {}
   for _, it in ipairs(here and here.items or {}) do mine[it.itemID] = true end
   local out = { here = {}, elsewhere = {} }
@@ -199,6 +233,14 @@ function F.WhatToGather(G, here, opts)
   end
   sort(out.here); sort(out.elsewhere)
   for i = #out.elsewhere, F.ELSEWHERE + 1, -1 do out.elsewhere[i] = nil end
+  -- only the rows kept are read: the market read behind a confidence is the dear part
+  for _, list in pairs(out) do
+    for _, r in ipairs(list) do
+      local info = assess and assess(r.itemID)
+      r.info, r.trend = info, info and info.change
+      r.conf, r.confRank = F.Confidence(info)
+    end
+  end
   return out
 end
 
@@ -417,5 +459,169 @@ function F.RecipeDrops(mobs, price, index)
     if a.itemID ~= b.itemID then return a.itemID < b.itemID end
     return a.mob.name < b.mob.name
   end)
+  return out
+end
+
+-- ## Materials: every gatherable trade good the price database knows --------------------------------------------------
+
+F.MATERIAL_KINDS = { "herb", "ore", "skin", "cloth", "fish", "elemental" }
+
+-- Trade Goods and its subclasses as the client numbers them (Enum when it has them): Cloth 5, Leather 6, Metal & Stone 7,
+-- Meat (Cooking) 8, Herb 9, Elemental 10. Raw fish is Meat; cooked food is a consumable and not a material.
+local goodsClass, subKinds
+local function tradeGoods()
+  if goodsClass then return goodsClass, subKinds end
+  local class, sub = Enum and Enum.ItemClass, (Enum and Enum.ItemTradeGoodsSubclass) or {}
+  goodsClass = (class and class.Tradegoods) or 7
+  subKinds = { [sub.Cloth or 5] = "cloth", [sub.Leather or 6] = "skin", [sub.MetalStone or 7] = "ore",
+    [sub.Meat or sub.Cooking or 8] = "fish", [sub.Herb or 9] = "herb", [sub.Elemental or 10] = "elemental" }
+  return goodsClass, subKinds
+end
+
+function F.MaterialKind(classID, subClassID)
+  local goods, kinds = tradeGoods()
+  if classID == goods then return kinds[subClassID] end
+end
+
+-- Kind by item id, false for an item that is none (the answer never changes), kept for the session: a price database
+-- holds thousands of keys and each is asked about once. An item the client could not answer for stays unasked.
+local kindOf = {}
+function F.ResetKinds() goodsClass, subKinds, kindOf = nil, nil, {} end
+
+-- ## Confidence: how far a value per day can be believed -----------------------------------------------------------
+
+local RANKS = { "low", "medium", "high" }
+local STATUS = { "bad", "warn", "ok" } -- by rank
+
+local function daysRank(days)
+  local T = A.Trust
+  if days >= T.HISTORY_GOOD then return 3 end
+  return days >= T.SHORT_DAYS and 2 or 1
+end
+local function sigmaRank(sigma)
+  if not sigma then return 1 end
+  if sigma <= F.CALM_SIGMA then return 3 end
+  return sigma < A.DealMath.MAX_SIGMA and 2 or 1
+end
+local function demandRank(demand)
+  if not demand then return 1 end
+  if demand >= F.DEMAND_HIGH then return 3 end
+  return demand >= F.DEMAND_MEDIUM and 2 or 1
+end
+-- A Trust.Valuation check: a pushed-up price or a supply flood is low; any other warning, or a fast fall, medium.
+local function checkRank(c)
+  if c.status == "bad" then return (c.check == "pushed" or c.check == "flood") and 1 or 2 end
+  return c.status == "warn" and 2 or 3
+end
+
+function F.Confidence(info)
+  if not info then return "low", 1 end
+  local rank = math.min(daysRank(info.days or 0), sigmaRank(info.sigma), demandRank(info.demand))
+  -- prices older than DealMath's limit cap it at medium; how many hours old they are is only a note (Why), not a cap:
+  -- a scan every few hours is not required for a value a day
+  if info.age and info.age > A.DealMath.MAX_AGE then rank = math.min(rank, 2) end
+  for _, c in ipairs(info.checks or {}) do
+    if c.check ~= "history" and c.check ~= "fresh" and rank > 1 then rank = math.min(rank, checkRank(c)) end
+  end
+  return RANKS[rank], rank
+end
+
+function F.Why(info)
+  info = info or {}
+  local out = {}
+  local function add(rank, text) out[#out + 1] = { status = STATUS[rank], text = text } end
+  local days = info.days or 0
+  add(daysRank(days), L["%d of the last %d days have a price."]:format(days, A.Trust.LONG_DAYS))
+  local sigma = info.sigma
+  if not sigma then add(1, L["Volatility: unknown, no prices in the last %d days."]:format(A.DealMath.WINDOW))
+  else
+    local r, p = sigmaRank(sigma), string.format("%.0f%%", sigma * 100)
+    add(r, (r == 3 and L["Steady price: it stays within about %s of its usual."] or r == 2 and L["Price swings: it moves about %s around its usual."]
+      or L["Volatile price: it moves about %s around its usual."]):format(p))
+  end
+  local demand = info.demand
+  if not demand then add(1, L["Sold a day: unknown, not enough listed-quantity history."])
+  else
+    local r = demandRank(demand)
+    add(r, (r == 3 and L["Sells %.1f a day."] or r == 2 and L["Sells slowly: %.1f a day."] or L["Sells little: %.1f a day."]):format(demand))
+  end
+  -- the words of the checks are built here, when a tooltip asks: a graded list keeps only the context behind them
+  local checks = info.ctx and A.Trust.Valuation(info.ctx) or info.checks or {}
+  for _, c in ipairs(checks) do
+    if c.check == "fresh" then
+      if c.status ~= "unknown" then add(info.age and info.age > A.DealMath.MAX_AGE and 2 or 3, c.text) end
+    elseif c.check ~= "history" and c.status ~= "unknown" and (c.check == "trend" or c.status ~= "ok") then
+      add(checkRank(c), c.text)
+    end
+  end
+  return out
+end
+
+local function byDay(a, b)
+  if a.gold ~= b.gold then return a.gold > b.gold end
+  local x, y = a.price or a.normal or 0, b.price or b.normal or 0
+  if x ~= y then return x > y end
+  return a.itemID < b.itemID
+end
+F.ByDay = byDay
+
+function F.MaterialItems(keys, classOf, yieldEvery)
+  local items, n = {}, 0
+  for key in keys do
+    n = n + 1
+    if yieldEvery and n % yieldEvery == 0 then coroutine.yield() end
+    local id = type(key) == "string" and key:find("^%d+$") and tonumber(key)
+    if id then
+      local kind = kindOf[id]
+      if kind == nil then
+        local class, sub = classOf(id)
+        kind = F.MaterialKind(class, sub) or false
+        if class ~= nil then kindOf[id] = kind end
+      end
+      if kind then items[#items + 1] = { itemID = id, kind = kind } end
+    end
+  end
+  return items
+end
+
+function F.Gatherables(items, opts)
+  local price, normal, afterCut, change, demand = opts.price, opts.normal, opts.afterCut, opts.change, opts.demand
+  local assess = opts.assess
+  local rows = {}
+  for _, r in ipairs(items) do
+    local id = r.itemID
+    local p, n = price(id), normal(id)
+    if p or n then
+      local d = demand and demand(id)
+      local worth = n and (afterCut and afterCut(n) or n) or 0
+      r.price, r.normal, r.vs = p, n, (p and n and n > 0) and (p / n - 1) or nil
+      r.day, r.demand, r.gold = change and change(id), d, worth * (d or 0)
+      local info = assess and assess(id)
+      r.info, r.trend = info, info and info.change
+      r.conf, r.confRank = F.Confidence(info)
+      rows[#rows + 1] = r
+    end
+  end
+  table.sort(rows, byDay)
+  return rows
+end
+
+function F.WatchThese(settings, rows, groupName)
+  local W = A.Watch
+  local out = { added = 0, groups = {} }
+  local ids, seen = {}, {}
+  for _, r in ipairs(rows) do
+    local gid = ids[r.kind]
+    if gid == nil then
+      local name = groupName(r.kind)
+      gid = W.Find(settings, name) or W.Create(settings, name) or false
+      ids[r.kind] = gid
+    end
+    if gid and not W.GroupOf(settings, r.itemID) then
+      W.Add(settings, r.itemID, gid)
+      out.added = out.added + 1
+      if not seen[gid] then seen[gid] = true; out.groups[#out.groups + 1] = groupName(r.kind) end
+    end
+  end
   return out
 end
