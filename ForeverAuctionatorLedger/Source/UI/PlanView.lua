@@ -163,10 +163,11 @@ function UI.CreatePlanView(parent, ctx, opts)
     end,
     onTooltip = function(a, tip)
       if a.divider then return end
-      tip:AddLine(" ")
-      tip:AddLine(a.why, 0.8, 0.8, 0.8, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(a.why, nil, true)
       if a.slots ~= 0 then
-        tip:AddLine((a.slots == 1 and A.L["Needs %d free bag slot."] or A.L["Needs %d free bag slots."]):format(a.slots), 0.6, 0.6, 0.6, true)
+        tip:Line((a.slots == 1 and A.L["Needs %d free bag slot."] or A.L["Needs %d free bag slots."]):format(a.slots), "dim", true)
       end
     end,
     emptyText = "" })

@@ -1289,6 +1289,115 @@ do
     NOW = NOW - 6
   end
 
+  -- search filters (FAL-448)
+  do
+    local function fact(t) t.full = t.full ~= false; return t end
+    local gear = { kind = "gear" }
+    -- level boxes
+    local f = { ilvlMin = 40, ilvlMax = 50 }
+    eq(M.MatchesFilter(gear, f, fact({ class = 4, sub = 4, quality = 2, ilvl = 45, req = 40 })), true, "filter: item level inside the range")
+    eq(M.MatchesFilter(gear, f, fact({ class = 4, sub = 4, quality = 2, ilvl = 39, req = 40 })), false, "filter: item level under the range")
+    eq(M.MatchesFilter(gear, f, fact({ class = 4, sub = 4, quality = 2, ilvl = 51, req = 40 })), false, "filter: item level over the range")
+    eq(M.MatchesFilter({ kind = "gear", variantKind = "g", variant = "60" }, f, fact({ class = 4, sub = 4, quality = 2, ilvl = 45, req = 40 })), false,
+      "filter: a g: key brings its own item level")
+    eq(M.MatchesFilter(gear, f, fact({ class = 7, sub = 5, quality = 1, ilvl = 0, req = 0 })), false, "filter: an item with no item level fails an item level range")
+    eq(M.MatchesFilter(gear, { reqMin = 10, reqMax = 20 }, fact({ class = 4, sub = 1, quality = 1, ilvl = 9, req = 15 })), true, "filter: required level inside")
+    eq(M.MatchesFilter(gear, { reqMin = 10, reqMax = 20 }, fact({ class = 4, sub = 1, quality = 1, ilvl = 9, req = 25 })), false, "filter: required level over")
+    eq(M.MatchesFilter(gear, { reqMax = 0 }, fact({ class = 7, sub = 1, quality = 1, ilvl = 0, req = 0 })), true, "filter: no level needed counts as 0")
+    eq(M.MatchesFilter(gear, { quality = 3 }, fact({ class = 4, sub = 1, quality = 3, ilvl = 9, req = 0 })), true, "filter: quality")
+    eq(M.MatchesFilter(gear, { quality = 3 }, fact({ class = 4, sub = 1, quality = 2, ilvl = 9, req = 0 })), false, "filter: another quality")
+    -- category and subclass
+    eq(M.MatchesFilter(gear, { cat = 4, sub = 1 }, fact({ class = 4, sub = 1, quality = 1, ilvl = 1, req = 0 })), true, "filter: class and subclass")
+    eq(M.MatchesFilter(gear, { cat = 4, sub = 1 }, fact({ class = 4, sub = 2, quality = 1, ilvl = 1, req = 0 })), false, "filter: another subclass")
+    eq(M.MatchesFilter(gear, { cat = 4 }, nil), false, "filter: a class needs the item's class")
+    -- info not loaded yet: fails what needs it, passes what does not
+    local early = { class = 4, sub = 1, full = false }
+    eq(M.MatchesFilter(gear, { quality = 1 }, early), false, "filter: unloaded item fails a quality filter")
+    eq(M.MatchesFilter(gear, { cat = 4 }, early), true, "filter: the class is known before the item loads")
+    eq(M.FilterNeedsInfo({ cat = 4, sub = 1, exact = "x" }), false, "filter: category and name need no item info")
+    eq(M.FilterNeedsInfo({ usable = {} }), true, "filter: usable needs item info")
+    -- an item level range on a g: key reads the key's level and waits for no item info
+    local gkey = { kind = "gear", variantKind = "g", variant = "45" }
+    eq(M.ItemNeedsInfo(gkey, { ilvlMin = 40 }), false, "filter: a g: key brings its level, no info to wait for")
+    eq(M.ItemNeedsInfo({ kind = "item" }, { ilvlMin = 40 }), true, "filter: a plain key waits for the item's level")
+    eq(M.ItemNeedsInfo(gkey, { ilvlMin = 40, quality = 2 }), true, "filter: a quality waits for the item")
+    eq(M.MatchesFilter(gkey, { ilvlMin = 40, ilvlMax = 50 }, nil), true, "filter: a g: key passes its own item level without item info")
+    eq(M.MatchesFilter(gkey, { ilvlMin = 46 }, nil), false, "filter: a g: key under the item level range")
+    eq(M.FilterActive({}), false, "filter: nothing set is no filter")
+    eq(M.FilterActive({ reqMax = 0 }), true, "filter: a zero bound is a filter")
+    -- exact name
+    eq(M.MatchesFilter({ name = "Linen Cloth" }, { exact = "linen cloth" }, nil), true, "filter: exact name ignores case")
+    eq(M.MatchesFilter({ name = "Bolt of Linen Cloth" }, { exact = "linen cloth" }, nil), false, "filter: exact name is the whole name")
+    -- usable
+    local plate = fact({ class = 4, sub = 4, req = 40, equip = "INVTYPE_CHEST" })
+    eq(M.UsableBy(plate, { level = 60, class = "WARRIOR" }), true, "usable: a warrior wears plate")
+    eq(M.UsableBy(plate, { level = 60, class = "MAGE" }), false, "usable: a mage does not wear plate")
+    eq(M.UsableBy(plate, { level = 30, class = "WARRIOR" }), false, "usable: too low a level")
+    eq(M.UsableBy(plate, { level = 60, class = "HUNTER" }), false, "usable: a hunter stops at mail")
+    eq(M.UsableBy(fact({ class = 4, sub = 1, req = 1, equip = "INVTYPE_CHEST" }), { level = 60, class = "WARRIOR" }), true, "usable: anyone wears cloth")
+    eq(M.UsableBy(fact({ class = 4, sub = 0, req = 1, equip = "INVTYPE_CLOAK" }), { level = 60, class = "MAGE" }), true, "usable: cloaks are for everyone")
+    eq(M.UsableBy(fact({ class = 4, sub = 6, req = 1, equip = "INVTYPE_SHIELD" }), { level = 60, class = "MAGE" }), false, "usable: a mage has no shield")
+    eq(M.UsableBy(fact({ class = 4, sub = 6, req = 1, equip = "INVTYPE_SHIELD" }), { level = 60, class = "SHAMAN" }), true, "usable: a shaman has a shield")
+    eq(M.UsableBy(fact({ class = 4, sub = 7, req = 1 }), { level = 60, class = "PALADIN" }), true, "usable: a paladin has a libram")
+    eq(M.UsableBy(fact({ class = 2, sub = 1, req = 1 }), { level = 60, class = "MAGE" }), true, "usable: weapons are not checked")
+    eq(M.UsableBy(nil, { level = 60 }), false, "usable: no item info is not usable")
+    -- Classic: warriors and paladins wear plate from 40 (mail before), hunters and shamans mail from 40 (leather before)
+    local mail = fact({ class = 4, sub = 3, req = 20, equip = "INVTYPE_CHEST" })
+    local leather = fact({ class = 4, sub = 2, req = 20, equip = "INVTYPE_CHEST" })
+    local plate30 = fact({ class = 4, sub = 4, req = 30, equip = "INVTYPE_CHEST" })
+    eq(M.UsableBy(plate30, { level = 35, class = "WARRIOR" }), false, "usable: a warrior below 40 does not wear plate")
+    eq(M.UsableBy(plate30, { level = 35, class = "PALADIN" }), false, "usable: a paladin below 40 does not wear plate")
+    eq(M.UsableBy(mail, { level = 35, class = "WARRIOR" }), true, "usable: a warrior below 40 wears mail")
+    eq(M.UsableBy(fact({ class = 4, sub = 4, req = 40, equip = "INVTYPE_CHEST" }), { level = 40, class = "WARRIOR" }), true, "usable: a warrior wears plate from 40")
+    eq(M.UsableBy(mail, { level = 35, class = "HUNTER" }), false, "usable: a hunter below 40 does not wear mail")
+    eq(M.UsableBy(mail, { level = 35, class = "SHAMAN" }), false, "usable: a shaman below 40 does not wear mail")
+    eq(M.UsableBy(leather, { level = 35, class = "HUNTER" }), true, "usable: a hunter below 40 wears leather")
+    eq(M.UsableBy(fact({ class = 4, sub = 3, req = 40, equip = "INVTYPE_CHEST" }), { level = 40, class = "HUNTER" }), true, "usable: a hunter wears mail from 40")
+    eq(M.UsableBy(mail, { class = "HUNTER" }), true, "usable: no level, the class's best type")
+    -- row columns
+    eq(M.RowLevel({ kind = "gear", variantKind = "g", variant = "42" }, nil), 42, "a g: key names its item level")
+    eq(M.RowLevel({ kind = "item" }, fact({ ilvl = 33 })), 33, "a plain key has the item's level")
+    eq(M.RowLevel({ kind = "item" }, fact({ ilvl = 0 })), nil, "an item with no level has none")
+    eq(M.RowLevel({ kind = "item" }, { ilvl = 33 }), nil, "an unloaded item has no level")
+    eq(M.VsNormal(75, 100), -25, "vs normal: 25% under")
+    eq(M.VsNormal(150, 100), 50, "vs normal: 50% over")
+    eq(M.VsNormal(nil, 100), nil, "vs normal: no price")
+    eq(M.VsNormal(100, 0), nil, "vs normal: no normal price")
+    -- ranges as typed
+    local function range(t) local lo, hi, ok = M.ParseRange(t); return tostring(lo) .. "/" .. tostring(hi) .. "/" .. tostring(ok) end
+    eq(range("10-40"), "10/40/true", "range: both bounds")
+    eq(range(" 10 - 40 "), "10/40/true", "range: spaces")
+    eq(range("10+"), "10/nil/true", "range: at least")
+    eq(range("-40"), "nil/40/true", "range: at most")
+    eq(range("40-10"), "10/40/true", "range: typed the wrong way round")
+    eq(range("25"), "25/25/true", "range: exactly")
+    eq(range(""), "nil/nil/true", "range: empty clears")
+    eq(range("ten"), "nil/nil/false", "range: words are no range")
+    eq(range("4-x"), "nil/nil/false", "range: half a range")
+    -- item facts and the category tree, with a client that answers
+    local savedItem, savedGet = C_Item, GetItemInfo
+    C_Item = {
+      GetItemInfoInstant = function(id) return id, "t", "s", "INVTYPE_CHEST", 1, 4, 2 end,
+      GetItemInfo = function(id) if id == 910001 then return "Tunic", nil, 3, 25, 20, nil, nil, nil, nil, nil, nil, 4, 2 end end,
+      GetItemSubClassInfo = function(c, s) if c == 4 and s <= 2 then return ({ [0] = "Miscellaneous", "Cloth", "Leather" })[s] end end,
+    }
+    GetItemInfo = nil
+    local ok, err = pcall(function()
+      local loaded = M.ItemFacts(910001, true)
+      eq(loaded.full and loaded.class == 4 and loaded.sub == 2 and loaded.quality == 3 and loaded.ilvl == 25 and loaded.req == 20, true, "facts: a loaded item")
+      local unloaded = M.ItemFacts(910002)
+      eq(unloaded and unloaded.class == 4 and unloaded.sub == 2 and not unloaded.full, true, "facts: the class is known before the item loads")
+      eq(M.ItemFacts(910001) == loaded, true, "facts: kept for the session")
+      eq(M.ItemFacts("x"), nil, "facts: no item id")
+      local tree = M.CategoryTree({ { 4, "Armor" }, { 7, "Trade goods" } })
+      eq(#tree, 2, "tree: one entry per class")
+      eq(tree[1].class == 4 and tree[1].name == "Armor" and #tree[1].subs == 3 and tree[1].subs[2].sub == 1 and tree[1].subs[2].name == "Cloth", true, "tree: the subclasses the client names")
+      eq(tree[2].subs, nil, "tree: a class with no named subclass stays flat")
+    end)
+    C_Item, GetItemInfo = savedItem, savedGet
+    eq(ok, true, "facts and tree run on a client that answers: " .. tostring(err))
+  end
+
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")
@@ -1691,6 +1800,68 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
         eq(r.profit, b.profit, "list profit equals the breakdown profit: " .. r.itemName); eq(r.cost, b.cost, "list cost equals the breakdown cost: " .. r.itemName)
         eq(r.sell, b.expected, "list sell equals the breakdown expected: " .. r.itemName); eq(r.margin, b.margin, "list margin equals the breakdown margin: " .. r.itemName)
       end
+    end
+    -- Known recipes only off: the recipes no character knows join as unlearned rows (FAL-447)
+    do
+      local none = function() return 0 end
+      eq(table.concat(Cr.KnownBy({ knownRecipes = { ["A-R"] = { [7] = true } } }, 7, { kb = { ["B-R"] = true } }), ","), "A-R,B-R",
+        "known by: the recipe cache's knowers and the characters marked as knowing it")
+      eq(#Cr.KnownBy({}, 7, {}, {}), 0, "known by: nobody for a recipe no one is recorded for")
+      local offers = 0
+      local un = { list = {
+        { id = 900, itemID = 901, row = { itemID = 901 }, recipe = { o = 100, q = 2, r = { { 10, 3 }, { 11, 1 } }, p = "Alchemy" }, can = { "A-R" } },
+        { id = 901, itemID = 902, row = { itemID = 902 }, recipe = { o = 200, q = 1, r = { { 10, 10 } } } },
+        { id = 902, itemID = 903, row = { itemID = 903 }, recipe = { o = 100, q = 1, r = { { 10, 1 } } } } },
+        offer = function(row) offers = offers + 1; return { price = row.itemID == 901 and 3100 or nil } end }
+      d7.knownRecipes = { ["A-Realm"] = { [1] = true } }
+      local kr, kst = Cr.Rows(d7, po, items, none, nil, mkt, 0, un)
+      d7.knownRecipes = nil
+      local rich = function() return 1000 end
+      local asked = offers
+      local r2, rst = Cr.Rows(d7, po, items, rich, nil, mkt, 0, un)
+      offers = asked
+      eq(r2[1].canCraft > 0 and rst.unlearned[1].canCraft == 0 and rst.unlearned[2].canCraft == 0, true,
+        "an unlearned recipe can be made 0 times, whatever the bags hold")
+      eq(#kr, 1, "unlearned rows never join the known rows")
+      eq(#kr[1].knownBy, 1, "a known row names who knows it")
+      eq(kr[1].who ~= nil and kr[1].who:find("A", 1, true) ~= nil, true, "and its short names")
+      eq(kr[1].unlearned, nil, "a known row is not unlearned")
+      eq(#kst.priced, 2, "unlearned crafts are not in the priced list Plan weighs")
+      eq(#kst.unlearned, 2, "the unlearned crafts that make money: the loser (200) is left out")
+      local u1 = kst.unlearned[1]
+      eq(u1.unlearned == true and u1.knownBy == nil and u1.who == nil, true, "an unlearned row has no knowers")
+      eq(u1.recipePrice, 3100, "its recipe price from the offer")
+      eq(u1.payback, math.ceil(3100 / u1.profit), "payback = recipe price / profit per craft")
+      eq(u1.learn.row.itemID, 901, "it keeps the recipe item's data")
+      eq(u1.learn.can[1], "A-R", "and who could learn it")
+      eq(u1.named, false, "a name the client has not given: not named")
+      local u2 = kst.unlearned[2]
+      eq(u2.recipePrice == nil and u2.payback == nil, true, "no recipe price: no payback")
+      eq(offers, 2, "the recipe's price is asked only for crafts that make money")
+      eq(kst.noData, 0, "unlearned crafts are not counted as missing data")
+      local _, again = Cr.Rows(d7, po, items, none, nil, mkt, 0, nil)
+      eq(#again.unlearned, 0, "without the unlearned list: none")
+      eq(#Cr.Missing(kst.unlearned, 5, none), 0, "no shopping list for a recipe no character knows")
+      -- trust of the product, once per product and AH
+      local realTrust, contexts, assessed = A.Trust, 0, {}
+      A.Trust = { Assess = function(ctx, price, cut, opts)
+        assessed[#assessed + 1] = { price = price, cut = cut, noMargin = opts and opts.noMargin }
+        return { level = "medium", score = 55, checks = {} }
+      end }
+      local both = { kr[1], u1 }
+      local cache = {}
+      Cr.AssessRows(both, function(id, ah) contexts = contexts + 1; return { id = id, ah = ah } end, cache)
+      A.Trust = realTrust
+      eq(contexts, 1, "one product, one context")
+      eq(#assessed, 1, "and one assessment")
+      eq(assessed[1].price, math.floor(kr[1].cost / 2), "the price asked is the cost of one product unit")
+      eq(assessed[1].noMargin, true, "without the margin check")
+      eq(kr[1].trust.score == 55 and u1.trustLevel == "medium" and u1.trustScore == 55, true, "each row carries the trust")
+      Cr.AssessRows({ kr[1] }, function() contexts = contexts + 1; return {} end, cache)
+      eq(contexts, 1, "a kept cache answers without asking again")
+      local bad = { { itemID = 5, ah = "faction", cost = 10, cutRatio = 0.05, recipe = { q = 1 } } }
+      Cr.AssessRows(bad, function() error("boom") end)
+      eq(bad[1].trust, nil, "a context that fails: no trust, no error")
     end
     -- missing materials for a batch
     local miss, used = Cr.Missing({ rows[1], { profit = -145, recipe = d7.recipes[2] } }, 5, function(id) return id == 10 and 20 or 0 end)
@@ -2283,11 +2454,11 @@ do -- skins: theme lookup and the settings.skin migration
     eq(th.name, k, "theme " .. k .. " found")
     eq(T[k].label ~= nil, true, "theme " .. k .. " has a label")
     for _, tok in ipairs({ "bg", "panel", "border", "gold", "text", "muted", "dim", "green", "red", "label", "num", "line", "area", "grid", "hi",
-      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "field", "fieldEdge",
+      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "badgeBg", "field", "fieldEdge",
       "catAh", "catMail", "catTrade", "catQuest", "catVendor", "catLoot", "catSpend", "catOther" }) do
       eq(type(th.c[tok]), "table", "theme " .. k .. " colour " .. tok)
     end
-    eq(th.btn ~= nil and th.nav ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
+    eq(th.btn ~= nil and th.nav ~= nil and th.badge ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
   end
   eq(T.Get(nil).name, "stone", "no name gives stone"); eq(T.Get("bogus").name, "stone", "unknown name gives stone")
   eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "stone", "removed skin gives stone")

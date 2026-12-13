@@ -31,10 +31,12 @@ Auctionator.API.v1.IsAuctionDataExactByItemLink = function(_, link) return EXACT
 Auctionator.API.v1.IsAuctionDataExactByItemID = function() return false end
 -- the boot already asked (and cached "unknown"): an Auctionator database update drops those answers
 for _, cb in ipairs(PG.data.dbCallbacks) do cb() end
+-- Text without colour codes: a tooltip as the player reads it (a hint reads "Click open it in Activity").
+local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function tipText()
   local lines = {}
   for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
-  return table.concat(lines, "\n")
+  return plain(table.concat(lines, "\n"))
 end
 
 -- Text of a FontString, Button or EditBox. Plain Frames and ScrollFrames have no GetText; the class chain is walked
@@ -375,6 +377,92 @@ do
     check(fp.detailLists.trips.frame:IsShown() and not fp.detailLists.items.frame:IsShown(), "the Trips tab shows the trips")
     click(visibleButton("What to gather"), "What to gather tab"); tickSeconds(0.2)
     check(fp.detailLists.what.frame:IsShown(), "the What to gather tab shows its list")
+    do -- FAL-454: a 7d trend and a confidence on each row, the reasons in the tooltip, low confidence dimmed and not hidden
+      local wl0 = fp.detailLists.what
+      local idx = {}
+      for i, col in ipairs(wl0.columns) do idx[col.key] = i end
+      check(idx.trend and idx.conf and not wl0.off[idx.conf] and visibleTexts():upper():find("CONFIDENCE", 1, true), "What to gather has a Confidence column")
+      check(wl0.off[idx.perDay] == false or wl0.off[idx.trend] == true, "7d gives way before Sold/day when the pane is narrow")
+      local wide0 = { win:GetSize() }
+      win:SetSize(1300, 700); tickSeconds(0.3) -- room for every column
+      local up = visibleTexts():upper()
+      check(not wl0.off[idx.trend] and up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "What to gather shows its 7d and Confidence columns")
+      local graded, lows = 0, 0
+      for _, e in ipairs(PG.frameOrder()) do
+        local d = e.f._pgData
+        if d and d.itemID and d.conf and visible(e.f) and e.f._parent and e.f._parent._cname == "ScrollBox" then
+          graded = graded + 1
+          if d.conf == "low" then lows = lows + 1 end
+        end
+      end
+      check(graded > 0, "What to gather grades its rows")
+      local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
+      if crow then
+        local d = crow._pgData
+        check(d.conf == "high" or d.conf == "medium" or d.conf == "low", "a row's confidence is a level: " .. tostring(d.conf))
+        crow:GetScript("OnEnter")(crow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true) and tip:find("a day", 1, true),
+          "a What to gather row's tooltip lists the reasons: " .. tip)
+        local dim = A.UI.Skin.Color("x", "dim"):match("^(|c%x+)")
+        local colText = {}
+        for i, col in ipairs(fp.detailLists.what.columns) do colText[col.key] = crow.cells[i] and crow.cells[i].fs and crow.cells[i].fs:GetText() or nil end
+        check(colText.conf and colText.conf:find(A.Util.ConfText(d.conf), 1, true), "the Confidence cell names the level: " .. tostring(colText.conf))
+        check(colText.trend ~= nil, "the 7d cell shows a trend or a dash")
+        check((d.conf == "low") == ((colText.item or ""):sub(1, #dim) == dim), "only a low-confidence row's name is dimmed")
+      end
+      -- a low-confidence row is dimmed in every cell but stays listed, the tooltip says why; a high one is not dimmed
+      local wl = fp.detailLists.what
+      local mk = function(id, name, conf, trend) return { itemID = id, itemName = name, price = 1000, perDay = 4, gold = 4000, trend = trend,
+        conf = conf, confRank = conf == "low" and 1 or 3, info = { days = 2, sigma = 0.7, demand = 4, change = trend, checks = {} } } end
+      wl:SetRows({ mk(2589, "Linen Cloth", "high", 0.05), mk(2592, "Wool Cloth", "low", -0.12) })
+      tickSeconds(0.1)
+      local dim = A.UI.Skin.Color("x", "dim"):match("^(|c%x+)")
+      local function cellsOf(row)
+        local t = {}
+        for i, col in ipairs(wl.columns) do t[col.key] = row.cells[i] and row.cells[i].fs and row.cells[i].fs:GetText() or "" end
+        return t
+      end
+      local lowRow = rowWhere(function(d) return d.conf == "low" end)
+      local highRow = rowWhere(function(d) return d.conf == "high" end)
+      check(lowRow and highRow, "a low and a high confidence row are both listed")
+      if lowRow and highRow then
+        local lo, hi = cellsOf(lowRow), cellsOf(highRow)
+        for _, key in ipairs({ "item", "price", "trend", "gold" }) do
+          check(lo[key]:sub(1, #dim) == dim, "a low-confidence row's " .. key .. " cell is dimmed: " .. lo[key])
+        end
+        check(lo.trend:find("-12%", 1, true), "the 7d cell shows the trend with its sign: " .. lo.trend)
+        check(hi.trend:find("+5%", 1, true) and hi.trend:sub(1, #dim) ~= dim, "a high-confidence trend keeps its colour: " .. hi.trend)
+        check(hi.item:sub(1, #dim) ~= dim and hi.price:sub(1, #dim) ~= dim, "a high-confidence row is not dimmed")
+        lowRow:GetScript("OnEnter")(lowRow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("2 of the last 30 days have a price", 1, true) and tip:find("Volatile price", 1, true) and tip:find("dimmed", 1, true),
+          "the low row's tooltip gives the reasons and says it is dimmed: " .. tip)
+      end
+      fp:RefreshDetail(); tickSeconds(0.1)
+      -- the market reads behind 7d and Confidence are made once per item, and again after a scan (History.Stamp) or a new day
+      do
+        local T, realVal, reads = A.Trust, A.Trust.Valuation, 0
+        T.Valuation = function(...) reads = reads + 1; return realVal(...) end
+        fp:RefreshDetail(); fp:RefreshDetail()
+        local first = reads
+        fp:RefreshDetail()
+        check(reads == first, "a repeated refresh reads nothing again: " .. first .. " -> " .. reads)
+        A.History.Bump(); fp:RefreshDetail()
+        check(reads > first, "a new scan makes What to gather read again: " .. first .. " -> " .. reads)
+        local afterScan = reads
+        fp:RefreshDetail()
+        check(reads == afterScan, "and once only")
+        local realTime = time
+        time = function() return realTime() + 86400 end
+        fp:RefreshDetail()
+        check(reads > afterScan, "a new day makes it read again: " .. afterScan .. " -> " .. reads)
+        time = realTime
+        T.Valuation = realVal
+        fp:RefreshDetail(); tickSeconds(0.1)
+      end
+      win:SetSize(wide0[1], wide0[2]); tickSeconds(0.3)
+    end
     click(visibleButton("Items got"), "Items got tab"); tickSeconds(0.2)
   end
   -- FAL-378: at the smallest windows, every zone and subzone name shows whole in Where (the column grows to the longest
@@ -597,6 +685,40 @@ do
     for _, r in ipairs(all or {}) do kinds[r.kind] = (kinds[r.kind] or 0) + 1 end
     check(kinds.herb and kinds.ore, "the dummy prices hold herbs and ore")
     check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS NORMAL", 1, true), "Materials shows its columns")
+    do -- FAL-454: a 7d trend and a confidence on each material, the reasons in the tooltip, a sort by confidence
+      local up = visibleTexts():upper()
+      check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "Materials shows its 7d and Confidence columns")
+      local graded = 0
+      for _, r in ipairs(all) do
+        check(r.conf == "high" or r.conf == "medium" or r.conf == "low", "every material has a confidence level: " .. tostring(r.conf))
+        check(r.confRank == (r.conf == "high" and 3 or r.conf == "medium" and 2 or 1), "and its rank")
+        if r.trend ~= nil then graded = graded + 1; check(type(r.trend) == "number", "a trend is a fraction") end
+      end
+      check(graded > 0, "some materials have a 7-day trend in the dummy prices")
+      local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
+      check(crow, "a material row is shown")
+      if crow then
+        crow:GetScript("OnEnter")(crow)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true), "a Materials row's tooltip lists the reasons: " .. tip)
+      end
+      for i, col in ipairs(fp.materials.columns) do
+        if col.key == "conf" then
+          click(fp.materials.headers[i], "Confidence header"); tickSeconds(0.2)
+          check(fp.materials.sortKey == "conf", "the Confidence header sorts the list")
+          local up_, down_ = true, true
+          for k = 2, #fp.mRows do
+            if fp.mRows[k].confRank > fp.mRows[k - 1].confRank then down_ = false end
+            if fp.mRows[k].confRank < fp.mRows[k - 1].confRank then up_ = false end
+          end
+          check(up_ or down_, "the list is in order of confidence")
+          for j, c2 in ipairs(fp.materials.columns) do
+            if c2.key == "gold" then click(fp.materials.headers[j], "Per day header"); tickSeconds(0.2) end
+          end
+          check(fp.materials.sortKey == "gold", "back to the gold a day order")
+        end
+      end
+    end
     check(fp.materialNote:GetText():find(tostring(#all) .. " items", 1, true), "the note counts the items: " .. tostring(fp.materialNote:GetText()))
     -- a kind chip only filters
     local cache0 = fp.mat
@@ -685,9 +807,49 @@ do
           if b:IsShown() then check(b:GetRight() <= fx + fw + 0.5 and b:GetLeft() >= fx - 0.5, where .. ": a chip leaves the page") end
           prev = b
         end
+        -- FAL-454: the new columns fit: every shown header is inside the list, none overlaps the next, and the
+        -- Item column keeps room for a name; at the smallest window the droppable columns give way instead
+        local shownH = {}
+        for i, col in ipairs(fp.materials.columns) do
+          if not fp.materials.off[i] then shownH[#shownH + 1] = { key = col.key, b = fp.materials.headers[i] } end
+        end
+        local pv
+        for _, h in ipairs(shownH) do
+          check(h.b:GetLeft() >= lst:GetLeft() - 0.5 and h.b:GetRight() <= lst:GetRight() + 0.5, where .. ": the " .. h.key .. " header leaves the list")
+          if pv then check(h.b:GetLeft() >= pv.b:GetRight() - 0.5, where .. ": the " .. h.key .. " header overlaps " .. pv.key) end
+          if h.key == "item" then check(h.b:GetWidth() >= 100, where .. ": the Item column is squeezed to " .. h.b:GetWidth()) end
+          pv = h
+        end
+        check(shownH[1] and shownH[1].key == "item" and #shownH >= 4, where .. ": Materials keeps Item and at least three more columns")
         checkNoErrors(where)
       end
     end
+    -- What to gather (FAL-454): the same on the detail tab of Gathering, at the smallest window and the largest text
+    click(visibleButton("Gathering"), "Gathering for the What tab"); tickSeconds(0.3)
+    click(visibleButton("What to gather"), "What to gather tab for layout"); tickSeconds(0.3)
+    local wl = fp.detailLists.what
+    for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
+      win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3])
+      for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+        Sk.SetTheme(skin); tickSeconds(0.3)
+        local where = skin .. " " .. cell[1] .. "x" .. cell[2] .. " What to gather"
+        local pv
+        for i, col in ipairs(wl.columns) do
+          if not wl.off[i] then
+            local b = wl.headers[i]
+            check(b:GetLeft() >= wl.frame:GetLeft() - 0.5 and b:GetRight() <= wl.frame:GetRight() + 0.5, where .. ": the " .. col.key .. " header leaves the list")
+            if pv then check(b:GetLeft() >= pv:GetRight() - 0.5, where .. ": the " .. col.key .. " header overlaps the one before") end
+            if col.key == "item" then check(b:GetWidth() >= 80, where .. ": the Item column is squeezed to " .. b:GetWidth()) end
+            pv = b
+          end
+        end
+        check(not wl.off[1] and not wl.off[#wl.columns - 1], where .. ": Item and Per day stay")
+        checkNoErrors(where)
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    click(visibleButton("Items got"), "Items got after What layout"); tickSeconds(0.2)
+    click(visibleButton("Materials"), "back to Materials"); tickSeconds(0.3)
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
     -- clean up: no trace on the watchlist, back on Gathering
     sset.watchGroups = groups0
@@ -834,8 +996,17 @@ do -- FAL-457/458: a source's colour is its skin's category colour, apart from t
       end
     end
     local kc = otherBadge and Sk.CatColor(otherBadge._kind)
-    check(otherBadge and rgbIs(otherBadge.bg._color, kc) and rgbIs(otherBadge.edge._color, kc),
-      skin .. ": a source badge's tint does not follow the skin")
+    local bg, edge = otherBadge and otherBadge.bg._color, otherBadge and otherBadge.edge.c1
+    if Sk.theme.badge == "outline" then -- Stone, Classic: badgeBg inside a 1 px border in the colour
+      check(otherBadge and rgbIs(bg, C.badgeBg) and rgbIs(edge, kc) and (edge[4] or 1) == 1,
+        skin .. ": an outlined source badge is not a border in its category colour")
+    else -- Terminal, EllesmereUI: a 20% tint of the colour, no border
+      check(otherBadge and rgbIs(bg, kc) and math.abs((bg[4] or 1) - 0.2) < 0.01 and edge and (edge[4] or 1) == 0,
+        skin .. ": a filled source badge is not a 20% tint of its category colour")
+    end
+    local tr, tg, tb
+    if otherBadge then tr, tg, tb = otherBadge.text:GetTextColor() end
+    check(otherBadge and rgbIs({ tr, tg, tb }, kc), skin .. ": a source badge's label is not its category colour")
   end
   Sk.SetTheme("stone"); tickSeconds(0.3)
 end
@@ -1015,7 +1186,7 @@ do -- the recent list reaches the page bottom and shows rows
   local r1 = lp.recentRows[1]
   r1:GetScript("OnEnter")(r1)
   local tip = tipText(); r1:GetScript("OnLeave")(r1)
-  check(tip:find(r1.name:GetText(), 1, true) and tip:find("Click: open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
+  check(tip:find(plain(r1.name:GetText()), 1, true) and tip:find("Click open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
 do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Simple and Detailed; All activity > still opens Activity
   local db, n0 = A.DB.Get(), #A.DB.Get().sales
@@ -1066,7 +1237,7 @@ do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Sim
       if row then
         row:GetScript("OnEnter")(row)
         local tip = tipText(); row:GetScript("OnLeave")(row)
-        check(tip:find(row.name:GetText(), 1, true), layoutName .. ": a scrolled row's tooltip should name it: " .. tip)
+        check(tip:find(plain(row.name:GetText()), 1, true), layoutName .. ": a scrolled row's tooltip should name it: " .. tip)
       end
     end
     click(lp.allActivity, "All activity >"); tickSeconds(0.5)
@@ -1580,6 +1751,23 @@ do
     local _, wb = ch.worthList.frame:GetRect()
     local _, cb = ch:GetRect()
     check(wb and cb and wb - cb >= 100, "Characters net worth list leaves no room for the AH list")
+  end
+  do -- FAL-463: the Results Best earners list empties for a character with only quest gold; Show all brings the rows and clears the pick
+    local rs, char0, range0, db = sp.sections.results, A.UI.state.char, A.UI.Range(), A.DB.Get()
+    click(sp.rows.results, "stats results again"); tickSeconds(0.2)
+    local n0 = #rs.earnList.rows
+    check(n0 > 0, "the Best earners list needs rows for the Show all test")
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 3600, char = "Quester-Nowhere", kind = "quest", amount = 123400, source = "Quest" }
+    A.Data.Changed()
+    A.UI.state.char = "Quester-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+    local e = rs.earnList.empty
+    check(#rs.earnList.rows == 0 and visible(e) and e.reason:IsShown(), "the Best earners list should be empty for a character with no AH records")
+    click(visibleButton("Show all"), "Show all on the empty Best earners list")
+    tickSeconds(0.3); checkNoErrors("stats results show all")
+    check(#rs.earnList.rows >= n0 and not visible(e) and A.UI.state.char == nil, "Show all should clear the character pick and bring the Best earners rows back")
+    check(A.UI.Range() == "all", "Show all should put the range back to all time")
+    table.remove(db.other); A.Data.Changed()
+    A.UI.SetRange(range0); A.UI.state.char = char0; A.UI.ChangedNow(); tickSeconds(0.2)
   end
   do -- Crafts: the craft loop and per-character tables; craft stocks moved to the Targets table (AHL-177)
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
@@ -2636,9 +2824,17 @@ do
   click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
-  check((ap.other.list.empty:GetText() or ""):find("\nCurrent range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
-  for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
-  click(ap.other.chips.other, "Other chip on")
+  check((ap.other.list.empty:GetText() or ""):find("Current range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
+  do -- FAL-463: the empty list shows its glyph, line and reason with a Show all button; a click brings every type back
+    local e, range0 = ap.other.list.empty, A.UI.Range()
+    check(visible(e) and e.glyph:IsShown() and e.line:GetText() == "No other activity for this filter" and e.reason:IsShown(), "the empty Other list should show its glyph, line and reason")
+    click(visibleButton("Show all"), "Show all on the empty Other list")
+    tickSeconds(0.3); checkNoErrors("other show all")
+    for k, on in pairs(ap.other.kinds) do check(on == true, "Show all should turn the " .. k .. " chip back on") end
+    check(#ap.other:Rows() > 0 and not visible(ap.other.list.empty), "Show all should bring the Other rows back")
+    check(A.UI.Range() == "all", "Show all should put the range back to all time")
+    A.UI.SetRange(range0)
+  end
   do -- FAL-308: money no recorder explained shows as "Unattributed" (with what was open) under the Other chip, in the totals
     local oldCtrl, oldShift = IsControlKeyDown, IsShiftKeyDown
     IsControlKeyDown = function() return true end
@@ -2766,18 +2962,30 @@ do -- FAL-400: an empty feed names the picked character, the search and the rang
   A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
   check(feedCount() == n0, "without filters the feed shows its rows again")
 end
+do -- FAL-463: an empty feed shows a glyph, the line, the reason and a Show all button; clicking it clears what the reason names
+  local n0, range0 = feedCount(), A.UI.Range()
+  A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
+  local e = ap.feed.empty
+  check(feedCount() == 0 and visible(e) and e.glyph:IsShown() and e.line:GetText() == "No activity for this filter" and e.reason:IsShown(),
+    "the empty feed should show its glyph, line and reason")
+  click(visibleButton("Show all"), "Show all on the empty feed")
+  tickSeconds(0.3); checkNoErrors("feed show all")
+  check(feedCount() >= n0 and A.UI.state.char == nil and ap.searchBox:GetText() == "" and not visible(e),
+    "Show all should clear the character and the search and bring the feed rows back, got " .. feedCount() .. " of " .. n0)
+  check(A.UI.Range() == "all", "Show all should put the range back to all time")
+  A.UI.SetRange(range0)
+end
 -- Activity toolbar (AHL-103): in both views the chips, the view switch, the search and the right-hand buttons stay inside
 -- the toolbar and never overlap, at 960x588 and at 820x470 with text 15, Blizzard, Stone and Terminal; the list sits below it.
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
-  local TOOLBAR_H -- the bar's one height, whatever the view, width, mode, skin or text size
+  local function toolbarH() return 2 * Sk.theme.btnH + 6 end -- two button rows, whatever the view, width, mode or text size
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function toolbar(where, sessions)
     local bar = rect(ap.bar)
-    TOOLBAR_H = TOOLBAR_H or ap.bar:GetHeight()
-    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    check(math.abs(ap.bar:GetHeight() - toolbarH()) < 0.5, where .. ": the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. toolbarH() .. ")")
     local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
     if ap.view == "other" then
       frames[#frames + 1] = ap.other.toggle
@@ -2842,14 +3050,14 @@ do
           local where = string.format("activity %s %dx%d %s %s", skin, size[1], size[2], pro and "goblinomics" or "ledger", v)
           local bh = ap.bar:GetHeight()
           local vb = rect(ap.viewButtons.ah)
-          barH = barH or bh; row1Y = row1Y or vb[4]
+          barH = 2 * Sk.theme.btnH + 6; row1Y = row1Y or vb[4] -- two button rows of this skin
           check(math.abs(bh - barH) < 0.5, where .. ": the toolbar height changed (" .. bh .. " vs " .. barH .. ")")
           check(math.abs(rect(ap.viewButtons.ah)[4] - rect(ap.viewButtons.other)[4]) < 0.5, where .. ": view buttons are not level")
           local flow = v == "ah" and ap.chipFlow or ap.other.flow
           local gl, ar = rect(ap.groupButton), rect(ap.addButton)
           check(math.abs(gl[4] - ar[4]) < 0.5 and math.abs(vb[4] - ar[4]) < 0.5, where .. ": row 1 is not one line")
           if v == "ah" then check(math.abs(rect(ap.searchBox)[4] - vb[4]) < 3, where .. ": the search box is not on row 1") end
-          local row2Top = rect(ap.bar)[4] - 27
+          local row2Top = rect(ap.bar)[4] - (1 + Sk.theme.btnH + 4)
           local nShown, firstFolded = 0, nil
           for i, it in ipairs(flow.items) do
             local shown = visible(it.b)
@@ -2857,7 +3065,7 @@ do
               if shown then
                 nShown = nShown + 1
                 check(not firstFolded, where .. ": " .. it.label .. " is shown after a folded chip")
-                check(math.abs(rect(it.b)[4] - (row2Top - (22 - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
+                check(math.abs(rect(it.b)[4] - (row2Top - (Sk.theme.btnH - it.b:GetHeight()) / 2)) < 1.5, where .. ": " .. it.label .. " is not on row 2")
               else firstFolded = firstFolded or i end
             end
           end
@@ -2900,7 +3108,7 @@ do
     local want = expectedFolded(flow.items, ap.bar:GetWidth(), flow.more:GetWidth())
     check(got == want, "at " .. width .. " the folded chips are [" .. got .. "], expected [" .. want .. "]")
     check(#flow.hidden >= prevN, "narrowing to " .. width .. " unfolded a chip")
-    check(math.abs(ap.bar:GetHeight() - TOOLBAR_H) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. TOOLBAR_H .. ")")
+    check(math.abs(ap.bar:GetHeight() - toolbarH()) < 0.5, "at " .. width .. " the toolbar height changed (" .. ap.bar:GetHeight() .. " vs " .. toolbarH() .. ")")
     prevN = #flow.hidden
     widths[#widths + 1] = prevN
   end
@@ -3529,8 +3737,8 @@ do
     click(dp.riskyButton, "Show risky"); tickSeconds(0.3); checkNoErrors("sniper flips risky")
     check(#dp.flips == 3 and dp.flipsHidden == 0, "Flips: Show risky should add the low-trust rows")
     ft = visibleTexts()
-    check(ft:find("Alliance -> Blackwater", 1, true) and ft:find("Blackwater -> Alliance", 1, true),
-      "Flips: both directions should read Alliance -> Blackwater and back: " .. ft)
+    check(ft:find("faction AH -> Blackwater", 1, true) and ft:find("Blackwater -> faction AH", 1, true),
+      "Flips: both directions should read faction AH -> Blackwater and back: " .. ft)
     check(ft:find("Linen Cloth", 1, true) and ft:find("Runecloth", 1, true) and ft:find("Mithril Ore", 1, true), "Flips: the item names are missing")
     for _, r in ipairs(dp.flips) do
       local lv = A.Trust.LEVELS[r.trust.level].label
@@ -3543,7 +3751,7 @@ do
     if row then
       local rx, ry = row:GetCenter()
       PG.mouseMove(rx, PG.SH - ry); tickSeconds(0.25)
-      check(visible(GameTooltip) and tipText():find("open the Blackwater auction house", 1, true)
+      check(visible(GameTooltip) and tipText():find("open the Blackwater and scan there", 1, true)
         and tipText():find("Trust:", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.1)
       local shown, keptShow = nil, UIm.ShowItem
@@ -3914,6 +4122,60 @@ do
     A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (data back)"); tickSeconds(0.4)
     check(first and dp.rows[1] and dp.rows[1].recipeID == first.recipeID, "the craft is back once its data is trusted")
   end
+  -- FAL-447: Known recipes only (on by default) lists the recipes a character knows; off adds the ones no character knows
+  -- (Unlearned in Known by), and their detail says what the recipe costs and in how many crafts it pays back
+  do
+    local RS, db = A.RecipeSources, A.DB.Get()
+    local set = db.settings
+    local base = dp.rows[1]
+    local taught = {}
+    for k, v in pairs(RS.Get(db, 2598)) do taught[k] = v end
+    taught.cost = 5000
+    local realUnlearned = RS.Unlearned
+    RS.Unlearned = function()
+      return { { id = -9001, itemID = 2598, row = taught, can = { "Tester-Realm" },
+        recipe = { o = base.recipe.o, q = base.recipe.q, r = base.recipe.r, p = base.recipe.p } } }
+    end
+    A.Data.Changed(); dp:Refresh(); tickSeconds(0.3)
+    check(visible(dp.knownButton) and dp.knownButton:GetText() == "Known recipes only", "Crafts should show the Known recipes only button")
+    check(visibleTexts():find("KNOWN BY", 1, true) and visibleTexts():find("TRUST", 1, true), "the crafts list should head Known by and Trust")
+    check(not visibleTexts():find("RECIPE", 1, true) and not visibleTexts():find("PAYS BACK", 1, true), "Recipe and Pays back columns belong to the unlearned view")
+    local known
+    for _, r in ipairs(dp.rows) do
+      check(not r.unlearned, "with Known recipes only on, no row is unlearned")
+      if r.who or r.trust then known = r end
+    end
+    check(known and known.trust, "a known row carries the trust of its product")
+    click(dp.knownButton, "Known recipes only (off)"); tickSeconds(0.4)
+    checkNoErrors("crafts known off")
+    check(set.craftUnlearned == true, "the button should turn Known recipes only off")
+    dp.clist.sortKey, dp.clist.sortAsc = "recipePrice", true; dp:Refresh(); tickSeconds(0.2)
+    local un
+    for _, r in ipairs(dp.rows) do if r.unlearned then un = r end end
+    check(un and un.recipePrice and un.recipePrice <= 5000 and un.payback == RS.Payback(un.recipePrice, un.profit), "the unlearned craft should have a recipe price and payback")
+    local shownTexts = visibleTexts()
+    check(shownTexts:find("Unlearned", 1, true), "the list should show Unlearned in Known by (rows " .. #dp.rows .. ", drawn " .. tostring(rowWhere(function(d) return d.unlearned end) ~= nil) .. "): " .. shownTexts:sub(1, 900))
+    check(shownTexts:find("RECIPE", 1, true) and shownTexts:find("PAYS", 1, true), "the list should head Recipe and Pays back")
+    for _, r in ipairs(dp:PlanCrafts()) do check(not r.unlearned, "Plan must not weigh an unlearned craft") end
+    click(rowWhere(function(d) return d.unlearned end), "unlearned craft row"); tickSeconds(0.2)
+    local t = visibleTexts()
+    check(dp.craftDetail.frame:IsShown() and t:find("Unlearned recipe:", 1, true) and t:find("Recipe costs ", 1, true)
+      and t:find("Pays back: ", 1, true), "the unlearned craft's detail should say the recipe price and payback: " .. t)
+    check(t:find("Sale options:", 1, true) and t:find("vendor", 1, true), "the detail should compare the AH with the vendor")
+    checkNoErrors("unlearned craft detail")
+    dp:CloseCraft()
+    click(dp.knownButton, "Known recipes only (on)"); tickSeconds(0.4)
+    check(not set.craftUnlearned, "the button should turn Known recipes only back on")
+    for _, r in ipairs(dp.rows) do check(not r.unlearned, "Known recipes only on hides the unlearned craft again") end
+    check(not rowWhere(function(d) return d.unlearned end), "no unlearned row is drawn when Known recipes only is on")
+    click(rowWhere(function(d) return d.recipe ~= nil end), "known craft row"); tickSeconds(0.2)
+    t = visibleTexts()
+    check(t:find("Sale options:", 1, true) and not t:find("Unlearned recipe:", 1, true), "a known craft's detail has sale options and no recipe line")
+    dp:CloseCraft()
+    RS.Unlearned = realUnlearned
+    dp.clist.sortKey, dp.clist.sortAsc = "profit", false
+    A.Data.Changed(); dp:Refresh(); tickSeconds(0.2); checkNoErrors("crafts known filter end")
+  end
   -- Min profit hides recipes under it; off brings every row back
   do
     local before, st, below = #dp.rows, A.DB.Get().settings, 0
@@ -3955,7 +4217,8 @@ do
     check(arow, "the dummy recipes have a craft priced from Auctionator alone")
     if arow then
       arow:GetScript("OnEnter")(arow); local tip = tipText(); GameTooltip:Hide()
-      check(tip:find("per craft", 1, true) and not tip:find("Prices from", 1, true),
+      -- the trust lines may say "Prices from today."; the Prices from line names sources
+      check(tip:find("per craft", 1, true) and not tip:gsub("Prices from today", ""):find("Prices from", 1, true),
         "an all-Auctionator craft's tooltip should have no Prices from line: " .. tip)
       local rec, H, Mk, Cost = arow._pgData.recipe, A.History, A.Market, A.Cost
       local mat, realHome, realFair, realBasis = rec.r[1][1], H.HomePrice, Mk.FairPrice, Cost.Basis
@@ -4209,6 +4472,11 @@ do
     { "missing price", row, A.Crafting.Breakdown(row.recipe, function(id) if id ~= row.recipe.r[1][1] then return priced(id) end end, 0.05, priced, { heldOf = function() return 0 end }) },
     { "eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -1 },
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "unlearned eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 0, recipeID = -2,
+        unlearned = true, recipePrice = 123456, payback = 12, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598), can = { "Alpha-Realm", "Beta-Realm" }, ah = 120000 } },
+      A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "unlearned", { itemName = "Potion", itemID = row.itemID, recipe = row.recipe, canCraft = 0, recipeID = -3,
+        unlearned = true, recipePrice = 5000, payback = 1, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598) } }, dp:CraftBreakdown(row) },
   }
   check(cases[2][3].profit == nil and cases[2][3].reason, "the missing-price breakdown should have no profit")
   Sk.ApplyTextSize(3)
@@ -4221,7 +4489,7 @@ do
       local where = skin .. " " .. c[1]
       checkNoErrors("craft detail " .. where)
       local page, shown = rect(cd.frame), {}
-      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
       for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
       for _, f in ipairs(frames) do
@@ -4404,6 +4672,7 @@ do
   local char = A.Util.Char()
   db.profSkill[char] = db.profSkill[char] or {}
   db.profSkill[char].Tailoring = { cur = 300, max = 300, t = time() }
+  A.RecipeSources.RecordStanding(db, char, 576, 5) -- Friendly with Timbermaw Hold (FAL-445)
   goTo("Goblinomics", "goldmaking")
   dp:SetMode("crafts"); dp:CloseCraft(); tickSeconds(0.3)
   local lb, ll = dp.learnButton, dp.learn
@@ -4449,12 +4718,133 @@ do
   -- All recipes (FAL-440): every recipe none of the characters knows, also of professions none of them has; the
   -- profession filter narrows both scopes
   local nNow = #ll.rows
+  for _, r in ipairs(ll.all) do check(r.climb == nil and r.climbTo == nil, "Can learn now should not have computed any climb") end
   click(ll.allChip, "All recipes"); tickSeconds(0.2); checkNoErrors("can learn all recipes")
   check(A.UI.Settings().learnScope == "all" and #ll.rows > nNow, "All recipes should list more than Can learn now")
   local newProf
   for _, r in ipairs(ll.rows) do if r.status == "new" then newProf = r.prof; break end end
   check(newProf ~= nil, "All recipes should list a profession the Tailoring character does not have")
   check((textOf(ll.allChip) or ""):find("^All recipes %(%d+%)$") ~= nil, "the All recipes chip should count its rows")
+  -- Trainer recipes (FAL-444) and recipes that need a standing (FAL-445) are in All recipes, not in Can learn now
+  local srcCol, skillCol
+  for i, c in ipairs(ll.list.columns) do if c.key == "source" then srcCol = i elseif c.key == "skill" then skillCol = i end end
+  local function cellOf(row, i) return row.cells[i] and row.cells[i].fs end
+  local function showRow(pred, what)
+    ll.list:ScrollTo(pred); tickSeconds(0.1)
+    local row = rowWhere(pred)
+    check(row ~= nil, "All recipes should draw " .. what)
+    return row
+  end
+  local function trainerPred(d) return d.trainer and d.status == "new" end
+  local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 end
+  local trainerRow, repRow = showRow(trainerPred, "a trainer recipe"), nil
+  if trainerRow then
+    local d = trainerRow._pgData
+    check(textOf(cellOf(trainerRow, srcCol)) == "Trainer", "a trainer recipe's Source should read Trainer, not " .. tostring(textOf(cellOf(trainerRow, srcCol))))
+    check(textOf(cellOf(trainerRow, skillCol)) == "~" .. d.skill, "a trainer recipe's skill is shown as an estimate")
+    check(d.itemID ~= nil and d.price == nil, "a trainer recipe opens its product and has no price the client could give")
+    local cx, cy = trainerRow:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find(d.prof .. " ~" .. d.skill, 1, true), "the trainer recipe's tooltip should show the skill as ~" .. d.skill .. ": " .. tip)
+    check(visible(GameTooltip) and tip:find("Taught by a profession trainer", 1, true) and tip:find("estimate", 1, true),
+      "the trainer recipe's tooltip should say who teaches it and that the skill is an estimate: " .. tip)
+    PG.mouseMove(1, 1); tickSeconds(0.2)
+  end
+  repRow = showRow(repPred, "a recipe that needs standing with Timbermaw Hold")
+  if repRow then
+    local src = textOf(cellOf(repRow, srcCol)) or ""
+    check(src:find("Honored", 1, true) ~= nil, "a reputation recipe's Source should name the standing it needs: " .. src)
+    local cx, cy = repRow:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find("Needs Honored with Timbermaw Hold", 1, true), "the reputation recipe's tooltip should name the faction and the standing: " .. tip)
+    check(tip:find("Your best:", 1, true) and tip:find("Friendly", 1, true), "and your best recorded standing: " .. tip)
+    PG.mouseMove(1, 1); tickSeconds(0.2)
+  end
+  -- Skill climb (FAL-446): recipes above your best skill, or of a profession nobody has, show what the climb costs
+  local climbCol
+  local whoCol
+  for i, c in ipairs(ll.list.columns) do if c.key == "climb" then climbCol = i elseif c.key == "who" then whoCol = i end end
+  check(climbCol ~= nil and not ll.list.off[climbCol], "All recipes should show the Climb column")
+  local realFair = A.Market.FairPrice
+  A.Market.FairPrice = function() return 100 end
+  local climbProf = newProf -- the profession nobody has; giveSkill gives this character its first 20 points
+  local function giveSkill(on)
+    db.profSkill[char][climbProf] = on and { cur = 20, max = 75, t = time() } or nil
+    dp:Refresh(); tickSeconds(0.2)
+  end
+  local function climbSkillPred(d) return d.status == "skill" and d.prof == climbProf and d.climb ~= nil end
+  local function climbNewPred(d) return d.status == "new" and d.climb ~= nil end
+  local function checkClimbRow(pred, what)
+    local row = showRow(pred, what .. " with its climb")
+    if row then
+      local d = row._pgData
+      local cell = textOf(cellOf(row, climbCol)) or ""
+      check(cell:find("%d") ~= nil and not cell:find("^[^%d]*%-[^%d]*$"), "the Climb cell should hold the climb's cost, not " .. cell)
+      check(d.climbFrom == (d.status == "skill" and 20 or 1) and d.climbTo == d.skill, "the climb runs from your best skill (or 1) to the recipe's")
+      local cx, cy = row:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
+      if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
+      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+    end
+  end
+  dp:Refresh(); tickSeconds(0.2)
+  checkClimbRow(climbNewPred, "a recipe of a profession nobody has")
+  giveSkill(true)
+  checkClimbRow(climbSkillPred, "a recipe above your best skill")
+  giveSkill(false)
+  local nCanRows = 0
+  for _, r in ipairs(ll.rows) do if r.status == "can" and not r.trainer then nCanRows = nCanRows + 1 end end
+  local canRow = showRow(function(d) return d.status == "can" and not d.trainer end, "a recipe you can learn now (" .. nCanRows .. " of " .. #ll.rows .. " rows, scope " .. tostring(A.UI.Settings().learnScope) .. ")")
+  if canRow then check((textOf(cellOf(canRow, climbCol)) or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "-", "a recipe you can learn now has no climb: " .. tostring(textOf(cellOf(canRow, climbCol)))) end
+  A.UI.Settings().learnScope = nil; ll:Apply(); tickSeconds(0.1)
+  check(ll.list.off[climbCol] == true, "Can learn now should leave the Climb column out")
+  A.UI.Settings().learnScope = "all"; ll:Apply(); tickSeconds(0.1)
+  check(not ll.list.off[climbCol], "All recipes should bring the Climb column back")
+  A.UI.Settings().learnScope = nil; ll:Apply()
+  for _, r in ipairs(ll.rows) do check(not r.trainer, "Can learn now should leave the trainer recipes (their skill is an estimate) to All recipes") end
+  A.UI.Settings().learnScope = "all"; ll:Apply()
+  -- the Source and Skill cells hold in every skin and at the largest text in the smallest window
+  do
+    local sk, w1, h1 = A.UI.Skin, win:GetSize()
+    local lg = 0
+    for _, ts in ipairs(A.Settings.TEXT_SIZES) do lg = math.max(lg, ts.offset) end
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      for _, text in ipairs({ 0, lg }) do
+        sk.SetTheme(skin); win:SetSize(840, 498); sk.ApplyTextSize(text); tickSeconds(0.3)
+        dp:Refresh(); tickSeconds(0.2)
+        local where = skin .. " 840x498 text +" .. text
+        local hw = 0
+        for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
+        local lw = ll.list.frame:GetWidth()
+        check(hw <= lw + 1, "can learn all recipes " .. where .. ": the columns are wider than the list")
+        check((text > 0) == (ll.list.off[climbCol] == true), "can learn all recipes " .. where .. ": the Climb column shows at the stock text size only")
+        local function cellsHold(pred, what)
+          local row = showRow(pred, "a " .. what .. " recipe at " .. where)
+          if row then
+            for _, i in ipairs({ srcCol, skillCol, climbCol, whoCol }) do
+              local fs = cellOf(row, i)
+              if fs and visible(fs) and not ll.list.off[i] then
+                local lay = PG.textLayout(fs, fs:GetWidth())
+                check(lay and not lay.cut, "can learn " .. where .. ": the " .. what .. " row's " .. ll.list.columns[i].key .. " cell is cut: " .. tostring(textOf(fs)))
+              end
+            end
+          end
+        end
+        for _, pr in ipairs({ { trainerPred, "trainer" }, { repPred, "reputation" }, { climbNewPred, "new climb" } }) do cellsHold(pr[1], pr[2]) end
+        giveSkill(true)
+        cellsHold(climbSkillPred, "skill climb")
+        giveSkill(false)
+      end
+    end
+    sk.ApplyTextSize(0); sk.SetTheme("stone"); win:SetSize(w1, h1); tickSeconds(0.3)
+  end
+  A.Market.FairPrice = realFair
+  dp:Refresh(); tickSeconds(0.2)
   local pick
   for _, r in ipairs(openMenu(ll.profButton, "profession filter")) do
     if newProf and (r.txt:GetText() or ""):find("^" .. newProf .. " %(%d+%)$") then pick = r end
@@ -4472,8 +4862,17 @@ do
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
   local mv = view.pages.market
   local sel0 = mv.sel
+  local learnWin = A.UI.GetWindow()
   click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)
-  check(view.page == "market", "a Can learn row should open Market")
+  check(view.page ~= "market" and learnWin.peek and learnWin.peek.frame:IsVisible(), "a plain click on a Can learn row should peek at the item, not open Market")
+  learnWin.peek:Close()
+  do
+    local oldShift = IsShiftKeyDown
+    IsShiftKeyDown = function() return true end
+    click(rowWhere(function(d) return d.where ~= nil and d.itemName ~= nil end), "can learn row (shift)"); tickSeconds(0.2)
+    IsShiftKeyDown = oldShift
+  end
+  check(view.page == "market", "Shift-click on a Can learn row should open Market")
   mv:Select(sel0) -- later checks expect the Market item they left
   goTo("Crafts", "goldmaking"); tickSeconds(0.2)
   check(ll.frame:IsShown(), "Can learn stays open after Market")
@@ -4486,6 +4885,7 @@ do
   M.Set("recipes", true); dp:Refresh(); tickSeconds(0.2)
   check(visible(lb) and not dp.learnOpen, "Recipe sources on: the button is back, the list closed")
   db.profSkill[char].Tailoring = nil
+  db.reputation[char] = nil
   checkNoErrors("can learn done")
 end
 
@@ -6153,6 +6553,95 @@ do
   click(sp.rows.look, "settings Look")
   local dds = dropdowns()
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
+  do -- every dropdown draws its chevron at the right edge on every skin, and the label stops short of it
+    local Sk = A.UI.Skin
+    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal" }) do
+      Sk.SetTheme(skin); tickSeconds(0.2)
+      for i, dd in ipairs(dropdowns()) do
+        local ch = dd.chev
+        local where = "dropdown " .. i .. " on " .. skin
+        check(ch and ch:IsVisible() and ch:GetWidth() > 0 and ch:GetHeight() > 0, where .. " has no visible chevron")
+        if ch then
+          local cr, cg, cb = ch:GetVertexColor()
+          check(cr and (cr + cg + cb) > 0.3, where .. ": the chevron is too dark to read")
+          check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
+          check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
+        end
+      end
+    end
+    Sk.SetTheme("stone"); tickSeconds(0.2)
+  end
+  do -- a long label in a fixed-width dropdown truncates clear of the chevron, on every skin
+    local Sk = A.UI.Skin
+    local long = "A dropdown label far too long for its ninety pixel button"
+    local dd = Sk.Dropdown(UIParent, { width = 90, items = function() return { { value = 1, text = long } } end,
+      get = function() return 1 end, set = function() end })
+    local b = dd.frame
+    b:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    b:Show()
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin); dd.Update(); tickSeconds(0.1)
+      check(b:GetWidth() == 90, "the fixed-width dropdown keeps its width on " .. skin)
+      check(b.fs:GetText() == long and b.fs:GetStringWidth() > b.fs:GetWidth(), "the long label is wider than its room on " .. skin)
+      check(b.fs:GetRight() <= b.chev:GetLeft() + 0.5, "the long label truncates before the chevron on " .. skin)
+    end
+    b:Hide()
+    Sk.SetTheme("stone"); tickSeconds(0.1)
+  end
+  do -- buttons without a height follow the skin's btnH, "compact" ones S.Compact("btnH"), through skin switches
+    local Sk = A.UI.Skin
+    local plain = Sk.Button(UIParent, "Plain", 60, nil, function() end)
+    local compact = Sk.Button(UIParent, "Compact", 60, "compact", function() end)
+    local action = Sk.ActionButton(UIParent, "Action", 60, nil, function() end)
+    for _, skin in ipairs({ "stone", "terminal", "blizzard", "stone" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      check(plain:GetHeight() == Sk.theme.btnH and action:GetHeight() == Sk.theme.btnH,
+        "a button without a height is btnH (" .. Sk.theme.btnH .. ") on " .. skin .. ": " .. plain:GetHeight() .. ", " .. action:GetHeight())
+      check(compact:GetHeight() == Sk.Compact("btnH"), "a compact button is Compact(btnH) on " .. skin .. ": " .. compact:GetHeight())
+    end
+    plain:Hide(); compact:Hide(); action:Hide()
+  end
+  do -- a fixed icon button keeps the Blizzard grey and gold on every skin (the Fixed Blizzard Rule)
+    local Sk = A.UI.Skin
+    local ib = Sk.IconButton(UIParent, A.UI.COG, 14, nil, nil, { fixed = true })
+    ib:SetFrameStrata("TOOLTIP"); ib:SetPoint("CENTER", UIParent, "CENTER", 0, 0); ib:Show()
+    local function over(on)
+      local l, b, w, h = ib:GetRect()
+      if on then PG.mouseMove(l + w / 2, PG.SH - (b + h / 2)) else PG.mouseMove(2, 2) end
+      PG.tick(0.05)
+    end
+    local function tint() local r, g, bl = ib.icon:GetVertexColor(); return r, g, bl end
+    for _, skin in ipairs({ "terminal", "stone", "blizzard" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      local r, g, bl = tint()
+      check(math.abs(r - 0.8) < 0.01 and math.abs(g - 0.8) < 0.01 and math.abs(bl - 0.8) < 0.01, "a fixed icon button rests grey on " .. skin)
+      over(true)
+      r, g, bl = tint()
+      check(math.abs(r - 1) < 0.01 and math.abs(g - 0.82) < 0.01 and bl < 0.01, "a fixed icon button turns Blizzard gold on hover on " .. skin)
+      over(false)
+    end
+    ib:Hide()
+    Sk.SetTheme("stone"); tickSeconds(0.1)
+  end
+  do -- a disabled check box dims and ignores a click; enabled again it works
+    local Sk = A.UI.Skin
+    local n = 0
+    local cb = Sk.Check(UIParent, "Disabled check", function(c) n = n + 1; c:SetChecked(not c:GetChecked()) end)
+    cb:SetFrameStrata("TOOLTIP")
+    cb:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    cb:Show()
+    tickSeconds(0.1)
+    cb:SetEnabled(false)
+    local dr, dg, db = Sk.C.dim[1], Sk.C.dim[2], Sk.C.dim[3]
+    local tr, tg, tb = cb.fs:GetTextColor()
+    check(math.abs(tr - dr) < 0.01 and math.abs(tg - dg) < 0.01 and math.abs(tb - db) < 0.01, "a disabled check box should show its label in the dim colour")
+    PG.clickFrame(cb); tickSeconds(0.1)
+    check(n == 0 and not cb:GetChecked(), "a disabled check box must ignore a click")
+    cb:SetEnabled(true)
+    PG.clickFrame(cb); tickSeconds(0.1)
+    check(n == 1 and cb:GetChecked(), "an enabled check box should take the click")
+    cb:Hide()
+  end
   if #dds >= 2 then
     pickFromDropdown(dds[1], "Terminal")
     check(sset.skin == "terminal", "skin dropdown did not store terminal")
@@ -7971,7 +8460,9 @@ do
       if row then
         row:GetScript("OnEnter")(row)
         local tip = tipText()
-        check(tip:find("Click: put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click: open it in the Ledger", 1, true), "bag row hover lacks the click lines")
+        check(tip:find("Click put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
+        -- every hint reads "<Key> action" and comes last, after one blank line
+        check(tip:find("\n  \nClick put it up for sale in Auctionator", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
         GameTooltip:Hide()
         win:Hide()
         click(row, "AH panel bag row")
@@ -8048,11 +8539,11 @@ do
       check(#fired == 0 and searched and searched[1] == "Not In Bags", "an expired posting whose item is not in the bags should search")
       r1.e = { itemID = 2589, kind = "expired", itemName = "Linen Cloth" }
       r1:GetScript("OnEnter")(r1)
-      check(tipText():find("Click: put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click: search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
+      check(tipText():find("Click put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
       GameTooltip:Hide()
       r1.e = { itemID = 2589, kind = "sold", itemName = "Linen Cloth" }
       r1:GetScript("OnEnter")(r1)
-      check(tipText():find("Click: search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
+      check(tipText():find("Click search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
       GameTooltip:Hide()
       click(panel.tabs[3], "AH panel Undercut tab")
       press({ itemID = 2589, itemName = "Linen Cloth", qty = 3 })
@@ -9764,6 +10255,45 @@ do
   PG.setMode("normal"); tickSeconds(0.5)
   A.Mode.Set(bootPro); tickSeconds(0.1)
 end
+-- FAL-447: with Known recipes only off, the Crafts list shows recipes nobody knows; the AH panel's Crafts tab, the Ledger
+-- ribbon (both read page:CraftRows) and the shopping lists never do (no character can craft them)
+do
+  local RS, db, dp = A.RecipeSources, A.DB.Get(), A.UI.sniperPage
+  local base = dp:CraftRows()[1]
+  check(base, "an unlearned-recipe check needs a known craft to copy")
+  if base then
+    local taught = {}
+    for k, v in pairs(RS.Get(db, 2598)) do taught[k] = v end
+    taught.cost = 5000
+    local realUnlearned = RS.Unlearned
+    RS.Unlearned = function()
+      return { { id = -9002, itemID = 2598, row = taught, can = { "Tester-Realm" },
+        recipe = { o = base.recipe.o, q = base.recipe.q, r = base.recipe.r, p = base.recipe.p } } }
+    end
+    db.settings.craftUnlearned = true
+    A.Data.Changed(); tickSeconds(0.2)
+    local listed, craftable = false, false
+    for _, r in ipairs(dp:CraftListRows()) do if r.unlearned then listed = true; craftable = craftable or r.canCraft ~= 0 end end
+    check(listed, "the Crafts list should hold the unlearned craft")
+    check(not craftable, "an unlearned craft can make 0, whatever the bags hold")
+    for _, r in ipairs(dp:CraftRows()) do check(not r.unlearned, "page:CraftRows is the known crafts only") end
+    for _, r in ipairs(dp:PlanCrafts()) do check(not r.unlearned, "Plan only weighs the known crafts") end
+    A.Mode.Set(true); tickSeconds(0.2)
+    PG.setMode("ah"); tickSeconds(1)
+    local panel = A.UI.AHPanelFrame()
+    local tab
+    for _, b in ipairs(panel and panel.tabs or {}) do if b.key == "crafts" then tab = b end end
+    if tab and tab:IsShown() then
+      click(tab, "AH panel Crafts tab (Known recipes only off)"); tickSeconds(0.3)
+      check(#panel.toolRows > 0, "the AH panel Crafts tab should list the known crafts")
+      for _, r in ipairs(panel.toolRows) do check(not r.unlearned, "the AH panel Crafts tab never lists an unlearned craft") end
+    else fail("AH panel Crafts tab missing") end
+    PG.setMode("normal"); tickSeconds(0.3)
+    RS.Unlearned = realUnlearned
+    db.settings.craftUnlearned = nil
+    A.Data.Changed(); tickSeconds(0.2)
+  end
+end
 -- AH panel Goldmaking tool tabs (Goblinomics): each lists its tool's rows, a row click searches the AH, the button fills
 -- the tool's shopping list; a tool whose module is off has no tab.
 do
@@ -10073,8 +10603,11 @@ do
   local res, det = mv.results, mv.detail
   local function reset()
     mv.searchBox:SetText(""); mv.query = ""; sset.marketQuery = nil
-    mv:SetGroup("all"); mv.cat, mv.fOwned, mv.fSold, mv.sortKey = nil, false, false, nil
-    sset.marketCat, sset.marketOwned, sset.marketSold, sset.marketSort = nil, nil, nil, nil
+    mv:SetGroup("all"); mv.cat, mv.sub, mv.fOwned, mv.fSold, mv.sortKey = nil, nil, false, false, nil
+    mv.fQuality, mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax, mv.fUsable, mv.fExact = nil, nil, nil, nil, nil, false, false
+    mv.pane = "groups"
+    for _, k in ipairs({ "marketCat", "marketSub", "marketOwned", "marketSold", "marketSort", "marketQuality", "marketReqMin", "marketReqMax",
+      "marketIlvlMin", "marketIlvlMax", "marketUsable", "marketExact" }) do sset[k] = nil end
     mv:Refresh(); tickSeconds(0.2)
   end
   reset()
@@ -10267,7 +10800,7 @@ do
   check(ok and mv.sortAsc, "Price should then sort low to high")
   click(res.header.buttons.price, "Price header (third)"); tickSeconds(0.2)
   check(mv.sortKey == nil and keys() == natural, "a third click should restore the list order")
-  for _, key in ipairs({ "name", "change24", "change", "sold", "net" }) do
+  for _, key in ipairs({ "name", "change24", "change", "sold", "net", "ilvl", "normal", "vs", "listed" }) do
     if visible(res.header.buttons[key]) then
       click(res.header.buttons[key], key .. " header"); tickSeconds(0.1); checkNoErrors("sort " .. key)
       check(mv.sortKey == key, "the " .. key .. " header did not sort")
@@ -10276,20 +10809,45 @@ do
   click(res.header.buttons.name, "Item header (cycle)"); click(res.header.buttons.name, "Item header (cycle 2)")
   mv.sortKey = nil; mv:Refresh()
 
-  -- category and quick filters
+  -- category tree (FAL-448): the Category tab lists the item classes, a class opens to its subclasses
   local all = #items()
-  local ce = openMenu(mv.buttons.category, "Category dropdown")
-  check(ce[1] and ce[1].txt:GetText() == "All Categories", "Category should open with a choice, not a title")
-  check(PG.menu:GetBottom() >= 0 and PG.menu:GetTop() <= UIParent:GetHeight(), "Category menu must stay on-screen")
-  click(menuEntry(ce, "Consumables"), "Consumables category"); tickSeconds(0.2)
+  click(mv.buttons.category, "Category tab"); tickSeconds(0.2)
+  check(mv.pane == "category" and visible(mv.catList) and not visible(mv.groupList), "the Category tab should show the category tree instead of the groups")
+  check(mv.catRows[1].all and mv.catRows[1].name == "All Categories" and mv.catRows[2].name == "Trade goods", "the tree should start with All Categories and the classes")
+  check(rowWhere(function(d) return d.sub ~= nil end) == nil, "the subclasses should stay closed until their class opens")
+  click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row"); tickSeconds(0.2)
   local cons = items()
-  check(mv.cat == 0 and sset.marketCat == 0, "the category was not saved")
-  check(#cons < all, "a category should narrow the list")
-  for _, r in ipairs(cons) do check(R.ClassOf(r.itemID) == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
-  check(mv.buttons.category:GetText():find("Consumables", 1, true), "the category button should name the category")
+  check(mv.cat == 0 and mv.sub == nil and sset.marketCat == 0 and sset.marketSub == nil, "the category was not saved")
+  check(#cons < all and #cons > 0, "a category should narrow the list")
+  for _, r in ipairs(cons) do check(A.Market.ItemFacts(r.itemID).class == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
+  check(mv.buttons.category:GetText() == "Category (1)", "the Category tab should count the pick, got " .. tostring(mv.buttons.category:GetText()))
+  check(rowWhere(function(d) return d.class == 0 and d.sub == 1 end), "picking Consumables should open its subclasses")
+  click(rowWhere(function(d) return d.class == 0 and d.sub == nil end).expand, "Consumables expander"); tickSeconds(0.1)
+  check(rowWhere(function(d) return d.class == 0 and d.sub ~= nil end) == nil and mv.cat == 0, "the expander should close the subclasses and keep the pick")
+  click(rowWhere(function(d) return d.class == 7 and d.sub == nil end), "Trade goods row"); tickSeconds(0.2)
+  local goods = items()
+  check(mv.cat == 7 and #goods > 0 and #goods < all, "Trade goods should narrow the list")
+  local cloth = rowWhere(function(d) return d.class == 7 and d.sub == 5 end)
+  check(cloth and textOf(cloth.name) == "Cloth", "picking Trade goods should open its subclasses")
+  click(cloth, "Cloth row"); tickSeconds(0.2)
+  local cloths = items()
+  check(mv.cat == 7 and mv.sub == 5 and sset.marketCat == 7 and sset.marketSub == 5, "the subclass was not saved")
+  check(#cloths > 0 and #cloths < #goods, "a subclass should narrow the class")
+  for _, r in ipairs(cloths) do check(A.Market.ItemFacts(r.itemID).sub == 5, "a non-cloth item passed the subclass filter: " .. tostring(r.key)) end
+  click(rowWhere(function(d) return d.class == 7 and d.sub == nil end).expand, "Trade goods expander"); tickSeconds(0.1)
+  check(rowWhere(function(d) return d.class == 7 and d.sub ~= nil end) == nil and mv.sub == 5, "the expander should close the subclasses and keep the pick")
+  click(rowWhere(function(d) return d.all end), "All Categories row"); tickSeconds(0.2)
+  check(mv.cat == nil and mv.sub == nil and sset.marketCat == nil and sset.marketSub == nil and #items() == all, "All Categories should clear the pick")
+  mv:SetFilter("cat", 0)
+  check(mv.cat == 0 and mv.sub == nil, "SetFilter cat should still pick a class")
   mv:SetFilter("cat", nil)
+
+  -- the Filters tab: owned and sold before
+  click(mv.buttons.filters, "Filters tab"); tickSeconds(0.2)
+  check(mv.pane == "filters" and visible(mv.buttons.owned) and not visible(mv.catList) and not visible(mv.groupList), "the Filters tab should show the filters")
   click(mv.buttons.sold, "Sold before check"); tickSeconds(0.2)
   check(mv.fSold and sset.marketSold == true, "Sold before was not saved")
+  check(mv.buttons.filters:GetText() == "Filters (1)", "the Filters tab should count the filter, got " .. tostring(mv.buttons.filters:GetText()))
   local sbl = A.ItemStats.SoldLostByItem(A.DB.Get(), nil)
   for _, r in ipairs(items()) do check(sbl.sold(r.itemID, r.name) > 0, "Sold before listed an item never sold: " .. tostring(r.key)) end
   click(mv.buttons.sold, "Sold before check (off)")
@@ -10297,6 +10855,175 @@ do
   check(mv.fOwned and sset.marketOwned == true, "Owned was not saved")
   click(mv.buttons.owned, "Owned check (off)"); tickSeconds(0.2)
   check(#items() == all, "turning the filters off should restore the list")
+  click(mv.buttons.groups, "Groups tab"); tickSeconds(0.1)
+  check(mv.pane == "groups" and visible(mv.groupList), "the Groups tab should bring the groups back")
+
+  -- FAL-448: the Filters tab narrows the results by item level, required level, quality, usable and exact name
+  do
+    local F = A.Market.ItemFacts
+    click(mv.buttons.filters, "Filters tab (search filters)"); tickSeconds(0.2)
+    local function typeInto(b, text, what)
+      b:SetText("")
+      click(b.edit, what)
+      for ch in text:gmatch(".") do PG.char(ch) end
+      tickSeconds(0.7); checkNoErrors(what)
+      b.edit:ClearFocus()
+    end
+    mv.searchBox:SetText("of the"); tickSeconds(0.3)
+    local base = items()
+    check(#base >= 6, "the gear search lists too few items to test the filters: " .. #base)
+    typeInto(mv.boxes.ilvlMin, "40", "item level at least")
+    check(mv.fIlvlMin == 40 and sset.marketIlvlMin == 40, "the item level floor was not saved")
+    local hi = items()
+    check(#hi > 0 and #hi < #base, "an item level floor should narrow the list, " .. #hi .. " of " .. #base)
+    for _, r in ipairs(hi) do check((r.ilvl or 0) >= 40, "item level " .. tostring(r.ilvl) .. " passed the floor of 40: " .. tostring(r.key)) end
+    check(visible(mv.boxes.ilvlMin) and visible(mv.boxes.ilvlMax), "the item level boxes are hidden")
+    typeInto(mv.boxes.ilvlMax, "50", "item level at most")
+    for _, r in ipairs(items()) do check(r.ilvl and r.ilvl >= 40 and r.ilvl <= 50, "item level " .. tostring(r.ilvl) .. " passed 40-50: " .. tostring(r.key)) end
+    check(mv.buttons.filters:GetText() == "Filters (1)", "a range counts once, got " .. tostring(mv.buttons.filters:GetText()))
+    typeInto(mv.boxes.ilvlMax, "x", "item level at most (not a number)")
+    check(mv.fIlvlMax == nil, "text that is no number should leave the filter off")
+    mv.boxes.ilvlMin:SetText(""); tickSeconds(0.2)
+    check(mv.fIlvlMin == nil and sset.marketIlvlMin == nil and #items() == #base, "clearing the box should restore the list")
+    typeInto(mv.boxes.reqMin, "30", "required level at least")
+    check(mv.fReqMin == 30 and #items() > 0 and #items() < #base, "a required level floor should narrow the list")
+    for _, r in ipairs(items()) do check(F(r.itemID).req >= 30, "required level " .. tostring(F(r.itemID).req) .. " passed the floor of 30") end
+    mv.boxes.reqMin:SetText(""); tickSeconds(0.2)
+    check(#items() == #base, "clearing the required level should restore the list")
+
+    local q = F(base[1].itemID).quality
+    local qe = openMenu(mv.buttons.quality, "Quality dropdown")
+    click(menuEntry(qe, R.QualityName(q)), "quality " .. q); tickSeconds(0.2)
+    check(mv.fQuality == q and sset.marketQuality == q, "the quality was not saved")
+    check(#items() > 0 and mv.buttons.quality:GetText() == R.QualityName(q), "the quality button should name the pick")
+    for _, r in ipairs(items()) do check(F(r.itemID).quality == q, "another quality passed the filter: " .. tostring(r.key)) end
+    qe = openMenu(mv.buttons.quality, "Quality dropdown (Poor)")
+    click(menuEntry(qe, R.QualityName(0)), "quality Poor"); tickSeconds(0.2)
+    check(#items() == 0 and visibleTexts():find("Current filters: ", 1, true) and visibleTexts():find(R.QualityName(0), 1, true), "an empty list should name the quality filter")
+    click(mv.buttons.clear, "Clear filters"); tickSeconds(0.2)
+    check(mv.fQuality == nil and sset.marketQuality == nil and #items() == #base, "Clear filters should remove the quality filter")
+
+    -- Usable: the level and the class of the character that plays (the mock is a level 60 warrior)
+    mv.searchBox:SetText("plate"); tickSeconds(0.3)
+    local plate = #items()
+    check(plate >= 1, "no plate item in the mock to test Usable")
+    local realClass, realLevel = UnitClass, UnitLevel
+    UnitClass = function() return "Mage", "MAGE", 8 end
+    click(mv.buttons.usable, "Usable check"); tickSeconds(0.2)
+    check(mv.fUsable and sset.marketUsable == true and #items() == 0, "a mage cannot wear plate: " .. #items() .. " left")
+    UnitClass = function() return "Warrior", "WARRIOR", 1 end
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    check(#items() == plate, "a warrior of level 60 can use the plate")
+    UnitLevel = function() return 10 end
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    check(#items() == 0, "a level 10 character cannot use level 48 plate")
+    UnitClass, UnitLevel = realClass, realLevel
+    click(mv.buttons.usable, "Usable check (off)"); tickSeconds(0.2)
+    check(#items() == plate and not mv.fUsable, "turning Usable off should restore the list")
+
+    -- Exact name: with a search, only the item that is called like it
+    mv.searchBox:SetText("Linen Cloth"); tickSeconds(0.3)
+    local loose = #items()
+    click(mv.buttons.exact, "Exact name check"); tickSeconds(0.2)
+    check(mv.fExact and sset.marketExact == true and #items() == 1 and items()[1].itemID == 2589, "Exact name should leave only Linen Cloth, got " .. #items())
+    click(mv.buttons.exact, "Exact name check (off)"); tickSeconds(0.2)
+    check(#items() == loose, "turning Exact name off should restore the search")
+    mv.searchBox:SetText(""); tickSeconds(0.3)
+
+    -- Items the client has not loaded: a filter that needs the item holds it back and shows it once it arrives, even on a
+    -- later event than the first; an item the category already drops is never asked for
+    do
+      local D, id = PG.data, 4700001
+      local asked, late = {}, true
+      local real = { name = C_Item.GetItemNameByID, instant = C_Item.GetItemInfoInstant, info = C_Item.GetItemInfo, load = C_Item.RequestLoadItemDataByID }
+      C_Item.GetItemNameByID = function(x) if x == id then return "Zorbstone Blade" end return real.name(x) end
+      C_Item.GetItemInfoInstant = function(x, ...) if x == id then return id, nil, nil, nil, 1, 2, 7 end return real.instant(x, ...) end
+      C_Item.GetItemInfo = function(x, ...)
+        if x == id then
+          if late then return nil end
+          return "Zorbstone Blade", nil, 4, 30, 10, nil, nil, nil, nil, nil, nil, 2, 7
+        end
+        return real.info(x, ...)
+      end
+      C_Item.RequestLoadItemDataByID = function(x, ...) asked[#asked + 1] = x; return real.load(x, ...) end
+      D.hist[tostring(id)], D.cur[tostring(id)] = D.hist["2589"], D.cur["2589"]
+      Auctionator.Database.db[tostring(id)] = { m = D.cur["2589"] }
+      A.History.Bump()
+      mv.searchBox:SetText("Zorbstone"); tickSeconds(0.4)
+      check(#items() == 1, "the search should find the new item, got " .. #items())
+      asked = {} -- what the list showing the item asked for before is no matter here
+      mv:SetCategory(4, nil); mv:SetFilter("fQuality", 4); tickSeconds(0.3)
+      check(#items() == 0 and res.pending == 0 and not res.pendingIDs[id], "an armor filter drops a weapon without waiting for it")
+      local askedFor = 0
+      for _, x in ipairs(asked) do if x == id then askedFor = askedFor + 1 end end
+      check(askedFor == 0, "an item the category drops should not be asked for, asked " .. askedFor .. " times")
+      mv:SetCategory(2, nil); tickSeconds(0.3)
+      check(#items() == 0 and res.pending == 1 and res.pendingIDs[id], "a weapon that has not loaded waits for its quality")
+      check(visibleTexts():find("Item details are still loading.", 1, true), "the empty list should say the details are loading")
+      PG.fireEvent("GET_ITEM_INFO_RECEIVED", 2589, true); tickSeconds(0.75)
+      check(#items() == 0 and res.pendingIDs[id], "another item arriving leaves the waiting item waiting")
+      late = false
+      PG.fireEvent("GET_ITEM_INFO_RECEIVED", id, true); tickSeconds(0.75)
+      check(#items() == 1 and items()[1].itemID == id, "the item should show when it arrives on a later event, got " .. #items())
+      check(res.pending == 0, "nothing waits any more")
+      C_Item.GetItemNameByID, C_Item.GetItemInfoInstant, C_Item.GetItemInfo, C_Item.RequestLoadItemDataByID = real.name, real.instant, real.info, real.load
+      D.hist[tostring(id)], D.cur[tostring(id)], Auctionator.Database.db[tostring(id)] = nil, nil, nil
+      A.History.Bump()
+      click(mv.buttons.clear, "Clear filters (late item)"); mv:SetCategory(nil, nil)
+      mv.searchBox:SetText(""); tickSeconds(0.3)
+    end
+
+    -- the character's level is part of what the list was built from: a level-up with Usable on builds it again
+    do
+      mv.searchBox:SetText("plate"); tickSeconds(0.3)
+      click(mv.buttons.usable, "Usable check (level up)"); tickSeconds(0.2)
+      local before = #items()
+      local realLevel = UnitLevel
+      UnitLevel = function() return 10 end
+      mv:Refresh(); tickSeconds(0.2)
+      check(before >= 1 and #items() == 0, "a level 10 character cannot use the plate, and the list follows the level without a manual rebuild")
+      UnitLevel = realLevel
+      mv:Refresh(); tickSeconds(0.2)
+      check(#items() == before, "back at the old level the plate is usable again")
+      click(mv.buttons.usable, "Usable check (level up, off)"); tickSeconds(0.2)
+      mv.searchBox:SetText(""); tickSeconds(0.3)
+    end
+
+    -- Clear filters removes them all
+    mv:SetFilter("fQuality", 2, true); mv:SetFilter("fReqMin", 5, true); mv:SetFilter("fUsable", true, true); mv:SetFilter("fSold", true)
+    check(mv.buttons.filters:GetText() == "Filters (4)", "the Filters tab should count four filters, got " .. tostring(mv.buttons.filters:GetText()))
+    click(mv.buttons.clear, "Clear filters (all)"); tickSeconds(0.2)
+    check(mv:FilterCount() == 0 and sset.marketQuality == nil and sset.marketReqMin == nil and sset.marketUsable == nil and sset.marketSold == nil, "Clear filters should remove every filter and its saved value")
+    check(mv.boxes.reqMin:GetText() == "", "Clear filters should empty the boxes")
+    click(mv.buttons.groups, "Groups tab (after the filters)"); tickSeconds(0.1)
+  end
+
+  -- FAL-448: the new columns: item level, normal price, price against normal, listed
+  do
+    local withVs, shown = 0, nil
+    for _, r in ipairs(items()) do
+      if r.normal and r.price then
+        withVs = withVs + 1
+        check(math.abs(r.vs - (r.price / r.normal - 1) * 100) < 1e-6, "vs normal is not the price against the normal price: " .. tostring(r.key))
+        shown = shown or r
+      else
+        check(r.vs == nil, "a row without a normal price has a vs normal: " .. tostring(r.key))
+      end
+      check(r.listed == nil or type(r.listed) == "number", "listed is no number: " .. tostring(r.key))
+    end
+    check(withVs >= 3, "too few rows with a normal price: " .. withVs)
+    local w1, h1 = win:GetSize()
+    win:SetSize(1500, 700); tickSeconds(0.4)
+    check(visible(res.header.buttons.vs) and visible(res.header.buttons.sold), "the vs normal column is hidden in a wide window")
+    local frame = shown and rowWhere(function(d) return d == shown end)
+    check(frame and (textOf(frame.vs) or ""):find("%%") and textOf(frame.normal) ~= "", "a row should draw its vs normal as a percent")
+    click(res.header.buttons.vs, "vs normal header"); tickSeconds(0.2)
+    local prev, ok = math.huge, true
+    for _, r in ipairs(items()) do if r.vs then if r.vs > prev + 1e-9 then ok = false end; prev = r.vs end end
+    check(ok and mv.sortKey == "vs" and not mv.sortAsc, "vs normal should sort high to low")
+    mv.sortKey = nil; sset.marketSort = nil; mv:Refresh()
+    win:SetSize(w1, h1); tickSeconds(0.4)
+  end
 
   -- results are built once, not per frame: idle ticks, a selection change and a repeat refresh rebuild nothing
   do
@@ -10487,15 +11214,26 @@ do
       for _, p in ipairs(rs) do check(p.r and box and inside(p.r, box, 2), "market " .. where .. ": " .. boxName(p.f) .. " leaves the " .. name) end
     end
     if mv:Layout() == "wide" then
-      local l = { mv.searchBox, mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete, mv.buttons.category, mv.buttons.owned, mv.buttons.sold }
-      group("filters pane", l, mv.filters)
-      local ot, st = mv.buttons.owned:GetTop(), mv.buttons.sold:GetTop()
-      check(ot and st and math.abs(ot - st) < 1, "market " .. where .. ": the Owned and Sold before checks are not on one line")
+      -- every view of the pane: its controls stay inside it and apart
+      for _, pane in ipairs({ "groups", "category", "filters" }) do
+        mv:SetPane(pane); tickSeconds(0.2)
+        local l = { mv.searchBox, mv.buttons.groups, mv.buttons.category, mv.buttons.filters }
+        if pane == "groups" then
+          for _, b in ipairs({ mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete }) do l[#l + 1] = b end
+        elseif pane == "category" then
+          l[#l + 1] = mv.catList
+        else
+          for _, b in ipairs({ mv.buttons.quality, mv.boxes.reqMin, mv.boxes.reqMax, mv.boxes.ilvlMin, mv.boxes.ilvlMax, mv.buttons.usable,
+            mv.buttons.exact, mv.buttons.owned, mv.buttons.sold, mv.buttons.clear }) do l[#l + 1] = b end
+        end
+        group("filters pane (" .. pane .. ")", l, mv.filters)
+      end
+      mv:SetPane("groups")
     else
       group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
     end
     local hb = {}
-    for _, c in ipairs({ "name", "price", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
+    for _, c in ipairs({ "name", "ilvl", "price", "normal", "vs", "listed", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
     group("sort header", hb, res.frame)
     -- the Hist / Mkt tags on the chart's right axis keep a text line apart
     local _, fsize = Sk.Fonts.label:GetFont()
@@ -10542,12 +11280,59 @@ do
         check(menuEntry(fe, "Consumables") and menuEntry(fe, "Owned") and menuEntry(fe, "Sold before") and menuEntry(fe, "New group..."), where .. ": the Filters menu lacks the filters")
         click(menuEntry(fe, "Ungrouped (" .. #Wt.Items(sset, Wt.UNGROUPED) .. ")") or menuEntry(fe, "Ungrouped (0)"), "Ungrouped in the Filters menu")
         check(mv:Group() == Wt.UNGROUPED and mv.filtersButton:GetText() == "Filters (1)", where .. ": a group chosen in the menu should count in the button")
+        -- FAL-448: the menu also holds the subclasses, the quality, the level ranges, Usable and Exact name
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (category)")
+        check(menuEntry(fe, "Quality") and menuEntry(fe, "Required level...") and menuEntry(fe, "Item level...") and menuEntry(fe, "Usable") and menuEntry(fe, "Exact name"), where .. ": the Filters menu lacks the new filters")
+        click(menuEntry(fe, "Potion"), "Potion in the Filters menu"); tickSeconds(0.2)
+        check(mv.cat == 0 and mv.sub == 1 and mv.filtersButton:GetText() == "Filters (2)", where .. ": a subclass chosen in the menu should count once, got " .. tostring(mv.filtersButton:GetText()))
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (quality)")
+        click(menuEntry(fe, R.QualityName(2)), "quality in the Filters menu"); tickSeconds(0.2)
+        check(mv.fQuality == 2 and mv.filtersButton:GetText() == "Filters (3)", where .. ": a quality chosen in the menu should count in the button")
+        local popup, realShow = nil, StaticPopup_Show
+        StaticPopup_Show = function(which, text, _, data) popup = { which = which, text = text, data = data } end
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (level)")
+        click(menuEntry(fe, "Required level..."), "Required level in the Filters menu")
+        check(popup and popup.which == "AHLEDGER_MARKET_RANGE" and popup.text:find("10-40", 1, true), where .. ": Required level... did not ask for a range")
+        StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "10-40" end } }, popup.data); tickSeconds(0.2)
+        check(mv.fReqMin == 10 and mv.fReqMax == 40 and sset.marketReqMin == 10 and sset.marketReqMax == 40, where .. ": the range from the popup was not applied")
+        StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "" end } }, popup.data); tickSeconds(0.2)
+        check(mv.fReqMin == nil and mv.fReqMax == nil, where .. ": an empty range should clear the filter")
+        -- the popup starts with the range that is on now, and a range typed the wrong way round is the same range
+        mv:SetBounds("fReqMin", "fReqMax", 10, 40); tickSeconds(0.1)
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (level again)")
+        click(menuEntry(fe, "Required level..."), "Required level in the Filters menu (current)")
+        check(popup.data.current == "10-40", where .. ": the popup should start with the current range, got " .. tostring(popup.data.current))
+        local shownText
+        StaticPopupDialogs[popup.which].OnShow({ editBox = { SetText = function(_, t) shownText = t end } }, popup.data)
+        check(shownText == "10-40", where .. ": the popup's box should be filled with the current range, got " .. tostring(shownText))
+        StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "40-10" end } }, popup.data); tickSeconds(0.2)
+        check(mv.fReqMin == 10 and mv.fReqMax == 40, where .. ": 40-10 should be the range 10 to 40")
+        -- Clear filters is in the menu
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (clear)")
+        click(menuEntry(fe, "Clear filters"), "Clear filters in the Filters menu"); tickSeconds(0.2)
+        check(mv:FilterCount() == 0 and mv.fReqMin == nil and mv.fQuality == nil and sset.marketQuality == nil, where .. ": Clear filters in the menu should remove the filters")
+        StaticPopup_Show = realShow
         reset()
       end
       check(#items() >= 1, where .. ": no results")
       checkPage(where)
     end
   end
+
+  -- the three-pane layout at its smallest and with the largest text: the pane's views fit, the columns stay in the results
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    A.Mode.Set(true); goTo("Market", "market")
+    local W = 900
+    repeat W = W + 10; win:SetSize(W, 498); tickSeconds(0.1) until mv:Layout() == "wide" or W >= 1100
+    tickSeconds(0.4); checkNoErrors("market wide small " .. skin)
+    local where = skin .. " " .. W .. "x498 text 15 wide"
+    check(mv:Layout() == "wide", where .. ": layout " .. tostring(mv:Layout()))
+    checkPage(where)
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
+  check(#items() >= 1, "no results after the small-window checks")
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(true); goTo("Market", "market")
   A.DB.Get().scanDiff = {}; SDf.version = SDf.version + 1; A.ItemStats.Invalidate()
 

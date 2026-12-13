@@ -2,13 +2,14 @@
 -- materials sell for, in three views.
 --   Gathering: four tiles (gathers, value got, gold per hour, best place), the places (zones, the arrow opens their
 --     subzones) by gold per hour, and the selected place's detail: gold per hour per trip, six figures and the tabs
---     Items got, Trips and What to gather. Chips pick one gather kind.
+--     Items got, Trips and What to gather (price, sold a day, 7d trend, per day and a Confidence, high, medium or low;
+--     low rows are dimmed, the tooltip gives the reasons). Chips pick one gather kind.
 --   Mobs & Drops: four tiles (looted, coin, gold per hour, best mob), Where to farm (the mobs by gold per hour, Open
 --     world) over Find loot (what you looted, searched by name; with the Classic drop data, items you never looted),
 --     and the detail of the picked mob (its loot and its runs) or item (who drops it, you and Classic data).
 --   Materials: every herb, ore, leather, cloth, fish and elemental in Auctionator's price database, looted by you or not:
---     price, normal (14-day median), price against normal, 24h change, sold a day and the gold a day it makes, by gold a
---     day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
+--     price, normal (14-day median), price against normal, 24h change, 7d trend, sold a day, the gold a day it makes and a
+--     Confidence, by gold a day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
 -- The numbers come from Ledger/Farming.lua over the loot in the window's range and character filter, valued at today's
 -- prices after the AH cut (the vendor price when the item has none). The view is remembered in settings.farmingView.
 local A = AHLedger
@@ -18,7 +19,7 @@ local S = UI.Skin
 local C = S.C
 local U, Q, F = A.Util, A.Query, A.Farming
 
-local BAR_H = 24
+local function barH() return S.theme.btnH + 1 end -- the view buttons sit 1 px down; the skin sets their height
 local GAP = 4
 local CLASSIC_FIND = 20 -- Find loot: Classic items listed under the ones you looted, at most
 local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
@@ -43,6 +44,64 @@ end
 local function pct(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
 -- A drop rate: whole percent from 10%, one decimal under it (a 0.4% drop is not 0%).
 local function rate(v) return v >= 0.1 and pct(v) or string.format("%.1f%%", v * 100) end
+
+-- A change as a fraction, shown in percent with its sign: up green, down red; faded (a low-confidence row) all dim.
+local function signed(v, faded)
+  if not v then return S.Color("-", "dim") end
+  local p = math.floor(math.abs(v) * 100 + 0.5)
+  if p == 0 then return faded and S.Color("0%", "dim") or "0%" end
+  if faded then return S.Color((v > 0 and "+" or "-") .. p .. "%", "dim") end
+  return v > 0 and S.Color("+" .. p .. "%", "green") or S.Color("-" .. p .. "%", "red")
+end
+-- Low-confidence rows (Farming.Confidence) are dimmed, not hidden.
+local function fade(d, text) return d.conf == "low" and S.Color(text, "dim") or text end
+local CONF_COLOR = { high = "green", medium = "orange", low = "red" }
+local function confCell(d) return d.conf and S.Color(U.ConfText(d.conf), CONF_COLOR[d.conf]) or "" end
+-- The confidence of a row in its tooltip (a Skin.Tip): the level, then the reasons (days of history, volatility, sold a day, ...).
+local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red" }
+local function confTip(d, tip)
+  if not d.conf then return end
+  tip:Line(" ")
+  tip:Data(L["Confidence"], U.ConfText(d.conf), CONF_COLOR[d.conf])
+  for _, r in ipairs(F.Why(d.info)) do tip:Line(r.text, STATUS_COLOR[r.status] or "dim", true) end
+  if d.conf == "low" then tip:Line(L["A low confidence row is dimmed: its value a day may not hold."], "dim", true) end
+end
+
+-- The market read behind a row's trend and confidence (Farming.Confidence), memoised in `memo` so an item is read once:
+-- days with a price in the last Trust.LONG_DAYS, DealMath's volatility, demand and age of the price, Trust's 7-day trend
+-- and its market checks (statuses; the context stays for the tooltip's words). quality(id) -> DealMath.Quality or nil.
+local function assessor(now, quality, memo)
+  local H, M, T = A.History, A.Market, A.Trust
+  local db, day0 = A.DB.Get(), M.Day0()
+  local from = M.DayOf(now, day0) - T.LONG_DAYS + 1
+  return function(id)
+    local info = memo[id]
+    if info == nil then
+      local key = tostring(id)
+      local ctx = T.Build((db.candles or {})[key], H and H.History(key, from) or {}, now, day0)
+      local q = quality(id)
+      ctx.perDay = q and q.demand -- the market's sales: a busy item is not pushed, and a flood counts days of them
+      info = { days = ctx.days, sigma = q and q.sigma, demand = q and q.demand, age = q and q.age, change = ctx.change,
+        checks = T.Valuation(ctx, true), ctx = ctx } -- statuses now; the words when a tooltip asks (Farming.Why)
+      memo[id] = info
+    end
+    return info
+  end
+end
+
+-- The memo of those reads, one per item for as long as the price database (History.Stamp: a scan moves it) and the day
+-- stay the same; What to gather and Materials share it, so a scan or midnight makes both read again.
+local function assessReads(page, now)
+  local H, M = A.History, A.Market
+  local stamp = H and H.Stamp and H.Stamp() or 0
+  local today = M.DayOf(now, M.Day0())
+  local memo = page.assessMemo
+  if not (memo and memo.stamp == stamp and memo.today == today) then
+    memo = { stamp = stamp, today = today, reads = {} }
+    page.assessMemo = memo
+  end
+  return memo.reads
+end
 -- The Classic drop data (A.DropSources, Ledger/DropSources.lua), nil when it is missing or has no data.
 local function dropData()
   local DS = A.DropSources
@@ -65,10 +124,10 @@ local function pricer(db, now)
 end
 UI.FarmPricer = pricer -- the Ledger home prices today's farming the same way
 
--- A heading over a list: the title (uppercase, gold) and a dim note on the right.
+-- A heading over a list: the title (S.Heading, panel level, no rule: the list's frame has one) and a dim note on the right.
 local function heading(parent, title, note)
   local h = CreateFrame("Frame", nil, parent)
-  h.title = S.Label(h, title)
+  h.title = S.Heading(h, title, "panel", { rule = false })
   h.title:SetPoint("LEFT", h, "LEFT", 4, 0)
   h.note = S.Text(h, S.FONT_LABEL, "RIGHT", C.muted)
   h.note:SetPoint("RIGHT", h, "RIGHT", -4, 0)
@@ -91,11 +150,11 @@ local function detailHead(pane, sparkTip)
   h.spark:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -5)
   h.spark:EnableMouse(true)
   h.spark:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(sparkTip, 1, 1, 1)
-    if self.caption then GameTooltip:AddLine(self.caption, C.muted[1], C.muted[2], C.muted[3], true) end
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    tip:Title(sparkTip)
+    if self.caption then tip:Line(self.caption, "dim", true) end
+    tip:Show()
   end)
   h.spark:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   h.cap = S.Text(pane, S.FONT_LABEL, "RIGHT", C.muted)
@@ -185,18 +244,18 @@ function UI.CreateFarmingPage(parent, ctx)
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(BAR_H)
-  local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, 22, function() page:SetView("gathering") end), 84)
+  bar:SetHeight(barH())
+  local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, nil, function() page:SetView("gathering") end), 84)
   viewG:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
-  local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, 22, function() page:SetView("mobs") end), 100)
+  local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, nil, function() page:SetView("mobs") end), 100)
   viewM:SetPoint("LEFT", viewG, "RIGHT", 4, 0)
-  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, 22, function() page:SetView("materials") end), 76)
+  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, nil, function() page:SetView("materials") end), 76)
   viewT:SetPoint("LEFT", viewM, "RIGHT", 4, 0)
   page.viewButtons = { gathering = viewG, mobs = viewM, materials = viewT }
 
   local chipHost = CreateFrame("Frame", nil, bar)
   chipHost:SetAllPoints(bar)
-  local flow = S.Flow(chipHost, { gap = 4, maxLines = 1, btnH = 22 })
+  local flow = S.Flow(chipHost, { gap = 4, maxLines = 1 })
   local chips, chipItems = {}, {}
   page.kindChips = chips
   local function pickKind(k)
@@ -210,13 +269,16 @@ function UI.CreateFarmingPage(parent, ctx)
   for _, k in ipairs(F.KINDS) do chipKeys[#chipKeys + 1] = k end
   for _, k in ipairs(chipKeys) do
     local label = k == "all" and L["All"] or KIND_LABEL[k]
-    local b = S.FitWidth(S.Button(chipHost, label, 40, 22, function() pickKind(k ~= "all" and k or nil) end), 40)
+    local b = S.FitWidth(S.Button(chipHost, label, 40, nil, function() pickKind(k ~= "all" and k or nil) end), 40)
     b:SetSelected(k == "all")
     chips[k] = b
     chipItems[#chipItems + 1] = { b = b, label = label, selected = function() return (page.kind or "all") == k end,
       pick = function() pickKind(k ~= "all" and k or nil) end }
   end
   flow:Set(chipItems)
+  -- Show all on an empty Farming list: the gather kind (or Open world) the reason names, then the shared filters.
+  page.showAll = UI.ShowAllAction({ range = true, noAH = true }, function() pickKind(nil) end)
+  page.showAllMobs = UI.ShowAllAction({ range = true, noAH = true }, function() page.openWorld = false end)
 
   -- The Materials view's kind chips, in the same place on the toolbar.
   local mchipHost = CreateFrame("Frame", nil, bar)
@@ -231,7 +293,7 @@ function UI.CreateFarmingPage(parent, ctx)
   end
   for _, k in ipairs({ "all", unpack(F.MATERIAL_KINDS) }) do
     local label = k == "all" and L["All"] or MATERIAL_LABEL[k]
-    local b = S.FitWidth(S.Button(mchipHost, label, 40, 22, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
+    local b = S.FitWidth(S.Button(mchipHost, label, 40, nil, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
     b:SetSelected(k == "all")
     mchips[k] = b
     mchipItems[#mchipItems + 1] = { b = b, label = label, selected = function() return (page.mkind or "all") == k end,
@@ -262,13 +324,14 @@ function UI.CreateFarmingPage(parent, ctx)
   whereHead:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, 0)
 
   local function placeTip(d, tip)
+    tip = S.TipOn(tip)
     local p = d.place
-    tip:AddLine(" ")
-    tip:AddLine(zoneName(p.zone) .. (d.sub and (" \194\187 " .. subName(p.subzone)) or ""), C.gold[1], C.gold[2], C.gold[3], true)
-    tip:AddDoubleLine(L["Gathers"], tostring(p.gathers), 0.8, 0.8, 0.8, 1, 1, 1)
-    tip:AddDoubleLine(L["Time"], minutes(p.secs), 0.8, 0.8, 0.8, 1, 1, 1)
-    tip:AddDoubleLine(L["Gold/hour"], money(p.gph), 0.8, 0.8, 0.8, 1, 1, 1)
-    if p.few then tip:AddLine(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS), C.muted[1], C.muted[2], C.muted[3], true) end
+    tip:Line(" ")
+    tip:Line(zoneName(p.zone) .. (d.sub and (" \194\187 " .. subName(p.subzone)) or ""), "gold", true)
+    tip:Data(L["Gathers"], tostring(p.gathers))
+    tip:Data(L["Time"], minutes(p.secs))
+    tip:Data(L["Gold/hour"], money(p.gph))
+    if p.few then tip:Line(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS), "dim", true) end
   end
   -- The name alone (the tooltip names the zone and subzone whole); the "few" flag sits in the Gathers column.
   local function whereText(d)
@@ -298,7 +361,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.place.gph) end },
   }
   local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 40,
-    dropAnySize = true, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
+    dropAnySize = true, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
     onSort = function() page:Refresh() end,
     onClick = function(d, button) if button ~= "RightButton" then page:Select(d.place.zone, d.sub and d.place.subzone or nil) end end,
     isSelected = function(d)
@@ -318,7 +381,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local tabDefs = { { "items", L["Items got"] }, { "trips", L["Trips"] }, { "what", L["What to gather"] } }
   local tabs = {}
   for i, td in ipairs(tabDefs) do
-    local b = S.FitWidth(S.Button(right, td[2], 60, 20, function() page:SetTab(td[1]) end), 60)
+    local b = S.FitWidth(S.Button(right, td[2], 60, nil, function() page:SetTab(td[1]) end), 60)
     if i == 1 then b:SetPoint("TOPLEFT", stats[4].value, "BOTTOMLEFT", 0, -6)
     else b:SetPoint("LEFT", tabs[tabDefs[i - 1][1]], "RIGHT", 4, 0) end
     tabs[td[1]] = b
@@ -335,7 +398,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "each", title = L["Each"], width = 60, align = "RIGHT", text = function(d) return money(d.each) end },
     { key = "value", title = L["Worth now"], width = 70, align = "RIGHT", text = function(d) return money(d.value) end },
     { key = "share", title = L["Share"], width = 46, align = "RIGHT", text = function(d) return pct(d.share) end },
-  }, { id = "farming.items", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
+  }, { id = "farming.items", sortKey = "value", sortAsc = false, rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
     onSort = function() page:RefreshDetail() end, onItemOpen = function(d) UI.OpenItem(d.itemID) end })
   local tripsList = UI.CreateList(right, {
     { key = "start", title = L["Trip"], weight = 1, firstAsc = false, text = function(d) return date("%m/%d %H:%M", d.start) end },
@@ -343,19 +406,28 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "gathers", title = L["Gathers"], width = 50, align = "RIGHT", drop = 1, text = function(d) return tostring(d.gathers) end },
     { key = "value", title = L["Value"], width = 58, align = "RIGHT", text = function(d) return money(d.value) end },
     { key = "gph", title = L["Gold/hour"], width = 66, align = "RIGHT", text = function(d) return money(d.gph) end },
-  }, { id = "farming.trips", sortKey = "start", sortAsc = false, rowH = 22, minFlex = 84, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
+  }, { id = "farming.trips", sortKey = "start", sortAsc = false, rowH = 22, minFlex = 84, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
     onSort = function() page:RefreshDetail() end })
   local whatList = UI.CreateList(right, {
     { key = "item", title = L["Item"], weight = 40, kind = "item", nosort = true,
-      text = function(d) return d.span and S.Color(L["Worth gathering elsewhere"]:upper(), "label") or nil end },
-    { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return not d.span and money(d.price) or "" end },
-    { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true,
-      text = function(d) return d.span and "" or d.perDay and string.format("%.1f", d.perDay) or S.Color("-", "dim") end },
-    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and money(d.gold) or "" end },
-  }, { id = "farming.what", sortKey = "none", rowH = 22, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end,
+      text = function(d)
+        if d.span then return S.Color(L["Worth gathering elsewhere"]:upper(), "label") end
+        return d.conf == "low" and S.Color(d.itemName or "?", "dim") or S.ItemName(d.itemName, d.itemID, d.link)
+      end },
+    { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.price)) or "" end },
+    { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true, drop = 1,
+      text = function(d) return d.span and "" or d.perDay and fade(d, string.format("%.1f", d.perDay)) or S.Color("-", "dim") end },
+    { key = "trend", title = L["7d"], width = 46, align = "RIGHT", nosort = true, drop = 2,
+      text = function(d) return not d.span and signed(d.trend, d.conf == "low") or "" end },
+    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.gold)) or "" end },
+    { key = "conf", title = L["Confidence"], width = 78, nosort = true, text = function(d) return not d.span and confCell(d) or "" end },
+  }, { id = "farming.what", sortKey = "none", rowH = 22, minFlex = 100, dropAnySize = true,
+    emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
     isSelected = function(d) return d.here == true end, onItemOpen = function(d) if d.itemID then UI.OpenItem(d.itemID) end end,
     onTooltip = function(d, tip)
-      if d.here then tip:AddLine(L["You gathered it here."], C.green[1], C.green[2], C.green[3]) end
+      tip = S.TipOn(tip)
+      if d.here then tip:Good(L["You gathered it here."]) end
+      confTip(d, tip)
     end })
   local detailLists = { items = itemsList, trips = tripsList, what = whatList }
   for _, l in pairs(detailLists) do
@@ -392,7 +464,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local farmHead = heading(farmBox, L["Where to farm"], L["gold per hour"])
   farmHead:SetPoint("TOPLEFT", farmBox, "TOPLEFT", 0, 0)
   farmHead:SetPoint("TOPRIGHT", farmBox, "TOPRIGHT", 0, 0)
-  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, 20, function()
+  local worldChip = S.FitWidth(S.Button(farmBox, L["Open world"], 80, nil, function()
     page.openWorld = not page.openWorld
     page:Refresh()
   end), 80)
@@ -401,14 +473,15 @@ function UI.CreateFarmingPage(parent, ctx)
 
   local function faded(d, text) return d.mob.few and S.Color(text, "dim") or text end
   local function mobTip(d, tip)
+    tip = S.TipOn(tip)
     local m = d.mob
-    tip:SetText(m.name, 1, 1, 1)
-    tip:AddDoubleLine(L["Kills"], tostring(m.kills), 0.8, 0.8, 0.8, 1, 1, 1)
-    tip:AddDoubleLine(L["Coin"], money(m.coin), 0.8, 0.8, 0.8, 1, 1, 1)
-    tip:AddDoubleLine(L["Drops"], money(m.value), 0.8, 0.8, 0.8, 1, 1, 1)
-    tip:AddDoubleLine(L["Per kill"], money(m.perKill), 0.8, 0.8, 0.8, 1, 1, 1)
-    if m.inst then tip:AddLine(L["Killed in an instance"], C.muted[1], C.muted[2], C.muted[3]) end
-    if m.few then tip:AddLine(L["Fewer than %d kills: the rate may not hold."]:format(F.FEW_KILLS), C.muted[1], C.muted[2], C.muted[3], true) end
+    tip:Title(m.name)
+    tip:Data(L["Kills"], tostring(m.kills))
+    tip:Data(L["Coin"], money(m.coin))
+    tip:Data(L["Drops"], money(m.value))
+    tip:Data(L["Per kill"], money(m.perKill))
+    if m.inst then tip:Line(L["Killed in an instance"], "dim") end
+    if m.few then tip:Line(L["Fewer than %d kills: the rate may not hold."]:format(F.FEW_KILLS), "dim", true) end
   end
   -- The name alone (the row's tooltip names the mob whole); the "few" flag sits in the Kills column, which grows to
   -- fit it, so a long name never cuts it off (as Gathers does for the places).
@@ -420,7 +493,7 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "secs", title = L["Time"], width = 56, align = "RIGHT", text = function(d) return faded(d, minutes(d.mob.secs)) end },
     { key = "gph", title = L["Gold/hour"], width = 74, align = "RIGHT", text = function(d) return money(d.mob.gph) end },
   }, { id = "farming.mobs", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 120, emptyText = L["No mobs match these filters."],
-    emptyHint = function() return page:EmptyHint(true) end,
+    emptyHint = function() return page:EmptyHint(true) end, emptyAction = page.showAllMobs,
     onSort = function() page:RefreshMobs() end, onTooltip = mobTip,
     onClick = function(d, button) if button ~= "RightButton" then page:SelectMob(d.mob.name) end end,
     isSelected = function(d) local p = page.pick; return p ~= nil and p.kind == "mob" and p.name == d.mob.name end })
@@ -466,7 +539,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local mTabDefs = { { "loot", L["Loot"] }, { "runs", L["Runs"] } }
   local mTabs = {}
   for i, td in ipairs(mTabDefs) do
-    local b = S.FitWidth(S.Button(mRight, td[2], 60, 20, function() page:SetMobTab(td[1]) end), 60)
+    local b = S.FitWidth(S.Button(mRight, td[2], 60, nil, function() page:SetMobTab(td[1]) end), 60)
     if i == 1 then b:SetPoint("TOPLEFT", mHead.stats[4].value, "BOTTOMLEFT", 0, -6)
     else b:SetPoint("LEFT", mTabs[mTabDefs[i - 1][1]], "RIGHT", 4, 0) end
     mTabs[td[1]] = b
@@ -493,10 +566,11 @@ function UI.CreateFarmingPage(parent, ctx)
     onSort = function() page:RefreshDetailMobs() end, onClick = pickItem,
     onItemOpen = function(d) UI.OpenItem(d.itemID) end,
     onTooltip = function(d, tip)
-      if d.n then tip:AddLine(L["%d of %d kills"]:format(d.n, d.m), 0.8, 0.8, 0.8) end
+      tip = S.TipOn(tip)
+      if d.n then tip:Line(L["%d of %d kills"]:format(d.n, d.m)) end
       if d.classic then
-        tip:AddLine(L["You looted it on %d of %d kills."]:format(d.got, d.m), 0.8, 0.8, 0.8)
-        tip:AddLine(L["Drop % is original Classic's data."], C.muted[1], C.muted[2], C.muted[3], true)
+        tip:Line(L["You looted it on %d of %d kills."]:format(d.got, d.m))
+        tip:Line(L["Drop % is original Classic's data."], "dim", true)
       end
     end })
   local runsList = UI.CreateList(mRight, {
@@ -550,16 +624,14 @@ function UI.CreateFarmingPage(parent, ctx)
   local matBar = CreateFrame("Frame", nil, matView)
   matBar:SetPoint("TOPLEFT", matView, "TOPLEFT", 0, 0)
   matBar:SetPoint("TOPRIGHT", matView, "TOPRIGHT", 0, 0)
-  matBar:SetHeight(BAR_H)
-  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, 22, function() page:WatchMaterials() end), 90)
+  matBar:SetHeight(barH())
+  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, nil, function() page:WatchMaterials() end), 90)
   watchBtn:SetPoint("TOPRIGHT", matBar, "TOPRIGHT", 0, -1)
   page.watchButton = watchBtn
   watchBtn:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(L["Watch these"], 1, 0.82, 0)
-    GameTooltip:AddLine(L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."], 1, 1, 1, true)
-    GameTooltip:Show()
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    tip:Title(L["Watch these"], "gold"):Line(L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."], "white", true):Show()
   end)
   watchBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local matNote = S.Text(matBar, S.FONT_SMALL, "LEFT", C.muted)
@@ -578,34 +650,31 @@ function UI.CreateFarmingPage(parent, ctx)
     end
     return n
   end
-  local function plain(v, fmt) return v and string.format(fmt, v) or S.Color("-", "dim") end
-  -- A change as a fraction, shown in percent with its sign: up green, down red.
-  local function signed(v)
-    if not v then return S.Color("-", "dim") end
-    local p = math.floor(math.abs(v) * 100 + 0.5)
-    if p == 0 then return "0%" end
-    return v > 0 and S.Color("+" .. p .. "%", "green") or S.Color("-" .. p .. "%", "red")
-  end
+  local function plain(v, fmt, d) return v and fade(d, string.format(fmt, v)) or S.Color("-", "dim") end
   local matCols = {
     { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true,
-      text = function(d) return S.ItemName(matName(d) or "?", d.itemID) end },
+      text = function(d) return d.conf == "low" and S.Color(matName(d) or "?", "dim") or S.ItemName(matName(d) or "?", d.itemID) end },
     { key = "kind", title = L["Type"], width = 84, firstAsc = true, drop = 4,
       text = function(d) return S.Color(MATERIAL_LABEL[d.kind] or "", "muted") end },
-    { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return money(d.price) end },
-    { key = "normal", title = L["Normal"], width = 66, align = "RIGHT", text = function(d) return money(d.normal) end },
-    { key = "vs", title = L["vs normal"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs) end },
-    { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100) end },
-    { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f") end },
-    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", text = function(d) return money(d.gold) end },
-    { key = "got", title = L["Looted"], width = 60, align = "RIGHT", drop = 1, text = function(d) return d.got and tostring(d.got) or S.Color("-", "dim") end },
+    { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.price)) end },
+    { key = "normal", title = L["Normal"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.normal)) end },
+    { key = "vs", title = L["vs normal"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs, d.conf == "low") end },
+    { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100, d.conf == "low") end },
+    { key = "trend", title = L["7d"], width = 46, align = "RIGHT", drop = 3, text = function(d) return signed(d.trend, d.conf == "low") end },
+    { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f", d) end },
+    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", text = function(d) return fade(d, money(d.gold)) end },
+    { key = "conf", title = L["Confidence"], width = 78, text = function(d) return confCell(d) end },
+    { key = "got", title = L["Looted"], width = 60, align = "RIGHT", drop = 1, text = function(d) return d.got and fade(d, tostring(d.got)) or S.Color("-", "dim") end },
   }
   local matList = UI.CreateList(matView, matCols, { id = "farming.materials", sortKey = "gold", sortAsc = false, rowH = 22,
     minFlex = 110, dropAnySize = true, emptyText = L["No prices for these yet. Scan the Auction House."],
     onSort = function() page:RefreshMaterials() end, onItemOpen = function(d) UI.OpenItem(d.itemID) end,
     onTooltip = function(d, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["Per day is the normal price after the AH cut times what sells a day."], C.muted[1], C.muted[2], C.muted[3], true)
-      if d.got then tip:AddLine(L["You looted %d in this range."]:format(d.got), C.green[1], C.green[2], C.green[3]) end
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["Per day is the normal price after the AH cut times what sells a day."], "dim", true)
+      if d.got then tip:Good(L["You looted %d in this range."]:format(d.got)) end
+      confTip(d, tip)
     end })
   matList.frame:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, -2)
   matList.frame:SetPoint("BOTTOMRIGHT", matView, "BOTTOMRIGHT", 0, 0)
@@ -615,13 +684,14 @@ function UI.CreateFarmingPage(parent, ctx)
   -- ## Layout ------------------------------------------------------------------------------------------------------
   function page:Layout()
     local w = bar:GetWidth() or 0
+    if math.abs((bar:GetHeight() or 0) - barH()) > 0.5 then bar:SetHeight(barH()) end
     local left = viewG:GetWidth() + 4 + viewM:GetWidth() + 4 + viewT:GetWidth() + 12
     chipHost:SetShown(self.view == "gathering")
     mchipHost:SetShown(self.view == "materials")
     if self.view == "gathering" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     if self.view == "materials" and w > 0 then mflow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     matNote:SetWidth(math.max(60, (matBar:GetWidth() or 0) - (watchBtn:IsShown() and watchBtn:GetWidth() + 16 or 0) - 8))
-    matBar:SetHeight(math.max(BAR_H, math.ceil(matNote:GetStringHeight() or 0) + 10))
+    matBar:SetHeight(math.max(barH(), math.ceil(matNote:GetStringHeight() or 0) + 10))
     kpiRow:SetHeight(S.KpiHeight("dense"))
     mKpi:SetHeight(S.KpiHeight("dense"))
     for _, h in ipairs({ whereHead, farmHead, lootHead }) do h:Fit() end
@@ -806,12 +876,15 @@ function UI.CreateFarmingPage(parent, ctx)
       list:SetRows(rows)
     else
       local Mk = A.Market
+      local now = time() -- the reads follow a scan or midnight (assessReads), not the loot data's age
+      local function quality(id)
+        local ok, q = pcall(A.DealMath.Quality, id, now)
+        return ok and q or nil
+      end
       local W = F.WhatToGather(D.G, sc, {
-        price = function(id) return Mk.HeldValue(tostring(id), D.now, A.DB.Get()) end,
-        demand = function(id)
-          local ok, q = pcall(A.DealMath.Quality, id, D.now)
-          return ok and q and q.demand or nil
-        end })
+        price = function(id) return Mk.HeldValue(tostring(id), now, A.DB.Get()) end,
+        demand = function(id) local q = quality(id); return q and q.demand or nil end,
+        assess = assessor(now, quality, assessReads(self, now)) })
       local rows = {}
       for _, r in ipairs(W.here) do r.here = true; rows[#rows + 1] = itemRow(r.itemID, r) end
       if #W.elsewhere > 0 then rows[#rows + 1] = { span = "item", noIcon = true } end
@@ -1096,8 +1169,11 @@ function UI.CreateFarmingPage(parent, ctx)
       end
       return lastQ
     end
+    -- the market read behind 7d and Confidence: shared with What to gather, one per item (assessReads)
+    local reads = assessReads(self, now)
     c = { items = items, now = now, rows = F.Gatherables(items, {
       afterCut = M.AfterCut,
+      assess = assessor(now, quality, reads),
       price = function(id) local q = quality(id); return q and q.current end,
       demand = function(id) local q = quality(id); return q and q.demand end,
       normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
@@ -1114,6 +1190,8 @@ function UI.CreateFarmingPage(parent, ctx)
     if key == "item" then
       for _, r in ipairs(rows) do r.sortName = (A.Market.NameOf(r.itemID) or ""):lower() end
       key = "sortName"
+    elseif key == "conf" then
+      key = "confRank"
     elseif key == "kind" then
       for _, r in ipairs(rows) do r.sortName = (MATERIAL_LABEL[r.kind] or ""):lower() end
       key = "sortName"
