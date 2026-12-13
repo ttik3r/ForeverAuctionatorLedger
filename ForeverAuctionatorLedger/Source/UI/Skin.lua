@@ -773,11 +773,16 @@ end
 
 -- ## Badge ----------------------------------------------------------------------
 
--- Type pill: the type's label in its colour over a 20% tint of it, a 2 px left edge in the colour, no border.
+-- Type pill: the type's label in its colour over a 20% tint of it, a 2 px left edge in the colour, no border. A 40%
+-- black under the tint keeps the label readable on light panels (Classic's marble).
 -- badge:SetKind("sold" | "bought" | ... | an Other kind ("quest", "loot", ...)).
+local BADGE_UNDER = { 0, 0, 0, 0.4 }
 function S.Badge(parent, w)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(w or 62, 16)
+  b.under = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+  b.under:SetAllPoints()
+  setColor(b.under, BADGE_UNDER)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
   b.edge = b:CreateTexture(nil, "BORDER")

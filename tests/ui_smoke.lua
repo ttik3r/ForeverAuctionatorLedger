@@ -672,24 +672,56 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
   A.UI.Settings().range = saved; A.Mode.Set(false); A.Data.Changed(); tickSeconds(0.3)
 end
-do -- FAL-457/458: a source's colour is its skin's category colour, never the gain, loss or accent colour; every skin
-  -- draws the KPI accent bar
+do -- FAL-457/458: a source's colour is its skin's category colour, apart from the gain, loss, accent and AH badge
+  -- colours and from the other categories; badges and the KPI accent bar follow a live skin switch
   local Sk = A.UI.Skin
-  local function same(a, b) return math.abs(a[1] - b[1]) + math.abs(a[2] - b[2]) + math.abs(a[3] - b[3]) < 0.06 end
+  local function far(a, b) -- RGB distance on the 0-255 scale
+    local dr, dg, db = (a[1] - b[1]) * 255, (a[2] - b[2]) * 255, (a[3] - b[3]) * 255
+    return math.sqrt(dr * dr + dg * dg + db * db) >= 30
+  end
+  local function rgbIs(t, c) return t and math.abs(t[1] - c[1]) + math.abs(t[2] - c[2]) + math.abs(t[3] - c[3]) < 0.01 end
+  local cats = { "catAh", "catMail", "catTrade", "catQuest", "catVendor", "catLoot", "catSpend", "catOther" }
   local keys = { "ah", "rest" }
   for _, k in ipairs(A.Other.KINDS) do keys[#keys + 1] = k.key end
+  local otherBadge
   for _, skin in ipairs(A.UI.Themes.order) do
     Sk.SetTheme(skin); tickSeconds(0.3)
     local C = Sk.C
+    for i, tok in ipairs(cats) do
+      for _, sem in ipairs({ "green", "red", "gold", "accent", "blue", "orange", "grey" }) do
+        check(C[sem] == nil or far(C[tok], C[sem]), skin .. ": " .. tok .. " is too close to " .. sem)
+      end
+      for j = i + 1, #cats do check(far(C[tok], C[cats[j]]), skin .. ": " .. tok .. " is too close to " .. cats[j]) end
+    end
     for _, k in ipairs(keys) do
       local c = Sk.CatColor(k)
-      check(not same(c, C.green) and not same(c, C.red) and not same(c, C.gold),
-        skin .. ": the colour of source " .. k .. " reads as gain, loss or the accent")
+      local isCat = false
+      for _, tok in ipairs(cats) do if c == C[tok] then isCat = true end end
+      check(isCat, skin .. ": source " .. k .. " has no category colour")
     end
-    local ahRow
-    for _, r in ipairs(lp.sourceRows) do if r.d and r.d.key == "ah" then ahRow = r end end
-    check(ahRow and ahRow.dot._ahlC == C.catAh, skin .. ": the Auction house dot is not the AH category colour")
-    check(lp.tiles[1].accent:IsShown(), skin .. ": the KPI tile has no accent bar")
+    local ahRow, outRow
+    for _, r in ipairs(lp.sourceRows) do
+      if r:IsShown() and r.d then
+        if r.d.key == "ah" then ahRow = r end
+        if not outRow and (r.d.out or 0) > 0 and not r.d.excluded then outRow = r end
+      end
+    end
+    check(ahRow and ahRow.dot._ahlC == C.catAh and rgbIs(ahRow.dot._color, C.catAh), skin .. ": the Auction house dot is not the AH category colour")
+    check(outRow and outRow.out:GetText():find("|c" .. Sk.Hex(C.muted), 1, true),
+      skin .. ": the Out column of Where gold came from is not muted")
+    local ahTile
+    for _, tile in ipairs(lp.tiles) do if tile._accent == "catAh" then ahTile = tile end end
+    local ax = ahTile and select(4, ahTile.accent:GetPoint(1))
+    check(ahTile and rgbIs(ahTile.accent._color, C.catAh) and ax == (Sk.theme.panel and Sk.theme.panel.w or 1),
+      skin .. ": the On the AH tile's accent bar is not the AH colour inside the panel border")
+    if not otherBadge then
+      for _, r in ipairs(lp.recentRows) do
+        if not otherBadge and r.badge and A.Other.KIND_NAME[r.badge._kind or ""] then otherBadge = r.badge end
+      end
+    end
+    local kc = otherBadge and Sk.CatColor(otherBadge._kind)
+    check(otherBadge and rgbIs(otherBadge.bg._color, kc) and rgbIs(otherBadge.edge._color, kc),
+      skin .. ": a source badge's tint does not follow the skin")
   end
   Sk.SetTheme("stone"); tickSeconds(0.3)
 end

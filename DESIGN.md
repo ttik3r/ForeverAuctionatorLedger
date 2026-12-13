@@ -45,7 +45,7 @@ colors:
   classic-red: "#ff6a5a"
   classic-blue: "#5aa0f0"
   classic-orange: "#ff9a3a"
-  classic-grey: "#a09c90"
+  classic-grey: "#b4afa2"
   classicdark-bg: "#0c0c0e"
   classicdark-panel: "#141416"
   classicdark-side: "#101012"
@@ -165,7 +165,7 @@ One ledger, several skins. Stone is dark slate with bronze bevels and gold headi
 - Helpers attached to a default Blizzard window follow the Fixed Blizzard Rule below. Other helpers keep a fixed skin or follow the selected one.
 - Blizzard frame outside, addon skin inside.
 - Text size scales all UI. Layouts hold at minimum window size (840 x 498) and largest text size.
-- Semantic colours (green gain, red loss, blue, orange, grey) are in every theme and carry meaning, not decoration. Category colours (below) name a source of gold and never reuse green, red or the accent.
+- Semantic colours (green gain, red loss, blue, orange, grey) are in every theme and carry meaning, not decoration. Category colours (below) name a source of gold and stay apart from green, red, the accent, the AH badge colours and each other.
 
 ## Colors
 
@@ -176,14 +176,14 @@ One colour per source of gold, set per skin (`cats()` in Themes.lua) and read th
 
 | Token | Sources | Stone | Classic, Classic dark | Terminal, EllesmereUI |
 |---|---|---|---|---|
-| catAh | Auction house | #6fa8dc | #64a8ff | #8e9cff |
-| catMail | Mail | #a68fe3 | #b49cff | #c48cf2 |
-| catTrade | Trades | #5db7a9 | #5fd3c6 | #4fc9c0 |
-| catQuest | Questing | #d9ad4a | #f2b84b | #e8c25a |
-| catVendor | Vendors | #c4b393 | #d6cdb4 | #b8bccb |
-| catLoot | Looting | #d98a52 | #ff9d5c | #f0a348 |
-| catSpend | Repairs, taxis, trainers, respecs | #d47b9b | #f07fae | #e27aa8 |
-| catOther | Transfers, other, everything but the AH | #8d8f96 | #a09c90 | #7d8294 |
+| catAh | Auction house | #6cc3ef | #72c0f8 | #3c9add |
+| catMail | Mail | #c08ae0 | #d09cff | #c991f0 |
+| catTrade | Trades | #5db7a9 | #5fd3c6 | #68c59a |
+| catQuest | Questing | #dcc77a | #e8d878 | #ebc65c |
+| catVendor | Vendors | #b8c08e | #c2cc8a | #cbbd96 |
+| catLoot | Looting | #cc8868 | #db9470 | #cf8a74 |
+| catSpend | Repairs, taxis, trainers, respecs | #d47b9b | #f07fae | #e278ad |
+| catOther | Transfers, other, everything but the AH | #b0b4c4 | #b8bccc | #bcc8d0 |
 
 ### Stone
 - **Slate View** (#2a2d33): window view background, under a rock tile tinted (0.50, 0.52, 0.60, 0.35).
@@ -205,7 +205,7 @@ One colour per source of gold, set per skin (`cats()` in Themes.lua) and read th
 - Nav bar rgba(0,0,0,0.55), field rgba(0,0,0,0.5) with edge rgba(255,255,255,0.18).
 - Button tints: fill rgba(255,255,255,0.04), selected rgba(255,209,0,0.2), text (#b3ad9c), selected text white, bevel light and dark rgba(255,255,255,0.14). Real buttons are the stock red `UIPanelButtonTemplate`.
 - Grid rgba(255,255,255,0.09), row line 6% white, row hover rgba(255,230,153,0.08).
-- Semantic: green (#4fe070), red (#ff6a5a), blue (#5aa0f0), orange (#ff9a3a), grey (#a09c90).
+- Semantic: green (#4fe070), red (#ff6a5a), blue (#5aa0f0), orange (#ff9a3a), grey (#b4afa2).
 
 ### Classic dark
 Classic's tables and code path (native red buttons, portrait, plaque) with the marble off.
@@ -290,7 +290,7 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 - **Classic:** portrait plus compact near-black plaque (gradient #1c1d22 to #0b0b0e) in the stock grey tooltip border (0.62, 0.62, 0.64), gold title (255, 209, 0), height 26, min width 170, pad 40, y 13.
 - **Terminal, EllesmereUI:** `chrome.flat`: the template's border and title bar give way to a flat panel with a slim title bar of the addon's own (22 px), title in `normal` font. No portrait, no plaque.
 - Item icons: 1 px white edge at 18%, texture cropped 7% on each side. (Themes.lua lists an `iconQuality` flag for a quality-coloured edge; no theme sets it.)
-- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour over a 20% tint of it with a 2 px left edge in the colour, no border, on every skin. Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
+- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour over a 20% tint of it with a 2 px left edge in the colour, over 40% black so the label reads on Classic's marble, no border, on every skin. Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
 
 ## Components
 
