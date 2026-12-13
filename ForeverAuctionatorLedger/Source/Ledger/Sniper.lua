@@ -73,7 +73,6 @@ S.SENT_TIMEOUT = 30    -- seconds a sent commodity purchase waits for COMMODITY_
 S.WHEEL_PAUSE = 0.6    -- seconds with no wheel tick (and since the quote) before a wheel tick may confirm
 S.MAX_AGE_DAYS = 3     -- an item whose Auctionator price is older than this is not searched
 
-local open = false
 local callbacks = {}
 local provider
 local scan                    -- running scan or nil
@@ -87,12 +86,8 @@ local lastWheel               -- GetTime of the last wheel tick over the results
 local hitsVersion = 0
 
 local function now() return (GetTime or time)() end
-local function cah() return type(C_AuctionHouse) == "table" and C_AuctionHouse or nil end
-local function callApi(name, ...)
-  local api = cah()
-  if not (api and type(api[name]) == "function") then return false, "missing" end
-  return pcall(api[name], ...)
-end
+local AS = A.AHSearch
+local callApi, hasApi, throttled, sorts = AS.Call, AS.Has, AS.Throttled, AS.Sorts
 -- The English status codes the scan and buy calls answer with, in the player's language (ReasonText).
 local REASON_TEXT = { missing = L["missing"], ["no scan"] = L["no scan"], ["no scan started"] = L["no scan started"],
   ["waiting for results"] = L["waiting for results"], throttled = L["throttled"], done = L["done"],
@@ -103,7 +98,6 @@ function S.ReasonText(why)
   if id then return L["searching %s"]:format(id) end
   return REASON_TEXT[why] or tostring(why)
 end
-local function hasApi(name) local api = cah(); return api ~= nil and type(api[name]) == "function" end
 
 local function isID(v) return type(v) == "number" and v > 0 and v == math.floor(v) and v < 1e9 end
 local function isMoney(v) return type(v) == "number" and v >= 1 and v == math.floor(v) and v < 1e12 end
@@ -168,9 +162,7 @@ end
 -- that offer an AH search (the Disenchant and Vendor deal rows) fall back to the shopping list when this is false.
 function S.Ready()
   if not A.Modules.On("sniper") then return false end
-  if open then return true end
-  local ok, shown = pcall(function() return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
-  return ok and shown == true
+  return AS.Open()
 end
 
 local function guard()
@@ -427,20 +419,6 @@ function S.Hits()
   return out
 end
 
-local function throttled()
-  if hasApi("IsThrottledMessageSystemReady") then
-    local ok, ready = callApi("IsThrottledMessageSystemReady")
-    if ok and ready == false then return true end
-  end
-  return false
-end
-
-local function sorts()
-  local E = type(Enum) == "table" and Enum.AuctionHouseSortOrder
-  if E and E.Price then return { { sortOrder = E.Price, reverseSort = false } } end
-  return {}
-end
-
 -- One click = at most one search. Returns true, "searching <id>" when a search went out; false,
 -- reason otherwise ("done" when the queue is finished, "waiting" / "throttled" when to click later).
 function S.Step()
@@ -448,6 +426,8 @@ function S.Step()
   if not ok then return false, why end
   local st = scan
   if not st or st.done then return false, st and "done" or "no scan started" end
+  -- an Undercut scan search waits for its answer: the two read the same search events by item id
+  if A.UndercutScan and A.UndercutScan.Busy() then return false, "waiting for results" end
   if st.awaiting then
     if now() - st.awaiting.t < S.SEARCH_TIMEOUT then return false, "waiting for results" end
     st.failed = st.failed + 1 -- unanswered: give the item up and move on
@@ -1111,6 +1091,14 @@ function S.Pending()
     why = p.why, offer = p.offer }
 end
 
+-- True while a Sniper search or an auction's purchase check waits for its answer: UndercutScan.Press holds its own
+-- searches then, since both read ITEM_SEARCH_RESULTS_UPDATED by item id.
+function S.Busy()
+  local st, p = scan, pending
+  if st and not st.done and st.awaiting and now() - st.awaiting.t < S.SEARCH_TIMEOUT then return true end
+  return p ~= nil and p.status == "waiting" and now() - (p.t or 0) < S.SEARCH_TIMEOUT
+end
+
 -- { itemID, reason } of the last single auction dropped at its re-check ("no longer listed", "price rose"), or nil.
 function S.LastReject() return lastReject end
 
@@ -1127,10 +1115,9 @@ local function reset()
   scan, pending, lastWheel = nil, nil, nil
 end
 
-A.Events.Register("AUCTION_HOUSE_SHOW", function() open = true; fire("open") end)
+A.Events.Register("AUCTION_HOUSE_SHOW", function() fire("open") end)
 
 A.Events.Register("AUCTION_HOUSE_CLOSED", function()
-  open = false
   local had = scan ~= nil or pending ~= nil
   reset()
   if had then fire("closed") end

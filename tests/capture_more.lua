@@ -333,11 +333,15 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("TRADE_SKILL_CLOSE")
 
   -- ## Own-auction snapshot
-  local owned = { { auctionID = 5, itemKey = { itemID = 10 }, quantity = 3, buyoutAmount = 900, timeLeftSeconds = 7200, status = 0 },
-    { auctionID = 6, itemKey = { itemID = 11 }, quantity = 1, buyoutAmount = 50, timeLeftSeconds = 100, status = 1 }, "junk" }
+  local owned = { { auctionID = 5, itemKey = { itemID = 10, itemLevel = 33, itemSuffix = 7 }, itemLink = "|Hitem:10::::::7|h[Ten]|h",
+      quantity = 3, buyoutAmount = 900, timeLeftSeconds = 7200, status = 0 },
+    { auctionID = 6, itemKey = { itemID = 11 }, quantity = 1, buyoutAmount = 50, timeLeftSeconds = 100, status = 1, bidder = "Bidder-1" }, "junk" }
   local snap = OW.Snapshot(owned)
   eq(#snap, 2, "junk entries skipped"); eq(snap[1].itemID, 10, "snapshot item"); eq(snap[1].qty, 3, "snapshot qty"); eq(snap[1].buyout, 900, "snapshot buyout")
   eq(snap[1].timeLeftSeconds, 7200, "snapshot time left"); eq(snap[2].status, 1, "snapshot status"); eq(snap[1].auctionID, 5, "snapshot auction id")
+  eq(snap[1].ilvl, 33, "snapshot item level"); eq(snap[1].suffix, 7, "snapshot suffix")
+  eq(snap[1].link, "|Hitem:10::::::7|h[Ten]|h", "snapshot link"); eq(snap[1].bid, nil, "no bid")
+  eq(snap[2].bid, true, "an auction with a bidder has a bid"); eq(snap[2].ilvl, nil, "no item level when the key has none")
   eq(#OW.Snapshot(nil), 0, "nil owned list")
   fresh(); db = A.DB.Get()
   OW.Store(db, CHAR, owned, 100); OW.Store(db, CHAR, { owned[2] }, 200)

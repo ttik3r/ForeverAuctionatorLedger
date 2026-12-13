@@ -4,7 +4,7 @@ Everything Forever Auctionator Ledger does, by area. The [README](../README.md) 
 
 ## How it works
 
-- It looks like Classic WoW and Auctionator, with two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity, a post price hint for the item you are selling, and an Undercut tab listing your auctions against the lowest price with time left, with a Cancel undercut button that opens Auctionator's Cancelling tab) and the full window, opened from the minimap button or the panel, which works away from the AH too.
+- It looks like Classic WoW and Auctionator, with two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity, a post price hint for the item you are selling, and an Undercut tab whose Undercut scan checks each of your auctions against other sellers' listings of the same item level and suffix, with a Cancel undercut button that cancels the most undercut one, one per press) and the full window, opened from the minimap button or the panel, which works away from the AH too.
 - Auctionator is the only price source. The addon never scans the AH for prices.
 - Two modes, switched by the goblin logo (or `/fal pro`). Ledger (the default) is the accounting workspace: Ledger page, Activity, Market, Bags and Stats, with Settings behind the cog. Goblinomics adds the trading tools: Plan (what to do with an amount of gold), Sniper, Crafts, Disenchant, Vendor and Crates, with matching tabs and price advice in the AH panel. Both use the same history, prices and watchlists.
 

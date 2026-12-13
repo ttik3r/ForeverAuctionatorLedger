@@ -146,7 +146,7 @@ end
 local SIDE_TAB, SIDE_GAP, SIDE_TOP, SHOP_TAB = 32, 6, 36, 20
 local TAB_INFO = {
   recent = { "Interface\\Icons\\INV_Misc_PocketWatch_01", A.L["Your latest sales, buys and postings"] },
-  undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Your auctions, undercut ones first"] },
+  undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Undercut ones first"] },
   bags = { "Interface\\Icons\\INV_Misc_Bag_08", A.L["The best way to sell each bag item"] },
   plan = { "Interface\\Icons\\INV_Scroll_03", A.L["What to do with your gold"] },
   snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", A.L["Deals below the market price"] },
@@ -254,6 +254,7 @@ local function rowEnter(self)
   if not tip then return end
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then tip:Title(nameOf(e) or "?") end
+  if e.note then tip:Line(e.note, nil, true) end
   local search = e.search and A.L["search the Auction House for %s"]:format(e.what or A.L["its materials"]) or A.L["search the Auction House"]
   if sellsOnClick(e) then
     tip:Hint("click", A.L["put it up for sale in Auctionator"])
@@ -278,6 +279,17 @@ local function scanLabel()
     return A.L["Scan %d/%d"]:format(st.index, st.total)
   end
   return st.done and A.L["Rescan"] or A.L["Scan"]
+end
+
+-- The Undercut scan button's label, the same way.
+local function undercutScanLabel()
+  local st = A.UndercutScan.Status()
+  if st.running then
+    if st.throttled then return A.L["Throttled"] end
+    if st.awaiting then return A.L["Waiting..."] end
+    return A.L["Scan %d/%d"]:format(st.index, st.total)
+  end
+  return st.done and A.L["Rescan"] or A.L["Undercut scan"]
 end
 
 local function build()
@@ -409,18 +421,37 @@ local function build()
     S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator shopping list \"%s\""]:format(self.listName)):Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  -- Undercut tab: Undercut scan (one AH search per press) and Cancel undercut (one confirmed auction per press).
+  f.undercutScanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.undercutScanBtn:SetHeight(BTN_H)
+  f.undercutScanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  f.undercutScanBtn:SetPoint("RIGHT", bar, "CENTER", -2, 0)
+  f.undercutScanBtn:SetText(A.L["Undercut scan"])
+  f.undercutScanBtn:SetScript("OnClick", function(self)
+    local _, why = A.UndercutScan.Press(f.undercutRows)
+    -- Waiting... at once (also while a Sniper search holds this one): the answer refreshes the panel later
+    self:SetText(why == "sniper" and A.L["Waiting..."] or undercutScanLabel())
+  end)
   f.cancelBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.cancelBtn:SetHeight(BTN_H)
-  f.cancelBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  f.cancelBtn:SetPoint("LEFT", bar, "CENTER", 2, 0)
   f.cancelBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   f.cancelBtn:SetText(A.L["Cancel undercut"])
-  f.cancelBtn:SetScript("OnClick", function()
-    local ok, why = A.History.OpenCancelling()
-    if not ok then A.Print((tostring(why):gsub("^%l", string.upper))) end
-  end)
+  f.cancelBtn:SetMotionScriptsWhileDisabled(true) -- the disabled button still says why
+  f.cancelBtn:SetScript("OnClick", function() A.UndercutScan.CancelNext(f.undercutRows) end) -- "cancel" redraws the tab
   f.cancelBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Opens Auctionator's Cancelling tab.\nCancelling loses the deposit."]):Show()
+    local r = A.UndercutScan.CancelTarget(f.undercutRows)
+    local text
+    if r then
+      local v = A.UndercutScan.Verdict(r)
+      text = A.L["Cancels %s, undercut by %s. The deposit is lost."]:format(nameOf(r) or "?", U.CoinsShort(v and v.under or 0))
+    else
+      local checked = false
+      for _, row in ipairs(f.undercutRows or {}) do if row.checked then checked = true break end end
+      text = checked and A.L["No undercut auction to cancel"] or A.L["Run an undercut scan first"]
+    end
+    S.Tip(self, "ANCHOR_TOP"):Title(text):Show()
   end)
   f.cancelBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -489,17 +520,22 @@ local function render(f)
   f.list:SetShown(tab ~= "bags")
   f.bags.frame:SetShown(tab == "bags")
   local tool = TOOLS[tab]
-  local cancel = false -- Undercut tab: a button to Auctionator's Cancelling tab while a row is undercut
-  if tab == "undercut" and A.History.CanCancelTab() then
-    for _, e in ipairs(f.events) do if e.undercut then cancel = true break end end
+  local undercut = tab == "undercut" and #f.events > 0 -- Undercut tab: Undercut scan and Cancel undercut under the rows
+  f.undercutScanBtn:SetShown(undercut)
+  f.cancelBtn:SetShown(undercut)
+  if undercut then
+    local scannable = false
+    for _, r in ipairs(f.undercutRows or {}) do if r.ilvl then scannable = true break end end
+    f.undercutScanBtn:SetText(undercutScanLabel())
+    f.undercutScanBtn:SetEnabled(scannable and UI.AHOpen())
+    f.cancelBtn:SetEnabled(UI.AHOpen() and A.UndercutScan.CancelTarget(f.undercutRows) ~= nil)
   end
-  f.cancelBtn:SetShown(cancel)
   f.scanBtn:SetShown(false)
   f.listBtn:SetShown(tool ~= nil)
   local shop = tab == "shopping"
   f.shopSearch:SetShown(shop)
   f.shopClear:SetShown(shop)
-  local bar = tool ~= nil or cancel or shop
+  local bar = tool ~= nil or undercut or shop
   f.toolBar:SetShown(bar)
   if f.listAbove ~= bar then -- a tool tab's rows end above its buttons
     f.listAbove = bar
@@ -655,26 +691,52 @@ local function updateHint(f, db, now, char, extra)
   f.rule:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -4, 0)
 end
 
-local function undercutEvents(db, now, char)
-  local out = {}
-  for i, r in ipairs(A.PanelHints.Undercuts(db, char or U.Char(), now, homePrice)) do
-    local e = { itemID = r.itemID, link = r.link, qty = r.qty, undercut = r.status == "undercut" }
+local function shortAge(s)
+  return s >= 3600 and A.L["%sh"]:format(math.floor(s / 3600)) or A.L["%sm"]:format(math.max(1, math.floor(s / 60)))
+end
 
-    e.agoText = r.left and A.L["%s left"]:format(r.left >= 3600 and A.L["%sh"]:format(math.floor(r.left / 3600)) or A.L["%sm"]:format(math.max(1, math.floor(r.left / 60)))) or "?"
+-- The Undercut tab's rows (PanelHints.Undercuts, judged by the undercut scan); the rows themselves go to f.undercutRows
+-- for the scan and cancel buttons.
+local function undercutEvents(f, db, now, char)
+  local out = {}
+  f.undercutRows = A.PanelHints.Undercuts(db, char or U.Char(), now)
+  for i, r in ipairs(f.undercutRows) do
+    local e = { itemID = r.itemID, link = r.link, qty = r.qty }
+    local qty = (r.qty or 1) > 1 and (GREY .. " x" .. r.qty .. "|r") or ""
+    e.agoText = r.left and A.L["%s left"]:format(shortAge(r.left)) or "?"
     if r.soon then e.agoText = "|cffff8040" .. e.agoText .. "|r" end
+    e.amountText = r.unit and (GREY .. U.CoinsShort(r.unit) .. "|r") or (GREY .. "-|r")
     if r.status == "undercut" then
-      e.kindText = RED .. A.L["Undercut"] .. "|r" .. ((r.qty or 1) > 1 and (GREY .. " x" .. r.qty .. "|r") or "")
-      e.amountText = RED .. "-" .. U.CoinsShort(r.under) .. "|r"
+      local by = A.L["Undercut by %s"]:format(U.CoinsShort(r.under))
+      e.kindText = RED .. by .. "|r" .. GREY .. " · " .. A.L["%d ahead"]:format(r.ahead) .. "|r"
+      e.kindFits = { RED .. by .. "|r", RED .. "-" .. U.CoinsShort(r.under) .. "|r" }
     elseif r.status == "lowest" then
-      e.kindText = GREEN .. A.L["Lowest"] .. "|r" .. ((r.qty or 1) > 1 and (GREY .. " x" .. r.qty .. "|r") or "")
-      e.amountText = GREY .. U.CoinsShort(r.unit) .. "|r"
+      e.kindText = GREEN .. A.L["Lowest"] .. "|r" .. qty
     else
-      e.kindText = GREY .. A.L["No price"] .. "|r"
-      e.amountText = r.unit and (GREY .. U.CoinsShort(r.unit) .. "|r") or (GREY .. "-|r")
+      e.kindText = GREY .. A.L["Not checked"] .. "|r" .. qty
+    end
+    if r.checked then
+      local v = A.UndercutScan.Verdict(r)
+      e.note = A.L["Checked %s ago: %d cheaper from other sellers, cheapest %s"]:format(shortAge(math.max(0, now - r.checked)),
+        r.ahead or 0, v and v.cheapest and U.CoinsShort(v.cheapest) or "-")
     end
     out[i] = e
   end
   return out
+end
+
+-- The Undercut tab's header: what the scan covered and how long ago.
+local function undercutDesc(f)
+  local st = A.UndercutScan.Status()
+  if st.running then return A.L["Scanning %d/%d"]:format(st.index, st.total) end
+  local rows = f.undercutRows or {}
+  if #rows == 0 then return TAB_INFO.undercut[2] end
+  local k, oldest = 0, nil
+  for _, r in ipairs(rows) do
+    if r.checked then k = k + 1; oldest = math.min(oldest or r.checked, r.checked) end
+  end
+  if k == 0 then return A.L["Not checked yet"] end
+  return A.L["Checked %d of %d · %s ago"]:format(k, #rows, shortAge(math.max(0, time() - oldest)))
 end
 
 local function coins(v) return v and U.CoinsShort(math.floor(v + 0.5)) or "?" end
@@ -940,7 +1002,9 @@ function UI.RefreshAHPanel()
     end
   end
   f.shopTab.sel:SetShown(tab == "shopping")
-  if tab == "undercut" then f.events = undercutEvents(db, now, char)
+  if tab == "undercut" then
+    f.events = undercutEvents(f, db, now, char)
+    f.section.desc:SetText(undercutDesc(f))
   elseif tab == "recent" then f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS)
   elseif tab == "shopping" then
     local sum
@@ -1106,6 +1170,7 @@ A.OnReady(function()
     if tab == "snipe" or (tab == "plan" and kind ~= "progress") then throttled()
     elseif tab == "plan" and panel and panel:IsShown() then panel.scanBtn:SetText(scanLabel()) end -- the label alone
   end)
+  A.UndercutScan.OnUpdate(function() if tab == "undercut" then throttled() end end)
   -- a finished deal walk (DEDeals.Subscribe): the tab that shows it, and the Plan, which reads both
   A.DEDeals.Subscribe(function(name) if tab == name or tab == "plan" then throttled() end end)
 end)
