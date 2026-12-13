@@ -669,7 +669,7 @@ function S.SplitH(parent, frames, weights, gap, minW)
   layout()
 end
 
-local DISABLED_EDGE = { 1, 1, 1, 0.22 }
+local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.22 }
 
 -- ## KPI tile -------------------------------------------------------------------
 
@@ -773,28 +773,28 @@ end
 
 -- ## Badge ----------------------------------------------------------------------
 
--- Type pill: the type's label in its colour over a 20% tint of it, a 2 px left edge in the colour, no border. A 40%
--- black under the tint keeps the label readable on light panels (Classic's marble).
+-- Type pill, the label in the type's colour. The theme draws it outlined (badgeBg fill, a 1 px border in the colour)
+-- or as a 20% tint of the colour with no border (theme.badge).
 -- badge:SetKind("sold" | "bought" | ... | an Other kind ("quest", "loot", ...)).
-local BADGE_UNDER = { 0, 0, 0, 0.4 }
 function S.Badge(parent, w)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(w or 62, 16)
-  b.under = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-  b.under:SetAllPoints()
-  setColor(b.under, BADGE_UNDER)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
-  b.edge = b:CreateTexture(nil, "BORDER")
-  b.edge:SetPoint("TOPLEFT"); b.edge:SetPoint("BOTTOMLEFT"); b.edge:SetWidth(2)
+  b.edge = S.Border(b, C.grey)
   b.text = S.Text(b, S.FONT_LABEL, "CENTER")
   b.text:SetAllPoints()
   function b:SetKind(kind)
     self._kind = kind
     local k = S.KINDS[kind]
     local c = k and C[k.color] or C.grey
-    setColor(self.bg, c, 0.20)
-    setColor(self.edge, c, 1)
+    if S.theme.badge == "outline" then
+      setColor(self.bg, C.badgeBg)
+      self.edge.SetColor(c)
+    else
+      setColor(self.bg, c, 0.20)
+      self.edge.SetColor(CLEAR)
+    end
     S.BindText(self.text, c)
     self.text:SetText(k and k.label or tostring(kind or ""))
   end

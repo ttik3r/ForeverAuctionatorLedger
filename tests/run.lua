@@ -2283,11 +2283,11 @@ do -- skins: theme lookup and the settings.skin migration
     eq(th.name, k, "theme " .. k .. " found")
     eq(T[k].label ~= nil, true, "theme " .. k .. " has a label")
     for _, tok in ipairs({ "bg", "panel", "border", "gold", "text", "muted", "dim", "green", "red", "label", "num", "line", "area", "grid", "hi",
-      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "field", "fieldEdge",
+      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "badgeBg", "field", "fieldEdge",
       "catAh", "catMail", "catTrade", "catQuest", "catVendor", "catLoot", "catSpend", "catOther" }) do
       eq(type(th.c[tok]), "table", "theme " .. k .. " colour " .. tok)
     end
-    eq(th.btn ~= nil and th.nav ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
+    eq(th.btn ~= nil and th.nav ~= nil and th.badge ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
   end
   eq(T.Get(nil).name, "stone", "no name gives stone"); eq(T.Get("bogus").name, "stone", "unknown name gives stone")
   eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "stone", "removed skin gives stone")
