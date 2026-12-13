@@ -37,6 +37,7 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
     onTooltip = function(r, tip)
       tip:AddLine(r.name, 1, 1, 1)
       if r.kind == "known" then tip:AddLine(r.char, 0.8, 0.8, 0.8) end
+      if r.others and r.others > 0 then tip:AddLine(L["Recipes sharing this cooldown: %d (the best is shown)"]:format(r.others + 1), 0.8, 0.8, 0.8, true) end
       if r.len then
         tip:AddLine(L["Cooldown: %s"]:format(CD.Left(r.len)) .. (r.est and (" " .. L["(a guess from the time left when first seen)"]) or ""), 0.8, 0.8, 0.8, true)
       end
@@ -47,6 +48,7 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
         tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
         if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
         if r.favorGold then tip:AddLine(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), 0.8, 0.8, 0.8, true) end
+        if r.sibling then tip:AddLine(L["Shares its cooldown with %s, so only the gain over it counts"]:format(r.sibling), 0.8, 0.8, 0.8, true) end
         if r.payback then
           tip:AddLine(L["Pays for itself after %s days of cooldown profit, then every cooldown is profit"]:format(r.payback), 0.5, 1, 0.5, true)
         end

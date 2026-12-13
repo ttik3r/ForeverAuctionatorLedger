@@ -86,21 +86,72 @@ function CD.List(db, now)
   return rows
 end
 
--- Lines for `/fal cd`: "Name - Char - ready" or "Name - Char - 3h 12m".
+-- Recipes that share one cooldown (the client has no call for it): all Alchemy transmutes in the recipe data, spell id ->
+-- group key. Mooncloth stands alone. The key is the same for every character; the groups below are per character.
+CD.SHARED = {}
+for _, spell in ipairs({ 11479, 11480, 17187, 17559, 17560, 17561, 17562, 17563, 17564, 17565, 17566, 25146 }) do
+  CD.SHARED[spell] = "transmute"
+end
+local GROUP_LABEL = { transmute = function() return L["Transmutes"] end }
+
+-- The cooldowns as the player counts them: { char, key, label, members, readyAt, ready, idle } per character, one for
+-- each set of recipes that share a cooldown. members = CD.List rows. A group is a known one (CD.SHARED, by recipe id),
+-- else running recipes of one character with the same length whose time ends within 2 s of each other (a shared
+-- cooldown is the same on each of its recipes). readyAt = the latest of its members (the cooldown is over when all
+-- are); idle = every member is idle. label: the group's name for a known one, else its first recipe's name. Ready
+-- ones first, then the soonest, like CD.List.
+function CD.Groups(db, now)
+  local out, by, running = {}, {}, {}
+  for _, r in ipairs(CD.List(db, now)) do
+    local key = CD.SHARED[r.id]
+    local g = key and by[r.char .. "\0" .. key]
+    if not g and not key and not r.ready then
+      for _, o in ipairs(running[r.char] or {}) do
+        if o.len == r.len and math.abs(o.readyAt - r.readyAt) <= 2 then g = o.g; break end
+      end
+    end
+    if not g then
+      g = { char = r.char, key = key, members = {}, readyAt = r.readyAt, idle = true }
+      out[#out + 1] = g
+      if key then by[r.char .. "\0" .. key] = g end
+      if not key and not r.ready then
+        running[r.char] = running[r.char] or {}
+        table.insert(running[r.char], { len = r.len, readyAt = r.readyAt, g = g })
+      end
+    end
+    g.members[#g.members + 1] = r
+    if r.readyAt > g.readyAt then g.readyAt = r.readyAt end
+    if not r.idle then g.idle = false end
+  end
+  for _, g in ipairs(out) do
+    g.ready = g.readyAt <= now
+    g.label = g.key and GROUP_LABEL[g.key]() or tostring(g.members[1].name)
+  end
+  table.sort(out, function(a, b)
+    if a.ready ~= b.ready then return a.ready end
+    if a.readyAt ~= b.readyAt then return a.readyAt < b.readyAt end
+    if a.char ~= b.char then return a.char < b.char end
+    return a.label < b.label
+  end)
+  return out
+end
+
+-- Lines for `/fal cd`: "Name - Char - ready" or "Name - Char - 3h 12m", one per cooldown (recipes that share one are
+-- one line), without the ones a scan found ready that nothing has run on since.
 function CD.Lines(db, now)
   local out = {}
-  for _, r in ipairs(CD.List(db, now)) do
-    if not r.idle then out[#out + 1] = string.format("%s - %s - %s", tostring(r.name), r.char, CD.Left(r.readyAt - now)) end
+  for _, g in ipairs(CD.Groups(db, now)) do
+    if not g.idle then out[#out + 1] = string.format("%s - %s - %s", g.label, g.char, CD.Left(g.readyAt - now)) end
   end
   return out
 end
 
--- The one ready line for login: nil when nothing is ready.
+-- The one ready line for login: nil when nothing is ready (a cooldown several recipes share is named once).
 function CD.ReadyLine(db, now)
   local names = {}
-  for _, r in ipairs(CD.List(db, now)) do
-    if not r.ready then break end -- ready rows come first
-    if not r.idle then names[#names + 1] = tostring(r.name) .. " (" .. r.char .. ")" end
+  for _, g in ipairs(CD.Groups(db, now)) do
+    if not g.ready then break end -- ready ones come first
+    if not g.idle then names[#names + 1] = g.label .. " (" .. g.char .. ")" end
   end
   if #names == 0 then return nil end
   return L["Profession cooldown ready: %s."]:format(table.concat(names, ", "))
@@ -142,6 +193,10 @@ end
 -- (copper per craft after the AH cut, nil without prices), cost, net (what the product sells for after the cut),
 -- perDay, reason (why there is no profit); unlearned rows add recipeItemID, price (what the recipe costs), payback (days),
 -- prof, skill, where, classic, source }. Unsorted.
+-- A known row stands for all the recipes of one character that share a cooldown (CD.Groups): the one that earns the most
+-- per day (others = how many more share it), with the group's time. An unlearned recipe that shares a cooldown with one
+-- you know has payback from gain = its per day minus the best known one's (no payback when it adds nothing), and sibling
+-- names that one.
 function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
   local C, RS = A.Crafting, A.RecipeSources
   local rows, byRecipe, byName = {}, {}, nil
@@ -165,14 +220,27 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
     end
     return byName[name]
   end
-  local knownSpell = {}
-  for _, c in ipairs(CD.List(db, now)) do
-    local rec = recipeOf(c.id, c.name)
-    local q = rec and quote(rec)
-    if type(c.id) == "number" then knownSpell[c.id] = true end
-    rows[#rows + 1] = { kind = "known", char = c.char, name = tostring(c.name), itemID = q and q.itemID, readyAt = c.readyAt,
-      ready = c.ready, len = c.len, est = c.est, profit = q and q.profit, cost = q and q.cost, net = q and q.net,
-      perDay = q and CD.PerDay(q.profit, c.len), reason = q and q.reason or L["not cached: open its profession window"] }
+  local knownSpell, siblingBest = {}, {}
+  for _, g in ipairs(CD.Groups(db, now)) do
+    local best, bestQ
+    for _, c in ipairs(g.members) do
+      local rec = recipeOf(c.id, c.name)
+      local q = rec and quote(rec)
+      c.q, c.perDay = q, q and CD.PerDay(q.profit, c.len)
+      if type(c.id) == "number" then knownSpell[c.id] = true end
+      -- the group's best: the most per day, else a priced one, else the first
+      if not best or (c.perDay or -1) > (best.perDay or -1) or (not best.perDay and not c.perDay and q and q.profit and not (bestQ and bestQ.profit)) then
+        best, bestQ = c, q
+      end
+    end
+    local q = bestQ
+    rows[#rows + 1] = { kind = "known", char = g.char, name = tostring(best.name), itemID = q and q.itemID, readyAt = g.readyAt,
+      ready = g.ready, len = best.len, est = best.est, profit = q and q.profit, cost = q and q.cost, net = q and q.net,
+      perDay = best.perDay, others = #g.members - 1, group = g.key,
+      reason = q and q.reason or L["not cached: open its profession window"] }
+    if g.key and best.perDay and best.perDay > (siblingBest[g.key] and siblingBest[g.key].perDay or 0) then
+      siblingBest[g.key] = { perDay = best.perDay, name = tostring(best.name) }
+    end
   end
   local D = unlearned and RS.Data()
   if D then
@@ -196,10 +264,14 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
           local favorGold = amt and math.floor(amt * favor.gold + 0.5)
           local price = RS.Price(row, ahPrice and ahPrice(itemID), favorGold)
           local perDay = CD.PerDay(q.profit, len)
+          -- a recipe that shares its cooldown with one you know only adds what it earns over that one
+          local sib = CD.SHARED[raw[4]] and siblingBest[CD.SHARED[raw[4]]]
+          local gain = perDay and (sib and perDay - sib.perDay or perDay)
           local where, classic = RS.WhereText(row)
           rows[#rows + 1] = { kind = "unlearned", name = nameOf and nameOf(itemID) or L["Item %s"]:format(itemID), itemID = q.itemID,
             recipeItemID = itemID, len = len, profit = q.profit, cost = q.cost, net = q.net, reason = q.reason, perDay = perDay,
-            price = price, payback = CD.PaybackDays(price, perDay), favor = amt, favorGold = favorGold, prof = row.prof, skill = row.skill, where = where,
+            price = price, payback = CD.PaybackDays(price, gain), gain = gain, sibling = sib and sib.name, group = CD.SHARED[raw[4]],
+            favor = amt, favorGold = favorGold, prof = row.prof, skill = row.skill, where = where,
             classic = classic, source = RS.SourceLabel(row) }
         end
       end

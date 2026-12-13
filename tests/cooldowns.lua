@@ -208,6 +208,77 @@ return function(A, eq, fresh, NOW)
     CD.baseLen = {}
   end
 
+  -- Recipes that share one cooldown count once (FAL-442): the Alchemy transmutes, and running ones that end together
+  do
+    local char = "Ann-Realm"
+    local realBase = GetSpellBaseCooldown
+    GetSpellBaseCooldown = function(spell) if spell == 17559 then return 86400 * 1000, 0 end return 0, 0 end
+    CD.baseLen = {}
+    local prices = { [3575] = 1000, [3577] = 50000, [3860] = 3000, [6037] = 8000, [7082] = 1000, [7078] = 6000 }
+    local function price(id) return prices[id], prices[id] and "auctionator" end
+    local ready = NOW + 3600
+    local db = { profSkill = { [char] = { Alchemy = { cur = 300, max = 300, t = NOW } } }, knownRecipes = {},
+      recipes = {
+        [11479] = { n = "Transmute: Iron to Gold", o = 3577, q = 1, r = { { 3575, 1 } }, p = "Alchemy", kb = { [char] = true } },
+        [11480] = { n = "Transmute: Mithril to Truesilver", o = 6037, q = 1, r = { { 3860, 1 } }, p = "Alchemy", kb = { [char] = true } } },
+      cooldowns = { [char] = { [11479] = { name = "Transmute: Iron to Gold", readyAt = ready, len = 86400 },
+        [11480] = { name = "Transmute: Mithril to Truesilver", readyAt = ready, len = 86400 } },
+        ["Bob-Realm"] = { [11480] = { name = "Transmute: Mithril to Truesilver", readyAt = ready, len = 86400 } } } }
+    local function find(rows, key, val) for _, r in ipairs(rows) do if r[key] == val then return r end end end
+    eq(#CD.List(db, NOW), 3, "three recipes recorded")
+    local groups = CD.Groups(db, NOW)
+    eq(#groups, 2, "two characters: the transmutes of one are a single cooldown")
+    eq(#find(groups, "char", char).members, 2, "both transmutes are in it")
+    eq(find(groups, "char", char).label, "Transmutes", "named for what they are")
+    local rows = CD.Rows(db, NOW, price, price, nil, nil, false)
+    eq(#rows, 2, "the list has one row per cooldown, not per recipe")
+    local r = find(rows, "char", char)
+    eq(r.name, "Transmute: Iron to Gold", "the row shows the recipe that earns the most per day")
+    eq(r.perDay, CD.PerDay(A.Market.AfterCut(50000, nil, A.Util.Cut()) - 1000, 86400), "per day is the best recipe's")
+    eq(r.others, 1, "and says how many others share the cooldown")
+    eq(find(rows, "char", "Bob-Realm").others, 0, "a lone recipe shares with nobody")
+    eq(CD.Lines(db, NOW)[1], "Transmutes - Ann-Realm - 1h 0m", "/fal cd shows one line for the shared cooldown")
+    eq(#CD.Lines(db, NOW), 2, "one line each for the two characters")
+    eq(CD.ReadyLine(db, NOW), nil, "nothing ready yet")
+    eq(CD.ReadyLine(db, ready + 1), "Profession cooldown ready: Transmutes (Ann-Realm), Transmutes (Bob-Realm).", "the login line names the shared cooldown once per character")
+    db.cooldowns[char][11480].readyAt = ready + 7200
+    groups = CD.Groups(db, ready + 1)
+    eq(find(groups, "char", char).ready, false, "a shared cooldown is over when its last recipe's is")
+    db.cooldowns[char][11480].readyAt = ready
+
+    -- not on the known list: running ones with the same length that end together are one cooldown
+    local d2 = { cooldowns = { [char] = {
+      [8001] = { name = "A", readyAt = ready, len = 4 * 86400 }, [8002] = { name = "B", readyAt = ready + 1, len = 4 * 86400 },
+      [8003] = { name = "C", readyAt = ready, len = 86400 }, [8004] = { name = "D", readyAt = ready + 500, len = 4 * 86400 },
+      [8005] = { name = "E", readyAt = NOW - 10, len = 4 * 86400, idle = true }, [8006] = { name = "F", readyAt = NOW - 10, len = 4 * 86400, idle = true } } } }
+    eq(#CD.Groups(d2, NOW), 5, "A+B end together; a different length, a later end and ready ones stand alone")
+    eq(#find(CD.Groups(d2, NOW), "label", "A").members, 2, "A and B share")
+
+    -- an unlearned recipe that shares the cooldown only adds what it earns over the best one you know
+    local best = find(rows, "char", char).perDay
+    local function unlearned(db_) return find(CD.Rows(db_, NOW, price, price, nil, nil, true), "recipeItemID", 13482) end
+    local u = unlearned(db)
+    local own = CD.PerDay(A.Market.AfterCut(6000, nil, A.Util.Cut()) - 1000, 86400)
+    eq(u.perDay, own, "its own profit per day")
+    eq(u.sibling, "Transmute: Iron to Gold", "it names the recipe it shares the cooldown with")
+    eq(u.gain, own - best, "the gain is what it adds over the best one")
+    eq(u.payback, nil, "no gain, no payback")
+    prices[3577] = 4000 -- the known one earns less than the new one
+    rows = CD.Rows(db, NOW, price, price, nil, nil, false)
+    best = find(rows, "char", char).perDay
+    u = unlearned(db)
+    eq(u.gain, own - best, "a better recipe adds the difference")
+    eq(u.payback, CD.PaybackDays(u.price, u.gain), "and pays back from the gain, not its whole per day")
+    eq(u.payback ~= CD.PaybackDays(u.price, u.perDay), true, "which is longer than from its whole per day")
+    db.cooldowns = nil
+    u = unlearned(db)
+    eq(u.sibling, nil, "no transmute known: nothing shared")
+    eq(u.gain, u.perDay, "the whole per day is gain")
+    eq(u.payback, CD.PaybackDays(u.price, u.perDay), "and the payback is from it")
+    GetSpellBaseCooldown = realBase
+    CD.baseLen = {}
+  end
+
   -- Login notice: one line for what is ready, once per load, respects the setting
   CD.shown = false
   local ld = { settings = {}, cooldowns = { ["Ann-Realm"] = { [5001] = { name = "Ready Recipe", readyAt = NOW - 5 } } } }

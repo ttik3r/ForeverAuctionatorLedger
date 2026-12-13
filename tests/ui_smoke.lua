@@ -4279,16 +4279,20 @@ do
   check(not visible(dp.minProfitButton) and not visible(dp.createButton), "Min profit and the crafts list button belong to the crafts list")
   local function rowOf(pred) for _, r in ipairs(cl.rows) do if pred(r) then return r end end end
   local moon = rowOf(function(r) return r.name == "Mooncloth" end)
-  local gold = rowOf(function(r) return r.name == "Transmute: Iron to Gold" end)
+  local transmutes = rowOf(function(r) return r.others == 2 end)
+  local salt = rowOf(function(r) return r.name == "Salt Shaker" end)
   local unlearned = rowOf(function(r) return r.kind == "unlearned" and r.recipeItemID == 13482 end)
-  check(moon and gold and unlearned, "Cooldowns lists the known cooldowns and the recipe nobody has learned")
+  check(moon and transmutes and unlearned, "Cooldowns lists the known cooldowns and the recipe nobody has learned")
+  local nTransmute = 0
+  for _, r in ipairs(cl.rows) do if r.kind == "known" and r.name:find("^Transmute") then nTransmute = nTransmute + 1 end end
+  check(nTransmute == 1 and transmutes and transmutes.group == "transmute", "the three transmutes of one character are one row, not three")
   local expectProfit = A.Market.AfterCut(PRICE[14342], nil, A.Util.Cut()) - 2 * PRICE[14256]
   check(moon and moon.profit == expectProfit and moon.perDay == math.floor(expectProfit / 4 + 0.5), "Mooncloth: profit per craft and per day over its 4 day cooldown")
   check(unlearned and unlearned.len == 86400 and unlearned.price == 15000, "the unlearned recipe takes its length from the client and its price from the data")
   local t = visibleTexts()
   check(t:find("CHARACTER", 1, true) and t:find("RECIPE", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "Cooldowns headers not drawn")
   check(t:find("Mooncloth", 1, true) and t:find("Ready", 1, true) and t:find("Not learned", 1, true), "Cooldowns rows: the recipe, Ready and Not learned are drawn")
-  check(gold and gold.ready, "a recipe whose time passed is ready")
+  check(salt and salt.ready and transmutes and not transmutes.ready, "a recipe whose time passed is ready, a running cooldown is not")
   local shown = rowWhere(function(d) return d.name == "Mooncloth" end)
   check(shown ~= nil, "the Mooncloth row is drawn")
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
@@ -10235,6 +10239,16 @@ do
     local out = lines(function() PG.slash("/fal cd") end)
     check(count(out, offLine("Profession cooldown alerts")) == 1, "/fal cd with the alerts off")
     M.Set("cooldowns", true)
+    do -- /fal cd: nothing recorded vs everything ready
+      local db0, saved = A.DB.Get(), A.DB.Get().cooldowns
+      db0.cooldowns = nil
+      out = lines(function() PG.slash("/fal cd") end)
+      check(count(out, "no profession cooldowns recorded") == 1, "/fal cd with nothing recorded says so")
+      db0.cooldowns = { ["Ann-Realm"] = { [18560] = { name = "Mooncloth", readyAt = time() - 5, len = 4 * 86400, idle = true } } }
+      out = lines(function() PG.slash("/fal cd") end)
+      check(count(out, "no profession cooldown is running") == 1 and count(out, "recorded") == 0, "/fal cd with every cooldown ready says nothing is running")
+      db0.cooldowns = saved
+    end
     M.Set("crafts", false)
     for _, c in ipairs({ "craftlist", "levelup" }) do
       out = lines(function() PG.slash("/fal " .. c) end)
