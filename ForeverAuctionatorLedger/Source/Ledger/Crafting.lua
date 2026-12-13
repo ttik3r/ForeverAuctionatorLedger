@@ -336,7 +336,7 @@ end
 -- weighs them at its own horizon), unlearned (the rows of unlearned recipes that make money, best first; never in
 -- rows or priced: no character can craft them) }.
 -- Row: { recipeID, itemName, itemID, recipe, ah, cost, sell (expected per craft), profit, margin, chance, cutRatio,
--- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow), sources, knownBy (the characters that know
+-- saleRate, perDay, soldQty, canCraft (crafts the materials on hand allow; 0 on an unlearned row), sources, knownBy (the characters that know
 -- it) and who (their names, "A, B +1"), both on rows only }; sell, profit, margin and chance
 -- are nil on a priced row that DealMath has not enough data for. ah and cutRatio are what the profit used:
 -- C.Breakdown of the same craft takes them (opts.market at that ah). An unlearned row has unlearned = true, learn = { row
@@ -368,10 +368,15 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
       local today = C.Breakdown(rec, priceOf, cutRatio)
       if today.profit and today.profit >= least then st.noData = st.noData + 1 end
     end
-    local can
-    for _, e in ipairs(rec.r) do
-      local n = math.floor((heldOf(e[1]) or 0) / e[2])
-      can = can and math.min(can, n) or n
+    local good = B.profit and B.profit >= 1
+    if x and not good then return end -- an unlearned recipe is a row only while it makes money
+    local can = 0 -- no character can craft an unlearned recipe, whatever it holds
+    if not x then
+      can = nil
+      for _, e in ipairs(rec.r) do
+        local n = math.floor((heldOf(e[1]) or 0) / e[2])
+        can = can and math.min(can, n) or n
+      end
     end
     local sources = {}
     for s in pairs(B.sources) do sources[#sources + 1] = s end
@@ -380,15 +385,12 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
       cost = B.cost, sell = B.profit and B.expected, profit = B.profit, margin = B.margin, chance = B.profit and B.chance,
       cutRatio = cutRatio, saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil,
       soldQty = own and own.soldQty or 0, canCraft = can or 0, sources = sources, id = id }
-    local good = B.profit and B.profit >= 1
     if x then
-      if good then
-        local o = unlearned.offer(x.row)
-        r.unlearned, r.named = true, name ~= nil
-        r.learn = { row = x.row, can = x.can, ah = o.ah, favor = o.favor, favorGold = o.favorGold }
-        r.recipePrice, r.payback = o.price, RS.Payback(o.price, B.profit)
-        lost[#lost + 1] = r
-      end
+      local o = unlearned.offer(x.row)
+      r.unlearned, r.named = true, name ~= nil
+      r.learn = { row = x.row, can = x.can, ah = o.ah, favor = o.favor, favorGold = o.favorGold }
+      r.recipePrice, r.payback = o.price, RS.Payback(o.price, B.profit)
+      lost[#lost + 1] = r
       return
     end
     priced[#priced + 1] = r

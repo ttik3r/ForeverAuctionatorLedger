@@ -1353,16 +1353,18 @@ function UI.CreateSniperPage(parent, ctx)
   local craftChains = A.Crafting.Chains
 
   -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; then the count of every recipe that
-  -- makes money and of the recipes there is not enough data for (Crafting.Rows). With Known recipes only off the rows
-  -- of the recipes no character knows join them (never the shopping list or Plan: page:PlanCrafts is every priced
-  -- recipe's row (Crafting.Rows' st.priced), for Plan to weigh at its own horizon). Each row carries the trust of its
-  -- product (Crafting.AssessRows), asked once per product until the data moves.
+  -- makes money and of the recipes there is not enough data for (Crafting.Rows). page:CraftRows is the recipes a
+  -- character knows: what the AH panel, the Ledger tiles and the shopping list read. page:CraftListRows is what the
+  -- Crafts list shows: those rows, and with Known recipes only off the rows of the recipes no character knows
+  -- (Unlearned) among them, never anywhere else. page:PlanCrafts is every priced known recipe's row (Crafting.Rows'
+  -- st.priced), for Plan to weigh at its own horizon. Each row carries the trust of its product (Crafting.AssessRows),
+  -- asked once per product until the data moves or the hour turns.
   -- The rows and the counts are kept while nothing they read moved: data version, Auctionator / candle stamp,
   -- character and scope, the minimum, the sort, Known recipes only, the inventory stamp (units held move with it) and
   -- 10 s of the clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
   local craftMemo
   local trustMemo = {}
-  function page:CraftRows()
+  local function craftData()
     local db, now = A.DB.Get(), time()
     local extra = ctx.Extra()
     local min, deal = A.Crafting.Floor(UI.Settings())
@@ -1370,7 +1372,7 @@ function UI.CreateSniperPage(parent, ctx)
     local key = table.concat({ A.Data.version, A.History and A.History.Stamp() or 0, A.Inventory.Stamp(), db.nextId or 0, tostring(UI.state.char),
       tostring(extra.realm), tostring(extra.ah), tostring(extra.faction), tostring(extra.search), tostring(extra.tagMatch),
       tostring(min), tostring(deal), tostring(lost), tostring(clist.sortKey), tostring(clist.sortAsc), math.floor(now / 10) }, "|")
-    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo.rows, craftMemo.total, craftMemo.noData end
+    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo end
     local items = Q.Items(db, "all", UI.state.char, now, extra, "net", false)
     local markets = { db = db, now = now }
     local RS, unlearned = A.RecipeSources, nil
@@ -1380,50 +1382,67 @@ function UI.CreateSniperPage(parent, ctx)
     end
     local all, st = A.Crafting.Rows(db, (craftChains(db)), items, heldOfID, function(id) return M.NameOf(id) end,
       function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end, min, unlearned)
-    local rows, total = A.Crafting.AtLeast(all, min), #all
-    if lost then
-      for _, r in ipairs(A.Crafting.AtLeast(st.unlearned, min)) do rows[#rows + 1] = r end
-      total = total + #st.unlearned
-    end
-    local trustKey = A.Data.version .. "|" .. (A.History and A.History.Stamp() or 0)
+    local rows = A.Crafting.AtLeast(all, min)
+    local trustKey = A.Data.version .. "|" .. (A.History and A.History.Stamp() or 0) .. "|" .. math.floor(now / 3600)
     if trustMemo.key ~= trustKey then trustMemo = { key = trustKey } end
-    A.Crafting.AssessRows(rows, function(id, ah) return A.Trust.Context(id, now, nil, ah) end, trustMemo)
+    local function trustOf(id, ah) return A.Trust.Context(id, now, nil, ah) end
+    A.Crafting.AssessRows(rows, trustOf, trustMemo)
     Q.Sort(rows, clist.sortKey, clist.sortAsc)
-    craftMemo = { db = db, key = key, rows = rows, total = total, noData = st.noData, priced = st.priced }
-    return rows, total, st.noData
+    local list, listTotal = rows, #all
+    if lost then
+      list = {}
+      for _, r in ipairs(rows) do list[#list + 1] = r end
+      local more = A.Crafting.AtLeast(st.unlearned, min)
+      A.Crafting.AssessRows(more, trustOf, trustMemo)
+      for _, r in ipairs(more) do list[#list + 1] = r end
+      Q.Sort(list, clist.sortKey, clist.sortAsc)
+      listTotal = listTotal + #st.unlearned
+    end
+    craftMemo = { db = db, key = key, rows = rows, total = #all, list = list, listTotal = listTotal, noData = st.noData, priced = st.priced }
+    return craftMemo
+  end
+  function page:CraftRows()
+    local d = craftData()
+    return d.rows, d.total, d.noData
+  end
+  function page:CraftListRows()
+    local d = craftData()
+    return d.list, d.listTotal, d.noData
   end
   function page:PlanCrafts()
-    self:CraftRows()
-    return craftMemo.priced
+    return craftData().priced
   end
 
   -- Unlearned recipes' products come from the static data, which has no names: the client's name when it has one, else
-  -- the first NAME_ASKS rows lacking one ask the server, once per item (a row reads "Item <id>" until the answer: the
-  -- names arrive in bursts, one pass of the list REFRESH_DELAY after the first).
-  local NAME_ASKS, asked = 60, {}
+  -- the first NAME_ASKS rows lacking one ask the server, once per item (a row reads "Item <id>" until the answer). An
+  -- answer for one of the asked items redraws the list REFRESH_DELAY later (a burst of answers is one redraw), which
+  -- asks the next batch; items that never answer bring no event, so the redraws stop with the answers.
+  local NAME_ASKS, waitNames = 60, {}
   page.REFRESH_DELAY = 0.5
   function page:FillCraftNames()
-    local budget, loading = NAME_ASKS, false
+    local budget = NAME_ASKS
     for _, r in ipairs(self.rows) do
       if r.unlearned and not r.named then
         local n = M.NameOf(r.itemID)
         if n then
           r.itemName, r.named = n, true
-        else
-          loading = true
-          if budget > 0 and not asked[r.itemID] then budget = budget - 1; asked[r.itemID] = true; M.RequestName(r.itemID) end
+        elseif budget > 0 and not waitNames[r.itemID] then
+          budget = budget - 1
+          waitNames[r.itemID] = true
+          M.RequestName(r.itemID)
         end
       end
     end
-    self.craftNamesLoading = loading
   end
   local namesPending = false
-  local function onItemData()
-    if namesPending or not page.craftNamesLoading or not f:IsVisible() then return end
+  local function onItemData(_, itemID)
+    if not waitNames[itemID] then return end
+    waitNames[itemID] = nil
+    if namesPending or not f:IsVisible() then return end
     namesPending = true
     local function go()
       namesPending = false
-      if f:IsVisible() and page.craftNamesLoading and mode() == "crafts" then page:Refresh() end
+      if f:IsVisible() and mode() == "crafts" then page:Refresh() end
     end
     if C_Timer and C_Timer.After then C_Timer.After(page.REFRESH_DELAY, go) else go() end
   end
@@ -1535,7 +1554,7 @@ function UI.CreateSniperPage(parent, ctx)
       return
     end
     if crafts then
-      self.rows, self.craftTotal, self.craftNoData = self:CraftRows()
+      self.rows, self.craftTotal, self.craftNoData = self:CraftListRows()
       if self.craftCols ~= unlearnedOn() then self.craftCols = unlearnedOn(); clist:Reflow() end
       self:FillCraftNames()
       local min, deal = A.Crafting.Floor(UI.Settings())
@@ -1626,7 +1645,7 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "vendor" then return vd:Export() end
     if mode() == "crates" then return cr:Export() end
     if mode() == "crafts" then
-      for _, c in ipairs(self:CraftRows()) do
+      for _, c in ipairs(self:CraftListRows()) do
         lines[#lines + 1] = { c.itemName, c.unlearned and "Unlearned" or table.concat(c.knownBy or {}, ", "), c.recipePrice or "", c.payback or "",
           c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",
           c.trust and (c.trust.level:gsub("^%l", string.upper)) or "", c.trust and c.trust.score or "",

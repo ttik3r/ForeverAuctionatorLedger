@@ -402,7 +402,11 @@ end
 -- window listed them) and that no character is marked as knowing. Entries { id = the spell it teaches (the recipe id),
 -- itemID = the recipe item, row = RS.Get, recipe = { o, q, r, p } the craft, can = the characters with the profession
 -- at the skill it needs, nil when none }. Two recipe items that teach one spell give the lower item id's entry.
+-- Kept for the data version (A.Data.Changed moves it when a window, a vendor or a setting changes what is known) and db.
+local unlearnedMemo
 function RS.Unlearned(db)
+  local version = A.Data and A.Data.version
+  if unlearnedMemo and unlearnedMemo.db == db and unlearnedMemo.version == version then return unlearnedMemo.out end
   local D = RS.Data()
   local out = {}
   if not D then return out end
@@ -429,5 +433,6 @@ function RS.Unlearned(db)
       end
     end
   end
+  unlearnedMemo = { db = db, version = version, out = out }
   return out
 end

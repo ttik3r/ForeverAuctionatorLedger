@@ -301,10 +301,13 @@ return function(A, eq, fresh, NOW)
   eq(robeEntry ~= nil and robeEntry.id == robe.spell and robeEntry.recipe.o == robe.out and robeEntry.row.itemID == 2598, true,
     "an entry is the recipe's data with the craft it makes")
   eq(robeEntry and robeEntry.can and robeEntry.can[1], "A-Realm", "and who could learn it now")
+  eq(RS.Unlearned(db) == un, true, "the list is kept while the data version holds")
   db.recipes[robe.spell] = { o = robe.out, q = 1, r = robe.reagents, p = "Tailoring" }
+  A.Data.Invalidate()
   eq(#RS.Unlearned(db) == #un - 1, true, "a recipe in the recipe cache (a profession window listed it) is not unlearned")
   db.recipes = {}
   RS.MarkKnown(db, "A-Realm", robe.spell)
+  A.Data.Invalidate()
   eq(#RS.Unlearned(db) == #un - 1, true, "a recipe a character is marked as knowing is not unlearned")
   fresh()
 end

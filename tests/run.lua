@@ -1707,6 +1707,12 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       d7.knownRecipes = { ["A-Realm"] = { [1] = true } }
       local kr, kst = Cr.Rows(d7, po, items, none, nil, mkt, 0, un)
       d7.knownRecipes = nil
+      local rich = function() return 1000 end
+      local asked = offers
+      local r2, rst = Cr.Rows(d7, po, items, rich, nil, mkt, 0, un)
+      offers = asked
+      eq(r2[1].canCraft > 0 and rst.unlearned[1].canCraft == 0 and rst.unlearned[2].canCraft == 0, true,
+        "an unlearned recipe can be made 0 times, whatever the bags hold")
       eq(#kr, 1, "unlearned rows never join the known rows")
       eq(#kr[1].knownBy, 1, "a known row names who knows it")
       eq(kr[1].who ~= nil and kr[1].who:find("A", 1, true) ~= nil, true, "and its short names")

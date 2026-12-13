@@ -9309,6 +9309,45 @@ do
   PG.setMode("normal"); tickSeconds(0.5)
   A.Mode.Set(bootPro); tickSeconds(0.1)
 end
+-- FAL-447: with Known recipes only off, the Crafts list shows recipes nobody knows; the AH panel's Crafts tab, the Ledger
+-- ribbon (both read page:CraftRows) and the shopping lists never do (no character can craft them)
+do
+  local RS, db, dp = A.RecipeSources, A.DB.Get(), A.UI.sniperPage
+  local base = dp:CraftRows()[1]
+  check(base, "an unlearned-recipe check needs a known craft to copy")
+  if base then
+    local taught = {}
+    for k, v in pairs(RS.Get(db, 2598)) do taught[k] = v end
+    taught.cost = 5000
+    local realUnlearned = RS.Unlearned
+    RS.Unlearned = function()
+      return { { id = -9002, itemID = 2598, row = taught, can = { "Tester-Realm" },
+        recipe = { o = base.recipe.o, q = base.recipe.q, r = base.recipe.r, p = base.recipe.p } } }
+    end
+    db.settings.craftUnlearned = true
+    A.Data.Changed(); tickSeconds(0.2)
+    local listed, craftable = false, false
+    for _, r in ipairs(dp:CraftListRows()) do if r.unlearned then listed = true; craftable = craftable or r.canCraft ~= 0 end end
+    check(listed, "the Crafts list should hold the unlearned craft")
+    check(not craftable, "an unlearned craft can make 0, whatever the bags hold")
+    for _, r in ipairs(dp:CraftRows()) do check(not r.unlearned, "page:CraftRows is the known crafts only") end
+    for _, r in ipairs(dp:PlanCrafts()) do check(not r.unlearned, "Plan only weighs the known crafts") end
+    A.Mode.Set(true); tickSeconds(0.2)
+    PG.setMode("ah"); tickSeconds(1)
+    local panel = A.UI.AHPanelFrame()
+    local tab
+    for _, b in ipairs(panel and panel.tabs or {}) do if b.key == "crafts" then tab = b end end
+    if tab and tab:IsShown() then
+      click(tab, "AH panel Crafts tab (Known recipes only off)"); tickSeconds(0.3)
+      check(#panel.toolRows > 0, "the AH panel Crafts tab should list the known crafts")
+      for _, r in ipairs(panel.toolRows) do check(not r.unlearned, "the AH panel Crafts tab never lists an unlearned craft") end
+    else fail("AH panel Crafts tab missing") end
+    PG.setMode("normal"); tickSeconds(0.3)
+    RS.Unlearned = realUnlearned
+    db.settings.craftUnlearned = nil
+    A.Data.Changed(); tickSeconds(0.2)
+  end
+end
 -- AH panel Goldmaking tool tabs (Goblinomics): each lists its tool's rows, a row click searches the AH, the button fills
 -- the tool's shopping list; a tool whose module is off has no tab.
 do
