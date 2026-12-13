@@ -11,7 +11,6 @@ colors:
   stone-dim: "#857f70"
   stone-num: "#f4ecd2"
   stone-nav-bg: "#14161a"
-  stone-badge-bg: "#121316"
   stone-dialog: "#1b1d21"
   stone-btn-bg: "#2a2418"
   stone-btn-sel-bg: "#41361d"
@@ -35,7 +34,6 @@ colors:
   classic-muted: "#b3ad9c"
   classic-dim: "#8a8578"
   classic-nav-bg: "rgba(0, 0, 0, 0.55)"
-  classic-badge-bg: "rgba(0, 0, 0, 0.5)"
   classic-btn-bg: "rgba(255, 255, 255, 0.04)"
   classic-btn-sel-bg: "rgba(255, 209, 0, 0.2)"
   classic-btn-fg: "#b3ad9c"
@@ -159,7 +157,7 @@ Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/d
 
 **Creative North Star: "The Same Ledger in Many Lights"**
 
-One ledger, several skins. Stone is dark slate with bronze bevels and gold headings. Classic is the game's own marble and stock red buttons, close to the Auction House. Classic dark is Classic with the marble off. Terminal is a dense, flat, near-black blue-grey sheet with one cyan accent; EllesmereUI is Terminal's shape in the EllesmereUI suite's greys and accent. Every screen reads colour, panel kind, button, nav, badge and chrome style from the active theme, so no screen shows another theme's look.
+One ledger, several skins. Stone is dark slate with bronze bevels and gold headings. Classic is the game's own marble and stock red buttons, close to the Auction House. Classic dark is Classic with the marble off. Terminal is a dense, flat, near-black blue-grey sheet with one cyan accent; EllesmereUI is Terminal's shape in the EllesmereUI suite's greys and accent. Every screen reads colour, panel kind, button, nav and chrome style from the active theme, so no screen shows another theme's look.
 
 **Key Characteristics:**
 - Skins (`Themes.order`): Stone, Classic (theme key `blizzard`, kept for saved settings), Classic dark (`classicdark`), Terminal, EllesmereUI (`ellesmere`, offered only while EllesmereUI is loaded). Skins switch live; every built view re-skins at once.
@@ -167,11 +165,25 @@ One ledger, several skins. Stone is dark slate with bronze bevels and gold headi
 - Helpers attached to a default Blizzard window follow the Fixed Blizzard Rule below. Other helpers keep a fixed skin or follow the selected one.
 - Blizzard frame outside, addon skin inside.
 - Text size scales all UI. Layouts hold at minimum window size (840 x 498) and largest text size.
-- Semantic colours (green gain, red loss, blue, orange, grey) are in every theme and carry meaning, not decoration.
+- Semantic colours (green gain, red loss, blue, orange, grey) are in every theme and carry meaning, not decoration. Category colours (below) name a source of gold and never reuse green, red or the accent.
 
 ## Colors
 
-Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Tokens: `bg` (view), `panel`, `dialog`, `border`, `gold`, `text`, `muted`, `dim`, `green`, `red`, `blue`, `orange`, `grey`, `label` (headings), `num` (big numbers), `line` and `area` (profit line), `grid`, `hi` (row hover), `rowline`, `btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark`, `navBg`, `badgeBg`, `field/fieldEdge`. Optional tokens and their fallbacks: `side` (panel), `sideBorder` (border), `head` (text), `accent` (blue), `zebra` (clear), `ring` (goblin green), `chipOff` (dim; an unselected chip's label on a native button). Theme field `selFg` is the text on a gold-filled tab or sidebar item.
+Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Tokens: `bg` (view), `panel`, `dialog`, `border`, `gold`, `text`, `muted`, `dim`, `green`, `red`, `blue`, `orange`, `grey`, `label` (headings), `num` (big numbers), `line` and `area` (profit line), `grid`, `hi` (row hover), `rowline`, `btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark`, `navBg`, `field/fieldEdge`, and the category colours `catAh/catMail/catTrade/catQuest/catVendor/catLoot/catSpend/catOther`. Optional tokens and their fallbacks: `side` (panel), `sideBorder` (border), `head` (text), `accent` (blue), `zebra` (clear), `ring` (goblin green), `chipOff` (dim; an unselected chip's label on a native button). Theme field `selFg` is the text on a gold-filled tab or sidebar item.
+
+### Category colours
+One colour per source of gold, set per skin (`cats()` in Themes.lua) and read through `Skin.CatColor(key)` (`Skin.CAT_COLORS` for a chart's parts). A source has the same colour on every page: its Activity badge and chip, the dots of Where gold came from, the profit chart's parts and their legend.
+
+| Token | Sources | Stone | Classic, Classic dark | Terminal, EllesmereUI |
+|---|---|---|---|---|
+| catAh | Auction house | #6fa8dc | #64a8ff | #8e9cff |
+| catMail | Mail | #a68fe3 | #b49cff | #c48cf2 |
+| catTrade | Trades | #5db7a9 | #5fd3c6 | #4fc9c0 |
+| catQuest | Questing | #d9ad4a | #f2b84b | #e8c25a |
+| catVendor | Vendors | #c4b393 | #d6cdb4 | #b8bccb |
+| catLoot | Looting | #d98a52 | #ff9d5c | #f0a348 |
+| catSpend | Repairs, taxis, trainers, respecs | #d47b9b | #f07fae | #e27aa8 |
+| catOther | Transfers, other, everything but the AH | #8d8f96 | #a09c90 | #7d8294 |
 
 ### Stone
 - **Slate View** (#2a2d33): window view background, under a rock tile tinted (0.50, 0.52, 0.60, 0.35).
@@ -179,7 +191,7 @@ Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Toke
 - **Bronze Border** (#5e5238): panel border light edge, field edge; bevel dark is #08080a.
 - **Ledger Gold** (#f0c24a): headings and `label`; chart line is #f2c94c with area at 9% alpha.
 - **Parchment Text** (#ebe3cf), muted (#a39b88), dim (#857f70), big numbers (#f4ecd2).
-- **Bar Black** nav (#14161a), badge (#121316), search field rgba(0,0,0,0.35) with a bronze edge (#5e5238).
+- **Bar Black** nav (#14161a), search field rgba(0,0,0,0.35) with a bronze edge (#5e5238).
 - **Bronze Button** fill (#2a2418), selected fill (#41361d), text (#e6d8b0), selected text (#ffd24a), bevel light (#8a7444), dark (#2a2112).
 - Dialog fill is the panel colour; no `accent` token, so sub-headings fall back to blue (#5aa0f0).
 - Grid (#34312a), row hover rgba(255,230,153,0.07), row line (#786440 at 22%).
@@ -190,7 +202,7 @@ Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Toke
 - **See-through Panel** rgba(0,0,0,0.38); dialog (#15140f); border rgba(106,90,52,0.9).
 - **Blizzard Gold** rgb(255,209,0): `gold`, `label`, chart line (area at 7%).
 - **White text** (#ffffff, also big numbers), muted (#b3ad9c), dim (#8a8578).
-- Nav bar rgba(0,0,0,0.55), badge rgba(0,0,0,0.5), field rgba(0,0,0,0.5) with edge rgba(255,255,255,0.18).
+- Nav bar rgba(0,0,0,0.55), field rgba(0,0,0,0.5) with edge rgba(255,255,255,0.18).
 - Button tints: fill rgba(255,255,255,0.04), selected rgba(255,209,0,0.2), text (#b3ad9c), selected text white, bevel light and dark rgba(255,255,255,0.14). Real buttons are the stock red `UIPanelButtonTemplate`.
 - Grid rgba(255,255,255,0.09), row line 6% white, row hover rgba(255,230,153,0.08).
 - Semantic: green (#4fe070), red (#ff6a5a), blue (#5aa0f0), orange (#ff9a3a), grey (#a09c90).
@@ -205,7 +217,7 @@ Classic's tables and code path (native red buttons, portrait, plaque) with the m
 - **Ink View** (#111116), **Terminal Panel** (#17171e), **Side Panel** (#1a1a23, list panels), border (#2a2b37).
 - **Single Cyan** (#36bcd8): the only accent. `gold`, `label`, `accent`, `ring`, chart line (area at 10%), selected tab, chips.
 - Text (#dcdee6), headings and big numbers (#f2f3f7), muted (#8b8fa2), dim (#606478).
-- Nav bar (#14141a), badge fill transparent, field (#0e0e13) with edge (#2d2f3c).
+- Nav bar (#14141a), field (#0e0e13) with edge (#2d2f3c).
 - Button (#1f2029), selected rgba(54,188,216,0.22), text (#b6b9c8), selected text white, line (#30323f).
 - Grid and row hover 5% white, row line 3.5% white, zebra 2.2% white on every other row.
 - Semantic: green (#4fd77c), red (#ee5d55), blue (#8e9cff), orange (#f0a348), grey (#8d909e).
@@ -278,7 +290,7 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 - **Classic:** portrait plus compact near-black plaque (gradient #1c1d22 to #0b0b0e) in the stock grey tooltip border (0.62, 0.62, 0.64), gold title (255, 209, 0), height 26, min width 170, pad 40, y 13.
 - **Terminal, EllesmereUI:** `chrome.flat`: the template's border and title bar give way to a flat panel with a slim title bar of the addon's own (22 px), title in `normal` font. No portrait, no plaque.
 - Item icons: 1 px white edge at 18%, texture cropped 7% on each side. (Themes.lua lists an `iconQuality` flag for a quality-coloured edge; no theme sets it.)
-- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): `outline` (dark `badgeBg` fill, 1 px border in the kind's colour; Stone, Classic, Classic dark) or `fill` (the kind's colour at 20%, no border; Terminal, EllesmereUI). Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange.
+- Badges (`Skin.Badge`, 16 px high, 62 px wide by default): the kind's label in its colour over a 20% tint of it, no border, on every skin. Kinds and colours (`Skin.KINDS`): Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange; the Other kinds take their category colour.
 
 ## Components
 
@@ -297,7 +309,10 @@ One style per theme for every button; a primary action (`Skin.ActionButton`) is 
 - **Terminal, EllesmereUI:** `underline`, selected tab in the accent.
 
 ### KPI tiles
-Height 74 (Terminal and EllesmereUI 62), label font for the caption, big font for the value in `num`, muted sub-line. Terminal and EllesmereUI draw a coloured accent bar on the left (`kpiAccent`).
+Height 74 (Terminal and EllesmereUI 62), label font for the caption, big font for the value in `num`, muted sub-line. A 3 px bar inside the left border, in the colour the tile passes (gain, loss, the AH, a warning), on every skin.
+
+### Where gold came from
+One row per source: a dot in its category colour, In in the text colour, Out muted, Net signed green or red, so each row has one coloured amount.
 
 ### Lists
 Header 24 px (Terminal and EllesmereUI 20); rows 28 px stock (20) with `rowline` dividers, `hi` hover and a faint zebra where the theme has `zebra`. Row heights follow `Skin.RowH`. An empty list shows its empty text (and a second line saying what hides the rows) centred in the disable font.
@@ -335,4 +350,5 @@ A lit ring in goblin green (0.55, 1, 0.33) where drawn as a line, or the theme's
 - **Don't** rely on a theme's panel fill for opacity; Classic's is 38% black.
 - **Don't** add gold to Terminal or EllesmereUI, or a second accent colour.
 - **Don't** hard-code a colour, font size or row height in a view.
-- **Don't** show one theme's button, nav or badge style in another theme.
+- **Don't** show one theme's button or nav style in another theme.
+- **Don't** colour a source of gold green or red, or a gain or loss in a category colour.

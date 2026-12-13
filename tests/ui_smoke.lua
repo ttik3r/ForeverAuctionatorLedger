@@ -672,6 +672,27 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
   A.UI.Settings().range = saved; A.Mode.Set(false); A.Data.Changed(); tickSeconds(0.3)
 end
+do -- FAL-457/458: a source's colour is its skin's category colour, never the gain, loss or accent colour; every skin
+  -- draws the KPI accent bar
+  local Sk = A.UI.Skin
+  local function same(a, b) return math.abs(a[1] - b[1]) + math.abs(a[2] - b[2]) + math.abs(a[3] - b[3]) < 0.06 end
+  local keys = { "ah", "rest" }
+  for _, k in ipairs(A.Other.KINDS) do keys[#keys + 1] = k.key end
+  for _, skin in ipairs(A.UI.Themes.order) do
+    Sk.SetTheme(skin); tickSeconds(0.3)
+    local C = Sk.C
+    for _, k in ipairs(keys) do
+      local c = Sk.CatColor(k)
+      check(not same(c, C.green) and not same(c, C.red) and not same(c, C.gold),
+        skin .. ": the colour of source " .. k .. " reads as gain, loss or the accent")
+    end
+    local ahRow
+    for _, r in ipairs(lp.sourceRows) do if r.d and r.d.key == "ah" then ahRow = r end end
+    check(ahRow and ahRow.dot._ahlC == C.catAh, skin .. ": the Auction house dot is not the AH category colour")
+    check(lp.tiles[1].accent:IsShown(), skin .. ": the KPI tile has no accent bar")
+  end
+  Sk.SetTheme("stone"); tickSeconds(0.3)
+end
 check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
 do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
   local tx = visibleTexts()

@@ -20,12 +20,6 @@ local L = A.L
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local HEAD = 26
 
--- The profit chart's colour per source (fixed, so every skin keeps the parts apart) and the Simple chart's two.
-local function rgb(h) return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 } end
-UI.SOURCE_RGB = { ah = rgb("3fae5c"), trainer = rgb("d9604f"), respec = rgb("b0504a"), vendor = rgb("c9ccd3"),
-  quest = rgb("e0b34a"), loot = rgb("4f8fd0"), mail = rgb("8f7fe0"), taxi = rgb("c07cf8"), repair = rgb("e0894e"),
-  trade = rgb("6fb7b0"), transfer = rgb("7d8590"), other = rgb("8a93a3"), rest = rgb("4f8fd0") }
-
 local function tipOff() if GameTooltip then GameTooltip:Hide() end end
 local function rowH() return S.RowH(16, S.Fonts.small) end
 local function textW(fs) return math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) end
@@ -449,8 +443,8 @@ function UI.LedgerFlow(parent, ctx)
           r:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -(HEAD + i * lh))
           r:SetSize(w - 8, lh)
           r.dot:ClearAllPoints(); r.dot:SetPoint("LEFT", r, "LEFT", 6 + e.indent, 0)
-          local c = UI.SOURCE_RGB[d.kind or d.key] or C.muted
-          r.dot:SetColorTexture(c[1], c[2], c[3], 1)
+          local c = S.CatColor(d.kind or d.key)
+          S.SetColor(r.dot, c, 1)
           r.dot:SetShown(not d.fold)
           r.net:ClearAllPoints(); r.net:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.net:SetWidth(nw)
           local v = d.net
