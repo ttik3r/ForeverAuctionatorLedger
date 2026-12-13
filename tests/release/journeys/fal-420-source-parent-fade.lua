@@ -60,7 +60,7 @@ return {
     P.click(settings.homePicks.homeLedger.detailed)
     P.open("ledger")
     P.choose(view.filters, char)
-    P.see("WHERE GOLD CAME FROM")
+    P.see("Where gold came from")
 
     P.step("Other is closed: its amount is at full opacity and its sources are hidden")
     local other = sourceRow(P, isOther)

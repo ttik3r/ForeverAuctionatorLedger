@@ -53,6 +53,13 @@ S.LAYOUT = {
   headerH = 24, kpiH = 74,
 }
 
+-- The spacing scale (FAL-459): xs the gap inside a control and between a row's inner parts, s the gutter between
+-- panels and tiles and the inset of a row's text from its frame, m the inset of a panel's content from its edge
+-- (a title and the rows under it line up on it), l a row's space between two columns. HEAD_GAP is the fixed gap
+-- between a panel title and its first content row (S.HeadH).
+S.Space = { xs = 4, s = 8, m = 12, l = 16 }
+S.HEAD_GAP = 10
+
 function S.Metric(key)
   local l = S.theme.layout
   local v = l and l[key]
@@ -83,6 +90,15 @@ function S.RowH(base, font)
   if not r then return base end
   local _, size = (font or S.Fonts.base):GetFont()
   return math.max(math.floor(base * r / 28 + 0.5), math.ceil(size or 12) + 6)
+end
+
+-- Row height of the rows inside a panel (the Ledger page's sources, net worth and recent lists, Wealth): 21 px, the
+-- theme's own row height where it sets one (Terminal 20), never below the text height plus 6 px.
+S.PANEL_ROW_H = 21
+function S.PanelRowH(font)
+  local l = S.theme.layout
+  local _, size = (font or S.Fonts.small):GetFont()
+  return math.max((l and l.rowH) or S.PANEL_ROW_H, math.ceil(size or 11) + 6)
 end
 
 -- ## Live re-skin --------------------------------------------------------------
@@ -295,6 +311,7 @@ local FONT_SPECS = {
   { key = "small", var = "FONT_SMALL", name = "AHLedgerFontSmall", base = "GameFontHighlightSmall" },
   { key = "label", var = "FONT_LABEL", name = "AHLedgerFontLabel", base = "GameFontNormalSmall" },
   { key = "big", var = "FONT_BIG", name = "AHLedgerFontBig", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge") },
+  { key = "kpi", var = "FONT_KPI", name = "AHLedgerFontKpi", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge"), plus = 2 },
   { key = "title", var = "FONT_TITLE", name = "AHLedgerFontTitle", base = "GameFontNormalLarge" },
   { key = "normal", var = "FONT_NORMAL", name = "AHLedgerFontNormal", base = "GameFontNormal" },
   { key = "disable", var = "FONT_DISABLE", name = "AHLedgerFontDisable", base = "GameFontDisable" },
@@ -304,6 +321,10 @@ S.Fonts = {}
 for _, spec in ipairs(FONT_SPECS) do
   local obj = CreateFont(spec.name)
   obj:CopyFontObject(spec.base)
+  if spec.plus and _G[spec.base].GetFont then -- a size above its base (the KPI value: 2 px over the big font)
+    local path, size, flags = _G[spec.base]:GetFont()
+    if path and size then obj:SetFont(path, size + spec.plus, flags or "") end
+  end
   S.Fonts[spec.key] = obj
   S[spec.var] = spec.name
 end
@@ -324,10 +345,10 @@ function S.ApplyTextSize(offset)
   for _, spec in ipairs(FONT_SPECS) do
     local obj, base = S.Fonts[spec.key], _G[spec.base]
     obj:CopyFontObject(base)
-    if (offset ~= 0 or face) and base.GetFont then
+    if (offset ~= 0 or face or spec.plus) and base.GetFont then
       local path, size, flags = base:GetFont()
       if path and size then
-        size, flags = math.max(8, size + offset), flags or ""
+        size, flags = math.max(8, size + offset + (spec.plus or 0)), flags or ""
         if obj:SetFont(face or path, size, flags) == false and face then obj:SetFont(path, size, flags) end
       end
     end
@@ -598,8 +619,8 @@ function S.Panel(parent, opts)
   f.edge = newEdge(f)
   S.Track(f, applyPanel)
   if opts.title then
-    f.title, f.titleRule = S.Heading(f, opts.title, "panel", { right = 10 })
-    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
+    f.title, f.titleRule = S.Heading(f, opts.title, "panel", { right = S.Space.m })
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", S.Space.m, -S.Space.s)
   end
   return f
 end
@@ -639,6 +660,13 @@ function S.Label(parent, text, color)
   return fs
 end
 
+-- Distance from a panel's top to its first content row: the title's top inset, its line, and the fixed gap under it
+-- (S.HEAD_GAP). Follows the text size.
+function S.HeadH()
+  local _, size = S.Fonts.base:GetFont()
+  return S.Space.s + math.ceil(size or 12) + 1 + S.HEAD_GAP
+end
+
 function S.Text(parent, font, justify, color)
   local fs = parent:CreateFontString(nil, "OVERLAY", font or S.FONT_SMALL)
   fs:SetJustifyH(justify or "LEFT")
@@ -659,7 +687,9 @@ end
 -- the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the rule stops
 -- short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller anchors the
 -- font string; the rule hangs 3 px under it and runs to the parent's right edge.
---   "panel"   label font in the label colour, upper case; a gold rule at 55% only where the theme has headRule.
+--   "panel"   sentence case in the normal font and the label colour (FAL-460); a gold rule at 55% only where the theme
+--             has headRule. fs.chip, a small muted font string after it, holds the range or window ("· 30 days");
+--             UI.FitRangeHeader fills it and UI.HeaderWidth measures both.
 --   "section" normal font in the head colour, a faint rule in the border colour; fs:SetCount(n) adds a muted count.
 --   "sub"     label font in the accent colour, no rule.
 function S.Heading(parent, text, level, opts)
@@ -667,7 +697,17 @@ function S.Heading(parent, text, level, opts)
   level = level or "panel"
   local fs, rule
   if level == "panel" then
-    fs = S.Label(parent, text)
+    fs = parent:CreateFontString(nil, "OVERLAY", S.FONT)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    bindText(fs, C.label, true)
+    fs:SetText(text or "")
+    fs.chip = parent:CreateFontString(nil, "OVERLAY", S.FONT_SMALL)
+    fs.chip:SetJustifyH("LEFT")
+    fs.chip:SetWordWrap(false)
+    bindText(fs.chip, C.muted)
+    fs.chip:SetPoint("BOTTOMLEFT", fs, "BOTTOMRIGHT", 0, 1)
+    fs.chip:SetText("")
   elseif level == "section" then
     fs = parent:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
     fs:SetJustifyH("LEFT")
@@ -810,9 +850,12 @@ end
 -- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile, a short one and a
 -- value-only one. Tile styles (tile:SetStyle): nil is the stock tile, "dense" the same lines with the short insets
 -- whatever the height (a tile row), "value" a label and a value without the sub line (a narrow window).
-local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
+-- The stock tile pads 10 top and bottom, 14 left and 12 right (FAL-459): the caption in the small font, the value in the kpi font.
+local KPI_PAD = { full = { 10, 10, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
+local KPI_LEFT, KPI_RIGHT = 14, 12
+S.KPI_INSET = KPI_LEFT + KPI_RIGHT -- the text's room inside a tile is its width less this
 local function kpiNeed(pad, noSub)
-  return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
+  return pad[1] + lineH(S.Fonts.small) + pad[3] + lineH(S.Fonts.kpi) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
 end
 
 -- Tile height that fits the text at the current text size: the theme's kpiH, taller when a bigger text size needs it.
@@ -832,8 +875,8 @@ function S.Kpi(parent)
   local t = S.Panel(parent)
   t.accent = t:CreateTexture(nil, "ARTWORK")
   t.accent:SetWidth(3)
-  t.label = S.Label(t, "")
-  t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
+  t.label = S.Text(t, S.FONT_SMALL, "LEFT", C.muted)
+  t.value = S.Text(t, S.FONT_KPI, "LEFT", C.num)
   shadow(t.value)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
   t.subMeasure = S.Text(t, S.FONT_LABEL) -- the short sub line's width, for MinWidth
@@ -843,20 +886,20 @@ function S.Kpi(parent)
     local pad = t.style == "value" and KPI_PAD.value or (t.style == "dense" or short) and KPI_PAD.short or KPI_PAD.full
     local top, bottom, gap = unpack(pad)
     t.label:ClearAllPoints()
-    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -top)
-    t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", KPI_LEFT, -top)
+    t.label:SetPoint("RIGHT", t, "RIGHT", -KPI_RIGHT, 0)
     t.value:ClearAllPoints()
-    t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -(top + lineH(S.Fonts.label) + gap))
-    t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.value:SetPoint("TOPLEFT", t, "TOPLEFT", KPI_LEFT, -(top + lineH(S.Fonts.small) + gap))
+    t.value:SetPoint("RIGHT", t, "RIGHT", -KPI_RIGHT, 0)
     t.sub:ClearAllPoints()
-    t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
-    t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", KPI_LEFT, bottom)
+    t.sub:SetPoint("RIGHT", t, "RIGHT", -KPI_RIGHT, 0)
     t.sub:SetShown(t.style ~= "value")
     -- the short form of the sub line (Set's last argument) when the whole one is wider than the tile
     local sub = t._sub
     if sub then
       t.sub:SetText(sub)
-      if t._shortSub and t.sub:GetUnboundedStringWidth() > (t:GetWidth() or 0) - 20 then t.sub:SetText(t._shortSub) end
+      if t._shortSub and t.sub:GetUnboundedStringWidth() > (t:GetWidth() or 0) - KPI_LEFT - KPI_RIGHT then t.sub:SetText(t._shortSub) end
     end
   end
   place()
@@ -867,7 +910,7 @@ function S.Kpi(parent)
     place()
   end
   function t:Set(label, value, sub, accent, shortSub)
-    self.label:SetText((label or ""):upper())
+    self.label:SetText(label or "")
     self.value:SetText(value or "")
     self._sub, self._shortSub = sub or "", shortSub
     self.sub:SetText(self._sub)
@@ -877,13 +920,13 @@ function S.Kpi(parent)
     local row = self:GetParent()
     if row and row.Relayout then row.Relayout() end -- the row gives this tile the width its text needs
   end
-  -- Width that shows the label, the value and the short sub line (Set's last argument) whole (the tile's insets, 12
-  -- left and 8 right, included).
+  -- Width that shows the label, the value and the short sub line (Set's last argument) whole (the tile's insets
+  -- included).
   function t:MinWidth()
     local function natural(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
     local short = 0
     if self._shortSub then self.subMeasure:SetText(self._shortSub); short = natural(self.subMeasure) end
-    return math.ceil(math.max(natural(self.label), natural(self.value), short)) + 21
+    return math.ceil(math.max(natural(self.label), natural(self.value), short)) + KPI_LEFT + KPI_RIGHT + 1
   end
   S.Track(t.accent, function() applyKpi(t) end)
   return t
@@ -1241,7 +1284,7 @@ function S.Dialog(name, w, h, title)
   d.panel:SetFrameLevel(d:GetFrameLevel() - 1)
   d.closeButton = S.Button(d, L["Close"], 70, nil, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
-  function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
+  function d:SetTitle(t) self.panel.title:SetText(t or "") end
   if name then
     table.insert(UISpecialFrames, name)
     d:HookScript("OnShow", function(self) escTrack(self, true) end)

@@ -313,7 +313,7 @@ local function updateArrows(list)
     local sorted = b.col.key == list.sortKey and not b.col.nosort
     b.arrow:SetShown(sorted)
     b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - arrowRoom(list, b.col), 0)
-    local c = sorted and C.gold or C.muted
+    local c = sorted and C.gold or C.dim
     b.fs:SetTextColor(c[1], c[2], c[3])
     b.arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     if sorted then
@@ -852,7 +852,7 @@ function UI.CreateList(parent, columns, opts)
     b.fs:SetMaxLines(2)
     b.fs:ClearAllPoints()
     b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)
-    b.fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+    b.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     if not col.nosort then
       b:SetHighlightTexture(WHITE, "ADD")
       local hl = b:GetHighlightTexture()

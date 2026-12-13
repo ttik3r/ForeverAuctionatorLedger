@@ -18,12 +18,15 @@ local S = UI.Skin
 local C = S.C
 local Q, M, U = A.Query, A.Market, A.Util
 local DD = A.DeskData
+local SP = S.Space
 
--- Row heights are the stock ones; Skin.RowH scales them for compact themes.
-local RECENT_MAX, RECENT_ROW_H = 100, 17 -- the newest events the list scrolls through; older ones are in Activity
--- Where gold came from: rows built (the AH and every Other kind) and the in / out bar's width range (narrower: no bar)
-local SRC_MAX, SRC_ROW_H, SRC_BAR_MIN, SRC_BAR_MAX = 12, 16, 24, 64
-local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
+-- Panel rows are S.PanelRowH tall (21 px).
+local RECENT_MAX = 100 -- the newest events the list scrolls through; older ones are in Activity
+-- Where gold came from: rows built (the AH and every Other kind), the in / out bar's width range (narrower: no bar)
+-- and the narrowest category bar behind a label
+local SRC_MAX, SRC_BAR_MIN, SRC_BAR_MAX, SRC_CAT_MIN = 12, 24, 64, 4
+local SRC_LABEL_PAD = 6 -- the label's text starts this far into its category bar (past the 2 px edge)
+local WORTH_W, WORTH_W_MAX, WORTH_STALE = 180, 380, 7 * 86400
 -- Net worth columns: cash, the holdings by category (Inventory.CATS), the total, and the gold in the mailbox before the
 -- total while some character has any (the widest set only where it fits). A narrow panel keeps cash and the total.
 local WORTH_COL_W, WORTH_NAME_MIN, WORTH_HEAD_H = 46, 56, 14
@@ -35,9 +38,9 @@ local WORTH_COLS_MAIL = { WORTH_COLS[1], WORTH_COLS[2], WORTH_COLS[3], WORTH_COL
 -- The net worth widths are for the normal text size and grow with the small text.
 local function worthScale() local _, size = S.Fonts.small:GetFont(); return math.max(1, (size or 10) / 10) end
 local function worthColW() return math.ceil(WORTH_COL_W * worthScale()) end
-local function worthFullW(cols) return 8 + 12 + math.ceil(WORTH_NAME_MIN * worthScale()) + #cols * worthColW() end -- fits every column of cols
+local function worthFullW(cols) return 2 * SP.xs + 2 * SP.s + math.ceil(WORTH_NAME_MIN * worthScale()) + #cols * worthColW() end -- fits every column of cols
 local function worthBaseW() return math.ceil(WORTH_W * worthScale()) end
-local GAP = 6
+local GAP = SP.s
 
 -- Tiles in one row, laid out by weight: the Ledger page's five, the Plan page's four.
 function UI.KpiRow(parent, weights, gap)
@@ -53,7 +56,7 @@ end
 local function rangedTile(tile, title, shortTitle)
   local range
   local function fit()
-    if range then UI.FitRangeHeader(tile.label, tile:GetWidth() - 20, title, range, shortTitle) end
+    if range then UI.FitRangeHeader(tile.label, tile:GetWidth() - S.KPI_INSET, title, range, shortTitle) end
   end
   function tile:SetRanged(key, value, sub, accent, shortSub)
     range = key
@@ -115,20 +118,20 @@ function UI.CreateLedgerPage(parent, ctx)
     local prev
     for _, v in ipairs({ { "simple", A.L["Simple"] }, { "detailed", A.L["Detailed"] } }) do
       local b = S.FitWidth(S.Button(switch, v[2], 64, nil, function() page:SetLayout(v[1]) end), 64)
-      b:SetPoint("LEFT", prev or switch, prev and "RIGHT" or "LEFT", prev and 4 or 0, 0)
+      b:SetPoint("LEFT", prev or switch, prev and "RIGHT" or "LEFT", prev and SP.xs or 0, 0)
       page.layoutButtons[v[1]], prev = b, b
     end
   end
-  local function switchW() return page.layoutButtons.simple:GetWidth() + 4 + page.layoutButtons.detailed:GetWidth() end
+  local function switchW() return page.layoutButtons.simple:GetWidth() + SP.xs + page.layoutButtons.detailed:GetWidth() end
 
   -- KPI rows: Detailed's Today, This week, the range net, On the AH, Next move; Simple's Today, the range net, On the AH
   local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1, 1.3 }, GAP)
   local kpi3, tiles3 = UI.KpiRow(f, { 1, 1, 1 }, GAP)
   page.tiles, page.tiles5, page.tiles3 = tiles, tiles, tiles3
   local changeTile = tiles[5]
-  rangedTile(tiles[3], A.L["NET"])
-  rangedTile(tiles3[2], A.L["NET"])
-  rangedTile(changeTile, A.L["NEXT MOVE"], A.L["NEXT"])
+  rangedTile(tiles[3], A.L["Net"])
+  rangedTile(tiles3[2], A.L["Net"])
+  rangedTile(changeTile, A.L["Next move"], A.L["Next"])
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
   change:SetAllPoints(changeTile)
@@ -163,20 +166,20 @@ function UI.CreateLedgerPage(parent, ctx)
   local more = CreateFrame("Button", nil, recent)
   more.fs = S.ButtonText(more, S.Fonts.label, A.L["All activity >"])
   more:SetSize(more.fs:GetStringWidth() + 8, 16)
-  more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -6, -6)
+  more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -SP.m, -(SP.s - 1))
   more:SetScript("OnClick", function() ctx.Go("activity") end)
   more:SetScript("OnEnter", function(self) self.fs:SetTextColor(C.num[1], C.num[2], C.num[3]) end)
-  more:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
-  more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+  more:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.accent[1], C.accent[2], C.accent[3]) end)
+  more.fs:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
   page.allActivity = more
   -- Detailed: today's farming gold per hour, left of "All activity >"
   local farm = S.Text(recent, S.FONT_SMALL, "RIGHT", C.muted)
-  farm:SetPoint("RIGHT", more, "LEFT", -10, 0)
+  farm:SetPoint("RIGHT", more, "LEFT", -SP.m, 0)
   farm:SetWordWrap(false)
   farm:Hide()
   page.farming = farm
 
-  local events, recentNow, recentExtent = {}, 0, RECENT_ROW_H
+  local events, recentNow, recentExtent = {}, 0, S.PanelRowH()
   local renderRecent
 
   -- The list scrolls (wheel and scroll bar, as the other lists): a ScrollBox builds only the rows on screen
@@ -186,7 +189,7 @@ function UI.CreateLedgerPage(parent, ctx)
   scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
   scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
   local recentView = CreateScrollBoxListLinearView()
-  recentView:SetElementExtent(RECENT_ROW_H)
+  recentView:SetElementExtent(recentExtent)
   page.recentBox = scrollBox
   local rrows = {}
   page.recentRows = rrows
@@ -194,19 +197,19 @@ function UI.CreateLedgerPage(parent, ctx)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     S.SetColor(r:GetHighlightTexture(), C.hi)
     r.ago = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
-    r.ago:SetPoint("LEFT", r, "LEFT", 6, 0); r.ago:SetWidth(54)
+    r.ago:SetPoint("LEFT", r, "LEFT", SP.s, 0); r.ago:SetWidth(54)
     r.badge = S.Badge(r, 62)
-    r.badge:SetPoint("LEFT", r, "LEFT", 62, 0)
+    r.badge:SetPoint("LEFT", r, "LEFT", SP.s + 56, 0)
     r.icon = S.Icon(r, 14)
-    r.icon:SetPoint("LEFT", r, "LEFT", 134, 0)
+    r.icon:SetPoint("LEFT", r, "LEFT", SP.s + 128, 0)
     r.amount = S.Text(r, S.FONT_SMALL, "RIGHT")
-    r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.amount:SetPoint("RIGHT", r, "RIGHT", -SP.s, 0)
     r.amount:SetWidth(120)
     r.qty = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted)
-    r.qty:SetPoint("RIGHT", r.amount, "LEFT", -8, 0); r.qty:SetWidth(40)
+    r.qty:SetPoint("RIGHT", r.amount, "LEFT", -SP.s, 0); r.qty:SetWidth(40)
     r.name = S.Text(r, S.FONT_SMALL)
     r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-    r.name:SetPoint("RIGHT", r.qty, "LEFT", -8, 0)
+    r.name:SetPoint("RIGHT", r.qty, "LEFT", -SP.s, 0)
     -- opens Activity on the view that holds the event: the AH events or Other (as the view toggle does, remembered)
     r:SetScript("OnClick", function(self)
       ctx.Go("activity")
@@ -266,7 +269,7 @@ function UI.CreateLedgerPage(parent, ctx)
     S.SetColor(r:GetHighlightTexture(), C.hi)
     r.cells = cells(r)
     r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("LEFT", r, "LEFT", 6, 0)
+    r.name:SetPoint("LEFT", r, "LEFT", SP.s, 0)
     r:SetScript("OnClick", function(self)
       if not self.char then return end
       UI.state.char = self.char
@@ -295,40 +298,34 @@ function UI.CreateLedgerPage(parent, ctx)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     wrows[i] = r
   end
+  -- the head row (column titles, dim capitals) sits one gap under the title; the total row at the bottom, a rule over it
   local worthHead = CreateFrame("Frame", nil, worthPanel)
-  worthHead:SetPoint("TOPLEFT", worthPanel, "TOPLEFT", 4, -24)
-  worthHead:SetPoint("TOPRIGHT", worthPanel, "TOPRIGHT", -4, -24)
   worthHead:SetHeight(WORTH_HEAD_H)
-  worthHead.cells = cells(worthHead, C.muted)
+  worthHead.cells = cells(worthHead, C.dim)
   worthPanel.rule = worthPanel:CreateTexture(nil, "ARTWORK")
   worthPanel.rule:SetHeight(1)
-  worthPanel.rule:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 8, 26)
-  worthPanel.rule:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -8, 26)
   S.SetColor(worthPanel.rule, C.border)
-  worthPanel.totalLabel = S.Text(worthPanel, S.FONT_SMALL, "LEFT", C.muted)
-  worthPanel.totalLabel:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 10, 8)
+  worthPanel.totalLabel = S.Text(worthPanel, S.FONT_SMALL, "LEFT", C.text)
   local worthTotal = CreateFrame("Frame", nil, worthPanel)
-  worthTotal:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 4)
-  worthTotal:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 4)
-  worthTotal:SetHeight(20)
-  worthTotal.cells = cells(worthTotal)
+  worthTotal:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", SP.xs, SP.xs)
+  worthTotal:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -SP.xs, SP.xs)
+  worthTotal.cells = cells(worthTotal, C.text)
+  worthPanel.totalLabel:SetPoint("LEFT", worthTotal, "LEFT", SP.s, 0)
   local worthEmpty = S.Text(worthPanel, S.FONT_DISABLE, "CENTER")
-  worthEmpty:SetPoint("LEFT", worthPanel, "LEFT", 12, -8)
-  worthEmpty:SetPoint("RIGHT", worthPanel, "RIGHT", -12, -8)
+  worthEmpty:SetPoint("LEFT", worthPanel, "LEFT", SP.m, -8)
+  worthEmpty:SetPoint("RIGHT", worthPanel, "RIGHT", -SP.m, -8)
   worthEmpty:SetHeight(32)
   worthEmpty:SetWordWrap(true)
   worthEmpty:SetText(A.L["Open your bags to record net worth"])
   -- Capital line above the total: held stock after the AH cut and at cost, days to turn; click opens Stats > Capital.
   local stock = CreateFrame("Button", nil, worthPanel)
-  stock:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 28)
-  stock:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 28)
   stock:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
   S.SetColor(stock:GetHighlightTexture(), C.hi)
   local function stockLink() stock:GetHighlightTexture():SetAlpha(A.Mode.Pro() and 1 or 0) end
   stockLink(); A.Mode.Subscribe(stockLink)
   stock.text = S.Text(stock, S.FONT_SMALL, "LEFT")
-  stock.text:SetPoint("TOPLEFT", stock, "TOPLEFT", 6, -1)
-  stock.text:SetPoint("BOTTOMRIGHT", stock, "BOTTOMRIGHT", -6, 1)
+  stock.text:SetPoint("TOPLEFT", stock, "TOPLEFT", SP.s, -1)
+  stock.text:SetPoint("BOTTOMRIGHT", stock, "BOTTOMRIGHT", -SP.s, 1)
   stock.text:SetWordWrap(true)
   -- Capital is a Goblinomics section: in Ledger mode the line is information only (no link, no highlight).
   stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
@@ -356,11 +353,12 @@ function UI.CreateLedgerPage(parent, ctx)
     return math.ceil(stock.text:GetStringHeight() or 0) + 4
   end
 
-  -- A cell: "-" for nothing, "?" when the character has no category breakdown yet; under 1g drops the copper,
+  -- A cell: "-" for nothing, a dim en dash when the character has no category breakdown yet (the row's tooltip says
+  -- so); under 1g drops the copper,
   -- from 100,000g on "123k" / "1.2M" so it fits the column.
   local function worthText(d, key)
     local v = (key == "gold" or key == "value" or key == "mail") and d[key] or (d.parts and d.parts[key])
-    if v == nil then return S.Color("?", "dim") end
+    if v == nil then return S.Color(UI.UNKNOWN, "dim") end
     if v <= 0 then return S.Color("-", "dim") end
     if v < 10000 then return U.Coins(v >= 100 and v - v % 100 or v) end
     return U.CoinsCompact(v)
@@ -370,7 +368,7 @@ function UI.CreateLedgerPage(parent, ctx)
       fs:SetShown(cols[i] ~= nil)
       if cols[i] then
         fs:ClearAllPoints()
-        fs:SetPoint("RIGHT", parent, "RIGHT", -6 - (#cols - i) * worthColW(), 0)
+        fs:SetPoint("RIGHT", parent, "RIGHT", -SP.s - (#cols - i) * worthColW(), 0)
         fs:SetWidth(worthColW() - 4)
       end
     end
@@ -379,8 +377,20 @@ function UI.CreateLedgerPage(parent, ctx)
   local function layoutWorth()
     local h = worthPanel:GetHeight() or 0
     local sh = stockH()
+    local wh = S.PanelRowH()
+    local headY = S.HeadH()
     stock:SetHeight(math.max(1, sh))
-    local fit = h > 0 and math.max(1, math.floor((h - 62 - WORTH_HEAD_H - sh) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
+    worthHead:ClearAllPoints()
+    worthHead:SetPoint("TOPLEFT", worthPanel, "TOPLEFT", SP.xs, -headY)
+    worthHead:SetPoint("TOPRIGHT", worthPanel, "TOPRIGHT", -SP.xs, -headY)
+    worthTotal:SetHeight(wh)
+    worthPanel.rule:ClearAllPoints()
+    worthPanel.rule:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", SP.m, SP.xs + wh + 2)
+    worthPanel.rule:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -SP.m, SP.xs + wh + 2)
+    stock:ClearAllPoints()
+    stock:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", SP.xs, SP.xs + wh + 4)
+    stock:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -SP.xs, SP.xs + wh + 4)
+    local fit = h > 0 and math.max(1, math.floor((h - headY - WORTH_HEAD_H - sh - wh - SP.xs - 4) / wh)) or WROWS
     local shown = math.min(#worthData, fit, WROWS)
     local pw = worthPanel:GetWidth() or 0
     local cols = (worthAcc and worthAcc.mail > 0 and pw >= worthFullW(WORTH_COLS_MAIL)) and WORTH_COLS_MAIL
@@ -389,7 +399,7 @@ function UI.CreateLedgerPage(parent, ctx)
       local d = worthData[i]
       r:SetShown(d ~= nil and i <= shown)
       placeCells(r.cells, r, cols)
-      r.name:SetPoint("RIGHT", r, "RIGHT", -6 - #cols * worthColW(), 0)
+      r.name:SetPoint("RIGHT", r, "RIGHT", -SP.s - #cols * worthColW(), 0)
       if d then
         for j, col in ipairs(cols) do r.cells[j]:SetText(worthText(d, col.key)) end
       end
@@ -401,15 +411,15 @@ function UI.CreateLedgerPage(parent, ctx)
     -- account categories sum only the characters with a breakdown: dimmed until every character has one
     for j, col in ipairs(cols) do
       local txt = worthAcc and worthText(worthAcc, col.key) or ""
-      if worthAcc and col.key == "value" then txt = S.Color(U.CoinsCompact(worthAcc.value), "gold")
+      if worthAcc and col.key == "value" then txt = U.CoinsCompact(worthAcc.value)
       elseif worthAcc and worthAcc.partial and col.key ~= "gold" and col.key ~= "mail" then txt = S.Color(txt, "dim") end
       worthTotal.cells[j]:SetText(txt)
     end
     local hidden = #worthData - shown
     local label = worthPanel.totalLabel
-    local room = (worthPanel:GetWidth() or 0) - 10 - #cols * worthColW() - 2
-    for _, t in ipairs({ A.L["TOTAL  +%s more"]:format(hidden), A.L["TOTAL  +%s"]:format(hidden), A.L["TOTAL"] }) do
-      label:SetText(hidden > 0 and t or (#worthData > 0 and A.L["TOTAL"] or ""))
+    local room = (worthPanel:GetWidth() or 0) - SP.xs - SP.s - #cols * worthColW() - 2
+    for _, t in ipairs({ A.L["Total  +%s more"]:format(hidden), A.L["Total  +%s"]:format(hidden), A.L["Total"] }) do
+      label:SetText(hidden > 0 and t or (#worthData > 0 and A.L["Total"] or ""))
       if hidden <= 0 or label:GetUnboundedStringWidth() <= room then break end
     end
   end
@@ -424,39 +434,48 @@ function UI.CreateLedgerPage(parent, ctx)
     local prev
     for _, v in ipairs({ { "profit", A.L["Profit"] }, { "gold", A.L["Gold"] }, { "worth", A.L["Net worth"] } }) do
       local b = S.FitWidth(S.Button(chartPanel, v[2], 40, nil, function() page:SetChart(v[1]) end), 40)
-      if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 8, -24) end
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", SP.xs, 0) end
       page.chartButtons[v[1]], prev = b, b
     end
   end
   chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
-  chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
+  chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -SP.m, -(SP.s - 1))
   local function textW(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
   local function fitHeader(room, minStep)
     if chartView == "gold" then
-      UI.FitRangeHeader(chartPanel.title, room, A.L["YOUR GOLD"], UI.Range(), A.L["GOLD"], minStep)
+      UI.FitRangeHeader(chartPanel.title, room, A.L["Your gold"], UI.Range(), A.L["Gold"], minStep)
     elseif chartView == "worth" then
-      UI.FitRangeHeader(chartPanel.title, room, A.L["NET WORTH"], UI.Range(), A.L["NET WORTH"], minStep)
+      UI.FitRangeHeader(chartPanel.title, room, A.L["Net worth"], UI.Range(), A.L["Net worth"], minStep)
     else
-      UI.FitRangeHeader(chartPanel.title, room, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"], minStep)
+      UI.FitRangeHeader(chartPanel.title, room, A.L["Profit curve"], UI.Range(), A.L["Profit"], minStep)
     end
   end
   -- the least width the panel needs to show its short title next to the total
   local function chartTitleNeed()
     fitHeader(0, 3)
-    return math.ceil(textW(chartPanel.title) + textW(chartPanel.total)) + 19 + 8
+    return math.ceil(UI.HeaderWidth(chartPanel.title) + textW(chartPanel.total)) + 2 * SP.m + SP.s
   end
   local function fitChartTitle()
-    fitHeader((chartPanel:GetWidth() or 0) - 19 - 8 - textW(chartPanel.total))
+    fitHeader((chartPanel:GetWidth() or 0) - 2 * SP.m - SP.s - textW(chartPanel.total))
   end
   local chart = UI.CreateProfitChart(chartPanel)
-  chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 6, -46)
-  chart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -6, 4)
   page.chart = chart
   -- the Gold and Net worth views: the gold curve (Chart.WalletSpec) drawn on the panel itself
   local goldChart = A.Chart.Create(chartPanel, { flat = true })
-  goldChart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 6, -46)
-  goldChart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -6, 4)
   goldChart.frame:Hide()
+  -- the view buttons one gap under the title (as tall as the theme's btnH), the chart under them; follows the text size
+  -- (arrange)
+  local function placeChartBody()
+    local top = S.HeadH()
+    local first = page.chartButtons.profit
+    first:ClearAllPoints()
+    first:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", SP.m, -top)
+    for _, c in ipairs({ chart, goldChart }) do
+      c.frame:ClearAllPoints()
+      c.frame:SetPoint("TOPLEFT", first, "BOTTOMLEFT", 0, -SP.xs)
+      c.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -SP.m, SP.s)
+    end
+  end
   page.goldChart = goldChart
   function page:ChartView() return chartView end
   -- "profit" | "gold" | "worth": what the chart shows; the caller refreshes (SetChart does)
@@ -480,6 +499,7 @@ function UI.CreateLedgerPage(parent, ctx)
   -- in against its out, the last row folding the sources there is no room for; the total and the gold on hand at the
   -- bottom. A narrow panel drops the bar, then the In and Out columns. A click opens Stats > Money.
   local srcData, srcW, srcH, srcBarW, srcBarR, srcThree = nil, 0, 0, 0, 0, true
+  local srcLabelW = 0 -- the label column: where a category bar can reach
   local function srcTip(self)
     local d = self.d
     local tip = d and S.Tip(self, "ANCHOR_LEFT")
@@ -504,8 +524,10 @@ function UI.CreateLedgerPage(parent, ctx)
     local r = CreateFrame("Button", nil, side)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     S.SetColor(r:GetHighlightTexture(), C.hi)
-    r.dot = r:CreateTexture(nil, "ARTWORK")
-    r.dot:SetSize(6, 6)
+    -- the category bar behind the label: as wide as the source's share of the largest in or out (setCat), in its
+    -- category colour at 30% with a 2 px solid left edge
+    r.catBar = r:CreateTexture(nil, "BACKGROUND")
+    r.catEdge = r:CreateTexture(nil, "BORDER")
     r.label = S.Text(r, S.FONT_SMALL)
     r.inn = S.Text(r, S.FONT_SMALL, "RIGHT")
     r.out = S.Text(r, S.FONT_SMALL, "RIGHT")
@@ -521,13 +543,13 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   local srcHead = CreateFrame("Frame", nil, side)
   for k, title in pairs({ inn = A.L["IN"], out = A.L["OUT"], net = A.L["NET"] }) do
-    srcHead[k] = S.Text(srcHead, S.FONT_LABEL, "RIGHT", C.muted)
+    srcHead[k] = S.Text(srcHead, S.FONT_LABEL, "RIGHT", C.dim)
     srcHead[k]:SetText(title)
   end
   local srcRows = {}
   for i = 1, SRC_MAX do srcRows[i] = srcRow() end
   local srcTotal = srcRow()
-  srcTotal.dot:Hide()
+  srcTotal.catBar:Hide(); srcTotal.catEdge:Hide()
   srcTotal.rule = srcTotal:CreateTexture(nil, "ARTWORK")
   srcTotal.rule:SetHeight(1)
   srcTotal.rule:SetPoint("TOPLEFT", srcTotal, "TOPLEFT", 4, 0)
@@ -537,8 +559,8 @@ function UI.CreateLedgerPage(parent, ctx)
   local srcFoot = CreateFrame("Frame", nil, side)
   srcFoot:EnableMouse(true)
   srcFoot.text = S.Text(srcFoot, S.FONT_SMALL, "LEFT", C.muted)
-  srcFoot.text:SetPoint("LEFT", srcFoot, "LEFT", 6, 0)
-  srcFoot.text:SetPoint("RIGHT", srcFoot, "RIGHT", -6, 0)
+  srcFoot.text:SetPoint("LEFT", srcFoot, "LEFT", SP.s, 0)
+  srcFoot.text:SetPoint("RIGHT", srcFoot, "RIGHT", -SP.s, 0)
   srcFoot:SetScript("OnEnter", function(self)
     local d = srcData
     local tip = d and d.held and S.Tip(self, "ANCHOR_LEFT")
@@ -555,7 +577,7 @@ function UI.CreateLedgerPage(parent, ctx)
   page.sourceRows, page.sourceTotal, page.sourceFoot = srcRows, srcTotal, srcFoot
 
   local function fitSourcesTitle()
-    UI.FitRangeHeader(side.title, (side:GetWidth() or 0) - 20, A.L["WHERE GOLD CAME FROM"], UI.Range(), A.L["SOURCES"])
+    UI.FitRangeHeader(side.title, (side:GetWidth() or 0) - 2 * SP.m, A.L["Where gold came from"], UI.Range(), A.L["Sources"])
   end
   -- tone: a colour name for the amount (the excluded rows dim, the Out column muted), nil for plain text
   local function srcMoney(v, tone)
@@ -564,16 +586,27 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   local function setSrc(row, d)
     row.d = d
-    if d.color then S.SetColor(row.dot, C[d.color] or C.grey) end
-    row.dot:SetShown(d.color ~= nil and row ~= srcTotal)
+    if d.color then
+      S.SetColor(row.catBar, C[d.color] or C.grey, 0.3)
+      S.SetColor(row.catEdge, C[d.color] or C.grey, 1)
+    end
     row.label:SetText(d.excluded and S.Color(d.label, "dim") or d.label)
     row.inn:SetText(srcMoney(d.inn, d.excluded and "dim"))
     row.out:SetText(srcMoney(-d.out, d.excluded and "dim" or "muted")) -- Net carries the gain or loss colour
     row.net:SetText(d.excluded and srcMoney(d.net, "dim") or S.Signed(d.net))
   end
-  -- max: the largest in or out of the rows shown (nil: no bar, the total)
+  -- max: the largest in or out of the rows shown (nil: no bars, the total)
   local function setBar(row, max)
     local d = row.d
+    -- the category bar behind the label: the source's larger side against the largest, at most the label's column
+    local cat = max ~= nil and max > 0 and d.color ~= nil and not d.excluded
+    row.catBar:SetShown(cat); row.catEdge:SetShown(cat)
+    if cat then
+      local w = math.min(srcLabelW, math.max(SRC_CAT_MIN, math.floor(math.max(d.inn, d.out) / max * srcLabelW + 0.5)))
+      local h = math.max(1, (row:GetHeight() or 0) - 4)
+      row.catBar:ClearAllPoints(); row.catBar:SetPoint("LEFT", row, "LEFT", SP.s, 0); row.catBar:SetSize(w, h)
+      row.catEdge:ClearAllPoints(); row.catEdge:SetPoint("LEFT", row, "LEFT", SP.s, 0); row.catEdge:SetSize(2, h)
+    end
     local on = max ~= nil and max > 0 and srcBarW > 0 and not d.excluded
     row.barIn:SetShown(on and d.inn > 0)
     row.barOut:SetShown(on and d.out > 0)
@@ -599,14 +632,15 @@ function UI.CreateLedgerPage(parent, ctx)
       return math.ceil(w) + 2
     end
     local lw, iw, ow, nw = widest("label"), widest("inn"), widest("out"), widest("net")
-    local room = srcW - 8 - 16 - 6 - nw - 4 -- the row inset, the dot, the right pad and Net
+    local room = srcW - 2 * SP.xs - SP.s - SRC_LABEL_PAD - SP.s - nw - 4 -- the row insets, the bar's pad, the label's, the right pad and Net
     local spare = room - (iw + 4 + ow + 4) - lw
     srcThree = spare >= 0
     srcBarW = (srcThree and spare >= SRC_BAR_MIN + 4) and math.min(SRC_BAR_MAX, spare - 4) or 0
-    local outR = 6 + nw + 4
+    local outR = SP.s + nw + 4
     srcBarR = outR + ow + 4
     local innR = srcBarR + (srcBarW > 0 and srcBarW + 4 or 0)
     local labelR = srcThree and (innR + iw + 4) or outR
+    srcLabelW = math.max(0, srcW - 2 * SP.xs - SP.s - labelR)
     local function at(fs, row, right, w, shown)
       fs:ClearAllPoints()
       fs:SetPoint("RIGHT", row, "RIGHT", -right, 0)
@@ -616,14 +650,12 @@ function UI.CreateLedgerPage(parent, ctx)
     local all = { srcHead, srcTotal }
     for _, r in ipairs(srcRows) do all[#all + 1] = r end
     for _, row in ipairs(all) do
-      at(row.net, row, 6, nw, true)
+      at(row.net, row, SP.s, nw, true)
       at(row.out, row, outR, ow, srcThree)
       at(row.inn, row, innR, iw, srcThree)
       if row.label then
-        row.dot:ClearAllPoints()
-        row.dot:SetPoint("LEFT", row, "LEFT", 6, 0)
         row.label:ClearAllPoints()
-        row.label:SetPoint("LEFT", row, "LEFT", 16, 0)
+        row.label:SetPoint("LEFT", row, "LEFT", SP.s + SRC_LABEL_PAD, 0)
         row.label:SetPoint("RIGHT", row, "RIGHT", -labelR, 0)
       end
     end
@@ -633,8 +665,8 @@ function UI.CreateLedgerPage(parent, ctx)
     if not d then return end
     local list, n = d.rows, #d.rows
     -- the rows that fit between the header and the total; the gold on hand line only when it fits as well
-    local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
-    local free = srcH - 26 - 2 * lh - 8
+    local lh = S.PanelRowH()
+    local free = srcH - S.HeadH() - 2 * lh - 8
     local foot = d.held ~= nil and free >= lh
     if foot then free = free - lh end
     local shown = math.min(n, math.max(0, math.floor(free / lh)), #srcRows)
@@ -669,7 +701,7 @@ function UI.CreateLedgerPage(parent, ctx)
       -- the longest wording that fits the panel (the tooltip has the numbers)
       local u, held = d.unexplained, S.Signed(d.held)
       local rest = u == 0 and A.L["all of it recorded"] or A.L["%s not explained"]:format(U.CoinsShort(math.abs(u)))
-      local room = srcW - 8 - 12
+      local room = srcW - 2 * SP.xs - 2 * SP.s
       for _, s in ipairs({ A.L["Gold on hand %s, %s"]:format(held, rest), A.L["On hand %s, %s"]:format(held, rest),
         A.L["On hand %s"]:format(held) }) do
         srcFoot.text:SetText(s)
@@ -677,14 +709,14 @@ function UI.CreateLedgerPage(parent, ctx)
       end
     end
     srcTotal:ClearAllPoints()
-    srcTotal:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 4, 6 + (foot and lh or 0))
-    srcTotal:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -4, 6 + (foot and lh or 0))
+    srcTotal:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", SP.xs, SP.s + (foot and lh or 0))
+    srcTotal:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -SP.xs, SP.s + (foot and lh or 0))
   end
   -- w, h: the panel's size
   local function layoutSources(w, h)
-    local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
+    local lh = S.PanelRowH()
     srcW, srcH = w, h
-    local top = 26
+    local top = S.HeadH()
     for i, row in ipairs(srcRows) do
       row:SetHeight(lh)
       row:ClearAllPoints()
@@ -698,8 +730,8 @@ function UI.CreateLedgerPage(parent, ctx)
     srcHead:SetPoint("TOPRIGHT", side, "TOPRIGHT", -4, -top)
     srcFoot:SetHeight(lh)
     srcFoot:ClearAllPoints()
-    srcFoot:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 4, 6)
-    srcFoot:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -4, 6)
+    srcFoot:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", SP.xs, SP.s)
+    srcFoot:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -SP.xs, SP.s)
     fillSources()
   end
 
@@ -729,8 +761,9 @@ function UI.CreateLedgerPage(parent, ctx)
     shownLayout = layout()
     arrangedMail = worthAcc ~= nil and worthAcc.mail > 0 -- the Net worth panel's width follows it
     local kpiH = S.KpiHeight()
-    local rh, wh = S.RowH(RECENT_ROW_H, S.Fonts.small), S.RowH(WORTH_ROW_H, S.Fonts.small)
-    local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
+    local rh = S.PanelRowH()
+    local lh = rh
+    placeChartBody()
     local searchOn = A.Modules.On("market") -- the search opens Market: without it the box is gone, the switch stays
     searchBox:SetShown(searchOn)
     goBtn:SetShown(searchOn)
@@ -755,10 +788,10 @@ function UI.CreateLedgerPage(parent, ctx)
       y = y + bh + GAP
     end
 
-    local headH, padB = 26, 4
-    local sideNeed = 26 + 5 * lh + 8 -- the sources panel: header, the AH and one more row, total, gold on hand
+    local headH, padB = S.HeadH(), SP.xs
+    local sideNeed = headH + 5 * lh + 8 -- the sources panel: header, the AH and one more row, total, gold on hand
     local midMin = math.max(sideNeed, 120)
-    if detailed then midMin = math.max(midMin, 26 + 8 * S.RowH(16, S.Fonts.small) + 16) end
+    if detailed then midMin = math.max(midMin, headH + 8 * lh + 16) end
     local recentMin = headH + RECENT_MIN * rh + padB
     local avail = H - y
     local recentH = math.max(recentMin, math.min(headH + RECENT_WANT * rh + padB, avail - GAP - midMin))
@@ -788,7 +821,7 @@ function UI.CreateLedgerPage(parent, ctx)
       place(worthPanel, 0, y, worthW, midH)
       place(chartPanel, worthW + GAP, y, chartW, midH)
       place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
-      placeRows(wrows, worthPanel, 26 + WORTH_HEAD_H, wh)
+      placeRows(wrows, worthPanel, headH + WORTH_HEAD_H, rh)
       layoutSources(rest - chartW - GAP, midH)
       fitSourcesTitle()
       page.panels = { worthPanel, chartPanel, side }
@@ -798,17 +831,17 @@ function UI.CreateLedgerPage(parent, ctx)
 
     place(recent, 0, y, W, recentH)
     scrollBox:ClearAllPoints()
-    scrollBox:SetPoint("TOPLEFT", recent, "TOPLEFT", 4, -headH)
+    scrollBox:SetPoint("TOPLEFT", recent, "TOPLEFT", SP.xs, -headH)
     -- whole rows only: no half row at the bottom, at rest or scrolled to the end
     local room = recentH - headH - padB
     scrollBox:SetPoint("BOTTOMRIGHT", recent, "BOTTOMRIGHT", -16, padB + room - math.max(1, math.floor(room / rh)) * rh)
     if rh ~= recentExtent then recentExtent = rh; recentView:SetElementExtent(rh) end
-    more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    more.fs:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
     more:SetSize(more.fs:GetStringWidth() + 8, 16)
     -- the farming line only where it fits beside the heading and the link
     farm:SetShown(detailed and (farm:GetText() or "") ~= "")
     if farm:IsShown() then
-      local room = W - 20 - textW(recent.title) - more:GetWidth() - 30
+      local room = W - 4 * SP.m - UI.HeaderWidth(recent.title) - more:GetWidth()
       farm:SetWidth(math.max(1, room))
       farm:SetShown(room >= textW(farm))
     end

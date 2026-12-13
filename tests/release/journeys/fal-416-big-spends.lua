@@ -87,7 +87,7 @@ return {
     for _, r in ipairs(A.Other.Rows(P.db(), nil, nil, time())) do net = net + r.amount end
     P.eq(net, -DUAL - 30000 - RAM_PRICE, "Activity counts every purchase once in the Other net")
     P.open("ledger")
-    P.see("WHERE GOLD CAME FROM")
+    P.see("Where gold came from")
     P.look("Ledger with named big spends")
   end,
 }

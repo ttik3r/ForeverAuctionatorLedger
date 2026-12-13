@@ -16,12 +16,14 @@ local C = S.C
 local U = A.Util
 local DD = A.DeskData
 local L = A.L
+local SP = S.Space
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local HEAD = 26
+-- the narrowest category bar behind a label, and how far the label's text starts into it (past its 2 px edge)
+local CAT_MIN, CAT_PAD = 4, 6
 
 local function tipOff() if GameTooltip then GameTooltip:Hide() end end
-local function rowH() return S.RowH(16, S.Fonts.small) end
+local function rowH() return S.PanelRowH() end
 local function textW(fs) return math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) end
 local function button(parent)
   local b = CreateFrame("Button", nil, parent)
@@ -34,11 +36,11 @@ end
 local function link(parent, text, onClick)
   local b = CreateFrame("Button", nil, parent)
   b.fs = S.ButtonText(b, S.Fonts.label, text)
-  b.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+  b.fs:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
   b:SetSize(textW(b.fs) + 8, 16)
   b:SetScript("OnClick", onClick)
   b:SetScript("OnEnter", function(self) self.fs:SetTextColor(C.num[1], C.num[2], C.num[3]) end)
-  b:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
+  b:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.accent[1], C.accent[2], C.accent[3]) end)
   return b
 end
 local function money(v) return S.Signed(v, U.CoinsUnit) end
@@ -51,9 +53,9 @@ function UI.LedgerWealth(parent, ctx)
   local W = { panel = p, rows = {} }
   local MAXR = 10
   local head = CreateFrame("Frame", nil, p)
-  head.trend = S.Text(head, S.FONT_LABEL, "CENTER", C.muted); head.trend:SetText(L["TREND"])
-  head.total = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.total:SetText(L["TOTAL"])
-  head.delta = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted)
+  head.trend = S.Text(head, S.FONT_LABEL, "CENTER", C.dim); head.trend:SetText(L["TREND"])
+  head.total = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim); head.total:SetText(L["TOTAL"])
+  head.delta = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim)
   local function row(i)
     if W.rows[i] then return W.rows[i] end
     local r = button(p)
@@ -79,15 +81,15 @@ function UI.LedgerWealth(parent, ctx)
   local total = row(MAXR + 1)
   total.rule = total:CreateTexture(nil, "ARTWORK")
   total.rule:SetHeight(1)
-  total.rule:SetPoint("TOPLEFT", total, "TOPLEFT", 4, 0)
-  total.rule:SetPoint("TOPRIGHT", total, "TOPRIGHT", -4, 0)
+  total.rule:SetPoint("TOPLEFT", total, "TOPLEFT", SP.xs, 0)
+  total.rule:SetPoint("TOPRIGHT", total, "TOPRIGHT", -SP.xs, 0)
   S.SetColor(total.rule, C.border)
   total.title = L["Total"]
   W.total = total
   local stock = button(p)
   stock.text = S.Text(stock, S.FONT_SMALL)
-  stock.text:SetPoint("LEFT", stock, "LEFT", 6, 0)
-  stock.text:SetPoint("RIGHT", stock, "RIGHT", -6, 0)
+  stock.text:SetPoint("LEFT", stock, "LEFT", SP.s, 0)
+  stock.text:SetPoint("RIGHT", stock, "RIGHT", -SP.s, 0)
   stock.text:SetWordWrap(false)
   stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
   stock:SetScript("OnEnter", function(self)
@@ -98,8 +100,8 @@ function UI.LedgerWealth(parent, ctx)
   -- the held stock block
   local held = CreateFrame("Frame", nil, p)
   W.held = held
-  held.title = S.Label(held, "")
-  held.title:SetPoint("TOPLEFT", held, "TOPLEFT", 6, -2)
+  held.title = S.Heading(held, L["Held stock"], "panel", { rule = false })
+  held.title:SetPoint("TOPLEFT", held, "TOPLEFT", SP.s, -2)
   held.link = link(held, L["Bags > Stash"], function()
     ctx.Go("bags")
     local bp = ctx.Page("bags")
@@ -111,7 +113,7 @@ function UI.LedgerWealth(parent, ctx)
   held:EnableMouse(true)
   held:SetScript("OnEnter", function()
     if not GameTooltip then return end
-    S.Tip(held, "ANCHOR_RIGHT"):Title(held.title:GetText(), "gold"):Line(held.fullLine, "white", true)
+    S.Tip(held, "ANCHOR_RIGHT"):Title((held.title:GetText() or "") .. (held.title.chip:GetText() or ""), "gold"):Line(held.fullLine, "white", true)
       :Line(held.fullFoot, "dim", true):Show()
   end)
   held:SetScript("OnLeave", tipOff)
@@ -126,11 +128,16 @@ function UI.LedgerWealth(parent, ctx)
     it.v:SetPoint("RIGHT", it, "RIGHT", 0, 0)
     it.name:SetPoint("RIGHT", it.v, "LEFT", -4, 0)
     it:EnableMouse(true)
+    it.hover = it:CreateTexture(nil, "BACKGROUND") -- the row hover every Ledger panel row has
+    it.hover:SetAllPoints()
+    S.SetColor(it.hover, C.hi)
+    it.hover:Hide()
     it:SetScript("OnEnter", function(self)
+      self.hover:Show()
       if not GameTooltip then return end
       S.Tip(self, "ANCHOR_RIGHT"):Title(self.name:GetText()):Line(self.v:GetText(), "white"):Show()
     end)
-    it:SetScript("OnLeave", tipOff)
+    it:SetScript("OnLeave", function(self) self.hover:Hide(); tipOff() end)
     held.items[i] = it
   end
   held.foot = S.Text(held, S.FONT_SMALL, "LEFT", C.muted); held.foot:SetWordWrap(false)
@@ -139,17 +146,17 @@ function UI.LedgerWealth(parent, ctx)
   local function placeRow(r, y, w, inset)
     local lh = rowH()
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -y)
-    r:SetSize(w - 8, lh)
+    r:SetPoint("TOPLEFT", p, "TOPLEFT", SP.xs, -y)
+    r:SetSize(w - 2 * SP.xs, lh)
     local dw, tw = math.ceil(w * 0.2), math.ceil(w * 0.22)
-    r.delta:ClearAllPoints(); r.delta:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.delta:SetWidth(dw)
-    r.total:ClearAllPoints(); r.total:SetPoint("RIGHT", r, "RIGHT", -10 - dw, 0); r.total:SetWidth(tw)
-    local sw = math.max(0, math.min(70, w - 8 - 16 - dw - tw - 60))
-    r.spark:ClearAllPoints(); r.spark:SetPoint("RIGHT", r, "RIGHT", -14 - dw - tw, 0)
+    r.delta:ClearAllPoints(); r.delta:SetPoint("RIGHT", r, "RIGHT", -SP.s, 0); r.delta:SetWidth(dw)
+    r.total:ClearAllPoints(); r.total:SetPoint("RIGHT", r, "RIGHT", -SP.s - SP.xs - dw, 0); r.total:SetWidth(tw)
+    local sw = math.max(0, math.min(70, w - 2 * SP.xs - 2 * SP.s - SP.l - dw - tw - 60))
+    r.spark:ClearAllPoints(); r.spark:SetPoint("RIGHT", r, "RIGHT", -SP.s - 2 * SP.xs - dw - tw, 0)
     r.spark:SetSize(math.max(1, sw), math.max(6, lh - 4)); r.spark:SetShown(sw >= 20)
     r.spark:SetData(r.d and r.d.spark)
-    r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r, "LEFT", 6 + (inset or 0), 0)
-    r.name:SetPoint("RIGHT", r.spark, "LEFT", -4, 0)
+    r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r, "LEFT", SP.s + (inset or 0), 0)
+    r.name:SetPoint("RIGHT", r.spark, "LEFT", -SP.xs, 0)
     return lh
   end
 
@@ -157,24 +164,25 @@ function UI.LedgerWealth(parent, ctx)
     local w, h = p:GetWidth() or 0, p:GetHeight() or 0
     if w <= 1 or not data then return end
     local lh = rowH()
-    UI.FitRangeHeader(p.title, w - 20, L["WEALTH"], UI.Range(), nil)
+    UI.FitRangeHeader(p.title, w - 2 * SP.m, L["Wealth"], UI.Range(), nil)
     -- the held block at the bottom: title, change, two headings, up to 3 items each side, the footer; fewer items
     -- when the characters would get no row
     local nItems = math.max(#H.losers, #H.gainers)
     local function heldH(k) return (k > 0 and 4 or 3) * lh + k * lh + 4 end
-    local fixed = HEAD + lh + 2 * lh + 2 * lh -- heads, Total, Stock (up to two lines)
+    local headY = S.HeadH()
+    local fixed = headY + lh + 2 * lh + 2 * lh -- heads, Total, Stock (up to two lines)
     while nItems > 0 and h - fixed - heldH(nItems) < lh do nItems = nItems - 1 end
     local hh = heldH(nItems)
     held:ClearAllPoints()
-    held:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
-    held:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -4, 4)
+    held:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", SP.xs, SP.xs)
+    held:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -SP.xs, SP.xs)
     held:SetHeight(hh)
-    held.line:ClearAllPoints(); held.line:SetPoint("TOPLEFT", held, "TOPLEFT", 6, -lh - 2); held.line:SetPoint("RIGHT", held, "RIGHT", -6, 0)
+    held.line:ClearAllPoints(); held.line:SetPoint("TOPLEFT", held, "TOPLEFT", SP.s, -lh - 2); held.line:SetPoint("RIGHT", held, "RIGHT", -SP.s, 0)
     held.line:SetText(held.fullLine)
-    if textW(held.line) > w - 20 then held.line:SetText(held.shortLine) end
-    local colW = math.floor((w - 8 - 18) / 2)
-    held.lose:ClearAllPoints(); held.lose:SetPoint("TOPLEFT", held, "TOPLEFT", 6, -2 * lh - 2)
-    held.gain:ClearAllPoints(); held.gain:SetPoint("TOPLEFT", held, "TOPLEFT", 12 + colW, -2 * lh - 2)
+    if textW(held.line) > w - 2 * SP.m then held.line:SetText(held.shortLine) end
+    local colW = math.floor((w - 2 * SP.xs - 2 * SP.s - SP.s - SP.xs) / 2)
+    held.lose:ClearAllPoints(); held.lose:SetPoint("TOPLEFT", held, "TOPLEFT", SP.s, -2 * lh - 2)
+    held.gain:ClearAllPoints(); held.gain:SetPoint("TOPLEFT", held, "TOPLEFT", SP.s + colW + SP.s + SP.xs, -2 * lh - 2)
     held.lose:SetShown(nItems > 0); held.gain:SetShown(nItems > 0)
     local other = H.other
     for i, it in ipairs(held.items) do
@@ -183,26 +191,26 @@ function UI.LedgerWealth(parent, ctx)
       it:SetShown(d ~= nil and k <= nItems)
       if d and k > nItems then other = other + d.change end
       it:ClearAllPoints()
-      it:SetPoint("TOPLEFT", held, "TOPLEFT", 6 + side * (colW + 6), -(2 + k) * lh - 2)
+      it:SetPoint("TOPLEFT", held, "TOPLEFT", SP.s + side * (colW + SP.s + SP.xs), -(2 + k) * lh - 2)
       it:SetSize(colW - 4, lh)
     end
-    held.foot:ClearAllPoints(); held.foot:SetPoint("BOTTOMLEFT", held, "BOTTOMLEFT", 6, 2); held.foot:SetPoint("RIGHT", held, "RIGHT", -6, 0)
+    held.foot:ClearAllPoints(); held.foot:SetPoint("BOTTOMLEFT", held, "BOTTOMLEFT", SP.s, 2); held.foot:SetPoint("RIGHT", held, "RIGHT", -SP.s, 0)
     local rest = L["Other items %s"]:format(money(other))
     held.fullFoot = H.missing > 0 and (rest .. " · " .. L["%s items had no price then, left out"]:format(H.missing)) or rest
     held.foot:SetText(held.fullFoot)
-    if textW(held.foot) > w - 20 then held.foot:SetText(rest) end
+    if textW(held.foot) > w - 2 * SP.m then held.foot:SetText(rest) end
     -- the characters that fit, then Total and Stock
     stock.text:SetWordWrap(false)
     local stockH = stock:IsShown() and lh + 2 or 0
-    local room = h - HEAD - lh - lh - stockH - hh - 6
+    local room = h - headY - lh - lh - stockH - hh - 6
     local fit = math.max(1, math.floor(room / lh))
     local dw = math.ceil(w * 0.2)
-    head:ClearAllPoints(); head:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -HEAD); head:SetSize(w - 8, lh)
-    head.delta:ClearAllPoints(); head.delta:SetPoint("RIGHT", head, "RIGHT", -6, 0); head.delta:SetWidth(dw)
-    head.total:ClearAllPoints(); head.total:SetPoint("RIGHT", head, "RIGHT", -10 - dw, 0); head.total:SetWidth(math.ceil(w * 0.22))
-    head.trend:ClearAllPoints(); head.trend:SetPoint("RIGHT", head, "RIGHT", -14 - dw - math.ceil(w * 0.22), 0); head.trend:SetWidth(math.max(70, textW(head.trend)))
+    head:ClearAllPoints(); head:SetPoint("TOPLEFT", p, "TOPLEFT", SP.xs, -headY); head:SetSize(w - 2 * SP.xs, lh)
+    head.delta:ClearAllPoints(); head.delta:SetPoint("RIGHT", head, "RIGHT", -SP.s, 0); head.delta:SetWidth(dw)
+    head.total:ClearAllPoints(); head.total:SetPoint("RIGHT", head, "RIGHT", -SP.s - SP.xs - dw, 0); head.total:SetWidth(math.ceil(w * 0.22))
+    head.trend:ClearAllPoints(); head.trend:SetPoint("RIGHT", head, "RIGHT", -SP.s - 2 * SP.xs - dw - math.ceil(w * 0.22), 0); head.trend:SetWidth(math.max(70, textW(head.trend)))
     head.delta:SetText(L["Δ %s"]:format(UI.ShortRangeName(UI.Range()) or ""))
-    local y = HEAD + lh
+    local y = headY + lh
     local shown = math.min(#data.rows, fit, MAXR)
     for i = 1, MAXR do
       local r = W.rows[i]
@@ -216,10 +224,10 @@ function UI.LedgerWealth(parent, ctx)
     placeRow(total, y + 2, w)
     y = y + lh + 4
     stock:ClearAllPoints()
-    stock:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -y)
-    stock:SetSize(w - 8, lh)
+    stock:SetPoint("TOPLEFT", p, "TOPLEFT", SP.xs, -y)
+    stock:SetSize(w - 2 * SP.xs, lh)
     stock.text:SetText(stock.summary or "")
-    if stock.R and textW(stock.text) > w - 20 then stock.text:SetText(L["STOCK"] .. " " .. U.CoinsUnit(stock.R.value)) end
+    if stock.R and textW(stock.text) > w - 2 * SP.m then stock.text:SetText(L["Stock"] .. " " .. U.CoinsUnit(stock.R.value)) end
     W.shown = shown
   end
 
@@ -243,12 +251,11 @@ function UI.LedgerWealth(parent, ctx)
       if i > MAXR then break end
       fill(row(i), d, A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
     end
-    fill(total, data.total, S.Color(L["Total"], "gold"))
-    total.total:SetText(S.Color(U.CoinsCompact(data.total.value), "gold"))
+    fill(total, data.total, L["Total"])
     stock:SetShown(capitalLine ~= nil)
     stock.summary, stock.R = capitalLine, capitalR
     held.link:SetShown(A.Modules.PageOn("bags"))
-    held.title:SetText(L["HELD STOCK"] .. " · " .. WINDOW_NAME[window])
+    held.title.chip:SetText(" · " .. WINDOW_NAME[window])
     local pct = H.pct and S.Color(" (" .. S.Pct(H.pct, 1) .. ")", "muted") or ""
     held.shortLine = money(H.change) .. pct
     held.fullLine = held.shortLine .. "  " .. S.Color(L["%s now, %s %s ago"]:format(U.CoinsShort(H.now),
@@ -271,15 +278,15 @@ function UI.LedgerFlow(parent, ctx)
   local p = S.Panel(parent, { title = L["Where gold came from"] })
   local F = { panel = p, rows = {}, open = {}, offset = 0 }
   local head = CreateFrame("Frame", nil, p)
-  head.src = S.Text(head, S.FONT_LABEL, "LEFT", C.muted); head.src:SetText(L["SOURCE"])
-  head.out = S.Text(head, S.FONT_LABEL, "LEFT", C.muted); head.out:SetText(L["← out"])
-  head.inn = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.inn:SetText(L["in →"])
-  head.net = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.net:SetText(L["NET"])
+  head.src = S.Text(head, S.FONT_LABEL, "LEFT", C.dim); head.src:SetText(L["SOURCE"])
+  head.out = S.Text(head, S.FONT_LABEL, "LEFT", C.dim); head.out:SetText(L["← out"])
+  head.inn = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim); head.inn:SetText(L["in →"])
+  head.net = S.Text(head, S.FONT_LABEL, "RIGHT", C.dim); head.net:SetText(L["NET"])
   local foot = CreateFrame("Frame", nil, p)
   foot:EnableMouse(true)
   foot.text = S.Text(foot, S.FONT_SMALL, "LEFT", C.muted)
-  foot.text:SetPoint("TOPLEFT", foot, "TOPLEFT", 6, 0)
-  foot.text:SetPoint("BOTTOMRIGHT", foot, "BOTTOMRIGHT", -6, 0)
+  foot.text:SetPoint("TOPLEFT", foot, "TOPLEFT", SP.s, 0)
+  foot.text:SetPoint("BOTTOMRIGHT", foot, "BOTTOMRIGHT", -SP.s, 0)
   foot.text:SetWordWrap(true)
   foot:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_LEFT")
@@ -308,7 +315,9 @@ function UI.LedgerFlow(parent, ctx)
   local function row(i)
     if F.rows[i] then return F.rows[i] end
     local r = button(p)
-    r.dot = r:CreateTexture(nil, "ARTWORK"); r.dot:SetSize(6, 6)
+    -- the category bar behind the label (its share of the largest in or out; a fold row has none)
+    r.catBar = r:CreateTexture(nil, "BACKGROUND")
+    r.catEdge = r:CreateTexture(nil, "BORDER")
     r.label = S.Text(r, S.FONT_SMALL); r.label:SetWordWrap(false)
     r.track = r:CreateTexture(nil, "BORDER"); S.SetColor(r.track, C.grid)
     r.barOut = r:CreateTexture(nil, "ARTWORK"); S.SetColor(r.barOut, C.red, 0.8)
@@ -415,15 +424,16 @@ function UI.LedgerFlow(parent, ctx)
       if bucket then max = math.max(max, math.abs(v or 0)) else max = math.max(max, d.inn, d.out) end
     end
     nw = nw + 4
-    local barW = math.max(0, math.min(110, math.floor((w - 8 - nw - 90) * 0.5)))
-    head:ClearAllPoints(); head:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -HEAD); head:SetSize(w - 8, lh)
-    head.src:ClearAllPoints(); head.src:SetPoint("LEFT", head, "LEFT", 16, 0)
-    head.net:ClearAllPoints(); head.net:SetPoint("RIGHT", head, "RIGHT", -6, 0)
-    local cx = w - 8 - 6 - nw - 6 - barW / 2
+    local barW = math.max(0, math.min(110, math.floor((w - 2 * SP.xs - nw - 90) * 0.5)))
+    local headY = S.HeadH()
+    head:ClearAllPoints(); head:SetPoint("TOPLEFT", p, "TOPLEFT", SP.xs, -headY); head:SetSize(w - 2 * SP.xs, lh)
+    head.src:ClearAllPoints(); head.src:SetPoint("LEFT", head, "LEFT", SP.s + CAT_PAD, 0)
+    head.net:ClearAllPoints(); head.net:SetPoint("RIGHT", head, "RIGHT", -SP.s, 0)
+    local cx = w - 2 * SP.xs - SP.s - nw - SP.s - barW / 2
     head.out:ClearAllPoints(); head.out:SetPoint("RIGHT", head, "LEFT", cx - 2, 0)
     head.inn:ClearAllPoints(); head.inn:SetPoint("LEFT", head, "LEFT", cx + 2, 0)
-    head.out:SetShown(barW >= 40 and cx - 2 - textW(head.out) >= 20 + textW(head.src))
-    head.inn:SetShown(barW >= 40 and cx + 2 + textW(head.inn) <= w - 17 - textW(head.net))
+    head.out:SetShown(barW >= 40 and cx - 2 - textW(head.out) >= SP.s + CAT_PAD + 4 + textW(head.src))
+    head.inn:SetShown(barW >= 40 and cx + 2 + textW(head.inn) <= w - 19 - textW(head.net))
     for i = 1, math.max(fit, #F.rows) do
       local e = lines[i + F.offset]
       local r = (i <= fit and e) and row(i) or F.rows[i]
@@ -433,13 +443,9 @@ function UI.LedgerFlow(parent, ctx)
           local d = e.d
           r.d = d
           r:ClearAllPoints()
-          r:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -(HEAD + i * lh))
-          r:SetSize(w - 8, lh)
-          r.dot:ClearAllPoints(); r.dot:SetPoint("LEFT", r, "LEFT", 6 + e.indent, 0)
-          local c = S.CatColor(d.kind or d.key)
-          S.SetColor(r.dot, c, 1)
-          r.dot:SetShown(not d.fold)
-          r.net:ClearAllPoints(); r.net:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.net:SetWidth(nw)
+          r:SetPoint("TOPLEFT", p, "TOPLEFT", SP.xs, -(headY + i * lh))
+          r:SetSize(w - 2 * SP.xs, lh)
+          r.net:ClearAllPoints(); r.net:SetPoint("RIGHT", r, "RIGHT", -SP.s, 0); r.net:SetWidth(nw)
           local v = d.net
           if bucket then
             v = bucketNet(d)
@@ -447,9 +453,24 @@ function UI.LedgerFlow(parent, ctx)
           r.net:SetText(v and money(v) or S.Color("-", "dim"))
           r.net:SetAlpha(opened(d) and 0.25 or 1) -- open: the rows under it repeat its amount
           r:SetAlpha((bucket and not v) and 0.35 or 1)
-          r.label:ClearAllPoints(); r.label:SetPoint("LEFT", r, "LEFT", 16 + e.indent, 0)
+          r.label:ClearAllPoints(); r.label:SetPoint("LEFT", r, "LEFT", SP.s + CAT_PAD + e.indent, 0)
           r.label:SetPoint("RIGHT", r, "LEFT", cx - barW / 2 - 4, 0)
           r.label:SetText(labelOf(d))
+          -- the category bar: the source's share of the largest in or out (of the largest net while a chart bar is
+          -- hovered), at most as wide as the label's column
+          local colW = math.max(0, cx - barW / 2 - 4 - (SP.s + e.indent))
+          local size = bucket and math.abs(v or 0) or math.max(d.inn, d.out)
+          local cat = not d.fold and max > 0
+          r.catBar:SetShown(cat); r.catEdge:SetShown(cat)
+          if cat then
+            local c = S.CatColor(d.kind or d.key)
+            S.SetColor(r.catBar, c, 0.3)
+            S.SetColor(r.catEdge, c, 1)
+            local bw = math.min(colW, math.max(CAT_MIN, math.floor(size / max * colW + 0.5)))
+            local bh = math.max(1, lh - 4)
+            r.catBar:ClearAllPoints(); r.catBar:SetPoint("LEFT", r, "LEFT", SP.s + e.indent, 0); r.catBar:SetSize(bw, bh)
+            r.catEdge:ClearAllPoints(); r.catEdge:SetPoint("LEFT", r, "LEFT", SP.s + e.indent, 0); r.catEdge:SetSize(2, bh)
+          end
           local half = barW / 2
           local inn, out = d.inn, d.out
           if bucket then inn, out = math.max(0, v or 0), math.max(0, -(v or 0)) end
@@ -466,14 +487,14 @@ function UI.LedgerFlow(parent, ctx)
     local w, h = p:GetWidth() or 0, p:GetHeight() or 0
     if w <= 1 or not data then return end
     local lh = rowH()
-    UI.FitRangeHeader(p.title, w - 20, L["WHERE GOLD CAME FROM"], UI.Range(), L["SOURCES"])
-    foot.text:SetWidth(w - 20)
+    UI.FitRangeHeader(p.title, w - 2 * SP.m, L["Where gold came from"], UI.Range(), L["Sources"])
+    foot.text:SetWidth(w - 2 * SP.m)
     local fh = math.max(lh, math.ceil(foot.text:GetStringHeight() or lh) + 4)
     foot:ClearAllPoints()
-    foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
-    foot:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -4, 4)
+    foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", SP.xs, SP.xs)
+    foot:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -SP.xs, SP.xs)
     foot:SetHeight(fh)
-    fit = math.max(1, math.floor((h - HEAD - lh - fh - 8) / lh))
+    fit = math.max(1, math.floor((h - S.HeadH() - lh - fh - 8) / lh))
     F.fit = fit
     self:Fill()
   end
@@ -516,7 +537,7 @@ function UI.LedgerRibbon(parent, ctx)
     b.bg = b:CreateTexture(nil, "BACKGROUND"); b.bg:SetAllPoints(b); S.SetColor(b.bg, C.panel or C.bg, 0.9)
     b.edge = S.Border(b, C.border)
     b.dot = b:CreateTexture(nil, "ARTWORK"); b.dot:SetSize(6, 6); b.dot:SetPoint("LEFT", b, "LEFT", 6, 0)
-    b.label = S.Text(b, S.FONT_SMALL, "LEFT", C.gold); b.label:SetWordWrap(false)
+    b.label = S.Text(b, S.FONT_SMALL, "LEFT", C.label); b.label:SetWordWrap(false)
     b.label:SetPoint("LEFT", b, "LEFT", 16, 0)
     b.go = S.Text(b, S.FONT_SMALL, "RIGHT", C.muted); b.go:SetText(">"); b.go:SetPoint("RIGHT", b, "RIGHT", -5, 0)
     b.value = S.Text(b, S.FONT_SMALL, "RIGHT"); b.value:SetWordWrap(false)

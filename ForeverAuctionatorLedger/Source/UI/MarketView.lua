@@ -21,7 +21,7 @@ local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 local FILTERS_W = 178   -- filters pane (wide layout)
 local MIN_RESULTS = 330
 local MIN_DETAIL = 400
-local GAP = 6
+local GAP = 6 -- the Market page keeps 6: its stat cells and result columns are tight at 840 wide
 local ROW_H = 24
 
 local function settings() return UI.Settings() end

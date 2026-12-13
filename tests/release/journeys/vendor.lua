@@ -104,7 +104,7 @@ return {
         ["vendor:Linen Cloth × 5"] = -250, ["repair:Repair"] = -2450 })
       P.eq(#P.db().other, 6, "four vendor lines and two repair records")
       P.open("ledger")
-      P.see("WHERE GOLD CAME FROM")
+      P.see("Where gold came from")
       P.look("Ledger after visiting a vendor")
     end,
   },
@@ -221,7 +221,7 @@ return {
       for _, r in ipairs(A.Other.Rows(P.db(), nil, nil, time())) do net = net + r.amount end
       P.eq(net, -900000 + 23456, "Activity counts the Unattributed lines in the Other net")
       P.open("ledger")
-      P.see("WHERE GOLD CAME FROM")
+      P.see("Where gold came from")
       P.see("Unattributed: Zorvash Hellmane")
       P.look("Ledger with Unattributed gold")
     end,

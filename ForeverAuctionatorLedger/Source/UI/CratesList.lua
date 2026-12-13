@@ -28,7 +28,7 @@ function UI.CreateCratesList(parent, anchor)
   local function money(v) return v and v > 0 and U.CoinsShort(math.floor(v + 0.5)) or S.Color("-", "dim") end
   local function nameOf(id) return A.Market.NameOf(id) end
   local function favorText(r)
-    if not r.favor then return S.Color("?", "dim") end
+    if not r.favor then return S.Color(UI.UNKNOWN, "dim") end
     return r.favorSource == "estimate" and S.Color("~" .. r.favor, "muted") or tostring(r.favor)
   end
   local cols = {
@@ -40,7 +40,7 @@ function UI.CreateCratesList(parent, anchor)
     { key = "fill", title = L["Fill cost"], width = 76, align = "RIGHT", text = function(r) return money(r.fill) end },
     { key = "cratePrice", drop = 2, title = L["Crate"], width = 66, align = "RIGHT", text = function(r) return money(r.cratePrice) end },
     { key = "favor", title = L["Favor"], width = 48, align = "RIGHT", text = favorText },
-    { key = "perFavor", title = L["Per Favor"], width = 70, align = "RIGHT", text = function(r) return r.perFavor and money(r.perFavor) or S.Color("?", "dim") end },
+    { key = "perFavor", title = L["Per Favor"], width = 70, align = "RIGHT", text = function(r) return r.perFavor and money(r.perFavor) or S.Color(UI.UNKNOWN, "dim") end },
     { key = "owned", drop = 1, title = L["Have"], width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
   }
   local msg -- result of the last click, shown in the info line until the next refresh
@@ -74,8 +74,8 @@ function UI.CreateCratesList(parent, anchor)
     { key = "buy", drop = 2, title = L["Buy"], width = 66, align = "RIGHT", text = function(r) return money(r.buy) end },
     { key = "craft", drop = 2, title = L["Craft"], width = 66, align = "RIGHT", text = function(r) return money(r.craft) end },
     { key = "cost", title = L["Cost"], width = 70, align = "RIGHT", text = function(r) return money(r.cost) end },
-    { key = "rep", title = L["Rep"], width = 44, align = "RIGHT", text = function(r) return r.rep and S.Color("~" .. r.rep, "muted") or S.Color("?", "dim") end },
-    { key = "perRep", title = L["Per rep"], width = 64, align = "RIGHT", text = function(r) return r.perRep and money(r.perRep) or S.Color("?", "dim") end },
+    { key = "rep", title = L["Rep"], width = 44, align = "RIGHT", text = function(r) return r.rep and S.Color("~" .. r.rep, "muted") or S.Color(UI.UNKNOWN, "dim") end },
+    { key = "perRep", title = L["Per rep"], width = 64, align = "RIGHT", text = function(r) return r.perRep and money(r.perRep) or S.Color(UI.UNKNOWN, "dim") end },
     { key = "owned", drop = 1, title = L["Writs"], width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
   }
   local wlist = UI.CreateList(box, wcols, { id = "crates.writs", rowH = S.Compact("rowH"), sortKey = "perRep", sortAsc = true,
