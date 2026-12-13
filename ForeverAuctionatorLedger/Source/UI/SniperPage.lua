@@ -185,11 +185,20 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   minProfit:Hide()
   page.minProfitButton = minProfit
+  -- Crafts only (Recipe sources module): Known recipes only, on unless settings.craftUnlearned: off also lists the recipes
+  -- none of your characters knows (Crafting.Rows' unlearned), with their recipe price and payback.
+  local knownBtn = S.FitWidth(S.Button(bar, L["Known recipes only"], 90, BTN_H - 4, function()
+    local s = UI.Settings()
+    s.craftUnlearned = not s.craftUnlearned or nil
+    page:Refresh()
+  end), 90)
+  knownBtn:Hide()
+  page.knownButton = knownBtn
 
   -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
   local targetsBtn = S.FitWidth(S.Button(bar, L["Targets"], 90, BTN_H - 4, function()
     page.targetsOpen = not page.targetsOpen
-    if page.targetsOpen then page.learnOpen = nil end
+    if page.targetsOpen then page.learnOpen, page.cdOpen = nil, nil end
     page:Refresh()
   end), 90)
   targetsBtn:Hide()
@@ -197,11 +206,20 @@ function UI.CreateSniperPage(parent, ctx)
   -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
   local learnBtn = S.FitWidth(S.Button(bar, L["Can learn"], 90, BTN_H - 4, function()
     page.learnOpen = not page.learnOpen
-    if page.learnOpen then page.targetsOpen = nil end
+    if page.learnOpen then page.targetsOpen, page.cdOpen = nil, nil end
     page:Refresh()
   end), 90)
   learnBtn:Hide()
   page.learnButton = learnBtn
+  -- Crafts only (Profession cooldown alerts module): Cooldowns opens each cooldown's profit per craft and per day
+  -- (UI/CooldownsList.lua).
+  local cdBtn = S.FitWidth(S.Button(bar, L["Cooldowns"], 90, BTN_H - 4, function()
+    page.cdOpen = not page.cdOpen
+    if page.cdOpen then page.targetsOpen, page.learnOpen = nil, nil end
+    page:Refresh()
+  end), 90)
+  cdBtn:Hide()
+  page.cooldownsButton = cdBtn
   -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
   local riskyBtn = S.FitWidth(S.Button(bar, L["Show risky"], 90, BTN_H - 4, function()
     local s = UI.Settings()
@@ -234,6 +252,7 @@ function UI.CreateSniperPage(parent, ctx)
   helperBtn:Hide()
   page.deHelperButton = helperBtn
   page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
+  page.INFO_FIT = 240 -- px the line may ask for beyond that, when it is short enough to fit whole
 
   function page:ArrangeBar()
     if self.arranging then return end
@@ -264,16 +283,21 @@ function UI.CreateSniperPage(parent, ctx)
     end
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", left, top)
-    -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Show risky; the info line takes
+    -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Cooldowns, Known recipes only, Show risky; the info line takes
     -- what is left, at least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
     -- right-aligned, and the buttons after it follow there.
     local edge, infoEdge, row2H = help, nil, nil
     local width = bar:GetWidth() or 0
     local used = reserve + (help:IsShown() and help:GetWidth() or 0)
-    for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, riskyBtn }) do
+    -- the line wants its own width (a short one, up to INFO_FIT), so a one-sentence line is not cut by a button
+    local want = math.max(self.INFO_MIN, math.min(math.ceil(info:GetUnboundedStringWidth() or 0) + 4, self.INFO_FIT))
+    for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, cdBtn, knownBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - self.INFO_MIN then
+        -- Known recipes only is the last of the buttons the player rarely needs: it leaves the first row sooner, so the
+        -- info line keeps room for its sentence
+        local keep = b == knownBtn and want + 110 or want
+        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - keep then
           infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
         elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
@@ -327,17 +351,38 @@ function UI.CreateSniperPage(parent, ctx)
     return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
   end
 
-  -- Crafts: one row per cached recipe with a known price for its materials and product.
+  -- Crafts: one row per cached recipe with a known price for its materials and product; with Known recipes only off, also
+  -- one per recipe no character knows (Known by says Unlearned, Recipe and Pays back are theirs).
   local function pct(v) return v and string.format("%+.0f%%", v * 100) or S.Color("-", "dim") end
+  local function unlearnedOn() return UI.Settings().craftUnlearned == true and A.Modules.On("recipes") end
+  local TRUST_COLOR = { ok = "green", warn = "orange", bad = "red", unknown = "dim" }
+  local function craftTrust(r)
+    local t = r.trust
+    if not t then return S.Color("-", "dim") end
+    local lv = A.Trust.LEVELS[t.level]
+    return S.Color(lv.label .. " " .. t.score, lv.color)
+  end
   local ccols = {
     { key = "itemName", title = L["Product"], weight = 30, firstAsc = true, kind = "item" },
+    { key = "who", title = L["Known by"], width = 92, firstAsc = true,
+      text = function(r) return r.unlearned and S.Color(L["Unlearned"], "dim") or r.who or S.Color("-", "dim") end },
+    { key = "recipePrice", title = L["Recipe"], width = 80, align = "RIGHT", drop = 3, shown = unlearnedOn,
+      text = function(r) return r.unlearned and money(r.recipePrice) or S.Color("-", "dim") end },
+    { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT", drop = 2, shown = unlearnedOn,
+      text = function(r)
+        return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or S.Color("-", "dim")
+      end },
     { key = "cost", title = L["Materials"], width = 88, align = "RIGHT", text = function(r) return money(r.cost) end },
     { key = "sell", title = L["Expected"], width = 88, align = "RIGHT", text = function(r) return money(r.sell) end },
     { key = "profit", title = L["Profit"], width = 88, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
     { key = "margin", title = L["Margin"], width = 60, align = "RIGHT",
       text = function(r) return r.margin and S.Color(pct(r.margin), r.profit >= 0 and "green" or "red") or pct(nil) end },
+    { key = "trustScore", title = L["Trust"], width = 78, align = "RIGHT", drop = 1, text = craftTrust },
     { key = "canCraft", title = L["Make"], width = 56, align = "RIGHT",
-      text = function(r) return r.canCraft > 0 and S.Color(tostring(r.canCraft), "gold") or S.Color("0", "dim") end },
+      text = function(r)
+        if r.unlearned then return S.Color("-", "dim") end -- no character can craft it
+        return r.canCraft > 0 and S.Color(tostring(r.canCraft), "gold") or S.Color("0", "dim")
+      end },
     { key = "saleRate", title = L["Sale rate"], width = 100, kind = "bar", value = function(r) return r.saleRate end },
     { key = "perDay", title = L["/day"], width = 50, align = "RIGHT", text = perDay },
   }
@@ -348,9 +393,24 @@ function UI.CreateSniperPage(parent, ctx)
     onTooltip = function(d, tip)
       local names = A.Crafting.NamedSources(d.sources)
       tip:AddLine(" ")
+      if d.unlearned then
+        tip:AddLine(L["Unlearned"], 1, 0.82, 0)
+        for _, line in ipairs(UI.CraftLearnLines(d)) do tip:AddLine(line, 0.8, 0.8, 0.8, true) end
+      elseif d.knownBy and #d.knownBy > 0 then
+        tip:AddLine(L["Known by"] .. ": " .. A.RecipeSources.Names(d.knownBy, nil, 99), 0.8, 0.8, 0.8, true)
+      end
       tip:AddLine((d.recipe.p and (d.recipe.p .. ": ") or "") .. L["%s materials, %s per craft"]:format(#d.recipe.r, d.recipe.q), 0.8, 0.8, 0.8)
       if #names > 0 then tip:AddLine(L["Prices from %s"]:format(table.concat(names, ", ")), 0.6, 0.6, 0.6) end
       if d.chance then tip:AddLine(L["%d%% sells within a day; the deposit is lost when it does not"]:format(math.floor(d.chance * 100 + 0.5)), 0.6, 0.6, 0.6, true) end
+      local t = d.trust
+      if t then
+        local lv = A.Trust.LEVELS[t.level]
+        tip:AddLine(S.Color(L["Trust: %s (%d/100)"]:format(lv.label, t.score), lv.color))
+        for _, c in ipairs(t.checks) do
+          local pts = c.points ~= 0 and string.format("%+d  ", c.points) or ""
+          tip:AddLine(S.Color(pts .. c.text, TRUST_COLOR[c.status] or "muted"), 1, 1, 1, true)
+        end
+      end
     end,
     emptyText = L["No recipes cached yet: open each profession window once"] })
   clist.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -366,6 +426,9 @@ function UI.CreateSniperPage(parent, ctx)
   local learn = UI.CreateCanLearnList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
   learn.onMessage = function(text, short) page:SetInfo(text, short) end
   page.learn = learn
+  local cooldowns = UI.CreateCooldownsList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
+  cooldowns.onMessage = function(text, short) page:SetInfo(text, short) end
+  page.cooldowns = cooldowns
   local de = UI.CreateDEDealsList(f, bar)
   de.onMessage = function(text, short) page:SetInfo(text, short) end
   page.de = de
@@ -994,10 +1057,10 @@ function UI.CreateSniperPage(parent, ctx)
   -- Flips (FAL-450): every item cheaper on one AH than it resells for on the other, both ways, from the prices of earlier
   -- scans at each (Blackwater.Flips). Low-trust rows are left out unless Show risky is on, and counted. Nothing here
   -- buys: to buy one, open the buy-side AH and scan there.
+  -- Prices are kept per AH kind, not per faction (the candles are account-wide): "faction AH" names the side without
+  -- guessing which faction's house the price was seen at.
   local function ahName(ah)
-    if ah == "blackwater" then return UI.AH_LABEL.blackwater end
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    return UI.AH_LABEL[faction] or L["faction AH"]
+    return ah == "blackwater" and UI.AH_LABEL.blackwater or L["faction AH"]
   end
   local function listedText(r)
     local age = r.age and U.Ago(r.age) or L["today"]
@@ -1023,7 +1086,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip:AddLine(L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."]:format(
         r.typeText, U.Coins(math.floor(r.buy + 0.5), true), U.Coins(math.floor(r.sell + 0.5), true), r.cut * 100,
         U.Coins(math.floor(r.afterCut + 0.5), true), U.Coins(math.floor(r.profit + 0.5), true), r.roi * 100), 0.8, 0.8, 0.8, true)
-      tip:AddLine(L["To buy it, open the %s auction house and scan there: this price is from an earlier scan."]:format(ahName(r.buyAH)), 0.5, 0.8, 1, true)
+      tip:AddLine(L["To buy it, open the %s and scan there: this price is from an earlier scan."]:format(ahName(r.buyAH)), 0.5, 0.8, 1, true)
       if r.trust then trustLines(tip, r.trust) end
     end,
     emptyText = "" })
@@ -1309,6 +1372,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif kind == "closed" then
       say(scanMsg, L["The Auction House closed: scan stopped."], "orange")
     elseif kind == "done" then
+      if f:IsVisible() and flist.frame:IsShown() then page:RefreshSnipe() end -- a scan moves the prices the flips read
       local n = #(Sn.Shown(Sn.Hits()))
       say(scanMsg, L["Scan finished: %d %s."]:format(n, n == 1 and L["listing"] or L["listings"]), "muted")
     elseif (kind == "progress" or kind == "hits" or kind == "throttle") and scanMsg.stale then
@@ -1420,32 +1484,112 @@ function UI.CreateSniperPage(parent, ctx)
   local craftChains = A.Crafting.Chains
 
   -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; then the count of every recipe that
-  -- makes money and of the recipes there is not enough data for (Crafting.Rows). page:PlanCrafts: every priced recipe's
-  -- row (Crafting.Rows' st.priced), for Plan to weigh at its own horizon.
+  -- makes money and of the recipes there is not enough data for (Crafting.Rows). page:CraftRows is the recipes a
+  -- character knows: what the AH panel, the Ledger tiles and the shopping list read. page:CraftListRows is what the
+  -- Crafts list shows: those rows, and with Known recipes only off the rows of the recipes no character knows
+  -- (Unlearned) among them, never anywhere else. page:PlanCrafts is every priced known recipe's row (Crafting.Rows'
+  -- st.priced), for Plan to weigh at its own horizon. Each row carries the trust of its product (Crafting.AssessRows),
+  -- asked once per product until the data moves or the hour turns.
   -- The rows and the counts are kept while nothing they read moved: data version, Auctionator / candle stamp,
-  -- character and scope, the minimum, the sort, the inventory stamp (units held move with it) and 10 s of the
-  -- clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
+  -- character and scope, the minimum, the sort, Known recipes only, the inventory stamp (units held move with it) and
+  -- 10 s of the clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
   local craftMemo
-  function page:CraftRows()
+  local trustMemo = {}
+  local function craftData()
     local db, now = A.DB.Get(), time()
     local extra = ctx.Extra()
     local min, deal = A.Crafting.Floor(UI.Settings())
+    local lost = unlearnedOn()
     local key = table.concat({ A.Data.version, A.History and A.History.Stamp() or 0, A.Inventory.Stamp(), db.nextId or 0, tostring(UI.state.char),
       tostring(extra.realm), tostring(extra.ah), tostring(extra.faction), tostring(extra.search), tostring(extra.tagMatch),
-      tostring(min), tostring(deal), tostring(clist.sortKey), tostring(clist.sortAsc), math.floor(now / 10) }, "|")
-    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo.rows, craftMemo.total, craftMemo.noData end
+      tostring(min), tostring(deal), tostring(lost), tostring(clist.sortKey), tostring(clist.sortAsc), math.floor(now / 10) }, "|")
+    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo end
     local items = Q.Items(db, "all", UI.state.char, now, extra, "net", false)
     local markets = { db = db, now = now }
+    local RS, unlearned = A.RecipeSources, nil
+    if lost then
+      local favor = RS.FavorRate(db)
+      unlearned = { list = RS.Unlearned(db), offer = function(row) return RS.Offer(row, A.History and A.History.HomePrice, favor) end }
+    end
     local all, st = A.Crafting.Rows(db, (craftChains(db)), items, heldOfID, function(id) return M.NameOf(id) end,
-      function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end, min)
-    local rows = Q.Sort(A.Crafting.AtLeast(all, min), clist.sortKey, clist.sortAsc)
-    craftMemo = { db = db, key = key, rows = rows, total = #all, noData = st.noData, priced = st.priced }
-    return rows, #all, st.noData
+      function(id, ah) return A.DEDeals.ItemMarket(id, ah, markets) end, min, unlearned)
+    local rows = A.Crafting.AtLeast(all, min)
+    -- the AH panel, the Ledger tiles and the shopping list read the known rows, which have no use for trust: it is
+    -- asked only when the Crafts list asks for its rows (craftData.list)
+    local byTrust = clist.sortKey == "trustScore"
+    Q.Sort(rows, byTrust and "profit" or clist.sortKey, byTrust and false or clist.sortAsc)
+    craftMemo = { db = db, key = key, rows = rows, total = #all, noData = st.noData, priced = st.priced, more = st.unlearned,
+      now = now, min = min, lost = lost }
+    return craftMemo
+  end
+  -- The Crafts list's rows: the known rows and, with Known recipes only off, the unlearned ones, each with the trust of
+  -- its product (Crafting.AssessRows, once per product and AH until the data version, the price history or the hour moves).
+  local function craftList(d)
+    if d.list then return d end
+    local now = d.now
+    local trustKey = A.Data.version .. "|" .. (A.History and A.History.Stamp() or 0) .. "|" .. math.floor(now / 3600)
+    if trustMemo.key ~= trustKey then trustMemo = { key = trustKey } end
+    local function trustOf(id, ah) return A.Trust.Context(id, now, nil, ah) end
+    local list, listTotal = d.rows, d.total
+    if d.lost then
+      list = {}
+      for _, r in ipairs(d.rows) do list[#list + 1] = r end
+      for _, r in ipairs(A.Crafting.AtLeast(d.more, d.min)) do list[#list + 1] = r end
+      listTotal = listTotal + #d.more
+    end
+    A.Crafting.AssessRows(list, trustOf, trustMemo)
+    if list == d.rows then list = {}; for i, r in ipairs(d.rows) do list[i] = r end end
+    Q.Sort(list, clist.sortKey, clist.sortAsc)
+    d.list, d.listTotal = list, listTotal
+    return d
+  end
+  function page:CraftRows()
+    local d = craftData()
+    return d.rows, d.total, d.noData
+  end
+  function page:CraftListRows()
+    local d = craftList(craftData())
+    return d.list, d.listTotal, d.noData
   end
   function page:PlanCrafts()
-    self:CraftRows()
-    return craftMemo.priced
+    return craftData().priced
   end
+
+  -- Unlearned recipes' products come from the static data, which has no names: the client's name when it has one, else
+  -- the first NAME_ASKS rows lacking one ask the server, once per item (a row reads "Item <id>" until the answer). An
+  -- answer for one of the asked items redraws the list REFRESH_DELAY later (a burst of answers is one redraw), which
+  -- asks the next batch; items that never answer bring no event, so the redraws stop with the answers.
+  local NAME_ASKS, waitNames = 60, {}
+  page.REFRESH_DELAY = 0.5
+  function page:FillCraftNames()
+    local budget = NAME_ASKS
+    for _, r in ipairs(self.rows) do
+      if r.unlearned and not r.named then
+        local n = M.NameOf(r.itemID)
+        if n then
+          r.itemName, r.named = n, true
+        elseif budget > 0 and not waitNames[r.itemID] then
+          budget = budget - 1
+          waitNames[r.itemID] = true
+          M.RequestName(r.itemID)
+        end
+      end
+    end
+  end
+  local namesPending = false
+  local function onItemData(_, itemID)
+    if not waitNames[itemID] then return end
+    waitNames[itemID] = nil
+    if namesPending or not f:IsVisible() then return end
+    namesPending = true
+    local function go()
+      namesPending = false
+      if f:IsVisible() and mode() == "crafts" then page:Refresh() end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(page.REFRESH_DELAY, go) else go() end
+  end
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", onItemData)
+  A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemData)
 
   -- The Breakdown of a Crafts row: the same prices, cut and deal math as the row's profit (Crafting.Rows), plus units
   -- held and your crafting pace.
@@ -1480,7 +1624,11 @@ function UI.CreateSniperPage(parent, ctx)
       local at = U.CoinsShort(min)
       full = full .. L["\nRecipes under %s profit per craft are hidden (%s)."]:format(at,
         deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
-      short = L["%d of %d recipes make %s+ per craft."]:format(#self.rows, self.craftTotal or #self.rows, at)
+      -- with Unlearned rows the counts are 3 digits: the shorter sentence keeps the line inside its box
+      short = (unlearnedOn() and L["%d of %d recipes make %s+."] or L["%d of %d recipes make %s+ per craft."]):format(#self.rows, self.craftTotal or #self.rows, at)
+    end
+    if unlearnedOn() then
+      full = full .. "\n" .. L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
     end
     if (self.craftNoData or 0) > 0 then
       local more = L["Not enough data for %d more (scan the AH)."]:format(self.craftNoData)
@@ -1496,19 +1644,26 @@ function UI.CreateSniperPage(parent, ctx)
     local hasTargets = crafts or m == "snipe"
     if not hasTargets then self.targetsOpen = nil end
     if not (crafts and A.Modules.On("recipes")) then self.learnOpen = nil end
+    if not (crafts and A.Modules.On("cooldowns")) then self.cdOpen = nil end
     local tg = self.targetsOpen and true or false
     local lo = self.learnOpen and true or false
+    local co = self.cdOpen and true or false
     sn:SetShown(m == "snipe" and not tg)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     learn.frame:SetShown(lo)
+    cooldowns.frame:SetShown(co)
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
     cr.frame:SetShown(m == "crates")
-    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and not lo)
-    minProfit:SetShown(crafts and not lo)
+    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and not lo and not co)
+    minProfit:SetShown(crafts and not lo and not co)
+    knownBtn:SetShown(crafts and not lo and not co and A.Modules.On("recipes"))
+    knownBtn:SetSelected(not unlearnedOn())
     targetsBtn:SetShown(hasTargets)
     learnBtn:SetShown(crafts and A.Modules.On("recipes"))
     learnBtn:SetSelected(lo)
+    cdBtn:SetShown(crafts and A.Modules.On("cooldowns"))
+    cdBtn:SetSelected(co)
     helperBtn:SetShown(m == "de" and A.Modules.On("disenchant"))
     riskyBtn:SetShown(m == "snipe" and not tg)
     for _, w in ipairs(filters) do w:SetShown(m == "snipe" and not tg and curView() == "picks") end
@@ -1545,8 +1700,15 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetInfo(learn:Refresh())
       return
     end
+    if crafts and co then
+      clist.frame:Hide(); cdetail:Hide()
+      self:SetInfo(cooldowns:Refresh())
+      return
+    end
     if crafts then
-      self.rows, self.craftTotal, self.craftNoData = self:CraftRows()
+      self.rows, self.craftTotal, self.craftNoData = self:CraftListRows()
+      if self.craftCols ~= unlearnedOn() then self.craftCols = unlearnedOn(); clist:Reflow() end
+      self:FillCraftNames()
       local min, deal = A.Crafting.Floor(UI.Settings())
       minProfit:SetLabel(L["Min profit: %s"]:format(min > 0 and U.CoinsShort(min) or L["any"]) .. (deal and L[" (all deals)"] or ""))
       minProfit:SetSelected(min > 0)
@@ -1635,11 +1797,14 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "vendor" then return vd:Export() end
     if mode() == "crates" then return cr:Export() end
     if mode() == "crafts" then
-      for _, c in ipairs(self:CraftRows()) do
-        lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",
+      for _, c in ipairs(self:CraftListRows()) do
+        lines[#lines + 1] = { c.itemName, c.unlearned and "Unlearned" or table.concat(c.knownBy or {}, ", "), c.recipePrice or "", c.payback or "",
+          c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",
+          c.trust and (c.trust.level:gsub("^%l", string.upper)) or "", c.trust and c.trust.score or "",
           c.canCraft, c.saleRate and string.format("%.1f", c.saleRate * 100) or "", c.perDay and string.format("%.2f", c.perDay) or "" }
       end
-      return Q.CSV({ "Product", "Materials", "Expected (after cut and deposit)", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
+      return Q.CSV({ "Product", "Known by", "Recipe price", "Pays back (crafts)", "Materials", "Expected (after cut and deposit)", "Profit", "Margin %",
+        "Trust", "Trust score", "Can make", "Sale rate %", "Per day" }, lines)
     end
   end
 

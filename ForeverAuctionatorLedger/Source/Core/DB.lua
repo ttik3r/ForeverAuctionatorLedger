@@ -32,6 +32,7 @@ local function defaults()
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
     knownRecipes = {}, -- [char][recipeID] = true: recipes the character learned, see Ledger/RecipeSources
     recipeSeen = {},   -- [recipe itemID][npcID] = { n, z, c, cur, amt, t }: recipes seen at vendors, see Ledger/RecipeSources
+    reputation = {},   -- [char][factionID] = standing id (1 Hated .. 8 Exalted) of the factions recipe items need, see Ledger/RecipeSources
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
@@ -162,12 +163,14 @@ function DB.MigrateSettings(s)
   s.planMinutes = nil -- Plan has no minutes cap any more
   s.planReserve = nil -- nor a reserve: an empty Invest box is all the gold on hand
   if s.planHorizon ~= "week" then s.planHorizon = nil end
+  if s.planRisk ~= "medium" and s.planRisk ~= "high" then s.planRisk = nil end -- Plan filter: lowest Confidence (nil = any)
+  if type(s.planKindsOff) ~= "table" or next(s.planKindsOff) == nil then s.planKindsOff = nil end -- Plan filter: tools turned off
   if s.showTab ~= nil then -- the Auction House tab became a side panel
     if s.showTab == false and s.ahPanel == nil then s.ahPanel = false end
     s.showTab = nil
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
-  if s.farmingView ~= "mobs" then s.farmingView = nil end -- Farming page view: Gathering (default) or Mobs & Drops
+  if s.farmingView ~= "mobs" and s.farmingView ~= "materials" then s.farmingView = nil end -- Farming page view: Gathering (default), Mobs & Drops or Materials
   if s.bagsView ~= "stash" then s.bagsView = nil end -- Bags page view: Sell action (default) or Stash
   if s.bagsWindow ~= 1 and s.bagsWindow ~= 3 then s.bagsWindow = nil end -- Bags change window in days: 7 (default), 1 or 3
   if s.bagsNoPct ~= true then s.bagsNoPct = nil end -- Bags % change: shown (default) or hidden by the % chip
@@ -405,6 +408,7 @@ function DB.RepairKeys(db)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
   merge("knownRecipes", unionTrue)
+  merge("reputation", byDayMax) -- [faction] = standing: the higher one
   merge("cooldowns", byKeyNewer("readyAt"))
   -- who knows each recipe (Crafting.Knower)
   bump("recipes", "char", renameKb(db, function(k) return badChar(k) and mapChar(k) or splitName(k, chars) end))
@@ -487,6 +491,7 @@ function DB.MigrateRuleset(db)
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
   rename("canDE", eitherTrue); rename("classes", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
+  rename("reputation", byDayMax)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
     local moves = {}
@@ -830,6 +835,7 @@ local function migrate(db, from, init)
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
   if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
+  if type(db.reputation) ~= "table" then db.reputation = {} end -- standings with the factions recipes need (recipe sources)
   if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
@@ -985,7 +991,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "reputation", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
@@ -1137,6 +1143,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
   AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
   AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen
+  AHLEDGER_DB.reputation = old.reputation or AHLEDGER_DB.reputation
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE

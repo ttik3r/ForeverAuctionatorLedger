@@ -227,12 +227,16 @@ function B.Flips(db, now, opts)
         local buyAH, sellAH = toBW and "faction" or "blackwater", toBW and "blackwater" or "faction"
         local buy, sell = toBW and s.home or s.bw, toBW and s.bw or s.home
         local day, candle = toBW and s.homeDay or s.bwDay, toBW and s.homeLast or s.bwLast
-        local r = itemOf({ key = s.key, dir = dir, buyAH = buyAH, sellAH = sellAH, buy = buy, sell = sell,
-          cut = cuts[sellAH], profit = d.profit, roi = d.roi, listed = candle and candle.a, priceAt = priceTime(day, candle, today),
-          samples = s.samples, paired = s.paired, confidence = s.confidence })
-        r.afterCut = sell * (1 - r.cut)
-        r.trust = trustOf(s, r.itemID, sellAH, buy, r.cut, now)
-        rows[#rows + 1] = r
+        local at = priceTime(day, candle, today)
+        -- the buy price must be as fresh as a Sniper deal's (DealMath.MAX_AGE): an older one is a guess, not a flip
+        if not (at and now - at > A.DealMath.MAX_AGE * 86400) then
+          local r = itemOf({ key = s.key, dir = dir, buyAH = buyAH, sellAH = sellAH, buy = buy, sell = sell,
+            cut = cuts[sellAH], profit = d.profit, roi = d.roi, listed = candle and candle.a, priceAt = at,
+            samples = s.samples, paired = s.paired, confidence = s.confidence })
+          r.afterCut = sell * (1 - r.cut)
+          r.trust = trustOf(s, r.itemID, sellAH, buy, r.cut, now)
+          rows[#rows + 1] = r
+        end
       end
     end
   end

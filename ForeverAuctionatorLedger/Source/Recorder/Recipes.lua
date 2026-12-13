@@ -65,24 +65,31 @@ function R.Skill()
   end
 end
 
+-- A spell's base cooldown in seconds as the client gives it (GetSpellBaseCooldown), 0 when it has none or the API is missing.
+function R.BaseSeconds(spellID)
+  local base = (type(GetSpellBaseCooldown) == "function" and GetSpellBaseCooldown)
+    or (type(C_Spell) == "table" and type(C_Spell.GetSpellBaseCooldown) == "function" and C_Spell.GetSpellBaseCooldown)
+  if not base then return 0 end
+  local ok, ms = pcall(base, spellID)
+  ms = ok and tonumber(ms) or 0
+  return ms > 0 and ms / 1000 or 0
+end
+
 -- The client's cooldown for the recipe: true when it reports one (on cooldown now, a daily cooldown,
--- charges, or a base spell cooldown), and the seconds left on the recipe cooldown (0 when none).
+-- charges, or a base spell cooldown), the seconds left on the recipe cooldown (0 when none) and the cooldown's length
+-- in seconds when the client gives it (the base spell cooldown, a day for a daily one), else nil.
 function R.Cooldown(recipeID)
   local TS = C_TradeSkillUI
-  local left = 0
+  local left, daily, charges = 0, false, 0
   if type(TS) == "table" and type(TS.GetRecipeCooldown) == "function" then
     local ok, cd, isDay, _, maxCharges = pcall(TS.GetRecipeCooldown, recipeID)
     if ok then
-      left = tonumber(cd) or 0
-      if left > 0 or isDay == true or (tonumber(maxCharges) or 0) > 0 then return true, left end
+      left, daily, charges = tonumber(cd) or 0, isDay == true, tonumber(maxCharges) or 0
     end
   end
-  local base = (type(GetSpellBaseCooldown) == "function" and GetSpellBaseCooldown)
-    or (type(C_Spell) == "table" and type(C_Spell.GetSpellBaseCooldown) == "function" and C_Spell.GetSpellBaseCooldown)
-  if base then
-    local ok, ms = pcall(base, recipeID)
-    if ok and (tonumber(ms) or 0) > 0 then return true, left end
-  end
+  local len = R.BaseSeconds(recipeID)
+  if len <= 0 and daily then len = 86400 end
+  if left > 0 or daily or charges > 0 or len > 0 then return true, left, len > 0 and len or nil end
   return false, left
 end
 
@@ -118,7 +125,10 @@ function R.CaptureClassic()
         left = okC and tonumber(secs) or 0
         cd = left > 0
       end
-      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id or name, name, left, time()) end
+      if A.Cooldowns.Enabled() then
+        local len = id and R.BaseSeconds(id) or 0
+        A.Cooldowns.Record(db, char, id or name, name, left, time(), len > 0 and len or nil)
+      end
       if id and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
       if rec then
         if type(rec.kb) ~= "table" then rec.kb = {} end
@@ -157,9 +167,9 @@ function R.Scan()
     if info and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
     local stored = rec and db.recipes[id]
     if stored then
-      local cdOn, left = R.Cooldown(id)
+      local cdOn, left, len = R.Cooldown(id)
       A.LevelUp.Capture(stored, info, skill, cdOn)
-      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id, stored.n or (info and info.name), left, time()) end
+      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id, stored.n or (info and info.name), left, time(), len) end
     end
   end
   -- A recipe that fails (an odd cached record, an API returning the wrong type) is skipped and logged;
@@ -259,6 +269,57 @@ function R.OnMerchant()
   if seen > 0 then A.Data.Changed() end
   return seen
 end
+
+-- Standing with a faction, 1 Hated .. 8 Exalted, or nil: C_Reputation's faction data, else GetFactionInfoByID.
+local function standingOf(id)
+  local data = C_Reputation and call(C_Reputation.GetFactionDataByID, id)
+  local s = type(data) == "table" and tonumber(data.reaction) or nil
+  if not s then
+    local _, _, standing = call(GetFactionInfoByID, id)
+    s = tonumber(standing)
+  end
+  return s
+end
+
+-- Records this character's standing with the factions recipe items need (Ledger/RecipeSources.lua, RS.Factions: about
+-- ten), which the Can learn list and the recipe tooltips show next to the standing a recipe asks. Returns how many
+-- standings changed.
+function R.OnReputation()
+  if not A.DB.ready or not A.Modules.On("recipes") then return 0 end
+  local char = A.Util.Char()
+  if char:find("^Unknown%-") then return 0 end
+  local db, RS, changed = A.DB.Get(), A.RecipeSources, 0
+  for id in pairs(RS.Factions()) do
+    local s = standingOf(id)
+    if s and RS.RecordStanding(db, char, id, s) then changed = changed + 1 end
+  end
+  if changed > 0 then A.Data.Changed() end
+  return changed
+end
+
+-- A reputation gain fires UPDATE_FACTION many times in a row: one pass REP_DELAY seconds after the first. The first
+-- pass of a session comes at the first PLAYER_ENTERING_WORLD, when the standings have loaded.
+R.REP_DELAY = 3
+local repPending, repLogin = false, false
+local function scheduleReputation()
+  if repPending then return end
+  repPending = true
+  R.after(R.REP_DELAY, function()
+    repPending = false
+    local ok, err = pcall(R.OnReputation)
+    if not ok then A.LogError("recipe reputation", err) end
+  end)
+end
+A.Events.Register("PLAYER_ENTERING_WORLD", function()
+  if repLogin then return end
+  repLogin = true
+  scheduleReputation()
+end)
+A.Events.Register("UPDATE_FACTION", scheduleReputation)
+-- Switching Recipe sources on mid-session records the standings now, not at the next login.
+A.Modules.Subscribe(function(key)
+  if (key == nil or key == "recipes") and A.Modules.On("recipes") then scheduleReputation() end
+end)
 
 A.Events.Register("TRADE_SKILL_SHOW", R.OnWindow)
 A.Events.Register("TRADE_SKILL_LIST_UPDATE", R.OnWindow)

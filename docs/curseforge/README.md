@@ -7,7 +7,7 @@ Everything the CurseForge project needs, in one folder. The project is
 |---|---|
 | [description.html](description.html) | The project description: paste it whole into the editor's Source code view. It describes the addon, never a version: what changed lives in CHANGELOG.md and each file's changelog |
 | `logo-400.png` | The project avatar: the goblin in a gold ring, transparent outside it, 400x400, from `bun tools/readme/brand.ts` |
-| `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh` from the playground's demo data. Titles and descriptions are in `tools/readme/gallery/shots.json` |
+| `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh` from the playground's demo data, except `05-ah-panel.jpg`, an in-game screenshot (`tools/readme/gallery/ah-panel-ingame.png`). Titles and descriptions are in `tools/readme/gallery/shots.json` |
 
 The description's pictures are the gallery JPGs, loaded from `next` on GitHub
 (`https://raw.githubusercontent.com/ttik3r/ForeverAuctionatorLedger/next/docs/curseforge/gallery/...`), each `img`
@@ -23,15 +23,16 @@ Upload the JPGs on the Media tab in file-name order, each with its `title` and `
 modes, the five skins, Plan and Crafts, the languages); the rest show one page each. The game art in them is Blizzard's,
 credited on each picture. Rebuild them with `tools/readme/gallery.sh` after a visible UI change: it captures in headless
 Chromium with sRGB forced, so the colours are the same on every monitor. Before the first run, `bun tools/readme/brand.ts`
-caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the two auction
-house pictures (without it they are skipped).
+caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the shopping
+list picture (without it, it is skipped). The AH panel picture is the panel cut out of an in-game screenshot, because the
+playground draws its borders, buttons and fonts as stand-ins: to change it, replace `ah-panel-ingame.png` with a new cutout.
 
 ## Summary
 
 Plain text, one sentence:
 
 ```text
-Auctionator plugin that records your auction house activity, and turns it into possible next steps!
+Gold-making plugin for Auctionator: it records what you sell, buy and post, and shows what to post, buy, craft and disenchant next.
 ```
 
 ## Project settings
