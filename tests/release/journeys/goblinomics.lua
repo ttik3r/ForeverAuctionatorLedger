@@ -1399,7 +1399,7 @@ return {
     run = function(P)
       local A = P.A
       local DD = A.DEDeals
-      local function footer() return tonumber(oneLine(P.text()):match("(%d+) shown")) end
+      local function footer() local t = oneLine(P.text()); return tonumber(t:match("(%d+) of %d+ shown") or t:match("(%d+) shown")) end
       local function helpCount() -- the (?) help counts every deal
         local tip = P.hover("(?)")
         P.unhover()
@@ -1433,7 +1433,8 @@ return {
       P.open("de")
       P.wait(1)
       P.eq(shown(dp.de.list), limit, "the list now shows only " .. limit .. " rows")
-      P.eq(footer(), limit, "the footer counts the " .. limit .. " rows kept")
+      P.eq(footer(), limit, "the footer counts the " .. limit .. " rows kept, of all the deals")
+      P.see("of " .. all .. " shown", "the footer says how many deals exist")
       P.eq(helpCount(), all, "the help still counts every deal, not the " .. limit .. " rows")
       P.look("Disenchant deals, past the limit")
     end,

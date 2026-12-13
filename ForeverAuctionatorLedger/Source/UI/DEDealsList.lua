@@ -96,7 +96,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     local rows, st = DD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
-    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit") or nil
+    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.rows) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
     local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Click: %s."]:format(

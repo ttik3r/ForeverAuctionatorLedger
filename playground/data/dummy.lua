@@ -412,6 +412,8 @@ function D.installAuctionator(o)
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
       RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },
+    -- the scan events History.RegisterForScanComplete listens on (the UI's scan age reads again when one fires)
+    FullScan = { Events = { ScanComplete = "FullScanComplete" } },
     -- its saved state: when it last started a scan (the window's "Last scan", History.LastScanTime)
     SavedState = { TimeOfLastBrowseScan = time() - 25 * 60 },
   }

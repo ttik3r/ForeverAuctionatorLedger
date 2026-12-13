@@ -2974,6 +2974,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Character names"] = "角色名"
   -- UI/ToolFooter.lua
   L["%d shown"] = "顯示 %d 個"
+  L["%d of %d shown"] = "顯示 %d / %d 個"
   L["%d profitable"] = "%d 個有利潤"
   L["total profit %s"] = "總利潤 %s"
   L["%d risky hidden"] = "已隱藏 %d 個有風險"

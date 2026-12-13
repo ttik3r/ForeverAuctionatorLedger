@@ -15,16 +15,18 @@ local PAD = 8 -- keeps the text off the window's border, as the toolbar's info l
 local GAP = 16 -- least room between the counts and the scan age
 local DAY = 86400
 local TIERS = 5 -- fit levels: 1 every part ... 5 only the shown count (and no scan age)
+local TICK = 15 -- seconds between two reads of the scan age (as the window's Last scan)
 
--- Counts of a built list: { shown = rows listed, profitable = rows whose `field` is above 0, profit = their sum }.
+-- Counts of a built list: { shown = rows listed, profitable = rows whose `field` is above 0, profit = their sum, total =
+-- `total` when the list holds fewer rows than exist (a row limit, Min profit), else nil }.
 -- Callers add `risky` (hits hidden for low trust) where the page has a trust filter.
-function UI.ToolFooterStats(rows, field)
-  local profitable, total = 0, 0
+function UI.ToolFooterStats(rows, field, total)
+  local profitable, sum = 0, 0
   for i = 1, #rows do
     local v = rows[i][field]
-    if type(v) == "number" and v > 0 then profitable = profitable + 1; total = total + v end
+    if type(v) == "number" and v > 0 then profitable = profitable + 1; sum = sum + v end
   end
-  return { shown = #rows, profitable = profitable, profit = total }
+  return { shown = #rows, profitable = profitable, profit = sum, total = total and total > #rows and total or nil }
 end
 
 -- "Your scan 1h ago", or "No scan yet"; the second return is true when it is old (over a day) or missing.
@@ -39,7 +41,7 @@ end
 function UI.ToolFooterText(st, tier, now)
   local left = {}
   if st and st.shown then
-    left[#left + 1] = L["%d shown"]:format(st.shown)
+    left[#left + 1] = st.total and L["%d of %d shown"]:format(st.shown, st.total) or L["%d shown"]:format(st.shown)
     if tier < 2 and (st.profitable or 0) > 0 and st.profitable < st.shown then
       left[#left + 1] = L["%d profitable"]:format(st.profitable)
     end
@@ -104,5 +106,15 @@ function UI.CreateToolFooter(parent)
   frame:SetScript("OnSizeChanged", function() obj:Fit() end)
   frame:HookScript("OnShow", function() obj:Fit() end) -- the scan age has moved on while the page was away
   S.OnRelayout(function() obj:Fit() end)
+  -- the age moves on while the page stays up: read again every TICK seconds (OnUpdate runs only while shown), and at
+  -- once when Auctionator finishes a scan
+  local waited = 0
+  frame:SetScript("OnUpdate", function(_, dt)
+    waited = waited + (dt or 0)
+    if waited >= TICK then waited = 0; obj:Fit() end
+  end)
+  if A.History and A.History.RegisterForScanComplete then
+    A.History.RegisterForScanComplete(function() if frame:IsShown() then obj:Fit() end end)
+  end
   return obj
 end

@@ -202,7 +202,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local rows, st = VD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
-    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit") or nil
+    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local text = L["Items the AH sells under the vendor price (seen within a day).\nProfit = vendor price - AH price, no AH cut\n%d deals. Click: %s."]:format(
       st.under, L["add to a shopping list"])
@@ -233,7 +233,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local rows, st = VD.CraftCompute({})
     self.craftRows, self.craftStats, self.infoVersion = rows, st, VD.InfoVersion()
     self:SortCraft()
-    self.footerStats = UI.ToolFooterStats(self.craftRows, "profit")
+    self.footerStats = UI.ToolFooterStats(self.craftRows, "profit", st.seen)
     clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
     local text = L["Recipes whose product a vendor buys for more than the materials cost.\nProfit = vendor price - materials, no AH cut\n%d of %d recipes pay off. Click a row: materials for %d crafts, up to break-even, on the list \"%s\"."]:format(
       st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)

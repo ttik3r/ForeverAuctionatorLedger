@@ -1625,7 +1625,7 @@ function UI.CreateSniperPage(parent, ctx)
       clist.frame:SetShown(not open and not tg)
       if open and not tg then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
       self:SetInfo(self:CraftInfo())
-      if not open and not tg then footer:Set(UI.ToolFooterStats(self.rows, "profit")) end
+      if not open and not tg then footer:Set(UI.ToolFooterStats(self.rows, "profit", self.craftTotal)) end
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
       return

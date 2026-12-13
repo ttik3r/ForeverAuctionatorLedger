@@ -2974,6 +2974,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Character names"] = "Имена персонажей"
   -- UI/ToolFooter.lua
   L["%d shown"] = "Показано: %d"
+  L["%d of %d shown"] = "Показано: %d из %d"
   L["%d profitable"] = "прибыльных: %d"
   L["total profit %s"] = "общая прибыль %s"
   L["%d risky hidden"] = "скрыто рискованных: %d"

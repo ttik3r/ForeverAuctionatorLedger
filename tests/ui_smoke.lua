@@ -3593,17 +3593,22 @@ local dp = view.pages.goldmaking
 -- the rows the page listed (rows; field: their profit field; risky: the hidden count, nil for a page without the
 -- filter) and the age of Auctionator's last scan on the right. list: the list the footer sits under.
 local function plainText(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "")) end
-local function expectFooter(label, rows, field, risky, list)
+local function expectFooter(label, rows, field, risky, list, total)
   local ft = dp.footer
   check(ft.frame:IsShown(), label .. ": the footer should show")
   local left, right = plainText(ft.left:GetText()), plainText(ft.right:GetText())
-  local n, total = 0, 0
-  for _, r in ipairs(rows) do if (r[field] or 0) > 0 then n = n + 1; total = total + r[field] end end
-  check(left:match("^(%d+) shown") == tostring(#rows), label .. ": should say " .. #rows .. " shown: " .. left)
+  local n, sum = 0, 0
+  for _, r in ipairs(rows) do if (r[field] or 0) > 0 then n = n + 1; sum = sum + r[field] end end
+  if total and total > #rows then
+    check(left:match("^(%d+) of (%d+) shown") == tostring(#rows) and select(2, left:match("^(%d+) of (%d+) shown")) == tostring(total),
+      label .. ": should say " .. #rows .. " of " .. total .. " shown: " .. left)
+  else
+    check(left:match("^(%d+) shown") == tostring(#rows), label .. ": should say " .. #rows .. " shown: " .. left)
+  end
   check(left:match("(%d+) profitable") == (n > 0 and n < #rows and tostring(n) or nil),
     label .. ": profitable should read " .. n .. " of " .. #rows .. ": " .. left)
-  check(left:find("total profit", 1, true) == (total > 0 and left:find("total profit " .. plainText(A.Util.CoinsShort(total)), 1, true) or nil),
-    label .. ": total profit should read " .. total .. ": " .. left)
+  check(left:find("total profit", 1, true) == (sum > 0 and left:find("total profit " .. plainText(A.Util.CoinsShort(sum)), 1, true) or nil),
+    label .. ": total profit should read " .. sum .. ": " .. left)
   check(left:match("(%d+) risky hidden") == (risky and risky > 0 and tostring(risky) or nil),
     label .. ": risky hidden should read " .. tostring(risky) .. ": " .. left)
   local scan = A.History.LastScanTime()
@@ -3626,6 +3631,7 @@ do -- FAL-452: a narrow footer drops the parts in order: profitable, risky hidde
     check(plainText(left) == want[tier], "footer tier " .. tier .. " should read '" .. want[tier] .. "': " .. plainText(left))
     check((right ~= "") == (tier < 4), "footer tier " .. tier .. ": the scan age shows until tier 4: '" .. right .. "'")
   end
+  check(plainText((A.UI.ToolFooterText({ shown = 3, total = 40, profit = 0 }, 5, time()))) == "3 of 40 shown", "a list cut short by a limit says how many exist")
   check(plainText((A.UI.ToolFooterText({ shown = 3, profitable = 3, profit = 0 }, 1, time()))) == "3 shown", "every row profitable and no profit: only the shown count")
 end
 check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Snipe mode")
@@ -4081,7 +4087,7 @@ do
   check(A.DB.Get().settings.goldTab == "crafts", "crafts mode not saved")
   check(dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "crafts list should replace the Sniper panel")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
-  expectFooter("Crafts", dp.rows, "profit", nil, dp.clist)
+  expectFooter("Crafts", dp.rows, "profit", nil, dp.clist, dp.craftTotal)
   do -- FAL-452: with no scan in Auctionator's data the footer says so
     local st = Auctionator.SavedState
     local keep = { st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan }
@@ -4091,7 +4097,19 @@ do
     check(plainText(dp.footer.right:GetText()) == "No scan yet", "no scan: the footer says so: " .. tostring(dp.footer.right:GetText()))
     st.TimeOfLastReplicateScan, st.TimeOfLastGetAllScan, st.TimeOfLastBrowseScan = keep[1], keep[2], keep[3]
     dp:Refresh()
-    expectFooter("Crafts (scan back)", dp.rows, "profit", nil, dp.clist)
+    expectFooter("Crafts (scan back)", dp.rows, "profit", nil, dp.clist, dp.craftTotal)
+  end
+  do -- FAL-452: the scan age moves on with time, and at once when a scan finishes
+    local st = Auctionator.SavedState
+    local keep = st.TimeOfLastBrowseScan
+    st.TimeOfLastBrowseScan = time() - 5 * 60
+    tickSeconds(16)
+    check(plainText(dp.footer.right:GetText()) == "Your scan " .. A.Util.Ago(5 * 60), "the footer's scan age should follow the time: " .. tostring(dp.footer.right:GetText()))
+    st.TimeOfLastBrowseScan = time() - 90 * 60
+    Auctionator.EventBus:Fire(nil, "FullScanComplete", {})
+    check(plainText(dp.footer.right:GetText()) == "Your scan " .. A.Util.Ago(90 * 60), "a finished scan should update the footer's scan age: " .. tostring(dp.footer.right:GetText()))
+    st.TimeOfLastBrowseScan = keep
+    dp:Refresh()
   end
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
   -- FAL-344: the sale column is what a craft is expected to bring (its chance to sell within a day, the deposit lost
@@ -5693,7 +5711,7 @@ do
     st.dealMinProfit = nil; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
     check(#de.rows >= 3 and not (de.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the Disenchant rows back and drop the second line")
   end
-  expectFooter("Disenchant", de.rows, "profit", nil, de.list)
+  expectFooter("Disenchant", de.rows, "profit", nil, de.list, de.stats.rows)
   -- FAL-344: a listing last seen over a day ago is gone (an auction runs 24 h at most): no row, and the info line says
   -- there is not enough data for it
   do
@@ -5786,7 +5804,7 @@ do
     check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
     check((dp.infoFull or ""):find(want, 1, true) and not (dp.info:GetText() or ""):find("deals", 1, true),
       "limit 2: the full header should read '" .. want .. "' and the info line count no deals: " .. tostring(dp.info:GetText()))
-    expectFooter("Disenchant (limit 2)", de.rows, "profit", nil, de.list)
+    expectFooter("Disenchant (limit 2)", de.rows, "profit", nil, de.list, all)
     DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
   end
@@ -5864,7 +5882,7 @@ do
   check(#vd.craftRows >= 1, "craft for vendor has no rows from the dummy recipes")
   check(visibleTexts():find("VENDOR PAYS", 1, true) and visibleTexts():find("BUY, UP TO", 1, true), "craft for vendor headers not drawn")
   check(dp:Export() and dp:Export():find("Vendor pays", 1, true), "craft for vendor export empty")
-  expectFooter("Craft for vendor", vd.craftRows, "profit", nil, vd.craftList)
+  expectFooter("Craft for vendor", vd.craftRows, "profit", nil, vd.craftList, vd.craftStats.seen)
   local crow = rowWhere(function(d) return d.materials ~= nil end)
   check(crow, "no row frame for a craft deal")
   PG.data.shoppingLists[VD.CRAFT_LIST_NAME] = nil
@@ -5874,7 +5892,7 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
-  expectFooter("Vendor", vd.rows, "profit", nil, vd.list)
+  expectFooter("Vendor", vd.rows, "profit", nil, vd.list, vd.stats.under + vd.stats.use)
   -- every deal under Min profit per deal: both empty lists name the floor on a second line (FAL-399)
   do
     local st = A.DB.Get().settings
