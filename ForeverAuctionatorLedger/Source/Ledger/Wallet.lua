@@ -58,9 +58,9 @@ end
 
 -- The mailbox readings of each character covered by the gold series (ignored ones left out): a list of
 -- { days = { [unixDay] = copper }, list = sorted days, i = cursor for MailAt }.
-local function mailReadings(db, char)
+local function mailReadings(db, char, realm)
   local out = {}
-  for _, c in ipairs(W.Chars(db, char, "gold")) do
+  for _, c in ipairs(W.Chars(db, char, "gold", realm)) do
     local inv = db.inv and db.inv[c]
     local days = type(inv) == "table" and type(inv.mailGold) == "table" and inv.mailGold
     if days then
@@ -82,9 +82,9 @@ local function mailAt(r, day)
 end
 
 -- Copper waiting in the mailbox of char (nil: every character not ignored) as last read, not older than MAIL_DAYS at now.
-function W.MailGold(db, char, now)
+function W.MailGold(db, char, now, realm)
   local day, sum = W.DayOf(now or time()), 0
-  for _, r in ipairs(mailReadings(db, char)) do sum = sum + mailAt(r, day) end
+  for _, r in ipairs(mailReadings(db, char, realm)) do sum = sum + mailAt(r, day) end
   return sum
 end
 
@@ -144,10 +144,10 @@ end
 
 -- Net worth per day: gold plus the value of holdings and open auctions (db.worth, see
 -- Ledger/Inventory.lua). Days before the first value snapshot use that first value, like a new
--- alt. Points add gold, items and the mailbox gold (from the day it was first read: no jump into the past).
-function W.NetWorth(db, char, startT, now)
-  local g, it = full(db, "gold", char, now), full(db, "worth", char, now)
-  local mails = mailReadings(db, char)
+-- alt. Points add gold, items and the mailbox gold (from the day it was first read: no jump into the past). realm: as in W.Chars.
+function W.NetWorth(db, char, startT, now, realm)
+  local g, it = full(db, "gold", char, now, realm), full(db, "worth", char, now, realm)
+  local mails = mailReadings(db, char, realm)
   local byDay = {}
   for _, p in ipairs(it) do byDay[p.uday] = p.value end
   local firstItems = it[1] and it[1].value or 0
