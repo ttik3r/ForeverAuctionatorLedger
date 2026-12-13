@@ -312,7 +312,10 @@ local function setGrey(b, on)
     if r.SetDesaturated and r:GetObjectType() == "Texture" then r:SetDesaturated(on) end
   end
   local hl = b:GetHighlightTexture()
-  if hl then hl:SetAlpha(on and 0 or 1) end
+  if hl then
+    if on and not b.hlAlpha then b.hlAlpha = hl:GetAlpha() end
+    hl:SetAlpha(on and 0 or b.hlAlpha or 1) -- back to the highlight's own alpha, not to 1
+  end
 end
 
 function UI.RefreshMailGold()

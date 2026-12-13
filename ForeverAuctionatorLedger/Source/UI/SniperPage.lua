@@ -252,9 +252,52 @@ function UI.CreateSniperPage(parent, ctx)
   page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
   page.INFO_FIT = 240 -- px the line may ask for beyond that, when it is short enough to fit whole
 
+  -- Crafts bar (FAL-477), three lines: the info line with its (?), then the filters (Min profit, Known recipes only), then the
+  -- views (Targets, Can learn, Cooldowns) with the main action, Create shopping list, at the end of that row. A row
+  -- with nothing shown (Create and the filters leave while Can learn or Cooldowns is open) takes no height.
+  function page:ArrangeCraftsBar()
+    local bhgt = help:GetHeight()
+    local ih = math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3
+    local h = math.max(ih, bhgt)
+    help:ClearAllPoints()
+    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -math.floor((h - bhgt) / 2))
+    info:ClearAllPoints()
+    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, -math.floor((h - ih) / 2))
+    info:SetPoint("TOPRIGHT", help:IsShown() and help or bar, help:IsShown() and "TOPLEFT" or "TOPRIGHT", help:IsShown() and -6 or 0, -math.floor((h - ih) / 2))
+    info:SetHeight(ih)
+    local y = h
+    local function row(buttons, tail)
+      local x, tall = 0, 0
+      for _, b in ipairs(buttons) do
+        b:ClearAllPoints()
+        if b:IsShown() then
+          b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -(y + 4))
+          x = x + b:GetWidth() + 6
+          tall = math.max(tall, b:GetHeight())
+        end
+      end
+      if tail and tail:IsShown() then
+        tail:ClearAllPoints()
+        tail:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(y + 4))
+        tall = math.max(tall, tail:GetHeight())
+      end
+      if tall > 0 then y = y + 4 + tall end
+    end
+    row({ minProfit, knownBtn })
+    row({ targetsBtn, learnBtn, cdBtn }, create)
+    if math.abs((bar:GetHeight() or 0) - y) > 0.5 then bar:SetHeight(y) end
+  end
+
   function page:ArrangeBar()
     if self.arranging then return end
     self.arranging = true
+    if UI.GoldMode(self) == "crafts" then
+      self:ArrangeCraftsBar()
+      self.arranging = false
+      return
+    end
+    create:ClearAllPoints()
+    create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
     local filtersOn = minBox:IsShown()
     local reserve = create:IsShown() and (create:GetWidth() + 8) or 0
     local ih = math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3

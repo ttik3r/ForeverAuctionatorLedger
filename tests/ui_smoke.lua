@@ -2072,6 +2072,89 @@ do -- an item whose name the client has not loaded is not put on the shopping li
     "an item with no name yet must not go on the shopping list as \"item 987654\"")
   check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
+do -- FAL-482: the Shopping list button's count badge and the pop on an add, through the Market row's own menu
+  local Sh, db, Sk = A.Shopping, A.DB.Get(), A.UI.Skin
+  local shop = view.shopBtn
+  local badge = shop.badge
+  local function badgeText() return badge:IsShown() and badge.text:GetText() or nil end
+  local function badgeInside(where)
+    check(badge:IsShown(), where .. ": the badge should show")
+    local bl, bb, bw, bh = badge:GetRect()
+    local sl, sb, sw, sh = shop:GetRect()
+    local nl, nb, nw, nh = view.nav:GetRect()
+    local wl, wb, ww, wh = win:GetRect()
+    check(bl and bl + bw <= sl + sw + 0.5 and bw >= bh, where .. ": the badge should end at the button's right edge")
+    check(bb + bh <= nb + nh + 0.5 and bb + bh >= sb + sh - 0.5, where .. ": the badge should sit at the button's top edge and inside the nav")
+    check(bl >= nl - 0.5 and bl + bw <= nl + nw + 0.5 and bl >= wl and bl + bw <= wl + ww and bb + bh <= wb + wh, where .. ": the badge should stay inside the window")
+    local cx, cy = shop.icon:GetCenter()
+    -- its bottom edge stays above the icon's middle, unless the text is taller than the button's top half and the room above
+    local room = math.max(0, math.min(4, math.floor(nb + nh - (sb + sh) + 0.5)))
+    if math.ceil(select(2, Sk.Fonts.small:GetFont())) <= math.floor(sh / 2) - 1 + room then
+      check(bb > cy, where .. ": the badge should leave the middle of the icon clear")
+    end
+    check(bh >= math.ceil(select(2, Sk.Fonts.small:GetFont())), where .. ": the badge should be as tall as the small text")
+  end
+  Sh.Clear(db); tickSeconds(0.3)
+  check(not badge:IsShown() and badge.count == 0, "an empty shopping list shows no badge")
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("The list is empty", 1, true), "the Shopping list button's tooltip should say the list is empty: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
+  check(not badge.pop:IsPlaying(), "no pop without an add")
+  pickEntry(itemRow, "Market row", "Add to shopping list"); PG.tick(0.05)
+  check(badgeText() == "1", "adding an item from Market should show 1 on the badge, got " .. tostring(badgeText()))
+  check(badge.pop:IsPlaying() and badge.flash:IsPlaying(), "an add should play the pop")
+  badgeInside("one item")
+  do -- the pop: scale 1.35 to 1 in 0.18 s about the centre; the glow 0 to 0.55 in 0.06 s, then to 0 in 0.24 s
+    local sc = badge.pop:GetAnimations()
+    check(sc._scaleFrom[1] == 1.35 and sc._scaleTo[1] == 1 and sc:GetDuration() == 0.18 and sc._smoothing == "OUT" and sc._origin[1] == "CENTER", "the badge pop is a 0.18 s scale from 1.35 to 1")
+    local up, down = badge.flash:GetAnimations()
+    check(up._toAlpha == 0.55 and up:GetDuration() == 0.06 and down._toAlpha == 0 and down:GetDuration() == 0.24 and down:GetOrder() == 2, "the glow flashes 0.55 in 0.06 s and fades in 0.24 s")
+    check(badge.pop:GetLooping() == "NONE" and badge.flash:GetLooping() == "NONE", "the pop does not loop")
+  end
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("1 item on the list", 1, true), "the tooltip should count the list: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
+  tickSeconds(0.5)
+  check(not badge.pop:IsPlaying() and not badge.flash:IsPlaying(), "the pop is one shot")
+  check(badge.glow:GetAlpha() == 0, "the glow ends transparent")
+  Sh.Add(db, 900000, "Test item 0"); PG.tick(0.05)
+  check(badgeText() == "2" and badge.pop:IsPlaying(), "a second add shows 2 and pops again")
+  tickSeconds(0.5)
+  Sh.SetQty(db, 900000, 5); PG.tick(0.05)
+  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a quantity edit changes neither the count nor the pop")
+  -- a page switch and a re-show do not pop
+  goTo("Ledger", "ledger"); tickSeconds(0.3)
+  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a page switch must not pop")
+  badgeInside("Ledger page")
+  -- removing in the Shopping list window: 1 and no pop
+  click(shop, "Shopping list button"); tickSeconds(0.3)
+  local sw = A.UI.ShoppingFrame()
+  click(sw.rows[1].remove, "shopping row x"); tickSeconds(0.3)
+  check(badgeText() == "1" and not badge.pop:IsPlaying(), "removing an item shows 1 and does not pop, got " .. tostring(badgeText()))
+  click(shop, "Shopping list button"); tickSeconds(0.3)
+  -- 100 items read 99+
+  for i = 1, 99 do Sh.Add(db, 900000 + i, "Test item " .. i) end
+  tickSeconds(0.3)
+  check(Sh.Count(db) == 100 and badgeText() == "99+", "100 items read 99+, got " .. tostring(badgeText()))
+  -- every skin and text size keeps it in the corner
+  local w0, h0 = win:GetSize()
+  for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
+    win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3])
+    for _, skin in ipairs(A.UI.Themes.order) do
+      Sk.SetTheme(skin); tickSeconds(0.3)
+      for _, page in ipairs({ { "Market", "market" }, { "Ledger", "ledger" } }) do
+        goTo(page[1], page[2]); tickSeconds(0.2)
+        badgeInside(skin .. " " .. cell[1] .. "x" .. cell[2] .. " text " .. cell[3] .. " " .. page[2] .. " 99+")
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  for i = 0, 99 do Sh.Remove(db, 900000 + i) end
+  Sh.Clear(db); tickSeconds(0.3)
+  check(not badge:IsShown(), "clearing the list hides the badge")
+  goTo("Market", "market")
+  checkNoErrors("shopping badge")
+end
 if itemRow then -- AHL-167: the Market trend, summary and footer identify the same period as the dropdown.
   local Sk, key = A.UI.Skin, mv.sel
   local w0, h0 = win:GetSize()
@@ -6521,11 +6604,18 @@ do
           end
         end
         if mode == "crafts" and visible(dp.learnButton) then
-          -- 520 wide cannot hold Create, (?), Min profit, Targets and Can learn beside a usable info line: the bar
-          -- wraps them to a second row, and the crafts list starts under it
-          local cb, lb, lr = rect(dp.createButton), rect(dp.learnButton), rect(dp.clist.frame)
-          if size[1] == 520 then check(lb[4] <= cb[2] + 1, "sniper " .. where .. ": Can learn should wrap to the bar's second row") end
-          if size[1] == 820 then check(lb[2] >= cb[2] - 1, "sniper " .. where .. ": Can learn should stay on the bar's first row") end
+          -- The Crafts bar (FAL-477): the info line on its own row, the filters (Min profit, Known recipes only) on the
+          -- next, the views (Targets, Can learn, Cooldowns) and Create shopping list on the last; the list starts under it
+          local lb, lr, ir = rect(dp.learnButton), rect(dp.clist.frame), rect(dp.info)
+          local cb = rect(dp.createButton)
+          check(lb[4] <= ir[2] + 4, "sniper " .. where .. ": Can learn should be under the info line")
+          check(cb and math.abs(cb[4] - lb[4]) <= 1.5 and cb[1] >= lb[3] - 1, "sniper " .. where .. ": Create shopping list should end the views row")
+          for _, btn in ipairs({ dp.minProfitButton, dp.knownButton }) do
+            if visible(btn) then
+              local r = rect(btn)
+              check(r[4] <= ir[2] + 4 and r[2] >= lb[4] - 1, "sniper " .. where .. ": " .. tostring(textOf(btn)) .. " should sit between the info line and the views row")
+            end
+          end
           check(lr[4] <= lb[2] + 1, "sniper " .. where .. ": the crafts list starts above the bar's buttons")
           check(dp.info:GetWidth() >= dp.INFO_MIN - 1, "sniper " .. where .. ": the info line is narrower than INFO_MIN: " .. dp.info:GetWidth())
         end
@@ -8398,31 +8488,71 @@ do
     click(panel.tabs[3], "Undercut tab")
     check(panel.events ~= nil, "undercut tab has no event list")
     local ownedChar = A.Util.Char()
-    A.DB.Get().owned[ownedChar] = { t = time(), list = { { auctionID = 1, itemID = hid, qty = 1, buyout = 9999999, timeLeftSeconds = 3600 } } }
+    local function ownedList() -- two variants of one item: one cheapest on the AH, one every other seller undercuts
+      return { { auctionID = 1, itemID = hid, ilvl = 10, suffix = 0, qty = 1, buyout = 1, timeLeftSeconds = 3600 },
+        { auctionID = 2, itemID = hid, ilvl = 10, suffix = 7, qty = 1, buyout = 9999999, timeLeftSeconds = 3600 } }
+    end
+    A.UndercutScan.Clear()
+    A.DB.Get().owned[ownedChar] = { t = time(), list = ownedList() }
     A.Data.Changed(); tickSeconds(0.5)
-    check(#panel.events == 1 and panel.events[1].kindText and panel.events[1].agoText, "undercut tab did not list the own auction")
+    check(#panel.events == 2 and panel.events[1].kindText and panel.events[1].agoText, "undercut tab did not list the own auctions")
     check(panel.rows[1]:IsShown(), "undercut row not shown")
-    do -- AHL-215: Cancel undercut opens Auctionator's Cancelling tab; the addon cancels nothing itself
-      local saved, clicks = AuctionatorTabs_Cancelling, 0
-      AuctionatorTabs_Cancelling = nil
-      A.UI.RefreshAHPanel()
-      check(not panel.cancelBtn:IsShown(), "Cancel undercut shown without Auctionator's Cancelling tab")
-      AuctionatorTabs_Cancelling = { Click = function() clicks = clicks + 1 end }
-      A.UI.RefreshAHPanel()
-      local anyUnder = false
-      for _, e in ipairs(panel.events) do if e.undercut then anyUnder = true end end
-      check(anyUnder and panel.cancelBtn:IsShown() and panel.toolBar:IsShown(), "Cancel undercut not shown with an undercut row")
-      check(panel.cancelBtn:GetWidth() <= panel:GetWidth(), "Cancel undercut wider than the panel")
-      panel.cancelBtn:GetScript("OnClick")(panel.cancelBtn)
-      check(clicks == 1, "Cancel undercut should click the Cancelling tab once, got " .. clicks)
+    do -- FAL-474: Undercut scan checks the AH, one search per press; Cancel undercut cancels a confirmed one, one per press
+      local AH, cancels = C_AuctionHouse, {}
+      local savedCan, savedCancel, savedOwned = AH.CanCancelAuction, AH.CancelAuction, AH.GetOwnedAuctions
+      AH.CanCancelAuction = function() return true end
+      AH.CancelAuction = function(id) cancels[#cancels + 1] = id end
+      AH.GetOwnedAuctions = function() -- the live list the cancel checks: the snapshot's auctions, unchanged
+        local out = {}
+        for i, o in ipairs(ownedList()) do
+          out[i] = { auctionID = o.auctionID, itemKey = { itemID = o.itemID, itemLevel = o.ilvl, itemSuffix = o.suffix },
+            quantity = o.qty, buyoutAmount = o.buyout, status = 0 }
+        end
+        return out
+      end
+      local desc = panel.section.desc
+      for _, e in ipairs(panel.events) do check(plain(e.kindText):find("Not checked", 1, true), "a row before a scan: " .. plain(e.kindText)) end
+      check(desc:GetText() == "Not checked yet", "Undercut header before a scan: " .. tostring(desc:GetText()))
+      check(panel.undercutScanBtn:IsShown() and panel.undercutScanBtn:IsEnabled() and panel.toolBar:IsShown(), "Undercut scan not shown")
+      check(panel.cancelBtn:IsShown() and not panel.cancelBtn:IsEnabled(), "Cancel undercut enabled before a scan")
+      check(panel.cancelBtn:GetRight() <= panel:GetRight() and panel.undercutScanBtn:GetLeft() >= panel:GetLeft(), "Undercut buttons wider than the panel")
       panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
-      check(tipText():find("Cancelling loses the deposit", 1, true), "Cancel undercut tooltip")
+      check(tipText():find("Run an undercut scan first", 1, true), "Cancel undercut tooltip before a scan: " .. tipText())
+      GameTooltip:Hide()
+      tickSeconds(2) -- earlier AH searches settle
+      click(panel.undercutScanBtn, "Undercut scan")
+      check(panel.undercutScanBtn:GetText() == "Waiting...", "Undercut scan while its search runs: " .. tostring(panel.undercutScanBtn:GetText()))
+      tickSeconds(1)
+      check((desc:GetText() or ""):find("^Scanning"), "Undercut header mid-scan: " .. tostring(desc:GetText()))
+      click(panel.undercutScanBtn, "Undercut scan, second variant"); tickSeconds(1)
+      check(panel.undercutScanBtn:GetText() == "Rescan", "Undercut scan once done: " .. tostring(panel.undercutScanBtn:GetText()))
+      check((desc:GetText() or ""):find("Checked 2 of 2", 1, true), "Undercut header after a scan: " .. tostring(desc:GetText()))
+      check(desc:GetStringWidth() <= desc:GetWidth() + 0.5, "Undercut header clipped: " .. tostring(desc:GetText()))
+      local first, second = plain(panel.events[1].kindText), plain(panel.events[2].kindText)
+      check(first:find("Undercut by", 1, true) and first:find("%d+ ahead"), "the undercut row is not first or not red: " .. first)
+      check(panel.events[1].kindText:find("|cffff", 1, true), "the undercut row is not red")
+      check(second:find("Lowest", 1, true), "the cheapest row is not Lowest: " .. second)
+      panel.rows[1]:GetScript("OnEnter")(panel.rows[1])
+      check(tipText():find("%d+ cheaper from other sellers"), "undercut row tooltip: " .. tipText())
+      GameTooltip:Hide()
+      check(#cancels == 0, "an auction was cancelled without a press")
+      check(panel.cancelBtn:IsEnabled(), "Cancel undercut disabled with a confirmed undercut")
+      panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+      check(tipText():find("The deposit is lost", 1, true), "Cancel undercut tooltip: " .. tipText())
+      GameTooltip:Hide()
+      click(panel.cancelBtn, "Cancel undercut"); tickSeconds(0.5)
+      check(#cancels == 1 and cancels[1] == 2, "Cancel undercut should cancel auction 2 once, got " .. #cancels)
+      check(not panel.cancelBtn:IsEnabled(), "Cancel undercut still enabled with nothing left to cancel")
+      click(panel.cancelBtn, "Cancel undercut again"); tickSeconds(0.5)
+      check(#cancels == 1, "a second press cancelled again: " .. #cancels)
+      panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+      check(tipText():find("No undercut auction to cancel", 1, true), "Cancel undercut tooltip with none left: " .. tipText())
       GameTooltip:Hide()
       A.DB.Get().owned[ownedChar].list = {}
       A.Data.Changed(); tickSeconds(0.5)
-      check(not panel.cancelBtn:IsShown(), "Cancel undercut shown without undercut rows")
-      A.DB.Get().owned[ownedChar].list = { { auctionID = 1, itemID = hid, qty = 1, buyout = 9999999, timeLeftSeconds = 3600 } }
-      AuctionatorTabs_Cancelling = saved
+      check(not panel.cancelBtn:IsShown() and not panel.undercutScanBtn:IsShown(), "Undercut buttons shown without rows")
+      AH.CanCancelAuction, AH.CancelAuction, AH.GetOwnedAuctions = savedCan, savedCancel, savedOwned
+      A.UndercutScan.Clear()
     end
     checkNoErrors("undercut tab")
     A.DB.Get().owned[ownedChar] = nil
@@ -12441,6 +12571,11 @@ do
   check(win.rows[1]:IsShown() and win.rows[2]:IsShown() and not win.rows[3]:IsShown(), "the list does not hold the two items")
   check(win.status:GetText():find("0 disenchanted this session, 2 left", 1, true), "the session line is wrong: " .. tostring(win.status:GetText()))
   check(win.more:GetText() == "", "no 'more' line for two items")
+  -- FAL-483: the window is as narrow as its content, and its button wears the skin (a skin button with its bevel and fill)
+  check(win:GetWidth() <= 340, "the Disenchant helper is wider than 340 px: " .. tostring(win:GetWidth()))
+  check(btn.bg and btn.edge and btn.lit and btn.mode == (A.UI.Skin.theme.btn == "native" and "native" or A.UI.Skin.theme.btn),
+    "the Disenchant next button is not a skin button")
+  check(btn:GetHeight() >= A.UI.Skin.theme.btnH, "the Disenchant next button is shorter than the theme's buttons")
   -- FAL-299: its cog lands on Settings > Chat & alerts > Disenchant helper, at the tab's top
   do
     local cog
@@ -12561,11 +12696,17 @@ do
   A.Kept.Set(db, 10, true)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == nil and win.pick.msg:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
-  check(not btn:IsEnabled(), "the button looks enabled with nothing to disenchant")
+  -- FAL-483: never the stock disabled grey (flat, outside the theme): the themed button stays, dimmed, and a press does nothing
+  check(btn:IsEnabled() and btn:GetAlpha() < 1, "the button does not look idle (dimmed, themed) with nothing to disenchant")
+  do
+    local n0 = #PG.secureClicks
+    btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+    check(#PG.secureClicks == n0, "a press with nothing to disenchant acted")
+  end
   A.Kept.Set(db, 10, false)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == "spell", "the item is not offered again once released")
-  check(btn:IsEnabled(), "the button stayed disabled once an item is offered again")
+  check(btn:IsEnabled() and btn:GetAlpha() == 1, "the button stayed dimmed once an item is offered again")
 
   -- the layout follows the skin and the text size: every control sits inside the window, and the parts stack without overlap
   do
@@ -12595,6 +12736,8 @@ do
         for i = 1, 8 do if win.rows[i]:IsShown() then lastRow = win.rows[i] end end
         stack({ btn, win.pick, win.status, win.intro, win.head, lastRow }, "")
         check(btn.fs:GetStringWidth() <= btn:GetWidth(), where .. ": the button's label does not fit")
+        check(btn.mode == (A.UI.Skin.theme.btn == "native" and "native" or A.UI.Skin.theme.btn), where .. ": the button did not follow the skin")
+        check(win:GetWidth() <= (offset > 0 and 420 or 360), where .. ": the window is wider than its content needs: " .. tostring(win:GetWidth()))
         check(win.pick.name:GetWidth() <= win.pick:GetWidth() - 28 and inside(rect(win.pick.name), rect(win.pick)) and inside(rect(win.pick.sub), rect(win.pick)),
           where .. ": a long item name spills out of the pick line")
         -- the one item kept: the note is the bottom part
@@ -12730,7 +12873,7 @@ do
       U_.Skin.SetTheme(name)
       for _, line in ipairs(panel.lines) do
         local highlight = line:GetHighlightTexture()
-        check(highlight and highlight:GetAlpha() == 1, "Mail helper lost its Blizzard button highlight under " .. name)
+        check(highlight and highlight:GetAlpha() > 0, "Mail helper lost its Blizzard button highlight under " .. name)
       end
     end
     U_.Skin.SetTheme(skin)

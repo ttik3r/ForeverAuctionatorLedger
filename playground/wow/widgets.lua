@@ -77,7 +77,16 @@ function Texture:GetTexture() return self._file end
 function Texture:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 }; self._file, self._atlas = nil, nil; PG.touch() end
 function Texture:SetAtlas(name) self._atlas = name; self._file, self._color = nil, nil; PG.touch() end
 function Texture:GetAtlas() return self._atlas end
-function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; PG.touch() end
+-- A texture has one alpha: SetVertexColor's replaces what SetAlpha set and SetAlpha replaces the vertex colour's, so
+-- SetAlpha(1) on a highlight tinted with alpha 0.06 is a solid highlight in the client (FAL-484). A colour texture
+-- keeps its own alpha apart.
+function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; self._alpha = nil; PG.touch() end
+function Texture:SetAlpha(a)
+  if self._color then self._alpha = a
+  else local c = self._vc or { 1, 1, 1, 1 }; self._vc = { c[1], c[2], c[3], a }; self._alpha = nil end
+  PG.touch()
+end
+function Texture:GetAlpha() if self._color then return self._alpha or 1 end return self._vc and self._vc[4] or 1 end
 function Texture:SetRotation(r) self._rot = r; PG.touch() end
 function Texture:SetTexCoord(a, b, c, d, ...)
   if select("#", ...) > 0 then self._flipY = a and c and (b > d) else self._flipY = c ~= nil and d ~= nil and c > d end
@@ -148,6 +157,7 @@ function Button:Enable() self._enabled = true; PG.touch() end
 function Button:Disable() self._enabled = false; PG.touch() end
 function Button:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
 function Button:IsEnabled() return self._enabled end
+function Button:SetMotionScriptsWhileDisabled(b) self._motionDisabled = b end
 function Button:LockHighlight() self._locked = true; PG.touch() end
 function Button:UnlockHighlight() self._locked = false; PG.touch() end
 function Button:RegisterForClicks(...)
@@ -660,4 +670,118 @@ function MenuUtil.CreateContextMenu(owner, gen)
   local host = { _gen = gen }
   local entries = Dropdown._build(host)
   PG.openMenu(owner, entries)
+end
+
+-- ## animation groups: timing and the OnPlay/OnFinished/OnLoop scripts; nothing moves on screen (the mock draws no
+-- rotation, translation or scale; an Alpha animation sets its end alpha when it finishes). The Scale from, to, smoothing
+-- and origin are kept for tests to read.
+local AnimationGroup = PG.mkclass("AnimationGroup")
+local Animation = PG.mkclass("Animation")
+function Frame:CreateAnimationGroup(name, template)
+  local g = { _parent = self, _anims = {}, _scripts = {}, _looping = "NONE", _seq = 0 }
+  PG.become(g, "AnimationGroup")
+  if name then _G[name] = g end
+  return g
+end
+Texture.CreateAnimationGroup = Frame.CreateAnimationGroup
+PG.FontString.CreateAnimationGroup = Frame.CreateAnimationGroup
+function AnimationGroup:GetParent() return self._parent end
+function AnimationGroup:CreateAnimation(kind, name)
+  local a = { _group = self, _kind = kind or "Animation", _duration = 0, _order = 1, _delay = 0, _endDelay = 0, _scripts = {} }
+  PG.become(a, "Animation")
+  table.insert(self._anims, a)
+  if name then _G[name] = a end
+  return a
+end
+function AnimationGroup:GetAnimations() return unpack(self._anims) end
+function AnimationGroup:SetLooping(l) self._looping = l or "NONE" end
+function AnimationGroup:GetLooping() return self._looping end
+function AnimationGroup:SetScript(n, fn) self._scripts[n] = fn end
+function AnimationGroup:GetScript(n) return self._scripts[n] end
+function AnimationGroup:HookScript(n, fn)
+  local old = self._scripts[n]
+  self._scripts[n] = old and function(...) old(...); fn(...) end or fn
+end
+function AnimationGroup:SetToFinalAlpha(b) self._final = b end
+function AnimationGroup:IsPlaying() return self._playing == true end
+function AnimationGroup:IsPaused() return false end
+function AnimationGroup:IsDone() return not self._playing end
+function AnimationGroup:GetDuration()
+  local byOrder = {}
+  for _, a in ipairs(self._anims) do
+    local t = a._delay + a._duration + a._endDelay
+    byOrder[a._order] = math.max(byOrder[a._order] or 0, t)
+  end
+  local d = 0
+  for _, t in pairs(byOrder) do d = d + t end
+  return d
+end
+local function runScript(o, n, ...) local s = o._scripts[n]; if s then PG.safecall(s, o, ...) end end
+local function finishAnims(g)
+  for _, a in ipairs(g._anims) do
+    if a._kind == "Alpha" and a._toAlpha then
+      local t = a:GetTarget()
+      if t and t.SetAlpha then t:SetAlpha(a._toAlpha) end
+    end
+    runScript(a, "OnFinished", false)
+  end
+end
+function AnimationGroup:Play(reverse)
+  self._seq = self._seq + 1
+  local seq = self._seq
+  self._playing = true
+  runScript(self, "OnPlay")
+  for _, a in ipairs(self._anims) do runScript(a, "OnPlay") end
+  local d = self:GetDuration()
+  local function tick()
+    if self._seq ~= seq or not self._playing then return end
+    if self._looping ~= "NONE" then runScript(self, "OnLoop", "FORWARD"); C_Timer.After(math.max(d, 0.05), tick); return end
+    self._playing = false
+    finishAnims(self)
+    runScript(self, "OnFinished", false)
+  end
+  C_Timer.After(math.max(d, 0.01), tick)
+end
+function AnimationGroup:Restart() self:Stop(); self:Play() end
+function AnimationGroup:Stop() if self._playing then self._playing = false; self._seq = self._seq + 1; runScript(self, "OnStop", true) end end
+function AnimationGroup:Finish()
+  if self._playing then self._playing = false; self._seq = self._seq + 1; finishAnims(self); runScript(self, "OnFinished", false) end
+end
+function AnimationGroup:Pause() end
+function AnimationGroup:GetProgress() return 0 end
+function Animation:GetParent() return self._group end
+function Animation:GetRegionParent() return self._group._parent end
+function Animation:SetTarget(t) self._target = t end
+function Animation:SetTargetKey(k) self._childKey = k end
+function Animation:SetChildKey(k) self._childKey = k end
+function Animation:GetTarget()
+  if self._target then return self._target end
+  local p = self._group._parent
+  if self._childKey then return p and p[self._childKey] end
+  return p
+end
+function Animation:SetDuration(d) self._duration = d or 0 end
+function Animation:GetDuration() return self._duration end
+function Animation:SetOrder(o) self._order = o or 1 end
+function Animation:GetOrder() return self._order end
+function Animation:SetStartDelay(d) self._delay = d or 0 end
+function Animation:SetEndDelay(d) self._endDelay = d or 0 end
+function Animation:SetFromAlpha(a) self._fromAlpha = a end
+function Animation:SetToAlpha(a) self._toAlpha = a end
+function Animation:SetScript(n, fn) self._scripts[n] = fn end
+function Animation:GetScript(n) return self._scripts[n] end
+function Animation:IsPlaying() return self._group._playing == true end
+function Animation:Play() self._group:Play() end
+function Animation:Stop() self._group:Stop() end
+function Animation:GetProgress() return 0 end
+function Animation:GetElapsed() return 0 end
+-- Remaining Set* calls (offsets, degrees, origins, smoothing, scale) only shape the motion the mock does not draw.
+function Animation:SetSmoothing(s) self._smoothing = s end
+function Animation:GetSmoothing() return self._smoothing end
+function Animation:SetScaleFrom(x, y) self._scaleFrom = { x, y } end
+function Animation:SetScaleTo(x, y) self._scaleTo = { x, y } end
+function Animation:SetOrigin(point, x, y) self._origin = { point, x, y } end
+for _, k in ipairs({ "SetOffset", "SetDegrees", "SetRadians", "SetSmoothProgress", "SetScale",
+  "SetFromScale", "SetToScale", "SetChange", "SetParent", "SetPlaying", "SetStartTime" }) do
+  Animation[k] = noop
 end
