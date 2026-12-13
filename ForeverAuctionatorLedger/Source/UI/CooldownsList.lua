@@ -101,9 +101,10 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
     for _, r in ipairs(rows) do
       if r.char and not seen[r.char] then seen[r.char] = true; chars[#chars + 1] = r.char end
     end
-    local ready = 0
+    local ready, known = 0, 0
     for _, r in ipairs(rows) do
       if r.kind == "known" then
+        known = known + 1
         r.who = A.Inventory.ShortName(r.char, chars)
         if r.ready then ready = ready + 1 end
       end
@@ -111,8 +112,8 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
     self.rows = rows
     self:Sort()
     local text = L["%d profession cooldowns, by profit per day (after the %.0f%% cut).\nPer day: what one craft earns over the cooldown's length; ~ is a guess at the length.\nPays back: days of cooldown profit that earn back the price of a recipe none of your characters has learned."]:format(
-      #rows, U.Cut() * 100)
-    return text, L["%d cooldowns, %d ready."]:format(#rows, ready)
+      known, U.Cut() * 100)
+    return text, L["%d cooldowns, %d ready."]:format(known, ready)
   end
 
   return obj

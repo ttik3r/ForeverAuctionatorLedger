@@ -20,15 +20,18 @@ function CD.Left(sec)
 end
 
 -- Record one cooldown recipe: remaining = the seconds left on it, len = the cooldown's length in seconds when the client
--- gives it. A known cooldown recipe is kept while it is ready (its entry says so: readyAt in the past), so the list can
--- price it. A recipe with nothing left and no length that was never recorded is not a cooldown recipe: nothing is stored.
--- The length is the client's (len); else the longest time left seen so far, flagged est = true as it only grows
--- toward the real length. Entries from before lengths were kept hold { name, readyAt } and gain them on the next record.
+-- gives it. A known cooldown recipe is kept while it is ready (its entry says so: readyAt in the past, idle = true), so the
+-- list can price it. A recipe with nothing left and no length that was never recorded is not a cooldown recipe: nothing is
+-- stored. An idle entry is not news: the login line and /fal cd leave it out until a cooldown runs on it again.
+-- The length is the client's (len), unless it is shorter than the time left seen, which cannot be. Without it the length is
+-- guessed (est = true) only when the scan sees a cooldown start: the entry was ready before this scan, so the time left is
+-- about the whole length. A first sighting, or an entry from before lengths were kept ({ name, readyAt }) with time left,
+-- gets no length until then. A guess only grows toward the real length.
 function CD.Record(db, char, id, name, remaining, now, len)
   if not (db and char and id) then return end
   local left = tonumber(remaining) or 0
   len = tonumber(len)
-  if len and len <= 0 then len = nil end
+  if len and (len <= 0 or left > len + 1) then len = nil end
   local list = db.cooldowns and db.cooldowns[char]
   local e = list and list[id]
   if type(e) ~= "table" then e = nil end
@@ -40,11 +43,17 @@ function CD.Record(db, char, id, name, remaining, now, len)
     e = {}
     list[id] = e
   end
+  local wasReady = type(e.readyAt) == "number" and e.readyAt <= now -- before it is overwritten
   e.name = name or e.name or tostring(id)
-  if left > 0 then e.readyAt = now + left
-  else e.readyAt = math.min(tonumber(e.readyAt) or now, now) end -- the client says it is ready now
+  if left > 0 then e.readyAt, e.idle = now + left, nil
+  else e.readyAt, e.idle = math.min(tonumber(e.readyAt) or now, now), true end -- the client says it is ready now
   if len then e.len, e.est = len, nil
-  elseif left > 0 and (not e.len or (e.est and left > e.len)) then e.len, e.est = left, true end
+  elseif left > 0 then
+    if e.len and not e.est and left > e.len + 1 then e.len = nil end -- a saved length shorter than the time left
+    if e.len and e.est then
+      if left > e.len then e.len = left end
+    elseif not e.len and wasReady then e.len, e.est = left, true end
+  end
 end
 
 -- Forget one cooldown (the entry is removed; nothing else changes).
@@ -55,16 +64,16 @@ function CD.Forget(db, char, id)
   if next(list) == nil then db.cooldowns[char] = nil end
 end
 
--- Rows { char, id, name, readyAt, ready, len, est }, ready ones first, then the soonest to be ready. len (seconds, may
--- be nil on an entry from an older version) is the cooldown's length; est = it is a guess from the time left when
--- first seen.
+-- Rows { char, id, name, readyAt, ready, len, est, idle }, ready ones first, then the soonest to be ready. len (seconds,
+-- nil until known) is the cooldown's length; est = it is a guess from the time left when the cooldown was seen starting;
+-- idle = a scan saw it ready and nothing has run on it since (kept for pricing, left out of the login line and /fal cd).
 function CD.List(db, now)
   local rows = {}
   for char, list in pairs((db and db.cooldowns) or {}) do
     for id, e in pairs(list) do
       if type(e) == "table" and type(e.readyAt) == "number" then
         rows[#rows + 1] = { char = char, id = id, name = e.name, readyAt = e.readyAt, ready = e.readyAt <= now,
-          len = type(e.len) == "number" and e.len > 0 and e.len or nil, est = e.est == true }
+          len = type(e.len) == "number" and e.len > 0 and e.len or nil, est = e.est == true, idle = e.idle == true }
       end
     end
   end
@@ -81,7 +90,7 @@ end
 function CD.Lines(db, now)
   local out = {}
   for _, r in ipairs(CD.List(db, now)) do
-    out[#out + 1] = string.format("%s - %s - %s", tostring(r.name), r.char, CD.Left(r.readyAt - now))
+    if not r.idle then out[#out + 1] = string.format("%s - %s - %s", tostring(r.name), r.char, CD.Left(r.readyAt - now)) end
   end
   return out
 end
@@ -91,7 +100,7 @@ function CD.ReadyLine(db, now)
   local names = {}
   for _, r in ipairs(CD.List(db, now)) do
     if not r.ready then break end -- ready rows come first
-    names[#names + 1] = tostring(r.name) .. " (" .. r.char .. ")"
+    if not r.idle then names[#names + 1] = tostring(r.name) .. " (" .. r.char .. ")" end
   end
   if #names == 0 then return nil end
   return L["Profession cooldown ready: %s."]:format(table.concat(names, ", "))
