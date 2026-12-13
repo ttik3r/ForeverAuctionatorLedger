@@ -319,7 +319,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "relists", title = A.L["Relists"], width = 70, align = "RIGHT", text = function(r) return tostring(r.relists) end },
   }, { id = "stats.posting", sortKey = "sales", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if tt.rows then sortRows(tt.rows, k, asc); ttList:SetRows(tt.rows) end end,
-    onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+    onClick = function(d) H.openMarket(d) end,
     emptyText = A.L["No sales in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   ttList.frame:SetPoint("TOPLEFT", ttRow, "BOTTOMLEFT", 0, -8)
   ttList.frame:SetPoint("BOTTOMRIGHT", ttNote, "TOPRIGHT", 0, 0)
@@ -820,7 +820,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "profit", title = A.L["Profit"], width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
       { key = "roi", title = A.L["ROI"], width = 56, align = "RIGHT", nosort = true,
         text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },
-    }, { id = "stats.items." .. idKey, sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+    }, { id = "stats.items." .. idKey, sortKey = "none", rowH = 28, onClick = function(d) H.openMarket(d) end,
       emptyText = A.L["No flips in this range"], emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end, emptyAction = UI.ShowAllAction({ range = true, noAH = true }) })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
@@ -880,7 +880,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   cfHead:ClearAllPoints()
   cfHead:SetPoint("TOPLEFT", cfSummary, "BOTTOMLEFT", 0, 0)
   local cfNote = textBlock(cf, nil, "foot", 6)
-  local function cfOpen(d) if d.itemID then UI.ShowItem(d.itemID) end end
+  local function cfOpen(d) if d.itemID then UI.PeekItem(d.itemID) end end
   local cfList = UI.CreateList(cf, {
     { key = "itemName", title = A.L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "made", title = A.L["Made"], width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.made) end },
@@ -889,7 +889,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "profit", title = A.L["Profit"], width = 90, align = "RIGHT", nosort = true,
       text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = A.L["Per hour"], width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
-  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = A.L["No crafts in this range"],
+  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onClick = cfOpen, emptyText = A.L["No crafts in this range"],
     emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end, emptyAction = UI.ShowAllAction({ range = true, noAH = true }) })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
@@ -964,14 +964,14 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       box:SetPoint("BOTTOMRIGHT", bwNote, "TOP", -6, 4)
     end
     H.subheading(box, titleText, 0, 0)
-    local function open(d) if d.itemID then UI.ShowItem(d.itemID) end end
+    local function open(d) if d.itemID then UI.PeekItem(d.itemID) end end
     local list = UI.CreateList(box, {
       { key = "itemName", title = A.L["Item"], weight = 1, kind = "item", nosort = true },
       { key = "buy", title = A.L["Buy"], width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.buy) end },
       { key = "profit", title = A.L["Profit"], width = 70, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit, U.CoinsUnit) end },
       { key = "roi", title = A.L["ROI"], width = 50, align = "RIGHT", nosort = true, text = function(r) return string.format("%+.0f%%", r.roi * 100) end },
       { key = "conf", drop = 1, title = A.L["Data"], width = 52, align = "RIGHT", nosort = true, text = function(r) return U.ConfText(r.confidence) end },
-    }, { id = "stats.blackwater." .. idKey, sortKey = "none", rowH = 28, onItemOpen = open, onClick = open,
+    }, { id = "stats.blackwater." .. idKey, sortKey = "none", rowH = 28, onClick = open,
       emptyText = A.L["No items with a profit"] })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)

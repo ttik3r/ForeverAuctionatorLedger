@@ -101,7 +101,7 @@ function UI.BuildCapital(page, ctx, section, H)
       text = function(r) return r.atRisk and S.Color(unit(r.atRisk), "red") or dim("-") end },
   }, { id = "capital.items", minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
     onSort = function(k, asc) if cs.rows then A.Capital.Sort(cs.rows, k, asc); itemList:SetRows(cs.rows) end end,
-    onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+    onClick = function(d) H.openMarket(d) end,
     emptyText = L["No stock recorded: open your bags, bank and mailbox"], emptyHint = emptyHint, emptyAction = showAll,
     onTooltip = function(r, t)
       t = S.TipOn(t)

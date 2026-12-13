@@ -3,7 +3,7 @@
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
 -- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
 -- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
--- recipe item (UI.ShowItem), Shift-click opens it in Market.
+-- recipe item (UI.PeekItem).
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -86,8 +86,7 @@ function UI.CreateCanLearnList(parent, anchor)
   }
   local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
-    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
-    onClick = function(r) UI.ShowItem(r.itemID) end,
+    onClick = function(r) UI.PeekItem(r.itemID) end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -120,7 +119,7 @@ function UI.CreateCanLearnList(parent, anchor)
       if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
       if r.price and r.climb then tip:Line(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true))) end
       if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      tip:Hint("shift", L["open it in Market"])
+      tip:Hint("click", L["show its details"])
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))

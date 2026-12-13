@@ -69,6 +69,18 @@ local function click(f, what)
   local got = PG.clickFrame(f)
   check(got == f, string.format("click on %s landed on %s", what, got and (got._ctype .. "#" .. got._seq) or "nothing"))
 end
+local function shiftClick(f, what)
+  PG.setMods(true); click(f, what .. " (shift)"); PG.setMods()
+end
+-- FAL-480: a click on an item row opens the item peek on that item and leaves the page and the shopping lists alone
+local function peekOpens(f, itemID, what)
+  local w, page0 = A.UI.GetWindow(), A.UI.GetWindow().view.page
+  if w.peek and w.peek.frame:IsShown() then w.peek:Close() end
+  click(f, what .. " (peek)"); PG.tick(0.2)
+  check(w.peek and w.peek.frame:IsShown() and w.peek:Key() == tostring(itemID) and w.view.page == page0,
+    "a click on a " .. what .. " should peek at item " .. tostring(itemID))
+  if w.peek and w.peek.frame:IsShown() then w.peek:Close() end
+end
 local function checkNoErrors(stage)
   for _, e in ipairs(PG.errors) do
     if not e.reported then e.reported = true; fail(stage .. ": Lua error: " .. e.msg .. "\n" .. e.tb) end
@@ -720,6 +732,11 @@ do
       end
     end
     check(fp.materialNote:GetText():find(tostring(#all) .. " items", 1, true), "the note counts the items: " .. tostring(fp.materialNote:GetText()))
+    do -- FAL-480: a click on a Materials row peeks at the item
+      local mrow = rowWhere(function(d) return d.itemID ~= nil and d.span == nil end)
+      check(mrow, "no Materials row to click")
+      if mrow then peekOpens(mrow, mrow.data.itemID, "Materials row") end
+    end
     -- a kind chip only filters
     local cache0 = fp.mat
     click(visibleButton("Herbs"), "Herbs chip"); tickSeconds(0.3)
@@ -1495,6 +1512,31 @@ do
   checkNoErrors("FAL-355 long item name")
 end
 
+-- FAL-475: an item Auctionator has no price for shows its vendor price in the Market detail header, "no price" without one
+do
+  local H = A.History
+  local realHome, realHistory, realVendor = H.HomePrice, H.History, H.VendorPrice
+  local w, h = win:GetSize()
+  goTo("Market", "market")
+  local mp = view.pages.market
+  local key = "15210" -- an item with no sales of ours (an unlisted one) and, below, no Auctionator price
+  H.HomePrice = function() return nil end
+  H.History = function() return {} end
+  H.VendorPrice = function() return 120 end
+  mp:Select(key); tickSeconds(0.3)
+  local shown = plain(mp.detail.priceFS:GetText())
+  check(mp.sel == key and shown == "vendor " .. plain(A.Util.CoinsShort(120)),
+    "Market: no Auctionator price should show the vendor price in the detail header, got " .. shown)
+  H.VendorPrice = function() return nil end
+  mp:Select(key); mp:Refresh(); tickSeconds(0.3)
+  shown = plain(mp.detail.priceFS:GetText())
+  check(shown:find("no price", 1, true), "Market: no Auctionator price and no vendor price should say no price, got " .. shown)
+  H.HomePrice, H.History, H.VendorPrice = realHome, realHistory, realVendor
+  win:SetSize(w, h)
+  mp:Refresh(); tickSeconds(0.2)
+  checkNoErrors("FAL-475 vendor price in Market")
+end
+
 -- Ledger nav: Bags sits right of Market, opens the Bags page and needs neither the range buttons nor Filters
 do
   goTo("Ledger", "ledger")
@@ -1946,15 +1988,15 @@ end
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
 -- Ledger: a source row opens Stats > Money, recent activity click opens Activity
--- FAL-335: Shift-click on an item row opens that item in Market and leaves the row's shopping list alone
-local function shiftOpensMarket(r, what, listName)
+-- FAL-480: Shift-click on an item row no longer opens that item in Market (the peek's Open in Market does)
+local function shiftKeepsMarketClosed(r, what)
   check(r, "no row frame for " .. what .. " (shift-click)")
   if not r then return end
-  local itemID = r._pgData.itemID
-  local before = #(PG.data.shoppingLists[listName] or {})
+  local page0 = view.page
   PG.setMods(true); click(r, what .. " (shift)"); PG.setMods(); tickSeconds(0.25); checkNoErrors(what .. " shift-click")
-  check(view.page == "market" and view.pages.market.sel == tostring(itemID), "shift-click on a " .. what .. " should open item " .. tostring(itemID) .. " in Market (page " .. tostring(view.page) .. ", item " .. tostring(view.pages.market.sel) .. ")")
-  check(#(PG.data.shoppingLists[listName] or {}) == before, "shift-click on a " .. what .. " should not add to \"" .. listName .. "\"")
+  check(view.page == page0 and view.page ~= "market", "shift-click on a " .. what .. " should not open Market (page " .. tostring(view.page) .. ")")
+  local w = A.UI.GetWindow()
+  if w and w.peek and w.peek.frame:IsShown() then w.peek:Close() end
 end
 do -- Stats > Characters and Stats > Capital: a character row click filters to it, and the row shows it is the one picked
   local sp = view.pages.stats
@@ -3467,13 +3509,14 @@ if arow then
   if win.peek then win.peek:Close() end
 end
 
--- Shift-click an activity row opens Market too (no chat box open)
+-- Shift-click an activity row does not open Market (the item peek's Open in Market does)
 if arow then
   goTo("Activity", "activity")
   local arow2 = rowWhere(function(d) return d.itemName ~= nil end)
   local oldShift = IsShiftKeyDown
   IsShiftKeyDown = function() return true end
-  if arow2 then click(arow2, "activity row (shift)"); check(view.page == "market", "shift-click on an activity row did not open Market") end
+  if arow2 then click(arow2, "activity row (shift)"); check(view.page ~= "market", "shift-click on an activity row should not open Market") end
+  do local w = A.UI.GetWindow(); if w and w.peek and w.peek.frame:IsShown() then w.peek:Close() end end
   IsShiftKeyDown = oldShift
 end
 
@@ -3950,10 +3993,10 @@ do
         "Flips: the pane should name both sides: " .. pt)
       check(pt:find("40 listed", 1, true) or pt:find("12 listed", 1, true) or pt:find("listed, today", 1, true), "Flips: the units and age of the buy price are missing")
       check(pt:find("open the Blackwater and scan there", 1, true), "Flips: the pane should say where to buy")
-      local shown, keptShow = nil, UIm.ShowItem
-      UIm.ShowItem = function(id) shown = id end
+      local shown, keptShow = nil, UIm.PeekItem
+      UIm.PeekItem = function(id) shown = id end
       click(dp.detail.item, "Item details"); tickSeconds(0.2)
-      UIm.ShowItem = keptShow
+      UIm.PeekItem = keptShow
       check(shown == 2589, "Flips: Item details should open the item, got " .. tostring(shown))
     end
     click(dp.riskyButton, "Hide risky"); tickSeconds(0.2)
@@ -5233,7 +5276,8 @@ do
     click(rowWhere(function(d) return d.where ~= nil and d.itemName ~= nil end), "can learn row (shift)"); tickSeconds(0.2)
     IsShiftKeyDown = oldShift
   end
-  check(view.page == "market", "Shift-click on a Can learn row should open Market")
+  check(view.page ~= "market", "Shift-click on a Can learn row should not open Market")
+  if learnWin.peek and learnWin.peek.frame:IsShown() then learnWin.peek:Close() end
   mv:Select(sel0) -- later checks expect the Market item they left
   goTo("Crafts", "goldmaking"); tickSeconds(0.2)
   check(ll.frame:IsShown(), "Can learn stays open after Market")
@@ -6250,18 +6294,26 @@ do
     check(tt:find("Lesser Astral Essence: 75.0%", 1, true) and tt:find("Strange Dust: 15.0%", 1, true), "row tooltip lacks the material chances: " .. tt)
     check(tt:find("estimate", 1, true) and tt:find("shopping list", 1, true), "row tooltip lacks the yield source or the click hint")
     GameTooltip:Hide()
-    -- AH closed: the click puts the item on the shopping list
+    -- FAL-480: a click peeks at the item (the market helper drawer) and adds nothing to the shopping list
     PG.data.shoppingLists["Ledger Disenchant"] = nil
-    click(srow, "disenchant row (AH closed)"); tickSeconds(0.2); checkNoErrors("disenchant list")
+    local deWin = A.UI.GetWindow()
+    local dePage = view.page
+    click(srow, "disenchant row (peek)"); tickSeconds(0.2); checkNoErrors("disenchant peek")
+    check(view.page == dePage and deWin.peek and deWin.peek.frame:IsVisible() and deWin.peek:Key() == "15210", "a click on a Disenchant row should peek at the item")
+    check(PG.data.shoppingLists["Ledger Disenchant"] == nil, "a click on a Disenchant row must not add it to the shopping list")
+    deWin.peek:Close()
+    -- AH closed: Shift-click puts the item on the shopping list (a right-click is the item menu)
+    shiftClick(srow, "disenchant row"); tickSeconds(0.2); checkNoErrors("disenchant list")
+    check(not (PG.menu and PG.menu:IsShown()) and not deWin.peek.frame:IsShown() and view.page == dePage, "Shift-click on a Disenchant row should neither open the menu nor the peek")
     local l = PG.data.shoppingLists["Ledger Disenchant"]
-    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "row click did not put the item on the shopping list")
+    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "Shift-click did not put the item on the shopping list")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
     -- FAL-321: a right-click opens the item menu and leaves the deal's own shopping list alone
     PG.data.shoppingLists["Ledger Disenchant"] = nil
     checkItemMenu(srow, "Disenchant row", 15210, {})
-    check(PG.data.shoppingLists["Ledger Disenchant"] == nil and de.frame:IsShown(), "a right-click on a Disenchant row must not run its left-click action")
+    check(PG.data.shoppingLists["Ledger Disenchant"] == nil and de.frame:IsShown(), "a plain right-click on a Disenchant row must not add it to the shopping list")
   end
-  -- AH open: the click still puts the item on the shopping list, sends no Sniper search and stays on Disenchant
+  -- AH open: Shift-click still puts the item on the shopping list, sends no Sniper search and stays on Disenchant
   local api, sent = C_AuctionHouse, {}
   local realSend = api.SendSearchQuery
   api.SendSearchQuery = function(key, ...) sent[#sent + 1] = key.itemID; return realSend(key, ...) end
@@ -6272,11 +6324,11 @@ do
   srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
   check(srow, "no row frame for the green weapon (AH open)")
   if srow then
-    click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant list (AH open)")
+    shiftClick(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant list (AH open)")
     local l = PG.data.shoppingLists["Ledger Disenchant"]
-    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true), "AH open: row click did not put the item on the shopping list")
-    check(#sent == 0, "AH open: row click should send no Sniper search")
-    check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: row click should stay on Disenchant")
+    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true), "AH open: Shift-click did not put the item on the shopping list")
+    check(#sent == 0, "AH open: the add should send no Sniper search")
+    check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: the add should stay on Disenchant")
     check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
     PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show()
     checkItemMenu(srow, "Disenchant row (AH open)", 15210, {})
@@ -6295,8 +6347,7 @@ do
   end
   api.SendSearchQuery = realSend
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
-  -- Shift-click opens the item in Market, as on the other item lists; the shopping list is left alone
-  shiftOpensMarket(rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end), "disenchant row", "Ledger Disenchant")
+  shiftKeepsMarketClosed(rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end), "disenchant row")
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
@@ -6437,9 +6488,11 @@ do
   local frow = rowWhere(function(d) return d.itemID == top.itemID end)
   check(frow, "no row frame for the top vendor row")
   PG.data.shoppingLists[VD.LIST_NAME] = nil
-  click(frow, "vendor row (AH closed)"); tickSeconds(0.2); checkNoErrors("vendor list")
+  peekOpens(frow, top.itemID, "vendor row")
+  check(PG.data.shoppingLists[VD.LIST_NAME] == nil, "a click on a vendor row must not add it to the shopping list")
+  shiftClick(frow, "vendor row (AH closed)"); tickSeconds(0.2); checkNoErrors("vendor list")
   local l = PG.data.shoppingLists[VD.LIST_NAME]
-  check(l and #l == 1 and l[1]:find(top.name, 1, true), "row click did not put the item on the vendor shopping list")
+  check(l and #l == 1 and l[1]:find(top.name, 1, true), "Shift-click did not put the item on the vendor shopping list")
   local api, sent = C_AuctionHouse, {}
   local realSend = api.SendSearchQuery
   api.SendSearchQuery = function(key, ...) sent[#sent + 1] = key.itemID; return realSend(key, ...) end
@@ -6447,7 +6500,7 @@ do
   click(visibleButton("Vendor"), "Vendor mode (AH open)"); tickSeconds(0.2)
   frow = rowWhere(function(d) return d.itemID == top.itemID end)
   PG.data.shoppingLists[VD.LIST_NAME] = nil
-  click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor list (AH open)")
+  shiftClick(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor list (AH open)")
   l = PG.data.shoppingLists[VD.LIST_NAME]
   check(l and #l == 1 and l[1]:find(top.name, 1, true), "AH open: vendor row click did not put the item on the shopping list")
   check(#sent == 0, "AH open: vendor row click should send no Sniper search")
@@ -6485,9 +6538,11 @@ do
   local crow = rowWhere(function(d) return d.materials ~= nil end)
   check(crow, "no row frame for a craft deal")
   PG.data.shoppingLists[VD.CRAFT_LIST_NAME] = nil
-  click(crow, "craft deal row"); tickSeconds(0.2); checkNoErrors("craft deal list")
+  peekOpens(crow, crow.data.itemID, "craft deal row")
+  check(PG.data.shoppingLists[VD.CRAFT_LIST_NAME] == nil, "a click on a craft deal row must not add its materials to the shopping list")
+  shiftClick(crow, "craft deal row"); tickSeconds(0.2); checkNoErrors("craft deal list")
   local cl = PG.data.shoppingLists[VD.CRAFT_LIST_NAME]
-  check(cl and #cl >= 1, "a craft deal click did not put its materials on the shopping list")
+  check(cl and #cl >= 1, "a craft deal Shift-click did not put its materials on the shopping list")
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
@@ -6507,11 +6562,11 @@ do
     click(visibleButton("Under the vendor price"), "back to vendor deals (min profit)"); tickSeconds(0.3); tickWalks()
     check(#vd.rows >= 1 and not (vd.list.empty:GetText() or ""):find("Current min profit", 1, true), "Min profit off should bring the vendor rows back and drop the second line")
   end
-  -- Shift-click on a vendor deal and a craft-for-vendor row opens Market (VendorDealsList onItemOpen)
-  shiftOpensMarket(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row", VD.LIST_NAME)
+  -- Shift-click on a vendor deal and a craft-for-vendor row does not open Market
+  shiftKeepsMarketClosed(rowWhere(function(d) return d.itemID == top.itemID and d.materials == nil end), "vendor row")
   goTo("Vendor", "goldmaking")
   click(visibleButton("Craft for vendor"), "Craft for vendor (shift)"); tickSeconds(0.25)
-  shiftOpensMarket(rowWhere(function(d) return d.materials ~= nil end), "craft for vendor row", VD.CRAFT_LIST_NAME)
+  shiftKeepsMarketClosed(rowWhere(function(d) return d.materials ~= nil end), "craft for vendor row")
   goTo("Vendor", "goldmaking")
   click(visibleButton("Under the vendor price"), "back to vendor deals (shift)"); tickSeconds(0.25)
   check(not vd:Craft() and vd.list.frame:IsShown(), "the deals list should be back after the shift-clicks")
@@ -6561,9 +6616,11 @@ do
   local row = rowWhere(function(d) return d.crateID == 248682 end)
   check(row, "no row frame for the Apprentice Herbs crate")
   PG.data.shoppingLists[F.CRATE_LIST] = nil
-  click(row, "crate row"); tickSeconds(0.2); checkNoErrors("crate row list")
+  peekOpens(row, row.data.itemID, "crate row")
+  check(PG.data.shoppingLists[F.CRATE_LIST] == nil, "a click on a crate row must not list its bundle")
+  shiftClick(row, "crate row"); tickSeconds(0.2); checkNoErrors("crate row list")
   local l = PG.data.shoppingLists[F.CRATE_LIST]
-  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "a crate row click should list its cheapest bundle")
+  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "a crate row Shift-click should list its cheapest bundle")
   PG.data.shoppingLists[F.CRATE_LIST] = nil
   click(dp.createButton, "crates create list"); tickSeconds(0.2); checkNoErrors("crates create list")
   l = PG.data.shoppingLists[F.CRATE_LIST]
@@ -6577,10 +6634,12 @@ do
   local wrow = rowWhere(function(d) return d.writID ~= nil end)
   check(wrow, "no row frame for a writ")
   PG.data.shoppingLists[F.WRIT_LIST] = nil
-  click(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
-  check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row click should list its item")
-  -- Shift-click on a writ row opens its item in Market (CratesList onItemOpen)
-  shiftOpensMarket(rowWhere(function(d) return d.writID ~= nil end), "writ row", F.WRIT_LIST)
+  peekOpens(wrow, wrow.data.itemID, "writ row")
+  check(PG.data.shoppingLists[F.WRIT_LIST] == nil, "a click on a writ row must not list its item")
+  shiftClick(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
+  check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row Shift-click should list its item")
+  -- Shift-click on a writ row does not open Market
+  shiftKeepsMarketClosed(rowWhere(function(d) return d.writID ~= nil end), "writ row")
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Crates"), "Crates mode (after shift)"); tickSeconds(0.3)
   if not cr:Writs() then click(cr.chips.writs, "Writs view (after shift)"); tickSeconds(0.3) end
@@ -7041,6 +7100,8 @@ do
           check(cr and (cr + cg + cb) > 0.3, where .. ": the chevron is too dark to read")
           check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
           check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
+          check(dd.fs._justH == "CENTER" and math.abs((dd.fs:GetLeft() - dd:GetLeft()) - (dd:GetRight() - dd.fs:GetRight())) < 0.5,
+            where .. ": the label should stay centred, with the same room on both sides")
         end
       end
     end
@@ -9278,13 +9339,14 @@ do
           -- on the Market page a peek selects the item there
           A.UI.PeekItem(2592); tickSeconds(0.2)
           check(view.page == "market" and view.pages.market.sel == "2592" and not peek.frame:IsShown(), "a peek on the Market page should select the item there")
-          -- Shift-click opens Market straight away
+          -- Shift-click does not open Market any more: Open in Market is the drawer's button
           view:SetPage("bags"); tickSeconds(0.2); bp:Refresh(); tickSeconds(0.3); findLinen()
           local oldShift = IsShiftKeyDown
           IsShiftKeyDown = function() return true end
           click(linenRow, "Bags page item row (shift)"); tickSeconds(0.2)
           IsShiftKeyDown = oldShift
-          check(view.page == "market" and view.pages.market.sel == "2589" and not peek.frame:IsShown(), "Shift-click on a Bags item should open Market")
+          check(view.page ~= "market", "Shift-click on a Bags item should not open Market")
+          if peek.frame:IsShown() then peek:Close() end
           checkNoErrors("item peek actions")
         end
         win:ClearAllPoints(); win:SetPoint(unpack(pt)); win:SetSize(pw, ph)
@@ -11322,6 +11384,47 @@ do
   click(rowWhere(function(d) return d.id == "all" end), "All watched row (third)")
   tickSeconds(0.2)
 
+  -- FAL-481: All watched and Ungrouped, then My groups (the player's), then Default groups (the addon's, made by Watch these)
+  do
+    local function names()
+      local out = {}
+      for _, d in ipairs(mv.groupRows) do out[#out + 1] = d.header and ("#" .. d.name) or d.name end
+      return table.concat(out, "|")
+    end
+    local function headings() local n = 0; for _, d in ipairs(mv.groupRows) do if d.header then n = n + 1 end end; return n end
+    local function headRow(name) return rowWhere(function(d) return d.header and d.name == name end) end
+    check(#sset.watchGroups == 1 and headings() == 0 and headRow("My groups") == nil and headRow("Default groups") == nil,
+      "with only Ungrouped the list should show no section heading: " .. names())
+    local mine = Wt.Create(sset, "Targets mine")
+    mv:Refresh(); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine", "a group the player made should sit under My groups: " .. names())
+    check(headRow("Default groups") == nil, "without a default group there should be no Default groups heading")
+    local herbs = Wt.Create(sset, "Herbs", "herb")
+    Wt.Create(sset, "Mining", "ore")
+    mv:Refresh(); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs|Mining", "the groups Watch these makes should sit under Default groups, in stored order: " .. names())
+    local head = headRow("My groups")
+    check(head and head.head:GetText() == "MY GROUPS" and visibleTexts():find("DEFAULT GROUPS", 1, true), "the section headings should draw in capitals like the pane's other labels")
+    local open = mv:Group()
+    check(head and PG.clickFrame(head) ~= head and mv:Group() == open, "a section heading should not be a button")
+    click(rowWhere(function(d) return d.id == herbs end), "Herbs default group row"); tickSeconds(0.2)
+    check(mv:Group() == herbs and mv.buttons.rename:IsEnabled() and mv.buttons.delete:IsEnabled(), "a default group should open and allow Rename and Delete")
+    -- a default group that is renamed stays under Default groups
+    check(Wt.Rename(sset, herbs, "Herbs and flowers"), "renaming a default group failed")
+    mv:Refresh(); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs and flowers|Mining", "a renamed default group should stay under Default groups: " .. names())
+    -- the shopping list menu works on a row of either section
+    for _, id in ipairs({ mine, herbs }) do
+      check(menuEntry(rightClickMenu(rowWhere(function(d) return d.id == id end), "group row " .. id), "Send to Auctionator shopping list"),
+        "the group row menu should work in both sections")
+      PG.closeMenu()
+    end
+    for _, g in ipairs({ mine, herbs, Wt.Find(sset, "Mining") }) do Wt.Delete(sset, g) end
+    mv:SetGroup("all"); tickSeconds(0.2)
+    check(names() == "All watched|Ungrouped" and headRow("My groups") == nil and headRow("Default groups") == nil, "deleting the groups should drop their headings: " .. names())
+    checkNoErrors("group sections")
+  end
+
   -- Unwatch from the row menu
   local victim = items()[2]
   PG.clickFrame(rowWhere(function(d) return d == victim end), 2); tickSeconds(0.1)
@@ -11354,10 +11457,16 @@ do
   click(res.header.buttons.name, "Item header (cycle)"); click(res.header.buttons.name, "Item header (cycle 2)")
   mv.sortKey = nil; mv:Refresh()
 
-  -- category tree (FAL-448): the Category tab lists the item classes, a class opens to its subclasses
+  -- category tree (FAL-448, FAL-481): the Filters tab lists the item classes under the filters, a class opens to its subclasses
   local all = #items()
-  click(mv.buttons.category, "Category tab"); tickSeconds(0.2)
-  check(mv.pane == "category" and visible(mv.catList) and not visible(mv.groupList), "the Category tab should show the category tree instead of the groups")
+  check(mv.buttons.category == nil and visibleButton("Category") == nil, "the pane should have no Category tab")
+  click(mv.buttons.filters, "Filters tab (category)"); tickSeconds(0.2)
+  check(mv.pane == "filters" and visible(mv.catList) and visible(mv.buttons.owned) and not visible(mv.groupList), "the Filters tab should show the category tree with the filters")
+  do
+    local clearR, treeR, paneR = rect(mv.buttons.clear), rect(mv.catList), rect(mv.filters)
+    check(clearR and treeR and paneR and treeR[4] <= clearR[2] + 1 and treeR[2] >= paneR[2] - 1,
+      "the category tree should sit under the filters and inside the pane")
+  end
   check(mv.catRows[1].all and mv.catRows[1].name == "All Categories" and mv.catRows[2].name == "Trade goods", "the tree should start with All Categories and the classes")
   check(rowWhere(function(d) return d.sub ~= nil end) == nil, "the subclasses should stay closed until their class opens")
   click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row"); tickSeconds(0.2)
@@ -11365,7 +11474,7 @@ do
   check(mv.cat == 0 and mv.sub == nil and sset.marketCat == 0 and sset.marketSub == nil, "the category was not saved")
   check(#cons < all and #cons > 0, "a category should narrow the list")
   for _, r in ipairs(cons) do check(A.Market.ItemFacts(r.itemID).class == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
-  check(mv.buttons.category:GetText() == "Category (1)", "the Category tab should count the pick, got " .. tostring(mv.buttons.category:GetText()))
+  check(mv.buttons.filters:GetText() == "Filters (1)", "the Filters tab should count the category pick, got " .. tostring(mv.buttons.filters:GetText()))
   check(rowWhere(function(d) return d.class == 0 and d.sub == 1 end), "picking Consumables should open its subclasses")
   click(rowWhere(function(d) return d.class == 0 and d.sub == nil end).expand, "Consumables expander"); tickSeconds(0.1)
   check(rowWhere(function(d) return d.class == 0 and d.sub ~= nil end) == nil and mv.cat == 0, "the expander should close the subclasses and keep the pick")
@@ -11386,10 +11495,18 @@ do
   mv:SetFilter("cat", 0)
   check(mv.cat == 0 and mv.sub == nil, "SetFilter cat should still pick a class")
   mv:SetFilter("cat", nil)
+  -- Clear filters also clears the category: with only a category picked it is enabled, and a click brings All Categories back
+  do
+    click(rowWhere(function(d) return d.class == 0 and d.sub == nil end), "Consumables row (Clear filters)"); tickSeconds(0.2)
+    check(mv:FilterCount() == 0 and mv.cat == 0 and mv.buttons.clear:IsEnabled(), "Clear filters should be enabled with only a category picked")
+    click(mv.buttons.clear, "Clear filters (category only)"); tickSeconds(0.2)
+    check(mv.cat == nil and mv.sub == nil and sset.marketCat == nil and sset.marketSub == nil and #items() == all, "Clear filters should clear the category")
+    check(mv.buttons.filters:GetText() == "Filters" and not mv.buttons.clear:IsEnabled(), "the count should be gone and Clear filters disabled, got " .. tostring(mv.buttons.filters:GetText()))
+  end
 
   -- the Filters tab: owned and sold before
   click(mv.buttons.filters, "Filters tab"); tickSeconds(0.2)
-  check(mv.pane == "filters" and visible(mv.buttons.owned) and not visible(mv.catList) and not visible(mv.groupList), "the Filters tab should show the filters")
+  check(mv.pane == "filters" and visible(mv.buttons.owned) and visible(mv.catList) and not visible(mv.groupList), "the Filters tab should show the filters and the category tree")
   click(mv.buttons.sold, "Sold before check"); tickSeconds(0.2)
   check(mv.fSold and sset.marketSold == true, "Sold before was not saved")
   check(mv.buttons.filters:GetText() == "Filters (1)", "the Filters tab should count the filter, got " .. tostring(mv.buttons.filters:GetText()))
@@ -11909,16 +12026,14 @@ do
     end
     if mv:Layout() == "wide" then
       -- every view of the pane: its controls stay inside it and apart
-      for _, pane in ipairs({ "groups", "category", "filters" }) do
+      for _, pane in ipairs({ "groups", "filters" }) do
         mv:SetPane(pane); tickSeconds(0.2)
-        local l = { mv.searchBox, mv.buttons.groups, mv.buttons.category, mv.buttons.filters }
+        local l = { mv.searchBox, mv.buttons.groups, mv.buttons.filters }
         if pane == "groups" then
           for _, b in ipairs({ mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete }) do l[#l + 1] = b end
-        elseif pane == "category" then
-          l[#l + 1] = mv.catList
         else
           for _, b in ipairs({ mv.buttons.quality, mv.boxes.reqMin, mv.boxes.reqMax, mv.boxes.ilvlMin, mv.boxes.ilvlMax, mv.buttons.usable,
-            mv.buttons.exact, mv.buttons.owned, mv.buttons.sold, mv.buttons.clear }) do l[#l + 1] = b end
+            mv.buttons.exact, mv.buttons.owned, mv.buttons.sold, mv.buttons.clear, mv.catList }) do l[#l + 1] = b end
         end
         group("filters pane (" .. pane .. ")", l, mv.filters)
       end
@@ -12835,7 +12950,8 @@ do
       IsShiftKeyDown = function() return true end
       r._scripts.OnClick(r, "LeftButton"); tickSeconds(0.2)
       IsShiftKeyDown = oldShift
-      check(W.view.page == "market" and W.view.pages.market.sel == tostring(id), "Shift-click on a Bags list row (AH closed) should open Market on the item, page " .. tostring(W.view.page))
+      check(W.view.page ~= "market", "Shift-click on a Bags list row (AH closed) should not open Market, page " .. tostring(W.view.page))
+      if W.peek and W.peek.frame:IsShown() then W.peek:Close() end
       break
     end
   end

@@ -3,10 +3,10 @@
 -- price - vendor price, the cost of using the item and then selling it to a vendor), from listings Auctionator saw
 -- within a day. Ledger/VendorDeals.lua has the rules; the info line counts the older listings; the page's footer
 -- (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
--- One click on a row: AH open, a one-item Sniper search with VendorDeals.Max as the maximum (the page switches
--- to Snipe to show the hits); AH closed, the item goes on the Auctionator shopping list "Ledger Vendor".
+-- A click on a row peeks at the item (UI.PeekItem); Shift-click puts the item on the Auctionator shopping list
+-- "Ledger Vendor" (FAL-480).
 -- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
--- materials cost on the AH, with the materials to buy and the most to pay for each. A click puts that
+-- materials cost on the AH, with the materials to buy and the most to pay for each. Shift-click puts that
 -- recipe's materials on the shopping list "Ledger Craft Vendor". settings.vendorView picks the section.
 local A = AHLedger
 local L = A.L
@@ -57,8 +57,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
-    onClick = function(r) obj:Click(r) end,
-    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
+    onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -70,7 +69,8 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
           VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
+      tip:Hint("click", L["show its details"])
+      tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
   obj.list, obj.frame = list, box
@@ -94,8 +94,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     { key = "buy", title = L["Buy, up to (each)"], weight = 40, nosort = true, text = buyText },
   }
   local clist = UI.CreateList(box, ccols, { id = "sniper.vendorCrafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
-    onClick = function(r) obj:ClickCraft(r) end,
-    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
+    onClick = UI.ActionRowClick(function(r) obj:ClickCraft(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -106,7 +105,8 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
           A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
       tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
-      tip:Hint("click", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
+      tip:Hint("click", L["show its details"])
+      tip:Hint("shift", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
   obj.craftList = clist
@@ -204,9 +204,9 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     self:Sort()
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
-    local text = L["Items the AH sells under the vendor price (seen within a day).\nProfit = vendor price - AH price, no AH cut\n%d deals. Click: %s."]:format(
+    local text = L["Items the AH sells under the vendor price (seen within a day).\nProfit = vendor price - AH price, no AH cut\n%d deals. Shift-click: %s."]:format(
       st.under, L["add to a shopping list"])
-    local short = L["Items under the vendor price. Click: %s."]:format(L["add to a shopping list"])
+    local short = L["Items under the vendor price. Shift-click: %s."]:format(L["add to a shopping list"])
     if VD.GearOn() then
       text = text .. "\n" .. L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
     end
@@ -239,7 +239,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. "\n" .. L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["Recipes that pay off at a vendor. Click a row: its materials on the shopping list."]
+    local short = L["Recipes that pay off at a vendor. Shift-click a row: its materials on the shopping list."]
     if (st.noData or 0) > 0 then
       local more = " " .. L["Not enough data for %d more (scan the AH)."]:format(st.noData)
       text, short = text .. more, short .. more

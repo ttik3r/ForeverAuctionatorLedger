@@ -1145,10 +1145,10 @@ local function buttonLook(b)
   b:SetDisabledFontObject(S.Fonts.disable)
   b.fs:SetFontObject(font) -- also drops a colour set by a custom look
   b.fs:ClearAllPoints()
-  b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
-  b.fs:SetPoint("RIGHT", b, "RIGHT", -(b.padR or 6), 0)
+  b.fs:SetPoint("LEFT", b, "LEFT", b.padSide or 6, 0)
+  b.fs:SetPoint("RIGHT", b, "RIGHT", -(b.padSide or 6), 0)
   b.fs:SetWordWrap(false) -- a label is one line: FitWidth widens the button, never a second line
-  b.fs:SetJustifyH(b.labelJustify or "CENTER")
+  b.fs:SetJustifyH("CENTER")
   if b.autoH then followHeight(b, b.autoH == "compact" and S.Compact("btnH") or th.btnH) end
   if b.fit then b.fit() end -- the theme may swap the label font
   b:Restyle()
@@ -1255,14 +1255,15 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
--- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu. The label is
--- left-aligned and a chevron (the down arrow, button text colour; gold on a native button) sits at the right edge, so
--- a long label truncates before it.
+-- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu. The label stays
+-- centred, as on any button, in a box with the same room on both sides: the room the chevron (the down arrow, button
+-- text colour; gold on a native button) takes at the right edge, a decoration with a 4 px pad (FAL-476). So the text
+-- sits where it would without the chevron and a long label truncates before it, on both sides.
 -- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
 -- widest choice and the chevron, never under width, so no label truncates in a longer locale or a bigger text size). An item
 -- { title = text } is a heading in the menu, not a choice. dd.frame is the button (dd.frame.chev the chevron) and
 -- dd.Update() redraws its label (call it when the value or the choices changed elsewhere).
-local CHEV_W, CHEV_H, CHEV_PAD = 8, 7, 6
+local CHEV_W, CHEV_H, CHEV_PAD = 8, 7, 4
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
@@ -1280,11 +1281,11 @@ function S.Dropdown(parent, opts)
   b.chev:SetTexCoord(0, 0.5625, 1, 0) -- the sort arrow turned to point down
   b.chev:SetSize(CHEV_W, CHEV_H)
   b.chev:SetPoint("RIGHT", b, "RIGHT", -CHEV_PAD, 0)
-  b.padR, b.labelJustify = CHEV_PAD + CHEV_W + CHEV_PAD, "LEFT"
+  b.padSide = CHEV_PAD + CHEV_W + CHEV_PAD -- the room each side of the label: clear of the chevron, and symmetric
   b.fs:ClearAllPoints()
-  b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
-  b.fs:SetPoint("RIGHT", b, "RIGHT", -b.padR, 0)
-  b.fs:SetJustifyH("LEFT")
+  b.fs:SetPoint("LEFT", b, "LEFT", b.padSide, 0)
+  b.fs:SetPoint("RIGHT", b, "RIGHT", -b.padSide, 0)
+  b.fs:SetJustifyH("CENTER")
   local restyle = b.Restyle
   function b:Restyle() -- runs on every skin change and state change: the chevron follows the label
     restyle(self)
@@ -1301,7 +1302,7 @@ function S.Dropdown(parent, opts)
         widest = math.max(widest, (b.fs.GetUnboundedStringWidth and b.fs:GetUnboundedStringWidth() or b.fs:GetStringWidth()) or 0)
       end
     end
-    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 6 + b.padR)) end
+    if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 2 * b.padSide)) end
     b:SetText(label)
   end
   if opts.fit then

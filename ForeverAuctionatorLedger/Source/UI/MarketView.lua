@@ -125,7 +125,7 @@ function UI.CreateMarketView(parent, ctx)
   mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax = s0.marketReqMin, s0.marketReqMax, s0.marketIlvlMin, s0.marketIlvlMax
   mv.fUsable, mv.fExact = s0.marketUsable == true, s0.marketExact == true
   mv.fOwned, mv.fSold = s0.marketOwned == true, s0.marketSold == true
-  mv.pane = "groups"  -- the filters pane's view: "groups", "category" or "filters" (not saved)
+  mv.pane = "groups"  -- the filters pane's view: "groups" or "filters" (not saved)
   mv.catOpen = {}     -- item classes open in the category tree (not saved)
   mv.sortKey, mv.sortAsc = s0.marketSort, s0.marketSortAsc == true
   mv.sel = s0.marketSel
@@ -185,6 +185,9 @@ function UI.CreateMarketView(parent, ctx)
       row.name = S.Text(row, S.FONT_SMALL)
       row.name:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.name:SetPoint("RIGHT", row.pct, "LEFT", -6, 0)
+      row.head = S.Label(row, "") -- a section heading row of the list (My groups, Default groups)
+      row.head:SetPoint("LEFT", row, "LEFT", 8, 0)
+      row.head:SetPoint("RIGHT", row, "RIGHT", -6, 0)
       row:SetScript("OnEnter", function(self)
         local c = self.data and self.data.change
         if not (c and GameTooltip) then return end
@@ -193,14 +196,19 @@ function UI.CreateMarketView(parent, ctx)
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self, button)
-        if not self.data then return end
+        if not self.data or self.data.header then return end
         if button == "RightButton" then mv:GroupMenu(self.data, self) else mv:SetGroup(self.data.id) end
       end)
     end
     row.data = d
     row:SetHeight(rowH)
-    local on = d.id == mv:Group()
+    local head = d.header == true
+    row:EnableMouse(not head) -- a heading is no button: no highlight, no click
+    row.head:SetShown(head)
+    row.name:SetShown(not head); row.pct:SetShown(not head); row.count:SetShown(not head)
+    local on = not head and d.id == mv:Group()
     row.sel:SetShown(on); row.selBar:SetShown(on)
+    if head then row.head:SetText(d.name:upper()); return end
     row.name:SetText(d.name)
     row.pct:SetText(d.change and R.ChangeText(d.change) or "")
     row.count:SetText(tostring(d.count))
@@ -217,15 +225,15 @@ function UI.CreateMarketView(parent, ctx)
   local groupFlow = S.Flow(block, { gap = 4, wrap = true })
   groupFlow:Set({ { b = newBtn }, { b = renBtn }, { b = delBtn } })
 
-  -- The pane has three views under the search box, picked by the tabs: Groups (the watch groups), Category (the item class
-  -- tree, a class opens to its subclasses) and Filters (quality, levels, usable, exact name, owned, sold before).
+  -- The pane has two views under the search box, picked by the tabs: Groups (the watch groups) and Filters (quality,
+  -- levels, usable, exact name, owned, sold before, then the item class tree: a class opens to its subclasses).
   local tabBar = CreateFrame("Frame", nil, left)
   local function tab(label, pane)
     return S.FitWidth(S.Button(tabBar, label, 40, nil, function() mv:SetPane(pane) end), 40, 12)
   end
-  local tabGroups, tabCat, tabFilt = tab(L["Groups"], "groups"), tab(L["Category"], "category"), tab(L["Filters"], "filters")
+  local tabGroups, tabFilt = tab(L["Groups"], "groups"), tab(L["Filters"], "filters")
   local tabFlow = S.Flow(tabBar, { gap = 4, wrap = true })
-  tabFlow:Set({ { b = tabGroups }, { b = tabCat }, { b = tabFilt } })
+  tabFlow:Set({ { b = tabGroups }, { b = tabFilt } })
 
   -- Category view
   local catContent = CreateFrame("Frame", nil, left)
@@ -279,6 +287,7 @@ function UI.CreateMarketView(parent, ctx)
   -- Filters view
   local fBody = CreateFrame("Frame", nil, left)
   local qualityLabel, levelLabel, ilvlLabel = S.Label(fBody, L["Quality"]), S.Label(fBody, L["Level"]), S.Label(fBody, L["Item level"])
+  local catLabel = S.Label(fBody, L["Category"])
   local qualityDD = S.Dropdown(fBody, {
     width = 100,
     items = function()
@@ -306,7 +315,7 @@ function UI.CreateMarketView(parent, ctx)
   local clearBtn = S.Button(fBody, L["Clear filters"], 80, nil, function() mv:ClearFilters() end)
   local checkFlow = S.Flow(fBody, { gap = 8, wrap = true })
   checkFlow:Set({ { b = usableCheck }, { b = exactCheck }, { b = ownedCheck }, { b = soldCheck } })
-  mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, groups = tabGroups, category = tabCat, filters = tabFilt,
+  mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, groups = tabGroups, filters = tabFilt,
     quality = qualityDD.frame, usable = usableCheck, exact = exactCheck, owned = ownedCheck, sold = soldCheck, clear = clearBtn }
   mv.boxes = boxes
   local function hintOn(b, title, text)
@@ -343,12 +352,11 @@ function UI.CreateMarketView(parent, ctx)
     local _, labelSize = S.Fonts.label:GetFont()
     local lh = math.ceil(labelSize) + 4
     searchBox:SetHeight(sh)
-    local cats, filts = self.cat and 1 or 0, self:FilterCount()
-    tabCat:SetLabel(cats > 0 and L["Category (%s)"]:format(cats) or L["Category"]); tabCat.fit()
-    tabFilt:SetLabel(filts > 0 and L["Filters (%s)"]:format(filts) or L["Filters"]); tabFilt.fit()
+    local filts = self:FilterCount()
+    local picks = filts + (self.cat and 1 or 0) -- the category pick counts with the filters, and Clear filters clears it
+    tabFilt:SetLabel(picks > 0 and L["Filters (%s)"]:format(picks) or L["Filters"]); tabFilt.fit()
     local pane = self.pane
     tabGroups:SetSelected(pane == "groups")
-    tabCat:SetSelected(pane == "category")
     tabFilt:SetSelected(pane == "filters")
     tabBar:ClearAllPoints()
     tabBar:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -(8 + sh + 6))
@@ -372,16 +380,9 @@ function UI.CreateMarketView(parent, ctx)
       content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8 + block:GetHeight() + 8)
     end
 
-    local c = pane == "category"
-    catContent:SetShown(c); catBar:SetShown(c)
-    if c then
-      catContent:ClearAllPoints()
-      catContent:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -top)
-      catContent:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8)
-    end
-
-    fBody:SetShown(pane == "filters")
-    if pane == "filters" then
+    local fv = pane == "filters"
+    fBody:SetShown(fv); catContent:SetShown(fv); catBar:SetShown(fv)
+    if fv then
       fBody:ClearAllPoints()
       fBody:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -top)
       fBody:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
@@ -399,7 +400,13 @@ function UI.CreateMarketView(parent, ctx)
       put(boxes.ilvlMin, 0, half); put(boxes.ilvlMax, half + 4, half); y = y + sh + 6
       y = y + checkFlow:Fit(inner, { y = y }) + 6
       put(clearBtn, 0, inner)
-      clearBtn:SetEnabled(filts > 0)
+      clearBtn:SetEnabled(picks > 0)
+      y = y + sh + 6
+      -- the category tree takes the height that is left, and scrolls
+      put(catLabel, 2); y = y + lh
+      catContent:ClearAllPoints()
+      catContent:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -(top + y))
+      catContent:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8)
     end
   end
 
@@ -417,11 +424,22 @@ function UI.CreateMarketView(parent, ctx)
     local s = settings()
     local all = M.Watchlist(s, A.DB.Get(), time())
     local rows = { { id = "all", name = L["All watched"], count = #all, change = M.SumChange(all, changeOf) } }
+    -- All watched and Ungrouped, then the groups the player made, then the ones the addon made (each in stored order)
+    local mine, made = {}, {}
     for _, g in ipairs(W.Groups(s)) do
-      rows[#rows + 1] = { id = g.id, name = W.GroupName(g), count = #g.items, change = M.SumChange(g.items, changeOf) }
+      local row = { id = g.id, name = W.GroupName(g), count = #g.items, change = M.SumChange(g.items, changeOf) }
+      if g.id == W.UNGROUPED then rows[#rows + 1] = row
+      elseif W.IsDefault(g) then made[#made + 1] = row
+      else mine[#mine + 1] = row end
+    end
+    for _, sect in ipairs({ { L["My groups"], mine }, { L["Default groups"], made } }) do
+      if #sect[2] > 0 then
+        rows[#rows + 1] = { header = true, name = sect[1] }
+        for _, row in ipairs(sect[2]) do rows[#rows + 1] = row end
+      end
     end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
-    if self.pane == "category" then
+    if self.pane == "filters" then
       local trows = { { all = true, name = L["All Categories"], level = 0 } }
       for _, c in ipairs(R.Tree()) do
         local open = self.catOpen[c.class] == true
@@ -517,11 +535,14 @@ function UI.CreateMarketView(parent, ctx)
     self:SetFilter(maxName, hi)
   end
 
-  -- Clears every filter of the Filters tab (the category and the group stay).
+  -- Clears every filter of the Filters tab and the category pick (the group stays).
   function mv:ClearFilters()
     for name in pairs(FILTER_KEYS) do
       self:SetFilter(name, (name == "fUsable" or name == "fExact" or name == "fOwned" or name == "fSold") and false or nil, true)
     end
+    self.cat, self.sub = nil, nil
+    local s = settings()
+    s.marketCat, s.marketSub = nil, nil
     self:Refresh()
   end
 
@@ -562,8 +583,12 @@ function UI.CreateMarketView(parent, ctx)
   function mv:FiltersMenu(owner)
     UI.OpenMenu(owner, function(_, root)
       for _, g in ipairs(self.groupRows or {}) do
-        root:CreateRadio(string.format("%s (%d)", g.name, g.count), function() return self:Group() == g.id end,
-          function() self:SetGroup(g.id) end)
+        if g.header then
+          root:CreateTitle(g.name)
+        else
+          root:CreateRadio(string.format("%s (%d)", g.name, g.count), function() return self:Group() == g.id end,
+            function() self:SetGroup(g.id) end)
+        end
       end
       root:CreateButton(L["New group..."], function() self:NewGroup() end)
       if self:EditableGroup() then

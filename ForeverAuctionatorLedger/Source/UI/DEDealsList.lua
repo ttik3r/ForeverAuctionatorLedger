@@ -1,8 +1,7 @@
 -- Sniper page, Disenchant mode (AHL-64, FAL-344): gear that makes money bought and disenchanted, by profit
 -- (Ledger/DEDeals.lua). Hovering a row lists each material's chance, quantity, realistic price and chance to sell
--- and the DE value at both AHs. One click on a row: AH open, a one-item Sniper search with the DE value as the
--- maximum (the page switches to Snipe to show the hits); AH closed, the item goes on the Auctionator
--- shopping list "Ledger Disenchant". The info line counts the would-be deals there is not enough data for; the page's
+-- and the DE value at both AHs. A click on a row peeks at the item (the market helper drawer, UI.PeekItem); Shift-click
+-- puts the item on the Auctionator shopping list "Ledger Disenchant" (FAL-480), with the AH open or closed. The info line counts the would-be deals there is not enough data for; the page's
 -- footer (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
 local A = AHLedger
 local L = A.L
@@ -45,8 +44,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(parent, cols, { id = "sniper.disenchant", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
-    onClick = function(r) obj:Click(r) end,
-    onItemOpen = function(r) UI.OpenItem(r.itemID) end,
+    onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -67,7 +65,9 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
-      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
+      tip:Hint("click", L["show its details"])
+      tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
+      tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -99,11 +99,11 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.rows) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
-    local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Click: %s."]:format(
+    local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Shift-click: %s."]:format(
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.rows, L["add to a shopping list"])
     local min = A.Market.MinDealProfit()
     if min > 0 then text = text .. "\n" .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["Gear that makes money disenchanted, after the %.0f%% cut. Click: %s."]:format(U.Cut(ah) * 100,
+    local short = L["Gear that makes money disenchanted, after the %.0f%% cut. Shift-click: %s."]:format(U.Cut(ah) * 100,
       L["add to a shopping list"])
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then

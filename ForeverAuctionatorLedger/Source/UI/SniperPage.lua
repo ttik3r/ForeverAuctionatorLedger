@@ -437,7 +437,6 @@ function UI.CreateSniperPage(parent, ctx)
   local clist = UI.CreateList(f, ccols, { id = "sniper.crafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
     isSelected = function(d) return page.focus ~= nil and page.focus(d) == true end,
     onClick = function(d) page:OpenCraft(d) end,
-    onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       local names = A.Crafting.NamedSources(d.sources)
@@ -467,7 +466,7 @@ function UI.CreateSniperPage(parent, ctx)
   clist.frame:Hide()
   page.clist = clist
   -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
-  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, UI.ShowItem)
+  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, UI.PeekItem)
   page.craftDetail = cdetail
   local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
     function() page:Refresh() end)
@@ -475,7 +474,7 @@ function UI.CreateSniperPage(parent, ctx)
   local learn = UI.CreateCanLearnList(f, bar)
   learn.onMessage = function(text, short) page:SetInfo(text, short) end
   page.learn = learn
-  local cooldowns = UI.CreateCooldownsList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
+  local cooldowns = UI.CreateCooldownsList(f, bar)
   cooldowns.onMessage = function(text, short) page:SetInfo(text, short) end
   page.cooldowns = cooldowns
   local de = UI.CreateDEDealsList(f, bar, footer.frame)
@@ -716,8 +715,7 @@ function UI.CreateSniperPage(parent, ctx)
   }
   local elist = UI.CreateList(sn, ecols, { id = "sniper.extras", sortKey = "itemName", sortAsc = true, rowH = S.Compact("rowH"),
     onSort = function() page:RefreshSnipe() end,
-    onClick = function(d) UI.ShowItem(d.itemID) end,
-    onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
+    onClick = function(d) UI.PeekItem(d.itemID) end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -734,7 +732,7 @@ function UI.CreateSniperPage(parent, ctx)
   elist.frame:SetHeight(EDITOR_H)
   page.elist = elist
 
-  -- Recommended: SniperPicks rows, best first. Click shows the item, shift-click opens it on the Market page.
+  -- Recommended: SniperPicks rows, best first. Click shows the item.
   local function tagsText(r)
     local t = {}
     if r.flips and r.flips > 0 and r.flipROI then
@@ -762,7 +760,6 @@ function UI.CreateSniperPage(parent, ctx)
     isSelected = function(r) return page:IsSelected("pick", r) end,
     onSort = function() page:RefreshSnipe() end,
     onClick = function(r) page:Select("pick", r) end,
-    onItemOpen = function(r) ctx.Go("market", tostring(r.itemID)) end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -1081,7 +1078,6 @@ function UI.CreateSniperPage(parent, ctx)
     isSelected = function(h) return page:IsSelected("hit", h) or (page.focus ~= nil and page.focus(h) == true) end,
     onSort = function() page:RefreshScan() end,
     onClick = function(h) page:Select("hit", h) end,
-    onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
     onTooltip = function(h, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -1133,7 +1129,6 @@ function UI.CreateSniperPage(parent, ctx)
     isSelected = function(r) return page:IsSelected("flip", r) end,
     onSort = function() page:RefreshSnipe() end,
     onClick = function(r) page:Select("flip", r) end,
-    onItemOpen = function(r) if r.itemID then ctx.Go("market", tostring(r.itemID)) end end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
@@ -1198,7 +1193,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- selection at a time: { kind = "hit" | "pick" | "flip", itemID, auctionID (hit), key and dir (flip) }.
   local detail = UI.CreateSniperDetail(sn, {
     onClose = function() page:Select() end,
-    onItem = function(itemID) UI.ShowItem(itemID) end })
+    onItem = function(itemID) UI.PeekItem(itemID) end })
   page.detail = detail
   local PANE_GAP = 6
   local function sameRow(sel, r)
