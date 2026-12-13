@@ -4313,13 +4313,13 @@ do
         for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
         local lw = ll.list.frame:GetWidth()
         check(hw <= lw + 1, "can learn all recipes " .. where .. ": the columns are wider than the list")
-        check(text > 0 or not ll.list.off[climbCol], "can learn all recipes " .. where .. ": the Climb column should show at the stock text size")
+        check((text > 0) == (ll.list.off[climbCol] == true), "can learn all recipes " .. where .. ": the Climb column shows at the stock text size only")
         local function cellsHold(pred, what)
           local row = showRow(pred, "a " .. what .. " recipe at " .. where)
           if row then
             for _, i in ipairs({ srcCol, skillCol, climbCol, whoCol }) do
               local fs = cellOf(row, i)
-              if fs and visible(fs) then
+              if fs and visible(fs) and not ll.list.off[i] then
                 local lay = PG.textLayout(fs, fs:GetWidth())
                 check(lay and not lay.cut, "can learn " .. where .. ": the " .. what .. " row's " .. ll.list.columns[i].key .. " cell is cut: " .. tostring(textOf(fs)))
               end

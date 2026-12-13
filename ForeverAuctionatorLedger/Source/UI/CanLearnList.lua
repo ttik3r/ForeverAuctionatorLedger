@@ -25,6 +25,9 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   obj.frame = frame
 
   local function allScope() return UI.Settings().learnScope == "all" end
+  -- The Climb column is All recipes only, and only at the stock text size: grown text leaves the Who cell (the longest
+  -- character names) no room for it, and the tooltip has the climb.
+  local function climbShown() return allScope() and (S.textOffset or 0) <= 0 end
   local function canNow(r) return r.status == "can" and not r.trainer end
   local function apply()
     local text, short = obj:Apply()
@@ -74,8 +77,8 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "source", title = L["Source"], width = 120, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
-    { key = "climb", title = L["Climb"], width = 76, align = "RIGHT", drop = 3, shown = allScope,
-      text = function(r) return r.climb and S.Color(U.CoinsShort(r.climb), "dim") or dash() end },
+    { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", shown = climbShown,
+      text = function(r) return r.climb and S.Color(U.CoinsCompact(r.climb), "dim") or dash() end },
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
   }
