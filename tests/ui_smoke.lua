@@ -5276,6 +5276,40 @@ do
   local db, M = A.DB.Get(), A.Modules
   local U, pv = A.Util, dp.planView
   local function plain(s) return ((s or ""):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  -- FAL-478: what the detail panel shows. Every visible text of its scroll body is one line of the panel: a text that
+  -- does not wrap holds no line break (the client cuts it to its first line with an ellipsis, as it did the breakdown),
+  -- fits its width, stays inside the body and meets no other text. `expect` lists the strings the panel must show.
+  local function checkDetail(where, expect)
+    local body, texts, list = { pv.body:GetRect() }, {}, {}
+    for _, r in ipairs(pv.body._regions) do
+      if r.CanWordWrap and r:IsShown() and (r:GetText() or "") ~= "" then list[#list + 1] = r end
+    end
+    check(#list > 12, "plan detail " .. where .. ": the panel shows only " .. #list .. " texts")
+    for i, fs in ipairs(list) do
+      local t = plain(fs:GetText())
+      texts[#texts + 1] = t
+      if not fs:CanWordWrap() then
+        check(not t:find("\n", 1, true), "plan detail " .. where .. ": a text that does not wrap holds several lines (the client cuts it to the first): " .. t)
+        check(fs:GetUnboundedStringWidth() <= fs:GetWidth() + 1, "plan detail " .. where .. ": the text is wider than its box and gets cut: " .. t)
+      else
+        check(fs:GetStringHeight() <= fs:GetHeight() + 1, "plan detail " .. where .. ": the text is taller than its box: " .. t)
+      end
+      local l, b, w, h = fs:GetRect()
+      check(l >= body[1] - 1 and b >= body[2] - 1 and l + w <= body[1] + body[3] + 1 and b + h <= body[2] + body[4] + 1,
+        "plan detail " .. where .. ": the text leaves the scroll body: " .. t)
+      for j = 1, i - 1 do
+        local l2, b2, w2, h2 = list[j]:GetRect()
+        check(l + w <= l2 + 1 or l2 + w2 <= l + 1 or b + h <= b2 + 1 or b2 + h2 <= b + 1,
+          "plan detail " .. where .. ": '" .. t .. "' overlaps '" .. plain(list[j]:GetText()) .. "'")
+      end
+    end
+    local all = table.concat(texts, "\n")
+    for _, s in ipairs({ "WHAT TO DO", "CONFIDENCE", "PROFIT", "Sells within", "Expected profit", "If everything sells" }) do
+      check(all:find(s, 1, true), "plan detail " .. where .. ": the panel lacks '" .. s .. "': " .. all)
+    end
+    check(plain(pv.why:GetText()) ~= "" and all:find(plain(pv.why:GetText()), 1, true), "plan detail " .. where .. ": the plan's why is not shown in full")
+    for _, s in ipairs(expect or {}) do check(all:find(s, 1, true), "plan detail " .. where .. ": the panel lacks '" .. s .. "': " .. all) end
+  end
   local function type_(box, text)
     click(box.edit, "plan invest box")
     box.edit:SetText("")
@@ -5593,6 +5627,7 @@ do
       check(plain(pv.summary:GetText()):find(plain(U.CoinsShort(net)), 1, true), "plan: the summary should show the same net: " .. plain(pv.summary:GetText()))
       click(rowWhere(function(d) return d.source == "picks" end), "pick row"); tickSeconds(0.3)
       check(plain(pv.why:GetText()):find("not checked live", 1, true), "plan: the detail should say the pick was not checked live: " .. plain(pv.why:GetText()))
+      checkDetail("pick", { "Lowest listing", "Auctionator,", "Resale price", "safe 14-day price", "After the" })
       -- Open in Sniper: the Recommended list with the item, and the scan the Sniper holds stays
       local viewKept, scanKept = db.settings.sniperView, A.Sniper.HitsVersion()
       db.settings.sniperView = "list"
@@ -5684,6 +5719,7 @@ do
     click(rowCD, "cooldown row"); tickSeconds(0.3)
     check(plain(pv.go:GetText()) == "Open in Crafts" and pv.go:IsEnabled(), "plan feeds: the cooldown's button should read Open in Crafts, got " .. plain(pv.go:GetText()))
     check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
+    checkDetail("cooldown", { "Resale price", "Craft it with the ready cooldown" })
     click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
     check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
     dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
@@ -5691,6 +5727,7 @@ do
     check(rowCr ~= nil, "plan feeds: the crate row should be drawn")
     click(rowCr, "crate row"); tickSeconds(0.3)
     check(plain(pv.go:GetText()) == "Open in Crates" and pv.go:IsEnabled(), "plan feeds: the crate's button should read Open in Crates, got " .. plain(pv.go:GetText()))
+    checkDetail("crates", { "The Favor is worth", "Fill 2 crates", "Level", "What the Favor buys" })
     click(pv.go, "crates: Open in Crates"); tickSeconds(0.3)
     check(dp.mode == "crates" and dp.cr.frame:IsShown(), "plan feeds: a crate action should open Crates, got mode " .. tostring(dp.mode))
     dp:SetMode("plan"); tickSeconds(0.3)
@@ -5698,6 +5735,7 @@ do
     check(rowFl ~= nil, "plan feeds: the flip row should be drawn")
     click(rowFl, "flip row"); tickSeconds(0.3)
     check(plain(pv.go:GetText()) == "Open in Sniper" and pv.go:IsEnabled(), "plan feeds: the flip's button should read Open in Sniper, got " .. plain(pv.go:GetText()))
+    checkDetail("flips", { "Buy at ", "Sell at ", "Earlier scan,", "Buy 3 at" })
     click(pv.go, "flip: Open in Sniper"); tickSeconds(0.3)
     check(dp.mode == "snipe" and db.settings.sniperView == "flips" and dp.flist.frame:IsShown(), "plan feeds: a flip action should open Sniper > Flips, got mode " .. tostring(dp.mode))
     db.settings.sniperView = nil; dp:SetMode("plan"); tickSeconds(0.3)
@@ -5735,6 +5773,9 @@ do
   for _, a in ipairs(pv.result.actions) do if a.kind == "de" then deAction = a end end
   check(deAction ~= nil, "the plan should offer Buy to disenchant from the Disenchant deals")
   if deAction then
+    local keptAction = pv.action
+    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant it", "After the" })
+    pv:ShowDetail(keptAction)
     dp:PlanGo(deAction); tickSeconds(0.2)
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
     dp:SetMode("plan"); tickSeconds(0.2)
@@ -5746,6 +5787,9 @@ do
   for _, a in ipairs(pv.result.actions) do if a.kind == "vendor" then vdAction = a end end
   check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")
   if vdAction then
+    local keptAction = pv.action
+    pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell it to a vendor", "A vendor always pays" })
+    pv:ShowDetail(keptAction)
     dp:PlanGo(vdAction); tickSeconds(0.2)
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
     dp:SetMode("plan"); tickSeconds(0.2)
@@ -5828,6 +5872,14 @@ do
       local where = size[1] .. "x" .. size[2] .. " text +" .. size[3]
       check(apart(box(pv.detailScroll), box(pv.go)) and within(box(pv.detailScroll), box(pv.detail)),
         "plan detail " .. where .. ": the text area meets the button or leaves the panel")
+      -- every kind of action fills the panel without a cut, overlap or clipped line, whatever the window and text
+      local shown, byKind = pv.action, {}
+      for _, x in ipairs(pv.result.actions) do
+        local k = x.kind .. tostring(x.source)
+        byKind[k] = byKind[k] or x
+      end
+      for k, x in pairs(byKind) do pv:ShowDetail(x); checkDetail(k .. " " .. where) end
+      pv:ShowDetail(shown)
     end
     Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
     pv:Refresh(); tickSeconds(0.2)

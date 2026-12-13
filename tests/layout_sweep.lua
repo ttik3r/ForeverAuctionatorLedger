@@ -168,6 +168,16 @@ local function modePass(ctx, cell, pro, opts)
             settings.planMinProfit, settings.planInvest = 0, nil
             A.Data.Changed(); plan:Refresh()
             state("goldmaking plan feeds")
+            -- FAL-478: each of those kinds in the detail panel
+            local shown = {}
+            for _, r in ipairs(plan.rows or {}) do
+              if not r.divider and not shown[r.kind] then
+                shown[r.kind] = true
+                plan.sel = r.key; plan.list:RefreshSelection(); plan:ShowDetail(r)
+                state("goldmaking plan detail " .. r.kind)
+              end
+            end
+            plan.sel = nil; plan.list:RefreshSelection(); plan:ShowDetail(nil)
             DMq.Quality, CDm.Rows, RSm.FavorRate, RSm.LearnRows, Fm.Crates = kept.quality, kept.rows, kept.rate, kept.learn, kept.crates
             BW.Flips, A.DB.Get().candlesBW = kept.flips, kept.candlesBW
             A.Market.NameOf = keptName

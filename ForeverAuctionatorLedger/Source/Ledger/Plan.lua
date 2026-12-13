@@ -9,7 +9,10 @@
 -- x reposts (expected: an unsold unit is worth nothing at the horizon), ret = net / cost (nil without a cost), days
 -- (days the gold is expected to stay tied up, at least 1), slots (free bag slots needed), confidence (high | medium
 -- | low), source, why (in the player's language), whyEn (the same in English, the CSV's), parts ({ label, copper }
--- cost lines), sale, cut (copper, set by P.Decorate), target (where a click goes) }):
+-- cost lines), sale, cut (copper, set by P.Decorate), target (where a click goes); what the detail panel
+-- (PlanDetail.lua) reads, when the feed has it: listed and demand (the market's units listed and sold a day), seenAt
+-- (when the Sniper scan saw a buy), trust (the Sniper row's trust, kept by reference), buyAH, sellAH and age (a
+-- flip: the AHs and seconds since its price), deSource (a disenchant's yields: "measured" | other) }):
 --   buy      the last Sniper scan's buy list (SellChance.BuyList after Trust.Filter), cheapest listing of an item
 --            first: each unit resells at the item's safe price (DealMath.SellPrice, buying), and a unit is bought
 --            only while its expected profit (its marginal chance to sell) pays for it; a single auction is all or
@@ -277,6 +280,7 @@ local function buyAction(ctx, m, id, hours, cut, p)
     seen = p.seen, deposit = math.floor(p.dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand),
     confidence = p.confidence,
     parts = { { L["%d at %s"]:format(n, U.CoinsShort(math.floor(p.cost / n + 0.5))), p.cost } },
+    listed = m.listed, demand = m.demand, seenAt = p.seenAt, trust = p.trust,
     target = p.target, why = p.whyIn(L, chance), whyEn = p.whyIn(A.EN, chance) }, ctx, cut)
 end
 
@@ -320,6 +324,7 @@ function P.FromBuys(rows, ctx)
         local trust = r.trustLevel or (r.trust and r.trust.level)
         local a = buyAction(ctx, m, id, hours, cut, { n = n, sold = sold, cost = cost, sellNet = sellNet, dep = dep,
           link = r.link, itemName = r.itemName, source = "sniper", confidence = lower(P.MarketLevel(m), P.Level(trust)),
+          seenAt = r.seenAt, trust = r.trust,
           target = { kind = "hit", itemID = id, auctionID = r.auctionID, commodity = r.commodity },
           whyIn = function(L, chance)
             return L["%s each, resells for %s after the cut, the market takes %s a day of %s listed: %d%% sells within %s%s"]:format(
@@ -430,6 +435,7 @@ function P.FromCrafts(rows, ctx)
           end
           out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n, units = n * per,
             gold = cost * buyN, cost = cost * n, profit = profit * n, chance = chance, slots = 1, source = "crafts",
+            listed = m.listed, demand = m.demand,
             deposit = math.floor(dep * n * per + 0.5), reposts = reposts, days = math.min(hours / 24, n * per / m.demand),
             confidence = lp and P.MarketLevel(m) or "low",
             parts = { { held > 0 and L["Materials, %d of %d on hand"]:format(held, n) or L["Materials"], cost * n } },
@@ -489,7 +495,7 @@ function P.FromDE(rows, ctx)
             hoursText(hours, L))
         end
         local a = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
-          gold = r.price, cost = r.price, profit = profit, chance = chance, slots = 1, source = "disenchant",
+          gold = r.price, cost = r.price, profit = profit, chance = chance, slots = 1, source = "disenchant", deSource = r.source,
           days = (hours / 24) * (1 - chance),
           confidence = r.source == "measured" and conf or "low",
           parts = { { L["1 at %s"]:format(U.CoinsShort(r.price)), r.price } },
@@ -575,6 +581,7 @@ function P.FromCooldowns(rows, ctx)
           end
           local a = action({ kind = "cooldown", itemID = id, itemName = L["%s on %s"]:format(r.name, who), qty = 1, units = per,
             gold = onHand and 0 or cost, cost = cost, profit = profit, chance = chance, slots = 1, source = "cooldowns",
+            listed = m.listed, demand = m.demand,
             deposit = math.floor(dep * per + 0.5), reposts = reposts, days = math.min(hours / 24, per / m.demand),
             confidence = lp and P.MarketLevel(m) or "low",
             parts = { { onHand and L["Materials, %d of %d on hand"]:format(1, 1) or L["Materials"], cost } },
@@ -709,6 +716,7 @@ function P.FromFlips(rows, ctx)
           end
           local a = action({ kind = "flips", itemID = id, itemName = A.Market.NameOf(id) or L["Item %s"]:format(id), qty = n,
             gold = cost, cost = cost, profit = sellNet * n - cost, chance = sold / n, slots = 1, source = "flips",
+            listed = m.listed, demand = m.demand, buyAH = r.buyAH, sellAH = r.sellAH, age = num(r.age), trust = r.trust,
             deposit = math.floor(dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand),
             confidence = P.Level(trust),
             parts = { { L["%d at %s"]:format(n, U.CoinsShort(price)), cost } },
