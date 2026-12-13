@@ -23,7 +23,7 @@ A.RecipeSources = RS
 RS.MAX_SEEN = 3
 RS.KIND = { v = "vendor", d = "drop", q = "quest", f = "forever" }
 -- A trainer recipe teaches at about this many skill points below the skill its yellow colour starts at: the usual gap
--- of the recipes a recipe item teaches (the mode, 43% of them), the only guide the client's tables give.
+-- of the recipes a recipe item teaches (the mode, about 38%: 618 of 1,642), the only guide the client's tables give.
 RS.TRAINER_GAP = 20
 -- The client's names of the standings (FACTION_STANDING_LABEL1..8) when it has them, else these.
 RS.STANDINGS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
@@ -516,6 +516,8 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     if status == "can" then who = RS.Names(can, chars, 2)
     elseif status == "skill" then who = L["%s %d/%d"]:format(RS.Names({ b.char }, chars, 1), b.skill, row.skill)
     else who = L["New profession"] end
+    -- a trainer row's skill is an estimate: its number, the last in the text, reads ~N
+    if row.skillEst and status == "skill" then who = (who:gsub("(%d+)$", "~%1")) end
     return status, who, can, b
   end
   for itemID in pairs(D.recipes) do

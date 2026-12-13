@@ -406,6 +406,7 @@ function DB.RepairKeys(db)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
   merge("knownRecipes", unionTrue)
+  merge("reputation", byDayMax) -- [faction] = standing: the higher one
   merge("cooldowns", byKeyNewer("readyAt"))
   -- who knows each recipe (Crafting.Knower)
   bump("recipes", "char", renameKb(db, function(k) return badChar(k) and mapChar(k) or splitName(k, chars) end))
@@ -488,6 +489,7 @@ function DB.MigrateRuleset(db)
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
   rename("canDE", eitherTrue); rename("classes", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
+  rename("reputation", byDayMax)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
     local moves = {}

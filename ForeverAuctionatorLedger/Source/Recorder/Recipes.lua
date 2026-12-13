@@ -306,6 +306,10 @@ A.Events.Register("PLAYER_ENTERING_WORLD", function()
   scheduleReputation()
 end)
 A.Events.Register("UPDATE_FACTION", scheduleReputation)
+-- Switching Recipe sources on mid-session records the standings now, not at the next login.
+A.Modules.Subscribe(function(key)
+  if (key == nil or key == "recipes") and A.Modules.On("recipes") then scheduleReputation() end
+end)
 
 A.Events.Register("TRADE_SKILL_SHOW", R.OnWindow)
 A.Events.Register("TRADE_SKILL_LIST_UPDATE", R.OnWindow)

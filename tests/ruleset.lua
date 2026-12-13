@@ -81,6 +81,13 @@ return function(A, eq, fresh, NOW)
   eq(db.lastChar, "Ann-Normal", "lastChar canonical"); eq(db.lastRealm, "Normal", "lastRealm canonical")
   eq(DB.MigrateRuleset(db), 0, "second run changes nothing")
 
+  -- recorded reputation follows the character key; the higher standing of two keys wins
+  db = { sales = { { char = "Ann-Normal" } }, reputation = { ["Ann-PvE"] = { [576] = 7, [529] = 5 }, ["Ann-Normal"] = { [576] = 6 } } }
+  DB.MigrateRuleset(db)
+  eq(db.reputation["Ann-PvE"], nil, "reputation: the old key is gone")
+  eq(db.reputation["Ann-Normal"][576], 7, "reputation: the higher standing wins")
+  eq(db.reputation["Ann-Normal"][529], 5, "reputation: the other factions move over")
+
   -- blank realm: the cached ruleset, only when unambiguous
   db = { lastRuleset = "PvP", sales = { { char = "Ann-", house = "-Alliance" }, { char = "Ann Smith-PvP", house = "PvP-Alliance" },
     { char = "Ghost-Unknown", house = "Unknown-Horde" } }, gold = { ["Ann-"] = { [1] = 1 } } }
