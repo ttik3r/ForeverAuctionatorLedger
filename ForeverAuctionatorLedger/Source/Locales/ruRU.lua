@@ -1197,6 +1197,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Pays back"] = "Окупается"
   L["%s craft"] = "%s созд."
   L["(Classic data: not checked in Forever)"] = "(данные Classic: не проверено в Forever)"
+  L["%s %d. Can learn: %s"] = "%s %d. Можно изучить: %s"
   L["%s %s. Can learn: %s"] = "%s %s. Можно изучить: %s"
   L["Recipe costs %s"] = "Рецепт стоит %s"
   L["No profit: a price is missing, or it makes no item"] = "Нет прибыли: нет цены или рецепт не создаёт предмет"

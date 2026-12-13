@@ -1197,6 +1197,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Pays back"] = "回本"
   L["%s craft"] = "%s次制造"
   L["(Classic data: not checked in Forever)"] = "（经典旧世数据：未在Forever中核实）"
+  L["%s %d. Can learn: %s"] = "%s %d。可学习：%s"
   L["%s %s. Can learn: %s"] = "%s %s。可学习：%s"
   L["Recipe costs %s"] = "配方价格%s"
   L["No profit: a price is missing, or it makes no item"] = "无利润：缺少价格，或不产出物品"

@@ -1197,6 +1197,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Pays back"] = "Se amortiza"
   L["%s craft"] = "%s crafteo"
   L["(Classic data: not checked in Forever)"] = "(Datos de Classic: no comprobado en Forever)"
+  L["%s %d. Can learn: %s"] = "%s %d. Puede aprender: %s"
   L["%s %s. Can learn: %s"] = "%s %s. Puede aprender: %s"
   L["Recipe costs %s"] = "La receta cuesta %s"
   L["No profit: a price is missing, or it makes no item"] = "Sin beneficio: falta un precio o no fabrica ningún objeto"
