@@ -3760,7 +3760,7 @@ do
       check(pt:find("Buy at Blackwater", 1, true) and pt:find("Sell at faction AH (14-day median)", 1, true) and pt:find("Normal value", 1, true) == nil,
         "Flips: the pane should name both sides: " .. pt)
       check(pt:find("40 listed", 1, true) or pt:find("12 listed", 1, true) or pt:find("listed, today", 1, true), "Flips: the units and age of the buy price are missing")
-      check(pt:find("open the Blackwater auction house", 1, true), "Flips: the pane should say where to buy")
+      check(pt:find("open the Blackwater and scan there", 1, true), "Flips: the pane should say where to buy")
       local shown, keptShow = nil, UIm.ShowItem
       UIm.ShowItem = function(id) shown = id end
       click(dp.detail.item, "Item details"); tickSeconds(0.2)
