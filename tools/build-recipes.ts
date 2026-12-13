@@ -168,12 +168,14 @@ async function build() {
   // Trainer spells: a profession spell no recipe item teaches (not the ones learned with the profession, AcquireMethod
   // 1) that makes an item from materials and has skill-up colours.
   const taught = new Set(learns.values());
+  const inClient = new Set(sparse.map(s => Number(s.ID)));
   const trainers = new Map<number, Trainer>();
   for (const a of sla) {
     const prof = PROFS[a.SkillLine];
     if (!prof || a.AcquireMethod !== "0" || taught.has(a.Spell) || trainers.has(Number(a.Spell))) continue;
     const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
     const made = creates.get(a.Spell), mats = reagents.get(a.Spell);
+    if (made && !inClient.has(made[0])) { skip("product is not an item in the Forever client"); continue; }
     if (!made || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
     trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, out: made[0], outQty: made[1], reagents: mats });
   }

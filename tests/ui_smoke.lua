@@ -4240,6 +4240,7 @@ do
     local cx, cy = trainerRow:GetCenter()
     PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
     local tip = tipText()
+    check(tip:find(d.prof .. " ~" .. d.skill, 1, true), "the trainer recipe's tooltip should show the skill as ~" .. d.skill .. ": " .. tip)
     check(visible(GameTooltip) and tip:find("Taught by a profession trainer", 1, true) and tip:find("estimate", 1, true),
       "the trainer recipe's tooltip should say who teaches it and that the skill is an estimate: " .. tip)
     PG.mouseMove(1, 1); tickSeconds(0.2)

@@ -31,7 +31,7 @@ house pictures (without it they are skipped).
 Plain text, one sentence:
 
 ```text
-Auctionator plugin that records your auction house activity, and turns it into possible next steps!
+Gold-making plugin for Auctionator: it records what you sell, buy and post, and shows what to post, buy, craft and disenchant next.
 ```
 
 ## Project settings

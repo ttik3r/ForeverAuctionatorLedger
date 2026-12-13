@@ -261,6 +261,15 @@ return function(A, eq, fresh, NOW)
   eq(lw and lw.status, "new", "a recipe of a profession no character has is listed")
   eq(lw and lw.who, "New profession", "as a new profession")
   eq(lw and lw.ah, nil, "no AH price: no AH source")
+  -- Forever names are "Name Surname-Realm": the Who cell has room for the first name only
+  db.profSkill["Zed Longsurname-Elsewhere"] = { Leatherworking = { cur = 20, max = 75, t = NOW } }
+  local lw2
+  for _, r in ipairs(RS.LearnRows(db, buy, buy, onAH, function() return nil end)) do
+    if r.itemID == 2406 then lw2 = r end
+  end
+  eq(lw2 and lw2.who, "Zed 20/" .. RS.Static(2406).skill, "the Who cell shows the first name only")
+  eq(lw2 and lw2.best and lw2.best.char, "Zed Longsurname-Elsewhere", "the tooltip keeps the whole name")
+  db.profSkill["Zed Longsurname-Elsewhere"] = nil
   local profs = {}
   for _, r in ipairs(rows) do profs[r.prof] = true end
   for _, p in ipairs(D.profs) do eq(profs[p], true, "every profession of the data is listed: " .. p) end
@@ -300,6 +309,8 @@ return function(A, eq, fresh, NOW)
   eq(pants and pants.kind, "trainer", "kind trainer")
   eq(RS.StaticTrainer(2153) == pants, true, "decoded once")
   eq(RS.StaticTrainer(1), nil, "not a trainer spell")
+  eq(D.trainer[429348], nil, "a craft whose product the Forever client does not have is left out")
+  eq(D.trainer[1244645] ~= nil, true, "a Forever craft with a high spell id is kept")
   eq(RS.Static(2153), nil, "a trainer spell is not a recipe item")
   local taughtByItem = {}
   for _, raw in pairs(D.recipes) do taughtByItem[raw[4]] = true end
@@ -370,6 +381,12 @@ return function(A, eq, fresh, NOW)
   for _, r in ipairs(rows) do if r.id == -2153 then tr = r end end
   eq(tr.status, "can", "a Leatherworking 100 character can learn the 25-skill estimate")
   eq(tr.who, "B", "and is named")
+  db.profSkill["B-Realm"] = { Leatherworking = { cur = 10, max = 75, t = NOW } }
+  rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
+  for _, r in ipairs(rows) do if r.id == -2153 then tr = r end end
+  eq(tr.status, "skill", "a Leatherworking 10 character is short of the estimate")
+  eq(tr.who, "B 10/~25", "the Who text marks the estimated skill")
+  db.profSkill["B-Realm"] = { Leatherworking = { cur = 100, max = 150, t = NOW } }
   -- a recipe a character knows leaves the list: by spell, by the recipe cache, and by product
   RS.MarkKnown(db, "B-Realm", 2153)
   rows = RS.LearnRows(db, lwBuy, lwBuy, nil, nil)
@@ -686,7 +703,10 @@ return function(A, eq, fresh, NOW)
   GetFactionInfoByID = function() return "x", "", 5 end
   C_Reputation = nil
   eq(A.Recipes.OnReputation(), 0, "Recipe sources off: no standings recorded")
+  eq(db.reputation[me][576], 7, "and the recorded standing stays")
+  db.reputation[me] = nil
   A.Modules.Set("recipes", true)
+  eq(db.reputation[me] and db.reputation[me][576], 5, "switching the module on mid-session records the standings at once")
   GetFactionInfoByID, C_Reputation = realInfo, realData
   fresh()
 end

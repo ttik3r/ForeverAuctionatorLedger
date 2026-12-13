@@ -27,7 +27,7 @@ A.RecipeSources = RS
 RS.MAX_SEEN = 3
 RS.KIND = { v = "vendor", d = "drop", q = "quest", f = "forever" }
 -- A trainer recipe teaches at about this many skill points below the skill its yellow colour starts at: the usual gap
--- of the recipes a recipe item teaches (the mode, 43% of them), the only guide the client's tables give.
+-- of the recipes a recipe item teaches (the mode, about 38%: 618 of 1,642), the only guide the client's tables give.
 RS.TRAINER_GAP = 20
 -- The client's names of the standings (FACTION_STANDING_LABEL1..8) when it has them, else these.
 RS.STANDINGS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
@@ -599,6 +599,16 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
   if not D then return rows end
   local chars = RS.Chars(db)
   local best, knowers, skills = {}, {}, {}
+  -- the Who cell has room for first names only ("Aldric 142/175"): Forever names are "Name Surname-Realm"; the
+  -- row's tooltip names each character in full
+  local first = {}
+  for _, c in ipairs(chars) do first[c] = (c:match("^(.-)%-") or c):match("^%S+") or c end
+  local function firstNames(list)
+    local s = first[list[1]] or list[1]
+    if list[2] then s = s .. ", " .. (first[list[2]] or list[2]) end
+    if list[3] then s = s .. " +" .. (#list - 2) end
+    return s
+  end
   for _, c in ipairs(chars) do
     for _, p in ipairs(D.profs) do
       local s = skillOf(db, c, p, skills)
@@ -612,9 +622,11 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     local b = best[row.prof]
     local status = #can > 0 and "can" or b and "skill" or "new"
     local who
-    if status == "can" then who = RS.Names(can, chars, 2)
-    elseif status == "skill" then who = L["%s %d/%d"]:format(RS.Names({ b.char }, chars, 1), b.skill, row.skill)
+    if status == "can" then who = firstNames(can)
+    elseif status == "skill" then who = L["%s %d/%d"]:format(first[b.char] or b.char, b.skill, row.skill)
     else who = L["New profession"] end
+    -- a trainer row's skill is an estimate: its number, the last in the text, reads ~N
+    if row.skillEst and status == "skill" then who = (who:gsub("(%d+)$", "~%1")) end
     return status, who, can, b
   end
   for itemID in pairs(D.recipes) do
