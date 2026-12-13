@@ -571,6 +571,16 @@ return function(A, eq, fresh, NOW)
     eq(cr[999003] ~= nil, true, "a cached recipe without colours is still handed over")
     eq(cr[999004], nil, "other professions' recipes stay out")
 
+    -- no recipe data (module off, nothing built): no trainer recipes, no error; the data back: they are back
+    do
+      local data, builder = A.RecipeData, A.RecipeDataBuild
+      A.RecipeData, A.RecipeDataBuild = nil, nil
+      local ok, none = pcall(RS.TrainerRecipes, "Leatherworking")
+      eq(ok and next(none) == nil, true, "without data TrainerRecipes is empty")
+      A.RecipeData, A.RecipeDataBuild = data, builder
+      eq(next(RS.TrainerRecipes("Leatherworking")) ~= nil, true, "and has the trainer's recipes with the data back")
+    end
+
     -- lo: a trainer recipe is not crafted below the skill it is taught at (the profession's lowest-yellow recipes from 1),
     -- a cached recipe not below its orange threshold; a cached one without it has none
     db.recipes = {
@@ -581,7 +591,14 @@ return function(A, eq, fresh, NOW)
     eq(cr[999010].lo, 40, "a cached recipe's lo is its orange threshold")
     eq(cr[999010].loEst, nil, "which is not an estimate")
     eq(db.recipes[999010].lo, nil, "the cache's own recipe is not changed")
-    eq(cr[999011].lo, nil, "a cached recipe without an orange threshold has no lo")
+    eq(cr[999011].lo, nil, "a cached recipe without an orange threshold or observations has no lo")
+    db.recipes = { [999012] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Leatherworking", d = { yellow = { 35, 50 }, green = { 51, 60 } } } }
+    eq(RS.ClimbRecipes(db, "Leatherworking")[999012].lo, 35, "a recipe seen at colours has the lowest skill it was seen at as lo")
+    db.recipes = {
+      [999010] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Leatherworking", th = { orange = 40, yellow = 60, grey = 90 } },
+      [999011] = { o = 2305, q = 1, r = { { 2318, 1 } }, p = "Leatherworking", th = { yellow = 20, grey = 50 } },
+    }
+    cr = RS.ClimbRecipes(db, "Leatherworking")
     local lowestYellow, spellLowest, spellHigh
     for spell, r in pairs(RS.TrainerRecipes("Leatherworking")) do
       if not lowestYellow or r.th.yellow < lowestYellow then lowestYellow = r.th.yellow end

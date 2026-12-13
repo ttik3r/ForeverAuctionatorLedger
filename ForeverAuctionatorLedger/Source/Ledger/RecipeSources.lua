@@ -91,7 +91,7 @@ function RS.StaticTrainer(spell)
   return row
 end
 
-local trainerPlanned, trainerPlannedFor
+local trainerPlanned, trainerPlannedFor = {}, nil
 
 -- The trainer recipes of one profession as the level up planner reads recipes (LevelUp.Plan opts.recipes: [spell] =
 -- { o = product, q = units per craft, r = { { itemID, count } }, p = profession, th = { yellow, grey } (no orange: below
@@ -347,8 +347,8 @@ end
 
 -- The recipes the planner climbs prof with: the cached recipes of the profession and the trainer's (TrainerRecipes). A
 -- cached recipe wins over a trainer recipe of the same spell, or of the same product when it has colours to plan with.
--- A cached recipe whose orange threshold is known (the skill it is learned at) gets it as lo, so the climb never crafts
--- it below that. A trainer recipe gets its taught-at skill as lo (RS.StaticTrainer's estimate, loEst), except the
+-- A cached recipe whose orange threshold is known (the skill it is learned at), else the lowest skill a colour was seen
+-- at (rec.d), gets it as lo, so the climb never crafts it below that. A trainer recipe gets its taught-at skill as lo (RS.StaticTrainer's estimate, loEst), except the
 -- profession's lowest-yellow recipes, which a new character must be able to learn: lo 1 (also an estimate). Without
 -- lo the plan from skill 1 would craft every recipe of the profession at once. cached: Crafting.AllRecipes(db)
 -- (default), trainer: RS.TrainerRecipes() (default), given once for several professions.
@@ -358,10 +358,16 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
   for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
     if type(rec) == "table" and rec.p == prof then
       local th = LU.CleanThresholds(rec.th)
-      if th and th.orange and th.orange > 1 then
+      local lo = th and th.orange
+      if not lo and type(rec.d) == "table" then -- no orange threshold: the lowest skill a colour was seen at
+        for _, r in pairs(rec.d) do
+          if type(r) == "table" and type(r[1]) == "number" and (not lo or r[1] < lo) then lo = r[1] end
+        end
+      end
+      if lo and lo > 1 then
         local copy = {}
         for k, v in pairs(rec) do copy[k] = v end
-        copy.lo = th.orange
+        copy.lo = lo
         rec = copy
       end
       out[id] = rec
