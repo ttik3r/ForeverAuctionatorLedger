@@ -10691,9 +10691,11 @@ do
   A.Kept.Set(db, 10, true)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == nil and win.pick.msg:GetText():find("Nothing to disenchant", 1, true), "a kept item is still offered")
+  check(not btn:IsEnabled(), "the button looks enabled with nothing to disenchant")
   A.Kept.Set(db, 10, false)
   UIx.RefreshDisenchant()
   check(btn:GetAttribute("type") == "spell", "the item is not offered again once released")
+  check(btn:IsEnabled(), "the button stayed disabled once an item is offered again")
 
   -- the layout follows the skin and the text size: every control sits inside the window, and the parts stack without overlap
   do

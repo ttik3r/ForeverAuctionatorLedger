@@ -259,6 +259,7 @@ local function refresh()
   target = state.list[1]
   paint()
   if target and not hold then arm(target) else blank() end
+  btn:SetEnabled(target ~= nil) -- the skin's disabled look with no pick (out of combat only: the button is protected)
 end
 UI.RefreshDisenchant = refresh
 
