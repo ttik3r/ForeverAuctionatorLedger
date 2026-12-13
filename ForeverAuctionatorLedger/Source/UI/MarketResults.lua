@@ -20,6 +20,9 @@ local SEARCH_LIMIT = 50
 local SEARCH_POOL = 400 -- search candidates before the category and quick filters cut them to SEARCH_LIMIT
 local NAME_REQUEST_BUDGET = 150
 local NAME_MIN = 104 -- least room for the item name; columns that do not fit are left out, last priority first
+local GUTTER = 12 -- the strip left of the item icon that holds the [+] / [-] of a row with other gear versions
+local INDENT = 10 -- how far a version row sits in from its item
+local MAX_VARIANT_ROWS = 30 -- versions listed under one item
 
 -- Shared by the results and the detail pane.
 local R = {}
@@ -216,6 +219,7 @@ function UI.CreateMarketResults(parent, mv)
   -- ## Columns -------------------------------------------------------------------
   -- res.pos[key] = { off, w }: right offset and width of a column that is shown; the name takes what is left.
   res.pos = {}
+  res.expanded, res.expandRev = {}, 0 -- row keys whose other gear versions are listed under them (this session only)
   res.pending, res.pendingIDs = 0, {} -- items a filter held back for lack of item info (the last Build): how many, and which ids
   res.nameRight = 8
   local function arrangeCols()
@@ -253,8 +257,28 @@ function UI.CreateMarketResults(parent, mv)
     res.pos, res.nameRight = pos, off + 4
   end
 
+  -- The normal price and the price against it (d.normal, d.vs), worked out for the rows that draw them or the sort that
+  -- reads them: the median of ValueOf is not needed while both columns are left out of a narrow list.
+  local function ensureValue(d)
+    if d.valued then return end
+    d.valued = true
+    local v = M.ValueOf(d.key, time(), A.DB.Get())
+    d.normal = v.source == "median" and v.value or nil
+    d.vs = M.VsNormal(d.price, d.normal)
+  end
+  res.EnsureValue = ensureValue
+
+  -- The Normal and vs Normal cells of a row, when either column is shown.
+  local function paintValue(row, data)
+    if not (res.pos.normal or res.pos.vs) then return end
+    ensureValue(data)
+    row.normal:SetText(data.normal and U.CoinsShort(data.normal) or S.Color("-", "dim"))
+    row.vs:SetText(R.VsText(data.vs))
+  end
+
   local function placeRow(row)
     if not row.price then return end
+    if row.cellsShown and row.data then paintValue(row, row.data) end -- a window made wider shows the columns it had left out
     for _, c in ipairs(COLS) do
       local fs, p = row[c.key], res.pos[c.key]
       fs:SetShown(p ~= nil and row.cellsShown == true)
@@ -312,6 +336,15 @@ function UI.CreateMarketResults(parent, mv)
       row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.star = star(row)
       row.star:SetPoint("CENTER", row.icon, "TOPLEFT", 1, -1)
+      row.expand = CreateFrame("Button", nil, row)
+      row.expand.fs = S.Text(row.expand, S.FONT_SMALL, "CENTER", C.muted)
+      row.expand.fs:SetPoint("CENTER", row.expand, "CENTER", 0, 0)
+      row.expand:SetScript("OnClick", function() if row.data and row.data.nVariants then res:ToggleVariants(row.data.key) end end)
+      row.expand:SetScript("OnEnter", function(self)
+        local tip = S.Tip(self, "ANCHOR_RIGHT")
+        if tip then tip:Title(L["Show or hide the other versions of this gear"]):Show() end
+      end)
+      row.expand:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       for _, c in ipairs(COLS) do row[c.key] = S.Text(row, S.FONT_SMALL, "RIGHT") end
       row.name = S.Text(row, S.FONT_SMALL)
       row.head = S.Label(row, "")
@@ -345,6 +378,8 @@ function UI.CreateMarketResults(parent, mv)
     row.data = data
     row:SetHeight(rowH)
     row.icon:SetSize(math.min(18, rowH - 4), math.min(18, rowH - 4))
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("LEFT", row, "LEFT", 4 + GUTTER + (data.depth or 0) * INDENT, 0)
     local isHeader, isNote = data.kind == "header", data.kind == "note"
     row.cellsShown = not (isHeader or isNote)
     placeRow(row)
@@ -356,6 +391,12 @@ function UI.CreateMarketResults(parent, mv)
     row.icon:SetShown(row.cellsShown)
     row.name:SetShown(row.cellsShown)
     row.star:SetShown(data.kind == "item" and data.pinned == true)
+    local expandable = row.cellsShown and data.nVariants ~= nil
+    row.expand:ClearAllPoints()
+    row.expand:SetPoint("LEFT", row, "LEFT", 2, 0)
+    row.expand:SetSize(GUTTER, rowH)
+    row.expand:SetShown(expandable)
+    if expandable then row.expand.fs:SetText(res.expanded[data.key] and "-" or "+") end
     if isHeader then
       row.head:SetText(data.text:upper())
     elseif isNote then
@@ -365,8 +406,6 @@ function UI.CreateMarketResults(parent, mv)
       row.name:SetText(R.ColoredName(data, data.displayName))
       row.ilvl:SetText(data.ilvl and tostring(data.ilvl) or S.Color("-", "dim"))
       row.price:SetText(data.price and U.CoinsShort(data.price) or S.Color("-", "dim"))
-      row.normal:SetText(data.normal and U.CoinsShort(data.normal) or S.Color("-", "dim"))
-      row.vs:SetText(R.VsText(data.vs))
       row.listed:SetText(data.listed and tostring(data.listed) or S.Color("-", "dim"))
       row.change24:SetText(R.ChangeText(data.change24))
       row.change:SetText(R.ChangeText(data.change))
@@ -456,13 +495,16 @@ function UI.CreateMarketResults(parent, mv)
     return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
   end
 
-  local function rowFor(item, startT, pinnedSet, db, now)
+  local function rowFor(item, startT, pinnedSet)
     local hist = H.History(item.key)
     local change = M.HistoryChange(hist, startT)
     local d = item
     local p = price(item)  -- needs the original kind (plain items use the id API)
     -- item facts of a shown row only: asks the client for an item it does not have yet
-    d.ilvl = M.RowLevel(d, d.itemID and M.ItemFacts(d.itemID, true))
+    local fact = d.itemID and M.ItemFacts(d.itemID, true)
+    d.ilvl = M.RowLevel(d, fact)
+    -- a shown row still waiting for its item: the view builds again when that item arrives (it is not held back, so not pending)
+    if d.itemID and not (fact and fact.full) then res.pendingIDs[d.itemID] = true end
     d.kind = "item"        -- list row kind
     d.change = change
     d.change24 = M.Change24h(hist)
@@ -470,9 +512,6 @@ function UI.CreateMarketResults(parent, mv)
     d.pinned = pinnedSet[item.key] == true
     -- the latest scan's listed units, and the normal price (the 14-day median, only with enough days behind it)
     d.listed = #hist > 0 and hist[#hist].available or nil
-    local v = M.ValueOf(item.key, now, db)
-    d.normal = v.source == "median" and v.value or nil
-    d.vs = M.VsNormal(d.price, d.normal)
     return d
   end
 
@@ -503,7 +542,7 @@ function UI.CreateMarketResults(parent, mv)
       if not itemID then return end
       res.pending = res.pending + 1
       res.pendingIDs[itemID] = true
-      if budget > 0 then budget = budget - 1; M.RequestName(itemID) end
+      if budget > 0 and M.RequestName(itemID) then budget = budget - 1 end -- only a new request spends the budget
     end
     return function(item)
       local fact = spec and item.itemID and M.ItemFacts(item.itemID) or nil
@@ -554,6 +593,17 @@ function UI.CreateMarketResults(parent, mv)
     item.net = St.hasTrades and St.net or nil
   end
 
+  -- The versions of the gear of row `it` (M.VariantMap's list), nil for what has none: only armor and weapons have them.
+  local function variantsOf(vmap, it)
+    if not it.itemID then return nil end
+    if it.kind ~= "gear" then
+      if it.kind ~= "item" then return nil end
+      local f = M.ItemFacts(it.itemID)
+      if not (f and (f.class == 2 or f.class == 4)) then return nil end
+    end
+    return vmap[it.itemID]
+  end
+
   function res:Build(db, now)
     local startT = M.StartT(range(), now)
     local ours = self.ours
@@ -586,7 +636,7 @@ function UI.CreateMarketResults(parent, mv)
     if searching then
       local budget = NAME_REQUEST_BUDGET
       local found = M.Search(q, self.oursList, keep and SEARCH_POOL or SEARCH_LIMIT + #list, function(it)
-        if budget > 0 and it.itemID then budget = budget - 1; M.RequestName(it.itemID) end
+        if budget > 0 and M.RequestName(it.itemID) then budget = budget - 1 end
       end)
       self.searchFirst = found[1] and found[1].key
       for _, it in ipairs(found) do
@@ -594,7 +644,7 @@ function UI.CreateMarketResults(parent, mv)
         if not inGroup or inGroup[it.key] then
           local copy = M.Resolve(it.key, ours)
           copy.displayName = it.displayName
-          if not keep or keep(copy) then add(rowFor(copy, startT, pinnedSet, db, now)) end
+          if not keep or keep(copy) then add(rowFor(copy, startT, pinnedSet)) end
         end
       end
       header = L["Search results"]
@@ -606,7 +656,7 @@ function UI.CreateMarketResults(parent, mv)
     else
       for _, key in ipairs(list) do
         local item = M.Resolve(key, ours)
-        if not keep or keep(item) then add(rowFor(item, startT, pinnedSet, db, now)) end
+        if not keep or keep(item) then add(rowFor(item, startT, pinnedSet)) end
       end
       header = group == "all" and L["Watchlist"] or (groupName(group) or L["Group"])
       if #items == 0 then
@@ -620,8 +670,50 @@ function UI.CreateMarketResults(parent, mv)
       local hint = hiddenBy(group, searching, q)
       if hint then rows[#rows + 1] = { kind = "note", text = hint } end
     end
+    if mv.sortKey == "normal" or mv.sortKey == "vs" then for _, it in ipairs(items) do ensureValue(it) end end
     if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
-    for _, it in ipairs(items) do rows[#rows + 1] = it end
+    -- Other versions of a piece of gear (item level and suffix versions Auctionator prices on their own): a row with some
+    -- not on the list yet gets a [+]; opened, they sit right under it with their own price, normal price and units listed.
+    -- Versions the list shows as rows of their own are left out; a version the filters drop is left out of an opened row.
+    local vmap = M.VariantMap()
+    local shown = {}
+    for _, it in ipairs(items) do shown[it.key] = true end
+    for _, it in ipairs(items) do
+      rows[#rows + 1] = it
+      local list = variantsOf(vmap, it)
+      if list then
+        if not self.expanded[it.key] then
+          local count = 0
+          for _, v in ipairs(list) do if v.key ~= it.key and not shown[v.key] then count = count + 1 end end
+          it.nVariants = count > 0 and count or nil
+        else
+          local first, n, more = #rows, 0, 0
+          for _, v in ipairs(list) do
+            if v.key ~= it.key and not shown[v.key] then
+              if n >= MAX_VARIANT_ROWS and not keep then
+                more = more + 1 -- past the cap only the count matters: no row to build
+              else
+                local child = M.Resolve(v.key, ours)
+                if not keep or keep(child) then
+                  if n >= MAX_VARIANT_ROWS then
+                    more = more + 1
+                  else
+                    n = n + 1
+                    shown[v.key] = true
+                    child.depth = 1
+                    history(db, child, startT, extra)
+                    rows[#rows + 1] = rowFor(child, startT, pinnedSet)
+                  end
+                end
+              end
+            end
+          end
+          if more > 0 then rows[#rows + 1] = { kind = "note", text = L["Not listed: %s more"]:format(more) } end
+          it.nVariants = (n + more) > 0 and (n + more) or nil
+          if #rows == first then self.expanded[it.key] = nil end
+        end
+      end
+    end
     for i, r in ipairs(rows) do r._i = i end
     return rows, #items
   end
@@ -638,10 +730,17 @@ function UI.CreateMarketResults(parent, mv)
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
       mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.sub), tostring(mv.fQuality), tostring(mv.fReqMin),
       tostring(mv.fReqMax), tostring(mv.fIlvlMin), tostring(mv.fIlvlMax), tostring(mv.fUsable), tostring(mv.fExact),
-      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), rowH }, "\031")
+      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), rowH, res.expandRev }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end
+
+  -- Lists or hides the other versions of the item of row `key`.
+  function res:ToggleVariants(key)
+    self.expanded[key] = not self.expanded[key] or nil
+    self.expandRev = self.expandRev + 1
+    mv:Refresh()
+  end
 
   -- Rebuilds when the signature changed. Returns the number of item rows.
   function res:Refresh()

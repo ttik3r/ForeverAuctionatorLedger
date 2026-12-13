@@ -124,6 +124,19 @@ local function modePass(ctx, cell, pro, opts)
           settings.planKindsOff, settings.planRisk = kinds, risk
           settings.planInvest = saved
           plan:Refresh()
+          -- FAL-471: an action selected, then the same with a long name and a long why: the detail's text scrolls above
+          -- its button and never runs into it
+          local first
+          for _, r in ipairs(plan.rows or {}) do if not r.divider then first = r; break end end
+          if first then
+            plan.sel = first.key; plan.list:RefreshSelection(); plan:ShowDetail(first)
+            state("goldmaking plan detail")
+            local long = setmetatable({ itemName = first.itemName .. " of the Long and Winding Name",
+              why = (first.why or "") .. " " .. (first.why or "") .. " " .. (first.why or "") }, { __index = first })
+            plan:ShowDetail(long)
+            state("goldmaking plan detail long")
+            plan.sel = nil; plan.list:RefreshSelection(); plan:ShowDetail(nil)
+          end
           -- FAL-455: a cooldown craft, a crate fill and a flip among the rows
           do
             local DMq, CDm, RSm, Fm, BW = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor, A.Blackwater

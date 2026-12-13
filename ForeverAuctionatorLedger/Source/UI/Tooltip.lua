@@ -497,12 +497,12 @@ function T.RecipeWhereText(r)
 end
 
 -- "Your best: Aldric, Friendly" (green when it is enough, red when not) for a recipe that needs a standing, once one of
--- your characters has a standing recorded with that faction; else nil.
+-- your characters has a standing recorded with that faction (grey "not recorded yet" until one has); else nil.
 function T.RecipeStandingText(r)
   local rep = r and r.rep
   local text = rep and A.RecipeSources.StandingText(rep, r.chars)
   if not text then return nil end
-  return (rep.met and C_UP or C_DOWN) .. text .. C_END
+  return (not rep.best and C_GREY or rep.met and C_UP or C_DOWN) .. text .. C_END
 end
 
 -- "You know it: Aldric   Can learn: Brynna"; "Needs Tailoring 125" when no character has it.
@@ -512,6 +512,9 @@ function T.RecipeWhoText(r)
   local RS = A.RecipeSources
   if #r.known > 0 then parts[#parts + 1] = C_UP .. L["You know it:"] .. C_END .. " " .. RS.Names(r.known, r.chars) end
   if #r.can > 0 then parts[#parts + 1] = C_GOLD .. L["Can learn:"] .. C_END .. " " .. RS.Names(r.can, r.chars) end
+  if #parts == 0 and r.short and #r.short > 0 then
+    return C_GREY .. L["Short of the standing:"] .. C_END .. " " .. RS.Names(r.short, r.chars)
+  end
   if #parts == 0 then
     local row = r.row
     return row.prof and row.skill and (C_GREY .. L["Needs %s %s"]:format(row.prof, row.skill) .. C_END) or nil

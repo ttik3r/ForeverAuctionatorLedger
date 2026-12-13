@@ -345,6 +345,12 @@ function UI.CreateSniperPage(parent, ctx)
   S.OnRelayout(function() page:ArrangeBar() end)
   page:ArrangeBar()
 
+  -- The footer under the list of Sniper results, Crafts, Disenchant and Vendor (UI/ToolFooter.lua): the counts of the
+  -- rows this refresh built and the age of Auctionator's last scan. The four lists end at its top edge; Refresh hides it
+  -- for the other views and each list's refresh sets it.
+  local footer = UI.CreateToolFooter(f)
+  page.footer = footer
+
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
   local function perDay(r)
     return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
@@ -414,11 +420,11 @@ function UI.CreateSniperPage(parent, ctx)
     end,
     emptyText = L["No recipes cached yet: open each profession window once"] })
   clist.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  clist.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  clist.frame:SetPoint("BOTTOMRIGHT", footer.frame, "TOPRIGHT", 0, 0)
   clist.frame:Hide()
   page.clist = clist
   -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
-  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, function(id) ctx.Go("market", tostring(id)) end)
+  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, UI.ShowItem)
   page.craftDetail = cdetail
   local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
     function() page:Refresh() end)
@@ -429,11 +435,11 @@ function UI.CreateSniperPage(parent, ctx)
   local cooldowns = UI.CreateCooldownsList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
   cooldowns.onMessage = function(text, short) page:SetInfo(text, short) end
   page.cooldowns = cooldowns
-  local de = UI.CreateDEDealsList(f, bar)
-  de.onMessage = function(text, short) page:SetInfo(text, short) end
+  local de = UI.CreateDEDealsList(f, bar, footer.frame)
+  de.onMessage = function(text, short) page:SetInfo(text, short); footer:Set(de.footerStats) end
   page.de = de
-  local vd = UI.CreateVendorDealsList(f, bar)
-  vd.onMessage = function(text, short) page:SetInfo(text, short) end
+  local vd = UI.CreateVendorDealsList(f, bar, footer.frame)
+  vd.onMessage = function(text, short) page:SetInfo(text, short); footer:Set(vd.footerStats) end
   vd.onSection = function() page:Refresh() end
   page.vd = vd
   local cr = UI.CreateCratesList(f, bar)
@@ -444,7 +450,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- ## Snipe mode ---------------------------------------------------------------
   local sn = CreateFrame("Frame", nil, f)
   sn:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  sn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  sn:SetPoint("BOTTOMRIGHT", footer.frame, "TOPRIGHT", 0, 0)
   page.snipe = sn
 
   local function nameOf(id) return M.NameOf(id) or (L["Item %s"]:format(id)) end
@@ -1093,8 +1099,11 @@ function UI.CreateSniperPage(parent, ctx)
       if r.trust then trustLines(tip, r.trust) end
     end,
     emptyText = "" })
+  -- Flips has its own footer under its list: the view's area sits above the results, whose footer is the page's.
+  local flipFooter = UI.CreateToolFooter(slot)
+  page.flipFooter = flipFooter
   flist.frame:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
-  flist.frame:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 0, 0)
+  flist.frame:SetPoint("BOTTOMRIGHT", flipFooter.frame, "TOPRIGHT", 0, 0)
   flist.frame:Hide()
   page.flist = flist
 
@@ -1198,14 +1207,19 @@ function UI.CreateSniperPage(parent, ctx)
     Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
     self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
+    if sn:IsShown() then -- an engine event redraws this list in any view: the footer is the shown view's
+      local counts = UI.ToolFooterStats(hits, "estProfit")
+      counts.risky = hidden
+      footer:Set(counts)
+    end
     if st.total > 0 then
-      self.scanLine = L["%d of %d items searched%s, %d %s%s%s%s"]:format(st.scanned + st.failed, st.total,
-        st.recommended > 0 and L[" (%d from My list, %d recommended)"]:format(st.watched, st.recommended) or "", #hits,
-        #hits == 1 and L["listing"] or L["listings"],
-        (hidden > 0 and (", " .. L["%s low trust hidden"]:format(hidden)) or "") .. (smallText and (", " .. smallText) or ""),
-        st.skipped > 0 and (", " .. L["%s skipped (no market value)"]:format(st.skipped)) or "",
-        (st.stale > 0 and (", " .. L["%s skipped (price older than %s d)"]:format(st.stale, Sn.MaxAgeDays())) or "")
-          .. (st.failed > 0 and (", " .. L["%s failed"]:format(st.failed)) or ""))
+      -- the listing count and the hidden low-trust count are the footer's
+      self.scanLine = L["%d of %d items searched%s"]:format(st.scanned + st.failed, st.total,
+        st.recommended > 0 and L[" (%d from My list, %d recommended)"]:format(st.watched, st.recommended) or "")
+        .. (smallText and (", " .. smallText) or "")
+        .. (st.skipped > 0 and (", " .. L["%s skipped (no market value)"]:format(st.skipped)) or "")
+        .. (st.stale > 0 and (", " .. L["%s skipped (price older than %s d)"]:format(st.stale, Sn.MaxAgeDays())) or "")
+        .. (st.failed > 0 and (", " .. L["%s failed"]:format(st.failed)) or "")
         .. (list2.picked > 0 and L[". Buy list: %d within budget, cost %s, expected profit %s."]:format(list2.picked,
           U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or "")
     else
@@ -1325,11 +1339,15 @@ function UI.CreateSniperPage(parent, ctx)
       flist:SetEmptyText(hidden > 0 and L["Low-trust flips hidden: %d. Click Show risky to see them."]:format(hidden)
         or L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."])
       flist.empty:SetShown(#flips == 0)
-      self.flipLine = L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."]:format(
-        #flips, compared, hidden)
+      self.flipLine = L["Flips from %d items with enough prices at both AHs."]:format(compared)
+      -- profit is per unit here, so no total: the rows shown and the low-trust ones left out
+      local counts = UI.ToolFooterStats(flips, "profit")
+      counts.profit, counts.risky = 0, hidden
+      flipFooter:Set(counts)
     else
       self.flips, self.flipsHidden, self.flipLine = nil, nil, nil
       flipsChip:SetLabel(L["Flips"])
+      flipFooter:Hide()
     end
     flipsChip.fit()
     if lv then elist:SetRows(rows) elseif not fv then
@@ -1634,13 +1652,12 @@ function UI.CreateSniperPage(parent, ctx)
       n, where, A.Crafting.Batch(UI.Settings()))
     local short
     if min == 0 then
-      short = L["%d recipes by profit."]:format(#self.rows)
+      short = L["Recipes by profit."]
     else
       local at = U.CoinsShort(min)
       full = full .. L["\nRecipes under %s profit per craft are hidden (%s)."]:format(at,
         deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
-      -- with Unlearned rows the counts are 3 digits: the shorter sentence keeps the line inside its box
-      short = (unlearnedOn() and L["%d of %d recipes make %s+."] or L["%d of %d recipes make %s+ per craft."]):format(#self.rows, self.craftTotal or #self.rows, at)
+      short = L["Recipes making %s+ per craft."]:format(at)
     end
     if unlearnedOn() then
       full = full .. "\n" .. L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
@@ -1664,6 +1681,7 @@ function UI.CreateSniperPage(parent, ctx)
     local lo = self.learnOpen and true or false
     local co = self.cdOpen and true or false
     sn:SetShown(m == "snipe" and not tg)
+    footer:Hide()
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     learn.frame:SetShown(lo)
     cooldowns.frame:SetShown(co)
@@ -1698,11 +1716,13 @@ function UI.CreateSniperPage(parent, ctx)
     if m == "plan" then return self:RefreshPlan() end
     if m == "de" then
       self:SetInfo(de:Refresh())
+      footer:Set(de.footerStats)
       return
     end
     if m == "vendor" then
       self:SetInfo(vd:Refresh())
       create:SetEnabled(#vd:Specs() > 0 and H.CanCreateShoppingList())
+      footer:Set(vd.footerStats)
       return
     end
     if m == "crates" then
@@ -1741,6 +1761,7 @@ function UI.CreateSniperPage(parent, ctx)
       clist.frame:SetShown(not open and not tg)
       if open and not tg then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
       self:SetInfo(self:CraftInfo())
+      if not open and not tg then footer:Set(UI.ToolFooterStats(self.rows, "profit", self.craftTotal)) end
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
       return

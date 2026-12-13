@@ -1378,6 +1378,7 @@ do
     local savedItem, savedGet = C_Item, GetItemInfo
     C_Item = {
       GetItemInfoInstant = function(id) return id, "t", "s", "INVTYPE_CHEST", 1, 4, 2 end,
+      RequestLoadItemDataByID = function() end,
       GetItemInfo = function(id) if id == 910001 then return "Tunic", nil, 3, 25, 20, nil, nil, nil, nil, nil, nil, 4, 2 end end,
       GetItemSubClassInfo = function(c, s) if c == 4 and s <= 2 then return ({ [0] = "Miscellaneous", "Cloth", "Leather" })[s] end end,
     }
@@ -1389,6 +1390,7 @@ do
       eq(unloaded and unloaded.class == 4 and unloaded.sub == 2 and not unloaded.full, true, "facts: the class is known before the item loads")
       eq(M.ItemFacts(910001) == loaded, true, "facts: kept for the session")
       eq(M.ItemFacts("x"), nil, "facts: no item id")
+      eq(M.RequestName(910003) == true and M.RequestName(910003) == false and M.RequestName(nil) == false, true, "request: an item is asked for once, and says so")
       local tree = M.CategoryTree({ { 4, "Armor" }, { 7, "Trade goods" } })
       eq(#tree, 2, "tree: one entry per class")
       eq(tree[1].class == 4 and tree[1].name == "Armor" and #tree[1].subs == 3 and tree[1].subs[2].sub == 1 and tree[1].subs[2].name == "Cloth", true, "tree: the subclasses the client names")
@@ -1396,6 +1398,19 @@ do
     end)
     C_Item, GetItemInfo = savedItem, savedGet
     eq(ok, true, "facts and tree run on a client that answers: " .. tostring(err))
+  end
+
+  -- gear versions of an item (FAL-449)
+  do
+    local list = { "100", "g:7:60", "g:7:45", "gr:7:12", "gr:7:3", "gr:7:x", "g:8:20", "p:5", "gr:abc:1", "n:Thing" }
+    local i = 0
+    local map = M.GroupVariants(function() i = i + 1; return list[i] end)
+    local order = {}
+    for _, v in ipairs(map[7] or {}) do order[#order + 1] = v.key end
+    eq(table.concat(order, " "), "g:7:45 g:7:60 gr:7:3 gr:7:12 gr:7:x", "variants: item level versions first by level, then suffixes by number")
+    eq(map[7][1].kind == "g" and map[7][1].ilvl == 45 and map[7][3].kind == "gr" and map[7][3].ilvl == nil, true, "variants: a g key carries its item level, a gr key none")
+    eq(#map[8] == 1 and map[8][1].variant, "20", "variants: another item has its own list")
+    eq(map[100] == nil and map[5] == nil and map.Thing == nil, true, "variants: plain, pet and name keys are no versions")
   end
 
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")

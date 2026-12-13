@@ -110,7 +110,7 @@ return {
       P.eq(bySource["Orwen: Supplies and change"], 4512, "mixed mail gold recorded in Other")
       P.eq(bySource["Brynn: Here is your share"], 9123, "gift gold recorded in Other")
       P.open("ledger")
-      P.see("WHERE GOLD CAME FROM")
+      P.see("Where gold came from")
       P.look("Ledger after the mailbox")
     end,
   },

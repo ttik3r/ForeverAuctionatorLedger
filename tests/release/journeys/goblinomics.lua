@@ -1196,7 +1196,7 @@ return {
       time = function() return now end
       P.open("crafts")
       local dp = sniperPage(P)
-      P.see("recipes by profit")
+      P.see("Recipes by profit")
       P.see("MATERIALS")
       P.look("craft rankings")
       local craft = rowOf(P, dp.clist, function(r) return r.itemID == 4374 end) -- Coarse Dynamite
@@ -1213,7 +1213,7 @@ return {
       P.eq(dp.craftDetail.bd and dp.craftDetail.bd.profit, profit, "the detail agrees with the profit on the list")
       P.look("craft detail")
       P.click("< Crafts")
-      P.see("recipes by profit")
+      P.see("Recipes by profit")
       P.expect(dp.clist.frame:IsVisible(), "Back shows the recipe list")
       P.eq(rows, 0, "opening and closing detail does not reprice every recipe")
       A.Crafting.Rows, time = priceRows, realTime
@@ -1266,7 +1266,7 @@ return {
         P.eq(A.Modules.On("recipes"), false, "the switch stays off after login")
         P.eq(A.RecipeData, nil, "no recipe source table was built during login")
         P.open("crafts")
-        P.see("recipes by profit")
+        P.see("Recipes by profit")
         P.expect(not P.has("Can learn"), "regular Crafts works but Can learn is not shown")
         P.eq(A.RecipeData, nil, "visiting Crafts with Recipe sources off still does not allocate the table")
         P.step("turn on Recipe sources and open Can learn")
@@ -1402,27 +1402,33 @@ return {
   },
   {
     name = "goblinomics-de-count",
-    title = "The Disenchant header counts every deal, also when the list keeps only its first rows",
+    title = "The Disenchant help counts every deal, also when the list keeps only its first rows",
     covers = { "fal-320-de-count" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local DD = A.DEDeals
-      local function header() return tonumber(oneLine(P.text()):match("cut: (%d+) deals")) end
+      local function footer() local t = oneLine(P.text()); return tonumber(t:match("(%d+) of %d+ shown") or t:match("(%d+) shown")) end
+      local function helpCount() -- the (?) help counts every deal
+        local tip = P.hover("(?)")
+        P.unhover()
+        return tonumber((tip or ""):match("(%d+) deals"))
+      end
       local function shown(list)
         local n = 0
         for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do if c.f.data and c.f.data.itemID then n = n + 1 end end
         return n
       end
 
-      P.step("read the header with every deal listed")
+      P.step("read the footer with every deal listed")
       P.open("de")
       P.wait(3)
       local dp = sniperPage(P)
-      local all = header()
-      if not P.expect(all, "the Disenchant header reads \"N deals\"") then return end
+      local all = helpCount()
+      if not P.expect(all, "the Disenchant help reads \"N deals\"") then return end
       P.eq(#dp.de.rows, all, "the list keeps a row for every deal")
+      P.eq(footer(), all, "the footer counts the rows listed")
       local limit = 10
       P.expect(all > limit, "the list holds more deals than the limit this journey sets (" .. all .. ")")
       P.look("Disenchant deals, all listed")
@@ -1437,11 +1443,10 @@ return {
       P.open("de")
       P.wait(1)
       P.eq(shown(dp.de.list), limit, "the list now shows only " .. limit .. " rows")
-      P.eq(header(), all, "the header still counts every deal, not the " .. limit .. " rows")
+      P.eq(footer(), limit, "the footer counts the " .. limit .. " rows kept, of all the deals")
+      P.see("of " .. all .. " shown", "the footer says how many deals exist")
+      P.eq(helpCount(), all, "the help still counts every deal, not the " .. limit .. " rows")
       P.look("Disenchant deals, past the limit")
-      local tip = P.hover("(?)")
-      P.expect(tip and tip:find(all .. " deals", 1, true), "the header's help counts every deal too", tip)
-      P.unhover()
     end,
   },
   {
@@ -1455,7 +1460,7 @@ return {
       local SWORD, ESSENCE = 15210, 10998
       local function rows() return sniperPage(P).de.rows end
       local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
-      local function header() return tonumber(oneLine(P.text()):match("cut: (%d+) deals")) end
+      local function header() return tonumber(oneLine(P.text()):match("(%d+) shown")) end
       local function lookAgain()
         auctionatorScanned(P)
         P.wait(65) -- the add-on reads Auctionator's prices again after a minute
@@ -1468,12 +1473,12 @@ return {
       P.open("de")
       P.wait(3) -- the walk over Auctionator's prices runs over a few frames
       local n = header()
-      if not P.expect(n and n > 0, "the header counts the deals (\"N deals\")") then return end
-      P.eq(#rows(), n, "the list holds a row for each deal the header counts")
+      if not P.expect(n and n > 0, "the footer counts the deals (\"N shown\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each deal the footer counts")
       for _, r in ipairs(rows()) do
         P.expect(r.profit > 0, "a listed gear makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
       end
-      P.notSee("profitable", "the header no longer counts gear that loses money")
+      P.notSee("profitable", "every listed gear makes money: the footer has no profitable part")
       P.notSee("Not enough data", "every listing is fresh and every material trusted")
       local sword = rowFor(SWORD)
       if not P.expect(sword, "Raider Shortsword is a deal") then return end
@@ -1489,7 +1494,7 @@ return {
       auctionatorLastSaw(P, SWORD, 2)
       lookAgain()
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone from the list")
-      P.eq(header(), n - 1, "the header counts one deal fewer")
+      P.eq(header(), n - 1, "the footer counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
       local help = P.hover("(?)")
       P.expect(help and help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
@@ -1523,7 +1528,7 @@ return {
       local SWORD = 15210 -- Raider Shortsword, listed under its vendor price on the generated market
       local function rows() return sniperPage(P).vd.rows end
       local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
-      local function header() return tonumber(oneLine(P.text()):match("Items under the vendor price: (%d+) deals")) end
+      local function header() return tonumber(oneLine(P.text()):match("(%d+) shown")) end
       local function useRows()
         local out = {}
         for _, r in ipairs(rows()) do if r.kind ~= "under" then out[#out + 1] = r end end
@@ -1543,13 +1548,12 @@ return {
       P.open("vendor")
       P.wait(3)
       local n = header()
-      if not P.expect(n and n > 0, "the header counts the deals (\"N deals\")") then return end
+      if not P.expect(n and n > 0, "the footer counts the deals (\"N shown\")") then return end
       P.eq(#rows(), n, "the list holds a row for each deal")
       for _, r in ipairs(rows()) do
         P.expect(r.kind == "under" and r.profit > 0, "a listed item makes money at a vendor: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
       end
       P.notSee("use, then vendor", "gear that loses money is off by default")
-      P.notSee("Gear to use, then vendor")
       if not P.expect(rowFor(SWORD), "Raider Shortsword is under its vendor price") then return end
       P.look("vendor deals")
 
@@ -1561,7 +1565,7 @@ return {
       P.open("vendor")
       P.wait(3)
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone")
-      P.eq(header(), n - 1, "the header counts one deal fewer")
+      P.eq(header(), n - 1, "the footer counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
       local tip = P.hover("(?)")
       P.expect(tip and tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
@@ -1576,8 +1580,8 @@ return {
         P.expect(r.profit <= 0, "a use-then-vendor row shows its loss: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
       end
       P.see("use, then vendor")
-      P.see("Gear to use, then vendor: " .. #use .. ".", "the header counts them apart from the deals")
-      P.eq(header(), n - 1, "the deal count leaves them out")
+      P.eq(header(), n - 1 + #use, "the footer counts them with the deals")
+      P.see((n - 1) .. " profitable", "the footer counts the deals apart from the gear")
       P.look("vendor with gear to use")
 
       P.step("and turns it off again")
@@ -1605,9 +1609,9 @@ return {
 
       P.step("Crafts lists only recipes that make money")
       P.open("crafts")
-      local n = tonumber(oneLine(P.text()):match("(%d+) recipes by profit"))
-      if not P.expect(n and n > 0, "the header counts the recipes (\"N recipes by profit\")") then return end
-      P.eq(#rows(), n, "the list holds a row for each recipe the header counts")
+      local n = tonumber(oneLine(P.text()):match("(%d+) shown"))
+      if not P.expect(n and n > 0, "the footer counts the recipes (\"N shown\")") then return end
+      P.eq(#rows(), n, "the list holds a row for each recipe the footer counts")
       for _, r in ipairs(rows()) do
         P.expect((r.profit or 0) > 0, "a listed recipe makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
       end
@@ -1974,8 +1978,8 @@ return {
 
       P.step("the walk ends")
       P.wait(3)
-      P.see("deals")
-      P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5, "the info line fits once the deals are counted: " .. (info:GetText() or ""))
+      P.see("shown", "the footer counts the deals")
+      P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5, "the info line fits once the deals are listed: " .. (info:GetText() or ""))
       P.look("Disenchant with its deals counted")
 
       P.step("open the Disenchant helper from the Disenchant bar")

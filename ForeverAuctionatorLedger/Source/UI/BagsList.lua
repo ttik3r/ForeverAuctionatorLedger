@@ -8,7 +8,7 @@
 -- UI.BagsGroupEntries and show an item's hover with UI.ShowBagsTooltip. The verdicts come from SellAdvisor
 -- (Verdict underneath); nothing is decided here.
 -- A click puts the item up for sale on Auctionator's Selling tab while the Auction House is open (History.SellItem;
--- the player presses Post); Ctrl-click, or the AH closed, opens the item in the Ledger. A right-click keeps the item
+-- the player presses Post); Ctrl-click opens it in Market; with the AH closed a click peeks at it (UI.ShowItem). A right-click keeps the item
 -- or lets it go (Ledger/Kept.lua): kept items sit in a Keep group after the ways, outside the total.
 --   bl = UI.CreateBagsList(parent, { font, dimFont, rowH })
 --   bl.frame        the widget's frame: the host anchors, shows and hides it
@@ -100,7 +100,8 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     tip:Hint("click", L["put it up for sale in Auctionator"])
     tip:Hint("ctrl", L["open it in the Ledger"])
   else
-    tip:Hint("click", L["open it in the Ledger"])
+    tip:Hint("click", L["show its details"])
+    tip:Hint("shift", L["open it in Market"])
   end
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
   tip:Show()
@@ -153,12 +154,14 @@ function UI.CreateBagsList(parent, opts)
         if GameTooltip then GameTooltip:Hide() end
         return UI.OpenItemMenu(self, it.itemID)
       end
-      -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click, or the AH closed: the Ledger
+      -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click opens Market; the AH closed: the item peek
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
         local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)
         if not ok then A.Print(L["can't put it up for sale: %s"]:format(tostring(why))) end
-      else
+      elseif IsControlKeyDown and IsControlKeyDown() then
         UI.OpenItem(it.itemID)
+      else
+        UI.ShowItem(it.itemID) -- a click peeks at the item, Shift-click opens Market
       end
     end)
     r:SetScript("OnEnter", function(self)

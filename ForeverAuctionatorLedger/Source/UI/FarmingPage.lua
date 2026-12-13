@@ -142,7 +142,7 @@ end
 -- two rows of three. sparkTip is the sparkline's tooltip title.
 local function detailHead(pane, sparkTip)
   local h = { stats = {} }
-  h.title = S.Text(pane, S.FONT, "LEFT", C.gold)
+  h.title = S.Text(pane, S.FONT, "LEFT", C.head)
   h.title:SetWordWrap(true)
   h.title:SetMaxLines(2)
   h.icon = S.Icon(pane, 20)
