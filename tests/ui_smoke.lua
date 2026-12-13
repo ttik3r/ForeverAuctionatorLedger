@@ -973,8 +973,17 @@ do -- FAL-457/458: a source's colour is its skin's category colour, apart from t
       end
     end
     local kc = otherBadge and Sk.CatColor(otherBadge._kind)
-    check(otherBadge and rgbIs(otherBadge.bg._color, kc) and rgbIs(otherBadge.edge._color, kc),
-      skin .. ": a source badge's tint does not follow the skin")
+    local bg, edge = otherBadge and otherBadge.bg._color, otherBadge and otherBadge.edge.c1
+    if Sk.theme.badge == "outline" then -- Stone, Classic: badgeBg inside a 1 px border in the colour
+      check(otherBadge and rgbIs(bg, C.badgeBg) and rgbIs(edge, kc) and (edge[4] or 1) == 1,
+        skin .. ": an outlined source badge is not a border in its category colour")
+    else -- Terminal, EllesmereUI: a 20% tint of the colour, no border
+      check(otherBadge and rgbIs(bg, kc) and math.abs((bg[4] or 1) - 0.2) < 0.01 and edge and (edge[4] or 1) == 0,
+        skin .. ": a filled source badge is not a 20% tint of its category colour")
+    end
+    local tr, tg, tb
+    if otherBadge then tr, tg, tb = otherBadge.text:GetTextColor() end
+    check(otherBadge and rgbIs({ tr, tg, tb }, kc), skin .. ": a source badge's label is not its category colour")
   end
   Sk.SetTheme("stone"); tickSeconds(0.3)
 end

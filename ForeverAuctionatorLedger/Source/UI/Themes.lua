@@ -5,7 +5,7 @@
 -- Fields
 --   c        colour tokens (copied into Skin.C): bg (view), panel, border, gold, text, muted, dim, green,
 --            red, blue, orange, grey, label (headings), num (big numbers), line + area (profit line),
---            grid, hi (row hover), rowline, btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark, navBg, field/fieldEdge (search boxes),
+--            grid, hi (row hover), rowline, btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark, navBg, badgeBg, field/fieldEdge (search boxes),
 --            catAh/catMail/catTrade/catQuest/catVendor/catLoot/catSpend/catOther (category colours, set by cats() below)
 --   panel    { kind = "inset" | "flat", w = px, light, dark }   border look
 --   tex      Blizzard tiled textures; first path that loads wins, flat colour otherwise:
@@ -15,6 +15,7 @@
 --            flat: accent fill; native: the stock button), so a theme never shows another theme's button
 --   nav      "raised" (buttons in an inset bar) | "underline" | "fill" (selected tab gold-filled, text selFg)
 --   headRule thin gold rule under panel headings; goldCheck gold check box edge; sideSel "solid" gold-filled selected sidebar item (text selFg)
+--   badge    "outline" (badgeBg fill, a 1 px border and the label in the type's colour) | "fill" (a 20% tint of the colour)
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
 --   Optional tokens (fall back to the main panel / border / text / blue / clear / goblin green): side + sideBorder
@@ -67,7 +68,7 @@ T.stone = {
     line = hex("f2c94c"), area = hex("f2c94c", 0.09), grid = hex("34312a"), hi = { 1, 0.9, 0.6, 0.07 },
     rowline = hex("786440", 0.22),
     btnBg = hex("2a2418"), btnSelBg = hex("41361d"), btnFg = hex("e6d8b0"), btnSelFg = hex("ffd24a"),
-    btnLight = hex("8a7444"), btnDark = hex("2a2112"), navBg = hex("14161a"),
+    btnLight = hex("8a7444"), btnDark = hex("2a2112"), navBg = hex("14161a"), badgeBg = hex("121316"),
     field = { 0, 0, 0, 0.35 }, fieldEdge = hex("5e5238"),
   },
   panel = { kind = "inset", w = 2, light = hex("5e5238"), dark = hex("08080a") },
@@ -75,7 +76,7 @@ T.stone = {
     panel = { paths = { ROCK, DARK }, tint = { 0.55, 0.57, 0.64, 0.20 } },
     view = { paths = { ROCK, DARK }, tint = { 0.50, 0.52, 0.60, 0.35 } },
   },
-  btn = "raised", btnH = 24, nav = "raised", shadow = true, rowSel = "gradient",
+  btn = "raised", btnH = 24, nav = "raised", badge = "outline", shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true },
   -- bronze-bevelled slate tab with a rock grain and a gold hairline
   plaque = {
@@ -96,12 +97,12 @@ T.blizzard = {
     line = { 1, 0.82, 0 }, area = { 1, 0.82, 0, 0.07 }, grid = { 1, 1, 1, 0.09 }, hi = { 1, 0.9, 0.6, 0.08 },
     rowline = { 1, 1, 1, 0.06 },
     btnBg = { 1, 1, 1, 0.04 }, btnSelBg = { 1, 0.82, 0, 0.2 }, btnFg = hex("b3ad9c"), btnSelFg = { 1, 1, 1 },
-    btnLight = { 1, 1, 1, 0.14 }, btnDark = { 1, 1, 1, 0.14 }, navBg = { 0, 0, 0, 0.55 },
+    btnLight = { 1, 1, 1, 0.14 }, btnDark = { 1, 1, 1, 0.14 }, navBg = { 0, 0, 0, 0.55 }, badgeBg = { 0, 0, 0, 0.5 },
     field = { 0, 0, 0, 0.5 }, fieldEdge = { 1, 1, 1, 0.18 },
   },
   panel = { kind = "flat", w = 1 },
   tex = { view = { paths = { MARBLE, ROCK }, tint = { 0.82, 0.82, 0.82, 1 } } },
-  btn = "native", btnH = 22, nav = "underline", shadow = true, rowSel = "gradient",
+  btn = "native", btnH = 22, nav = "underline", badge = "outline", shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true },
   -- compact near-black tab in the stock grey studded tooltip border, gold title (the classic dialog look)
   plaque = {
@@ -139,13 +140,13 @@ T.terminal = {
     line = hex(CYAN), area = hex(CYAN, 0.10), grid = { 1, 1, 1, 0.05 }, hi = { 1, 1, 1, 0.05 },
     rowline = { 1, 1, 1, 0.035 }, zebra = { 1, 1, 1, 0.022 },
     btnBg = hex("1f2029"), btnSelBg = hex(CYAN, 0.22), btnFg = hex("b6b9c8"), btnSelFg = { 1, 1, 1 },
-    btnLight = hex("30323f"), btnDark = hex("30323f"), navBg = hex("14141a"),
+    btnLight = hex("30323f"), btnDark = hex("30323f"), navBg = hex("14141a"), badgeBg = { 0, 0, 0, 0 },
     field = hex("0e0e13"), fieldEdge = hex("2d2f3c"),
     side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN), ring = hex(CYAN),
   },
   panel = { kind = "flat", w = 1 },
   tex = {},
-  btn = "flat", btnH = 20, nav = "underline", shadow = false, rowSel = "flat",
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", shadow = false, rowSel = "flat",
   chrome = { flat = true },
   layout = {
     winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4,
@@ -169,12 +170,12 @@ T.ellesmere = {
     green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = grey(0.56),
     num = grey(0.96), head = grey(0.96), grid = { 1, 1, 1, 0.05 }, hi = { 1, 1, 1, 0.05 },
     rowline = { 1, 1, 1, 0.035 }, zebra = { 1, 1, 1, 0.022 },
-    btnFg = grey(0.75), btnSelFg = { 1, 1, 1 }, btnLight = grey(0.2), btnDark = grey(0.2),
+    btnFg = grey(0.75), btnSelFg = { 1, 1, 1 }, btnLight = grey(0.2), btnDark = grey(0.2), badgeBg = { 0, 0, 0, 0 },
     fieldEdge = grey(0.2), sideBorder = grey(0.2),
   },
   panel = { kind = "flat", w = 1 },
   tex = {},
-  btn = "flat", btnH = 20, nav = "underline", shadow = false, rowSel = "flat",
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", shadow = false, rowSel = "flat",
   chrome = { flat = true },
   layout = T.terminal.layout,
   compact = T.terminal.compact,
