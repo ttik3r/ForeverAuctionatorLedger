@@ -110,7 +110,7 @@ local function build()
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailPanel") end)
   f:Hide()
 
-  local cog = UI.Skin.IconButton(f, UI.COG, 14, openSettings)
+  local cog = UI.Skin.IconButton(f, UI.COG, 14, openSettings, nil, { fixed = true }) -- the Fixed Blizzard Rule
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5) -- the title fills the middle of the narrow bar
   cog:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
@@ -150,7 +150,7 @@ local function build()
     local to = CreateFrame("Button", nil, inset, "UIPanelButtonTemplate")
     to:SetSize(LINE_H, LINE_H)
     to:SetPoint("TOPRIGHT", f, "TOPRIGHT", -LINE_X, y)
-    UI.Skin.IconButton(inset, UI.PAPER_PLANE, PLANE, nil, to) -- the plane on the stock button: gold while it can send
+    UI.Skin.IconButton(inset, UI.PAPER_PLANE, PLANE, nil, to, { fixed = true }) -- the plane on the stock button: gold while it can send
     to.route = i
     to:SetScript("OnClick", function(self) mailError(MH.FillTo(self.route)) end)
     to:HookScript("OnEnter", toEnter)

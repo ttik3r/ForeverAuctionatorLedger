@@ -161,7 +161,7 @@ function UI.CreateMarketDetail(parent, mv)
   local tools = CreateFrame("Frame", nil, right)
   tools:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
   tools:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -6)
-  tools:SetHeight(22)
+  tools:SetHeight(S.theme.btnH)
   local toggles, toggleKeys, toolOrder = {}, {}, {}
   for _, t in ipairs(A.Indicators.TOGGLES) do toggleKeys[#toggleKeys + 1] = t.key end
   for _, t in ipairs(A.Indicators.TOGGLES) do
@@ -197,7 +197,7 @@ function UI.CreateMarketDetail(parent, mv)
   local function layoutTools()
     local w = tools:GetWidth() or 0
     if w <= 0 then w = math.huge end
-    local x, y, rowTall = 0, 0, 22
+    local x, y, rowTall = 0, 0, S.theme.btnH
     for _, b in ipairs(toolOrder) do
       local bw = b:GetWidth()
       if x > 0 and x + bw > w then x = 0; y = y + rowTall + 4 end
@@ -209,7 +209,7 @@ function UI.CreateMarketDetail(parent, mv)
     if math.abs((tools:GetHeight() or 0) - h) > 0.5 then tools:SetHeight(h) end
   end
   tools:SetScript("OnSizeChanged", layoutTools)
-  S.OnTextSize(layoutTools)
+  S.OnRelayout(layoutTools) -- a text size or a skin with another button height
   layoutTools()
   anchorChart(true)
 

@@ -19,7 +19,7 @@ local S = UI.Skin
 local C = S.C
 local U, Q, F = A.Util, A.Query, A.Farming
 
-local BAR_H = 24
+local function barH() return S.theme.btnH + 1 end -- the view buttons sit 1 px down; the skin sets their height
 local GAP = 4
 local CLASSIC_FIND = 20 -- Find loot: Classic items listed under the ones you looted, at most
 local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
@@ -244,7 +244,7 @@ function UI.CreateFarmingPage(parent, ctx)
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(BAR_H)
+  bar:SetHeight(barH())
   local viewG = S.FitWidth(S.Button(bar, L["Gathering"], 84, nil, function() page:SetView("gathering") end), 84)
   viewG:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
   local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, nil, function() page:SetView("mobs") end), 100)
@@ -684,13 +684,14 @@ function UI.CreateFarmingPage(parent, ctx)
   -- ## Layout ------------------------------------------------------------------------------------------------------
   function page:Layout()
     local w = bar:GetWidth() or 0
+    if math.abs((bar:GetHeight() or 0) - barH()) > 0.5 then bar:SetHeight(barH()) end
     local left = viewG:GetWidth() + 4 + viewM:GetWidth() + 4 + viewT:GetWidth() + 12
     chipHost:SetShown(self.view == "gathering")
     mchipHost:SetShown(self.view == "materials")
     if self.view == "gathering" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     if self.view == "materials" and w > 0 then mflow:Fit(w - left, { x = left, y = 1, align = "right" }) end
     matNote:SetWidth(math.max(60, (matBar:GetWidth() or 0) - (watchBtn:IsShown() and watchBtn:GetWidth() + 16 or 0) - 8))
-    matBar:SetHeight(math.max(BAR_H, math.ceil(matNote:GetStringHeight() or 0) + 10))
+    matBar:SetHeight(math.max(barH(), math.ceil(matNote:GetStringHeight() or 0) + 10))
     kpiRow:SetHeight(S.KpiHeight("dense"))
     mKpi:SetHeight(S.KpiHeight("dense"))
     for _, h in ipairs({ whereHead, farmHead, lootHead }) do h:Fit() end

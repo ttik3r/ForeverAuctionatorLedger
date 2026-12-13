@@ -1465,21 +1465,26 @@ end
 
 -- Icon button: a bare icon (texture path, file id or atlas name) of `size` px, no chrome. Tinted `dim` at rest, `gold`
 -- while on (b:SetOn(true)) or hovered, `muted` at 40% when disabled (b:SetEnabled(false)); every tint is a token, re-applied
--- on a theme change. Pass `button` to dress an existing Button (it keeps its own size and look); the icon is centred on
--- it. b.icon is the texture. Add a tooltip with b:HookScript("OnEnter"/"OnLeave", ...), never SetScript, which would
--- drop the hover tint. Returns the button.
-function S.IconButton(parent, icon, size, onClick, button)
+-- on a theme change. opts.fixed: the fixed Blizzard tints instead (grey at rest, Blizzard gold on or hovered), for a
+-- helper under the Fixed Blizzard Rule. Pass `button` to dress an existing Button (it keeps its own size and look); the
+-- icon is centred on it. b.icon is the texture. Add a tooltip with b:HookScript("OnEnter"/"OnLeave", ...), never
+-- SetScript, which would drop the hover tint. Returns the button.
+local ICON_FIXED = { rest = { 0.8, 0.8, 0.8 }, on = { 1, 0.82, 0 }, off = { 0.5, 0.5, 0.5 } }
+function S.IconButton(parent, icon, size, onClick, button, opts)
   local b = button or CreateFrame("Button", nil, parent)
   if not button then b:SetSize(size, size) end
   b.icon = b:CreateTexture(nil, "OVERLAY")
   b.icon:SetSize(size, size)
   b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
   if type(icon) == "string" and not icon:find("[\\/]") and b.icon.SetAtlas then b.icon:SetAtlas(icon) else b.icon:SetTexture(icon) end
+  local fixed = opts and opts.fixed
   local function look()
     local on = b:IsEnabled()
-    local c = (not on) and C.muted or ((b.on or b.hover) and C.gold or C.dim)
+    local c
+    if fixed then c = (not on) and ICON_FIXED.off or ((b.on or b.hover) and ICON_FIXED.on or ICON_FIXED.rest)
+    else c = (not on) and C.muted or ((b.on or b.hover) and C.gold or C.dim) end
     b.icon:SetVertexColor(c[1], c[2], c[3])
-    b.icon:SetAlpha(on and 1 or 0.4)
+    b.icon:SetAlpha((on or fixed) and 1 or 0.4) -- fixed: the stock grey, as Blizzard dims its own
   end
   function b:SetOn(on) self.on = on and true or false; look() end
   local setEnabled = b.SetEnabled

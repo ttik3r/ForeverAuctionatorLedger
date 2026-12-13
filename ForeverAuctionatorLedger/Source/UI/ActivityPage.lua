@@ -18,8 +18,10 @@ local GROUPS = {
 UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
-local ROW2_Y = 27 -- the chip row's top: row 1 is 22 px high at y 1, then a 4 px gap
-local BAR_H = ROW2_Y + 22 + 1 -- two fixed rows, whatever the view, width or text size
+-- the chip row's top: row 1 is a button high at y 1, then a 4 px gap; the bar holds two such rows, whatever the
+-- view, width or text size (the skin sets the button height)
+local function row2Y() return 1 + S.theme.btnH + 4 end
+local function barH() return row2Y() + S.theme.btnH + 1 end
 local FEED_FLEX = 310 -- least room for the AH feed's Item and Character together, at the normal text size
 local SEARCH_MAX, SEARCH_MIN = 320, 140 -- the search box fills row 1 between the view switch and Group by, within these
 
@@ -40,7 +42,7 @@ function UI.CreateActivityPage(parent, ctx)
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(BAR_H)
+  bar:SetHeight(barH())
   page.bar = bar
 
   -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
@@ -327,7 +329,7 @@ function UI.CreateActivityPage(parent, ctx)
     if self.view == "other" then
       local sessions = other.sessionsOn
       groupBtn:SetShown(not sessions)
-      other:Fit(w, ROW2_Y)
+      other:Fit(w, row2Y())
     else
       groupBtn:Show()
       local items = A.Mode.Pro() and proItems or kindItems
@@ -339,9 +341,9 @@ function UI.CreateActivityPage(parent, ctx)
       end
       search:SetWidth(sw)
       ahFlow:Set(items)
-      ahFlow:Fit(w, { x = 0, y = ROW2_Y })
+      ahFlow:Fit(w, { x = 0, y = row2Y() })
     end
-    if math.abs((bar:GetHeight() or 0) - BAR_H) > 0.5 then bar:SetHeight(BAR_H) end
+    if math.abs((bar:GetHeight() or 0) - barH()) > 0.5 then bar:SetHeight(barH()) end
   end
   bar:SetScript("OnSizeChanged", function() page:Layout() end)
   S.OnRelayout(function() page:Layout() end) -- after every button's own text size / skin refit

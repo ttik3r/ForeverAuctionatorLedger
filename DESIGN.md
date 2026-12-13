@@ -338,7 +338,7 @@ An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, t
 - **sub:** `label` font in `accent`, no rule.
 
 ### Icon buttons
-`Skin.IconButton(parent, icon, size, onClick)`: a bare icon (texture or atlas), no chrome. `dim` at rest, `gold` while on (`SetOn`) or hovered, `muted` at 40% when disabled; every tint is a token and follows the skin.
+`Skin.IconButton(parent, icon, size, onClick, button, opts)`: a bare icon (texture or atlas), no chrome. `dim` at rest, `gold` while on (`SetOn`) or hovered, `muted` at 40% when disabled; every tint is a token and follows the skin. `opts.fixed` (sixth argument, after an optional existing `button`) keeps the Blizzard grey and gold for a helper under the Fixed Blizzard Rule.
 
 ### Money
 - `Skin.Money(v, colour)` formats with the short coin text; `Skin.Signed(v)` is "+1g" in green, "-1g" in red and "0" in muted.

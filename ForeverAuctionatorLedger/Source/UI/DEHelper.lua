@@ -273,7 +273,7 @@ local function build()
   f:Hide()
   local inset = f.Inset or f
 
-  local cog = S.IconButton(f, UI.COG, 14, function() if UI.OpenSettings then UI.OpenSettings("de") end end)
+  local cog = S.IconButton(f, UI.COG, 14, function() if UI.OpenSettings then UI.OpenSettings("de") end end, nil, { fixed = true })
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5)
   cog:HookScript("OnEnter", function(self)
     if GameTooltip then

@@ -6352,6 +6352,52 @@ do
     end
     Sk.SetTheme("stone"); tickSeconds(0.2)
   end
+  do -- a long label in a fixed-width dropdown truncates clear of the chevron, on every skin
+    local Sk = A.UI.Skin
+    local long = "A dropdown label far too long for its ninety pixel button"
+    local dd = Sk.Dropdown(UIParent, { width = 90, items = function() return { { value = 1, text = long } } end,
+      get = function() return 1 end, set = function() end })
+    local b = dd.frame
+    b:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    b:Show()
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin); dd.Update(); tickSeconds(0.1)
+      check(b:GetWidth() == 90, "the fixed-width dropdown keeps its width on " .. skin)
+      check(b.fs:GetText() == long and b.fs:GetStringWidth() > b.fs:GetWidth(), "the long label is wider than its room on " .. skin)
+      check(b.fs:GetRight() <= b.chev:GetLeft() + 0.5, "the long label truncates before the chevron on " .. skin)
+    end
+    b:Hide()
+    Sk.SetTheme("stone"); tickSeconds(0.1)
+  end
+  do -- buttons without a height follow the skin's btnH, "compact" ones S.Compact("btnH"), through skin switches
+    local Sk = A.UI.Skin
+    local plain = Sk.Button(UIParent, "Plain", 60, nil, function() end)
+    local compact = Sk.Button(UIParent, "Compact", 60, "compact", function() end)
+    local action = Sk.ActionButton(UIParent, "Action", 60, nil, function() end)
+    for _, skin in ipairs({ "stone", "terminal", "blizzard", "stone" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      check(plain:GetHeight() == Sk.theme.btnH and action:GetHeight() == Sk.theme.btnH,
+        "a button without a height is btnH (" .. Sk.theme.btnH .. ") on " .. skin .. ": " .. plain:GetHeight() .. ", " .. action:GetHeight())
+      check(compact:GetHeight() == Sk.Compact("btnH"), "a compact button is Compact(btnH) on " .. skin .. ": " .. compact:GetHeight())
+    end
+    plain:Hide(); compact:Hide(); action:Hide()
+  end
+  do -- a fixed icon button keeps the Blizzard grey and gold on every skin (the Fixed Blizzard Rule)
+    local Sk = A.UI.Skin
+    local ib = Sk.IconButton(UIParent, A.UI.COG, 14, nil, nil, { fixed = true })
+    local function tint() local r, g, bl = ib.icon:GetVertexColor(); return r, g, bl end
+    for _, skin in ipairs({ "terminal", "stone", "blizzard" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      local r, g, bl = tint()
+      check(math.abs(r - 0.8) < 0.01 and math.abs(g - 0.8) < 0.01 and math.abs(bl - 0.8) < 0.01, "a fixed icon button rests grey on " .. skin)
+      ib:GetScript("OnEnter")(ib)
+      r, g, bl = tint()
+      check(math.abs(r - 1) < 0.01 and math.abs(g - 0.82) < 0.01 and bl < 0.01, "a fixed icon button turns Blizzard gold on hover on " .. skin)
+      ib:GetScript("OnLeave")(ib)
+    end
+    ib:Hide()
+    Sk.SetTheme("stone"); tickSeconds(0.1)
+  end
   do -- a disabled check box dims and ignores a click; enabled again it works
     local Sk = A.UI.Skin
     local n = 0
