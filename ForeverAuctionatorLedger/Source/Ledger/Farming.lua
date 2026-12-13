@@ -37,6 +37,18 @@
 --       of their m kills, perKill = the item's value / m
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
+--   MaterialKind(classID, subClassID) -> "herb" | "ore" | "skin" | "cloth" | "fish" | "elemental" | nil   the Trade Goods
+--       subclass of an item (herbs; ore, stone and bars; leather, hides and scales; cloth and bolts; raw fish and meat;
+--       elemental essences), nil for any other item
+--   Gatherables(keys, opts) -> { { itemID, kind, price, normal, vs, day, demand, gold, got } } by gold a day: the
+--       plain item ids (a key of digits) among the price database's keys that are materials, priced ones only, looted
+--       by you or not. opts: classOf(itemID) -> classID, subClassID (the client's static item data), price(itemID) ->
+--       copper now, normal(itemID) -> the 14-day median, afterCut(copper) -> copper (default as is), change(itemID) ->
+--       the 24h change in percent, demand(itemID) -> units sold a day, got = { [itemID] = units you looted }. vs =
+--       price / normal - 1, gold = the normal price after the cut x demand (0 without a demand)
+--   WatchThese(settings, rows, groupName) -> { added, groups = { name, ... } }   puts the rows' items on the Market
+--       watchlist (Ledger/Watch.lua), each into the group groupName(kind) names (found by name, else created: never two
+--       groups of one name); an item that is already watched anywhere stays where it is
 local A = AHLedger
 local F = {}
 A.Farming = F
@@ -417,5 +429,87 @@ function F.RecipeDrops(mobs, price, index)
     if a.itemID ~= b.itemID then return a.itemID < b.itemID end
     return a.mob.name < b.mob.name
   end)
+  return out
+end
+
+-- ## Materials: every gatherable trade good the price database knows --------------------------------------------------
+
+F.MATERIAL_KINDS = { "herb", "ore", "skin", "cloth", "fish", "elemental" }
+
+-- Trade Goods and its subclasses as the client numbers them (Enum when it has them): Cloth 5, Leather 6, Metal & Stone 7,
+-- Meat (Cooking) 8, Herb 9, Elemental 10. Raw fish is Meat; cooked food is a consumable and not a material.
+local goodsClass, subKinds
+local function tradeGoods()
+  if goodsClass then return goodsClass, subKinds end
+  local class, sub = Enum and Enum.ItemClass, (Enum and Enum.ItemTradeGoodsSubclass) or {}
+  goodsClass = (class and class.Tradegoods) or 7
+  subKinds = { [sub.Cloth or 5] = "cloth", [sub.Leather or 6] = "skin", [sub.MetalStone or 7] = "ore",
+    [sub.Meat or sub.Cooking or 8] = "fish", [sub.Herb or 9] = "herb", [sub.Elemental or 10] = "elemental" }
+  return goodsClass, subKinds
+end
+
+function F.MaterialKind(classID, subClassID)
+  local goods, kinds = tradeGoods()
+  if classID == goods then return kinds[subClassID] end
+end
+
+-- Kind by item id, false for an item that is none (the answer never changes), kept for the session: a price database
+-- holds thousands of keys and each is asked about once. An item the client could not answer for stays unasked.
+local kindOf = {}
+function F.ResetKinds() goodsClass, subKinds, kindOf = nil, nil, {} end
+
+local function byDay(a, b)
+  if a.gold ~= b.gold then return a.gold > b.gold end
+  local x, y = a.price or a.normal or 0, b.price or b.normal or 0
+  if x ~= y then return x > y end
+  return a.itemID < b.itemID
+end
+F.ByDay = byDay
+
+function F.Gatherables(keys, opts)
+  local classOf, price, normal = opts.classOf, opts.price, opts.normal
+  local afterCut, change, demand, got = opts.afterCut, opts.change, opts.demand, opts.got or {}
+  local rows = {}
+  for key in keys do
+    local id = type(key) == "string" and key:find("^%d+$") and tonumber(key)
+    if id then
+      local kind = kindOf[id]
+      if kind == nil then
+        local class, sub = classOf(id)
+        kind = F.MaterialKind(class, sub) or false
+        if class ~= nil then kindOf[id] = kind end
+      end
+      if kind then
+        local p, n = price(id), normal(id)
+        if p or n then
+          local d = demand and demand(id)
+          local worth = n and (afterCut and afterCut(n) or n) or 0
+          rows[#rows + 1] = { itemID = id, kind = kind, price = p, normal = n, vs = (p and n and n > 0) and (p / n - 1) or nil,
+            day = change and change(id), demand = d, gold = worth * (d or 0), got = got[id] }
+        end
+      end
+    end
+  end
+  table.sort(rows, byDay)
+  return rows
+end
+
+function F.WatchThese(settings, rows, groupName)
+  local W = A.Watch
+  local out = { added = 0, groups = {} }
+  local ids, seen = {}, {}
+  for _, r in ipairs(rows) do
+    local gid = ids[r.kind]
+    if gid == nil then
+      local name = groupName(r.kind)
+      gid = W.Find(settings, name) or W.Create(settings, name) or false
+      ids[r.kind] = gid
+    end
+    if gid and not W.GroupOf(settings, r.itemID) then
+      W.Add(settings, r.itemID, gid)
+      out.added = out.added + 1
+      if not seen[gid] then seen[gid] = true; out.groups[#out.groups + 1] = groupName(r.kind) end
+    end
+  end
   return out
 end

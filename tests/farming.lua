@@ -199,4 +199,85 @@ return function(A, eq)
     eq(mobs[1].kills, N + N / 2, "60k corpses with items and 30k coin-only corpses")
     eq(took < 1, true, "60k kills and 90k coins in under a second (took " .. string.format("%.3f", took) .. " s)")
   end
+  -- ## materials (FAL-441): trade goods by class and subclass, the Classic numbers or the client's Enum
+  do
+    local kinds = { [5] = "cloth", [6] = "skin", [7] = "ore", [8] = "fish", [9] = "herb", [10] = "elemental" }
+    for sub = 0, 16 do eq(F.MaterialKind(7, sub), kinds[sub], "Trade Goods subclass " .. sub) end
+    eq(F.MaterialKind(0, 5), nil, "cooked food is a consumable, not a material")
+    eq(F.MaterialKind(4, 9), nil, "armor of subclass 9 is not an herb")
+    eq(F.MaterialKind(nil, nil), nil, "an item the client does not know has no kind")
+    local saved = Enum
+    Enum = { ItemClass = { Tradegoods = 70 }, ItemTradeGoodsSubclass = { Herb = 90, MetalStone = 71, Cloth = 51, Leather = 61, Cooking = 81, Elemental = 101 } }
+    F.ResetKinds()
+    eq(F.MaterialKind(70, 90), "herb", "the client's Enum numbers win"); eq(F.MaterialKind(70, 81), "fish", "Cooking is the Meat subclass")
+    eq(F.MaterialKind(7, 9), nil, "and the Classic numbers do not apply then")
+    Enum = saved
+    F.ResetKinds()
+    eq(F.MaterialKind(7, 9), "herb", "back to the Classic numbers")
+  end
+
+  do
+    F.ResetKinds()
+    local CLASS = { [1] = { 7, 9 }, [2] = { 7, 7 }, [3] = { 7, 6 }, [4] = { 7, 5 }, [5] = { 7, 8 }, [6] = { 4, 3 }, [7] = { 7, 12 }, [8] = { 7, 9 },
+      [9] = { 7, 10 } }
+    local asked = {}
+    local function classOf(id) asked[id] = (asked[id] or 0) + 1; local c = CLASS[id]; if c then return c[1], c[2] end end
+    local function keysOf(list) local i = 0; return function() i = i + 1; return list[i] end end
+    local PRICE = { [1] = 100, [2] = 5000, [3] = 300, [4] = 40, [5] = 80, [6] = 9999, [7] = 700, [9] = 20 } -- 8 has no price
+    local NORMAL = { [1] = 80, [2] = 5000, [3] = 300, [4] = 50, [5] = 80, [6] = 9999, [7] = 700, [8] = 10 }
+    local DEMAND = { [1] = 10, [2] = 1, [3] = 2 }
+    local opts = { classOf = classOf, price = function(id) return PRICE[id] end, normal = function(id) return NORMAL[id] end,
+      afterCut = function(v) return v - math.floor(v * 0.05) end, demand = function(id) return DEMAND[id] end,
+      change = function(id) return id == 1 and 25 or nil end, got = { [1] = 12, [3] = 1 } }
+    local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "gr:2:5", "p:55", "n:Linen", "12x", "99" }
+    local rows = F.Gatherables(keysOf(keys), opts)
+    local ids = {}
+    for i, r in ipairs(rows) do ids[i] = r.itemID end
+    -- 1: 76 x 10 = 760, 2: 4750 x 1 = 4750, 3: 285 x 2 = 570, then the ones with no demand by price: 5 (80), 4 (40), 9 (20), 8 (its normal, 10)
+    eq(table.concat(ids, ","), "2,1,3,5,4,9,8", "materials only (no armor, no enchanting, no version or name keys), by gold a day, then price")
+    local r1 = rows[2]
+    eq(r1.kind, "herb", "kind"); eq(r1.price, 100, "price"); eq(r1.normal, 80, "normal"); eq(r1.gold, 760, "gold a day: normal after the cut x sold a day")
+    near(r1.vs, 0.25, "price against normal"); eq(r1.day, 25, "24h change"); eq(r1.demand, 10, "sold a day"); eq(r1.got, 12, "units you looted")
+    eq(rows[3].got, 1, "looted once"); eq(rows[1].got, nil, "not looted: nothing")
+    eq(rows[6].normal, nil, "an item with a price and no normal is listed"); eq(rows[6].vs, nil, "and has no price against normal")
+    eq(rows[4].gold, 0, "no demand: no gold a day")
+    -- an item with a normal and no price (8) is listed, one with neither is not
+    eq(rows[7].itemID == 8 and rows[7].price == nil, true, "an item with a normal and no price is listed without a price")
+    opts.normal = function() return nil end
+    eq(#F.Gatherables(keysOf({ "8" }), opts), 0, "an item with neither is not listed")
+    -- the kind of an item is asked once; one the client did not answer for is asked again
+    local n1 = asked[1]
+    F.Gatherables(keysOf(keys), opts)
+    eq(asked[1], n1, "a known kind is not asked again"); eq(asked[6], 1, "not even for an item that is no material")
+    eq(asked[99], 2, "an item the client has no data for yet is asked again")
+  end
+
+  -- ## Watch these: a Market group for each kind, made once, then only the new items are added
+  do
+    local s = {}
+    local W = A.Watch
+    local name = { herb = "Herbs", ore = "Mining" }
+    local function row(id, kind) return { itemID = id, kind = kind } end
+    local first = F.WatchThese(s, { row(1, "herb"), row(2, "herb"), row(3, "ore") }, function(k) return name[k] end)
+    eq(first.added, 3, "three new items"); eq(table.concat(first.groups, ","), "Herbs,Mining", "two groups used")
+    local herbs, mining = W.Find(s, "Herbs"), W.Find(s, "Mining")
+    eq(herbs ~= nil and mining ~= nil and herbs ~= mining, true, "a group of each kind")
+    eq(table.concat(W.Items(s, herbs), ","), "1,2", "herbs in the Herbs group"); eq(table.concat(W.Items(s, mining), ","), "3", "ore in Mining")
+    eq(#W.Groups(s), 3, "Ungrouped and the two kinds")
+    -- the player moves an item to another group and renames the case of a group: neither is undone nor duplicated
+    local mine = W.Create(s, "My herbs")
+    W.Move(s, 2, mine)
+    s.watchGroups[2].name = "herbs"
+    local again = F.WatchThese(s, { row(1, "herb"), row(2, "herb"), row(3, "ore"), row(4, "herb") }, function(k) return name[k] end)
+    eq(again.added, 1, "only the new item is added"); eq(table.concat(again.groups, ","), "Herbs", "to the one group of its kind")
+    eq(#W.Groups(s), 4, "no second group of a kind")
+    eq(table.concat(W.Items(s, herbs), ","), "1,4", "the new herb joins the old group, found by name whatever its case")
+    eq(W.GroupOf(s, 2), mine, "an item you moved stays in your group")
+    local none = F.WatchThese(s, { row(1, "herb"), row(3, "ore") }, function(k) return name[k] end)
+    eq(none.added, 0, "nothing new: nothing added"); eq(#none.groups, 0, "and no group named")
+    -- an item that is watched in Ungrouped stays there
+    W.Add(s, 7)
+    F.WatchThese(s, { row(7, "ore") }, function(k) return name[k] end)
+    eq(W.GroupOf(s, 7), W.UNGROUPED, "an item already on the watchlist is not moved")
+  end
 end

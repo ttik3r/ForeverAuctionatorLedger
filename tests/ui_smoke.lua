@@ -584,6 +584,86 @@ do
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
   checkNoErrors("farming mobs")
+  do -- Materials (FAL-441): every material the price database knows, a kind picked, Watch these, the groups in Market
+    local sset, Sk = A.DB.Get().settings, A.UI.Skin
+    local function copy(v) if type(v) ~= "table" then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
+    local groups0, gview0 = copy(sset.watchGroups), sset.farmingView
+    click(visibleButton("Materials"), "Materials view"); tickSeconds(0.3)
+    check(fp.view == "materials" and sset.farmingView == "materials", "the Materials view is shown and remembered")
+    check(visible(fp.materialsView), "the Materials list is shown")
+    local all = fp.mRows
+    check(all and #all > 0, "Materials lists the materials in the price database")
+    local kinds = {}
+    for _, r in ipairs(all or {}) do kinds[r.kind] = (kinds[r.kind] or 0) + 1 end
+    check(kinds.herb and kinds.ore, "the dummy prices hold herbs and ore")
+    check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS NORMAL", 1, true), "Materials shows its columns")
+    check(fp.materialNote:GetText():find(tostring(#all) .. " items", 1, true), "the note counts the items: " .. tostring(fp.materialNote:GetText()))
+    -- a kind chip only filters
+    local cache0 = fp.mat
+    click(visibleButton("Herbs"), "Herbs chip"); tickSeconds(0.3)
+    check(fp.mkind == "herb" and #fp.mRows == kinds.herb, "the Herbs chip lists the herbs only")
+    for _, r in ipairs(fp.mRows) do if r.kind ~= "herb" then fail("a " .. r.kind .. " in the herbs") end end
+    check(fp.mat == cache0, "picking a kind does not rebuild the list")
+    -- Watch these: one group per kind, once
+    local n = #fp.mRows
+    click(fp.watchButton, "Watch these"); tickSeconds(0.3)
+    local gid = A.Watch.Find(sset, "Herbs")
+    check(gid, "Watch these made the Herbs group")
+    local items = gid and A.Watch.Items(sset, gid) or {}
+    check(#items > 0 and #items <= n, "the Herbs group holds the herbs listed: " .. #items .. " of " .. n)
+    check(visibleTexts():find("new in Market", 1, true), "the note says what was added")
+    click(fp.watchButton, "Watch these again"); tickSeconds(0.3)
+    local groupsN = #A.Watch.Groups(sset)
+    check(#A.Watch.Items(sset, A.Watch.Find(sset, "Herbs")) == #items, "pressing again adds nothing")
+    check(visibleTexts():find("Already watched", 1, true), "the note says it is all watched")
+    click(fp.watchButton, "Watch these a third time"); tickSeconds(0.3)
+    check(#A.Watch.Groups(sset) == groupsN, "no second group")
+    -- the group is in Market
+    goTo("Market", "market")
+    local mv = view.pages.market
+    mv:Refresh(); tickSeconds(0.3)
+    local row = rowWhere(function(d) return d.id == gid and d.name == "Herbs" and d.count == #items end)
+    check(row, "the Herbs group is listed in Market with its items")
+    checkNoErrors("farming materials watch")
+    goTo("Farming", "farming")
+    check(fp.view == "materials", "Farming reopens on Materials")
+    -- layout: the window at its smallest with the largest text, every skin
+    local w0, h0 = win:GetWidth(), win:GetHeight()
+    click(visibleButton("All"), "All chip"); tickSeconds(0.2)
+    for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
+      win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3])
+      for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+        Sk.SetTheme(skin); tickSeconds(0.3)
+        local where = skin .. " " .. cell[1] .. "x" .. cell[2] .. " Materials"
+        local fx, fy, fw, fh = fp.frame:GetLeft(), fp.frame:GetBottom(), fp.frame:GetWidth(), fp.frame:GetHeight()
+        local lst = fp.materials.frame
+        check(lst:GetLeft() >= fx - 0.5 and lst:GetRight() <= fx + fw + 0.5 and lst:GetBottom() >= fy - 0.5, where .. ": the list is inside the page")
+        local wb, nb = fp.watchButton, fp.materialNote
+        check(wb:GetRight() <= fx + fw + 0.5, where .. ": Watch these is inside the page")
+        check(nb:GetRight() <= wb:GetLeft() + 0.5, where .. ": the note stays left of Watch these")
+        check(nb:GetBottom() >= lst:GetTop() - 0.5, where .. ": the note runs over the list")
+        local prev
+        for _, k in ipairs({ "all", "herb", "ore", "skin", "cloth", "fish", "elemental" }) do
+          local b = fp.materialChips[k]
+          if prev and b:IsShown() and prev:IsShown() and math.abs(b:GetTop() - prev:GetTop()) < 2 then
+            check(b:GetLeft() >= prev:GetRight() - 0.5, where .. ": chips overlap")
+          end
+          if b:IsShown() then check(b:GetRight() <= fx + fw + 0.5 and b:GetLeft() >= fx - 0.5, where .. ": a chip leaves the page") end
+          prev = b
+        end
+        checkNoErrors(where)
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    -- clean up: no trace on the watchlist, back on Gathering
+    sset.watchGroups = groups0
+    fp.mkind, fp.mMsg = nil, nil
+    click(visibleButton("Gathering"), "Gathering view after Materials"); tickSeconds(0.3)
+    sset.farmingView = gview0
+    check(fp.view == "gathering", "back on Gathering")
+    A.Data.Changed(); tickSeconds(0.3)
+    checkNoErrors("farming materials")
+  end
   do -- new records rebuild the shown page at most every few seconds; a pick rebuilds it at once
     A.UI.ChangedNow(); tickSeconds(0.5)
     local c0 = fp.cache

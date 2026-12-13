@@ -1,10 +1,14 @@
--- Farming page (FAL-285, FAL-71), a Ledger-mode tab: what your own loot says about farming, in two views.
+-- Farming page (FAL-285, FAL-71, FAL-441), a Ledger-mode tab: what your own loot says about farming, and what the
+-- materials sell for, in three views.
 --   Gathering: four tiles (gathers, value got, gold per hour, best place), the places (zones, the arrow opens their
 --     subzones) by gold per hour, and the selected place's detail: gold per hour per trip, six figures and the tabs
 --     Items got, Trips and What to gather. Chips pick one gather kind.
 --   Mobs & Drops: four tiles (looted, coin, gold per hour, best mob), Where to farm (the mobs by gold per hour, Open
 --     world) over Find loot (what you looted, searched by name; with the Classic drop data, items you never looted),
 --     and the detail of the picked mob (its loot and its runs) or item (who drops it, you and Classic data).
+--   Materials: every herb, ore, leather, cloth, fish and elemental in Auctionator's price database, looted by you or not:
+--     price, normal (14-day median), price against normal, 24h change, sold a day and the gold a day it makes, by gold a
+--     day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
 -- The numbers come from Ledger/Farming.lua over the loot in the window's range and character filter, valued at today's
 -- prices after the AH cut (the vendor price when the item has none). The view is remembered in settings.farmingView.
 local A = AHLedger
@@ -18,10 +22,14 @@ local BAR_H = 24
 local GAP = 4
 local CLASSIC_FIND = 20 -- Find loot: Classic items listed under the ones you looted, at most
 local REBUILD = 5 -- seconds: new records rebuild the shown page at most this often (a pick rebuilds it at once)
+local MATERIALS_TTL = 60 -- seconds the Materials list is kept (prices and demand are cached a minute each)
 
 local KIND_LABEL = { herb = L["Herbs"], ore = L["Mining"], skin = L["Skinning"], cloth = L["Cloth"], fish = L["Fishing"],
   chest = L["Chests"] }
 UI.FARMING_KIND_LABEL = KIND_LABEL
+-- The materials' kinds: the chips, the Type column and the names of the Market groups Watch these makes.
+local MATERIAL_LABEL = { herb = L["Herbs"], ore = L["Mining"], skin = L["Skinning"], cloth = L["Cloth"],
+  fish = L["Fish & meat"], elemental = L["Elementals"] }
 
 local nameOf = function(id) return UI.RecordItemName({ itemID = id }) end
 local function money(c) return (c and c > 0) and U.CoinsShort(math.floor(c + 0.5)) or S.Color("-", "dim") end
@@ -181,7 +189,9 @@ function UI.CreateFarmingPage(parent, ctx)
   viewG:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
   local viewM = S.FitWidth(S.Button(bar, L["Mobs & Drops"], 100, 22, function() page:SetView("mobs") end), 100)
   viewM:SetPoint("LEFT", viewG, "RIGHT", 4, 0)
-  page.viewButtons = { gathering = viewG, mobs = viewM }
+  local viewT = S.FitWidth(S.Button(bar, L["Materials"], 76, 22, function() page:SetView("materials") end), 76)
+  viewT:SetPoint("LEFT", viewM, "RIGHT", 4, 0)
+  page.viewButtons = { gathering = viewG, mobs = viewM, materials = viewT }
 
   local chipHost = CreateFrame("Frame", nil, bar)
   chipHost:SetAllPoints(bar)
@@ -206,6 +216,27 @@ function UI.CreateFarmingPage(parent, ctx)
       pick = function() pickKind(k ~= "all" and k or nil) end }
   end
   flow:Set(chipItems)
+
+  -- The Materials view's kind chips, in the same place on the toolbar.
+  local mchipHost = CreateFrame("Frame", nil, bar)
+  mchipHost:SetAllPoints(bar)
+  local mflow = S.Flow(mchipHost, { gap = 4, maxLines = 1, btnH = 22 })
+  local mchips, mchipItems = {}, {}
+  page.materialChips = mchips
+  local function pickMaterialKind(k)
+    page.mkind, page.mMsg = k, nil
+    for key, b in pairs(mchips) do b:SetSelected(key == (k or "all")) end
+    page:Refresh()
+  end
+  for _, k in ipairs({ "all", unpack(F.MATERIAL_KINDS) }) do
+    local label = k == "all" and L["All"] or MATERIAL_LABEL[k]
+    local b = S.FitWidth(S.Button(mchipHost, label, 40, 22, function() pickMaterialKind(k ~= "all" and k or nil) end), 40)
+    b:SetSelected(k == "all")
+    mchips[k] = b
+    mchipItems[#mchipItems + 1] = { b = b, label = label, selected = function() return (page.mkind or "all") == k end,
+      pick = function() pickMaterialKind(k ~= "all" and k or nil) end }
+  end
+  mflow:Set(mchipItems)
 
   -- ## Gathering ---------------------------------------------------------------------------------------------------
   local gath = CreateFrame("Frame", nil, f)
@@ -510,12 +541,86 @@ function UI.CreateFarmingPage(parent, ctx)
   itemDrops.frame:SetPoint("BOTTOMRIGHT", mRight, "BOTTOMRIGHT", -2, 2)
   page.mobLoot, page.runs, page.itemDrops = mobLoot, runsList, itemDrops
 
+  -- ## Materials ---------------------------------------------------------------------------------------------------
+  local matView = CreateFrame("Frame", nil, f)
+  matView:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -GAP)
+  matView:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  page.materialsView = matView
+  local matBar = CreateFrame("Frame", nil, matView)
+  matBar:SetPoint("TOPLEFT", matView, "TOPLEFT", 0, 0)
+  matBar:SetPoint("TOPRIGHT", matView, "TOPRIGHT", 0, 0)
+  matBar:SetHeight(BAR_H)
+  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, 22, function() page:WatchMaterials() end), 90)
+  watchBtn:SetPoint("TOPRIGHT", matBar, "TOPRIGHT", 0, -1)
+  page.watchButton = watchBtn
+  watchBtn:HookScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(L["Watch these"], 1, 0.82, 0)
+    GameTooltip:AddLine(L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."], 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  watchBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  local matNote = S.Text(matBar, S.FONT_SMALL, "LEFT", C.muted)
+  matNote:SetWordWrap(true)
+  matNote:SetMaxLines(2)
+  matNote:SetJustifyV("TOP")
+  matNote:SetPoint("TOPLEFT", matBar, "TOPLEFT", 4, -5)
+  page.materialNote = matNote
+
+  -- A row's item name for the rows on screen only: the client's, else asked for once (the load event redraws the list).
+  local function matName(d)
+    local n = d.itemName
+    if not n then
+      n = A.Market.NameOf(d.itemID)
+      if n then d.itemName = n else A.Market.RequestName(d.itemID); page.mLoading = true end
+    end
+    return n
+  end
+  local function plain(v, fmt) return v and string.format(fmt, v) or S.Color("-", "dim") end
+  -- A change as a fraction, shown in percent with its sign: up green, down red.
+  local function signed(v)
+    if not v then return S.Color("-", "dim") end
+    local p = math.floor(math.abs(v) * 100 + 0.5)
+    if p == 0 then return "0%" end
+    return v > 0 and S.Color("+" .. p .. "%", "green") or S.Color("-" .. p .. "%", "red")
+  end
+  local matCols = {
+    { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true,
+      text = function(d) return S.ItemName(matName(d) or "?", d.itemID) end },
+    { key = "kind", title = L["Type"], width = 84, firstAsc = true, drop = 4,
+      text = function(d) return S.Color(MATERIAL_LABEL[d.kind] or "", "muted") end },
+    { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return money(d.price) end },
+    { key = "normal", title = L["Normal"], width = 66, align = "RIGHT", text = function(d) return money(d.normal) end },
+    { key = "vs", title = L["vs normal"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs) end },
+    { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100) end },
+    { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f") end },
+    { key = "gold", title = L["Per day"], width = 70, align = "RIGHT", text = function(d) return money(d.gold) end },
+    { key = "got", title = L["Looted"], width = 60, align = "RIGHT", drop = 1, text = function(d) return d.got and tostring(d.got) or S.Color("-", "dim") end },
+  }
+  local matList = UI.CreateList(matView, matCols, { id = "farming.materials", sortKey = "gold", sortAsc = false, rowH = 22,
+    minFlex = 110, dropAnySize = true, emptyText = L["No prices for these yet. Scan the Auction House."],
+    onSort = function() page:RefreshMaterials() end, onItemOpen = function(d) UI.OpenItem(d.itemID) end,
+    onTooltip = function(d, tip)
+      tip:AddLine(" ")
+      tip:AddLine(L["Per day is the normal price after the AH cut times what sells a day."], C.muted[1], C.muted[2], C.muted[3], true)
+      if d.got then tip:AddLine(L["You looted %d in this range."]:format(d.got), C.green[1], C.green[2], C.green[3]) end
+    end })
+  matList.frame:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, -2)
+  matList.frame:SetPoint("BOTTOMRIGHT", matView, "BOTTOMRIGHT", 0, 0)
+  page.materials = matList
+
+
   -- ## Layout ------------------------------------------------------------------------------------------------------
   function page:Layout()
     local w = bar:GetWidth() or 0
-    local left = viewG:GetWidth() + 4 + viewM:GetWidth() + 12
-    chipHost:SetShown(self.view ~= "mobs")
-    if self.view ~= "mobs" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
+    local left = viewG:GetWidth() + 4 + viewM:GetWidth() + 4 + viewT:GetWidth() + 12
+    chipHost:SetShown(self.view == "gathering")
+    mchipHost:SetShown(self.view == "materials")
+    if self.view == "gathering" and w > 0 then flow:Fit(w - left, { x = left, y = 1, align = "right" }) end
+    if self.view == "materials" and w > 0 then mflow:Fit(w - left, { x = left, y = 1, align = "right" }) end
+    matNote:SetWidth(math.max(60, (matBar:GetWidth() or 0) - watchBtn:GetWidth() - 16))
+    matBar:SetHeight(math.max(BAR_H, math.ceil(matNote:GetStringHeight() or 0) + 10))
     kpiRow:SetHeight(S.KpiHeight("dense"))
     mKpi:SetHeight(S.KpiHeight("dense"))
     for _, h in ipairs({ whereHead, farmHead, lootHead }) do h:Fit() end
@@ -527,15 +632,17 @@ function UI.CreateFarmingPage(parent, ctx)
   mRight:HookScript("OnSizeChanged", function() page:Layout() end)
   S.OnRelayout(function() page:Layout() end)
 
-  -- "gathering" | "mobs"; remembered in settings.farmingView.
+  -- "gathering" | "mobs" | "materials"; remembered in settings.farmingView.
   function page:SetView(view, noSave)
-    view = view == "mobs" and "mobs" or "gathering"
+    if view ~= "mobs" and view ~= "materials" then view = "gathering" end
     self.view = view
-    if not noSave then UI.Settings().farmingView = view == "mobs" and view or nil end
+    if not noSave then UI.Settings().farmingView = view ~= "gathering" and view or nil end
     gath:SetShown(view == "gathering")
     mobsView:SetShown(view == "mobs")
+    matView:SetShown(view == "materials")
     viewG:SetSelected(view == "gathering")
     viewM:SetSelected(view == "mobs")
+    viewT:SetSelected(view == "materials")
     self:Layout()
     self:Refresh()
   end
@@ -589,8 +696,8 @@ function UI.CreateFarmingPage(parent, ctx)
       if r.kind == "loot" then coins[#coins + 1] = r end
     end
     local price = pricer(db, now)
-    self.cache = { pick = pick, v = v, at = GetTime(), now = now, price = price, G = F.Gathering(loot, { price = price, kind = self.kind }),
-      mobs = F.Mobs(loot, coins, { price = price }) }
+    self.cache = { pick = pick, v = v, at = GetTime(), now = now, price = price, loot = loot,
+      G = F.Gathering(loot, { price = price, kind = self.kind }), mobs = F.Mobs(loot, coins, { price = price }) }
     return self.cache
   end
 
@@ -912,17 +1019,138 @@ function UI.CreateFarmingPage(parent, ctx)
     search:SetText(q or "")
   end
 
+  -- ## Materials: the list, the note and Watch these ------------------------------------------------------------------
+
+  -- The static item data of an id: classID, subClassID (no server request, so it answers for items not loaded yet).
+  local function instant(id)
+    local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not fn then return nil end
+    local ok, _, _, _, _, _, class, sub = pcall(fn, id)
+    if ok and type(class) == "number" then return class, sub end
+  end
+
+  -- Units of each item in the loot of the range (any source: a node, a corpse, a chest), built once per data rebuild.
+  local function lootedUnits(loot)
+    local got = {}
+    for _, r in ipairs(loot) do
+      local id = r.itemID
+      if type(id) == "number" then got[id] = (got[id] or 0) + (type(r.qty) == "number" and r.qty or 1) end
+    end
+    return got
+  end
+
+  -- Every material the price database prices, by gold a day: built once per data rebuild, price change or minute, not
+  -- per refresh (a pick of a kind or a sort only filters and sorts it).
+  function page:Materials()
+    local D = self:Data()
+    local H, M = A.History, A.Market
+    local stamp = H and H.Stamp() or 0
+    local now = time()
+    local c = self.mat
+    if c and c.D == D and c.stamp == stamp and now >= c.now and now - c.now < MATERIALS_TTL then return c end
+    D.got = D.got or lootedUnits(D.loot)
+    local rows = {}
+    if H and H.Keys then
+      local db, today = A.DB.Get(), M.DayOf(now, M.Day0())
+      local function quality(id)
+        local ok, q = pcall(A.DealMath.Quality, tostring(id), now)
+        return ok and q or nil
+      end
+      rows = F.Gatherables(H.Keys(), {
+        classOf = instant, got = D.got, afterCut = M.AfterCut,
+        price = function(id) local q = quality(id); return q and q.current end,
+        demand = function(id) local q = quality(id); return q and q.demand end,
+        normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
+        change = function(id)
+          local ch = M.Change24h(H.History(tostring(id), today - 3))
+          return ch and ch.pct
+        end })
+    end
+    c = { D = D, stamp = stamp, now = now, rows = rows }
+    self.mat = c
+    return c
+  end
+
+  local function sortMaterials(rows, key, asc)
+    if key == "item" then
+      for _, r in ipairs(rows) do r.sortName = (A.Market.NameOf(r.itemID) or ""):lower() end
+      key = "sortName"
+    end
+    table.sort(rows, function(a, b)
+      local x, y = a[key], b[key]
+      if x == nil or y == nil then
+        if x ~= y then return x ~= nil end
+      elseif x ~= y then
+        if asc then return x < y end
+        return x > y
+      end
+      return F.ByDay(a, b)
+    end)
+  end
+
+  function page:RefreshMaterials()
+    if not A.DB.ready then return end
+    local c = self:Materials()
+    local rows, looted = {}, 0
+    for _, r in ipairs(c.rows) do
+      if not self.mkind or r.kind == self.mkind then
+        rows[#rows + 1] = r
+        if r.got then looted = looted + 1 end
+      end
+    end
+    sortMaterials(rows, matList.sortKey, matList.sortAsc)
+    self.mRows = rows
+    for key, b in pairs(mchips) do b:SetSelected(key == (self.mkind or "all")) end
+    matNote:SetText(self.mMsg or L["%d items, %d you looted"]:format(#rows, looted))
+    watchBtn:SetEnabled(#rows > 0)
+    self.mLoading = false
+    matList:SetRows(rows)
+  end
+
+  -- Watch these: each listed item not yet watched goes into its kind's Market group (found by name, else made).
+  function page:WatchMaterials()
+    local rows = self.mRows
+    if not (rows and #rows > 0) then return end
+    local s, M = UI.Settings(), A.Market
+    if #A.Watch.All(s) == 0 then -- an empty watchlist starts from the default list, as pinning an item does
+      for _, k in ipairs(M.DefaultWatchlist(A.DB.Get(), time(), 10)) do A.Watch.Add(s, k) end
+    end
+    local res = F.WatchThese(s, rows, function(kind) return MATERIAL_LABEL[kind] end)
+    self.mMsg = res.added > 0 and L["%d new in Market: %s."]:format(res.added, table.concat(res.groups, ", ")) or L["Already watched."]
+    self:RefreshMaterials()
+    self:Layout() -- the note can take a second line
+  end
+
+  -- Item names arrive after a request: one redraw a moment after the first, while the list shows names it waits for.
+  local infoPending = false
+  local function onItemInfo()
+    if infoPending or not page.mLoading or page.view ~= "materials" or not f:IsVisible() then return end
+    infoPending = true
+    local function go()
+      infoPending = false
+      if f:IsVisible() and page.view == "materials" then page:RefreshMaterials() end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(0.5, go) else go() end
+  end
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", onItemInfo)
+  A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemInfo)
+
   function page:Refresh()
     if not A.DB.ready then return end
-    local want = UI.Settings().farmingView == "mobs" and "mobs" or "gathering"
+    local want = UI.Settings().farmingView
+    if want ~= "mobs" and want ~= "materials" then want = "gathering" end
     if want ~= self.view then return self:SetView(want, true) end
-    if self.view == "mobs" then self:RefreshMobs() else self:RefreshGathering() end
+    if self.view == "mobs" then self:RefreshMobs()
+    elseif self.view == "materials" then self:RefreshMaterials()
+    else self:RefreshGathering() end
     self:Layout()
   end
 
   page.view = "gathering"
   viewG:SetSelected(true)
   mobsView:Hide()
+  matView:Hide()
+  mchipHost:Hide()
   page:SetTab("items")
   return page
 end

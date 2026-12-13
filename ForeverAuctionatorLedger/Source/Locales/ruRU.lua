@@ -2879,6 +2879,18 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Best source"] = "Лучший источник"
   L["Last visit"] = "Последний визит"
   L["Last scan %s"] = "Скан %s назад"
+  -- UI/FarmingPage.lua, Ledger/Farming.lua: Materials (FAL-441)
+  L["Fish & meat"] = "Рыба и мясо"
+  L["Elementals"] = "Элементали"
+  L["Watch these"] = "Следить"
+  L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."] = "Добавляет предметы списка в список слежения Рынка, по группе на каждый вид. Предметы, за которыми вы уже следите, остаются на месте."
+  L["No prices for these yet. Scan the Auction House."] = "Цен пока нет. Просканируйте аукцион."
+  L["Per day is the normal price after the AH cut times what sells a day."] = "В день — обычная цена после комиссии аукциона, умноженная на продажи за день."
+  L["You looted %d in this range."] = "Вы добыли %d за этот период."
+  L["vs normal"] = "к средней"
+  L["%d items, %d you looted"] = "Предметов: %d, добыто вами: %d"
+  L["%d new in Market: %s."] = "Новых в Рынке: %d (%s)."
+  L["Already watched."] = "Уже отслеживаются."
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s предм. тогда не имели цены, не учтены"
   L["%s now, %s %s ago"] = "%s сейчас, %s %s назад"

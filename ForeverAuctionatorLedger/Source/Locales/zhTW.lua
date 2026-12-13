@@ -2879,6 +2879,18 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Best source"] = "最佳來源"
   L["Last visit"] = "上次造訪"
   L["Last scan %s"] = "上次掃描 %s前"
+  -- UI/FarmingPage.lua, Ledger/Farming.lua: Materials (FAL-441)
+  L["Fish & meat"] = "魚和肉"
+  L["Elementals"] = "元素"
+  L["Watch these"] = "關注這些"
+  L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."] = "把清單中的物品加入市場關注清單，每種一個分組。已關注的物品留在原來的分組。"
+  L["No prices for these yet. Scan the Auction House."] = "還沒有價格。請先掃描拍賣場。"
+  L["Per day is the normal price after the AH cut times what sells a day."] = "每日 = 扣除拍賣場抽成後的一般價格 × 每日售出量。"
+  L["You looted %d in this range."] = "此範圍內你拾取了 %d 個。"
+  L["vs normal"] = "對比一般"
+  L["%d items, %d you looted"] = "%d 件物品，你拾取過 %d 件"
+  L["%d new in Market: %s."] = "市場新增 %d 件：%s。"
+  L["Already watched."] = "已全部關注。"
   -- UI/LedgerHome.lua, UI/LedgerPage.lua, UI/ProfitChart.lua, UI/SettingsPage.lua (FAL-402)
   L["%s items had no price then, left out"] = "%s 件物品當時沒有價格，未計入"
   L["%s now, %s %s ago"] = "現在 %s，%s 前 %s"
