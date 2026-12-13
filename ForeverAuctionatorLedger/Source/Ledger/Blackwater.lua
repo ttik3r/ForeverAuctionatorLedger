@@ -177,19 +177,30 @@ end
 
 -- ## Flips -------------------------------------------------------------------------------------------
 
--- Seconds since the newest price of a side was taken: its candle's sample time when stored, else at least the time
--- since that day ended; nil for a price of today with no sample time ("today").
-local function priceAge(day, candle, today, now)
-  if candle and candle.t then return math.max(0, now - tonumber(candle.t)) end
-  if day and day < today then return math.max(0, now - A.Market.DayStart(day + 1)) end
+-- When the newest price of a side was taken: its candle's sample time when stored, else the end of its day (so at
+-- least that old); nil for a price of today with no sample time ("today").
+local function priceTime(day, candle, today)
+  if candle and candle.t then return tonumber(candle.t) end
+  if day and day < today then return A.Market.DayStart(day + 1) end
   return nil
 end
 
+-- The item id of a row, and the name of a key that has no item (a pet): the shown rows get their item name from the page.
+local function itemOf(r)
+  local d = A.Market.ParseKey(r.key)
+  r.itemID = (d.kind == "item" or d.kind == "gear") and d.itemID or nil
+  r.name = not r.itemID and (d.kind == "name" and d.name or r.key) or nil
+  return r
+end
+
+local DIRS = { "toBW", "toHome" }
+
 local function trustOf(s, itemID, sellAH, buy, cut, now)
   if not (itemID and A.Trust) then return nil end
-  local ok, ctx = pcall(A.Trust.Context, itemID, now, nil, sellAH, s.key)
+  -- our own candles only: Auctionator's one history mixes both houses' lows into the faction usual price
+  local ok, ctx = pcall(A.Trust.Context, itemID, now, nil, sellAH, s.key, { noHistory = true })
   if not ok then return nil end
-  local ok2, t = pcall(A.Trust.Assess, ctx, buy, cut)
+  local ok2, t = pcall(A.Trust.Assess, ctx, buy, cut, { flip = true })
   return ok2 and t or nil
 end
 
@@ -199,7 +210,7 @@ end
 -- Returns { rows, count (items compared) }; row = { key, itemID, name, dir ("toBW" = buy at home, sell on Blackwater;
 -- "toHome" = buy on Blackwater, sell at home), buyAH, sellAH ("faction" | "blackwater"), buy, sell (14-day medians),
 -- afterCut (sell less the selling AH's cut), cut, profit, roi (profit / buy), listed (units on the buy side at its
--- newest price, nil when unknown), age (seconds since that price, nil = today), samples, paired, confidence,
+-- newest price, nil when unknown), priceAt (when that price was taken, nil = today: the page turns it into an age), samples, paired, confidence,
 -- trust (Trust.Assess on the selling AH's data at the buy price; nil without an item id) }.
 -- Trust is read for the profitable rows only (one Trust.Context each): call once per refresh, not per frame.
 function B.Flips(db, now, opts)
@@ -209,15 +220,15 @@ function B.Flips(db, now, opts)
   local today = A.Market.DayOf(now)
   local cuts, rows = { faction = U.Cut("faction"), blackwater = U.Cut("blackwater") }, {}
   for _, s in ipairs(list) do
-    for _, dir in ipairs({ "toBW", "toHome" }) do
+    for _, dir in ipairs(DIRS) do
       local d = s[dir]
       if d.profit > 0 and d.profit >= min then
         local toBW = dir == "toBW"
         local buyAH, sellAH = toBW and "faction" or "blackwater", toBW and "blackwater" or "faction"
         local buy, sell = toBW and s.home or s.bw, toBW and s.bw or s.home
         local day, candle = toBW and s.homeDay or s.bwDay, toBW and s.homeLast or s.bwLast
-        local r = label({ key = s.key, dir = dir, buyAH = buyAH, sellAH = sellAH, buy = buy, sell = sell,
-          cut = cuts[sellAH], profit = d.profit, roi = d.roi, listed = candle and candle.a, age = priceAge(day, candle, today, now),
+        local r = itemOf({ key = s.key, dir = dir, buyAH = buyAH, sellAH = sellAH, buy = buy, sell = sell,
+          cut = cuts[sellAH], profit = d.profit, roi = d.roi, listed = candle and candle.a, priceAt = priceTime(day, candle, today),
           samples = s.samples, paired = s.paired, confidence = s.confidence })
         r.afterCut = sell * (1 - r.cut)
         r.trust = trustOf(s, r.itemID, sellAH, buy, r.cut, now)
