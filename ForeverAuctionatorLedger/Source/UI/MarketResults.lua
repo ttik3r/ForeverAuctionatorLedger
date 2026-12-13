@@ -143,9 +143,7 @@ function UI.CreateMarketResults(parent, mv)
     if tip then
       b:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(tip, 1, 1, 1, 1, true)
-        GameTooltip:Show()
+        S.Tip(self, "ANCHOR_BOTTOM"):Title(tip):Show()
       end)
       b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
@@ -291,12 +289,12 @@ function UI.CreateMarketResults(parent, mv)
       end)
       row:SetScript("OnEnter", function(self)
         local d = self.data
-        if not (d and d.kind == "item" and GameTooltip) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not (d and d.kind == "item") then return end
+        local tip = S.Tip(self, "ANCHOR_RIGHT")
+        if not tip then return end
         local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
-        if not shown then GameTooltip:SetText(d.displayName or d.key) end
-        GameTooltip:AddLine(d.pinned and L["Right-click: move to a group or unwatch"] or L["Right-click: pin to the watchlist"], 0.7, 0.7, 0.7)
-        GameTooltip:Show()
+        if not shown then tip:Title(d.displayName or d.key) end
+        tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end

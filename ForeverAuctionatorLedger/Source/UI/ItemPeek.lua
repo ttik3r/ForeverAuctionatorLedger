@@ -68,9 +68,9 @@ function UI.CreateItemPeek(win)
   end
   peek.mv = mv
 
-  local close = S.FitWidth(S.Button(bar, L["Close"], 56, 22, function() peek:Close() end), 56)
+  local close = S.FitWidth(S.Button(bar, L["Close"], 56, nil, function() peek:Close() end), 56)
   close:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  local open = S.FitWidth(S.Button(bar, L["Open in Market"], 110, 22, function()
+  local open = S.FitWidth(S.Button(bar, L["Open in Market"], 110, nil, function()
     if mv.sel then UI.OpenItem(mv.sel) end
   end), 110)
   open:SetPoint("RIGHT", close, "LEFT", -4, 0)

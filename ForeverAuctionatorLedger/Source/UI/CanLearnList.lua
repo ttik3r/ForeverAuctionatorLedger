@@ -34,16 +34,16 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   viewBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
   viewBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   viewBar:SetHeight(26)
-  local nowChip = S.FitWidth(S.Button(viewBar, L["Can learn now"], 120, 24, function()
+  local nowChip = S.FitWidth(S.Button(viewBar, L["Can learn now"], 120, "compact", function()
     UI.Settings().learnScope = nil; apply()
   end), 120)
-  local allChip = S.FitWidth(S.Button(viewBar, L["All recipes"], 110, 24, function()
+  local allChip = S.FitWidth(S.Button(viewBar, L["All recipes"], 110, "compact", function()
     UI.Settings().learnScope = "all"; apply()
   end), 110)
   nowChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   allChip:SetPoint("LEFT", nowChip, "RIGHT", 6, 0)
   -- the professions of the computed rows, with their count in the current scope
-  local profBtn = S.FitWidth(S.Button(viewBar, L["All professions"], 120, 24, function(self)
+  local profBtn = S.FitWidth(S.Button(viewBar, L["All professions"], 120, "compact", function(self)
     UI.OpenMenu(self, function(_, root)
       local n, names = {}, {}
       local all = allScope()
@@ -82,26 +82,25 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     onItemOpen = function(r) if onMarket then onMarket(r.itemID) end end,
     onClick = function(r) if onMarket then onMarket(r.itemID) end end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
       local standing = RS.StandingText(r.rep, nil)
-      if standing then
-        if r.rep.met then tip:AddLine(standing, 0.4, 1, 0.4, true) else tip:AddLine(standing, 1, 0.5, 0.5, true) end
-      end
-      if r.ah then tip:AddLine(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), 0.8, 0.8, 0.8, true) end
-      if r.favorGold then tip:AddLine(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), 0.8, 0.8, 0.8, true) end
+      if standing then tip:Line(standing, r.rep.met and "green" or "red", true) end
+      if r.ah then tip:Line(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), nil, true) end
+      if r.favorGold then tip:Line(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
       local need = (r.skillEst and "~" or "") .. r.skill
       if r.status == "can" then
-        tip:AddLine(L["%s %s. Can learn: %s"]:format(r.prof, need, RS.Names(r.chars, nil, 99)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%s %s. Can learn: %s"]:format(r.prof, need, RS.Names(r.chars, nil, 99)), nil, true)
       elseif r.status == "skill" then
-        tip:AddLine(L["%s %s. Your best: %s at %d"]:format(r.prof, need, RS.Names({ r.best.char }, nil, 1), r.best.skill), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%s %s. Your best: %s at %d"]:format(r.prof, need, RS.Names({ r.best.char }, nil, 1), r.best.skill), nil, true)
       else
-        tip:AddLine(L["%s %s. None of your characters has %s."]:format(r.prof, need, r.prof), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%s %s. None of your characters has %s."]:format(r.prof, need, r.prof), nil, true)
       end
-      if r.skillEst then tip:AddLine(L["The skill is an estimate: the game data has no trainer skill or price."], 0.6, 0.6, 0.6, true) end
-      if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
-      if not r.profit then tip:AddLine(L["No profit: a price is missing, or it makes no item"], 0.6, 0.6, 0.6, true) end
-      tip:AddLine(L["Click: open it in Market"], 0.5, 0.8, 1)
+      if r.skillEst then tip:Line(L["The skill is an estimate: the game data has no trainer skill or price."], "dim", true) end
+      if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
+      if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
+      tip:Hint("click", L["open it in Market"])
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))

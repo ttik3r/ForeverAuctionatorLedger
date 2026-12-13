@@ -29,9 +29,7 @@ local HINTS = { mode = L["Click a card, or press its number"], alts = L["Click a
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(type(text) == "function" and text() or text, 1, 1, 1, 1, true)
-    GameTooltip:Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(type(text) == "function" and text() or text):Show()
   end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
@@ -190,15 +188,15 @@ function UI.CreateSetupPage(parent, ctx)
   local footRule = S.Divider(foot, C.border, 1)
   footRule:SetPoint("TOPLEFT", foot, "TOPLEFT", 0, 0)
   footRule:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
-  local back = S.FitWidth(S.Button(foot, L["Back"], 70, 22, function() page:Back() end), 70)
+  local back = S.FitWidth(S.Button(foot, L["Back"], 70, nil, function() page:Back() end), 70)
   back:SetPoint("LEFT", foot, "LEFT", PAD, 0)
-  local skip = S.FitWidth(S.Button(foot, L["Skip setup"], 90, 22, function() page:Skip() end), 90)
+  local skip = S.FitWidth(S.Button(foot, L["Skip setup"], 90, nil, function() page:Skip() end), 90)
   skip:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
   tip(skip, function()
     if Setup.First() then return L["What you picked stays; the rest is the usual.\n/fal setup opens it again."] end
     return L["Profile %s keeps the usual settings.\n/fal setup opens it again."]:format(A.Profiles.Active())
   end)
-  local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, 22, function() page:Usual() end), 170)
+  local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, nil, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
   tip(usual, L["For what you haven't answered: Ledger mode, no alts, and any imports with data."])
   local hint = S.Text(foot, S.FONT_SMALL, "RIGHT", C.dim)
@@ -314,7 +312,7 @@ function UI.CreateSetupPage(parent, ctx)
     for i, name in ipairs(others) do
       local b = copyPool[i]
       if not b then
-        b = S.FitWidth(S.Button(modeF, "", 60, 22, function(self) page:Copy(self.profile) end), 60)
+        b = S.FitWidth(S.Button(modeF, "", 60, nil, function(self) page:Copy(self.profile) end), 60)
         copyPool[i] = b
       end
       b.profile = name
@@ -338,9 +336,9 @@ function UI.CreateSetupPage(parent, ctx)
     r.q = S.Text(altsF, S.FONT_NORMAL, "LEFT", C.text)
     r.q:SetText(QUESTIONS[route])
     for i = 1, MAX_CHIPS do
-      r.chips[i] = S.FitWidth(S.Button(altsF, "", 60, 22, function(self) page:PickAlt(route, self.alt) end), 60)
+      r.chips[i] = S.FitWidth(S.Button(altsF, "", 60, nil, function(self) page:PickAlt(route, self.alt) end), 60)
     end
-    r.more = S.FitWidth(S.Button(altsF, L["More..."], 70, 22, function(self)
+    r.more = S.FitWidth(S.Button(altsF, L["More..."], 70, nil, function(self)
       UI.OpenMenu(self, function(_, root)
         for i = MAX_CHIPS + 1, #alts do
           local name = alts[i]
@@ -348,11 +346,11 @@ function UI.CreateSetupPage(parent, ctx)
         end
       end)
     end), 70)
-    r.notYet = S.FitWidth(S.Button(altsF, L["Not yet"], 70, 22, function() page:PickAlt(route, nil) end), 70)
+    r.notYet = S.FitWidth(S.Button(altsF, L["Not yet"], 70, nil, function() page:PickAlt(route, nil) end), 70)
     rows[route] = r
   end
   local altsHow = wrapped(altsF, S.FONT_SMALL, C.muted)
-  local altsGo = S.FitWidth(S.ActionButton(altsF, L["Continue"], 100, 24, function() page:Next() end), 100)
+  local altsGo = S.FitWidth(S.ActionButton(altsF, L["Continue"], 100, nil, function() page:Next() end), 100)
   local function keyLabel(n, text) return S.Color(tostring(n), "dim") .. "  " .. text end
   local function layoutAlts()
     alts = MH.Alts(A.DB.Get())
@@ -417,16 +415,16 @@ function UI.CreateSetupPage(parent, ctx)
     tile(addonsF),
   }
   local addonsNote = wrapped(addonsF, S.FONT_SMALL, C.muted)
-  local addonsGo = S.FitWidth(S.ActionButton(addonsF, L["Continue"], 100, 24, function() page:Next() end), 100)
+  local addonsGo = S.FitWidth(S.ActionButton(addonsF, L["Continue"], 100, nil, function() page:Next() end), 100)
 
   local dataF = stepFrame("data")
   local function flip(key) return function() state.imports[key] = not state.imports[key]; page:Refresh() end end
   local dataTiles = { tile(dataF, flip("journalator")), tile(dataF, flip("posting")), tile(dataF) }
   page.dataTiles = dataTiles
-  local paste = S.FitWidth(S.Button(dataTiles[3], L["Paste CSV..."], 90, 22, function() UI.ShowTSMImport() end), 90)
+  local paste = S.FitWidth(S.Button(dataTiles[3], L["Paste CSV..."], 90, nil, function() UI.ShowTSMImport() end), 90)
   paste:SetPoint("BOTTOMLEFT", dataTiles[3], "BOTTOMLEFT", 12, 10)
   local dataNote = wrapped(dataF, S.FONT_SMALL, C.muted)
-  local dataGo = S.FitWidth(S.ActionButton(dataF, L["Continue"], 100, 24, function() page:Next() end), 100)
+  local dataGo = S.FitWidth(S.ActionButton(dataF, L["Continue"], 100, nil, function() page:Next() end), 100)
 
   local function layoutTiles(parent, tiles, note, go)
     local W = math.max(300, parent:GetWidth() or 0)
@@ -529,7 +527,7 @@ function UI.CreateSetupPage(parent, ctx)
     r.k:SetPoint("LEFT", r, "LEFT", 0, 0)
     r.v = S.Text(r, S.FONT, "LEFT", C.text)
     r.v:SetPoint("LEFT", r, "LEFT", 110, 0)
-    r.change = S.FitWidth(S.Button(r, L["Change"], 64, 20, function() page:Go(d.step) end), 64)
+    r.change = S.FitWidth(S.Button(r, L["Change"], 64, nil, function() page:Go(d.step) end), 64)
     r.change:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.v:SetPoint("RIGHT", r.change, "LEFT", -8, 0)
     r.div = S.Divider(r, C.border, 0.6)
@@ -543,6 +541,7 @@ function UI.CreateSetupPage(parent, ctx)
   local goDesc = wrapped(goBox, S.FONT_SMALL, C.muted)
   goDesc:SetPoint("TOPLEFT", goBox, "TOPLEFT", 14, -14)
   goDesc:SetPoint("RIGHT", goBox, "RIGHT", -14, 0)
+  -- 28 high on purpose: the one primary action of the finish screen, larger than a toolbar button
   local goBtn = S.FitWidth(S.ActionButton(goBox, L["Open the Ledger"], 160, 28, function() page:Start() end), 160)
   goBtn:SetPoint("TOPLEFT", goDesc, "BOTTOMLEFT", 0, -12)
   local progress = {}

@@ -48,19 +48,20 @@ function UI.CreateCratesList(parent, anchor)
     onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["Fill it with any one bundle:"], 1, 0.82, 0)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["Fill it with any one bundle:"], "gold")
       for _, b in ipairs(r.bundles) do
         local name = (b.itemID and nameOf(b.itemID)) or b.name
-        tip:AddDoubleLine(string.format("%d %s", b.qty, name), b.cost and U.Coins(b.cost, true) or L["no price"], 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+        tip:Data(string.format("%d %s", b.qty, name), b.cost and U.Coins(b.cost, true) or L["no price"])
       end
       if r.favor then
-        tip:AddLine(r.favorSource == "learned" and L["A sealed crate gave you %d Merchant's Favor"]:format(r.favor)
-          or L["About %d Merchant's Favor (from guides; turn one in to learn the real amount)"]:format(r.favor), 0.8, 0.8, 0.8, true)
+        tip:Line(r.favorSource == "learned" and L["A sealed crate gave you %d Merchant's Favor"]:format(r.favor)
+          or L["About %d Merchant's Favor (from guides; turn one in to learn the real amount)"]:format(r.favor), nil, true)
       else
-        tip:AddLine(L["Favor not known yet: turn one in and it is learned"], 0.8, 0.8, 0.8, true)
+        tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
       end
-      tip:AddLine(L["Click: put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST), 0.5, 0.8, 1, true)
+      tip:Hint("click", L["put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST))
     end,
     emptyText = CRATE_EMPTY })
   obj.list, obj.frame = list, box
@@ -82,14 +83,15 @@ function UI.CreateCratesList(parent, anchor)
     onClick = function(r) obj:Click(r) end,
     onItemOpen = function(r) UI.OpenItem(r.itemID) end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(L["%s writ: deliver %s %s"]:format(r.prof, r.qtyKnown and tostring(r.qty) or L["usually 1"], r.itemName), 1, 0.82, 0, true)
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(L["%s writ: deliver %s %s"]:format(r.prof, r.qtyKnown and tostring(r.qty) or L["usually 1"], r.itemName), "gold", true)
       if r.how then
-        tip:AddLine(L["Cheapest way: %s, %s each"]:format(r.how == "craft" and L["craft it"] or L["buy it"], U.Coins(r.unit, true)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["Cheapest way: %s, %s each"]:format(r.how == "craft" and L["craft it"] or L["buy it"], U.Coins(r.unit, true)), nil, true)
       end
-      tip:AddLine(L["About %d reputation (from guides)"]:format(r.rep or 0), 0.8, 0.8, 0.8, true)
-      if not r.qtyKnown then tip:AddLine(L["The quantity is read from your quest log once you take the writ"], 0.6, 0.6, 0.6, true) end
-      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST), 0.5, 0.8, 1, true)
+      tip:Line(L["About %d reputation (from guides)"]:format(r.rep or 0), nil, true)
+      if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
+      tip:Hint("click", L["put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST))
     end,
     emptyText = WRIT_EMPTY })
   obj.writList = wlist
@@ -111,8 +113,8 @@ function UI.CreateCratesList(parent, anchor)
     wlist.frame:SetShown(w)
     layout()
   end
-  chips.crates = S.FitWidth(S.Button(box, L["Crates"], 80, 24, function() obj:SetSection("crates") end), 80)
-  chips.writs = S.FitWidth(S.Button(box, L["Writs"], 80, 24, function() obj:SetSection("writs") end), 80)
+  chips.crates = S.FitWidth(S.Button(box, L["Crates"], 80, "compact", function() obj:SetSection("crates") end), 80)
+  chips.writs = S.FitWidth(S.Button(box, L["Writs"], 80, "compact", function() obj:SetSection("writs") end), 80)
   chips.crates:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.writs:SetPoint("LEFT", chips.crates, "RIGHT", 6, 0)
   obj.chips = chips
