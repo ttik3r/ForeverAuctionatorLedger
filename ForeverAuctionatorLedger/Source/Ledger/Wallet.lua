@@ -6,7 +6,7 @@
 -- reading of that day, written by Recorder/Inventory.lua at each mailbox read, FAL-435): its own part next to cash and
 -- items. A day takes the last reading at or before it, and no reading older than MAIL_DAYS counts (mail expires; an alt
 -- never opened again must not hold gold forever), so taking the gold later leaves the days before as they were. Cash
--- stays the money in the bags (the gold curve and the title bar number).
+-- stays the money in the bags (the gold curve).
 local A = AHLedger
 local W = {}
 A.Wallet = W
@@ -17,12 +17,17 @@ W.MAX_BREAKDOWN = 12 -- characters listed per day in the hover text
 
 function W.DayOf(t) return math.floor(t / 86400) end
 
+-- Moves with every gold, holdings or mailbox snapshot write, which move no data version (A.Data.version): with it
+-- the PerChar memo stays right between two record changes.
+W.version = 0
+
 -- Record copper for char at time t (the last call of a day wins).
 function W.Record(db, char, copper, t)
   if not (db and char and type(copper) == "number") then return end
   db.gold = db.gold or {}
   db.gold[char] = db.gold[char] or {}
   db.gold[char][W.DayOf(t)] = copper
+  W.version = W.version + 1
 end
 
 -- Drop snapshots (and mailbox readings) older than KEEP_DAYS.
@@ -36,6 +41,7 @@ function W.Prune(db, now)
       for d in pairs(inv.mailGold) do if d < cut then inv.mailGold[d] = nil end end
     end
   end
+  W.version = W.version + 1
 end
 
 -- Characters with snapshots in db[store] ("gold" or "worth") that a series covers: char alone, or
@@ -154,12 +160,7 @@ function W.NetWorth(db, char, startT, now, realm)
   return cut(g, startT, now)
 end
 
--- Latest net worth per character (ignored ones left out), biggest first, same numbers as the last
--- point of NetWorth(db, char): { { char, value, gold, items, mail, t, parts } } (mail: the gold waiting in the mailbox, part of
--- value), t = unix time of the newest
--- gold or holdings snapshot, parts = db.inv[char].worth (Inventory.RecordWorth) when it was taken with
--- the newest holdings value, else nil. char limits it to that character.
-function W.PerChar(db, char, now, realm)
+local function perChar(db, char, now, realm)
   local realms = realm and A.Query.CharRealms(db)
   local names, seen, out = {}, {}, {}
   for _, store in ipairs({ "gold", "worth" }) do
@@ -189,6 +190,25 @@ function W.PerChar(db, char, now, realm)
     return a.char < b.char
   end)
   return out
+end
+
+-- Latest net worth per character (ignored ones left out), biggest first, same numbers as the last
+-- point of NetWorth(db, char): { { char, value, gold, items, mail, t, parts } } (mail: the gold waiting in the mailbox, part of
+-- value), t = unix time of the newest
+-- gold or holdings snapshot, parts = db.inv[char].worth (Inventory.RecordWorth) when it was taken with
+-- the newest holdings value, else nil. char limits it to that character.
+-- Built once per char and realm until the data version, W.version, db.nextId or the day moves (the title bar and the
+-- Ledger page's Net worth panel ask on every refresh); the result is shared, callers treat it as read-only.
+local memo = setmetatable({}, { __mode = "k" })
+function W.PerChar(db, char, now, realm)
+  now = now or time()
+  local stamp = A.Data.version .. ":" .. W.version .. ":" .. tostring(db.nextId) .. ":" .. W.DayOf(now)
+  local m = memo[db]
+  if not m then m = {}; memo[db] = m end
+  local key = (char or "") .. "\1" .. (realm or "")
+  local e = m[key]
+  if not (e and e.stamp == stamp) then e = { stamp = stamp, rows = perChar(db, char, now, realm) }; m[key] = e end
+  return e.rows
 end
 
 -- High, low and first/last value of a series: { high, low, first, last, diff, pct }.

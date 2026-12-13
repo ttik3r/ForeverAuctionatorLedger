@@ -1921,6 +1921,8 @@ do
     "the Net worth view should follow the character the row picked")
   check(lp.goldChart.spec.points[#lp.goldChart.spec.points].value == A.Wallet.PerChar(db, picked, time(), A.UI.Extra().realm)[1].value,
     "the Net worth chart should end on the Net worth row's value")
+  check(view.gold.text:GetText() == A.Util.CoinsShort(A.Wallet.PerChar(db, picked, time(), A.UI.Extra().realm)[1].value),
+    "the title bar should show the picked character's net worth, its Net worth row's value")
   click(lp.chartButtons.profit, "Profit again")
   A.UI.state.char = nil; A.UI.ChangedNow()
   -- the Net worth button: gold plus items per day, named in the head, exported with its parts
