@@ -1378,6 +1378,7 @@ do
     local savedItem, savedGet = C_Item, GetItemInfo
     C_Item = {
       GetItemInfoInstant = function(id) return id, "t", "s", "INVTYPE_CHEST", 1, 4, 2 end,
+      RequestLoadItemDataByID = function() end,
       GetItemInfo = function(id) if id == 910001 then return "Tunic", nil, 3, 25, 20, nil, nil, nil, nil, nil, nil, 4, 2 end end,
       GetItemSubClassInfo = function(c, s) if c == 4 and s <= 2 then return ({ [0] = "Miscellaneous", "Cloth", "Leather" })[s] end end,
     }
@@ -1389,6 +1390,7 @@ do
       eq(unloaded and unloaded.class == 4 and unloaded.sub == 2 and not unloaded.full, true, "facts: the class is known before the item loads")
       eq(M.ItemFacts(910001) == loaded, true, "facts: kept for the session")
       eq(M.ItemFacts("x"), nil, "facts: no item id")
+      eq(M.RequestName(910003) == true and M.RequestName(910003) == false and M.RequestName(nil) == false, true, "request: an item is asked for once, and says so")
       local tree = M.CategoryTree({ { 4, "Armor" }, { 7, "Trade goods" } })
       eq(#tree, 2, "tree: one entry per class")
       eq(tree[1].class == 4 and tree[1].name == "Armor" and #tree[1].subs == 3 and tree[1].subs[2].sub == 1 and tree[1].subs[2].name == "Cloth", true, "tree: the subclasses the client names")

@@ -10794,6 +10794,7 @@ do
       A.History.Bump()
       mv.searchBox:SetText("Zorbstone"); tickSeconds(0.4)
       check(#items() == 1, "the search should find the new item, got " .. #items())
+      check(res.pending == 0 and res.pendingIDs[id] == true, "a shown row waiting for its item is awaited, not held back")
       asked = {} -- what the list showing the item asked for before is no matter here
       mv:SetCategory(4, nil); mv:SetFilter("fQuality", 4); tickSeconds(0.3)
       check(#items() == 0 and res.pending == 0 and not res.pendingIDs[id], "an armor filter drops a weapon without waiting for it")
@@ -10843,8 +10844,25 @@ do
 
   -- FAL-448: the new columns: item level, normal price, price against normal, listed
   do
+    -- the normal price is only worked out for rows that draw it (or a sort reads it): a window too small for the columns does not
+    local w0s, h0s = win:GetSize()
+    local hiddenAt
+    for _, sz in ipairs({ { w0s, h0s }, { 820, 470 }, { 700, 440 } }) do
+      win:SetSize(sz[1], sz[2]); tickSeconds(0.4)
+      if not (res.pos.normal or res.pos.vs) then hiddenAt = sz; break end
+    end
+    check(hiddenAt, "a small window should leave out the Normal and vs Normal columns")
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    local worked = 0
+    for _, r in ipairs(items()) do if r.valued then worked = worked + 1 end end
+    check(#items() > 0 and worked == 0, "no normal price should be worked out while its columns are left out, got " .. worked)
+    win:SetSize(1500, 700); tickSeconds(0.4)
+    local drawn = rowWhere(function(d) return d.kind == "item" end)
+    check(drawn and drawn.data.valued == true, "a window wide enough for the columns should work the normal price out for the rows it draws")
+    win:SetSize(w0s, h0s); tickSeconds(0.3)
     local withVs, shown = 0, nil
     for _, r in ipairs(items()) do
+      res.EnsureValue(r)
       if r.normal and r.price then
         withVs = withVs + 1
         check(math.abs(r.vs - (r.price / r.normal - 1) * 100) < 1e-6, "vs normal is not the price against the normal price: " .. tostring(r.key))

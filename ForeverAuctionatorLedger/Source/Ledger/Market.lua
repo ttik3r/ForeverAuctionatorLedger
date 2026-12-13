@@ -996,13 +996,15 @@ local function nameLoaded() nameEpoch = nameEpoch + 1 end
 A.Events.Register("GET_ITEM_INFO_RECEIVED", nameLoaded)
 A.Events.Register("ITEM_DATA_LOAD_RESULT", nameLoaded)
 
--- Ask the client to load an item once per session; the view refreshes on the load event.
+-- Ask the client to load an item once per session; the view refreshes on the load event. True when it asked just now,
+-- false when the item was asked for before (or has no id).
 function M.RequestName(itemID)
-  if not itemID or requested[itemID] then return end
+  if not itemID or requested[itemID] then return false end
   requested[itemID] = true
   if C_Item and C_Item.RequestLoadItemDataByID then
     if pcall(C_Item.RequestLoadItemDataByID, itemID) then M.waiting = true end
   end
+  return true
 end
 
 -- Descriptor for an item key: our record when we have one (ours = OurItems map), else the parsed
