@@ -1164,7 +1164,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s x%d: %s"] = "%s x%d: %s"
   L["+%s over %s"] = "+%s sobre %s"
   L["Worth more as %s: +%s for %d of them after the cut"] = "Vale más como %s: +%s por %d de ellos tras la comisión"
-  L["Click to open in the Ledger"] = "Clic para abrir en el Libro de cuentas"
   L["%s %sin all%s|r"] = "%s %sen total%s|r"
   L["Blackwater cut"] = "Comisión de Blackwater"
   L["Nothing to sell"] = "Nada que vender"
@@ -1194,7 +1193,9 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Recipe costs %s"] = "La receta cuesta %s"
   L["No profit: a price is missing, or it makes no item"] = "Sin beneficio: falta un precio o no fabrica ningún objeto"
   L["Click: open it in Activity"] = "Clic: abrirlo en Actividad"
+  L["Click: item details. Shift-click: Market"] = "Clic: detalles del objeto. Mayús-clic: Mercado"
   L["Click: open it in Market"] = "Clic: abrirlo en Mercado"
+  L["Item details"] = "Detalles del objeto"
   L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "%d recetas que tus personajes pueden aprender ya, por beneficio por fabricación (tras el %.0f%% de comisión).\nSe amortiza: fabricaciones para recuperar el precio de la receta.\nGris: datos del Classic original, hasta que veas la receta en un vendedor."
   L["%d recipes you can learn, %d pay for themselves."] = "%d recetas que puedes aprender, %d se amortizan solas."
   -- UI/CooldownsList.lua, Ledger/Cooldowns.lua

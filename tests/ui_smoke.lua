@@ -4109,7 +4109,7 @@ do
   end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
-    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Open in Market goes to Market
+    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Item details peeks at the product
     click(crow, "crafts row"); tickSeconds(0.3); checkNoErrors("craft detail")
     local cd = dp.craftDetail
     check(dp.craftRecipe and cd.frame:IsShown() and not dp.clist.frame:IsShown(), "a crafts row click should open the detail over the list")
@@ -4147,8 +4147,13 @@ do
       tickSeconds(0.3)
     end
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
-    click(visibleButton("Open in Market"), "craft detail Open in Market")
-    check(view.page == "market", "Open in Market did not open Market")
+    do
+      local row = dp.craftDetail.row
+      click(visibleButton("Item details"), "craft detail Item details"); tickSeconds(0.2)
+      check(view.page == "goldmaking" and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(row.itemID),
+        "craft detail Item details should peek at the product and keep the page")
+      win.peek:Close()
+    end
     goTo("Crafts", "goldmaking")
     check(dp.craftRecipe == nil or dp.craftDetail.frame:IsShown(), "craft detail state after leaving")
   end
@@ -4700,8 +4705,13 @@ do
   dp:Refresh(); tickSeconds(0.2)
   local mv = view.pages.market
   local sel0 = mv.sel
-  click(rowWhere(function(d) return d.name == "Mooncloth" end), "cooldowns row"); tickSeconds(0.2)
-  check(view.page == "market", "a Cooldowns row should open its product in Market")
+  do
+    local r = rowWhere(function(d) return d.name == "Mooncloth" end)
+    local page0, id = view.page, r and r._pgData.itemID
+    click(r, "cooldowns row"); tickSeconds(0.2)
+    check(view.page == page0 and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(id), "a Cooldowns row click should peek at its product and keep the page")
+    win.peek:Close()
+  end
   mv:Select(sel0)
   goTo("Crafts", "goldmaking"); tickSeconds(0.2)
   check(cl.frame:IsShown(), "Cooldowns stays open after Market")
@@ -11374,6 +11384,20 @@ do
     check(win:IsShown(), "the AH panel's Disenchant group header did not open the helper")
     UIx.CloseDisenchant()
   end
+  -- FAL-469: with the AH closed a plain click on an item row peeks at it and the page stays
+  local W = A.UI.GetWindow()
+  local ahShown = AuctionHouseFrame.IsShown
+  AuctionHouseFrame.IsShown = function() return false end
+  for _, r in ipairs(list.rows) do
+    if r:IsShown() and r.e and r.e.it and r.e.it.itemID then
+      local page0, id = W.view.page, r.e.it.itemID
+      r._scripts.OnClick(r, "LeftButton"); tickSeconds(0.2)
+      check(W.view.page == page0 and W.peek and W.peek.frame:IsVisible() and W.peek:Key() == tostring(id), "a Bags list row click (AH closed) should peek at the item and keep the page")
+      if W.peek then W.peek:Close() end
+      break
+    end
+  end
+  AuctionHouseFrame.IsShown = ahShown
 
   -- the module off: nothing opens and the button stays blank
   A.Modules.Set("disenchant", false)

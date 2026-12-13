@@ -109,7 +109,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     table.sort(list)
     for _, c in ipairs(list) do GameTooltip:AddDoubleLine(A.Inventory.ShortName(c, all), it.chars[c], 0.7, 0.7, 0.7, 1, 1, 1) end
   end
-  GameTooltip:AddLine(L["Click to open in the Ledger"], 0.7, 0.7, 0.7)
+  GameTooltip:AddLine(L["Click: item details. Shift-click: Market"], 0.7, 0.7, 0.7)
   GameTooltip:AddLine(L["Right-click: shopping list, Market watch, keep or ignore"], 0.7, 0.7, 0.7)
   GameTooltip:Show()
 end

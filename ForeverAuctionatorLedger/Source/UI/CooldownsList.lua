@@ -10,7 +10,7 @@ local U, Q, M, CD = A.Util, A.Query, A.Market, A.Cooldowns
 
 local EMPTY = L["No profession cooldowns recorded yet.\nOpen each character's profession windows."]
 
--- parent: the page frame; anchor: the frame the list sits under; onMarket(itemID): open the item in Market.
+-- parent: the page frame; anchor: the frame the list sits under; onMarket(itemID): Shift-click opens the item in Market; a click peeks at it (UI.ShowItem).
 -- Returns { list, frame, rows, Refresh() -> info text, short }.
 function UI.CreateCooldownsList(parent, anchor, onMarket)
   local obj = { rows = {} }
@@ -33,7 +33,8 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
   }
   local list = UI.CreateList(parent, cols, { id = "sniper.cooldowns", rowH = S.Compact("rowH"), sortKey = "perDay", sortAsc = false,
     onSort = function() obj:Sort() end,
-    onClick = function(r) if onMarket and r.itemID then onMarket(r.itemID) end end,
+    onClick = function(r) if r.itemID then UI.ShowItem(r.itemID) end end,
+    onItemOpen = function(r) if onMarket and r.itemID then onMarket(r.itemID) end end,
     onTooltip = function(r, tip)
       tip:AddLine(r.name, 1, 1, 1)
       if r.kind == "known" then tip:AddLine(r.char, 0.8, 0.8, 0.8) end
@@ -54,7 +55,7 @@ function UI.CreateCooldownsList(parent, anchor, onMarket)
         end
       end
       if not r.profit then tip:AddLine(r.reason or L["No profit: a price is missing, or it makes no item"], 0.6, 0.6, 0.6, true) end
-      if r.itemID then tip:AddLine(L["Click: open it in Market"], 0.5, 0.8, 1) end
+      if r.itemID then tip:AddLine(L["Click: item details. Shift-click: Market"], 0.5, 0.8, 1) end
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
