@@ -963,6 +963,76 @@ function S.Badge(parent, w)
   return b
 end
 
+-- Count badge on a button's top-right corner (FAL-482): the accent colour behind the number in the small font, sized
+-- from the font height so it follows the text size and the skin. Hidden at 0, "99+" above 99. It rides the button's
+-- top-right corner, within the room its row leaves above it, and its bottom edge stays above the middle of the button (the icon). badge:SetCount(n)
+-- sets the number; badge:Pop() is the one-shot feedback for an add: the badge scales from 1.35 to 1 in 0.18 s (smoothing
+-- OUT, about its centre) and a gold glow flashes over the button face (0 to 0.55 in 0.06 s, back to 0 in 0.24 s). A new Pop
+-- while one runs starts over (Stop, Play), nothing queues; nothing loops.
+function S.CountBadge(btn)
+  local b = CreateFrame("Frame", nil, btn)
+  b:SetFrameLevel(btn:GetFrameLevel() + 5)
+  b.bg = b:CreateTexture(nil, "BACKGROUND")
+  b.bg:SetAllPoints()
+  b.edge = S.Border(b, C.bg)
+  b.text = b:CreateFontString(nil, "OVERLAY", S.FONT_SMALL)
+  b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.count = 0
+  local function layout()
+    local _, size = S.Fonts.small:GetFont()
+    size = math.ceil(size or 11)
+    -- How far the badge may rise above the button: the room its parent row leaves (2 px until it is laid out), at most 4.
+    local parent, room = btn:GetParent(), 2
+    local pt, bt = parent and parent.GetTop and parent:GetTop(), btn:GetTop()
+    if pt and bt then room = math.max(0, math.min(4, math.floor(pt - bt + 0.5))) end
+    -- Tall enough for the text, taller while the button's top half has room for it: its bottom edge stays above the
+    -- middle of the button, where the icon is.
+    local h = math.max(size, math.min(size + 4, math.floor((btn:GetHeight() or 22) / 2) - 1 + room))
+    b:SetHeight(h)
+    b:SetWidth(math.max(h, math.ceil(b.text:GetStringWidth() or 0) + 4))
+    b:ClearAllPoints()
+    b:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, room)
+  end
+  function b:SetCount(n)
+    self.count = n
+    self:SetShown(n > 0)
+    self.text:SetText(n > 99 and "99+" or tostring(n))
+    layout()
+  end
+  S.OnTextSize(function() layout() end)
+  btn:HookScript("OnSizeChanged", layout)
+  S.Track(b, function(self)
+    setColor(self.bg, C.gold)
+    self.edge.SetColor(C.bg)
+    self.text:SetTextColor(C.bg[1], C.bg[2], C.bg[3])
+    layout()
+  end)
+  -- the pop: the badge's own scale, and a glow texture over the button face
+  b.glow = btn:CreateTexture(nil, "OVERLAY", nil, 1)
+  b.glow:SetAllPoints(btn)
+  b.glow:SetBlendMode("ADD")
+  b.glow:SetAlpha(0)
+  S.Track(b.glow, function(g) g:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1); g:SetAlpha(0) end)
+  b.pop = b:CreateAnimationGroup()
+  local sc = b.pop:CreateAnimation("Scale")
+  sc:SetScaleFrom(1.35, 1.35)
+  sc:SetScaleTo(1, 1)
+  sc:SetDuration(0.18)
+  sc:SetSmoothing("OUT")
+  sc:SetOrigin("CENTER", 0, 0)
+  b.flash = b.glow:CreateAnimationGroup()
+  local up = b.flash:CreateAnimation("Alpha")
+  up:SetFromAlpha(0); up:SetToAlpha(0.55); up:SetDuration(0.06); up:SetOrder(1)
+  local down = b.flash:CreateAnimation("Alpha")
+  down:SetFromAlpha(0.55); down:SetToAlpha(0); down:SetDuration(0.24); down:SetSmoothing("OUT"); down:SetOrder(2)
+  function b:Pop()
+    self.pop:Stop(); self.pop:Play()
+    self.flash:Stop(); self.flash:Play()
+  end
+  b:Hide()
+  return b
+end
+
 -- ## Nav tab, buttons, chips ----------------------------------------------------
 
 -- A plain Button only gets a font string once it is given non-empty text, so create

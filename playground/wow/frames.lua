@@ -32,7 +32,7 @@ local function mkclass(name, base)
   cls._mt = { __index = function(t, k)
     local v = cls[k]
     if v ~= nil then return v end
-    return PG.missing(t._ctype or name, k)
+    return PG.missing(rawget(t, "_ctype") or name, k)
   end }
   classes[name] = cls
   return cls

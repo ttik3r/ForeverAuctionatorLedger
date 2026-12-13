@@ -2072,6 +2072,89 @@ do -- an item whose name the client has not loaded is not put on the shopping li
     "an item with no name yet must not go on the shopping list as \"item 987654\"")
   check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
+do -- FAL-482: the Shopping list button's count badge and the pop on an add, through the Market row's own menu
+  local Sh, db, Sk = A.Shopping, A.DB.Get(), A.UI.Skin
+  local shop = view.shopBtn
+  local badge = shop.badge
+  local function badgeText() return badge:IsShown() and badge.text:GetText() or nil end
+  local function badgeInside(where)
+    check(badge:IsShown(), where .. ": the badge should show")
+    local bl, bb, bw, bh = badge:GetRect()
+    local sl, sb, sw, sh = shop:GetRect()
+    local nl, nb, nw, nh = view.nav:GetRect()
+    local wl, wb, ww, wh = win:GetRect()
+    check(bl and bl + bw <= sl + sw + 0.5 and bw >= bh, where .. ": the badge should end at the button's right edge")
+    check(bb + bh <= nb + nh + 0.5 and bb + bh >= sb + sh - 0.5, where .. ": the badge should sit at the button's top edge and inside the nav")
+    check(bl >= nl - 0.5 and bl + bw <= nl + nw + 0.5 and bl >= wl and bl + bw <= wl + ww and bb + bh <= wb + wh, where .. ": the badge should stay inside the window")
+    local cx, cy = shop.icon:GetCenter()
+    -- its bottom edge stays above the icon's middle, unless the text is taller than the button's top half and the room above
+    local room = math.max(0, math.min(4, math.floor(nb + nh - (sb + sh) + 0.5)))
+    if math.ceil(select(2, Sk.Fonts.small:GetFont())) <= math.floor(sh / 2) - 1 + room then
+      check(bb > cy, where .. ": the badge should leave the middle of the icon clear")
+    end
+    check(bh >= math.ceil(select(2, Sk.Fonts.small:GetFont())), where .. ": the badge should be as tall as the small text")
+  end
+  Sh.Clear(db); tickSeconds(0.3)
+  check(not badge:IsShown() and badge.count == 0, "an empty shopping list shows no badge")
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("The list is empty", 1, true), "the Shopping list button's tooltip should say the list is empty: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
+  check(not badge.pop:IsPlaying(), "no pop without an add")
+  pickEntry(itemRow, "Market row", "Add to shopping list"); PG.tick(0.05)
+  check(badgeText() == "1", "adding an item from Market should show 1 on the badge, got " .. tostring(badgeText()))
+  check(badge.pop:IsPlaying() and badge.flash:IsPlaying(), "an add should play the pop")
+  badgeInside("one item")
+  do -- the pop: scale 1.35 to 1 in 0.18 s about the centre; the glow 0 to 0.55 in 0.06 s, then to 0 in 0.24 s
+    local sc = badge.pop:GetAnimations()
+    check(sc._scaleFrom[1] == 1.35 and sc._scaleTo[1] == 1 and sc:GetDuration() == 0.18 and sc._smoothing == "OUT" and sc._origin[1] == "CENTER", "the badge pop is a 0.18 s scale from 1.35 to 1")
+    local up, down = badge.flash:GetAnimations()
+    check(up._toAlpha == 0.55 and up:GetDuration() == 0.06 and down._toAlpha == 0 and down:GetDuration() == 0.24 and down:GetOrder() == 2, "the glow flashes 0.55 in 0.06 s and fades in 0.24 s")
+    check(badge.pop:GetLooping() == "NONE" and badge.flash:GetLooping() == "NONE", "the pop does not loop")
+  end
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("1 item on the list", 1, true), "the tooltip should count the list: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
+  tickSeconds(0.5)
+  check(not badge.pop:IsPlaying() and not badge.flash:IsPlaying(), "the pop is one shot")
+  check(badge.glow:GetAlpha() == 0, "the glow ends transparent")
+  Sh.Add(db, 900000, "Test item 0"); PG.tick(0.05)
+  check(badgeText() == "2" and badge.pop:IsPlaying(), "a second add shows 2 and pops again")
+  tickSeconds(0.5)
+  Sh.SetQty(db, 900000, 5); PG.tick(0.05)
+  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a quantity edit changes neither the count nor the pop")
+  -- a page switch and a re-show do not pop
+  goTo("Ledger", "ledger"); tickSeconds(0.3)
+  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a page switch must not pop")
+  badgeInside("Ledger page")
+  -- removing in the Shopping list window: 1 and no pop
+  click(shop, "Shopping list button"); tickSeconds(0.3)
+  local sw = A.UI.ShoppingFrame()
+  click(sw.rows[1].remove, "shopping row x"); tickSeconds(0.3)
+  check(badgeText() == "1" and not badge.pop:IsPlaying(), "removing an item shows 1 and does not pop, got " .. tostring(badgeText()))
+  click(shop, "Shopping list button"); tickSeconds(0.3)
+  -- 100 items read 99+
+  for i = 1, 99 do Sh.Add(db, 900000 + i, "Test item " .. i) end
+  tickSeconds(0.3)
+  check(Sh.Count(db) == 100 and badgeText() == "99+", "100 items read 99+, got " .. tostring(badgeText()))
+  -- every skin and text size keeps it in the corner
+  local w0, h0 = win:GetSize()
+  for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
+    win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3])
+    for _, skin in ipairs(A.UI.Themes.order) do
+      Sk.SetTheme(skin); tickSeconds(0.3)
+      for _, page in ipairs({ { "Market", "market" }, { "Ledger", "ledger" } }) do
+        goTo(page[1], page[2]); tickSeconds(0.2)
+        badgeInside(skin .. " " .. cell[1] .. "x" .. cell[2] .. " text " .. cell[3] .. " " .. page[2] .. " 99+")
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  for i = 0, 99 do Sh.Remove(db, 900000 + i) end
+  Sh.Clear(db); tickSeconds(0.3)
+  check(not badge:IsShown(), "clearing the list hides the badge")
+  goTo("Market", "market")
+  checkNoErrors("shopping badge")
+end
 if itemRow then -- AHL-167: the Market trend, summary and footer identify the same period as the dropdown.
   local Sk, key = A.UI.Skin, mv.sel
   local w0, h0 = win:GetSize()
