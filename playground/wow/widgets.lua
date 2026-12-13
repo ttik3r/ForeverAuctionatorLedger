@@ -77,7 +77,16 @@ function Texture:GetTexture() return self._file end
 function Texture:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 }; self._file, self._atlas = nil, nil; PG.touch() end
 function Texture:SetAtlas(name) self._atlas = name; self._file, self._color = nil, nil; PG.touch() end
 function Texture:GetAtlas() return self._atlas end
-function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; PG.touch() end
+-- A texture has one alpha: SetVertexColor's replaces what SetAlpha set and SetAlpha replaces the vertex colour's, so
+-- SetAlpha(1) on a highlight tinted with alpha 0.06 is a solid highlight in the client (FAL-484). A colour texture
+-- keeps its own alpha apart.
+function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; self._alpha = nil; PG.touch() end
+function Texture:SetAlpha(a)
+  if self._color then self._alpha = a
+  else local c = self._vc or { 1, 1, 1, 1 }; self._vc = { c[1], c[2], c[3], a }; self._alpha = nil end
+  PG.touch()
+end
+function Texture:GetAlpha() if self._color then return self._alpha or 1 end return self._vc and self._vc[4] or 1 end
 function Texture:SetRotation(r) self._rot = r; PG.touch() end
 function Texture:SetTexCoord(a, b, c, d, ...)
   if select("#", ...) > 0 then self._flipY = a and c and (b > d) else self._flipY = c ~= nil and d ~= nil and c > d end
