@@ -1057,7 +1057,13 @@ function UI.CreateFarmingPage(parent, ctx)
       self.matBuild = true
       local function step(first)
         local ok, items = coroutine.resume(co)
-        if not ok then self.matBuild = nil; return end -- the database changed under the walk: the next refresh walks again
+        if not ok then -- a bug in the walk: report it, and the next refresh walks again
+          self.matBuild = nil
+          local handler = geterrorhandler and geterrorhandler()
+          local trace = (debug and debug.traceback) and debug.traceback(co, tostring(items)) or tostring(items) -- the game has no debug library
+          if handler then handler(trace) end
+          return
+        end
         if coroutine.status(co) == "suspended" then
           if C_Timer and C_Timer.After then return C_Timer.After(0, step) end
           return step(first)
