@@ -63,7 +63,7 @@ return {
       end
       local page = ledger(P)
       P.look("Ledger summary")
-      for _, text in ipairs({ "TODAY", "ON THE AH", "NET WORTH", "PROFIT CURVE", "WHERE GOLD CAME FROM", "RECENT ACTIVITY" }) do
+      for _, text in ipairs({ "Today", "On the AH", "Net worth", "Profit curve", "Where gold came from", "Recent activity" }) do
         P.see(text)
       end
       local ah, other = net(P, "30d")

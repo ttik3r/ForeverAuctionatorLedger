@@ -424,7 +424,7 @@ function UI.CreateSniperPage(parent, ctx)
   clist.frame:Hide()
   page.clist = clist
   -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
-  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, function(id) ctx.Go("market", tostring(id)) end)
+  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, UI.ShowItem)
   page.craftDetail = cdetail
   local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
     function() page:Refresh() end)
