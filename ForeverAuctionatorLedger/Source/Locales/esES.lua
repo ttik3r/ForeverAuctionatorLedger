@@ -973,6 +973,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s too recent to tell"] = "%s demasiado reciente para saberlo"
   L[" (%s)"] = " (%s)"
   L["Price from another version: no data for this exact suffix."] = "Precio de otra versión: sin datos para este sufijo exacto."
+  L["Resale price %s is over twice this price: check it sells there."] = "El precio de reventa de %s es más del doble que este: comprueba que se vende allí."
   -- Ledger/Watch.lua
   L["no group name"] = "sin nombre de grupo"
   L["the group name is empty"] = "el nombre del grupo está vacío"
@@ -2359,6 +2360,14 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["shopping list \"%s\" created in Auctionator with %d items%s"] = "lista de la compra \"%s\" creada en Auctionator con %d objetos%s"
   L["Updated the Auctionator shopping list \"%s\" with %d items%s."] = "Actualizada la lista de la compra de Auctionator \"%s\" con %d objetos%s."
   L["Created the Auctionator shopping list \"%s\" with %d items%s."] = "Creada la lista de la compra de Auctionator \"%s\" con %d objetos%s."
+  L["Sell after cut"] = "Venta tras comisión"
+  L["Flips (%d)"] = "Reventas (%d)"
+  L["Low-trust flips hidden: %d. Click Show risky to see them."] = "Reventas de baja confianza ocultas: %d. Haz clic en Mostrar riesgos para verlas."
+  L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."] = "Sin reventas: ningún objeto es más barato en una casa de subastas que lo que se revende en la otra.\nEscanea en la CS de tu facción y en Blackwater: cada una necesita precios."
+  L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."] = "%d reventas de %d objetos con suficientes precios en ambas CS, %d de baja confianza ocultas."
+  L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."] = "Reventas: objetos más baratos en una casa de subastas que lo que se revenden en la otra, en ambos sentidos, tras la comisión de la CS donde se vende. Los precios son medianas de 14 días de tus escaneos en cada CS.\nPara comprar uno, abre la CS de compra que indica Tipo y escanea allí. Nada se compra desde esta lista.\nLa confianza se lee con los datos de la CS donde se vende; Mostrar riesgos incluye también las de baja confianza."
+  L["%s: buy at %s, sell at %s (14-day medians). After the %.0f%% cut: %s, %s profit a unit, %+.0f%% margin."] = "%s: compra a %s, vende a %s (medianas de 14 días). Tras la comisión del %.0f%%: %s, %s de beneficio por unidad, margen %+.0f%%."
+  L["To buy it, open the %s and scan there: this price is from an earlier scan."] = "Para comprarlo, abre %s y escanea allí: este precio es de un escaneo anterior."
   -- UI/SniperPage.lua + CraftDetail.lua: Crafts known filter, who knows, sale options
   L["%d of %d recipes make %s+."] = "%d de %d recetas dan %s+."
   L["Known recipes only"] = "Solo recetas conocidas"

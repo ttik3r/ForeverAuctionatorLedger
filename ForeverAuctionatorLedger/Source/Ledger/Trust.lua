@@ -23,12 +23,15 @@
 -- Pure Lua apart from Context(), which reads candles, Auctionator history (adapter) and SellChance.
 --
 -- API
---   Context(itemID, now, search, ah) -> ctx   item data, built once per search; ah defaults to the open AH
+--   Context(itemID, now, search, ah, key, opts) -> ctx   item data, built once per search; ah defaults to the open AH
+--       opts.noHistory: our own candles only, no Auctionator history (a flip: that one history is for both houses)
 --   Build(candles, history, now, day0, own, search) -> ctx   the same from plain inputs
 --       own = SellChance.Chance result ({ sold, hours, posts, chance, confidence }) or nil
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
 --       opts.exact = false: the market value is not for this exact version (see the exact check)
+--       opts.flip: the usual price is another AH's, not the listing's own: a far lower price there is a warning to
+--       check it sells, never bait (the margin check stays a "warn")
 --       opts.noMargin = true: no margin check (a product you make: its price is its materials, not a price you pay)
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
 --   Valuation(ctx, quiet) -> { {check, status, points, text} }   the checks that read the market alone, for valuing an item
@@ -175,7 +178,7 @@ end
 -- The same context from the game's data at an AH ("faction" | "blackwater"; nil = the open one): that
 -- AH's candles, Auctionator history at a faction AH only, your sell chance there. key (optional): the price key
 -- whose candles and history it reads (a random-suffix version's, History.DBKeyForItem), else the item id's.
-function T.Context(itemID, now, search, ah, key)
+function T.Context(itemID, now, search, ah, key, opts)
   now = now or time()
   if ah == nil then ah = A.Util.AH() end
   key = key or tostring(itemID)
@@ -188,7 +191,7 @@ function T.Context(itemID, now, search, ah, key)
     if ok then own = c end
   end
   local candles = (bw and db.candlesBW or db.candles) or {}
-  local hist = (not bw and H and H.History(key)) or {}
+  local hist = (not bw and not (opts and opts.noHistory) and H and H.History(key)) or {}
   local ctx = T.Build(candles[key], hist, now, A.Market.Day0(), own, search)
   ctx.ah = ah
   if A.Outcomes then
@@ -228,9 +231,13 @@ local function history(ctx, quiet)
     where:sub(2), n, n == 1 and L["day"] or L["days"], T.LONG_DAYS) .. partial
 end
 
-local function margin(ctx, price, cut, resell)
+local function margin(ctx, price, cut, resell, flip)
   if not resell then return "unknown", 0, L["Margin: unknown, no usual price yet."] end
   local r = price / resell
+  if r <= T.BAIT_PCT and flip then
+    -- a flip compares two AHs: the cheap side is a real listing, so the question is whether it sells at the dear side
+    return "warn", T.BAIT_WARN_PTS, L["Resale price %s is over twice this price: check it sells there."]:format(coins(resell))
+  end
   if r <= T.BAIT_PCT then
     if (ctx.soldQty or 0) >= T.BAIT_MIN_SOLD then
       return "warn", T.BAIT_WARN_PTS, L["Possible bait: %s of the usual %s, though it sells for you."]:format(pct(r), coins(resell))
@@ -395,7 +402,9 @@ function T.Assess(ctx, price, cut, opts)
     if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "exact" then known = true end
   end
   add("history", history(ctx))
-  if not (type(opts) == "table" and opts.noMargin) then add("margin", margin(ctx, price, cut, resell)) end
+  if not (type(opts) == "table" and opts.noMargin) then
+    add("margin", margin(ctx, price, cut, resell, type(opts) == "table" and opts.flip == true))
+  end
   add("pushed", pushed(ctx))
   add("trend", trend(ctx))
   add("flood", flood(ctx))
