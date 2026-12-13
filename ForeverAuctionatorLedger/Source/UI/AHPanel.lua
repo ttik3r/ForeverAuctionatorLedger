@@ -729,9 +729,14 @@ TOOLS = {
         kindText = (a.step and (WHITE .. a.step .. ".|r " .. YELLOW) or GREY) .. K.label .. "|r" .. qtyText(a.qty),
         amountText = money(math.floor((a.net or 0) + 0.5)) }
       -- funded buys go on the list; a craft's row searches its product
-      if a.kind ~= "craft" and a.step and a.itemName then
+      if K.buys and a.step and a.itemName then
         e.spec = { searchString = a.itemName, isExact = true, quantity = a.qty,
           maxPrice = a.gold and a.qty and a.qty > 0 and math.floor(a.gold / a.qty) or nil }
+      end
+      -- a click searches the item itself, not the row's text ("Mooncloth on Aldric", a crate named without "Waylaid Crate:")
+      if not K.buys then
+        local name = a.itemID and A.Market.NameOf(a.itemID)
+        if name then e.search = { name } end
       end
       return e
     end,

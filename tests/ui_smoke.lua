@@ -5308,13 +5308,18 @@ do
     check(visibleTexts():find("FILTERS", 1, true), "plan: the Filters label is not drawn")
     prev = nil
     local rowOrder = { { "Quick", pv.quick }, { "Week", pv.week } }
-    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do rowOrder[#rowOrder + 1] = { k .. " chip", pv.chips[k] } end
+    local kinds = {}
+    for k in pairs(A.Plan.KINDS) do kinds[#kinds + 1] = k end
+    table.sort(kinds, function(x, y) return A.Plan.KINDS[x].order < A.Plan.KINDS[y].order end)
+    for _, k in ipairs(kinds) do if pv.chips[k]:IsShown() then rowOrder[#rowOrder + 1] = { k .. " chip", pv.chips[k] } end end
     rowOrder[#rowOrder + 1] = { "confidence menu", pv.riskMenu.frame }
+    local prevBottom
     for _, e in ipairs(rowOrder) do
       local l, b, w, h = e[2]:GetRect()
       check(l and b + h <= rowBottom + 0.5, "plan filter row: " .. e[1] .. " is not under the Invest row")
-      check(l and (not prev or l >= prev + 0.5), "plan filter row: " .. e[1] .. " is out of order")
-      prev = l and l + w or prev
+      -- the chips wrap to a line below when the row is full: then the next item starts left of the last
+      check(l and (not prev or l >= prev + 0.5 or b + h <= prevBottom + 0.5), "plan filter row: " .. e[1] .. " is out of order")
+      prev, prevBottom = l and l + w or prev, b
     end
     check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
     check(plain(pv.box.edit.placeholder:GetText()) == U.PlainMoney(GetMoney()), "plan: an empty Invest box should offer the gold on hand, got " .. plain(pv.box.edit.placeholder:GetText()))
@@ -5374,7 +5379,7 @@ do
     check(pv.result.hidden == 0 and not pv.reset:IsShown() and db.settings.planKindsOff == nil and db.settings.planRisk == nil,
       "plan filters: nothing is hidden and Reset filters is not offered at first")
     local total, kind = #pv.result.actions, nil
-    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do
+    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates" }) do
       check(pv.chips[k]:IsVisible() and visibleButton(chipLabel(k)), "plan filters: the " .. k .. " chip should show its count: " .. chipLabel(k))
       if not kind and (pv.result.kinds[k] or 0) > 0 then kind = k end
     end
@@ -5401,7 +5406,7 @@ do
     for _, a in ipairs(pv.result.actions) do check(a.confidence == "high", "plan filters: an action under the floor stayed: " .. tostring(a.itemName)) end
     check(pv.result.hidden >= n and rowsOfKind(kind) == 0, "plan filters: the floor hides more, the tool stays off")
     -- everything hidden: the plan says so and offers the way back
-    for _, k in ipairs({ "buy", "craft", "de", "vendor" }) do
+    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates" }) do
       if not (db.settings.planKindsOff or {})[k] then click(visibleButton(chipLabel(k)), k .. " chip off"); tickSeconds(0.2) end
     end
     check(#pv.result.actions == 0 and #pv.rows == 0 and pv.result.hidden > 0, "plan filters: every tool off leaves an empty plan")
@@ -5434,7 +5439,7 @@ do
     M.Set("sniper", true)
     -- every shown tool off and nothing hidden by it: the empty plan names the filters
     local minKept = db.settings.planMinProfit
-    db.settings.planKindsOff = { buy = true, craft = true, de = true, vendor = true }
+    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, crates = true }
     db.settings.planMinProfit = 9999990000; M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
     check(pv.result.hidden == 0 and #pv.result.actions == 0, "plan filters: nothing for the filters to hide under a huge Min profit")
     check(plain(pv.summary:GetText()):find("Every tool is turned off in the filters", 1, true) == 1,
@@ -5632,6 +5637,92 @@ do
     for k, v in pairs(modKept) do M.Set(k, v) end
     refresh()
   end
+  -- FAL-455: a ready cooldown craft and a crate fill are plan actions, each with its chip, count and a button that opens its page
+  do
+    local DMq, CDm, RSm, Fm, BW = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor, A.Blackwater
+    local kept = { quality = DMq.Quality, flips = BW.Flips, candlesBW = db.candlesBW, rows = CDm.Rows, rate = RSm.FavorRate, learn = RSm.LearnRows, crates = Fm.Crates,
+      invest = db.settings.planInvest, minP = db.settings.planMinProfit, off = db.settings.planKindsOff, risk = db.settings.planRisk }
+    local modKept = {}
+    for _, k in ipairs({ "crafts", "cooldowns", "crates", "recipes", "sniper" }) do modKept[k] = M.On(k); M.Set(k, true) end
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+    DMq.Quality = function(key, ...) if tonumber(key) == 9201 or tonumber(key) == 9203 then return steady end return kept.quality(key, ...) end
+    local crateID
+    for id in pairs(A.CrateData.CRATES) do if not crateID or id < crateID then crateID = id end end
+    local who = "Aldric-Realm"
+    CDm.Rows = function()
+      return { { kind = "known", char = who, name = "Mooncloth", itemID = 9201, ready = true, readyAt = 0, cost = 100, units = 1, profit = 28400, reagents = {} },
+        { kind = "known", char = who, name = "Transmute", itemID = 9202, ready = false, readyAt = 2e9, cost = 100, units = 1, profit = 28400, reagents = {} } }
+    end
+    db.candlesBW = { ["9203"] = { [1] = { c = 10000 } } }
+    BW.Flips = function()
+      return { count = 1, rows = { { key = "9203", itemID = 9203, dir = "toBW", buyAH = "faction", sellAH = "blackwater", buy = 1000, sell = 30000,
+        afterCut = 28500, cut = 0.05, profit = 27500, roi = 27.5, listed = 3, samples = 5, paired = 4, confidence = "high",
+        trust = { level = "medium", score = 70, checks = {} } } } }
+    end
+    RSm.FavorRate = function() return { name = "Merchant's Favor", gold = 10 } end
+    RSm.LearnRows = function() return { { itemID = 9401, status = "can", favor = 200, ah = 500000, profit = 10000 } } end
+    Fm.Crates = function()
+      return { { crateID = crateID, itemID = crateID, best = { itemID = 9301, qty = 5, name = "Fill" }, fill = 1000, cratePrice = 500, owned = 2, favor = 100, favorSource = "learned" } }
+    end
+    db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = 1e9, 0, nil, nil
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds")
+    local P = A.Plan
+    local function of(kind) for _, a in ipairs(pv.result.actions) do if a.kind == kind then return a end end end
+    local cd, cr, fl = of("cooldown"), of("crates"), of("flips")
+    check(cd ~= nil and cd.itemName == "Mooncloth on Aldric" and cd.target.char == who, "plan feeds: the ready cooldown should be one action named by recipe and character")
+    check(not (function() for _, a in ipairs(pv.result.actions) do if a.itemID == 9202 then return true end end end)(), "plan feeds: a cooldown that is not ready gives no action")
+    check(cr ~= nil and cr.qty == 2 and cr.itemID == crateID, "plan feeds: the crate fill should be one action for two crates, got " .. tostring(cr and cr.qty))
+    check(fl ~= nil and fl.itemID == 9203 and fl.qty == 3 and fl.confidence == "medium" and fl.target.dir == "toBW",
+      "plan feeds: the flip should be one action of the three units the cheap side lists, medium by its trust")
+    for _, k in ipairs({ "cooldown", "crates", "flips" }) do
+      local label = P.KINDS[k].chip .. " 1"
+      check(pv.chips[k]:IsVisible() and visibleButton(label), "plan feeds: the " .. k .. " chip should show its count: " .. label)
+    end
+    -- a row opens its detail; the button names the tool and opens the right page
+    local rowCD = rowWhere(function(d) return d.kind == "cooldown" end)
+    check(rowCD ~= nil, "plan feeds: the cooldown row should be drawn")
+    click(rowCD, "cooldown row"); tickSeconds(0.3)
+    check(plain(pv.go:GetText()) == "Open in Crafts" and pv.go:IsEnabled(), "plan feeds: the cooldown's button should read Open in Crafts, got " .. plain(pv.go:GetText()))
+    check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
+    click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
+    check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
+    dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
+    local rowCr = rowWhere(function(d) return d.kind == "crates" end)
+    check(rowCr ~= nil, "plan feeds: the crate row should be drawn")
+    click(rowCr, "crate row"); tickSeconds(0.3)
+    check(plain(pv.go:GetText()) == "Open in Crates" and pv.go:IsEnabled(), "plan feeds: the crate's button should read Open in Crates, got " .. plain(pv.go:GetText()))
+    click(pv.go, "crates: Open in Crates"); tickSeconds(0.3)
+    check(dp.mode == "crates" and dp.cr.frame:IsShown(), "plan feeds: a crate action should open Crates, got mode " .. tostring(dp.mode))
+    dp:SetMode("plan"); tickSeconds(0.3)
+    local rowFl = rowWhere(function(d) return d.kind == "flips" end)
+    check(rowFl ~= nil, "plan feeds: the flip row should be drawn")
+    click(rowFl, "flip row"); tickSeconds(0.3)
+    check(plain(pv.go:GetText()) == "Open in Sniper" and pv.go:IsEnabled(), "plan feeds: the flip's button should read Open in Sniper, got " .. plain(pv.go:GetText()))
+    click(pv.go, "flip: Open in Sniper"); tickSeconds(0.3)
+    check(dp.mode == "snipe" and db.settings.sniperView == "flips" and dp.flist.frame:IsShown(), "plan feeds: a flip action should open Sniper > Flips, got mode " .. tostring(dp.mode))
+    db.settings.sniperView = nil; dp:SetMode("plan"); tickSeconds(0.3)
+    -- the chips filter them like any tool; the confidence floor hides the crate (a learned Favor is medium) under High
+    click(visibleButton(P.KINDS.cooldown.chip .. " 1"), "cooldown chip off"); tickSeconds(0.3)
+    check(db.settings.planKindsOff and db.settings.planKindsOff.cooldown and not of("cooldown") and pv.result.kinds.cooldown == 1,
+      "plan feeds: the Cooldown chip off hides the action and keeps its count")
+    click(visibleButton(P.KINDS.cooldown.chip .. " 1"), "cooldown chip on"); tickSeconds(0.3)
+    check(of("cooldown") ~= nil, "plan feeds: the Cooldown chip on brings it back")
+    db.settings.planRisk = "high"; dp:RefreshPlan(); tickSeconds(0.2)
+    check(not of("cooldown") and not of("crates") and not of("flips") and pv.result.kinds.cooldown == nil and pv.result.kinds.crates == nil
+      and pv.result.kinds.flips == nil, "plan feeds: High confidence hides all three and the chips count none")
+    db.settings.planRisk = nil
+    -- the Crafts or Recipe sources module off takes the chip away with the tool it reads
+    M.Set("recipes", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.crates:IsShown() and pv.chips.cooldown:IsShown() and not of("crates"), "plan feeds: Recipe sources off: no Crates chip, no crate action")
+    M.Set("recipes", true)
+    M.Set("cooldowns", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.cooldown:IsShown() and not of("cooldown"), "plan feeds: Profession cooldown alerts off: no Cooldown chip, no action")
+    DMq.Quality, CDm.Rows, RSm.FavorRate, RSm.LearnRows, Fm.Crates = kept.quality, kept.rows, kept.rate, kept.learn, kept.crates
+    BW.Flips, db.candlesBW = kept.flips, kept.candlesBW
+    db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = kept.invest, kept.minP, kept.off, kept.risk
+    for k, v in pairs(modKept) do M.Set(k, v) end
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds done")
+  end
   -- empty states
   local getMoney = GetMoney
   GetMoney = function() return 0 end; dp:RefreshPlan(); tickSeconds(0.2)
@@ -5660,9 +5751,10 @@ do
     dp:SetMode("plan"); tickSeconds(0.2)
   end
   db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, false) end
+  local offKept = {}
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates" }) do offKept[k] = M.On(k); M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
   check(pv.modulesLink:IsShown(), "all tools off: the Settings > Modules link should show")
   do
     local before = view.page
@@ -5670,7 +5762,7 @@ do
     check(view.page == "settings" and view.pages.settings.section == "modules", "the Plan link should open Settings at Modules")
     view:SetPage(before); tickSeconds(0.2)
   end
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, true) end
+  for k, v in pairs(offKept) do M.Set(k, v) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows > 0, "plan rows should come back with the tools")
   check(not pv.modulesLink:IsShown(), "the Settings > Modules link should hide once a tool is on")
@@ -10548,6 +10640,28 @@ do
           check(net ~= math.floor(a.profit + 0.5), where .. ": the test needs a row whose net is not its profit")
           check(txt:find(A.Util.CoinsShort(math.abs(net)), 1, true) and (net >= 0) == (txt:find("+", 1, true) ~= nil or net == 0),
             where .. ": the amount should be the net " .. net .. ", got " .. txt)
+          -- FAL-455: a cooldown row ("<recipe> on <character>") searches the item, not the row's text
+          local gpv = A.UI.sniperPage.planView
+          local keptRefresh, keptName = gpv.Refresh, A.Market.NameOf
+          gpv.Refresh = function(self, ...)
+            keptRefresh(self, ...)
+            table.insert(self.rows, 1, { kind = "cooldown", itemID = 2589, itemName = "Linen Cloth on Aldric", qty = 1, gold = 0, net = 100,
+              profit = 100, target = { kind = "cooldown" } })
+          end
+          A.Market.NameOf = function(id, ...) if id == 2589 then return "Linen Cloth" end return keptName(id, ...) end
+          A.Data.Changed(); A.UI.RefreshAHPanel(); tickSeconds(0.5)
+          local cdRow
+          for _, row in ipairs(panel.rows) do
+            if row:IsShown() and row.e and row.e.itemID == 2589 then cdRow = row end
+          end
+          check(cdRow, where .. ": the cooldown row is not listed")
+          if cdRow then
+            searched = nil
+            click(cdRow, where .. " cooldown row")
+            check(searched and searched[1] == "Linen Cloth", where .. ": a cooldown row searches the item, got " .. tostring(searched and searched[1]))
+          end
+          gpv.Refresh, A.Market.NameOf = keptRefresh, keptName
+          A.Data.Changed(); A.UI.RefreshAHPanel(); tickSeconds(0.5)
         end
         local L = panel.listBtn.listName
         check(L and L ~= "", where .. ": the list button names no list")

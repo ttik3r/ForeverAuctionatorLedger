@@ -191,7 +191,8 @@ end
 -- favor: RS.FavorRate, to price a recipe a vendor sells for Merchant's Favor (its gold value is the price when lowest).
 -- Row: { id, kind = "known" | "unlearned", char (known), name, itemID (the product), readyAt, ready, len, est, profit
 -- (copper per craft after the AH cut, nil without prices), cost, net (what the product sells for after the cut),
--- perDay, reason (why there is no profit); unlearned rows add recipeItemID, price (what the recipe costs), payback (days),
+-- perDay, reason (why there is no profit), units (the product's units per craft) and reagents ({ { itemID, count } }, the
+-- recipe's materials); unlearned rows add recipeItemID, price (what the recipe costs), payback (days),
 -- prof, skill, where, classic, source }. Unsorted.
 -- A known row stands for all the recipes of one character that share a cooldown (CD.Groups): the one that earns the most
 -- per day (others = how many more share it), with the group's time. An unlearned recipe that shares a cooldown with one
@@ -204,7 +205,7 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
     local q = byRecipe[rec]
     if not q then
       local bd = C.Breakdown(rec, buy, nil, sell)
-      q = { profit = bd.profit, cost = bd.cost, net = bd.net, reason = bd.reason, itemID = rec.o }
+      q = { profit = bd.profit, cost = bd.cost, net = bd.net, reason = bd.reason, itemID = rec.o, units = rec.q or 1, reagents = rec.r }
       byRecipe[rec] = q
     end
     return q
@@ -236,7 +237,7 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
     local q = bestQ
     rows[#rows + 1] = { kind = "known", char = g.char, name = tostring(best.name), itemID = q and q.itemID, readyAt = g.readyAt,
       ready = g.ready, len = best.len, est = best.est, profit = q and q.profit, cost = q and q.cost, net = q and q.net,
-      perDay = best.perDay, others = #g.members - 1, group = g.key,
+      perDay = best.perDay, others = #g.members - 1, group = g.key, units = q and q.units, reagents = q and q.reagents,
       reason = q and q.reason or L["not cached: open its profession window"] }
     if g.key and best.perDay and best.perDay > (siblingBest[g.key] and siblingBest[g.key].perDay or 0) then
       siblingBest[g.key] = { perDay = best.perDay, name = tostring(best.name) }

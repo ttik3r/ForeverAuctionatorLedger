@@ -159,7 +159,7 @@ FACTS.plan = function(f, db, s)
   f("invest", isset(try(P.Invest, s) ~= nil))
   f("min profit", isset(try(P.MinProfit, s) ~= nil))
   f("free slots known", onoff(try(P.FreeSlots, db, char()) ~= nil))
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "bags" }) do f(k, onoff(A.Modules.On(k))) end
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "bags", "cooldowns", "crates", "recipes" }) do f(k, onoff(A.Modules.On(k))) end
 end
 FACTS.recording = function(f, db, s, now)
   for _, k in ipairs({ "sales", "purchases", "failures" }) do

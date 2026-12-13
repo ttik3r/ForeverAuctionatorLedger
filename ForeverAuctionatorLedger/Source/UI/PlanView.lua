@@ -153,7 +153,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true,
       text = function(a) return a.divider and "" or S.Color(U.ConfText(a.confidence), a.blocked and "dim" or CONF[a.confidence]) end },
   }
-  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150,
+  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150, dropAnySize = true,
     isSelected = function(a) return view.sel ~= nil and a.key == view.sel end,
     onClick = function(a)
       if a.divider then return end
@@ -381,7 +381,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   function view:ToggleTool(k)
     local off, on, keys = P.Filters(UI.Settings()).off, {}, {}
     for _, key in ipairs(toolKeys) do
-      if A.Modules.On(KINDS[key].module) then keys[#keys + 1] = key; on[key] = not off[key] end
+      if P.KindOn(key) then keys[#keys + 1] = key; on[key] = not off[key] end
     end
     S.ChipClick(keys, on, chips, k)
     local now
@@ -436,7 +436,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     self.result = res
     local rows = build(res)
     self.rows = rows
-    local any = M.On("sniper") or M.On("crafts") or M.On("disenchant") or M.On("vendor")
+    local any = false
+    for _, k in ipairs(toolKeys) do any = any or P.KindOn(k) end
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
     local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
     local minP = P.MinProfit(s)
@@ -464,7 +465,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local filters = P.Filters(s)
     local firstTool, allOff = nil, true
     for _, k in ipairs(toolKeys) do
-      local shown = A.Modules.On(KINDS[k].module) and true or false
+      local shown = P.KindOn(k) and true or false
       chips[k]:SetShown(shown)
       chips[k]:SetLabel(string.format("%s %d", KINDS[k].chip, res.kinds[k] or 0))
       chips[k]:SetSelected(not filters.off[k])
@@ -490,7 +491,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = A.L["Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."]
+      msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start."]
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]

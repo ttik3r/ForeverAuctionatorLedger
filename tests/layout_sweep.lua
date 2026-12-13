@@ -137,6 +137,43 @@ local function modePass(ctx, cell, pro, opts)
             state("goldmaking plan detail long")
             plan.sel = nil; plan.list:RefreshSelection(); plan:ShowDetail(nil)
           end
+          -- FAL-455: a cooldown craft, a crate fill and a flip among the rows
+          do
+            local DMq, CDm, RSm, Fm, BW = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor, A.Blackwater
+            local kept = { quality = DMq.Quality, rows = CDm.Rows, rate = RSm.FavorRate, learn = RSm.LearnRows, crates = Fm.Crates,
+              flips = BW.Flips, candlesBW = A.DB.Get().candlesBW, minP = settings.planMinProfit, invest = settings.planInvest }
+            local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+            DMq.Quality = function(key, ...) if tonumber(key) == 9201 or tonumber(key) == 9203 then return steady end return kept.quality(key, ...) end
+            local crateID = 248692
+            assert(A.CrateData.CRATES[crateID], "crate data changed")
+            -- the Plan's Item column is 55 px at 840x498 (about 8 letters): short names stand in
+            local keptName = A.Market.NameOf
+            A.Market.NameOf = function(id, ...) if id == crateID then return "Ore" elseif id == 9203 then return "Bolt" end return keptName(id, ...) end
+            CDm.Rows = function()
+              return { { kind = "known", char = "A-Realm", name = "Ore",
+                itemID = 9201, ready = true, readyAt = 0, cost = 100, units = 1, profit = 28400, reagents = {} } }
+            end
+            RSm.FavorRate = function() return { name = "Merchant's Favor", gold = 10 } end
+            RSm.LearnRows = function() return { { itemID = 9401, status = "can", favor = 200, ah = 500000, profit = 10000 } } end
+            Fm.Crates = function()
+              return { { crateID = crateID, itemID = crateID, best = { itemID = 9301, qty = 5, name = "Fill" }, fill = 1000, cratePrice = 500, owned = 2,
+                favor = 100, favorSource = "learned" } }
+            end
+            A.DB.Get().candlesBW = { ["9203"] = { [1] = { c = 10000 } } }
+            BW.Flips = function()
+              return { count = 1, rows = { { key = "9203", itemID = 9203, dir = "toBW", buyAH = "faction", sellAH = "blackwater", buy = 1000, sell = 30000,
+                afterCut = 28500, cut = 0.05, profit = 27500, roi = 27.5, listed = 3, samples = 5, paired = 4, confidence = "high",
+                trust = { level = "medium", score = 70, checks = {} } } } }
+            end
+            settings.planMinProfit, settings.planInvest = 0, nil
+            A.Data.Changed(); plan:Refresh()
+            state("goldmaking plan feeds")
+            DMq.Quality, CDm.Rows, RSm.FavorRate, RSm.LearnRows, Fm.Crates = kept.quality, kept.rows, kept.rate, kept.learn, kept.crates
+            BW.Flips, A.DB.Get().candlesBW = kept.flips, kept.candlesBW
+            A.Market.NameOf = keptName
+            settings.planMinProfit, settings.planInvest = kept.minP, kept.invest
+            A.Data.Changed(); plan:Refresh()
+          end
         end
         if m[1] == "snipe" then
           -- FAL-421: Recommended with Min profit and Max price at their widest, then My list, where the boxes go

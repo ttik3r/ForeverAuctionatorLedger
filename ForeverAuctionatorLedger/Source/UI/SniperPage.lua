@@ -1541,8 +1541,8 @@ function UI.CreateSniperPage(parent, ctx)
   page.planView, page.plan = planView, planView.frame
 
   -- The selected action's tool: the Sniper hit, the Recommended row (a deal not checked live: Scan searches the top
-  -- recommendations), the craft row, the Disenchant row or the Vendor row (nothing is bought, crafted or posted from
-  -- here, and the current scan stays).
+  -- recommendations), the Flips row, the craft row, the Cooldowns list, the Disenchant row, the Vendor row or the Crates
+  -- list (nothing is bought, crafted or posted from here, and the current scan stays).
   function page:PlanGo(a)
     local t = a and a.target
     if not t then return end
@@ -1563,6 +1563,10 @@ function UI.CreateSniperPage(parent, ctx)
         if r.itemID == t.itemID then self:Select("pick", r, true); break end
       end
       self.plist:ScrollTo(function(r) return r.itemID == t.itemID end)
+    elseif t.kind == "flip" then
+      self:SetMode("snipe")
+      self:SetView("flips")
+      flist:ScrollTo(function(r) return r.key == t.key and r.dir == t.dir end)
     elseif t.kind == "craft" then
       self:SetMode("crafts")
       self.focus = function(r) return r.recipeID == t.recipeID end
@@ -1575,13 +1579,21 @@ function UI.CreateSniperPage(parent, ctx)
       UI.Settings().vendorView = nil -- the deals section, where the row is
       self:SetMode("vendor")
       vd.list:ScrollTo(function(r) return r.key == t.key end)
+    elseif t.kind == "cooldown" then
+      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Cooldowns list of Crafts
+      self:SetMode("crafts")
+      cooldowns.list:ScrollTo(function(r) return r.kind == "known" and r.char == t.char and r.name == t.name end)
+    elseif t.kind == "crate" then
+      UI.Settings().cratesView = nil -- the crates section, where the row is
+      self:SetMode("crates")
+      cr.list:ScrollTo(function(r) return r.crateID == t.itemID end)
     end
   end
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo(L["Buys, crafts, disenchants and vendor deals, best return per gold first, until your amount is used.\nNet = chance x (profit + cost) - cost - (1 - chance) x deposit x reposts\nReturn = net / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
-      L["Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest."])
+    self:SetInfo(L["Buys, crafts, cooldowns, crates, disenchants and vendor deals, best return per gold first, until your amount is used.\nNet = chance x (profit + cost) - cost - (1 - chance) x deposit x reposts\nReturn = net / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
+      L["Buys, crafts, cooldowns, crates, disenchants and vendor deals ranked by return on the gold you invest."])
   end
 
   local function mode() return UI.GoldMode(page) end
