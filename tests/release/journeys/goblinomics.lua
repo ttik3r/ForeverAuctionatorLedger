@@ -706,7 +706,7 @@ return {
 
   {
     name = "goblinomics-plan-top-row",
-    title = "The Plan's top row reads Invest, Min profit, Quick, Week and the gold on hand; an empty Invest plans with all of it",
+    title = "The Plan's top row reads Invest, Min profit and the gold on hand, the filter row under it Quick and Week; an empty Invest plans with all of it",
     covers = { "fal-367-plan-top-row" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -736,10 +736,20 @@ return {
         end
         if not P.expect(investLabel, "the Invest label is drawn") then return end
         local order = { { "Invest label", investLabel }, { "Invest box", pv.box }, { "Min profit box", pv.minBox },
-          { "Quick", pv.quick }, { "Week", pv.week }, { "gold on hand", pv.hint } }
+          { "gold on hand", pv.hint } }
         for i = 2, #order do
           P.expect(order[i][2]:GetLeft() >= right(order[i - 1][2]) - 0.5, order[i][1] .. " sits right of " .. order[i - 1][1])
         end
+        -- the filter row under it: the Filters label, Quick, Week, then a chip per tool
+        local filterLabel
+        for _, r in ipairs({ pv.frame:GetRegions() }) do
+          if r.GetText and P.Ids.plain(r:GetText() or ""):upper() == "FILTERS" then filterLabel = r end
+        end
+        if P.expect(filterLabel, "the Filters label is drawn") then
+          P.expect(pv.quick:GetLeft() >= right(filterLabel) - 0.5, "Quick sits right of the Filters label")
+        end
+        P.expect(pv.week:GetLeft() >= right(pv.quick) - 0.5, "Week sits right of Quick")
+        P.expect(pv.quick:GetTop() < pv.minBox:GetBottom() + 0.5, "the filter row sits under the top row")
         P.expect(math.abs(right(pv.hint) - right(pv.frame)) <= 3, "the gold on hand sits at the right end")
         P.expect(pv.hint:GetText():find("on hand", 1, true), "the right end says the gold is on hand", pv.hint:GetText())
         P.notSee("Reserve", "the top row has no Reserve")

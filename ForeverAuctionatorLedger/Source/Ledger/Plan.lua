@@ -39,6 +39,12 @@
 --            that leaves the most over the fills and the crates, and only when that is more than nothing. gold = the
 --            materials and crates not on hand, chance 1 (a turn-in pays), no deposit. A writ gives reputation, which
 --            nothing prices in gold: no writ action
+--   flips    Sniper Flips (Blackwater.Flips, FAL-455): an item cheaper on one AH than it resells for on the other, from the
+--            14-day medians at each: buy at the cheap AH, sell at the other after its cut, the units that pay on the
+--            selling AH's market (never more than the cheap side listed, at most P.FLIP_MAX). Not checked live:
+--            the plan only advises, the buying is the player's, by scanning at the buy-side AH. Confidence is the
+--            flip row's trust level (no trust = low), so the confidence floor hides the risky ones; the Sniper
+--            click opens Sniper > Flips. An item another action already buys is left out
 -- Supply and demand (P.UnitChance): the market (ctx.marketOf, DealMath) takes demand units a day; the k-th unit of
 -- yours on it (counting what you hold and list, then the crafts in the plan, then the buys) sells within the horizon
 -- with DealMath.Marginal, your own sell chance (SellChance) blended in by DealMath.OwnScale. So every unit you add
@@ -73,6 +79,7 @@ P.DEFAULT_HORIZON = "quick"
 
 P.KINDS = {
   buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = "Sniper", module = "sniper", buys = true },
+  flips = { label = L["Cross-AH flip"], chip = L["Flips"], color = "green", order = 2, tool = "Sniper", module = "sniper", buys = true },
   craft = { label = L["Craft and sell"], chip = L["Craft"], color = "orange", order = 3, tool = "Crafts", module = "crafts" },
   cooldown = { label = L["Cooldown craft"], chip = L["Cooldown"], color = "orange", order = 4, tool = "Crafts", module = "cooldowns", needs = "crafts" },
   de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 5, tool = "Disenchant", module = "disenchant", buys = true },
@@ -87,9 +94,10 @@ P.GONE = "gone" -- P.SeenOf: the item ScanDiff saw sold out since Auctionator's 
 P.MAX_SHARE = 0.25 -- of the amount on one item
 P.CRAFT_MAX = 50 -- crafts of one recipe
 P.CRATE_MAX = 50 -- crates of one kind
+P.FLIP_MAX = 20 -- units of one flip
 P.BLOCKED = { gold = L["over budget"], slots = L["no bag space"], share = L["over a quarter of the amount on one item"] }
 -- English, for CSV exports
-P.KIND_NAME = { buy = "Buy to resell", craft = "Craft and sell", cooldown = "Cooldown craft", de = "Buy to disenchant",
+P.KIND_NAME = { buy = "Buy to resell", flips = "Cross-AH flip", craft = "Craft and sell", cooldown = "Cooldown craft", de = "Buy to disenchant",
   vendor = "Buy to vendor", crates = "Fill crates" }
 P.BLOCKED_NAME = { gold = "over budget", slots = "no bag space", share = "over a quarter of the amount on one item" }
 
@@ -645,14 +653,65 @@ function P.FromCrates(rows, ctx)
           return L["Fill %d (%s each) for %d Merchant's Favor%s, worth %s: it buys recipes you can learn that cost more on the AH"]:format(
             n, U.CoinsShort(math.floor(per + 0.5)), n * favor, est and L[" (est.)"] or "", U.CoinsShort(value))
         end
-        local a = action({ kind = "crates", itemID = id, itemName = A.Market.NameOf(id)
-            or (c and ("Waylaid Crate: " .. A.CrateData.TIERS[c.tier] .. " " .. c.kind)) or nil,
+        -- the name without "Waylaid Crate:" (the Action column says it): a crate's full name is wider than the Item column
+        local name = A.Market.NameOf(id) or (c and (A.CrateData.TIERS[c.tier] .. " " .. c.kind)) or nil
+        local a = action({ kind = "crates", itemID = id, itemName = name and name:gsub("^Waylaid Crate:%s*", "") or nil,
           qty = n, gold = gold, cost = n * per, profit = value - n * per, chance = 1, slots = gold > 0 and 1 or 0, source = "crates",
           days = 1, confidence = est and "low" or "medium",
           parts = price and { { L["Materials"], n * fill }, { L["Crate"], n * price } } or { { L["Materials"], n * fill } },
           target = { kind = "crate", itemID = id }, why = whyIn(L), whyEn = whyIn(A.EN) }, {}) -- a turn-in has no AH cut
         out[#out + 1] = a
         if not ctx.keep or ctx.keep(a) then used = used + n * favor end
+      end
+    end
+  end
+  return out
+end
+
+-- Cross-AH flips (Blackwater.Flips rows: key, itemID, dir, buyAH, sellAH, buy, sell, afterCut, cut, listed, trust): buy at the
+-- cheap AH, sell on the other. The units sell on the selling AH's market (ctx.marketAt(itemID, sellAH), P.Inputs'): the
+-- first unit that pays up to the units the cheap side listed (1 when unknown, at most P.FLIP_MAX), each priced at the
+-- lower of the row's median after the cut and the market's price after it. The price is an earlier scan's, not checked
+-- live. ctx: FromBuys' (stop, ignoredItems, haveOf, queued, hours, depositOf, counts, keep) plus skip ({ [itemID] = true }:
+-- items another action buys). Confidence is the row's trust level, low without trust. Returns every flip action.
+function P.FromFlips(rows, ctx)
+  local out, stop, skip, hours = {}, ctx.stop or {}, ctx.skip or {}, ctx.hours or P.Hours()
+  local queued, counts, ignored = ctx.queued or {}, ctx.counts or {}, ctx.ignoredItems or {}
+  local function ahText(L, ah) return ah == "blackwater" and L["Blackwater"] or L["faction AH"] end
+  for _, r in ipairs(rows or {}) do
+    local id = r.itemID
+    if id and not stop[id] and not skip[id] and not ignored[id] and num(r.buy) and r.buy > 0 and num(r.afterCut) then
+      local m = ctx.marketAt and ctx.marketAt(id, r.sellAH)
+      if not (m and m.ok) then
+        countOnce(counts, id)
+      else
+        local sellNet = math.floor(math.min(r.afterCut, A.Market.AfterCut(m.buySell, nil, r.cut)))
+        local price = math.floor(r.buy + 0.5)
+        local dep = depositOf(ctx, id)
+        local k = (ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)
+        local units = math.min(P.FLIP_MAX, (num(r.listed) and r.listed >= 1) and math.floor(r.listed) or 1)
+        local n, sold, ev = marginalUnits(m, hours, price, units, false, k, sellNet, dep)
+        if n == 0 or ev < 0 then
+          countDropped(counts, id)
+        else
+          local trust = r.trust and r.trust.level
+          local cost = price * n
+          local function whyIn(L)
+            return L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s after the cut: %d%% sells within %s%s"]:format(
+              n, ahText(L, r.buyAH), U.CoinsShort(price), ahText(L, r.sellAH), U.CoinsShort(sellNet),
+              pct(sold / n), hoursText(hours, L),
+              r.trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. " " .. r.trust.score) or "")
+          end
+          local a = action({ kind = "flips", itemID = id, itemName = A.Market.NameOf(id) or L["Item %s"]:format(id), qty = n,
+            gold = cost, cost = cost, profit = sellNet * n - cost, chance = sold / n, slots = 1, source = "flips",
+            deposit = math.floor(dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand),
+            confidence = P.Level(trust),
+            parts = { { L["%d at %s"]:format(n, U.CoinsShort(price)), cost } },
+            target = { kind = "flip", itemID = id, key = r.key, dir = r.dir },
+            why = whyIn(L), whyEn = whyIn(A.EN) }, ctx, r.cut)
+          out[#out + 1] = a
+          if not ctx.keep or ctx.keep(a) then queued[id] = (queued[id] or 0) + n end
+        end
       end
     end
   end
@@ -849,6 +908,15 @@ function P.Finish(slow, inp)
   for id, a in pairs(hiddenVendors) do
     if not disenchanted[id] and not vendors[id] then take(a) end
   end
+  -- a flip buys at the cheap AH what no other shown action buys
+  if inp.flips then
+    local taken = {}
+    for id in pairs(bought) do taken[id] = true end
+    for id in pairs(disenchanted) do taken[id] = true end
+    for _, a in pairs(vendors) do taken[a.itemID] = true end
+    P.FromFlips(inp.flips, { stop = inp.stop or {}, ignoredItems = inp.ignoredItems, hours = inp.hours, depositOf = inp.depositOf,
+      marketAt = inp.marketAt, haveOf = inp.haveOf, queued = queued, counts = counts, keep = take, skip = taken })
+  end
   if inp.crates and inp.sinks then
     P.FromCrates(inp.crates, { sinks = inp.sinks, favorHeld = inp.favorHeld, haveOf = inp.haveOf, skip = bought, keep = take })
   end
@@ -862,7 +930,7 @@ function P.Finish(slow, inp)
   return R
 end
 
--- Everything at once. inp: { buys, picks, searched, seenOf, crafts, cooldowns, readyBy, de, vendor, crates, sinks,
+-- Everything at once. inp: { buys, picks, searched, seenOf, crafts, flips, marketAt, cooldowns, readyBy, de, vendor, crates, sinks,
 -- favorHeld, stop, marketOf, knows, deSkill, loop, batch, cut, hours, room, haveOf, depositOf, gold, slots, minProfit,
 -- filters, now }.
 function P.Build(inp)
@@ -915,24 +983,33 @@ function P.Inputs(db, now, opts)
   local SC = A.SellChance
   local stop = A.Results.StopList(db, now).byID
   local ah = opts.ah or A.Sniper.ResaleAH() -- crafts resell where the buys do: sell chance and cut at that one AH
-  local build = SC.Build(db, now, ah)
-  local chances = {}
-  local function chanceOf(id)
-    local c = chances[id or false]
-    if not c then
-      c = SC.Chance(id, { build = build, now = now, hours = hours })
-      chances[id or false] = c
+  -- the market of an item at an AH: built once per AH on its first use (a flip sells at the other one)
+  local atAH = {}
+  local function marketAt(id, at)
+    local e = atAH[at]
+    if not e then
+      e = { build = SC.Build(db, now, at), chances = {}, markets = {} }
+      atAH[at] = e
     end
-    return c
-  end
-  local markets = {}
-  local function marketOf(id)
-    local m = markets[id]
+    local m = e.markets[id]
     if not m then
-      m = DM.Market(DM.Quality(tostring(id), now, ah), chanceOf(id), opts.demandMult)
-      markets[id] = m
+      local c = e.chances[id or false]
+      if not c then
+        c = SC.Chance(id, { build = e.build, now = now, hours = hours })
+        e.chances[id or false] = c
+      end
+      m = DM.Market(DM.Quality(tostring(id), now, at), c, opts.demandMult)
+      e.markets[id] = m
     end
     return m
+  end
+  local function marketOf(id) return marketAt(id, ah) end
+  local flips
+  if A.Modules.On("sniper") and next(db.candlesBW or {}) then
+    flips = {}
+    for _, r in ipairs(A.Blackwater.Flips(db, now).rows) do
+      if r.itemID then flips[#flips + 1] = r end
+    end
   end
   local okL, loop = false, nil
   if A.Modules.On("crafts") then okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now) end
@@ -973,7 +1050,7 @@ function P.Inputs(db, now, opts)
   end
   return {
     crafts = opts.crafts, stop = stop, marketOf = marketOf, hours = hours, ignoredItems = db.ignoredItems,
-    cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks,
+    marketAt = marketAt, flips = flips, cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
     room = function(id) return A.Targets.Room(db, id, now) end,

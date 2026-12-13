@@ -17,7 +17,7 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for k in pairs(P.KINDS) do kinds[#kinds + 1] = k end
   table.sort(kinds)
-  eq(table.concat(kinds, ","), "buy,cooldown,craft,crates,de,vendor", "buy, craft, cooldown, crates, disenchant and vendor are the plan kinds")
+  eq(table.concat(kinds, ","), "buy,cooldown,craft,crates,de,flips,vendor", "buy, flips, craft, cooldown, crates, disenchant and vendor are the plan kinds")
   for k, d in pairs(P.KINDS) do eq(P.KIND_NAME[k] ~= nil and d.module ~= nil and d.tool ~= nil, true, k .. " has its CSV name, module and tool") end
 
   -- A market as DealMath.Market makes it: demand (units a day), listed, sell (what you hold or craft sells for, before the
@@ -561,13 +561,13 @@ return function(A, eq, fresh, NOW)
     eq(sinks[1].itemID, 9001, "the most gold per Favor first (80 copper vs 50)"); eq(sinks[1].gold, 20 * G, "worth its AH price")
     local function crate(o)
       o = o or {}
-      return { crateID = o.id or 701, itemID = o.id or 701, best = { itemID = 811, qty = 5 }, fill = o.fill or 2 * G, cratePrice = o.price == false and nil or (o.price or G),
+      return { crateID = o.id or 701, itemID = o.id or 701, best = { itemID = 811, qty = 5 }, fill = o.fill or 2 * G, cratePrice = (o.price ~= false) and (o.price or G) or nil,
         owned = o.owned or 2, favor = o.favor or 125, favorSource = o.src or "learned" }
     end
     local one = { { itemID = 9001, favor = 250, gold = 20 * G } }
     local function build(rows, extra)
       local inp = { now = NOW, gold = 1e9, slots = 99, cut = 0.05, hours = 48, crates = rows, sinks = one, haveOf = function(id) return id == 811 and 5 or 0 end }
-      for k, v in pairs(extra or {}) do inp[k] = v end
+      for k, v in pairs(extra or {}) do inp[k] = v or nil end
       return P.Build(inp)
     end
     local R = build({ crate() })
@@ -578,13 +578,14 @@ return function(A, eq, fresh, NOW)
     near(a.net, a.profit, "a turn-in pays: the net is the profit"); eq(a.chance, 1, "chance 1"); eq(a.deposit, 0, "no deposit")
     eq(a.sale, nil, "a turn-in has no AH cut"); eq(a.target.kind, "crate", "a click opens the crate"); eq(a.confidence, "medium", "a learned Favor: medium")
     eq(R.kinds.crates, 1, "the chip counts it")
+    eq(build({ crate({ id = 248682 }) }).actions[1].itemName, "Apprentice Herbs", "a crate is named without \"Waylaid Crate:\" (the Action column says it)")
     eq(build({ crate({ src = "estimate" }) }).actions[1].confidence, "low", "an estimated Favor: low")
     eq(#build({ crate({ src = "estimate" }) }, { filters = P.Filters({ planRisk = "medium" }) }).actions, 0, "hidden under the confidence floor")
     local off = build({ crate() }, { filters = P.Filters({ planKindsOff = { crates = true } }) })
     eq(#off.actions, 0, "the Crates chip off hides it"); eq(off.hidden, 1, "one hidden"); eq(off.kinds.crates, 1, "still counted")
     eq(#build({ crate() }, { sinks = { { itemID = 9002, favor = 250, gold = 5 * G } } }).actions, 0, "an unprofitable crate gives none")
     eq(#build({ crate() }, { sinks = {} }).actions, 0, "no recipe to spend the Favor on: none")
-    eq(#build({ crate() }, { sinks = nil }).actions, 0, "nor without the sinks")
+    eq(#build({ crate() }, { sinks = false }).actions, 0, "nor without the sinks")
     eq(#build({ crate({ owned = 0, price = false }) }).actions, 0, "a crate you neither hold nor can buy: none")
     local buy = build({ crate({ owned = 0 }) }).actions[1]
     eq(buy.gold, 2 * G + 2 * G, "unheld crates are bought: the fills you lack and the crates")
@@ -603,6 +604,72 @@ return function(A, eq, fresh, NOW)
     eq(table.concat(kinds2, ","), "buy", "a crate the plan already buys to resell is not filled too")
     local tight = build({ crate({ owned = 0 }) }, { gold = 3 * G })
     eq(#tight.steps, 0, "gold short of the fills and crates: not funded"); eq(#tight.rest, 1, "over budget")
+  end
+
+  -- ## Cross-AH flips (FAL-455): buy at the cheap AH, sell at the other on that AH's market, confidence from the row's trust
+  do
+    local asked = {}
+    local function at(m) return function(id, ah) asked[#asked + 1] = id .. "@" .. ah; return m end end
+    local function flip(o)
+      o = o or {}
+      local trust = { level = o.level or "high", score = 80 }
+      if o.trust == false then trust = nil end
+      return { key = tostring(o.id or 301), itemID = o.id or 301, dir = "toBW", buyAH = "faction", sellAH = "blackwater", buy = o.buy or G,
+        sell = 3 * G, afterCut = 28500, cut = 0.05, profit = 18500, listed = (o.listed ~= false) and (o.listed or 4) or nil, trust = trust }
+    end
+    local function build(rows, extra)
+      local inp = { now = NOW, gold = 1e9, slots = 99, cut = 0.05, hours = 48, flips = rows, marketAt = at(deep) }
+      for k, v in pairs(extra or {}) do inp[k] = v end
+      return P.Build(inp)
+    end
+    local R = build({ flip() })
+    eq(#R.actions, 1, "a flip that pays on the selling AH's market is an action"); local a = R.actions[1]
+    eq(a.kind, "flips", "the flips kind"); eq(a.itemID, 301, "of the item"); eq(a.qty, 4, "the units the cheap side listed")
+    eq(a.cost, 4 * G, "cost = the units at the cheap AH's price"); eq(a.gold, 4 * G, "gold the same")
+    eq(a.profit, 4 * 28500 - 4 * G, "profit = the selling AH's price after its cut, less the cost")
+    eq(a.chance, 1, "a deep market sells them"); eq(a.confidence, "high", "the row's trust level is the confidence")
+    eq(a.target.kind, "flip", "a click opens the flip"); eq(a.target.key, "301", "its row"); eq(a.target.dir, "toBW", "and direction")
+    eq(a.source, "flips", "source"); eq(R.kinds.flips, 1, "the chip counts it")
+    eq(asked[1], "301@blackwater", "the market asked is the selling AH's")
+    eq(P.KINDS.flips.tool, "Sniper", "the button opens Sniper")
+    -- the why names both AHs and the price
+    eq(a.whyEn:find("Buy 4 at faction AH for", 1, true) ~= nil and a.whyEn:find("resell at Blackwater for", 1, true) ~= nil
+      and a.whyEn:find("trust high 80", 1, true) ~= nil, true, "the why names the buy and sell AH and the trust: " .. a.whyEn)
+    -- trust is the confidence: low trust (or none) is low and the floor hides it
+    eq(build({ flip({ level = "low" }) }).actions[1].confidence, "low", "low trust: low confidence")
+    eq(build({ flip({ trust = false }) }).actions[1].confidence, "low", "no trust reading: low")
+    eq(build({ flip({ level = "medium" }) }).actions[1].confidence, "medium", "medium trust: medium")
+    local floor = build({ flip({ id = 301, level = "low" }), flip({ id = 302, level = "medium" }) }, { filters = P.Filters({ planRisk = "medium" }) })
+    eq(#floor.actions, 1, "Medium+ hides the low-trust flip"); eq(floor.actions[1].itemID, 302, "and keeps the medium one")
+    eq(floor.hidden, 1, "counted as hidden"); eq(floor.kinds.flips, 1, "the chip counts the ones at or over the floor")
+    local off = build({ flip() }, { filters = P.Filters({ planKindsOff = { flips = true } }) })
+    eq(#off.actions, 0, "the Flips chip off hides it"); eq(off.hidden, 1, "one hidden"); eq(off.kinds.flips, 1, "still counted")
+    -- the units: 1 when the cheap side's count is unknown, at most P.FLIP_MAX
+    eq(build({ flip({ listed = false }) }).actions[1].qty, 1, "unknown listed: one unit")
+    eq(build({ flip({ listed = 500 }) }).actions[1].qty, P.FLIP_MAX, "never more than P.FLIP_MAX")
+    -- the units stop where the selling AH's market is full: it takes 1 a day, so a 4th unit does not pay
+    local thin = build({ flip({ listed = 30 }) }, { marketAt = at(market({ demand = 1, sell = 3 * G, listed = 0 })) }).actions[1]
+    eq(thin == nil or thin.qty < 30, true, "a thin market takes fewer units than the cheap side lists")
+    -- no price data at the selling AH, or a price there that does not pay: none, counted
+    local bad = market(); bad.ok = false
+    local none = build({ flip() }, { marketAt = at(bad) })
+    eq(#none.actions, 0, "no trusted market at the selling AH: no action"); eq(none.noData, 1, "counted")
+    eq(#build({ flip() }, { marketAt = at(market({ sell = G / 2, buySell = G / 2 })) }).actions, 0, "a selling price under the buy price: none")
+    eq(#build({ flip() }, { stop = { [301] = true } }).actions, 0, "an item on the stop list gets no flip")
+    eq(#build({ flip() }, { ignoredItems = { [301] = true } }).actions, 0, "nor an ignored item")
+    eq(#build({ flip({ buy = 3 * G }) }).actions, 0, "a buy price over the selling price after the cut (3g for 2.85g): none")
+    -- one purchase per item: a Sniper hit, a disenchant or a vendor deal of the item that stands wins
+    local hit = { itemID = 301, itemName = "Item", unitPrice = G, qty = 1, units = 1, commodity = true, score = 30, trustLevel = "high" }
+    local kinds = function(res) local t = {}; for _, x in ipairs(res.actions) do t[#t + 1] = x.kind end; return table.concat(t, ",") end
+    eq(kinds(build({ flip() }, { marketOf = function() return deep end, buys = { hit } })), "buy", "a Sniper hit of the item wins over its flip")
+    eq(kinds(build({ flip() }, { vendor = { { key = "301", itemID = 301, itemName = "Item", kind = "under", price = G, vendor = 2 * G, profit = G } } })),
+      "vendor", "a vendor deal of the item wins over its flip")
+    -- a hidden hit leaves the item to the flip
+    local hid = build({ flip() }, { marketOf = function() return deep end, buys = { hit }, filters = P.Filters({ planKindsOff = { buy = true } }) })
+    eq(kinds(hid), "flips", "a hit the filters hide does not block the flip")
+    -- the flip's units sell behind the held ones: 200 held, a market taking 1 a day
+    local held = build({ flip() }, { haveOf = function() return 200 end, marketAt = at(market({ demand = 1, listed = 0 })) })
+    eq(#held.actions, 0, "units behind a stock the market takes weeks to sell: none")
   end
 
   -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)
@@ -809,6 +876,7 @@ return function(A, eq, fresh, NOW)
     eq(cds(cdPlan(NOW + 601, { planKindsOff = { cooldown = true } })), 0, "the chip off: hidden through the settings")
     db.settings.planKindsOff = nil
     A.Cooldowns.Record(db, me, 18560, "Mooncloth", 4 * 86400, NOW + 700, 4 * 86400)
+    A.Data.Changed() -- the recipe scan that records it ends with Changed
     eq(cds(cdPlan(NOW + 701)), 0, "crafted again: the cooldown runs and the action is gone")
     A.Crafting.Chains, GetSpellBaseCooldown = realChains, realBase
 
@@ -826,9 +894,10 @@ return function(A, eq, fresh, NOW)
       return P.Refresh(db, NOW + 800, { char = char, settings = db.settings, range = "30d", gold = 50 * G, buys = function() return {} end })
     end
     local function crateOf(R) for _, a in ipairs(R.actions) do if a.kind == "crates" then return a end end end
+    A.Data.Changed() -- the cached hour holds the plan without Favor
     local cr = crateOf(crates())
     eq(cr ~= nil and cr.qty, 2, "Refresh reads the crates and what their Favor buys into the plan")
-    eq(cr.gold, 6 * G, "funded from the gold on hand (no fill items held)")
+    eq(cr.gold, 4 * G, "funded from the gold on hand: the two fills (no fill items held); the two crates are held")
     held = 125
     eq(crateOf(crates()).qty, 1, "the Favor in hand is read on every refresh, not kept with the cached hour")
     held = 0
@@ -840,6 +909,45 @@ return function(A, eq, fresh, NOW)
     A.Modules.Set("recipes", true)
     RS.FavorRate, RS.LearnRows, F.Crates = realRate, realLearn, realCrates
     if FR then FR.FavorHeld = realHeld else A.FavorRec = nil end
+  end
+
+  -- ## Flips through P.Refresh (FAL-455): the Blackwater flip rows are read once per cached hour, only with Sniper on and
+  -- Blackwater prices
+  do
+    fresh()
+    db = A.DB.Get()
+    local B = A.Blackwater
+    local realFlips, calls = B.Flips, 0
+    B.Flips = function()
+      calls = calls + 1
+      return { count = 2, rows = {
+        { key = "301", itemID = 301, dir = "toBW", buyAH = "faction", sellAH = "blackwater", buy = G, sell = 3 * G, afterCut = 28500, cut = 0.05,
+          profit = 18500, listed = 2, trust = { level = "medium", score = 70 } },
+        { key = "pet", name = "Pet", dir = "toHome", buyAH = "blackwater", sellAH = "faction", buy = G, sell = 3 * G, afterCut = 28500, cut = 0.05,
+          profit = 18500, listed = 2 } } }
+    end
+    local function flips(at)
+      local R = P.Refresh(db, at, { char = char, settings = db.settings, range = "30d", gold = 50 * G, buys = function() return {} end })
+      local list = {}
+      for _, a in ipairs(R.actions) do if a.kind == "flips" then list[#list + 1] = a end end
+      return list, R
+    end
+    local t = NOW + 3 * 3600
+    eq(#flips(t), 0, "no Blackwater prices: no flips"); eq(calls, 0, "and the flip rows are not computed")
+    db.candlesBW = { ["301"] = { [1] = { c = G } } }
+    local list, R = flips(t + 3600)
+    eq(#list, 1, "Refresh reads the flips into the plan"); eq(calls, 1, "once")
+    eq(list[1].itemID, 301, "the item"); eq(list[1].qty, 2, "the units the cheap side listed"); eq(list[1].confidence, "medium", "the row's trust")
+    eq(R.kinds.flips, 1, "the chip counts it; a row without an item id (a pet) is left out")
+    flips(t + 3600); eq(calls, 1, "a second refresh within the hour reuses them")
+    db.settings.planRisk = "high"
+    eq(#flips(t + 3600), 0, "High confidence hides the medium-trust flip, with no new reading"); eq(calls, 1, "the rows stay cached")
+    db.settings.planRisk = nil
+    A.Modules.Set("sniper", false)
+    eq(#flips(t + 7200), 0, "Sniper off: no flips"); eq(calls, 1, "and none read")
+    A.Modules.Set("sniper", true)
+    B.Flips = realFlips
+    db.candlesBW = nil
   end
   DM.Quality = quality
 end

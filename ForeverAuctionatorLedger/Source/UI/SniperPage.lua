@@ -1370,8 +1370,8 @@ function UI.CreateSniperPage(parent, ctx)
   page.planView, page.plan = planView, planView.frame
 
   -- The selected action's tool: the Sniper hit, the Recommended row (a deal not checked live: Scan searches the top
-  -- recommendations), the craft row, the Disenchant row or the Vendor row (nothing is bought, crafted or posted from
-  -- here, and the current scan stays).
+  -- recommendations), the Flips row, the craft row, the Cooldowns list, the Disenchant row, the Vendor row or the Crates
+  -- list (nothing is bought, crafted or posted from here, and the current scan stays).
   function page:PlanGo(a)
     local t = a and a.target
     if not t then return end
@@ -1384,6 +1384,10 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetMode("snipe")
       self:SetView("picks")
       self.plist:ScrollTo(function(r) return r.itemID == t.itemID end)
+    elseif t.kind == "flip" then
+      self:SetMode("snipe")
+      self:SetView("flips")
+      flist:ScrollTo(function(r) return r.key == t.key and r.dir == t.dir end)
     elseif t.kind == "craft" then
       self:SetMode("crafts")
       self.focus = function(r) return r.recipeID == t.recipeID end

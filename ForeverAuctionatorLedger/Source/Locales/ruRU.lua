@@ -681,6 +681,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Craft and sell"] = "Создать и продать"
   L["Buy to disenchant"] = "Купить и распылить"
   L["Buy to vendor"] = "Купить для торговца"
+  L["Cross-AH flip"] = "Перепродажа между АД"
+  L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s after the cut: %d%% sells within %s%s"] = "Купить %d (%s) по %s за штуку по прежним сканированиям, вживую не проверено, и перепродать (%s) за %s после комиссии: %d%% продаётся за %s%s"
   L["Cooldown craft"] = "Создать (перезарядка)"
   L["Cooldown"] = "Перезарядка"
   L["Fill crates"] = "Заполнить ящики"

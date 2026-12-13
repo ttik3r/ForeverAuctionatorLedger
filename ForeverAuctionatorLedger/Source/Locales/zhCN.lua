@@ -681,6 +681,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Craft and sell"] = "制造出售"
   L["Buy to disenchant"] = "买入分解"
   L["Buy to vendor"] = "买入卖商人"
+  L["Cross-AH flip"] = "跨拍卖行倒卖"
+  L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s after the cut: %d%% sells within %s%s"] = "买入%d件，在%s，每件%s（按以往扫描，未实时核对），再在%s以%s转售（扣除佣金后）：%d%%在%s内售出%s"
   L["Cooldown craft"] = "冷却制造"
   L["Cooldown"] = "冷却"
   L["Fill crates"] = "填充箱子"
