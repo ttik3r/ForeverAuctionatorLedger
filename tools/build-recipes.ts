@@ -6,8 +6,11 @@
 //
 // Upstreams:
 //   - Wago DB2 CSVs of the WoW: Forever client (product wowf), build WAGO_BUILD: which recipe items exist in
-//     Forever, their profession and skill, the spell each teaches, its product and materials. Game data is
-//     Blizzard's; wago.tools serves the CSVs for public use.
+//     Forever, their profession and skill, the spell each teaches, its product and materials, the faction and
+//     standing a recipe item needs (ItemSparse, Faction), and the profession spells no recipe item teaches, with
+//     their skill-up colours (SkillLineAbility): those the trainer teaches. The client has no trainer table (the
+//     skill a trainer asks and its price are not in it). Game data is Blizzard's; wago.tools serves the CSVs for
+//     public use.
 //   - nexus-devs/wow-classic-items (MIT, Copyright (c) 2019 Nakroma) data/json/data.json at NEXUS_SHA: vendor
 //     price and quest of Classic recipes.
 //   - shagu/pfQuest (MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu)) db files at PFQUEST_SHA: the vendors and
@@ -24,7 +27,7 @@ const FOREVER_MIN_ID = 248000;
 const MAX_VENDORS = 3;
 const MAX_MOBS = 3;
 
-const WAGO_TABLES = ["Item", "ItemSparse", "ItemXItemEffect", "ItemEffect", "SpellEffect", "SpellReagents"];
+const WAGO_TABLES = ["Item", "ItemSparse", "ItemXItemEffect", "ItemEffect", "SpellEffect", "SpellReagents", "SkillLineAbility", "Faction"];
 const PF_FILES = ["items.lua", "units.lua", "quests.lua", "enUS/units.lua", "enUS/zones.lua"];
 
 // Skill line -> profession name as the client's profession window names it (Recorder/Recipes.lua stores that).
@@ -85,11 +88,15 @@ type NexusItem = { itemId: number; class: string; source?: { category: string; c
 type Row = {
   id: number; prof: number; skill: number; kind: string; spell: number; out?: number; outQty?: number;
   reagents?: number[]; cost?: number; vendors?: number[]; mobs?: [number, number][]; mobCount?: number; quest?: number;
+  faction?: number; rep?: number;
 };
+// A spell a profession trainer teaches: its skill-up colours are SkillLineAbility's yellow (TrivialSkillLineRankLow) and
+// grey (TrivialSkillLineRankHigh); the client's tables have no skill the trainer asks or price.
+type Trainer = { spell: number; prof: number; yellow: number; grey: number; out: number; outQty: number; reagents: number[] };
 
 async function build() {
   await fetchAll(Object.entries(urls).map(([key, url]) => ({ pin: pinOf(key), key, url })));
-  const [item, sparse, ixe, ie, se, sr] = await Promise.all(WAGO_TABLES.map(async t => csv(await text(`wago/${t}.csv`))));
+  const [item, sparse, ixe, ie, se, sr, sla, fac] = await Promise.all(WAGO_TABLES.map(async t => csv(await text(`wago/${t}.csv`))));
   const nexus = JSON.parse(await text("nexus/data.json")) as NexusItem[];
   const pfItems = lua(await text("pf/items.lua")) as unknown as ById<PfItem>;
   const pfUnits = lua(await text("pf/units.lua")) as unknown as ById<PfUnit>;
@@ -119,6 +126,8 @@ async function build() {
   const nex = new Map<number, NexusItem>();
   for (const x of nexus) if (x.class === "Recipe") nex.set(x.itemId, x);
 
+  const factionName = new Map(fac.map(r => [r.ID, r.Name_lang]));
+  const factionsUsed = new Set<number>();
   const rows: Row[] = [];
   const skipped: Record<string, number> = {};
   const skip = (why: string) => { skipped[why] = (skipped[why] || 0) + 1; };
@@ -129,6 +138,11 @@ async function build() {
     const id = Number(s.ID), spell = learns.get(s.ID);
     if (!spell) { skip("teaches no spell"); continue; }
     const row: Row = { id, prof: PROF_LIST.indexOf(prof) + 1, skill: Number(s.RequiredSkillRank) || 0, kind: "", spell: Number(spell) };
+    if (Number(s.MinFactionID) > 0 && factionName.has(s.MinFactionID)) {
+      row.faction = Number(s.MinFactionID);
+      row.rep = Number(s.MinReputation) + 1; // the client's standing id: 1 Hated .. 8 Exalted (the item stores it from 0)
+      factionsUsed.add(row.faction);
+    }
     const made = creates.get(spell);
     if (made) [row.out, row.outQty] = made;
     const mats = reagents.get(spell);
@@ -157,6 +171,21 @@ async function build() {
     rows.push(row);
   }
   rows.sort((a, b) => a.id - b.id);
+
+  // Trainer spells: a profession spell no recipe item teaches (not the ones learned with the profession, AcquireMethod
+  // 1) that makes an item from materials and has skill-up colours.
+  const taught = new Set(learns.values());
+  const inClient = new Set(sparse.map(s => Number(s.ID)));
+  const trainers = new Map<number, Trainer>();
+  for (const a of sla) {
+    const prof = PROFS[a.SkillLine];
+    if (!prof || a.AcquireMethod !== "0" || taught.has(a.Spell) || trainers.has(Number(a.Spell))) continue;
+    const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
+    const made = creates.get(a.Spell), mats = reagents.get(a.Spell);
+    if (made && !inClient.has(made[0])) { skip("product is not an item in the Forever client"); continue; }
+    if (!made || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
+    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, out: made[0], outQty: made[1], reagents: mats });
+  }
 
   // NPCs the rows name (vendors, mobs, quest givers), with the zone they are seen in most.
   const npcIds = new Set<number>();
@@ -200,11 +229,19 @@ async function build() {
   L.push(`-- labels them "Classic data" until the recipe is seen at a vendor in game.`);
   L.push(`-- recipes[recipe itemID] = { profession (index into profs), skill to learn, kind (v vendor, d drop, q quest,`);
   L.push(`--   f new in Forever), spell taught (the recipe id), product itemID, units per craft, materials { itemID, count, ... },`);
-  L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop %, ... }, mobs that drop it in all, quest id }`);
+  L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop %, ... }, mobs that drop it in all, quest id,`);
+  L.push(`--   faction id the recipe item needs (a key of A.RecipeFactions), standing it needs (1 Hated .. 8 Exalted, the client's id) }`);
+  L.push(`-- trainer[spell] = { profession, yellow (skill where an orange craft stops: SkillLineAbility's`);
+  L.push(`--   TrivialSkillLineRankLow), grey (no skill-ups from here, TrivialSkillLineRankHigh), product itemID, units per craft,`);
+  L.push(`--   materials { itemID, count, ... } }: profession spells no recipe item teaches. The client has no trainer table, so the`);
+  L.push(`--   skill a trainer asks and its price are not here (Ledger/RecipeSources.lua estimates the skill from the colours).`);
+  L.push(`-- A.RecipeFactions[faction id] = faction name (English), for the factions recipe items need: small, kept outside the`);
+  L.push(`--   built table so the reputation recorder never builds it.`);
   L.push(`-- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.`);
   L.push(`-- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with`);
   L.push(`-- the module off never holds it.`);
   L.push(`local A = AHLedger`);
+  L.push(`A.RecipeFactions = { ${[...factionsUsed].sort((a, b) => a - b).map(id => `[${id}] = ${q(factionName.get(String(id))!)}`).join(", ")} }`);
   L.push(`A.RecipeDataBuild = function()`);
   L.push(`return {`);
   L.push(`  build = ${q(WAGO_BUILD)},`);
@@ -216,10 +253,14 @@ async function build() {
     const f = [num(r.prof), num(r.skill), q(r.kind), num(r.spell), num(r.out), num(r.outQty),
       r.reagents ? `{${r.reagents.join(",")}}` : "nil", num(r.cost),
       r.vendors ? `{${r.vendors.join(",")}}` : "nil",
-      r.mobs ? `{${r.mobs.flat().join(",")}}` : "nil", num(r.mobCount), num(r.quest)];
+      r.mobs ? `{${r.mobs.flat().join(",")}}` : "nil", num(r.mobCount), num(r.quest), num(r.faction), num(r.rep)];
     while (f.length && f[f.length - 1] === "nil") f.pop();
     L.push(`[${r.id}]={${f.join(",")}},`);
   }
+  L.push(`  },`);
+  L.push(`  trainer = {`);
+  for (const t of [...trainers.values()].sort((a, b) => a.spell - b.spell))
+    L.push(`[${t.spell}]={${t.prof},${t.yellow},${t.grey},${t.out},${t.outQty},{${t.reagents.join(",")}}},`);
   L.push(`  },`);
   L.push(`  npcs = {`);
   for (const [id, name, zone, fac] of npcs) L.push(`[${id}]={${q(name)},${zone},${q(fac)}},`);
@@ -234,7 +275,7 @@ async function build() {
   writeFileSync(out, body);
   const kinds: Record<string, number> = {};
   for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
-  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${npcs.length} NPCs, ${body.length} bytes`);
+  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${trainers.size} trainer spells, ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
   console.log(`left out: ${JSON.stringify(skipped)}`);
   writeNoDisenchant(item, sparse);
 }

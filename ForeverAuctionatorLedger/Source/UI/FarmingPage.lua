@@ -94,6 +94,20 @@ local function assessor(now, quality, memo)
     return info
   end
 end
+
+-- The memo of those reads, one per item for as long as the price database (History.Stamp: a scan moves it) and the day
+-- stay the same; What to gather and Materials share it, so a scan or midnight makes both read again.
+local function assessReads(page, now)
+  local H, M = A.History, A.Market
+  local stamp = H and H.Stamp and H.Stamp() or 0
+  local today = M.DayOf(now, M.Day0())
+  local memo = page.assessMemo
+  if not (memo and memo.stamp == stamp and memo.today == today) then
+    memo = { stamp = stamp, today = today, reads = {} }
+    page.assessMemo = memo
+  end
+  return memo.reads
+end
 -- The Classic drop data (A.DropSources, Ledger/DropSources.lua), nil when it is missing or has no data.
 local function dropData()
   local DS = A.DropSources
@@ -861,15 +875,15 @@ function UI.CreateFarmingPage(parent, ctx)
       list:SetRows(rows)
     else
       local Mk = A.Market
+      local now = time() -- the reads follow a scan or midnight (assessReads), not the loot data's age
       local function quality(id)
-        local ok, q = pcall(A.DealMath.Quality, id, D.now)
+        local ok, q = pcall(A.DealMath.Quality, id, now)
         return ok and q or nil
       end
-      D.assess = D.assess or {} -- one market read per item for the life of this data
       local W = F.WhatToGather(D.G, sc, {
-        price = function(id) return Mk.HeldValue(tostring(id), D.now, A.DB.Get()) end,
+        price = function(id) return Mk.HeldValue(tostring(id), now, A.DB.Get()) end,
         demand = function(id) local q = quality(id); return q and q.demand or nil end,
-        assess = assessor(D.now, quality, D.assess) })
+        assess = assessor(now, quality, assessReads(self, now)) })
       local rows = {}
       for _, r in ipairs(W.here) do r.here = true; rows[#rows + 1] = itemRow(r.itemID, r) end
       if #W.elsewhere > 0 then rows[#rows + 1] = { span = "item", noIcon = true } end
@@ -1154,16 +1168,11 @@ function UI.CreateFarmingPage(parent, ctx)
       end
       return lastQ
     end
-    -- the market read behind 7d and Confidence: one per item for as long as the price database and the day stay
-    local stamp = H and H.Stamp() or 0
-    local memo = self.assessMemo
-    if not (memo and memo.stamp == stamp and memo.today == today) then
-      memo = { stamp = stamp, today = today, reads = {} }
-      self.assessMemo = memo
-    end
+    -- the market read behind 7d and Confidence: shared with What to gather, one per item (assessReads)
+    local reads = assessReads(self, now)
     c = { items = items, now = now, rows = F.Gatherables(items, {
       afterCut = M.AfterCut,
-      assess = assessor(now, quality, memo.reads),
+      assess = assessor(now, quality, reads),
       price = function(id) local q = quality(id); return q and q.current end,
       demand = function(id) local q = quality(id); return q and q.demand end,
       normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
