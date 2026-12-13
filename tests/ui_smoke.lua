@@ -2247,6 +2247,11 @@ do -- Activity columns: right-click a header hides one (saved; hiding the sorted
   checkNoErrors("activity columns")
 end
 do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no flip tooltip line
+  -- The range is All while the feed counts are compared: on 30d a seeded sale near the edge leaves the range as the
+  -- clock ticks, and a few more seconds before this block made the counts differ (FAL-436).
+  local savedRange = A.UI.Range()
+  A.UI.SetRange("all"); A.UI.ChangedNow()
+  local all = feedCount()
   local function flipHeader()
     for _, b in ipairs(ap.feed.headers) do if b.col.key == "flipNet" then return b end end
   end
@@ -2273,6 +2278,7 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
   A.Mode.Set(false); tickSeconds(0.3); checkNoErrors("activity back to Ledger")
   check(not ap.flipsOnly and ap.feed.sortKey == "t" and feedCount() == all, "leaving Goblinomics must clear the flips filter and sort")
   check(not visibleButton("Flips") and not flipHeader():IsVisible() and view.page == "activity", "Flips chip or column stayed after leaving Goblinomics")
+  A.UI.SetRange(savedRange); A.UI.ChangedNow()
 end
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
