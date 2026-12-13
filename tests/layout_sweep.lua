@@ -127,6 +127,26 @@ local function modePass(ctx, cell, pro, opts)
           settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView = minKept, maxKept, viewKept
           page:Refresh()
         end
+        if m[1] == "crafts" and A.Modules.On("recipes") then
+          -- FAL-440: Can learn with All recipes, then with the profession of the longest label picked: the Source
+          -- column's "AH, <source>" and the profession button in every locale
+          local settings, page = A.UI.Settings(), view.pages.goldmaking
+          local scopeKept, profKept, openKept = settings.learnScope, settings.learnProf, page.learnOpen
+          page.learnOpen, settings.learnScope, settings.learnProf = true, "all", nil
+          page:Refresh()
+          state("goldmaking crafts all recipes")
+          local longest
+          for _, r in ipairs(page.learn and page.learn.all or {}) do
+            if not longest or #r.prof > #longest then longest = r.prof end
+          end
+          if longest then
+            settings.learnProf = longest
+            page:Refresh()
+            state("goldmaking crafts all recipes " .. longest)
+          end
+          page.learnOpen, settings.learnScope, settings.learnProf = openKept, scopeKept, profKept
+          page:Refresh()
+        end
       end
     end
   end

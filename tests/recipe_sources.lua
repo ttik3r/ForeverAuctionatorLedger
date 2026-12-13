@@ -152,6 +152,30 @@ return function(A, eq, fresh, NOW)
   eq(fq.price, 900, "the AH wins when cheaper than the Favor")
   eq(RS.Quote(db, favRobe, buy, buy, nil, nil).price, nil, "no crate rate: the Favor has no gold price")
   eq(RS.Price({ cost = 500 }, nil, 300), 300, "Favor gold cheaper than the vendor's gold")
+  -- RS.FavorRate: the cheapest crate fill's gold per Favor, the currency's name, kept RS.FAVOR_TTL seconds per db
+  do
+    local favorKept, currencyKept = A.Favor, _G.C_CurrencyInfo
+    local crates = { { perFavor = 250 } }
+    A.Favor = { CURRENCY = 3402, Crates = function() return crates end }
+    _G.C_CurrencyInfo = { GetCurrencyInfo = function(id) return id == 3402 and { name = "Favor marchand" } or nil end }
+    local fdb = {}
+    local rate = RS.FavorRate(fdb, 1000)
+    eq(rate and rate.gold, 250, "a priced crate gives its gold per Favor")
+    eq(rate and rate.name, "Favor marchand", "the currency's name as the client gives it")
+    crates = { { perFavor = 400 } }
+    eq(RS.FavorRate(fdb, 1000 + RS.FAVOR_TTL - 1), rate, "kept within the cache time")
+    eq(RS.FavorRate(fdb, 1000 + RS.FAVOR_TTL).gold, 400, "computed again after it")
+    eq(RS.FavorRate({}, 1000 + RS.FAVOR_TTL).gold, 400, "another db computes its own")
+    _G.C_CurrencyInfo = { GetCurrencyInfo = function() return nil end }
+    eq(RS.FavorRate({}, 5000).name, "Merchant's Favor", "the English name when the client has none")
+    _G.C_CurrencyInfo = nil
+    eq(RS.FavorRate({}, 5000).name, "Merchant's Favor", "and without C_CurrencyInfo")
+    crates = { { perFavor = nil } }
+    eq(RS.FavorRate({}, 5000), nil, "no crate priced: no rate")
+    crates = {}
+    eq(RS.FavorRate({}, 5000), nil, "no crate at all: no rate")
+    A.Favor, _G.C_CurrencyInfo = favorKept, currencyKept
+  end
   prices[robe.reagents[1][1]] = nil
   q = RS.Quote(db, robe, buy, buy, function() return 2500 end)
   eq(q.profit, nil, "a material without a price: no profit")
@@ -229,7 +253,7 @@ return function(A, eq, fresh, NOW)
   eq(found and found.source, "Drop", "the list names the source in a word; the tooltip has the whole line")
   local above = by[2601]
   eq(above and above.status, "skill", "a Tailoring recipe above A's skill is listed, as a skill A still needs")
-  eq(above and above.who, "A: 50 of " .. RS.Static(2601).skill, "it names the best skill against the one it needs")
+  eq(above and above.who, "A 50/" .. RS.Static(2601).skill, "it names the best skill against the one it needs")
   eq(above and above.best and above.best.skill, 50, "and keeps that best skill for the tooltip")
   eq(above and above.source, "AH, Drop", "a recipe item with an AH price can be bought there too")
   eq(above and above.ah, 2500, "the row keeps the AH price")

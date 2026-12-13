@@ -1218,7 +1218,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."] = "你的角色都不會的 %d 個配方（任何專業），依每次製造利潤排序（扣 %.0f%% 手續費後）。\n誰：現在誰能學，你的最高技能和所需技能，或新專業。\n來源：配方在拍賣場有售時為拍賣場，否則為商人、掉落、任務或訓練師，其後是所需聲望。\n技能 ~N：訓練師配方的技能為估算值。\n回本：賺回配方價格所需的製造次數。\n灰色：原版經典資料，直到你在商人處見到該配方。"
   L["%d recipes you could get, %d pay for themselves."] = "你可取得 %d 個配方，%d 個能回本。"
   L["AH, %s"] = "拍賣場，%s"
-  L["%s: %d of %d"] = "%s：%d / %d"
+  L["%s %d/%d"] = "%s %d/%d"
   L["New profession"] = "新專業"
   L["Climb"] = "練級"
   L["Climb from %d to %d: %s"] = "從 %d 練到 %d：%s"
