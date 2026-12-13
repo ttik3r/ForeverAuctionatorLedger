@@ -68,18 +68,6 @@ local function star(parent)
   return t
 end
 
--- Item class id (Enum.ItemClass) for the category filter; nil while the client does not know the item.
-local function classOf(itemID)
-  if not itemID then return nil end
-  if C_Item and C_Item.GetItemInfoInstant then
-    local ok, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, itemID)
-    if ok and class then return class end
-  end
-  local ok, _, _, _, _, _, _, _, _, _, _, class = pcall(GetItemInfo, itemID)
-  return ok and class or nil
-end
-R.ClassOf = classOf
-
 -- Category menu: label and Enum.ItemClass id.
 R.CATEGORIES = {
   { 7, L["Trade goods"] }, { 0, L["Consumables"] }, { 4, L["Armor"] }, { 2, L["Weapons"] }, { 3, L["Gems"] },
@@ -230,6 +218,7 @@ function UI.CreateMarketResults(parent, mv)
   -- ## Columns -------------------------------------------------------------------
   -- res.pos[key] = { off, w }: right offset and width of a column that is shown; the name takes what is left.
   res.pos = {}
+  res.pending, res.pendingIDs = 0, {} -- items a filter held back for lack of item info (the last Build): how many, and which ids
   res.nameRight = 8
   local function arrangeCols()
     -- The chip sits under the column name so it doesn't take width from the item names or the other columns.
@@ -489,37 +478,48 @@ function UI.CreateMarketResults(parent, mv)
     return d
   end
 
-  -- The search filters of the page as M.MatchesFilter reads them; q: the search text (Exact name needs it).
+  -- The search filters of the page as M.MatchesFilter reads them; q: the search text (Exact name needs it). A range typed
+  -- the wrong way round (at least 50, at most 40) is the range between the two.
   local function filterSpec(q)
     local f = { cat = mv.cat, sub = mv.sub, quality = mv.fQuality, reqMin = mv.fReqMin, reqMax = mv.fReqMax,
       ilvlMin = mv.fIlvlMin, ilvlMax = mv.fIlvlMax }
+    if f.reqMin and f.reqMax and f.reqMin > f.reqMax then f.reqMin, f.reqMax = f.reqMax, f.reqMin end
+    if f.ilvlMin and f.ilvlMax and f.ilvlMin > f.ilvlMax then f.ilvlMin, f.ilvlMax = f.ilvlMax, f.ilvlMin end
     if mv.fUsable then f.usable = R.Viewer() end
     if mv.fExact and q then f.exact = q:match("^%s*(.-)%s*$"):lower() end
     return M.FilterActive(f) and f or nil
   end
 
   -- Filters of the filter pane: category, quality, levels, usable, exact name, owned, sold before. Returns a predicate or
-  -- nil. The predicate counts the items it had to hold back for lack of item info (res.pending) and asks the client for up
-  -- to NAME_REQUEST_BUDGET of them; the view builds again when they arrive.
+  -- nil. The cheap checks come first (name, owned, sold, category). An item that passes them but whose info the client has
+  -- not given yet is held back: it is counted in res.pending and its id kept in res.pendingIDs (the view builds again when
+  -- that item arrives), and the client is asked for it, up to NAME_REQUEST_BUDGET items. Pet and name keys have no item to
+  -- wait for.
   local function filterOf(db, now, q)
     local spec, owned, sold = filterSpec(q), mv.fOwned, mv.fSold
     if not (spec or owned or sold) then return nil end
     local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil) or nil
-    local needInfo = spec and M.FilterNeedsInfo(spec)
+    local byName = spec and spec.exact and { exact = spec.exact } or nil
     local budget = NAME_REQUEST_BUDGET
+    local function hold(itemID)
+      if not itemID then return end
+      res.pending = res.pending + 1
+      res.pendingIDs[itemID] = true
+      if budget > 0 then budget = budget - 1; M.RequestName(itemID) end
+    end
     return function(item)
-      if spec then
-        local fact = item.itemID and M.ItemFacts(item.itemID)
-        if needInfo and not (fact and fact.full) then
-          res.pending = res.pending + 1
-          if item.itemID and budget > 0 then budget = budget - 1; M.RequestName(item.itemID) end
-          return false
-        end
-        if not M.MatchesFilter(item, spec, fact) then return false end
-      end
+      local fact = spec and item.itemID and M.ItemFacts(item.itemID) or nil
+      if byName and not M.MatchesFilter(item, byName, fact) then return false end
       if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now)) then return false end
       if soldBy and soldBy.sold(item.itemID, item.name) <= 0 then return false end
-      return true
+      if not spec then return true end
+      if (spec.cat or spec.sub) and not fact then hold(item.itemID); return false end
+      if M.ItemNeedsInfo(item, spec) and not (fact and fact.full) then
+        -- only an item the category lets through is worth asking for
+        if not ((spec.cat and fact.class ~= spec.cat) or (spec.sub and fact.sub ~= spec.sub)) then hold(item.itemID) end
+        return false
+      end
+      return M.MatchesFilter(item, spec, fact)
     end
   end
 
@@ -572,7 +572,7 @@ function UI.CreateMarketResults(parent, mv)
     end
     local q = mv.query or ""
     local searching = #q:gsub("%s", "") >= 2
-    self.pending = 0
+    self.pending, self.pendingIDs = 0, {}
     local keep = filterOf(db, now, searching and q or nil)
     local extra = mv.Extra()
 
@@ -640,7 +640,7 @@ function UI.CreateMarketResults(parent, mv)
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
       mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.sub), tostring(mv.fQuality), tostring(mv.fReqMin),
       tostring(mv.fReqMax), tostring(mv.fIlvlMin), tostring(mv.fIlvlMax), tostring(mv.fUsable), tostring(mv.fExact),
-      tostring(mv.fOwned), tostring(mv.fSold), tostring(mv.sortKey), tostring(mv.sortAsc), rowH }, "\031")
+      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), rowH }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end

@@ -27,9 +27,20 @@ local ROW_H = 24
 
 local function settings() return UI.Settings() end
 
+local function editBoxOf(self)
+  return self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+end
+
 local function boxText(self)
-  local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+  local box = editBoxOf(self)
   return box and box:GetText() or ""
+end
+
+-- A range as the player types it: "10-40", "10+", "-40", "25"; "" without bounds.
+local function rangeString(lo, hi)
+  if lo and hi then return lo == hi and tostring(lo) or (lo .. "-" .. hi) end
+  if lo then return lo .. "+" end
+  return hi and ("-" .. hi) or ""
 end
 
 -- ## Group popups: new, rename, delete. data = { mv, id, key }: key is an item to put in the new group.
@@ -75,12 +86,19 @@ StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
 }
 
 -- Required level and item level from the narrow Filters menu: the player types a range (M.ParseRange).
--- data = { mv, min, max: the two filter names }.
+-- data = { mv, min, max: the two filter names, current: the range now on }; the box starts with the current range.
 StaticPopupDialogs["AHLEDGER_MARKET_RANGE"] = {
   text = "%s",
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   hasEditBox = true,
+  OnShow = function(self, data)
+    local box = editBoxOf(self)
+    if box and data and data.current then
+      box:SetText(data.current)
+      if box.HighlightText then box:HighlightText() end
+    end
+  end,
   OnAccept = function(self, data)
     local lo, hi, ok = M.ParseRange(boxText(self))
     if not ok then A.Print(L["Not a range. Type 10-40, 10+, -40 or one number; empty for any."]); return end
@@ -538,7 +556,10 @@ function UI.CreateMarketView(parent, ctx)
   -- ## Menus -----------------------------------------------------------------------
   -- Asks for a level range in a popup (narrow layout; the wide pane has boxes).
   function mv:RangePopup(minName, maxName, text)
-    if StaticPopup_Show then StaticPopup_Show("AHLEDGER_MARKET_RANGE", text, nil, { mv = self, min = minName, max = maxName }) end
+    if StaticPopup_Show then
+      StaticPopup_Show("AHLEDGER_MARKET_RANGE", text, nil,
+        { mv = self, min = minName, max = maxName, current = rangeString(self[minName], self[maxName]) })
+    end
   end
 
   -- The whole filters pane as one menu, for the narrow layout. A class with subclasses is a submenu: its first entry is
@@ -585,6 +606,8 @@ function UI.CreateMarketView(parent, ctx)
       root:CreateCheckbox(L["Exact name"], function() return self.fExact end, function() self:SetFilter("fExact", not self.fExact) end)
       root:CreateCheckbox(L["Owned"], function() return self.fOwned end, function() self:SetFilter("fOwned", not self.fOwned) end)
       root:CreateCheckbox(L["Sold before"], function() return self.fSold end, function() self:SetFilter("fSold", not self.fSold) end)
+      root:CreateDivider()
+      root:CreateButton(L["Clear filters"], function() self:ClearFilters() end)
     end)
   end
 
@@ -755,10 +778,12 @@ function UI.CreateMarketView(parent, ctx)
     if not ok then UI.LogOnce("market", "Market view error: " .. tostring(err)) end
   end
 
-  -- Item names arrive asynchronously: refresh once after a burst of load events.
+  -- Item names arrive asynchronously: refresh once after a burst of load events. An item a filter holds back for its info
+  -- (res.pendingIDs) refreshes the list whenever it arrives, however late; M.waiting covers the names the rows wait for.
   local pending
-  local function onItemInfo()
-    if not M.waiting or pending or not f:IsVisible() then return end
+  local function onItemInfo(_, itemID)
+    if pending or not f:IsVisible() then return end
+    if not (M.waiting or (itemID and res.pendingIDs[itemID])) then return end
     pending = true
     local function go()
       pending = false

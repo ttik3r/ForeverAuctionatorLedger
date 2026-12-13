@@ -9774,7 +9774,7 @@ do
   local cons = items()
   check(mv.cat == 0 and mv.sub == nil and sset.marketCat == 0 and sset.marketSub == nil, "the category was not saved")
   check(#cons < all and #cons > 0, "a category should narrow the list")
-  for _, r in ipairs(cons) do check(R.ClassOf(r.itemID) == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
+  for _, r in ipairs(cons) do check(A.Market.ItemFacts(r.itemID).class == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
   check(mv.buttons.category:GetText() == "Category (1)", "the Category tab should count the pick, got " .. tostring(mv.buttons.category:GetText()))
   check(rowWhere(function(d) return d.class == 0 and d.sub == 1 end), "picking Consumables should open its subclasses")
   click(rowWhere(function(d) return d.class == 0 and d.sub == nil end).expand, "Consumables expander"); tickSeconds(0.1)
@@ -9884,6 +9884,65 @@ do
     click(mv.buttons.exact, "Exact name check (off)"); tickSeconds(0.2)
     check(#items() == loose, "turning Exact name off should restore the search")
     mv.searchBox:SetText(""); tickSeconds(0.3)
+
+    -- Items the client has not loaded: a filter that needs the item holds it back and shows it once it arrives, even on a
+    -- later event than the first; an item the category already drops is never asked for
+    do
+      local D, id = PG.data, 4700001
+      local asked, late = {}, true
+      local real = { name = C_Item.GetItemNameByID, instant = C_Item.GetItemInfoInstant, info = C_Item.GetItemInfo, load = C_Item.RequestLoadItemDataByID }
+      C_Item.GetItemNameByID = function(x) if x == id then return "Zorbstone Blade" end return real.name(x) end
+      C_Item.GetItemInfoInstant = function(x, ...) if x == id then return id, nil, nil, nil, 1, 2, 7 end return real.instant(x, ...) end
+      C_Item.GetItemInfo = function(x, ...)
+        if x == id then
+          if late then return nil end
+          return "Zorbstone Blade", nil, 4, 30, 10, nil, nil, nil, nil, nil, nil, 2, 7
+        end
+        return real.info(x, ...)
+      end
+      C_Item.RequestLoadItemDataByID = function(x, ...) asked[#asked + 1] = x; return real.load(x, ...) end
+      D.hist[tostring(id)], D.cur[tostring(id)] = D.hist["2589"], D.cur["2589"]
+      Auctionator.Database.db[tostring(id)] = { m = D.cur["2589"] }
+      A.History.Bump()
+      mv.searchBox:SetText("Zorbstone"); tickSeconds(0.4)
+      check(#items() == 1, "the search should find the new item, got " .. #items())
+      asked = {} -- what the list showing the item asked for before is no matter here
+      mv:SetCategory(4, nil); mv:SetFilter("fQuality", 4); tickSeconds(0.3)
+      check(#items() == 0 and res.pending == 0 and not res.pendingIDs[id], "an armor filter drops a weapon without waiting for it")
+      local askedFor = 0
+      for _, x in ipairs(asked) do if x == id then askedFor = askedFor + 1 end end
+      check(askedFor == 0, "an item the category drops should not be asked for, asked " .. askedFor .. " times")
+      mv:SetCategory(2, nil); tickSeconds(0.3)
+      check(#items() == 0 and res.pending == 1 and res.pendingIDs[id], "a weapon that has not loaded waits for its quality")
+      check(visibleTexts():find("Item details are still loading.", 1, true), "the empty list should say the details are loading")
+      PG.fireEvent("GET_ITEM_INFO_RECEIVED", 2589, true); tickSeconds(0.75)
+      check(#items() == 0 and res.pendingIDs[id], "another item arriving leaves the waiting item waiting")
+      late = false
+      PG.fireEvent("GET_ITEM_INFO_RECEIVED", id, true); tickSeconds(0.75)
+      check(#items() == 1 and items()[1].itemID == id, "the item should show when it arrives on a later event, got " .. #items())
+      check(res.pending == 0, "nothing waits any more")
+      C_Item.GetItemNameByID, C_Item.GetItemInfoInstant, C_Item.GetItemInfo, C_Item.RequestLoadItemDataByID = real.name, real.instant, real.info, real.load
+      D.hist[tostring(id)], D.cur[tostring(id)], Auctionator.Database.db[tostring(id)] = nil, nil, nil
+      A.History.Bump()
+      click(mv.buttons.clear, "Clear filters (late item)"); mv:SetCategory(nil, nil)
+      mv.searchBox:SetText(""); tickSeconds(0.3)
+    end
+
+    -- the character's level is part of what the list was built from: a level-up with Usable on builds it again
+    do
+      mv.searchBox:SetText("plate"); tickSeconds(0.3)
+      click(mv.buttons.usable, "Usable check (level up)"); tickSeconds(0.2)
+      local before = #items()
+      local realLevel = UnitLevel
+      UnitLevel = function() return 10 end
+      mv:Refresh(); tickSeconds(0.2)
+      check(before >= 1 and #items() == 0, "a level 10 character cannot use the plate, and the list follows the level without a manual rebuild")
+      UnitLevel = realLevel
+      mv:Refresh(); tickSeconds(0.2)
+      check(#items() == before, "back at the old level the plate is usable again")
+      click(mv.buttons.usable, "Usable check (level up, off)"); tickSeconds(0.2)
+      mv.searchBox:SetText(""); tickSeconds(0.3)
+    end
 
     -- Clear filters removes them all
     mv:SetFilter("fQuality", 2, true); mv:SetFilter("fReqMin", 5, true); mv:SetFilter("fUsable", true, true); mv:SetFilter("fSold", true)
@@ -10193,6 +10252,20 @@ do
         check(mv.fReqMin == 10 and mv.fReqMax == 40 and sset.marketReqMin == 10 and sset.marketReqMax == 40, where .. ": the range from the popup was not applied")
         StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "" end } }, popup.data); tickSeconds(0.2)
         check(mv.fReqMin == nil and mv.fReqMax == nil, where .. ": an empty range should clear the filter")
+        -- the popup starts with the range that is on now, and a range typed the wrong way round is the same range
+        mv:SetBounds("fReqMin", "fReqMax", 10, 40); tickSeconds(0.1)
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (level again)")
+        click(menuEntry(fe, "Required level..."), "Required level in the Filters menu (current)")
+        check(popup.data.current == "10-40", where .. ": the popup should start with the current range, got " .. tostring(popup.data.current))
+        local shownText
+        StaticPopupDialogs[popup.which].OnShow({ editBox = { SetText = function(_, t) shownText = t end } }, popup.data)
+        check(shownText == "10-40", where .. ": the popup's box should be filled with the current range, got " .. tostring(shownText))
+        StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "40-10" end } }, popup.data); tickSeconds(0.2)
+        check(mv.fReqMin == 10 and mv.fReqMax == 40, where .. ": 40-10 should be the range 10 to 40")
+        -- Clear filters is in the menu
+        fe = openMenu(mv.filtersButton, where .. " Filters menu (clear)")
+        click(menuEntry(fe, "Clear filters"), "Clear filters in the Filters menu"); tickSeconds(0.2)
+        check(mv:FilterCount() == 0 and mv.fReqMin == nil and mv.fQuality == nil and sset.marketQuality == nil, where .. ": Clear filters in the menu should remove the filters")
         StaticPopup_Show = realShow
         reset()
       end
