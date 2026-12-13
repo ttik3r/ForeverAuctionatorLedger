@@ -11065,6 +11065,7 @@ do
       A.History.Bump()
       mv.searchBox:SetText("Zorbstone"); tickSeconds(0.4)
       check(#items() == 1, "the search should find the new item, got " .. #items())
+      check(res.pending == 0 and res.pendingIDs[id] == true, "a shown row waiting for its item is awaited, not held back")
       asked = {} -- what the list showing the item asked for before is no matter here
       mv:SetCategory(4, nil); mv:SetFilter("fQuality", 4); tickSeconds(0.3)
       check(#items() == 0 and res.pending == 0 and not res.pendingIDs[id], "an armor filter drops a weapon without waiting for it")
@@ -11114,8 +11115,25 @@ do
 
   -- FAL-448: the new columns: item level, normal price, price against normal, listed
   do
+    -- the normal price is only worked out for rows that draw it (or a sort reads it): a window too small for the columns does not
+    local w0s, h0s = win:GetSize()
+    local hiddenAt
+    for _, sz in ipairs({ { w0s, h0s }, { 820, 470 }, { 700, 440 } }) do
+      win:SetSize(sz[1], sz[2]); tickSeconds(0.4)
+      if not (res.pos.normal or res.pos.vs) then hiddenAt = sz; break end
+    end
+    check(hiddenAt, "a small window should leave out the Normal and vs Normal columns")
+    res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
+    local worked = 0
+    for _, r in ipairs(items()) do if r.valued then worked = worked + 1 end end
+    check(#items() > 0 and worked == 0, "no normal price should be worked out while its columns are left out, got " .. worked)
+    win:SetSize(1500, 700); tickSeconds(0.4)
+    local drawn = rowWhere(function(d) return d.kind == "item" end)
+    check(drawn and drawn.data.valued == true, "a window wide enough for the columns should work the normal price out for the rows it draws")
+    win:SetSize(w0s, h0s); tickSeconds(0.3)
     local withVs, shown = 0, nil
     for _, r in ipairs(items()) do
+      res.EnsureValue(r)
       if r.normal and r.price then
         withVs = withVs + 1
         check(math.abs(r.vs - (r.price / r.normal - 1) * 100) < 1e-6, "vs normal is not the price against the normal price: " .. tostring(r.key))
@@ -11137,6 +11155,87 @@ do
     check(ok and mv.sortKey == "vs" and not mv.sortAsc, "vs normal should sort high to low")
     mv.sortKey = nil; sset.marketSort = nil; mv:Refresh()
     win:SetSize(w1, h1); tickSeconds(0.4)
+  end
+
+  -- FAL-449: a row with other gear versions has a [+] that lists them under it
+  do
+    local D = PG.data
+    local base, extra = "gr:15811:10", { "gr:15811:11", "gr:15811:12", "g:15811:55" }
+    local db, now = A.DB.Get(), time()
+    for i, k in ipairs(extra) do
+      D.hist[k], D.cur[k] = D.hist[base], D.cur[base] + 1000 * i
+      Auctionator.Database.db[k] = { m = D.cur[k] }
+    end
+    A.History.Bump()
+    check(#A.Market.VariantMap()[15811] == 4 and A.Market.VariantMap()[99] == nil, "the item should have 4 versions and an item with none no list")
+    local gid = Wt.Create(sset, "Gear versions")
+    Wt.Add(sset, base, gid)
+    mv:SetGroup(gid); tickSeconds(0.3)
+    local rows = items()
+    check(#rows == 1 and rows[1].key == base and rows[1].nVariants == 3, "the pinned version should know its 3 siblings")
+    local parent = rowWhere(function(d) return d.key == base end)
+    check(parent and visible(parent.expand) and textOf(parent.expand.fs) == "+", "the row should offer a [+]")
+    check(parent.expand:GetRight() <= parent.icon:GetLeft() + 1, "the [+] should sit left of the icon")
+    click(parent.expand, "[+] of the pinned version"); tickSeconds(0.3); checkNoErrors("expand variants")
+    rows = items()
+    local want = { base, "g:15811:55", "gr:15811:11", "gr:15811:12" }
+    local got = {}
+    for i, r in ipairs(rows) do got[i] = r.key end
+    check(table.concat(got, " ") == table.concat(want, " "), "the versions should follow the item: " .. table.concat(got, " "))
+    for i = 2, #rows do
+      check(rows[i].depth == 1 and rows[i].nVariants == nil and rows[i].price and rows[i].listed, "a version row needs a price and the units listed: " .. rows[i].key)
+    end
+    check(textOf(rowWhere(function(d) return d.key == base end).expand.fs) == "-", "an expanded row should offer a [-]")
+    local child = rowWhere(function(d) return d.key == "gr:15811:11" end)
+    check(child and not visible(child.expand), "a version row has nothing to expand")
+    check(child.icon:GetLeft() > parent.icon:GetLeft() + 1, "a version row sits in from its item")
+    check(textOf(child.name):find("variant 11", 1, true), "a version row names its version, got " .. tostring(textOf(child.name)))
+    click(child, "a version row"); tickSeconds(0.3)
+    check(mv.sel == "gr:15811:11", "a click on a version row should select it")
+    click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version"); tickSeconds(0.3)
+    check(#items() == 1, "[-] should hide the versions again")
+    -- more versions than fit: 30 rows and a note with the rest
+    local many = {}
+    for i = 1, 32 do
+      local k = "g:15811:" .. (100 + i)
+      many[i] = k
+      D.hist[k], D.cur[k] = D.hist[base], D.cur[base] + 2000 + i
+      Auctionator.Database.db[k] = { m = D.cur[k] }
+    end
+    A.History.Bump(); mv.sel = nil; tickSeconds(0.3)
+    click(rowWhere(function(d) return d.key == base end).expand, "[+] of the pinned version (many)"); tickSeconds(0.3)
+    local noteText
+    for _, r in ipairs(res.rows) do if r.kind == "note" and r.text:find("Not listed", 1, true) then noteText = r.text end end
+    check(#items() == 31 and noteText == "Not listed: 5 more", "35 versions should list 30 and say 5 are not listed, got " .. #items() .. " rows and " .. tostring(noteText))
+    click(rowWhere(function(d) return d.key == base end).expand, "[-] of the pinned version (many)"); tickSeconds(0.3)
+    for _, k in ipairs(many) do D.hist[k], D.cur[k], Auctionator.Database.db[k] = nil, nil, nil end
+    A.History.Bump(); tickSeconds(0.3)
+    -- a search that lists every version as a row of its own has nothing to open under them
+    mv:SetGroup("all"); mv.searchBox:SetText("Imperial Plate Boots"); tickSeconds(0.4)
+    local seen, dup = {}, nil
+    for _, r in ipairs(items()) do
+      if seen[r.key] then dup = r.key end
+      seen[r.key] = true
+    end
+    check(#items() == 4 and dup == nil, "the search should list the 4 versions once each, got " .. #items())
+    for _, r in ipairs(items()) do check(r.nVariants == nil, "a version the list shows already has no [+]: " .. r.key) end
+    check(rowWhere(function(d) return d.key == "gr:15811:10" end) and not visible(rowWhere(function(d) return d.key == "gr:15811:10" end).expand), "no [+] is drawn when every version is a row already")
+    -- a search for one version offers the other three, and they are not listed twice once opened
+    Wt.Remove(sset, base); Wt.Add(sset, "gr:15811:11", gid); mv:SetGroup(gid); tickSeconds(0.3)
+    mv.searchBox:SetText("Imperial Plate Boots"); tickSeconds(0.4)
+    local one = items()
+    check(#one == 1 and one[1].key == "gr:15811:11" and one[1].nVariants == 3, "a search for one version should offer the other 3, got " .. #one)
+    click(rowWhere(function(d) return d.key == "gr:15811:11" end).expand, "[+] in a search"); tickSeconds(0.3)
+    seen, dup = {}, nil
+    for _, r in ipairs(items()) do if seen[r.key] then dup = r.key end; seen[r.key] = true end
+    check(#items() == 4 and dup == nil, "opened, the search lists each version once, got " .. #items() .. " rows, twice: " .. tostring(dup))
+    mv.searchBox:SetText(""); tickSeconds(0.3)
+    -- cleanup
+    res.expanded = {}; res:Invalidate()
+    Wt.Remove(sset, base); Wt.Remove(sset, "gr:15811:11"); Wt.Delete(sset, gid); mv:SetGroup("all")
+    for _, k in ipairs(extra) do D.hist[k], D.cur[k], Auctionator.Database.db[k] = nil, nil, nil end
+    A.History.Bump(); mv.sel = nil; reset()
+    check(A.Market.VariantMap()[15811] == nil or #A.Market.VariantMap()[15811] == 1, "the versions are gone with their keys")
   end
 
   -- results are built once, not per frame: idle ticks, a selection change and a repeat refresh rebuild nothing

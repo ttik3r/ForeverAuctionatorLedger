@@ -1718,6 +1718,9 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Item level..."] = "Nivel de objeto..."
   L["Required level (like 10-40, 10+ or -40; empty for any):"] = "Nivel requerido (como 10-40, 10+ o -40; vacío para cualquiera):"
   L["Item level (like 200-300, 200+ or -300; empty for any):"] = "Nivel de objeto (como 200-300, 200+ o -300; vacío para cualquiera):"
+  -- Market: other versions of gear under a row (FAL-449)
+  L["Show or hide the other versions of this gear"] = "Mostrar u ocultar las otras versiones de este equipo"
+  L["Not listed: %s more"] = "Sin mostrar: %s más"
   -- UI/Minimap.lua
   L["%s net"] = "%s neto"
   L["Last 7 days"] = "Últimos 7 días"

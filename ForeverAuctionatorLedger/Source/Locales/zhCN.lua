@@ -1718,6 +1718,9 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Item level..."] = "物品等级..."
   L["Required level (like 10-40, 10+ or -40; empty for any):"] = "需要等级（如 10-40、10+ 或 -40；留空表示不限）："
   L["Item level (like 200-300, 200+ or -300; empty for any):"] = "物品等级（如 200-300、200+ 或 -300；留空表示不限）："
+  -- Market: other versions of gear under a row (FAL-449)
+  L["Show or hide the other versions of this gear"] = "显示或隐藏这件装备的其他版本"
+  L["Not listed: %s more"] = "未列出：还有 %s 个"
   -- UI/Minimap.lua
   L["%s net"] = "%s净收入"
   L["Last 7 days"] = "最近7天"
