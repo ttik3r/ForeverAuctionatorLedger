@@ -183,7 +183,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.minProfitButton = minProfit
   -- Crafts only (Recipe sources module): Known recipes only, on unless settings.craftUnlearned: off also lists the recipes
   -- none of your characters knows (Crafting.Rows' unlearned), with their recipe price and payback.
-  local knownBtn = S.FitWidth(S.Button(bar, L["Known recipes only"], 90, BTN_H - 4, function()
+  local knownBtn = S.FitWidth(S.Button(bar, L["Known recipes only"], 90, "compact", function()
     local s = UI.Settings()
     s.craftUnlearned = not s.craftUnlearned or nil
     page:Refresh()
