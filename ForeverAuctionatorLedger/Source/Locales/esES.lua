@@ -1509,7 +1509,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Every source."] = "Todas las fuentes."
   L["Every source, transfers between your characters left out."] = "Todas las fuentes, sin las transferencias entre tus personajes."
   L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."] = "Oro movido entre tus propios personajes: no está en el total (Ajustes > General > Recuento de oro)."
-  L["Click for Stats > Money."] = "Clic para Estadísticas > Dinero."
   L["IN"] = "ENTRA"
   L["OUT"] = "SALE"
   L["Gold on hand"] = "Oro disponible"

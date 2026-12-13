@@ -482,26 +482,23 @@ function UI.CreateLedgerPage(parent, ctx)
   local srcData, srcW, srcH, srcBarW, srcBarR, srcThree = nil, 0, 0, 0, 0, true
   local function srcTip(self)
     local d = self.d
-    if not (d and GameTooltip) then return end
-    local gray = C.muted
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(d.label .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine(A.L["In"], U.Coins(d.inn, true), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["Out"], U.Coins(d.out, true), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["Net"], U.SignedMoney(d.net), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["Records"], tostring(d.count), 0.8, 0.8, 0.8, 1, 1, 1)
+    local tip = d and S.Tip(self, "ANCHOR_LEFT")
+    if not tip then return end
+    tip:Title(d.label .. " · " .. UI.RANGE_NAME[UI.Range()], "gold")
+    tip:Data(A.L["In"], U.Coins(d.inn, true)):Data(A.L["Out"], U.Coins(d.out, true))
+    tip:Data(A.L["Net"], U.SignedMoney(d.net)):Data(A.L["Records"], tostring(d.count))
     if d.key == "ah" then
-      GameTooltip:AddLine(A.L["In: sales and refunded deposits.\nOut: AH cut, deposits, purchases and cancel fees."], gray[1], gray[2], gray[3], true)
+      tip:Line(A.L["In: sales and refunded deposits.\nOut: AH cut, deposits, purchases and cancel fees."], "dim", true)
     elseif d.key == "total" then
-      GameTooltip:AddLine((A.Other.IncludeTransfers() and A.L["Every source."] or A.L["Every source, transfers between your characters left out."]), gray[1], gray[2], gray[3], true)
+      tip:Line(A.Other.IncludeTransfers() and A.L["Every source."] or A.L["Every source, transfers between your characters left out."], "dim", true)
     elseif d.names then
-      GameTooltip:AddLine(table.concat(d.names, ", "), gray[1], gray[2], gray[3], true)
+      tip:Line(table.concat(d.names, ", "), "dim", true)
     end
     if d.excluded then
-      GameTooltip:AddLine(A.L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."], gray[1], gray[2], gray[3], true)
+      tip:Line(A.L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."], "dim", true)
     end
-    if A.Modules.On("stats") then GameTooltip:AddLine(A.L["Click for Stats > Money."], gray[1], gray[2], gray[3]) end
-    GameTooltip:Show()
+    if A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Money"]) end
+    tip:Show()
   end
   local function srcRow()
     local r = CreateFrame("Button", nil, side)
@@ -544,16 +541,15 @@ function UI.CreateLedgerPage(parent, ctx)
   srcFoot.text:SetPoint("RIGHT", srcFoot, "RIGHT", -6, 0)
   srcFoot:SetScript("OnEnter", function(self)
     local d = srcData
-    if not (d and d.held and GameTooltip) then return end
-    local gray = C.muted
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(A.L["Gold on hand"], C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine(A.L["Change since %s"]:format(date("%Y-%m-%d %H:%M", d.since)), U.SignedMoney(d.held), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["Recorded, transfers included"], U.SignedMoney(d.held - d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(A.L["Not explained"], U.SignedMoney(d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddLine(A.L["Counts from the start of the range's first day (UTC)."], gray[1], gray[2], gray[3], true)
-    GameTooltip:AddLine(A.L["Not explained: gold with no record,\nlike mail taken before the addon loaded\nor a character played without it."], gray[1], gray[2], gray[3], true)
-    GameTooltip:Show()
+    local tip = d and d.held and S.Tip(self, "ANCHOR_LEFT")
+    if not tip then return end
+    tip:Title(A.L["Gold on hand"], "gold")
+    tip:Data(A.L["Change since %s"]:format(date("%Y-%m-%d %H:%M", d.since)), U.SignedMoney(d.held))
+    tip:Data(A.L["Recorded, transfers included"], U.SignedMoney(d.held - d.unexplained))
+    tip:Data(A.L["Not explained"], U.SignedMoney(d.unexplained))
+    tip:Line(A.L["Counts from the start of the range's first day (UTC)."], "dim", true)
+    tip:Line(A.L["Not explained: gold with no record,\nlike mail taken before the addon loaded\nor a character played without it."], "dim", true)
+    tip:Show()
   end)
   srcFoot:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.sourceRows, page.sourceTotal, page.sourceFoot = srcRows, srcTotal, srcFoot

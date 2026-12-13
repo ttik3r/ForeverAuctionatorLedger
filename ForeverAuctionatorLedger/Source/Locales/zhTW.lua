@@ -1509,7 +1509,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Every source."] = "所有來源。"
   L["Every source, transfers between your characters left out."] = "所有來源，不含角色之間的轉帳。"
   L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."] = "你自己角色之間轉移的金幣：不計入總計（設定 > 一般 > 金幣計算）。"
-  L["Click for Stats > Money."] = "點擊前往統計 > 金錢。"
   L["IN"] = "收入"
   L["OUT"] = "支出"
   L["Gold on hand"] = "持有金幣"

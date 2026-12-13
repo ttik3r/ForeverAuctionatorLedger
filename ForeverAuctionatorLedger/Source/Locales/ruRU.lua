@@ -1509,7 +1509,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Every source."] = "Все источники."
   L["Every source, transfers between your characters left out."] = "Все источники, без переводов между вашими персонажами."
   L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."] = "Золото между вашими персонажами: не входит в итог (Настройки > Общие > Учёт золота)."
-  L["Click for Stats > Money."] = "Клик: Статистика > Деньги."
   L["IN"] = "ПРИХОД"
   L["OUT"] = "РАСХОД"
   L["Gold on hand"] = "Золото на руках"
