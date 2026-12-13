@@ -425,7 +425,7 @@ end
 
 local function linkName(link)
   if not A.Util.ReadableString(link, "item link") then return nil end
-  local name = safe(GetItemInfo, link)
+  local name = safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
   if A.Util.Readable(name) and type(name) == "string" and name ~= "" then return name end
   return link:match("%[(.-)%]")
 end
@@ -447,7 +447,7 @@ local function onUseBagItem(bag, slot)
   local link, count = bagItem(bag, slot)
   local price
   if link then
-    price = select(11, safe(GetItemInfo, link))
+    price = select(11, safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, link))
     if price == 0 then return end -- worthless: nothing to sell for
   end
   local expected = type(price) == "number" and price * (tonumber(count) or 1) or nil
