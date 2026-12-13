@@ -321,7 +321,7 @@ function UI.CreateLedgerPage(parent, ctx)
   local stock = CreateFrame("Button", nil, worthPanel)
   stock:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
   S.SetColor(stock:GetHighlightTexture(), C.hi)
-  local function stockLink() stock:GetHighlightTexture():SetAlpha(A.Mode.Pro() and 1 or 0) end
+  local function stockLink() S.SetColor(stock:GetHighlightTexture(), C.hi, (not A.Mode.Pro()) and 0 or nil) end
   stockLink(); A.Mode.Subscribe(stockLink)
   stock.text = S.Text(stock, S.FONT_SMALL, "LEFT")
   stock.text:SetPoint("TOPLEFT", stock, "TOPLEFT", SP.s, -1)

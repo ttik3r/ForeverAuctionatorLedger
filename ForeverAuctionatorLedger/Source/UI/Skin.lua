@@ -980,10 +980,11 @@ function S.ButtonText(b, font, text)
   return fs
 end
 
+local LIT = 0.06
 local function lit(b)
   b:SetHighlightTexture(WHITE, "ADD")
   local hl = b:GetHighlightTexture()
-  if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
+  if hl then hl:SetVertexColor(1, 1, 1, LIT) end
 end
 
 -- Height follows the theme's btnH while it still has the previous theme's value (callers that set their
@@ -1485,7 +1486,8 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
     c = on and ((b.checked or boxRight) and C.text or C.muted) or C.dim
     b.fs:SetTextColor(c[1], c[2], c[3])
     local hl = b:GetHighlightTexture()
-    if hl then hl:SetAlpha(on and 1 or 0) end
+    -- the vertex colour's alpha, not SetAlpha: a texture has one alpha, and SetAlpha(1) makes the highlight a solid white bar
+    if hl then hl:SetVertexColor(1, 1, 1, on and LIT or 0) end
     if not wrapW then followHeight(b, S.theme.btnH) end
   end
   local function fit()

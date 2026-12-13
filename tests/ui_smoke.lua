@@ -12678,7 +12678,7 @@ do
       U_.Skin.SetTheme(name)
       for _, line in ipairs(panel.lines) do
         local highlight = line:GetHighlightTexture()
-        check(highlight and highlight:GetAlpha() == 1, "Mail helper lost its Blizzard button highlight under " .. name)
+        check(highlight and highlight:GetAlpha() > 0, "Mail helper lost its Blizzard button highlight under " .. name)
       end
     end
     U_.Skin.SetTheme(skin)
