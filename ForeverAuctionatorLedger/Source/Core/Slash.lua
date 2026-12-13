@@ -108,7 +108,10 @@ local function handler(msg)
   elseif cmd == "cd" then
     if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
     local lines = A.Cooldowns.Lines(A.DB.Get(), time())
-    if #lines == 0 then return A.Print(L["no profession cooldowns recorded (open a profession window to record them)"]) end
+    if #lines == 0 then
+      if #A.Cooldowns.List(A.DB.Get(), time()) > 0 then return A.Print(L["no profession cooldown is running (Crafts > Cooldowns lists them all)"]) end
+      return A.Print(L["no profession cooldowns recorded (open a profession window to record them)"])
+    end
     for _, line in ipairs(lines) do A.Print(line) end
   elseif cmd == "bug" then
     A.UI.ShowBugReport(A.BugReport.Env())
