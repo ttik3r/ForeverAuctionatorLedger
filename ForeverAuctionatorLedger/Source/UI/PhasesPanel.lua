@@ -46,7 +46,7 @@ function UI.BuildPhases(page, ctx, section, H)
 
   -- ## Markers and the chosen one
   H.subheading(ph, L["Markers"], 0, 0)
-  local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, 22, function(self)
+  local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, marker in ipairs(P.Markers(settings())) do
         root:CreateButton(marker.label, function() StaticPopup_Show("AHLEDGER_REMOVE_MARKER", marker.label, nil, marker.id) end)
@@ -54,14 +54,14 @@ function UI.BuildPhases(page, ctx, section, H)
     end)
   end), 130)
   removeMarker:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, 0)
-  local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, 22, function()
+  local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, nil, function()
     StaticPopup_Show("AHLEDGER_ADD_MARKER")
   end), 110)
   addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
   local markerFS = H.textBlock(ph, S.FONT, nil, 8)
   markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
   markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
-  local cycle = S.FitWidth(S.Button(ph, L["Marker"], 270, 22, function()
+  local cycle = S.FitWidth(S.Button(ph, L["Marker"], 270, nil, function()
     local ms = P.All(settings(), time())
     local nextM = ms[((indexOf(ms, chosenId) or 1) % math.max(1, #ms)) + 1]
     chosenId = nextM and nextM.id
@@ -86,14 +86,15 @@ function UI.BuildPhases(page, ctx, section, H)
   }, { id = "phases.compare", minFlex = 180, sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No watched items. Pin items on the Market page."],
     onTooltip = function(r, tip)
+      tip = S.TipOn(tip)
       if r.R.ok then
-        tip:AddLine(L["Median close: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), 1, 1, 1)
+        tip:Line(L["Median close: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), "white")
         if r.R.before.volume and r.R.after.volume then
-          tip:AddLine(L["Median volume: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), 1, 1, 1)
+          tip:Line(L["Median volume: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), "white")
         end
       else
-        tip:AddLine(L["%d days before, %d days after; each side needs %d days with a recorded close."]:format(
-          r.R.before.days, r.R.after.days, P.MIN_DAYS), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%d days before, %d days after; each side needs %d days with a recorded close."]:format(
+          r.R.before.days, r.R.after.days, P.MIN_DAYS), nil, true)
       end
     end })
   clist.frame:SetPoint("TOPLEFT", cbox, "TOPLEFT", 0, -24)

@@ -496,6 +496,15 @@ function T.RecipeWhereText(r)
   return r.where .. (r.classic and (" " .. C_GREY .. L["(Classic data)"] .. C_END) or "")
 end
 
+-- "Your best: Aldric, Friendly" (green when it is enough, red when not) for a recipe that needs a standing, once one of
+-- your characters has a standing recorded with that faction; else nil.
+function T.RecipeStandingText(r)
+  local rep = r and r.rep
+  local text = rep and A.RecipeSources.StandingText(rep, r.chars)
+  if not text then return nil end
+  return (rep.met and C_UP or C_DOWN) .. text .. C_END
+end
+
 -- "You know it: Aldric   Can learn: Brynna"; "Needs Tailoring 125" when no character has it.
 function T.RecipeWhoText(r)
   if not r then return nil end
@@ -519,7 +528,11 @@ function T.RecipeProfitText(r)
   return (r.payback == 1 and L["%s   %sPays for itself after %d craft%s"] or L["%s   %sPays for itself after %d crafts%s"]):format(each, C_GREY, r.payback, C_END)
 end
 
-function builders.recipeWhere(S) return T.RecipeWhereText(S.recipe) end
+function builders.recipeWhere(S)
+  local where = T.RecipeWhereText(S.recipe)
+  local standing = where and T.RecipeStandingText(S.recipe)
+  return standing and { where, standing } or where
+end
 function builders.recipeWho(S) return T.RecipeWhoText(S.recipe) end
 function builders.recipeProfit(S) return T.RecipeProfitText(S.recipe) end
 

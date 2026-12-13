@@ -557,15 +557,16 @@ function C.GoldSpec(db, startT, now, other)
   local spec = { points = series,
     formatX = function(day) return date(hourly and "%H:00" or "%m/%d", day * step + day0) end,
     tooltip = function(p, tip)
-      tip:AddLine(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", p.t), 1, 1, 1)
-      tip:AddLine(L["In: %s"]:format(U.Coins(p.inn, true)), 0.3, 1, 0.3)
-      tip:AddLine(L["Out: %s"]:format(U.Coins(p.out, true)), 1, 0.3, 0.3)
+      tip = S.TipOn(tip)
+      tip:Title(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", p.t))
+      tip:Line(L["In: %s"]:format(U.Coins(p.inn, true)), "green")
+      tip:Line(L["Out: %s"]:format(U.Coins(p.out, true)), "red")
       if other then
-        tip:AddLine(L["Auction house: %s"]:format(U.SignedMoney(p.ah)), 0.8, 0.8, 0.8)
-        tip:AddLine(L["Other gold: %s"]:format(U.SignedMoney(p.other)), 0.8, 0.8, 0.8)
+        tip:Line(L["Auction house: %s"]:format(U.SignedMoney(p.ah)))
+        tip:Line(L["Other gold: %s"]:format(U.SignedMoney(p.other)))
       end
-      tip:AddLine((hourly and L["Hour net: %s"] or L["Day net: %s"]):format(U.SignedMoney(p.net)), 1, 1, 1)
-      tip:AddLine(L["Total: %s"]:format(U.SignedMoney(p.cum)), 1, 0.82, 0)
+      tip:Line((hourly and L["Hour net: %s"] or L["Day net: %s"]):format(U.SignedMoney(p.net)), "white")
+      tip:Line(L["Total: %s"]:format(U.SignedMoney(p.cum)), "gold")
     end }
   if #series == 0 then
     spec.message = L["No ledger records in this range"]
@@ -599,27 +600,28 @@ end
 -- Wallet.Chars does). worth = true: net worth (gold plus holdings value). Returns spec, series
 -- (Wallet.Series / NetWorth points).
 function C.WalletSpec(db, char, startT, now, worth, realm)
-  local M, U, W = A.Market, A.Util, A.Wallet
+  local M, U, W, S = A.Market, A.Util, A.Wallet, UI.Skin
   local series = worth and W.NetWorth(db, char, startT, now, realm) or W.Series(db, char, startT, now, realm)
   local day0 = M.Day0()
   for _, p in ipairs(series) do p.day = M.DayOf(p.t, day0) end
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day, day0)) end,
     tooltip = function(p, tip)
-      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
-      tip:AddLine((worth and L["Net worth: %s"] or L["Gold: %s"]):format(U.Coins(p.value, true)), 1, 0.82, 0)
+      tip = S.TipOn(tip)
+      tip:Title(date("%Y-%m-%d", p.t))
+      tip:Line((worth and L["Net worth: %s"] or L["Gold: %s"]):format(U.Coins(p.value, true)), "gold")
       if worth then
-        tip:AddLine(L["Gold: %s"]:format(U.Coins(p.gold or 0, true)), 0.8, 0.8, 0.8)
-        tip:AddLine(L["Items and auctions: %s"]:format(U.Coins(p.items or 0, true)), 0.8, 0.8, 0.8)
-        if (p.mail or 0) > 0 then tip:AddLine(L["Mailbox: %s"]:format(U.Coins(p.mail, true)), 0.8, 0.8, 0.8) end
+        tip:Line(L["Gold: %s"]:format(U.Coins(p.gold or 0, true)))
+        tip:Line(L["Items and auctions: %s"]:format(U.Coins(p.items or 0, true)))
+        if (p.mail or 0) > 0 then tip:Line(L["Mailbox: %s"]:format(U.Coins(p.mail, true))) end
       end
       if p.change then
-        tip:AddLine(L["Day change: %s"]:format(U.SignedMoney(p.change)), p.change >= 0 and 0.3 or 1, p.change >= 0 and 1 or 0.3, 0.3)
+        tip:Line(L["Day change: %s"]:format(U.SignedMoney(p.change)), p.change >= 0 and "green" or "red")
       end
       if p.chars and not char then
         local names = {}
         for c in pairs(p.chars) do names[#names + 1] = c end
         table.sort(names)
-        for _, c in ipairs(names) do tip:AddLine(c .. ": " .. U.Coins(p.chars[c], true), 0.8, 0.8, 0.8) end
+        for _, c in ipairs(names) do tip:Line(c .. ": " .. U.Coins(p.chars[c], true)) end
       end
     end }
   if #series == 0 then

@@ -359,6 +359,26 @@ local function modePass(ctx, cell, pro, opts)
     elseif not ctx.PG.realLoaded then
       ctx.fail(mode .. " craft detail", "generated data has no craft row")
     end
+    -- Known recipes only off (FAL-447): the Unlearned rows with the Recipe and Pays back columns, and the first one's detail
+    if A.Modules.On("recipes") then
+      local settings = A.UI.Settings()
+      settings.craftUnlearned = true
+      dp:Refresh()
+      ctx.tick(1)
+      state("crafts known off")
+      for _, r in ipairs(dp.rows or {}) do
+        if r.unlearned then
+          dp:OpenCraft(r)
+          ctx.tick(1)
+          state("craft detail unlearned")
+          dp:CloseCraft()
+          break
+        end
+      end
+      settings.craftUnlearned = nil
+      dp:Refresh()
+      ctx.tick(1)
+    end
     -- Targets (AHL-177): the keep-N table the bar's Targets (n) button opens over the Crafts list
     dp.targetsOpen = true
     dp:Refresh()

@@ -1,8 +1,8 @@
 -- Crafts > Can learn (AHL-220, FAL-440): recipe items none of your characters knows (Ledger/RecipeSources.lua), with
 -- how to get them (a word in the list, the whole line in the row's tooltip), what one craft makes and after how many
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
--- All recipes (any profession, also those no character has), and a profession filter (settings.learnScope,
--- settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a row opens the recipe
+-- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
+-- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a row opens the recipe
 -- item in Market.
 local A = AHLedger
 local L = A.L
@@ -25,6 +25,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   obj.frame = frame
 
   local function allScope() return UI.Settings().learnScope == "all" end
+  local function canNow(r) return r.status == "can" and not r.trainer end
   local function apply()
     local text, short = obj:Apply()
     if obj.onMessage then obj.onMessage(text, short) end
@@ -33,21 +34,21 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   viewBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
   viewBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   viewBar:SetHeight(26)
-  local nowChip = S.FitWidth(S.Button(viewBar, L["Can learn now"], 120, 24, function()
+  local nowChip = S.FitWidth(S.Button(viewBar, L["Can learn now"], 120, "compact", function()
     UI.Settings().learnScope = nil; apply()
   end), 120)
-  local allChip = S.FitWidth(S.Button(viewBar, L["All recipes"], 110, 24, function()
+  local allChip = S.FitWidth(S.Button(viewBar, L["All recipes"], 110, "compact", function()
     UI.Settings().learnScope = "all"; apply()
   end), 110)
   nowChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   allChip:SetPoint("LEFT", nowChip, "RIGHT", 6, 0)
   -- the professions of the computed rows, with their count in the current scope
-  local profBtn = S.FitWidth(S.Button(viewBar, L["All professions"], 120, 24, function(self)
+  local profBtn = S.FitWidth(S.Button(viewBar, L["All professions"], 120, "compact", function(self)
     UI.OpenMenu(self, function(_, root)
       local n, names = {}, {}
       local all = allScope()
       for _, r in ipairs(obj.all) do
-        if all or r.status == "can" then
+        if all or canNow(r) then
           if not n[r.prof] then n[r.prof] = 0; names[#names + 1] = r.prof end
           n[r.prof] = n[r.prof] + 1
         end
@@ -65,10 +66,10 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   obj.nowChip, obj.allChip, obj.profButton = nowChip, allChip, profBtn
 
   local cols = {
-    { key = "itemName", title = L["Recipe"], weight = 25, firstAsc = true, kind = "item" },
+    { key = "itemName", title = L["Recipe"], weight = 1, firstAsc = true, kind = "item" },
     { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
-    { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = function(r) return tostring(r.skill) end },
-    { key = "who", title = L["Who"], weight = 21, firstAsc = true,
+    { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = function(r) return (r.skillEst and "~" or "") .. r.skill end },
+    { key = "who", title = L["Who"], width = 100, firstAsc = true, -- fixed: it grows with the longest "Name 262/300" drawn
       text = function(r) return r.status == "can" and r.who or S.Color(r.who, "dim") end },
     { key = "source", title = L["Source"], width = 96, firstAsc = true,
       text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
@@ -76,25 +77,30 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
   }
-  local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
+  local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
     onItemOpen = function(r) if onMarket then onMarket(r.itemID) end end,
     onClick = function(r) if onMarket then onMarket(r.itemID) end end,
     onTooltip = function(r, tip)
-      tip:AddLine(" ")
-      tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
-      if r.ah then tip:AddLine(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), 0.8, 0.8, 0.8, true) end
-      if r.favorGold then tip:AddLine(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), 0.8, 0.8, 0.8, true) end
+      tip = S.TipOn(tip)
+      tip:Line(" ")
+      tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
+      local standing = RS.StandingText(r.rep, nil)
+      if standing then tip:Line(standing, r.rep.met and "green" or "red", true) end
+      if r.ah then tip:Line(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), nil, true) end
+      if r.favorGold then tip:Line(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
+      local need = (r.skillEst and "~" or "") .. r.skill
       if r.status == "can" then
-        tip:AddLine(L["%s %d. Can learn: %s"]:format(r.prof, r.skill, RS.Names(r.chars, nil, 99)), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%s %s. Can learn: %s"]:format(r.prof, need, RS.Names(r.chars, nil, 99)), nil, true)
       elseif r.status == "skill" then
-        tip:AddLine(L["%s %d. Your best: %s at %d"]:format(r.prof, r.skill, RS.Names({ r.best.char }, nil, 1), r.best.skill), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%s %s. Your best: %s at %d"]:format(r.prof, need, RS.Names({ r.best.char }, nil, 1), r.best.skill), nil, true)
       else
-        tip:AddLine(L["%s %d. None of your characters has %s."]:format(r.prof, r.skill, r.prof), 0.8, 0.8, 0.8, true)
+        tip:Line(L["%s %s. None of your characters has %s."]:format(r.prof, need, r.prof), nil, true)
       end
-      if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
-      if not r.profit then tip:AddLine(L["No profit: a price is missing, or it makes no item"], 0.6, 0.6, 0.6, true) end
-      tip:AddLine(L["Click: open it in Market"], 0.5, 0.8, 1)
+      if r.skillEst then tip:Line(L["The skill is an estimate: the game data has no trainer skill or price."], "dim", true) end
+      if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
+      if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
+      tip:Hint("click", L["open it in Market"])
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -142,8 +148,8 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     for _, r in ipairs(self.all) do
       if not prof or r.prof == prof then
         nAll = nAll + 1
-        if r.status == "can" then nNow = nNow + 1 end
-        if all or r.status == "can" then
+        if canNow(r) then nNow = nNow + 1 end
+        if all or canNow(r) then
           fillName(r)
           rows[#rows + 1] = r
           if r.payback then paying = paying + 1 end
@@ -160,7 +166,7 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     list:SetEmptyText(prof and L["No %s recipes here."]:format(prof) or EMPTY)
     self:Sort()
     if all then
-      return L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop or quest.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
+      return L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
         #rows, U.Cut() * 100), L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
     end
     return L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
