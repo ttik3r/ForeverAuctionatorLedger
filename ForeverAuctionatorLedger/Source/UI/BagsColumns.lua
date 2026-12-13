@@ -26,10 +26,10 @@
 --   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
 --   bc:Entries(a)   the entries column a ("ah", "vendor", "de"; in Stash "bags", "bank", "mail") draws, in order,
 --                   collapsed groups left out; a second value is the column's empty or not-read-yet line
---   bc:View() bc:Window() bc:Char() bc:Pct() bc:Names()   the view ("sell" | "stash"), the window in days (1, 3, 7), the picked
---                   character, whether the % change shows and whether Stash names the holders
---   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c) bc:SetPct(on) bc:SetNames(on)   what the switches and the dropdown call (they save the
---                   choice, except SetChar: the picked character lasts until logout or /reload)
+--   bc:View() bc:Window() bc:Char() bc:Pct() bc:Names()   the view ("sell" | "stash"), the window in days (1, 3, 7),
+--                   the picked character, whether the % change shows and whether Stash names the holders
+--   bc:SetView(v) bc:SetWindow(d) bc:SetChar(c) bc:SetPct(on) bc:SetNames(on)   what the switches and the dropdown
+--                   call (they save the choice, except SetChar: the picked character lasts until logout or /reload)
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
 local A = AHLedger
@@ -42,7 +42,8 @@ local pickedChar -- the Stash character picked this session ("" = All characters
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
-local PERSON = "Interface\\Icons\\INV_Misc_GroupNeedMore" -- the repo's characters icon (Settings, Stats), on the names chip
+-- the repo's characters icon (Settings, Stats), on the names chip
+local PERSON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
 local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell to a vendor"], de = L["Nothing to disenchant"] }
 local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
@@ -79,8 +80,8 @@ end
 -- Hover of a Stash item: the item, where it is held, its price now, the price and the held units' gain or loss at
 -- each window (the % too unless the Bags % chip hides it), and each character's units when several hold it. it = a
 -- Stash row item (units, value, win by window, chars); prices = { priceOf, thenOf } (Market.HeldPrices), all = the
--- characters (for short names).
-function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
+-- characters (for short names), picked = the character the Stash dropdown shows (nil = all).
+function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
   local shown = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID)
@@ -101,7 +102,8 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all)
   end
   local n = 0
   for _ in pairs(it.chars or {}) do n = n + 1 end
-  if n > 1 or (n == 1 and UI.Settings().bagsNoNames) then -- the holders stay in the hover when the rows hide them
+  -- the holders stay in the hover when the rows hide them (not for a picked character: the rows show only theirs)
+  if n > 1 or (n == 1 and UI.Settings().bagsNoNames and not picked) then
     local list = {}
     for c in pairs(it.chars) do list[#list + 1] = c end
     table.sort(list)
@@ -248,7 +250,7 @@ function UI.CreateBagsColumns(parent)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
       local anchor = col.index == 3 and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
-      if it and it.stash then UI.ShowStashTooltip(self, anchor, it, self.e.name, bc.stash.prices, bc.stash.chars)
+      if it and it.stash then UI.ShowStashTooltip(self, anchor, it, self.e.name, bc.stash.prices, bc.stash.chars, bc.stash.char)
       elseif it then UI.ShowBagsTooltip(self, anchor, it, self.e.name) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
