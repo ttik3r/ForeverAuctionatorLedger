@@ -1099,8 +1099,11 @@ function UI.CreateSniperPage(parent, ctx)
       if r.trust then trustLines(tip, r.trust) end
     end,
     emptyText = "" })
+  -- Flips has its own footer under its list: the view's area sits above the results, whose footer is the page's.
+  local flipFooter = UI.CreateToolFooter(slot)
+  page.flipFooter = flipFooter
   flist.frame:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
-  flist.frame:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 0, 0)
+  flist.frame:SetPoint("BOTTOMRIGHT", flipFooter.frame, "TOPRIGHT", 0, 0)
   flist.frame:Hide()
   page.flist = flist
 
@@ -1336,11 +1339,15 @@ function UI.CreateSniperPage(parent, ctx)
       flist:SetEmptyText(hidden > 0 and L["Low-trust flips hidden: %d. Click Show risky to see them."]:format(hidden)
         or L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."])
       flist.empty:SetShown(#flips == 0)
-      self.flipLine = L["%d flips from %d items with enough prices at both AHs, %d low-trust hidden."]:format(
-        #flips, compared, hidden)
+      self.flipLine = L["Flips from %d items with enough prices at both AHs."]:format(compared)
+      -- profit is per unit here, so no total: the rows shown and the low-trust ones left out
+      local counts = UI.ToolFooterStats(flips, "profit")
+      counts.profit, counts.risky = 0, hidden
+      flipFooter:Set(counts)
     else
       self.flips, self.flipsHidden, self.flipLine = nil, nil, nil
       flipsChip:SetLabel(L["Flips"])
+      flipFooter:Hide()
     end
     flipsChip.fit()
     if lv then elist:SetRows(rows) elseif not fv then
