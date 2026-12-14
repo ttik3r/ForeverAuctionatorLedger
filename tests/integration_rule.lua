@@ -306,6 +306,45 @@ return function(A, eq, fresh, NOW)
     Polestar.On = function() error("poisoned") end
     eq(pcall(A.Events.Dispatch, "PLAYER_LOGIN"), true, "a failing On does not break login")
     SA.Request = request
+
+    -- Guide me there (FAL-506): Polestar.Nav.API version 1, Navigate(owner, map, x, y, title) -> true | false
+    local seen
+    local function navApi(extra)
+      local a = { version = 1, Navigate = function(...) seen = { ... }; return true end }
+      for k, v in pairs(extra or {}) do a[k] = v end
+      return { API = { version = 1 }, Nav = { API = a } }
+    end
+    Polestar = navApi()
+    eq(P.CanNavigate(), true, "Polestar with a version 1 Nav API can navigate")
+    eq(P.Navigate(1429, 0.42, 0.65, "Elwynn Forest"), true, "Polestar took the point")
+    eq(table.concat({ tostring(seen[1]), seen[2], seen[3], seen[4], seen[5] }, "|"), "ForeverAuctionatorLedger|1429|0.42|0.65|Elwynn Forest",
+      "the call is Navigate(owner, map, x, y, title)")
+    for _, c in ipairs({
+      { "no Polestar", nil }, { "no Nav", { API = { version = 1 } } }, { "Nav not a table", { Nav = "x" } },
+      { "no Nav API", { Nav = {} } }, { "another Nav version", navApi({ version = 2 }) }, { "no Nav version", navApi({ version = false }) },
+      { "no Navigate", navApi({ Navigate = "no" }) }, { "poisoned Nav", { Nav = setmetatable({}, { __index = boom }) } },
+    }) do
+      Polestar = c[2]
+      eq(P.CanNavigate(), false, "Nav: " .. c[1] .. ": cannot navigate")
+      eq(P.Navigate(1429, 0.42, 0.65, "x"), false, "Nav: " .. c[1] .. ": nothing is set")
+    end
+    seen = nil
+    Polestar = navApi()
+    for _, c in ipairs({ { "map text", "1429", 0.4, 0.4, "t" }, { "x missing", 1429, nil, 0.4, "t" }, { "y text", 1429, 0.4, "y", "t" },
+      { "title missing", 1429, 0.4, 0.4, nil }, { "title not text", 1429, 0.4, 0.4, 5 } }) do
+      eq(P.Navigate(c[2], c[3], c[4], c[5]), false, "Navigate: " .. c[1] .. " is not sent")
+    end
+    eq(seen, nil, "no bad point reached Polestar")
+    issecretvalue = function(v) return v == 0.99 end
+    eq(P.Navigate(1429, 0.99, 0.4, "t"), false, "a secret coordinate is not sent")
+    eq(seen, nil, "...it never reached Polestar")
+    issecretvalue = savedSecret
+    Polestar = navApi({ Navigate = function() return false end })
+    eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "Polestar saying no is false")
+    Polestar = navApi({ Navigate = function() return 1 end })
+    eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "an answer that is not true is false")
+    Polestar = navApi({ Navigate = function() error("nav") end })
+    eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "a failing Navigate is false, not a crash")
     Polestar = savedP
   end
 
