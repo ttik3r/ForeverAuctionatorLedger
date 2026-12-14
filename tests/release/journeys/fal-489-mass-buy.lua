@@ -9,7 +9,7 @@ local function plain(P, s) return P.Ids.plain(s or "") end
 return {
   name = "fal-489-mass-buy",
   title = "A Goblinomics player mass-buys Linen Cloth one press at a time, and a sword within a Min and a Max",
-  covers = { "fal-489-mass-buy" },
+  covers = { "fal-489-mass-buy", "fal-528-massbuy-item-box" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -120,9 +120,31 @@ return {
     P.eq(P.calls("PlaceBid", start + 1), 0, "a commodity is never bought as an auction")
     P.look("mass buy done", { panel })
 
-    P.step("single auctions: Min and Max bound the price, and the cheapest listing in range is bought first")
+    P.step("shift-click items you don't own into the Item box: a chat link, and an Auctionator browse row")
+    P.type(m.itemBox, "")
+    P.expect(m.placeholder:IsShown(), "the empty Item box shows its placeholder")
+    P.see("Shift-click or drop an item")
     P.click(m.itemBox)
     P.expect(m.itemBox:HasFocus(), "the Item box has the focus a shift-click needs")
+    local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r" -- in no bag of this player
+    P.press("shift-click a Longjaw Mud Snapper link in chat", HandleModifiedItemClick, snapper)
+    P.eq(m.itemBox:GetText(), "Longjaw Mud Snapper", "a shift-clicked chat link fills the Item box")
+    P.expect(not m.placeholder:IsShown(), "the placeholder goes once the box has an item")
+    local smallfish = "|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r"
+    P.press("shift-click Brilliant Smallfish in an Auctionator browse row (it calls ChatFrameUtil.InsertLink)", ChatFrameUtil.InsertLink, smallfish)
+    P.eq(m.itemBox:GetText(), "Brilliant Smallfish", "a shift-clicked Auctionator browse row fills the Item box")
+    P.press("shift-click Longjaw Mud Snapper in chat again", HandleModifiedItemClick, snapper)
+    P.type(m.qtyBox, "2")
+    P.type(m.maxBox, "9s")
+    P.type(m.minBox, "0")
+    P.click(m.startBtn)
+    P.eq(MB.Status().itemID, 6289, "Start orders the item that was shift-clicked, with Min 0 meaning no minimum")
+    P.click(m.startBtn)
+    P.expect(not MB.Status().active, "Stop ends the run")
+    P.type(m.minBox, "")
+
+    P.step("single auctions: Min and Max bound the price, and the cheapest listing in range is bought first")
+    P.click(m.itemBox)
     local sword = select(2, C_Item.GetItemInfo(SWORD))
     P.press("shift-click Raider Shortsword in the bags", HandleModifiedItemClick, sword)
     P.eq(m.itemBox:GetText(), "Raider Shortsword", "a shift-clicked item fills the Item box")

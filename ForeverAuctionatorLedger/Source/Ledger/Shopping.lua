@@ -53,6 +53,13 @@ function S.Qty(e)
   return math.max(1, math.min(S.MAX_QTY, math.floor(q)))
 end
 
+-- How many items to buy in all: the sum of the entries' quantities (what the main window's badge shows).
+function S.TotalQty(db)
+  local n = 0
+  for _, e in ipairs(store(db)) do n = n + S.Qty(e) end
+  return n
+end
+
 -- The terms of Auctionator's temporary search (Auctionator.API.v1.MultiSearchAdvanced): one per entry with a loaded name,
 -- its exact name and quantity. Second result: how many entries had no name and were left out.
 function S.Terms(db)

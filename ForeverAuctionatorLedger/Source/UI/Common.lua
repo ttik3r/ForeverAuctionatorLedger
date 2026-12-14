@@ -243,28 +243,71 @@ function UI.MassBuyAvailable()
   return A.Mode.Pro() and A.Modules.On("sniper") and A.Modules.On("ahpanel") and UI.AHOpen()
 end
 
+-- An item id, or nil: a positive whole number. A client lookup that finds nothing may answer 0.
+local function itemID(v)
+  if type(v) == "number" and v >= 1 and v == math.floor(v) then return v end
+end
+
 -- Item id for what an item box holds: a link, a number, an exact client lookup, then the Market search (the Sniper's
--- Add box, Mass buy). nil, why when nothing matches.
+-- Add box, Mass buy). Always a positive number, or nil, why when nothing matches.
 function UI.ItemIDFromText(text)
   text = tostring(text or ""):match("^%s*(.-)%s*$")
   if text == "" then return nil, L["Type an item name or id, or shift-click an item into the box."] end
   local U, M = A.Util, A.Market
-  local id = U.ItemIDFromLink(text) or tonumber(text:match("^(%d+)$")) or tonumber(text:match("^item:(%d+)"))
+  local id = itemID(U.ItemIDFromLink(text) or tonumber(text:match("^(%d+)$")) or tonumber(text:match("^item:(%d+)")))
   if id then return id end
   if C_Item and C_Item.GetItemIDForItemInfo then
     local ok, v = pcall(C_Item.GetItemIDForItemInfo, text)
-    if ok and type(v) == "number" then return v end
+    if ok and itemID(v) then return v end
   end
   local _, ours = M.OurItems(A.DB.Get(), time())
   local first
   for _, it in ipairs(M.Search(text, ours, 30)) do
-    if it.itemID then
-      if (it.displayName or ""):lower() == text:lower() then return it.itemID end
-      first = first or it.itemID
+    local hit = itemID(it.itemID)
+    if hit then
+      if (it.displayName or ""):lower() == text:lower() then return hit end
+      first = first or hit
     end
   end
   if first then return first end
   return nil, L["No item called \"%s\" is known yet. Shift-click the item into the box instead."]:format(text)
+end
+
+-- ## Item boxes -----------------------------------------------------------------------------------------------
+-- An item box (the Sniper's Add box, Mass buy's Item box) takes an item the player shift-clicks while it has focus:
+-- from the bags, a chat link, Auctionator's result rows, and our own rows. take(itemID, link) fills the box; link is nil
+-- when the click gave only an id. The click reaches the client by different functions: Blizzard's bags and chat links by
+-- HandleModifiedItemClick, Auctionator's result rows by ChatFrameUtil.InsertLink (the name its own code prefers over the
+-- global ChatEdit_InsertLink). A hook on one name never sees a call made through another, so all three are hooked.
+local itemBoxes = {}
+function UI.ItemBox(edit, take) itemBoxes[#itemBoxes + 1] = { edit = edit, take = take } end
+
+-- item: a link or an item id. True when the box that has focus took it.
+function UI.TakeItem(item)
+  local link = type(item) == "string" and item or nil
+  local id = itemID(type(item) == "number" and item or A.Util.ItemIDFromLink(link))
+  if not id then return false end
+  for _, b in ipairs(itemBoxes) do
+    if b.edit:HasFocus() then
+      b.take(id, link and link:find("|H", 1, true) and link or nil)
+      return true
+    end
+  end
+  return false
+end
+
+-- A click on one of our own item rows: with an item box focused, a shift-click (the client's chat-link click)
+-- fills the box instead of the row's own action. True when it did.
+function UI.TakeItemClick(item)
+  if not ((IsModifiedClick and IsModifiedClick("CHATLINK")) or (IsShiftKeyDown and IsShiftKeyDown())) then return false end
+  return UI.TakeItem(item)
+end
+
+if hooksecurefunc then
+  local function hooked(link) UI.TakeItem(link) end
+  if ChatFrameUtil and ChatFrameUtil.InsertLink then pcall(hooksecurefunc, ChatFrameUtil, "InsertLink", hooked) end
+  if ChatEdit_InsertLink then pcall(hooksecurefunc, "ChatEdit_InsertLink", hooked) end
+  if HandleModifiedItemClick then pcall(hooksecurefunc, "HandleModifiedItemClick", hooked) end
 end
 
 -- Searches the Auction House for an item by its exact name on Auctionator's Shopping tab (the AH must be open). A search

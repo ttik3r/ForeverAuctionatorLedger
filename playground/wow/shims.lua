@@ -170,7 +170,13 @@ IsControlKeyDown = function() return PG.mods.ctrl end
 IsAltKeyDown = function() return PG.mods.alt end
 IsModifierKeyDown = function() return PG.mods.shift or PG.mods.ctrl or PG.mods.alt end
 ChatEdit_InsertLink = noop
-HandleModifiedItemClick = function() return false end
+-- The client's own: a shift-click on an item link goes to ChatFrameUtil.InsertLink, as Auctionator's rows do (an add-on run
+-- replaces this table with framexml.lua's).
+ChatFrameUtil = { InsertLink = function() return false end }
+HandleModifiedItemClick = function(link)
+  if type(link) == "string" and ChatFrameUtil and ChatFrameUtil.InsertLink then return ChatFrameUtil.InsertLink(link) end
+  return false
+end
 GetCurrentKeyBoardFocus = function() return PG.focus end
 GetNumAddOns = function() return 0 end
 IsAddOnLoaded = function(name) return PG.loaded[name] == true end

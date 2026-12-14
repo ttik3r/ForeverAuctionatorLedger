@@ -2268,21 +2268,30 @@ do -- FAL-482: the Shopping list button's count badge and the pop on an add, thr
   check(badgeText() == "2" and badge.pop:IsPlaying(), "a second add shows 2 and pops again")
   tickSeconds(0.5)
   Sh.SetQty(db, 900000, 5); PG.tick(0.05)
-  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a quantity edit changes neither the count nor the pop")
+  check(badgeText() == "6" and not badge.pop:IsPlaying(), "a quantity edit moves the badge to the total quantity (5 + 1) without a pop, got " .. tostring(badgeText()))
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("2 items on the list", 1, true) and tipText():find("6 to buy in all", 1, true), "the tooltip gives the items and the total: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
   -- a page switch and a re-show do not pop
   goTo("Ledger", "ledger"); tickSeconds(0.3)
-  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a page switch must not pop")
+  check(badgeText() == "6" and not badge.pop:IsPlaying(), "a page switch must not pop")
   badgeInside("Ledger page")
   -- removing in the Shopping list window: 1 and no pop
   click(shop, "Shopping list button"); tickSeconds(0.3)
   local sw = A.UI.ShoppingFrame()
   click(sw.rows[1].remove, "shopping row x"); tickSeconds(0.3)
-  check(badgeText() == "1" and not badge.pop:IsPlaying(), "removing an item shows 1 and does not pop, got " .. tostring(badgeText()))
+  check(badgeText() == "5" and not badge.pop:IsPlaying(), "removing the first item leaves the one with five and does not pop, got " .. tostring(badgeText()))
   click(shop, "Shopping list button"); tickSeconds(0.3)
   -- 100 items read 99+
   for i = 1, 99 do Sh.Add(db, 900000 + i, "Test item " .. i) end
   tickSeconds(0.3)
   check(Sh.Count(db) == 100 and badgeText() == "99+", "100 items read 99+, got " .. tostring(badgeText()))
+  Sh.SetQty(db, 900050, 9999); tickSeconds(0.3)
+  check(badgeText() == "99+", "a huge total reads 99+, got " .. tostring(badgeText()))
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("100 items on the list", 1, true) and tipText():find("10102 to buy in all", 1, true), "the tooltip has the exact total: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
+  Sh.SetQty(db, 900050, 1)
   -- every skin and text size keeps it in the corner
   local w0, h0 = win:GetSize()
   for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
@@ -4200,6 +4209,23 @@ do
   addText("Zzzz Nothing"); check(visibleTexts():find("No item called", 1, true), "unknown name not reported")
   addText("1710"); addText("12640")
   check(#Sn.List() == 5, "snipe list should hold 5 items, has " .. #Sn.List())
+  -- a shift-click while the Add box has focus fills it with an item the player does not own: Blizzard's link click (bags,
+  -- chat) and Auctionator's rows (ChatFrameUtil.InsertLink); Add then takes that item, not whatever the name resolves to
+  do
+    local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
+    click(dp.itemBox.edit, "Add box"); check(PG.focus == dp.itemBox.edit, "clicking the Add box did not focus it")
+    HandleModifiedItemClick("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
+    check(dp.itemBox:GetText() == "Brilliant Smallfish", "a shift-clicked link did not fill the Add box: " .. dp.itemBox:GetText())
+    ChatFrameUtil.InsertLink(snapper)
+    check(dp.itemBox:GetText() == "Longjaw Mud Snapper", "an Auctionator row's link did not fill the Add box: " .. dp.itemBox:GetText())
+    dp.itemBox.edit:ClearFocus(); ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
+    check(dp.itemBox:GetText() == "Longjaw Mud Snapper", "a link filled the Add box without focus")
+    click(dp.addButton, "Add"); tickSeconds(0.3); checkNoErrors("snipe add shift-clicked")
+    local added = false
+    for _, e in ipairs(Sn.List()) do if e.itemID == 6289 then added = true end end
+    check(added and #Sn.List() == 6, "Add did not take the shift-clicked item")
+    Sn.Remove(6289); dp:RefreshSnipe()
+  end
   check(#dp.entries == 5 and dp.entries[1].value, "editor rows missing the market value")
   check(visibleTexts():find("70% of value", 1, true), "threshold not shown as % of value")
   -- change pct through the row menu, a fixed max through the edit box, remove
@@ -8797,7 +8823,14 @@ do
     check(plain(sv.tiles[1].value:GetText()) == coins(30000), "Tips: the portal and the enchant, got " .. plain(sv.tiles[1].value:GetText()))
     check(plain(sv.tiles[2].value:GetText()) == coins(15000), "Average tip, got " .. plain(sv.tiles[2].value:GetText()))
     check(plain(sv.tiles[3].value:GetText()) == "Bob", "Best customer is Bob, got " .. plain(sv.tiles[3].value:GetText()))
-    check(plain(sv.tiles[4].value:GetText()) == coins(4000), "No service: Cid's trade, got " .. plain(sv.tiles[4].value:GetText()))
+    check(#sv.tiles == 3 and not sv.tiles[4], "Services shows three cards")
+    do -- the three cards share one row: same top, side by side with no overlap, filling the width
+      local x1, x2, x3 = sv.tiles[1]:GetLeft(), sv.tiles[2]:GetLeft(), sv.tiles[3]:GetLeft()
+      check(x1 and x2 and x3 and x1 < x2 and x2 < x3, "the cards are side by side")
+      check(sv.tiles[1]:GetRight() <= x2 and sv.tiles[2]:GetRight() <= x3, "the cards do not overlap")
+      check(sv.tiles[1]:GetTop() == sv.tiles[3]:GetTop(), "the cards share a row")
+      check(txt:find("Tips earned", 1, true) and not txt:find("No service", 1, true), "no No service card is shown")
+    end
     check(rowWhere(function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
     check(rowWhere(function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
     local ench = rowWhere(function(d) return d.spellID == 7443 end)
@@ -8877,6 +8910,32 @@ do
     check(r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(16500), "the total follows the quantity: " .. tostring(r1.total:GetText()))
     check(sw.total:GetText() == "Total: " .. SK.Money(16500), "the list total follows too: " .. tostring(sw.total:GetText()))
     check(Sh.Qty(db.shopping[2]) == 1 and r2.qty.edit:GetText() == "1", "the other row keeps its quantity")
+    do -- the main window's badge counts the quantities, live: type 10, then 3 and 4, then Clear
+      local badge = view.shopBtn.badge
+      local function badgeNow() return badge:IsShown() and badge.text:GetText() or nil end
+      check(badgeNow() == "4", "badge: 3 + 1 to buy reads 4, got " .. tostring(badgeNow()))
+      Sh.Remove(db, 14047); tickSeconds(0.3)
+      click(r1.qty.edit, "shopping quantity box")
+      r1.qty.edit:SetText("")
+      for ch in ("10"):gmatch(".") do PG.char(ch) end
+      PG.key("Enter"); tickSeconds(0.5)
+      check(db.shopping[1].qty == 10 and badgeNow() == "10", "typing 10 in the quantity box should put 10 on the badge, got " .. tostring(badgeNow()))
+      Sh.Add(db, 14047, "Runecloth"); tickSeconds(0.3)
+      local r2b = sw.rows[2]
+      click(r1.qty.edit, "shopping quantity box")
+      r1.qty.edit:SetText("")
+      PG.char("3"); PG.key("Enter"); tickSeconds(0.5)
+      click(r2b.qty.edit, "shopping quantity box (second)")
+      r2b.qty.edit:SetText("")
+      PG.char("4"); PG.key("Enter"); tickSeconds(0.5)
+      check(badgeNow() == "7", "3 and 4 read 7 on the badge, got " .. tostring(badgeNow()))
+      Sh.Remove(db, 2589); tickSeconds(0.3)
+      check(badgeNow() == "4", "removing the 3 leaves 4, got " .. tostring(badgeNow()))
+      Sh.Clear(db); tickSeconds(0.3)
+      check(not badge:IsShown(), "Clear hides the badge")
+      Sh.Add(db, 2589); Sh.Add(db, 14047); Sh.SetQty(db, 2589, 3); tickSeconds(0.3)
+      check(badgeNow() == "4", "the list is back to 3 + 1 and reads 4, got " .. tostring(badgeNow()))
+    end
     PG.ensureAH(); local wasOpen = A.UI.AHOpen()
     if wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end
     local before = #PG.chat
@@ -9606,6 +9665,22 @@ do
       for ch in text:gmatch(".") do PG.char(ch) end
       PG.key("Enter")
     end
+    -- the empty Item box says what it takes; a shift-click fills it with an item the player does not own, from Blizzard's link
+    -- click (bags, chat) and from Auctionator's rows (ChatFrameUtil.InsertLink), and only while the box has focus
+    do
+      local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
+      click(m.itemBox, "Mass buy item box"); m.itemBox:SetText("")
+      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or drop an item", 1, true), "the empty Item box shows no placeholder")
+      HandleModifiedItemClick(snapper)
+      check(m.itemBox:GetText() == "Longjaw Mud Snapper" and not m.placeholder:IsShown(), "a shift-clicked link did not fill the Item box: " .. m.itemBox:GetText())
+      ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
+      check(m.itemBox:GetText() == "Brilliant Smallfish", "an Auctionator row's link did not fill the Item box: " .. m.itemBox:GetText())
+      m.itemBox:ClearFocus(); HandleModifiedItemClick(snapper)
+      check(m.itemBox:GetText() == "Brilliant Smallfish", "a link filled the Item box without focus")
+      click(m.qtyBox, "Mass buy quantity"); HandleModifiedItemClick(snapper)
+      check(m.itemBox:GetText() == "Brilliant Smallfish", "a link went into the Item box while another box had the focus")
+      m.itemBox:SetText(""); check(m.placeholder:IsShown(), "the placeholder did not come back with an empty box")
+    end
     typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
     local api = C_AuctionHouse
     local realStart, realConfirm, starts, confirms = api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase, 0, 0
@@ -10280,6 +10355,11 @@ do
           and not plain(linen.tag:GetText()):find("characters", 1, true) and not plain(wool.tag:GetText()):find(MY, 1, true),
           "the rows lose the holder: " .. tostring(linen and linen.tag:GetText()) .. " | " .. tostring(wool and wool.tag:GetText()))
         check(plain(linen.tag:GetText()):find("x50", 1, true) and plain(wool.tag:GetText()):find("x", 1, true), "the count stays: " .. tostring(linen.tag:GetText()))
+        do -- FAL-532: the Not read yet note counts the characters instead of naming them
+          local note = cols[2].rows[1] and cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note) or ""
+          check(note == "Not read yet: 1 character" and not visibleTexts():find("Not read yet: " .. ALT, 1, true),
+            "with the names hidden, Not read yet counts the characters: " .. note)
+        end
         check(wool.name:GetWidth() > nameW2, "the name takes the freed width: " .. nameW2 .. " -> " .. tostring(wool.name:GetWidth()))
         A.DB.MigrateSettings(A.UI.Settings())
         check(A.UI.Settings().bagsNoNames == true, "the hidden names survive the settings pass of a /reload")
@@ -10302,6 +10382,9 @@ do
         linen = rowOf(cols[1], 2589)
         check(bc:Names() and A.UI.Settings().bagsNoNames == nil and bc.namesButton.selected and plain(linen.tag:GetText()):find(" · 2 characters", 1, true),
           "the person chip brings the names back and clears the setting: " .. tostring(linen.tag:GetText()))
+        local unreadNote = cols[2].rows[1] and cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note) or ""
+        check(unreadNote:find("Not read yet: " .. ALT, 1, true) and visibleTexts():find("Not read yet: " .. ALT, 1, true),
+          "with the names back, Not read yet names the character again: " .. unreadNote)
         click(bc.viewButtons.sell, "Bags Sell action switch again"); tickSeconds(0.3)
         checkNoErrors("stash view switch")
         click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)
@@ -12794,6 +12877,36 @@ do
     HandleModifiedItemClick(link); tickSeconds(0.3); checkNoErrors("link click")
     check(view.page == "market" and mv.sel == "2592", "Shift-click on an item link should open Market on it, page " .. tostring(view.page) .. " sel " .. tostring(mv.sel))
     HandleModifiedItemClick(nil)
+    IsShiftKeyDown = realShift
+  end
+
+  -- An item box with focus takes a shift-click on one of our own rows (a Market result), and the row does nothing else; the
+  -- same click with no item box focused still opens the row
+  do
+    local took = {}
+    local realShift = IsShiftKeyDown
+    IsShiftKeyDown = function() return PG.mods.shift end -- earlier blocks left a fixed answer here: the click's own modifiers count
+    PG.focusStaysOnButton = true -- as in the client: a click on a row leaves the keyboard in the item box
+    local eb = CreateFrame("EditBox", nil, UIParent)
+    eb:SetSize(60, 20); eb:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0); eb:SetAutoFocus(false)
+    A.UI.ItemBox(eb, function(id, link) took[#took + 1] = id end)
+    goTo("Market", "market"); mv:SetGroup("all"); tickSeconds(0.4)
+    local withID = {}
+    for _, r in ipairs(items()) do if r.itemID then withID[#withID + 1] = r end end
+    local first, second = withID[1], withID[2]
+    check(first and second and first.itemID and second.itemID, "the Market list has no two item rows to click")
+    if first and second then
+      mv:Select(first.key); tickSeconds(0.2)
+      local f2 = rowWhere(function(d) return d.key == second.key end)
+      eb:SetFocus()
+      shiftClick(f2, "Market row, item box focused"); tickSeconds(0.2)
+      check(took[1] == second.itemID and mv.sel == first.key, "a shift-click on a Market row should fill the item box and leave the selection, got " .. tostring(took[1]) .. " sel " .. tostring(mv.sel))
+      eb:ClearFocus()
+      shiftClick(f2, "Market row, no item box focused"); tickSeconds(0.2)
+      check(#took == 1 and mv.sel == second.key, "a shift-click on a Market row with no item box focused should open it, sel " .. tostring(mv.sel))
+    end
+    eb:Hide()
+    PG.focusStaysOnButton = nil
     IsShiftKeyDown = realShift
   end
 

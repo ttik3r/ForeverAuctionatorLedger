@@ -12,7 +12,7 @@ end
 return {
   name = "fal-523-services-capture",
   title = "A mage trades conjured Cinnamon Rolls and opens a portal for tips: both count as services",
-  covers = { "fal-523-services-capture" },
+  covers = { "fal-523-services-capture", "fal-523-services-rows" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)
@@ -62,10 +62,10 @@ return {
     local sv = hp.instances.services
     if not P.expect(sv and sv.frame:IsVisible(), "the switch shows the Services helper") then return end
     P.choose(view.rangeDrop, "7 days")
-    P.expect(rowOf(P, sv.services, function(d) return d.label == A.L["Conjured food and water"] and d.times == 1 end),
-      "the Service list has the conjured food")
-    P.expect(rowOf(P, sv.services, function(d) return d.label == A.L["Portal"] and d.times == 1 end),
-      "the Service list has the portal")
+    P.expect(rowOf(P, sv.services, function(d) return d.id == "conjure:22895" and d.times == 1 end),
+      "the Service list has the Cinnamon Rolls")
+    P.expect(rowOf(P, sv.services, function(d) return d.id == "portal:11416" and d.times == 1 end),
+      "the Service list has Portal: Ironforge")
     P.look("Services helper with conjured food and a portal")
   end,
 }

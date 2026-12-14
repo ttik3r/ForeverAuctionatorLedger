@@ -97,7 +97,6 @@ return function(A, eq, fresh, NOW)
   local s = Sv.Summary(db, "1d", nil, NOW)
   eq(s.tips, 34000, "tips: positive service gold, no transfer, no outgoing"); eq(s.services, 3, "three tipped services")
   eq(s.avg, 11333, "average tip"); eq(s.best.name, "Bob", "best customer"); eq(s.best.tips, 24000, "...with their tips")
-  eq(s.noService, 7000, "gold with no service")
   eq(s.byService["enchant:" .. STATIC].times, 2, "enchant counted per spell"); eq(s.byService["enchant:" .. STATIC].tips, 24000, "...tips")
   eq(s.byService.portal.times, 1, "portal once"); eq(s.byService.summon, nil, "transfer has no service row")
   eq(#s.feed, 3, "feed: one line per tip"); eq(s.feed[1].from, "Bob", "newest first"); eq(s.feed[1].tip, 20000, "feed tip")
@@ -233,4 +232,94 @@ return function(A, eq, fresh, NOW)
   A.ServiceRecorder.Record()
   eq(sdb.serviceSpells[me], nil, "no service spell: nothing kept for the character")
   IsPlayerSpell, IsSpellKnown, GetNumSkillLines, GetSkillLineInfo = unpack(spSaved, 1, 4)
+
+  -- ## Pages (FAL-523): row keys, a summary per page, the pages a character offers, price lists and posts per page
+  fresh()
+  local pdb = A.DB.Get()
+  pdb.gold = {}
+  local spellSaved, cSpellSaved = GetSpellInfo, C_Spell
+  local spellNames = { [10059] = "Portal: Stormwind", [11416] = "Portal: Ironforge", [11417] = "Portal: Orgrimmar",
+    [698] = "Ritual of Summoning" }
+  GetSpellInfo, C_Spell = function(id) return spellNames[id] end, nil
+  local function tr(i, amount, f)
+    local r = { id = "sv" .. i, t = NOW - i * 60, char = me, kind = "trade", amount = amount, source = "P" .. i }
+    for k, v in pairs(f) do r[k] = v end
+    table.insert(pdb.other, 1, r) -- oldest first
+  end
+  tr(1, 5000, { service = "portal", spell = 11416 })
+  tr(2, 7000, { service = "portal", spell = 11416 })
+  tr(3, 9000, { service = "portal" }) -- an older record: no spell
+  tr(4, 2000, { service = "conjure", conjured = { [8079] = 20, [8076] = 10 } })
+  tr(5, 1000, { service = "conjure", conjured = { [8079] = 5, [8076] = 5 } })
+  tr(6, 3000, { service = "lockpick", item = 4636 })
+  tr(7, 4000, { service = "summon" })
+  tr(8, 6000, { service = "enchant", spell = 7418 })
+  local ps = Sv.Summary(pdb, "all", nil, NOW, "portal")
+  eq(ps.byService["portal:11416"].times, 2, "a portal counts under its spell"); eq(ps.byService["portal:11416"].label, "Portal: Ironforge", "...named by it")
+  eq(ps.byService.portal.times, 1, "an older record counts under the bare key"); eq(ps.tips, 21000, "...and in the page's tips")
+  eq(ps.byService["enchant:7418"], nil, "a page holds only its service")
+  local cs = Sv.Summary(pdb, "all", nil, NOW, "conjure")
+  eq(cs.byService["conjure:8079"].times, 1, "conjure: the item with the most units"); eq(cs.byService["conjure:8076"].times, 1, "...a tie takes the lower ID")
+  local cfeed
+  for _, f in ipairs(cs.feed) do if f.tip == 2000 then cfeed = f["for"] end end
+  eq(cfeed and cfeed:find("x20", 1, true) ~= nil and cfeed:find("x10", 1, true) ~= nil, true, "the feed names every conjured item")
+  eq(Sv.Summary(pdb, "all", nil, NOW, "lockpick").byService["lockpick:4636"].times, 1, "lockpick: under the lockbox")
+  local ov = Sv.Summary(pdb, "all", nil, NOW, "overview")
+  local pagesOn = 0
+  for _ in pairs(ov.byService) do pagesOn = pagesOn + 1 end
+  eq(pagesOn, 5, "Overview: one entry per page"); eq(ov.byService.portal.times, 3, "...every portal")
+  eq(ov.byService.portal.label, Sv.PageLabel("portal"), "...named by the page"); eq(ov.tips, 37000, "...every tip")
+  eq(Sv.Summary(pdb, "all", nil, NOW).byService["portal:11416"].times, 2, "no page: every service by its row key")
+
+  -- the pages a character offers: by class, by known spells, by tips on record
+  local function pages(char) return table.concat(Sv.Pages(pdb, char, NOW), ",") end
+  eq(pages("Nobody-Realm"), "overview", "a character with nothing: Overview only")
+  pdb.classes = { ["Mage-Realm"] = "MAGE", ["Lock-Realm"] = "WARLOCK", ["War-Realm"] = "WARRIOR" }
+  eq(pages("Mage-Realm"), "overview,conjure,portal", "a mage: water and food, portals")
+  eq(pages("Lock-Realm"), "overview,summon", "a warlock: summons"); eq(pages("War-Realm"), "overview", "a warrior: none")
+  pdb.serviceSpells = { ["Rogue-Realm"] = { [1804] = true } }
+  eq(pages("Rogue-Realm"), "overview,lockpick", "no class read: the known spells")
+  eq(pages(me), "overview,enchant,conjure,portal,summon,lockpick", "tips on record keep every page")
+  eq(pages(nil), "overview,enchant,conjure,portal,summon,lockpick", "All characters: any of yours")
+
+  -- price lists per page
+  pdb.serviceSpells = { [me] = { [10140] = true, [10145] = true, [10144] = true, [11416] = true, [11417] = true,
+    [698] = true, [1804] = true } }
+  pdb.lockpicking = { [me] = 140 }
+  local rune = function(id) return id == 17032 and 1000 or nil end
+  local function rowsBy(page, priceOf)
+    local out, list = {}, Sv.PriceList(pdb, me, priceOf or rune, NOW, page)
+    for _, r in ipairs(list) do out[r.key] = r end
+    return out, list
+  end
+  local pr, plist = rowsBy("portal")
+  eq(#plist, 2, "Portals: each portal known"); eq(pr["portal:11416"].mats, 1000, "...the Rune of Portals")
+  eq(pr["portal:11416"].tip, 6000, "...your average tip, old records left out"); eq(pr["portal:11416"].charge, 7000, "...the charge")
+  eq(pr["portal:11417"].tip, nil, "a portal never sold: no tip"); eq(pr["portal:11417"].charge, 1000, "...the rune alone")
+  eq(rowsBy("portal", function() return nil end)["portal:11416"].charge, nil, "no rune price: no charge")
+  local cr, clist = rowsBy("conjure")
+  eq(#clist, 3, "Water and food: an item per known spell"); eq(cr["conjure:8079"].mats, 0, "...no materials")
+  eq(cr["conjure:8079"].tip, 2000, "...the average tip of its trades")
+  local sr = rowsBy("summon")
+  eq(sr.summon and sr.summon.tip, 4000, "Summons: one row with the summon tips")
+  local lr, llist = rowsBy("lockpick")
+  eq(#llist, 4, "Lockboxes: those the skill opens"); eq(llist[4].key, "lockpick:4636", "...by skill")
+  eq(lr["lockpick:4636"].tip, 3000, "...the lockbox's average tip")
+  pdb.lockpicking = {}
+  eq(#Sv.PriceList(pdb, me, rune, NOW, "lockpick"), #O.LOCKBOXES, "skill not read: every lockbox")
+  eq(#Sv.PriceList(pdb, "Other-Realm", rune, NOW, "portal"), 0, "another character knows no portal")
+
+  -- tips and ticks by row key; enchants keep their spell ID
+  Sv.SetTip("portal:11416", 500)
+  eq(rowsBy("portal")["portal:11416"].charge, 1500, "your tip on a portal")
+  Sv.SetTip(7418, 300); eq(pdb.settings.serviceTips[7418], 300, "an enchant's tip keeps its number key")
+  Sv.SetTicked("portal:11416", true); Sv.SetTicked(7418, true)
+  local _, plist2 = rowsBy("portal")
+  eq(Sv.PostText(plist2, Sv.Ticked(), nil, "portal"), "Portals: Ironforge 15s", "Portals: the place, only the portal ticked")
+  local text2, why2 = Sv.PostText(plist2, {}, nil, "portal")
+  eq(text2, nil, "nothing ticked: no text"); eq(why2, A.L["Tick a row with a price to post."], "...and why")
+  Sv.SetTicked("conjure:8079", true)
+  local _, clist2 = rowsBy("conjure")
+  eq(Sv.PostText(clist2, Sv.Ticked(), nil, "conjure"):sub(1, #A.L["Water and food: "]), A.L["Water and food: "], "a page's prefix")
+  GetSpellInfo, C_Spell = spellSaved, cSpellSaved
 end

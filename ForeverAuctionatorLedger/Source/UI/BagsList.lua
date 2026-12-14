@@ -153,6 +153,7 @@ function UI.CreateBagsList(parent, opts)
         if GameTooltip then GameTooltip:Hide() end
         return UI.OpenItemMenu(self, it.itemID)
       end
+      if UI.TakeItemClick(it.itemID) then return end -- an item box with focus takes a shift-click
       -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click opens Market; the AH closed: the item peek
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
         local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)
