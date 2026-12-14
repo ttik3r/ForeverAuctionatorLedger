@@ -105,6 +105,7 @@ Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Data/RecipeSources.lua
 Source/Ledger/RecipeSources.lua
+Source/Ledger/Services.lua
 Source/Data/DropSources.lua
 Source/Ledger/DropSources.lua
 Source/Ledger/Farming.lua

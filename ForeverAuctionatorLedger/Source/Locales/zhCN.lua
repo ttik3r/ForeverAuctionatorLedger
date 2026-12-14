@@ -3166,4 +3166,13 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["post anyway"] = "仍然上架"
   L["Changing the item, price, quantity or duration locks Post again."] = "更改物品、价格、数量或时长会再次锁定上架。"
   L["Adds trading tools, and tool tabs and price advice on the AH panel.\nYour records stay the same."] = "增加交易工具，并在拍卖行面板加入工具标签和价格建议。\n记录保持不变。"
+  -- Ledger/Services.lua
+  L["Enchant"] = "附魔"
+  L["Portal"] = "传送门"
+  L["Summon"] = "召唤"
+  L["Pick Lock"] = "开锁"
+  L["Conjured food and water"] = "造食和造水"
+  L["Enchants: "] = "附魔："
+  L["Tick an enchant with a price to post."] = "勾选一个有价格的附魔再发布。"
+  L["No Trade channel here: post from a city."] = "这里没有交易频道：请在城市中发布。"
 end)

@@ -996,7 +996,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "reputation", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end

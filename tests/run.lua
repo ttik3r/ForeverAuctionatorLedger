@@ -3246,6 +3246,7 @@ dofile("tests/drop_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
 dofile("tests/de_helper.lua")(A, eq, fresh, NOW)
+dofile("tests/services.lua")(A, eq, fresh, NOW)
 dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 dofile("tests/farming.lua")(A, eq, fresh, NOW)
 

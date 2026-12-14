@@ -3166,4 +3166,13 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["post anyway"] = "publicar igualmente"
   L["Changing the item, price, quantity or duration locks Post again."] = "Cambiar el objeto, el precio, la cantidad o la duración vuelve a bloquear Publicar."
   L["Adds trading tools, and tool tabs and price advice on the AH panel.\nYour records stay the same."] = "Añade herramientas de comercio, y pestañas y consejos de precio en el panel de la casa de subastas.\nTus registros no cambian."
+  -- Ledger/Services.lua
+  L["Enchant"] = "Encantamiento"
+  L["Portal"] = "Portal"
+  L["Summon"] = "Invocación"
+  L["Pick Lock"] = "Abrir cerradura"
+  L["Conjured food and water"] = "Comida y agua conjuradas"
+  L["Enchants: "] = "Encantamientos: "
+  L["Tick an enchant with a price to post."] = "Marca un encantamiento con precio para anunciarlo."
+  L["No Trade channel here: post from a city."] = "No hay canal de Comercio aquí: anuncia desde una ciudad."
 end)

@@ -161,6 +161,11 @@ function R.Scan()
   local i = 1
   local function one(id)
     local rec, info = R.Read(id, TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
+    -- an enchant has no product, so the recipe cache skips it: the Services price list keeps its materials
+    if info and not rec then
+      local okS, schematic = pcall(TS.GetRecipeSchematic, id, false)
+      if okS then A.Services.Remember(db, id, schematic, info.name, char) end
+    end
     if rec and A.Crafting.Add(db, id, rec, char) then st.lastAdded = st.lastAdded + 1 end
     -- info is the recipe info of a recipe not marked unlearned (R.Read drops those); a failed GetRecipeInfo gives no
     -- info, and a recipe we could not check is not marked known
