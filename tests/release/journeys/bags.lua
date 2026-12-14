@@ -13,7 +13,7 @@ local function open(P)
   tooltips()
   P.open("bags")
   P.wait(1)
-  P.see("at the best way each")
+  P.see("best way per item")
   return P.view().pages.bags.columns
 end
 
@@ -39,6 +39,17 @@ end
 local function tooltipHas(P, text, why)
   local tip = P.tooltip() or ""
   P.expect(tip:find(text, 1, true), why or ("the tooltip shows " .. text), tip)
+end
+
+local function tooltipNot(P, text, why)
+  local tip = P.tooltip() or ""
+  P.expect(not tip:find(text, 1, true), why or ("the tooltip does not show " .. text), tip)
+end
+
+-- A Ledger row is its grey label at the left and its value at the right, two spaces apart in the tooltip text.
+local function tooltipRow(P, label, value, why)
+  local tip = " " .. (P.tooltip() or "") .. " "
+  P.expect(tip:find(" " .. label .. "  " .. value .. " ", 1, true), why or ("the tooltip row " .. label .. " is " .. value), tip)
 end
 
 -- The toolkit mock paints the base tooltip but doesn't dispatch TooltipDataProcessor post calls.
@@ -105,7 +116,7 @@ return {
       P.eq(keptCount(P, LINEN), reserve, "only the shortfall after stock elsewhere goes to Keep")
       P.eq(row(cols, LINEN).e.it.count, original - reserve, "only the surplus stays in the sell way")
       P.expect(total(P) < before, "the kept units are out of the sell total")
-      P.see("kept, not for sale")
+      P.see("kept")
       P.look("bags with part of Linen Cloth reserved")
 
       P.step("open the surplus item's peek and Market")
@@ -151,7 +162,7 @@ return {
         P.pick("Keep this item")
         P.eq(row(cols, LINEN), nil, "the marked stack leaves the sell column")
         P.expect(keptCount(P, LINEN) > 0 and total(P) < before, "the kept stack is counted only in Keep")
-        P.see("kept, not for sale")
+        P.see("kept")
         local mark = #P.PG.chat
         P.slash("/fal kept")
         local listed
@@ -213,13 +224,18 @@ return {
       hoverItem(P, sword, SWORD)
       tooltipHas(P, "Raider Shortsword")
       tooltipHas(P, "Ledger")
-      P.expect(not (P.tooltip() or ""):find("Strange Dust", 1, true), "the disenchant detail waits for Shift")
-      P.press("hold Shift", PG.setMods, true, false, false)
-      hoverItem(P, sword, SWORD)
       tooltipHas(P, "Disenchant ")
       tooltipHas(P, "(estimate)")
-      tooltipHas(P, "Strange Dust", "the material, not just the verdict, is listed")
-      P.look("disenchant tooltip with Shift")
+      tooltipHas(P, "Strange Dust", "the compact tooltip lists the disenchant materials without a key")
+      tooltipNot(P, "Volatility", "the market volatility waits for Shift")
+      tooltipHas(P, "Hold Shift for more", "the hint says rows wait for Shift")
+      P.look("compact tooltip without Shift")
+      P.press("hold Shift", PG.setMods, true, false, false)
+      hoverItem(P, sword, SWORD)
+      tooltipHas(P, "Strange Dust", "the materials stay with Shift held")
+      tooltipHas(P, "Volatility", "Shift adds the market volatility")
+      tooltipNot(P, "Hold Shift for more", "nothing waits for Shift any more")
+      P.look("tooltip with Shift")
 
       P.step("move the lines to Alt and Ctrl")
       P.press("release Shift", PG.setMods, false, false, false)
@@ -238,6 +254,7 @@ return {
       end
       cycle("stack")
       cycle("stack")
+      cycle("disenchant")
       cycle("disenchant")
       P.eq(A.Tooltip.Config().lines.stack, "ctrl", "Whole stack is set to Ctrl")
       P.eq(A.Tooltip.Config().lines.disenchant, "alt", "Disenchant is set to Alt")
@@ -454,7 +471,7 @@ return {
       if bear then
         hoverItem(P, bear, SWORD, { hyperlink = BEAR })
         tooltipHas(P, "Ledger")
-        tooltipHas(P, "Market value 25", "the tooltip's market value is the Bear price (25g)")
+        tooltipRow(P, "Market value", "25", "the tooltip's market value is the Bear price (25g)")
         tooltipHas(P, "Ledger  AH", "the tooltip verdict is AH")
         P.unhover()
       end
