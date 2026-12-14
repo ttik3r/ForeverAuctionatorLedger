@@ -284,7 +284,7 @@ function UI.CreateLedgerPage(parent, ctx)
       tip:Title(d.char, "gold")
       tip:Data(A.L["Net worth"], U.Coins(d.value, true))
       tip:Data(A.L["Cash"], U.Coins(d.gold, true))
-      tip:Data(A.L["Items and auctions, after the AH cut"], U.Coins(d.items, true))
+      tip:Data(A.L["Items and auctions"], U.Coins(d.items, true))
       if (d.mail or 0) > 0 then
         tip:Data(A.L["Gold in the mailbox"], U.Coins(d.mail, true))
       end
@@ -335,7 +335,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
     if not tip then return end
     tip:Title(A.L["Capital tied up"], "gold")
-    tip:Data(A.L["After the AH cut (14-day median)"], U.CoinsShort(R.value))
+    tip:Data(A.L["Value (14-day median)"], U.CoinsShort(R.value))
     tip:Data(A.L["At cost"], U.CoinsShort(R.cost))
     tip:Data(A.L["Unrealised P/L"], S.Signed(R.unrealised))
     if R.uncounted > 0 then

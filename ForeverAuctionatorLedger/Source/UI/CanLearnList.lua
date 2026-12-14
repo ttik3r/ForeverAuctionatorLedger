@@ -119,7 +119,6 @@ function UI.CreateCanLearnList(parent, anchor)
       if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
       if r.price and r.climb then tip:Line(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true))) end
       if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      tip:Hint("click", L["show its details"])
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))

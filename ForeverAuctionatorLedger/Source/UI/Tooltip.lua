@@ -374,7 +374,7 @@ end
 function T.ConvertText(v)
   if not v then return nil end
   local name = (A.Market.NameOf and A.Market.NameOf(v.outputID)) or v.name or L["item %s"]:format(v.outputID)
-  return L["Worth more as %s %s(%s+%s%s each after the cut)%s"]:format(name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
+  return L["Worth more as %s %s(%s+%s%s each net)%s"]:format(name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
 end
 
 -- "Disenchant (estimate)" with the value right, then one indented row per material: icon, name in its quality colour, dim
@@ -461,7 +461,7 @@ function T.CraftLines(c)
   local out = { L["%sCost to make%s %s %s(%s)%s"]:format(C_GREY, C_END, money(c.cost), C_GREY,
     c.prof and (c.prof .. ", " .. who) or who, C_END) }
   if c.profit then
-    out[2] = L["%sProfit if made and sold%s %s%s%s%s %safter the cut%s"]:format(C_GREY, C_END, c.profit >= 0 and C_UP or C_DOWN,
+    out[2] = L["%sProfit if made and sold%s %s%s%s%s %snet%s"]:format(C_GREY, C_END, c.profit >= 0 and C_UP or C_DOWN,
       c.profit >= 0 and "+" or "-", money(math.abs(c.profit)), C_END, C_GREY, C_END)
   end
   return out

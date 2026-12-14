@@ -926,7 +926,7 @@ local function buildSections(add, page)
     tab("general", function(o)
       o:head(L["Goblinomics"])
       o:key("goblinomics"):check(L["Goblinomics mode"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end, nil, true)
-      o:sub(L["Adds Plan, the trading tools, and price advice and Bags on the AH panel.\nYour records stay the same. Also /fal pro on | off."])
+      o:sub(A.Mode.ABOUT)
       o:gear(function(g)
         g:key("ahGoblinomics"):check(L["Goblinomics while the Auction House is open"], function() return st().ahGoblinomics == true end,
           function(v) st().ahGoblinomics = v and true or nil end, nil, true)

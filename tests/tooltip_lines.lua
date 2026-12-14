@@ -26,7 +26,7 @@ return function(A, eq, fresh, NOW)
   local lines = T.CraftLines(c)
   eq(#lines, 2, "cost and profit lines")
   eq(has(lines[1], "Cost to make") and has(lines[1], U.CoinsShort(150)) and has(lines[1], "Tailoring, known by"), true, "known: " .. lines[1])
-  eq(has(lines[2], "Profit if made and sold") and has(lines[2], "+") and has(lines[2], "after the cut"), true, "profit: " .. lines[2])
+  eq(has(lines[2], "Profit if made and sold") and has(lines[2], "+") and has(lines[2], "net"), true, "profit: " .. lines[2])
 
   -- a second recipe rebuilds the index; nobody knows it: "not learned"
   local RID2, PRODUCT2 = 900004, 900005

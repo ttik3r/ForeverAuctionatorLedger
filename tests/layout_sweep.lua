@@ -708,6 +708,33 @@ local function dePass(ctx, cell)
   ctx.tick(1)
 end
 
+-- The sold, won and undercut cards (FAL-485): a stack of three with a long name and a wrapped detail, hung from the default
+-- spot, from the bottom right corner and from the top left one. Their size does not depend on the window's; it runs in every cell.
+local function alertPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local AC, st = A.UI.AlertCard, A.UI.Settings()
+  local saved = st.alertPos
+  local cards = {
+    { kind = "sold", name = "Stranglekelp", count = 7, detail = A.Util.Coins(275) .. " · mail in ~1 h" },
+    { kind = "won", name = "Cenarion Hold Dragonscale Leggings of the Whale", count = 2, detail = "In your mailbox" },
+    { kind = "undercut", name = "Spellweave Gloves of the Archmage",
+      detail = "Your auction was undercut by a long explanation that has to wrap onto a second line of the card" },
+  }
+  for _, spot in ipairs({ { "default" }, { "bottom right", { point = "BOTTOMRIGHT", x = 0, y = 0 } },
+    { "top left", { point = "TOPLEFT", x = 0, y = 0 } } }) do
+    st.alertPos = spot[2]
+    PG.mouseMove(2, 2)
+    for _, c in ipairs(cards) do AC.Show(c) end
+    ctx.tick(1)
+    local roots = {}
+    for i, f in ipairs(AC.Shown()) do roots[i] = f end
+    ctx.state({ page = "alert cards " .. spot[1], skin = cell.skin, size = cell.size, textSize = cell.textSize }, roots)
+    for i = #AC.Shown(), 1, -1 do AC.Close(AC.Shown()[i]) end
+  end
+  st.alertPos = saved
+  ctx.tick(1)
+end
+
 local SHOPPING_NAMES = { "Spellweave Gloves of the Archmage", "Linen Cloth", "Elixir of the Mongoose", "Thorium Bar", "Runecloth",
   "Cenarion Hold Dragonscale Leggings of the Whale", "Wool Cloth", "Mageweave Cloth", "Silk Cloth", "Arcane Crystal", "Black Lotus", "Gromsblood" }
 
@@ -810,6 +837,7 @@ function Sweep.run(ctx, opts)
         -- the AH panel does not depend on the window's size
         if size == Sweep.SIZES[1] then ahPass(ctx, cell) end
         dePass(ctx, cell) -- not size dependent; run in every cell all the same
+        alertPass(ctx, cell)
         shoppingPass(ctx, cell)
         helpersPass(ctx, cell)
       end

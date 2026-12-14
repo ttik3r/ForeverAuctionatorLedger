@@ -43,7 +43,7 @@ function UI.CreateCooldownsList(parent, anchor)
         tip:Line(L["Cooldown: %s"]:format(CD.Left(r.len)) .. (r.est and (" " .. L["(a guess from the time left when first seen)"]) or ""), nil, true)
       end
       if r.cost and r.net then
-        tip:Line(L["Materials %s, the product sells for %s after the cut"]:format(U.Coins(r.cost, true), U.Coins(r.net, true)), nil, true)
+        tip:Line(L["Materials %s, the product sells for %s"]:format(U.Coins(r.cost, true), U.Coins(r.net, true)), nil, true)
       end
       if r.kind == "unlearned" then
         tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
@@ -55,9 +55,6 @@ function UI.CreateCooldownsList(parent, anchor)
         end
       end
       if not r.profit then tip:Line(r.reason or L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      if r.itemID then
-        tip:Hint("click", L["show its details"])
-      end
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))

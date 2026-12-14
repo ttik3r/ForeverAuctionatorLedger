@@ -42,14 +42,12 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       text = function(r) return r.source == "measured" and S.Color(DD.SourceText(r), "green") or S.Color(DD.SourceText(r), "dim") end },
     { key = "age", title = L["Price age"], width = 64, align = "RIGHT", text = ageText },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(parent, cols, { id = "sniper.disenchant", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
-      tip:Line(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
-        U.Cut(r.ah) * 100), "gold")
+      tip:Line(L["Disenchant value at the %s: %s net"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true)), "gold")
       tip:Line(L["Value = material price x chance to sell in a day - deposit lost"], nil, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
@@ -65,7 +63,6 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
-      tip:Hint("click", L["show its details"])
       tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
     end,
@@ -83,12 +80,10 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = DD.Act(r)
     if kind == "list" then
-      A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)))
-      msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)), "green")
+      A.Print(L["Added %s to \"%s\""]:format(r.itemName, DD.LIST_NAME))
     else
-      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
+      A.Print(L["Not added: %s"]:format(tostring(why)))
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   -- Recomputes the rows (DD.Compute reuses them while nothing they depend on changed); returns the info line.
@@ -120,7 +115,6 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       local note = #rows > 0 and DD.STALE or DD.FAILED
       text, short = text .. "\n" .. note, short .. " " .. note
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 
