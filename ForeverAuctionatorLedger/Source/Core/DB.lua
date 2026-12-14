@@ -105,6 +105,37 @@ local function migrateModules(s)
   end
 end
 
+-- v1 of the tooltip lines (FAL-493), once (the linesV mark). T.Config used to write every default into the save, so a saved
+-- value equal to its old default is a line the player never touched: it takes the new default. A key the player changed stays.
+-- A line split into several keys (the market's volatility and volume, the rate's speed and stop, the AH lowest line that
+-- became a sub-row of the market value) gives each part the new default when its parent was untouched, else the parent's mode.
+local TOOLTIP_V1 = {
+  keys = { disenchant = { old = "shift", new = "always" }, exact = { old = "always", new = "shift" } },
+  split = {
+    marketVolume = { "market", "always" }, marketVolatility = { "market", "always" },
+    rateSpeed = { "rate", "always" }, rateStop = { "rate", "always" }, marketLowest = { "ahLowest", "shift" },
+  },
+  newDefault = "shift", -- every part of a split line
+}
+local function migrateTooltipLines(s)
+  local t = s.tooltip
+  if type(t) ~= "table" then s.tooltip = { linesV = 1 }; return end -- a fresh table (new profile, reset) holds the new defaults
+  if t.linesV then return end
+  t.linesV = 1
+  local lines = t.lines
+  if type(lines) ~= "table" then return end
+  for key, d in pairs(TOOLTIP_V1.keys) do
+    if lines[key] == d.old then lines[key] = d.new end
+  end
+  for child, p in pairs(TOOLTIP_V1.split) do
+    local saved = lines[p[1]]
+    if lines[child] == nil and type(saved) == "string" then
+      lines[child] = saved == p[2] and TOOLTIP_V1.newDefault or saved
+    end
+  end
+  lines.ahLowest = nil
+end
+
 local function migrateWatch(s)
   if type(s.watchGroups) ~= "table" then s.watchGroups = {} end
   local groups, ungrouped = s.watchGroups, nil
@@ -191,6 +222,7 @@ function DB.MigrateSettings(s)
   s.useMastercraft = nil -- Mastercraft is no longer read
   migrateWatch(s)
   migrateModules(s)
+  migrateTooltipLines(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in
 end
 

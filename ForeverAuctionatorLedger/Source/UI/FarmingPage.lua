@@ -702,7 +702,7 @@ function UI.CreateFarmingPage(parent, ctx)
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
-      tip:Line(L["Per day is the normal price after the AH cut times what sells a day."], "dim", true)
+      tip:Line(L["Per day is the net normal price times what sells a day."], "dim", true)
       if d.got then tip:Good(L["You looted %d in this range."]:format(d.got)) end
       confTip(d, tip)
     end })
