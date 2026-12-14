@@ -6115,10 +6115,10 @@ do
   -- FAL-487: the Plan's (?) is a structured help: a gold title, a few headed sections and no line wider than the help width
   do
     local Sk = A.UI.Skin
-    check(visible(dp.helpButton), "Plan: the (?) is shown")
-    local hx, hy = dp.helpButton:GetCenter()
+    check(visible(dp.planView.help), "Plan: the (?) is shown")
+    local hx, hy = dp.planView.help:GetCenter()
     PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.3)
-    check(PG.hover == dp.helpButton and visible(GameTooltip), "Plan: hovering the (?) shows its tooltip")
+    check(PG.hover == dp.planView.help and visible(GameTooltip), "Plan: hovering the (?) shows its tooltip")
     local lines, headings, formulas, widest = GameTooltip._lines or {}, 0, 0, 0
     local function near(a, b) return math.abs(a - b) < 0.01 end
     local t1 = lines[1]
@@ -6157,9 +6157,11 @@ do
   check(shown > 0, "Sniper bar shows no buttons")
   check(helpTipOf(dp):find("First sentence. Second sentence.", 1, true), "the (?) tooltip should show the help text")
   -- FAL-486: the live status follows the help text in the tooltip, and goes with the counts
-  dp:SetInfo("First sentence.", { "7 need a scan" })
+  dp.status = { "7 need a scan" }
+  dp:SetInfo("First sentence.")
   check(helpTipOf(dp):find("First sentence.", 1, true) and helpTipOf(dp):find("7 need a scan", 1, true), "the (?) tooltip should show the status after the help: " .. helpTipOf(dp))
-  dp:SetInfo("First sentence.", {})
+  dp.status = nil
+  dp:SetInfo("First sentence.")
   check(not helpTipOf(dp):find("need a scan", 1, true), "the (?) tooltip should drop the status with the counts")
   dp:SetInfo("")
   dp:Refresh(); tickSeconds(0.2)
@@ -6755,7 +6757,7 @@ do
         local nr = rect(pv.hint)
         check(nr[3] <= hr[1] + 1 and nr[1] >= rect(pv.minBox)[3] - 1, "sniper " .. where .. ": on hand should sit between Min profit and the (?)")
       end
-      check(helpTipOf(dp.planView and { helpButton = pv.help }):find("Net = chance", 1, true), "sniper " .. where .. ": the Plan (?) should hold the explanation")
+      check(helpTipOf(dp.planView and { helpButton = pv.help }):find("Net = sell chance", 1, true), "sniper " .. where .. ": the Plan (?) should hold the explanation")
       local controls = { pv.box, pv.minBox, pv.quick, pv.week, pv.help, pv.riskMenu.frame }
       for _, c in pairs(pv.chips) do controls[#controls + 1] = c end
       local function within(o, c) while o do if o == c then return true end o = o.GetParent and o:GetParent() end return false end
