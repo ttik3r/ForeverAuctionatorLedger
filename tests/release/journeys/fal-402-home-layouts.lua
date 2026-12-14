@@ -17,7 +17,7 @@ return {
     P.step("Ledger starts with Simple")
     P.open("ledger")
     P.see("Net worth")
-    P.see("Auction house")
+    P.see("AH")
     P.notSee("Next move")
 
     P.step("choose Detailed in Ledger Settings")

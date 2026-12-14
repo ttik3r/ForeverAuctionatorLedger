@@ -191,7 +191,7 @@ local function lastScanText()
   local t = A.History.LastScanTime()
   if not t then return "" end
   local m = math.max(0, math.floor((time() - t) / 60))
-  return L["Last scan %s"]:format(m < 60 and L["%d min"]:format(m) or L["%s h"]:format(tostring(math.floor(m / 60))))
+  return L["Last scan %s"]:format(m < 60 and L["%d min"]:format(m) or L["%sh"]:format(tostring(math.floor(m / 60))))
 end
 
 local function refreshLastScan(f)

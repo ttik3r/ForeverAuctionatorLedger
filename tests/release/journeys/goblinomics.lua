@@ -1,4 +1,4 @@
--- Goblinomics mode journeys: Plan, Sniper (Recommended / My list, buying with its confirms), Crafts, the Disenchant
+-- Goblinomics mode journeys: Plan, Sniper (Deals / My list, buying with its confirms), Crafts, the Disenchant
 -- helper, Vendor and Crates, and switching modes back and forth. A Goblinomics player does all of it through the
 -- window's nav row and the Auction House panel, never through the add-on's functions.
 
@@ -107,7 +107,7 @@ local function countBefore(text, phrase)
   return tonumber(oneLine(text):match("(%d+) " .. phrase)) or 0
 end
 
--- FAL-421: six Recommended deals at 60% of their usual price, from 12g to 90g, each making several gold after the cut.
+-- FAL-421: six Deals at 60% of their usual price, from 12g to 90g, each making several gold after the cut.
 local function sniperFilterDeals(P)
   P.step("Auctionator holds six deals at 60% of their usual price")
   for _, d in ipairs({ { 13468, 1500000 }, { 13467, 400000 }, { 12360, 900000 }, { 7910, 250000 }, { 8846, 200000 }, { 13463, 300000 } }) do
@@ -132,8 +132,8 @@ return {
       P.eq(P.view().page, "goldmaking", "the Plan tab opens the Goldmaking page")
       P.eq(A.DB.Get().settings.goldTab, "plan", "the Plan tab is remembered as the tool")
       P.see("ranked by return on the gold you invest")
-      P.see("Quick (2 days)")
-      P.see("Week (7 days)")
+      P.see("Quick (2d)")
+      P.see("Week (7d)")
       P.look("plan")
 
       P.step("select a row")
@@ -151,11 +151,11 @@ return {
 
       P.step("horizon and invest")
       local quickText = P.text()
-      P.click("Week (7 days)")
+      P.click("Week (7d)")
       P.eq(A.DB.Get().settings.planHorizon, "week", "Week is saved as the horizon")
       P.expect(P.text() ~= quickText, "the summary changes with the horizon")
       P.see("back within 7 days")
-      P.click("Quick (2 days)")
+      P.click("Quick (2d)")
       P.see("back within 2 days")
       P.type(dp.planView.box.edit or dp.planView.box, "5g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 50000, "an Invest of 5g is saved in copper")
@@ -165,7 +165,7 @@ return {
       P.step("Open Sniper from the no-scan banner")
       P.click("Open Sniper")
       P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Sniper lands on the Sniper tool")
-      P.see("Open the Auction House to scan")
+      P.see("Open the AH to scan")
       P.step("back to Plan")
       P.open("plan")
       P.eq(A.DB.Get().settings.planInvest, 50000, "the Invest of 5g is still saved after leaving the Plan")
@@ -258,7 +258,7 @@ return {
   },
   {
     name = "goblinomics-sniper-recommended-deals",
-    title = "Sniper Recommended offers a dip only when its prices can back it: thin, unsteady, old and flooded ones stay out",
+    title = "Sniper Deals offers a dip only when its prices can back it: thin, unsteady, old and flooded ones stay out",
     covers = { "fal-343-plan-deals" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -282,10 +282,10 @@ return {
         P.wait(2)
       end
 
-      P.step("what Recommended says before the market moves")
+      P.step("what Deals says before the market moves")
       P.open("snipe")
       local before = oneLine(P.text())
-      P.see("Recommended (0)", "the generated market has no deal")
+      P.see("Deals (0)", "the generated market has no deal")
       P.see("No deals right now.")
       local base = {
         unsteady = countBefore(before, "with prices too unsteady"),
@@ -318,10 +318,10 @@ return {
       auctionatorScanned(P)
       lookAgain()
 
-      P.step("Recommended lists the dip and none of the lookalikes")
-      P.see("Recommended (1)", "one deal is recommended")
+      P.step("Deals lists the dip and none of the lookalikes")
+      P.see("Deals (1)", "one deal is recommended")
       local picks = shownPicks()
-      P.eq(#picks, 1, "Recommended lists one row")
+      P.eq(#picks, 1, "Deals lists one row")
       local pick = picks[1]
       if P.expect(pick and pick.itemID == ID.good, "the row is the steady dip, not a lookalike") then
         P.expect(pick.current <= pick.value * A.Sniper.DefaultPct(), "the row is cheap against its usual price")
@@ -335,7 +335,7 @@ return {
       auctionatorPrices(P, ID.good, { lows = steadyLows(28000, DAYS), listed = listedFalling(100, 2, DAYS) })
       auctionatorScanned(P)
       lookAgain()
-      P.see("Recommended (0)", "nothing is recommended any more")
+      P.see("Deals (0)", "nothing is recommended any more")
       P.eq(#shownPicks(), 0, "no row is listed")
       local after = oneLine(P.text())
       P.eq(countBefore(after, "with prices too unsteady"), base.unsteady + 1, "the page counts the item with swinging prices")
@@ -448,7 +448,7 @@ return {
       P.step("Quick: the Plan buys what the market takes and leaves the rest out")
       P.open("plan")
       local pv = sniperPage(P).planView
-      P.click("Quick (2 days)")
+      P.click("Quick (2d)")
       local rows = planRows(pv)
       P.expect(#rows > 0, "the Plan has a row to buy")
       for _, r in ipairs(rows) do
@@ -471,7 +471,7 @@ return {
       P.look("plan quick", { P.window() })
 
       P.step("Week: more of the market's units fit")
-      P.click("Week (7 days)")
+      P.click("Week (7d)")
       rows = planRows(pv)
       for _, r in ipairs(rows) do
         P.expect(r.net >= 10000, "a row under 1g stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
@@ -491,7 +491,7 @@ return {
       P.look("plan week", { P.window() })
 
       P.step("an amount of 10g: one item would take more than a quarter of it")
-      P.click("Quick (2 days)")
+      P.click("Quick (2d)")
       P.type(pv.box.edit, "10g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 100000, "an Invest of 10g is saved")
       P.eq(#pv.result.steps, 0, "no action is funded")
@@ -500,7 +500,7 @@ return {
       P.look("plan nothing fits", { P.window() })
 
       P.step("an amount of 30g funds what stays under a quarter, 7.5g")
-      P.click("Week (7 days)")
+      P.click("Week (7d)")
       P.type(pv.box.edit, "30g", { enter = true })
       local funded, over = {}, {}
       for _, r in ipairs(planRows(pv)) do
@@ -565,7 +565,7 @@ return {
       P.step("Quick: the Plan crafts what sells in two days")
       P.open("plan")
       local pv = sniperPage(P).planView
-      P.click("Quick (2 days)")
+      P.click("Quick (2d)")
       local rows = craftRows(pv)
       local quick = craftsOf(rows, ID.good)
       P.expect(quick > 0, "the Plan crafts Coarse Dynamite")
@@ -579,7 +579,7 @@ return {
       P.look("plan crafts quick", { P.window() })
 
       P.step("Week: more crafts fit, up to the batch")
-      P.click("Week (7 days)")
+      P.click("Week (7d)")
       rows = craftRows(pv)
       local week = craftsOf(rows, ID.good)
       P.expect(week > quick, "a week of sales takes more crafts than two days (" .. quick .. ", then " .. week .. ")")
@@ -777,7 +777,7 @@ return {
 
         P.step("Settings has no Plan reserve")
         P.open("settings")
-        P.type(P.view().pages.settings.search.edit, "reserve")
+        P.type(P.view().pages.settings.search.edit, "plan reserve")
         P.see("No setting matches.", "nothing in Settings keeps gold back from the Plan")
       end,
     },
@@ -818,7 +818,7 @@ return {
   },
   {
     name = "goblinomics-plan-picks",
-    title = "With no Sniper scan the Plan buys Recommended deals one unit each, its Profit matches the summary, and a sold-out deal leaves",
+    title = "With no Sniper scan the Plan buys Deals one unit each, its Profit matches the summary, and a sold-out deal leaves",
     covers = { "fal-364-plan-picks" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -853,22 +853,22 @@ return {
       auctionatorScanned(P)
       P.wait(65) -- the add-on reads Auctionator's prices again after a minute
       P.open("snipe")
-      P.see("Recommended (1)", "Sniper recommends the dip")
+      P.see("Deals (1)", "Sniper recommends the dip")
 
-      P.step("the Plan buys the Recommended deal without a scan")
+      P.step("the Plan buys the Deals deal without a scan")
       P.open("plan")
       P.wait(2)
       local pv = sniperPage(P).planView
       P.eq(A.Sniper.Status().total, 0, "there is no Sniper scan this session")
       local r = pickRow(pv)
-      if not P.expect(r, "the Plan lists the Recommended deal") then return end
+      if not P.expect(r, "the Plan lists the Deals deal") then return end
       P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
       P.eq(r.d.gold, 150000, "at the price Auctionator saw")
       local tip = P.hover(r.row) or ""
       P.expect(tip:find("Auctionator scan today · not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
       P.unhover()
       P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
-      P.look("plan with a Recommended deal")
+      P.look("plan with a Deals deal")
 
       P.step("Profit is the expected profit the summary adds up")
       local sum = 0
@@ -880,12 +880,12 @@ return {
       end
       P.expect(math.abs(sum - math.floor(pv.result.totals.net + 0.5)) <= #planRows(pv), "the funded rows' Profit adds up to the summary (" .. sum .. " against " .. pv.result.totals.net .. ")")
 
-      P.step("a click opens the deal in Sniper Recommended")
+      P.step("a click opens the deal in Sniper Deals")
       P.click(r.row)
       P.see("Open in Sniper", "the detail offers Sniper")
       P.click("Open in Sniper")
       P.eq(A.DB.Get().settings.goldTab, "sniper", "the click lands on Sniper")
-      P.expect(sniperPage(P).plist.frame:IsVisible(), "on the Recommended list")
+      P.expect(sniperPage(P).plist.frame:IsVisible(), "on the Deals list")
       P.expect(rowOf(P, sniperPage(P).plist, function(d) return d.itemID == ID end), "the deal's row is on screen")
 
       P.step("the deal sells out at the next scan")
@@ -906,14 +906,14 @@ return {
   -- --------------------------------------------------------------------------------------------- Sniper layout
   {
     name = "goblinomics-sniper-lists",
-    title = "A Sniper player works with Recommended and My list at three window sizes",
+    title = "A Sniper player works with Deals and My list at three window sizes",
     covers = { "fal-319-sniper-top-area" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local dp
-      -- the view bar and the shown list (Recommended, or My list with its add row) from the page's top edge
+      -- the view bar and the shown list (Deals, or My list with its add row) from the page's top edge
       local function topShare()
         local lv = A.DB.Get().settings.sniperView == "list"
         local list = lv and dp.elist.frame or dp.plist.frame
@@ -939,13 +939,13 @@ return {
       P.step("open the Sniper")
       P.open("snipe")
       dp = sniperPage(P)
-      P.see("Recommended (")
+      P.see("Deals (")
       P.see("My list (")
-      P.expect(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "Sniper opens on Recommended")
-      P.see("Open the Auction House to scan")
+      P.expect(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "Sniper opens on Deals")
+      P.see("Open the AH to scan")
       P.look("sniper recommended")
 
-      P.step("Recommended takes three quarters of the page")
+      P.step("Deals takes three quarters of the page")
       checkShare("960x588")
       P.size(1240, 760)
       P.settle()
@@ -960,7 +960,7 @@ return {
       P.size(1240, 760)
       P.click({ pattern = "^My list" })
       P.eq(A.DB.Get().settings.sniperView, "list", "the My list chip is remembered")
-      P.expect(dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list replaces Recommended")
+      P.expect(dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list replaces Deals")
       checkShare("My list, large window")
       P.look("sniper my list large")
       P.size(840, 498)
@@ -978,7 +978,7 @@ return {
       P.see("Added Linen Cloth")
       P.type(box, "Linen Cloth")
       P.click("Add")
-      P.see("already on the list", "adding the same item again is refused")
+      P.see("already on My list", "adding the same item again is refused")
       P.expect(#A.Sniper.List() == n0 + 1, "the duplicate is not added")
       P.type(box, "Zzzz Nothing")
       P.click("Add")
@@ -1003,35 +1003,35 @@ return {
       P.click(removes[1].f)
       P.expect(#A.Sniper.List() == before - 1, "Remove takes the entry off the list")
 
-      P.step("Recommended limits and the picks")
-      P.click({ pattern = "^Recommended %(" })
-      P.expect(A.DB.Get().settings.sniperView ~= "list", "the Recommended chip is remembered")
+      P.step("Deal limits and the picks")
+      P.click({ pattern = "^Deals %(" })
+      P.expect(A.DB.Get().settings.sniperView ~= "list", "the Deals chip is remembered")
       local before = A.SniperPicks.Compute and #(A.SniperPicks.Compute()) or 0
-      P.click("Recommended limits")
-      P.eq(P.view().page, "settings", "Recommended limits opens Settings")
+      P.click("Deal limits")
+      P.eq(P.view().page, "settings", "Deal limits opens Settings")
       P.click("Sniper")
       P.choose({ pattern = "^%d+%%$" }, "95%")
       P.eq(A.Sniper.DefaultPct(), 0.95, "Default buy price takes 95%")
       P.open("snipe")
       local after = #(A.SniperPicks.Compute())
       P.expect(after > before, "a higher buy price brings recommendations (" .. before .. " before, " .. after .. " after)")
-      P.see("Recommended (" .. after .. ")")
+      P.see("Deals (" .. after .. ")")
       P.look("sniper recommended after settings")
-      checkShare("Recommended after settings")
+      checkShare("Deals after settings")
       P.size(1240, 760)
       P.settle()
-      checkShare("Recommended with deals, large window")
+      checkShare("Deals with deals, large window")
       P.look("sniper recommended deals large")
       P.size(840, 498)
       P.settle()
-      checkShare("Recommended with deals, small window")
+      checkShare("Deals with deals, small window")
       P.look("sniper recommended deals small")
       if after > 0 then
         local pick = rowOf(P, dp.plist, function() return true end)
-        P.expect(pick ~= nil, "Recommended lists its deals")
+        P.expect(pick ~= nil, "Deals lists its deals")
         if pick then
           local t = P.hover(pick)
-          P.expect(t and #t > 0, "a Recommended row has a tooltip")
+          P.expect(t and #t > 0, "a Deals row has a tooltip")
           P.unhover()
         end
       end
@@ -1373,7 +1373,7 @@ return {
       local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
       if P.expect(de ~= nil, "a profitable disenchant is listed") then
         local tip = P.hover(de)
-        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("shopping list", 1, true), "the deal explains what a Shift-click does")
+        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("Auctionator list", 1, true), "the deal explains what a Shift-click does")
         P.unhover()
       end
       P.step("vendor deals and craft for vendor")
@@ -1486,7 +1486,7 @@ return {
 
       P.step("a row's materials are priced at what they sell for within a day")
       local tip = P.hover(rowOf(P, sniperPage(P).de.list, function(r) return r.itemID == SWORD end))
-      P.expect(tip and tip:find("Value = material price x chance to sell in a day - deposit lost", 1, true), "the tooltip says how the materials are priced", tip)
+      P.expect(tip and tip:find("Value = material price x sell chance in a day - deposit lost", 1, true), "the tooltip says how the materials are priced", tip)
       P.expect(tip and tip:find("%d+%% sell"), "each material shows its chance to sell", tip)
       P.unhover()
 
@@ -1691,8 +1691,8 @@ return {
         local nWrites, nSearch = writesTo(listName), searches
         local tip = P.hover(row)
         P.wait(1)
-        P.expect(tip and tip:find("shopping list", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
-        P.expect(tip and not tip:find("search the Auction House", 1, true), "the row no longer offers an AH search", tip)
+        P.expect(tip and tip:find("Auctionator list", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
+        P.expect(tip and not tip:find("search the AH", 1, true), "the row no longer offers an AH search", tip)
         P.unhover()
         P.eq(writesTo(listName), nWrites, "looking at the row writes no shopping list")
         P.eq(#(before or {}), #(listItems(listName) or {}), "the list is unchanged before the click")
@@ -1836,8 +1836,8 @@ return {
         A.History.Keys, A.UI.LogOnce = realKeys, realLog
         P.open("settings")
         local page = P.view().pages.settings
-        P.type(page.search.edit, "Min profit per deal")
-        P.click({ pattern = "Min profit per deal", within = page.hits })
+        P.type(page.search.edit, "Min profit")
+        P.click({ pattern = "Min profit", within = page.hits })
         local field
         for _, c in ipairs(P.all({ kind = "EditBox", within = P.window() })) do
           if c.f ~= page.search.edit then field = c.f; break end
@@ -1963,8 +1963,8 @@ return {
 
   {
     name = "fal-421-sniper-filters",
-    title = "A player narrows Sniper > Recommended with Min profit and Max price, and finds them after a reload",
-    covers = { "fal-421-sniper-filters" },
+    title = "A player narrows Sniper > Deals with Min profit and Max price, and finds them after a reload",
+    covers = { "fal-421-sniper-filters", "fal-512-terms" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     phases = {
@@ -1974,16 +1974,16 @@ return {
         local st = A.DB.Get().settings
         sniperFilterDeals(P)
         P.open("snipe")
-        P.wait(5) -- the Recommended walk runs over a few frames
+        P.wait(5) -- the Deals walk runs over a few frames
         local dp = P.view().pages.goldmaking
-        P.step("Recommended opens with Min profit and Max price on the toolbar")
-        if not P.expect(dp.minProfitBox:IsVisible() and dp.maxPriceBox:IsVisible(), "both boxes show on Recommended") then return end
+        P.step("Deals opens with Min profit and Max price on the toolbar")
+        if not P.expect(dp.minProfitBox:IsVisible() and dp.maxPriceBox:IsVisible(), "both boxes show on Deals") then return end
         P.see("MIN PROFIT")
         P.see("MAX PRICE")
         P.notSee("Deals from Auctionator's prices. Scan on the AH panel.", "the description left the toolbar")
         P.look("sniper filters empty", { P.window() })
         local all = #dp.picks
-        if not P.expect(all >= 2, "the world has Recommended deals to narrow, got " .. all .. ": " .. tostring(dp.plist.empty:GetText())) then return end
+        if not P.expect(all >= 2, "the world has Deals to narrow, got " .. all .. ": " .. tostring(dp.plist.empty:GetText())) then return end
         local prices, profits = {}, {}
         for i, r in ipairs(dp.picks) do prices[i], profits[i] = r.current, r.profit end
         table.sort(prices)
@@ -1996,7 +1996,7 @@ return {
         P.eq(st.sniperMaxPrice, cap, "Max price is saved as typed")
         P.expect(#dp.picks > 0 and #dp.picks < all, "Max price hides the dearer deals: " .. #dp.picks .. " of " .. all)
         for _, r in ipairs(dp.picks) do P.expect(r.current <= cap, "a deal over Max price stayed: " .. tostring(r.itemName)) end
-        P.see(A.L["Recommended (%d)"]:format(#dp.picks))
+        P.see(A.L["Deals (%d)"]:format(#dp.picks))
 
         P.step("Max price 1c: the empty list names it")
         P.type(dp.maxPriceBox.edit, "1c", { enter = true })
@@ -2023,14 +2023,14 @@ return {
         P.click({ pattern = "^My list %(" })
         P.expect(not dp.minProfitBox:IsVisible() and not dp.maxPriceBox:IsVisible(), "My list hides Min profit and Max price")
         P.notSee("MAX PRICE")
-        P.click({ pattern = "^Recommended %(" })
+        P.click({ pattern = "^Deals %(" })
 
-        P.step("Recommended limits says where it goes and opens Settings")
-        local tip = P.hover("Recommended limits")
-        P.expect(tip and tip:find("Opens Settings > Goblinomics > Recommended", 1, true), "the button's tooltip names Settings", tip)
+        P.step("Deal limits says where it goes and opens Settings")
+        local tip = P.hover("Deal limits")
+        P.expect(tip and tip:find("Opens Settings > Goblinomics > Deals", 1, true), "the button's tooltip names Settings", tip)
         P.unhover()
-        P.click("Recommended limits")
-        P.eq(P.view().page, "settings", "Recommended limits opens Settings")
+        P.click("Deal limits")
+        P.eq(P.view().page, "settings", "Deal limits opens Settings")
         P.see("Min listed per day")
         P.notSee("Min profit per unit", "Min profit moved to the Sniper tab")
       end,

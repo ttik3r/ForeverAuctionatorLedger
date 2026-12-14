@@ -157,7 +157,7 @@ local TAB_INFO = {
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
-  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the shopping list in this panel; click again to go back"] },
+  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Shopping list in this panel; click again to go back"] },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
 local function newSideTab(f, key, text, size)

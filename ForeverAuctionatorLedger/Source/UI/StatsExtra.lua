@@ -164,7 +164,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, A.L["post"], A.L["posts"])
         end },
       { A.L["Time to sell"], "tts", function(o)
-          local median = o.medianTimeToSell and A.L["median %s"]:format(duration(o.medianTimeToSell))
+          local median = o.medianTimeToSell and A.L["market value %s"]:format(duration(o.medianTimeToSell))
           return duration(o.avgTimeToSell), median and (median .. cov(o)) or nil, median
         end, function(o)
           return A.L["Time to sell"], { A.L["Average %s"]:format(duration(o.avgTimeToSell)), A.L["Median %s"]:format(duration(o.medianTimeToSell)),

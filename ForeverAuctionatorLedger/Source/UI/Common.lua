@@ -292,11 +292,11 @@ function UI.ToggleShoppingItem(itemID, name)
   local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
     S.Remove(db, itemID)
-    return A.Print(L["%s taken off the shopping list"]:format(label))
+    return A.Print(L["%s taken off the Shopping list"]:format(label))
   end
   local added, why = S.Add(db, itemID, real)
-  if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
-  A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
+  if added == nil then return A.Print(L["%s: not added to the Shopping list: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the Shopping list (/fal shopping opens it)"]:format(label))
 end
 
 UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
@@ -366,7 +366,7 @@ function UI.AddItemEntries(root, itemID, opts)
   local name = (opts and opts.name) or A.Market.NameOf(itemID)
   if A.Modules.On("shopping") then
     local on = A.Shopping.Has(A.DB.Get(), itemID)
-    root:CreateButton(on and L["Remove from shopping list"] or L["Add to shopping list"], function()
+    root:CreateButton(on and L["Remove from Shopping list"] or L["Add to Shopping list"], function()
       UI.ToggleShoppingItem(itemID, name)
     end)
   end

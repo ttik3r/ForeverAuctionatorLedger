@@ -281,18 +281,35 @@ function DD.PriceAt(key, ah, db, now, d, neutral)
   return latest((candles or {})[key], M.DayOf(now))
 end
 
+-- The AH ("faction" | "blackwater") where a material nets more after that AH's cut, with its price and age there: the
+-- home AH unless the other pays strictly more. nil without a price at either.
+local function bestAH(priceOf, key, home)
+  local other = home == "blackwater" and "faction" or "blackwater"
+  local hp, ha = priceOf(key, home)
+  local op, oa = priceOf(key, other)
+  local hn = hp and hp > 0 and hp * (1 - U.Cut(home)) or 0
+  local on = op and op > 0 and op * (1 - U.Cut(other)) or 0
+  if on > hn then return op, oa, other end
+  if hn > 0 then return hp, ha, home end
+  return nil
+end
+
 -- DE value at one AH: value (copper, after the cut; nil when no material has a price), mats = { { id,
--- chance, qty, low, high, price, age } }, unpriced (materials without a price), age (oldest priced material, days),
--- and the value before the cut (unrounded: Verdict applies the cut itself). priceOf(key, ah) -> price, age.
+-- chance, qty, low, high, price, age, ah } }, unpriced (materials without a price), age (oldest priced material, days),
+-- and the value before the cut (unrounded: Verdict applies the cut itself). priceOf(key, ah) -> price, age. ah "best"
+-- sells each material at the AH that nets more (its `ah`), each at that AH's cut; the gross is then of mixed AHs.
 function DD.Value(yield, ah, priceOf)
+  local best = ah == "best"
   local keep = 1 - U.Cut(ah)
+  local home = best and (U.AH() or "faction") or nil
   local v, gross, mats, unpriced, age, any = 0, 0, {}, 0, nil, false
   for i, m in ipairs(yield.mats) do
-    local p, a = priceOf(tostring(m[1]), ah)
-    mats[i] = { id = m[1], chance = m[2], qty = m[3], low = m[4] or m[3], high = m[5] or m[3], price = p, age = a }
+    local p, a, at
+    if best then p, a, at = bestAH(priceOf, tostring(m[1]), home) else p, a = priceOf(tostring(m[1]), ah) end
+    mats[i] = { id = m[1], chance = m[2], qty = m[3], low = m[4] or m[3], high = m[5] or m[3], price = p, age = a, ah = at }
     if p and p > 0 then
       any = true
-      v = v + m[2] * m[3] * p * keep
+      v = v + m[2] * m[3] * p * (at and 1 - U.Cut(at) or keep)
       gross = gross + m[2] * m[3] * p
       if a and (not age or a > age) then age = a end
     else

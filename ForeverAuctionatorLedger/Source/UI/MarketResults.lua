@@ -49,7 +49,7 @@ local COLS = {
   { key = "ilvl", title = L["iLvl"], w = 34, prio = 7 },
   { key = "price", title = L["Price"], w = 62, prio = 1 },
   { key = "normal", title = L["Market value"], w = 62, prio = 8, tip = L["Market value: the 14-day median of the daily prices"] },
-  { key = "vs", title = L["vs"] .. "\n" .. L["Market value"], w = 46, prio = 4, tip = L["The price now against the market value: green below it, red above"] },
+  { key = "vs", title = L["vs"] .. "\n" .. L["Market"], w = 46, prio = 4, tip = L["The price now against the market value: green below it, red above"] },
   { key = "listed", title = L["Listed"], w = 40, prio = 6, tip = L["Units on the AH at the latest scan"] },
   { key = "change24", title = L["24h"], w = 46, prio = 9 },
   { key = "change", title = L["Trend"], w = 46, prio = 2, range = true, tip = L["Price change over the range"] },

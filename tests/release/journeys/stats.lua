@@ -539,7 +539,7 @@ return {
         for _, r in ipairs(A.StatsMore.ByDuration(view()).durations) do
           if r.sellThrough and (not b or r.sellThrough > b.sellThrough) then b = r end
         end
-        return b and A.L["%s h"]:format(b.hours) or "-"
+        return b and A.L["%sh"]:format(b.hours) or "-"
       end
       local differs = false
       for _, range in ipairs(A.Market.RANGES) do

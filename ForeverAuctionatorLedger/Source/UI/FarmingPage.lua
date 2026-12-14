@@ -10,6 +10,8 @@
 --   Materials: every herb, ore, leather, cloth, fish and elemental in Auctionator's price database, looted by you or not:
 --     price, normal (14-day median), price against normal, 24h change, 7d trend, sold a day, the gold a day it makes and a
 --     Confidence, by gold a day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
+-- A right-click on a place row adds Guide me there while Polestar can guide and the place has a recorded map point
+-- (Ledger/PlacePoints.lua, FAL-506).
 -- The numbers come from Ledger/Farming.lua over the loot in the window's range and character filter, valued at today's
 -- prices after the AH cut (the vendor price when the item has none). The view is remembered in settings.farmingView.
 local A = AHLedger
@@ -38,7 +40,7 @@ local function money(c) return (c and c > 0) and U.CoinsShort(math.floor(c + 0.5
 local function zoneName(z) return (z and z ~= "") and z or L["Unknown zone"] end
 local function subName(s) return (s and s ~= "") and s or L["No subzone"] end
 local function minutes(secs)
-  if secs >= 3600 then return L["%s h"]:format(string.format("%.1f", secs / 3600)) end
+  if secs >= 3600 then return L["%sh"]:format(string.format("%.1f", secs / 3600)) end
   return L["%d min"]:format(math.floor(secs / 60 + 0.5))
 end
 local function pct(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
@@ -333,6 +335,33 @@ function UI.CreateFarmingPage(parent, ctx)
     tip:Data(L["Gold/hour"], money(p.gph))
     if p.few then tip:Line(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS), "dim", true) end
   end
+  -- Guide me there (FAL-506): the place's newest recorded map point (Ledger/PlacePoints) as Polestar's arrow, on the click.
+  -- nil without Polestar's Nav API or without a point for the place: then the menu has no such entry.
+  local function placeGuide(zone, subzone)
+    if not A.Polestar.CanNavigate() then return end
+    local map, x, y = A.PlacePoints.Get(A.DB.Get(), zone, subzone)
+    if not map then return end
+    return function()
+      local title = zoneName(zone) .. ((subzone and subzone ~= "") and (" \194\187 " .. subzone) or "")
+      if not A.Polestar.Navigate(map, x, y, title) then A.Print(L["can't guide you there: Polestar would not set its arrow"]) end
+    end
+  end
+  -- A right-click on a place: the top item's shared item menu (when the row has one) and, with a point, Guide me there.
+  local function placeMenu(owner, d)
+    local go = placeGuide(d.place.zone, d.sub and d.place.subzone or nil)
+    local item = type(d.itemID) == "number" and d.itemID or nil
+    if not (item or go) then return end
+    if GameTooltip then GameTooltip:Hide() end
+    UI.OpenMenu(owner, function(_, root)
+      if item then
+        local name = type(d.itemName) == "string" and d.itemName or A.Market.NameOf(item)
+        root:CreateTitle(name or L["item %s"]:format(item))
+        UI.AddItemEntries(root, item, { name = name })
+        if go then root:CreateDivider() end
+      end
+      if go then root:CreateButton(L["Guide me there (Polestar)"], go) end
+    end)
+  end
   -- The name alone (the tooltip names the zone and subzone whole); the "few" flag sits in the Gathers column.
   local function whereText(d)
     local name = d.sub and ("   " .. subName(d.place.subzone)) or zoneName(d.place.zone)
@@ -362,8 +391,11 @@ function UI.CreateFarmingPage(parent, ctx)
   }
   local places = UI.CreateList(left, placeCols, { id = "farming.places", sortKey = "gph", sortAsc = false, rowH = 22, minFlex = 40,
     dropAnySize = true, emptyText = L["Nothing gathered with this filter yet."], emptyHint = function() return page:EmptyHint() end, emptyAction = page.showAll,
-    onSort = function() page:Refresh() end,
-    onClick = function(d, button) if button ~= "RightButton" then page:Select(d.place.zone, d.sub and d.place.subzone or nil) end end,
+    onSort = function() page:Refresh() end, ownMenu = true,
+    onClick = function(d, button, row)
+      if button == "RightButton" then return placeMenu(row, d) end
+      page:Select(d.place.zone, d.sub and d.place.subzone or nil)
+    end,
     isSelected = function(d)
       local s = page.sel
       return s ~= nil and s.zone == d.place.zone and s.sub == (d.sub and d.place.subzone or nil)
@@ -656,7 +688,7 @@ function UI.CreateFarmingPage(parent, ctx)
       text = function(d) return S.Color(MATERIAL_LABEL[d.kind] or "", "muted") end },
     { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.price)) end },
     { key = "normal", title = L["Market value"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.normal)) end },
-    { key = "vs", title = L["vs Market value"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs, d.conf == "low") end },
+    { key = "vs", title = L["vs Market"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs, d.conf == "low") end },
     { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100, d.conf == "low") end },
     { key = "trend", title = L["7d"], width = 46, align = "RIGHT", drop = 3, text = function(d) return signed(d.trend, d.conf == "low") end },
     { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f", d) end },

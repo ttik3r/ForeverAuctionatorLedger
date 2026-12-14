@@ -252,6 +252,12 @@ local function pickEntry(f, what, text)
   if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
   return e
 end
+local function zoneName0(z) return (z and z ~= "") and z or "Unknown zone" end
+local function chatFrom0(n)
+  local out = {}
+  for i = n + 1, #PG.chat do out[#out + 1] = PG.chat[i]; PG.chatSeen = PG.chatSeen or {}; PG.chatSeen[PG.chat[i]] = true end
+  return table.concat(out, "\n")
+end
 local function checkItemMenu(f, what, itemID, o)
   o = o or {}
   o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
@@ -265,7 +271,7 @@ local function checkItemMenu(f, what, itemID, o)
   check(not A.Shopping.Has(db, itemID), what .. ": the item should start off the shopping list")
   -- the entries, in order: shopping list, Watchlist, search, Open in Market, then Keep / Ignore; no Snipe entry
   local es = rightClickMenu(f, what)
-  local want = { "Add to shopping list", w0 and "Remove from Watchlist" or "Add to Watchlist", o.ah and "Search on the AH now" or "Search on the AH now (AH closed)", "Open in Market" }
+  local want = { "Add to Shopping list", w0 and "Remove from Watchlist" or "Add to Watchlist", o.ah and "Search on the AH now" or "Search on the AH now (AH closed)", "Open in Market" }
   local last = 0
   for _, w in ipairs(want) do
     local at
@@ -296,16 +302,16 @@ local function checkItemMenu(f, what, itemID, o)
   local before, created = #PG.chat, 0
   local create = api.CreateShoppingList
   api.CreateShoppingList = function(c, n, s) created = created + 1; return create(c, n, s) end
-  pickEntry(f, what, "Add to shopping list")
+  pickEntry(f, what, "Add to Shopping list")
   api.CreateShoppingList = create
   local said = table.concat(PG.chat, "\n", before + 1)
-  check(said:find("added to the shopping list", 1, true), what .. ": no chat line for the add")
+  check(said:find("added to the Shopping list", 1, true), what .. ": no chat line for the add")
   check(A.Shopping.Has(db, itemID) and created == 0 and PG.data.shoppingLists["Ledger Shopping"] == nil,
-    what .. ": Add to shopping list must only change the Ledger's list (" .. created .. " Auctionator lists written)")
-  check(menuEntry(rightClickMenu(f, what), "Remove from shopping list") and not menuEntry(itemMenuRows(), "Add to shopping list"), what .. ": the entry should now say Remove")
+    what .. ": Add to Shopping list must only change the Ledger's list (" .. created .. " Auctionator lists written)")
+  check(menuEntry(rightClickMenu(f, what), "Remove from Shopping list") and not menuEntry(itemMenuRows(), "Add to Shopping list"), what .. ": the entry should now say Remove")
   PG.closeMenu()
-  pickEntry(f, what, "Remove from shopping list")
-  check(not A.Shopping.Has(db, itemID), what .. ": Remove from shopping list left the item on the list")
+  pickEntry(f, what, "Remove from Shopping list")
+  check(not A.Shopping.Has(db, itemID), what .. ": Remove from Shopping list left the item on the list")
   -- Watchlist
   if not o.skipWatch then
     local on, off = "Add to Watchlist", "Remove from Watchlist"
@@ -527,6 +533,54 @@ do
       check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
       GameTooltip:Hide()
     end
+    do -- FAL-506: Guide me there on a place row, only with Polestar's Nav API and a recorded point for the place
+      local GUIDE_THERE = "Guide me there (Polestar)"
+      local PP, d = A.PlacePoints, A.DB.Get()
+      local zonePlace = zrow._pgData.place
+      local subPlace = srow and srow._pgData.place
+      local function zoneRow() return rowWhere(function(x) return x.place ~= nil and not x.sub and x.place.zone == zonePlace.zone end) end
+      local function subRow() return rowWhere(function(x) return x.sub == true and x.place.zone == subPlace.zone and x.place.subzone == subPlace.subzone end) end
+      local function menuOf(row, what)
+        local es = rightClickMenu(row, what)
+        return es
+      end
+      local sent
+      local function nav(taken)
+        Polestar = { API = { version = 1 }, Nav = { API = { version = 1, Navigate = function(...) sent = { ... }; return taken end } } }
+      end
+      d.placePoints = {}
+      Polestar = nil
+      check(not menuEntry(menuOf(zoneRow(), "zone row"), GUIDE_THERE), "no Polestar: a place row's menu has no Guide me there")
+      PG.closeMenu()
+      nav(true)
+      check(not menuEntry(menuOf(zoneRow(), "zone row (Polestar)"), GUIDE_THERE), "no point for the place: no Guide me there")
+      PG.closeMenu()
+      PP.Record(d, subPlace.zone, subPlace.subzone, 1429, 0.42, 0.65, NOW)
+      sent = nil
+      local e = menuEntry(menuOf(subRow(), "subzone row (point)"), GUIDE_THERE)
+      check(e, "a subzone with a point offers Guide me there")
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(sent and sent[1] == "ForeverAuctionatorLedger" and sent[2] == 1429 and sent[3] == 0.42 and sent[4] == 0.65
+        and sent[5] == zoneName0(subPlace.zone) .. " \194\187 " .. (subPlace.subzone ~= "" and subPlace.subzone or "No subzone"), "Guide me there sets Polestar's arrow on the point")
+      sent = nil
+      e = menuEntry(menuOf(zoneRow(), "zone row (a subzone's point)"), GUIDE_THERE)
+      check(e, "the zone row offers it from its newest subzone's point")
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(sent and sent[2] == 1429 and sent[5] == zoneName0(zonePlace.zone), "...titled with the zone")
+      nav(false)
+      local n = #PG.chat
+      e = menuEntry(menuOf(zoneRow(), "zone row (refused)"), GUIDE_THERE)
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(chatFrom0(n):find("Polestar would not set its arrow", 1, true), "an arrow Polestar refuses says so in chat")
+      Polestar = { API = { version = 1 }, Nav = { API = { version = 2, Navigate = function() sent = true end } } }
+      check(not menuEntry(menuOf(zoneRow(), "zone row (Nav v2)"), GUIDE_THERE), "another Nav API version: no Guide me there")
+      PG.closeMenu()
+      Polestar, d.placePoints = nil, {}
+      checkNoErrors("farming guide me there")
+    end
     -- a long place name at the smallest window and the normal text size: Where shows it whole and the other columns
     -- keep their text (Each, then From, hides rather than cut: the list's dropAnySize); What, the item, abbreviates by design
     win:SetSize(840, 498); Sk.ApplyTextSize(0); tickSeconds(0.3)
@@ -706,7 +760,7 @@ do
     local kinds = {}
     for _, r in ipairs(all or {}) do kinds[r.kind] = (kinds[r.kind] or 0) + 1 end
     check(kinds.herb and kinds.ore, "the dummy prices hold herbs and ore")
-    check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS MARKET VALUE", 1, true), "Materials shows its columns")
+    check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS MARKET", 1, true), "Materials shows its columns")
     do -- FAL-454: a 7d trend and a confidence on each material, the reasons in the tooltip, a sort by confidence
       local up = visibleTexts():upper()
       check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "Materials shows its 7d and Confidence columns")
@@ -1799,7 +1853,7 @@ do
     click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
     local R = sp.cache and sp.cache.Regret
     check(R and R.enough, "playground data should pass the undercut regret gate")
-    check((sp.sections.market.regret:GetText() or ""):find("Under market: ", 1, true),
+    check((sp.sections.market.regret:GetText() or ""):find("Under market value: ", 1, true),
       "Vs market does not show the undercut regret")
     local min = A.PriceCurve.REGRET_MIN_POSTS
     A.PriceCurve.REGRET_MIN_POSTS = 1e9
@@ -2122,7 +2176,7 @@ do -- an item whose name the client has not loaded is not put on the shopping li
   local said = table.concat(PG.chat, "\n", n + 1)
   check(not A.Shopping.Has(A.DB.Get(), 987654),
     "an item with no name yet must not go on the shopping list as \"item 987654\"")
-  check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
+  check(said:find("item 987654: not added to the Shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
 do -- FAL-482: the Shopping list button's count badge and the pop on an add, through the Market row's own menu
   local Sh, db, Sk = A.Shopping, A.DB.Get(), A.UI.Skin
@@ -2152,7 +2206,7 @@ do -- FAL-482: the Shopping list button's count badge and the pop on an add, thr
   check(tipText():find("The list is empty", 1, true), "the Shopping list button's tooltip should say the list is empty: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   check(not badge.pop:IsPlaying(), "no pop without an add")
-  pickEntry(itemRow, "Market row", "Add to shopping list"); PG.tick(0.05)
+  pickEntry(itemRow, "Market row", "Add to Shopping list"); PG.tick(0.05)
   check(badgeText() == "1", "adding an item from Market should show 1 on the badge, got " .. tostring(badgeText()))
   check(badge.pop:IsPlaying() and badge.flash:IsPlaying(), "an add should play the pop")
   badgeInside("one item")
@@ -2841,6 +2895,11 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       cfg.listRows, cfg.lines.sold = true, "always"
       local on = hover()
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
+      check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row by default: " .. on)
+      check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
+      cfg.lines.sellThrough = "off"
+      check(not hover():find("Your postings", 1, true), "Your postings stays with its line off")
+      cfg.lines.sellThrough = "always"
       cfg.listRows = false
       check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
       -- holding Shift re-runs the post call outside the row's call: still no block while the row's tooltip is shown
@@ -6414,7 +6473,7 @@ do
     local v1 = Auctionator.API.v1
     local create, made = v1.CreateShoppingList, 0
     v1.CreateShoppingList = function(c, n, sp) made = made + 1; return create(c, n, sp) end
-    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to shopping list"); tickSeconds(0.2)
+    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to Shopping list"); tickSeconds(0.2)
     check(A.Shopping.Has(A.DB.Get(), 15210) and made == 0 and not PG.data.shoppingLists["Ledger Shopping"], "AH open: the add stays on the Ledger's list")
     AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
     PG.tick(0.1) -- one frame
@@ -7181,6 +7240,30 @@ do
       check(T.Config().lines[key] == want, "right-click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
     end
     check(T.Config().lines[key] == old, "cycling forward then back did not return to the start")
+    do -- the new lines have their buttons, and the Disenchant AH cycles Current > Blackwater > Best beside the Disenchant line
+      for _, k in ipairs({ "sellThrough", "droppedBy", "otherAH" }) do check(btns[k], "Tooltips has no button for the " .. k .. " line") end
+      local de = sp.tipDEAH
+      check(de, "Tooltips lacks the Disenchant AH button")
+      if de and btns.disenchant then
+        local _, dy = de:GetCenter()
+        local _, ly = btns.disenchant:GetCenter()
+        check(dy < ly, "the Disenchant AH button is not below the Disenchant line")
+        local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
+        if dy < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - dy)); tickSeconds(0.1) end
+        T.Config().deAH = "home"; tickSeconds(0.1)
+        local labelOf = {}
+        for _, o in ipairs(T.DE_AH) do labelOf[o.key] = o.label end
+        for _, want in ipairs({ "blackwater", "best", "home" }) do
+          click(de, "Disenchant AH button")
+          check(T.Config().deAH == want, "the Disenchant AH click stored " .. tostring(T.Config().deAH) .. ", want " .. want)
+          check(de:GetText() == labelOf[want], "the Disenchant AH button says " .. tostring(de:GetText()) .. ", want " .. labelOf[want])
+        end
+        PG.clickFrame(de, 2)
+        check(T.Config().deAH == "best", "right-click did not go back to the previous AH")
+        T.Config().deAH = "home"
+        checkNoErrors("Disenchant AH cycle")
+      end
+    end
     btn:GetScript("OnEnter")(btn)
     local tip = tipText()
     for _, mode in ipairs(T.MODES) do check(tip:find(T.MODE_LABEL[mode], 1, true), "tooltip lacks the mode " .. mode) end
@@ -8370,7 +8453,7 @@ do
     if not wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end; tickSeconds(0.5)
     local nx, ny = r2.name:GetCenter()
     PG.mouseMove(nx, PG.SH - ny); PG.clickAt(nx, ny, 2)
-    check(menuEntry(itemMenuRows(), "Remove from shopping list"), "a right-click on a row opens the item menu with Remove from shopping list")
+    check(menuEntry(itemMenuRows(), "Remove from Shopping list"), "a right-click on a row opens the item menu with Remove from Shopping list")
     PG.closeMenu()
     click(r1.remove, "shopping row x"); tickSeconds(0.3)
     check(not Sh.Has(db, 2589) and r1.name:GetText():find("Runecloth", 1, true) and not r2:IsShown(), "x should take the item off and close the gap")
@@ -11525,7 +11608,7 @@ do
     local said = table.concat(PG.chat, "\n", before + 1)
     local list = PG.data.shoppingLists["Raid prep"]
     check(moveName and list and #list == 1 and list[1]:find(moveName, 1, true), "the \"Raid prep\" Auctionator list should hold just the group's item, has " .. (list and #list or "nothing"))
-    check(said:find('1 items sent to Auctionator\'s "Raid prep" shopping list', 1, true), "the chat should say the group was sent: " .. said)
+    check(said:find('1 items sent to the Auctionator list "Raid prep"', 1, true), "the chat should say the group was sent: " .. said)
     pickEntry(rowWhere(function(d) return d.id == "all" end), "All watched row", SEND)
     local all = PG.data.shoppingLists["All watched"]
     check(all and #all == total, "the \"All watched\" list should hold every watched item, has " .. (all and #all or "nothing") .. " of " .. total)
@@ -14270,8 +14353,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
         sp.search:SetText(rec.text) -- the hits follow each keystroke
         local r
         for _, h in ipairs(sp.hits.rows) do if h:IsVisible() and h.rec == rec then r = h end end
-        local _, matches = SE.Search(sp.index, rec.text)
-        if matches <= SE.SEARCH_MAX then check(r, "searching \"" .. rec.text .. "\" does not show its hit") end -- a word in more rows than the hits kept shows the first ones
+        check(r, "searching \"" .. rec.text .. "\" does not show its hit")
         if r then
           click(r, "hit " .. rec.text)
           check(sp.section == rec.section and onScreen(rec.text), "the hit for \"" .. rec.text .. "\" (" .. rec.section .. ") did not land on it")

@@ -12,14 +12,14 @@ return {
     local page = P.view().pages.goldmaking
     local all = #page.rows
     P.expect(all > 0, "the player has recipes that make money: " .. all)
-    P.step("Min profit per deal 1000g: no recipe clears it")
+    P.step("Min profit 1000g: no recipe clears it")
     st.dealMinProfit = 10000000
     page:Refresh()
     P.eq(#page.rows, 0, "no recipe shows")
     local text = page.clist.empty:GetText() or ""
     P.expect(text:find(("%d recipes make money, none %s+ per craft"):format(all, A.Util.CoinsShort(10000000)), 1, true) ~= nil,
       "the list counts the recipes under Min profit: " .. text)
-    P.expect(text:find("Min profit per deal", 1, true) ~= nil, "it names the setting that hides them: " .. text)
+    P.expect(text:find("Min profit", 1, true) ~= nil, "it names the setting that hides them: " .. text)
     P.expect(text:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(10000000)), 1, true) ~= nil,
       "a second line shows the current min profit: " .. text)
     P.look("crafts all under min profit", { P.window() })

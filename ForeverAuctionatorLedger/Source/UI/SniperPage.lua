@@ -672,7 +672,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "itemName", title = L["Item"], weight = 26, firstAsc = true, kind = "item" },
     { key = "current", title = L["Price now"], width = 84, align = "RIGHT", firstAsc = true, text = function(r) return money(r.current) end },
     { key = "value", title = L["Market value"], width = 84, drop = 4, align = "RIGHT", text = function(r) return money(r.value) end },
-    { key = "pct", title = L["% of market value"], width = 72, align = "RIGHT", firstAsc = true,
+    { key = "pct", title = L["% of value"], width = 72, align = "RIGHT", firstAsc = true,
       text = function(r) return S.Color(string.format("%.0f%%", r.pct * 100), "green") end },
     { key = "profit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
     { key = "margin", title = L["Margin"], width = 62, drop = 6, align = "RIGHT",

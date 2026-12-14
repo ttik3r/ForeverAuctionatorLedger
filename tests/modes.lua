@@ -259,7 +259,7 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
   fresh()
 
-  -- FAL-290: Goblinomics while the Auction House is open (settings.ahGoblinomics, off by default)
+  -- FAL-290: Goblinomics while the AH is open (settings.ahGoblinomics, off by default)
   local function openAH() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
   local function closeAH() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   eq(AHLEDGER_DB.settings.ahGoblinomics, nil, "the AH switch is off in a fresh save")
