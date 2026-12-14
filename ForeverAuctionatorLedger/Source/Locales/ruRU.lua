@@ -2416,6 +2416,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Unlearned recipe:"] = "Неизученный рецепт:"
   L["Recipe price unknown: not on the AH and no vendor price seen"] = "Цена рецепта неизвестна: его нет на аукционе, цена у торговца не встречалась"
   L["Sale options:"] = "Варианты продажи:"
+  L["Crafting the parts: %s. Materials cost %s instead of %s."] = "Создать части самому: %s. Материалы обойдутся в %s вместо %s."
   L["AH %s after the %s cut"] = "АУК %s после комиссии %s"
   L["AH %s after the %s cut (expected)"] = "АУК %s после комиссии %s (ожидаемо)"
   L["AH: no sale price"] = "АУК: нет цены продажи"

@@ -11,7 +11,9 @@
 -- Requirement and Levels are static data: kept until SkillUp says (Subscribe) that its saved variables finished loading;
 -- a "loading" answer is never kept. SU.Version() moves then, so caches built from the answers know to drop them.
 -- What a character learned changes while you play: Characters and Knows are kept until any Subscribe callback (the next read
--- asks again), and SU.Stamp() moves then.
+-- asks again), and SU.Stamp() moves then. SU.Parts(spell) (RequiredMaterials, SubComponents; FAL-505) is not dropped per
+-- callback, which fires on every bag change: it is kept PARTS_TTL seconds, and dropped when a recipe is learned or
+-- SU.Version() moves.
 local A = AHLedger
 local SU = {}
 A.SkillUp = SU
@@ -19,6 +21,8 @@ A.SkillUp = SU
 local requirements, levels = {}, {}
 local version, pending, subscribedTo = 0, false, nil
 local charsKept, knowsKept, dirty, epoch = nil, {}, false, 0
+local PARTS_TTL = 300
+local partsKept, partsVersion, partsAt = {}, 0, 0
 
 local function apiOf(root)
   local a = root.API
@@ -148,10 +152,50 @@ function SU.Knows(key, spell)
   return own[spell]
 end
 
+-- A recipe's inputs once its known, cheaper sub-crafts are expanded (FAL-505), for one craft: { materials = { { itemID,
+-- count } } (the raw inputs), subs = { { recipeID, itemID, crafts, made } } (the sub-crafts it expands) }, or nil: no
+-- SkillUp, loading, an unknown recipe, no sub-craft in the answer, or a row that is no whole count. Kept PARTS_TTL seconds,
+-- until a recipe is learned, or until SU.Version() moves. The sub-crafts that count are the current character's known ones
+-- (RequiredMaterials has no character argument).
+function SU.Parts(spell)
+  if type(spell) ~= "number" then return nil end
+  stale()
+  local now = time()
+  if partsVersion ~= version or now - partsAt > PARTS_TTL or now < partsAt then partsKept, partsVersion, partsAt = {}, version, now end
+  local hit = partsKept[spell]
+  if hit ~= nil then return hit or nil end
+  local subs, why = call("SubComponents", spell, 1) -- no sub-craft: RequiredMaterials adds nothing to ask
+  if subs == nil and why == "loading" then return nil end
+  local mats, why2 = nil, nil
+  if type(subs) == "table" and #subs > 0 then
+    mats, why2 = call("RequiredMaterials", spell, 1)
+    if mats == nil and why2 == "loading" then return nil end
+  end
+  local out = false
+  if type(mats) == "table" and type(subs) == "table" and #subs > 0 and #mats > 0 then
+    local m, sb = {}, {}
+    for _, r in ipairs(mats) do
+      local id, n = type(r) == "table" and num(r.itemID), type(r) == "table" and num(r.count)
+      if id and n and n >= 1 and n % 1 == 0 then m[#m + 1] = { itemID = id, count = n } else m = nil; break end
+    end
+    if m then
+      for _, r in ipairs(subs) do
+        local rid, id, c, made = type(r) == "table" and num(r.recipeID), type(r) == "table" and num(r.itemID),
+          type(r) == "table" and num(r.crafts), type(r) == "table" and num(r.made)
+        if rid and id and c and c >= 1 and made and made >= 1 then sb[#sb + 1] = { recipeID = rid, itemID = id, crafts = c, made = made } else sb = nil; break end
+      end
+    end
+    if m and sb then out = { materials = m, subs = sb } end
+  end
+  partsKept[spell] = out
+  return out or nil
+end
+
 -- Forget what is kept (tests; and a profile change would call it).
 function SU.Reset()
   requirements, levels, pending = {}, {}, false
   charsKept, knowsKept, dirty = nil, {}, false
+  partsKept, partsVersion, partsAt = {}, 0, 0
   version, epoch = version + 1, epoch + 1
 end
 
@@ -159,3 +203,8 @@ A.Events.Register("PLAYER_LOGIN", function()
   local a = api()
   if a then subscribe(a) end
 end)
+
+-- A recipe learned: the sub-crafts SkillUp counts as known may have changed.
+local function onLearned() partsKept = {} end
+A.Events.Register("NEW_RECIPE_LEARNED", onLearned)
+A.Events.Register("LEARNED_SPELL_IN_TAB", onLearned)

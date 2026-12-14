@@ -2416,6 +2416,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Unlearned recipe:"] = "未学配方："
   L["Recipe price unknown: not on the AH and no vendor price seen"] = "配方价格未知：拍卖行没有，也没见过商人报价"
   L["Sale options:"] = "出售方式："
+  L["Crafting the parts: %s. Materials cost %s instead of %s."] = "自行制作部件：%s。材料花费%s，而不是%s。"
   L["AH %s after the %s cut"] = "拍卖行 %s（扣除 %s 手续费后）"
   L["AH %s after the %s cut (expected)"] = "拍卖行 %s（扣除 %s 手续费后，预期）"
   L["AH: no sale price"] = "拍卖行：无售价"

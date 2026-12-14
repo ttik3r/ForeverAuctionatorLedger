@@ -4995,6 +4995,9 @@ do
     { "unlearned eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 0, recipeID = -2,
         unlearned = true, recipePrice = 123456, payback = 12, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598), can = { "Alpha-Realm", "Beta-Realm" }, ah = 120000 } },
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "sub-crafts", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -4 },
+      A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end,
+        parts = function() return { materials = { { itemID = 1, count = 1 } }, subs = { { recipeID = 5, itemID = 1002, crafts = 2, made = 4 }, { recipeID = 6, itemID = 1003, crafts = 1, made = 1 } } } end }) },
     { "unlearned", { itemName = "Potion", itemID = row.itemID, recipe = row.recipe, canCraft = 0, recipeID = -3,
         unlearned = true, recipePrice = 5000, payback = 1, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598) } }, dp:CraftBreakdown(row) },
   }
@@ -5009,9 +5012,11 @@ do
       local where = skin .. " " .. c[1]
       checkNoErrors("craft detail " .. where)
       local page, shown = rect(cd.frame), {}
-      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.sub, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
-      for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
+      local lines = c[3].sub and c[3].sub.materials or c[3].reagents -- the table shows the raw materials when the cost goes through sub-crafts
+      for i = 1, #lines do frames[#frames + 1] = cd.rows[i] end
+      check(not visible(cd.rows[#lines + 1]), "craft detail " .. where .. ": the table has no line past the " .. #lines .. " it shows")
       for _, f in ipairs(frames) do
         if visible(f) then
           local r = rect(f)
@@ -5031,6 +5036,8 @@ do
         check(l and v and l[2] >= v[4] - 1 and inside(l, rect(tile), 1) and inside(v, rect(tile), 1), "craft detail " .. where .. ": the " .. key .. " tile's label overlaps its value or leaves the tile")
       end
       local t = visibleTexts()
+      check(not not t:find("Crafting the parts: ", 1, true) == (c[3].sub ~= nil), "craft detail " .. where .. ": the sub-craft line shows exactly when the breakdown has one")
+      if c[3].sub then check(t:find("(2 crafts)", 1, true) and t:find("instead of", 1, true), "craft detail " .. where .. ": the sub-craft line names the parts and both costs") end
       if c[3].profit then check(not t:find("Profit unknown", 1, true), "craft detail " .. where .. ": no notice expected")
       else check(t:find("Profit unknown: no price for 1 material", 1, true), "craft detail " .. where .. ": the missing-price notice is not shown") end
     end

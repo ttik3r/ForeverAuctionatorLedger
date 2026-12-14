@@ -593,7 +593,8 @@ function T.CraftFor(db, itemID)
   local c = A.RecipeSources.CraftOf(db, itemID, A.Modules.On("recipes"))
   if not c then return nil end
   local buy, sell = A.Crafting.Chains(db)
-  local bd = A.Crafting.Breakdown(c.rec, buy, nil, sell)
+  local spell = c.spell
+  local bd = A.Crafting.Breakdown(c.rec, buy, nil, sell, spell and { parts = function() return A.Crafting.Parts(spell) end } or nil) -- the Crafts row's cost
   if not bd.cost then return nil end
   local q = c.rec.q or 1
   c.cost = U.Round(bd.cost / q)
