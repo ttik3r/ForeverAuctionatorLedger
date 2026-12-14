@@ -8,6 +8,7 @@ local S = UI.Skin
 local U = A.Util
 
 local ROW_H = 20
+local SIDE_W = 560 -- the least width (at the normal text size) for the two halves side by side
 
 local function money(v) return (v and v > 0) and U.CoinsShort(math.floor(v + 0.5)) or S.Color("-", "dim") end
 local function emptyFilters() return { range = true } end
@@ -31,17 +32,59 @@ function UI.CreateServicesHelper(parent)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   obj.helpButton = help
 
-  local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1 }, gap)
-  for _, t in ipairs(tiles) do t:SetStyle("dense") end
-  kpiRow:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  kpiRow:SetPoint("TOPRIGHT", help, "TOPLEFT", -gap, 0)
+  -- four tiles in a row, or two rows of two when a row of four cannot show them whole (a narrow window, large text)
+  local tileBox = CreateFrame("Frame", nil, f)
+  tileBox:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  tileBox:SetPoint("RIGHT", help, "LEFT", -gap, 0)
+  tileBox:SetHeight(S.KpiHeight("dense"))
+  local tiles = {}
+  for i = 1, 4 do tiles[i] = S.Kpi(tileBox); tiles[i]:SetStyle("dense") end
+  local function placeTiles()
+    local w = tileBox:GetWidth()
+    if not w or w <= 0 then return end
+    local need = 0
+    for _, t in ipairs(tiles) do need = math.max(need, t:MinWidth()) end
+    local per = (4 * need + 3 * gap <= w) and 4 or 2
+    local th, tw = S.KpiHeight("dense"), math.floor((w - (per - 1) * gap) / per)
+    for i, t in ipairs(tiles) do
+      local r, c = math.floor((i - 1) / per), (i - 1) % per
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", tileBox, "TOPLEFT", c * (tw + gap), -r * (th + gap))
+      t:SetSize(c == per - 1 and w - c * (tw + gap) or tw, th)
+    end
+    local rows = 4 / per
+    tileBox:SetHeight(rows * th + (rows - 1) * gap)
+  end
+  tileBox:SetScript("OnSizeChanged", placeTiles)
+  tileBox.Relayout = placeTiles -- tile:Set asks its parent for room for the new text
   obj.tiles = tiles
 
+  -- tips on the left, the enchant price list on the right, or one over the other when too narrow for both
   local body = CreateFrame("Frame", nil, f)
-  body:SetPoint("TOPLEFT", kpiRow, "BOTTOMLEFT", 0, -gap)
+  body:SetPoint("TOPLEFT", tileBox, "BOTTOMLEFT", 0, -gap)
   body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   local left, right = CreateFrame("Frame", nil, body), CreateFrame("Frame", nil, body)
-  S.SplitH(body, { left, right }, { 50, 50 }, gap)
+  local services
+  local function placeLists()
+    local w, h = body:GetWidth(), body:GetHeight()
+    if not w or w <= 0 or not h or h <= 0 then return end
+    local _, size = S.Fonts.base:GetFont()
+    size = size or 12
+    local scale = size / math.max(1, size - (S.textOffset or 0)) -- the lists' columns grow with the text
+    left:ClearAllPoints(); right:ClearAllPoints()
+    left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+    right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    local lh
+    if w >= SIDE_W * scale then
+      local lw = math.floor((w - gap) * 0.5)
+      left:SetSize(lw, h); right:SetSize(w - lw - gap, h); lh = h
+    else
+      lh = math.floor((h - gap) * 0.55)
+      left:SetSize(w, lh); right:SetSize(w, h - lh - gap)
+    end
+    if services then services.frame:SetHeight(math.floor((lh - gap) * 0.4)) end
+  end
+  body:SetScript("OnSizeChanged", placeLists)
 
   local function sortList(list)
     A.Query.Sort(list.rows or {}, list.sortKey, list.sortAsc)
@@ -56,7 +99,7 @@ function UI.CreateServicesHelper(parent)
   local so = opts("helpers.services.kinds", "tips", L["No tips in this range."])
   so.emptyHint = function() return UI.FilterHint(emptyFilters()) end
   so.emptyAction = UI.ShowAllAction(emptyFilters)
-  local services = UI.CreateList(left, {
+  services = UI.CreateList(left, {
     { key = "label", title = L["Service"], weight = 40, firstAsc = true, text = function(d) return d.label end },
     { key = "times", title = L["Times"], width = 46, align = "RIGHT", text = function(d) return tostring(d.times) end },
     { key = "tips", title = L["Tips"], width = 66, align = "RIGHT", text = function(d) return money(d.tips) end },
@@ -115,9 +158,8 @@ function UI.CreateServicesHelper(parent)
   obj.services, obj.feed, obj.enchants = services, feed, enchants
 
   function obj:Layout()
-    kpiRow:SetHeight(S.KpiHeight("dense"))
-    if body.Relayout then body.Relayout() end
-    services.frame:SetHeight(math.max(3 * ROW_H, math.floor((left:GetHeight() or 0) * 0.4)))
+    placeTiles()
+    placeLists()
   end
 
   function obj:Refresh()

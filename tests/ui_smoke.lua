@@ -334,9 +334,9 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has seven tabs, Farming after Activity, Crates between Market and Bags; trading navigation is separate.
+-- The Ledger nav has eight tabs, Farming after Activity, Crates and Helpers between Market and Bags; trading navigation is separate.
 do
-  local order, last = { "ledger", "activity", "farming", "market", "crates", "bags", "stats" }, -1
+  local order, last = { "ledger", "activity", "farming", "market", "crates", "helpers", "bags", "stats" }, -1
   for _, key in ipairs(order) do
     local tab = view.tabs[key]
     check(tab, "nav tab " .. key .. " missing")
@@ -1541,7 +1541,7 @@ end
 do
   goTo("Ledger", "ledger")
   local prev = -1
-  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Bags", "Stats" }) do
+  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Helpers", "Bags", "Stats" }) do
     local b = visibleButton(label)
     check(b, "Ledger nav tab " .. label .. " is missing")
     local l = b and b:GetRect()
@@ -1802,7 +1802,7 @@ do
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "After AH cut (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "AFTER CUT" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "Net value (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -2409,8 +2409,8 @@ do -- the tooltip splits it into cash, items and the gold waiting in the mailbox
   local c = next(db.gold)
   local function tip() view.gold:GetScript("OnEnter")(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
   local t = tip()
-  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and auctions", 1, true) and not t:find("in the mailbox", 1, true),
-    "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold: " .. t)
+  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and auctions", 1, true) and not t:find("in the mailbox", 1, true) and not t:find("cut", 1, true),
+    "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold and no after-the-cut note: " .. t)
   local before = titleWorthNow()
   A.Inventory.SetMailGold(db, c, 123456, time()); view:Refresh()
   t = tip()
@@ -3948,7 +3948,7 @@ do
       "Flips chip did not switch the view")
     check(not dp.minProfitBox:IsShown() and not dp.maxPriceBox:IsShown(), "Flips: the Recommended limits should be hidden")
     local ft = visibleTexts()
-    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "SELL AFTER CUT", "PROFIT", "MARGIN", "TRUST" }) do
+    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "SELL NET", "PROFIT", "MARGIN", "TRUST" }) do
       check(ft:find(h, 1, true), "Flips: column header missing: " .. h)
     end
     -- trust is read at the selling AH from the playground's price history, so which rows are low-trust is not pinned
@@ -5454,7 +5454,6 @@ do
   for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "INVEST", "SELLS", "CONFIDENCE" }) do
     check(texts:find(h, 1, true), "plan: header " .. h .. " not drawn")
   end
-  check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
   check(plain(pv.hint:GetText()) == plain(U.CoinsShort(GetMoney())) .. " on hand", "plan: the hint should name the gold on hand, got " .. plain(pv.hint:GetText()))
   -- FAL-367, FAL-443: the top row reads Invest, Min profit, then the gold on hand; the filter row under it; the Plan has no reserve
   do
@@ -5634,13 +5633,13 @@ do
     check(pv.result.small == under and #pv.result.actions == #before - under, "actions under the minimum should leave the plan")
     for _, a in ipairs(pv.result.actions) do check(a.net >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
     local note = plain(pv.note:GetText())
-    check(note:find(under .. " under " .. plain(U.CoinsShort(top)) .. " profit left out", 1, true) == 1, "the note should count the actions under the minimum: " .. note)
+    check(note:find(under .. " under Min profit " .. plain(U.CoinsShort(top)), 1, true) == 1, "the note should count the actions under the minimum: " .. note)
     -- the smallest window with the largest text: the summary stays whole, the note keeps the Min profit count
     do
       local Sk, w0, h0 = A.UI.Skin, win:GetSize()
       win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
       check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
-      check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
+      check(plain(pv.note:GetText()):find("Min profit", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
       local fl, _, fw = pv.frame:GetRect()
       local hl, _, hw = pv.hint:GetRect()
       local ml, _, mw = pv.minBox:GetRect()
@@ -5846,7 +5845,7 @@ do
     click(rowCD, "cooldown row"); tickSeconds(0.3)
     check(plain(pv.go:GetText()) == "Open in Crafts" and pv.go:IsEnabled(), "plan feeds: the cooldown's button should read Open in Crafts, got " .. plain(pv.go:GetText()))
     check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
-    checkDetail("cooldown", { "Resale price", "Craft it with the ready cooldown" })
+    checkDetail("cooldown", { "Resale price", "Craft ", "post at" })
     click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
     check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
     dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
@@ -5901,7 +5900,7 @@ do
   check(deAction ~= nil, "the plan should offer Buy to disenchant from the Disenchant deals")
   if deAction then
     local keptAction = pv.action
-    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant it", "After the" })
+    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant, post the materials", "After the" })
     pv:ShowDetail(keptAction)
     dp:PlanGo(deAction); tickSeconds(0.2)
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
@@ -5915,7 +5914,7 @@ do
   check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")
   if vdAction then
     local keptAction = pv.action
-    pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell it to a vendor", "A vendor always pays" })
+    pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell to a vendor", "A vendor always pays" })
     pv:ShowDetail(keptAction)
     dp:PlanGo(vdAction); tickSeconds(0.2)
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
@@ -6303,11 +6302,12 @@ do
     check(PG.data.shoppingLists["Ledger Disenchant"] == nil, "a click on a Disenchant row must not add it to the shopping list")
     deWin.peek:Close()
     -- AH closed: Shift-click puts the item on the shopping list (a right-click is the item menu)
+    local chat0 = #PG.chat
     shiftClick(srow, "disenchant row"); tickSeconds(0.2); checkNoErrors("disenchant list")
     check(not (PG.menu and PG.menu:IsShown()) and not deWin.peek.frame:IsShown() and view.page == dePage, "Shift-click on a Disenchant row should neither open the menu nor the peek")
     local l = PG.data.shoppingLists["Ledger Disenchant"]
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "Shift-click did not put the item on the shopping list")
-    check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
+    check(table.concat(PG.chat, "\n", chat0 + 1):find("Added Raider Shortsword", 1, true), "shopping list result not in chat")
     -- FAL-321: a right-click opens the item menu and leaves the deal's own shopping list alone
     PG.data.shoppingLists["Ledger Disenchant"] = nil
     checkItemMenu(srow, "Disenchant row", 15210, {})
@@ -6324,12 +6324,13 @@ do
   srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
   check(srow, "no row frame for the green weapon (AH open)")
   if srow then
+    chat0 = #PG.chat
     shiftClick(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant list (AH open)")
     local l = PG.data.shoppingLists["Ledger Disenchant"]
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true), "AH open: Shift-click did not put the item on the shopping list")
     check(#sent == 0, "AH open: the add should send no Sniper search")
     check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: the add should stay on Disenchant")
-    check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
+    check(table.concat(PG.chat, "\n", chat0 + 1):find("Added Raider Shortsword", 1, true), "AH open: shopping list result not in chat")
     PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show()
     checkItemMenu(srow, "Disenchant row (AH open)", 15210, {})
     -- an add made while the AH is open writes nothing to Auctionator, before or after the AH closes
@@ -8160,6 +8161,228 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
+-- FAL-490: the Helpers tab in both modes, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
+-- the range and the character picked in Filters; Pop out opens the same helper in its own window, which Escape, its close
+-- button, the slash command, the key binding, the minimap menu and the Disenchant helper's History button reach too.
+do
+  local UIx, D, M, db = A.UI, A.Destroy, A.Market, A.DB.Get()
+  local saved = { destroys = db.destroys, fair = M.FairPrice, range = UIx.Settings().range, char = UIx.state.char }
+  local PRICE = { [10940] = 1000, [10938] = 5000 }
+  M.FairPrice = function(id) return PRICE[id] end
+  local now, me = time(), A.Util.Char()
+  db.destroys = {}
+  D.Record(db, now - 3600, "de", 2589, 1, { { 10940, 2 } }, 2, 20)
+  D.Record(db, now - 2 * 86400, "de", 2589, 1, { { 10938, 1 } }, 2, 20)
+  -- from before the character and the worth then were recorded: counts under All characters, priced today
+  db.destroys[#db.destroys + 1] = { t = now - 20 * 86400, method = "de", srcItemID = 14047, srcQty = 1, results = { { 10940, 3 } } }
+  A.Data.Changed()
+  local function cut(v) return math.floor(M.AfterCut(v, "faction")) end
+  local function coins(v) return plain(A.Util.CoinsShort(v)) end
+  local function pickRange(label) click(menuEntry(openMenu(view.rangeDrop, "range menu (" .. label .. ")"), label), "range " .. label); tickSeconds(0.3) end
+  local function value(inst, i) return plain(inst.tiles[i].value:GetText()) end
+
+  -- Ledger mode: a tab between Crates and Bags. Goblinomics: no tab (its row has no room at the default 960 px, and the
+  -- eleven tabs it has stay whole); /fal helpers opens the page there, says it is a Ledger-mode tab, with the range and
+  -- Filters as on the tab.
+  local w0, h0 = win:GetSize()
+  win:SetSize(960, h0); tickSeconds(0.3)
+  for _, pro in ipairs({ true, false }) do
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle (Helpers)"); tickSeconds(0.3) end
+    local mode = pro and "Goblinomics" or "Ledger mode"
+    if pro then
+      check(not visibleButton("Helpers") and visibleButton("Bags") and visibleButton("Stats") and not visible(view.tradeFlow.more),
+        "Goblinomics at the default width: no Helpers tab, and the row keeps Bags and Stats without a More menu")
+      local oldPrint, printed = A.Print, {}
+      A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+      PG.slash("/fal helpers")
+      A.Print = oldPrint
+      check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal helpers in Goblinomics names it a Ledger-mode tab, got " .. tostring(printed[1]))
+    else
+      local crates, helpers, bags = visibleButton("Crates"), visibleButton("Helpers"), visibleButton("Bags")
+      check(crates and helpers and bags and helpers:GetLeft() > crates:GetLeft() and helpers:GetLeft() < bags:GetLeft(),
+        mode .. ": Helpers should sit between Crates and Bags")
+      click(helpers, mode .. " Helpers tab")
+    end
+    tickSeconds(0.3); checkNoErrors(mode .. " Helpers tab")
+    check(view.page == "helpers" and visible(view.pages.helpers.frame), mode .. ": Helpers did not open the Helpers page, got " .. tostring(view.page))
+    check(visible(view.rangeDrop) and visible(view.filters), mode .. ": Helpers follows the range and Filters")
+  end
+  local hp = view.pages.helpers
+  local de = hp.instances.disenchanting
+  check(de and visible(de.frame) and hp.switch.disenchanting and hp.switch.disenchanting.selected and visible(hp.popButton),
+    "the Helpers tab should show the Disenchanting helper, picked in the switch, with Pop out")
+  pickRange("7 days")
+  check(value(de, 1) == "2", "7 days: two disenchants, got " .. value(de, 1))
+  check(value(de, 2) == coins(cut(2000) + cut(5000)), "7 days: Materials got is the worth then, got " .. value(de, 2))
+  local linen = rowWhere(function(d) return d.itemID == 2589 end)
+  check(linen and linen._pgData.times == 2 and plain(visibleTexts()):find("Linen Cloth", 1, true), "7 days: Linen Cloth, disenchanted twice, is listed")
+  check(not rowWhere(function(d) return d.itemID == 14047 end), "7 days: the Runecloth from 20 days ago is out of the range")
+  check(rowWhere(function(d) return d.itemID == 10940 and d.qty == 2 end), "7 days: the two dust got are listed")
+  if linen then peekOpens(linen, 2589, "Disenchanting item row") end
+  -- a wider range takes in the old cast, priced at today's prices, and the tile says so
+  pickRange("All time")
+  check(value(de, 1) == "3" and rowWhere(function(d) return d.itemID == 10940 and d.qty == 5 end),
+    "All time: three disenchants and five dust, got " .. value(de, 1))
+  check(value(de, 2) == coins(cut(2000) + cut(5000) + cut(3000)), "All time: the old cast is valued today, got " .. value(de, 2))
+  do
+    local t = de.tiles[2]
+    local x, y = t:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.2)
+    check(tipText():find("1 disenchants from before this was recorded", 1, true), "the Materials got tip should name the old cast: " .. tipText())
+    PG.mouseMove(2, 2)
+  end
+  -- one character: the cast from before characters were recorded drops out
+  click(menuEntry(openMenu(view.filters, "Filters (Helpers)"), me), "filter " .. me); tickSeconds(0.3)
+  check(value(de, 1) == "2", "one character: only the casts recorded with it, got " .. value(de, 1))
+  click(menuEntry(openMenu(view.filters, "Filters (Helpers again)"), "All characters"), "filter all characters"); tickSeconds(0.3)
+  checkNoErrors("Disenchanting helper on the tab")
+
+  -- Pop out: the same numbers in a window of its own, which follows the range picked in the main window
+  click(hp.popButton, "Pop out"); tickSeconds(0.3)
+  local hw = UIx.HelperWindow("disenchanting")
+  check(hw and hw:IsShown() and hw.inst, "Pop out should open the Disenchanting window")
+  if hw and hw.inst then
+    local heading = hw.TitleText or (hw.TitleContainer and hw.TitleContainer.TitleText)
+    check(heading and heading:GetText() == "Disenchanting", "the window's title should name the helper")
+    check(value(hw.inst, 1) == "3" and value(hw.inst, 2) == value(de, 2), "the window should show the tab's numbers")
+    check(plain(hw.info:GetText()):find("All time", 1, true), "the window should name the range: " .. tostring(hw.info:GetText()))
+    check(math.floor(hw:GetWidth() + 0.5) == 620 and math.floor(hw:GetHeight() + 0.5) == 420, "the window opens at 620x420")
+    hw:ClearAllPoints(); hw:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0) -- clear of the range dropdown
+    pickRange("7 days")
+    check(value(hw.inst, 1) == "2" and plain(hw.info:GetText()):find("7 days", 1, true), "the window should follow the range: " .. value(hw.inst, 1))
+    PG.key("Escape"); tickSeconds(0.2)
+    check(not hw:IsShown(), "Escape should close the helper window")
+    if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
+    AHLedger_ToggleHelper("disenchanting"); tickSeconds(0.2)
+    check(hw:IsShown(), "the key binding should open the window")
+    if hw.CloseButton then click(hw.CloseButton, "helper window close button") else AHLedger_ToggleHelper("disenchanting") end
+    check(not hw:IsShown(), "the close button should close the window")
+    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
+    check(hw:IsShown(), "/fal helpers disenchanting should open the window")
+    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
+    check(not hw:IsShown(), "/fal helpers disenchanting again should close it")
+    local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu (helpers)"), "Disenchanting")
+    check(entry, "the minimap menu lacks Disenchanting")
+    if entry then PG.clickFrame(entry); tickSeconds(0.2) end
+    check(hw:IsShown(), "the minimap menu should open the Disenchanting window")
+    UIx.CloseHelperWindow("disenchanting")
+    -- the Disenchant helper's History button
+    if UIx.OpenDisenchant() then
+      tickSeconds(0.3)
+      local dw = UIx.DisenchantFrame()
+      click(dw.history, "Disenchant helper History"); tickSeconds(0.2)
+      check(hw:IsShown(), "History in the Disenchant helper should open the Disenchanting window")
+      UIx.CloseDisenchant()
+    else
+      fail("the Disenchant helper did not open for its History button")
+    end
+    -- the window goes with the helper's module, and the tab shows why it is empty
+    A.Modules.Set("disenchant", false); tickSeconds(0.3)
+    check(not hw:IsShown(), "the Disenchanting window should close with the Disenchant module off")
+    A.UI.OpenPage("helpers"); tickSeconds(0.3)
+    check(view.page == "helpers" and not visible(hp.switch.disenchanting) and hp.instances.services and visible(hp.instances.services.frame),
+      "Disenchant off: the tab drops Disenchanting and shows the Services helper")
+    A.Modules.Set("disenchant", true); tickSeconds(0.3)
+  end
+  PG.slash("/fal helpers"); tickSeconds(0.3)
+  check(view.page == "helpers" and visible(de.frame), "/fal helpers should open the Helpers tab")
+  A.Modules.Set("helpers", false); tickSeconds(0.3)
+  check(not visibleButton("Helpers") and view.page ~= "helpers", "Helpers module off: the tab goes")
+  A.Modules.Set("helpers", true); tickSeconds(0.3)
+  check(visibleButton("Helpers"), "Helpers module on: the tab returns")
+  db.destroys, M.FairPrice, UIx.state.char = saved.destroys, saved.fair, saved.char
+  UIx.SetRange(saved.range)
+  win:SetSize(w0, h0)
+  A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
+  checkNoErrors("Helpers")
+end
+
+-- FAL-284: the Services helper, picked in the Helpers tab's switch: tips tied to services in the range, the enchant price
+-- list with Your tip typed in and the tick, and Post to Trade (one message per press, only to the Trade channel); Pop out
+-- shows the same numbers in its own window.
+do
+  local UIx, db = A.UI, A.DB.Get()
+  local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
+    post = db.settings.servicePost, range = UIx.Settings().range, char = UIx.state.char, fair = A.Market.FairPrice,
+    list = rawget(_G, "GetChannelList"), name = rawget(_G, "GetChannelName"), send = rawget(_G, "SendChatMessage"),
+    cci = C_ChatInfo and C_ChatInfo.SendChatMessage }
+  local now, me = time(), A.Util.Char()
+  db.other = {
+    { id = 9101, t = now - 7200, char = me, kind = "trade", amount = 4000, source = "Cid" },
+    { id = 9102, t = now - 3600, char = me, kind = "trade", amount = 10000, source = "Amy", service = "portal" },
+    { id = 9103, t = now - 600, char = me, kind = "trade", amount = 20000, source = "Bob", service = "enchant", spell = 7443 },
+  }
+  db.knownRecipes = { [me] = { [7443] = true } }
+  db.enchants, db.settings.serviceTips, db.settings.servicePost = nil, nil, nil
+  A.Market.FairPrice = function(id) return id == 10938 and 300 or nil end
+  local homePrice = A.History.HomePrice
+  A.History.HomePrice = function(id) return id == 10938 and 300 or nil end
+  local sent = {}
+  GetChannelList = function() return 1, "General - Stormwind City", false, 2, "Trade - City", false end
+  GetChannelName = function(name) return name == "Trade - City" and 2 or 0 end
+  local function record(text, kind, _, target) sent[#sent + 1] = { text = text, kind = kind, target = target } end
+  SendChatMessage = record
+  if C_ChatInfo then C_ChatInfo.SendChatMessage = record end
+  A.Data.Changed()
+  local function coins(v) return plain(A.Util.CoinsShort(v)) end
+
+  if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
+  A.UI.OpenPage("helpers"); tickSeconds(0.3)
+  local hp = view.pages.helpers
+  check(hp and hp.switch.services, "the Helpers switch should offer Services")
+  if hp and hp.switch.services then
+    click(hp.switch.services, "Services in the Helpers switch"); tickSeconds(0.3); checkNoErrors("Services helper")
+    local sv = hp.instances.services
+    check(sv and visible(sv.frame) and hp.switch.services.selected, "the Services switch should show the Services helper")
+    click(menuEntry(openMenu(view.rangeDrop, "range menu (Services)"), "7 days"), "range 7 days"); tickSeconds(0.3)
+    local txt = visibleTexts()
+    check(plain(sv.tiles[1].value:GetText()) == coins(30000), "Tips: the portal and the enchant, got " .. plain(sv.tiles[1].value:GetText()))
+    check(plain(sv.tiles[2].value:GetText()) == coins(15000), "Average tip, got " .. plain(sv.tiles[2].value:GetText()))
+    check(plain(sv.tiles[3].value:GetText()) == "Bob", "Best customer is Bob, got " .. plain(sv.tiles[3].value:GetText()))
+    check(plain(sv.tiles[4].value:GetText()) == coins(4000), "No service: Cid's trade, got " .. plain(sv.tiles[4].value:GetText()))
+    check(rowWhere(function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
+    check(rowWhere(function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
+    local ench = rowWhere(function(d) return d.spellID == 7443 end)
+    check(ench and ench._pgData.mats == 300 and ench._pgData.charge == 20300, "the enchant row: mats 300 and charge mats + your average tip")
+    check(txt:find("Post to Trade", 1, true), "Post to Trade is shown")
+    -- type your own tip: the charge follows
+    if ench then
+      local edit
+      for i, col in ipairs(sv.enchants.columns) do if col.key == "tip" then edit = ench.cells[i].edit end end
+      click(edit.edit, "Your tip box"); edit.edit:SetText(""); PG.char("1"); PG.char("g"); PG.key("Enter"); tickSeconds(0.2)
+      ench = rowWhere(function(d) return d.spellID == 7443 end)
+      check(ench and ench._pgData.tip == 10000 and ench._pgData.charge == 10300, "typing 1g as Your tip sets the charge to 1g 3s")
+    end
+    -- nothing ticked: Post to Trade says why and sends nothing
+    click(sv.postButton, "Post to Trade (nothing ticked)"); tickSeconds(0.1)
+    check(#sent == 0 and table.concat(PG.chat, "\n"):find("Tick an enchant", 1, true), "Post with nothing ticked sends nothing and says why")
+    -- tick it, one press = one message to Trade
+    local tick
+    for i, col in ipairs(sv.enchants.columns) do if col.key == "post" then tick = ench and ench.cells[i].btn end end
+    click(tick, "enchant tick"); tickSeconds(0.1)
+    check(db.settings.servicePost and db.settings.servicePost[7443], "the tick is saved")
+    click(sv.postButton, "Post to Trade"); tickSeconds(0.1)
+    check(#sent == 1 and sent[1].kind == "CHANNEL" and sent[1].target == 2, "one press sends one message to the Trade channel")
+    check(sent[1] and sent[1].text:find("1g 3s", 1, true), "the message carries the charge: " .. tostring(sent[1] and sent[1].text))
+    -- no Trade channel (outside a city): nothing is sent
+    GetChannelList = function() return 1, "General - Elwynn Forest", false end
+    click(sv.postButton, "Post to Trade (no Trade)"); tickSeconds(0.1)
+    check(#sent == 1 and table.concat(PG.chat, "\n"):find("No Trade channel here", 1, true), "outside a city Post says why and sends nothing")
+    -- Pop out: the same numbers in the Services window
+    click(hp.popButton, "Pop out (Services)"); tickSeconds(0.3)
+    local hw = UIx.HelperWindow("services")
+    check(hw and hw:IsShown() and hw.inst and plain(hw.inst.tiles[1].value:GetText()) == coins(30000), "Pop out shows Services with the tab's tips")
+    UIx.CloseHelperWindow("services")
+  end
+  db.other, db.knownRecipes, db.enchants = saved.other, saved.known, saved.enchants
+  db.settings.serviceTips, db.settings.servicePost = saved.tips, saved.post
+  A.Market.FairPrice, UIx.state.char, A.History.HomePrice = saved.fair, saved.char, homePrice
+  GetChannelList, GetChannelName, SendChatMessage = saved.list, saved.name, saved.send
+  if C_ChatInfo then C_ChatInfo.SendChatMessage = saved.cci end
+  UIx.SetRange(saved.range); A.Data.Changed(); tickSeconds(0.3)
+  checkNoErrors("Services helper")
+end
+
 -- FAL-321, FAL-373: the Shopping list window opens from the minimap menu and works with real clicks: quantity box, unit price,
 -- totals, Search on AH (Auctionator's temporary search), remove, Clear
 do
@@ -9430,7 +9653,7 @@ do
         check(cols[1].rows[1].pct:GetText() ~= "", "a type sub-header shows its change")
         check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
         local tot = plain(bc.total:GetText())
-        check(tot:find("Stash", 1, true) and tot:find("after the AH cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: " .. tot)
+        check(tot:find("^Stash%s*%d") and not tot:find("cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: the value and the change, no after-the-cut note (every amount is after it): " .. tot)
         check(cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note):find("Not read yet: " .. ALT, 1, true), "All characters says which banks were not read")
         check(plain(bc.note:GetText()):find("2 characters", 1, true), "the Stash footer counts the characters: " .. plain(bc.note:GetText()))
         linen:GetScript("OnEnter")(linen)
@@ -10134,7 +10357,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Helpers,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
   -- a stored Goblinomics section falls back to General in Ledger mode
   sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)
@@ -10457,7 +10680,7 @@ do
   -- the mode on and it never comes back after turning the mode off (Reset to defaults: tests/modes.lua).
   do
     local s = A.UI.Settings()
-    local HINT = "<--- click me for Goblinomics mode"
+    local HINT = "<--- Goblinomics mode"
     local keep = { goldTab = s.goldTab, settingsGoblinTab = s.settingsGoblinTab }
     local function fresh()
       A.Mode.Set(false); s.goblinHintSeen, s.goldTab, s.settingsGoblinTab = nil, nil, nil; A.Mode.Notify(); tickSeconds(0.3)
@@ -10972,8 +11195,8 @@ do
           click(panel.listBtn, where .. " Shopping list")
           local msg = printed[1] or ""
           local got = PG.data.shoppingLists[L]
-          local said = tonumber(msg:match("^(%d+) items? on the Auctionator shopping list"))
-          check(said or msg:find("nothing to put", 1, true), where .. ": list button said " .. msg)
+          local said = tonumber(msg:match('^List ".-": (%d+) items'))
+          check(said or msg == "Nothing to add", where .. ": list button said " .. msg)
           if said then
             listed = listed + 1
             check(#got == said, string.format("%s: said %d items, the list has %d", where, said, #got))
@@ -13661,8 +13884,8 @@ do
   check(f and f:IsShown() and f:GetAlpha() > 0.99, "alert card: a sale shows a card")
   check(f and f.title:GetText():find("Silk Cloth", 1, true) and f.title:GetText():find("x20", 1, true),
     "alert card: the item and its count in the title")
-  check(f and f.detail:GetText():find(U.Coins(38190), 1, true) and f.detail:GetText():find("about an hour", 1, true),
-    "alert card: the money after the cut and when it arrives")
+  check(f and f.detail:GetText():find(U.Coins(38190), 1, true) and f.detail:GetText():find("mail in ~1 h", 1, true),
+    "alert card: the money and when it arrives")
   AL.OnBid(9102, 15000)
   A.Events.Dispatch(EV, 2, "Formula: Enchant Two-Handed Weapon - Major Intellect of the Long Name", 9102)
   AL.CheckUndercuts(function(r) return { status = "undercut", under = 120, ahead = 3, cheapest = r.unit - 120, t = time() } end)

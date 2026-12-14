@@ -708,6 +708,33 @@ local function dePass(ctx, cell)
   ctx.tick(1)
 end
 
+-- The sold, won and undercut cards (FAL-485): a stack of three with a long name and a wrapped detail, hung from the default
+-- spot, from the bottom right corner and from the top left one. Their size does not depend on the window's; it runs in every cell.
+local function alertPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local AC, st = A.UI.AlertCard, A.UI.Settings()
+  local saved = st.alertPos
+  local cards = {
+    { kind = "sold", name = "Stranglekelp", count = 7, detail = A.Util.Coins(275) .. " · mail in ~1 h" },
+    { kind = "won", name = "Cenarion Hold Dragonscale Leggings of the Whale", count = 2, detail = "In your mailbox" },
+    { kind = "undercut", name = "Spellweave Gloves of the Archmage",
+      detail = "Your auction was undercut by a long explanation that has to wrap onto a second line of the card" },
+  }
+  for _, spot in ipairs({ { "default" }, { "bottom right", { point = "BOTTOMRIGHT", x = 0, y = 0 } },
+    { "top left", { point = "TOPLEFT", x = 0, y = 0 } } }) do
+    st.alertPos = spot[2]
+    PG.mouseMove(2, 2)
+    for _, c in ipairs(cards) do AC.Show(c) end
+    ctx.tick(1)
+    local roots = {}
+    for i, f in ipairs(AC.Shown()) do roots[i] = f end
+    ctx.state({ page = "alert cards " .. spot[1], skin = cell.skin, size = cell.size, textSize = cell.textSize }, roots)
+    for i = #AC.Shown(), 1, -1 do AC.Close(AC.Shown()[i]) end
+  end
+  st.alertPos = saved
+  ctx.tick(1)
+end
+
 local SHOPPING_NAMES = { "Spellweave Gloves of the Archmage", "Linen Cloth", "Elixir of the Mongoose", "Thorium Bar", "Runecloth",
   "Cenarion Hold Dragonscale Leggings of the Whale", "Wool Cloth", "Mageweave Cloth", "Silk Cloth", "Arcane Crystal", "Black Lotus", "Gromsblood" }
 
@@ -752,6 +779,73 @@ local function shoppingPass(ctx, cell)
   ctx.tick(1)
 end
 
+-- The Disenchanting helper's own window (FAL-490), at its default and its smallest size, with long item names and the
+-- widest amounts. Its size does not depend on the main window's; it runs in every cell.
+local function helpersPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local UIx, db, now = A.UI, A.DB.Get(), time()
+  local saved, savedName, savedRange = db.destroys, A.Market.NameOf, UIx.Settings().range
+  A.Market.NameOf = function(id) return SHOPPING_NAMES[id - 900] end
+  db.destroys = {}
+  for i = 1, #SHOPPING_NAMES do
+    db.destroys[i] = { t = now - i * 3600, method = "de", srcItemID = 900 + i, srcQty = 1, char = A.Util.Char(),
+      v = i % 2 == 0 and 99999990000 or 1234567, results = { { 900 + ((i % 4) + 1), i % 3 == 0 and 9999 or 2 } } }
+  end
+  UIx.SetRange("all")
+  if not UIx.OpenHelperWindow("disenchanting") then
+    ctx.fail("helper disenchanting", "the Disenchanting helper window did not open")
+  else
+    local f = UIx.HelperWindow("disenchanting")
+    for _, s in ipairs({ { 620, 420, "default" }, { 480, 320, "smallest" } }) do
+      f:SetSize(s[1], s[2])
+      ctx.tick(1)
+      PG.mouseMove(2, 2)
+      ctx.state({ page = "helper disenchanting (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+    end
+    UIx.CloseHelperWindow("disenchanting")
+  end
+  db.destroys, A.Market.NameOf = saved, savedName
+  UIx.SetRange(savedRange)
+  A.Data.Changed()
+  ctx.tick(1)
+end
+
+-- The Services helper's own window (FAL-284), at its default and its smallest size, with long names and the widest
+-- amounts in every list. Not size dependent; runs in every cell.
+local function servicesPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local UIx, db, now, me = A.UI, A.DB.Get(), time(), A.Util.Char()
+  local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
+    range = UIx.Settings().range }
+  db.other, db.enchants, db.knownRecipes = {}, {}, { [me] = {} }
+  db.settings.serviceTips = {}
+  for i = 1, #SHOPPING_NAMES do
+    db.other[i] = { id = 9200 + i, t = now - (#SHOPPING_NAMES - i + 1) * 600, char = me, kind = "trade",
+      amount = i % 2 == 0 and 99999990000 or 1234567, source = SHOPPING_NAMES[i],
+      service = i % 3 == 0 and "conjure" or "enchant", enchant = SHOPPING_NAMES[i] }
+    local spell = 990000 + i
+    db.enchants[spell] = { n = "Enchant " .. SHOPPING_NAMES[i], r = { { 900 + i, 20 } }, kb = { [me] = true } }
+    db.settings.serviceTips[spell] = 99999990000
+  end
+  UIx.SetRange("all")
+  if not UIx.OpenHelperWindow("services") then
+    ctx.fail("helper services", "the Services helper window did not open")
+  else
+    local f = UIx.HelperWindow("services")
+    for _, s in ipairs({ { 620, 420, "default" }, { 480, 320, "smallest" } }) do
+      f:SetSize(s[1], s[2])
+      ctx.tick(1)
+      PG.mouseMove(2, 2)
+      ctx.state({ page = "helper services (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+    end
+    UIx.CloseHelperWindow("services")
+  end
+  db.other, db.knownRecipes, db.enchants, db.settings.serviceTips = saved.other, saved.known, saved.enchants, saved.tips
+  UIx.SetRange(saved.range)
+  A.Data.Changed()
+  ctx.tick(1)
+end
+
 -- opts.hover: also hover the first cell's pages (ctx.hover); opts.extraRanges, opts.picks: see modePass
 function Sweep.run(ctx, opts)
   opts = opts or {}
@@ -779,7 +873,10 @@ function Sweep.run(ctx, opts)
         -- the AH panel does not depend on the window's size
         if size == Sweep.SIZES[1] then ahPass(ctx, cell) end
         dePass(ctx, cell) -- not size dependent; run in every cell all the same
+        alertPass(ctx, cell)
         shoppingPass(ctx, cell)
+        helpersPass(ctx, cell)
+        servicesPass(ctx, cell)
       end
     end
   end

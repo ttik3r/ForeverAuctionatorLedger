@@ -46,12 +46,15 @@ D.YIELDS = {
 
 -- ## Measured results ---------------------------------------------------------------------------
 -- db.destroys = { {t, method = "de"|"mill"|"prospect", srcItemID, srcQty, results = { {itemID, qty} },
---                  q = quality?, il = item level? } }. Mill and prospect aggregate per source item,
--- disenchant per (quality, item level band). The last KEEP casts of each key are kept.
+--                  q = quality?, il = item level?, char?, v? } }. Mill and prospect aggregate per source item,
+-- disenchant per (quality, item level band). char: the character who cast it; v: what the results were worth
+-- then (Σ after-cut fair price at the faction AH; absent when none had a price). Records from before FAL-490
+-- have neither. A cast is kept for a year (D.YEAR); older casts stay while they are among the last KEEP of their key.
 local U = A.Util
 
 D.MIN_CASTS = 5   -- measured yields replace the table from this many casts on
-D.KEEP = 200      -- casts kept per source key
+D.KEEP = 200      -- casts kept per source key once they are over a year old
+D.YEAR = 365 * 86400 -- casts this recent are all kept (the Disenchanting helper's history)
 D.BAND = 5        -- item level band width for disenchanting
 D.LINK_WINDOW = 5 -- seconds from a successful cast to the loot window that belongs to it
 D.METHODS = { de = true, mill = true, prospect = true }
@@ -81,6 +84,16 @@ end
 
 local function recKey(r) return D.KeyOf(r.method, r.srcItemID, r.q, r.il) end
 
+-- What the results are worth at time t: Σ the after-cut fair price at the faction AH, floored; nil when none has a price.
+local function worth(results, t)
+  local M, v = A.Market, nil
+  for _, e in ipairs(results) do
+    local p = M.FairPrice(e[1], t)
+    if p then v = (v or 0) + M.AfterCut(p * e[2], "faction") end
+  end
+  return v and math.floor(v) or nil
+end
+
 -- Appends a measured cast and prunes the key's old ones. results = { {itemID, qty} }. Returns the
 -- record, or nil for invalid input.
 function D.Record(db, t, method, srcItemID, srcQty, results, quality, ilvl)
@@ -94,27 +107,31 @@ function D.Record(db, t, method, srcItemID, srcQty, results, quality, ilvl)
     end
   end
   if #list == 0 then return nil end
-  local rec = { t = t, method = method, srcItemID = srcItemID, srcQty = srcQty, results = list }
+  local rec = { t = t, method = method, srcItemID = srcItemID, srcQty = srcQty, results = list,
+    char = U.Char(), v = worth(list, t) }
   if method == "de" then
     if type(quality) == "number" then rec.q = quality end
     if type(ilvl) == "number" then rec.il = ilvl end
   end
   db.destroys = db.destroys or {}
   table.insert(db.destroys, rec)
-  D.Prune(db, recKey(rec))
+  D.Prune(db, recKey(rec), t)
   return rec
 end
 
--- Keeps the last KEEP records of a key (of every key when key is nil). Returns the count removed.
-function D.Prune(db, key)
+-- Keeps every cast of the last year before now (default time()) and, of older ones, those among the last KEEP of
+-- their key (of every key when key is nil). Returns the count removed.
+function D.Prune(db, key, now)
   local list = db.destroys
   if type(list) ~= "table" then return 0 end
+  local from = (now or time()) - D.YEAR
   local seen, drop, n = {}, {}, 0
   for i = #list, 1, -1 do
-    local k = recKey(list[i]) or "?"
+    local r = list[i]
+    local k = recKey(r) or "?"
     if key == nil or k == key then
       seen[k] = (seen[k] or 0) + 1
-      if seen[k] > D.KEEP then drop[i] = true; n = n + 1 end
+      if seen[k] > D.KEEP and not ((tonumber(r.t) or 0) >= from) then drop[i] = true; n = n + 1 end
     end
   end
   if n == 0 then return 0 end
@@ -184,6 +201,60 @@ local function measuredAllCached(db)
 end
 
 D.MeasuredAllCached = measuredAllCached
+
+-- ## Disenchant history (the Helpers tab's Disenchanting helper, FAL-490) -----------------------------------------
+
+-- The disenchants since startT (nil: all) by char (nil: every character; a cast without char counts only there),
+-- valued at the faction AH after the cut: { n, got, now, oldPriced, items = { [srcItemID] = { times, got } },
+-- mats = { [itemID] = { qty, now } } }. got: what the results were worth then (v), or now for a cast recorded
+-- before v was (oldPriced counts those); now: what the materials are worth today, Σ mats[].now. Kept while the
+-- list, its length and last cast, the range, the character and the second are the same. Read-only for callers.
+local historyMemo = setmetatable({}, { __mode = "k" })
+
+-- The Worth now tile's colour: "green" or "red" when now is at least 1% of got above or below it, else nil (the same
+-- number on screen reads as no change).
+function D.WorthTone(got, now)
+  if math.abs(now - got) < 0.01 * got or now == got then return nil end
+  return now > got and "green" or "red"
+end
+function D.History(db, startT, char, now)
+  now = now or time()
+  local list = type(db) == "table" and db.destroys or {}
+  local n = #list
+  local m = historyMemo[db]
+  if m and m.list == list and m.n == n and m.last == list[n] and m.startT == startT and m.char == char and m.now == now then
+    return m.H
+  end
+  local M = A.Market
+  local H = { n = 0, got = 0, now = 0, oldPriced = 0, items = {}, mats = {} }
+  for _, r in ipairs(list) do
+    if r.method == "de" and (not startT or (tonumber(r.t) or 0) >= startT) and (not char or r.char == char) then
+      local got = r.v
+      if not got then
+        got = worth(r.results, now) or 0
+        H.oldPriced = H.oldPriced + 1
+      end
+      H.n, H.got = H.n + 1, H.got + got
+      local it = H.items[r.srcItemID]
+      if not it then it = { times = 0, got = 0 }; H.items[r.srcItemID] = it end
+      it.times, it.got = it.times + 1, it.got + got
+      for _, e in ipairs(r.results) do
+        local mat = H.mats[e[1]]
+        if not mat then mat = { qty = 0, now = 0 }; H.mats[e[1]] = mat end
+        mat.qty = mat.qty + e[2]
+      end
+    end
+  end
+  for id, mat in pairs(H.mats) do
+    local p = M.FairPrice(id, now)
+    mat.now = p and math.floor(M.AfterCut(p * mat.qty, "faction")) or 0
+    H.now = H.now + mat.now
+  end
+  if type(db) == "table" then
+    historyMemo[db] = { list = list, n = n, last = list[n], startT = startT, char = char, now = now, H = H }
+  end
+  return H
+end
 
 -- ## Static table and value ------------------------------------------------------------------------
 

@@ -55,7 +55,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     { key = "kind", title = L["Kind"], width = 120, text = kindText },
     { key = "age", title = L["Price age"], width = 64, align = "RIGHT", text = ageText },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
@@ -69,7 +68,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
           VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
@@ -105,7 +103,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
           A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
       tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
@@ -159,21 +156,19 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local H = A.History
     local text
     if #specs == 0 then
-      text = S.Color(L["Not added: the material names are not loaded yet, try again in a moment."], "orange")
+      A.Print(L["Not added: the material names are not loaded yet, try again in a moment."])
     else
       local err
       for _, spec in ipairs(specs) do
         local n, e = H.AddToShoppingList(VD.CRAFT_LIST_NAME, spec)
         if not n then err = e; break end
       end
-      if err then text = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
+      if err then A.Print(L["Not added: %s"]:format(tostring(err)))
       else
-        A.Print(L["%s: %d materials added to the Auctionator shopping list \"%s\""]:format(r.itemName, #specs, VD.CRAFT_LIST_NAME))
-        text = S.Color(L["Added the materials of %s (%d crafts) to the shopping list \"%s\", each up to its break-even price%s."]:format(
-          r.itemName, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME, skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green")
+        A.Print(L["Added %s to \"%s\""]:format(L["%d materials of %s"]:format(#specs, r.itemName), VD.CRAFT_LIST_NAME)
+          .. (skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""))
       end
     end
-    if self.onMessage then self.onMessage(text) end
   end
 
   -- What the page's Create shopping list button puts, and where.
@@ -188,12 +183,10 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = VD.Act(r)
     if kind == "list" then
-      A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))))
-      msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))), "green")
+      A.Print(L["Added %s to \"%s\""]:format(r.itemName, VD.LIST_NAME))
     else
-      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
+      A.Print(L["Not added: %s"]:format(tostring(why)))
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   -- Recomputes the rows (VD.Compute reuses them while nothing they depend on changed); returns the info line.
@@ -225,7 +218,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       local note = #rows > 0 and A.DEDeals.STALE or A.DEDeals.FAILED
       text, short = text .. "\n" .. note, short .. " " .. note
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 
@@ -248,7 +240,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       local more = " " .. (st.loading == 1 and L["%d more product is loading."] or L["%d more products are loading."]):format(st.loading)
       text, short = text .. more, short .. more
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 

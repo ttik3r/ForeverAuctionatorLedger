@@ -55,10 +55,52 @@ local function stats()
   A.Print(L["gross %s, AH cut %s, deposits lost %s, purchases spent %s"]:format(m(gross), m(cut), m(lost), m(spent)))
 end
 
+local USAGE = {
+  L["/fal: open the window"],
+  L["/fal ledger, activity, farming, market, bags, stats: open that page"],
+  L["/fal goldmaking, plan: open that Goblinomics page"],
+  L["/fal pro [on|off]: Goblinomics mode"],
+  L["/fal panel: show the Auction House panel again"],
+  L["/fal other: Activity, Other view"],
+  L["/fal options: Settings"],
+  L["/fal config: the game's options panel"],
+  L["/fal setup: run setup again"],
+  L["/fal help: questions and answers"],
+  L["/fal new: what changed"],
+  L["/fal shopping: open the Shopping list"],
+  L["/fal keep [<item> <n|clear>]: Targets"],
+  L["/fal kept [<item>|clear]: items never suggested for sale"],
+  L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
+  L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the list"],
+  L["/fal levelup [<target skill>] [list]: leveling plan"],
+  L["/fal craft [scan|probe]: cached recipes"],
+  L["/fal cost <item> <gold|clear>: set an item's cost"],
+  L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"],
+  L["/fal phase [add|del]: date markers"],
+  L["/fal group [list|new|rename|delete|move]: Market watch groups"],
+  L["/fal profile [<name>|new <name>]: settings profiles"],
+  L["/fal import journalator|tsm|auctionator|string|undo: import records"],
+  L["/fal export: all records as text"],
+  L["/fal size: size of the saved data"],
+  L["/fal archive <months|restore>: archive old records"],
+  L["/fal restore [previous|safety]: restore a backup"],
+  L["/fal reset confirm: erase everything"],
+  L["/fal counts: record counts and totals"],
+  L["/fal dump [n]: the latest records"],
+  L["/fal prices: price history status"],
+  L["/fal cd: profession cooldowns"],
+  L["/fal pc [on|off]: !pc price checks in chat"],
+  L["/fal debug [on|off]: debug messages in chat"],
+  L["/fal log: the debug log"],
+  L["/fal minimap: show or hide the minimap button"],
+  L["/fal bug: report a bug"],
+}
+
 local function usage()
-  A.Print(L["/fal (window) | ledger (desk is the old name) | activity | farming | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm"])
-  A.Print(L["ignore [<item>|clear] | unignore <item> (hide or show items in tool lists)"])
-  A.Print(L["shopping (open the Shopping list window)"])
+  for _, line in ipairs(USAGE) do A.Print(line) end
+  local keys = {}
+  for _, h in ipairs(A.UI and A.UI.Helpers and A.UI.Helpers.LIST or {}) do keys[#keys + 1] = h.key end
+  A.Print(L["/fal helpers [<helper>]: the Helpers tab, or that helper's own window (%s)"]:format(table.concat(keys, ", ")))
 end
 
 -- /fal new without a window: the newest release's notes in chat.
@@ -84,6 +126,16 @@ local function handler(msg)
     if page then page:SetMode("plan") else A.Print(L["window not available"]) end
   elseif cmd == "sniper" or cmd == "goldmaking" or cmd == "plan" then
     A.Print(A.Mode.OffHint()) -- never flips the mode silently
+  elseif cmd == "helpers" then
+    if not A.Modules.On("helpers") then return A.Modules.Tell("helpers") end
+    if arg == "" then
+      if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("helpers")) then return A.Print(L["window not available"]) end
+      if A.Mode.Pro() then A.Print(L["Helpers is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."]) end
+    elseif A.UI and A.UI.ToggleHelperWindow then
+      A.UI.ToggleHelperWindow(arg:lower())
+    else
+      A.Print(L["window not available"])
+    end
   elseif cmd == "panel" then
     if not A.Modules.On("ahpanel") then return A.Modules.Tell("ahpanel") end
     if not A.UI.ShowAHPanel() then A.Print(L["the Ledger panel shows beside the Auction House: open the Auction House first"]) end
@@ -93,8 +145,7 @@ local function handler(msg)
     elseif arg == "" then want = not A.Mode.Pro()
     else return A.Print(L["/fal pro on | off (empty toggles)"]) end
     A.Mode.Set(want)
-    A.Print(want and L["Goblinomics mode on: trading tools in the window, tool tabs and price advice on the AH panel."]
-      or L["Goblinomics mode off: the ledger pages only. Your records and settings are kept."])
+    A.Print(want and L["Goblinomics mode on"] or L["Goblinomics mode off"])
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
