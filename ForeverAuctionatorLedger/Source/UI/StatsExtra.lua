@@ -164,7 +164,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, A.L["post"], A.L["posts"])
         end },
       { A.L["Time to sell"], "tts", function(o)
-          local median = o.medianTimeToSell and A.L["market value %s"]:format(duration(o.medianTimeToSell))
+          local median = o.medianTimeToSell and A.L["median %s"]:format(duration(o.medianTimeToSell))
           return duration(o.avgTimeToSell), median and (median .. cov(o)) or nil, median
         end, function(o)
           return A.L["Time to sell"], { A.L["Average %s"]:format(duration(o.avgTimeToSell)), A.L["Median %s"]:format(duration(o.medianTimeToSell)),
@@ -192,13 +192,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { title = A.L["Patterns"], cells = {
       { A.L["Best item"], "items", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", A.L["Best item per day"]) },
       { A.L["Worst item"], "items", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", A.L["Worst item per day"]) },
-      { A.L["Posting hour"], "timing", function(o)
+      { A.L["Post hour"], "timing", function(o)
           local b = o.bestPostHour
           if b then return tint(hourText(b.index), "gold"), A.L["%s sold"]:format(pctText(b.saleRate)) end
           if o.peakSaleHour then return tint(hourText(o.peakSaleHour), "gold"), A.L["by sales"] end
           return dash(), nil
         end },
-      { A.L["Posting day"], "timing", function(o)
+      { A.L["Post day"], "timing", function(o)
           local b = o.bestPostWeekday
           if b then return tint(b.label, "gold"), A.L["%s sold"]:format(pctText(b.saleRate)) end
           if o.peakSaleWeekday then return tint(A.Stats.WEEKDAYS[o.peakSaleWeekday], "gold"), A.L["by sales"] end
@@ -221,8 +221,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }
 
   local FULL = { [A.L["Time to sell"]] = A.L["Average time to sell"], [A.L["Exp / canc"]] = A.L["Expired / cancelled postings"],
-    [A.L["Best item"]] = A.L["Best item per day"], [A.L["Worst item"]] = A.L["Worst item per day"], [A.L["Posting hour"]] = A.L["Best hour to post"],
-    [A.L["Posting day"]] = A.L["Best weekday to post"], [A.L["Streak"]] = A.L["Longest sale streak"], [A.L["Top char"]] = A.L["Top character"],
+    [A.L["Best item"]] = A.L["Best item per day"], [A.L["Worst item"]] = A.L["Worst item per day"], [A.L["Post hour"]] = A.L["Best hour to post"],
+    [A.L["Post day"]] = A.L["Best weekday to post"], [A.L["Streak"]] = A.L["Longest sale streak"], [A.L["Top char"]] = A.L["Top character"],
     [A.L["Net / day"]] = A.L["Average net per active day"], [A.L["Relists / sale"]] = A.L["Relists per sale"] }
 
   ov.cells, ov.heads, ov.grids = {}, {}, {}

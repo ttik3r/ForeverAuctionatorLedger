@@ -5463,7 +5463,7 @@ do
     check(not menuEntry(rightClickMenu(row, "can learn row"), GUIDE_ME), "no Polestar: the Can learn menu has no Guide me")
     PG.closeMenu()
     local calls = polestarStub(function(kind, id) return { id = "lookup/recipe/" .. id } end)
-    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to shopping list") or menuEntry(itemMenuRows(), "Remove from shopping list"),
+    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to Shopping list") or menuEntry(itemMenuRows(), "Remove from Shopping list"),
       "the shared item entries stay in the Can learn menu")
     PG.closeMenu()
     pickEntry(row, "can learn row", GUIDE_ME)
@@ -8036,6 +8036,32 @@ do
         check(b and b.help and b.help.text == l.help, l.key .. ": the row has no (?) with its help line")
       end
       check(sp.tipDEAH and sp.tipDEAH.help, "the Disenchant AH row has no (?)")
+      -- the Period, Trend threshold and Low supply rows have a (?) as well: a (?) sits beside each of their controls
+      do
+        local want = { [A.L["Period"]] = false, [A.L["Trend threshold (%)"]] = false, [A.L["Low supply below (avg listed)"]] = false }
+        local function walk(f)
+          for _, c in ipairs({ f:GetChildren() }) do
+            if c.help == nil and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" and c.text then
+              for label in pairs(want) do
+                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, trend, volatility, volume and your sales."]
+                  or label == A.L["Trend threshold (%)"] and A.L["The change in percent from which the trend reads rising or falling."]
+                  or A.L["Fewer units than this on the AH, on average, count as low supply."]) then want[label] = true end
+              end
+            end
+            walk(c)
+          end
+        end
+        walk(sp.scroll:GetScrollChild())
+        for label, found in pairs(want) do check(found, "Settings > Tooltips: the " .. label .. " row has no (?)") end
+      end
+      -- the Item tooltip lines switch is on the Modules page too; searching its name gives one hit, not two
+      do
+        local named = 0
+        for _, h in ipairs((SE.Search(sp.index, "item tooltip lines"))) do
+          if h.text == "Item tooltip lines" then named = named + 1 end
+        end
+        check(named == 1, "searching Item tooltip lines should find the switch once, found it " .. named .. " times")
+      end
       for _, b in ipairs({ btns.verdict, btns.droppedBy, sp.tipDEAH }) do
         scrollTo(b)
         local hx, hy = b.help:GetCenter()
@@ -8586,7 +8612,7 @@ do
       A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
       PG.slash("/fal helpers")
       A.Print = oldPrint
-      check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal helpers in Goblinomics names it a Ledger-mode tab, got " .. tostring(printed[1]))
+      check((printed[1] or ""):find("Ledger tab", 1, true), "/fal helpers in Goblinomics names it a Ledger tab, got " .. tostring(printed[1]))
     else
       local crates, helpers, bags = visibleButton("Crates"), visibleButton("Helpers"), visibleButton("Bags")
       check(crates and helpers and bags and helpers:GetLeft() > crates:GetLeft() and helpers:GetLeft() < bags:GetLeft(),
@@ -11241,9 +11267,9 @@ do
     scanned(3 * 3600, nil, 10 * 60)
     check(shows() == "Last scan 10 min", "last scan: the latest of the scans in minutes, got " .. shows())
     scanned(nil, 2 * 3600 + 59 * 60, 5 * 3600)
-    check(shows() == "Last scan 2 h", "last scan: a legacy full scan in whole hours, got " .. shows())
+    check(shows() == "Last scan 2h", "last scan: a legacy full scan in whole hours, got " .. shows())
     scanned(76 * 3600, nil, nil)
-    check(shows() == "Last scan 76 h", "last scan: 76 hours, got " .. shows())
+    check(shows() == "Last scan 76h", "last scan: 76 hours, got " .. shows())
     st.TimeOfLastReplicateScan = time() - 30; tickSeconds(16)
     check(shows() == "Last scan 0 min", "last scan: not read again while the window shows, got " .. shows())
     scanned(nil, nil, nil)
@@ -11261,7 +11287,7 @@ do
             s.goblinHintSeen = not hint or nil; A.Mode.Notify(); tickSeconds(0.3)
             local where = string.format("last scan %s %dx%d text %+d%s", skin, size[1], size[2], text, hint and " with the pointer" or "")
             local ls = win.lastScan
-            check(shows() == "Last scan 76 h", where .. ": not shown, got " .. shows())
+            check(shows() == "Last scan 76h", where .. ": not shown, got " .. shows())
             check((visible(win.gobHint) and true or false) == hint, where .. ": the pointer is not as set up")
             local r, gr, cr = rect(ls), rect(win.gob), rect(win.gear)
             local edge = gr[3]

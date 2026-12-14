@@ -1183,6 +1183,7 @@ return {
       local A = P.A
       local LINEN = 2589
       local page = H.settings(P)
+      P.expect(page.tipMaster ~= nil, "the Tooltips switch is on the page before its section was opened")
       local row = page.rows.tooltips
       local post
       -- The mock tooltip does not dispatch the game's item post call: the world fills it, then runs the add-on's hook.

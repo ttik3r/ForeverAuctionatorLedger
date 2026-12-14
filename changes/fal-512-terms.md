@@ -9,4 +9,6 @@ section: changed
   tooltip, setting, help text and chat line, in all five languages. Renamed
   tabs and buttons: Recommended is now Deals, Listings is Postings, Show
   risky is Show low-trust, and /fal target replaces /fal keep (keep still
-  works). Suggested by ttik3r.
+  works). On Settings > Tooltips, Period and the trend and low-supply
+  thresholds now each have a (?), and the two thresholds sit on the page
+  instead of behind a cog. Suggested by ttik3r.

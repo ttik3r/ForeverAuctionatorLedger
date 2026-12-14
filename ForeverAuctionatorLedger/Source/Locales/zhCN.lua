@@ -2134,6 +2134,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Done"] = "完成"
   L["Reset the %s settings? Other pages keep theirs. Data & backups > Danger can restore them."] = "重置%s的设置？其他页面保留各自的设置。可在数据与备份 > 危险中恢复。"
   L["%s settings are back to their defaults."] = "%s的设置已恢复为默认值。"
+  L["The time span the lines are read over: market value, trend, volatility, volume and your sales."] = "各行所读取的时间范围：市场价、趋势、波动、成交量和你的销售。"
   -- UI/SetupPage.lua
   L["Most players"] = "大多数玩家"
   L["A record of your AH gold."] = "记录你在拍卖行的金币。"
@@ -2438,10 +2439,10 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Best item per day"] = "每日最佳物品"
   L["Worst item"] = "最差物品"
   L["Worst item per day"] = "每日最差物品"
-  L["Posting hour"] = "上架时段"
+  L["Post hour"] = "上架时段"
   L["%s sold"] = "售出 %s"
   L["by sales"] = "按售出"
-  L["Posting day"] = "上架日"
+  L["Post day"] = "上架日"
   L["Streak"] = "连续"
   L["in a row"] = "连续"
   L["Top char"] = "最佳角色"
@@ -2561,6 +2562,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%s on both AHs"] = "%s 在两个拍卖行"
   L["%s of sales timed"] = "%s 的售出有计时"
   L["%s crafted"] = "%s 已制造"
+  L["median %s"] = "中位数 %s"
   -- UI/StatsPage.lua
   L["%d min"] = "%d 分钟"
   L["Nothing in this range"] = "此范围内无记录"

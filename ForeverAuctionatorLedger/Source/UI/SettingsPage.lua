@@ -392,8 +392,8 @@ function Body:help(text)
 end
 
 -- A check cell: the label on the left, the box at the right; a click anywhere on the cell flips it. wide: as in addCell.
-function Body:check(label, get, set, enabled, wide)
-  self:index(label)
+function Body:check(label, get, set, enabled, wide, unindexed)
+  if not unindexed then self:index(label) end
   local cb = S.Check(self.f, label, function(c)
     c:SetChecked(not c:GetChecked())
     set(c:GetChecked())
@@ -1148,7 +1148,7 @@ local function buildSections(add, page)
     local Mod = A.Modules
     b:own("tooltip")
     page.tipMaster = b:check(Mod.Label("tooltip"), function() return Mod.On("tooltip") end,
-      function(v) Mod.Set("tooltip", v and true or false) end, nil, true)
+      function(v) Mod.Set("tooltip", v and true or false) end, nil, true, true) -- the Modules page's search hit stands for it
     b:help(L["Off: no Ledger lines on any item tooltip. The same switch as on the Modules page."])
     -- the sell price check is not a Ledger line: it works with the module off, so it sits before the gated block
     b:head(L["What shows"])
@@ -1177,14 +1177,14 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.verdictAt = v end), nil, nil, true)
       o:help(L["Where the sell verdict word goes: on the Ledger header or on a line of its own."])
       o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
-      o:gear(function(g)
-        g:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
-          tipSet(function(cfg, v) cfg.trendThreshold = v end))
-        g:help(L["The change in percent from which the trend reads rising or falling."])
-        g:number(L["Low supply below (avg listed)"], function() return T.Config().lowSupply end,
-          tipSet(function(cfg, v) cfg.lowSupply = v end))
-        g:help(L["Fewer units than this on the AH, on average, count as low supply."])
-      end)
+      o:help(L["The time span the lines are read over: market value, trend, volatility, volume and your sales."])
+      -- no cog behind Period: a cell's cog and its (?) share one column, and every row here has a (?)
+      o:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
+        tipSet(function(cfg, v) cfg.trendThreshold = v end))
+      o:help(L["The change in percent from which the trend reads rising or falling."])
+      o:number(L["Low supply below (avg listed)"], function() return T.Config().lowSupply end,
+        tipSet(function(cfg, v) cfg.lowSupply = v end))
+      o:help(L["Fewer units than this on the AH, on average, count as low supply."])
       o:head(L["Lines"])
       o:note(L["On: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
       local modes = {}
@@ -1874,7 +1874,7 @@ UI.settingsPages = {}
 
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
-local LAZY_FIELDS = { profileList = true, moduleRows = true, tipLines = true, tipDEAH = true, expandCheck = true,
+local LAZY_FIELDS = { profileList = true, moduleRows = true, tipMaster = true, tipLines = true, tipDEAH = true, expandCheck = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
   addons = true, keyRows = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
