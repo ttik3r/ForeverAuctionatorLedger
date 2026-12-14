@@ -26,7 +26,7 @@ M.GROUPS = {
 M.LIST = {
   { key = "farming", group = "pages", label = L["Farming"], page = "farming",
     note = L["The Farming page: gold per hour and mob drops, from your loot.\nOff still records loot."],
-    uses = { { "market", L["item rows can't open Market and Materials has no Watch these"] } } },
+    uses = { { "market", L["no Market button and no Watch these"] } } },
   { key = "market", group = "pages", label = L["Market"], page = "market",
     note = L["The Market page and every link into it.\nOff still records prices."] },
   { key = "helpers", group = "pages", label = L["Helpers"], page = "helpers",
@@ -36,7 +36,7 @@ M.LIST = {
     note = L["The Bags page, Bags on the AH panel and Plan's bag rows.\nOff stops the sell advice for bags."] },
   { key = "stats", group = "pages", label = L["Stats"], page = "stats",
     note = L["The Stats page and the Ledger tiles that open it. Records are still kept."],
-    uses = { { "market", L["item rows can't open Market"] } } },
+    uses = { { "market", L["no Market button"] } } },
 
   { key = "sniper", settings = { "goblinomics", "sniper" }, group = "tools", label = L["Sniper"], tool = "snipe",
     note = L["The Sniper tab, its keys and Plan's buy rows.\nDisenchant and Vendor use it to search the AH."] },

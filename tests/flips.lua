@@ -182,6 +182,6 @@ return function(A, eq, fresh, NOW)
 
   -- ## Tooltip line
   local txt = A.Tooltip.FlipsText({ flips = 4, qty = 9, profit = 1, roi = 10, avgROI = 17.6, avgHold = 2 * DAY })
-  eq(txt:find("Flips", 1, true) ~= nil and txt:find("+18%", 1, true) ~= nil and txt:find("2d", 1, true) ~= nil, true, "tooltip flips line")
+  eq((txt.text .. txt.right):find("Flips", 1, true) ~= nil and txt.right:find("+18%", 1, true) ~= nil and txt.right:find("2d", 1, true) ~= nil, true, "tooltip flips line")
   eq(A.Tooltip.FlipsText(nil), nil, "no flips, no tooltip line")
 end

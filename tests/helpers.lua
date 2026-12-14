@@ -38,6 +38,21 @@ return function(A, eq, fresh, NOW)
   eq(H.n, 1, "one cast by Hero"); eq(H.got, 1500, "Hero's got"); eq(H.mats[10938], nil, "Hero got no essence")
   eq(D.History(db, nil, "Nobody-Realm", NOW).n, 0, "a character without casts")
 
+  -- a new cast whose results had no price then (char, no v) got 0: it is not an old cast valued today
+  db.destroys[#db.destroys + 1] = { t = NOW - 86400, method = "de", srcItemID = 300, srcQty = 1, results = { { 10940, 1 } }, char = "Hero-Realm" }
+  H = D.History(db, nil, nil, NOW)
+  eq(H.n, 4, "the unpriced new cast counts"); eq(H.oldPriced, 1, "it is not priced today"); eq(H.items[300].got, 0, "its got is 0")
+  eq(H.mats[10940].qty, 4, "its materials still count")
+  table.remove(db.destroys)
+
+  -- a price lookup that raises while the loot handler records a cast: the cast is kept without v
+  local before = #db.destroys
+  M.FairPrice = function() error("price source failed") end
+  local rec = D.Record(db, NOW, "de", 400, 1, { { 10940, 1 } })
+  M.FairPrice = function(id) return price[id] end
+  eq(rec ~= nil and rec.v, nil, "recorded without v"); eq(#db.destroys, before + 1, "the cast is kept")
+  table.remove(db.destroys)
+
   -- unpriced materials are worth 0 now but still counted
   price[10938] = nil
   H = D.History(db, nil, nil, NOW + 1)

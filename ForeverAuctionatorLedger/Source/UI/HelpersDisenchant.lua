@@ -1,7 +1,7 @@
 -- The Disenchanting helper (FAL-490; UI/Helpers.lua hosts it in the Helpers tab and its own window): what you
 -- disenchanted in the range for the picked character, from Destroy.History. Four tiles (Disenchanted, Materials got,
 -- Worth now, Average), then the items disenchanted and the materials they gave, side by side. Values are at the
--- faction AH after the cut: Materials got at the prices when you got them, Worth now at today's.
+-- faction AH: Materials got at the prices when you got them, Worth now at today's.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -34,7 +34,7 @@ function UI.CreateDisenchantingHelper(parent)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
     if not tip then return end
     tip:Title(L["Disenchanting"])
-    tip:Line(L["What you disenchanted in the range, for the character picked in Filters. Values are at your faction's Auction House after the cut: Materials got at the prices when you got them, Worth now at today's."], nil, true)
+    tip:Line(L["What you disenchanted in the range, for the character picked in Filters. Values are at your faction's Auction House: Materials got at the prices when you got them, Worth now at today's."], nil, true)
     tip:Line(L["Disenchants are kept for a year."], "dim", true)
     tip:Show()
   end)
@@ -77,13 +77,13 @@ function UI.CreateDisenchantingHelper(parent)
   end
   tileTip(tiles[2], function(tip)
     tip:Title(L["Materials got"])
-    tip:Line(L["What the materials were worth when you got them, after the cut."], nil, true)
+    tip:Line(L["What the materials were worth when you got them."], nil, true)
     local n = obj.hist and obj.hist.oldPriced or 0
     if n > 0 then tip:Warn(L["%d disenchants from before this was recorded are valued at today's prices."]:format(n), true) end
   end)
   tileTip(tiles[3], function(tip)
     tip:Title(L["Worth now"])
-    tip:Line(L["What the same materials are worth today, after the cut: green above what they were worth then, red below."], nil, true)
+    tip:Line(L["What the same materials are worth today: green above what they were worth then, red below."], nil, true)
   end)
 
   -- the two lists side by side, or one over the other when the helper is too narrow for both
