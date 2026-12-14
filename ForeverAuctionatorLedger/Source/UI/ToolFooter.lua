@@ -11,7 +11,7 @@ local S = UI.Skin
 local C = S.C
 local U = A.Util
 
-local PAD = 8 -- keeps the text off the window's border, as the toolbar's info line does
+local PAD = 8 -- keeps the text off the window's border, as the Plan header does
 local GAP = 16 -- least room between the counts and the scan age
 local DAY = 86400
 local TIERS = 5 -- fit levels: 1 every part ... 5 only the shown count (and no scan age)

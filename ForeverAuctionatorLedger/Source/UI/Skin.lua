@@ -381,13 +381,12 @@ local function rowParts(row)
 end
 
 -- The spec as plain text, one line per row ("Term: text"): what a player reads, for tests and the bug report.
-function S.HelpPlain(spec, status)
+function S.HelpPlain(spec)
   if not spec then return "" end
   local out = {}
   local function add(t) out[#out + 1] = stripCodes(t) end
   if spec.title then add(spec.title) end
   for _, t in ipairs(spec.status or {}) do add(t) end
-  for _, t in ipairs(status or {}) do add(t) end
   if spec.intro then add(spec.intro) end
   for _, sec in ipairs(spec.sections or {}) do
     if sec.heading then add(sec.heading) end
@@ -400,8 +399,8 @@ function S.HelpPlain(spec, status)
   return table.concat(out, "\n")
 end
 
--- Draws the help spec on the tooltip; `status` (a list of sentences) joins spec.status.
-function Tip:Help(spec, status)
+-- Draws the help spec on the tooltip; spec.status (a list of sentences) goes under the title in orange.
+function Tip:Help(spec)
   local W, gt = S.HELP_WIDTH, self.gt
   local function lines(text, colour, hang, label)
     local wrapped = S.HelpWrap(stripCodes(text), W, hang or "")
@@ -416,9 +415,7 @@ function Tip:Help(spec, status)
   end
   local function gap() if gt:NumLines() > 0 then gt:AddLine(" ") end end
   if spec.title then self:Title(spec.title, "gold") end
-  for _, list in ipairs({ spec.status or {}, status or {} }) do
-    for _, t in ipairs(list) do lines(t, "orange") end
-  end
+  for _, t in ipairs(spec.status or {}) do lines(t, "orange") end
   if spec.intro then lines(spec.intro, "white") end
   for _, sec in ipairs(spec.sections or {}) do
     if #(sec.rows or {}) > 0 then
