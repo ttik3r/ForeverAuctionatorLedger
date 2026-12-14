@@ -2955,6 +2955,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Runs"] = "輪次"
   L["Search loot..."] = "搜尋戰利品..."
   L["Where to farm"] = "去哪裡刷"
+  L["World drop: %d mob, level %d-%d"] = "世界掉落：%d 種怪物，等級 %d-%d"
   L["World drop: %d mobs, level %d-%d"] = "世界掉落：%d 種怪物，等級 %d-%d"
   L["You have not looted this item in this range."] = "你在此範圍內沒有拾取過這件物品。"
   L["down %s over the runs"] = "各輪下降 %s"

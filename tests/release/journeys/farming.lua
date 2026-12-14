@@ -93,7 +93,7 @@ return {
   {
     name = "farming-tab",
     title = "/fal farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per hour, their loot, and Find loot with the Classic drop data",
-    covers = { "fal-285-farming-tab", "fal-390-mobs-loot" },
+    covers = { "fal-285-farming-tab", "fal-390-mobs-loot", "fal-429-world-drop-plural" },
     features = { "What gets counted" },
     boot = { pro = false, size = "840x498", data = "empty" },
     run = function(P)
@@ -253,6 +253,14 @@ return {
       P.see("CLASSIC DROP DATA", "the detail shows the Classic drop data")
       local world = rowWith(P, fp.itemDrops, "World drop: ")
       P.expect(world and world.text:find("^World drop: %d+ mobs, level %d+%-%d+$"), "Staff of Jordan is a world drop: its mob count and levels", world and world.text)
+      P.type(fp.searchBox.edit, "adept's gloves")
+      P.wait(0.5)
+      local gloves
+      for _, r in ipairs(rowsOf(P, fp.loot)) do if r.data.itemID == 4768 then gloves = r end end
+      if P.expect(gloves, "Find loot lists Adept's Gloves") then P.click(gloves.frame) end
+      world = rowWith(P, fp.itemDrops, "World drop: ")
+      P.expect(world and world.text:find("^World drop: 1 mob, level %d+%-%d+$"), "Adept's Gloves is a world drop of one mob: the count reads in the singular",
+        world and world.text)
       P.type(fp.searchBox.edit, "")
       P.wait(0.5)
 
