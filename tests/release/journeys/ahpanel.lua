@@ -42,6 +42,8 @@ return {
       local tip = P.hover(panel.gob)
       P.expect(tip and tip:find("Goblinomics off", 1, true), "the goblin tab says Ledger mode is on", tip)
       P.click(panel.gob)
+      local after = P.tooltip()
+      P.expect(after and after:find("Goblinomics on", 1, true), "after the click the goblin tab's hover says Goblinomics is on", after)
       P.unhover()
       P.expect(panel.gob.sel:IsShown(), "the goblin tab is lit in Goblinomics")
       P.eq(P.pro(), true, "the AH switch enables Goblinomics")

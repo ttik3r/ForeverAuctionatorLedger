@@ -375,6 +375,8 @@ local function build()
     self.icon:SetDesaturated(not self.checked)
     local v = self.checked and 1 or 0.6
     self.icon:SetVertexColor(v, v, v)
+    -- a click under the mouse: the open hover follows the new mode
+    if GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner() == self then self:GetScript("OnEnter")(self) end
   end
   function gob:GetChecked() return self.checked end
   f.gob = gob

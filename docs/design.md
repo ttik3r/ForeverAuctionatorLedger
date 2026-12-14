@@ -358,7 +358,7 @@ One convention for a row of buttons that may not fit: `Skin.Flow(host, opts)`. I
 
 `Skin.Compact` supplies trading toolbar, button, row and gap dimensions. Rows respect the user's text size. Trading destinations that do not fit remain accessible in the navigation overflow.
 
-The Auction House panel keeps Blizzard's small fonts at every addon text size (it reads like the AH), so its header switch uses `GameFontHighlightSmall` and cannot run into the title; the tabs are a Flow sized to their labels.
+The Auction House panel keeps Blizzard's small fonts at every addon text size (it reads like the AH); its tabs, the Shopping list tab and the Goblinomics switch are icon tabs on its right edge, named on hover.
 
 ## Modules (Settings > Modules, `Core/Modules.lua`)
 Settings > Modules turns the features below on or off without a reload. Plan, Ledger, Activity, Settings, the price recorder and shared market prices stay on. All modules are on by default.
