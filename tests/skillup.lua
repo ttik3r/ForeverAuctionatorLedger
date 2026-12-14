@@ -306,12 +306,13 @@ return function(A, eq, fresh, NOW)
 
   -- the climb: a trainer recipe of a profession nobody has, no fee for a recipe some character knows
   local prof = "Leatherworking"
+  local feeCopper = 900
   local function feeInstall()
     install()
     local realReq = SkillUpForever.API.RecipeRequirement
     SkillUpForever.API.RecipeRequirement = function(sp)
       local t = RS.StaticTrainer(sp)
-      if t then return { skill = math.max(1, t.th.yellow - 45), source = "trainer", trainerFee = 900 } end -- the starter recipes are learned at 1
+      if t then return { skill = math.max(1, t.th.yellow - 45), source = "trainer", trainerFee = feeCopper } end -- the starter recipes are learned at 1
       return realReq(sp)
     end
     SU.Reset()
@@ -360,6 +361,26 @@ return function(A, eq, fresh, NOW)
   end
   eq(checked > 0, true, "climbs with fees were checked: " .. checked)
 
+  -- a fee of 1g or more is a fee: copper is not a skill number (< 10000)
+  eq(plan({ [1] = { n = "Dear", p = "Tailoring", o = 100, q = 1, r = { { 10, 1 } }, th = { yellow = 5, grey = 40 }, fee = 25000 } }, cp).fees, 25000, "a 2g50s fee is in the plan")
+  eq(cp.fee[15] == 25000 and cp.net[15] == cf.net[15] + 25000, true, "and in the curve")
+  eq(RS.ClimbCost(cp, 15), math.max(0, cp.net[15]), "ClimbCost's net carries it")
+  eq(select(3, RS.ClimbCost(cp, 15)), 25000, "and its fees")
+  feeCopper = 25000
+  feeInstall()
+  eq(RS.ClimbRecipes(db, prof)[victim].fee, 25000, "a trainer recipe keeps a 2g50s fee")
+  checked = 0
+  for _, x in ipairs(climbRows(src)) do
+    if x.prof == prof and x.climb and x.climbFee and checked < 4 and x.skill % 5 == 0 then
+      checked = checked + 1
+      local p = LU.Plan(db, { prof = prof, current = x.climbFrom, target = x.skill, recipes = RS.ClimbRecipes(db, prof), held = {}, now = NOW,
+        costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut })
+      eq(x.climbFee, p.fees, "the row's climb fees are the plan's with fees over 1g: skill " .. x.skill)
+      eq(x.climbFee > 0 and x.climbFee % 25000 == 0, true, "whole 2g50s fees")
+    end
+  end
+  eq(checked > 0, true, "climbs with fees over 1g were checked: " .. checked)
+  feeCopper = 900
 
   -- ## Learned recipes: Characters and Knows (FAL-503) ----------------------------------------------------------------
   install()
@@ -488,7 +509,11 @@ return function(A, eq, fresh, NOW)
   local pp = SU.Parts(900)
   eq(pp and #pp.materials == 2 and pp.materials[1].itemID == 30 and pp.materials[1].count == 3 and pp.subs[1].recipeID == 901 and pp.subs[1].itemID == 20 and pp.subs[1].made == 2, true, "the raw inputs and the sub-crafts")
   SU.Parts(900); SU.Parts(900)
-  eq(calls.mats, 1, "kept")
+  eq(calls.mats, 1, "kept"); eq(calls.subs, 1, "kept: SubComponents too")
+  fake.parts[905] = { mats = { { itemID = 30, count = 3 } }, subs = {} }
+  calls.mats = 0
+  eq(SU.Parts(905), nil, "no sub-craft in the answer: nothing to say")
+  eq(calls.mats, 0, "and RequiredMaterials is not asked for it")
   eq(SU.Parts(901), nil, "no sub-craft in the answer: nothing to say")
   eq(SU.Parts(902), nil, "a count that is no whole number: dropped")
   eq(SU.Parts(903), nil, "a sub-craft row with no crafts: dropped")
@@ -497,12 +522,30 @@ return function(A, eq, fresh, NOW)
   fake.state = "loading"
   eq(SU.Parts(904), nil, "loading: no answer")
   fake.state = nil
+  quietly(fire) -- SkillUp finished loading: SU.Version moves
   fake.parts[904] = fake.parts[900]
   eq(SU.Parts(904) ~= nil, true, "a loading answer is not kept")
   fake.parts[900] = nil
-  eq(SU.Parts(900) ~= nil, true, "kept until a callback")
+  eq(SU.Parts(900), nil, "SU.Version moved: asked again")
+  A.Events.Dispatch("NEW_RECIPE_LEARNED") -- the "none" above is kept too
+  fake.parts[900] = fake.parts[904]
+  eq(SU.Parts(900) ~= nil, true, "answered")
+  fake.parts[900] = nil
+  eq(SU.Parts(900) ~= nil, true, "kept")
   fire()
-  eq(SU.Parts(900), nil, "asked again after a callback")
+  eq(SU.Parts(900) ~= nil, true, "a callback, which comes with every bag change, does not drop it")
+  A.Events.Dispatch("NEW_RECIPE_LEARNED")
+  eq(SU.Parts(900), nil, "asked again once a recipe is learned")
+  A.Events.Dispatch("NEW_RECIPE_LEARNED")
+  fake.parts[900] = fake.parts[904]
+  eq(SU.Parts(900) ~= nil, true, "answered")
+  fake.parts[900] = nil
+  local realTime = time
+  time = function() return realTime() + 299 end
+  eq(SU.Parts(900) ~= nil, true, "kept inside the 5 minutes")
+  time = function() return realTime() + 301 end
+  eq(SU.Parts(900), nil, "asked again after the 5 minutes")
+  time = realTime
   SkillUpForever = { API = { version = 1, RequiredMaterials = function() error("x") end } }
   SU.Reset()
   eq(SU.Parts(900), nil, "a raising API: nil")
@@ -518,28 +561,28 @@ return function(A, eq, fresh, NOW)
   local rec = { o = 500, q = 1, r = { { 20, 2 }, { 21, 1 } } }
   local plain = Cr.Breakdown(rec, po, 0.05)
   eq(plain.cost, 850, "buying the parts: 2 x 400 + 50"); eq(plain.sub, nil, "no sub-craft without opts.parts")
-  local bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = Cr.Parts(900) })
+  local bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end })
   eq(bd.cost, 350, "through the sub-crafts: 3 x 100 + 50"); eq(bd.direct, 850, "the cost of buying the parts is kept")
   eq(bd.sub.cost, 350, "sub.cost"); eq(bd.sub.saves, 500, "sub.saves"); eq(bd.sub.parts[1].itemID, 20, "which parts to craft"); eq(#bd.sub.materials, 2, "the priced raw lines")
   eq(bd.sub.materials[1].cost, 300, "a raw line's cost"); eq(#bd.reagents, 2, "the reagent lines stay the recipe's own"); eq(bd.reagents[1].itemID, 20, "direct reagent lines")
   eq(bd.profit, 1900 - 350, "profit uses the sub-craft cost"); eq(plain.profit, 1900 - 850, "and the direct one without")
   prices[30] = nil
-  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = Cr.Parts(900) })
+  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end })
   eq(bd.cost, 850, "a raw material with no price: the current cost"); eq(bd.sub, nil, "and no sub-craft path")
   prices[30] = 400
-  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = Cr.Parts(900) })
+  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end })
   eq(bd.cost, 850, "not cheaper: the current cost"); eq(bd.sub, nil, "no sub path when buying is as cheap or cheaper")
   prices[30] = 100
   local trusted = { [30] = false }
   local function mkt(id) return { q = { ok = trusted[id] ~= false, reason = "thin" }, ok = true, sell = prices[id], demand = math.huge, listed = 0, deposit = 0 } end
-  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = Cr.Parts(900), market = mkt })
+  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end, market = mkt })
   eq(bd.sub, nil, "a raw material on data DealMath does not trust: no sub-craft path"); eq(bd.cost, 850, "the current cost")
   trusted[30] = nil
-  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = Cr.Parts(900), market = mkt })
+  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end, market = mkt })
   eq(bd.cost, 350, "trusted: through the sub-crafts")
   -- unpriced direct reagent: no cost, so no sub path either
   prices[21] = nil
-  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = Cr.Parts(900) })
+  bd = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end })
   eq(bd.cost, nil, "an unpriced reagent: no cost"); eq(bd.sub, nil, "and no sub-craft cost")
   prices[21] = 50
 
@@ -551,11 +594,38 @@ return function(A, eq, fresh, NOW)
   local rs = rows(d)
   eq(#rs, 1, "the craft pays"); eq(rs[1].cost, 350, "the list's cost is the sub-craft one"); eq(rs[1].sub and rs[1].sub.saves, 500, "the row says it")
   eq(rs[1].profit, rs[1].sell - 350, "profit follows")
-  local detail = Cr.Breakdown(rs[1].recipe, po, rs[1].cutRatio, nil, { parts = Cr.Parts(rs[1].recipeID), market = mkt })
+  local detail = Cr.Breakdown(rs[1].recipe, po, rs[1].cutRatio, nil, { parts = function() return Cr.Parts(rs[1].recipeID) end, market = mkt })
   eq(detail.profit, rs[1].profit, "the detail's profit is the row's")
+  -- the shopping list buys what the row's cost assumed: the raw materials of the sub-crafts, not the parts
+  local inputs = Cr.Inputs(rs[1])
+  eq(#inputs == 2 and inputs[1].itemID == 30 and inputs[1].qty == 3 and inputs[2].itemID == 21, true, "a row with a sub-craft: its raw materials")
+  local miss = Cr.Missing(rs, 2, function(id) return id == 20 and 99 or 0 end)
+  eq(#miss == 2 and miss[1].itemID == 21 and miss[1].need == 2 and miss[2].itemID == 30 and miss[2].need == 6, true,
+    "Missing buys the raw materials of the sub-crafts for the batch, whatever parts are on hand")
+  local bdHeld = Cr.Breakdown(rec, po, 0.05, nil, { parts = function() return Cr.Parts(900) end, heldOf = function(id) return id == 30 and 2 or 0 end })
+  eq(bdHeld.sub.materials[1].held, 2, "the raw lines carry what you hold")
+  -- parts are asked only for a recipe with a price for every reagent
+  local asked = 0
+  local noPart = Cr.Breakdown(rec, function(id) if id ~= 21 then return prices[id], "auctionator" end end, 0.05, nil, { parts = function() asked = asked + 1 end })
+  eq(asked, 0, "no price for a reagent: SkillUp is not asked"); eq(noPart.cost, nil, "and the cost is unknown")
+  local d2 = { recipes = {} }
+  Cr.Add(d2, 910, { o = 501, q = 1, r = { { 20, 1 }, { 77, 1 } } })
+  fake.parts[910] = fake.parts[900]
+  calls.subs = 0
+  Cr.Rows(d2, po, items, function() return 0 end, function() return nil end, mkt)
+  eq(calls.subs, 0, "a recipe with an unpriced reagent never asks SkillUp")
+  -- the not-enough-data count weighs the recipes at the sub-craft cost, like the rows
+  trusted[20] = false
+  local _, st = Cr.Rows(d, po, items, function() return 0 end, function(id) return id == 500 and "Gizmo" or nil end, mkt, 1200)
+  eq(st.noData, 1, "untrusted data: counted when it would pay through the sub-crafts (1550 against a 1200 minimum)")
+  _, st = Cr.Rows(d, po, items, function() return 0 end, function(id) return id == 500 and "Gizmo" or nil end, mkt, 1600)
+  eq(st.noData, 0, "and not above them")
+  trusted[20] = nil
   prices[30] = 400
   rs = rows(d)
   eq(rs[1].cost, 850, "buying is cheaper: the list stays on the current cost"); eq(rs[1].sub, nil, "no sub on the row")
+  miss = Cr.Missing(rs, 1, function() return 0 end)
+  eq(#miss == 2 and miss[1].itemID == 20 and miss[1].need == 2 and miss[2].itemID == 21, true, "buying the parts is cheaper: Missing buys them")
   prices[30] = 100
   SkillUpForever = nil
   SU.Reset()
@@ -611,6 +681,16 @@ return function(A, eq, fresh, NOW)
   fake.routes = {}
   fire()
   eq(told, 2, "the route untracked: told")
+  -- a callback reads nothing while nobody wants the routes (no bag list built), and compares from what it saw before
+  local wanted = false
+  SU.OnRoutes(function() told = told + 1 end, function() return wanted end)
+  calls.routes = 0
+  fake.routes = { { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 7 } } } }
+  fire(); fire()
+  eq(calls.routes, 0, "no bag list: a callback does not read ShoppingList"); eq(told, 2, "and tells nobody")
+  wanted = true
+  fire()
+  eq(told, 3, "the bag list is there: the changed holds are told")
   SU.OnRoutes(nil)
 
   -- the bag advice: units held back up to what a route needs, outside the totals

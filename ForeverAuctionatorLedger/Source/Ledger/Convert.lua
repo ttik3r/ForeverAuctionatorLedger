@@ -44,6 +44,7 @@ function CV.Verdict(itemID, ctx)
   local rawNet = math.floor(raw * (1 - ctx.cutRatio))
   local best, marks = nil, ctx.ignoredItems
   for _, e in ipairs(list) do
+    -- no parts: a conversion prices the recipe's own reagents, a raw item sold or crafted, not SkillUp's sub-crafts (FAL-505)
     local B = not (marks and marks[e.recipe.o] ~= nil) and C.Breakdown(e.recipe, ctx.sellOf, ctx.cutRatio, ctx.sellOf)
     if B and B.net then
       local gainCraft = B.net - e.qty * rawNet

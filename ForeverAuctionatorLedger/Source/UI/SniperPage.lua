@@ -1757,7 +1757,7 @@ function UI.CreateSniperPage(parent, ctx)
   function page:CraftBreakdown(row)
     local db, now = A.DB.Get(), time()
     local markets = { db = db, now = now }
-    return A.Crafting.Breakdown(row.recipe, (craftChains(db)), row.cutRatio, nil, { heldOf = heldOfID, parts = A.Crafting.Parts(row.recipeID),
+    return A.Crafting.Breakdown(row.recipe, (craftChains(db)), row.cutRatio, nil, { heldOf = heldOfID, parts = function() return A.Crafting.Parts(row.recipeID) end,
       unitsPerHour = A.CraftLoop.UnitsPerHour(db, row.itemID, now),
       market = function(id) return A.DEDeals.ItemMarket(id, row.ah, markets) end })
   end

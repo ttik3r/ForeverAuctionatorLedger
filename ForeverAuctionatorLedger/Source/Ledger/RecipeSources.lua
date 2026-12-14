@@ -398,7 +398,7 @@ function RS.Recipe(db, row)
   return nil
 end
 
--- How a crafted item is made, for its tooltip: { rec (Crafting.Breakdown's recipe), prof, known = {chars that know the
+-- How a crafted item is made, for its tooltip: { rec (Crafting.Breakdown's recipe), spell (its recipe id, nil for none), prof, known = {chars that know the
 -- recipe}, chars } or nil. The recipe cache first (Crafting.ByProduct), then, with useStatic, the static rows.
 function RS.CraftOf(db, itemID, useStatic)
   local spell, rec, prof = A.Crafting.ByProduct(db, itemID)
@@ -418,7 +418,7 @@ function RS.CraftOf(db, itemID, useStatic)
       if RS.Knower(db, c)({ spell = spell }) then known[#known + 1] = c end
     end
   end
-  return { rec = rec, prof = prof, known = known, chars = chars }
+  return { rec = rec, spell = spell, prof = prof, known = known, chars = chars }
 end
 
 local function lower(best, v)
@@ -483,11 +483,24 @@ end
 
 -- The recipes of the recipe cache (cached, default Crafting.AllRecipes(db)) as LevelUp.Plan's opts.recipes reads them: a
 -- recipe with no thresholds of its own takes SkillUp Forever's or the static ones (RS.Levels), so one seen only at some
--- colours, or at none, plans exactly. A fresh table; the recipes with thresholds are the cache's own.
+-- colours, or at none, plans exactly. A recipe whose real orange threshold is above 1 and that has no lo of its own gets it
+-- as lo, as ClimbRecipes does. A fresh table; the recipes with thresholds and no lo to add are the cache's own.
 function RS.PlanRecipes(db, cached)
   local out = {}
   for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
-    out[id] = type(rec) == "table" and withLevels(id, rec) or rec
+    if type(rec) == "table" then
+      local th = A.LevelUp.CleanThresholds(rec.th)
+      local static
+      rec, static = withLevels(id, rec)
+      th = static or th
+      if rec.lo == nil and th and th.orange and th.orange > 1 then
+        local copy = {}
+        for k, v in pairs(rec) do copy[k] = v end
+        copy.lo = th.orange
+        rec = copy
+      end
+    end
+    out[id] = rec
   end
   return out
 end
@@ -634,7 +647,8 @@ function RS.Quote(db, row, buy, sell, ahPrice, favor)
   local rec = RS.Recipe(db, row)
   local profit
   if rec then
-    local bd = A.Crafting.Breakdown(rec, buy, nil, sell)
+    local spell = row.spell
+    local bd = A.Crafting.Breakdown(rec, buy, nil, sell, spell and { parts = function() return A.Crafting.Parts(spell) end } or nil) -- the Crafts row's cost
     profit = bd.profit
   end
   local o = RS.Offer(row, ahPrice, favor)
