@@ -8,7 +8,7 @@ local function plain(P, s) return P.Ids.plain(s or "") end
 return {
   name = "fal-474-undercut-scan",
   title = "A player scans their auctions for undercuts one press at a time and cancels the worst undercut, one per press",
-  covers = { "fal-474-undercut-scan" },
+  covers = { "fal-474-undercut-scan", "fal-518-undercut-redraw" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)
@@ -171,9 +171,8 @@ return {
     end
     for _, id in ipairs(cancelled) do P.event("AUCTION_CANCELED", id) end
     P.event("OWNED_AUCTIONS_UPDATED")
-    for _, tab in ipairs(panel.tabs) do if tab.key == "recent" then P.click(tab) end end
-    for _, tab in ipairs(panel.tabs) do if tab.key == "undercut" then P.click(tab) end end
-    P.eq(#rows(), 3, "the cancelled auctions leave the tab")
+    P.wait(0.5)
+    P.eq(#rows(), 3, "the cancelled auctions leave the tab, without picking it again")
     for _, id in ipairs(cancelled) do P.expect(id ~= 77704, "the ring with a bid was never cancelled") end
     P.eq(P.calls("CancelAuction", start + 1), 2, "exactly two CancelAuction calls in all, one per press")
     P.eq(P.calls(nil, start + 1), 2, "nothing else was spent or sent")

@@ -1191,6 +1191,8 @@ A.OnReady(function()
     elseif tab == "plan" and panel and panel:IsShown() then panel.scanBtn:SetText(scanLabel()) end -- the label alone
   end)
   A.UndercutScan.OnUpdate(function() if tab == "undercut" then throttled() end end)
+  -- a new own-auction snapshot (Recorder/Capture.lua stores it: a cancel, a post, a sale): the Undercut tab lists it
+  A.Events.Register("OWNED_AUCTIONS_UPDATED", function() if tab == "undercut" then throttled() end end)
   -- a finished deal walk (DEDeals.Subscribe): the tab that shows it, and the Plan, which reads both
   A.DEDeals.Subscribe(function(name) if tab == name or tab == "plan" then throttled() end end)
 end)
