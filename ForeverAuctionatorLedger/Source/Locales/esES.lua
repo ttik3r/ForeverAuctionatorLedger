@@ -3175,7 +3175,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["For"] = "Por"
   L["Mats now"] = "Materiales ahora"
   L["No enchants known yet: open your Enchanting window once."] = "Aún no conoces encantamientos: abre una vez tu ventana de Encantamiento."
-  L["No service"] = "Sin servicio"
   L["No tips in this range."] = "No hay propinas en este periodo."
   L["One message per press."] = "Un mensaje por pulsación."
   L["Post to Trade sends one message to the Trade channel per press, with the ticked enchants and their charge."] = "Anunciar en Comercio envía un mensaje al canal de Comercio por pulsación, con los encantamientos marcados y su cobro."
@@ -3186,7 +3185,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Tips earned"] = "Propinas"
   L["Your tip"] = "Tu propina"
   L["per service"] = "por servicio"
-  L["trade gold with no service"] = "oro de comercio sin servicio"
   L["Helpers: open or close the Services window"] = "Asistentes: abrir o cerrar la ventana de Servicios"
   -- Ledger/MassBuy.lua, UI/MassBuyPane.lua (FAL-489)
   L["%d in range from %s"] = "%d en rango desde %s"

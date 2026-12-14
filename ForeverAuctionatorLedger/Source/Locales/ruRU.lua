@@ -3175,7 +3175,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["For"] = "За"
   L["Mats now"] = "Материалы сейчас"
   L["No enchants known yet: open your Enchanting window once."] = "Чары пока не известны: откройте окно Наложения чар один раз."
-  L["No service"] = "Без услуги"
   L["No tips in this range."] = "Нет чаевых за этот период."
   L["One message per press."] = "Одно сообщение за нажатие."
   L["Post to Trade sends one message to the Trade channel per press, with the ticked enchants and their charge."] = "«Объявить в Торговле» отправляет одно сообщение в канал Торговля за нажатие, с отмеченными чарами и их ценой."
@@ -3186,7 +3185,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Tips earned"] = "Чаевые"
   L["Your tip"] = "Ваши чаевые"
   L["per service"] = "за услугу"
-  L["trade gold with no service"] = "золото обменов без услуги"
   L["Helpers: open or close the Services window"] = "Помощники: открыть или закрыть окно «Услуги»"
   -- Ledger/MassBuy.lua, UI/MassBuyPane.lua (FAL-489)
   L["%d in range from %s"] = "%d в диапазоне, от %s"
