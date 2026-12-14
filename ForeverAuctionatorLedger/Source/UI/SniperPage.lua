@@ -164,9 +164,9 @@ function UI.CreateSniperPage(parent, ctx)
   page.info = info
   local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
   help:HookScript("OnEnter", function(self)
-    if not (page.infoFull and page.infoFull ~= "") then return end
+    if not page.infoSpec then return end
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Title(page.infoFull):Show() end
+    if tip then tip:Help(page.infoSpec, page.status):Show() end
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
@@ -365,10 +365,14 @@ function UI.CreateSniperPage(parent, ctx)
     if first:find("|c", 1, true) and not first:find("|r", 1, true) then first = first .. "|r" end
     return first
   end
+  -- text: a help spec (S.Tip:Help) for a tool, or a message (a string, shown whole in the (?) when it is long).
   function page:SetInfo(text, short)
     text = text or ""
-    self.infoFull = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    local line = short or oneLine(text)
+    local spec = type(text) == "table" and text or nil
+    self.infoSpec = spec or (text ~= "" and { intro = text } or nil)
+    self.infoFull = S.HelpPlain(self.infoSpec)
+    local line = short or (spec and "") or oneLine(text)
+    help:SetTint(((spec and spec.status and #spec.status > 0) or (self.status and #self.status > 0)) and "gold" or nil, "muted")
     info:SetText(line)
     -- one line: the last sentences go until it fits (the (?) holds them all). Showing or hiding the (?) moves the
     -- buttons and so the room the line has: arrange again, and cut again, until the (?) stays as it is (two passes).
@@ -382,7 +386,7 @@ function UI.CreateSniperPage(parent, ctx)
         line, cut = line:match("^(.*%.)%s"), true
         info:SetText(line)
       end
-      help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
+      help:SetShown(text ~= "" and (spec ~= nil or cut or short ~= nil or oneLine(text) ~= text))
     until help:IsShown() == had
   end
   bar:SetScript("OnSizeChanged", function() page:ArrangeBar() end)
@@ -531,7 +535,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.picksSettings = picksSettings
   picksSettings:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Title(L["Opens Settings > Goblinomics > Recommended: min listed per day, stock cap, recommendations searched per scan."]):Show() end
+    if tip then tip:Help({ title = L["Recommended limits"], intro = L["Min listed per day, stock cap and deals searched per scan."], foot = L["Opens Settings > Goblinomics > Recommended"] }):Show() end
   end)
   picksSettings:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
@@ -1363,21 +1367,59 @@ function UI.CreateSniperPage(parent, ctx)
   -- The toolbar's info line in Snipe mode: a message that needs reading (a refusal, an error, a quote), else the
   -- scan's summary, else the last progress message, else nothing. The (?) holds what the tool does, the help and the
   -- summary.
-  local SNIPE_HELP = L["Deals from Auctionator's prices: at or under your share of the usual price, listed often, profitable after the AH cut, and you hold few.\nScan (AH panel or its key) searches My list, then the top deals, one item per press.\nOver the results: wheel up buys, wheel down skips.\nRank = profit x chance to sell, within your budget"]
-  local FLIPS_HELP = L["Flips: items cheaper on one auction house than they resell for on the other, both ways, after the selling AH's cut. Prices are 14-day medians from your scans at each AH.\nTo buy one, open the buy-side AH named under Type and scan there. Nothing is bought from this list.\nTrust is read on the selling AH's data; Show risky lists the low-trust ones too."]
+  local function snipeHelp(status)
+    return {
+      title = L["Sniper"],
+      status = status,
+      intro = L["Deals from Auctionator's prices: at or under your share of the Market value, posted often, profitable, and you hold few."],
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Rank = profit x sell chance"] },
+          L["Within your budget."],
+          L["Sale values are net of the AH cut; costs are what you pay."],
+        } },
+        { heading = L["Scanning"], rows = {
+          { term = L["Scan"], text = L["AH panel or its key: searches My list, then the top deals, one item per press."] },
+          { term = L["Wheel up"], text = L["over the results: buys."] },
+          { term = L["Wheel down"], text = L["over the results: skips."] },
+        } },
+        { heading = L["Filters and settings"], rows = {
+          { term = L["Min profit"], text = L["profit per unit (empty: %s)."]:format(U.CoinsShort(Picks.DEFAULT_MIN_PROFIT)) },
+          { term = L["Max price"], text = L["price now per unit (empty: no limit)."] },
+          L["Both narrow Recommended as you type."],
+        } },
+        { heading = L["Clicks"], rows = {
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+  end
+  local function flipsHelp(status)
+    return {
+      title = L["Flips"],
+      status = status,
+      intro = L["Items cheaper on one AH than they resell for on the other, both ways."],
+      sections = {
+        { heading = L["Where the prices come from"], rows = {
+          L["Market value is the 14-day median of your scans at each AH."],
+          L["Sale values are net of the selling AH's cut; costs are what you pay."],
+          { term = L["Trust"], text = L["read on the selling AH's data; Show risky lists the low-trust ones too."] },
+        } },
+        { heading = L["To buy one"], rows = {
+          L["Open the buy-side AH named under Type and scan there."],
+        } },
+      },
+      foot = L["Nothing is bought from this list."],
+    }
+  end
   function page:SnipeInfo()
     if UI.GoldMode(self) ~= "snipe" then return end
     local msg, c, line, flips = scanMsg._t, scanMsg._c or "muted", self.scanLine, self.flipLine
     local show = (msg and c ~= "muted" and S.Color(msg, c)) or flips or line or (msg and S.Color(msg, c)) or ""
-    local text
-    if flips then
-      text = FLIPS_HELP .. "\n\n" .. flips
-    else
-      local filters = L["Min profit: per unit after the AH cut (empty: %s). Max price: price now per unit (empty: no limit). Both narrow Recommended as you type."]:format(
-        U.CoinsShort(Picks.DEFAULT_MIN_PROFIT))
-      text = SNIPE_HELP .. "\n\n" .. filters
-    end
-    self:SetInfo(text .. (line and ("\n\n" .. line) or ""), show)
+    local status = {}
+    if flips then status[1] = flips end
+    if line then status[#status + 1] = line end
+    self:SetInfo(flips and flipsHelp(status) or snipeHelp(status), show)
   end
 
   function page:EditorRows()
@@ -1612,8 +1654,27 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo(L["Buys, crafts, cooldowns, crates, disenchants and vendor deals, best return per gold first, until your amount is used.\nNet = chance x (profit + cost) - cost - (1 - chance) x deposit x reposts\nReturn = net / cost\nLeft out: under Min profit or under %s%% return.\nInvest: the gold to plan (empty: all you hold). Quick = 2 days, Week = 7.\nSuggestions only: you do every buy and craft. Click a row to see why."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)),
-      L["Buys, crafts, cooldowns, crates, disenchants and vendor deals ranked by return on the gold you invest."])
+    self:SetInfo({
+      title = L["Plan"],
+      intro = L["Buys, crafts, cooldowns, crates, disenchants and vendor deals."],
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          L["Best return per gold first, until your amount is used."],
+          { formula = L["Net = sell chance x (profit + cost) - cost - (1 - sell chance) x deposit x reposts"] },
+          { formula = L["Return = net / cost"] },
+          L["Sale values are net of the AH cut; costs are what you pay."],
+        } },
+        { heading = L["Filters and settings"], rows = {
+          { term = L["Invest"], text = L["the gold to plan (empty: all you hold)."] },
+          { term = L["Time"], text = L["Quick 2d, Week 7d."] },
+          { term = L["Left out"], text = L["under Min profit or under %s%% return."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)) },
+        } },
+        { heading = L["Clicks"], rows = {
+          { key = "click", text = L["show why a row is in the plan; click again to clear it"] },
+        } },
+      },
+      foot = L["Suggestions only: you do every buy and craft."],
+    }, L["Buys, crafts, cooldowns, crates, disenchants and vendor deals ranked by return on the gold you invest."])
   end
 
   local function mode() return UI.GoldMode(page) end
@@ -1776,26 +1837,43 @@ function UI.CreateSniperPage(parent, ctx)
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
     local min, deal = A.Crafting.Floor(UI.Settings())
-    local where = L["open each profession window to add more"]
-    local full = L["%d recipes (%s).\nProfit = sale after the cut x chance to sell - deposit lost - materials\nThe list asks for %d crafts of the top recipes."]:format(
-      n, where, A.Crafting.Batch(UI.Settings()))
+    local filters = {}
+    local status = {}
     local short
     if min == 0 then
       short = L["Recipes by profit."]
     else
       local at = U.CoinsShort(min)
-      full = full .. L["\nRecipes under %s profit per craft are hidden (%s)."]:format(at,
+      filters[#filters + 1] = L["Recipes under %s profit per craft are hidden (%s)."]:format(at,
         deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
       short = L["Recipes making %s+ per craft."]:format(at)
     end
     if unlearnedOn() then
-      full = full .. "\n" .. L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
+      filters[#filters + 1] = L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
     end
     if (self.craftNoData or 0) > 0 then
       local more = L["Not enough data for %d more (scan the AH)."]:format(self.craftNoData)
-      full, short = full .. "\n" .. more, short .. " " .. more
+      status[1], short = more, short .. " " .. more
     end
-    return full, short
+    local spec = {
+      title = L["Crafts"],
+      status = status,
+      intro = L["%d recipes (%s)."]:format(n, L["open each profession window to add more"]),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Profit = sale x sell chance - deposit - materials"] },
+          L["Sale values are net of the AH cut; costs are what you pay."],
+        } },
+        { heading = L["Filters and settings"], rows = filters },
+        { heading = L["Shopping list"], rows = {
+          L["The list asks for %d crafts of the top recipes."]:format(A.Crafting.Batch(UI.Settings())),
+        } },
+        { heading = L["Clicks"], rows = {
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+    return spec, short
   end
 
   function page:Refresh()
