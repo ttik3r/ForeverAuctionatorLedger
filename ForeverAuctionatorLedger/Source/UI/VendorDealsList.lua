@@ -68,7 +68,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
           VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
+      tip:Hint("shift", L["put it on the Auctionator list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
   obj.list, obj.frame = list, box
@@ -103,7 +103,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
           A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
       tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
-      tip:Hint("shift", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
+      tip:Hint("shift", L["put the materials on the Auctionator list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
   obj.craftList = clist
@@ -225,7 +225,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["add to a shopping list"] },
+          { key = "shift", text = L["add to the Shopping list"] },
           { key = "right", text = L["open the item menu"] },
         } },
       },
@@ -259,7 +259,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["materials for %d crafts, up to break-even, on the list \"%s\""]:format(A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME) },
+          { key = "shift", text = L["materials for %d crafts, up to break-even, on the Auctionator list \"%s\""]:format(A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME) },
           { key = "right", text = L["open the item menu"] },
         } },
       },

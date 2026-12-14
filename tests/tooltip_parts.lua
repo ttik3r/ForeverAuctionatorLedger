@@ -1,4 +1,4 @@
--- Tests for FAL-510: the tooltip's sell-through ("Your auctions: 7 of 9 sold"), "Dropped by", the other auction house's price
+-- Tests for FAL-510: the tooltip's sell-through ("Your postings: 7 of 9 sold"), "Dropped by", the other auction house's price
 -- and the Disenchant AH choice (settings.tooltip.deAH). Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T, IS, U, DD, H, M = A.Tooltip, A.ItemStats, A.Util, A.DEDeals, A.History, A.Market
@@ -40,10 +40,10 @@ return function(A, eq, fresh, NOW)
     eq(T.Config(s).deAH, "home", "an invalid Disenchant AH falls back to home")
   end
 
-  -- ## Sell-through: "Your auctions | 7 of 9 sold", units sold of those sold, expired and cancelled; no auctions, no row
-  eq(flat(T.SellThroughText({ soldQty = 7, lostQty = 2 })), "Your auctions|7 of 9 sold", "sold of sold, expired and cancelled")
-  eq(flat(T.SellThroughText({ soldQty = 0, lostQty = 2 })), "Your auctions|0 of 2 sold", "none sold still says so")
-  eq(flat(T.SellThroughText({ soldQty = 3, lostQty = 0 })), "Your auctions|3 of 3 sold", "all sold")
+  -- ## Sell-through: "Your postings | 7 of 9 sold", units sold of those sold, expired and cancelled; no auctions, no row
+  eq(flat(T.SellThroughText({ soldQty = 7, lostQty = 2 })), "Your postings|7 of 9 sold", "sold of sold, expired and cancelled")
+  eq(flat(T.SellThroughText({ soldQty = 0, lostQty = 2 })), "Your postings|0 of 2 sold", "none sold still says so")
+  eq(flat(T.SellThroughText({ soldQty = 3, lostQty = 0 })), "Your postings|3 of 3 sold", "all sold")
   eq(T.SellThroughText({ soldQty = 0, lostQty = 0 }), nil, "never posted: no row")
   do
     fresh(); local db = A.DB.Get()
@@ -55,10 +55,10 @@ return function(A, eq, fresh, NOW)
     A.Data.Changed(); IS.Invalidate()
     local cfg = T.Config()
     local S, Mk = T.Gather({ itemID = 700, name = "Herb" }, nil, cfg, NOW)
-    eq(rowsOf(S, Mk, cfg, {}, "sellThrough")[1], "Your auctions|7 of 9 sold", "your records: the week's units; the old sale is outside the 7 d period")
+    eq(rowsOf(S, Mk, cfg, {}, "sellThrough")[1], "Your postings|7 of 9 sold", "your records: the week's units; the old sale is outside the 7 d period")
     cfg.period = "all"; IS.Invalidate()
     S, Mk = T.Gather({ itemID = 700, name = "Herb" }, nil, cfg, NOW)
-    eq(rowsOf(S, Mk, cfg, {}, "sellThrough")[1], "Your auctions|12 of 14 sold", "the Period setting decides the period")
+    eq(rowsOf(S, Mk, cfg, {}, "sellThrough")[1], "Your postings|12 of 14 sold", "the Period setting decides the period")
     cfg.period = "7d"; IS.Invalidate()
     S, Mk = T.Gather({ itemID = 701, name = "Never posted" }, nil, cfg, NOW)
     eq(#rowsOf(S, Mk, cfg, {}, "sellThrough"), 0, "an item you never posted: no row")
@@ -176,9 +176,9 @@ return function(A, eq, fresh, NOW)
     end
     eq(T.OtherAHText(nil), nil, "no data: no row")
     local r = T.OtherAHText({ ah = "blackwater", price = 12000, median = 11000, age = 0 })
-    eq(flat(r), "Blackwater|" .. U.CoinsShort(12000) .. " (median " .. U.CoinsShort(11000) .. ")", "Blackwater: label, price, median")
+    eq(flat(r), "Blackwater|" .. U.CoinsShort(12000) .. " (market value " .. U.CoinsShort(11000) .. ")", "Blackwater: label, price, median")
     eq(flat(T.OtherAHText({ ah = "blackwater", price = 12000, age = 3 })), "Blackwater|" .. U.CoinsShort(12000) .. " (3d ago)", "no median: the age of the price")
-    eq(flat(T.OtherAHText({ ah = "blackwater", price = 12000, median = 11000, age = 2 })), "Blackwater|" .. U.CoinsShort(12000) .. " (median " .. U.CoinsShort(11000) .. ", 2d ago)", "median and age")
+    eq(flat(T.OtherAHText({ ah = "blackwater", price = 12000, median = 11000, age = 2 })), "Blackwater|" .. U.CoinsShort(12000) .. " (market value " .. U.CoinsShort(11000) .. ", 2d ago)", "median and age")
     eq(flat(T.OtherAHText({ ah = "faction", price = 900 })), "Faction AH|" .. U.CoinsShort(900), "the faction AH, a price alone")
     eq(T.OtherAHText({ ah = "blackwater" }), nil, "no price: no row")
     -- at home (no AH open): Blackwater candles

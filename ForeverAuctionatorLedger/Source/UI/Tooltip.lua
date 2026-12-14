@@ -31,26 +31,26 @@ T.LINES = {
   { key = "runnerUp", group = "advice", label = L["Verdict runner-up and its margin"],
     help = L["The next best way to sell, and how much less it nets than the verdict."], def = "shift" },
   { key = "disenchant", group = "advice", label = L["Disenchant: what it gives"],
-    help = L["The materials it breaks into with their chances, and what they sell for after the cut."], def = "always" },
+    help = L["The materials it breaks into with their chances, and what they sell for net of the AH cut."], def = "always" },
   { key = "convert", group = "advice", label = L["Convert first: worth more as another item"],
     help = L["Another item you can turn it into that sells for more, and the gain."], def = "shift" },
   -- market
-  { key = "rate", group = "market", label = L["Sell chance (24 hours)"],
-    help = L["The odds that a posting sells within a day at today's price, from your history and the supply."], def = "always" },
+  { key = "rate", group = "market", label = L["Sell chance (24h)"],
+    help = L["The sell chance: the odds that a posting sells within a day at today's price, from your history and the supply."], def = "always" },
   { key = "rateSpeed", group = "market", label = L["Sell speed from Auctionator's scans"],
     help = L["How fast it sells, read from the auction scans Auctionator saved."], def = "shift" },
-  { key = "rateStop", group = "market", label = L["Stop posting warning (30 days)"],
-    help = L["A warning when most of your auctions of it failed in the last 30 days."], def = "shift" },
+  { key = "rateStop", group = "market", label = L["Stop posting warning (30d)"],
+    help = L["A warning when most of your postings of it failed in the last 30 days."], def = "shift" },
   { key = "market", group = "market", label = L["Market value"],
-    help = L["The usual price over the period, not the cheapest one listed now."], def = "always" },
+    help = L["The market value over the period, not the cheapest one listed now."], def = "always" },
   { key = "marketLowest", group = "market", label = L["AH lowest price, units listed and its age"],
     help = L["The cheapest listing now, how many units are up, and how old the scan is."], def = "shift" },
   { key = "marketVolatility", group = "market", label = L["Market volatility"],
     help = L["How far the price swings over the period. A high figure means a risky price."], def = "shift" },
   { key = "marketVolume", group = "market", label = L["Market volume per day"],
     help = L["How many units sell a day on average."], def = "shift" },
-  { key = "otherAH", group = "market", label = L["Other auction house: Blackwater or faction, with the median there"],
-    help = L["Its price at the other auction house and the median there, when both houses have a price."], def = "shift" },
+  { key = "otherAH", group = "market", label = L["Other AH: Blackwater or faction, with the market value there"],
+    help = L["Its price at the other AH and the market value there, when both AHs have a price."], def = "shift" },
   { key = "trendVol", group = "market", label = L["Trend and low supply"],
     help = L["Whether the price is rising or falling, and a warning when few units are listed."], def = "shift" },
   { key = "exact", group = "market", label = L["Price from another version (random-suffix gear)"],
@@ -58,19 +58,19 @@ T.LINES = {
   { key = "sparks", group = "market", label = L["Price and volume sparklines"],
     help = L["Two small bar charts: the price and the volume over the period."], def = "shift" },
   -- your trades
-  { key = "sellThrough", group = "trades", label = L["Your auctions: units sold of those posted"],
-    help = L["How many units of your auctions sold, out of those that sold, expired or were cancelled."], def = "always" },
+  { key = "sellThrough", group = "trades", label = L["Your postings: units sold of those posted"],
+    help = L["How many units of your postings sold, out of those that sold, expired or were cancelled."], def = "always" },
   { key = "sold", group = "trades", label = L["Sales: units, gold, avg, min-max"],
     help = L["Your sales of it in the period, with the average price and the range."], def = "shift" },
   { key = "failed", group = "trades", label = L["Expired, cancelled, deposits lost"],
-    help = L["The auctions that expired or you cancelled, and the deposits lost with them."], def = "shift" },
+    help = L["The postings that expired or you cancelled, and the deposits lost with them."], def = "shift" },
   { key = "bought", group = "trades", label = L["Purchases: units, avg"],
     help = L["What you bought in the period and the average price you paid."], def = "shift" },
   { key = "paid", group = "trades", label = L["Paid and profit per unit"],
     help = L["What a unit cost you, and what it earned above that."], def = "shift" },
   { key = "flips", group = "trades", label = L["Flips: count, average ROI and hold time (Goblinomics)"],
-    help = L["Your flips of it: how many, the average return and how long you held. Goblinomics mode only."], def = "shift" },
-  { key = "postHint", group = "trades", label = L["Post price hint (90 days)"],
+    help = L["Your flips of it: how many, the average return and how long you held. Goblinomics only."], def = "shift" },
+  { key = "postHint", group = "trades", label = L["Post price hint (90d)"],
     help = L["A price to post at, from your sales of it in 90 days and how fast they went."], def = "shift" },
   -- values
   { key = "owned", group = "values", label = L["Owned by your characters"],
@@ -78,9 +78,9 @@ T.LINES = {
   { key = "stack", group = "values", label = L["Whole stack: market, vendor and disenchant value"],
     help = L["What the whole stack is worth three ways. Shows for a stack of two or more."], def = "shift" },
   { key = "vendorPrice", group = "values", label = L["AH net and vendor price of one item"],
-    help = L["What one sells for at the AH after the cut, and to a vendor."], def = "shift" },
+    help = L["What one sells for at the AH net of the AH cut, and to a vendor."], def = "shift" },
   { key = "craftCost", group = "values", label = L["Crafted items: cost to make and profit if made and sold"],
-    help = L["What the materials cost, and the profit if you craft it and sell it at the market price."], def = "shift" },
+    help = L["What the materials cost, and the profit if you craft it and sell it at market value."], def = "shift" },
   { key = "bagSlot", group = "values", label = L["Bags: price a slot and the cheapest bag"],
     help = L["For a bag: its price per slot, and the cheapest bag to compare it with."], def = "shift" },
   { key = "droppedBy", group = "values", label = L["Dropped by: the mobs that drop it and how often"],
@@ -242,7 +242,7 @@ end
 -- The stop-posting flag of the last 30 days (Results.StopOf).
 function builders.rateStop(S)
   if not S.stop then return nil end
-  return { text = C_DOWN .. L["Stop posting"] .. C_END, right = lbl(L["(%s, 30 days)"]:format(S.stop)) }
+  return { text = C_DOWN .. L["Stop posting"] .. C_END, right = lbl(L["(%s, 30d)"]:format(S.stop)) }
 end
 
 -- Market value (value right), then its Volatility and Volume as rows of their own. v = Market.ComputeValue result.
@@ -294,7 +294,7 @@ local function ahName(ah) return A.SniperDetail.AHName(ah) end
 function T.OtherAHText(o)
   if not (o and o.price and o.price > 0) then return nil end
   local parts = {}
-  if o.median then parts[#parts + 1] = L["median %s"]:format(money(o.median)) end
+  if o.median then parts[#parts + 1] = L["market value %s"]:format(money(o.median)) end
   if o.age and o.age > 0 then parts[#parts + 1] = L["%s ago"]:format(L["%sd"]:format(o.age)) end
   return row((ahName(o.ah):gsub("^%l", string.upper)), money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
 end
@@ -324,7 +324,7 @@ end
 function T.SellThroughText(S)
   local total = S.soldQty + S.lostQty
   if total <= 0 then return nil end
-  return row(L["Your auctions"], L["%d of %d sold"]:format(S.soldQty, total))
+  return row(L["Your postings"], L["%d of %d sold"]:format(S.soldQty, total))
 end
 function builders.sellThrough(S) return T.SellThroughText(S) end
 

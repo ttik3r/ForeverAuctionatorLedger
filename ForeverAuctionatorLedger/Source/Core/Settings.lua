@@ -38,7 +38,7 @@ SE.SECTION_GROUPS = {
 -- description under the title. Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
 SE.SECTIONS = {
   { key = "general", group = "setup", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = L["Goblinomics mode, what opens first, the time range, how gold is counted and profiles."] },
+    desc = L["Goblinomics, what opens first, the time range, how gold is counted and profiles."] },
   { key = "look", group = "setup", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = L["Skin, font, window scale and text size."] },
   { key = "home", group = "setup", label = L["Ledger page"], icon = "Interface\\Icons\\INV_Misc_Map_01",
@@ -48,13 +48,13 @@ SE.SECTIONS = {
   { key = "keys", group = "setup", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
     desc = L["Keys for the window and the Sniper."] },
   { key = "goblinomics", group = "tools", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] },
+    desc = L["Sniper, Deals, Crafts, Plan, Vendor and the AH panel."] },
   { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01", module = "tooltip",
     desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
   { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = L["Mail warning and summary, price checks and debug messages."] },
   { key = "people", group = "data", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] },
+    desc = L["Characters left out of totals, item tags, Watchlist groups, and kept and ignored items."] },
   { key = "data", group = "data", label = L["Data & backups"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
     desc = L["Export, import, backups, archive, price history and erasing your records."] },
   { key = "integrations", group = "data", label = L["Integrations"], icon = "Interface\\Icons\\INV_Misc_Wrench_01",
@@ -84,7 +84,7 @@ SE.BLOCK_ALIAS = { mail = "mail", de = "de", profiles = "profiles" }
 -- (A.Modules) the tab's settings belong to; they grey out, with a banner, while it is off.
 SE.GOBLIN_TABS = {
   { key = "sniper", label = L["Sniper"], module = "sniper" },
-  { key = "picks", label = L["Recommended"], module = "sniper" },
+  { key = "picks", label = L["Deals"], module = "sniper" },
   { key = "crafts", label = L["Crafts"], module = "crafts" },
   { key = "vendor", label = L["Vendor"], module = "vendor" },
   { key = "ah", label = L["AH panel"], module = "ahpanel" },
@@ -99,7 +99,7 @@ SE.TABS = {
   chat = { { key = "alerts", label = L["Alerts"] }, { key = "mail", label = L["Mail helper"], module = "mailhelper" },
     { key = "de", label = L["Disenchant helper"], module = "disenchant" } },
   people = { { key = "chars", label = L["Characters"] }, { key = "tags", label = L["Tags"] },
-    { key = "groups", label = L["Market watch groups"] }, { key = "kept", label = L["Kept items"] },
+    { key = "groups", label = L["Watchlist groups"] }, { key = "kept", label = L["Kept items"] },
     { key = "ignored", label = L["Ignored items"] } },
   data = { { key = "export", label = L["Export"] }, { key = "import", label = L["Import"] }, { key = "backups", label = L["Backups"] },
     { key = "prices", label = L["Price history"] }, { key = "danger", label = L["Danger"] } },
@@ -439,14 +439,14 @@ SE.MADE = {
   { key = "watchGroups", label = L["Watch groups and their items"] },
   { key = "phaseMarkers", label = L["Phase markers"] },
   { key = "ignoredChars", label = L["Ignored characters"] },
-  { key = "goblinomics", label = L["Goblinomics mode"] },
+  { key = "goblinomics", label = L["Goblinomics"] },
   { key = "setupDone", label = L["First-time setup done"], gone = L["First-time setup runs again"] },
 }
 
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
 local SHARED_LINE = L["Price history and archive limits"]
-SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items, Targets and the stock cap"] }
+SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items, Targets and the default target"] }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
 -- remembers (SE.NO_CONTROL).
@@ -456,7 +456,7 @@ local RESET_WHAT = {
   modules = L["Modules: all back on"],
   tooltips = L["Tooltips: lines, period, thresholds"],
   chat = L["Chat & alerts: mail warning, summary and routes, deal chime and taskbar flash, fade while moving, price checks, debug"],
-  goblinomics = L["Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel"],
+  goblinomics = L["Goblinomics: Min profit, Sniper, Deals (not the default target), Crafts, Plan, Vendor, AH panel"],
   data = L["Data & backups: price recording"],
 }
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]

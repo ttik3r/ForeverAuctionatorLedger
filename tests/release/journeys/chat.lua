@@ -132,7 +132,7 @@ return {
       P.step("the player keeps another item")
       refuse = true
       local mark = #PG.chat
-      P.slash("/fal keep Linen Cloth 5000")
+      P.slash("/fal target Linen Cloth 5000")
       P.wait(3) -- the list is brought up to date a moment after the change
       P.expect(refused > 0, "the add-on asked Auctionator for the bigger list and was refused")
       local now = lists[TARGETS]
@@ -145,7 +145,7 @@ return {
       P.slash("/fal craftlist")
       P.expect(refused > pushes, "the push asked again and was refused again")
       local said = table.concat(PG.chat, "\n", mark + 1)
-      P.expect(said:find("shopping list not updated: Auctionator keeps lists to " .. #old .. " entries", 1, true),
+      P.expect(said:find("Auctionator list not updated: Auctionator keeps lists to " .. #old .. " entries", 1, true),
         "chat gives Auctionator's reason", said)
       now = lists[TARGETS]
       if P.expect(now ~= nil, "the list is still there after the second refusal") then

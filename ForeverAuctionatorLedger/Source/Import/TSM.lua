@@ -230,7 +230,7 @@ function T.Map(text, kindHint)
 end
 
 function T.Summary(st)
-  return L["%d sales, %d purchases, %d failures. Skipped %d already imported, %d already recorded, %d unusable, %d not auction house."]:format(
+  return L["%d sales, %d purchases, %d failures. Skipped %d already imported, %d already recorded, %d unusable, %d not AH."]:format(
     st.sales, st.purchases, st.failures, st.dup, st.native, st.invalid, st.skipped)
 end
 

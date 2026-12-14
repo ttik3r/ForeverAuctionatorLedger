@@ -205,7 +205,7 @@ return function(A, eq, fresh, NOW)
 
     A.UI.SendToShoppingList("Raid prep", { "100", "101" })
     eq(table.concat(lists["Raid prep"] or {}, ","), "Linen Cloth,Silk Cloth", "a group's items make the list named after it (create)")
-    eq(joined():find('2 items sent to Auctionator\'s "Raid prep" shopping list', 1, true) ~= nil, true, "the chat says what was sent")
+    eq(joined():find('2 items sent to the Auctionator list "Raid prep"', 1, true) ~= nil, true, "the chat says what was sent")
     eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no Ledger Shopping list is made")
     A.UI.SendToShoppingList("Raid prep", { "102" })
     eq(table.concat(lists["Raid prep"], ","), "Mageweave Cloth", "sending again replaces the contents (update)")
@@ -224,7 +224,7 @@ return function(A, eq, fresh, NOW)
       said = {}
       A.UI.SendToShoppingList(own, { "100" })
       eq(lists[own], nil, "a group cannot take over the Ledger's own list " .. own)
-      eq(joined():find("used by the Ledger's own list", 1, true) ~= nil, true, "the chat says why for " .. own)
+      eq(joined():find("used by the Shopping list", 1, true) ~= nil, true, "the chat says why for " .. own)
     end
     eq(asked, nil, "a list name new to Auctionator asks nothing")
 
@@ -253,7 +253,7 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Group B", { "101", "102" })
     eq(lists["Group A"] == nil and lists["Group B"] == nil, true, "nothing is created while the AH is open")
     eq(Sh.Pending(db, "Group A") and Sh.Pending(db, "Group B"), true, "both groups wait at once")
-    eq(joined():find('Auctionator\'s "Group A" list updates when you close the Auction House', 1, true) ~= nil, true, "the chat says it follows the AH closing")
+    eq(joined():find('Auctionator list "Group A" updates when you close the AH', 1, true) ~= nil, true, "the chat says it follows the AH closing")
     A.UI.SendToShoppingList("Group A", { "102" })
     eq(#db.shoppingLists["Group A"], 1, "a newer send for the same group replaces its waiting items")
     ahOpen = false

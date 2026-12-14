@@ -94,7 +94,7 @@ function UI.CreateCanLearnList(parent, anchor)
       local standing = RS.StandingText(r.rep, nil)
       if standing then tip:Line(standing, not r.rep.best and "dim" or (r.rep.met and "green" or "red"), true) end
       if r.ah then tip:Line(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), nil, true) end
-      if r.favorGold then tip:Line(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
+      if r.favorGold then tip:Line(L["%d Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
       local need = (r.skillEst and "~" or "") .. r.skill
       if r.status == "can" then
         tip:Line(L["%s %s. Can learn: %s"]:format(r.prof, need, RS.Names(r.chars, nil, 99)), nil, true)

@@ -9,7 +9,7 @@ return function(A, eq, fresh, NOW)
   eq((SN.CanAfford(900, 1000, 100)), true, "afford: leaves exactly the reserve")
   eq((SN.CanAfford(901, 1000, 100)), false, "afford: dips into the reserve")
   local ok, why = SN.CanAfford(901, 1000, 100)
-  eq(why:find("keep", 1, true) ~= nil, true, "afford: the reason names the amount kept back")
+  eq(why:find("reserve", 1, true) ~= nil, true, "afford: the reason names the reserve")
   eq((SN.CanAfford(5000, nil, 100)), false, "afford: unknown gold blocks the buy")
   eq((SN.CanAfford(5000, 100, nil)), false, "afford: no reserve given counts as none")
 

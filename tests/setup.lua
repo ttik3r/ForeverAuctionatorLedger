@@ -101,7 +101,7 @@ return function(A, eq, fresh, NOW)
   eq(#list == 1 and list[1].key, "journalator", "import list: Journalator when it is there")
   lines = {}
   Setup.Finish(list, function(_, line) lines[#lines + 1] = line end)
-  eq(lines[2], "Journalator: 1 sale, 0 purchases, 0 postings, 0 failed auctions added", "Journalator's line after the import")
+  eq(lines[2], "Journalator: 1 sale, 0 purchases, 0 postings, 0 failed postings added", "Journalator's line after the import")
   eq(#db.sales, 1, "Finish imported the sale")
   got = nil
   J.Preview(function(stats) got = stats end)
@@ -181,7 +181,7 @@ return function(A, eq, fresh, NOW)
     lines = {}
     Setup.Finish(Setup.ImportList(st), function(_, line) lines[#lines + 1] = line end)
     eq(table.concat(calls, ","), "journalator,posting", "AHL-181 (d): A.JImport.Run then A.AuctionatorPosts.Run")
-    eq(lines[4], "Posting history: 0 posts added", "AHL-181 (d): each import reports its line")
+    eq(lines[4], "Posting history: 0 postings added", "AHL-181 (d): each import reports its line")
     A.AuctionatorPosts.Run, J.Run = APR, JR
 
     -- an import that is already running when Start is pressed: setup still finishes

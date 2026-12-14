@@ -219,9 +219,9 @@ return {
       P.escape()
       P.eq(page.search:GetText(), "", "Escape clears the search box")
       P.expect(not page.hits:IsShown(), "Escape closes the hit list")
-      P.type(page.search.edit, A.L["Goblinomics mode"])
+      P.type(page.search.edit, A.L["Goblinomics"])
       local found = false
-      for _, rec in ipairs(page.hitList or {}) do if rec.text == A.L["Goblinomics mode"] and rec.section == "general" then found = true end end
+      for _, rec in ipairs(page.hitList or {}) do if rec.text == A.L["Goblinomics"] and rec.section == "general" then found = true end end
       P.expect(found, "the Goblinomics mode switch is found by its name in Ledger mode")
       P.escape()
 
@@ -235,7 +235,7 @@ return {
       P.expect(page.rows.goblinomics:IsShown(), "the Goblinomics section appears in the list")
       P.expect(P.view().tradeTabs and P.view().tradeTabs.plan and P.view().tradeTabs.plan:IsVisible(), "the trading tools row appears")
       H.section(P, page, "goblinomics")
-      P.see(A.L["Min profit per deal"], "the Goblinomics section has its settings")
+      P.see(A.L["Min profit"], "the Goblinomics section has its settings")
       P.look("settings goblinomics")
       local bar = page.tabBars.goblinomics
       local n = 0
@@ -449,9 +449,9 @@ return {
         P.look("search price " .. where)
 
         -- a bar counts every match of its place, also the ones past the hits kept
-        P.type(page.search.edit, "s")
+        P.type(page.search.edit, "e")
         local full, beyond = {}, false
-        for _, rec in ipairs((SE.Search(page.index, "s", 100000))) do
+        for _, rec in ipairs((SE.Search(page.index, "e", 100000))) do
           local k = SE.SearchPlace(rec)
           full[k] = (full[k] or 0) + 1
         end
@@ -1183,6 +1183,7 @@ return {
       local A = P.A
       local LINEN = 2589
       local page = H.settings(P)
+      P.expect(page.tipMaster ~= nil, "the Tooltips switch is on the page before its section was opened")
       local row = page.rows.tooltips
       local post
       -- The mock tooltip does not dispatch the game's item post call: the world fills it, then runs the add-on's hook.

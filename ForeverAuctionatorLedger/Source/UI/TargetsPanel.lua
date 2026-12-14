@@ -74,7 +74,7 @@ popup("AHLEDGER_TARGET_DELETE_SET", {
 })
 
 popup("AHLEDGER_TARGET_ADD", {
-  text = L["Item to keep and how many (a link, id or name, then a number)%s:"],
+  text = L["Item and its target (a link, id or name, then a number)%s:"],
   hasEditBox = true,
   OnAccept = function(self, data)
     local db = A.DB.Get()
@@ -87,7 +87,7 @@ popup("AHLEDGER_TARGET_ADD", {
 })
 
 popup("AHLEDGER_TARGET_KEEP", {
-  text = L["Units of %s to keep%s:"],
+  text = L["Target for %s%s:"],
   hasEditBox = true,
   OnShow = function(self, data) if data then fill(self, tostring(data.keep or "")) end end,
   OnAccept = function(self, data)
@@ -159,29 +159,29 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   end
   local list = UI.CreateList(f, {
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
-    { key = "keep", title = L["Keep"], width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.keep) end },
+    { key = "keep", title = L["Target"], width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.keep) end },
     { key = "have", title = L["Have"], width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.have) end },
     { key = "short", title = L["Short"], width = 56, align = "RIGHT", nosort = true, text = short },
     { key = "source", title = L["Source"], width = 150, nosort = true,
       text = function(r) return r.ended and S.Color(T.SourceText(r) .. " " .. L["(ended)"], "dim") or T.SourceText(r) end },
   }, { id = "targets.list", sortKey = "none", rowH = S.Compact("rowH"),
-    emptyText = L["No targets. Add one here, with Keep on a craft, or /fal keep <item> <n>"],
+    emptyText = L["No targets. Add one here, with Target on a craft, or /fal target <item> <n>"],
     onClick = function(r)
       -- a sniper cap row has no target yet: an empty box, not one filled with the cap
       local cap = r.kind == "cap"
-      StaticPopup_Show("AHLEDGER_TARGET_KEEP", r.itemName, cap and (" " .. L["(its own target; 0 leaves it on the stock cap)"]) or (" " .. L["(0 removes the target)"]),
+      StaticPopup_Show("AHLEDGER_TARGET_KEEP", r.itemName, cap and (" " .. L["(its own target; 0 leaves it on the default target)"]) or (" " .. L["(0 removes the target)"]),
         { panel = p, itemID = r.itemID, keep = not cap and r.keep or nil, set = r.kind == "set" and r.set or nil })
     end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
       tip:Data(L["On \"%s\""]:format(T.LIST_NAME), T.Status(r))
-      local how = r.kind == "craft" and L["Its materials go on the list while the craft profits."]
-        or r.kind == "cap" and L["No target of its own: the Sniper buys up to its stock cap."]
+      local how = r.kind == "craft" and L["Its materials go on the Auctionator list while the craft profits."]
+        or r.kind == "cap" and L["No target of its own: the Sniper buys up to the default target."]
         or r.ended and L["The set has ended: move its day (Edit set) to use it again."]
-        or L["The units short go on the list."]
+        or L["The units short go on the Auctionator list."]
       tip:Line(how, nil, true)
-      tip:Hint("click", r.kind == "cap" and L["give it a target of its own"] or L["change the keep (0 removes it)"])
+      tip:Hint("click", r.kind == "cap" and L["give it a target of its own"] or L["change the target (0 removes it)"])
     end })
   list.frame:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 0, -8)
   list.frame:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
@@ -191,7 +191,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   note:SetWordWrap(true)
   note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 8)
   note:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 8)
-  note:SetText(L["What you're short goes on the shopping list \"%s\".\nCrafts add their materials while they profit.\nSniper cap rows: the Sniper's limit for items with no target."]:format(T.LIST_NAME))
+  note:SetText(L["What you're short goes on the Auctionator list \"%s\".\nCrafts add their materials while they profit.\nDefault target rows: the Sniper's limit for items with no target."]:format(T.LIST_NAME))
   p.note = note
   list.frame:SetPoint("BOTTOM", note, "TOP", 0, 8)
 

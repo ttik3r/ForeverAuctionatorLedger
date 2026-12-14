@@ -72,7 +72,7 @@ local function sniperLine(ctx)
     local n = S and S.picks or 0
     if n > 0 then
       return { key = "sniper", label = A.L["Sniper"], target = { tool = "snipe" },
-        text = A.L["%d %s recommended"]:format(n, plural(n, A.L["deal"], A.L["deals"])),
+        text = A.L["%d %s"]:format(n, plural(n, A.L["deal"], A.L["deals"])),
         value = S.pickBest and math.floor(S.pickBest) or nil, signed = true, prefix = A.L["best "] }
     end
     return { key = "sniper", label = A.L["Sniper"], text = A.L["No scan yet"], target = { tool = "snipe" } }

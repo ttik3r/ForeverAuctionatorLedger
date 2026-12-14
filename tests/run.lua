@@ -2729,9 +2729,9 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
-    eq(has(lines.keep, "Records, price history, tags, My list, kept and ignored items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
+    eq(has(lines.keep, "Records, price history, tags, My list, kept and ignored items, Targets and the default target"), true, "Kept names kept items, the Targets and the default target")
     for _, l in ipairs(lines.clear) do
-      eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
+      eq(not l:lower():find("default target", 1, true) or l:find("not the default target", 1, true) ~= nil, true, "no Cleared line says the default target goes: " .. l)
     end
   end
 
@@ -2912,7 +2912,7 @@ do -- Sniper engine
   -- guard while the AH is closed
   reset()
   eq(SN.Ready(), false, "sniper not ready closed")
-  local ok, why = SN.Start({ 100 }); eq(ok, false, "start guarded"); eq(why, "Auction House is closed", "closed reason")
+  local ok, why = SN.Start({ 100 }); eq(ok, false, "start guarded"); eq(why, "AH is closed", "closed reason")
   ok = SN.Step(); eq(ok, false, "step guarded")
   ok = SN.Buy({ itemID = 1 }, 1); eq(ok, false, "buy guarded")
   ok = SN.Confirm(); eq(ok, false, "confirm guarded")
@@ -3081,7 +3081,7 @@ do -- Sniper engine
   eq(SN.Pending().status, "confirm", "item armed after re-check")
   ok = SN.Confirm(); eq(ok, true, "item confirm"); eq(calls[#calls], "bid:22:2000", "PlaceBid at the buyout")
   hit.unitPrice = 2600; hit.buyout = 2600
-  ok, why = SN.Buy(hit, 1); eq(ok, false, "above threshold refused"); eq(why, "price is above the threshold", "reason threshold")
+  ok, why = SN.Buy(hit, 1); eq(ok, false, "above threshold refused"); eq(why, "price is above the Buy at price", "reason threshold")
   eq((SN.Buy("junk", 1)), false, "garbage hit"); eq((SN.Buy(nil)), false, "nil hit"); eq((SN.Buy({ itemID = 1 })), false, "hit without threshold")
   eq((SN.Buy({ itemID = 200, unitPrice = 100, threshold = 500, auctionID = 3 })), false, "item hit without buyout")
   SN.Start({ 200 }); SN.Step()

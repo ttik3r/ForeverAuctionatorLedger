@@ -150,7 +150,7 @@ local function search()
   local kok, key = AS.Call("MakeItemKey", r.itemID)
   if not (kok and key and AS.Call("SendSearchQuery", key, AS.Sorts(), false)) then return note(L["search API unavailable"], true) end
   r.key, r.awaiting, r.listings, r.ended = key, now(), nil, nil
-  return note(L["Searching the Auction House..."])
+  return note(L["Searching the AH..."])
 end
 
 -- Follows the run's purchase through the Sniper: sent (LastSent names it), still pending, refused (cancelled here: a
@@ -163,7 +163,7 @@ local function sync()
   local ls = Sn.LastSent()
   if ls and ls ~= f.prevSent and ls.kind == f.kind and ls.itemID == f.itemID and (f.kind ~= "item" or ls.auctionID == f.auctionID) then
     f.sent, f.sentAt, f.qty, f.unitPrice, f.totalPrice = true, now(), ls.qty, ls.unitPrice, ls.totalPrice
-    r.note, r.bad = L["Purchase sent, waiting for the Auction House..."], nil
+    r.note, r.bad = L["Purchase sent, waiting for the AH..."], nil
     return
   end
   local p = Sn.Pending()
@@ -232,7 +232,7 @@ end
 
 function MB.Start(form)
   if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
-  if not A.Sniper.Ready() then return false, L["Auction House is closed"] end
+  if not A.Sniper.Ready() then return false, L["AH is closed"] end
   local o, why = MB.Validate(form)
   if not o then return false, why end
   sync()
@@ -266,7 +266,7 @@ function MB.Press()
   if not r then return false, L["Fill in the order and press Start."] end
   if r.ended and r.ended ~= "none" then return false, MB.EndText(r) end
   if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
-  if not A.Sniper.Ready() then return note(L["Auction House is closed"], true) end
+  if not A.Sniper.Ready() then return note(L["AH is closed"], true) end
   sync()
   local f = r.inflight
   if f then
@@ -282,7 +282,7 @@ function MB.Press()
       if why == "ask" then return false, "ask", info end
       sync()
       if not ok then return note(L["Not bought: %s"]:format(A.Sniper.ReasonText(why)), true) end
-      return note(L["Purchase sent, waiting for the Auction House..."])
+      return note(L["Purchase sent, waiting for the AH..."])
     end
     return note(L["waiting for the price"], true)
   end
@@ -454,7 +454,7 @@ A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", function()
   if f and f.sent and f.kind == "item" and now() - f.sentAt <= MB.SEARCH_TIMEOUT then
     r.inflight, r.listings = nil, nil
     goLate(f, now() + MB.ERROR_KEEP)
-    r.note, r.bad = L["The Auction House refused the purchase: nothing was bought."], true
+    r.note, r.bad = L["The AH refused the purchase: nothing was bought."], true
     fire("failed")
   end
 end)

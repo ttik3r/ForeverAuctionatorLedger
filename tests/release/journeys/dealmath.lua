@@ -242,7 +242,7 @@ return {
         local row = rowOf(P.view().pages.goldmaking.clist, function(d) return d.itemID == MONGOOSE end)
         if not row then return nil end
         P.click(row)
-        local pct = tonumber(oneLine(P.text()):match("(%d+)%% sells within a day"))
+        local pct = tonumber(oneLine(P.text()):match("(%d+)%% sell chance in a day"))
         P.click("< Crafts")
         return pct
       end

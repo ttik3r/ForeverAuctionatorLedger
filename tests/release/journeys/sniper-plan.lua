@@ -254,7 +254,7 @@ return {
       local rows = planRows(P, pv)
       local r
       for _, x in ipairs(rows) do if x.d.itemID == DIP then r = x end end
-      if not P.expect(r ~= nil, "the Plan lists the Recommended deal") then return end
+      if not P.expect(r ~= nil, "the Plan lists the Deals deal") then return end
       local net, profit = math.floor(r.d.net + 0.5), math.floor(r.d.profit + 0.5)
       P.expect(net ~= profit, "the deal's net (" .. net .. ") is not its profit if everything sells (" .. profit .. ")")
       local pageProfit = cellText(P, pv, r.row, "profit"):gsub("%s", "")
@@ -354,7 +354,7 @@ return {
   -- ------------------------------------------------------------------------------------ searched items stay out
   {
     name = "plan-after-sniper-search",
-    title = "Plan does not offer again a Recommended deal the Sniper searched today, after the player closes the AH",
+    title = "Plan does not offer again a Deals deal the Sniper searched today, after the player closes the AH",
     covers = { "fal-382-plan-fixes" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -369,10 +369,10 @@ return {
         for _, x in ipairs(planRows(P, pv)) do if x.d.itemID == DIP then return true end end
         return false
       end
-      P.expect(offered(), "the Plan lists the Recommended deal")
+      P.expect(offered(), "the Plan lists the Deals deal")
       P.eq(Sn.Searched()[DIP], nil, "nothing is searched yet")
 
-      P.step("the player scans the Recommended deals at the AH")
+      P.step("the player scans the Deals at the AH")
       P.ah(true)
       local panel = A.UI.AHPanelFrame()
       for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end

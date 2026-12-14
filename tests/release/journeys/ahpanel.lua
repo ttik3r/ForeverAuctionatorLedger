@@ -123,7 +123,7 @@ return {
       for _, g in ipairs(sp.gears) do
         if ctl:GetParent() == g.block.frame or ctl:GetParent():GetParent() == g.block.frame then P.click(g.cog) end
       end
-      local setting = "Goblinomics while the Auction House is open"
+      local setting = "Goblinomics while the AH is open"
       P.click(setting)
       P.eq(A.DB.Get().settings.ahGoblinomics, true, "the General switch is saved")
       P.look("General mode settings")

@@ -408,7 +408,7 @@ On the Auction House sell forms (Blizzard's item and commodity forms, and Auctio
 ## Item tooltips (AHL-5)
 Market data and your own trade stats on every item tooltip (bags, AH, chat links, our lists). Beats Price History & Trends, which has market data only.
 
-Lines (each one set to **Always / Shift / Off** by the user):
+Lines (each one set to **On / Shift / Alt / Ctrl / Off** by the user):
 - Market (Trend and volume, Shift by default): trend % over the chosen period (green up / red down / grey stable, threshold 5%) with a price sparkline; AH listed now, average listed, `low supply` flag; our candle open/close when the recorder has it.
 - Sell chance (Always): "Sell chance 62% in 24h", `SellChance.Chance` with its fixed 24 h horizon, the one chance source of the tooltip: the verdict, the Post near line's chance and this line read the same number. A low confidence or stale badge, or "(estimate)" when you never posted the item (the prior). With the stop-posting flag of Results' last 30 days. The Market line (Always) is the market value, volatility and daily volume.
 - Your sales (Shift): sold in period (units and gold), avg sell, min-max, per day; expired and cancelled counts, deposits lost.

@@ -80,8 +80,8 @@ function UI.BuildResults(page, ctx, section, H)
   local stopList = UI.CreateList(rs, {
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "lost", title = L["Lost"], width = 76, align = "RIGHT", nosort = true, text = function(r) return S.Color(U.CoinsShort(r.lost), "red") end },
-    { key = "st", title = L["Sell-thru"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
-    { key = "ldr", title = L["Dep. lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
+    { key = "st", title = L["Sale rate"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
+    { key = "ldr", title = L["Deposits lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = L["Action"], width = 96, nosort = true, text = actionText },
   }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end, emptyAction = UI.ShowAllAction(),
@@ -94,13 +94,13 @@ function UI.BuildResults(page, ctx, section, H)
       if r.fees > 0 then t:Data(L["Cancel fees"], U.CoinsShort(r.fees)) end
       t:Data(L["Sold / expired / cancelled"], string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0))
       if r.verdict then
-        t:Data(L["Sell chance"], L["%d%% in %d h"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours))
+        t:Data(L["Sell chance"], L["%d%% in %dh"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours))
       end
       local function sideLine(label, s)
         if s.resolved > 0 then t:Data(label, L["%s of %d"]:format(pctText(s.sellThrough), s.resolved)) end
       end
-      sideLine(L["Sell-thru at 24 h"], r.long); sideLine(L["Sell-thru at 2 h / 8 h"], r.short)
-      sideLine(L["Sell-thru at or under market"], r.under); sideLine(L["Sell-thru above market"], r.above)
+      sideLine(L["Sale rate at 24h"], r.long); sideLine(L["Sale rate at 2h / 8h"], r.short)
+      sideLine(L["Sale rate at or under market value"], r.under); sideLine(L["Sale rate above market value"], r.above)
     end })
   rs.stopList = stopList
 
@@ -134,8 +134,8 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "cancelled", label = L["Deposits lost on cancel"] },
     { key = "fees", label = L["Cancel fees"] },
     { key = "total", label = L["Total"] },
-    { key = "agedCost", label = L["Aging stock (%s+ days), at cost"]:format(A.Results.AGE_DAYS) },
-    { key = "agedValue", label = L["Aging stock, at market"], indent = 10 },
+    { key = "agedCost", label = L["Aging stock (%s+d), at cost"]:format(A.Results.AGE_DAYS) },
+    { key = "agedValue", label = L["Aging stock, at market value"], indent = 10 },
   }, 22)
   local buckets = S.Text(drain, S.FONT_SMALL, "LEFT", C.muted)
   buckets:SetPoint("RIGHT", drain, "RIGHT", -2, 0)
@@ -198,7 +198,7 @@ function UI.BuildResults(page, ctx, section, H)
       tip:Line(L["Flips and held stock older than %sd.\nHeld units age from your last craft or loot."]:format(A.Results.AGE_DAYS), "white", true)
       for i = 1, math.min(6, #ag.rows) do
         local r2 = ag.rows[i]
-        tip:Data(L["%s x%d (%d days)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
+        tip:Data(L["%s x%d (%dd)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
           math.floor(r2.age / 86400)), U.CoinsShort(r2.value or r2.cost))
       end
       if ag.unknownQty > 0 then tip:Line(L["%s held units have no recorded date"]:format(ag.unknownQty), "dim") end

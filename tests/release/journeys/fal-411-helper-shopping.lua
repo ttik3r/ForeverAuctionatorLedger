@@ -63,7 +63,7 @@ return {
       if not P.expect(row, "Recent has an item that is not on the shopping list yet") then return end
       local id, name = row.e.itemID, row.e.itemName
       P.rightClick(row)
-      P.pick("Add to shopping list")
+      P.pick("Add to Shopping list")
       P.expect(A.Shopping.Has(P.db(), id), "the item menu put " .. tostring(name) .. " on the shopping list")
       added[#added + 1] = { id = id, name = name }
     end
@@ -125,7 +125,7 @@ return {
     P.eq(A.Shopping.Count(P.db()), #added, "Clear asks first and takes nothing off")
     accept()
     P.eq(A.Shopping.Count(P.db()), 0, "the confirmed Clear empties the shopping list")
-    P.expect(panel.empty:IsShown() and panel.empty:GetText():find("Nothing on the list", 1, true), "the empty list says so")
+    P.expect(panel.empty:IsShown() and panel.empty:GetText():find("Nothing on the Shopping list", 1, true), "the empty list says so")
     P.expect(not panel.shopSearch:IsEnabled() and not panel.shopClear:IsEnabled(), "Search on AH and Clear wait for an item")
     P.click(rib)
     P.eq(panel.section.name:GetText(), "Recent", "the ribbon goes back once more")

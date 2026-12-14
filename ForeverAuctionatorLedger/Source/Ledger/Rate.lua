@@ -33,8 +33,8 @@ function R.Flags(t)
       out.stop, out.stopEn = L["deposits lost exceed profit"], "deposits lost exceed profit"
     elseif out.sellThrough < R.STOP_SELL_THROUGH then
       local p = U.Round(out.sellThrough * 100)
-      out.stop = L["sell-through %d%% over %d units"]:format(p, units)
-      out.stopEn = string.format("sell-through %d%% over %d units", p, units)
+      out.stop = L["sale rate %d%% over %d units"]:format(p, units)
+      out.stopEn = string.format("sale rate %d%% over %d units", p, units)
     end
   end
   return out

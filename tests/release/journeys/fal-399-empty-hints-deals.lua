@@ -8,7 +8,7 @@ return {
     local A = P.A
     local st = A.DB.Get().settings
     local want = "\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(1000000000))
-    P.step("Min profit per deal 100000g: no disenchant or vendor deal clears it")
+    P.step("Min profit 100000g: no disenchant or vendor deal clears it")
     st.dealMinProfit = 1000000000
     P.open("crafts")
     P.open("de")

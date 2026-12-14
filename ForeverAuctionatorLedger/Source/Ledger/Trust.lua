@@ -232,24 +232,24 @@ local function history(ctx, quiet)
 end
 
 local function margin(ctx, price, cut, resell, flip)
-  if not resell then return "unknown", 0, L["Margin: unknown, no usual price yet."] end
+  if not resell then return "unknown", 0, L["Margin: unknown, no market value yet."] end
   local r = price / resell
   if r <= T.BAIT_PCT and flip then
     -- a flip compares two AHs: the cheap side is a real listing, so the question is whether it sells at the dear side
-    return "warn", T.BAIT_WARN_PTS, L["Resale price %s is over twice this price: check it sells there."]:format(coins(resell))
+    return "warn", T.BAIT_WARN_PTS, L["Market value %s is over twice this price: check it sells there."]:format(coins(resell))
   end
   if r <= T.BAIT_PCT then
     if (ctx.soldQty or 0) >= T.BAIT_MIN_SOLD then
-      return "warn", T.BAIT_WARN_PTS, L["Possible bait: %s of the usual %s, though it sells for you."]:format(pct(r), coins(resell))
+      return "warn", T.BAIT_WARN_PTS, L["Possible bait: %s of the market value %s, though it sells for you."]:format(pct(r), coins(resell))
     end
-    return "bad", T.BAIT_BAD_PTS, L["Likely bait: %s of the usual %s with little sales history behind it."]:format(pct(r), coins(resell))
+    return "bad", T.BAIT_BAD_PTS, L["Likely bait: %s of the market value %s with little sales history behind it."]:format(pct(r), coins(resell))
   end
   local m = A.Market.AfterCut(resell, nil, cut) - price
   if m <= 0 then
-    return "bad", T.MARGIN_NONE_PTS, L["No margin: resells at %s, %s after the %s cut."]:format(coins(resell),
+    return "bad", T.MARGIN_NONE_PTS, L["No margin: resells at %s, %s net of the %s AH cut."]:format(coins(resell),
       coins(A.Market.AfterCut(resell, nil, cut)), pct(cut))
   end
-  return "ok", T.MARGIN_OK_PTS, L["Believable margin: resells at %s, %s a unit after the %s cut."]:format(coins(resell), coins(m), pct(cut))
+  return "ok", T.MARGIN_OK_PTS, L["Believable margin: resells at %s, %s a unit net of the %s AH cut."]:format(coins(resell), coins(m), pct(cut))
 end
 
 local function pushed(ctx, quiet)
@@ -316,14 +316,14 @@ local function seller(ctx)
   local hours = ctx.listedHours or 0
   if (ctx.soldQty or 0) == 0 then
     if hours >= T.NONE_SOLD_HOURS then
-      return "bad", T.NONE_SOLD_PTS, L["Rare seller: none sold in %.0f hours listed (%d %s in %d days)."]:format(
+      return "bad", T.NONE_SOLD_PTS, L["Rare seller: none sold in %.0fh posted (%d %s in %d days)."]:format(
         hours, posts, posts == 1 and L["posting"] or L["postings"], T.SALES_DAYS)
     end
-    return "unknown", 0, L["Sell chance: unknown, %.0f hours listed, none sold."]:format(hours)
+    return "unknown", 0, L["Sell chance: unknown, %.0fh posted, none sold."]:format(hours)
   end
   local per, chance = ctx.perDay or 0, ctx.chance or 0
   local target = A.SellChance.HORIZON_HOURS
-  local summary = L["%s chance to sell within %dh (%s confidence), %.1f sold a day."]:format(pct(chance), target,
+  local summary = L["Sell chance %s in %dh (%s confidence), %.1f sold a day."]:format(pct(chance), target,
     A.Util.ConfText(ctx.confidence or "low"), per)
   if chance < T.RARE_CHANCE or per < T.RARE_PER_DAY then return "warn", T.RARE_PTS, L["Rare seller: %s"]:format(summary) end
   local points = (per >= T.FAST_PER_DAY and T.FAST_PTS or T.SELLS_PTS) + (chance >= T.GOOD_CHANCE and T.GOOD_CHANCE_PTS or 0)
@@ -335,9 +335,9 @@ local function fresh(ctx, quiet)
   local h = ctx.ageHours
   if not h then return "unknown", 0, say(quiet, L["Price age: unknown, no prices."]) end
   for _, f in ipairs(T.FRESH) do
-    if h >= f.hours then return "warn", f.points, say(quiet, L["Stale prices: newest is %.0f hours old."], h) end
+    if h >= f.hours then return "warn", f.points, say(quiet, L["Stale prices: newest is %.0fh old."], h) end
   end
-  return "ok", 0, say(quiet, L["Prices %.0f hours old."], h)
+  return "ok", 0, say(quiet, L["Prices %.0fh old."], h)
 end
 
 local function floor(ctx, price)
@@ -354,7 +354,7 @@ local function floor(ctx, price)
   if n <= T.FLOOR_LISTINGS then return "ok", 0, L["%d other listings within %s of this price."]:format(n, pct(T.FLOOR_BAND)) end
   local per = ctx.perDay or 0
   if per * T.FLOOR_CLEAR_HOURS / 24 >= units then
-    return "ok", 0, L["%d listings within %s, but you sell them off in about %d hours."]:format(n, pct(T.FLOOR_BAND), T.FLOOR_CLEAR_HOURS)
+    return "ok", 0, L["%d listings within %s, but you sell them off in about %dh."]:format(n, pct(T.FLOOR_BAND), T.FLOOR_CLEAR_HOURS)
   end
   return "bad", T.FLOOR_PTS, L["Market floor: %d other listings within %s sell first."]:format(n, pct(T.FLOOR_BAND))
 end

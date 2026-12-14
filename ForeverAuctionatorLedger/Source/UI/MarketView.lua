@@ -639,7 +639,7 @@ function UI.CreateMarketView(parent, ctx)
     UI.OpenMenu(row, function(_, root)
       root:CreateTitle(d.name)
       local can = A.History.CanCreateShoppingList()
-      local b = root:CreateButton(can and L["Send to Auctionator shopping list"] or L["Send to Auctionator shopping list (Auctionator not loaded)"], function()
+      local b = root:CreateButton(can and L["Send to Auctionator list"] or L["Send to Auctionator list (Auctionator not loaded)"], function()
         local s = settings()
         local keys
         if d.id == "all" then keys = M.Watchlist(s, A.DB.Get(), time())

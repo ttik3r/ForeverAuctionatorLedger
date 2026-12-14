@@ -280,9 +280,9 @@ local function checkItemMenu(f, what, itemID, o)
   local groups0 = copy(A.UI.Settings().watchGroups) -- pinning an item on an empty watchlist seeds the default list; leave no trace
   local w0 = watched()
   check(not A.Shopping.Has(db, itemID), what .. ": the item should start off the shopping list")
-  -- the entries, in order: shopping list, Market watch, search, Open in Market, then Keep / Ignore; no Snipe entry
+  -- the entries, in order: shopping list, Watchlist, search, Open in Market, then Keep / Ignore; no Snipe entry
   local es = rightClickMenu(f, what)
-  local want = { "Add to shopping list", w0 and "Remove from Market watch" or "Add to Market watch", o.ah and "Search on the AH now" or "Search on the AH now (Auction House closed)", "Open in Market" }
+  local want = { "Add to Shopping list", w0 and "Remove from Watchlist" or "Add to Watchlist", o.ah and "Search on the AH now" or "Search on the AH now (AH closed)", "Open in Market" }
   local last = 0
   for _, w in ipairs(want) do
     local at
@@ -313,22 +313,22 @@ local function checkItemMenu(f, what, itemID, o)
   local before, created = #PG.chat, 0
   local create = api.CreateShoppingList
   api.CreateShoppingList = function(c, n, s) created = created + 1; return create(c, n, s) end
-  pickEntry(f, what, "Add to shopping list")
+  pickEntry(f, what, "Add to Shopping list")
   api.CreateShoppingList = create
   local said = table.concat(PG.chat, "\n", before + 1)
-  check(said:find("added to the shopping list", 1, true), what .. ": no chat line for the add")
+  check(said:find("added to the Shopping list", 1, true), what .. ": no chat line for the add")
   check(A.Shopping.Has(db, itemID) and created == 0 and PG.data.shoppingLists["Ledger Shopping"] == nil,
-    what .. ": Add to shopping list must only change the Ledger's list (" .. created .. " Auctionator lists written)")
-  check(menuEntry(rightClickMenu(f, what), "Remove from shopping list") and not menuEntry(itemMenuRows(), "Add to shopping list"), what .. ": the entry should now say Remove")
+    what .. ": Add to Shopping list must only change the Ledger's list (" .. created .. " Auctionator lists written)")
+  check(menuEntry(rightClickMenu(f, what), "Remove from Shopping list") and not menuEntry(itemMenuRows(), "Add to Shopping list"), what .. ": the entry should now say Remove")
   PG.closeMenu()
-  pickEntry(f, what, "Remove from shopping list")
-  check(not A.Shopping.Has(db, itemID), what .. ": Remove from shopping list left the item on the list")
-  -- Market watch
+  pickEntry(f, what, "Remove from Shopping list")
+  check(not A.Shopping.Has(db, itemID), what .. ": Remove from Shopping list left the item on the list")
+  -- Watchlist
   if not o.skipWatch then
-    local on, off = "Add to Market watch", "Remove from Market watch"
+    local on, off = "Add to Watchlist", "Remove from Watchlist"
     if w0 then on, off = off, on end
     pickEntry(f, what, on)
-    check(watched() == not w0, what .. ": \"" .. on .. "\" did not change the Market watch")
+    check(watched() == not w0, what .. ": \"" .. on .. "\" did not change the Watchlist")
     check(menuEntry(rightClickMenu(f, what), off), what .. ": the entry should now say " .. off)
     PG.closeMenu()
     pickEntry(f, what, off)
@@ -348,7 +348,7 @@ local function checkItemMenu(f, what, itemID, o)
     pickEntry(f, what, "Search on the AH now")
     api.MultiSearchExact = old
     local said = table.concat(PG.chat, "\n", n + 1)
-    check(said:find("can't search the Auction House: Auctionator search is not available", 1, true) and not said:find(".lua:", 1, true),
+    check(said:find("can't search the AH: Auctionator search is not available", 1, true) and not said:find(".lua:", 1, true),
       what .. ": a search Auctionator cannot run should say why without a file position: " .. said)
   end
   if o.open then
@@ -759,7 +759,7 @@ do
   click(visibleButton("Gathering"), "Gathering view"); tickSeconds(0.2)
   check(fp.view == "gathering" and A.DB.Get().settings.farmingView == nil, "back on Gathering, the default view is not stored")
   checkNoErrors("farming mobs")
-  do -- Materials (FAL-441): every material the price database knows, a kind picked, Watch these, the groups in Market
+  do -- Materials (FAL-441): every material the price database knows, a kind picked, Add to Watchlist, the groups in Market
     local sset, Sk = A.DB.Get().settings, A.UI.Skin
     local function copy(v) if type(v) ~= "table" then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
     local groups0, gview0 = copy(sset.watchGroups), sset.farmingView
@@ -771,7 +771,7 @@ do
     local kinds = {}
     for _, r in ipairs(all or {}) do kinds[r.kind] = (kinds[r.kind] or 0) + 1 end
     check(kinds.herb and kinds.ore, "the dummy prices hold herbs and ore")
-    check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS NORMAL", 1, true), "Materials shows its columns")
+    check(visibleTexts():upper():find("PER DAY", 1, true) and visibleTexts():upper():find("VS MARKET", 1, true), "Materials shows its columns")
     do -- FAL-454: a 7d trend and a confidence on each material, the reasons in the tooltip, a sort by confidence
       local up = visibleTexts():upper()
       check(up:find("7D", 1, true) and up:find("CONFIDENCE", 1, true), "Materials shows its 7d and Confidence columns")
@@ -818,19 +818,19 @@ do
     check(fp.mkind == "herb" and #fp.mRows == kinds.herb, "the Herbs chip lists the herbs only")
     for _, r in ipairs(fp.mRows) do if r.kind ~= "herb" then fail("a " .. r.kind .. " in the herbs") end end
     check(fp.mat == cache0, "picking a kind does not rebuild the list")
-    -- Watch these: one group per kind, once
+    -- Add to Watchlist: one group per kind, once
     local n = #fp.mRows
-    click(fp.watchButton, "Watch these"); tickSeconds(0.3)
+    click(fp.watchButton, "Add to Watchlist"); tickSeconds(0.3)
     local gid = A.Watch.Find(sset, "Herbs")
-    check(gid, "Watch these made the Herbs group")
+    check(gid, "Add to Watchlist made the Herbs group")
     local items = gid and A.Watch.Items(sset, gid) or {}
     check(#items > 0 and #items <= n, "the Herbs group holds the herbs listed: " .. #items .. " of " .. n)
     check(visibleTexts():find("new in Market", 1, true), "the note says what was added")
-    click(fp.watchButton, "Watch these again"); tickSeconds(0.3)
+    click(fp.watchButton, "Add to Watchlist again"); tickSeconds(0.3)
     local groupsN = #A.Watch.Groups(sset)
     check(#A.Watch.Items(sset, A.Watch.Find(sset, "Herbs")) == #items, "pressing again adds nothing")
     check(visibleTexts():find("Already watched", 1, true), "the note says it is all watched")
-    click(fp.watchButton, "Watch these a third time"); tickSeconds(0.3)
+    click(fp.watchButton, "Add to Watchlist a third time"); tickSeconds(0.3)
     check(#A.Watch.Groups(sset) == groupsN, "no second group")
     -- the note belongs to the list it was made on: a view change clears it
     click(visibleButton("Gathering"), "Gathering view"); click(visibleButton("Materials"), "Materials view again"); tickSeconds(0.3)
@@ -858,14 +858,14 @@ do
       fp:RefreshMaterials(); tickSeconds(0.3)
       check(fp.matItems and #fp.mRows > 0, "the next refresh walks again and lists the materials")
     end
-    -- Market off: Watch these has nothing to put the items in
+    -- Market off: Add to Watchlist has nothing to put the items in
     A.Modules.Set("market", false); fp:Refresh(); tickSeconds(0.3)
-    check(not visible(fp.watchButton) and not visibleButton("Watch these"), "Watch these is hidden while the Market module is off")
+    check(not visible(fp.watchButton) and not visibleButton("Add to Watchlist"), "Add to Watchlist is hidden while the Market module is off")
     local nGroups = #A.Watch.Groups(sset)
     fp:WatchMaterials()
     check(#A.Watch.Groups(sset) == nGroups and #A.Watch.Items(sset, gid) == #items, "and does nothing")
     A.Modules.Set("market", true); fp:Refresh(); tickSeconds(0.3)
-    check(visible(fp.watchButton), "Watch these is back with Market")
+    check(visible(fp.watchButton), "Add to Watchlist is back with Market")
     -- the group is in Market
     goTo("Market", "market")
     local mv = view.pages.market
@@ -887,8 +887,8 @@ do
         local lst = fp.materials.frame
         check(lst:GetLeft() >= fx - 0.5 and lst:GetRight() <= fx + fw + 0.5 and lst:GetBottom() >= fy - 0.5, where .. ": the list is inside the page")
         local wb, nb = fp.watchButton, fp.materialNote
-        check(wb:GetRight() <= fx + fw + 0.5, where .. ": Watch these is inside the page")
-        check(nb:GetRight() <= wb:GetLeft() + 0.5, where .. ": the note stays left of Watch these")
+        check(wb:GetRight() <= fx + fw + 0.5, where .. ": Add to Watchlist is inside the page")
+        check(nb:GetRight() <= wb:GetLeft() + 0.5, where .. ": the note stays left of Add to Watchlist")
         check(nb:GetBottom() >= lst:GetTop() - 0.5, where .. ": the note runs over the list")
         local prev
         for _, k in ipairs({ "all", "herb", "ore", "skin", "cloth", "fish", "elemental" }) do
@@ -977,7 +977,7 @@ do
     A.Print = oldPrint
     check(ledgerHint == 0, "/fal farming says nothing in Ledger mode")
     check(view.page == "farming" and visible(fp.frame), "/fal farming opens the Farming page in Goblinomics mode")
-    check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal farming in Goblinomics mode names it a Ledger-mode tab, got " .. tostring(printed[1]))
+    check((printed[1] or ""):find("Ledger tab", 1, true), "/fal farming in Goblinomics mode names it a Ledger tab, got " .. tostring(printed[1]))
     A.Mode.Set(wasPro); tickSeconds(0.3)
   end
   checkNoErrors("farming refresh and slash")
@@ -989,7 +989,7 @@ end
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "Today", "On the AH", "Profit curve", "Auction house", "Total",
+for _, label in ipairs({ "Today", "On the AH", "Profit curve", "AH", "Total",
   "Net worth", "Recent activity", "All activity >", "Search items" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
@@ -1692,8 +1692,8 @@ local function statsChecks(where)
   end
   check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
   check(st:find("All gold, by source", 1, true), where .. " Money shows no gold-by-source block")
-  check(st:find("Auction house: where the gold goes", 1, true), where .. " Money shows no retitled AH block")
-  for _, lab in ipairs({ "Auction house", "Questing", "Looting", "Trainers", "Total" }) do
+  check(st:find("AH: where the gold goes", 1, true), where .. " Money shows no retitled AH block")
+  for _, lab in ipairs({ "AH", "Questing", "Looting", "Trainers", "Total" }) do
     check(st:find(lab, 1, true), where .. " Money gold-by-source is missing " .. lab)
   end
   local body = sp.sections.money:GetParent()
@@ -1864,7 +1864,7 @@ do
     click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
     local R = sp.cache and sp.cache.Regret
     check(R and R.enough, "playground data should pass the undercut regret gate")
-    check((sp.sections.market.regret:GetText() or ""):find("Under market: ", 1, true),
+    check((sp.sections.market.regret:GetText() or ""):find("Under market value: ", 1, true),
       "Vs market does not show the undercut regret")
     local min = A.PriceCurve.REGRET_MIN_POSTS
     A.PriceCurve.REGRET_MIN_POSTS = 1e9
@@ -1877,7 +1877,7 @@ do
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value", "Net value (14-day median)", "Counted", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value", "Latest price", "Counted", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -1912,7 +1912,7 @@ do
   do -- Characters: net worth now (cash, items, categories) per character, then the AH in the range below it
     click(sp.rows.chars, "stats characters"); tickSeconds(0.2); checkNoErrors("stats characters")
     local t = visibleTexts()
-    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "By character", "Where it came from: auction house", "UNITS SOLD", "SHARE" }) do
+    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "By character", "Where it came from: AH", "UNITS SOLD", "SHARE" }) do
       check(t:find(h, 1, true), "Characters is missing " .. h)
     end
     local ch = sp.sections.chars
@@ -2187,7 +2187,7 @@ do -- an item whose name the client has not loaded is not put on the shopping li
   local said = table.concat(PG.chat, "\n", n + 1)
   check(not A.Shopping.Has(A.DB.Get(), 987654),
     "an item with no name yet must not go on the shopping list as \"item 987654\"")
-  check(said:find("item 987654: not added to the shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
+  check(said:find("item 987654: not added to the Shopping list: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
 do -- FAL-482: the Shopping list button's count badge and the pop on an add, through the Market row's own menu
   local Sh, db, Sk = A.Shopping, A.DB.Get(), A.UI.Skin
@@ -2217,7 +2217,7 @@ do -- FAL-482: the Shopping list button's count badge and the pop on an add, thr
   check(tipText():find("The list is empty", 1, true), "the Shopping list button's tooltip should say the list is empty: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   check(not badge.pop:IsPlaying(), "no pop without an add")
-  pickEntry(itemRow, "Market row", "Add to shopping list"); PG.tick(0.05)
+  pickEntry(itemRow, "Market row", "Add to Shopping list"); PG.tick(0.05)
   check(badgeText() == "1", "adding an item from Market should show 1 on the badge, got " .. tostring(badgeText()))
   check(badge.pop:IsPlaying() and badge.flash:IsPlaying(), "an add should play the pop")
   badgeInside("one item")
@@ -2484,7 +2484,7 @@ do -- the tooltip splits it into cash, items and the gold waiting in the mailbox
   local c = next(db.gold)
   local function tip() view.gold:GetScript("OnEnter")(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
   local t = tip()
-  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and auctions", 1, true) and not t:find("in the mailbox", 1, true) and not t:find("cut", 1, true),
+  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and postings", 1, true) and not t:find("in the mailbox", 1, true) and not t:find("cut", 1, true),
     "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold and no after-the-cut note: " .. t)
   local before = titleWorthNow()
   A.Inventory.SetMailGold(db, c, 123456, time()); view:Refresh()
@@ -2906,10 +2906,10 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       cfg.listRows, cfg.lines.sold = true, "always"
       local on = hover()
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
-      check(on:find("Your auctions", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row by default: " .. on)
+      check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row by default: " .. on)
       check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
       cfg.lines.sellThrough = "off"
-      check(not hover():find("Your auctions", 1, true), "Your auctions stays with its line off")
+      check(not hover():find("Your postings", 1, true), "Your postings stays with its line off")
       cfg.lines.sellThrough = "always"
       cfg.listRows = false
       check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
@@ -3239,7 +3239,7 @@ do
   click(visibleButton("Sessions"), "Sessions toggle off")
   tickSeconds(0.3); checkNoErrors("sessions off")
   check(not ap.other.sessionsOn and ap.other.list.frame:IsShown() and not ap.other.sessions.frame:IsShown(), "Other list not restored")
-  click(visibleButton("Auction House"), "Auction House view button")
+  click(visibleButton("AH"), "Auction House view button")
   tickSeconds(0.3); checkNoErrors("back to AH")
   check(ap.view == "ah" and ap.feed.frame:IsShown() and not ap.other.list.frame:IsShown(), "AH view not restored")
   check(A.DB.Get().settings.activityView == nil, "AH view should be the default setting")
@@ -3264,7 +3264,7 @@ do -- FAL-400: an empty feed names the picked character, the search and the rang
   click(menuEntry(openMenu(ap.groupButton, "Other group menu"), "Type"), "group Other by Type")
   checkOtherHint(ap.groups, "empty grouped Other activity")
   click(menuEntry(openMenu(ap.groupButton, "Other group menu again"), "None"), "ungroup Other activity")
-  click(visibleButton("Auction House"), "Auction House view (filtered)")
+  click(visibleButton("AH"), "Auction House view (filtered)")
   click(menuEntry(openMenu(view.filters, "Activity filters again"), "All available"), "clear Activity AH pick")
   A.UI.state.char = nil; ap.searchBox:SetText(""); ap:Refresh()
   check(feedCount() == n0, "without filters the feed shows its rows again")
@@ -3897,7 +3897,7 @@ A.DB.Get().sniper = {}
 for _, p in ipairs(A.DB.Get().purchases) do p.snipe = nil end
 goTo("Sniper", "goldmaking")
 local dp = view.pages.goldmaking
--- FAL-452: the footer under a Goldmaking list: "N shown, N profitable, total profit X, N risky hidden" counted from
+-- FAL-452: the footer under a Goldmaking list: "N shown, N profitable, total profit X, N low-trust hidden" counted from
 -- the rows the page listed (rows; field: their profit field; risky: the hidden count, nil for a page without the
 -- filter) and the age of Auctionator's last scan on the right. list: the list the footer sits under.
 local function plainText(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "")) end
@@ -3917,19 +3917,19 @@ local function expectFooter(label, rows, field, risky, list, total, ft)
     label .. ": profitable should read " .. n .. " of " .. #rows .. ": " .. left)
   check(left:find("total profit", 1, true) == (sum > 0 and left:find("total profit " .. plainText(A.Util.CoinsShort(sum)), 1, true) or nil),
     label .. ": total profit should read " .. sum .. ": " .. left)
-  check(left:match("(%d+) risky hidden") == (risky and risky > 0 and tostring(risky) or nil),
-    label .. ": risky hidden should read " .. tostring(risky) .. ": " .. left)
+  check(left:match("(%d+) low%-trust hidden") == (risky and risky > 0 and tostring(risky) or nil),
+    label .. ": low-trust hidden should read " .. tostring(risky) .. ": " .. left)
   local scan = A.History.LastScanTime()
   check(right == (scan and "Your scan " .. A.Util.Ago(time() - scan) or "No scan yet"), label .. ": the scan age reads '" .. right .. "'")
   check(ft.frame:GetWidth() > 0 and ft.frame:GetHeight() > 0 and ft.left:GetStringWidth() + ft.right:GetStringWidth() <= ft.frame:GetWidth(),
     label .. ": the footer text should fit its width")
   if list then check(list.frame:GetBottom() >= ft.frame:GetTop() - 0.5, label .. ": the list should end above the footer") end
 end
-do -- FAL-452: a narrow footer drops the parts in order: profitable, risky hidden, the scan age, total profit
+do -- FAL-452: a narrow footer drops the parts in order: profitable, low-trust hidden, the scan age, total profit
   local st, gold = { shown = 12, profitable = 9, profit = 34000, risky = 2 }, plainText(A.Util.CoinsShort(34000))
   local want = {
-    "12 shown, 9 profitable, total profit " .. gold .. ", 2 risky hidden",
-    "12 shown, total profit " .. gold .. ", 2 risky hidden",
+    "12 shown, 9 profitable, total profit " .. gold .. ", 2 low-trust hidden",
+    "12 shown, total profit " .. gold .. ", 2 low-trust hidden",
     "12 shown, total profit " .. gold,
     "12 shown, total profit " .. gold,
     "12 shown",
@@ -3946,20 +3946,20 @@ check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Sn
 do
   local Sn = A.Sniper
   check(dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
-  check(not visibleButton("Open the Auction House") and not visibleButton("Scan"), "the window's Sniper page has no Scan button: Scan is on the AH panel")
-  check(visibleTexts():find("Open the Auction House to scan", 1, true), "closed AH state not shown")
-  check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
-  do -- the view bar and the Recommended list take three quarters of the page; the results get the rest
+  check(not visibleButton("Open the AH") and not visibleButton("Scan"), "the window's Sniper page has no Scan button: Scan is on the AH panel")
+  check(visibleTexts():find("Open the AH to scan", 1, true), "closed AH state not shown")
+  check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Deals")
+  do -- the view bar and the Deals list take three quarters of the page; the results get the rest
     local wOld, hOld = win:GetSize()
     win:SetSize(wOld, 900); tickSeconds(0.3)
     local top, H = 26 + 6 + dp.plist.frame:GetHeight(), dp.snipe:GetHeight()
     check(math.abs(top - math.floor(H * 0.75)) <= 1, string.format("Sniper top area %.0f of %.0f, want 75%%", top, H))
     win:SetSize(wOld, hOld); tickSeconds(0.3)
   end
-  check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
+  check(textOf(dp.picksChip):find("Deals (", 1, true), "the Deals chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
-    "Recommended shows neither deals nor why there are none")
-  do -- FAL-398: empty Recommended and Sniper results under a threshold name the active value in a second line
+    "Deals shows neither deals nor why there are none")
+  do -- FAL-398: empty Deals and Sniper results under a threshold name the active value in a second line
     local SP, Snp = A.SniperPicks, A.Sniper
     local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
     SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
@@ -3967,9 +3967,9 @@ do
     dp:RefreshSnipe()
     local ptext = dp.plist.empty:GetText() or ""
     check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
-      "Recommended: the empty list should show the current min profit: " .. ptext)
-    check(ptext:find("\n" .. A.L["Current Default buy price: %s%% of the usual price"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
-      "Recommended: the empty list should show the current Default buy price: " .. ptext)
+      "Deals: the empty list should show the current min profit: " .. ptext)
+    check(ptext:find("\n" .. A.L["Current Default buy price: %s%% of the market value"]:format(string.format("%.0f", Snp.DefaultPct() * 100)), 1, true),
+      "Deals: the empty list should show the current Default buy price: " .. ptext)
     Snp.Status = function() local r = statusKept(); r.open, r.total, r.done = true, 3, true; return r end
     Snp.BuyList = function() return { rows = {}, hidden = 0, small = 2, minProfit = 12345, picked = 0, spent = 0, expected = 0 } end
     dp:RefreshScan()
@@ -3979,7 +3979,7 @@ do
     SP.Compute, Snp.Status, Snp.BuyList = computeKept, statusKept, buyKept
     dp:RefreshSnipe()
   end
-  do -- FAL-421: Min profit and Max price open the toolbar on Recommended; the list follows them as you type
+  do -- FAL-421: Min profit and Max price open the toolbar on Deals; the list follows them as you type
     local SP, U, s = A.SniperPicks, A.Util, A.DB.Get().settings
     local computeKept, minKept, maxKept = SP.Compute, s.sniperMinProfit, s.sniperMaxPrice
     local prices = { 10000, 20000, 50000, 100000 } -- profit 120000 - price: 11g, 10g, 7g, 2g
@@ -4011,11 +4011,11 @@ do
       if enter then PG.key("Enter") end
       tickSeconds(0.3); checkNoErrors("sniper filter " .. text)
     end
-    local function chip(n) return textOf(dp.picksChip) == A.L["Recommended (%d)"]:format(n) end
+    local function chip(n) return textOf(dp.picksChip) == A.L["Deals (%d)"]:format(n) end
     check(visible(minBox) and visible(maxBox) and visibleTexts():find("MIN PROFIT", 1, true) and visibleTexts():find("MAX PRICE", 1, true),
-      "Recommended: the Min profit and Max price boxes should open the toolbar")
+      "Deals: the Min profit and Max price boxes should open the toolbar")
     check((minBox.edit.placeholder:GetText() or ""):find("empty = ", 1, true) and (maxBox.edit.placeholder:GetText() or ""):find("empty = no limit", 1, true),
-      "Recommended: the boxes should show their empty value as placeholder text")
+      "Deals: the boxes should show their empty value as placeholder text")
     check(minBox:GetRight() < maxBox:GetLeft() and (not visible(dp.helpButton) or maxBox:GetRight() <= dp.helpButton:GetLeft() + 1), "the boxes should come first on the toolbar, Min profit then Max price")
     check(not visibleTexts():find("Scan on the AH panel.", 1, true) and dp.info == nil and (dp.infoFull or "") ~= "",
       "the toolbar should drop the description; the (?) keeps it")
@@ -4037,17 +4037,17 @@ do
     click(minBox.edit, "sniper Min profit typo"); PG.char("x"); PG.key("Enter"); tickSeconds(0.3) -- "20gx" is no amount
     check(s.sniperMinProfit == 200000 and minBox:GetText() == U.PlainMoney(200000), "a typo should keep Min profit, got " .. tostring(s.sniperMinProfit))
     typeIn(minBox, "8g", true)
-    -- My list: the boxes go; back on Recommended they show the saved amounts and the list keeps them
+    -- My list: the boxes go; back on Deals they show the saved amounts and the list keeps them
     click(dp.listChip, "My list"); tickSeconds(0.2)
     check(not visible(minBox) and not visible(maxBox) and not visibleTexts():find("MAX PRICE", 1, true), "My list should not show Min profit or Max price")
-    click(dp.picksChip, "Recommended"); tickSeconds(0.2)
-    check(visible(minBox) and minBox:GetText() == "8g" and ids() == "1,2", "Recommended should keep Min profit 8g, got " .. tostring(minBox:GetText()))
-    -- Recommended limits: the button names what it opens
-    check(textOf(dp.picksSettings) == "Recommended limits", "the view bar's button should read Recommended limits")
+    click(dp.picksChip, "Deals"); tickSeconds(0.2)
+    check(visible(minBox) and minBox:GetText() == "8g" and ids() == "1,2", "Deals should keep Min profit 8g, got " .. tostring(minBox:GetText()))
+    -- Deal limits: the button names what it opens
+    check(textOf(dp.picksSettings) == "Deal limits", "the view bar's button should read Deal limits")
     local hx, hy = dp.picksSettings:GetCenter()
     PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
-    check(visible(GameTooltip) and tipText():find("Opens Settings > Goblinomics > Recommended", 1, true),
-      "Recommended limits: the tooltip should say it opens Settings: " .. tipText())
+    check(visible(GameTooltip) and tipText():find("Opens Settings > Goblinomics > Deals", 1, true),
+      "Deal limits: the tooltip should say it opens Settings: " .. tipText())
     PG.mouseMove(1, 1); tickSeconds(0.25)
     SP.Compute, s.sniperMinProfit, s.sniperMaxPrice = computeKept, minKept, maxKept
     dp:RefreshSnipe()
@@ -4072,9 +4072,9 @@ do
     click(dp.flipsChip, "Flips"); tickSeconds(0.3); checkNoErrors("sniper flips")
     check(db.settings.sniperView == "flips" and dp.flist.frame:IsShown() and not dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(),
       "Flips chip did not switch the view")
-    check(not dp.minProfitBox:IsShown() and not dp.maxPriceBox:IsShown(), "Flips: the Recommended limits should be hidden")
+    check(not dp.minProfitBox:IsShown() and not dp.maxPriceBox:IsShown(), "Flips: the Deal limits should be hidden")
     local ft = visibleTexts()
-    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "SELL NET", "PROFIT", "MARGIN", "TRUST" }) do
+    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "NET", "PROFIT", "MARGIN", "TRUST" }) do
       check(ft:find(h, 1, true), "Flips: column header missing: " .. h)
     end
     -- trust is read at the selling AH from the playground's price history, so which rows are low-trust is not pinned
@@ -4088,11 +4088,11 @@ do
     -- FAL-452: the footer under the Flips list counts the rows shown and the low-trust ones left out (a unit profit has no total)
     expectFooter("Flips", dp.flips, nil, low, dp.flist, nil, dp.flipFooter)
     for _, r in ipairs(dp.flips) do
-      check(r.trust and r.trust.level ~= "low", "Flips: a low-trust row is shown without Show risky")
+      check(r.trust and r.trust.level ~= "low", "Flips: a low-trust row is shown without Show low-trust")
     end
-    -- Show risky brings every row, with the count of hidden ones at zero
-    click(dp.riskyButton, "Show risky"); tickSeconds(0.3); checkNoErrors("sniper flips risky")
-    check(#dp.flips == 3 and dp.flipsHidden == 0, "Flips: Show risky should add the low-trust rows")
+    -- Show low-trust brings every row, with the count of hidden ones at zero
+    click(dp.riskyButton, "Show low-trust"); tickSeconds(0.3); checkNoErrors("sniper flips risky")
+    check(#dp.flips == 3 and dp.flipsHidden == 0, "Flips: Show low-trust should add the low-trust rows")
     expectFooter("Flips, risky shown", dp.flips, nil, 0, dp.flist, nil, dp.flipFooter)
     ft = visibleTexts()
     check(ft:find("faction AH -> Blackwater", 1, true) and ft:find("Blackwater -> faction AH", 1, true),
@@ -4115,7 +4115,7 @@ do
       click(row, "flip row"); tickSeconds(0.3); checkNoErrors("sniper flips detail")
       check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "flip" and dp.sel.itemID == 2589, "Flips: clicking a row should open its detail pane")
       local pt = visibleTexts()
-      check(pt:find("Buy at Blackwater", 1, true) and pt:find("Sell at faction AH (14-day median)", 1, true) and pt:find("Normal value", 1, true) == nil,
+      check(pt:find("Buy at Blackwater", 1, true) and pt:find("Sell at faction AH (market value)", 1, true) and pt:find("Normal value", 1, true) == nil,
         "Flips: the pane should name both sides: " .. pt)
       check(pt:find("40 listed", 1, true) or pt:find("12 listed", 1, true) or pt:find("listed, today", 1, true), "Flips: the units and age of the buy price are missing")
       check(pt:find("open the Blackwater and scan there", 1, true), "Flips: the pane should say where to buy")
@@ -4125,14 +4125,14 @@ do
       UIm.PeekItem = keptShow
       check(shown == 2589, "Flips: Item details should open the item, got " .. tostring(shown))
     end
-    click(dp.riskyButton, "Hide risky"); tickSeconds(0.2)
+    click(dp.riskyButton, "Hide low-trust"); tickSeconds(0.2)
     check(#dp.flips == 3 - low, "Flips: hiding risky should drop the low-trust rows again")
     db.candles, db.candlesBW, db.settings.sniperShowRisky = keptC, keptBW, keptRisky
     A.Data.Changed()
-    click(dp.picksChip, "Recommended"); tickSeconds(0.2); checkNoErrors("sniper flips back")
-    check(db.settings.sniperView == nil and dp.plist.frame:IsShown() and not dp.flist.frame:IsShown(), "Recommended chip did not leave Flips")
+    click(dp.picksChip, "Deals"); tickSeconds(0.2); checkNoErrors("sniper flips back")
+    check(db.settings.sniperView == nil and dp.plist.frame:IsShown() and not dp.flist.frame:IsShown(), "Deals chip did not leave Flips")
     check(not dp.detail.frame:IsShown() and dp.sel == nil, "leaving Flips should close a Flips row's pane")
-    do -- a Recommended row: the Margin and Age columns, and the pane with a trust read for it
+    do -- a Deals row: the Margin and Age columns, and the pane with a trust read for it
       local SP = A.SniperPicks
       local computeKept = SP.Compute
       SP.Compute = function()
@@ -4145,16 +4145,16 @@ do
       check(pick, "the stubbed deal should be recommended")
       if pick then
         local pt = visibleTexts()
-        check(pt:find("MARGIN", 1, true) and pt:find("AGE", 1, true), "Recommended: the Margin and Age columns are missing")
-        check(pt:find(string.format("%+.0f%%", pick.margin * 100), 1, true), "Recommended: the margin of the first row is not drawn")
+        check(pt:find("MARGIN", 1, true) and pt:find("AGE", 1, true), "Deals: the Margin and Age columns are missing")
+        check(pt:find(string.format("%+.0f%%", pick.margin * 100), 1, true), "Deals: the margin of the first row is not drawn")
         click(rowWhere(function(d) return d == pick end), "recommended row"); tickSeconds(0.3); checkNoErrors("sniper pick detail")
-        check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Recommended row should open its detail pane")
+        check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Deals row should open its detail pane")
         pt = visibleTexts()
-        check(pt:find("Lowest listing", 1, true) and pt:find("Price age", 1, true) == nil and pt:find("Trust:", 1, true), "Recommended: the pane lines are missing: " .. pt)
-        check(pt:find("Usual price", 1, true) and pt:find("Safe price after the", 1, true), "Recommended: the pane should name the usual and the safe price")
+        check(pt:find("Lowest listing", 1, true) and pt:find("Price age", 1, true) == nil and pt:find("Trust:", 1, true), "Deals: the pane lines are missing: " .. pt)
+        check(pt:find("Market value", 1, true) and pt:find("Safe price net of the", 1, true), "Deals: the pane should name the usual and the safe price")
         click(dp.listChip, "My list"); tickSeconds(0.2)
-        check(not dp.detail.frame:IsShown(), "switching view should close a Recommended row's pane")
-        click(dp.picksChip, "Recommended"); tickSeconds(0.2)
+        check(not dp.detail.frame:IsShown(), "switching view should close a Deals row's pane")
+        click(dp.picksChip, "Deals"); tickSeconds(0.2)
       end
       SP.Compute = computeKept
       dp:RefreshSnipe()
@@ -4166,7 +4166,7 @@ do
   -- add by name, by id, by link; duplicates and unknown names are refused with a message
   local function addText(t) dp.itemBox:SetText(t); click(dp.addButton, "Add"); tickSeconds(0.3); checkNoErrors("snipe add") end
   addText("Wool Cloth"); addText("14047"); addText("|cffffffff|Hitem:3858::::::::|h[Mithril Ore]|h|r")
-  addText("Wool Cloth"); check(visibleTexts():find("already on the list", 1, true), "duplicate add not reported")
+  addText("Wool Cloth"); check(visibleTexts():find("already on My list", 1, true), "duplicate add not reported")
   addText("Zzzz Nothing"); check(visibleTexts():find("No item called", 1, true), "unknown name not reported")
   addText("1710"); addText("12640")
   check(#Sn.List() == 5, "snipe list should hold 5 items, has " .. #Sn.List())
@@ -4190,20 +4190,20 @@ do
     Sn.FromWatchlist = function() return { kept, 2772, 2775 } end
     local n0 = #Sn.List()
     local function label() return textOf(dp.watchlistButton) end
-    click(dp.watchlistButton, "Add watchlist"); tickSeconds(0.2); checkNoErrors("add watchlist")
+    click(dp.watchlistButton, "Add Watchlist"); tickSeconds(0.2); checkNoErrors("add watchlist")
     check(#Sn.List() == n0 + 2 and label() == "Undo add", "watchlist add should add the 2 new items and offer Undo, label " .. tostring(label()))
     check(textOf(dp.addButton) == "Add", "only the button that added should offer Undo")
     click(dp.watchlistButton, "Undo add"); tickSeconds(0.2); checkNoErrors("undo bulk add")
     local ids = {}
     for _, e in ipairs(Sn.List()) do ids[e.itemID] = true end
     check(#Sn.List() == n0 and ids[kept] and not ids[2772] and not ids[2775], "Undo should remove only the items the click added")
-    check(label() == "Add watchlist" and visibleTexts():find("Removed the 2 items just added", 1, true), "Undo should report and restore the label")
+    check(label() == "Add Watchlist" and visibleTexts():find("Removed the 2 items just added", 1, true), "Undo should report and restore the label")
     click(dp.watchlistButton, "Add watchlist again"); tickSeconds(0.2)
     addText("Zzzz Nothing")
-    check(label() == "Add watchlist", "a later add message should drop Undo")
+    check(label() == "Add Watchlist", "a later add message should drop Undo")
     Sn.FromWatchlist = function() return { kept } end
     click(dp.watchlistButton, "Add watchlist, nothing new"); tickSeconds(0.2)
-    check(label() == "Add watchlist", "a bulk add that added nothing should not offer Undo")
+    check(label() == "Add Watchlist", "a bulk add that added nothing should not offer Undo")
     Sn.Remove(2772); Sn.Remove(2775); dp:RefreshSnipe()
     Sn.FromWatchlist = realWl
   end
@@ -4269,8 +4269,8 @@ do
   api.PlaceBid = function() calls.bid = calls.bid + 1 end
   PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.3); checkNoErrors("ah open")
   check(not A.Trust.ShowRisky(A.DB.Get().settings), "low-trust listings should be hidden by default")
-  click(visibleButton("Show risky"), "Show risky"); tickSeconds(0.1) -- the dummy prices are a random walk: keep every hit
-  check(A.Trust.ShowRisky(A.DB.Get().settings) and visibleButton("Hide risky"), "Show risky did not switch the setting")
+  click(visibleButton("Show low-trust"), "Show low-trust"); tickSeconds(0.1) -- the dummy prices are a random walk: keep every hit
+  check(A.Trust.ShowRisky(A.DB.Get().settings) and visibleButton("Hide low-trust"), "Show low-trust did not switch the setting")
   check(not visibleButton("Scan"), "the window's Sniper page has no Scan button with the AH open either")
   -- the Scan key and the AH panel's Scan button both press AHLedger_SnipeScan
   local function press() AHLedger_SnipeScan(); tickSeconds(0.2) end
@@ -4320,11 +4320,11 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
     if h.trust and h.trust.level == "low" then low = low + 1 end
   end
   check(visibleTexts():find("TRUST", 1, true) or visibleTexts():find("Trust", 1, true), "Trust column header missing")
-  click(visibleButton("Hide risky"), "Hide risky"); tickSeconds(0.1)
-  check(#dp.hits == 3 - low and dp.hiddenRisky == low, "Hide risky should drop the low-trust hits")
-  click(visibleButton("Show risky"), "Show risky again"); tickSeconds(0.1)
-  check(#dp.hits == 3, "Show risky should bring every hit back")
-  do -- FAL-452: the footer counts the hits listed; risky hidden changes with Show risky
+  click(visibleButton("Hide low-trust"), "Hide low-trust"); tickSeconds(0.1)
+  check(#dp.hits == 3 - low and dp.hiddenRisky == low, "Hide low-trust should drop the low-trust hits")
+  click(visibleButton("Show low-trust"), "Show low-trust again"); tickSeconds(0.1)
+  check(#dp.hits == 3, "Show low-trust should bring every hit back")
+  do -- FAL-452: the footer counts the hits listed; low-trust hidden changes with Show low-trust
     expectFooter("Sniper results", dp.hits, "estProfit", 0)
     local realFilter = A.Trust.Filter
     A.Trust.Filter = function(hits, show)
@@ -4333,11 +4333,11 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       for i = 2, #hits do kept[#kept + 1] = hits[i] end
       return kept, 1
     end
-    click(visibleButton("Hide risky"), "Hide risky (footer)"); tickSeconds(0.1)
-    check(#dp.hits == 2 and dp.hiddenRisky == 1, "Hide risky should drop the first hit here")
-    expectFooter("Sniper results, risky hidden", dp.hits, "estProfit", 1)
+    click(visibleButton("Hide low-trust"), "Hide low-trust (footer)"); tickSeconds(0.1)
+    check(#dp.hits == 2 and dp.hiddenRisky == 1, "Hide low-trust should drop the first hit here")
+    expectFooter("Sniper results, low-trust hidden", dp.hits, "estProfit", 1)
     A.Trust.Filter = realFilter
-    click(visibleButton("Show risky"), "Show risky (footer)"); tickSeconds(0.1)
+    click(visibleButton("Show low-trust"), "Show low-trust (footer)"); tickSeconds(0.1)
     expectFooter("Sniper results, risky shown", dp.hits, "estProfit", 0)
   end
   do -- hovering a hit lists its trust level and reasons
@@ -4394,7 +4394,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       "the pane should narrow the results, not cover them")
     check(dp.detail.frame:GetRight() <= dp.snipe:GetRight() + 1 and dp.detail.frame:GetLeft() >= dp.snipe:GetLeft(), "the pane should sit inside the Sniper page")
     local pt = visibleTexts()
-    for _, label in ipairs({ "Lowest listing", "Normal value (14-day median)", "After the", "Profit", "Price age" }) do
+    for _, label in ipairs({ "Lowest listing", "Market value (14-day median)", "Net of the", "Profit", "Price age" }) do
       check(pt:find(label, 1, true), "detail pane: line missing: " .. label)
     end
     check(pt:find("Scanned now", 1, true) or pt:find("Scanned 0", 1, true) or pt:find("Scanned", 1, true), "detail pane: the price age is missing")
@@ -4546,7 +4546,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   -- AH closed again: a press says so
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   AHLedger_SnipeScan(); tickSeconds(0.1)
-  check(dp:HelpText():find("Auction House is closed", 1, true), "a Scan press with the AH closed should say it is closed")
+  check(dp:HelpText():find("AH is closed", 1, true), "a Scan press with the AH closed should say it is closed")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
   A.DB.Get().sniper = {}
@@ -4715,7 +4715,7 @@ do
     for _, r in ipairs(dp.rows) do if r.profit >= top then atTop = atTop + 1 end end
     check(top > 100, "the dummy recipes have a craft over 1s profit")
     st.craftMinProfit = 100; st.dealMinProfit = top; dp:Refresh(); checkNoErrors("crafts deal min profit")
-    check(#dp.rows == atTop, "Min profit per deal over the Crafts min should keep only the recipes at or over it")
+    check(#dp.rows == atTop, "Min profit over the Crafts min should keep only the recipes at or over it")
     check(dp.minProfitButton:GetText():find("(all deals)", 1, true), "Min profit button should name the deal minimum")
     st.craftMinProfit = nil; st.dealMinProfit = nil; dp:Refresh()
     check(#dp.rows == before and not dp.minProfitButton:GetText():find("(all deals)", 1, true), "both minimums off bring every recipe back")
@@ -4767,7 +4767,7 @@ do
     -- AHL-166 / FAL-344: the sale tile is the list row's Expected (after the AH cut, times the chance to sell within a
     -- day, less the deposit when it does not), and the note gives the chance
     check(bd.expected and cd.row.sell == bd.expected and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Expected is not the list row's")
-    check(t:find("sells within a day", 1, true), "craft detail should give the chance to sell within a day")
+    check(t:find("sell chance in a day", 1, true), "craft detail should give the chance to sell within a day")
     check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
@@ -4815,7 +4815,7 @@ do
     click(tb, "Targets (n)"); tickSeconds(0.2); checkNoErrors("targets open")
     check(dp.targetsOpen and tp.frame:IsShown() and not dp.clist.frame:IsShown(), "Targets should open over the crafts list")
     local t = visibleTexts()
-    check(t:find("KEEP", 1, true) and t:find("HAVE", 1, true) and t:find("SHORT", 1, true) and t:find("SOURCE", 1, true), "the Targets table is missing a column")
+    check(t:find("TARGET", 1, true) and t:find("HAVE", 1, true) and t:find("SHORT", 1, true) and t:find("SOURCE", 1, true), "the Targets table is missing a column")
     check(t:find('"Ledger Targets"', 1, true), "the Targets note should name the one shopping list")
     local kinds = {}
     for _, r in ipairs(tp.list.rows or {}) do kinds[r.kind] = true end
@@ -4912,7 +4912,7 @@ do
     click(rowWhere(function(d) return d.itemID == free end), "Targets sniper cap row")
     local capAsk = shown[#shown]
     check(capAsk and capAsk.data and capAsk.data.keep == nil, "a sniper cap row should open an empty keep box")
-    check(capAsk and capAsk.text2 and capAsk.text2:find("stock cap", 1, true), "the cap row's question should say 0 leaves it on the stock cap")
+    check(capAsk and capAsk.text2 and capAsk.text2:find("default target", 1, true), "the cap row's question should say 0 leaves it on the default target")
     accept("AHLEDGER_TARGET_KEEP", "0")
     check(T.Items(db)[free] == nil, "0 on a sniper cap row should create no target")
     -- after the set's day: the cap row of an item in the ended set and Add in All targets make live targets
@@ -5463,7 +5463,7 @@ do
     check(not menuEntry(rightClickMenu(row, "can learn row"), GUIDE_ME), "no Polestar: the Can learn menu has no Guide me")
     PG.closeMenu()
     local calls = polestarStub(function(kind, id) return { id = "lookup/recipe/" .. id } end)
-    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to shopping list") or menuEntry(itemMenuRows(), "Remove from shopping list"),
+    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to Shopping list") or menuEntry(itemMenuRows(), "Remove from Shopping list"),
       "the shared item entries stay in the Can learn menu")
     PG.closeMenu()
     pickEntry(row, "can learn row", GUIDE_ME)
@@ -5642,7 +5642,7 @@ do
       end
     end
     local all = table.concat(texts, "\n")
-    for _, s in ipairs({ "WHAT TO DO", "CONFIDENCE", "PROFIT", "Sells within", "Expected profit", "If everything sells" }) do
+    for _, s in ipairs({ "WHAT TO DO", "CONFIDENCE", "PROFIT", "Sell chance in", "Expected profit", "If everything sells" }) do
       check(all:find(s, 1, true), "plan detail " .. where .. ": the panel lacks '" .. s .. "': " .. all)
     end
     check(plain(pv.why:GetText()) ~= "" and all:find(plain(pv.why:GetText()), 1, true), "plan detail " .. where .. ": the plan's why is not shown in full")
@@ -5695,7 +5695,7 @@ do
     check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
     check(plain(pv.box.edit.placeholder:GetText()) == U.PlainMoney(GetMoney()), "plan: an empty Invest box should offer the gold on hand, got " .. plain(pv.box.edit.placeholder:GetText()))
   end
-  check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick (2 days)")
+  check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick (2d)")
   check(not dp.homeRow and not dp.planRail and not dp.minutesBox and not dp.reserveBox, "the Home tiles, rail and minutes box are gone")
   check(pv.banner:IsShown() == (#A.Sniper.Hits() == 0 or (pv.result.left.gold or 0) > 0),
     "the banner shows exactly when Sniper has no listings or gold stays unused")
@@ -5737,9 +5737,9 @@ do
   type_(pv.box, "")
   check(db.settings.planInvest == nil and pv.result.amount == GetMoney(), "an empty box goes back to all the gold on hand")
   -- Quick | Week: saved, and the summary names the window
-  click(visibleButton("Week (7 days)"), "Week"); tickSeconds(0.3); checkNoErrors("plan week")
+  click(visibleButton("Week (7d)"), "Week"); tickSeconds(0.3); checkNoErrors("plan week")
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
-  click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
+  click(visibleButton("Quick (2d)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
   -- FAL-443: the filters. A chip per tool (with its number of actions) and a confidence menu hide what the plan computed;
   -- the bar counts what they hide and Reset filters brings it back
@@ -5907,7 +5907,7 @@ do
     check(pv.result.small == tiny and #pv.result.actions == #before - tiny, "the default leaves out the actions under 1g")
     for _, a in ipairs(pv.result.actions) do check(a.net >= A.Plan.DEFAULT_MIN_PROFIT, "an action under the default stayed: " .. tostring(a.itemName)) end
   end
-  -- FAL-364: Sniper Recommended deals fund the plan without a scan, the Profit column is the expected net the
+  -- FAL-364: Sniper Deals fund the plan without a scan, the Profit column is the expected net the
   -- summary and Return use, a bigger amount funds more steps and the banner names what is left out
   do
     local SP, DMq = A.SniperPicks, A.DealMath
@@ -5926,7 +5926,7 @@ do
     SP.Compute = function()
       local rows = {}
       for i = 1, count do
-        local p = prices[i] or 25000 -- past the plan's own picks: a long Recommended list for Open in Sniper to scroll
+        local p = prices[i] or 25000 -- past the plan's own picks: a long Deals list for Open in Sniper to scroll
         rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 30000, value = 30000,
           volume = 20, pct = p / 30000, profit = 28500 - p, days = 5, held = 0, score = 28500 - p }
       end
@@ -5953,7 +5953,7 @@ do
     refresh()
     local one
     for _, a in ipairs(pv.result.actions) do if a.source == "picks" then one = a end end
-    check(one and #pv.result.steps == 1 and one.target.kind == "pick", "plan: a Recommended deal should be the plan's one step without any scan")
+    check(one and #pv.result.steps == 1 and one.target.kind == "pick", "plan: a Deals deal should be the plan's one step without any scan")
     if one then
       local net, profit = math.floor(one.net + 0.5), math.floor(one.profit + 0.5)
       check(net < profit, "plan: a pick's expected net should be under its profit if everything sells")
@@ -5964,18 +5964,18 @@ do
       check(plain(pv.summary:GetText()):find(plain(U.CoinsShort(net)), 1, true), "plan: the summary should show the same net: " .. plain(pv.summary:GetText()))
       click(rowWhere(function(d) return d.source == "picks" end), "pick row"); tickSeconds(0.3)
       check(plain(pv.why:GetText()):find("not checked live", 1, true), "plan: the detail should say the pick was not checked live: " .. plain(pv.why:GetText()))
-      checkDetail("pick", { "Lowest listing", "Auctionator,", "Resale price", "safe 14-day price", "After the" })
-      -- Open in Sniper: the Recommended list with the item, and the scan the Sniper holds stays
+      checkDetail("pick", { "Lowest listing", "Auctionator,", "Market value", "safe 14-day price", "Net of the" })
+      -- Open in Sniper: the Deals list with the item, and the scan the Sniper holds stays
       local viewKept, scanKept = db.settings.sniperView, A.Sniper.HitsVersion()
       db.settings.sniperView = "list"
       click(pv.go, "pick: Open in Sniper"); tickSeconds(0.3)
       check(dp.mode == "snipe" and db.settings.sniperView == nil and dp.plist.frame:IsVisible(),
-        "plan: a pick's Open in Sniper should show Sniper > Recommended, got mode " .. tostring(dp.mode))
+        "plan: a pick's Open in Sniper should show Sniper > Deals, got mode " .. tostring(dp.mode))
       check(A.Sniper.HitsVersion() == scanKept, "plan: a pick's Open in Sniper should keep the current scan")
-      -- a long Recommended list: Open in Sniper scrolls to the item, last by score
+      -- a long Deals list: Open in Sniper scrolls to the item, last by score
       count = 40
       local sniperMinKept = db.settings.sniperMinProfit
-      db.settings.sniperMinProfit = 0 -- the stub's rows past the ninth make 35s: Recommended hides rows under its Min profit
+      db.settings.sniperMinProfit = 0 -- the stub's rows past the ninth make 35s: Deals hides rows under its Min profit
       dp:SetMode("plan"); tickSeconds(0.2)
       dp:PlanGo({ target = { kind = "pick", itemID = 9140 } }); tickSeconds(0.3)
       local lf, shown = dp.plist.frame, false
@@ -5984,7 +5984,7 @@ do
           shown = true
         end
       end)
-      check(shown, "plan: Open in Sniper should scroll Sniper > Recommended to the item")
+      check(shown, "plan: Open in Sniper should scroll Sniper > Deals to the item")
       count = 1
       db.settings.sniperMinProfit = sniperMinKept
       db.settings.sniperView = viewKept
@@ -6056,7 +6056,7 @@ do
     click(rowCD, "cooldown row"); tickSeconds(0.3)
     check(plain(pv.go:GetText()) == "Open in Crafts" and pv.go:IsEnabled(), "plan feeds: the cooldown's button should read Open in Crafts, got " .. plain(pv.go:GetText()))
     check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
-    checkDetail("cooldown", { "Resale price", "Craft ", "post at" })
+    checkDetail("cooldown", { "Market value", "Craft ", "post at" })
     click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
     check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
     dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
@@ -6111,7 +6111,7 @@ do
   check(deAction ~= nil, "the plan should offer Buy to disenchant from the Disenchant deals")
   if deAction then
     local keptAction = pv.action
-    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant, post the materials", "After the" })
+    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant, post the materials", "Net of the" })
     pv:ShowDetail(keptAction)
     dp:PlanGo(deAction); tickSeconds(0.2)
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
@@ -6523,7 +6523,7 @@ do
     for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
     local tt = table.concat(lines, "\n")
     check(tt:find("Lesser Astral Essence: 75.0%", 1, true) and tt:find("Strange Dust: 15.0%", 1, true), "row tooltip lacks the material chances: " .. tt)
-    check(tt:find("estimate", 1, true) and tt:find("shopping list", 1, true), "row tooltip lacks the yield source or the click hint")
+    check(tt:find("estimate", 1, true) and tt:find("Shopping list", 1, true), "row tooltip lacks the yield source or the click hint")
     GameTooltip:Hide()
     -- FAL-480: a click peeks at the item (the market helper drawer) and adds nothing to the shopping list
     PG.data.shoppingLists["Ledger Disenchant"] = nil
@@ -6569,7 +6569,7 @@ do
     local v1 = Auctionator.API.v1
     local create, made = v1.CreateShoppingList, 0
     v1.CreateShoppingList = function(c, n, sp) made = made + 1; return create(c, n, sp) end
-    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to shopping list"); tickSeconds(0.2)
+    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to Shopping list"); tickSeconds(0.2)
     check(A.Shopping.Has(A.DB.Get(), 15210) and made == 0 and not PG.data.shoppingLists["Ledger Shopping"], "AH open: the add stays on the Ledger's list")
     AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
     PG.tick(0.1) -- one frame
@@ -6584,7 +6584,7 @@ do
   goTo("Disenchant", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
-  -- every deal under Min profit per deal: the empty list names the floor on a second line (FAL-399)
+  -- every deal under Min profit: the empty list names the floor on a second line (FAL-399)
   do
     local st = A.DB.Get().settings
     st.dealMinProfit = 1000000000; A.DEDeals.ResetCache(); A.Data.Changed(); tickSeconds(0.4); tickWalks(); dp:Refresh()
@@ -6783,7 +6783,7 @@ do
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
   expectFooter("Vendor", vd.rows, "profit", nil, vd.list, vd.stats.under + vd.stats.use)
-  -- every deal under Min profit per deal: both empty lists name the floor on a second line (FAL-399)
+  -- every deal under Min profit: both empty lists name the floor on a second line (FAL-399)
   do
     local st = A.DB.Get().settings
     local want = "\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(1000000000))
@@ -7741,10 +7741,10 @@ do
   end
   sset.settingsExpand = nil
 
-  -- Min profit per deal: a typed amount is stored in copper, junk keeps the saved value, empty turns it off
+  -- Min profit: a typed amount is stored in copper, junk keeps the saved value, empty turns it off
   do
     open("goblinomics", "sniper")
-    check(visibleTexts():find("Min profit per deal", 1, true), "min profit per deal is not above the Goblinomics tabs")
+    check(visibleTexts():find("Min profit", 1, true), "min profit per deal is not above the Goblinomics tabs")
     local e = sp.keys.dealMinProfit.control.edit
     local function enter(text) e:SetText(text); e:GetScript("OnEditFocusLost")(e) end
     enter("2g 50s"); check(sset.dealMinProfit == 25000, "min profit per deal: 2g 50s is not 25000 copper")
@@ -7759,7 +7759,7 @@ do
   -- UI.OpenSettings selects a section and a Goblinomics tab, and never closes the page
   open("goblinomics", "crafts")
   check(view.page == "settings" and sp.section == "goblinomics" and sset.settingsGoblinTab == "crafts", "OpenSettings did not select Goblinomics > Crafts")
-  check(visibleTexts():find("Crafts per list", 1, true) and not visibleTexts():find("Default buy price", 1, true), "the Crafts tab is not showing alone")
+  check(visibleTexts():find("Crafts per Auctionator list", 1, true) and not visibleTexts():find("Default buy price", 1, true), "the Crafts tab is not showing alone")
   open("goblinomics", "vendor")
   check(sset.settingsGoblinTab == "vendor" and visibleTexts():find("List gear to use then vendor", 1, true), "OpenSettings did not select the Vendor tab")
   check(view.page == "settings", "a second OpenSettings must not leave the page")
@@ -7938,7 +7938,7 @@ do
     check(sset.candleWeeks == 200 and #popups == 0, "a longer weekly limit applies without asking")
     local days = sp.keys.candleDays.control
     PG.menu = nil
-    pickFromDropdown(reveal(sp, days), "30 days")
+    pickFromDropdown(reveal(sp, days), "30d")
     local pop = lastPopup()
     check(pop and pop.which == "AHLEDGER_PRICE_RETENTION", "a smaller daily limit should ask first")
     check(db.candles["900"][today - 400] ~= nil and (sset.candleDays or P.DEFAULT_DAYS) == P.DEFAULT_DAYS, "nothing is pruned or stored before Accept")
@@ -7946,7 +7946,7 @@ do
     StaticPopupDialogs["AHLEDGER_PRICE_RETENTION"].OnAccept(nil, pop.data)
     check(sset.candleDays == 30 and db.candles["900"][today - 400] == nil, "Accept should store the limit and prune")
     popups = {}
-    pickFromDropdown(reveal(sp, sp.keys.candleDays.control), "90 days")
+    pickFromDropdown(reveal(sp, sp.keys.candleDays.control), "90d")
     check(#popups == 0 and sset.candleDays == 90, "a larger limit applies directly")
     sset.candleDays, sset.candleWeeks = nil, nil
     db.candles["900"] = nil
@@ -8036,6 +8036,32 @@ do
         check(b and b.help and b.help.text == l.help, l.key .. ": the row has no (?) with its help line")
       end
       check(sp.tipDEAH and sp.tipDEAH.help, "the Disenchant AH row has no (?)")
+      -- the Period, Trend threshold and Low supply rows have a (?) as well: a (?) sits beside each of their controls
+      do
+        local want = { [A.L["Period"]] = false, [A.L["Trend threshold (%)"]] = false, [A.L["Low supply below (avg listed)"]] = false }
+        local function walk(f)
+          for _, c in ipairs({ f:GetChildren() }) do
+            if c.help == nil and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" and c.text then
+              for label in pairs(want) do
+                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, trend, volatility, volume and your sales."]
+                  or label == A.L["Trend threshold (%)"] and A.L["The change in percent from which the trend reads rising or falling."]
+                  or A.L["Fewer units than this on the AH, on average, count as low supply."]) then want[label] = true end
+              end
+            end
+            walk(c)
+          end
+        end
+        walk(sp.scroll:GetScrollChild())
+        for label, found in pairs(want) do check(found, "Settings > Tooltips: the " .. label .. " row has no (?)") end
+      end
+      -- the Item tooltip lines switch is on the Modules page too; searching its name gives one hit, not two
+      do
+        local named = 0
+        for _, h in ipairs((SE.Search(sp.index, "item tooltip lines"))) do
+          if h.text == "Item tooltip lines" then named = named + 1 end
+        end
+        check(named == 1, "searching Item tooltip lines should find the switch once, found it " .. named .. " times")
+      end
       for _, b in ipairs({ btns.verdict, btns.droppedBy, sp.tipDEAH }) do
         scrollTo(b)
         local hx, hy = b.help:GetCenter()
@@ -8586,7 +8612,7 @@ do
       A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
       PG.slash("/fal helpers")
       A.Print = oldPrint
-      check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal helpers in Goblinomics names it a Ledger-mode tab, got " .. tostring(printed[1]))
+      check((printed[1] or ""):find("Ledger tab", 1, true), "/fal helpers in Goblinomics names it a Ledger tab, got " .. tostring(printed[1]))
     else
       local crates, helpers, bags = visibleButton("Crates"), visibleButton("Helpers"), visibleButton("Bags")
       check(crates and helpers and bags and helpers:GetLeft() > crates:GetLeft() and helpers:GetLeft() < bags:GetLeft(),
@@ -8789,13 +8815,13 @@ do
   local sw = A.UI.ShoppingFrame()
   check(sw and sw:IsShown(), "Shopping list in the minimap menu did not open the window")
   if sw and sw:IsShown() then
-    check(visibleTexts():find("Nothing on the list", 1, true), "the empty window should say so")
+    check(visibleTexts():find("Nothing on the Shopping list", 1, true), "the empty window should say so")
     check(not sw.search:IsEnabled() and not sw.clear:IsEnabled(), "with nothing on the list Search on AH and Clear are greyed out")
     Sh.Add(db, 2589); Sh.Add(db, 14047); tickSeconds(0.3)
     local r1, r2 = sw.rows[1], sw.rows[2]
     check(r1:IsShown() and r2:IsShown() and not sw.rows[3]:IsShown(), "the window should show one row per item")
     check(r1.name:GetText():find("Linen Cloth", 1, true) and r2.name:GetText():find("Runecloth", 1, true), "rows show the names in the order they were added")
-    check(not visibleTexts():find("Nothing on the list", 1, true), "the empty text should go once there are items")
+    check(not visibleTexts():find("Nothing on the Shopping list", 1, true), "the empty text should go once there are items")
     check(not sw.hint, "the window has no help text any more")
     -- quantity, unit price and total
     check(r1.qty.edit:GetText() == "1" and r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(5500), "a row starts at one: unit price and total are the price")
@@ -8836,7 +8862,7 @@ do
     PG.clickFrame(sw.search)
     check(#PG.data.advancedSearches == before2, "a click on the greyed-out Search on AH must do nothing")
     clickName(r1, "shopping row (AH closed)")
-    check(#PG.chat == before + 1 and PG.chat[#PG.chat]:find("Auction House closed", 1, true), "a click with the AH closed should say so in the chat")
+    check(#PG.chat == before + 1 and PG.chat[#PG.chat]:find("AH closed", 1, true), "a click with the AH closed should say so in the chat")
     check(win:IsShown() == shown, "a click with the AH closed must not open another window")
     AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.5)
     check(sw.search:IsEnabled() and sw.search:GetText() == "Search on AH", "with the AH open Search on AH is on: " .. tostring(sw.search:GetText()))
@@ -8856,7 +8882,7 @@ do
     if not wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end; tickSeconds(0.5)
     local nx, ny = r2.name:GetCenter()
     PG.mouseMove(nx, PG.SH - ny); PG.clickAt(nx, ny, 2)
-    check(menuEntry(itemMenuRows(), "Remove from shopping list"), "a right-click on a row opens the item menu with Remove from shopping list")
+    check(menuEntry(itemMenuRows(), "Remove from Shopping list"), "a right-click on a row opens the item menu with Remove from Shopping list")
     PG.closeMenu()
     click(r1.remove, "shopping row x"); tickSeconds(0.3)
     check(not Sh.Has(db, 2589) and r1.name:GetText():find("Runecloth", 1, true) and not r2:IsShown(), "x should take the item off and close the gap")
@@ -8873,7 +8899,7 @@ do
     StaticPopup_Show = realShow
     check(popup and popup.which == "AHLEDGER_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
     StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
-    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the list", 1, true), "accepting Clear should empty the window")
+    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the Shopping list", 1, true), "accepting Clear should empty the window")
     check(not sw.search:IsEnabled(), "with the list empty Search on AH is greyed out")
     sw:Hide()
     PG.slash("/fal shopping"); tickSeconds(0.5)
@@ -9077,7 +9103,7 @@ do
       api.MultiSearchExact = nil
       local before = #PG.chat
       click(first, "AH panel row, no Auctionator search")
-      check(not win:IsShown() and #PG.chat == before + 1 and PG.chat[#PG.chat]:find("can't search the Auction House", 1, true),
+      check(not win:IsShown() and #PG.chat == before + 1 and PG.chat[#PG.chat]:find("can't search the AH", 1, true),
         "without Auctionator's search a row click should say so and leave the window closed")
       api.MultiSearchExact = oldSearch
       checkItemMenu(first, "AH panel row", first.e.itemID, { open = true })
@@ -9129,7 +9155,7 @@ do
       check(panel.hint:GetText():find("chance in", 1, true) and panel.hint:GetText():find("[", 1, true), "post hint lacks sale chance or confidence badge")
       -- price points from your own outcomes (PriceCurve): 2-3 lines with chance and net, the best marked
       local adv = panel.advice:IsShown() and panel.advice:GetText() or ""
-      check(adv:find("post: chance", 1, true), "post hint lacks the price points")
+      check(adv:find("post: sell chance", 1, true), "post hint lacks the price points")
       local _, points = adv:gsub("%d%%|r  |c%x+", "")
       check(points >= 2 and points <= 3, "post hint shows " .. points .. " price points, want 2-3")
       check(adv:find("best", 1, true), "no price point marked best")
@@ -9281,7 +9307,7 @@ do
         GameTooltip:Hide()
         click(rib, mode .. " shopping ribbon")
         check(panel.section.name:GetText() == "Shopping list" and panel.empty:IsShown()
-          and panel.empty:GetText():find("Nothing on the list", 1, true), mode .. ": the ribbon did not show the empty shopping list")
+          and panel.empty:GetText():find("Nothing on the Shopping list", 1, true), mode .. ": the ribbon did not show the empty shopping list")
         Sh.Add(db, 2589, "Linen Cloth"); Sh.SetQty(db, 2589, 3); tickSeconds(0.5)
         local r = panel.rows[1]
         check(r:IsShown() and r.name:GetText():find("Linen Cloth", 1, true) and r.kind:GetText():find("x3", 1, true)
@@ -9814,11 +9840,11 @@ do
       check(#fired == 0 and searched and searched[1] == "Not In Bags", "an expired posting whose item is not in the bags should search")
       r1.e = { itemID = 2589, kind = "expired", itemName = "Linen Cloth" }
       r1:GetScript("OnEnter")(r1)
-      check(tipText():find("Click put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
+      check(tipText():find("Click put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click search the AH", 1, true), "a sell-side row hover lacks its click lines")
       GameTooltip:Hide()
       r1.e = { itemID = 2589, kind = "sold", itemName = "Linen Cloth" }
       r1:GetScript("OnEnter")(r1)
-      check(tipText():find("Click search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
+      check(tipText():find("Click search the AH", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
       GameTooltip:Hide()
       click(panel.tabs[3], "AH panel Undercut tab")
       press({ itemID = 2589, itemName = "Linen Cloth", qty = 3 })
@@ -10825,7 +10851,7 @@ do
   local opens = opensOn()
   check(opens, "Opens on is missing from General in Ledger mode")
   check(opens:GetAlpha() == 1 and opens:IsEnabled(), "Opens on should be live in Ledger mode")
-  check(visibleTexts():find("Goblinomics mode", 1, true), "General lacks the Goblinomics mode switch")
+  check(visibleTexts():find("Goblinomics", 1, true), "General lacks the Goblinomics mode switch")
   local ledgerGap = topGap(sp.secs.general)
   check(ledgerGap and ledgerGap < 8, "General's first row should sit at the top")
   do
@@ -10842,7 +10868,7 @@ do
   sset.settingsGoblinTab = nil
   local modeCheck
   for _, e in ipairs(PG.frameOrder()) do
-    if e.f.box and e.f.tick and visible(e.f) and e.f.fs and e.f.fs:GetText() == "Goblinomics mode" then modeCheck = e.f end
+    if e.f.box and e.f.tick and visible(e.f) and e.f.fs and e.f.fs:GetText() == "Goblinomics" then modeCheck = e.f end
   end
   check(modeCheck, "General's Goblinomics mode check box is missing")
   click(modeCheck, "General Goblinomics mode"); tickSeconds(0.3); checkNoErrors("settings mode on")
@@ -10873,8 +10899,8 @@ do
   check(sp.section == "goblinomics" and sset.settingsSection == "goblinomics", "Goblinomics section not selected")
   local tabs = {
     { "Sniper", { "Default buy price", "Sniper budget", "max price age", "low-trust", "Mouse wheel" }, "sniper" },
-    { "Recommended", { "Min listed per day", "Stock cap", "Deals searched" }, "picks" },
-    { "Crafts", { "Crafts per list" }, "crafts" },
+    { "Deals", { "Min listed per day", "Default target", "Deals searched" }, "picks" },
+    { "Crafts", { "Crafts per Auctionator list" }, "crafts" },
     { "Vendor", { "use-then-vendor margin", "List gear to use then vendor" }, "vendor" },
     { "AH panel", { "Post hint" }, "ah" },
   }
@@ -10891,7 +10917,7 @@ do
         end
       end
       -- FAL-421: Sniper picks' min profit is the Min profit box on the Sniper tab, no Settings control
-      if tab[3] == "picks" then check(not t:find("min profit per unit", 1, true), "Recommended settings should not offer a min profit: " .. t) end
+      if tab[3] == "picks" then check(not t:find("min profit per unit", 1, true), "Deals settings should not offer a min profit: " .. t) end
       local gap = topGap(sp.secs.goblinomics)
       check(gap and gap < 8, "sub-tab " .. tab[1] .. ": first row should be the tab strip")
     end
@@ -11155,7 +11181,7 @@ do
   -- the mode on and it never comes back after turning the mode off (Reset to defaults: tests/modes.lua).
   do
     local s = A.UI.Settings()
-    local HINT = "<--- Goblinomics mode"
+    local HINT = "<--- Goblinomics"
     local keep = { goldTab = s.goldTab, settingsGoblinTab = s.settingsGoblinTab }
     local function fresh()
       A.Mode.Set(false); s.goblinHintSeen, s.goldTab, s.settingsGoblinTab = nil, nil, nil; A.Mode.Notify(); tickSeconds(0.3)
@@ -11241,9 +11267,9 @@ do
     scanned(3 * 3600, nil, 10 * 60)
     check(shows() == "Last scan 10 min", "last scan: the latest of the scans in minutes, got " .. shows())
     scanned(nil, 2 * 3600 + 59 * 60, 5 * 3600)
-    check(shows() == "Last scan 2 h", "last scan: a legacy full scan in whole hours, got " .. shows())
+    check(shows() == "Last scan 2h", "last scan: a legacy full scan in whole hours, got " .. shows())
     scanned(76 * 3600, nil, nil)
-    check(shows() == "Last scan 76 h", "last scan: 76 hours, got " .. shows())
+    check(shows() == "Last scan 76h", "last scan: 76 hours, got " .. shows())
     st.TimeOfLastReplicateScan = time() - 30; tickSeconds(16)
     check(shows() == "Last scan 0 min", "last scan: not read again while the window shows, got " .. shows())
     scanned(nil, nil, nil)
@@ -11261,7 +11287,7 @@ do
             s.goblinHintSeen = not hint or nil; A.Mode.Notify(); tickSeconds(0.3)
             local where = string.format("last scan %s %dx%d text %+d%s", skin, size[1], size[2], text, hint and " with the pointer" or "")
             local ls = win.lastScan
-            check(shows() == "Last scan 76 h", where .. ": not shown, got " .. shows())
+            check(shows() == "Last scan 76h", where .. ": not shown, got " .. shows())
             check((visible(win.gobHint) and true or false) == hint, where .. ": the pointer is not as set up")
             local r, gr, cr = rect(ls), rect(win.gob), rect(win.gear)
             local edge = gr[3]
@@ -11670,7 +11696,7 @@ do
           click(panel.listBtn, where .. " Shopping list")
           local msg = printed[1] or ""
           local got = PG.data.shoppingLists[L]
-          local said = tonumber(msg:match('^List ".-": (%d+) items'))
+          local said = tonumber(msg:match('^Auctionator list ".-": (%d+) items'))
           check(said or msg == "Nothing to add", where .. ": list button said " .. msg)
           if said then
             listed = listed + 1
@@ -12004,7 +12030,7 @@ do
   -- FAL-366: a right-click on a group row sends the group to an Auctionator shopping list named after it
   do
     local moveName = A.Market.NameOf(tonumber(moveKey))
-    local SEND = "Send to Auctionator shopping list"
+    local SEND = "Send to Auctionator list"
     local es = rightClickMenu(rowWhere(function(d) return d.id == gid end), "Raid prep group row")
     check(menuEntry(es, SEND), "the group row menu lacks \"" .. SEND .. "\"")
     PG.closeMenu()
@@ -12013,7 +12039,7 @@ do
     local said = table.concat(PG.chat, "\n", before + 1)
     local list = PG.data.shoppingLists["Raid prep"]
     check(moveName and list and #list == 1 and list[1]:find(moveName, 1, true), "the \"Raid prep\" Auctionator list should hold just the group's item, has " .. (list and #list or "nothing"))
-    check(said:find('1 items sent to Auctionator\'s "Raid prep" shopping list', 1, true), "the chat should say the group was sent: " .. said)
+    check(said:find('1 items sent to the Auctionator list "Raid prep"', 1, true), "the chat should say the group was sent: " .. said)
     pickEntry(rowWhere(function(d) return d.id == "all" end), "All watched row", SEND)
     local all = PG.data.shoppingLists["All watched"]
     check(all and #all == total, "the \"All watched\" list should hold every watched item, has " .. (all and #all or "nothing") .. " of " .. total)
@@ -12082,7 +12108,7 @@ do
   click(rowWhere(function(d) return d.id == "all" end), "All watched row (third)")
   tickSeconds(0.2)
 
-  -- FAL-481: All watched and Ungrouped, then My groups (the player's), then Default groups (the addon's, made by Watch these)
+  -- FAL-481: All watched and Ungrouped, then My groups (the player's), then Default groups (the addon's, made by Add to Watchlist)
   do
     local function names()
       local out = {}
@@ -12100,7 +12126,7 @@ do
     local herbs = Wt.Create(sset, "Herbs", "herb")
     Wt.Create(sset, "Mining", "ore")
     mv:Refresh(); tickSeconds(0.2)
-    check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs|Mining", "the groups Watch these makes should sit under Default groups, in stored order: " .. names())
+    check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs|Mining", "the groups Add to Watchlist makes should sit under Default groups, in stored order: " .. names())
     local head = headRow("My groups")
     check(head and head.head:GetText() == "MY GROUPS" and visibleTexts():find("DEFAULT GROUPS", 1, true), "the section headings should draw in capitals like the pane's other labels")
     local open = mv:Group()
@@ -12113,7 +12139,7 @@ do
     check(names() == "All watched|Ungrouped|#My groups|Targets mine|#Default groups|Herbs and flowers|Mining", "a renamed default group should stay under Default groups: " .. names())
     -- the shopping list menu works on a row of either section
     for _, id in ipairs({ mine, herbs }) do
-      check(menuEntry(rightClickMenu(rowWhere(function(d) return d.id == id end), "group row " .. id), "Send to Auctionator shopping list"),
+      check(menuEntry(rightClickMenu(rowWhere(function(d) return d.id == id end), "group row " .. id), "Send to Auctionator list"),
         "the group row menu should work in both sections")
       PG.closeMenu()
     end
@@ -12963,12 +12989,12 @@ do
       out = lines(function() PG.slash("/fal " .. c) end)
       check(count(out, offLine("Crafts")) == 1, "/fal " .. c .. " with Crafts off")
     end
-    -- Targets serve the Sniper too: /fal keep works while either is on
-    out = lines(function() PG.slash("/fal keep") end)
-    check(count(out, offLine("Crafts")) == 0 and #out > 0, "/fal keep with Crafts off but the Sniper on should list the targets")
+    -- Targets serve the Sniper too: /fal target works while either is on
+    out = lines(function() PG.slash("/fal target") end)
+    check(count(out, offLine("Crafts")) == 0 and #out > 0, "/fal target with Crafts off but the Sniper on should list the targets")
     M.Set("sniper", false)
-    out = lines(function() PG.slash("/fal keep") end)
-    check(count(out, offLine("Crafts")) == 1, "/fal keep with Crafts and the Sniper off")
+    out = lines(function() PG.slash("/fal target") end)
+    check(count(out, offLine("Crafts")) == 1, "/fal target with Crafts and the Sniper off")
     M.Set("sniper", true); M.Set("crafts", true)
   end
 
@@ -13092,7 +13118,7 @@ do
   check(not visible(view.tabs.bags), "the Bags tab should be gone at once")
   t = visibleTexts()
   check(t:find("Bags is off: no Bags tab", 1, true), "the Auction House panel's note should say it lost the Bags tab")
-  check(t:find("Auction House panel: no Bags tab", 1, true), "the Bags note should say what the panel loses")
+  check(t:find("AH panel: no Bags tab", 1, true), "the Bags note should say what the panel loses")
   click(visibleButton("Bags"), "Bags switch again"); tickSeconds(0.3)
   check(M.On("bags") and (not sset.modules or sset.modules.bags == nil), "the Bags switch did not turn the module back on")
   check(visible(view.tabs.bags), "the Bags tab did not return")
@@ -14382,7 +14408,7 @@ do
   check(f and f:IsShown() and f:GetAlpha() > 0.99, "alert card: a sale shows a card")
   check(f and f.title:GetText():find("Silk Cloth", 1, true) and f.title:GetText():find("x20", 1, true),
     "alert card: the item and its count in the title")
-  check(f and f.detail:GetText():find(U.Coins(38190), 1, true) and f.detail:GetText():find("mail in ~1 h", 1, true),
+  check(f and f.detail:GetText():find(U.Coins(38190), 1, true) and f.detail:GetText():find("mail in ~1h", 1, true),
     "alert card: the money and when it arrives")
   AL.OnBid(9102, 15000)
   A.Events.Dispatch(EV, 2, "Formula: Enchant Two-Handed Weapon - Major Intellect of the Long Name", 9102)
@@ -14717,17 +14743,22 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     end
     check(bars >= 2, "a query over several places drew " .. bars .. " bar(s)")
     -- a bar counts every match in its place, also those past the twelve hits kept
-    sp.search:SetText("s"); tickSeconds(0.1)
-    local all, beyond = {}, false
-    for _, rec in ipairs((SE.Search(sp.index, "s", 100000))) do local k = SE.SearchPlace(rec); all[k] = (all[k] or 0) + 1 end
-    for _, b in ipairs(sp.hits.bars) do
-      if b:IsVisible() then
-        local want = all[b.place.place]
-        check(b.count:GetText() == tostring(want), "bar " .. b.place.place .. " counts " .. tostring(b.count:GetText()) .. ", not its " .. tostring(want) .. " matches")
-        if want and want > #b.place.rows + (b.place.sec and 1 or 0) then beyond = true end
+    local beyond = false
+    for _, q in ipairs({ "s", "e", "a" }) do -- the twelve kept hits can end exactly at a place's last row: try another letter then
+      sp.search:SetText(q); tickSeconds(0.1)
+      local all = {}
+      for _, rec in ipairs((SE.Search(sp.index, q, 100000))) do local k = SE.SearchPlace(rec); all[k] = (all[k] or 0) + 1 end
+      for _, b in ipairs(sp.hits.bars) do
+        if b:IsVisible() then
+          local want = all[b.place.place]
+          check(b.count:GetText() == tostring(want), "bar " .. b.place.place .. " counts " .. tostring(b.count:GetText()) .. ", not its " .. tostring(want) .. " matches")
+          if want and want > #b.place.rows + (b.place.sec and 1 or 0) then beyond = true end
+        end
       end
+      if beyond then break end
     end
-    check(beyond, "the query 's' should leave some place with more matches than hits kept")
+    check(beyond, "a one-letter query should leave some place with more matches than hits kept")
+    sp.search:SetText("s"); tickSeconds(0.1)
     -- a '|' in a label is drawn as it is, not taken for an escape code
     local fake = { section = "look", text = "Fake|hold row" }
     sp.index[#sp.index + 1] = fake

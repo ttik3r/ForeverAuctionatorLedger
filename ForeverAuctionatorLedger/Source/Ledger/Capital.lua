@@ -312,9 +312,9 @@ end
 -- "~14 days" (nil: "-"), "<1 day" under a day; short: "~14 d", "<1 d".
 function CP.DaysText(d, short)
   if not d then return "-" end
-  if d < 1 then return short and L["<1 d"] or L["<1 day"] end
+  if d < 1 then return short and L["<1d"] or L["<1 day"] end
   local n = round(d)
-  if short then return "~" .. L["%s d"]:format(n) end
+  if short then return "~" .. L["%sd"]:format(n) end
   return "~" .. (n == 1 and L["%s day"] or L["%s days"]):format(n)
 end
 

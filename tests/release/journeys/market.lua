@@ -658,7 +658,7 @@ return {
       local A = P.A
       local pop = popups(P)
       local W, s = A.Watch, P.db().settings
-      local SEND = "Send to Auctionator shopping list"
+      local SEND = "Send to Auctionator list"
       local lists = P.PG.data.shoppingLists -- Auctionator's side
       local function send(groupName)
         P.rightClick({ text = groupName, within = mkt(P).groupList })
@@ -694,7 +694,7 @@ return {
       local chat = #P.PG.chat
       send(name)
       P.eq(namesOn(lists[name]), namesOf(items), "the list " .. name .. " holds exactly the group's items")
-      P.expect(said(chat):find(#items .. " items sent to Auctionator's \"" .. name .. "\" shopping list", 1, true), "the chat says what was sent", said(chat))
+      P.expect(said(chat):find(#items .. " items sent to the Auctionator list \"" .. name .. "\"", 1, true), "the chat says what was sent", said(chat))
       P.eq(A.Shopping.Count(P.db()), 0, "the Ledger Shopping list is left alone")
       P.look("watch group sent")
 
@@ -735,7 +735,7 @@ return {
       chat = #P.PG.chat
       send(name)
       P.eq(lists[name], nil, "the list is not made while the Auction House is open (Auctionator would open and search it)")
-      P.expect(said(chat):find("updates when you close the Auction House", 1, true), "the chat says when it updates", said(chat))
+      P.expect(said(chat):find("updates when you close the AH", 1, true), "the chat says when it updates", said(chat))
       P.ah(false)
       P.wait(1)
       P.eq(namesOn(lists[name]), namesOf(W.Items(s, g1.id)), "closing the Auction House updates the list")

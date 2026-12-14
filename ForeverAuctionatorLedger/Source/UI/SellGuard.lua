@@ -106,7 +106,7 @@ local function showTip(o)
   local tip = S.Tip(o, "ANCHOR_TOP")
   if not tip then return end
   tip:Title(L["Below what a vendor pays"], "red")
-  tip:Line(L["After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s."]:format(
+  tip:Line(L["Net of the AH cut (%s) and the deposit (%s), this posting pays %s. A vendor pays %s."]:format(
     U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), "white", true)
   tip:Line(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), "gold", true)
   tip:Line(L["Changing the item, price, quantity or duration locks Post again."], "white", true)

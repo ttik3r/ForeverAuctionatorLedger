@@ -39,20 +39,20 @@ return function(A, eq, fresh, NOW)
   } }
   db.owned["Other-Realm"] = { t = NOW - 9 * HOUR, list = { { auctionID = 9, itemID = 9, timeLeftSeconds = HOUR } } }
   login(false)
-  eq(printed[1], "2 auctions ended while you were away (sold or expired). Open your mailbox to see.", "ended line")
+  eq(printed[1], "2 postings ended while you were away (sold or expired). Open your mailbox to see.", "ended line")
   eq(printed[1]:find("sold") == printed[1]:find("%(sold or expired%)") + 1, true, "'sold' only inside the sold-or-expired note")
 
   -- ended before the last logout: not news again
   db.away[me] = NOW - 5 * HOUR
   login(false)
-  eq(printed[1], "1 auction ended while you were away (sold or expired). Open your mailbox to see.", "only what ended since logout")
+  eq(printed[1], "1 posting ended while you were away (sold or expired). Open your mailbox to see.", "only what ended since logout")
 
   -- ## both in one line
   db.away[me] = NOW - 10 * HOUR
   db.mailExpiry[me] = { t = NOW, mails = { sold(10000) } }
   login(false)
   eq(#printed, 1, "one line for both")
-  eq(printed[1], "1 sale waiting in your mailbox: " .. U.Coins(10000) .. ". 2 auctions ended while you were away (sold or expired). That may include those sales.", "both parts")
+  eq(printed[1], "1 sale waiting in your mailbox: " .. U.Coins(10000) .. ". 2 postings ended while you were away (sold or expired). That may include those sales.", "both parts")
 
   -- ## no owned snapshot: open postings after the logout
   db.owned[me] = nil

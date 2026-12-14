@@ -1,4 +1,4 @@
--- Goldmaking lists emptied by a threshold: Plan, Sniper results and Recommended show the active value in a second line.
+-- Goldmaking lists emptied by a threshold: Plan, Sniper results and Deals show the active value in a second line.
 return {
   name = "fal-398-empty-hints-gold",
   title = "A Plan emptied by Min profit shows the current Min profit",

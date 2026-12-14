@@ -404,7 +404,7 @@ end
 -- Returns items, err, stats, skipped (names not loaded yet).
 function LU.PushList(res)
   local H = A.History
-  if not (H and H.CanCreateShoppingList()) then return nil, L["Auctionator shopping lists are not available"] end
+  if not (H and H.CanCreateShoppingList()) then return nil, L["Auctionator lists are not available"] end
   local nameOf = A.Market.NameOf
   local specs, skipped = A.Crafting.ShoppingSpecs(res.buy or {}, nameOf)
   if skipped > 0 then for _, g in ipairs(res.buy) do if not nameOf(g.itemID) then A.Market.RequestName(g.itemID) end end end
@@ -451,7 +451,7 @@ function LU.Slash(arg)
       A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
         (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
     else
-      A.Print(L["shopping list not updated: %s"]:format(tostring(perr)))
+      A.Print(L["Auctionator list not updated: %s"]:format(tostring(perr)))
     end
   elseif #res.buy > 0 then
     A.Print(L["/fal levelup %s list puts the reagents on \"%s\""]:format(res.to, LU.LIST_NAME))

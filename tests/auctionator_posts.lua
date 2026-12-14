@@ -44,11 +44,11 @@ return function(A, eq, fresh, NOW)
   A.Print = function(m) said[#said + 1] = m end
   P.Import(hist())
   eq(count(AHLEDGER_DB.postings), 6, "ap imported posts stored")
-  eq(said[#said], "Auctionator posting history import done: 6 posts added, 0 already present, 4 unusable.", "ap summary")
+  eq(said[#said], "Auctionator posting history import done: 6 postings added, 0 already present, 4 unusable.", "ap summary")
   eq(AHLEDGER_DB.imports[1].source, "auctionator", "ap logged")
   P.Import(hist())
   eq(count(AHLEDGER_DB.postings), 6, "ap re-import adds nothing")
-  eq(said[#said], "Auctionator posting history import done: 0 posts added, 6 already present, 4 unusable.", "ap re-import summary")
+  eq(said[#said], "Auctionator posting history import done: 0 postings added, 6 already present, 4 unusable.", "ap re-import summary")
   eq(#AHLEDGER_DB.imports, 1, "ap re-import logs nothing")
   -- a grown history only adds the new post
   local h2 = hist(); table.insert(h2["1210"], { price = 400, quantity = 1, time = NOW - 10 })

@@ -25,7 +25,7 @@ BR.ADDONS = { "Journalator", "TradeSkillMaster", "Postal", "TradeSkillMaster_Mai
 BR.PROBLEMS = {
   { key = "error", label = L["A Lua error popped up"], en = "Lua error" },
   { key = "wrong", label = L["A number, price or profit looks wrong"], en = "Wrong number" },
-  { key = "missing", label = L["A sale, purchase, post or mail was not recorded"], en = "Not recorded" },
+  { key = "missing", label = L["A sale, purchase, posting or mail was not recorded"], en = "Not recorded" },
   { key = "layout", label = L["Text or a window looks wrong"], en = "Looks wrong" },
   { key = "nothing", label = L["A button, key or menu does nothing"], en = "Does nothing" },
   { key = "slow", label = L["Slow, or the game freezes"], en = "Slow" },

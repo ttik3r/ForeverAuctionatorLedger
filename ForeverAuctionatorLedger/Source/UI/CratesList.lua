@@ -55,12 +55,12 @@ function UI.CreateCratesList(parent, anchor)
         tip:Data(string.format("%d %s", b.qty, name), b.cost and U.Coins(b.cost, true) or L["no price"])
       end
       if r.favor then
-        tip:Line(r.favorSource == "learned" and L["A sealed crate gave you %d Merchant's Favor"]:format(r.favor)
-          or L["About %d Merchant's Favor (from guides; turn one in to learn the real amount)"]:format(r.favor), nil, true)
+        tip:Line(r.favorSource == "learned" and L["A sealed crate gave you %d Favor"]:format(r.favor)
+          or L["About %d Favor (from guides; turn one in to learn the real amount)"]:format(r.favor), nil, true)
       else
         tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
       end
-      tip:Hint("shift", L["put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST))
+      tip:Hint("shift", L["put the cheapest bundle on the Auctionator list \"%s\""]:format(F.CRATE_LIST))
     end,
     emptyText = CRATE_EMPTY })
   obj.list, obj.frame = list, box
@@ -89,7 +89,7 @@ function UI.CreateCratesList(parent, anchor)
       end
       if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
-      tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST))
+      tip:Hint("shift", L["put it on the Auctionator list \"%s\""]:format(F.WRIT_LIST))
     end,
     emptyText = WRIT_EMPTY })
   obj.writList = wlist
@@ -172,7 +172,7 @@ function UI.CreateCratesList(parent, anchor)
     self.rows = rows
     self:Sort()
     local status, tips = {}, {}
-    if held > 0 then tips[1] = L["You hold %d; Create shopping list puts their fills."]:format(held) end
+    if held > 0 then tips[1] = L["You hold %d; Create Auctionator list puts their fills."]:format(held) end
     local spec = {
       title = L["Crates"],
       status = status,
@@ -185,7 +185,7 @@ function UI.CreateCratesList(parent, anchor)
           L["Sale values are net of the AH cut; costs are what you pay."],
         } },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["put its fill on a shopping list"] },
+          { key = "shift", text = L["put its fill on the Auctionator list"] },
           { key = "right", text = L["open the item menu"] },
         } },
         { heading = L["Tips"], rows = tips },
@@ -206,7 +206,7 @@ function UI.CreateCratesList(parent, anchor)
     self.writRows = rows
     self:SortWrits()
     local status, tips = {}, {}
-    if held > 0 then tips[1] = L["You hold %d; Create shopping list puts their items."]:format(held) end
+    if held > 0 then tips[1] = L["You hold %d; Create Auctionator list puts their items."]:format(held) end
     local spec = {
       title = L["Crates"],
       status = status,
@@ -217,7 +217,7 @@ function UI.CreateCratesList(parent, anchor)
           L["Quantity comes from your quest log once you take it (1? until then)."],
         } },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["put its items on a shopping list"] },
+          { key = "shift", text = L["put its items on the Auctionator list"] },
           { key = "right", text = L["open the item menu"] },
         } },
         { heading = L["Tips"], rows = tips },

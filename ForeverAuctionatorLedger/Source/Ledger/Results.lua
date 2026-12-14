@@ -174,11 +174,11 @@ function RS.Action(inp)
       U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
   end
   if tips(e.long, e.short) then
-    return "longer", L["24 h postings sold %s, 2 h and 8 h ones %s"]:format( pct(e.long.sellThrough),
+    return "longer", L["24h postings sold %s, 2h and 8h ones %s"]:format( pct(e.long.sellThrough),
       pct(e.short.sellThrough)), V
   end
   if tips(e.under, e.above) then
-    return "lower", L["Sold %s when posted at or under market, %s above it"]:format( pct(e.under.sellThrough),
+    return "lower", L["Sold %s when posted at or under market value, %s above it"]:format( pct(e.under.sellThrough),
       pct(e.above.sellThrough)), V
   end
   local why = RS.StopReason(it)

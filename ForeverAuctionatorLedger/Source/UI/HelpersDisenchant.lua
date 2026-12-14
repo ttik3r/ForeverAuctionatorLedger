@@ -34,7 +34,7 @@ function UI.CreateDisenchantingHelper(parent)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
     if not tip then return end
     tip:Title(L["Disenchanting"])
-    tip:Line(L["What you disenchanted in the range, for the character picked in Filters. Values are at your faction's Auction House: Materials got at the prices when you got them, Worth now at today's."], nil, true)
+    tip:Line(L["What you disenchanted in the range, for the character picked in Filters. Values are at your faction's AH: Materials got at the prices when you got them, Worth now at today's."], nil, true)
     tip:Line(L["Disenchants are kept for a year."], "dim", true)
     tip:Show()
   end)

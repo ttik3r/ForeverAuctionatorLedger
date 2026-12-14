@@ -42,15 +42,15 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "held", label = L["Held"] },
     { key = "counted", label = L["Counted"] },
     { key = "cost", label = L["At cost"] },
-    { key = "market", label = L["Market value"] },
-    { key = "value", label = L["Net value (14-day median)"] },
+    { key = "market", label = L["Latest price"] },
+    { key = "value", label = L["Market value"] },
     { key = "pl", label = L["Unrealised P/L"] },
     { key = "turn", label = L["Days to turn"] },
     { key = "under", label = L["Underwater"] },
   }, 22)
   -- What each label's qualifier says, as a tooltip on its row.
-  for key, text in pairs({ held = L["Bags, bank, mail, auctions"], counted = L["Price and cost known"], market = L["Latest price"],
-    turn = L["Weighted by gold"], under = L["Market under break-even"] }) do
+  for key, text in pairs({ held = L["Bags, bank, mail, postings"], counted = L["Price and cost known"], market = L["Held units at the latest price"], value = L["14-day median, net"],
+    turn = L["Weighted by gold"], under = L["Market value under break-even"] }) do
     local row = kv[key]
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
@@ -82,7 +82,7 @@ function UI.BuildCapital(page, ctx, section, H)
       t:Data(L["Units held"], tostring(r.qty))
       t:Data(L["Items"], tostring(r.items))
       if r.costUnknownQty > 0 then t:Data(L["Units with no known cost"], tostring(r.costUnknownQty)) end
-      if r.unpricedQty > 0 then t:Data(L["Units with no market price"], tostring(r.unpricedQty)) end
+      if r.unpricedQty > 0 then t:Data(L["Units with no market value"], tostring(r.unpricedQty)) end
       t:Hint("click", L["show only this character"])
     end })
   charList.frame:SetPoint("TOPLEFT", byChar, "TOPLEFT", 0, -22)
@@ -100,7 +100,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "itemName", title = L["Item"], weight = 1, firstAsc = true, kind = "item" },
     { key = "held", drop = 4, title = L["Held"], width = 44, align = "RIGHT", text = function(r) return tostring(r.held) end },
     { key = "unitCost", title = L["Cost"], width = 60, align = "RIGHT", text = function(r) return money(r.unitCost) end },
-    { key = "latest", drop = 3, title = L["Market"], width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
+    { key = "latest", drop = 3, title = L["Latest"], width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
     { key = "marketNet", drop = 2, title = L["Net"], width = 60, align = "RIGHT", text = function(r) return money(r.marketNet) end },
     { key = "value", title = L["Value"], width = 66, align = "RIGHT",
       text = function(r) return r.value and (r.counted and unit(r.value) or dim(unit(r.value))) or dim("-") end },
@@ -126,8 +126,8 @@ function UI.BuildCapital(page, ctx, section, H)
       t:Data(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.CoinsShort(r.unitCost), A.Cost.SOURCE_LABEL[r.costSource] or "?")
         or L["unknown"])
       if r.market then
-        t:Data(L["Market value (latest)"], U.CoinsShort(r.latest))
-        t:Data(L["14-day median, net"], U.CoinsShort(r.marketNet))
+        t:Data(L["Latest price"], U.CoinsShort(r.latest))
+        t:Data(L["Market value (14-day median)"], U.CoinsShort(r.marketNet))
       end
       if not r.counted then t:Warn(r.market and L["Not counted: no cost"] or L["Not counted: no price"]) end
       if r.days then
@@ -136,10 +136,10 @@ function UI.BuildCapital(page, ctx, section, H)
       end
       if r.breakEven then
         t:Data(L["Break-even"], U.CoinsShort(r.breakEven))
-        t:Line(L["Recovers the cost after the %d%% cut and %s expected deposit loss (%d%% sell chance)."]:format(
+        t:Line(L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss (%d%% sell chance)."]:format(
           math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "white", true)
       end
-      if r.underwater then t:Line(L["Underwater: %s lost if sold at market now."]:format(U.CoinsShort(r.atRisk)), "red") end
+      if r.underwater then t:Line(L["Underwater: %s lost if sold at market value now."]:format(U.CoinsShort(r.atRisk)), "red") end
       if r.bucket then t:Data(L["Aging"], r.bucket) end
     end })
   cs.itemList = itemList

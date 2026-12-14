@@ -270,19 +270,19 @@ end
 -- Searches the Auction House for an item by its exact name on Auctionator's Shopping tab (the AH must be open). A search
 -- that cannot run says why in chat; it never opens another window.
 function UI.SearchOnAH(name)
-  if not UI.AHOpen() then return A.Print(L["can't search the Auction House: %s"]:format(L["Auction House closed"])) end
+  if not UI.AHOpen() then return A.Print(L["can't search the AH: %s"]:format(L["AH closed"])) end
   if type(name) ~= "string" or name == "" then return A.Print(L["item name not loaded"]) end
   local ok, why = A.History.SearchExact({ name })
-  if not ok then A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
+  if not ok then A.Print(L["can't search the AH: %s"]:format(tostring(why))) end
 end
 
 -- After sending a named list: what happened on Auctionator's side, when it is not in sync yet.
 local function shoppingSyncNote(why, listName)
   if not why then return end
   if why == A.History.WAIT_AH then
-    return A.Print(L["Auctionator's \"%s\" list updates when you close the Auction House"]:format(listName))
+    return A.Print(L["Auctionator list \"%s\" updates when you close the AH"]:format(listName))
   end
-  A.Print(L["shopping list not saved: %s"]:format(tostring(why)))
+  A.Print(L["Auctionator list not saved: %s"]:format(tostring(why)))
 end
 
 -- Puts the item on the Ledger's shopping list (Ledger/Shopping.lua), or takes it off when it is on it. name: the item's
@@ -293,11 +293,11 @@ function UI.ToggleShoppingItem(itemID, name)
   local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
     S.Remove(db, itemID)
-    return A.Print(L["%s taken off the shopping list"]:format(label))
+    return A.Print(L["%s taken off the Shopping list"]:format(label))
   end
   local added, why = S.Add(db, itemID, real)
-  if added == nil then return A.Print(L["%s: not added to the shopping list: %s"]:format(label, tostring(why))) end
-  A.Print(L["%s added to the shopping list (/fal shopping opens it)"]:format(label))
+  if added == nil then return A.Print(L["%s: not added to the Shopping list: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the Shopping list (/fal shopping opens it)"]:format(label))
 end
 
 UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
@@ -310,7 +310,7 @@ UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its
 function UI.SendToShoppingList(listName, keys, confirmed)
   local S = A.Shopping
   if S.OwnList(listName) then
-    return A.Print(L["shopping list not saved: %s"]:format(L["that name is used by the Ledger's own list"]))
+    return A.Print(L["Auctionator list not saved: %s"]:format(L["that name is used by the Shopping list"]))
   end
   local specs, skipped, seen = {}, 0, {}
   for _, key in ipairs(keys) do
@@ -323,7 +323,7 @@ function UI.SendToShoppingList(listName, keys, confirmed)
     end
   end
   if #specs == 0 then
-    return A.Print(L["nothing to send to the shopping list \"%s\": no item with a loaded name"]:format(listName))
+    return A.Print(L["nothing to send to the Auctionator list \"%s\": no item with a loaded name"]:format(listName))
   end
   local db = A.DB.Get()
   if not confirmed and not S.WasSent(db, listName) and A.History.ShoppingListExists(listName) ~= false then
@@ -332,8 +332,8 @@ function UI.SendToShoppingList(listName, keys, confirmed)
     return
   end
   local ok, why = S.SendList(db, listName, specs)
-  if not ok and why ~= A.History.WAIT_AH then return A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
-  A.Print(L["%d items sent to Auctionator's \"%s\" shopping list"]:format(#specs, listName))
+  if not ok and why ~= A.History.WAIT_AH then return A.Print(L["Auctionator list not saved: %s"]:format(tostring(why))) end
+  A.Print(L["%d items sent to the Auctionator list \"%s\""]:format(#specs, listName))
   if skipped > 0 then A.Print(L["%d skipped: item names not loaded yet"]:format(skipped)) end
   shoppingSyncNote(why, listName)
 end
@@ -367,7 +367,7 @@ function UI.AddItemEntries(root, itemID, opts)
   local name = (opts and opts.name) or A.Market.NameOf(itemID)
   if A.Modules.On("shopping") then
     local on = A.Shopping.Has(A.DB.Get(), itemID)
-    root:CreateButton(on and L["Remove from shopping list"] or L["Add to shopping list"], function()
+    root:CreateButton(on and L["Remove from Shopping list"] or L["Add to Shopping list"], function()
       UI.ToggleShoppingItem(itemID, name)
     end)
   end
@@ -375,13 +375,13 @@ function UI.AddItemEntries(root, itemID, opts)
   if market then
     local key = tostring(itemID)
     local pinned = UI.ItemWatched(itemID)
-    root:CreateButton(pinned and L["Remove from Market watch"] or L["Add to Market watch"], function()
+    root:CreateButton(pinned and L["Remove from Watchlist"] or L["Add to Watchlist"], function()
       A.Market.TogglePin(UI.Settings(), key, A.DB.Get(), time())
       A.Data.Changed()
     end)
   end
   local open = UI.AHOpen()
-  local search = root:CreateButton(open and L["Search on the AH now"] or L["Search on the AH now (Auction House closed)"], function()
+  local search = root:CreateButton(open and L["Search on the AH now"] or L["Search on the AH now (AH closed)"], function()
     UI.SearchOnAH(name)
   end)
   if not open and search and search.SetEnabled then search:SetEnabled(false) end

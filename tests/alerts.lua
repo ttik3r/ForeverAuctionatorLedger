@@ -37,7 +37,7 @@ return function(A, eq, fresh, NOW)
   local c = cards[1] or {}
   eq(c.kind, "sold", "sold: kind"); eq(c.name, "Silk Cloth", "sold: the event's item name")
   eq(c.count, 20, "sold: the auction's quantity"); eq(c.itemID, 4306, "sold: item id for the icon")
-  eq(c.detail, ("%s · mail in ~1 h"):format(U.Coins(38190)),
+  eq(c.detail, ("%s · mail in ~1h"):format(U.Coins(38190)),
     "sold: buyout less the faction cut (5%, rounded down once)")
   eq(played[1], 891, "sold: the coin sound")
   eq(noticesOf("Silk Cloth"), 1, "sold: the sale notice is kept for the sale time")
@@ -46,14 +46,14 @@ return function(A, eq, fresh, NOW)
   own({ { auctionID = 77, itemID = 4306, qty = 20, buyout = 40200, status = 0 } })
   post(5, { auctionID = 77, ah = "blackwater" })
   A.Events.Dispatch(EV, 4, "Silk Cloth", 77)
-  eq(cards[1] and cards[1].detail, ("%s · mail in ~1 h"):format(U.Coins(34170)),
+  eq(cards[1] and cards[1].detail, ("%s · mail in ~1h"):format(U.Coins(34170)),
     "sold at Blackwater: the 15% cut")
 
   reset()
   post(6, { auctionID = 78, qty = 5, unit = 1000 })
   A.Events.Dispatch(EV, 4, "Silk Cloth", 78)
   eq(cards[1] and cards[1].count, 5, "sold, no snapshot: the posting's quantity")
-  eq(cards[1] and cards[1].detail, ("%s · mail in ~1 h"):format(U.Coins(4750)),
+  eq(cards[1] and cards[1].detail, ("%s · mail in ~1h"):format(U.Coins(4750)),
     "sold, no snapshot: unit x quantity less the cut")
 
   reset()
@@ -179,12 +179,12 @@ return function(A, eq, fresh, NOW)
   cheapest = 500
   AL.CheckUndercuts(verdict)
   eq(#cards, AL.MAX_UNDERCUT + 1, "many undercuts: capped, plus one card for the rest")
-  eq(cards[#cards] and cards[#cards].name, ("%s more auctions"):format(4), "many undercuts: the rest counted")
+  eq(cards[#cards] and cards[#cards].name, ("%s more postings"):format(4), "many undercuts: the rest counted")
   eq(cards[#cards] and cards[#cards].icon, AL.MORE_ICON, "many undercuts: the count card has its own icon")
   eq(cards[#cards] and cards[#cards].detail, nil, "many undercuts: the count card has no line of its own")
   cheapest = 400; cards = {}
   AL.CheckUndercuts(verdict)
-  eq(cards[#cards] and cards[#cards].name, ("%s more auctions"):format(4), "many undercuts again: the rest counted")
+  eq(cards[#cards] and cards[#cards].name, ("%s more postings"):format(4), "many undercuts again: the rest counted")
   eq(#played, 1, "many undercuts: one sound")
 
   -- ## An Auctionator scan: an item's lowest price under your own lowest for it. The rows hold your listings too.

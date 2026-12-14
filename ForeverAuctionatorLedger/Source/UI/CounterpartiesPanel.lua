@@ -32,7 +32,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
 
   -- ## Durations
   local du = section("durations")
-  H.subheading(du, L["Sell-through by posting duration"], 0, 0)
+  H.subheading(du, L["Sale rate by posting duration"], 0, 0)
   local function rate(r)
     if not r.sellThrough then return S.Color("-", "dim") end
     return S.Color(pctText(r.sellThrough), r.sellThrough >= 0.5 and "green" or r.sellThrough >= 0.25 and "orange" or "red")
@@ -43,7 +43,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "expired", title = L["Expired"], width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.expired) end },
     { key = "cancelled", title = L["Cancelled"], width = 70, align = "RIGHT", nosort = true, text = function(r) return tostring(r.cancelled) end },
     { key = "lost", title = L["Lost"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
-    { key = "st", title = L["Sell-through"], width = 90, align = "RIGHT", nosort = true, text = rate },
+    { key = "st", title = L["Sale rate"], width = 90, align = "RIGHT", nosort = true, text = rate },
   }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = L["No postings in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
     emptyAction = UI.ShowAllAction({ range = true }) })
   dlist.frame:SetPoint("TOPLEFT", du, "TOPLEFT", 0, -24)
@@ -66,7 +66,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   local ilist = UI.CreateList(ibox, {
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "total", title = L["Units"], width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.total) end },
-    itemCol(1, L["2 h"]), itemCol(2, L["8 h"]), itemCol(3, L["24 h"]),
+    itemCol(1, L["2h"]), itemCol(2, L["8h"]), itemCol(3, L["24h"]),
   }, { id = "counterparties.items", sortKey = "none", rowH = 26, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No items in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }),
     onTooltip = function(r, t)
@@ -81,8 +81,8 @@ function UI.BuildCounterparties(page, ctx, section, H)
   ilist.frame:SetPoint("BOTTOMRIGHT", ibox, "BOTTOMRIGHT", 0, 0)
   function du.Refresh()
     local d = data("ByDuration")
-    local note = L["Units by posting duration.\nSell-through: the share that sold. Cancels don't count.\nLost: never resolved.\nSales with no matching posting are left out."]
-    if A.Mode.Pro() then note = note .. "\n" .. L["Sell-through = sold / (sold + expired + lost)"] end
+    local note = L["Units by posting duration.\nSale rate: the share that sold. Cancels don't count.\nLost: never resolved.\nSales with no matching posting are left out."]
+    if A.Mode.Pro() then note = note .. "\n" .. L["Sale rate = sold / (sold + expired + lost)"] end
     duNote:SetText(note)
     local rows = {}
     for i, r in ipairs(d.durations) do rows[i] = r end
@@ -136,7 +136,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   function page:ExtraHead(key)
     if key == "durations" then
       local best = bestDuration()
-      return best and L["%s h"]:format(best.hours) or "-", best and "text" or "dim"
+      return best and L["%sh"]:format(best.hours) or "-", best and "text" or "dim"
     elseif key == "buyers" then
       local r = data("Buyers")
       return tostring(r.distinct), r.distinct > 0 and "text" or "dim"
@@ -146,7 +146,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   function page:ExtraDetail(key, st)
     if key == "durations" then
       local best = bestDuration()
-      return best and L["best sell-through %s at %s h"]:format(pctText(best.sellThrough), best.hours) or ""
+      return best and L["best sale rate %s at %sh"]:format(pctText(best.sellThrough), best.hours) or ""
     elseif key == "buyers" then
       return H.plural(data("Buyers").distinct, L["buyer"], L["buyers"]) .. ", " .. H.plural(data("Sellers").distinct, L["seller"], L["sellers"])
     end

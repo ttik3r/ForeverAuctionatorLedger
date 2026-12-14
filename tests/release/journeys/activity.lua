@@ -58,7 +58,7 @@ J[#J + 1] = {
     P.eq(P.view().page, "activity", "the Activity tab opens its page")
     local pg = activity(P)
     P.look("activity ah")
-    P.see("Auction House"); P.see("Other"); P.see("Search items"); P.see("Add entry"); P.see("Group by: None")
+    P.see("AH"); P.see("Other"); P.see("Search items"); P.see("Add entry"); P.see("Group by: None")
     for _, k in ipairs({ "Sold", "Bought", "Posted", "Expired", "Cancelled" }) do P.see(k) end
     for _, h in ipairs({ "WHEN", "TYPE", "ITEM", "QTY", "UNIT", "AMOUNT", "CHARACTER" }) do P.see(h) end
     P.notSee("FLIP", "Ledger mode has no Flip column")

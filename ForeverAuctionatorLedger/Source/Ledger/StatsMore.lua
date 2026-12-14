@@ -580,8 +580,8 @@ end
 --   (expiry records with lost = true), cancelled = pulled back by you. sellThrough =
 --   Rate.SaleRate(sold, expired + lost); cancelled units do not count against it. nil when nothing resolved.
 SM.TOP_ITEMS = 8
-SM.DURATIONS = { { code = 1, hours = 2, label = A.L["2 hours"] }, { code = 2, hours = 8, label = A.L["8 hours"] },
-  { code = 3, hours = 24, label = A.L["24 hours"] } }
+SM.DURATIONS = { { code = 1, hours = 2, label = A.L["2h"] }, { code = 2, hours = 8, label = A.L["8h"] },
+  { code = 3, hours = 24, label = A.L["24h"] } }
 
 local function newDur() return { sold = 0, expired = 0, cancelled = 0, lost = 0 } end
 local function finishDur(d)
@@ -651,7 +651,7 @@ end
 -- / AH filters (extra) apply to the AH only, as in Activity > Other.
 function SM.GoldFlow(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
-  local rows = { { key = "ah", label = A.L["Auction house"], color = "catAh", inn = T.inflow, out = T.outflow, net = T.net,
+  local rows = { { key = "ah", label = A.L["AH"], color = "catAh", inn = T.inflow, out = T.outflow, net = T.net,
     count = T.soldCount + T.purchaseCount + T.postCount + T.cancelFeeCount } }
   local by = {}
   for _, k in ipairs(A.Other.KINDS) do

@@ -23,7 +23,7 @@ end
 
 local SW, SH = PG.SW, PG.SH
 local SOLD = { kind = "sold", name = "Stranglekelp", count = 7,
-  detail = U.Coins(275) .. " · mail in ~1 h" }
+  detail = U.Coins(275) .. " · mail in ~1h" }
 local LONG = { kind = "undercut", name = "Cenarion Hold Dragonscale Leggings of the Whale of the Long Night",
   detail = "Your auction was undercut by a very long explanation that has to wrap onto a second line of the card" }
 local WON = { kind = "won", name = "Silk Cloth", count = 20, detail = "In your mailbox" }

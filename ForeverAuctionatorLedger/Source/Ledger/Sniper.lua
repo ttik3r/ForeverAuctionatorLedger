@@ -171,7 +171,7 @@ end
 
 local function guard()
   if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
-  if not S.Ready() then return false, L["Auction House is closed"] end
+  if not S.Ready() then return false, L["AH is closed"] end
   return true
 end
 
@@ -236,7 +236,7 @@ end
 function S.Set(itemID, opts)
   if not isID(itemID) then return false, L["invalid item"] end
   local e = find(itemID)
-  if not e then return false, L["not in the list"] end
+  if not e then return false, L["not on My list"] end
   local before = copyEntry(e)
   local err = apply(e, opts)
   if err then
@@ -248,7 +248,7 @@ end
 
 function S.Remove(itemID)
   local _, i = find(itemID)
-  if not i then return false, L["not in the list"] end
+  if not i then return false, L["not on My list"] end
   table.remove(store(), i)
   return true
 end
@@ -628,7 +628,7 @@ function S.CanAfford(total, money, reserve)
   if total <= money - reserve then return true end
   local u = A.Util
   if reserve > 0 then
-    return false, L["costs %s, you have %s and keep %s back"]:format(u.CoinsShort(total), u.CoinsShort(money), u.CoinsShort(reserve))
+    return false, L["costs %s, you have %s and a reserve of %s"]:format(u.CoinsShort(total), u.CoinsShort(money), u.CoinsShort(reserve))
   end
   return false, L["costs %s, you have %s"]:format(u.CoinsShort(total), u.CoinsShort(money))
 end
@@ -772,8 +772,8 @@ function S.Buy(hit, qty)
   if not ok then return false, why end
   if type(hit) ~= "table" or not isID(hit.itemID) then return false, L["invalid listing"] end
   local thr = isMoney(hit.threshold) and hit.threshold or nil
-  if not thr then return false, L["listing has no threshold"] end
-  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the threshold"] end
+  if not thr then return false, L["listing has no Buy at price"] end
+  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the Buy at price"] end
   if hit.commodity then
     if pending then return false, L["a purchase is already pending"] end
     local maxQty = isMoney(hit.qty) and hit.qty or 1
@@ -790,7 +790,7 @@ function S.Buy(hit, qty)
     return true, L["waiting for the price"]
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, L["listing has no buyout"] end
-  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the threshold"] end
+  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the Buy at price"] end
   if pending and pending.kind ~= "item" then return false, L["a purchase is already pending"] end
   local gok, gwhy, gkind = S.CheckBuy(hit.itemID, isMoney(hit.qty) and hit.qty or 1, hit.buyout, false)
   if not gok then return false, gwhy, gkind end
@@ -829,7 +829,7 @@ local function expireItemPending()
     pending = nil
     unstash(p)
     fire("purchase")
-    return p.status == "waiting" and L["no answer from the Auction House"] or L["quote expired"]
+    return p.status == "waiting" and L["no answer from the AH"] or L["quote expired"]
   end
   return nil
 end

@@ -82,12 +82,12 @@ local IMPORTS = {
     run = function(done) A.JImport.Run(done) end,
     summary = function(st)
       return L["%s, %s, %s, %s added"]:format(count(st.sales, L["sale"], L["sales"]), count(st.purchases, L["purchase"], L["purchases"]),
-        count(st.postings, L["posting"], L["postings"]), count(st.failures, L["failed auction"], L["failed auctions"]))
+        count(st.postings, L["posting"], L["postings"]), count(st.failures, L["failed posting"], L["failed postings"]))
     end },
   { key = "posting", label = L["Posting history"],
     available = function() return (A.AuctionatorPosts.Available()) and not A.AuctionatorPosts.running end,
     run = function(done) A.AuctionatorPosts.Run(done) end,
-    summary = function(st) return L["%s added"]:format(count(st.postings, L["post"], L["posts"])) end },
+    summary = function(st) return L["%s added"]:format(count(st.postings, L["posting"], L["postings"])) end },
 }
 Setup.IMPORTS = IMPORTS
 

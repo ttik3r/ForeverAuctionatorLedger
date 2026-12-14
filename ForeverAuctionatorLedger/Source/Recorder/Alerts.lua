@@ -82,7 +82,7 @@ function AL.SoldCard(db, char, name, auctionID)
   local gross = o and o.buyout and o.buyout > 0 and o.buyout or (p and p.unit and count and p.unit * count) or nil
   local net = gross and A.Market.AfterCut(gross, p and p.ah)
   return { kind = "sold", name = name, itemID = (o and o.itemID) or (p and p.itemID), link = (o and o.link) or (p and p.link),
-    count = count, detail = net and L["%s · mail in ~1 h"]:format(U.Coins(net))
+    count = count, detail = net and L["%s · mail in ~1h"]:format(U.Coins(net))
       or L["In your mailbox in about an hour"] }
 end
 
@@ -171,7 +171,7 @@ function AL.UndercutCards(db, char, verdictFn)
     end
   end
   if more > 0 then
-    cards[#cards + 1] = { kind = "undercut", name = L["%s more auctions"]:format(more), icon = AL.MORE_ICON }
+    cards[#cards + 1] = { kind = "undercut", name = L["%s more postings"]:format(more), icon = AL.MORE_ICON }
   end
   return cards
 end

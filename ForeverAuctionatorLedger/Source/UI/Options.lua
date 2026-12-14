@@ -11,7 +11,7 @@ local NAME = "Forever Auctionator Ledger"
 
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AHLEDGER = NAME
-BINDING_NAME_AHLEDGER_TOGGLE = L["Open or close the ledger window"]
+BINDING_NAME_AHLEDGER_TOGGLE = L["Open or close the Ledger window"]
 BINDING_NAME_AHLEDGER_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
 BINDING_NAME_AHLEDGER_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
 BINDING_NAME_AHLEDGER_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
@@ -60,7 +60,7 @@ function O.Build(panel)
   gcb:SetPoint("TOPLEFT", 12, -106)
   local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
-  gcl:SetText(L["Goblinomics mode"])
+  gcl:SetText(L["Goblinomics"])
   gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
   A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
 

@@ -48,7 +48,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       tip = S.TipOn(tip)
       tip:Line(" ")
       tip:Line(L["Disenchant value at the %s: %s net"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true)), "gold")
-      tip:Line(L["Value = material price x chance to sell in a day - deposit lost"], nil, true)
+      tip:Line(L["Value = material price x sell chance in a day - deposit lost"], nil, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
         if not name then M.RequestName(m.id); name = L["Item %s"]:format(m.id) end
@@ -63,8 +63,8 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
-      tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
-      tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
+      tip:Hint("right", L["Shopping list, Watchlist, keep or ignore"])
+      tip:Hint("shift", L["put it on the Auctionator list \"%s\""]:format(DD.LIST_NAME))
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -122,7 +122,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["add to a shopping list"] },
+          { key = "shift", text = L["add to the Shopping list"] },
           { key = "right", text = L["open the item menu"] },
         } },
       },

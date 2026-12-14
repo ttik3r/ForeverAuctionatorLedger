@@ -653,7 +653,7 @@ function P.FromCrates(rows, ctx)
         local id = r.crateID
         local c = A.CrateData and A.CrateData.CRATES[id]
         local function whyIn(L)
-          return L["Fill %s each · %d Merchant's Favor%s worth %s · buys recipes you can learn that cost more on the AH"]:format(
+          return L["Fill %s each · %d Favor%s worth %s · buys recipes you can learn that cost more on the AH"]:format(
             U.CoinsShort(math.floor(per + 0.5)), n * favor, est and L[" (est.)"] or "", U.CoinsShort(value))
         end
         -- the name without "Waylaid Crate:" (the Action column says it): a crate's full name is wider than the Item column

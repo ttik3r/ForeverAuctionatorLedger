@@ -185,7 +185,7 @@ return function(A, eq, fresh, NOW)
   Mode.Set(true)
   db.settings.watchGroups[1].items = { "1", "2" }
   A.Settings.Reset(db.settings)
-  eq(Mode.Pro(), true, "Reset settings keeps Goblinomics mode")
+  eq(Mode.Pro(), true, "Reset settings keeps Goblinomics")
   eq(#A.Market.WatchItems(db.settings), 2, "Reset settings keeps the watch groups")
   A.Settings.Reset(db.settings, true)
   eq(Mode.Pro(), false, "Reset everything is Ledger mode")
@@ -234,8 +234,8 @@ return function(A, eq, fresh, NOW)
   local out = {}
   local realPrint = A.Print
   A.Print = function(m) out[#out + 1] = m end
-  A.SlashHandler("pro on"); eq(Mode.Pro(), true, "/fal pro on"); eq(out[#out], "Goblinomics mode on", "pro on confirms")
-  A.SlashHandler("pro"); eq(Mode.Pro(), false, "/fal pro toggles off"); eq(out[#out], "Goblinomics mode off", "pro off confirms")
+  A.SlashHandler("pro on"); eq(Mode.Pro(), true, "/fal pro on"); eq(out[#out], "Goblinomics on", "pro on confirms")
+  A.SlashHandler("pro"); eq(Mode.Pro(), false, "/fal pro toggles off"); eq(out[#out], "Goblinomics off", "pro off confirms")
   A.SlashHandler("pro"); eq(Mode.Pro(), true, "/fal pro toggles on")
   A.SlashHandler("pro off"); eq(Mode.Pro(), false, "/fal pro off")
   A.SlashHandler("pro maybe"); eq(Mode.Pro(), false, "/fal pro with nonsense changes nothing"); eq(out[#out]:find("/fal pro on", 1, true) ~= nil, true, "pro usage")
@@ -259,7 +259,7 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
   fresh()
 
-  -- FAL-290: Goblinomics while the Auction House is open (settings.ahGoblinomics, off by default)
+  -- FAL-290: Goblinomics while the AH is open (settings.ahGoblinomics, off by default)
   local function openAH() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
   local function closeAH() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   eq(AHLEDGER_DB.settings.ahGoblinomics, nil, "the AH switch is off in a fresh save")

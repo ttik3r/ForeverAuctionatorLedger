@@ -40,16 +40,16 @@ function D.Build(kind, row, now)
   if kind == "hit" then
     local cut = row.cut or A.Sniper.Cut()
     fact("lowest", L["Lowest listing"], coins(row.unitPrice))
-    fact("value", L["Normal value (14-day median)"], coins(row.value))
-    fact("cut", L["After the %.0f%% cut"]:format(cut * 100), coins(A.Market.AfterCut(row.value, nil, cut)))
+    fact("value", L["Market value (14-day median)"], coins(row.value))
+    fact("cut", L["Net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.value, nil, cut)))
     fact("profit", L["Profit"], profitText(row.estProfitUnit, row.unitPrice, row.qty, row.estProfit))
     fact("age", L["Price age"], row.seenAt and L["Scanned %s"]:format(U.Ago(now - row.seenAt)) or "-")
   elseif kind == "pick" then
     local cut = A.Sniper.Cut()
     -- the row's profit is its safe price after the cut less the price now: the cut line is the safe price's
     fact("lowest", L["Lowest listing"], coins(row.current))
-    fact("value", L["Usual price"], coins(row.value))
-    fact("cut", L["Safe price after the %.0f%% cut"]:format(cut * 100), coins(A.Market.AfterCut(row.safe, nil, cut)))
+    fact("value", L["Market value"], coins(row.value))
+    fact("cut", L["Safe price net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.safe, nil, cut)))
     fact("profit", L["Profit"], profitText(row.profit, row.current))
     if not trust and A.Trust then
       local ok, ctx = pcall(A.Trust.Context, row.itemID, now, nil, nil, row.key)
@@ -61,8 +61,8 @@ function D.Build(kind, row, now)
   elseif kind == "flip" then
     local buyAt, sellAt = D.AHName(row.buyAH), D.AHName(row.sellAH)
     fact("lowest", L["Buy at %s"]:format(buyAt), coins(row.buy))
-    fact("value", L["Sell at %s (14-day median)"]:format(sellAt), coins(row.sell))
-    fact("cut", L["After the %.0f%% cut"]:format(row.cut * 100), coins(row.afterCut))
+    fact("value", L["Sell at %s (market value)"]:format(sellAt), coins(row.sell))
+    fact("cut", L["Net of the %.0f%% AH cut"]:format(row.cut * 100), coins(row.afterCut))
     fact("profit", L["Profit"], profitText(row.profit, row.buy))
     local age = row.age and U.Ago(row.age) or L["today"]
     fact("age", L["Price age"], row.listed and L["%d listed, %s"]:format(row.listed, age) or age)
