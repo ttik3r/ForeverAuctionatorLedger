@@ -13,9 +13,9 @@ return {
     P.type(pg.searchBox.edit, "NoSuchAuctionFixture")
     P.see("No activity for this filter")
     local text = pg.feed.empty:GetText() or ""
-    local want = 'Current filters: "NoSuchAuctionFixture"'
+    local want = 'Filters: "NoSuchAuctionFixture"'
     local range = A.UI.Range()
-    if range ~= "all" then want = want .. "; Current range: " .. A.UI.RANGE_NAME[range] end
+    if range ~= "all" then want = want .. "; Range: " .. A.UI.RANGE_NAME[range] end
     P.expect(text:find("\n" .. want, 1, true) ~= nil, "a second line names the search and the range: " .. text)
     P.look("empty activity names its filters")
     P.type(pg.searchBox.edit, "")

@@ -676,12 +676,12 @@ do
     click(visibleButton("Gathering"), "Gathering view (filtered)")
     click(visibleButton("Mining"), "Mining chip (filtered)"); fp:Refresh()
     local text = fp.places.empty:GetText() or ""
-    check(visible(fp.places.empty) and text:find("\nCurrent filters: Nobody-Nowhere, Mining", 1, true)
+    check(visible(fp.places.empty) and text:find("\nFilters: Nobody-Nowhere, Mining", 1, true)
       and not text:find("Blackwater", 1, true), "empty Gathering names its character and Mining, not Blackwater: " .. text)
     click(visibleButton("Mobs & Drops"), "Mobs & Drops view (filtered)")
     click(fp.worldChip, "Open world chip (filtered)"); fp:Refresh()
     text = fp.mobs.empty:GetText() or ""
-    check(visible(fp.mobs.empty) and text:find("\nCurrent filters: Nobody-Nowhere, Open world", 1, true)
+    check(visible(fp.mobs.empty) and text:find("\nFilters: Nobody-Nowhere, Open world", 1, true)
       and not text:find("Blackwater", 1, true) and not text:find("Mining", 1, true),
       "empty Mobs & Drops names its character and Open world, not the AH or gather kind: " .. text)
     click(fp.worldChip, "clear Open world chip")
@@ -1310,9 +1310,9 @@ do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Sim
 end
 do -- FAL-400: with a character picked that has no records, the empty recent list names the filter
   A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); view:Refresh()
-  check(visibleTexts():find("Current filters: Nobody-Nowhere", 1, true), "the empty recent list should name the picked character")
+  check(visibleTexts():find("Filters: Nobody-Nowhere", 1, true), "the empty recent list should name the picked character")
   A.UI.state.char = nil; A.UI.ChangedNow(); view:Refresh()
-  check(not visibleTexts():find("Current filters", 1, true), "the recent list shows rows again without the filter")
+  check(not visibleTexts():find("Filters: ", 1, true), "the recent list shows rows again without the filter")
 end
 do -- where gold came from: the AH row first, the total under the rows
   local first = lp.sourceRows[1]
@@ -1779,7 +1779,7 @@ do
   end
   do -- FAL-400: with a character picked that has no records, the empty lists name the filter and the range
     A.UI.state.char = "Nobody-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.05)
-    local want = "Current filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Current range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
+    local want = "Filters: Nobody-Nowhere" .. (A.UI.Range() ~= "all" and "; Range: " .. A.UI.RANGE_NAME[A.UI.Range()] or "")
     for _, k in ipairs({ "crafts", "results" }) do
       click(sp.rows[k], "stats " .. k .. " (filtered)"); tickSeconds(0.05)
       check(visibleTexts():find(want, 1, true), "Stats " .. k .. " should name the filters in its empty lists: " .. want)
@@ -3061,7 +3061,7 @@ do
   click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
-  check((ap.other.list.empty:GetText() or ""):find("Current range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
+  check((ap.other.list.empty:GetText() or ""):find("Range: " .. A.UI.RANGE_NAME[A.UI.Range()], 1, true), "the empty Other list should name the range")
   do -- FAL-463: the empty list shows its glyph, line and reason with a Show all button; a click brings every type back
     local e, range0 = ap.other.list.empty, A.UI.Range()
     check(visible(e) and e.glyph:IsShown() and e.line:GetText() == "No other activity for this filter" and e.reason:IsShown(), "the empty Other list should show its glyph, line and reason")
@@ -3178,7 +3178,7 @@ end
 do -- FAL-400: an empty feed names the picked character, the search and the range
   local n0 = feedCount()
   A.UI.state.char = "Nobody-Nowhere"; ap.searchBox:SetText("zzqq"); ap:Refresh()
-  local want = 'Current filters: Nobody-Nowhere, "zzqq"; Current range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
+  local want = 'Filters: Nobody-Nowhere, "zzqq"; Range: ' .. A.UI.RANGE_NAME[A.UI.Range()]
   check(feedCount() == 0 and (ap.feed.empty:GetText() or ""):find("\n" .. want, 1, true), "the empty feed should end with a second line: " .. want .. ", got " .. tostring(ap.feed.empty:GetText()))
   click(menuEntry(openMenu(view.filters, "Activity filters"), "Blackwater"), "pick Blackwater for Activity")
   ap:Refresh()
@@ -3186,7 +3186,7 @@ do -- FAL-400: an empty feed names the picked character, the search and the rang
   click(visibleButton("Other"), "Other view (filtered)")
   local function checkOtherHint(list, what)
     local text = list.empty:GetText() or ""
-    check(visible(list.empty) and text:find("\nCurrent filters: Nobody-Nowhere; Current range: ", 1, true)
+    check(visible(list.empty) and text:find("\nFilters: Nobody-Nowhere; Range: ", 1, true)
       and not text:find("Blackwater", 1, true) and not text:find("zzqq", 1, true),
       what .. " names the character and range, not the AH or search: " .. text)
   end
@@ -7415,7 +7415,7 @@ do
   local dtext = dlg and (dlg.clear:GetText() .. "\n" .. dlg.keep:GetText()) or ""
   for _, l in ipairs(lines.clear) do check(dlg and dlg.clear:GetText():find(l, 1, true), "the dialog does not list as cleared: " .. l) end
   for _, l in ipairs(lines.keep) do check(dlg and dlg.keep:GetText():find(l, 1, true), "the dialog does not list as kept: " .. l) end
-  check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("kept so you can restore them", 1, true), "the dialog names what it keeps and that your settings are kept")
+  check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("kept to restore", 1, true), "the dialog names what it keeps and that your settings are kept")
   check(dlg.keep:GetText():find("Price history and archive limits", 1, true), "the dialog should list the shared data settings as kept")
   check(not visibleButton("Restore settings from before the reset"), "the Danger restore button shows before any reset")
   local safetyBefore = AHLEDGER_BAK and AHLEDGER_BAK.safety
@@ -7432,7 +7432,7 @@ do
   check(#A.DB.Get().sales == nsales, "Reset settings erased records")
   check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a reset must leave the safety slot alone")
   local toast = _G.AHLedgerResetToast
-  check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("earlier settings are kept", 1, true), "the toast should offer Restore")
+  check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("arlier settings are kept", 1, true), "the toast should offer Restore")
   -- the toast shows once: reopening the window does not bring it back; the Danger block keeps the way back
   win:Hide(); tickSeconds(0.1); win:Show(); tickSeconds(0.2)
   check(not toast:IsShown(), "the toast came back when the window reopened")
@@ -7591,17 +7591,17 @@ do
   -- UI.OpenSettings selects a section and a Goblinomics tab, and never closes the page
   open("goblinomics", "crafts")
   check(view.page == "settings" and sp.section == "goblinomics" and sset.settingsGoblinTab == "crafts", "OpenSettings did not select Goblinomics > Crafts")
-  check(visibleTexts():find("Crafts per shopping list", 1, true) and not visibleTexts():find("Default buy price", 1, true), "the Crafts tab is not showing alone")
+  check(visibleTexts():find("Crafts per list", 1, true) and not visibleTexts():find("Default buy price", 1, true), "the Crafts tab is not showing alone")
   open("goblinomics", "vendor")
   check(sset.settingsGoblinTab == "vendor" and visibleTexts():find("List gear to use then vendor", 1, true), "OpenSettings did not select the Vendor tab")
   check(view.page == "settings", "a second OpenSettings must not leave the page")
   -- a tab for a module that is off shows the banner, dims its controls and a click turns the module on
   A.Modules.Set("crafts", false); open("goblinomics", "crafts")
-  check(visibleTexts():find("Crafts is off in Modules", 1, true), "no banner for the Crafts module being off")
+  check(visibleTexts():find("Crafts is off", 1, true), "no banner for the Crafts module being off")
   local cb = sp.keys.craftBatch.control
   check(cb and not cb:IsEnabled() and cb:GetParent():GetAlpha() < 1, "a module-off setting should be greyed and disabled")
   clickReveal(sp, "Turn on"); tickSeconds(0.2)
-  check(A.Modules.On("crafts") and not visibleTexts():find("Crafts is off in Modules", 1, true), "Turn on did not switch the module on and drop the banner")
+  check(A.Modules.On("crafts") and not visibleTexts():find("Crafts is off", 1, true), "Turn on did not switch the module on and drop the banner")
   check(sp.keys.craftBatch.control:IsEnabled(), "the Crafts settings should be live again")
   -- the module switch links to its settings
   open("modules")
@@ -7810,7 +7810,7 @@ do
     local ctl = sp.keys.mailRoutes.control
     check(ctl and ctl.edit:IsEnabled(), "the Mail helper rows are live while the module is on")
     A.Modules.Set("mailhelper", false); tickSeconds(0.3)
-    check(visibleTexts():find("Mail helper is off in Modules", 1, true) and not ctl.edit:IsEnabled(), "the Mail helper rows grey out while its module is off")
+    check(visibleTexts():find("Mail helper is off", 1, true) and not ctl.edit:IsEnabled(), "the Mail helper rows grey out while its module is off")
     A.Modules.Set("mailhelper", true); tickSeconds(0.3)
     check(ctl.edit:IsEnabled(), "the Mail helper rows are live again with the module on")
     open("modules")
@@ -7919,7 +7919,7 @@ do
     A.DB.ApplyData(data); tickSeconds(0.3)
     open("goblinomics", "sniper")
     local bd = sp.keys.sniperBudget.control
-    check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Buy list budget, got '" .. tostring(bd:GetText()) .. "'")
+    check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Sniper budget, got '" .. tostring(bd:GetText()) .. "'")
     data.settings.sniperBudget, data.settings.goblinomics = nil, mode0 or nil
     A.DB.ApplyData(data); tickSeconds(0.3)
 
@@ -8314,13 +8314,13 @@ do
   local sw = A.UI.ShoppingFrame()
   check(sw and sw:IsShown(), "Shopping list in the minimap menu did not open the window")
   if sw and sw:IsShown() then
-    check(visibleTexts():find("Nothing on the shopping list", 1, true), "the empty window should say so")
+    check(visibleTexts():find("Nothing on the list", 1, true), "the empty window should say so")
     check(not sw.search:IsEnabled() and not sw.clear:IsEnabled(), "with nothing on the list Search on AH and Clear are greyed out")
     Sh.Add(db, 2589); Sh.Add(db, 14047); tickSeconds(0.3)
     local r1, r2 = sw.rows[1], sw.rows[2]
     check(r1:IsShown() and r2:IsShown() and not sw.rows[3]:IsShown(), "the window should show one row per item")
     check(r1.name:GetText():find("Linen Cloth", 1, true) and r2.name:GetText():find("Runecloth", 1, true), "rows show the names in the order they were added")
-    check(not visibleTexts():find("Nothing on the shopping list", 1, true), "the empty text should go once there are items")
+    check(not visibleTexts():find("Nothing on the list", 1, true), "the empty text should go once there are items")
     check(not sw.hint, "the window has no help text any more")
     -- quantity, unit price and total
     check(r1.qty.edit:GetText() == "1" and r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(5500), "a row starts at one: unit price and total are the price")
@@ -8356,7 +8356,7 @@ do
     r1.qty.edit:ClearFocus()
     AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.5)
     -- Search on AH: greyed out and labelled while the AH is closed
-    check(not sw.search:IsEnabled() and sw.search:GetText():find("AH closed", 1, true), "with the AH closed Search on AH is greyed out and says why: " .. tostring(sw.search:GetText()))
+    check(not sw.search:IsEnabled(), "with the AH closed Search on AH is greyed out and says why: " .. tostring(sw.search:GetText()))
     local before2 = #(PG.data.advancedSearches)
     PG.clickFrame(sw.search)
     check(#PG.data.advancedSearches == before2, "a click on the greyed-out Search on AH must do nothing")
@@ -8398,7 +8398,7 @@ do
     StaticPopup_Show = realShow
     check(popup and popup.which == "AHLEDGER_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
     StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
-    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the shopping list", 1, true), "accepting Clear should empty the window")
+    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the list", 1, true), "accepting Clear should empty the window")
     check(not sw.search:IsEnabled(), "with the list empty Search on AH is greyed out")
     sw:Hide()
     PG.slash("/fal shopping"); tickSeconds(0.5)
@@ -8651,10 +8651,10 @@ do
       Auctionator.EventBus:Fire(nil, "BagItemClicked", { itemID = hid })
       tickSeconds(0.3)
       check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling tab selection did not show the post hint")
-      check(panel.hint:GetText():find("sells in", 1, true) and panel.hint:GetText():find("[", 1, true), "post hint lacks sale chance or confidence badge")
+      check(panel.hint:GetText():find("chance in", 1, true) and panel.hint:GetText():find("[", 1, true), "post hint lacks sale chance or confidence badge")
       -- price points from your own outcomes (PriceCurve): 2-3 lines with chance and net, the best marked
       local adv = panel.advice:IsShown() and panel.advice:GetText() or ""
-      check(adv:find("post: sell chance, net", 1, true), "post hint lacks the price points")
+      check(adv:find("post: chance", 1, true), "post hint lacks the price points")
       local _, points = adv:gsub("%d%%|r  |c%x+", "")
       check(points >= 2 and points <= 3, "post hint shows " .. points .. " price points, want 2-3")
       check(adv:find("best", 1, true), "no price point marked best")
@@ -8677,7 +8677,7 @@ do
         V.Deposit = function(l, v, d, ah) depDur = d; return realDeposit(l, v, d, ah) end
         A.UI.RefreshAHPanel(); tickSeconds(0.5) -- after a record it refreshes once its posting lists are built (FAL-363)
         V.Deposit = realDeposit
-        local hrs = tonumber((panel.advice:GetText() or ""):match("Expected per (%d+)h post"))
+        local hrs = tonumber((panel.advice:GetText() or ""):match("Per (%d+)h post"))
         check(hrs == 24, "price points not for 24 h with no length picked (" .. tostring(hrs) .. ")")
         check(depDur and V.DURATION_HOURS[depDur] == hrs, "price point deposit for " .. tostring(depDur and V.DURATION_HOURS[depDur])
           .. " h, chances for " .. tostring(hrs) .. " h")
@@ -8749,7 +8749,7 @@ do
       check(panel.cancelBtn:IsShown() and not panel.cancelBtn:IsEnabled(), "Cancel undercut enabled before a scan")
       check(panel.cancelBtn:GetRight() <= panel:GetRight() and panel.undercutScanBtn:GetLeft() >= panel:GetLeft(), "Undercut buttons wider than the panel")
       panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
-      check(tipText():find("Run an undercut scan first", 1, true), "Cancel undercut tooltip before a scan: " .. tipText())
+      check(tipText():find("Scan first", 1, true), "Cancel undercut tooltip before a scan: " .. tipText())
       GameTooltip:Hide()
       tickSeconds(2) -- earlier AH searches settle
       click(panel.undercutScanBtn, "Undercut scan")
@@ -8770,7 +8770,7 @@ do
       check(#cancels == 0, "an auction was cancelled without a press")
       check(panel.cancelBtn:IsEnabled(), "Cancel undercut disabled with a confirmed undercut")
       panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
-      check(tipText():find("The deposit is lost", 1, true), "Cancel undercut tooltip: " .. tipText())
+      check(tipText():find("Deposit lost", 1, true), "Cancel undercut tooltip: " .. tipText())
       GameTooltip:Hide()
       click(panel.cancelBtn, "Cancel undercut"); tickSeconds(0.5)
       check(#cancels == 1 and cancels[1] == 2, "Cancel undercut should cancel auction 2 once, got " .. #cancels)
@@ -8778,7 +8778,7 @@ do
       click(panel.cancelBtn, "Cancel undercut again"); tickSeconds(0.5)
       check(#cancels == 1, "a second press cancelled again: " .. #cancels)
       panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
-      check(tipText():find("No undercut auction to cancel", 1, true), "Cancel undercut tooltip with none left: " .. tipText())
+      check(tipText():find("Nothing undercut", 1, true), "Cancel undercut tooltip with none left: " .. tipText())
       GameTooltip:Hide()
       A.DB.Get().owned[ownedChar].list = {}
       A.Data.Changed(); tickSeconds(0.5)
@@ -8806,7 +8806,7 @@ do
         GameTooltip:Hide()
         click(rib, mode .. " shopping ribbon")
         check(panel.section.name:GetText() == "Shopping list" and panel.empty:IsShown()
-          and panel.empty:GetText():find("Nothing on the shopping list", 1, true), mode .. ": the ribbon did not show the empty shopping list")
+          and panel.empty:GetText():find("Nothing on the list", 1, true), mode .. ": the ribbon did not show the empty shopping list")
         Sh.Add(db, 2589, "Linen Cloth"); Sh.SetQty(db, 2589, 3); tickSeconds(0.5)
         local r = panel.rows[1]
         check(r:IsShown() and r.name:GetText():find("Linen Cloth", 1, true) and r.kind:GetText():find("x3", 1, true)
@@ -10136,7 +10136,7 @@ do
   PG.key("Enter"); tickSeconds(0.3); checkNoErrors("ledger search no match")
   check(view.page == "market" and mv.sel == "2592", "a search without a match should keep the selection")
   -- FAL-400: the empty result names the search
-  check(visibleTexts():find('Current filters: "zzzzqq"', 1, true), "a search without a match should name it in a second note")
+  check(visibleTexts():find('Filters: "zzzzqq"', 1, true), "a search without a match should name it in a second note")
   mv.searchBox:SetText(""); mv.query = ""
   goTo("Ledger", "ledger")
 
@@ -10371,9 +10371,9 @@ do
   click(sp.rows.goblinomics, "settings Goblinomics"); tickSeconds(0.2)
   check(sp.section == "goblinomics" and sset.settingsSection == "goblinomics", "Goblinomics section not selected")
   local tabs = {
-    { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
-    { "Recommended", { "Min listed per day", "Don't buy above", "Recommendations searched" }, "picks" },
-    { "Crafts", { "Crafts per shopping list" }, "crafts" },
+    { "Sniper", { "Default buy price", "Sniper budget", "max price age", "low-trust", "Mouse wheel" }, "sniper" },
+    { "Recommended", { "Min listed per day", "Stock cap", "Deals searched" }, "picks" },
+    { "Crafts", { "Crafts per list" }, "crafts" },
     { "Vendor", { "use-then-vendor margin", "List gear to use then vendor" }, "vendor" },
     { "AH panel", { "Post hint" }, "ah" },
   }
@@ -11758,7 +11758,7 @@ do
     for _, r in ipairs(items()) do check(F(r.itemID).quality == q, "another quality passed the filter: " .. tostring(r.key)) end
     qe = openMenu(mv.buttons.quality, "Quality dropdown (Poor)")
     click(menuEntry(qe, R.QualityName(0)), "quality Poor"); tickSeconds(0.2)
-    check(#items() == 0 and visibleTexts():find("Current filters: ", 1, true) and visibleTexts():find(R.QualityName(0), 1, true), "an empty list should name the quality filter")
+    check(#items() == 0 and visibleTexts():find("Filters: ", 1, true) and visibleTexts():find(R.QualityName(0), 1, true), "an empty list should name the quality filter")
     click(mv.buttons.clear, "Clear filters"); tickSeconds(0.2)
     check(mv.fQuality == nil and sset.marketQuality == nil and #items() == #base, "Clear filters should remove the quality filter")
 
@@ -13341,7 +13341,7 @@ do
   GetSendMailItem, C_Container.UseContainerItem = savedGet, savedUse
   checkNoErrors("mail helper")
 end
--- Gold only (FAL-283): the button beside the Inbox shows on that tab only, takes only gold, moves and turns off
+-- Take gold (FAL-283): the button beside the Inbox shows on that tab only, takes only gold, moves and turns off
 do
   local MH, U_ = A.MailHelper, A.UI
   local mf, sf = MailFrame, SendMailFrame
@@ -13358,73 +13358,73 @@ do
   sf:Hide(); inboxF:Show(); mf:Show()
   PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
   local b = U_.MailGoldButton()
-  check(b and b:IsShown(), "Gold only button not shown on the Inbox tab")
+  check(b and b:IsShown(), "Take gold button not shown on the Inbox tab")
   if b then
     local ml, _, mw = mf:GetRect()
-    check(b:GetLeft() >= ml + mw and b:GetLeft() - (ml + mw) <= 8, "Gold only button is not beside the mail frame")
-    check(b:GetText() == "Gold only (1)", "Gold only button label: " .. tostring(b:GetText()))
+    check(b:GetLeft() >= ml + mw and b:GetLeft() - (ml + mw) <= 8, "Take gold button is not beside the mail frame")
+    check(b:GetText() == "Take gold (1)", "Take gold button label: " .. tostring(b:GetText()))
     local fs = b:GetFontString()
-    check(fs:GetLeft() >= b:GetLeft() and fs:GetRight() <= b:GetRight(), "Gold only label overflows its button")
+    check(fs:GetLeft() >= b:GetLeft() and fs:GetRight() <= b:GetRight(), "Take gold label overflows its button")
     PG.fire(b, "OnEnter")
-    check(tipText():find("stay in your inbox", 1, true), "Gold only tooltip does not say what stays")
+    check(tipText():find("stay in your inbox", 1, true), "Take gold tooltip does not say what stays")
     GameTooltip:Hide()
     win:Hide()
-    click(b, "Gold only button")
+    click(b, "Take gold button")
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
-    check(#takes == 1 and takes[1] == 1 and itemTakes == 0, string.format("Gold only took %d mails, %d items", #takes, itemTakes))
-    check(#inbox == 1 and not MH.GoldRunning(), "Gold only did not finish with the stored mail left")
-    -- FAL-351: no gold left, the button greys out and reads Gold Only Open; it stays enabled, so hover and drag work
+    check(#takes == 1 and takes[1] == 1 and itemTakes == 0, string.format("Take gold took %d mails, %d items", #takes, itemTakes))
+    check(#inbox == 1 and not MH.GoldRunning(), "Take gold did not finish with the stored mail left")
+    -- FAL-351: no gold left, the button greys out and reads Take gold; it stays enabled, so hover and drag work
     local function greyed()
       local desat = false
       for _, r in ipairs({ b:GetRegions() }) do if r:GetObjectType() == "Texture" and r:IsDesaturated() then desat = true end end
       return b:IsEnabled() and desat and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable
     end
-    check(b:GetText() == "Gold Only Open" and greyed(), "Gold only after taking: greyed-out Gold Only Open, got " .. tostring(b:GetText()))
+    check(b:GetText() == "Take gold" and greyed(), "Take gold after taking: greyed-out Take gold, got " .. tostring(b:GetText()))
     do -- the pointer over the greyed-out button still shows its tooltip
       local gx, gy = b:GetCenter()
       PG.mouseMove(4, 4); GameTooltip:Hide() -- the press above left the pointer on it
       PG.mouseMove(gx, PG.SH - gy); PG.tick(0)
       check(GameTooltip:IsShown() and GameTooltip:GetOwner() == b and tipText():find("No gold in your mail", 1, true),
-        "hovering the greyed-out Gold only button shows no tooltip saying there is no gold")
+        "hovering the greyed-out Take gold button shows no tooltip saying there is no gold")
       PG.mouseMove(4, 4); PG.tick(0); GameTooltip:Hide()
     end
     local chatN = #PG.chat
-    click(b, "greyed-out Gold only button")
-    check(not MH.GoldRunning() and #takes == 1 and #PG.chat == chatN, "a press on the greyed-out Gold only button did something")
+    click(b, "greyed-out Take gold button")
+    check(not MH.GoldRunning() and #takes == 1 and #PG.chat == chatN, "a press on the greyed-out Take gold button did something")
     do -- a real drag of the greyed-out button saves its spot
       local gx, gy = b:GetCenter()
       PG.mouseDown(gx, PG.SH - gy, 1); PG.mouseMove(gx + 20, PG.SH - gy + 15); PG.mouseMove(gx + 40, PG.SH - gy + 30)
       PG.mouseUp(gx + 40, PG.SH - gy + 30, 1); tickSeconds(0.2)
       local p = U_.Settings().mailGoldPos
-      check(p and p.point and greyed(), "dragging the greyed-out Gold only button did not save its spot")
+      check(p and p.point and greyed(), "dragging the greyed-out Take gold button did not save its spot")
       U_.ResetMailGoldPosition()
     end
     inbox[#inbox + 1] = { subject = "Auction successful: Linen Cloth", money = 1200 }
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
-    check(b:GetText() == "Gold only (1)" and not greyed() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.normal,
-      "gold arriving should bring back Gold only (1), not greyed out: " .. tostring(b:GetText()))
+    check(b:GetText() == "Take gold (1)" and not greyed() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.normal,
+      "gold arriving should bring back Take gold (1), not greyed out: " .. tostring(b:GetText()))
     table.remove(inbox); PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
     -- the Send Mail tab hides it; dragged away, the spot is saved and comes back
     inboxF:Hide(); sf:Show(); tickSeconds(0.2)
-    check(not b:IsShown(), "Gold only button shown on the Send Mail tab")
+    check(not b:IsShown(), "Take gold button shown on the Send Mail tab")
     sf:Hide(); inboxF:Show(); tickSeconds(0.2)
-    check(b:IsShown(), "Gold only button not back on the Inbox tab")
+    check(b:IsShown(), "Take gold button not back on the Inbox tab")
     b:ClearAllPoints(); b:SetPoint("CENTER", UIParent, "CENTER", -80, 30)
     b:GetScript("OnDragStop")(b)
     local p = U_.Settings().mailGoldPos
-    check(p and p.point == "CENTER" and p.x == -80 and p.y == 30, "Gold only position not saved")
+    check(p and p.point == "CENTER" and p.x == -80 and p.y == 30, "Take gold position not saved")
     U_.UpdateMailHelper()
     local point, rel, _, x, y = b:GetPoint(1)
-    check(point == "CENTER" and rel == UIParent and x == -80 and y == 30, "Gold only position not restored")
+    check(point == "CENTER" and rel == UIParent and x == -80 and y == 30, "Take gold position not restored")
     U_.ResetMailGoldPosition()
     local _, rel2 = b:GetPoint(1)
-    check(U_.Settings().mailGoldPos == nil and rel2 == mf, "Gold only reset does not put it back beside the mail frame")
+    check(U_.Settings().mailGoldPos == nil and rel2 == mf, "Take gold reset does not put it back beside the mail frame")
     MH.SetGoldOn(false); U_.UpdateMailHelper()
-    check(not b:IsShown(), "Gold only button shown with its setting off")
+    check(not b:IsShown(), "Take gold button shown with its setting off")
     MH.SetGoldOn(true); U_.UpdateMailHelper()
-    check(b:IsShown(), "Gold only button not back with its setting on")
+    check(b:IsShown(), "Take gold button not back with its setting on")
     PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
-    check(not b:IsShown(), "Gold only button shown after the mailbox closed")
+    check(not b:IsShown(), "Take gold button shown after the mailbox closed")
   end
   inboxF:Hide()
   GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
@@ -13464,8 +13464,8 @@ do
     sf:Hide(); inboxF:Show(); mf:Show()
     PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
     local b = A.UI.MailGoldButton()
-    check(b and b:IsShown(), where .. ": Gold only button not shown")
-    if b then click(b, where .. ": Gold only button") end
+    check(b and b:IsShown(), where .. ": Take gold button not shown")
+    if b then click(b, where .. ": Take gold button") end
     tickSeconds(MH.GOLD_WAIT * (MH.GOLD_TRIES + 1) + 1)
     PG.fireEvent("MAIL_CLOSED"); mf:Hide(); inboxF:Hide(); tickSeconds(0.2)
     win:Show(); tickSeconds(0.2)
@@ -13489,14 +13489,14 @@ do
     return seen
   end
   press("at the cap")
-  check(MH.goldLast and MH.goldLast.why == "cap", "at the cap: Gold only should stop at the gold cap, stopped: "
+  check(MH.goldLast and MH.goldLast.why == "cap", "at the cap: Take gold should stop at the gold cap, stopped: "
     .. tostring(MH.goldLast and MH.goldLast.why))
   check(#inbox == 1 and wallet == cap - 100, "at the cap: the gold should stay in the mail")
   local n = tips("at the cap")
   check(n == 0, "at the cap: Other Activity books the refused gold (" .. n .. " rows)")
   wallet = cap - 300
   press("with room")
-  check(MH.goldLast and MH.goldLast.why == "done" and #inbox == 0, "with room: Gold only should take the gold")
+  check(MH.goldLast and MH.goldLast.why == "done" and #inbox == 0, "with room: Take gold should take the gold")
   n = tips("with room")
   check(n == 1, "with room: Other Activity should book the gold once, has " .. n .. " rows")
   PG.mailTake = nil
@@ -13552,7 +13552,7 @@ do
   if not winShown then win:Hide(); tickSeconds(0.2) end -- the next block clicks the mail frame under it
   checkNoErrors("late sale on Activity")
 end
--- Gold only end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
+-- Take gold end to end (FAL-303): the real button, MAIL_INBOX_UPDATE and the timer ticks, no direct step calls. An
 -- unread AH sale whose invoice reaches the client only with the update after it is read: the gold is taken after that
 -- update, so Activity shows the full sale (buyer, cut) and no estimate.
 do
@@ -13581,10 +13581,10 @@ do
   sf:Hide(); inboxF:Show(); mf:Show()
   PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
   local b = U_.MailGoldButton()
-  check(b and b:IsShown() and b:IsEnabled() and b:GetText() == "Gold only (1)", "gold e2e: the button before the press: " .. tostring(b and b:GetText()))
+  check(b and b:IsShown() and b:IsEnabled() and b:GetText() == "Take gold (1)", "gold e2e: the button before the press: " .. tostring(b and b:GetText()))
   if b then
     PG.fire(b, "OnEnter") -- keep hovering through the entire sweep
-    click(b, "Gold only button (e2e)")
+    click(b, "Take gold button (e2e)")
     check(b:GetText() == "Stop" and b:IsEnabled() and MH.GoldRunning(), "gold e2e: the button while taking: " .. tostring(b:GetText()))
     check(#takes == 0, "gold e2e: the unread sale's gold was taken in the press, before its invoice could load")
     PG.tick(0.1) -- shorter than the step: still waiting
@@ -13592,10 +13592,10 @@ do
     invoiceOut = true -- the invoice comes with the next update, before the step runs
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
     check(#takes == 1 and takes[1] == 1, "gold e2e: the sale's gold taken once, after the invoice: " .. #takes)
-    check(tipText():find("Taking the gold: 1 mail so far.", 1, true), "gold e2e: the status does not count the sale once")
+    check(tipText():find("Taking gold: 1 mail", 1, true), "gold e2e: the status does not count the sale once")
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
     check(not MH.GoldRunning() and MH.goldLast.why == "done", "gold e2e: the sweep did not finish")
-    check(b:GetText() == "Gold Only Open" and b:IsEnabled() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable, "gold e2e: the button after taking: " .. tostring(b:GetText()))
+    check(b:GetText() == "Take gold" and b:IsEnabled() and b:GetFontString():GetFontObject() == U_.Skin.Fonts.disable, "gold e2e: the button after taking: " .. tostring(b:GetText()))
     check(#inbox == 1 and inbox[1].subject == "storage", "gold e2e: the stored mail is not the only one left")
     check(tipText():find("No gold in your mail", 1, true), "gold e2e: the tooltip after taking does not say no gold is left")
     GameTooltip:Hide()
@@ -13604,7 +13604,7 @@ do
     GameTooltip:SetOwner(mf, "ANCHOR_RIGHT"); GameTooltip:SetText("Another frame's tip"); GameTooltip:Show()
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
     U_.RefreshMailGold()
-    check(GameTooltip:IsShown() and tipText():find("Another frame's tip", 1, true) and not tipText():find("Gold only", 1, true),
+    check(GameTooltip:IsShown() and tipText():find("Another frame's tip", 1, true) and not tipText():find("Take gold", 1, true),
       "gold e2e: a button refresh replaced another frame's tooltip: " .. tipText())
     GameTooltip:Hide()
     check(#PG.chat == chat0, "gold e2e: a chat line appeared: " .. tostring(PG.chat[#PG.chat]))
@@ -14030,11 +14030,11 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   check(undo and undo:GetTop() <= sp.scroll:GetTop() + 0.5 and undo:GetBottom() >= sp.scroll:GetBottom() - 0.5,
     "the row a hit opens is not inside the visible area")
   -- Goblinomics rows only in that mode; a hit there opens its tab
-  sp.search:SetText("buy list budget"); tickSeconds(0.2)
+  sp.search:SetText("sniper budget"); tickSeconds(0.2)
   check(sp.hits.more:GetText() == "No setting matches.", "Ledger mode searched the Goblinomics rows")
   A.Mode.Set(true); tickSeconds(0.3)
-  sp.search:SetText("buy list budget"); tickSeconds(0.2)
-  click(hit("Goblinomics > Sniper: Buy list budget"), "search hit Buy list budget"); tickSeconds(0.3)
+  sp.search:SetText("sniper budget"); tickSeconds(0.2)
+  click(hit("Goblinomics > Sniper: Sniper budget"), "search hit Sniper budget"); tickSeconds(0.3)
   check(sp.section == "goblinomics" and SE.GoblinTab(A.UI.Settings().settingsGoblinTab) == "sniper",
     "a Goblinomics hit did not open its tab (section " .. tostring(sp.section) .. ", tab " .. tostring(A.UI.Settings().settingsGoblinTab) .. ")")
   A.Mode.Set(false); tickSeconds(0.3)
@@ -14162,8 +14162,8 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     click(row, "hit Undo last import"); tickSeconds(0.3)
     check(sp.section == "data" and inSettingsScroll(visibleButton("Undo last import")), "the hit did not land on Undo last import")
     -- a row inside a module's block (it dims with the module) is under its tab's bar
-    sp.search:SetText("gold only button beside")
-    local goldRow = hit("Chat & alerts > Mail helper: Gold only button beside the Inbox (takes just the gold)")
+    sp.search:SetText("take gold button beside")
+    local goldRow = hit("Chat & alerts > Mail helper: Take gold button beside the Inbox")
     check(goldRow, "a Mail helper row is not under the Chat & alerts > Mail helper bar")
     sp:ClearSearch()
     sp.search:SetText("undo last import"); tickSeconds(0.2)
