@@ -3356,7 +3356,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Safe price net of the %.0f%% AH cut"] = "Precio seguro neto de la comisión de la CS del %.0f%%"
   -- UI/Tooltip.lua: mob tooltips
   L["Mobs: what a kill is worth and its best drops"] = "Enemigos: lo que vale una muerte y sus mejores botines"
-  L["On a mob you have looted: what a kill gave on average (items at today's value, and coin) and the drops worth the most."] = "En un enemigo que saqueaste: lo que dio una muerte de media (objetos al valor de hoy y monedas) y los botines que más valen."
+  L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."] = "En un enemigo que saqueaste: lo que vale una muerte de media (objetos al valor de hoy, monedas y pieles) y sus mejores botines saqueados."
   L["Mobs: more drops, coin and skinning"] = "Enemigos: más botines, monedas y desuello"
   L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "Más botines del enemigo, las monedas por muerte y lo que dio desollarlo."
   L["%d kill"] = "%d muerte"

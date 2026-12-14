@@ -98,7 +98,7 @@ T.LINES = {
     help = L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."], def = "always" },
   -- mobs: unit tooltips (unit = true), from your own loot (Farming.OwnMob); the item tooltip skips them
   { key = "mobWorth", group = "mobs", unit = true, label = L["Mobs: what a kill is worth and its best drops"],
-    help = L["On a mob you have looted: what a kill gave on average (items at today's value, and coin) and the drops worth the most."],
+    help = L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."],
     def = "always" },
   { key = "mobMore", group = "mobs", unit = true, label = L["Mobs: more drops, coin and skinning"],
     help = L["More of the mob's drops, the coin a kill gave, and what skinning it gave."], def = "shift" },
@@ -1337,4 +1337,15 @@ local function onModifier(...) return T.OnModifier(...) end
 
 A.Events.Register("MODIFIER_STATE_CHANGED", onModifier)
 A.BagSlots.Subscribe(refreshShown) -- a finished pass of the cheapest bag shows on the tooltip still open
+-- A finished build of your mobs (the hover only asks for it) shows on the tooltip still open: a unit's is set again,
+-- an item's refreshed.
+A.Farming.OnOwnBuilt(function()
+  if not (A.DB.ready and A.Modules.On("tooltip") and GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown()) then return end
+  local ok, _, unit = pcall(GameTooltip.GetUnit, GameTooltip)
+  if ok and readable(unit) and type(unit) == "string" and GameTooltip.SetUnit then
+    pcall(GameTooltip.SetUnit, GameTooltip, unit)
+  else
+    refreshShown()
+  end
+end)
 A.OnReady(T.Install)

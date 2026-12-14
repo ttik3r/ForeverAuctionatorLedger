@@ -127,12 +127,12 @@ return {
     end
     loot { zone = "Stranglethorn Vale", mob = MERC, id = 2977, n = 4, cast = SKINNING, items = { { LEATHER, 2 } }, after = 40 }
 
+    P.step("hovering the mercenary shows what a kill gave and its best drops, a frame after the hover asked for them")
+    hoverMob(P, MERC)
+    P.wait(0.2)
     local mob = A.Farming.OwnMob(A.DB.Get(), MERC, time())
     if not P.expect(mob and mob.kills == 4 and mob.skinned == 1, "the mercenary has four kills, one skinned", mob and (mob.kills .. " kills")) then return end
     local function money(c) return P.Ids.plain(U.CoinsShort(U.Round(c))) end
-
-    P.step("hovering the mercenary shows what a kill gave and its best drops")
-    hoverMob(P, MERC)
     local per = rowWith(P, "Per kill")
     P.expect(per and per:find(money(mob.perKill), 1, true) and per:find("(4 kills)", 1, true),
       "a Per kill row with the average and the kills", per or P.tooltip())

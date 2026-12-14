@@ -39,9 +39,10 @@
 --       of their m kills, perKill = the item's value / m
 --   Pricer(db, now) -> price(itemID, vk)   today's after-cut value of a unit: the AH value (Market.HeldValue), else the
 --       vendor price, else 0; cached per item for the pricer's life
---   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot (kept OWN_TTL seconds while your loot changes,
---       OWN_MAX_AGE seconds at most: the drops are priced by Pricer)
---   OwnMob(db, name, now) -> the mob of that name in the mobs of all your loot (the same build as OwnItemDrops), or nil
+--   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot, from the last build (empty before the
+--       first); a stale build asks for a new one (see ownMobs)
+--   OwnMob(db, name, now) -> the mob of that name in the last build of the mobs of all your loot, or nil
+--   OnOwnBuilt(fn)         fn() after each build of the mobs of all your loot (the tooltip still open shows it)
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
 --   MaterialKind(classID, subClassID) -> "herb" | "ore" | "skin" | "cloth" | "fish" | "elemental" | nil   the Trade Goods
@@ -456,27 +457,51 @@ function F.Pricer(db, now)
   end
 end
 
--- The item tooltip's "Dropped by" and the mob tooltip: the mobs of all your loot. They are built from the whole loot
--- history, so they are kept: for the same data version, and while the version moves (a loot pickup) for OWN_TTL seconds;
--- OWN_MAX_AGE seconds at most, so the drops' values follow the prices.
+-- The item tooltip's "Dropped by" and the mob tooltip: the mobs of all your loot, priced by Pricer. Built from the whole
+-- loot history, which is too slow for a hover: a hover reads the last build, and a stale one (another db, OWN_MAX_AGE
+-- seconds old so the values follow the prices, or the loot changed and it is OWN_TTL seconds old) asks for a new build
+-- on the next frame, or after combat when the player is in combat.
 F.OWN_TTL = 30
 F.OWN_MAX_AGE = 300
-local own
-local function ownMobs(db, now)
-  if not (own and own.db == db and now >= own.t and now - own.t < F.OWN_MAX_AGE
-    and (own.v == A.Data.version or now - own.t < F.OWN_TTL)) then
-    local coins = {}
-    for _, r in ipairs(A.Archive.OtherList(db)) do
-      if r.kind == "loot" then coins[#coins + 1] = r end
-    end
-    local mobs, byName = F.Mobs(A.Archive.LootList(db), coins, { price = F.Pricer(db, now) }), {}
-    for _, m in ipairs(mobs) do byName[m.name] = m end
-    own = { db = db, t = now, v = A.Data.version, mobs = mobs, byName = byName }
+local own, queued, combatDB
+local builtFns = {}
+function F.OnOwnBuilt(fn) builtFns[#builtFns + 1] = fn end
+
+local function buildOwn(db, now)
+  queued = false
+  if InCombatLockdown and InCombatLockdown() then combatDB = db; return end
+  local coins = {}
+  for _, r in ipairs(A.Archive.OtherList(db)) do
+    if r.kind == "loot" then coins[#coins + 1] = r end
   end
-  return own
+  local mobs, byName = F.Mobs(A.Archive.LootList(db), coins, { price = F.Pricer(db, now) }), {}
+  for _, m in ipairs(mobs) do byName[m.name] = m end
+  own = { db = db, t = now, v = A.Data.version, mobs = mobs, byName = byName }
+  for _, fn in ipairs(builtFns) do fn() end
 end
-function F.OwnItemDrops(db, itemID, now) return F.ItemDrops(ownMobs(db, now).mobs, itemID) end
-function F.OwnMob(db, name, now) return ownMobs(db, now).byName[name] end
+
+local function ownMobs(db, now)
+  local fresh = own and own.db == db and now >= own.t and now - own.t < F.OWN_MAX_AGE
+    and (own.v == A.Data.version or now - own.t < F.OWN_TTL)
+  if not (fresh or queued or combatDB) then
+    queued = true
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() buildOwn(db, time()) end) else buildOwn(db, now) end
+  end
+  return own and own.db == db and own or nil
+end
+A.Events.Register("PLAYER_REGEN_ENABLED", function()
+  local db = combatDB
+  if db then combatDB = nil; buildOwn(db, time()) end
+end)
+
+function F.OwnItemDrops(db, itemID, now)
+  local o = ownMobs(db, now)
+  return o and F.ItemDrops(o.mobs, itemID) or {}
+end
+function F.OwnMob(db, name, now)
+  local o = ownMobs(db, now)
+  return o and o.byName[name]
+end
 
 -- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }.
 local recipeIndex

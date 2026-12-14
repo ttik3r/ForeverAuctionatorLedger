@@ -3356,7 +3356,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Safe price net of the %.0f%% AH cut"] = "扣除 %.0f%% 拍卖行手续费后的稳妥价"
   -- UI/Tooltip.lua: mob tooltips
   L["Mobs: what a kill is worth and its best drops"] = "怪物：每次击杀的价值和最佳掉落"
-  L["On a mob you have looted: what a kill gave on average (items at today's value, and coin) and the drops worth the most."] = "你拾取过的怪物：每次击杀的平均收益（物品按今日价值，加上金币）和最值钱的掉落。"
+  L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."] = "你拾取过的怪物：每次击杀的平均价值（物品按今日价值，加上金币和毛皮）和拾取到的最佳掉落。"
   L["Mobs: more drops, coin and skinning"] = "怪物：更多掉落、金币和剥皮"
   L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "怪物的更多掉落、每次击杀的金币，以及剥皮所得。"
   L["%d kill"] = "%d 次击杀"

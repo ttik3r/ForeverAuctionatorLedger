@@ -189,6 +189,8 @@ return {
       loot { zone = "Redridge Mountains", mob = "Journey Gnoll", level = 20, id = 100002, n = n, items = { { LINEN, 1 } } }
     end
     hoverItem(P, LINEN)
+    P.wait(0.2) -- the hover asks for a build of her mobs; it runs on the next frame
+    hoverItem(P, LINEN)
     drops = dropRows()
     P.expect(drops[1] and drops[1]:find("Journey Gnoll", 1, true) and drops[1]:find("100%", 1, true) and drops[1]:find("(20 of 20)", 1, true),
       "a mob only she saw drops it joins, on top, with her kills beside it", drops[1])

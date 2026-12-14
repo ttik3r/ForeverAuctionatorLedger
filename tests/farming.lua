@@ -183,6 +183,37 @@ return function(A, eq, fresh, NOW)
     near(wolf.value, 3 * price(1) + 4 * price(2), "the mob's value has both")
   end
 
+  -- ## your mobs: a hover reads the last build and asks for a new one; the build runs on the next frame, in combat
+  -- after it
+  do
+    fresh(); local db = A.DB.Get()
+    local function kill(i) db.loot[#db.loot + 1] = { t = NOW - 100 + i, char = "A", itemID = 2589, qty = 1, source = "mob", sourceName = "Wolf", guid = "w" .. i } end
+    db.loot = {}; kill(1); A.Data.Changed()
+    local queue, combat, built = {}, true, 0
+    local realTimer, realCombat = C_Timer, InCombatLockdown
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    InCombatLockdown = function() return combat end
+    F.OnOwnBuilt(function() built = built + 1 end)
+    local now = time()
+    eq(F.OwnMob(db, "Wolf", now), nil, "the first hover: nothing built yet"); eq(#queue, 1, "it asks for a build")
+    F.OwnMob(db, "Wolf", now); eq(#queue, 1, "one build asked for")
+    queue[1]()
+    eq(built, 0, "in combat the build waits"); eq(F.OwnMob(db, "Wolf", now), nil, "and the hover still reads none")
+    eq(#queue, 1, "no new ask while it waits")
+    combat = false; A.Events.Dispatch("PLAYER_REGEN_ENABLED")
+    eq(built, 1, "out of combat it builds")
+    now = time()
+    local wolf = F.OwnMob(db, "Wolf", now)
+    eq(wolf and wolf.kills, 1, "the hover reads the build"); eq(#queue, 1, "a fresh build asks for none")
+    kill(2); A.Data.Changed()
+    eq(F.OwnMob(db, "Wolf", now).kills, 1, "new loot: the last build within OWN_TTL"); eq(#queue, 1, "no ask yet")
+    eq(F.OwnMob(db, "Wolf", now + F.OWN_TTL).kills, 1, "past OWN_TTL the hover still reads the last build")
+    eq(#queue, 2, "and asks for a new one")
+    queue[2]()
+    eq(F.OwnMob(db, "Wolf", time()).kills, 2, "the next hover reads the new kill")
+    C_Timer, InCombatLockdown = realTimer, realCombat
+  end
+
   -- ## best mob: the highest gold per hour among mobs with FEW_KILLS kills or more
   do
     local loot, coins = {}, {}
