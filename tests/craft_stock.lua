@@ -1,5 +1,5 @@
 -- Craft stocks (Ledger/CraftStock.lua, the craft rows of Ledger/Targets.lua): stock counting, missing crafts, held
--- reagents, the profit gate, extra crafts (x1 / x5), the in-place "Ledger Targets" list (the old "AHLedger Crafts"
+-- reagents, the profit gate, extra crafts (x1 / x5), the in-place "(FAL) Targets" list (the old "AHLedger Crafts"
 -- list deleted) and the slash commands.
 return function(A, eq, fresh, NOW)
   local CS, T = A.CraftStock, A.Targets
@@ -131,7 +131,7 @@ return function(A, eq, fresh, NOW)
   T.SetKeep(db, 100, 10, { recipe = 500 })
   T.SetKeep(db, 200, 5, { recipe = 501 })
   local L = T.LIST_NAME
-  eq(L, "Ledger Targets", "one list, Ledger prefix")
+  eq(L, "(FAL) Targets", "one list, (FAL) prefix")
   local n = T.Refresh()
   eq(n, 2, "two reagents to buy"); eq(calls.create, 1, "list created once")
   eq(lists[L][1], '"Iron";;0;13', "Iron count"); eq(lists[L][2], '"Coal";;0;3', "Coal count")

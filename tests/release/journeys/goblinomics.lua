@@ -1126,7 +1126,7 @@ return {
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
       P.shiftClick(crate)
-      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
+      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"(FAL) Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1277,7 +1277,7 @@ return {
       P.step("Targets and Can learn")
       P.click(dp.targetsButton)
       P.see("All targets")
-      P.see("Ledger Targets")
+      P.see("(FAL) Targets")
       P.look("targets")
       P.click(dp.learnButton)
       canLearnListed(P, "Can learn")
@@ -1713,7 +1713,7 @@ return {
       local api = Auctionator.API.v1
       -- the server's side of the shopping lists: every list write, whether a press made it, and the AH searches
       local writes, searches = {}, 0
-      -- Auctionator's list writes to one list (the add-on also keeps its "Ledger Targets" list up to date by itself)
+      -- Auctionator's list writes to one list (the add-on also keeps its "(FAL) Targets" list up to date by itself)
       local function writesTo(name)
         local n = 0
         for _, w in ipairs(writes) do if w.name == name then n = n + 1 end end
@@ -1781,7 +1781,7 @@ return {
         if ahOpen then P.step("open the Auction House"); P.ah(true) end
         -- Disenchant: the best deal; with the AH open, another so the list grows
         local skip = ahOpen and 1 or 0
-        clickRow("Disenchant", "de", "Ledger Disenchant", sniperPage(P).de, function()
+        clickRow("Disenchant", "de", "(FAL) Disenchant", sniperPage(P).de, function()
           local n = 0
           return rowFor(sniperPage(P).de.list, function(d)
             if d.de and d.profit > 0 then n = n + 1; return n == skip + 1 end
@@ -1789,7 +1789,7 @@ return {
         end, function(d) return d.de end, ahOpen)
         -- Vendor: an item under the vendor price; with the AH open, another so the list grows (gear to use then vendor
         -- loses money and is off by default)
-        clickRow("Vendor", "vendor", "Ledger Vendor", sniperPage(P).vd, function()
+        clickRow("Vendor", "vendor", "(FAL) Vendor", sniperPage(P).vd, function()
           local n = 0
           return rowFor(sniperPage(P).vd.list, function(d)
             if d.kind == "under" then n = n + 1; return n == skip + 1 end
@@ -1800,14 +1800,14 @@ return {
       P.step("a second click on the same row does not duplicate it")
       P.open("vendor")
       P.wait(3)
-      local list = listItems("Ledger Vendor")
+      local list = listItems("(FAL) Vendor")
       local n = #list
       local seen = 0
       P.shiftClick(rowFor(sniperPage(P).vd.list, function(d)
         if d.kind == "under" then seen = seen + 1; return seen == 2 end
       end))
-      P.eq(#(listItems("Ledger Vendor")), n, "the same item is not added twice")
-      P.expect(listItems("Ledger Disenchant") ~= nil, "the Disenchant list is still there")
+      P.eq(#(listItems("(FAL) Vendor")), n, "the same item is not added twice")
+      P.expect(listItems("(FAL) Disenchant") ~= nil, "the Disenchant list is still there")
     end,
   },
   {

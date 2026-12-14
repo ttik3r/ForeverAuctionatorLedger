@@ -1,4 +1,4 @@
--- The tab row's Shopping list button and Market/Plan order (FAL-365, FAL-371).
+-- The tab row's Ledger Shopping list button and Market/Plan order (FAL-365, FAL-371).
 local function vis(f) return f ~= nil and f:IsShown() and f:IsVisible() end
 
 local function shoppingOpen(P)
@@ -22,31 +22,31 @@ local function overlaps(a, b)
   return al < br - 0.5 and bl < ar - 0.5 and ab < bt - 0.5 and bb < at - 0.5
 end
 
--- The button opens the Shopping list window and a second press closes it.
+-- The button opens the Ledger Shopping list window and a second press closes it.
 local function toggles(P, shop, label)
   closeShopping(P)
   P.click(shop)
-  P.expect(shoppingOpen(P), label .. ": the Shopping list button opens the Shopping list window")
+  P.expect(shoppingOpen(P), label .. ": the Ledger Shopping list button opens the Ledger Shopping list window")
   P.click(P.view().shopBtn)
-  P.expect(not shoppingOpen(P), label .. ": pressing the Shopping list button again closes the window")
+  P.expect(not shoppingOpen(P), label .. ": pressing the Ledger Shopping list button again closes the window")
 end
 
 -- Everything on the right of the nav row stays on the window, in order, without overlapping.
 local function rowFits(P, label)
   local view = P.view()
   local shop = view.shopBtn
-  P.expect(vis(shop), label .. ": the Shopping list button is on the window")
+  P.expect(vis(shop), label .. ": the Ledger Shopping list button is on the window")
   if not vis(shop) then return end
   local nl, nb, nr, nt = box(view.nav)
   local sl, sb, sr, st = box(shop)
   P.expect(sl >= nl - 0.5 and sr <= nr + 0.5 and sb >= nb - 0.5 and st <= nt + 0.5,
-    label .. ": the Shopping list button stays inside the tab row")
+    label .. ": the Ledger Shopping list button stays inside the tab row")
   local wl, wb, wr, wt = box(P.window())
-  P.expect(sl >= wl and sr <= wr and sb >= wb and st <= wt, label .. ": the Shopping list button stays on the window")
+  P.expect(sl >= wl and sr <= wr and sb >= wb and st <= wt, label .. ": the Ledger Shopping list button stays on the window")
   for name, ctl in pairs({ ["7d"] = view.rangeDrop, Filters = view.filters }) do
     if vis(ctl) then
-      P.expect(not overlaps(shop, ctl), label .. ": the Shopping list button does not overlap " .. name)
-      P.expect(select(3, box(ctl)) <= sl + 0.5, label .. ": " .. name .. " sits left of the Shopping list button")
+      P.expect(not overlaps(shop, ctl), label .. ": the Ledger Shopping list button does not overlap " .. name)
+      P.expect(select(3, box(ctl)) <= sl + 0.5, label .. ": " .. name .. " sits left of the Ledger Shopping list button")
     end
   end
   if vis(view.rangeDrop) and vis(view.filters) then
@@ -57,17 +57,17 @@ end
 local function lookLikeButtons(P, label)
   local view = P.view()
   local shop, filters = view.shopBtn, view.filters
-  P.expect(vis(shop) and vis(filters), label .. ": Shopping list and Filters are both on the row")
+  P.expect(vis(shop) and vis(filters), label .. ": Ledger Shopping list and Filters are both on the row")
   if not (vis(shop) and vis(filters)) then return end
   local _, sb, _, st = box(shop)
   local _, fb, _, ft = box(filters)
-  P.expect(math.abs((st - sb) - (ft - fb)) < 0.5, label .. ": the Shopping list button is as tall as Filters",
+  P.expect(math.abs((st - sb) - (ft - fb)) < 0.5, label .. ": the Ledger Shopping list button is as tall as Filters",
     string.format("%.1f vs %.1f", st - sb, ft - fb))
-  P.expect(math.abs(sb - fb) < 0.5, label .. ": the Shopping list button lines up with Filters",
+  P.expect(math.abs(sb - fb) < 0.5, label .. ": the Ledger Shopping list button lines up with Filters",
     string.format("bottoms %.1f vs %.1f", sb, fb))
   if vis(view.rangeDrop) then
     local _, rb, _, rt = box(view.rangeDrop)
-    P.expect(math.abs((st - sb) - (rt - rb)) < 0.5, label .. ": the Shopping list button is as tall as 7d")
+    P.expect(math.abs((st - sb) - (rt - rb)) < 0.5, label .. ": the Ledger Shopping list button is as tall as 7d")
   end
   local tex = tostring(shop.icon:GetTexture())
   P.expect(tex:lower():find("tracking\\auctioneer", 1, true), label .. ": the button carries the auctioneer's coin stack", tex)
@@ -87,7 +87,7 @@ end
 return {
   {
     name = "tabrow-goblin",
-    title = "In Goblinomics the tab row puts Market before Plan and ends with a Shopping list button",
+    title = "In Goblinomics the tab row puts Market before Plan and ends with a Ledger Shopping list button",
     covers = { "fal-365-goblin-tabs" },
     features = { "Goblinomics tools" },
     boot = { pro = true, size = "960x588" },
@@ -112,19 +112,19 @@ return {
         and view.tradeTabs.market:GetRect() < view.tradeTabs.plan:GetRect(), "Market sits left of Plan")
       P.look("Goblinomics tab row", { view.nav })
 
-      P.step("The Shopping list button is at the right end of the row")
+      P.step("The Ledger Shopping list button is at the right end of the row")
       local shop = view.shopBtn
-      P.expect(vis(shop), "Goblinomics shows the Shopping list button")
+      P.expect(vis(shop), "Goblinomics shows the Ledger Shopping list button")
       local lastTab = vis(view.tradeFlow.more) and view.tradeFlow.more or view.tradeTabs.stats
       local tl, _, tw = lastTab:GetRect()
-      P.expect(shop:GetRect() >= tl + tw, "the Shopping list button sits right of the last tab")
+      P.expect(shop:GetRect() >= tl + tw, "the Ledger Shopping list button sits right of the last tab")
       local tip = P.hover(shop) or ""
-      P.expect(tip:find("Shopping list", 1, true) and tip:find("/fal shopping", 1, true),
-        "hovering the button names the Shopping list and /fal shopping", tip)
+      P.expect(tip:find("Ledger Shopping list", 1, true) and tip:find("/fal shopping", 1, true),
+        "hovering the button names the Ledger Shopping list and /fal shopping", tip)
       P.unhover()
       rowFits(P, "Goblinomics")
 
-      P.step("Open and close the Shopping list from the button")
+      P.step("Open and close the Ledger Shopping list from the button")
       toggles(P, shop, "Goblinomics")
 
       P.step("Click Market and Plan; the button stays")
@@ -140,7 +140,7 @@ return {
   },
   {
     name = "tabrow-shopping-button",
-    title = "The Shopping list button in the tab row, in both modes and every skin, looks like 7d and Filters",
+    title = "The Ledger Shopping list button in the tab row, in both modes and every skin, looks like 7d and Filters",
     covers = { "fal-371-shopping-button" },
     features = { "Goblinomics tools" },
     boot = { pro = false, size = "960x588" },
@@ -225,7 +225,7 @@ return {
       local rows = rowsOf(crates().cr.list)
       P.expect(#rows > 0, "the Crates list shows crate rows")
       P.expect(not vis(view.rangeDrop), "Crates shows no date range, as in Goblinomics")
-      P.look("Ledger Crates list", { P.window() })
+      P.look("(FAL) Crates list", { P.window() })
       P.click(crates().cr.chips.writs)
       P.wait(1)
       P.expect(not listShown() and vis(crates().cr.writList.frame), "the Writs chip swaps the crates for the writs list")
@@ -244,7 +244,7 @@ return {
       P.wait(1)
       P.eq(view.page, "goldmaking", "back in Ledger mode the Goldmaking page is open")
       P.eq(view.trade, "crates", "back in Ledger mode it is still Crates")
-      P.expect(view.tabs.crates.selected and listShown(), "the Ledger Crates tab is lit and the list is shown")
+      P.expect(view.tabs.crates.selected and listShown(), "the (FAL) Crates tab is lit and the list is shown")
 
       -- Every Ledger tab is either on the row, inside it and clear of the others and of More, or folded into More.
       local function rowHolds(label)

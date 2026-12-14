@@ -747,7 +747,7 @@ end
 local SHOPPING_NAMES = { "Spellweave Gloves of the Archmage", "Linen Cloth", "Elixir of the Mongoose", "Thorium Bar", "Runecloth",
   "Cenarion Hold Dragonscale Leggings of the Whale", "Wool Cloth", "Mageweave Cloth", "Silk Cloth", "Arcane Crystal", "Black Lotus", "Gromsblood" }
 
--- The Shopping list window (FAL-321, FAL-373): empty, then with more items than rows (names of every length), each with a
+-- The Ledger Shopping list window (FAL-321, FAL-373): empty, then with more items than rows (names of every length), each with a
 -- quantity box, a unit price and a total (the widest prices and quantities, one with no price), and the footer's list total and
 -- Search on AH with the Auction House closed and open. Its size does not depend on the window's; it runs in every cell.
 local function shoppingPass(ctx, cell)
@@ -775,7 +775,7 @@ local function shoppingPass(ctx, cell)
       ctx.tick(1)
       local f = UIx.ShoppingFrame()
       if not (f and f:IsVisible()) then
-        ctx.fail("shopping list", "the Shopping list window did not open")
+        ctx.fail("shopping list", "the Ledger Shopping list window did not open")
       else
         PG.mouseMove(2, 2)
         ctx.state({ page = (state == 1 and "shopping list (empty)" or "shopping list") .. (ah and " (AH open)" or ""), skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
@@ -878,7 +878,7 @@ end
 -- opts.hover: also hover the first cell's pages (ctx.hover); opts.extraRanges, opts.picks: see modePass
 function Sweep.run(ctx, opts)
   opts = opts or {}
-  -- the Shopping list names are ones a row may abbreviate (read once, at the first scan)
+  -- the Ledger Shopping list names are ones a row may abbreviate (read once, at the first scan)
   ctx.PG.itemNames = ctx.PG.itemNames or {}
   for i, n in ipairs(SHOPPING_NAMES) do ctx.PG.itemNames[900 + i] = { name = n } end
   -- the Services pass's enchants are named after them (a long name shows whole on hover, like an item's)

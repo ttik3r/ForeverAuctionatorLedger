@@ -113,7 +113,7 @@ return {
       P.eq(count(msg, 'AHLedger: Auctionator list "' .. A.VendorDeals.LIST_NAME .. '": '), 1, "the list button says what it did once, in chat (" .. table.concat(msg, " / ") .. ")")
       local mine = 0
       for _, l in ipairs(msg) do
-        if l:find('^AHLedger: ') and l:find('Auctionator list "' .. A.VendorDeals.LIST_NAME .. '": %d+ items') then mine = mine + 1 end
+        if l:find('^AHLedger: ') and l:find('Auctionator list "' .. A.VendorDeals.LIST_NAME:gsub("%p", "%%%0") .. '": %d+ items') then mine = mine + 1 end
       end
       P.eq(mine, 1, "and says it with its item count")
     end

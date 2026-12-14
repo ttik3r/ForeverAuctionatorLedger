@@ -9,7 +9,7 @@ local L = A.L
 local H = {}
 A.History = H
 
-local CALLER = "ForeverAuctionatorLedger"
+local CALLER = A.ListNames.SEARCH
 
 -- The reason a failed Auctionator call gives the player: the error text without the "file.lua:123: " a Lua error starts
 -- with. A Lua error (one that had that prefix) is kept whole in A.ErrorLog for /fal bug, as `what`.
@@ -812,6 +812,50 @@ function H.ShoppingListExists(listName)
   if ok and type(items) == "table" then return true end
   if not ok and missingListError(items) then return false end
   return nil
+end
+
+-- Moves the list oldName to newName (the API has no rename): the entries of both lists end up on newName (the ones
+-- already there first, then the old list's others), and oldName is deleted. Nothing is dropped, so entries the player
+-- added by hand come along. Nothing is touched when Auctionator cannot delete lists, when either list cannot be read,
+-- or (opts.background) while the Auction House is open: the Shopping tab searches every list CreateShoppingList makes.
+-- Returns true (moved, or there was no oldName), or nil and a reason (H.WAIT_AH while the AH is open).
+function H.RenameShoppingList(oldName, newName, opts)
+  local exists = listExists(oldName)
+  local ok, old = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, oldName) end)
+  if exists == nil then
+    if ok and type(old) == "table" then exists = true
+    elseif not ok and missingListError(old) then exists = false
+    else return nil, L["Auctionator could not tell whether \"%s\" exists"]:format(oldName) end
+  end
+  if not exists then return true end
+  if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
+  if not (ok and type(old) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(oldName) end
+  if not (canDeleteList() and H.CanCreateShoppingList()) then return nil, L["Auctionator cannot delete lists"] end
+  local okN, have = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, newName) end)
+  if not (okN and type(have) == "table") then
+    local newExists = listExists(newName)
+    if newExists == nil then newExists = not (not okN and missingListError(have)) end
+    if newExists then return nil, L["Auctionator could not read the list \"%s\""]:format(newName) end
+    have = {}
+  end
+  local strings, seen = {}, {}
+  for _, str in ipairs(have) do strings[#strings + 1] = str; seen[str] = true end
+  for _, str in ipairs(old) do
+    if not seen[str] then strings[#strings + 1] = str; seen[str] = true end
+  end
+  local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, newName, strings) end)
+  if not okC then return nil, reason("CreateShoppingList", err) end
+  -- the old list goes only once the new one reads back with every entry: Auctionator may have dropped some
+  local okR, back = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, newName) end)
+  if not (okR and type(back) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(newName) end
+  local got = {}
+  for _, str in ipairs(back) do got[str] = true end
+  for _, str in ipairs(strings) do
+    if not got[str] then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(newName) end
+  end
+  local okD, derr = pcall(deleteList, oldName)
+  if not okD then return nil, reason("DeleteShoppingList", derr) end
+  return true
 end
 
 -- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,

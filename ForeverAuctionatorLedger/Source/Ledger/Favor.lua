@@ -15,8 +15,8 @@ local F = {}
 A.Favor = F
 
 F.CURRENCY = 3402 -- Merchant's Favor
-F.CRATE_LIST = "Ledger Crates"
-F.WRIT_LIST = "Ledger Writs"
+F.CRATE_LIST = A.ListNames.CRATES
+F.WRIT_LIST = A.ListNames.WRITS
 F.MATCH_WINDOW = 5 -- seconds between a sealed crate leaving the bags and the Favor gain that pays for it
 F.CRAFT_TTL = 60 -- seconds the recipe index (output -> recipes) is kept
 

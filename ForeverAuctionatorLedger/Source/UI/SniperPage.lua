@@ -1790,7 +1790,7 @@ function UI.CreateSniperPage(parent, ctx)
           L["Sale values are net of the AH cut; costs are what you pay."],
         } },
         { heading = L["Filters and settings"], rows = filters },
-        { heading = L["Shopping list"], rows = {
+        { heading = L["Auctionator list"], rows = {
           L["The Auctionator list asks for %d crafts of the top recipes."]:format(A.Crafting.Batch(UI.Settings())),
         } },
         { heading = L["Clicks"], rows = {

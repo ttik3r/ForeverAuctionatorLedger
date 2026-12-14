@@ -55,6 +55,7 @@ Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua
 Source/Ledger/Tags.lua
+Source/Ledger/ListNames.lua
 Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Destroy.lua
