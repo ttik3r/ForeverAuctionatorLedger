@@ -1105,6 +1105,12 @@ do
   eq(M.Change({}), nil, "change none")
   eq(M.Change({ { low = 0 }, { low = 5 } }).pct, nil, "change zero base")
   eq(M.HistoryChange(hist, day(11)).first, 110, "history change range")
+  -- the change over a range needs two priced days in it: one day is no change, not a 0%
+  local rc = M.RangeChange(hist, day(11))
+  eq(rc.first, 110, "range change first"); eq(rc.last, 150, "range change last"); eq(rc.diff, 40, "range change diff")
+  eq(M.RangeChange(hist, day(12)), nil, "range change one priced day")
+  eq(M.RangeChange(hist, day(13)), nil, "range change no priced day")
+  eq(M.RangeChange(hist, nil).pct, 50, "range change all history"); eq(M.RangeChange(nil, nil), nil, "range change no history")
   local c24 = M.Change24h({ { day = 1, low = 100 }, { day = 2, low = 90 }, { day = 3, low = 99 } })
   eq(c24.first, 90, "24h prev"); eq(c24.last, 99, "24h last"); eq(c24.pct, 10, "24h pct")
   eq(M.Change24h({ { day = 1, low = 100 }, { day = 9, low = 90 } }), nil, "24h gap too big")

@@ -11920,7 +11920,7 @@ do
 end
 
 -- Market panes (AHL-88, AHL-92, AHL-205): filters + watch groups | sortable results | detail in both modes; the
--- filters fold into a menu in a narrow window; groups change only through A.Watch; group rows sum the 24h change.
+-- filters fold into a menu in a narrow window; groups change only through A.Watch; group rows sum the price change over the range.
 do
   local Sk = A.UI.Skin
   local sset = A.DB.Get().settings
@@ -12056,23 +12056,68 @@ do
     H.CanCreateShoppingList = can
     checkNoErrors("send a watch group to a shopping list")
   end
-  -- each group row shows its items' summed 24h change left of the count
+  -- each group row shows its items' summed price change over the page's range left of the count, and follows a range pick
+  -- through the range button (FAL-524); an item with under two priced days in the range is left out, and a row none
+  -- of whose items has two shows "-"
   do
-    local f, l = 0, 0
-    for _, it in ipairs(items()) do if it.change24 then f, l = f + it.change24.first, l + it.change24.last end end
+    local H, M = A.History, A.Market
+    local function basket(keys, range)
+      local startT = M.StartT(range, time())
+      local f, l = 0, 0
+      for _, k in ipairs(keys) do
+        local n, first, last = 0, nil, nil
+        for _, h in ipairs(H.History(k)) do
+          if not startT or h.t >= startT then n = n + 1; first = first or h.low; last = h.low end
+        end
+        if n >= 2 then f, l = f + first, l + last end
+      end
+      return f > 0 and { first = f, last = l } or nil
+    end
+    local function textOf(b)
+      if not b then return "-" end
+      if b.last == b.first then return "0%" end
+      return M.PctText((b.last - b.first) / b.first * 100)
+    end
+    local keys = {}
+    for _, it in ipairs(items()) do keys[#keys + 1] = it.key end
+    check(#keys == total and total >= 5, "the test needs the whole watchlist listed, has " .. #keys .. " of " .. total)
+    local function groupRow(id) return rowWhere(function(d) return d.id == id end) end
+    local function shown(id) local r = groupRow(id); return r and plain(r.pct:GetText()) end
+    local function tipOf(id)
+      local r = groupRow(id)
+      if not r then return "" end
+      r:GetScript("OnEnter")(r); tickSeconds(0.1)
+      local t = visible(GameTooltip) and tipText() or ""
+      r:GetScript("OnLeave")(r); GameTooltip:Hide()
+      return t
+    end
+    local range0, seen = A.UI.Range(), {}
+    local steps = { { "7 days", "7d" }, { "30 days", "30d" }, { "All time", "all" }, { "24 hours", "1d" }, { "7 days", "7d" } }
+    for _, r in ipairs(steps) do
+      click(menuEntry(openMenu(view.rangeDrop, "Market range menu"), r[1]), "Market range " .. r[1])
+      tickSeconds(0.3); checkNoErrors("Market range " .. r[2])
+      check(A.UI.Range() == r[2], "the range button did not set " .. r[2])
+      local allWant, raidWant = basket(keys, r[2]), basket({ moveKey }, r[2])
+      check(shown("all") == textOf(allWant), "All watched at " .. r[2] .. " should show " .. textOf(allWant) .. ", shows " .. tostring(shown("all")))
+      check(shown(gid) == textOf(raidWant), "Raid prep at " .. r[2] .. " should show " .. textOf(raidWant) .. ", shows " .. tostring(shown(gid)))
+      check(shown(Wt.UNGROUPED) == textOf(basket(Wt.Items(sset, Wt.UNGROUPED), r[2])), "Ungrouped at " .. r[2] .. " should follow the range, shows " .. tostring(shown(Wt.UNGROUPED)))
+      local allRow = groupRow("all")
+      local cx, nx = allRow.pct:GetCenter(), allRow.count:GetCenter()
+      check(cx and nx and cx < nx, "the change should sit left of the count at " .. r[2])
+      local tip = tipOf("all")
+      check(tip:find("Range: " .. r[1], 1, true), "the group tooltip should name the range " .. r[1] .. ": " .. tip)
+      if allWant then
+        check(tip:find("Price change of the group's items, summed", 1, true), "the group tooltip should say what the change is: " .. tip)
+      else
+        check(tip:find("priced days", 1, true), "a group with no change should say why: " .. tip)
+      end
+      seen[r[2]] = shown("all")
+    end
+    check(seen["7d"] ~= seen["30d"] and seen["30d"] ~= seen["all"] and seen["7d"] ~= seen["all"], "the test data should give the groups another change in each range")
+    check(seen["1d"] == "-", "one priced day in the last 24 hours is no change, not 0%: " .. tostring(seen["1d"]))
     local allC = mv.groupRows[1].change
-    check(f > 0 and allC and allC.first == f and allC.last == l, "All watched should sum its items' 24h prices")
-    local moved
-    for _, it in ipairs(items()) do if it.key == moveKey then moved = it end end
-    local raid = rowWhere(function(d) return d.id == gid end)
-    local want = moved and moved.change24
-    check(raid and ((want == nil and raid._pgData.change == nil) or (want and raid._pgData.change and raid._pgData.change.pct == want.pct)),
-      "Raid prep should carry its one item's 24h change")
-    check(raid and raid.pct:GetText() == (want and R.ChangeText(want) or ""), "the group row should show its 24h change")
-    local allRow = rowWhere(function(d) return d.id == "all" end)
-    local cx = allRow.pct:GetCenter()
-    local nx = allRow.count:GetCenter()
-    check(allRow.pct:GetText() == R.ChangeText(allC) and cx and nx and cx < nx, "the 24h change should sit left of the count")
+    check(allC and groupRow("all").pct:GetText() == R.ChangeText(allC), "the row should show the change its data carries")
+    A.UI.SetRange(range0); A.UI.ChangedNow(); tickSeconds(0.3)
   end
   -- search inside a group is limited to it
   click(rowWhere(function(d) return d.id == gid end), "Raid prep (search)")

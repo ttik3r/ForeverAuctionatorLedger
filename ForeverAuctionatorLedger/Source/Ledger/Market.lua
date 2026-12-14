@@ -441,6 +441,14 @@ function M.HistoryChange(history, startT)
   return M.Change(pts, "low"), pts
 end
 
+-- The change over a range, as the Trend column and the item header read it (HistoryChange), but only with two priced
+-- days at or after startT: one day is no change, and a 0% for it would pass as one. Returns { first, last, diff, pct } or nil.
+function M.RangeChange(history, startT)
+  local change, pts = M.HistoryChange(history, startT)
+  if #pts < 2 then return nil end
+  return change
+end
+
 -- Latest priced day vs the day before it (only when they are at most 3 days apart): the
 -- watchlist's "24h" change. history is oldest-first { day, low }. Returns { first, last, diff, pct } or nil.
 function M.Change24h(history)
@@ -453,7 +461,7 @@ function M.Change24h(history)
 end
 
 -- Change of a set of items as one basket: the summed last prices against the summed first prices of the
--- keys whose changeOf(key) gives a { first, last } (Change24h for the watch group rows); other keys are left
+-- keys whose changeOf(key) gives a { first, last } (RangeChange for the watch group rows); other keys are left
 -- out. Returns { first, last, diff, pct } or nil when no key has a change.
 function M.SumChange(keys, changeOf)
   local first, last = 0, 0
