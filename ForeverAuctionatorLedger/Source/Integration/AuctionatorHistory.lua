@@ -247,36 +247,53 @@ local function keysFromLink(link)
   return keysOut
 end
 
--- The "gr:<id>:<suffix>" key of a Forever link from its bonus IDs, as Auctionator names it: Utilities.SuffixBonusIDs maps a
--- suffix's bonus ID to the index its keys use. Read from the link itself, so it answers before the client has loaded the
--- item. Item string fields: 1 item id, 13 the number of bonus IDs, 14 on the bonus IDs. nil without a suffix bonus.
+-- The index Auctionator's "gr:" keys use for a Forever suffix bonus ID. It keys gear by the suffix in the item's name
+-- (Utilities.SuffixesToLabel, name -> index, one index per name), so a bonus ID whose name another bonus ID shares
+-- ("of Intellect" is 1 and 14) takes the index that name holds there. A bonus ID that changes the item's base name
+-- (Utilities.SuffixesExtraChecks) keeps its own (Utilities.SuffixBonusIDs). nil for a bonus ID that is no suffix.
+local NONE = {}
+local function suffixIndex(U, bonus)
+  local index = U.SuffixBonusIDs[bonus]
+  if not index then return nil end
+  for _, b in ipairs(type(U.SuffixesExtraChecks) == "table" and U.SuffixesExtraChecks or NONE) do
+    if b == bonus then return index end
+  end
+  local label = type(U.SuffixLabels) == "table" and U.SuffixLabels[index]
+  local byName = label and type(U.SuffixesToLabel) == "table" and U.SuffixesToLabel[label]
+  return byName or index
+end
+
+-- The "gr:<id>:<suffix>" key of a Forever link from its bonus IDs, as Auctionator names it. Read from the link itself, so
+-- it answers before the client has loaded the item. Item string fields: 1 item id, 13 the number of bonus IDs, 14 on the
+-- bonus IDs. nil without a suffix bonus, at once for a link with no bonus IDs.
+local BONUS_PAT = "item:(%d+)" .. (":[^:|]*"):rep(11) .. ":(%d*)([:%d%-]*)"
 local function keyFromBonus(link)
-  local map = Auctionator.Utilities.SuffixBonusIDs
-  local s = type(map) == "table" and link:match("item:([^|]+)")
-  if not s then return nil end
-  local f = {}
-  for v in (s .. ":"):gmatch("([^:]*):") do f[#f + 1] = v end
-  local id, n = tonumber(f[1]), tonumber(f[13])
-  if not (id and n) then return nil end
-  for i = 14, 13 + n do
-    local index = map[tonumber(f[i])]
+  local U = Auctionator.Utilities
+  if type(U.SuffixBonusIDs) ~= "table" then return nil end
+  local id, n, rest = link:match(BONUS_PAT)
+  n = tonumber(n)
+  if not n or n < 1 then return nil end
+  for bonus in rest:gmatch(":(%d*)") do
+    local index = suffixIndex(U, tonumber(bonus))
     if index then return "gr:" .. id .. ":" .. tostring(index) end
+    n = n - 1
+    if n == 0 then break end
   end
   return nil
 end
 
--- Auctionator's key for a link's own version of the item, whether or not its database has prices for it: from the
--- link's suffix bonus ID (keyFromBonus), else keys[1] of Utilities.DBKeyFromLink when it gives two keys
--- ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"). Nil for an item id, an item without versions, and when
--- Auctionator is missing or does not answer at once (the item not loaded). Each version is an item of its own: records
--- and snapshots keep this key, and every price of the version is read from it alone.
+-- Auctionator's key for a link's own version of the item, whether or not its database has prices for it: keys[1] of
+-- Utilities.DBKeyFromLink when it gives two keys ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"), else from the
+-- link's suffix bonus ID (keyFromBonus: the item not loaded yet). Nil for an item id, an item without versions, and when
+-- Auctionator is missing. Each version is an item of its own: records and snapshots keep this key, and every price of
+-- the version is read from it alone.
 function H.VersionKey(link)
   if type(link) ~= "string" then return nil end
-  local okB, bk = pcall(keyFromBonus, link)
-  if okB and bk then return bk end
   local ok, keys = pcall(keysFromLink, link)
   local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
-  return type(k) == "string" and k or nil
+  if type(k) == "string" then return k end
+  local okB, bk = pcall(keyFromBonus, link)
+  return okB and bk or nil
 end
 
 -- The key to price one version of an item by: vkey (H.VersionKey) when given, whether or not Auctionator has prices for

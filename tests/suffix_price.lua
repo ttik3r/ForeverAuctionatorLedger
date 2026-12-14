@@ -89,6 +89,21 @@ return function(A, eq, fresh, NOW)
   eq(homePriceOf(ID, FOREVER), nil, "that version has no prices: none, not the item id's")
   eq(H.VersionKey("|cff1eff00|Hitem:7455::::::::21:1489:::1:5240::::::|h[Knight's Legguards]|h|r"), nil,
     "a bonus ID that is not a suffix: no version from it")
+  -- two bonus IDs share a suffix name ("of Intellect" is 1 and 14): Auctionator keys gear by that name, so a bonus ID
+  -- takes the index its name holds in SuffixesToLabel; a bonus ID that changes the base name keeps its own
+  local INT1 = "|cff1eff00|Hitem:7455::::::::21:1489:::1:12688::::::|h[Knight's Legguards of Intellect]|h|r"
+  local INT14 = "|cff1eff00|Hitem:7455::::::::21:1489:::1:12729::::::|h[Knight's Legguards of Intellect]|h|r"
+  local U = Auctionator.Utilities
+  U.SuffixBonusIDs = { [12688] = 1, [12729] = 14, [12691] = 4 }
+  U.SuffixLabels = { [1] = "of Intellect", [4] = "of the Owl", [14] = "of Intellect" }
+  U.SuffixesToLabel = { ["of Intellect"] = 14, ["of the Owl"] = 4 }
+  eq(H.VersionKey(INT1), "gr:7455:14", "a shared suffix name: the index Auctionator keeps for that name")
+  eq(H.VersionKey(INT14), "gr:7455:14", "the other bonus ID of that name: the same key")
+  U.SuffixesExtraChecks = { 12688 }
+  eq(H.VersionKey(INT1), "gr:7455:1", "a bonus ID that changes the base name keeps its own index")
+  U.SuffixLabels, U.SuffixesToLabel, U.SuffixesExtraChecks = nil, nil, nil
+  U.DBKeyFromLink = function(link, cb) cb({ "gr:7455:7", "7455" }) end
+  eq(H.VersionKey(FOREVER), "gr:7455:7", "Auctionator's own answer wins over the bonus ID")
   Auctionator.Utilities.SuffixBonusIDs = nil
   Auctionator.Utilities.DBKeyFromLink = function(link, cb) cb(keysOf(link)) end
 
