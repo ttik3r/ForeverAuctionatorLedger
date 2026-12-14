@@ -3,8 +3,9 @@
 --   Held      bags, bank and mail snapshots (Inventory) plus units still listed on the AH, per character
 --             (char nil = every character not ignored)
 --   Cost      Cost.Basis per unit (manual, purchases, crafts); nil = unknown
---   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict
---             (Market.HeldValue, what the net worth item columns use too). Random-suffix gear prices each version at
+--   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict, else the
+--             vendor price of an item Auctionator has never priced (Market.VendorOnlyPrice, no cut), as
+--             Market.HeldValue (what the net worth item columns use too). Random-suffix gear prices each version at
 --             its own key (Market.PriceKey of the snapshot's versions), the rest at the item id; a row's market,
 --             after-cut and latest prices are then the means over its units
 --   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
@@ -43,6 +44,11 @@ end
 local function defaultVendor(itemID)
   if not (A.History and A.History.VendorPrice) then return nil end
   local ok, v = pcall(A.History.VendorPrice, itemID)
+  return ok and num(v) or nil
+end
+local function defaultVendorOnly(key)
+  if not (A.Market and A.Market.VendorOnlyPrice) then return nil end
+  local ok, v = pcall(A.Market.VendorOnlyPrice, tostring(key))
   return ok and num(v) or nil
 end
 local function defaultName(itemID)
@@ -106,8 +112,9 @@ end
 -- db, char (nil = every character not ignored), now, extra ({ search, tagMatch } as Query.Filter; realm keeps the
 -- characters of that realm).
 -- opts: { valueOf(key) -> 14-day median, latestOf(key) -> latest price (key: the item id, or a version's own price key:
---   Market.PriceKey), costOf(itemID, name) -> unit cost, source, vendorOf(itemID), nameOf(itemID), ah (AH sold at for
---   the cut, default faction), build (SellChance.Build result), priceFn (reagent prices) }.
+--   Market.PriceKey), costOf(itemID, name) -> unit cost, source, vendorOf(itemID), vendorOnlyOf(key) -> vendor price of
+--   an item never priced (FAL-475), nameOf(itemID), ah (AH sold at for the cut, default faction), build
+--   (SellChance.Build result), priceFn (reagent prices) }.
 -- Returns { qty, items, counted, uncounted (items not counted), uncountedQty, cost, value, market, unrealised
 --   (cost, value, market and unrealised over counted items), costUnknownQty, costUnknownItems, unpricedQty,
 --   unpriced, turnDays (nil without a weighted item), inferredShare, underwater, atRisk, cut,
@@ -124,6 +131,7 @@ function CP.Compute(db, char, now, extra, opts)
   local valueOf = opts.valueOf or defaultValue(now)
   local latestOf = opts.latestOf or defaultLatest
   local vendorOf = opts.vendorOf or defaultVendor
+  local vendorOnlyOf = opts.vendorOnlyOf or defaultVendorOnly
   local nameOf = opts.nameOf or defaultName
   local costOf = opts.costOf or function(id, name) return A.Cost.Basis(db, { itemID = id, name = name }) end
   local cut = U.Cut(opts.ah)
@@ -141,7 +149,7 @@ function CP.Compute(db, char, now, extra, opts)
   local ids = {}
   local held = holdings(db, char, now, extra and extra.realm)
   -- Unit prices per price key: { market, net (after the cut), latest }, false without a price. A version without a
-  -- price of its own takes the item id's.
+  -- price of its own takes the item id's. An item Auctionator has never priced is worth its vendor price, uncut.
   local priced = {}
   local function priceOf(key)
     local p = priced[key]
@@ -151,7 +159,8 @@ function CP.Compute(db, char, now, extra, opts)
         local l = num(latestOf(key))
         p = { market = m, net = m - math.floor(m * cut), latest = l and l > 0 and l or m }
       else
-        p = false
+        local v = num(vendorOnlyOf(key))
+        p = v and v > 0 and { market = v, net = v, latest = v } or false
       end
       priced[key] = p
     end
