@@ -269,7 +269,6 @@ local function chatFrom(n)
   return table.concat(out, "\n")
 end
 local function zoneName0(z) return (z and z ~= "") and z or "Unknown zone" end
-local chatFrom0 = chatFrom -- the same reading of the chat lines since n, named for the Farming test
 local function checkItemMenu(f, what, itemID, o)
   o = o or {}
   o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
@@ -586,7 +585,7 @@ do
       e = menuEntry(menuOf(zoneRow(), "zone row (refused)"), GUIDE_THERE)
       if e then PG.clickFrame(e) end
       if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
-      check(chatFrom0(n):find("Polestar would not set its arrow", 1, true), "an arrow Polestar refuses says so in chat")
+      check(chatFrom(n):find("Polestar would not set its arrow", 1, true), "an arrow Polestar refuses says so in chat")
       Polestar = { API = { version = 1 }, Nav = { API = { version = 2, Navigate = function() sent = true end } } }
       check(not menuEntry(menuOf(zoneRow(), "zone row (Nav v2)"), GUIDE_THERE), "another Nav API version: no Guide me there")
       PG.closeMenu()
