@@ -865,6 +865,14 @@ function H.RenameShoppingList(oldName, newName, opts)
   end
   local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, newName, strings) end)
   if not okC then return nil, reason("CreateShoppingList", err) end
+  -- the old list goes only once the new one reads back with every entry: Auctionator may have dropped some
+  local okR, back = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, newName) end)
+  if not (okR and type(back) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(newName) end
+  local got = {}
+  for _, str in ipairs(back) do got[str] = true end
+  for _, str in ipairs(strings) do
+    if not got[str] then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(newName) end
+  end
   local okD, derr = pcall(deleteList, oldName)
   if not okD then return nil, reason("DeleteShoppingList", derr) end
   return true

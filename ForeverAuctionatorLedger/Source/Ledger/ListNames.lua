@@ -24,7 +24,8 @@ N.PANEL = "(FAL) AH panel" -- the AH panel's Recent and Undercut rows, shift-cli
 -- "<caller> (temporary)" (MultiSearch) and drops temporary lists at load, so it is the "(FAL) Search (temporary)" list.
 N.SEARCH = "(FAL) Search"
 
--- { old name, new name }: lists the Ledger wrote under another name.
+-- { old name, new name }: lists the Ledger wrote under another name. The AH panel's list used to be just "Ledger": a name
+-- a player may have for a list of their own, and the Ledger left no mark of having made it, so it is not moved.
 N.RENAMES = {
   { "Ledger Plan", N.PLAN },
   { "Ledger Sniper", N.SNIPER },
@@ -36,34 +37,35 @@ N.RENAMES = {
   { "Ledger Vendor", N.VENDOR },
   { "Ledger Craft Vendor", N.CRAFT_VENDOR },
   { "AHLedger Level up", N.LEVEL_UP },
-  { "Ledger", N.PANEL },
 }
 
 -- Is it the name of a list the Ledger fills on its own?
 function N.IsOurs(listName)
+  if listName == N.PANEL or listName == N.SEARCH then return true end
   for _, r in ipairs(N.RENAMES) do
     if listName == r[2] then return true end
   end
   return false
 end
 
-N.told = {} -- old names the player was told about this session
+N.told = false -- the player was told about a list that would not move this session
 
 -- Moves each old list to its new name (History.RenameShoppingList), once per save: AHLEDGER_DB.listsRenamed is set when
 -- every list is done. A list the Auction House being open or an Auctionator that cannot delete lists holds back stays
--- as it is and is tried again when the AH closes or at the next login; the player is told once a session when it fails.
+-- as it is and is tried again when the AH closes or at the next login; the player is told once a session when one fails.
 function N.Migrate()
   if not (A.DB and A.DB.ready) then return end
   local db, H = A.DB.Get(), A.History
   if db.listsRenamed then return true end
+  if InCombatLockdown and InCombatLockdown() then return end
   if not (H and H.CanCreateShoppingList()) then return end
   local pending = false
   for _, r in ipairs(N.RENAMES) do
     local ok, why = H.RenameShoppingList(r[1], r[2], { background = true })
     if not ok then
       pending = true
-      if why ~= H.WAIT_AH and not N.told[r[1]] then
-        N.told[r[1]] = true
+      if why ~= H.WAIT_AH and not N.told then
+        N.told = true
         A.Print(L["The Auctionator list \"%s\" could not be moved to \"%s\": %s"]:format(r[1], r[2], tostring(why)))
       end
     end

@@ -3265,6 +3265,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Auctionator list"] = "Auctionator 清單"
   L["To Auctionator list"] = "放入 Auctionator 清單"
   L["The Auctionator list \"%s\" could not be moved to \"%s\": %s"] = "無法將 Auctionator 清單「%s」移到「%s」：%s"
+  L["Auctionator did not keep every entry of \"%s\""] = "Auctionator 沒有保留「%s」的全部項目"
   L["/fal target [<item> <n|clear>]: Targets"] = "/fal target [<item> <n|clear>]: 目標"
   L["/fal kept [<item>|clear]: items never suggested for sale"] = "/fal kept [<item>|clear]: 永不建議出售的物品"
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"] = "/fal ignore [<item>|clear], unignore <item>: 在工具清單中隱藏或顯示物品"

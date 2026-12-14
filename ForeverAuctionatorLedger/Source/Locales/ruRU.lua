@@ -3265,6 +3265,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Auctionator list"] = "Список Auctionator"
   L["To Auctionator list"] = "В список Auctionator"
   L["The Auctionator list \"%s\" could not be moved to \"%s\": %s"] = "Список Auctionator «%s» не удалось перенести в «%s»: %s"
+  L["Auctionator did not keep every entry of \"%s\""] = "Auctionator сохранил не все записи списка \"%s\""
   L["/fal target [<item> <n|clear>]: Targets"] = "/fal target [<item> <n|clear>]: Цели"
   L["/fal kept [<item>|clear]: items never suggested for sale"] = "/fal kept [<item>|clear]: предметы, которые не предлагаются к продаже"
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"] = "/fal ignore [<item>|clear], unignore <item>: скрыть или показать предметы в списках"

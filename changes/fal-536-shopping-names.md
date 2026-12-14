@@ -10,5 +10,7 @@ section: changed
   "(FAL) Crates", "(FAL) Writs", "(FAL) Vendor", "(FAL) Craft Vendor", "(FAL) Level up"
   and "(FAL) AH panel", so they sit together at the top of Auctionator's list of
   lists, and Auctionator's search list is "(FAL) Search (temporary)". Lists you have
-  under the old names ("Ledger Plan", "Ledger Vendor", ...) move once at login, entries
-  you added by hand included. Requested by ttik3r.
+  under the old names ("Ledger Plan", "Ledger Vendor", ...) move to the new names at login
+  and when the Auction House closes, entries you added by hand included; the old list is
+  deleted only after the new one holds every entry, and a move that fails is tried again
+  later. A list of yours called just "Ledger" is left alone. Requested by ttik3r.

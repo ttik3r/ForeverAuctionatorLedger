@@ -10,7 +10,7 @@ return function(A, eq, fresh, NOW)
     eq(lower(r[2]) < "0" and r[2] < "0", true, "sorts before every digit and letter: " .. r[2])
     eq(N.IsOurs(r[2]), true, "is ours: " .. r[2]); eq(N.IsOurs(r[1]), false, "the old name is not: " .. r[1])
   end
-  eq(N.SEARCH, "(FAL) Search", "the search list's name")
+  eq(N.SEARCH, "(FAL) Search", "the search list's name"); eq(N.IsOurs(N.PANEL), true, "the AH panel list is ours")
 
   local lists, order, deleted = {}, {}, {}
   local function put(n, items) if not lists[n] then order[#order + 1] = n end; lists[n] = items end
@@ -32,7 +32,7 @@ return function(A, eq, fresh, NOW)
   local function setup(api, mgr)
     fresh()
     lists, order, deleted, printed = {}, {}, {}, {}
-    N.told = {}
+    N.told = false
     Auctionator.API, Auctionator.Shopping = { v1 = api or newAPI() }, { ListManager = mgr or manager }
   end
 
@@ -42,10 +42,12 @@ return function(A, eq, fresh, NOW)
   put("Ledger Vendor", { "Cloth" })
   put("(FAL) Vendor", { "Already" })
   put("Mine", { "Keep me" })
+  put("Ledger", { "A list of the player's own" })
   eq(N.Migrate(), true, "migrated")
   eq(lists["Ledger Plan"], nil, "the old list is gone"); eq(table.concat(lists["(FAL) Plan"] or {}, ","), "Linen,By hand", "all its entries on the new one")
   eq(table.concat(lists["(FAL) Vendor"] or {}, ","), "Already,Cloth", "a new list that exists is merged, not replaced")
   eq(table.concat(lists["Mine"] or {}, ","), "Keep me", "a list of the player's own is not touched")
+  eq(table.concat(lists["Ledger"] or {}, ","), "A list of the player's own", "so is one called just Ledger: the Ledger left no mark of making it")
   eq(A.DB.Get().listsRenamed, true, "marked done"); eq(#printed, 0, "nothing said")
   local before = #deleted
   put("Ledger Sniper", { "Late" })
@@ -68,6 +70,26 @@ return function(A, eq, fresh, NOW)
   eq(lists["Ledger Plan"] ~= nil, true, "a list that cannot be deleted stays")
   eq(#printed, 1, "and the player is told once")
   eq(A.DB.Get().listsRenamed, nil, "not marked, so it is tried again")
+
+  -- ## a create that silently drops an entry: the old list stays, and the player is told once for all the lists
+  local dropping = newAPI()
+  dropping.CreateShoppingList = function(_, n, st) local c = { unpack(st) }; table.remove(c); put(n, c) end
+  setup(dropping)
+  put("Ledger Plan", { "Linen", "Cloth" })
+  put("Ledger Vendor", { "Wool", "Silk" })
+  eq(N.Migrate(), false, "not done")
+  eq(table.concat(lists["Ledger Plan"] or {}, ","), "Linen,Cloth", "the old list is kept whole")
+  eq(table.concat(lists["Ledger Vendor"] or {}, ","), "Wool,Silk", "every old list is kept")
+  eq(#deleted, 0, "nothing deleted"); eq(#printed, 1, "one notice for all of them"); eq(A.DB.Get().listsRenamed, nil, "tried again later")
+
+  -- ## in combat nothing is done
+  setup()
+  put("Ledger Plan", { "Linen" })
+  local realCombat = InCombatLockdown
+  InCombatLockdown = function() return true end
+  N.Migrate()
+  InCombatLockdown = realCombat
+  eq(lists["Ledger Plan"] ~= nil and lists["(FAL) Plan"] == nil, true, "in combat the lists are left as they are")
 
   Auctionator.API, Auctionator.Shopping, A.Print = oldAPI, oldShopping, oldPrint
 end
