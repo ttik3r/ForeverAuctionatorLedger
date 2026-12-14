@@ -8379,7 +8379,7 @@ do
   A.Market.FairPrice, UIx.state.char, A.History.HomePrice = saved.fair, saved.char, homePrice
   GetChannelList, GetChannelName, SendChatMessage = saved.list, saved.name, saved.send
   if C_ChatInfo then C_ChatInfo.SendChatMessage = saved.cci end
-  UIx.SetRange(saved.range); A.Data.Changed(); tickSeconds(0.3)
+  UIx.SetRange(saved.range); A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
   checkNoErrors("Services helper")
 end
 
