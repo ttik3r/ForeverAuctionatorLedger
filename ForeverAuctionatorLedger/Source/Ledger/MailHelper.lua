@@ -223,8 +223,9 @@ local function bagnonMatcher()
 end
 
 -- No bag addon: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
--- uses, an item marked Keep (Kept), and an item with any unit held for Targets (SA.HoldBack's notion; the whole stack
--- stays, not only the held units). Targets.Held is min(units, held), so the slot's own count tells whether any is held.
+-- uses, an item Polestar says a quest or guide step needs, an item marked Keep (Kept), and an item with any unit held
+-- for Targets (SA.HoldBack's notion; the whole stack stays, not only the held units). Targets.Held is min(units, held),
+-- so the slot's own count tells whether any is held.
 local function verdictMatcher()
   local SA = A.SellAdvisor
   local db, now = A.DB.Get(), time()
@@ -232,6 +233,7 @@ local function verdictMatcher()
   local held = {}
   return function(e)
     if SA.ToolInUse(e, ctx) then return nil end
+    if A.Polestar.Needed(e.itemID) then return nil end
     if A.Kept.Is(db, e.itemID) then return nil end
     if held[e.itemID] == nil then held[e.itemID] = A.Targets.Held(db, e.itemID, e.count or 1, now) > 0 end
     if held[e.itemID] then return nil end
