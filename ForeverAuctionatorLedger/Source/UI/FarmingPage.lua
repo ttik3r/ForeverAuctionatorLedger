@@ -321,7 +321,7 @@ function UI.CreateFarmingPage(parent, ctx)
   S.SplitH(body, { left, right }, { 1.3, 1 }, GAP, function(i) return i == 1 and 300 or 250 end)
   page.detail = right
 
-  local whereHead = heading(left, L["Where"], L["click a place, the arrow opens it"])
+  local whereHead = heading(left, L["Where"])
   whereHead:SetPoint("TOPLEFT", left, "TOPLEFT", 0, 0)
   whereHead:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, 0)
 
@@ -533,7 +533,7 @@ function UI.CreateFarmingPage(parent, ctx)
   mobs.frame:SetPoint("BOTTOMRIGHT", farmBox, "BOTTOMRIGHT", 0, 0)
   page.mobs = mobs
 
-  local lootHead = heading(lootBox, L["Find loot"], L["click an item for who drops it"])
+  local lootHead = heading(lootBox, L["Find loot"])
   lootHead:SetPoint("TOPLEFT", lootBox, "TOPLEFT", 0, 0)
   lootHead:SetPoint("TOPRIGHT", lootBox, "TOPRIGHT", 0, 0)
   local search = S.SearchBox(lootBox, L["Search loot..."], function(t)
@@ -600,7 +600,7 @@ function UI.CreateFarmingPage(parent, ctx)
       if d.n then tip:Line(L["%d of %d kills"]:format(d.n, d.m)) end
       if d.classic then
         tip:Line(L["You looted it on %d of %d kills."]:format(d.got, d.m))
-        tip:Line(L["Drop % is original Classic's data."], "dim", true)
+        tip:Line(L["Drop % from original Classic data."], "dim", true)
       end
     end })
   local runsList = UI.CreateList(mRight, {
@@ -661,7 +661,7 @@ function UI.CreateFarmingPage(parent, ctx)
   watchBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Title(L["Watch these"], "gold"):Line(L["Puts the items listed on the Market watchlist, a group for each kind. Items you already watch stay where they are."], "white", true):Show()
+    tip:Title(L["Watch these"], "gold"):Line(L["Watch all, grouped by kind."], "white", true):Show()
   end)
   watchBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local matNote = S.Text(matBar, S.FONT_SMALL, "LEFT", C.muted)

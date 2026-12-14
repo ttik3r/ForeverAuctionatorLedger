@@ -268,7 +268,7 @@ return {
       P.step("Open Bags")
       P.open("bags")
       P.wait(1)
-      P.see("at the best way each")
+      P.see("best way per item")
       P.expect(bagRow(P, BREASTPLATE) == nil, "the breastplate has no sell way yet, so no merchant price puts it under Sell to a vendor")
       P.expect(bagItem(P, BREASTPLATE) == nil, "the bag advice has no vendor value for it")
       P.notSee(coins(SELL[BREASTPLATE] * 4), "the merchant price of the breastplate is nowhere on the Bags tab")
