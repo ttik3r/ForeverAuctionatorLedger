@@ -276,13 +276,14 @@ end
 --                                                          materials", "no sale price", "not enough data")
 --   craftsPerHour, perHour = profit x craftsPerHour        only with opts.unitsPerHour (CraftLoop.UnitsPerHour: your own
 --                                                          craft sessions) and a profit; nil otherwise, never estimated
---   sub = { cost, saves, parts, materials }                 only with opts.parts (C.Parts: SkillUp Forever's sub-craft
---                                                          expansion, FAL-505) when crafting the parts is cheaper than
+--   sub = { cost, saves, parts, materials }                 only with opts.parts (a function returning C.Parts of the recipe:
+--                                                          SkillUp Forever's sub-craft expansion, FAL-505; called once the
+--                                                          reagents are all priced) when crafting the parts is cheaper than
 --                                                          buying them and every raw material is priced (and trusted, with
 --                                                          opts.market): cost and the profit use it; `direct` is the cost
 --                                                          of buying the parts, `saves` = direct - cost, `parts` the
 --                                                          sub-crafts { recipeID, itemID, crafts, made }, `materials` the
---                                                          priced raw lines { itemID, qty, unit, source, cost }
+--                                                          priced raw lines { itemID, qty, unit, source, cost, held }
 --   sources = { [sourceKey] = true } }
 function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   cutRatio = cutRatio or A.Util.Cut()
@@ -307,19 +308,21 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
     R.reagents[#R.reagents + 1] = line
   end
   if #R.missing == 0 then R.cost = cost end
-  if R.cost and opts.parts then
+  local parts = R.cost and opts.parts and opts.parts()
+  if parts then
     local sub, lines, srcs, ok = 0, {}, {}, true
-    for _, m in ipairs(opts.parts.materials) do
+    for _, m in ipairs(parts.materials) do
       local p, src = priceOf(m.itemID)
       if not p then ok = false; break end
       if market and C.AH_SOURCES[src] and not market(m.itemID).q.ok then ok = false; break end
-      lines[#lines + 1] = { itemID = m.itemID, qty = m.count, unit = p, source = src, cost = p * m.count }
+      lines[#lines + 1] = { itemID = m.itemID, qty = m.count, unit = p, source = src, cost = p * m.count,
+        held = opts.heldOf and (opts.heldOf(m.itemID) or 0) or nil }
       sub, srcs[src] = sub + p * m.count, true
     end
     if ok and sub < R.cost then
       R.direct = R.cost
       R.cost = sub
-      R.sub = { cost = sub, saves = R.direct - sub, parts = opts.parts.subs, materials = lines }
+      R.sub = { cost = sub, saves = R.direct - sub, parts = parts.subs, materials = lines }
       for src in pairs(srcs) do R.sources[src] = true end
     end
   end
@@ -364,9 +367,21 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   return R
 end
 
--- SkillUp Forever's sub-craft expansion of a recipe (opts.parts of C.Breakdown), or nil without it (FAL-505).
+-- SkillUp Forever's sub-craft expansion of a recipe (what opts.parts of C.Breakdown returns), or nil without it (FAL-505).
 function C.Parts(recipeID)
   return A.SkillUp and A.SkillUp.Parts(recipeID) or nil
+end
+
+-- What one craft of a Crafts row has you buy: { { itemID, qty } }. The raw materials of its sub-crafts when the row's cost
+-- goes through them (row.sub), else the recipe's own: the shopping list, the Plan and the row's cost then agree.
+function C.Inputs(row)
+  local out = {}
+  if row.sub then
+    for _, m in ipairs(row.sub.materials) do out[#out + 1] = { itemID = m.itemID, qty = m.qty } end
+  else
+    for _, e in ipairs(row.recipe.r) do out[#out + 1] = { itemID = e[1], qty = e[2] } end
+  end
+  return out
 end
 
 -- Our cached recipes.
@@ -409,6 +424,8 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
   local marks = db.ignoredItems
   local RS = A.RecipeSources
   local chars, knowers = RS.Chars(db), {}
+  local curID -- the recipe being built: the one closure below reads its parts, so no row allocates its own
+  local function partsOf() return C.Parts(curID) end
   -- one craft's row; x: an RS.Unlearned entry (nil for a cached recipe)
   local function build(id, rec, x)
     if marks and marks[rec.o] ~= nil then return end
@@ -416,10 +433,11 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
     local own = byID[rec.o] or (name and byName[name]) or nil
     local ah = own and own.ah == "blackwater" and "blackwater" or "faction"
     local cutRatio = A.Util.Cut(ah)
-    local B = C.Breakdown(rec, priceOf, cutRatio, nil, { parts = C.Parts(id), market = function(itemID) return marketOf(itemID, ah) end })
+    curID = id
+    local B = C.Breakdown(rec, priceOf, cutRatio, nil, { parts = partsOf, market = function(itemID) return marketOf(itemID, ah) end })
     if not B.cost then return end
     if B.noData and not x then
-      local today = C.Breakdown(rec, priceOf, cutRatio)
+      local today = C.Breakdown(rec, priceOf, cutRatio, nil, { parts = partsOf })
       if today.profit and today.profit >= least then st.noData = st.noData + 1 end
     end
     local good = B.profit and B.profit >= 1
@@ -496,7 +514,8 @@ function C.AssessRows(rows, contextOf, cache)
 end
 
 -- Materials to buy for `batch` crafts of each recipe in rows (profitable ones, best first, at most
--- MAX_LIST, none of an unlearned recipe: no character can craft it), minus what is on hand, merged across recipes:
+-- MAX_LIST, none of an unlearned recipe: no character can craft it), minus what is on hand, merged across recipes (C.Inputs:
+-- a row with a sub-craft buys its raw materials, the ones its cost assumed):
 -- array of { itemID, need } by id.
 function C.Missing(rows, batch, heldOf)
   local want, order = {}, {}
@@ -504,9 +523,9 @@ function C.Missing(rows, batch, heldOf)
   for _, row in ipairs(rows) do
     if row.profit and row.profit > 0 and not row.unlearned and used < C.MAX_LIST then
       used = used + 1
-      for _, e in ipairs(row.recipe.r) do
-        if not want[e[1]] then want[e[1]] = 0; order[#order + 1] = e[1] end
-        want[e[1]] = want[e[1]] + e[2] * batch
+      for _, e in ipairs(C.Inputs(row)) do
+        if not want[e.itemID] then want[e.itemID] = 0; order[#order + 1] = e.itemID end
+        want[e.itemID] = want[e.itemID] + e.qty * batch
       end
     end
   end

@@ -288,6 +288,7 @@ function F.ResetRecipes() craftT = nil end
 function F.CraftCost(db, itemID, buyOf, now)
   local best
   for _, rec in ipairs(F.RecipesFor(db, itemID, now) or {}) do
+    -- no parts: the cost of buying the recipe's own reagents, not SkillUp's sub-crafts (FAL-505)
     local B = A.Crafting.Breakdown(rec, buyOf, 0, function() return nil end)
     if B.cost and (rec.q or 1) > 0 then
       local unit = B.cost / (rec.q or 1)

@@ -76,6 +76,10 @@ function UI.CraftSaleText(itemID, bd)
   return L["Sale options:"] .. " " .. table.concat(parts, "; ") .. "."
 end
 
+-- The table's lines: the raw materials of the sub-crafts when the cost goes through them (bd.sub, so the table adds up to the
+-- Materials tile), else the recipe's own reagents.
+local function linesOf(bd) return bd.sub and bd.sub.materials or bd.reagents end
+
 -- The line under the sale options when SkillUp Forever's sub-crafts make the materials cheaper (bd.sub, FAL-505): which
 -- parts to craft and what the materials cost that way against buying them. Plain text.
 function UI.CraftSubText(bd)
@@ -302,7 +306,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     self.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(y + lh))
     self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(y + lh))
     y = y + lh + 1
-    local n = #self.bd.reagents
+    local n = #linesOf(self.bd)
     local floorH = fh("small") + 4
     if H > 0 and self.learnMax > 2 and self.row and self.row.unlearned and y + n * floorH + 6 > H then
       self.learnMax = 2
@@ -380,7 +384,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     self.learnMax = 3
     self:SetLearn()
 
-    for i, line in ipairs(bd.reagents) do
+    for i, line in ipairs(linesOf(bd)) do
       local r = row(i)
       r.f.name:SetText(nameOf(line.itemID))
       r.f.source:SetText(line.source and (A.Crafting.SOURCE_LABEL[line.source] or line.source) or "")

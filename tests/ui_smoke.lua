@@ -4955,7 +4955,7 @@ do
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
     { "sub-crafts", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -4 },
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end,
-        parts = { materials = { { itemID = 1, count = 1 } }, subs = { { recipeID = 5, itemID = 1002, crafts = 2, made = 4 }, { recipeID = 6, itemID = 1003, crafts = 1, made = 1 } } } }) },
+        parts = function() return { materials = { { itemID = 1, count = 1 } }, subs = { { recipeID = 5, itemID = 1002, crafts = 2, made = 4 }, { recipeID = 6, itemID = 1003, crafts = 1, made = 1 } } } end }) },
     { "unlearned", { itemName = "Potion", itemID = row.itemID, recipe = row.recipe, canCraft = 0, recipeID = -3,
         unlearned = true, recipePrice = 5000, payback = 1, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598) } }, dp:CraftBreakdown(row) },
   }
@@ -4972,7 +4972,9 @@ do
       local page, shown = rect(cd.frame), {}
       local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.sub, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
-      for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
+      local lines = c[3].sub and c[3].sub.materials or c[3].reagents -- the table shows the raw materials when the cost goes through sub-crafts
+      for i = 1, #lines do frames[#frames + 1] = cd.rows[i] end
+      check(not visible(cd.rows[#lines + 1]), "craft detail " .. where .. ": the table has no line past the " .. #lines .. " it shows")
       for _, f in ipairs(frames) do
         if visible(f) then
           local r = rect(f)
