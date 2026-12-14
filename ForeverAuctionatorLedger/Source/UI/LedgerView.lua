@@ -714,7 +714,7 @@ function UI.CreateLedgerView(parent, opts)
     view:Refresh() -- pages recolour their rows and text; a hidden view does it when shown
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
-  A.Data.Subscribe(function()
+  local function changed()
     local now = seenNow ~= UI.nowStamp -- a pick that changes what the page shows: no waiting
     seenNow = UI.nowStamp
     if not f:IsVisible() then view.dirty = true; return end
@@ -728,7 +728,17 @@ function UI.CreateLedgerView(parent, opts)
       pending = false
       if view.dirty then view:Refresh() end
     end)
-  end)
+  end
+  A.Data.Subscribe(changed)
+  -- Pages also read prices (History.Stamp: an Auctionator scan, the recorder's candles) and the market day
+  -- (Market.DayOf: 7d changes, confidence); neither changes a record, so both refresh the shown page like a data change.
+  A.History.OnBump(changed)
+  local function atNextDay()
+    local M, now = A.Market, time()
+    local day0 = M.Day0()
+    C_Timer.After(M.DayStart(M.DayOf(now, day0) + 1, day0) - now + 1, function() changed(); atNextDay() end)
+  end
+  if C_Timer and C_Timer.After then atNextDay() end
   -- Mode switch: the nav, the box and the page follow. The page stays when it is a tab in the new mode too (Ledger,
   -- Activity, Bags, Stats, Market, Crates) or no tab at all (Settings, Help); a page that is no tab in the new mode (Plan
   -- and the other tools going to Ledger mode) goes to the Ledger page. Notifications that do not change the mode do nothing.

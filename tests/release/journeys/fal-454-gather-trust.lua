@@ -94,7 +94,7 @@ end
 return {
   name = "fal-454-gather-trust",
   title = "A player reads the 7d trend and Confidence of What to gather and Materials, hovers a row for the reasons, and sees them follow a scan and a new day",
-  covers = { "fal-454-gather-trust", "fal-454-gather-memo" },
+  covers = { "fal-454-gather-trust", "fal-454-gather-memo", "fal-519-gather-refresh" },
   features = { "What gets counted" },
   boot = { pro = false, data = "empty", size = "1300x700" },
   run = function(P)
@@ -217,9 +217,7 @@ return {
     want[DREAMFOIL] = { conf = "medium", trend = weekChange(series[DREAMFOIL][1], today, today), color = RED }
     want[SANSAM] = { conf = "high", trend = weekChange(series[SANSAM][1], today, today) or 0 }
     P.expect(want[DREAMFOIL].trend < -0.1, "the new Dreamfoil prices fell over 10% in the week")
-    -- the player looks at the list again: another tab and back
-    P.click({ text = "Items got" })
-    P.click({ text = "What to gather" })
+    P.wait(1) -- the open list follows the scan: no other tab and back
     read(what)
     P.eq(#P.db().loot, lootCount, "the loot records did not change")
     P.look("What to gather after a scan")
@@ -267,8 +265,7 @@ return {
     -- the day that dropped out of the week was the one with the higher price: the rest are flat
     local flat = weekChange(series[DREAMFOIL][1], today + 1, today)
     P.eq(flat, 0, "the test's prices are flat in the window of the new day")
-    P.click({ text = "Items got" })
-    P.click({ text = "What to gather" })
+    P.wait(1) -- the open list follows the new day
     local row = rowOf(what, DREAMFOIL)
     P.eq(plain(P, row.cells.trend), "0%", "Dreamfoil's 7d follows the new day")
     P.eq(plain(P, row.cells.conf), "high", "and its confidence, no longer falling, rises to high")
