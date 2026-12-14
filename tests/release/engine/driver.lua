@@ -382,6 +382,8 @@ function Driver.new(ctx)
     end
   end
   function P.scan() act("an Auctionator scan finishes", false, PG.data.fireScan) end
+  -- Auctionator holds no prices at all (PG.data.emptyMarket): Disenchant, Vendor, Sniper and the Plan have no deals to list.
+  function P.emptyMarket() act("Auctionator holds no prices", false, PG.data.emptyMarket) end
   function P.combat(on)
     act(on and "enter combat" or "leave combat", false, function()
       PG.inCombat = on and true or false
