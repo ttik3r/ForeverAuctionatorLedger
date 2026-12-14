@@ -1176,6 +1176,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["SkillUp route: %s to %s"] = "SkillUp 路線：%s 至 %s"
   L["Profession tool x%d%s"] = "專業工具 x%d%s"
   L["Needed by Polestar x%d%s"] = "Polestar 需要 x%d%s"
+  L["can't guide you there: Polestar would not set its arrow"] = "無法指引你前往：Polestar 沒有設定箭頭"
+  L["Guide me there (Polestar)"] = "帶我去那裡（Polestar）"
   L["worth %s at %s"] = "值 %s（%s）"
   L["%s x%d: %s"] = "%s x%d：%s"
   L["+%s over %s"] = "+%s，高於 %s"
