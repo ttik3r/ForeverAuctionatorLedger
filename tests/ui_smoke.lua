@@ -8007,6 +8007,91 @@ do
     click(hide, "Hide the vendor sell price line")
     check(A.Tooltip.Config().hideSellPrice == before, "toggling it back restores hideSellPrice")
     A.Modules.Set("tooltip", true)
+    -- FAL-511: the page opens with the Item tooltip lines switch (the Modules page's switch), the lines sit under topic
+    -- headings and every row has a (?) that says what it shows
+    do
+      local T, Mod = A.Tooltip, A.Modules
+      Mod.Set("tooltip", true); open("tooltips")
+      local btns = sp.tipLines
+      local function scrollTo(f)
+        sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+        local _, fy = f:GetCenter()
+        local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
+        if fy < cy - ch / 2 + 30 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 50 - fy)); tickSeconds(0.1) end
+      end
+      local function squash(s) return (tostring(s):gsub("%s+", " ")) end
+      local master = sp.tipMaster
+      check(master and visible(master) and master:GetChecked() and textOf(master) == "Item tooltip lines", "Settings > Tooltips opens without the Item tooltip lines switch on")
+      check(master and master:GetTop() > btns[T.LINES[1].key]:GetTop(), "the Item tooltip lines switch sits above the lines")
+      -- a heading above each group's lines
+      for _, g in ipairs(T.GROUPS) do
+        local first
+        for _, l in ipairs(T.LINES) do if l.group == g.key then first = first or btns[l.key] end end
+        scrollTo(first)
+        check(visibleTexts():find(g.label:upper(), 1, true), "Settings > Tooltips has no " .. g.label .. " heading")
+      end
+      -- a (?) on every line row (and the Disenchant AH), with its help line on a real hover
+      for _, l in ipairs(T.LINES) do
+        local b = btns[l.key]
+        check(b and b.help and b.help.text == l.help, l.key .. ": the row has no (?) with its help line")
+      end
+      check(sp.tipDEAH and sp.tipDEAH.help, "the Disenchant AH row has no (?)")
+      for _, b in ipairs({ btns.verdict, btns.droppedBy, sp.tipDEAH }) do
+        scrollTo(b)
+        local hx, hy = b.help:GetCenter()
+        PG.mouseMove(hx + 400, PG.SH - hy + 300); tickSeconds(0.05)
+        PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+        local tip = visible(GameTooltip) and squash(tipText()) or ""
+        GameTooltip:Hide()
+        check(tip:find(squash(b.help.text), 1, true), "hovering the (?) shows its help line, got: " .. tip)
+        check(not tip:find("click", 1, true), "the (?) tooltip is the help line, not the button's mode list: " .. tip)
+      end
+      sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+      -- an item hover: the Ledger block goes with the switch
+      local sale = A.DB.Get().sales[1]
+      check(sale and sale.itemID, "no seeded sale to hover")
+      local saveTDP, saveEnum, setLink = TooltipDataProcessor, Enum, GameTooltip.SetHyperlink
+      local post
+      TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
+      Enum = { TooltipDataType = { Item = 0 } }
+      T.Install()
+      TooltipDataProcessor, Enum = saveTDP, saveEnum
+      rawset(GameTooltip, "HookScript", false) -- no deferred OnUpdate in the playground: the block goes on in the post call
+      GameTooltip.SetHyperlink = function(self, link, ...)
+        local ok = setLink(self, link, ...)
+        rawset(self, "GetItem", function() return nil, link end)
+        if post and ok ~= false then post(self, { id = tonumber(tostring(link):match("item:(%d+)")) }) end
+        return ok
+      end
+      local function hover()
+        PG.fire(GameTooltip, "OnTooltipCleared") -- the playground does not clear the tooltip between two fills
+        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(("|cffffffff|Hitem:%d::::::::|h[%s]|h|r"):format(sale and sale.itemID or 0, sale and sale.itemName or "Item")); tickSeconds(0.3)
+        local t = tipText(); GameTooltip:Hide(); return t
+      end
+      local cfg = T.Config()
+      local soldMode = cfg.lines.sold
+      cfg.lines.sold = "always"
+      local first = hover()
+      check(first:find("Ledger", 1, true), "an item hover lacks the Ledger block with the switch on: " .. first)
+      click(master, "Item tooltip lines switch")
+      check(not Mod.On("tooltip") and not master:GetChecked(), "the switch did not turn the Item tooltip lines module off")
+      check(not hover():find("Ledger", 1, true), "the Ledger block stays on an item hover with the switch off")
+      check(not btns.verdict:IsEnabled() and not sp.tipDEAH:IsEnabled(), "the line buttons stay live with the switch off")
+      local hide = checkBox("Hide the vendor sell price line")
+      check(hide and hide:IsEnabled(), "the sell price check should stay live with the switch off")
+      check(not visibleTexts():find("Item tooltip lines is off", 1, true), "the page says the module is off in a banner as well as on its switch")
+      open("modules")
+      check(sp.moduleRows.tooltip and not sp.moduleRows.tooltip.check:GetChecked(), "the Modules page does not show Item tooltip lines off")
+      open("tooltips")
+      check(not sp.tipMaster:GetChecked(), "the switch is not off when the page is opened again")
+      Mod.Set("tooltip", true); tickSeconds(0.3) -- the Modules page turns it on again
+      check(sp.tipMaster:GetChecked() and btns.verdict:IsEnabled(), "the switch and the lines do not follow the Modules page")
+      check(hover():find("Ledger", 1, true), "the Ledger block is not back on an item hover with the module on")
+      cfg.lines.sold = soldMode
+      GameTooltip.SetHyperlink = setLink
+      rawset(GameTooltip, "GetItem", nil); rawset(GameTooltip, "HookScript", nil)
+      checkNoErrors("tooltip master switch")
+    end
     A.Modules.Set("mailhelper", false); open("mail")
     local reset = visibleButton("Reset panel position")
     check(reset and not reset:IsEnabled(), "Reset panel position should be disabled while the Mail helper is off")

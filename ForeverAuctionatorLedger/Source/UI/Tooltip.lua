@@ -13,53 +13,93 @@ local IS = A.ItemStats
 local T = {}
 A.Tooltip = T
 
--- Order is the order in the tooltip and in Settings, by topic: advice, market, your trades, values, recipes. def = the mode
--- with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and volume), so
--- one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
+-- Order is the order in the tooltip and in Settings, by topic (T.GROUPS): advice, market, your trades, values, recipes. group
+-- is the line's topic, the heading it sits under in Settings; help what the (?) beside it says: what it shows, in one line.
+-- def = the mode with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and
+-- volume), so one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
+T.GROUPS = {
+  { key = "advice", label = L["Advice"] },
+  { key = "market", label = L["Market"] },
+  { key = "trades", label = L["Your trades"] },
+  { key = "values", label = L["Values"] },
+  { key = "recipes", label = L["Recipes and crates"] },
+}
 T.LINES = {
   -- advice
-  { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"], def = "always" },
-  { key = "runnerUp", label = L["Verdict runner-up and its margin"], def = "shift" },
-  { key = "disenchant", label = L["Disenchant: what it gives"], def = "always" },
-  { key = "convert", label = L["Convert first: worth more as another item"], def = "shift" },
+  { key = "verdict", group = "advice", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"],
+    help = L["The way to sell that nets the most after fees, as one word."], def = "always" },
+  { key = "runnerUp", group = "advice", label = L["Verdict runner-up and its margin"],
+    help = L["The next best way to sell, and how much less it nets than the verdict."], def = "shift" },
+  { key = "disenchant", group = "advice", label = L["Disenchant: what it gives"],
+    help = L["The materials it breaks into with their chances, and what they sell for after the cut."], def = "always" },
+  { key = "convert", group = "advice", label = L["Convert first: worth more as another item"],
+    help = L["Another item you can turn it into that sells for more, and the gain."], def = "shift" },
   -- market
-  { key = "rate", label = L["Sell chance (24 hours)"], def = "always" },
-  { key = "rateSpeed", label = L["Sell speed from Auctionator's scans"], def = "shift" },
-  { key = "rateStop", label = L["Stop posting warning (30 days)"], def = "shift" },
-  { key = "market", label = L["Market value"], def = "always" },
-  { key = "marketLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
-  { key = "marketVolatility", label = L["Market volatility"], def = "shift" },
-  { key = "marketVolume", label = L["Market volume per day"], def = "shift" },
-  { key = "otherAH", label = L["Other auction house: Blackwater or faction, with the median there"], def = "shift" },
-  { key = "trendVol", label = L["Trend and low supply"], def = "shift" },
-  { key = "exact", label = L["Price from another version (random-suffix gear)"], def = "shift" },
-  { key = "sparks", label = L["Price and volume sparklines"], def = "shift" },
+  { key = "rate", group = "market", label = L["Sell chance (24 hours)"],
+    help = L["The odds that a posting sells within a day at today's price, from your history and the supply."], def = "always" },
+  { key = "rateSpeed", group = "market", label = L["Sell speed from Auctionator's scans"],
+    help = L["How fast it sells, read from the auction scans Auctionator saved."], def = "shift" },
+  { key = "rateStop", group = "market", label = L["Stop posting warning (30 days)"],
+    help = L["A warning when most of your auctions of it failed in the last 30 days."], def = "shift" },
+  { key = "market", group = "market", label = L["Market value"],
+    help = L["The usual price over the period, not the cheapest one listed now."], def = "always" },
+  { key = "marketLowest", group = "market", label = L["AH lowest price, units listed and its age"],
+    help = L["The cheapest listing now, how many units are up, and how old the scan is."], def = "shift" },
+  { key = "marketVolatility", group = "market", label = L["Market volatility"],
+    help = L["How far the price swings over the period. A high figure means a risky price."], def = "shift" },
+  { key = "marketVolume", group = "market", label = L["Market volume per day"],
+    help = L["How many units sell a day on average."], def = "shift" },
+  { key = "otherAH", group = "market", label = L["Other auction house: Blackwater or faction, with the median there"],
+    help = L["Its price at the other auction house and the median there, when both houses have a price."], def = "shift" },
+  { key = "trendVol", group = "market", label = L["Trend and low supply"],
+    help = L["Whether the price is rising or falling, and a warning when few units are listed."], def = "shift" },
+  { key = "exact", group = "market", label = L["Price from another version (random-suffix gear)"],
+    help = L["A mark on a price borrowed from another version of the item, because this one has no data."], def = "shift" },
+  { key = "sparks", group = "market", label = L["Price and volume sparklines"],
+    help = L["Two small bar charts: the price and the volume over the period."], def = "shift" },
   -- your trades
-  { key = "sellThrough", label = L["Your auctions: units sold of those posted"], def = "always" },
-  { key = "sold", label = L["Sales: units, gold, avg, min-max"], def = "shift" },
-  { key = "failed", label = L["Expired, cancelled, deposits lost"], def = "shift" },
-  { key = "bought", label = L["Purchases: units, avg"], def = "shift" },
-  { key = "paid", label = L["Paid and profit per unit"], def = "shift" },
-  { key = "flips", label = L["Flips: count, average ROI and hold time (Goblinomics)"], def = "shift" },
-  { key = "postHint", label = L["Post price hint (90 days)"], def = "shift" },
+  { key = "sellThrough", group = "trades", label = L["Your auctions: units sold of those posted"],
+    help = L["How many units of your auctions sold, out of those that sold, expired or were cancelled."], def = "always" },
+  { key = "sold", group = "trades", label = L["Sales: units, gold, avg, min-max"],
+    help = L["Your sales of it in the period, with the average price and the range."], def = "shift" },
+  { key = "failed", group = "trades", label = L["Expired, cancelled, deposits lost"],
+    help = L["The auctions that expired or you cancelled, and the deposits lost with them."], def = "shift" },
+  { key = "bought", group = "trades", label = L["Purchases: units, avg"],
+    help = L["What you bought in the period and the average price you paid."], def = "shift" },
+  { key = "paid", group = "trades", label = L["Paid and profit per unit"],
+    help = L["What a unit cost you, and what it earned above that."], def = "shift" },
+  { key = "flips", group = "trades", label = L["Flips: count, average ROI and hold time (Goblinomics)"],
+    help = L["Your flips of it: how many, the average return and how long you held. Goblinomics mode only."], def = "shift" },
+  { key = "postHint", group = "trades", label = L["Post price hint (90 days)"],
+    help = L["A price to post at, from your sales of it in 90 days and how fast they went."], def = "shift" },
   -- values
-  { key = "owned", label = L["Owned by your characters"], def = "shift" },
-  { key = "stack", label = L["Whole stack: market, vendor and disenchant value"], def = "shift" },
-  { key = "vendorPrice", label = L["AH net and vendor price of one item"], def = "shift" },
-  { key = "craftCost", label = L["Crafted items: cost to make and profit if made and sold"], def = "shift" },
-  { key = "bagSlot", label = L["Bags: price a slot and the cheapest bag"], def = "shift" },
-  { key = "droppedBy", label = L["Dropped by: the mobs that drop it and how often"], def = "off" },
+  { key = "owned", group = "values", label = L["Owned by your characters"],
+    help = L["How many your characters hold in all, and which ones."], def = "shift" },
+  { key = "stack", group = "values", label = L["Whole stack: market, vendor and disenchant value"],
+    help = L["What the whole stack is worth three ways. Shows for a stack of two or more."], def = "shift" },
+  { key = "vendorPrice", group = "values", label = L["AH net and vendor price of one item"],
+    help = L["What one sells for at the AH after the cut, and to a vendor."], def = "shift" },
+  { key = "craftCost", group = "values", label = L["Crafted items: cost to make and profit if made and sold"],
+    help = L["What the materials cost, and the profit if you craft it and sell it at the market price."], def = "shift" },
+  { key = "bagSlot", group = "values", label = L["Bags: price a slot and the cheapest bag"],
+    help = L["For a bag: its price per slot, and the cheapest bag to compare it with."], def = "shift" },
+  { key = "droppedBy", group = "values", label = L["Dropped by: the mobs that drop it and how often"],
+    help = L["The creatures that drop it, from the game's drop tables and your own loot."], def = "off" },
   -- recipes
-  { key = "recipeWhere", label = L["Recipes: where to learn it"], def = "always" },
-  { key = "recipeWho", label = L["Recipes: which characters know it or can learn it"], def = "always" },
-  { key = "recipeProfit", label = L["Recipes: profit per craft and crafts to pay for the recipe"], def = "shift" },
-  { key = "crate", label = L["Crates and writs: cheapest fill, gold per Favor or rep"], def = "always" },
+  { key = "recipeWhere", group = "recipes", label = L["Recipes: where to learn it"],
+    help = L["Who teaches the recipe or where it drops, and your standing with them."], def = "always" },
+  { key = "recipeWho", group = "recipes", label = L["Recipes: which characters know it or can learn it"],
+    help = L["Which of your characters know the recipe, and which could still learn it."], def = "always" },
+  { key = "recipeProfit", group = "recipes", label = L["Recipes: profit per craft and crafts to pay for the recipe"],
+    help = L["The profit of one craft, and how many crafts pay back the recipe."], def = "shift" },
+  { key = "crate", group = "recipes", label = L["Crates and writs: cheapest fill, gold per Favor or rep"],
+    help = L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."], def = "always" },
 }
 -- Which AH prices the Disenchant materials: where you are (your faction's AH away from the AH), Blackwater, or each material at
 -- the one that nets more (settings.tooltip.deAH).
 T.DE_AH = { { key = "home", label = L["Current AH"] }, { key = "blackwater", label = L["Blackwater AH"] }, { key = "best", label = L["Best of both AHs"] } }
 T.MODES = { "always", "shift", "alt", "ctrl", "off" }
-T.MODE_LABEL = { always = L["Always"], shift = L["Shift"], alt = L["Alt"], ctrl = L["Ctrl"], off = L["Off"] }
+T.MODE_LABEL = { always = L["On"], shift = L["Shift"], alt = L["Alt"], ctrl = L["Ctrl"], off = L["Off"] }
 -- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
 T.VERDICT_AT = { { value = "header", text = L["On the Ledger header line"] }, { value = "line", text = L["On its own line"] } }
 
