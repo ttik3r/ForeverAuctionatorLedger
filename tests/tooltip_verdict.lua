@@ -267,17 +267,33 @@ return function(A, eq, fresh, NOW)
   eq(T.HeldAt({}, 3), nil, "no GUID, no copy: a link")
   eq(T.HeldAt(nil, nil), nil, "nothing known: not held")
   C_Item, IsEquippedItem, GetItemCount = oldC, oldEq, oldCount
-  -- ## FAL-493: saved line modes copy onto the keys a line was split into, once
+  -- ## FAL-493: saved line modes move to the new defaults unless the player changed them, once
   do
-    local s = { tooltip = { lines = { market = "always", rate = "off", ahLowest = "always", marketVolume = "shift" } } }
-    A.DB.MigrateSettings(s)
-    local l = s.tooltip.lines
-    eq(l.marketVolatility, "always", "volatility takes the market's saved mode")
-    eq(l.marketVolume, "shift", "a key the save already has is left as it is")
-    eq(l.rateSpeed, "off", "speed takes the rate's saved mode"); eq(l.rateStop, "off", "stop takes the rate's saved mode")
-    eq(l.marketLowest, "always", "AH lowest moves onto the market's sub-row key"); eq(l.ahLowest, nil, "the old key is dropped")
-    l.market = "off"; A.DB.MigrateSettings(s)
-    eq(l.marketVolatility, "always", "the copy happens once")
+    local old = { runnerUp = "shift", trendVol = "shift", rate = "always", market = "always", exact = "always", sparks = "shift",
+      sold = "shift", failed = "shift", bought = "shift", paid = "shift", flips = "shift", postHint = "shift", owned = "shift",
+      stack = "shift", ahLowest = "shift", vendorPrice = "shift", craftCost = "shift", bagSlot = "shift", verdict = "always",
+      disenchant = "shift", convert = "shift", recipeWhere = "always", recipeWho = "always", recipeProfit = "shift", crate = "always" }
+    local function migrated(edit)
+      local lines = {}
+      for k, v in pairs(old) do lines[k] = v end
+      if edit then edit(lines) end
+      local s = { tooltip = { lines = lines } }
+      A.DB.MigrateSettings(s)
+      return s.tooltip.lines, s
+    end
+    local l = migrated()
+    for _, line in ipairs(T.LINES) do eq(l[line.key], line.def, "an untouched save takes the new default of " .. line.key) end
+    eq(l.ahLowest, nil, "the old AH lowest key is dropped")
+    l = migrated(function(x) x.market = "off" end)
+    eq(l.marketVolatility, "off", "market off: volatility off"); eq(l.marketVolume, "off", "market off: volume off")
+    l = migrated(function(x) x.rate = "ctrl" end)
+    eq(l.rateSpeed, "ctrl", "rate ctrl: speed ctrl"); eq(l.rateStop, "ctrl", "rate ctrl: stop ctrl")
+    l = migrated(function(x) x.disenchant = "off"; x.exact = "always"; x.ahLowest = "always" end)
+    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, "shift", "exact always was the old default: new default")
+    eq(l.marketLowest, "always", "AH lowest the player changed moves onto marketLowest")
+    local l2, s = migrated(function(x) x.market = "off" end)
+    s.tooltip.lines.market = "always"; A.DB.MigrateSettings(s)
+    eq(s.tooltip.lines.marketVolume, "off", "the migration runs once")
     local bare = { tooltip = {} }
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")

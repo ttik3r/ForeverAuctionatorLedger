@@ -10,7 +10,8 @@ section: changed
   unless you hide it, the AH net sits beside it, and every row is a grey
   label with its value on the right. The market and the sell chance lines
   were split so volatility, volume, speed and stop can be set one by one; a
-  saved mode is copied onto each part once, and saves that already chose a
-  mode keep it (only keys you never set follow the new defaults). Item
+  line you changed keeps its mode and its parts follow it; every line left
+  at its old default takes the short default, so everyone gets the short
+  tooltip unless they had changed a line. Item
   tooltips of the equipped comparison get no Ledger block, and Settings >
   Tooltips can turn the block off in Ledger's own lists. (suggested by ttik3r)

@@ -104,19 +104,34 @@ local function migrateModules(s)
   end
 end
 
--- v1 of the tooltip lines (FAL-493): a line that became several keys keeps its saved mode on each (once, by the mark): the
--- market's volume and volatility and the rate's speed and stop take their parent's, and the AH lowest line, now a sub-row of
--- the market value, moves onto marketLowest. A key the save already has is left as it is.
-local TOOLTIP_SPLIT = { marketVolume = "market", marketVolatility = "market", rateSpeed = "rate", rateStop = "rate", marketLowest = "ahLowest" }
+-- v1 of the tooltip lines (FAL-493), once (the linesV mark). T.Config used to write every default into the save, so a saved
+-- value equal to its old default is a line the player never touched: it takes the new default. A key the player changed stays.
+-- A line split into several keys (the market's volatility and volume, the rate's speed and stop, the AH lowest line that
+-- became a sub-row of the market value) gives each part the new default when its parent was untouched, else the parent's mode.
+local TOOLTIP_V1 = {
+  keys = { disenchant = { old = "shift", new = "always" }, exact = { old = "always", new = "shift" } },
+  split = {
+    marketVolume = { "market", "always" }, marketVolatility = { "market", "always" },
+    rateSpeed = { "rate", "always" }, rateStop = { "rate", "always" }, marketLowest = { "ahLowest", "shift" },
+  },
+  newDefault = "shift", -- every part of a split line
+}
 local function migrateTooltipLines(s)
   local t = s.tooltip
   if type(t) ~= "table" or t.linesV then return end
   t.linesV = 1
-  if type(t.lines) ~= "table" then return end
-  for child, parent in pairs(TOOLTIP_SPLIT) do
-    if t.lines[child] == nil and type(t.lines[parent]) == "string" then t.lines[child] = t.lines[parent] end
+  local lines = t.lines
+  if type(lines) ~= "table" then return end
+  for key, d in pairs(TOOLTIP_V1.keys) do
+    if lines[key] == d.old then lines[key] = d.new end
   end
-  t.lines.ahLowest = nil
+  for child, p in pairs(TOOLTIP_V1.split) do
+    local saved = lines[p[1]]
+    if lines[child] == nil and type(saved) == "string" then
+      lines[child] = saved == p[2] and TOOLTIP_V1.newDefault or saved
+    end
+  end
+  lines.ahLowest = nil
 end
 
 local function migrateWatch(s)
