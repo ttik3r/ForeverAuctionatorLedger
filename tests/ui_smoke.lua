@@ -8657,6 +8657,10 @@ do
   local de = hp.instances.disenchanting
   check(de and visible(de.frame) and hp.switch.disenchanting and hp.switch.disenchanting.selected and visible(hp.popButton),
     "the Helpers tab should show the Disenchanting helper, picked in the switch, with Pop out")
+  -- one (?) on the switch row, left of Pop out, with the picked helper's help (FAL-530)
+  check(visible(hp.helpButton) and hp.helpButton:GetRight() <= hp.popButton:GetLeft() and math.abs(hp.helpButton:GetTop() - hp.popButton:GetTop()) < 2,
+    "the Helpers (?) should sit on the switch row, left of Pop out")
+  check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Helpers (?) should show the Disenchanting help")
   pickRange("7 days")
   check(value(de, 1) == "2", "7 days: two disenchants, got " .. value(de, 1))
   check(value(de, 2) == coins(cut(2000) + cut(5000)), "7 days: Materials got is the worth then, got " .. value(de, 2))
@@ -8690,6 +8694,14 @@ do
   if hw and hw.inst then
     local heading = hw.TitleText or (hw.TitleContainer and hw.TitleContainer.TitleText)
     check(heading and heading:GetText() == "Disenchanting", "the window's title should name the helper")
+    local function hasHelp(fr)
+      for _, c in ipairs({ fr:GetChildren() }) do
+        if c:IsShown() and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" then return true end
+        if hasHelp(c) then return true end
+      end
+      return false
+    end
+    check(not hasHelp(hw), "the Disenchanting window should have no (?)")
     check(value(hw.inst, 1) == "3" and value(hw.inst, 2) == value(de, 2), "the window should show the tab's numbers")
     check(plain(hw.info:GetText()):find("All time", 1, true), "the window should name the range: " .. tostring(hw.info:GetText()))
     check(math.floor(hw:GetWidth() + 0.5) == 620 and math.floor(hw:GetHeight() + 0.5) == 420, "the window opens at 620x420")

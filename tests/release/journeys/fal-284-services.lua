@@ -62,6 +62,11 @@ return {
     P.eq(ench.data.mats, 300, "its materials at today's price")
     P.eq(ench.data.charge, 20300, "the charge: materials plus the average tip for it")
     P.look("Services helper")
+    local help = P.hover(hp.helpButton)
+    P.expect(help and help:find("Charge = mats now + your tip", 1, true) and help:find("message per press", 1, true),
+      "the (?) beside Pop out explains the charge and the posting", help)
+    P.expect(not hp.actions.services, "Services has no action button on the switch row")
+    P.unhover()
 
     P.step("the player types their own tip: the charge follows")
     local col = {}

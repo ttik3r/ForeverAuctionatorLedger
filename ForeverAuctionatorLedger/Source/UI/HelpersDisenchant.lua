@@ -27,24 +27,27 @@ function UI.CreateDisenchantingHelper(parent)
   local obj = { frame = f }
   local gap = 2 * S.Compact("gap")
 
-  -- (?): what the numbers are
-  local help = S.FitWidth(S.Button(f, "(?)", 26, "compact", function() end), 26)
-  help:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  help:HookScript("OnEnter", function(self)
-    local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if not tip then return end
-    tip:Title(L["Disenchanting"])
-    tip:Line(L["What you disenchanted in the range, for the character picked in Filters. Values are at your faction's AH: Materials got at the prices when you got them, Worth now at today's."], nil, true)
-    tip:Line(L["Disenchants are kept for a year."], "dim", true)
-    tip:Show()
-  end)
-  help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  obj.helpButton = help
+  -- what the numbers are: the Helpers tab's (?) shows it
+  obj.helpSpec = {
+    title = L["Disenchanting"],
+    intro = L["What you disenchanted in the range, for the character picked in Filters."],
+    sections = {
+      { heading = L["Values"], rows = {
+        L["At your faction's AH."],
+        { term = L["Materials got"], text = L["at the prices when you got them"] },
+        { term = L["Worth now"], text = L["at today's prices"] },
+      } },
+    },
+    foot = L["Disenchants are kept for a year."],
+  }
+  -- the Helpers tab's button to the Disenchant helper (the window with Disenchant next), whose History comes back here
+  obj.action = { label = L["Disenchant helper"], click = function() UI.OpenDisenchant() end,
+    tip = function(tip) tip:Title(L["Disenchant helper"], "gold"):Hint("click", L["open the Disenchant helper"]) end }
 
   -- four tiles in a row, or two rows of two when a row of four cannot show them whole (a narrow window, large text)
   local tileBox = CreateFrame("Frame", nil, f)
   tileBox:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  tileBox:SetPoint("RIGHT", help, "LEFT", -gap, 0)
+  tileBox:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   tileBox:SetHeight(S.KpiHeight("dense"))
   local tiles = {}
   for i = 1, 4 do tiles[i] = S.Kpi(tileBox); tiles[i]:SetStyle("dense") end
