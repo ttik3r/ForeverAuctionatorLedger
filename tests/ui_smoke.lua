@@ -411,6 +411,36 @@ do
       click(srow, "subzone row"); tickSeconds(0.2)
       check(fp.sel.sub == sub, "a subzone row selects the subzone")
       check(visibleTexts():find("ITEM", 1, true), "a subzone's figures name its item")
+      do -- FAL-377: after a click, the arrow keys and Enter walk the places; Escape gives the keys back
+        local function key(k) fp.frame:GetScript("OnKeyDown")(fp.frame, k); tickSeconds(0.05) end
+        local function at()
+          for i, r in ipairs(fp.places.rows) do
+            if r.place.zone == fp.sel.zone and (r.sub and r.place.subzone or nil) == fp.sel.sub then return i end
+          end
+        end
+        local cx, cy = fp.frame:GetCenter()
+        PG.mouseMove(cx, PG.SH - cy)
+        key("LEFT")
+        check(fp.sel.zone == zone and fp.sel.sub == nil and fp.open[zone], "Left on a subzone selects its zone, still open")
+        key("LEFT")
+        check(not fp.open[zone] and fp.sel.zone == zone, "Left on an open zone closes it")
+        key("RIGHT")
+        check(fp.open[zone] == true, "Right opens the zone")
+        key("ENTER")
+        check(not fp.open[zone], "Enter closes it")
+        local i = at()
+        key("DOWN")
+        local want = fp.places.rows[math.min(#fp.places.rows, i + 1)]
+        check(fp.sel.zone == want.place.zone and at() == math.min(#fp.places.rows, i + 1), "Down selects the next place")
+        key("UP")
+        check(fp.sel.zone == zone, "Up steps back")
+        for _ = 1, #fp.places.rows + 2 do key("UP") end
+        check(at() == 1, "Up at the first place stays on it")
+        key("ESCAPE"); key("DOWN")
+        check(at() == 1, "after Escape the keys go to the game")
+        tickSeconds(0.2)
+        checkNoErrors("farming place keys")
+      end
     end
     click(visibleButton("Trips"), "Trips tab"); tickSeconds(0.2)
     check(fp.detailLists.trips.frame:IsShown() and not fp.detailLists.items.frame:IsShown(), "the Trips tab shows the trips")
@@ -8636,6 +8666,10 @@ do
   local de = hp.instances.disenchanting
   check(de and visible(de.frame) and hp.switch.disenchanting and hp.switch.disenchanting.selected and visible(hp.popButton),
     "the Helpers tab should show the Disenchanting helper, picked in the switch, with Pop out")
+  -- one (?) on the switch row, left of Pop out, with the picked helper's help (FAL-530)
+  check(visible(hp.helpButton) and hp.helpButton:GetRight() <= hp.popButton:GetLeft() and math.abs(hp.helpButton:GetTop() - hp.popButton:GetTop()) < 2,
+    "the Helpers (?) should sit on the switch row, left of Pop out")
+  check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Helpers (?) should show the Disenchanting help")
   pickRange("7 days")
   check(value(de, 1) == "2", "7 days: two disenchants, got " .. value(de, 1))
   check(value(de, 2) == coins(cut(2000) + cut(5000)), "7 days: Materials got is the worth then, got " .. value(de, 2))
@@ -8669,6 +8703,14 @@ do
   if hw and hw.inst then
     local heading = hw.TitleText or (hw.TitleContainer and hw.TitleContainer.TitleText)
     check(heading and heading:GetText() == "Disenchanting", "the window's title should name the helper")
+    local function hasHelp(fr)
+      for _, c in ipairs({ fr:GetChildren() }) do
+        if c:IsShown() and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" then return true end
+        if hasHelp(c) then return true end
+      end
+      return false
+    end
+    check(not hasHelp(hw), "the Disenchanting window should have no (?)")
     check(value(hw.inst, 1) == "3" and value(hw.inst, 2) == value(de, 2), "the window should show the tab's numbers")
     check(plain(hw.info:GetText()):find("All time", 1, true), "the window should name the range: " .. tostring(hw.info:GetText()))
     check(math.floor(hw:GetWidth() + 0.5) == 620 and math.floor(hw:GetHeight() + 0.5) == 420, "the window opens at 620x420")
@@ -11377,7 +11419,7 @@ do
     checkNoErrors("last scan")
   end
 
-  -- Auction House panel: the header switch, the Bags tab in both modes and no advice in Ledger mode
+  -- Auction House panel: the goblin tab switch, the Bags tab in both modes and no advice in Ledger mode
   do
     local U_ = A.UI
     PG.setMode("ah"); tickSeconds(1)
@@ -11385,11 +11427,12 @@ do
     check(panel and panel:IsShown(), "AH panel not shown for the mode checks")
     if panel then
       A.Mode.Set(true); tickSeconds(0.2)
-      check(panel.gob:GetChecked() and panel.tabs[1]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
+      check(panel.gob:GetChecked() and panel.gob.sel:IsShown() and panel.tabs[1]:IsShown(), "AH panel: Goblinomics on shows the goblin tab lit and the Bags tab")
       click(panel.tabs[1], "AH Bags tab"); tickSeconds(0.3)
       check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
+      check(panel.gob:IsShown() and not panel.gob.sel:IsShown(), "AH panel: the goblin tab should show, unlit, in Ledger mode")
       check(panel.tabs[1]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
       do -- top to bottom: Bags, Recent, Undercut (FAL-411)
         local _, yb = panel.tabs[1]:GetRect()
@@ -11559,8 +11602,7 @@ do
         local where = "AH panel " .. skin .. " tab " .. tabKey
         checkNoErrors(where)
         local pr = rect(panel)
-        local boxes = { { "Goblinomics", panel.gob }, { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule },
-          { "section", panel.section } }
+        local boxes = { { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule }, { "section", panel.section } }
         if panel.open.isTab then
           -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
           local r = rect(panel.open)
@@ -11571,7 +11613,10 @@ do
         if panel.TitleText then table.insert(boxes, 1, { "title", panel.TitleText }) end
         -- the tabs hang off the right edge, top to bottom within the panel's height, apart from each other
         local tabRects = {}
-        for _, t in ipairs(panel.tabs) do
+        local side = {}
+        for _, t in ipairs(panel.tabs) do side[#side + 1] = t end
+        side[#side + 1] = panel.gob
+        for _, t in ipairs(side) do
           if t:IsShown() then
             local r = rect(t)
             check(r and r[1] >= pr[3] - 2 and r[2] >= pr[2] - 1 and r[4] <= pr[4] + 1, where .. ": tab " .. t.text .. " does not hang off the right edge")
@@ -11604,8 +11649,6 @@ do
         end
         local sec = panel.section
         check(sec.name:GetStringWidth() + 6 + sec.desc:GetStringWidth() <= sec:GetWidth() + 0.5, where .. ": the header text is clipped")
-        check(panel.gob.fs:GetStringWidth() + 24 <= panel.gob:GetWidth() + 1, where .. ": the Goblinomics label is clipped")
-        check(panel.gob:GetHeight() >= math.ceil(select(2, panel.gob.fs:GetFont()) or 11), where .. ": the Goblinomics switch is too short for its text")
       end
     end
     click(panel.tabs[2], "AH panel Recent"); A.UI.AHPanelSelect(nil)

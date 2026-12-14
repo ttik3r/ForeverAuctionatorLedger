@@ -8,7 +8,7 @@ The "Disenchant next" window (`UI/DEHelper.lua`) stays as it is. It gains a **Hi
 
 - `PAGES` (`UI/LedgerView.lua`) gets `{ key = "helpers", name = "helpers", label = L["Helpers"], make = "CreateHelpersPage", modes = { ledger = true } }` between `market` and `bags`. In Ledger mode Crates is inserted right after Market, so the row reads Market, Crates, Helpers, Bags. The Goblinomics row (`tradeDestinations`) leaves Helpers out because the row has no room at 960 px: its eleven tabs need 951 to 960 px of the default window, so a twelfth anywhere brings up the More button, which pushes Stats into More as well (Bags too between Crates and Bags); an always-there More entry keeps the button up all the same. Tab padding stays as it is. In Goblinomics the page opens without a tab, like Farming (`UI.PageShown`): `/fal helpers` (which says it is a Ledger-mode tab), a link to the page, `settings.defaultTab`; the helper windows open from `/fal helpers <key>`, the minimap menu, the key bindings and the Disenchant helper's History button.
 - The helpers follow the window's range dropdown and character filter: Ledger mode shows both on its pages, and Goblinomics on a Ledger page opened without a tab (`USES_RANGE` and `USES_FILTERS` list trading destinations only, so they need no entry). No range of their own, no 1 year.
-- Top bar of the page: a switch with one button per helper (Disenchanting now; Services joins with FAL-284) and, on the right, **Pop out**, which opens the current helper's floating window. The page remembers the last helper in `settings.helpersTab`.
+- Top bar of the page: a switch with one button per helper (Disenchanting now; Services joins with FAL-284) and, on the right, the picked helper's action (Disenchanting: **Disenchant helper**, which opens the Disenchant helper window), its **(?)** (the helper's `helpSpec`, drawn by `Tip:Help`) and **Pop out**, which opens the current helper's floating window. The floating windows have no (?) and no action. The page remembers the last helper in `settings.helpersTab`.
 - Module: the tab has its own entry in `Core/Modules.lua` `M.LIST`, `{ key = "helpers", group = "pages", label = L["Helpers"], page = "helpers", note = ..., uses = { { "disenchant", L["no Disenchanting helper"] } } }`, so Settings > Modules turns the tab off like any page and `Modules.ForPage("helpers")` needs nothing special. Each helper also has an `on()` check: Disenchanting needs the existing `disenchant` module. With the tab on and no helper on, the tab says so and hides Pop out.
 - `/fal helpers` opens the tab. `settings.defaultTab` accepts `helpers`.
 
@@ -20,7 +20,7 @@ The floating window is a `UI.MailPanel` like the Disenchant helper, one per help
 
 ## Disenchanting helper
 
-A compact version of Forever Profiteer's Disenchanting tab: dense tiles (`tile:SetStyle("dense")`), 20 px rows, no footer line (the same text sits in the header's (?) tooltip).
+A compact version of Forever Profiteer's Disenchanting tab: dense tiles (`tile:SetStyle("dense")`), 20 px rows, no footer line (the same text sits in the (?) on the Helpers tab's top bar).
 
 - **Cards** (`UI.KpiRow`, four):
   - Disenchanted: the count, sub "items".

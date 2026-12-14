@@ -16,7 +16,7 @@ return {
   {
     name = "fal-490-helpers",
     title = "A Ledger player opens the Helpers tab, reads what they disenchanted by range and character, and pops it out",
-    covers = { "fal-490-helpers" },
+    covers = { "fal-490-helpers", "fal-530-helpers-help" },
     features = { "Selling", "Commands and bug reports" },
     boot = { pro = false },
     run = function(P)
@@ -46,6 +46,26 @@ return {
       if not P.expect(de and de.frame:IsVisible(), "the tab shows the Disenchanting helper") then return end
       P.expect(hp.switch.disenchanting.selected and hp.switch.services, "the switch picks Disenchanting and offers Services")
       P.expect(view.rangeDrop:IsVisible() and view.filters:IsVisible(), "the range and Filters show on Helpers")
+
+      P.step("the (?) beside Pop out explains Disenchanting; the cards take the full width")
+      local help, pop = hp.helpButton, hp.popButton
+      P.expect(help:IsVisible() and math.abs(help:GetTop() - pop:GetTop()) < 2 and help:GetRight() <= pop:GetLeft(),
+        "the (?) sits on the switch row, left of Pop out")
+      local right = 0
+      for _, t in ipairs(de.tiles) do right = math.max(right, t:GetRight()) end
+      P.expect(math.abs(right - de.frame:GetRight()) < 1.5, "the cards reach the helper's right edge", right .. " vs " .. de.frame:GetRight())
+      local text = P.hover(help)
+      P.expect(text and text:find("at the prices when you got them", 1, true) and text:find("Disenchants are kept for a year.", 1, true),
+        "the (?) reads the Disenchanting help, term by term", text)
+      P.unhover()
+
+      P.step("Disenchant helper on the switch row opens the Disenchant helper")
+      local go = hp.actions.disenchanting
+      P.expect(go and go:IsVisible() and go:GetRight() <= help:GetLeft(), "the Disenchant helper button sits left of the (?)")
+      P.click(go)
+      local dw = A.UI.DisenchantFrame()
+      P.expect(dw and dw:IsShown(), "the button opens the Disenchant helper")
+      if dw and dw:IsShown() then P.click(dw.CloseButton) end
 
       P.step("7 days: the two casts, the materials at their worth then")
       P.choose(view.rangeDrop, "7 days")
@@ -88,6 +108,8 @@ return {
       P.choose(view.rangeDrop, "7 days")
       P.eq(tile(P, hw.inst, 1), "2", "the window follows the range picked in the main window")
       P.look("Disenchanting window")
+      P.eq(#P.all({ text = "(?)", within = hw }), 0, "the window has no (?)")
+      P.eq(#P.all({ text = "Disenchant helper", within = hw }), 0, "nor the Disenchant helper button")
       P.escape()
       P.expect(not hw:IsShown(), "Escape closes the window")
 

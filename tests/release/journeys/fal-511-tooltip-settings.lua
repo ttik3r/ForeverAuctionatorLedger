@@ -101,7 +101,7 @@ return {
     P.expect(master:GetTop() > firstLine:GetTop(), "the switch sits above the lines")
 
     P.step("the lines sit under topic headings, in order")
-    local names = { advice = "ADVICE", market = "MARKET", trades = "YOUR TRADES", values = "VALUES", recipes = "RECIPES AND CRATES" }
+    local names = { advice = "ADVICE", market = "MARKET", trades = "YOUR TRADES", values = "VALUES", recipes = "RECIPES AND CRATES", mobs = "MOBS" }
     local headTop = {}
     for _, g in ipairs(T.GROUPS) do
       local h = textIn(P, page.scroll, names[g.key])
