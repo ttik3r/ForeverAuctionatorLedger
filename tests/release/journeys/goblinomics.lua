@@ -1073,8 +1073,8 @@ return {
       local dp = sniperPage(P)
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
-      P.click(crate)
-      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the click on a crate says what it did in chat")
+      P.shiftClick(crate)
+      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1373,7 +1373,7 @@ return {
       local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
       if P.expect(de ~= nil, "a profitable disenchant is listed") then
         local tip = P.hover(de)
-        P.expect(tip and tip:find("Click", 1, true), "the deal explains what clicking it does")
+        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("shopping list", 1, true), "the deal explains what a Shift-click does")
         P.unhover()
       end
       P.step("vendor deals and craft for vendor")
