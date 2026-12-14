@@ -83,7 +83,7 @@ end
 -- Shown once, after the reset; Settings > Data & backups > Danger keeps the way back.
 function UI.ShowResetToast(everything)
   local t = toast or buildToast()
-  t:Say((everything and L["Settings and everything you made reset."] or L["Settings reset."]) .. L[" Your earlier settings are kept."], true)
+  t:Say((everything and L["Everything reset."] or L["Settings reset."]) .. L[" Earlier settings are kept."], true)
 end
 
 -- ## Dialog
@@ -135,7 +135,7 @@ function UI.ShowReset(everything)
   if toast then toast:Hide() end
   local lines = SE.ResetLines(d.everything)
   d:SetTitle(everything and L["Reset everything you made?"] or L["Reset settings?"])
-  d.intro:SetText(string.format(L["%s of the profile %s go back to their defaults. Your current settings are kept so you can restore them; records are not touched."],
+  d.intro:SetText(string.format(L["%s of profile %s go back to defaults. Your current settings are kept to restore; records are not touched."],
     everything and L["The settings and the things you made"] or L["The settings"], A.Profiles.Active()))
   local clear = bullets(lines.clear)
   if #lines.made > 0 then

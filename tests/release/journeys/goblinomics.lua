@@ -1104,7 +1104,7 @@ return {
       P.ah(true)
       local panel = A.UI.AHPanelFrame()
       for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
-      P.see("No Sniper hits yet")
+      P.see("No deals yet")
       P.click(panel.scanBtn)
       P.wait(1)
       P.eq(Sn.Status().scanned, 1, "one press searches exactly one item")
