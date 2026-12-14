@@ -109,7 +109,6 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     table.sort(list)
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
-  tip:Hint("click", L["show its details"])
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
   tip:Show()
 end

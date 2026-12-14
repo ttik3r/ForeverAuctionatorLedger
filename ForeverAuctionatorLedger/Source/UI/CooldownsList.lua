@@ -55,9 +55,6 @@ function UI.CreateCooldownsList(parent, anchor)
         end
       end
       if not r.profit then tip:Line(r.reason or L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      if r.itemID then
-        tip:Hint("click", L["show its details"])
-      end
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))

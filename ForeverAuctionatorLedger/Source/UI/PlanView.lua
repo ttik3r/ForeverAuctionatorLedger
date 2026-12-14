@@ -178,9 +178,6 @@ function UI.CreatePlanView(parent, ctx, opts)
   -- why the plan took it), the prices, how far to trust it, and the profit. Every line is its own font string: a label
   -- and a value, or one wrapped text, so the client never cuts a text to its first line. FitDetail measures each one.
   local det = S.Panel(f, { role = "side" })
-  local dEmpty = S.Text(det, S.FONT_SMALL, "CENTER", C.dim)
-  dEmpty:SetWordWrap(true)
-  dEmpty:SetText(A.L["Select an action to see why it is here."])
   -- The text scrolls in its own frame above the button, so a long title, a long why or the many lines of the sections
   -- never run into the button, however small the window or large the text.
   local dScroll = CreateFrame("ScrollFrame", nil, det)
@@ -241,7 +238,6 @@ function UI.CreatePlanView(parent, ctx, opts)
 
   function view:ShowDetail(a)
     self.action = a
-    dEmpty:SetShown(a == nil)
     for _, r in ipairs({ dScroll, goBtn }) do r:SetShown(a ~= nil) end
     goBtn:SetEnabled(a ~= nil and a.target ~= nil)
     if not a then return end
@@ -431,9 +427,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     det:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     local DETAIL_W = math.floor(math.max(DETAIL_MIN, math.min(DETAIL_MAX, (f:GetWidth() or 0) * 0.3)))
     det:SetWidth(DETAIL_W)
-    dEmpty:ClearAllPoints()
-    dEmpty:SetPoint("LEFT", det, "LEFT", PAD + 6, 0)
-    dEmpty:SetPoint("RIGHT", det, "RIGHT", -(PAD + 6), 0)
     view.detailW = DETAIL_W
     goBtn:ClearAllPoints()
     goBtn:SetPoint("BOTTOMLEFT", det, "BOTTOMLEFT", PAD, PAD)
