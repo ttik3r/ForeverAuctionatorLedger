@@ -55,7 +55,7 @@ fi
 browser() (
   local session="fal-release-$$" fifo="$out/http-ready" port greeting server
   mkdir "$out/browser" && mkfifo "$fifo" || return 1
-  python3 -u -m http.server 0 --bind 127.0.0.1 > "$fifo" 2> "$out/http.log" & server=$!
+  python3 -u playground/serve.py 0 > "$fifo" 2> "$out/http.log" & server=$!
   trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; playwright-cli -s="$session" close >/dev/null 2>&1; rm -f "$fifo"' EXIT
   trap 'exit 130' INT TERM
   IFS= read -r greeting < "$fifo" || return 1
