@@ -633,8 +633,8 @@ end
 
 -- A cell whose button cycles through the options: a click goes to the next, a right-click to the previous, both
 -- wrap. The button shows the current option and is as wide as the widest label; the label is bright when the
--- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. Returns the button.
-function Body:cycle(text, options, get, set, offKey)
+-- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. wide: as in addCell. Returns the button.
+function Body:cycle(text, options, get, set, offKey, wide)
   local n = #options
   self:index(text)
   local function index()
@@ -688,7 +688,7 @@ function Body:cycle(text, options, get, set, offKey)
     local rh = S.RowH(24)
     btn:SetHeight(rh)
     return placeCell(self, c, x, y, cw, math.min(btn:GetWidth(), math.floor(cw * 0.5)), rh)
-  end)
+  end, wide)
   return btn
 end
 
@@ -1161,7 +1161,7 @@ local function buildSections(add, page)
           page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
             T.Config().deAH = ah
             IS.Invalidate()
-          end)
+          end, nil, true) -- a long label: a line of its own
         end
       end
     end)
