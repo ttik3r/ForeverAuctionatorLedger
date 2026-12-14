@@ -4881,6 +4881,17 @@ do
       pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
       SA.state.result, SA.Scan = pass, function() return true end
       check(pass.total == 0 and SA.KeepGroup(pass), "the seeded pass should hold all 5 back")
+      do -- FAL-504: the held row's tooltip names the SkillUp route when that is what holds the units, Targets otherwise
+        local held = list[1]
+        A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+        check(tipText():find("Held for Target x5", 1, true), "a Targets-held row's tooltip should say so: " .. tipText())
+        GameTooltip:Hide()
+        held.holdWhy = "SkillUp route: Tailoring to 150"
+        A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+        check(tipText():find("SkillUp route: Tailoring to 150 x5", 1, true) and not tipText():find("Held for Target", 1, true), "a route-held row's tooltip should name the route: " .. tipText())
+        GameTooltip:Hide()
+        held.holdWhy = nil
+      end
       goTo("Bags", "bags")
       check(view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should say units are kept before the change")
       goTo("Crafts", "goldmaking")
@@ -13441,6 +13452,17 @@ do
   C_Item.GetItemCount = function() return 1 end
   PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
   check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the count check")
+  do -- FAL-504: a tracked SkillUp route starts needing the armed item after the last pass: the press does nothing
+    local realHold = A.SkillUp.RouteHold
+    A.SkillUp.RouteHold = function(id) if id == 20 then return 1, "Enchanting", 100 end end
+    check(btn:GetAttribute("target-slot") == 2, "the button should still be armed before the press")
+    n = #PG.secureClicks
+    btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+    check(#PG.secureClicks == n, "a press acted on an item a SkillUp route just held back")
+    A.SkillUp.RouteHold = realHold
+    PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+    check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the route check")
+  end
   do -- FAL-499: Polestar starts needing the armed item after the last pass: the press does nothing, then the pick moves on
     local savedP, needed = Polestar, false
     Polestar = { API = { version = 1, IsItemNeeded = function() return needed end } }

@@ -1173,6 +1173,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Skipped %s"] = "Omitido %s"
   L["Kept x%d%s"] = "Guardado x%d%s"
   L["Held for Target x%d%s"] = "Reservado para Objetivo x%d%s"
+  L["SkillUp route: %s to %s"] = "Ruta de SkillUp: %s hasta %s"
   L["Profession tool x%d%s"] = "Herramienta de profesión x%d%s"
   L["Needed by Polestar x%d%s"] = "Lo necesita Polestar x%d%s"
   L["Polestar has no data for this recipe"] = "Polestar no tiene datos de esta receta"

@@ -1173,6 +1173,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Skipped %s"] = "Пропущено: %s"
   L["Kept x%d%s"] = "Оставлено x%d%s"
   L["Held for Target x%d%s"] = "Отложено для Цели x%d%s"
+  L["SkillUp route: %s to %s"] = "Маршрут SkillUp: %s до %s"
   L["Profession tool x%d%s"] = "Инструмент профессии x%d%s"
   L["Needed by Polestar x%d%s"] = "Нужно для Polestar x%d%s"
   L["Polestar has no data for this recipe"] = "У Polestar нет данных об этом рецепте"

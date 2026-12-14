@@ -1173,6 +1173,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Skipped %s"] = "已略過 %s"
   L["Kept x%d%s"] = "保留 x%d%s"
   L["Held for Target x%d%s"] = "為目標保留 x%d%s"
+  L["SkillUp route: %s to %s"] = "SkillUp 路線：%s 至 %s"
   L["Profession tool x%d%s"] = "專業工具 x%d%s"
   L["Needed by Polestar x%d%s"] = "Polestar 需要 x%d%s"
   L["Polestar has no data for this recipe"] = "Polestar 沒有這個配方的資料"

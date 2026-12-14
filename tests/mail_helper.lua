@@ -92,6 +92,12 @@ return function(A, eq, fresh, NOW)
   A.Targets.Held = function(_, id, n) return id == 106 and math.min(n, 4) or 0 end
   eq(ids(MH.Scan().routes[1].items), "101,107", "a kept item and a Targets-held stack (even a part-held one) are not mailed")
   A.Targets.Held = oldHeld
+  -- the reagents a tracked SkillUp route needs stay in the bags too (FAL-504): even a part-held stack
+  local oldRoute = A.SkillUp.RouteHold
+  A.SkillUp.RouteHold = function(id) if id == 106 or id == 107 then return 1, "Tailoring", 150 end end
+  eq(ids(MH.Scan().routes[1].items), "101", "a tracked SkillUp route's reagents are not mailed")
+  A.SkillUp.RouteHold = oldRoute
+  eq(ids(MH.Scan().routes[1].items), "101,106,107,106", "and go again when no route needs them")
   A.Kept.Set(A.DB.Get(), 105, false, 2)
   bag[5], bag[6], bag[7], bag[8] = nil, nil, nil, nil
   MH.SetFallback(false)

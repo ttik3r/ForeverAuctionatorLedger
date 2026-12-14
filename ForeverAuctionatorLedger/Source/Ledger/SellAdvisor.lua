@@ -555,18 +555,28 @@ function SA.Group(items)
   return R
 end
 
--- Targets' keep rows hold units back (Targets.Held): an item with fewer bag units than its keep short of what
+-- Units of an item to hold back from the sell ways: Targets' keep rows (Targets.Held) or the reagents a tracked SkillUp
+-- Forever route still needs (SkillUp.RouteHold: up to what the route needs, FAL-504), whichever holds more. Returns the
+-- count of the n bag units, and the reason text when the route is what holds them (nil for Targets).
+function SA.HeldUnits(db, itemID, n, now)
+  local held = A.Targets.Held(db, itemID, n, now)
+  local need, prof, target = A.SkillUp.RouteHold(itemID)
+  if need and need > held then return math.min(n, need), A.L["SkillUp route: %s to %s"]:format(prof, target) end
+  return held
+end
+
+-- Targets' keep rows hold units back (SA.HeldUnits): an item with fewer bag units than its keep short of what
 -- other places hold goes whole to the Keep group (held = true), one with more is split into the surplus (sold as
 -- before) and a held copy. Returns the new item list; the input entries are changed in place.
 function SA.HoldBack(db, items, now)
-  local left, out = {}, {}
+  local left, why, out = {}, {}, {}
   for _, it in ipairs(items) do
     if not it.kept then
       local id = it.itemID
       if left[id] == nil then
         local n = 0
         for _, o in ipairs(items) do if o.itemID == id and not o.kept then n = n + (o.count or 1) end end
-        left[id] = A.Targets.Held(db, id, n, now)
+        left[id], why[id] = SA.HeldUnits(db, id, n, now)
       end
       local c, take = it.count or 1, math.min(left[id], it.count or 1)
       if take > 0 then
@@ -574,12 +584,12 @@ function SA.HoldBack(db, items, now)
         if take < c then
           local h = {}
           for k, v in pairs(it) do h[k] = v end
-          h.count, h.held = take, true
+          h.count, h.held, h.holdWhy = take, true, why[id]
           it.count = c - take
           out[#out + 1] = it
           out[#out + 1] = h
         else
-          it.held = true
+          it.held, it.holdWhy = true, why[id]
           out[#out + 1] = it
         end
       else
@@ -614,7 +624,7 @@ function SA.Regroup(db)
           base = b; break
         end
       end
-      if base then base.count = base.count + it.count else it.held = nil end
+      if base then base.count = base.count + it.count else it.held, it.holdWhy = nil, nil end
     end
     if not base then items[#items + 1] = it end
   end
