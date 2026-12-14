@@ -30,12 +30,52 @@ return function(A, eq, fresh, NOW)
   eq(r.service, nil, "an enchant spell alone does not make a service"); eq(r.spell, nil, "...nor names one")
   -- conjured food and water handed over; a cast or an enchant wins over it
   local t4 = O.NewTradeTracker()
-  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, true)
-  eq(t4:Complete(300)[1].service, "conjure", "conjured water handed over")
-  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, true); t4:Cast("portal", 305)
-  eq(t4:Complete(306)[1].service, "portal", "a portal cast wins over the water")
+  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, { [8079] = 20 })
+  r = t4:Complete(300)[1]
+  eq(r.service, "conjure", "conjured water handed over"); eq(r.conjured[8079], 20, "...the item and its count kept")
+  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, { [8079] = 20 }); t4:Cast("portal", 305, 11416)
+  r = t4:Complete(306)[1]
+  eq(r.service, "portal", "a portal cast wins over the water"); eq(r.conjured, nil, "...and keeps no conjured items")
+  eq(r.spell, 11416, "the portal's spell is kept")
   eq(O.CONJURED[8079], true, "Conjured Crystal Water is conjured"); eq(O.CONJURED[159], nil, "Refreshing Spring Water is not")
-  eq(O.TradeService(nil, nil, true), "conjure", "conjure service"); eq(O.TradeService(true, nil, true), "enchant", "enchant first")
+  eq(O.TradeService(nil, nil, { [5350] = 1 }), "conjure", "conjure service"); eq(O.TradeService(true, nil, { [5350] = 1 }), "enchant", "enchant first")
+  -- water and food in one trade: both kept; a later empty reading (the window clears first) keeps them
+  t4:Show("Mo"); t4:Money(0, 900); t4:Items(2, 0, { [8079] = 20, [8076] = 10 }); t4:Items(0, 0, nil)
+  r = t4:Complete(400)[1]
+  eq(r.conjured[8079], 20, "the water"); eq(r.conjured[8076], 10, "...and the food")
+  -- the cast's details: a portal cast after the trade completed names the written record's spell
+  local t5 = O.NewTradeTracker()
+  t5:Show("Ann"); t5:Money(0, 700)
+  local done5 = t5:Complete(500)
+  t5:Cast("portal", 510, 11420)
+  eq(done5[1].service, "portal", "portal after the trade"); eq(done5[1].spell, 11420, "...with its spell")
+  -- a closed trade that completes later takes the tag back, spell included
+  t5:Show("Ann"); t5:Money(0, 800)
+  local early = t5:Complete(600)
+  t5:Show("Ben"); t5:Money(0, 900); t5:Closed(605)
+  t5:Cast("portal", 606, 11416)
+  eq(early[1].spell, 11416, "the last completed trade is tagged meanwhile")
+  local late = t5:Complete(607)
+  eq(late[1].spell, 11416, "the closed trade that completed owns the portal"); eq(early[1].service, nil, "the earlier trade's tag is taken back")
+  eq(early[1].spell, nil, "...and its spell")
+  -- a lockbox in the partner's slot 7: kept only with a Pick Lock cast
+  local t6 = O.NewTradeTracker()
+  t6:Show("Rog"); t6:Money(0, 1500); t6:Lock(4636); t6:Cast("lockpick", 700, 1804)
+  r = t6:Complete(701)[1]
+  eq(r.service, "lockpick", "Pick Lock during the trade"); eq(r.item, 4636, "...the lockbox kept")
+  eq(r.spell, nil, "a lockpick keeps no spell")
+  t6:Show("Rog"); t6:Money(0, 1500); t6:Lock(4636)
+  r = t6:Complete(800)[1]
+  eq(r.service, nil, "a lockbox shown with no Pick Lock is no service"); eq(r.item, nil, "...and keeps no item")
+  t6:Cast("lockpick", 810, 1804)
+  eq(r.service, "lockpick", "Pick Lock after the trade tags it"); eq(r.item, 4636, "...with that trade's lockbox")
+  -- the static tables
+  for spell, item in pairs(O.CONJURE_SPELLS) do eq(O.CONJURED[item], true, "conjure spell " .. spell .. " makes a conjured item") end
+  eq(O.CONJURE_SPELLS[28612], 22895, "Conjure Food rank 7 makes Cinnamon Rolls"); eq(O.CONJURED[22895], true, "...which are conjured")
+  for i = 2, #O.LOCKBOXES do
+    eq(O.LOCKBOXES[i][2] >= O.LOCKBOXES[i - 1][2], true, "lockbox skills never fall: " .. O.LOCKBOXES[i][1])
+  end
+  eq(O.PORTAL_IDS[11416], true, "Portal: Ironforge"); eq(O.SUMMON_ID, 698, "Ritual of Summoning"); eq(O.LOCKPICK_ID, 1804, "Pick Lock")
 
   -- ## Summary
   fresh()
@@ -152,4 +192,148 @@ return function(A, eq, fresh, NOW)
   A.DB.EraseRecords()
   eq((A.DB.Get().enchants or {})[13538] ~= nil, true, "erase keeps the enchants")
   Sv.SetTicked(5, true); eq(Sv.Ticked()[5], true, "tick saved"); Sv.SetTicked(5, false); eq(Sv.Ticked()[5], nil, "untick")
+
+  -- ## What a character can offer (Recorder/Services.lua)
+  fresh()
+  local sdb, me = A.DB.Get(), A.Util.Char()
+  local spSaved = { IsPlayerSpell, IsSpellKnown, GetNumSkillLines, GetSkillLineInfo }
+  local known = { [10140] = true, [11416] = true, [1804] = true }
+  local lines = { { "Weapon Skills", true }, { "Daggers", false, false, 150 }, { "Lockpicking", false, false, 140 } }
+  IsPlayerSpell, IsSpellKnown = function(id) return known[id] == true end, nil
+  GetNumSkillLines = function() return #lines end
+  GetSkillLineInfo = function(i) local l = lines[i]; return l[1], l[2], l[3], l[4] end
+  A.ServiceRecorder.Record()
+  local got = 0
+  for _ in pairs(sdb.serviceSpells[me]) do got = got + 1 end
+  eq(got, 3, "exactly the known service spells"); eq(sdb.serviceSpells[me][11416], true, "...a portal among them")
+  eq(sdb.lockpicking[me], 140, "Pick Lock known: the Lockpicking skill read")
+  -- a burst of events reads once, after the delay
+  local SR = A.ServiceRecorder
+  local timerSaved, recordSaved, queued, reads = C_Timer, SR.Record, {}, 0
+  C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+  SR.Record = function() reads = reads + 1; recordSaved() end
+  local function runQueued() local q = queued; queued = {}; for _, fn in ipairs(q) do fn() end end
+  known[11416] = nil
+  A.Events.Dispatch("SPELLS_CHANGED"); A.Events.Dispatch("SKILL_LINES_CHANGED"); A.Events.Dispatch("LEARNED_SPELL_IN_TAB")
+  eq(reads, 0, "nothing read before the delay"); eq(sdb.serviceSpells[me][11416], true, "...the old set stays")
+  runQueued()
+  eq(reads, 1, "a burst of spell and skill events reads once")
+  eq(sdb.serviceSpells[me][11416], nil, "a spell no longer known drops out")
+  A.Events.Dispatch("SKILL_LINES_CHANGED"); runQueued()
+  eq(reads, 2, "the next burst reads again")
+  C_Timer, SR.Record = timerSaved, recordSaved
+  known[1804] = true; lines[3] = nil
+  A.ServiceRecorder.Record()
+  eq(sdb.lockpicking[me], 140, "no Lockpicking line (a collapsed header): the skill read before stays")
+  known[1804] = nil
+  A.ServiceRecorder.Record()
+  eq(sdb.lockpicking[me], nil, "Pick Lock no longer known: the skill is dropped")
+  known = {}
+  A.ServiceRecorder.Record()
+  eq(sdb.serviceSpells[me], nil, "no service spell: nothing kept for the character")
+  IsPlayerSpell, IsSpellKnown, GetNumSkillLines, GetSkillLineInfo = unpack(spSaved, 1, 4)
+
+  -- ## Pages (FAL-523): row keys, a summary per page, the pages a character offers, price lists and posts per page
+  fresh()
+  local pdb = A.DB.Get()
+  pdb.gold = {}
+  local spellSaved, cSpellSaved = GetSpellInfo, C_Spell
+  local spellNames = { [10059] = "Portal: Stormwind", [11416] = "Portal: Ironforge", [11417] = "Portal: Orgrimmar",
+    [698] = "Ritual of Summoning" }
+  GetSpellInfo, C_Spell = function(id) return spellNames[id] end, nil
+  local function tr(i, amount, f)
+    local r = { id = "sv" .. i, t = NOW - i * 60, char = me, kind = "trade", amount = amount, source = "P" .. i }
+    for k, v in pairs(f) do r[k] = v end
+    table.insert(pdb.other, 1, r) -- oldest first
+  end
+  tr(1, 5000, { service = "portal", spell = 11416 })
+  tr(2, 7000, { service = "portal", spell = 11416 })
+  tr(3, 9000, { service = "portal" }) -- an older record: no spell
+  tr(4, 2000, { service = "conjure", conjured = { [8079] = 20, [8076] = 10 } })
+  tr(5, 1000, { service = "conjure", conjured = { [8079] = 5, [8076] = 5 } })
+  tr(6, 3000, { service = "lockpick", item = 4636 })
+  tr(7, 4000, { service = "summon" })
+  tr(8, 6000, { service = "enchant", spell = 7418 })
+  local ps = Sv.Summary(pdb, "all", nil, NOW, "portal")
+  eq(ps.byService["portal:11416"].times, 2, "a portal counts under its spell"); eq(ps.byService["portal:11416"].label, "Portal: Ironforge", "...named by it")
+  eq(ps.byService.portal.times, 1, "an older record counts under the bare key"); eq(ps.tips, 21000, "...and in the page's tips")
+  eq(ps.byService["enchant:7418"], nil, "a page holds only its service")
+  local cs = Sv.Summary(pdb, "all", nil, NOW, "conjure")
+  eq(cs.byService["conjure:8079"].times, 1, "conjure: the item with the most units"); eq(cs.byService["conjure:8076"].times, 1, "...a tie takes the lower ID")
+  local cfeed
+  for _, f in ipairs(cs.feed) do if f.tip == 2000 then cfeed = f["for"] end end
+  eq(cfeed and cfeed:find("x20", 1, true) ~= nil and cfeed:find("x10", 1, true) ~= nil, true, "the feed names every conjured item")
+  eq(Sv.Summary(pdb, "all", nil, NOW, "lockpick").byService["lockpick:4636"].times, 1, "lockpick: under the lockbox")
+  local ov = Sv.Summary(pdb, "all", nil, NOW, "overview")
+  local pagesOn = 0
+  for _ in pairs(ov.byService) do pagesOn = pagesOn + 1 end
+  eq(pagesOn, 5, "Overview: one entry per page"); eq(ov.byService.portal.times, 3, "...every portal")
+  eq(ov.byService.portal.label, Sv.PageLabel("portal"), "...named by the page"); eq(ov.tips, 37000, "...every tip")
+  eq(Sv.Summary(pdb, "all", nil, NOW).byService["portal:11416"].times, 2, "no page: every service by its row key")
+
+  -- the pages a character offers: by class, by known spells, by tips on record
+  local function pages(char) return table.concat(Sv.Pages(pdb, char, NOW), ",") end
+  eq(pages("Nobody-Realm"), "overview", "a character with nothing: Overview only")
+  pdb.classes = { ["Mage-Realm"] = "MAGE", ["Lock-Realm"] = "WARLOCK", ["War-Realm"] = "WARRIOR" }
+  eq(pages("Mage-Realm"), "overview,conjure,portal", "a mage: water and food, portals")
+  eq(pages("Lock-Realm"), "overview,summon", "a warlock: summons"); eq(pages("War-Realm"), "overview", "a warrior: none")
+  pdb.serviceSpells = { ["Rogue-Realm"] = { [1804] = true } }
+  eq(pages("Rogue-Realm"), "overview,lockpick", "no class read: the known spells")
+  eq(pages(me), "overview,enchant,conjure,portal,summon,lockpick", "tips on record keep every page")
+  eq(pages(nil), "overview,enchant,conjure,portal,summon,lockpick", "All characters: any of yours")
+
+  -- price lists per page
+  pdb.serviceSpells = { [me] = { [10140] = true, [10145] = true, [10144] = true, [11416] = true, [11417] = true,
+    [698] = true, [1804] = true } }
+  pdb.lockpicking = { [me] = 140 }
+  local rune = function(id) return id == 17032 and 1000 or nil end
+  local function rowsBy(page, priceOf)
+    local out, list = {}, Sv.PriceList(pdb, me, priceOf or rune, NOW, page)
+    for _, r in ipairs(list) do out[r.key] = r end
+    return out, list
+  end
+  local pr, plist = rowsBy("portal")
+  eq(#plist, 2, "Portals: each portal known"); eq(pr["portal:11416"].mats, 1000, "...the Rune of Portals")
+  eq(pr["portal:11416"].tip, 6000, "...your average tip, old records left out"); eq(pr["portal:11416"].charge, 7000, "...the charge")
+  eq(pr["portal:11417"].tip, nil, "a portal never sold: no tip"); eq(pr["portal:11417"].charge, 1000, "...the rune alone")
+  eq(rowsBy("portal", function() return nil end)["portal:11416"].charge, nil, "no rune price: no charge")
+  local cr, clist = rowsBy("conjure")
+  eq(#clist, 3, "Water and food: an item per known spell"); eq(cr["conjure:8079"].mats, 0, "...no materials")
+  eq(cr["conjure:8079"].tip, 2000, "...the average tip of its trades")
+  local sr = rowsBy("summon")
+  eq(sr.summon and sr.summon.tip, 4000, "Summons: one row with the summon tips")
+  local lr, llist = rowsBy("lockpick")
+  eq(#llist, 4, "Lockboxes: those the skill opens"); eq(llist[4].key, "lockpick:4636", "...by skill")
+  eq(lr["lockpick:4636"].tip, 3000, "...the lockbox's average tip")
+  pdb.lockpicking = {}
+  eq(#Sv.PriceList(pdb, me, rune, NOW, "lockpick"), #O.LOCKBOXES, "skill not read: every lockbox")
+  eq(#Sv.PriceList(pdb, "Other-Realm", rune, NOW, "portal"), 0, "another character knows no portal")
+  -- the average as a price to post: to the silver
+  table.insert(pdb.other, { id = "svr1", t = NOW - 30, char = me, kind = "trade", amount = 14567, source = "R1",
+    service = "portal", spell = 11417 })
+  eq(rowsBy("portal")["portal:11417"].tip, 14600, "an average of 1g 45s 67c suggests 1g 46s")
+  table.insert(pdb.other, { id = "svr2", t = NOW - 20, char = me, kind = "trade", amount = 30, source = "R2",
+    service = "lockpick", item = llist[1].key:match("%d+") + 0 })
+  local _, llist2 = rowsBy("lockpick")
+  eq(Sv.Summary(pdb, "all", nil, NOW, "lockpick").byService[llist2[1].key].tips, 30, "a 30c tip on the first lockbox")
+  eq(llist2[1].tip, nil, "an average under 50c: no tip"); eq(llist2[1].charge, 0, "...a charge of 0")
+  Sv.SetTicked(llist2[1].key, true)
+  local none, noneWhy = Sv.PostText(llist2, Sv.Ticked(), nil, "lockpick")
+  eq(none, nil, "a ticked row with no materials and no tip posts nothing, never 0c")
+  eq(noneWhy, A.L["Tick a row with a price to post."], "...and says why")
+  Sv.SetTicked(llist2[1].key, nil)
+
+  -- tips and ticks by row key; enchants keep their spell ID
+  Sv.SetTip("portal:11416", 500)
+  eq(rowsBy("portal")["portal:11416"].charge, 1500, "your tip on a portal")
+  Sv.SetTip(7418, 300); eq(pdb.settings.serviceTips[7418], 300, "an enchant's tip keeps its number key")
+  Sv.SetTicked("portal:11416", true); Sv.SetTicked(7418, true)
+  local _, plist2 = rowsBy("portal")
+  eq(Sv.PostText(plist2, Sv.Ticked(), nil, "portal"), "Portals: Ironforge 15s", "Portals: the place, only the portal ticked")
+  local text2, why2 = Sv.PostText(plist2, {}, nil, "portal")
+  eq(text2, nil, "nothing ticked: no text"); eq(why2, A.L["Tick a row with a price to post."], "...and why")
+  Sv.SetTicked("conjure:8079", true)
+  local _, clist2 = rowsBy("conjure")
+  eq(Sv.PostText(clist2, Sv.Ticked(), nil, "conjure"):sub(1, #A.L["Water and food: "]), A.L["Water and food: "], "a page's prefix")
+  GetSpellInfo, C_Spell = spellSaved, cSpellSaved
 end

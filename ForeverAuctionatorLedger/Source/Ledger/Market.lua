@@ -627,10 +627,11 @@ function M.FairPrice(itemID, now, ah)
   return M.ValueOf(tostring(itemID), now, nil, ah).value
 end
 
--- What to price one version of an item by (FAL-358): its History.PriceKey when that differs from the item id's (a
--- random-suffix version Auctionator has prices for: "gr:<id>:<suffix>"), else the item id itself. vkey is the version
--- key a record or snapshot kept (History.VersionKey), nil for none. The valueOf / priceOf callbacks of the held stock,
--- Flips, Results and Capture take either and price a key string by that key, an id by the item id.
+-- What to price one version of an item by (FAL-358, FAL-539): its version key (a random-suffix version, "gr:<id>:<suffix>")
+-- whether or not Auctionator has prices for it, else the item id itself. Each version is an item of its own: one without
+-- prices has none, never the item id's. vkey is the version key a record or snapshot kept (History.VersionKey), nil for
+-- none. The valueOf / priceOf callbacks of the held stock, Flips, Results and Capture take either and price a key string
+-- by that key, an id by the item id.
 function M.PriceKey(itemID, vkey)
   local H = A.History
   if vkey and H and H.PriceKey then

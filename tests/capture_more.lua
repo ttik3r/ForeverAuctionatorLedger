@@ -460,6 +460,20 @@ return function(A, eq, fresh, NOW)
   eq(db.owned["Aldric-Stonehand"], nil, "bad owned key merged"); eq(#db.owned["Aldric Stonehand-Normal-Alliance"].list, 1, "newer owned snapshot kept")
   eq(db.classes["Aldric-Stonehand"], nil, "bad classes key merged")
   eq(db.classes["Aldric Stonehand-Normal-Alliance"], "MAGE", "the class moves to the repaired name")
+  -- what each character can offer as a service (FAL-523) follows the character's key, and survives an erase or import
+  db.serviceSpells = { ["Aldric-Stonehand"] = { [10140] = true }, ["Aldric Stonehand-Normal-Alliance"] = { [11416] = true } }
+  db.lockpicking = { ["Aldric-Stonehand"] = 140, ["Aldric Stonehand-Normal-Alliance"] = 90 }
+  A.DB.RepairKeys(db)
+  local good = "Aldric Stonehand-Normal-Alliance"
+  eq(db.serviceSpells["Aldric-Stonehand"], nil, "bad serviceSpells key merged")
+  eq(db.serviceSpells[good][10140] and db.serviceSpells[good][11416], true, "...the spells of both keys kept")
+  eq(db.lockpicking["Aldric-Stonehand"], nil, "bad lockpicking key merged"); eq(db.lockpicking[good], 140, "...the higher skill kept")
+  A.DB.EraseRecords(); db = A.DB.Get()
+  eq(db.serviceSpells[good][11416], true, "erasing records keeps the known service spells"); eq(db.lockpicking[good], 140, "...and the skill")
+  A.DB.ApplyData({ version = 2, sales = {}, nextId = 1 }); db = A.DB.Get()
+  eq(db.serviceSpells[good][11416], true, "an import keeps the known service spells"); eq(db.lockpicking[good], 140, "...and the skill")
+  fresh(); db = A.DB.Get()
+  eq(type(db.serviceSpells) == "table" and type(db.lockpicking) == "table", true, "new saves have the service tables")
 
   -- ## Respec
   local rt = O.NewRespecTracker()
@@ -813,6 +827,31 @@ return function(A, eq, fresh, NOW)
     l0 = lookups
     ucast(133); ucast(90001)
     eq(lookups, l0, "a cast after the service window does no spell lookup")
+    -- the service's details through the events: conjured items and counts, the lockbox in slot 7, the portal spell
+    local linkSaved = { GetTradePlayerItemLink, GetTradeTargetItemLink }
+    local mine, lockbox = {}, nil -- [slot] = { itemID, count }; the partner's slot 7 item
+    function GetTradePlayerItemLink(i) local s = mine[i]; return s and ("|Hitem:" .. s[1] .. "::::|h[x]|h") or nil end
+    function GetTradeTargetItemLink(i) return i == 7 and lockbox and ("|Hitem:" .. lockbox .. "::::|h[Box]|h") or nil end
+    function GetTradePlayerItemInfo(i)
+      if i == 7 then return "Scroll", "tex", 1, 1, 1, myEnch end
+      local s = mine[i]
+      if s then return "Item", "tex", s[2], 1, 1, nil end
+    end
+    mine = { { 8079, 20 }, { 2589, 5 }, { 8076, 10 } } -- water, linen cloth (not conjured), food
+    local rc = trade(0, 1000)
+    eq(rc.service, "conjure", "conjured items read from the trade"); eq(rc.conjured[8079], 20, "...the water and its count")
+    eq(rc.conjured[8076], 10, "...the food"); eq(rc.conjured[2589], nil, "...no other item")
+    mine = {}
+    lockbox = 4636
+    A.Events.Dispatch("TRADE_SHOW"); A.Events.Dispatch("TRADE_UPDATE"); ucast(1804); theirMoney = 3000
+    A.Events.Dispatch("TRADE_ACCEPT_UPDATE"); A.Events.Dispatch("TRADE_CLOSED"); A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
+    theirMoney, lockbox = 0, nil
+    local rl = d2.other[#d2.other]
+    eq(rl.service, "lockpick", "Pick Lock on the partner's lockbox"); eq(rl.item, 4636, "...the lockbox read from slot 7")
+    local rp = trade(0, 2000)
+    clock2 = clock2 + 5; ucast(11416)
+    eq(rp.service, "portal", "a portal after the trade"); eq(rp.spell, 11416, "...names its spell")
+    GetTradePlayerItemLink, GetTradeTargetItemLink = linkSaved[1], linkSaved[2]
     -- records without a service (older ones) still show in the Other list
     d2.other[#d2.other + 1] = { id = "old", t = NOW, char = CHAR, kind = "trade", amount = 123, source = "Old", itemCount = 1 }
     eq(O.Kind(d2.other[#d2.other]) ~= nil, true, "older trade record has a kind")

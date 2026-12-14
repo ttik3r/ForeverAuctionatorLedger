@@ -237,7 +237,7 @@ function Sessions.SetPlayed(rec, total, level)
 end
 
 -- Price in copper of an item id, of its version vk (History.VersionKey) when given: Auctionator's home price, else the
--- market value; nil when unknown. A version without a price of its own is priced as the item id (Market.PriceKey).
+-- market value; nil when unknown. A version without a price of its own has none, never the item id's (Market.PriceKey).
 function Sessions.DefaultPrice(itemID, vk)
   local H, M = A.History, A.Market
   local key = M and M.PriceKey and M.PriceKey(itemID, vk) or itemID
@@ -250,7 +250,6 @@ function Sessions.DefaultPrice(itemID, vk)
     local ok2, v = pcall(M.ValueOf, tostring(key))
     if ok2 and type(v) == "table" and type(v.value) == "number" then return v.value end
   end
-  if key ~= itemID then return Sessions.DefaultPrice(itemID) end
 end
 
 -- Fills the results of several sessions in one pass over the other-activity and loot records (not one pass per
@@ -309,7 +308,7 @@ local function fillSessions(db, list, priceFn, now)
 end
 
 -- Gold per hour of one session. priceFn(itemID, vk) -> copper or nil (default: DefaultPrice; vk: the loot's
--- History.VersionKey when that version has a price of its own).
+-- History.VersionKey, when it has one).
 -- Returns { hours, gold (looted money), items (quantity), itemValue, repairs, net, gph (nil under a minute) }.
 -- net = gold + itemValue - repairs; only the session's character and time span count.
 function Sessions.GoldPerHour(db, s, priceFn, now)

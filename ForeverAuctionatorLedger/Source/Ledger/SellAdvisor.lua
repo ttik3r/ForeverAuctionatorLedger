@@ -380,8 +380,8 @@ SA.waiting = {}
 
 -- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
--- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
--- when the market value it used is not Auctionator's price for this exact version: History.IsExact == false), or nil.
+-- item's level needs) (plus canDE and duration, and `bound` = true under noAH), or nil. A random-suffix version is priced
+-- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way.
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
   local id = item.itemID
@@ -409,7 +409,6 @@ function SA.Evaluate(item, ctx)
   if r then
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end
-    if value and H and H.IsExact(item.link or id) == false then r.inexact = true end
   end
   return r
 end
@@ -752,7 +751,7 @@ function SA.Scan()
       if e and not A.IgnoredItems.Is(db, e.itemID) then -- an ignored item is in no list, and not counted as skipped
         local p = SA.Plan(e, ctx)
         -- a bound copy and a free one of the same item are priced apart, and so are two random-suffix versions of it
-        -- (History.DBKeyForItem: each its own price key when Auctionator has prices for it)
+        -- (History.DBKeyForItem: each version its own price key, an item of its own)
         local priceKey = not p.skip and (A.History and A.History.DBKeyForItem(e.link or e.itemID) or tostring(e.itemID))
         local key = priceKey and priceKey .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
         if p.skip then
@@ -760,8 +759,8 @@ function SA.Scan()
         elseif byKey[key] then
           byKey[key].count = byKey[key].count + e.count
           byKey[key].slots = byKey[key].slots + 1
-          -- copies of other versions joined it (an unpriced suffix on the item's own price): the row is the plain item
-          if byKey[key].link ~= e.link then byKey[key].mixed = true end
+          -- copies of other links joined the item id's row (a link without a version key of its own): the row is the plain item
+          if byKey[key].link ~= e.link and priceKey == tostring(e.itemID) then byKey[key].mixed = true end
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
             classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true or p.polestar == true, tool = p.tool, polestar = p.polestar,

@@ -542,13 +542,6 @@ end
 -- Text wrapped in a skin colour name ("green", "muted", ...).
 function S.Color(text, name) return "|c" .. S.Hex(C[name] or C.text) .. text .. "|r" end
 
--- Marker for a price that is not for the exact item version (History.IsExact == false): an orange "~" in
--- front of the price, with the reason for the row's hover (S.INEXACT_REASON). Plain ASCII: the client fonts
--- have no "≈".
-S.INEXACT_REASON = L["~ Price from another version of this item (no data for this suffix)."]
-function S.InexactMark() return S.Color("~", "orange") end
-function S.InexactText(text, inexact) return inexact and (S.InexactMark() .. text) or text end
-
 function S.Money(v, name)
   local t = U.CoinsShort(v)
   return name and S.Color(t, name) or t
@@ -1325,6 +1318,19 @@ local function buttonLook(b)
   b:Restyle()
 end
 
+-- A secure button (the Disenchant helper's) is protected: the client blocks resizing it or moving its label in combat and
+-- answers with ADDON_ACTION_BLOCKED ("Interface action failed because of an AddOn"). A skin change in a fight (Settings,
+-- EllesmereUI changing its looks) leaves its look as it is; the end of the fight applies it.
+local lookWaits = setmetatable({}, { __mode = "k" })
+local function secureLook(b)
+  if InCombatLockdown and InCombatLockdown() then lookWaits[b] = true; return end
+  lookWaits[b] = nil
+  buttonLook(b)
+end
+A.Events.Register("PLAYER_REGEN_ENABLED", function()
+  for b in pairs(lookWaits) do protect(secureLook, b) end
+end)
+
 local function newButton(parent, text, w, h, onClick, action, secureName)
   local ok, b = pcall(CreateFrame, "Button", secureName, parent,
     secureName and "SecureActionButtonTemplate, UIPanelButtonTemplate" or "UIPanelButtonTemplate")
@@ -1404,7 +1410,7 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
   b:HookScript("OnMouseDown", function(self) self.down = true; if self.mode == "raised" then self:Restyle() end end)
   b:HookScript("OnMouseUp", function(self) self.down = false; if self.mode == "raised" then self:Restyle() end end)
   if not secureName then b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end) end -- a secure button keeps its own
-  S.Track(b, buttonLook)
+  S.Track(b, secureName and secureLook or buttonLook)
   return b
 end
 

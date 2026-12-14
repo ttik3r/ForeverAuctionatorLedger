@@ -1,7 +1,7 @@
 -- Sniper page, Disenchant mode (AHL-64, FAL-344): gear that makes money bought and disenchanted, by profit
 -- (Ledger/DEDeals.lua). Hovering a row lists each material's chance, quantity, realistic price and chance to sell
 -- and the DE value at both AHs. A click on a row peeks at the item (the market helper drawer, UI.PeekItem); Shift-click
--- puts the item on the Auctionator shopping list "Ledger Disenchant" (FAL-480), with the AH open or closed. The info line counts the would-be deals there is not enough data for; the page's
+-- puts the item on the Auctionator list "(FAL) Disenchant" (FAL-480), with the AH open or closed. The info line counts the would-be deals there is not enough data for; the page's
 -- footer (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
 local A = AHLedger
 local L = A.L
@@ -63,7 +63,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
-      tip:Hint("right", L["Shopping list, Watchlist, keep or ignore"])
+      tip:Hint("right", L["Ledger Shopping list, Watchlist, keep or ignore"])
       tip:Hint("shift", L["put it on the Auctionator list \"%s\""]:format(DD.LIST_NAME))
     end,
     emptyText = EMPTY })
@@ -122,7 +122,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["add to the Shopping list"] },
+          { key = "shift", text = L["add to the Ledger Shopping list"] },
           { key = "right", text = L["open the item menu"] },
         } },
       },

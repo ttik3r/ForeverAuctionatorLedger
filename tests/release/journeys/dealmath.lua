@@ -9,7 +9,7 @@ end
 -- Auctionator has scanned the Bear version of the sword; nobody listed an Owl one.
 local function auctionatorKnowsBear(P)
   P.game("Auctionator scans the Bear version of the sword", function()
-    local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+    local adb, U = Auctionator.Database, Auctionator.Utilities
     local price, history = adb.GetPrice, adb.GetPriceHistory
     local day = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
     adb.db[GR] = { m = BEAR_PRICE, h = {}, l = {} }
@@ -28,7 +28,6 @@ local function auctionatorKnowsBear(P)
       return i and { "gr:" .. id .. ":" .. i, tostring(id) } or { tostring(id) }
     end
     U.DBKeyFromLink = function(l, cb) cb(keys(l)) end
-    v1.IsAuctionDataExactByItemLink = function(_, l) return adb.db[keys(l)[1]] ~= nil end
     P.A.History.Bump()
   end)
 end
@@ -58,8 +57,8 @@ end
 return {
   {
     name = "dealmath-suffix-stock",
-    title = "Gear held in the bags counts at its suffix's own price in net worth and Stats > Capital",
-    covers = { "fal-358-suffix-stock" },
+    title = "Gear held in the bags counts at its suffix's own price in net worth and Stats > Capital, never at another's",
+    covers = { "fal-358-suffix-stock", "fal-539-suffix-items" },
     features = { "Stats", "What gets counted" },
     boot = { pro = true },
     run = function(P)
@@ -91,18 +90,11 @@ return {
       P.unhover()
       P.look("net worth with a Bear sword")
 
-      P.step("an Owl sword nobody priced joins the bags: it counts at the plain sword's price")
-      P.wait(610)
-      P.bagAdd(SWORD, 1, OWL)
-      P.wait(1)
-      row = worthRow(P)
-      P.eq((row and row.d.items or 0) - withBear, plainNet, "the Owl sword adds the plain sword's price")
-
       P.step("Stats > Capital values each sword at its own price")
       local r, cs = capitalRow(P)
       if not P.expect(r, "Stats > Capital lists the sword") then return end
-      P.eq(r.held, 4, "Capital counts all four swords held")
-      P.eq(r.value, 3 * plainNet + cut(BEAR_PRICE), "Capital values three at the plain price and the Bear at its own")
+      P.eq(r.held, 3, "Capital counts the three swords held")
+      P.eq(r.value, 2 * plainNet + cut(BEAR_PRICE), "Capital values the plain swords at the plain price and the Bear at its own")
       P.expect(r.marketValue == nil or r.marketValue > BEAR_PRICE, "Capital's market value includes the Bear's full price")
       local shown = false
       cs.itemList.scrollBox:ForEachFrame(function(f)
@@ -123,12 +115,22 @@ return {
       end
       P.expect(shown, "the sword's Value cell shows " .. plain(A.Util.CoinsUnit(r.value)))
       P.look("Stats > Capital with a Bear sword")
+
+      P.step("an Owl sword nobody priced joins the bags: it has no price, never the plain sword's or the Bear's")
+      P.wait(610)
+      P.bagAdd(SWORD, 1, OWL)
+      P.wait(1)
+      row = worthRow(P)
+      P.eq((row and row.d.items or 0) - withBear, 0, "the Owl sword adds nothing to net worth")
+      r = capitalRow(P)
+      P.eq(r and r.held, 4, "Capital counts the Owl sword held")
+      P.eq(r and r.value, nil, "and leaves the sword unpriced rather than price the Owl from another version")
     end,
   },
   {
     name = "dealmath-suffix-trade",
-    title = "Suffix gear looted counts at its suffix's price in gold per hour, and suffix gear bought is valued at it in Flips",
-    covers = { "fal-358-suffix-stock" },
+    title = "Suffix gear looted counts at its suffix's price in gold per hour, never at another's, and suffix gear bought is valued at it in Flips",
+    covers = { "fal-358-suffix-stock", "fal-539-suffix-items" },
     features = { "Activity", "Stats" },
     boot = { pro = true },
     run = function(P)
@@ -170,12 +172,12 @@ return {
       P.expect(afterBear and afterBear.gph and afterBear.gph > before.gph, "looting the Bear sword raises gold per hour")
       P.look("session with a looted Bear sword")
 
-      P.step("loot an Owl sword nobody priced: the session counts the plain sword's price")
+      P.step("loot an Owl sword nobody priced: the session counts no price for it, not the plain sword's")
       local plainPrice = A.Sessions.DefaultPrice(SWORD)
       P.expect(plainPrice and plainPrice > 0 and plainPrice < BEAR_PRICE / 10, "a plain sword has a price of a few silver")
       loot(OWL)
       local afterOwl = session()
-      P.eq((afterOwl and afterOwl.itemValue or 0) - afterBear.itemValue, plainPrice, "a looted Owl sword adds the plain sword's price")
+      P.eq((afterOwl and afterOwl.itemValue or 0) - afterBear.itemValue, 0, "a looted Owl sword adds nothing to the session's items")
 
       P.step("buy a Bear sword at the Auction House for 10g")
       local PAID = 100000

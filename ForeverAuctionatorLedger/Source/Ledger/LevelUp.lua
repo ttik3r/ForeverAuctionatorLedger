@@ -25,7 +25,7 @@ local L = A.L
 local LU = {}
 A.LevelUp = LU
 
-LU.LIST_NAME = "AHLedger Level up"
+LU.LIST_NAME = A.ListNames.LEVEL_UP
 LU.COLOURS = { "orange", "yellow", "green", "grey" }
 LU.SKILL_UPS = { orange = 1, yellow = 0.75, green = 0.25, grey = 0 }
 local RANK = { orange = 1, yellow = 2, green = 3, grey = 4 }
@@ -400,7 +400,7 @@ end
 
 -- ## Shopping list ---------------------------------------------------------------------------------------
 
--- Put the plan's reagents to buy (minus those held) on "AHLedger Level up", updated in place.
+-- Put the plan's reagents to buy (minus those held) on "(FAL) Level up", updated in place.
 -- Returns items, err, stats, skipped (names not loaded yet).
 function LU.PushList(res)
   local H = A.History

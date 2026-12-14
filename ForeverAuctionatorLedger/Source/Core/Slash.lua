@@ -67,7 +67,7 @@ local USAGE = {
   L["/fal setup: run setup again"],
   L["/fal help: questions and answers"],
   L["/fal new: what changed"],
-  L["/fal shopping: open the Shopping list"],
+  L["/fal shopping: open the Ledger Shopping list"],
   L["/fal target [<item> <n|clear>]: Targets"],
   L["/fal kept [<item>|clear]: items never suggested for sale"],
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
