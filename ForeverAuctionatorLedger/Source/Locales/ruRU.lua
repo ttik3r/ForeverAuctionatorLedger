@@ -3161,6 +3161,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Portal"] = "Портал"
   L["Summon"] = "Призыв"
   L["Pick Lock"] = "Вскрытие замков"
+  L["Lockpicking"] = "Взлом замков"
   L["Conjured food and water"] = "Сотворённые еда и вода"
   L["Enchants: "] = "Чары: "
   L["Tick an enchant with a price to post."] = "Отметьте чары с ценой, чтобы объявить."

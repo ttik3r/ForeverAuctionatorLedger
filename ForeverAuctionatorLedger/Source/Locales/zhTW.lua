@@ -3161,6 +3161,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Portal"] = "傳送門"
   L["Summon"] = "召喚"
   L["Pick Lock"] = "開鎖"
+  L["Lockpicking"] = "開鎖"
   L["Conjured food and water"] = "造食和造水"
   L["Enchants: "] = "附魔："
   L["Tick an enchant with a price to post."] = "勾選一個有價格的附魔再發布。"

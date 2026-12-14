@@ -379,9 +379,11 @@ end
 -- ## Trades -----------------------------------------------------------------------------------
 
 O.SERVICE_WINDOW = 60 -- seconds after a trade completed in which a portal, summon or lockpick cast still counts
-local PORTAL_IDS = { [10059] = true, [11416] = true, [11417] = true, [11418] = true, [11419] = true, [11420] = true,
+-- Mage portals (Classic to Wrath ranks): a cast tags the portal service, and the Services page lists them.
+O.PORTAL_IDS = { [10059] = true, [11416] = true, [11417] = true, [11418] = true, [11419] = true, [11420] = true,
   [32266] = true, [32267] = true, [33691] = true, [35717] = true, [49360] = true, [49361] = true, [53142] = true }
-local LOCKPICK_ID, SUMMON_ID, PORTAL_REF = 1804, 698, 10059
+O.LOCKPICK_ID, O.SUMMON_ID = 1804, 698 -- Pick Lock, Ritual of Summoning
+local PORTAL_IDS, LOCKPICK_ID, SUMMON_ID, PORTAL_REF = O.PORTAL_IDS, O.LOCKPICK_ID, O.SUMMON_ID, 10059
 
 -- Service of a cast spell: "lockpick" (Pick Lock), "summon" (Ritual of Summoning) or "portal" (a mage portal),
 -- nil for any other spell. Matches by spell ID, else by name (a rank not in the list): the name of the lockpick
@@ -408,11 +410,28 @@ end
 
 -- Mage-conjured food and water (Classic to Wrath ranks): handing them over in a trade is the "conjure" service.
 O.CONJURED = { [5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true, [8078] = true, [8079] = true,
-  [5349] = true, [1113] = true, [1114] = true, [1487] = true, [8075] = true, [8076] = true, [22018] = true, [22019] = true,
-  [30703] = true, [34062] = true, [43518] = true, [43523] = true }
+  [5349] = true, [1113] = true, [1114] = true, [1487] = true, [8075] = true, [8076] = true, [22895] = true, [22018] = true,
+  [22019] = true, [30703] = true, [34062] = true, [43518] = true, [43523] = true }
+
+-- [spellID] = the item it conjures: Conjure Water, Conjure Food and Conjure Refreshment, every rank (Classic to Wrath;
+-- Forever, a Classic-era realm, stops at Crystal Water and Cinnamon Rolls).
+O.CONJURE_SPELLS = {
+  [5504] = 5350, [5505] = 2288, [5506] = 2136, [6127] = 3772, [10138] = 8077, [10139] = 8078, [10140] = 8079,
+  [37420] = 30703, [27090] = 22018,
+  [587] = 5349, [597] = 1113, [990] = 1114, [6129] = 1487, [10144] = 8075, [10145] = 8076, [28612] = 22895,
+  [33717] = 22019,
+  [42955] = 43518, [42956] = 43523,
+}
+
+-- The lockboxes on Forever a rogue opens for others, { itemID, Lockpicking skill }, by skill (junkboxes are
+-- pickpocketed, not brought to a trade).
+O.LOCKBOXES = {
+  { 4632, 1 }, { 4633, 25 }, { 4634, 70 }, { 4636, 125 }, { 4637, 175 },
+  { 4638, 225 }, { 5758, 225 }, { 5759, 225 }, { 5760, 225 },
+}
 
 -- Service of a trade: "enchant" when the trade window showed an enchantment, else the cast service, else
--- "conjure" when the player handed over conjured food or water, else nil.
+-- "conjure" when the player handed over conjured food or water (conjured: { [itemID] = count } or nil), else nil.
 function O.TradeService(enchant, cast, conjured)
   if enchant then return "enchant" end
   if cast then return cast end
@@ -427,21 +446,26 @@ function O.NewTradeTracker()
   local t = { active = nil, snap = nil }
   local function finalize(tr, now)
     tr.done = true
-    for _, rec in ipairs(tr.tentative or {}) do rec.service = nil end -- the cast was this trade's, not the last one's
+    -- the cast was this trade's, not the last one's
+    for _, rec in ipairs(tr.tentative or {}) do rec.service, rec.spell, rec.item = nil, nil, nil end
     local out, who = {}, tr.partner or "Unknown"
     local service = O.TradeService(tr.enchant, tr.cast, tr.conjured)
-    -- an enchant service names the enchant: the spell cast during the trade and the slot's text (either may be missing)
-    local spell, ench
-    if service == "enchant" then spell, ench = tr.spell, type(tr.enchant) == "string" and tr.enchant or nil end
-    if (tr.target or 0) > 0 then
-      out[#out + 1] = { kind = "trade", amount = tr.target, source = who, itemCount = tr.targetItems, service = service,
-        spell = spell, enchant = ench }
+    -- what the service was: an enchant's spell (cast during the trade) and the slot's text (either may be missing), a
+    -- portal's spell, the lockbox picked, the conjured items handed over
+    local spell, ench, item, conjured
+    if service == "enchant" then spell, ench = tr.spell, type(tr.enchant) == "string" and tr.enchant or nil
+    elseif service == "portal" then spell = tr.castSpell
+    elseif service == "lockpick" then item = tr.lock
+    elseif service == "conjure" then conjured = tr.conjured end
+    local function record(amount, itemCount)
+      local c
+      if conjured then c = {}; for id, n in pairs(conjured) do c[id] = n end end
+      out[#out + 1] = { kind = "trade", amount = amount, source = who, itemCount = itemCount, service = service,
+        spell = spell, enchant = ench, item = item, conjured = c }
     end
-    if (tr.player or 0) > 0 then
-      out[#out + 1] = { kind = "trade", amount = -tr.player, source = who, itemCount = tr.playerItems, service = service,
-        spell = spell, enchant = ench }
-    end
-    t.last = #out > 0 and { recs = out, t = now } or nil
+    if (tr.target or 0) > 0 then record(tr.target, tr.targetItems) end
+    if (tr.player or 0) > 0 then record(-tr.player, tr.playerItems) end
+    t.last = #out > 0 and { recs = out, t = now, lock = tr.lock } or nil
     return #out > 0 and out or nil
   end
   function t:Show(partner)
@@ -453,12 +477,18 @@ function O.NewTradeTracker()
     if type(player) == "number" then a.player = player end
     if type(target) == "number" then a.target = target end
   end
-  -- conjured: the player's side holds conjured food or water (O.CONJURED); it stays set for the trade.
+  -- conjured: { [itemID] = count } of the conjured food and water (O.CONJURED) on the player's side, nil for none; the
+  -- last reading with some stays for the trade (the window clears its slots before it closes).
   function t:Items(playerItems, targetItems, conjured)
     local a = self.active
     if not a then return end
     a.playerItems, a.targetItems = playerItems, targetItems
-    if conjured then a.conjured = true end
+    if conjured then a.conjured = conjured end
+  end
+  -- The item in the partner's "will not be traded" slot (a lockbox to pick); kept when the service is Pick Lock.
+  function t:Lock(itemID)
+    local a = self.active
+    if a and not a.done and type(itemID) == "number" then a.lock = itemID end
   end
   function t:Complete(now)
     local snap = self.snap
@@ -482,23 +512,27 @@ function O.NewTradeTracker()
     local a = self.active
     if a and not a.done and type(id) == "number" then a.spell = id end
   end
-  -- A service spell succeeded for the player ("lockpick", "portal" or "summon"): counts from Show() to
-  -- O.SERVICE_WINDOW seconds after the trade completed. Tags the open trade, else the records of the last
-  -- completed one (first service wins). A trade closed but not yet completed takes the cast, and the last
-  -- completed trade's records are tagged meanwhile: if that trade does complete the tag is taken back from them
-  -- (a cancelled one never completes). Returns the records it tagged, else nil.
-  function t:Cast(kind, now)
+  -- A service spell succeeded for the player ("lockpick", "portal" or "summon"; spellID: the spell cast, kept for a
+  -- portal): counts from Show() to O.SERVICE_WINDOW seconds after the trade completed. Tags the open trade, else the
+  -- records of the last completed one (first service wins). A trade closed but not yet completed takes the cast, and
+  -- the last completed trade's records are tagged meanwhile: if that trade does complete the tag is taken back from
+  -- them (a cancelled one never completes). Returns the records it tagged, else nil.
+  function t:Cast(kind, now, spellID)
     local a = self.active
-    if a and not a.done then a.cast = a.cast or kind; return nil end
+    if a and not a.done then
+      if not a.cast then a.cast, a.castSpell = kind, spellID end
+      return nil
+    end
     local s = self.snap
     local pending = s and not s.done and now - s.closedAt <= O.WINDOW
-    if pending then s.cast = s.cast or kind end
+    if pending and not s.cast then s.cast, s.castSpell = kind, spellID end
     local last = self.last
     if not (last and now - last.t <= O.SERVICE_WINDOW) then return nil end
     local tagged
     for _, rec in ipairs(last.recs) do
       if rec.service == nil then
         rec.service = kind; tagged = tagged or {}; tagged[#tagged + 1] = rec
+        if kind == "portal" then rec.spell = spellID elseif kind == "lockpick" then rec.item = last.lock end
         if pending then s.tentative = s.tentative or {}; s.tentative[#s.tentative + 1] = rec end
       end
     end
