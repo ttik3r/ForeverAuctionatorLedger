@@ -82,7 +82,7 @@ function AL.SoldCard(db, char, name, auctionID)
   local gross = o and o.buyout and o.buyout > 0 and o.buyout or (p and p.unit and count and p.unit * count) or nil
   local net = gross and A.Market.AfterCut(gross, p and p.ah)
   return { kind = "sold", name = name, itemID = (o and o.itemID) or (p and p.itemID), link = (o and o.link) or (p and p.link),
-    count = count, detail = net and L["%s after the cut, in your mailbox in about an hour"]:format(U.Coins(net))
+    count = count, detail = net and L["%s, in your mailbox in about an hour"]:format(U.Coins(net))
       or L["In your mailbox in about an hour"] }
 end
 

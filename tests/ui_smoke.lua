@@ -13662,7 +13662,7 @@ do
   check(f and f.title:GetText():find("Silk Cloth", 1, true) and f.title:GetText():find("x20", 1, true),
     "alert card: the item and its count in the title")
   check(f and f.detail:GetText():find(U.Coins(38190), 1, true) and f.detail:GetText():find("about an hour", 1, true),
-    "alert card: the money after the cut and when it arrives")
+    "alert card: the money and when it arrives")
   AL.OnBid(9102, 15000)
   A.Events.Dispatch(EV, 2, "Formula: Enchant Two-Handed Weapon - Major Intellect of the Long Name", 9102)
   AL.CheckUndercuts(function(r) return { status = "undercut", under = 120, ahead = 3, cheapest = r.unit - 120, t = time() } end)

@@ -1594,7 +1594,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Gold arrives in about %s min"] = "Золото придёт примерно через %s мин"
   L["<Click for Activity · right-click to close>"] = "<Клик: Активность · ПКМ: закрыть>"
   -- Recorder/Alerts.lua
-  L["%s after the cut, in your mailbox in about an hour"] = "%s после комиссии, на почте примерно через час"
+  L["%s, in your mailbox in about an hour"] = "%s, на почте примерно через час"
   L["In your mailbox in about an hour"] = "На почте примерно через час"
   L["%s paid, in your mailbox"] = "Оплачено %s, на почте"
   L["In your mailbox"] = "На почте"

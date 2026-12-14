@@ -1594,7 +1594,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Gold arrives in about %s min"] = "金幣約 %s 分鐘後送達"
   L["<Click for Activity · right-click to close>"] = "<點擊查看動態 · 右鍵點擊關閉>"
   -- Recorder/Alerts.lua
-  L["%s after the cut, in your mailbox in about an hour"] = "扣除手續費後 %s，約一小時後送達信箱"
+  L["%s, in your mailbox in about an hour"] = "%s，約一小時後送達信箱"
   L["In your mailbox in about an hour"] = "約一小時後送達信箱"
   L["%s paid, in your mailbox"] = "已付 %s，在信箱中"
   L["In your mailbox"] = "在信箱中"

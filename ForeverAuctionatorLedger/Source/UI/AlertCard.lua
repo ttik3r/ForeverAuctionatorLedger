@@ -3,6 +3,10 @@
 -- last, at most AC.MAX. Each fades after AC.SHOW seconds unless the mouse is over it; a click or right-click closes
 -- it. The stack holds still while the mouse is over a card, so a card never slides away from the cursor; it closes
 -- its gaps once the mouse leaves. A drag moves the whole stack and saves the spot (settings.alertPos).
+-- The anchor frame is the stack's own box, kept on the screen, so the cards sit flush at any edge or corner. The saved
+-- spot is relative to the corner of the screen nearest the stack (settings.alertPos = { point, x, y }): the cards
+-- line up with the side of that corner and stack away from its edge, so a wider or taller stack never leaves the screen.
+-- Without a saved spot they hang from the top, centred. A spot saved before the corner was kept is the top left one.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -13,45 +17,90 @@ UI.AlertCard = AC
 
 AC.SHOW = 8
 AC.MAX = 5
-AC.W = 400 -- the widest a card gets; narrower when its text is
-local PAD, GAP, STACK, LINE_GAP = 8, 8, 4, 3
+AC.W = 500 -- the widest a card gets; narrower when its text is
+local PAD, GAP, STACK, LINE_GAP = 10, 10, 5, 4
 local FADE, DRAG_PX = 0.2, 4
 local TITLE = { sold = { L["Sold:"], "green" }, won = { L["Won:"], "gold" }, undercut = { L["Undercut:"], "red" } }
 
+-- the corner a saved spot hangs from: its vertical and horizontal side
+local CORNERS = { TOPLEFT = { "TOP", "LEFT" }, TOPRIGHT = { "TOP", "RIGHT" }, BOTTOMLEFT = { "BOTTOM", "LEFT" },
+  BOTTOMRIGHT = { "BOTTOM", "RIGHT" } }
+local DEFAULT_Y = -190
+
 local anchor
+local moving -- the stack is being dragged
 local shown = {} -- the cards on screen, top first
 local pool = {}
 local gaps -- a card closed while the mouse was over another: the stack closes up once the mouse leaves
 
 local function settings() return UI.Settings() end
 
-local function place()
-  anchor:ClearAllPoints()
+-- where the stack hangs from: the anchor point, its vertical and horizontal side (nil: centred) and the offset
+local function pin()
   local p = settings().alertPos
-  if p and p.x and p.y then anchor:SetPoint("TOPLEFT", UIParent, "TOPLEFT", p.x, p.y)
-  else anchor:SetPoint("TOP", UIParent, "TOP", 0, -190) end
+  if p and p.x and p.y then
+    local point = CORNERS[p.point] and p.point or "TOPLEFT"
+    return point, CORNERS[point][1], CORNERS[point][2], p.x, p.y
+  end
+  return "TOP", "TOP", nil, 0, DEFAULT_Y
 end
 
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+-- The anchor is the stack's box: as wide as the widest card, as tall as the cards and the gaps between them.
+local function fit()
+  local w, h = 0, 0
+  for _, f in ipairs(shown) do
+    w = math.max(w, f:GetWidth())
+    h = h + f:GetHeight() + (h > 0 and STACK or 0)
+  end
+  anchor:SetSize(w > 0 and w or AC.W, math.max(h, 1))
+end
+
+-- Hang the stack from its corner, its box kept inside the screen (whatever size the cards or the screen have now).
+local function place()
+  if moving then return end
+  local point, v, h, x, y = pin()
+  local room_x, room_y = math.max(0, UIParent:GetWidth() - anchor:GetWidth()), math.max(0, UIParent:GetHeight() - anchor:GetHeight())
+  if h == "LEFT" then x = clamp(x, 0, room_x)
+  elseif h == "RIGHT" then x = clamp(x, -room_x, 0)
+  else x = clamp(x, -room_x / 2, room_x / 2) end
+  if v == "TOP" then y = clamp(y, -room_y, 0) else y = clamp(y, 0, room_y) end
+  anchor:ClearAllPoints()
+  anchor:SetPoint(point, UIParent, point, x, y)
+end
+
+-- Save the stack's spot against the corner of the screen nearest to it, flush when it was dropped against the edge.
 local function savePos()
-  local l, t, top = anchor:GetLeft(), anchor:GetTop(), UIParent:GetTop()
-  if not (l and t and top) then return end
-  settings().alertPos = { x = math.floor(l + 0.5), y = math.floor(t - top + 0.5) }
-  place()
+  local l, r, t, b = anchor:GetLeft(), anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
+  local ul, ur, ut, ub = UIParent:GetLeft(), UIParent:GetRight(), UIParent:GetTop(), UIParent:GetBottom()
+  if not (l and r and t and b and ul and ur and ut and ub) then return end
+  local right, bottom = (l + r) > (ul + ur), (t + b) < (ut + ub)
+  local point = (bottom and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
+  settings().alertPos = { point = point, x = math.floor((right and r - ur or l - ul) + 0.5),
+    y = math.floor((bottom and b - ub or t - ut) + 0.5) }
+  AC.Restack()
 end
 
 function AC.ResetPosition()
   settings().alertPos = nil
-  if anchor then place() end
+  if anchor then AC.Restack() end
 end
 
+-- The cards one under the other from the pinned edge, away from it, lined up with the pinned side.
 local function restack()
+  fit()
+  place()
+  local _, v, h = pin()
+  local at = v .. (h or "")
   local y = 0
   for _, f in ipairs(shown) do
     f:ClearAllPoints()
-    f:SetPoint("TOP", anchor, "TOP", 0, -y)
+    f:SetPoint(at, anchor, at, 0, v == "TOP" and -y or y)
     y = y + f:GetHeight() + STACK
   end
 end
+AC.Restack = restack
 
 local function hovered()
   for _, f in ipairs(shown) do if f:IsMouseOver() then return true end end
@@ -64,8 +113,7 @@ end
 
 local function sw(fs) return math.ceil(fs:GetUnboundedStringWidth()) + 2 end
 
--- Size the card to its text: one title line (cut when too long), the detail wrapped at the widest, the icon as tall
--- as both lines.
+-- Size the card to its text: the title and the detail wrapped at the widest, the icon as tall as one line of each.
 local function layout(f)
   local th = math.ceil(select(2, f.title:GetFont()) or 12) + 2
   local lh = math.ceil(select(2, f.detail:GetFont()) or 10) + 2
@@ -76,11 +124,13 @@ local function layout(f)
   f.icon:ClearAllPoints(); f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -PAD)
   f.title:ClearAllPoints(); f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", GAP, 0)
   f.title:SetSize(tw, th)
+  local nh = math.max(th, math.ceil(f.title:GetStringHeight())) -- a long item name wraps onto a second line
+  f.title:SetHeight(nh)
   f.detail:ClearAllPoints(); f.detail:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -LINE_GAP)
   f.detail:SetWidth(tw) -- placed, then measured: a string measured without a place reads as one line
   local dh = math.max(lh, math.ceil(f.detail:GetStringHeight()))
   f.detail:SetHeight(dh)
-  f:SetSize(PAD + icon + GAP + tw + PAD, PAD + math.max(icon, th + LINE_GAP + dh) + PAD)
+  f:SetSize(PAD + icon + GAP + tw + PAD, PAD + math.max(icon, nh + LINE_GAP + dh) + PAD)
 end
 
 local function remove(f)
@@ -117,15 +167,16 @@ local function build()
   local f = CreateFrame("Frame", nil, anchor)
   f:SetFrameStrata("DIALOG") -- above the Ledger window (HIGH), beside the mail summary
   f:SetToplevel(true)
+  f:SetPoint("TOP", anchor, "TOP") -- placed before its text is measured; the stack puts it where it goes
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
-  f.panel = S.Panel(f, { bg = C.dialog, border = C.accent })
+  f.panel = S.Panel(f, { bg = C.dialog, tex = true, line = true })
   f.panel:SetAllPoints(f)
   f.panel:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
   f.icon = f:CreateTexture(nil, "ARTWORK")
-  f.title = S.Text(f, S.FONT, "LEFT", C.text)
-  f.title:SetWordWrap(false)
-  f.detail = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
+  f.title = S.Text(f, S.FONT_TOAST, "LEFT", C.text)
+  f.title:SetWordWrap(true); f.title:SetJustifyV("TOP")
+  f.detail = S.Text(f, S.FONT_TOAST_SMALL, "LEFT", C.muted)
   f.detail:SetWordWrap(true); f.detail:SetJustifyV("TOP")
 
   -- a press that moves the cursor less than DRAG_PX is a click and closes the card; more is a drag of the stack
@@ -138,11 +189,11 @@ local function build()
     self.downX = nil
     if moved < DRAG_PX then AC.Close(self) end
   end)
-  f:SetScript("OnDragStart", function() anchor:StartMoving() end)
-  f:SetScript("OnDragStop", function() anchor:StopMovingOrSizing(); savePos() end)
+  f:SetScript("OnDragStart", function() moving = true; anchor:StartMoving() end)
+  f:SetScript("OnDragStop", function() anchor:StopMovingOrSizing(); moving = nil; savePos() end)
   f:SetScript("OnUpdate", onUpdate)
   -- a hidden UIParent (Alt-Z) hides the cards without closing them: IsShown stays true
-  f:SetScript("OnHide", function(self) anchor:StopMovingOrSizing(); if self.card and not self:IsShown() then remove(self) end end)
+  f:SetScript("OnHide", function(self) anchor:StopMovingOrSizing(); moving = nil; if self.card and not self:IsShown() then remove(self) end end)
   return f
 end
 
@@ -157,9 +208,9 @@ end
 function AC.Show(card)
   if not anchor then
     anchor = CreateFrame("Frame", nil, UIParent)
-    anchor:SetSize(AC.W, 1)
     anchor:SetMovable(true)
-    anchor:SetClampedToScreen(true)
+    anchor:SetClampedToScreen(true) -- the anchor is the stack's box
+    fit()
     place()
     S.OnTextSize(function()
       for _, f in ipairs(shown) do layout(f) end
@@ -177,11 +228,15 @@ function AC.Show(card)
   f:SetAlpha(0)
   shown[#shown + 1] = f
   layout(f)
-  if still then -- below the last card, the others stay where they are
+  if still then -- past the last card, the others stay where they are
     gaps = true
     local prev = shown[#shown - 1]
+    local _, v, h = pin()
+    local at, from = v .. (h or ""), (v == "TOP" and "BOTTOM" or "TOP") .. (h or "")
     f:ClearAllPoints()
-    if prev then f:SetPoint("TOP", prev, "BOTTOM", 0, -STACK) else f:SetPoint("TOP", anchor, "TOP") end
+    if prev then f:SetPoint(at, prev, from, 0, v == "TOP" and -STACK or STACK) else f:SetPoint(at, anchor, at) end
+    fit()
+    place()
   else
     restack()
   end

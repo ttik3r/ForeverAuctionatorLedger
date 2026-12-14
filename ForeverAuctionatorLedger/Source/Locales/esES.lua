@@ -1594,7 +1594,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Gold arrives in about %s min"] = "El oro llega en unos %s min"
   L["<Click for Activity · right-click to close>"] = "<Clic para Actividad · clic derecho para cerrar>"
   -- Recorder/Alerts.lua
-  L["%s after the cut, in your mailbox in about an hour"] = "%s tras la comisión, en tu buzón en una hora aprox."
+  L["%s, in your mailbox in about an hour"] = "%s, en tu buzón en una hora aprox."
   L["In your mailbox in about an hour"] = "En tu buzón en una hora aprox."
   L["%s paid, in your mailbox"] = "%s pagado, en tu buzón"
   L["In your mailbox"] = "En tu buzón"
