@@ -3249,7 +3249,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Not bought."] = "Не куплено."
   L["One step per press: search, buy, then confirm."] = "Один шаг за нажатие: поиск, покупка, подтверждение."
   L["Pick an item first."] = "Сначала выберите предмет."
-  L["Shift-click or drop an item"] = "Shift-клик или перетащите предмет"
+  L["Shift-click or type a name"] = "Shift-клик или название"
   L["Price received: press Buy next to buy."] = "Цена получена: нажмите «Купить след.», чтобы купить."
   L["Quantity must be 1 to %d."] = "Количество должно быть от 1 до %d."
   L["Quote %s each is over your max: not bought."] = "Цена %s за шт. выше вашего максимума: не куплено."

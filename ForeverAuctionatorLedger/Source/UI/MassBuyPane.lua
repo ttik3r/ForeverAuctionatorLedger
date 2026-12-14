@@ -61,7 +61,10 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
   itemBox:SetMaxLetters(200)
   local placeholder = itemBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") -- on the box: its frame would cover one on the pane
   placeholder:SetPoint("LEFT", itemBox, "LEFT", 0, 0)
-  placeholder:SetText(L["Shift-click or drop an item"])
+  placeholder:SetPoint("RIGHT", itemBox, "RIGHT", 0, 0)
+  placeholder:SetJustifyH("LEFT")
+  placeholder:SetWordWrap(false)
+  placeholder:SetText(L["Shift-click or type a name"]) -- the item is rarely in the player's bags, so no drop
   itemBox:SetScript("OnTextChanged", function(self)
     if not settingText then pickedID, pickedLink = nil, nil end
     placeholder:SetShown((self:GetText() or "") == "")

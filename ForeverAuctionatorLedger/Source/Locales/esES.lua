@@ -3249,7 +3249,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Not bought."] = "No comprado."
   L["One step per press: search, buy, then confirm."] = "Un paso por pulsación: buscar, comprar y confirmar."
   L["Pick an item first."] = "Elige un objeto primero."
-  L["Shift-click or drop an item"] = "Mayús-clic o suelta un objeto"
+  L["Shift-click or type a name"] = "Mayús-clic o escríbelo"
   L["Price received: press Buy next to buy."] = "Precio recibido: pulsa Comprar siguiente para comprar."
   L["Quantity must be 1 to %d."] = "La cantidad debe ser de 1 a %d."
   L["Quote %s each is over your max: not bought."] = "El precio de %s cada uno supera tu máximo: no comprado."
