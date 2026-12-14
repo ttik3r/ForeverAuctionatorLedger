@@ -661,6 +661,11 @@ return function(A, eq, fresh, NOW)
     local seenOnly = LU.Plan(db, { prof = "Alchemy", current = 45, target = 60, recipes = { [2332] = db.recipes[2332] }, held = {}, now = NOW,
       costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut })
     eq(seenOnly.estimate == true or seenOnly.stuckAt ~= nil, true, "without the static thresholds the same recipe is an estimate or stuck")
+    local pr = RS.PlanRecipes(db, db.recipes)
+    eq(pr[2332].lo == 40 and pr[2332].th.yellow == 70, true, "PlanRecipes: the static real orange is lo, as in the climb")
+    eq(pr[2389].lo == nil and pr[2335].lo == nil and pr[2335] == db.recipes[2335], true, "PlanRecipes: no real orange, no lo; own thresholds untouched")
+    db.recipes[2332].lo = 55
+    eq(RS.PlanRecipes(db, db.recipes)[2332].lo, 55, "PlanRecipes: a lo the recipe has is kept")
     db.recipes = {}
 
     -- a climb from 1 never crafts a recipe above the skill it is at, in any profession

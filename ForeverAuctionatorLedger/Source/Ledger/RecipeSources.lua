@@ -424,11 +424,24 @@ end
 
 -- The recipes of the recipe cache (cached, default Crafting.AllRecipes(db)) as LevelUp.Plan's opts.recipes reads them: a
 -- recipe with no thresholds of its own takes SkillUp Forever's or the static ones (RS.Levels), so one seen only at some
--- colours, or at none, plans exactly. A fresh table; the recipes with thresholds are the cache's own.
+-- colours, or at none, plans exactly. A recipe whose real orange threshold is above 1 and that has no lo of its own gets it
+-- as lo, as ClimbRecipes does. A fresh table; the recipes with thresholds and no lo to add are the cache's own.
 function RS.PlanRecipes(db, cached)
   local out = {}
   for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
-    out[id] = type(rec) == "table" and withLevels(id, rec) or rec
+    if type(rec) == "table" then
+      local th = A.LevelUp.CleanThresholds(rec.th)
+      local static
+      rec, static = withLevels(id, rec)
+      th = static or th
+      if rec.lo == nil and th and th.orange and th.orange > 1 then
+        local copy = {}
+        for k, v in pairs(rec) do copy[k] = v end
+        copy.lo = th.orange
+        rec = copy
+      end
+    end
+    out[id] = rec
   end
   return out
 end
