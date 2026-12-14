@@ -366,6 +366,31 @@ function Body:gear(fill)
   return blk
 end
 
+-- A (?) in the last cell's cog column, at the right of its control: hovering it shows `text`, one line on what the
+-- setting does. Call it before the cell's cog, or not at all: the cog takes the same column. Returns the button.
+function Body:help(text)
+  local c = self.lastCell
+  if not c or c.help or type(text) ~= "string" or text == "" then return end
+  local btn = CreateFrame("Button", nil, self.f)
+  btn:SetSize(SLOT, SLOT)
+  btn.fs = S.Text(btn, S.FONT_SMALL, "CENTER", C.dim)
+  btn.fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
+  btn.fs:SetText("(?)")
+  btn:SetPoint("LEFT", c.box or c.ctl, "RIGHT", 0, 0) -- in the cell's cog column
+  btn:HookScript("OnEnter", function(self_)
+    S.BindText(btn.fs, C.gold)
+    local tip = S.Tip(self_, "ANCHOR_RIGHT")
+    if tip then tip:Help({ intro = text }):Show() end
+  end)
+  btn:HookScript("OnLeave", function()
+    S.BindText(btn.fs, C.dim)
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  btn.text = text
+  c.help = btn
+  return btn
+end
+
 -- A check cell: the label on the left, the box at the right; a click anywhere on the cell flips it. wide: as in addCell.
 function Body:check(label, get, set, enabled, wide)
   self:index(label)
@@ -633,8 +658,9 @@ end
 
 -- A cell whose button cycles through the options: a click goes to the next, a right-click to the previous, both
 -- wrap. The button shows the current option and is as wide as the widest label; the label is bright when the
--- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. wide: as in addCell. Returns the button.
-function Body:cycle(text, options, get, set, offKey, wide)
+-- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. wide: as in addCell. help: a line for the
+-- (?) beside it (Body:help; the button is btn.help). Returns the button.
+function Body:cycle(text, options, get, set, offKey, wide, help)
   local n = #options
   self:index(text)
   local function index()
@@ -689,6 +715,7 @@ function Body:cycle(text, options, get, set, offKey, wide)
     btn:SetHeight(rh)
     return placeCell(self, c, x, y, cw, math.min(btn:GetWidth(), math.floor(cw * 0.5)), rh)
   end, wide)
+  btn.help = self:help(help)
   return btn
 end
 
@@ -740,8 +767,8 @@ function Body:gate(blk, off)
 end
 
 -- Rows for a module's settings: while the module is off in Modules they dim, take no clicks and an orange line
--- above them says so, with a button that turns it on.
-function Body:needs(mod, fill, tab)
+-- above them says so, with a button that turns it on (quiet: no line, for a page that has the module's switch itself).
+function Body:needs(mod, fill, tab, quiet)
   local banner = CreateFrame("Frame", nil, self.f)
   banner:SetSize(DEFAULT_W, 30)
   banner.bg = banner:CreateTexture(nil, "BACKGROUND")
@@ -760,7 +787,7 @@ function Body:needs(mod, fill, tab)
   banner:Hide()
   local blk
   self:row(function(x, y, w)
-    local shown = blk.frame:IsShown() and not A.Modules.On(mod)
+    local shown = not quiet and blk.frame:IsShown() and not A.Modules.On(mod)
     banner:SetShown(shown)
     if not shown then return 0 end
     banner:ClearAllPoints()
@@ -1116,20 +1143,29 @@ local function buildSections(add, page)
   end)
 
   -- Tooltips --------------------------------------------------------------------
+  -- The switch at the top is the Modules page's "Item tooltip lines" (A.Modules, one source of truth): off dims the rest.
   add("tooltips", function(b)
+    local Mod = A.Modules
     b:own("tooltip")
+    page.tipMaster = b:check(Mod.Label("tooltip"), function() return Mod.On("tooltip") end,
+      function(v) Mod.Set("tooltip", v and true or false) end, nil, true)
+    b:help(L["Off: no Ledger lines on any item tooltip. The same switch as on the Modules page."])
     -- the sell price check is not a Ledger line: it works with the module off, so it sits before the gated block
     b:head(L["What shows"])
     b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
       function(v) T.Config().hideSellPrice = v end)
+    b:help(L["Takes the game's own Sell Price line off every item tooltip. Works with the Ledger lines off too."])
     b:needs("tooltip", function(o)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
       o:check(L["Last sold and last bought under Auctionator's prices"], function() return T.Config().lastTrades end,
         tipSet(function(cfg, v) cfg.lastTrades = v end))
+      o:help(L["Two lines with the price and age of your last sale and your last purchase."])
       o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
         tipSet(function(cfg, v) cfg.listRows = v end))
+      o:help(L["Off: hovering an item in a Ledger list shows only that list's own tip."])
       o:check(L["Show the \"Hold <key> for more\" hint"], function() return T.Config().hint end,
         tipSet(function(cfg, v) cfg.hint = v end))
+      o:help(L["A last line that names the key which shows the lines still hidden."])
       o:head(L["Numbers"])
       local periods = {}
       for _, p in ipairs(IS.PERIODS) do
@@ -1139,32 +1175,41 @@ local function buildSections(add, page)
       end
       o:dropdown(L["Sell verdict"], T.VERDICT_AT, function() return T.Config().verdictAt end,
         tipSet(function(cfg, v) cfg.verdictAt = v end), nil, nil, true)
+      o:help(L["Where the sell verdict word goes: on the Ledger header or on a line of its own."])
       o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
       o:gear(function(g)
         g:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
           tipSet(function(cfg, v) cfg.trendThreshold = v end))
+        g:help(L["The change in percent from which the trend reads rising or falling."])
         g:number(L["Low supply below (avg listed)"], function() return T.Config().lowSupply end,
           tipSet(function(cfg, v) cfg.lowSupply = v end))
+        g:help(L["Fewer units than this on the AH, on average, count as low supply."])
       end)
       o:head(L["Lines"])
-      o:note(L["Always: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
+      o:note(L["On: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key
+      local group
       for _, line in ipairs(T.LINES) do
+        if line.group ~= group then
+          group = line.group
+          for _, g in ipairs(T.GROUPS) do if g.key == group then o:head(g.label) end end
+        end
         page.tipLines[line.key] = o:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
           T.Config().lines[line.key] = mode
           IS.Invalidate()
-        end, "off")
+        end, "off", nil, line.help)
         if line.key == "disenchant" then
           -- the AH that prices the materials: its own button (not a mode), so it stays out of tipLines
           page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
             T.Config().deAH = ah
             IS.Invalidate()
-          end, nil, true) -- a long label: a line of its own
+          end, nil, true, -- a long label: a line of its own
+            L["Which AH's prices value the materials: yours now, Blackwater, or the better of the two for each."])
         end
       end
-    end)
+    end, nil, true)
   end)
 
   -- Chat & alerts ---------------------------------------------------------------
