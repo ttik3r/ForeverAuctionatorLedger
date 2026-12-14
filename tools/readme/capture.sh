@@ -13,7 +13,7 @@ trap cleanup EXIT
 python3 playground/fetch_art.py >/dev/null            # Blizzard art into git-ignored playground/art/
 # Local only: the server shows the whole checkout, .fal_local/ and sandbox/ included.
 if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then echo "port $PORT is taken; set PORT=" >&2; exit 1; fi
-python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 & SRV=$!
+python3 playground/serve.py "$PORT" >/dev/null 2>&1 & SRV=$!
 sleep 1
 kill -0 "$SRV" 2>/dev/null || { echo "http.server on port $PORT did not start" >&2; exit 1; }
 $P open "http://127.0.0.1:$PORT/playground/" >/dev/null

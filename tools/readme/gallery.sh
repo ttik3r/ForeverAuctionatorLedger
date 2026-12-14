@@ -40,18 +40,9 @@ ln -s "$ROOT/playground" "$WEB/playground"; ln -s "$ROOT/ForeverAuctionatorLedge
 ln -s "$ROOT/tools/readme/gallery" "$WEB/tools/readme/gallery"; ln -s "$ROOT/tools/readme/.cache" "$WEB/tools/readme/.cache"
 python3 playground/fetch_art.py >/dev/null
 if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then echo "port $PORT is taken; set PORT=" >&2; exit 1; fi
-# The playground fetches every add-on file at once; http.server's listen queue of 5 drops some, so a queue of 256.
-# no-store: the browser profile outlives the run, and a cached capture would put an old picture in the composition.
-python3 - "$PORT" "$WEB" >/dev/null 2>&1 <<'PY' & SRV=$!; disown   # local only
-import functools, http.server, sys
-class Server(http.server.ThreadingHTTPServer): request_queue_size = 256
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
-        super().end_headers()
-Server(("127.0.0.1", int(sys.argv[1])), functools.partial(Quiet, directory=sys.argv[2])).serve_forever()
-PY
+# playground/serve.py: a queue deep enough for the playground's parallel fetches, and no-store (the browser profile
+# outlives the run, and a cached capture would put an old picture in the composition).
+python3 playground/serve.py "$PORT" "$WEB" >/dev/null 2>&1 & SRV=$!; disown   # local only
 sleep 1
 kill -0 "$SRV" 2>/dev/null || { echo "http.server on port $PORT did not start" >&2; exit 1; }
 

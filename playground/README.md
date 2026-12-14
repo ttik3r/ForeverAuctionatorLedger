@@ -3,7 +3,7 @@
 Runs the addon's real Lua files in a browser against a WoW UI mock, so UI changes can be tried without the game.
 
 ```
-python3 -m http.server 8000 --bind 127.0.0.1   # from the repo root; local only
+python3 playground/serve.py 8000   # from the repo root; local only. python3 -m http.server drops files (a queue of 5)
 open http://localhost:8000/playground/
 ```
 
