@@ -210,6 +210,13 @@ D.MeasuredAllCached = measuredAllCached
 -- before v was (oldPriced counts those); now: what the materials are worth today, Σ mats[].now. Kept while the
 -- list, its length and last cast, the range, the character and the second are the same. Read-only for callers.
 local historyMemo = setmetatable({}, { __mode = "k" })
+
+-- The Worth now tile's colour: "green" or "red" when now is at least 1% of got above or below it, else nil (the same
+-- number on screen reads as no change).
+function D.WorthTone(got, now)
+  if math.abs(now - got) < 0.01 * got or now == got then return nil end
+  return now > got and "green" or "red"
+end
 function D.History(db, startT, char, now)
   now = now or time()
   local list = type(db) == "table" and db.destroys or {}

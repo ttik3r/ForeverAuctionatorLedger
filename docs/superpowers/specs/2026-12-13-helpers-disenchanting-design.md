@@ -25,7 +25,7 @@ A compact version of Forever Profiteer's Disenchanting tab: dense tiles (`tile:S
 - **Cards** (`UI.KpiRow`, four):
   - Disenchanted: the count, sub "items".
   - Materials got: their value after the AH cut at the time.
-  - Worth now: the same materials at today's price after the cut. Green when above Materials got, red when below.
+  - Worth now: the same materials at today's price after the cut. Green when at least 1% above Materials got, red when at least 1% below, the normal colour in between (`D.WorthTone`).
   - Average: Materials got / Disenchanted, sub "per item".
 - **Lists** (`UI.CreateList`, side by side in `S.SplitH`, 55 / 45):
   - Item disenchanted: icon and name, Times, Got (value at the time), Each (Got / Times). Sorted by Got, descending.

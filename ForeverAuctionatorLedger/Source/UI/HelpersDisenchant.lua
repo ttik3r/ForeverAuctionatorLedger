@@ -152,7 +152,7 @@ function UI.CreateDisenchantingHelper(parent)
     -- a sub line that does not fit its tile is left out (Set's last argument): the tooltips of Materials got and Worth now say what theirs do
     tiles[1]:Set(L["Disenchanted"], tostring(H.n), L["items"], nil, "")
     tiles[2]:Set(L["Materials got"], money(H.got), L["when you got them"], nil, "")
-    local tone = (H.n > 0 and H.now > H.got and "green") or (H.n > 0 and H.now < H.got and "red") or nil
+    local tone = A.Destroy.WorthTone(H.got, H.now)
     tiles[3]:Set(L["Worth now"], tone and S.Color(money(H.now), tone) or money(H.now), L["at today's prices"], tone, "")
     tiles[4]:Set(L["Average"], money(H.n > 0 and H.got / H.n or nil), L["per item"], nil, "")
     local irows, mrows = {}, {}

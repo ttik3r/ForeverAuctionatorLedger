@@ -50,5 +50,14 @@ return function(A, eq, fresh, NOW)
   db.destroys[#db.destroys + 1] = { t = NOW, method = "de", srcItemID = 300, srcQty = 1, results = { { 10940, 1 } }, char = "Hero-Realm", v = 900 }
   eq(D.History(db, nil, nil, NOW + 1).n, 4, "a new cast shows")
 
+  -- Worth now is coloured only when it is at least 1% of Materials got away from it
+  eq(D.WorthTone(0, 0), nil, "nothing disenchanted: no colour")
+  eq(D.WorthTone(456000, 456000), nil, "the same worth: no colour")
+  eq(D.WorthTone(456000, 456000 + 4559), nil, "under 1% above: no colour")
+  eq(D.WorthTone(456000, 456000 - 4559), nil, "under 1% below: no colour")
+  eq(D.WorthTone(456000, 456000 + 4560), "green", "1% above: green")
+  eq(D.WorthTone(456000, 456000 - 4560), "red", "1% below: red")
+  eq(D.WorthTone(0, 100), "green", "worth now with nothing got: green")
+
   M.FairPrice = oldFair
 end
