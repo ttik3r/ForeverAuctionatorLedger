@@ -2323,7 +2323,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local cc = T.Config(st)
   eq(cc.lines.paid, "off", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
   eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.verdict, "always", "config default always")
-  eq(T.Config({ tooltip = { lines = { sold = "ctrl", paid = "shift" } } }).lines.sold, "alt", "a Ctrl line moves to Alt")
+  do local s = { tooltip = { linesV = 1, lines = { sold = "ctrl", paid = "shift" } } }; A.DB.MigrateSettings(s); eq(T.Config(s).lines.sold, "alt", "a Ctrl line moves to Alt") end
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
   eq(T.Config({}).lastTrades, false, "last trades lines off by default")
   eq(T.Config({ tooltip = { lastTrades = true } }).lastTrades, true, "config keeps last trades on")
@@ -2715,7 +2715,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == 1, true, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == A.DB.TOOLTIP_LINES_V, true, "reset tooltip"); eq(st.window, nil, "reset window")
   eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
   eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")

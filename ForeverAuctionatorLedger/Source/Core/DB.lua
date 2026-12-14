@@ -117,23 +117,44 @@ local TOOLTIP_V1 = {
   },
   newDefault = "shift", -- every part of a split line
 }
+-- v2 (FAL-537): the minimal defaults. Same rule: a line still at its v1 default takes the v2 one, a line the player changed
+-- stays, and so does Last sold / Last bought turned off. A saved Ctrl line waits for Alt (Ctrl is no mode any more).
+local TOOLTIP_V2 = {
+  runnerUp = { "shift", "off" }, disenchant = { "always", "shift" }, convert = { "shift", "off" }, rate = { "always", "off" },
+  rateSpeed = { "shift", "off" }, market = { "always", "shift" }, marketLowest = { "shift", "off" }, otherAH = { "shift", "off" },
+  sparks = { "shift", "off" }, sellThrough = { "always", "off" }, sold = { "shift", "off" }, failed = { "shift", "off" },
+  bought = { "shift", "off" }, paid = { "shift", "off" }, flips = { "shift", "off" }, postHint = { "shift", "off" },
+  owned = { "shift", "off" }, stack = { "shift", "off" }, vendorPrice = { "shift", "off" }, craftCost = { "shift", "alt" },
+  bagSlot = { "shift", "off" }, recipeWhere = { "always", "alt" }, recipeWho = { "always", "alt" },
+  recipeProfit = { "shift", "alt" }, crate = { "always", "alt" },
+}
+DB.TOOLTIP_LINES_V = 2 -- the mark a fresh settings.tooltip gets (T.Config): it holds the newest defaults
 local function migrateTooltipLines(s)
   local t = s.tooltip
-  if type(t) ~= "table" then s.tooltip = { linesV = 1 }; return end -- a fresh table (new profile, reset) holds the new defaults
-  if t.linesV then return end
-  t.linesV = 1
-  local lines = t.lines
-  if type(lines) ~= "table" then return end
-  for key, d in pairs(TOOLTIP_V1.keys) do
-    if lines[key] == d.old then lines[key] = d.new end
-  end
-  for child, p in pairs(TOOLTIP_V1.split) do
-    local saved = lines[p[1]]
-    if lines[child] == nil and type(saved) == "string" then
-      lines[child] = saved == p[2] and TOOLTIP_V1.newDefault or saved
+  if type(t) ~= "table" then s.tooltip = { linesV = DB.TOOLTIP_LINES_V }; return end -- a fresh table (new profile, reset)
+  if t.linesV == DB.TOOLTIP_LINES_V then return end
+  local lines = type(t.lines) == "table" and t.lines or nil
+  if not t.linesV and lines then
+    for key, d in pairs(TOOLTIP_V1.keys) do
+      if lines[key] == d.old then lines[key] = d.new end
     end
+    for child, p in pairs(TOOLTIP_V1.split) do
+      local saved = lines[p[1]]
+      if lines[child] == nil and type(saved) == "string" then
+        lines[child] = saved == p[2] and TOOLTIP_V1.newDefault or saved
+      end
+    end
+    lines.ahLowest = nil
   end
-  lines.ahLowest = nil
+  t.linesV = DB.TOOLTIP_LINES_V
+  if t.lastTrades == true then t.lastTrades = false end
+  if not lines then return end
+  for key, mode in pairs(lines) do
+    if mode == "ctrl" then lines[key] = "alt" end
+  end
+  for key, d in pairs(TOOLTIP_V2) do
+    if lines[key] == d[1] then lines[key] = d[2] end
+  end
 end
 
 local function migrateWatch(s)

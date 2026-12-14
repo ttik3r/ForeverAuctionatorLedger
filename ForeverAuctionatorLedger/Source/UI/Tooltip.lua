@@ -1,8 +1,8 @@
 -- Item tooltips. Two parts: "Last sold" / "Last bought" double lines right under
 -- Auctionator's own price lines (settings.tooltip.lastTrades), then, last on the tooltip after a blank line,
--- the "Ledger" block with rows of market data and our own trade stats. Each Ledger line is Always / Shift / Alt / Ctrl / Off
--- (settings.tooltip.lines) and is followed as set; the lines left on Always (verdict, what disenchanting gives, sell chance,
--- market value) are the compact tooltip, the rest shows while holding its key. Every row is a label left and a value right.
+-- the "Ledger" block with rows of market data and our own trade stats. Each Ledger line is On / Shift / Alt / Off
+-- (settings.tooltip.lines) and is followed as set; by default only the verdict shows with no key held, the market lines wait
+-- for Shift and the crafting lines for Alt (FAL-537). Every row is a label left and a value right.
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom. A mob's tooltip gets a Ledger block of its
 -- own, the mob lines (unit = true in T.LINES), from your loot of it.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
@@ -137,7 +137,7 @@ function T.Config(settings)
   defaultsCache = defaultsCache or T.Defaults()
   local d = defaultsCache
   local c = settings.tooltip
-  if type(c) ~= "table" then c = { linesV = 1 }; settings.tooltip = c end -- a fresh table holds the new defaults: DB.MigrateSettings leaves it be
+  if type(c) ~= "table" then c = { linesV = A.DB.TOOLTIP_LINES_V }; settings.tooltip = c end -- a fresh table holds the new defaults: DB.MigrateSettings leaves it be
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
   if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
@@ -154,7 +154,7 @@ function T.Config(settings)
   if type(c.lowSupply) ~= "number" or c.lowSupply < 0 then c.lowSupply = d.lowSupply end
   if type(c.lines) ~= "table" then c.lines = {} end
   for k, v in pairs(d.lines) do
-    if c.lines[k] == "ctrl" then c.lines[k] = "alt" end -- Ctrl is no mode any more: its lines wait for Alt
+    -- a saved Ctrl line became Alt in DB.MigrateSettings (v2); anything else invalid takes its default
     if not validMode(c.lines[k]) then c.lines[k] = v end
   end
   return c

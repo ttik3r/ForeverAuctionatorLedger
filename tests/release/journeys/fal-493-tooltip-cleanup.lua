@@ -223,19 +223,21 @@ return {
     end,
     function(P)
       local A = P.A
-      P.step("after the reload each line the player left alone takes the short default; the ones she changed keep their mode")
+      P.step("after the reload each line the player left alone takes today's minimal default; the ones she changed keep their mode")
       local lines = A.Tooltip.Config().lines
-      P.eq(lines.disenchant, "always", "Disenchant on Shift was the old default: it is now On")
+      P.eq(lines.disenchant, "shift", "Disenchant was left alone: it is on Shift, today's default")
       P.eq(lines.exact, "shift", "Exact on On was the old default: it is now Shift")
       P.eq(lines.market, "off", "the Market value line she turned off stays off")
       P.eq(lines.marketVolatility, "off", "its volatility part follows it")
       P.eq(lines.marketVolume, "off", "and its volume part")
       P.eq(lines.marketLowest, "off", "the AH lowest line she turned off stays off")
-      P.eq(lines.rateSpeed, "shift", "an untouched Sell chance line: its speed part waits behind Shift")
-      P.eq(lines.rateStop, "shift", "and its stop part")
-      P.eq(A.Tooltip.Config().linesV, 1, "the update runs once")
+      P.eq(lines.rate, "off", "the untouched Sell chance line is off, today's default")
+      P.eq(lines.rateSpeed, "off", "so is its speed part")
+      P.eq(lines.rateStop, "shift", "its stop part waits behind Shift")
+      P.eq(A.Tooltip.Config().lastTrades, false, "Last sold / Last bought, left on, take today's default: off")
+      P.eq(A.Tooltip.Config().linesV, A.DB.TOOLTIP_LINES_V, "the update runs once")
 
-      P.step("what the player reads: Disenchant without Shift, nothing from the Market lines even with Shift")
+      P.step("what the player reads: nothing but the verdict without Shift; Disenchant with Shift, still nothing from the Market lines")
       local post
       P.game("the add-on hooks the tooltip", function()
         local processor, enums = TooltipDataProcessor, Enum
@@ -262,11 +264,12 @@ return {
         return P.tooltip() or ""
       end
       local tip = look(false)
-      P.expect(tip:find("Disenchant (", 1, true) and tip:find("Strange Dust", 1, true), "Disenchant shows without Shift", tip)
+      P.expect(not tip:find("Disenchant (", 1, true), "Disenchant waits for Shift", tip)
       tip = look(true)
+      P.expect(tip:find("Disenchant (", 1, true) and tip:find("Strange Dust", 1, true), "Disenchant shows with Shift", tip)
       P.expect(not tip:find("Market value", 1, true), "no Market value row", tip)
       P.expect(not tip:find("Volatility", 1, true) and not tip:find("AH lowest", 1, true), "no volatility or AH lowest rows", tip)
-      P.expect(tip:find("Sell chance", 1, true), "the Sell chance row is there", tip)
+      P.expect(not tip:find("Sell chance", 1, true), "no Sell chance row", tip)
     end,
   },
 }
