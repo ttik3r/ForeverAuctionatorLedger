@@ -37,13 +37,16 @@ local function cached(db)
   return db and type(db.enchants) == "table" and db.enchants or nil
 end
 
--- Keeps a learned recipe with no product and some materials (an enchant) from the profession window's schematic.
-function Sv.Remember(db, spellID, schematic, name, char)
+-- Keeps a learned recipe with no product and some materials (an enchant) from the Enchanting window's schematic
+-- (the caller checks the window is Enchanting). basicType = Enum.CraftingReagentType.Basic: optional and finishing
+-- reagents are left out, as Crafting.FromSchematic does.
+function Sv.Remember(db, spellID, schematic, name, char, basicType)
   if type(spellID) ~= "number" or type(schematic) ~= "table" or schematic.outputItemID ~= nil then return end
   local r = {}
   for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
     local first = type(slot.reagents) == "table" and slot.reagents[1]
-    if type(first) == "table" and type(first.itemID) == "number" and type(slot.quantityRequired) == "number"
+    local basic = slot.reagentType == nil or slot.reagentType == basicType
+    if basic and type(first) == "table" and type(first.itemID) == "number" and type(slot.quantityRequired) == "number"
       and slot.quantityRequired > 0 then r[#r + 1] = { first.itemID, slot.quantityRequired } end
   end
   if #r == 0 then return end
@@ -181,28 +184,43 @@ function Sv.Money(copper)
 end
 
 -- One Trade message of the ticked rows that have a charge, in list order: "Enchants: A 1g 20s, B 35s". Cut at
--- maxLen (default MAX_POST) characters on a whole entry. nil when no ticked row has a charge.
+-- maxLen (default MAX_POST) bytes on a whole entry, so a multibyte name is never split. Returns the text, or nil and
+-- why: L["Tick an enchant with a price to post."], or, when the first ticked entry alone is too long,
+-- L["The first ticked enchant is too long for one message."].
 function Sv.PostText(rows, ticked, maxLen)
   maxLen = maxLen or Sv.MAX_POST
-  local text, n = L["Enchants: "], 0
+  local text, n, any = L["Enchants: "], 0, false
   for _, r in ipairs(rows) do
     if ticked[r.spellID] and r.charge then
+      any = true
       local entry = (n > 0 and ", " or "") .. r.name .. " " .. Sv.Money(r.charge)
       if #text + #entry > maxLen then break end
       text, n = text .. entry, n + 1
     end
   end
-  return n > 0 and text or nil
+  if n > 0 then return text end
+  return nil, any and L["The first ticked enchant is too long for one message."] or L["Tick an enchant with a price to post."]
 end
 
--- The Trade channel's number when you can speak in it (in a city), else nil.
+-- The Trade channel's name in this client's language: the second of the server's channels (General, Trade, ...),
+-- "Trade" when the client does not list them.
+local function tradeName()
+  if type(EnumerateServerChannels) == "function" then
+    local ok, _, name = pcall(EnumerateServerChannels)
+    if ok and type(name) == "string" and A.Util.Readable(name) and name ~= "" then return name end
+  end
+  return "Trade"
+end
+
+-- The Trade channel's number when you can speak in it (in a city), else nil. GetChannelList gives id, name,
+-- disabled for each joined channel; a city's Trade channel is "<Trade> - <city>".
 function Sv.TradeChannel()
   if type(GetChannelList) ~= "function" or type(GetChannelName) ~= "function" then return nil end
   local list = { GetChannelList() }
-  local trade = A.Util.Global("TRADE", "Trade"):lower()
+  local trade = tradeName():lower()
   for i = 1, #list, 3 do
     local name = list[i + 1]
-    if type(name) == "string" and A.Util.Readable(name) and name:lower():find(trade, 1, true) == 1 then
+    if type(name) == "string" and A.Util.Readable(name) and not list[i + 2] and name:lower():find(trade, 1, true) == 1 then
       local id = GetChannelName(name)
       if type(id) == "number" and id > 0 then return id end
     end
@@ -211,11 +229,10 @@ function Sv.TradeChannel()
 end
 
 -- Sends text to Trade: call only from the player's button press, one message per press. Returns true, or false and
--- why (printed): no text or no Trade channel here.
-function Sv.PostToTrade(text)
-  local why
+-- why (printed): no text (why: PostText's reason) or no Trade channel here.
+function Sv.PostToTrade(text, why)
   local id = Sv.TradeChannel()
-  if not text then why = L["Tick an enchant with a price to post."]
+  if not text then why = why or L["Tick an enchant with a price to post."]
   elseif not id then why = L["No Trade channel here: post from a city."] end
   if why then A.Print(why); return false, why end
   local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage

@@ -3730,6 +3730,7 @@ do
               ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, free = 3, t = { bags = 100, mail = 100, free = 100 } } },
       worth = { ["Aldric-"] = { [10] = 50, [11] = 70 }, ["Aldric Stonehand-PvP"] = { [10] = 60, [12] = 5 } },
       gold = { ["Aldric-"] = { [10] = 9 } },
+      enchants = { [7418] = { n = "Enchant Bracer - Minor Health", r = { { 10940, 1 } }, kb = { ["Aldric-"] = true } } },
       settings = { ignoredChars = { ["Aldric-"] = true } },
     }
   end
@@ -3753,6 +3754,8 @@ do
   eq(db.worth["Aldric Stonehand-PvP"][10], 60, "worth keeps max per day")
   eq(db.worth["Aldric Stonehand-PvP"][11], 70, "worth adds missing day")
   eq(db.gold["Aldric Stonehand-PvP"][10], 9, "gold moved")
+  eq(db.enchants[7418].kb["Aldric Stonehand-PvP"], true, "an enchant's knower moved")
+  eq(db.enchants[7418].kb["Aldric-"], nil, "...from the bad key")
   eq(db.settings.ignoredChars["Aldric Stonehand-PvP"], true, "ignoredChars moved")
   eq(db.settings.ignoredChars["Aldric-"], nil, "ignoredChars bad key gone")
   eq(c.sales.char, 1, "sales count")

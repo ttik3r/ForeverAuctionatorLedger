@@ -333,15 +333,18 @@ local function invCombine(dst, src)
   end
   return dst
 end
--- rec.kb (who knows each recipe) of every cached recipe: to(key) -> the new key or nil. Returns keys moved.
+-- rec.kb (who knows each recipe) of every cached recipe and enchant (Services): to(key) -> the new key or nil.
+-- Returns keys moved.
 local function renameKb(db, to)
   local n = 0
-  for _, rec in pairs(type(db.recipes) == "table" and db.recipes or {}) do
-    local kb = type(rec) == "table" and rec.kb
-    if type(kb) == "table" then
-      local moves = {}
-      for k in pairs(kb) do local m = to(k); if m and m ~= k then moves[#moves + 1] = { k, m } end end
-      for _, m in ipairs(moves) do kb[m[2]] = kb[m[2]] or kb[m[1]]; kb[m[1]] = nil; n = n + 1 end
+  for _, field in ipairs({ "recipes", "enchants" }) do
+    for _, rec in pairs(type(db[field]) == "table" and db[field] or {}) do
+      local kb = type(rec) == "table" and rec.kb
+      if type(kb) == "table" then
+        local moves = {}
+        for k in pairs(kb) do local m = to(k); if m and m ~= k then moves[#moves + 1] = { k, m } end end
+        for _, m in ipairs(moves) do kb[m[2]] = kb[m[2]] or kb[m[1]]; kb[m[1]] = nil; n = n + 1 end
+      end
     end
   end
   return n
@@ -1179,6 +1182,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
+  AHLEDGER_DB.enchants = old.enchants or AHLEDGER_DB.enchants
   AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
   AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
   AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen

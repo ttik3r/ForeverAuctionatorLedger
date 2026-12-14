@@ -113,7 +113,7 @@ function UI.CreateServicesHelper(parent)
   services = UI.CreateList(left, {
     { key = "label", title = L["Service"], weight = 40, firstAsc = true, text = function(d) return d.label end },
     { key = "times", title = L["Times"], width = 46, align = "RIGHT", text = function(d) return tostring(d.times) end },
-    { key = "tips", title = L["Tips"], width = 66, align = "RIGHT", text = function(d) return money(d.tips) end },
+    { key = "tips", title = L["Tips earned"], width = 66, align = "RIGHT", text = function(d) return money(d.tips) end },
   }, so)
   so.list = services
   services.frame:SetPoint("TOPLEFT", left, "TOPLEFT", 0, 0)
@@ -136,8 +136,8 @@ function UI.CreateServicesHelper(parent)
     local tip = S.Tip(self, "ANCHOR_TOPLEFT")
     if not tip then return end
     tip:Title(L["Post to Trade"])
-    local text = Sv.PostText(obj.priceRows or {}, Sv.Ticked())
-    tip:Line(text or L["Tick an enchant with a price to post."], nil, true)
+    local text, why = Sv.PostText(obj.priceRows or {}, Sv.Ticked())
+    tip:Line(text or why, nil, true)
     tip:Line(L["One message per press."], "dim", true)
     tip:Show()
   end)
@@ -172,7 +172,7 @@ function UI.CreateServicesHelper(parent)
     local db, now = A.DB.Get(), time()
     local s = Sv.Summary(db, UI.Range(), UI.state.char, now)
     self.summary = s
-    tiles[1]:Set(L["Tips"], money(s.tips), L["%d services"]:format(s.services))
+    tiles[1]:Set(L["Tips earned"], money(s.tips), L["%d services"]:format(s.services))
     tiles[2]:Set(L["Average tip"], money(s.avg), L["per service"])
     tiles[3]:Set(L["Best customer"], s.best and s.best.name or S.Color("-", "dim"), s.best and U.CoinsShort(s.best.tips) or "")
     tiles[4]:Set(L["No service"], money(s.noService), L["trade gold with no service"])

@@ -94,11 +94,63 @@ return function(A, eq, fresh, NOW)
   local tick = {}
   for i = 1, 30 do tick[i] = true end
   local text = Sv.PostText(list, tick)
-  eq(#text <= 255, true, "post fits 255 characters")
+  eq(#text <= 255, true, "post fits 255 bytes")
   eq(text:sub(-#"1g 23s 45c"), "1g 23s 45c", "cut on a whole entry")
   eq(Sv.PostText(list, { [2] = true }), "Enchants: Enchant Number 2 1g 23s 45c", "only ticked rows")
   eq(Sv.PostText(list, {}), nil, "nothing ticked, nothing to post")
+  eq(select(2, Sv.PostText(list, {})), "Tick an enchant with a price to post.", "...and says to tick one")
+  -- 255 is bytes: a zh name is 3 bytes a character, and the cut never splits one
+  local zh = {}
+  for i = 1, 30 do zh[i] = { spellID = i, name = "附魔护腕：初级生命" .. i, charge = 12345 } end
+  text = Sv.PostText(zh, tick)
+  eq(#text <= 255 and #text > 200, true, "a zh post fills up to 255 bytes")
+  eq(text:sub(-#"1g 23s 45c"), "1g 23s 45c", "...cut on a whole entry")
+  local long = { { spellID = 1, name = string.rep("x", 260), charge = 100 } }
+  local none, why = Sv.PostText(long, { [1] = true })
+  eq(none, nil, "a first entry over 255 posts nothing")
+  eq(why, "The first ticked enchant is too long for one message.", "...and says why")
   eq(Sv.Money(350000), "35g", "no zero parts"); eq(Sv.Money(0), "0c", "zero")
   eq(Sv.PostToTrade(nil), false, "nothing to post is refused")
+  -- the Trade channel by the server's channel names (localized), not the TRADE button text; a disabled one is skipped
+  local saved = { enum = rawget(_G, "EnumerateServerChannels"), list = rawget(_G, "GetChannelList"),
+    name = rawget(_G, "GetChannelName"), trade = rawget(_G, "TRADE") }
+  TRADE = "Comerciar"
+  EnumerateServerChannels = function() return "General", "Comercio", "DefensaLocal" end
+  GetChannelList = function() return 1, "General - Ventormenta", false, 2, "Comercio - Ciudad", false end
+  GetChannelName = function(name) return name == "Comercio - Ciudad" and 2 or 0 end
+  eq(Sv.TradeChannel(), 2, "esES: Comercio - Ciudad is the Trade channel")
+  GetChannelList = function() return 1, "General - Ventormenta", false, 2, "Comercio - Ciudad", true end
+  eq(Sv.TradeChannel(), nil, "a disabled Trade channel is skipped")
+  EnumerateServerChannels = nil
+  GetChannelList = function() return 2, "Trade - City", false end
+  GetChannelName = function(name) return name == "Trade - City" and 2 or 0 end
+  eq(Sv.TradeChannel(), 2, "no server channel list: Trade")
+  EnumerateServerChannels, GetChannelList, GetChannelName, TRADE = saved.enum, saved.list, saved.name, saved.trade
+
+  -- the recipe scan remembers an enchant from the Enchanting window only, with its basic reagents
+  local RC, savedTS = A.Recipes, rawget(_G, "C_TradeSkillUI")
+  local savedAfter = RC.after
+  RC.after = function(_, fn) fn() end
+  local prof = { professionName = "Alchemy", professionID = 171 }
+  C_TradeSkillUI = { GetAllRecipeIDs = function() return { 13538 } end,
+    GetRecipeSchematic = function() return { reagentSlotSchematics = {
+      { reagents = { { itemID = 11083 } }, quantityRequired = 2, reagentType = 1 },
+      { reagents = { { itemID = 99999 } }, quantityRequired = 1, reagentType = 0 } } } end,
+    GetRecipeInfo = function() return { name = "Enchant Chest - Lesser Absorption", learned = true } end,
+    GetBaseProfessionInfo = function() return prof end }
+  db = A.DB.Get(); db.enchants = nil
+  eq(RC.Scan(), true, "the Alchemy scan runs")
+  eq(db.enchants, nil, "another profession's no-product recipe is no enchant")
+  prof = { professionName = "Enchanting", professionID = 333 }
+  eq(RC.Scan(), true, "the Enchanting scan runs")
+  db = A.DB.Get()
+  local e = (db.enchants or {})[13538] or {}
+  eq(e.n, "Enchant Chest - Lesser Absorption", "the Enchanting window's enchant is kept")
+  eq(#(e.r or {}), 1, "...with its basic reagent only"); eq(e.r and e.r[1][1], 11083, "...the dust")
+  C_TradeSkillUI, RC.after = savedTS, savedAfter
+
+  -- erasing records keeps the enchants, like the recipes
+  A.DB.EraseRecords()
+  eq((A.DB.Get().enchants or {})[13538] ~= nil, true, "erase keeps the enchants")
   Sv.SetTicked(5, true); eq(Sv.Ticked()[5], true, "tick saved"); Sv.SetTicked(5, false); eq(Sv.Ticked()[5], nil, "untick")
 end

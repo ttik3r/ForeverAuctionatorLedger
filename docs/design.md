@@ -120,7 +120,7 @@ AHLEDGER_DB = {
   costOverrides = { [itemKey] = copper },
   settings  = { ... },
   knownRecipes = { [char] = { [spellID] = true } },  -- recipes each character knows, from its profession windows (AHL-220)
-  enchants  = { [spellID] = { n, r = { {itemID, count} }, kb = { [char] = true } } },  -- enchants (no product) the Enchanting window showed, for the Services price list (FAL-284)
+  enchants  = { [spellID] = { n, r = { {itemID, count} }, kb = { [char] = true } } },  -- enchants (no product; basic reagents) the Enchanting window showed, for the Services price list (FAL-284)
   recipeSeen   = { [recipeItemID] = { [npcID] = {n = name, z = zone, c = price, cur = currency, amt = amount, t} } },  -- vendors seen selling a recipe, newest 3
   reputation   = { ["Name-Realm"] = { [factionID] = standingID } },  -- standing (1 Hated .. 8 Exalted) with the factions a recipe needs, recorded in game (Recorder/Recipes.lua), local to this machine: not exported, imported or renamed
   placePoints  = { [zone] = { [subzone or ""] = { t = last stored, { uiMapID, x, y }, ... } } },  -- where gathers and kills happened, for Guide me there on the Farming places (Ledger/PlacePoints.lua), local to this machine: not exported, imported or renamed. Bounded: at most 4 points a place (the oldest goes), none within 3% of the map of one the place has, at most 400 places (the one stored longest ago goes), x and y rounded to 3 decimals: well under 100 KB at the most
