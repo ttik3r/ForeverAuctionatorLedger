@@ -4171,30 +4171,88 @@ do
     click(dp.picksChip, "Deals"); tickSeconds(0.2); checkNoErrors("sniper flips back")
     check(db.settings.sniperView == nil and dp.plist.frame:IsShown() and not dp.flist.frame:IsShown(), "Deals chip did not leave Flips")
     check(not dp.detail.frame:IsShown() and dp.sel == nil, "leaving Flips should close a Flips row's pane")
-    do -- a Deals row: the Margin and Age columns, and the pane with a trust read for it
-      local SP = A.SniperPicks
+    do -- a Deals row: low-trust deals are left out until Show low-trust (FAL-531); the Trust, Margin and Age columns; the pane
+      local SP, T = A.SniperPicks, A.Trust
       local computeKept = SP.Compute
-      SP.Compute = function()
+      local cut = A.Sniper.Cut()
+      SP.Compute = function() -- a bait deal (7% of the usual price) and an ordinary one
         return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
-          profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } }, { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
-          notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 1 }
+          profit = A.Market.AfterCut(130000, nil, cut) - 10000, days = 14, held = 0, score = 120000 },
+          { itemID = 2592, key = "2592", current = 70000, safe = 100000, value = 100000, volume = 20, pct = 0.7,
+            profit = A.Market.AfterCut(100000, nil, cut) - 70000, days = 14, held = 0, score = 100 } },
+          { seen = 2, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
+          notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 2 }
       end
+      local s = A.DB.Get().settings
+      local riskyKept = s.sniperShowRisky
+      s.sniperShowRisky = nil
       dp:RefreshSnipe(); tickSeconds(0.2)
-      local pick = dp.picks[1]
-      check(pick, "the stubbed deal should be recommended")
+      local function lowIn(rows) local n = 0 for _, r in ipairs(rows) do if r.trust and r.trust.level == "low" then n = n + 1 end end return n end
+      local function deal(id) for _, r in ipairs(dp.picks) do if r.itemID == id then return r end end end
+      -- by default: the low-trust deals are not listed and not counted
+      check(lowIn(dp.picks) == 0 and #dp.picks < 2 and deal(2589) == nil, "Deals: the bait deal (Trust Low) should be hidden by default, got " .. #dp.picks .. " rows")
+      check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(#dp.picks), "Deals (N) should count only the deals shown, got " .. tostring(textOf(dp.picksChip)))
+      check(dp.hiddenDeals and dp.hiddenDeals >= 1, "Deals: the hidden low-trust deals should be counted")
+      check(visibleButton("Show low-trust") and not visibleButton("Hide low-trust"), "Deals: the toggle should offer Show low-trust while they are hidden")
+      if #dp.picks == 0 then
+        check((dp.plist.empty:GetText() or ""):find(A.L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(dp.hiddenDeals), 1, true)
+          and visible(dp.plist.empty), "Deals: an empty list should say how many low-trust deals are hidden")
+      end
+      local before = #dp.picks
+      click(visibleButton("Show low-trust"), "Show low-trust on Deals"); tickSeconds(0.2); checkNoErrors("deals show low-trust")
+      local pick = deal(2589)
+      check(#dp.picks == 2 and pick and pick.trust and pick.trust.level == "low" and pick.trust.score < 40,
+        "Deals: Show low-trust should list the low-trust bait deal, got " .. #dp.picks .. " rows")
+      check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(2) and dp.hiddenDeals == 0, "Deals (N) should count the low-trust deals too once shown")
+      check(visibleButton("Hide low-trust") and not visibleButton("Show low-trust"), "Deals: the label should flip to Hide low-trust")
       if pick then
         local pt = visibleTexts()
+        local lv = T.LEVELS[pick.trust.level]
+        check(pt:find("TRUST", 1, true) and pt:find(lv.label .. " " .. pick.trust.score, 1, true),
+          "Deals: the Trust column should read '" .. lv.label .. " " .. pick.trust.score .. "' like the detail pane: " .. pt)
         check(pt:find("MARGIN", 1, true) and pt:find("AGE", 1, true), "Deals: the Margin and Age columns are missing")
         check(pt:find(string.format("%+.0f%%", pick.margin * 100), 1, true), "Deals: the margin of the first row is not drawn")
+        -- the pane reads the same trust as the list cell
         click(rowWhere(function(d) return d == pick end), "recommended row"); tickSeconds(0.3); checkNoErrors("sniper pick detail")
         check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Deals row should open its detail pane")
         pt = visibleTexts()
         check(pt:find("Lowest listing", 1, true) and pt:find("Price age", 1, true) == nil and pt:find("Trust:", 1, true), "Deals: the pane lines are missing: " .. pt)
+        check(pt:find(string.format("(%d/100)", pick.trust.score), 1, true), "Deals: the pane should show the same trust score as the list: " .. pt)
         check(pt:find("Market value", 1, true) and pt:find("Safe price net of the", 1, true), "Deals: the pane should name the usual and the safe price")
         click(dp.listChip, "My list"); tickSeconds(0.2)
         check(not dp.detail.frame:IsShown(), "switching view should close a Deals row's pane")
         click(dp.picksChip, "Deals"); tickSeconds(0.2)
+        -- the Trust header sorts the deals: lowest first, then highest first
+        local hdr
+        for i, c in ipairs(dp.plist.columns) do if c.key == "trustScore" and not dp.plist.off[i] then hdr = dp.plist.headers[i] end end
+        check(hdr and hdr:IsVisible(), "Deals: the Trust header should be drawn and clickable")
+        if hdr then
+          click(hdr, "Trust header"); tickSeconds(0.2)
+          local a, b = dp.picks[1], dp.picks[2]
+          local desc = a.trustScore >= b.trustScore
+          click(hdr, "Trust header again"); tickSeconds(0.2)
+          check(dp.plist.sortKey == "trustScore" and (dp.picks[1].trustScore >= dp.picks[2].trustScore) ~= desc or a.trustScore == b.trustScore,
+            "Deals: the Trust header should sort by trust, both ways")
+        end
       end
+      -- a second click hides them again
+      click(visibleButton("Hide low-trust"), "Hide low-trust on Deals"); tickSeconds(0.2); checkNoErrors("deals hide low-trust")
+      check(#dp.picks == before and deal(2589) == nil and visibleButton("Show low-trust"), "Deals: Hide low-trust should take the low-trust deals away again")
+      check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(before), "Deals (N) should drop the hidden deals again")
+      -- nothing listed with both a Max price and the low-trust deals hidden: the empty list says both, with their counts
+      do
+        local two, maxKept = SP.Compute, s.sniperMaxPrice
+        SP.Compute = function() local r, st = two(); st.over = 3; return { r[1] }, st end
+        s.sniperMaxPrice = 5000
+        dp:RefreshSnipe(); tickSeconds(0.2)
+        local et = dp.plist.empty:GetText() or ""
+        check(#dp.picks == 0 and visible(dp.plist.empty) and et:find(A.L["No deals at or under your Max price: %d hidden."]:format(3), 1, true)
+          and et:find(A.L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(1), 1, true),
+          "Deals: with a Max price and low-trust deals hidden the empty list should say both counts, reads: " .. et)
+        SP.Compute, s.sniperMaxPrice = two, maxKept
+        dp:RefreshSnipe(); tickSeconds(0.2)
+      end
+      s.sniperShowRisky = riskyKept
       SP.Compute = computeKept
       dp:RefreshSnipe()
     end
@@ -4277,6 +4335,10 @@ do
     rec(db.purchases, { t = t0, itemID = 99001, itemName = "Test Deal Herb", qty = 4, price = 400, unit = 100, snipe = { level = "high", score = 80, profit = 40 } })
     rec(db.sales, { t = t0 + 86400, itemID = 99001, itemName = "Test Deal Herb", qty = 4, gross = 800, cut = 40 })
     rec(db.purchases, { t = t0, itemID = 99002, itemName = "Test Stuck Ore", qty = 2, price = 400, unit = 200, snipe = { level = "low", score = 20, profit = 30 } })
+    -- the ore is still in a bag: only units held can be stuck (FAL-531)
+    local invKept = db.inv
+    db.inv = { [A.Util.Char()] = { bags = { [99002] = 2 }, bank = {}, mail = {} } }
+    A.Inventory.rev = A.Inventory.rev + 1
     A.Data.Changed(); dp:RefreshSnipe(); tickSeconds(0.2); checkNoErrors("calibration")
     local txt = visibleTexts()
     check(txt:find("Deals you bought: 2", 1, true) and txt:find("realised vs expected", 1, true), "calibration line missing")
@@ -4296,6 +4358,8 @@ do
       local list, r = added[i][1], added[i][2]
       for j = #list, 1, -1 do if list[j] == r then table.remove(list, j) end end
     end
+    db.inv = invKept
+    A.Inventory.rev = A.Inventory.rev + 1
     A.Data.Changed(); dp:RefreshSnipe()
   end
   -- AH open: a full scan with stubbed search results, one search per click

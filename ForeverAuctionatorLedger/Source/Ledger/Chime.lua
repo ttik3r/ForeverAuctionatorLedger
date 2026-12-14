@@ -1,7 +1,7 @@
 -- Deal chime (AHL-218): one short sound when a new deal shows up while the Auction House is open. Two sources:
 -- new Sniper hits the buy list may show (Sniper.OnUpdate "hits", Sniper.Shown: low-trust hits stay silent unless Show
 -- risky is on, hits under the minimum deal profit stay silent), and new Sniper picks after a finished SniperPicks walk that an Auctionator scan caused (SniperPicks.Subscribe;
--- an Auctionator scan finished since the last walk). It plays one sound and nothing else: no purchase, no search.
+-- an Auctionator scan finished since the last walk; SniperPicks.Shown: low-trust picks stay silent too). It plays one sound and nothing else: no purchase, no search.
 -- Settings > Chat & alerts > Chime when a new deal shows up (settings.dealChime, default on). With Flash the taskbar
 -- icon (settings.flashOnDeal, default off) each chime also calls FlashClientIcon, when the client has it.
 --
@@ -97,7 +97,7 @@ end
 -- running seeds the set itself when it finishes.
 local function seedPicks()
   if not (A.Sniper.Ready() and C.Enabled(settings())) then return end
-  local ok, rows, st = pcall(A.SniperPicks.Compute)
+  local ok, rows, st = pcall(A.SniperPicks.Shown)
   if ok and type(rows) == "table" and not (st and st.pending) and not seeded.picks then
     mark(picksKeys(rows))
     seeded.picks = true
@@ -125,7 +125,7 @@ end
 function C.OnWalk()
   if not (A.SniperPicks and A.Sniper and A.Sniper.Ready()) then return end
   if not C.Enabled(settings()) then seeded.picks, scanDone = nil, nil; return end
-  local ok, rows = pcall(A.SniperPicks.Compute)
+  local ok, rows = pcall(A.SniperPicks.Shown)
   if not (ok and type(rows) == "table") then return end
   local caused = seeded.picks and scanDone
   scanDone = nil
