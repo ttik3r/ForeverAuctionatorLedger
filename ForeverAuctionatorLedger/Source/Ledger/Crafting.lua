@@ -147,13 +147,18 @@ end
 
 -- Who knows a cached recipe, sorted: the characters rec.kb names and those db.knownRecipes lists it for. A recipe
 -- cached before knowers were kept names nobody: then the characters C.Knower lets in (chars: RecipeSources.Chars;
--- knowers: optional { [char] = C.Knower fn }, reused across recipes).
+-- knowers: optional { [char] = C.Knower fn }, reused across recipes). Also the characters SkillUp Forever says learned it
+-- (FAL-503; read at the time, never saved).
 function C.KnownBy(db, id, rec, chars, knowers)
   local set, list = {}, {}
   local function add(c) if not set[c] then set[c] = true; list[#list + 1] = c end end
   if type(rec.kb) == "table" then for c in pairs(rec.kb) do if type(c) == "string" then add(c) end end end
   if type(db.knownRecipes) == "table" then
     for c, k in pairs(db.knownRecipes) do if type(c) == "string" and type(k) == "table" and k[id] then add(c) end end
+  end
+  local RS = A.RecipeSources
+  if RS then
+    for _, c in ipairs(chars or {}) do if RS.SkillUpKnows(db, c, id) then add(c) end end
   end
   if #list == 0 then
     for _, c in ipairs(chars or {}) do

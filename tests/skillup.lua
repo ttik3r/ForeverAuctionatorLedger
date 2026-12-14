@@ -8,8 +8,8 @@ return function(A, eq, fresh, NOW)
   -- a stub of the API: fake.req[spell] / fake.skill[spell] answer, fake.state = "loading" | "none" answers that instead
   local fake, calls, subs
   local function install(extra)
-    fake = { req = {}, skill = {}, state = nil }
-    calls, subs = { req = 0, skill = 0, subscribe = 0 }, {}
+    fake = { req = {}, skill = {}, chars = {}, learned = {}, state = nil }
+    calls, subs = { req = 0, skill = 0, subscribe = 0, chars = 0, knows = 0 }, {}
     local api = {
       version = 1,
       RecipeRequirement = function(spell)
@@ -25,6 +25,17 @@ return function(A, eq, fresh, NOW)
         local r = fake.skill[spell]
         if r == nil then return nil, "none" end
         return r
+      end,
+      Characters = function()
+        calls.chars = calls.chars + 1
+        if fake.state then return nil, fake.state end
+        return fake.chars
+      end,
+      Knows = function(key, spell)
+        calls.knows = calls.knows + 1
+        if fake.state then return nil, fake.state end
+        if type(key) ~= "string" or type(spell) ~= "number" then return nil, "invalid" end
+        return fake.learned[key] ~= nil and fake.learned[key][spell] == true
       end,
       Subscribe = function(cb) calls.subscribe = calls.subscribe + 1; subs[#subs + 1] = cb; return function() end end,
     }
@@ -329,6 +340,124 @@ return function(A, eq, fresh, NOW)
     end
   end
   eq(checked > 0, true, "climbs with fees were checked: " .. checked)
+
+
+  -- ## Learned recipes: Characters and Knows (FAL-503) ----------------------------------------------------------------
+  install()
+  fake.chars = { "A-Realm", 5, "", "B Bee-Realm" }
+  fake.learned["A-Realm"] = { [100] = true }
+  eq(table.concat(SU.Characters(), ","), "A-Realm,B Bee-Realm", "the character keys, bad entries dropped")
+  SU.Characters(); SU.Characters()
+  eq(calls.chars, 1, "kept")
+  eq(SU.Knows("A-Realm", 100), true, "learned")
+  eq(SU.Knows("A-Realm", 101), false, "not learned")
+  eq(SU.Knows("Nobody-Realm", 100), false, "an unknown key reads false")
+  eq(SU.Knows(5, 100), nil, "a key that is no string: no answer")
+  SU.Knows("A-Realm", 100); SU.Knows("A-Realm", 101)
+  eq(calls.knows, 3, "answers kept")
+  local stamp = SU.Stamp()
+  fake.learned["A-Realm"][101] = true
+  eq(SU.Knows("A-Realm", 101), false, "kept until a callback")
+  fire()
+  eq(SU.Stamp(), stamp + 1, "a callback moves the stamp")
+  eq(SU.Knows("A-Realm", 101), true, "and the answers are asked again")
+  eq(SU.Stamp(), stamp + 1, "once")
+  fake.chars = { "A-Realm", "C-Realm" }
+  eq(#SU.Characters(), 2, "the characters too")
+  fake.state = "loading"
+  fire()
+  eq(SU.Characters(), nil, "loading: no characters")
+  eq(SU.Knows("A-Realm", 100), nil, "loading: no answer")
+  fake.state = nil
+  eq(SU.Knows("A-Realm", 100), true, "a loading answer is not kept")
+  SkillUpForever = { API = { version = 1, Characters = function() error("x") end, Knows = function() error("x") end } }
+  SU.Reset()
+  eq(#SU.Characters(), 0, "a raising Characters: none")
+  eq(SU.Knows("A-Realm", 100), false, "a raising Knows: not known")
+  SkillUpForever = nil
+  SU.Reset()
+  eq(#SU.Characters(), 0, "no SkillUp: no characters"); eq(SU.Knows("A-Realm", 100), false, "no SkillUp: nobody knows")
+
+  -- the merge: our keys, read-only
+  fresh()
+  db = AHLEDGER_DB
+  local row = RS.Static(2598)
+  local rprof, rskill, rspell = row.prof, row.skill, row.spell
+  db.profSkill = { ["A-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } }, ["B-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } } }
+  db.gold = { ["Cat Lady-Realm"] = 100, ["Dog A-Realm"] = 1, ["Dog B-Realm"] = 2 }
+  local function dump(v, out)
+    if type(v) ~= "table" then out[#out + 1] = type(v) .. ":" .. tostring(v); return out end
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+    out[#out + 1] = "{"
+    for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "="; dump(v[k], out) end
+    out[#out + 1] = "}"
+    return out
+  end
+  local function snapshot() return table.concat(dump(db, {}), ";") end
+  local before = snapshot()
+  local function who() return RS.Who(db, row, { "A-Realm", "B-Realm" }) end
+  local known0, can0 = who()
+  eq(#known0, 0, "nobody knows it by our scans"); eq(#can0, 2, "both could learn it")
+  install()
+  fake.chars = { "A-Realm", "B-Realm", "Cat-Realm", "Dog-Realm", "Zed-Realm" }
+  fake.learned["B-Realm"] = { [rspell] = true }
+  local known, can = who()
+  eq(table.concat(known, ","), "B-Realm", "a recipe SkillUp says an alt knows: Known by names the alt")
+  eq(table.concat(can, ","), "A-Realm", "and the alt can no longer learn it")
+  eq(snapshot(), before, "the saved data is as it was")
+  eq(db.knownRecipes["B-Realm"], nil, "nothing was written to knownRecipes")
+  local m = RS.SkillUpChars(db)
+  eq(m.toSU["A-Realm"], "A-Realm", "an exact key")
+  eq(m.toSU["Cat Lady-Realm"], "Cat-Realm", "a name that is the first word of exactly one of ours")
+  eq(m.toSU["Dog A-Realm"], nil, "an ambiguous name maps to none of ours")
+  eq(m.toSU["Dog-Realm"], "Dog-Realm", "and stands for itself")
+  eq(m.toSU["Zed-Realm"], "Zed-Realm", "a key we never saw stands for itself")
+  eq(table.concat(m.extra, ","), "Dog-Realm,Zed-Realm", "and is listed as extra")
+  local chars = RS.Chars(db)
+  local seen = {}
+  for _, c in ipairs(chars) do seen[c] = true end
+  eq(seen["A-Realm"] and seen["B-Realm"] and seen["Cat Lady-Realm"] and seen["Zed-Realm"] and seen["Dog-Realm"], true, "the characters include SkillUp's")
+  eq(seen["Dog A-Realm"], nil, "but not ones only in the gold records")
+  -- a SkillUp-only character that learned it is named
+  fake.learned["Zed-Realm"] = { [rspell] = true }
+  SU.Reset()
+  eq(RS.SkillUpKnows(db, "Zed-Realm", rspell), true, "a SkillUp-only character knows it")
+  local knownZ = RS.Who(db, row)
+  eq(table.concat(knownZ, ","), "B-Realm,Zed-Realm", "and is named under Known by (sorted)")
+  -- the crafts list's Known by for a cached recipe
+  db.recipes = { [rspell] = { o = 2572, q = 1, r = { { 2318, 1 } }, p = rprof } }
+  eq(table.concat(A.Crafting.KnownBy(db, rspell, db.recipes[rspell], RS.Chars(db), {}), ","), "B-Realm,Zed-Realm", "Crafts' Known by names them")
+  -- the trainer-row rule: a character who knows another recipe that makes the product
+  db.recipes = {}
+  -- no SkillUp: nothing changes
+  SkillUpForever = nil
+  SU.Reset()
+  known, can = who()
+  eq(#known == 0 and #can == 2, true, "without SkillUp the answer is as before")
+  eq(#RS.Chars(db), 2, "and so are the characters")
+  eq(table.concat(A.Crafting.KnownBy(db, rspell, { o = 1, q = 1, r = {}, p = rprof }, { "A-Realm" }, {}), ","), "A-Realm", "Known by without SkillUp guesses as before")
+  -- loading: as before, then the answer
+  install()
+  fake.chars = { "B-Realm" }
+  fake.learned["B-Realm"] = { [rspell] = true }
+  fake.state = "loading"
+  known = who()
+  eq(#known, 0, "while SkillUp is loading nothing is merged")
+  fake.state = nil
+  quietly(fire)
+  known = who()
+  eq(table.concat(known, ","), "B-Realm", "once loaded it is")
+  eq(snapshot(), before, "still nothing saved")
+  -- a trainer recipe an alt knows costs no fee in the climb
+  feeInstall()
+  fake.chars = { "B-Realm" }
+  local victim2
+  for sp, rec in pairs(RS.ClimbRecipes(db, "Leatherworking")) do if rec.fee then victim2 = sp; break end end
+  fake.learned["B-Realm"] = { [victim2] = true }
+  SU.Reset()
+  eq(RS.ClimbRecipes(db, "Leatherworking")[victim2].fee, nil, "no fee for a recipe SkillUp says an alt knows")
 
   SkillUpForever = saved
   SU.Reset()

@@ -247,18 +247,76 @@ end
 
 -- ## Who knows it --------------------------------------------------------------------------------------------
 
--- Your characters the summary asks about: those with a profession reading or a known recipe, sorted.
+-- SkillUp Forever's characters (FAL-503) as ours: { [our character] = SkillUp's key }. A SkillUp key is ours when it is
+-- the key of a character we have anything on (a profession reading, a known recipe, an inventory, a gold or worth record), or
+-- when its name part names exactly one of ours (the way DB.RepairKeys matches "First-Realm" to "First Surname-Realm");
+-- a key no character of ours matches stands for itself, and is listed in `extra`. Read-only: nothing here is saved.
+-- A memo per SkillUp stamp and data version.
+local suMap
+function RS.SkillUpChars(db)
+  local SU = A.SkillUp
+  local stamp, dv = SU.Stamp(), A.Data.version
+  if suMap and suMap.db == db and suMap.stamp == stamp and suMap.dv == dv then return suMap end
+  local m = { db = db, stamp = stamp, dv = dv, toSU = {}, extra = {} }
+  suMap = m
+  local list = SU.Characters()
+  if not list or #list == 0 then return m end
+  local ours = {}
+  for _, store in ipairs({ db.profSkill, db.knownRecipes, db.inv, db.worth, db.gold }) do
+    if type(store) == "table" then for c in pairs(store) do if type(c) == "string" then ours[c] = true end end end
+  end
+  local function nameOf(k) return k:match("^([^%-]*)%-") end
+  for _, key in ipairs(list) do
+    local mine = ours[key] and key
+    if not mine then
+      local n, found, count = nameOf(key), nil, 0
+      if n and n ~= "" then
+        for c in pairs(ours) do
+          local cn = nameOf(c)
+          if cn and (cn == n or cn:sub(1, #n + 1) == n .. " ") then found, count = c, count + 1 end
+        end
+      end
+      if count == 1 then mine = found end
+    end
+    if mine and not m.toSU[mine] then
+      m.toSU[mine] = key
+    elseif not mine then
+      m.toSU[key] = key
+      m.extra[#m.extra + 1] = key
+    end
+  end
+  return m
+end
+
+-- true when SkillUp Forever says character `char` (ours, RS.Chars form) learned the spell.
+function RS.SkillUpKnows(db, char, spell)
+  local key = RS.SkillUpChars(db).toSU[char]
+  return key ~= nil and A.SkillUp.Knows(key, spell) == true
+end
+
+-- true when SkillUp Forever says some character learned the spell.
+function RS.SkillUpAnyKnows(db, spell)
+  for _, key in pairs(RS.SkillUpChars(db).toSU) do
+    if A.SkillUp.Knows(key, spell) == true then return true end
+  end
+  return false
+end
+
+-- Your characters the summary asks about: those with a profession reading or a known recipe, and SkillUp Forever's
+-- (RS.SkillUpChars), sorted.
 function RS.Chars(db)
   local set, out = {}, {}
   for _, store in ipairs({ db.profSkill, db.knownRecipes }) do
     if type(store) == "table" then for c in pairs(store) do if type(c) == "string" then set[c] = true end end end
   end
+  for c in pairs(RS.SkillUpChars(db).toSU) do set[c] = true end
   for c in pairs(set) do out[#out + 1] = c end
   table.sort(out)
   return out
 end
 
--- fn(row) -> true when char knows the row's recipe: our scans (knownRecipes, the recipe cache's knowers). A trainer row
+-- fn(row) -> true when char knows the row's recipe: our scans (knownRecipes, the recipe cache's knowers) or SkillUp Forever's
+-- learned recipes, read at the time and never saved (FAL-503). A trainer row
 -- also counts as known when the character knows another recipe that makes the same product (the set of those products
 -- is built on the first trainer row asked, not for recipe items).
 function RS.Knower(db, char)
@@ -269,7 +327,8 @@ function RS.Knower(db, char)
   local function knows(id)
     if own and own[id] then return true end
     local rec = cache[id]
-    return type(rec) == "table" and type(rec.kb) == "table" and rec.kb[char] == true
+    if type(rec) == "table" and type(rec.kb) == "table" and rec.kb[char] == true then return true end
+    return RS.SkillUpKnows(db, char, id)
   end
   return function(row)
     local id = row.spell
@@ -498,7 +557,7 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
       copy.th = row.th
       if row.trainerFee then -- the trainer's price, paid once for a recipe nobody knows (the planner pays it with the first step)
         known = known or RS.KnownSpells(db)
-        if not known[spell] then copy.fee = row.trainerFee end
+        if not (known[spell] or RS.SkillUpAnyKnows(db, spell)) then copy.fee = row.trainerFee end
       end
       if not row.skillEst then copy.lo = row.skill
       else copy.lo, copy.loEst = rec.th.yellow <= lowest and 1 or math.max(1, rec.th.yellow - RS.TRAINER_GAP), true end
