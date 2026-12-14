@@ -423,7 +423,8 @@ function O.PortalPlace(name, nameOf)
   return name
 end
 
--- Mage-conjured food and water (Classic to Wrath ranks): handing them over in a trade is the "conjure" service.
+-- Mage-conjured food and water: handing them over in a trade is the "conjure" service. Every rank from Classic to
+-- Wrath; Forever, a Classic-era realm, has the Classic ones and Cinnamon Rolls (22895), and the later IDs never match.
 O.CONJURED = { [5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true, [8078] = true, [8079] = true,
   [5349] = true, [1113] = true, [1114] = true, [1487] = true, [8075] = true, [8076] = true, [22895] = true, [22018] = true,
   [22019] = true, [30703] = true, [34062] = true, [43518] = true, [43523] = true }
