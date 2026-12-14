@@ -17,7 +17,7 @@ return {
   {
     name = "ahpanel-selling",
     title = "A player inspects the Ledger and Goblinomics panels, selects gear, and posts three at a unit price",
-    covers = { "fal-228-postitem-unit", "fal-526-ah-mode-tab" },
+    covers = { "fal-228-postitem-unit", "fal-526-ah-mode-tab", "fal-535-gob-tab-glow" },
     features = { "Selling", "Goblinomics tools" },
     boot = { pro = false },
     run = function(P)
@@ -45,7 +45,7 @@ return {
       local after = P.tooltip()
       P.expect(after and after:find("Goblinomics on", 1, true), "after the click the goblin tab's hover says Goblinomics is on", after)
       P.unhover()
-      P.expect(panel.gob.sel:IsShown(), "the goblin tab is lit in Goblinomics")
+      P.expect(not panel.gob.sel:IsShown() and not panel.gob.icon:IsDesaturated(), "the goblin tab is in colour, with no glow, in Goblinomics")
       P.eq(P.pro(), true, "the AH switch enables Goblinomics")
       for _, pair in ipairs({ { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" },
         { "de", "Disenchant" }, { "vendor", "Vendor" }, { "crates", "Crates" } }) do
