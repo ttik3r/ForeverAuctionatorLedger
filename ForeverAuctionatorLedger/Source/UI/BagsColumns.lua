@@ -84,8 +84,8 @@ end
 function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   local tip = S.Tip(owner, anchor)
   if not tip then return end
-  local shown = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID)
-  if not shown then shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
+  local shown = GameTooltip.SetItemByID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, it.itemID)
+  if not shown then shown = A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
   if not shown then tip:Title(name or "?") end
   tip:Line(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), "gold")
   local now, showPct = prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
@@ -109,7 +109,6 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     table.sort(list)
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
-  tip:Hint("click", L["show its details"])
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
   tip:Show()
 end
@@ -774,8 +773,8 @@ function UI.CreateBagsColumns(parent)
     if stash then
       local c = S2
       local head = S.Color(L["Stash"], "gold") .. " " .. S.Color(U.CoinsShort(c.R.value), "num")
-      local note, change = GREY .. L["after the AH cut"] .. "|r", headChange(c.R.win[win], win)
-      fitText(self.total, { head .. " " .. note .. (change ~= "" and " " .. change or ""), head .. (change ~= "" and " " .. change or ""), head })
+      local change = headChange(c.R.win[win], win)
+      fitText(self.total, { head .. (change ~= "" and " " .. change or ""), head })
       if c.char then
         local inv = A.DB.Get().inv[c.char]
         local t = inv and inv.t or {}

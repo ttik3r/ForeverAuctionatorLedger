@@ -17,7 +17,7 @@ local U, Q = A.Util, A.Query
 -- parent: the page frame; anchor: the frame the list sits under; bottom: the frame whose top edge the list ends at (the
 -- page's footer).
 -- Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
--- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
+-- section up), Refresh() -> help spec, bar line, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
 local EMPTY = L["No vendor deals yet.\nScan the AH so Auctionator has prices."]
 -- The extra line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off).
@@ -55,7 +55,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     { key = "kind", title = L["Kind"], width = 120, text = kindText },
     { key = "age", title = L["Price age"], width = 64, align = "RIGHT", text = ageText },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
@@ -69,7 +68,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
           VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
@@ -105,7 +103,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
           A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
       tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
@@ -159,21 +156,19 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local H = A.History
     local text
     if #specs == 0 then
-      text = S.Color(L["Not added: the material names are not loaded yet, try again in a moment."], "orange")
+      A.Print(L["Not added: the material names are not loaded yet, try again in a moment."])
     else
       local err
       for _, spec in ipairs(specs) do
         local n, e = H.AddToShoppingList(VD.CRAFT_LIST_NAME, spec)
         if not n then err = e; break end
       end
-      if err then text = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
+      if err then A.Print(L["Not added: %s"]:format(tostring(err)))
       else
-        A.Print(L["%s: %d materials added to the Auctionator shopping list \"%s\""]:format(r.itemName, #specs, VD.CRAFT_LIST_NAME))
-        text = S.Color(L["Added the materials of %s (%d crafts) to the shopping list \"%s\", each up to its break-even price%s."]:format(
-          r.itemName, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME, skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green")
+        A.Print(L["Added %s to \"%s\""]:format(L["%d materials of %s"]:format(#specs, r.itemName), VD.CRAFT_LIST_NAME)
+          .. (skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""))
       end
     end
-    if self.onMessage then self.onMessage(text) end
   end
 
   -- What the page's Create shopping list button puts, and where.
@@ -188,12 +183,10 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = VD.Act(r)
     if kind == "list" then
-      A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))))
-      msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))), "green")
+      A.Print(L["Added %s to \"%s\""]:format(r.itemName, VD.LIST_NAME))
     else
-      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
+      A.Print(L["Not added: %s"]:format(tostring(why)))
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   -- Recomputes the rows (VD.Compute reuses them while nothing they depend on changed); returns the info line.
@@ -204,29 +197,45 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     self:Sort()
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
-    local text = L["Items the AH sells under the vendor price (seen within a day).\nProfit = vendor price - AH price, no AH cut\n%d deals. Shift-click: %s."]:format(
-      st.under, L["add to a shopping list"])
+    local filters, status = {}, {}
     local short = L["Items under the vendor price. Shift-click: %s."]:format(L["add to a shopping list"])
     if VD.GearOn() then
-      text = text .. "\n" .. L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
+      filters[#filters + 1] = L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
     end
     local min = A.Market.MinDealProfit()
-    if min > 0 then text = text .. "\n" .. L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[#filters + 1] = L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     if (st.stale or 0) > 0 then
-      text = text .. "\n" .. L["Not enough data for %d more: seen over a day ago. Scan the AH."]:format(st.stale)
+      status[#status + 1] = L["Not enough data for %d more: seen over a day ago. Scan the AH."]:format(st.stale)
       short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(st.stale)
     end
     if (st.loading or 0) > 0 then
-      local more = " " .. (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
-      text, short = text .. more, short .. more
+      local more = (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
+      status[#status + 1] = more
+      short = short .. " " .. more
     end
-    if st.pending then text, short = text .. "\n" .. PENDING, short .. " " .. PENDING end
+    if st.pending then status[#status + 1] = PENDING; short = short .. " " .. PENDING end
     if st.failed then
       local note = #rows > 0 and A.DEDeals.STALE or A.DEDeals.FAILED
-      text, short = text .. "\n" .. note, short .. " " .. note
+      status[#status + 1] = note
+      short = short .. " " .. note
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
-    return text, short
+    local spec = {
+      title = L["Vendor"],
+      status = status,
+      intro = L["Items the AH sells under the vendor price, seen within a day."],
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Profit = vendor price - AH price"] },
+          L["The vendor pays the full price: no AH cut."],
+        } },
+        { heading = L["Filters and settings"], rows = filters },
+        { heading = L["Clicks"], rows = {
+          { key = "shift", text = L["add to a shopping list"] },
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+    return spec, short
   end
 
   function obj:RefreshCraft()
@@ -235,21 +244,37 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     self:SortCraft()
     self.footerStats = UI.ToolFooterStats(self.craftRows, "profit", st.seen)
     clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
-    local text = L["Recipes whose product a vendor buys for more than the materials cost.\nProfit = vendor price - materials, no AH cut\n%d of %d recipes pay off. Click a row: materials for %d crafts, up to break-even, on the list \"%s\"."]:format(
-      st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
+    local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
-    if min > 0 then text = text .. "\n" .. L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[1] = L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     local short = L["Recipes that pay off at a vendor. Shift-click a row: its materials on the shopping list."]
     if (st.noData or 0) > 0 then
-      local more = " " .. L["Not enough data for %d more (scan the AH)."]:format(st.noData)
-      text, short = text .. more, short .. more
+      local more = L["Not enough data for %d more (scan the AH)."]:format(st.noData)
+      status[#status + 1] = more
+      short = short .. " " .. more
     end
     if (st.loading or 0) > 0 then
-      local more = " " .. (st.loading == 1 and L["%d more product is loading."] or L["%d more products are loading."]):format(st.loading)
-      text, short = text .. more, short .. more
+      local more = (st.loading == 1 and L["%d more product is loading."] or L["%d more products are loading."]):format(st.loading)
+      status[#status + 1] = more
+      short = short .. " " .. more
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
-    return text, short
+    local spec = {
+      title = L["Vendor"],
+      status = status,
+      intro = L["Recipes whose product a vendor buys for more than the materials cost. %d of %d recipes pay off."]:format(st.rows, st.seen),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Profit = vendor price - materials"] },
+          L["The vendor pays the full price: no AH cut."],
+        } },
+        { heading = L["Filters and settings"], rows = filters },
+        { heading = L["Clicks"], rows = {
+          { key = "shift", text = L["materials for %d crafts, up to break-even, on the list \"%s\""]:format(A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME) },
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+    return spec, short
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while

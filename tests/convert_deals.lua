@@ -56,7 +56,7 @@ return function(A, eq, fresh, NOW)
   -- tooltip text
   eq(A.Tooltip.ConvertText(nil), nil, "no verdict, no line")
   local text = A.Tooltip.ConvertText({ itemID = 10, outputID = 100, name = "Bolt", gain = 28 })
-  eq(text:find("Worth more as", 1, true) ~= nil and text:find("28", 1, true) ~= nil, true, "tooltip line names the gain per unit")
+  eq((text.text .. " " .. text.right):find("Worth more as", 1, true) ~= nil and text.right:find("28", 1, true) ~= nil, true, "tooltip line names the gain per unit")
   eq(A.Tooltip.Defaults().lines.convert, "shift", "the convert line has its own toggle, shift by default")
   local Sx, Mx = A.Tooltip.Sample(NOW)
   Sx.convert = { itemID = 10, outputID = 100, name = "Bolt", gain = 28 }

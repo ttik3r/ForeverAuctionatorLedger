@@ -178,9 +178,6 @@ function UI.CreatePlanView(parent, ctx, opts)
   -- why the plan took it), the prices, how far to trust it, and the profit. Every line is its own font string: a label
   -- and a value, or one wrapped text, so the client never cuts a text to its first line. FitDetail measures each one.
   local det = S.Panel(f, { role = "side" })
-  local dEmpty = S.Text(det, S.FONT_SMALL, "CENTER", C.dim)
-  dEmpty:SetWordWrap(true)
-  dEmpty:SetText(A.L["Select an action to see why it is here."])
   -- The text scrolls in its own frame above the button, so a long title, a long why or the many lines of the sections
   -- never run into the button, however small the window or large the text.
   local dScroll = CreateFrame("ScrollFrame", nil, det)
@@ -241,7 +238,6 @@ function UI.CreatePlanView(parent, ctx, opts)
 
   function view:ShowDetail(a)
     self.action = a
-    dEmpty:SetShown(a == nil)
     for _, r in ipairs({ dScroll, goBtn }) do r:SetShown(a ~= nil) end
     goBtn:SetEnabled(a ~= nil and a.target ~= nil)
     if not a then return end
@@ -431,9 +427,6 @@ function UI.CreatePlanView(parent, ctx, opts)
     det:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     local DETAIL_W = math.floor(math.max(DETAIL_MIN, math.min(DETAIL_MAX, (f:GetWidth() or 0) * 0.3)))
     det:SetWidth(DETAIL_W)
-    dEmpty:ClearAllPoints()
-    dEmpty:SetPoint("LEFT", det, "LEFT", PAD + 6, 0)
-    dEmpty:SetPoint("RIGHT", det, "RIGHT", -(PAD + 6), 0)
     view.detailW = DETAIL_W
     goBtn:ClearAllPoints()
     goBtn:SetPoint("BOTTOMLEFT", det, "BOTTOMLEFT", PAD, PAD)
@@ -618,11 +611,11 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      local why = res.dropped > 0 and A.L["%d under %s return left out"]:format(res.dropped, pct(P.MIN_RETURN))
+      local why = res.dropped > 0 and A.L["%d under %s return"]:format(res.dropped, pct(P.MIN_RETURN))
         or A.L["Expected: each profit weighted by its chance to sell"]
       local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
-      local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
-      local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady left out"]:format(res.noData) or nil
+      local small = res.small > 0 and A.L["%d under Min profit %s"]:format(res.small, money(minP)) or nil
+      local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady"]:format(res.noData) or nil
       local parts = {}
       for _, t in ipairs({ hid or false, small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
       view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData
