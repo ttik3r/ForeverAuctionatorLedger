@@ -3623,7 +3623,8 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
     AHLedger_MassBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
-    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true }
+    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true,
+    BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = true }
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
