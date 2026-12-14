@@ -186,8 +186,7 @@ local function layout()
   local inner = w - 10 - 2 * PAD -- the inset keeps 4 px on the left and 6 on the right of the window
   win:SetWidth(w)
   probe:SetText("Ag")
-  local lineH = textH(probe)
-  local rowH = math.max(22, lineH + 8)
+  local rowH = math.max(22, textH(probe) + 8)
   local n = state and #state.list or 0
   local shown = math.min(n, ROWS)
   local inset = win.Inset or win
@@ -221,14 +220,17 @@ local function layout()
     put(win.intro, textH(win.intro))
     y = y + GAP / 2
     local head = win.head
+    -- place the header row first: a header's wrapped height is measured at its column's width, which needs a placed row
+    head:SetWidth(inner)
+    head:SetHeight(rowH)
+    put(head, 0)
     head.faction:SetWidth(colW)
     head.bw:SetWidth(colW)
-    local hh = math.max(rowH, 2 * lineH + 2, textH(head.faction), textH(head.bw)) -- up to two lines
-    head:SetWidth(inner)
+    local hh = math.max(rowH, textH(head.faction), textH(head.bw)) -- a second line only where a header wraps (FAL-431)
     head:SetHeight(hh)
     head.faction:SetHeight(hh)
     head.bw:SetHeight(hh)
-    put(head, hh)
+    y = y + hh
     for i = 1, ROWS do
       local r = win.rows[i]
       r:SetHeight(rowH)
