@@ -3111,6 +3111,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%d items on the list"] = "清单中有 %d 件物品"
   L["1 item on the list"] = "清单中有 1 件物品"
   L["The list is empty"] = "清单为空"
+  L["%d to buy in all"] = "共需购买 %d 件"
   L["open or close it"] = "打开或关闭"
   L["open Stats > Capital"] = "打开统计 > 资金"
   L["open Stats > Money"] = "打开统计 > 金钱"

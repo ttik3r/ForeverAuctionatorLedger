@@ -3111,6 +3111,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%d items on the list"] = "%d objetos en la lista"
   L["1 item on the list"] = "1 objeto en la lista"
   L["The list is empty"] = "La lista está vacía"
+  L["%d to buy in all"] = "%d para comprar en total"
   L["open or close it"] = "abrirlo o cerrarlo"
   L["open Stats > Capital"] = "abrir Estadísticas > Capital"
   L["open Stats > Money"] = "abrir Estadísticas > Dinero"

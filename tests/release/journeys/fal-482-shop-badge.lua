@@ -1,4 +1,4 @@
--- The Shopping list button's count badge (FAL-482): a small number on the button's corner (99+ above 99) that follows the
+-- The Shopping list button's count badge (FAL-482, FAL-527: the total quantity to buy, not the number of items): a small number on the button's corner (99+ above 99) that follows the
 -- list as items are added from any page and removed in the Shopping list window, pops with a gold flash once when an item
 -- is added, and a tooltip that says how many items are on the list.
 
@@ -7,7 +7,7 @@ local function plain(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|
 return {
   name = "fal-482-shop-badge",
   title = "A player adds items to the Shopping list and the button's badge counts them, pops on an add and reads 99+",
-  covers = { "fal-482-shop-badge" },
+  covers = { "fal-482-shop-badge", "fal-527-shopping-badge-qty" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)
@@ -95,18 +95,38 @@ return {
 
     P.step("a quantity change and a page switch do not pop; removing in the Shopping list window counts down")
     P.game("the player raises the first item to five", function() A.Shopping.SetQty(db, firstID, 5) end)
-    P.eq(badgeText(), "3", "a quantity edit does not change the count")
+    P.eq(badgeText(), "7", "a quantity edit moves the badge to the total quantity (5 + 1 + 1)")
     P.eq(pops, 2, "and does not pop")
     P.open("ledger")
-    P.eq(badgeText(), "3", "the count stays on another page")
+    P.eq(badgeText(), "7", "the count stays on another page")
+    tip = P.hover(shop)
+    P.expect(tip and tip:find("3 items on the list", 1, true) and tip:find("7 to buy in all", 1, true), "the tooltip gives the items and the total", tostring(tip))
+    P.unhover()
     P.eq(pops, 2, "a page switch does not pop")
     badgeInside("Ledger page")
     P.slash("/fal shopping")
     local sw = A.UI.ShoppingFrame()
     P.expect(sw and sw:IsVisible(), "/fal shopping opens the Shopping list")
     P.click(sw.rows[1].remove)
-    P.eq(badgeText(), "2", "removing an item takes one off the badge")
+    P.eq(badgeText(), "2", "removing the item with five takes its whole quantity off the badge")
     P.eq(pops, 2, "and does not pop")
+    P.click(sw.CloseButton)
+
+    P.step("a player types a quantity of 10 in the Shopping list window: the badge reads it")
+    P.game("the list holds one item", function()
+      A.Shopping.Clear(db)
+      A.Shopping.Add(db, firstID)
+    end)
+    P.slash("/fal shopping")
+    sw = A.UI.ShoppingFrame()
+    P.click(sw.rows[1].qty.edit)
+    P.game("the player types 10", function() sw.rows[1].qty.edit:SetText("10") end)
+    P.wait(0.5)
+    P.eq(badgeText(), "10", "ten to buy reads 10 on the badge")
+    P.game("a second item, three of it, and four of the first", function()
+      A.Shopping.Add(db, secondID); A.Shopping.SetQty(db, secondID, 3); A.Shopping.SetQty(db, firstID, 4)
+    end)
+    P.eq(badgeText(), "7", "4 and 3 read 7")
     P.click(sw.CloseButton)
 
     P.step("100 items read 99+, and a small window with big text keeps the badge on the corner")
@@ -115,6 +135,9 @@ return {
     end)
     P.eq(A.Shopping.Count(db) >= 100, true, "the list holds over a hundred items")
     P.eq(badgeText(), "99+", "above 99 the badge reads 99+")
+    tip = P.hover(shop)
+    P.expect(tip and tip:find("to buy in all", 1, true), "the tooltip has the exact total", tip)
+    P.unhover()
     P.open("market")
     badgeInside("99+ at the normal size")
     P.look("shopping badge reading 99+")

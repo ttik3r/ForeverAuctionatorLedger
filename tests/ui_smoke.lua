@@ -2238,21 +2238,30 @@ do -- FAL-482: the Shopping list button's count badge and the pop on an add, thr
   check(badgeText() == "2" and badge.pop:IsPlaying(), "a second add shows 2 and pops again")
   tickSeconds(0.5)
   Sh.SetQty(db, 900000, 5); PG.tick(0.05)
-  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a quantity edit changes neither the count nor the pop")
+  check(badgeText() == "6" and not badge.pop:IsPlaying(), "a quantity edit moves the badge to the total quantity (5 + 1) without a pop, got " .. tostring(badgeText()))
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("2 items on the list", 1, true) and tipText():find("6 to buy in all", 1, true), "the tooltip gives the items and the total: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
   -- a page switch and a re-show do not pop
   goTo("Ledger", "ledger"); tickSeconds(0.3)
-  check(badgeText() == "2" and not badge.pop:IsPlaying(), "a page switch must not pop")
+  check(badgeText() == "6" and not badge.pop:IsPlaying(), "a page switch must not pop")
   badgeInside("Ledger page")
   -- removing in the Shopping list window: 1 and no pop
   click(shop, "Shopping list button"); tickSeconds(0.3)
   local sw = A.UI.ShoppingFrame()
   click(sw.rows[1].remove, "shopping row x"); tickSeconds(0.3)
-  check(badgeText() == "1" and not badge.pop:IsPlaying(), "removing an item shows 1 and does not pop, got " .. tostring(badgeText()))
+  check(badgeText() == "5" and not badge.pop:IsPlaying(), "removing the first item leaves the one with five and does not pop, got " .. tostring(badgeText()))
   click(shop, "Shopping list button"); tickSeconds(0.3)
   -- 100 items read 99+
   for i = 1, 99 do Sh.Add(db, 900000 + i, "Test item " .. i) end
   tickSeconds(0.3)
   check(Sh.Count(db) == 100 and badgeText() == "99+", "100 items read 99+, got " .. tostring(badgeText()))
+  Sh.SetQty(db, 900050, 9999); tickSeconds(0.3)
+  check(badgeText() == "99+", "a huge total reads 99+, got " .. tostring(badgeText()))
+  shop:GetScript("OnEnter")(shop)
+  check(tipText():find("100 items on the list", 1, true) and tipText():find("10102 to buy in all", 1, true), "the tooltip has the exact total: " .. tipText())
+  shop:GetScript("OnLeave")(shop)
+  Sh.SetQty(db, 900050, 1)
   -- every skin and text size keeps it in the corner
   local w0, h0 = win:GetSize()
   for _, cell in ipairs({ { 960, 588, 0 }, { 840, 498, 4 } }) do
@@ -8835,6 +8844,32 @@ do
     check(r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(16500), "the total follows the quantity: " .. tostring(r1.total:GetText()))
     check(sw.total:GetText() == "Total: " .. SK.Money(16500), "the list total follows too: " .. tostring(sw.total:GetText()))
     check(Sh.Qty(db.shopping[2]) == 1 and r2.qty.edit:GetText() == "1", "the other row keeps its quantity")
+    do -- the main window's badge counts the quantities, live: type 10, then 3 and 4, then Clear
+      local badge = view.shopBtn.badge
+      local function badgeNow() return badge:IsShown() and badge.text:GetText() or nil end
+      check(badgeNow() == "4", "badge: 3 + 1 to buy reads 4, got " .. tostring(badgeNow()))
+      Sh.Remove(db, 14047); tickSeconds(0.3)
+      click(r1.qty.edit, "shopping quantity box")
+      r1.qty.edit:SetText("")
+      for ch in ("10"):gmatch(".") do PG.char(ch) end
+      PG.key("Enter"); tickSeconds(0.5)
+      check(db.shopping[1].qty == 10 and badgeNow() == "10", "typing 10 in the quantity box should put 10 on the badge, got " .. tostring(badgeNow()))
+      Sh.Add(db, 14047, "Runecloth"); tickSeconds(0.3)
+      local r2b = sw.rows[2]
+      click(r1.qty.edit, "shopping quantity box")
+      r1.qty.edit:SetText("")
+      PG.char("3"); PG.key("Enter"); tickSeconds(0.5)
+      click(r2b.qty.edit, "shopping quantity box (second)")
+      r2b.qty.edit:SetText("")
+      PG.char("4"); PG.key("Enter"); tickSeconds(0.5)
+      check(badgeNow() == "7", "3 and 4 read 7 on the badge, got " .. tostring(badgeNow()))
+      Sh.Remove(db, 2589); tickSeconds(0.3)
+      check(badgeNow() == "4", "removing the 3 leaves 4, got " .. tostring(badgeNow()))
+      Sh.Clear(db); tickSeconds(0.3)
+      check(not badge:IsShown(), "Clear hides the badge")
+      Sh.Add(db, 2589); Sh.Add(db, 14047); Sh.SetQty(db, 2589, 3); tickSeconds(0.3)
+      check(badgeNow() == "4", "the list is back to 3 + 1 and reads 4, got " .. tostring(badgeNow()))
+    end
     PG.ensureAH(); local wasOpen = A.UI.AHOpen()
     if wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end
     local before = #PG.chat
