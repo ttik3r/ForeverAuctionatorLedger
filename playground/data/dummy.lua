@@ -483,6 +483,18 @@ function D.fireScan()
   PG.touch()
 end
 
+-- Switch (off by default; the release journeys call it): Auctionator holds no prices at all, as before its first scan.
+-- Disenchant, Vendor, Sniper and the Plan then have no deals to list. The generated tables are emptied in place, because
+-- the mock Auctionator and D.fireScan read them; its scan listeners run, as after a scan that found nothing.
+function D.emptyMarket()
+  assert(not (PG.withAddon and PG.withAddon.Auctionator), "emptyMarket: only the mock Auctionator has no prices")
+  for _, t in ipairs({ D.hist, D.cur, D.keys, Auctionator.Database.db }) do
+    for k in pairs(t) do t[k] = nil end
+  end
+  for _, cb in ipairs(D.dbCallbacks) do PG.safecall(cb) end
+  PG.touch()
+end
+
 -- ## generated AHLEDGER_DB
 local CHARS = { "Aldric-Normal", "Brynna-Normal" }
 local BUYERS = { "Tharok", "Mirelle", "Gorund", "Ysolda", "Pippin", "Kaelen", "Doran", "Sylvie", "Halric", "Nym" }
