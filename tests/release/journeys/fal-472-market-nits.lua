@@ -15,7 +15,7 @@ return {
   name = "fal-472-market-nits",
   title = "A player filters a gear row's versions away and the row keeps its [-] and says why the list is empty",
   covers = { "fal-472-market-nits" },
-  features = { "Market" },
+  features = { "What gets counted" },
   boot = { pro = false },
   run = function(P)
     local A, D = P.A, P.PG.data

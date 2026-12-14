@@ -41,7 +41,7 @@ return {
   name = "fal-481-market-groups",
   title = "A player reads Market's groups in My groups and Default groups sections, and finds Category under Filters",
   covers = { "fal-481-market-groups" },
-  features = { "Market" },
+  features = { "What gets counted" },
   boot = { pro = false },
   run = function(P)
     local A = P.A

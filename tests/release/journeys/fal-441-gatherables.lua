@@ -37,7 +37,7 @@ return {
   name = "fal-441-gatherables",
   title = "A player opens Farming > Materials, reads every material's price and gold a day, picks a kind, and adds them all to the Market watchlist",
   covers = { "fal-441-gatherables" },
-  features = { "What gets counted", "Market" },
+  features = { "What gets counted" },
   boot = { pro = false },
   run = function(P)
     local A = P.A
