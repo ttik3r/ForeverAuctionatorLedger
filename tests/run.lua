@@ -3636,31 +3636,64 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     out:close()
     return text:match("^(.*)\n__AHL_OK__\n$")
   end
-  local function globalWrite(line)
-    return line:match("%]%s+SETGLOBAL%s.-;%s+(%S+)%s*$")
-      or line:match('%]%s+SETTABUP%s.-;%s+_ENV%s+"([^"]+)"')
-  end
-  local compiler
-  for _, name in ipairs({ "luac5.1", "luac5.4", "luac5.5", "luac" }) do
-    if reads("command -v " .. name) then
-      -- Test the listing format with a write we know must be detected. Never
-      -- accept a compiler whose format would make this check pass vacuously.
-      local probe = reads("printf 'AHLTaintProbe = true\\n' | " .. name .. " -l -p -")
-      for line in (probe or ""):gmatch("[^\n]+") do
-        if globalWrite(line) == "AHLTaintProbe" then compiler = name; break end
+  -- The global writes of one compiler listing, as names. luac 5.1 and LuaJIT name every write (SETGLOBAL, GSET; LuaJIT
+  -- cuts a name past 40 characters and marks it with ~, kept here as "<first 40>~": allowedName matches its prefix).
+  -- luac 5.4 and 5.5 name it only while the key's constant fits the instruction (SETTABUP); past the first 256
+  -- constants of a function they load _ENV and the key into registers (GETUPVAL ; _ENV, LOADK ; "name", SETTABLE),
+  -- so those registers are followed: any other instruction that writes a register forgets what it held.
+  local NO_WRITE = { SETTABLE = true, SETFIELD = true, SETI = true, SETTABUP = true, SETUPVAL = true, SETLIST = true,
+    RETURN = true, RETURN0 = true, RETURN1 = true, TEST = true, EQ = true, LT = true, LE = true, EQK = true, EQI = true,
+    LTI = true, LEI = true, GTI = true, GEI = true, JMP = true, CLOSE = true, TBC = true }
+  local function globalWrites(listing)
+    local names, env, str = {}, {}, {}
+    for line in listing:gmatch("[^\n]+") do
+      local jit, cut = line:match('%s GSET%s.-;%s+"([^"]+)"(~?)')
+      local name = line:match("%]%s+SETGLOBAL%s.-;%s+(%S+)%s*$") or (jit and jit .. cut)
+        or line:match('%]%s+SETTABUP%s.-;%s+_ENV%s+"([^"]+)"')
+      if name then names[#names + 1] = name end
+      if line:match("^main <") or line:match("^function <") then env, str = {}, {} end
+      local op, a, b = line:match("%]%s+(%u+%d*)%s+(%d+)%s*(%d*)")
+      if op == "SETTABLE" and env[a] and str[b] then
+        names[#names + 1] = str[b]
+      elseif op and not NO_WRITE[op] then
+        env[a], str[a] = nil, nil
+        if op == "GETUPVAL" and line:match(";%s*_ENV%s*$") then env[a] = true
+        elseif op == "LOADK" then str[a] = line:match(';%s*"(.-)"%s*$') end
       end
-      if compiler then break end
+    end
+    return names
+  end
+  local function allowedName(name)
+    if allowed[name] then return true end
+    local prefix = name:match("^(.+)~$")
+    if not prefix then return false end
+    for a in pairs(allowed) do if a:sub(1, #prefix) == prefix then return true end end
+    return false
+  end
+  -- A probe the check must catch: a plain global write, and one past a function's first 300 constants.
+  local probe = { "AHLTaintProbe = true", "local t = {}" }
+  for i = 1, 300 do probe[#probe + 1] = ("t[%d] = \"k%d\""):format(i, i) end
+  probe[#probe + 1] = "AHLTaintProbeFar = true"
+  probe = table.concat(probe, "\\n") .. "\\n"
+  local compiler
+  for _, c in ipairs({ { "luac5.1", "luac5.1 -l -p" }, { "luajit", "luajit -bl" }, { "luac5.4", "luac5.4 -l -p" },
+    { "luac5.5", "luac5.5 -l -p" }, { "luac", "luac -l -p" } }) do
+    if reads("command -v " .. c[1]) then
+      -- Test the listing format with writes we know must be detected. Never
+      -- accept a compiler whose format would make this check pass vacuously.
+      local found = {}
+      for _, n in ipairs(globalWrites(reads("printf '" .. probe .. "' | " .. c[2] .. " -") or "")) do found[n] = true end
+      if found.AHLTaintProbe and found.AHLTaintProbeFar then compiler = c[2]; break end
     end
   end
-  assert(compiler, "taint check needs luac 5.1, 5.4 or 5.5 on PATH (macOS: brew install lua)")
+  assert(compiler, "taint check needs luac5.1, luajit, or a luac 5.4/5.5 whose listing it reads, on PATH")
   local bad = {}
   local files = assert(reads("find ForeverAuctionatorLedger/Source -name '*.lua'"))
   assert(files:find("%.lua"), "taint check found no addon source files")
   for path in files:gmatch("[^\n]+") do
-    local listing = assert(reads(compiler .. " -l -p '" .. path:gsub("'", "'\\''") .. "'"), "taint check could not compile " .. path)
-    for line in listing:gmatch("[^\n]+") do
-      local name = globalWrite(line)
-      if name and not allowed[name] then bad[#bad + 1] = path .. ": " .. name end
+    local listing = assert(reads(compiler .. " '" .. path:gsub("'", "'\\''") .. "'"), "taint check could not compile " .. path)
+    for _, name in ipairs(globalWrites(listing)) do
+      if not allowedName(name) then bad[#bad + 1] = path .. ": " .. name end
     end
   end
   if #bad > 0 then print("  global writes: " .. table.concat(bad, ", ")) end
