@@ -12698,7 +12698,9 @@ do
     local worked = 0
     for _, r in ipairs(items()) do if r.valued then worked = worked + 1 end end
     check(#items() > 0 and worked == 0, "no normal price should be worked out while its columns are left out, got " .. worked)
-    win:SetSize(1500, 700); tickSeconds(0.4)
+    -- the results pane is 460 wide at most, which takes five of the columns with their headers in full: widen it for the rest
+    local function widen() win:SetSize(1500, 700); tickSeconds(0.4); res.frame:SetWidth(1100); tickSeconds(0.4) end
+    widen()
     local drawn = rowWhere(function(d) return d.kind == "item" end)
     check(drawn and drawn.data.valued == true, "a window wide enough for the columns should work the normal price out for the rows it draws")
     win:SetSize(w0s, h0s); tickSeconds(0.3)
@@ -12714,7 +12716,7 @@ do
     end
     check(withNormal >= 3, "too few rows with a normal price: " .. withNormal)
     local w1, h1 = win:GetSize()
-    win:SetSize(1500, 700); tickSeconds(0.4)
+    widen()
     check(visible(res.header.buttons.normal) and visible(res.header.buttons.sold), "the Market value column is hidden in a wide window")
     local frame = shown and rowWhere(function(d) return d == shown end)
     check(frame and textOf(frame.normal) ~= "", "a row should draw its market value")
@@ -12723,7 +12725,7 @@ do
     for _, r in ipairs(items()) do if r.normal then if r.normal > prev + 1e-9 then ok = false end; prev = r.normal end end
     check(ok and mv.sortKey == "normal" and not mv.sortAsc, "Market value should sort high to low")
     mv.sortKey = nil; sset.marketSort = nil; mv:Refresh()
-    win:SetSize(w1, h1); tickSeconds(0.4)
+    win:SetSize(w1, h1); mv:Arrange(); tickSeconds(0.4)
   end
 
   -- FAL-542: one flat Change column (the price change over the range, + green and - red) instead of vs Market and Trend, and
@@ -12745,7 +12747,10 @@ do
           check(not b.chip or b.chip:GetStringWidth() <= b:GetWidth() - 14 + 0.5, where .. ": the " .. key .. " header range is cut off")
         end
       end
-      check(shownCols >= 4 and visible(res.header.buttons.change) and visible(res.header.buttons.net), where .. ": the Change and Net headers should show, " .. shownCols .. " columns do")
+      local w = {}
+      for k2, p2 in pairs(res.pos) do w[#w + 1] = k2 .. "=" .. p2.w end
+      table.sort(w)
+      check(shownCols >= 4 and visible(res.header.buttons.change) and visible(res.header.buttons.net), where .. ": the Change and Net headers should show, " .. shownCols .. " columns do in " .. res.content:GetWidth() .. " px: " .. table.concat(w, " "))
       local change = res.header.buttons.change
       check(change and plain(change.fs:GetText()) == A.L["Change"]:upper(), where .. ": the Change header reads " .. tostring(change and change.fs:GetText()))
     end

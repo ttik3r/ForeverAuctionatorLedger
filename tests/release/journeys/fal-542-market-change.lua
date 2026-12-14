@@ -47,7 +47,7 @@ return {
 
     P.step("the player hovers the Change header")
     local tip = P.hover(hdr.change)
-    P.expect(tip:find("Price change over the range: green up, red down", 1, true), "the Change header says what it means", tip)
+    P.expect(tip:find(A.L["Price change over the range: green up, red down"], 1, true), "the Change header says what it means", tip)
     P.unhover()
 
     P.step("a rising price reads + in green and a falling one - in red")

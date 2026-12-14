@@ -20,6 +20,7 @@ local SEARCH_LIMIT = 50
 local SEARCH_POOL = 400 -- search candidates before the category and quick filters cut them to SEARCH_LIMIT
 local NAME_REQUEST_BUDGET = 150
 local NAME_MIN = 104 -- least room for the item name; columns that do not fit are left out, last priority first
+local NAME_FLOOR = 80 -- the name gives up to NAME_MIN - NAME_FLOOR to keep the Price, Change and Net columns (prio 1 to 3)
 local GUTTER = 12 -- the strip left of the item icon that holds the [+] / [-] of a row with other gear versions
 local INDENT = 10 -- how far a version row sits in from its item
 local MAX_VARIANT_ROWS = 30 -- versions listed under one item
@@ -263,7 +264,7 @@ function UI.CreateMarketResults(parent, mv)
     for p = 1, #COLS do
       for _, c in ipairs(COLS) do
         local w = colW(c)
-        if c.prio == p and w + 2 <= avail then keep[c.key] = true; avail = avail - w - 2 end
+        if c.prio == p and w + 2 <= avail + (p <= 3 and NAME_MIN - NAME_FLOOR or 0) then keep[c.key] = true; avail = avail - w - 2 end
       end
     end
     local off = 6
