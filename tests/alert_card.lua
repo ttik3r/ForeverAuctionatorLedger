@@ -163,6 +163,64 @@ onScreen("the middle")
 closeAll()
 AC.ResetPosition()
 check(st.alertPos == nil, "reset forgets the spot")
+
+-- ## a card that expires or is closed while another one is dragged must not end that drag or put the stack back
+st.alertPos = nil
+show(SOLD, WON)
+local dragged = AC.Shown()[2]
+local cx, cy = dragged:GetCenter()
+PG.mouseDown(cx, SH - cy, 1)
+PG.mouseMove(cx + 8, SH - cy + 8)
+PG.mouseMove(cx + 60, SH - cy + 60)
+AC.Close(AC.Shown()[1])
+check(AC.Shown()[1] == dragged and #AC.Shown() == 1, "the other card is closed, the dragged one stays")
+local midLeft = dragged:GetLeft()
+PG.mouseMove(cx + 160, SH - cy + 160)
+check(math.abs(dragged:GetLeft() - (midLeft + 100)) < 1, "the drag goes on after another card closed")
+PG.mouseUp(cx + 160, SH - cy + 160, 1)
+tick(0.3)
+check(type(st.alertPos) == "table", "the drop is saved")
+check(math.abs(dragged:GetLeft() - (midLeft + 100)) < 10, "the stack stays where it was dropped, not at the old spot")
+onScreen("a card closed mid drag")
+closeAll()
+-- the dragged card itself going away ends the drag where it is
+st.alertPos = nil
+show(SOLD)
+dragged = AC.Shown()[1]
+cx, cy = dragged:GetCenter()
+PG.mouseDown(cx, SH - cy, 1)
+PG.mouseMove(cx + 8, SH - cy + 8)
+PG.mouseMove(cx + 90, SH - cy + 90)
+local gone = dragged:GetLeft()
+AC.Close(dragged)
+PG.mouseUp(cx + 90, SH - cy + 90, 1)
+tick(0.3)
+check(type(st.alertPos) == "table", "the drop is saved when the dragged card closed")
+show(SOLD)
+check(math.abs(AC.Shown()[1]:GetLeft() - gone) < 1.5, "the next card appears where the dragged one was dropped")
+closeAll()
+
+-- ## a saved spot that is not a table of numbers is no spot
+for _, bad in ipairs({ "left", 5, true, { point = "TOPLEFT", x = "7", y = 0 }, { x = 3 }, { x = 0, y = {} } }) do
+  st.alertPos = bad
+  show(SOLD)
+  check(math.abs(AC.Shown()[1]:GetTop() - (SH - 190)) < 1 or AC.Shown()[1]:GetTop() > SH - 400, "a saved spot " .. type(bad) .. " is read as unset")
+  closeAll()
+end
+
+-- ## a hovered stack that holds a gap still fits its box, so the top card does not poke over the screen's edge
+st.alertPos = { point = "BOTTOMLEFT", x = 0, y = SH }
+show(SOLD, WON, SOLD)
+local top = AC.Shown()[3]
+local hx, hy = top:GetCenter()
+PG.mouseMove(hx, SH - hy)
+AC.Close(AC.Shown()[1])
+AC.Show(LONG)
+onScreen("a hovered stack with a gap")
+PG.mouseMove(2, 2)
+tick(0.5)
+closeAll()
+st.alertPos = nil
 noErrors("alert card")
 
 if failures > 0 then say(failures .. " alert card check(s) failed"); os.exit(1) end

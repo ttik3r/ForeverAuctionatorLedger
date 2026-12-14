@@ -28,7 +28,7 @@ local CORNERS = { TOPLEFT = { "TOP", "LEFT" }, TOPRIGHT = { "TOP", "RIGHT" }, BO
 local DEFAULT_Y = -190
 
 local anchor
-local moving -- the stack is being dragged
+local moving -- the card whose drag is moving the stack
 local shown = {} -- the cards on screen, top first
 local pool = {}
 local gaps -- a card closed while the mouse was over another: the stack closes up once the mouse leaves
@@ -38,7 +38,7 @@ local function settings() return UI.Settings() end
 -- where the stack hangs from: the anchor point, its vertical and horizontal side (nil: centred) and the offset
 local function pin()
   local p = settings().alertPos
-  if p and p.x and p.y then
+  if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then
     local point = CORNERS[p.point] and p.point or "TOPLEFT"
     return point, CORNERS[point][1], CORNERS[point][2], p.x, p.y
   end
@@ -47,12 +47,13 @@ end
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
--- The anchor is the stack's box: as wide as the widest card, as tall as the cards and the gaps between them.
+-- The anchor is the stack's box: as wide as the widest card and as tall as the farthest card's far side from the pinned
+-- edge (f.off is its distance from it), so a gap the hovered stack holds stays inside the box.
 local function fit()
   local w, h = 0, 0
   for _, f in ipairs(shown) do
     w = math.max(w, f:GetWidth())
-    h = h + f:GetHeight() + (h > 0 and STACK or 0)
+    h = math.max(h, f.off + f:GetHeight())
   end
   anchor:SetSize(w > 0 and w or AC.W, math.max(h, 1))
 end
@@ -89,15 +90,18 @@ end
 
 -- The cards one under the other from the pinned edge, away from it, lined up with the pinned side.
 local function restack()
-  fit()
-  place()
   local _, v, h = pin()
   local at = v .. (h or "")
   local y = 0
   for _, f in ipairs(shown) do
-    f:ClearAllPoints()
-    f:SetPoint(at, anchor, at, 0, v == "TOP" and -y or y)
+    f.off = y
     y = y + f:GetHeight() + STACK
+  end
+  fit()
+  place()
+  for _, f in ipairs(shown) do
+    f:ClearAllPoints()
+    f:SetPoint(at, anchor, at, 0, v == "TOP" and -f.off or f.off)
   end
 end
 AC.Restack = restack
@@ -189,11 +193,18 @@ local function build()
     self.downX = nil
     if moved < DRAG_PX then AC.Close(self) end
   end)
-  f:SetScript("OnDragStart", function() moving = true; anchor:StartMoving() end)
-  f:SetScript("OnDragStop", function() anchor:StopMovingOrSizing(); moving = nil; savePos() end)
+  f:SetScript("OnDragStart", function(self) moving = self; anchor:StartMoving() end)
+  f:SetScript("OnDragStop", function(self)
+    if moving ~= self then return end -- its drag already ended when it went away
+    anchor:StopMovingOrSizing(); moving = nil; savePos()
+  end)
   f:SetScript("OnUpdate", onUpdate)
   -- a hidden UIParent (Alt-Z) hides the cards without closing them: IsShown stays true
-  f:SetScript("OnHide", function(self) anchor:StopMovingOrSizing(); moving = nil; if self.card and not self:IsShown() then remove(self) end end)
+  -- the card being dragged going away ends the drag where it is; another card going away leaves the drag alone
+  f:SetScript("OnHide", function(self)
+    if moving == self then anchor:StopMovingOrSizing(); moving = nil; savePos() end
+    if self.card and not self:IsShown() then remove(self) end
+  end)
   return f
 end
 
@@ -232,11 +243,12 @@ function AC.Show(card)
     gaps = true
     local prev = shown[#shown - 1]
     local _, v, h = pin()
-    local at, from = v .. (h or ""), (v == "TOP" and "BOTTOM" or "TOP") .. (h or "")
-    f:ClearAllPoints()
-    if prev then f:SetPoint(at, prev, from, 0, v == "TOP" and -STACK or STACK) else f:SetPoint(at, anchor, at) end
+    local at = v .. (h or "")
+    f.off = prev and prev.off + prev:GetHeight() + STACK or 0
     fit()
     place()
+    f:ClearAllPoints()
+    f:SetPoint(at, anchor, at, 0, v == "TOP" and -f.off or f.off)
   else
     restack()
   end
