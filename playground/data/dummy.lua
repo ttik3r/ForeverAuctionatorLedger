@@ -132,6 +132,8 @@ for _, g in ipairs(X_GEAR) do
   byId[g[2]] = { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true, ilvl = g[6], classID = g[7], vendor = g[8], key = g[1] }
 end
 for _, g in ipairs(GEAR) do byId[g[2]].key = g[1] end
+-- One gear item listed at several item levels and random suffixes: two suffixes at item level 14, and one at 18.
+byId[15127].variants = { { ilvl = 14, suffix = 7 }, { ilvl = 14, suffix = 3 }, { ilvl = 18, suffix = 7 } }
 -- Item subclass (GetItemInfo's 13th value, GetItemInfoInstant's 7th): trade goods by kind (5 cloth, 6 leather, 7 metal and
 -- stone, 8 cooking, 9 herb, 10 elemental, 12 enchanting, 1 parts, 2 explosives), consumables by kind (1 potion, 2 elixir,
 -- 3 flask, 5 food and drink), armor by what it is made of (1 cloth, 2 leather, 3 mail, 4 plate); everything else 0.
@@ -169,9 +171,10 @@ D.DIPS = { -- item id -> today's price / its usual price
   [14048] = 0.8, [4305] = 0.77, [8836] = 0.74, [13466] = 0.82, [13464] = 0.8, [13446] = 0.84, [3928] = 0.8, [12359] = 0.82,
 }
 function PG.itemInfo(id) return byId[id] end
-local function linkOf(it)
+local function linkOf(it, suffix) -- suffix: the random suffix id (the sixth field after the item id)
   local c = ITEM_QUALITY_COLORS[it.quality].hex
-  return c .. "|Hitem:" .. it.id .. "::::::::|h[" .. it.name .. "]|h|r"
+  local fields = (suffix and suffix ~= 0) and "::::::" .. suffix .. ":::" or "::::::::"
+  return c .. "|Hitem:" .. it.id .. fields .. "|h[" .. it.name .. "]|h|r"
 end
 
 -- ## deterministic RNG (Park-Miller; exact in doubles and integers)
@@ -239,19 +242,34 @@ C_Item = {
 function D.installAH(itemOf)
   local AH = C_AuctionHouse
   local FRACS = { 0.42, 0.58, 0.66, 0.95, 1.05, 1.2 }
-  local function listings(id)
+  -- The listings of an item: gear is listed per variant (item level and random suffix), `it.variants` = { { ilvl, suffix }, ... }
+  -- (one variant at the item's own level and no suffix when absent). A key picks its own variant's listings only; a key
+  -- without an item level (a bare item id) takes them all. Each listing carries the ilvl and suffix it was listed at.
+  local function variantsOf(it) return it.variants or { { ilvl = it.ilvl or 0, suffix = 0 } } end
+  local function listings(id, key)
     local it = itemOf(id)
     local out = {}
     if not it then return out end
-    for i, fr in ipairs(FRACS) do
-      local unit = math.max(1, math.floor(it.base * fr * (1 + ((id * i) % 7 - 3) / 100)))
-      local qty = it.gear and 1 or (3 + (id * i) % 18)
-      out[i] = { auctionID = id * 100 + i, quantity = qty, unitPrice = unit, buyoutAmount = unit * qty, itemLink = it.link or linkOf(it) }
+    local vs = it.gear and variantsOf(it) or { { ilvl = 0, suffix = 0 } }
+    for v, var in ipairs(vs) do
+      local all = not (key and (key.itemLevel or 0) ~= 0)
+      if all or ((key.itemLevel or 0) == var.ilvl and (key.itemSuffix or 0) == var.suffix) then
+        for i, fr in ipairs(FRACS) do
+          local j = (v - 1) * #FRACS + i
+          local unit = math.max(1, math.floor(it.base * fr * (1 + ((id * j) % 7 - 3) / 100) * (1 + 0.1 * (v - 1)))) -- later variants cost more
+          local qty = it.gear and 1 or (3 + (id * j) % 18)
+          out[#out + 1] = { auctionID = id * 100 + j, quantity = qty, unitPrice = unit, buyoutAmount = unit * qty,
+            itemLink = it.link or linkOf(it, var.suffix), ilvl = var.ilvl, suffix = var.suffix,
+            itemKey = it.gear and AH.MakeItemKey(id, var.ilvl, var.suffix) or nil }
+        end
+      end
     end
     return out
   end
   local function later(sec, event, ...) local a = { ... }; C_Timer.After(sec, function() PG.fireEvent(event, unpack(a)) end) end
-  AH.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end
+  AH.MakeItemKey = function(id, ilvl, suffix, species)
+    return { itemID = id, itemLevel = ilvl or 0, itemSuffix = suffix or 0, battlePetSpeciesID = species or 0 }
+  end
   AH.IsThrottledMessageSystemReady = function() return true end
   AH.SendSearchQuery = function(key)
     local it = itemOf(key.itemID)
@@ -259,8 +277,8 @@ function D.installAH(itemOf)
   end
   AH.GetNumCommoditySearchResults = function(id) return #listings(id) end
   AH.GetCommoditySearchResultInfo = function(id, i) return listings(id)[i] end
-  AH.GetNumItemSearchResults = function(key) return #listings(key.itemID) end
-  AH.GetItemSearchResultInfo = function(key, i) return listings(key.itemID)[i] end
+  AH.GetNumItemSearchResults = function(key) return #listings(key.itemID, key) end
+  AH.GetItemSearchResultInfo = function(key, i) return listings(key.itemID, key)[i] end
   AH.StartCommoditiesPurchase = function(id, qty)
     local l, left, total = listings(id), qty, 0
     for _, r in ipairs(l) do
