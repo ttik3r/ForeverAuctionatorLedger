@@ -1523,14 +1523,16 @@ function UI.CreateSniperPage(parent, ctx)
     if f:IsVisible() and page.plan:IsShown() then page:RefreshPlan() end
   end)
   Picks.Subscribe(function() if sn:IsVisible() then page:RefreshSnipe() end end) -- a finished walk: the new picks
-  -- Item names arrive in bursts while browsing: refresh once, 0.5 s after the first one the list waits for.
+  -- Item names arrive in bursts while browsing: refresh once, 0.5 s after the first one the list waits for. Only
+  -- while the Snipe views are up: RefreshSnipe brings back the Min profit and Max price boxes, which sit over the
+  -- chips of the Vendor and Crates lists (the page's Refresh decides them for the other tools).
   local infoPending
   local function onItemInfo()
-    if not M.waiting or infoPending or not f:IsVisible() then return end
+    if not M.waiting or infoPending or not sn:IsVisible() then return end
     infoPending = true
     local function go()
       infoPending = false
-      if not (M.waiting and f:IsVisible()) then return end
+      if not (M.waiting and sn:IsVisible()) then return end
       M.waiting = false
       page:RefreshSnipe()
     end

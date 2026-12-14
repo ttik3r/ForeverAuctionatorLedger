@@ -1650,8 +1650,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Speed"] = "速度"
   -- UI/MarketResults.lua
   L["24h"] = "24小时"
-  L["Trend"] = "趋势"
-  L["Price change over the range"] = "该时间范围内的价格变化"
   L["Sales minus the AH cut and deposits lost"] = "销售额减去拍卖行抽成和损失的押金"
   L["Trade goods"] = "商品"
   L["Armor"] = "护甲"
@@ -1693,9 +1691,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Pin to watchlist"] = "固定到关注列表"
   -- Market search filters, columns and category tree (FAL-448)
   L["iLvl"] = "装等"
-  L["vs"] = "对比"
   L["Market value: the 14-day median of the daily prices"] = "市场价：每日价格的 14 天中位数"
-  L["The price now against the market value: green below it, red above"] = "当前价格与市场价对比：绿色低于，红色高于"
   L["Units on the AH at the latest scan"] = "最近一次扫描时拍卖行的数量"
   L["Level %s"] = "等级 %s"
   L["iLvl %s"] = "装等 %s"
@@ -3441,4 +3437,9 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Who knows it"] = "谁会"
   L["Whole stack"] = "整组"
   L["Your item"] = "你的物品"
+  L["The item. Click a header to sort the list by it."] = "物品。点击表头可按该列排序。"
+  L["The price now, from the latest scan"] = "当前价格，来自最近一次扫描"
+  L["Price change against the last priced day before it"] = "与上一个有价格的日期相比的价格变化"
+  L["Price change over the range: green up, red down"] = "所选范围内的价格变化：绿色上涨，红色下跌"
+  L["Units you sold over the range"] = "所选范围内你售出的数量"
 end)

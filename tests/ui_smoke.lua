@@ -2317,10 +2317,10 @@ if itemRow then -- AHL-167: the Market trend, summary and footer identify the sa
     for _, key in ipairs({ "change", "net", "sold" }) do
       local b = mv.results.header.buttons[key]
       if key ~= "sold" or visible(b) then
-        check(visible(b) and b.fs:GetText():sub(-#short - 1) == "\n" .. short,
+        check(visible(b) and b.chip and b.chip:GetText() == short:upper(),
           where .. ": Market column " .. key .. " does not show the range")
-        check(b.fs:GetStringWidth() <= b:GetWidth() - 14 + 0.5 and b.fs:GetStringHeight() <= b:GetHeight(),
-          where .. ": Market column " .. key .. " header is cut off")
+        check(b.chip and b.chip:GetStringWidth() <= b:GetWidth() - 14 + 0.5,
+          where .. ": Market column " .. key .. " range is cut off")
       end
     end
   end
@@ -12372,7 +12372,7 @@ do
   end
   -- each group row shows its items' summed price change over the page's range left of the count, and follows a range pick
   -- through the range button (FAL-524); an item with under two priced days in the range is left out, and a row none
-  -- of whose items has two shows "-". The Trend column and the item header read the same rule. A range of a day or
+  -- of whose items has two shows "-". The Change column and the item header read the same rule. A range of a day or
   -- less (1d, Today, Session) holds one of Auctionator's daily prices at most, so it reads the 24h change: today's
   -- price against the last priced day before it, the 24h column's
   do
@@ -12445,17 +12445,17 @@ do
       local cells = 0
       for _, it in ipairs(items()) do
         local want = basket({ it.key }, r[2])
-        check((it.change ~= nil) == (want ~= nil), "the Trend of " .. it.key .. " at " .. r[2] .. " should be " .. (want and "a change" or "none (under two priced days)"))
+        check((it.change ~= nil) == (want ~= nil), "the Change of " .. it.key .. " at " .. r[2] .. " should be " .. (want and "a change" or "none (under two priced days)"))
         local row = rowWhere(function(d) return d == it end)
         if row then
           cells = cells + 1
-          check(plain(row.change:GetText()) == textOf(want), "the Trend cell of " .. it.key .. " at " .. r[2] .. " should read " .. textOf(want) .. ", reads " .. plain(row.change:GetText()))
+          check(plain(row.change:GetText()) == textOf(want), "the Change cell of " .. it.key .. " at " .. r[2] .. " should read " .. textOf(want) .. ", reads " .. plain(row.change:GetText()))
           if DAY[r[2]] then
-            check(row.change:GetText() == row.change24:GetText(), "the Trend cell of " .. it.key .. " at " .. r[2] .. " should read the 24h column's: " .. plain(row.change:GetText()) .. " vs " .. plain(row.change24:GetText()))
+            check(row.change:GetText() == row.change24:GetText(), "the Change cell of " .. it.key .. " at " .. r[2] .. " should read the 24h column's: " .. plain(row.change:GetText()) .. " vs " .. plain(row.change24:GetText()))
           end
         end
       end
-      check(cells >= 3, "the test needs Trend cells to read at " .. r[2] .. ", found " .. cells)
+      check(cells >= 3, "the test needs Change cells to read at " .. r[2] .. ", found " .. cells)
       local head = plain(det.changeFS:GetText() or "")
       local label, wantHead = A.UI.ShortRangeName(r[2]) .. ":", textOf(basket({ mv.sel }, r[2]))
       check(head:sub(1, #label) == label and head:sub(-#wantHead) == wantHead and (wantHead ~= "-" or not head:find("%", 1, true)),
@@ -12568,7 +12568,7 @@ do
   check(ok and mv.sortAsc, "Price should then sort low to high")
   click(res.header.buttons.price, "Price header (third)"); tickSeconds(0.2)
   check(mv.sortKey == nil and keys() == natural, "a third click should restore the list order")
-  for _, key in ipairs({ "name", "change24", "change", "sold", "net", "ilvl", "normal", "vs", "listed" }) do
+  for _, key in ipairs({ "name", "change24", "change", "sold", "net", "ilvl", "normal", "listed" }) do
     if visible(res.header.buttons[key]) then
       click(res.header.buttons[key], key .. " header"); tickSeconds(0.1); checkNoErrors("sort " .. key)
       check(mv.sortKey == key, "the " .. key .. " header did not sort")
@@ -12781,48 +12781,113 @@ do
     click(mv.buttons.groups, "Groups tab (after the filters)"); tickSeconds(0.1)
   end
 
-  -- FAL-448: the new columns: item level, normal price, price against normal, listed
+  -- FAL-448: the new columns: item level, market value, listed
   do
     -- the normal price is only worked out for rows that draw it (or a sort reads it): a window too small for the columns does not
     local w0s, h0s = win:GetSize()
     local hiddenAt
     for _, sz in ipairs({ { w0s, h0s }, { 820, 470 }, { 700, 440 } }) do
       win:SetSize(sz[1], sz[2]); tickSeconds(0.4)
-      if not (res.pos.normal or res.pos.vs) then hiddenAt = sz; break end
+      if not res.pos.normal then hiddenAt = sz; break end
     end
-    check(hiddenAt, "a small window should leave out the Normal and vs Normal columns")
+    check(hiddenAt, "a small window should leave out the Market value column")
     res:Invalidate(); mv:Refresh(); tickSeconds(0.2)
     local worked = 0
     for _, r in ipairs(items()) do if r.valued then worked = worked + 1 end end
     check(#items() > 0 and worked == 0, "no normal price should be worked out while its columns are left out, got " .. worked)
-    win:SetSize(1500, 700); tickSeconds(0.4)
+    -- the results pane is 460 wide at most, which takes five of the columns with their headers in full: widen it for the rest
+    local function widen() win:SetSize(1500, 700); tickSeconds(0.4); res.frame:SetWidth(1100); tickSeconds(0.4) end
+    widen()
     local drawn = rowWhere(function(d) return d.kind == "item" end)
     check(drawn and drawn.data.valued == true, "a window wide enough for the columns should work the normal price out for the rows it draws")
     win:SetSize(w0s, h0s); tickSeconds(0.3)
-    local withVs, shown = 0, nil
+    local withNormal, shown = 0, nil
     for _, r in ipairs(items()) do
       res.EnsureValue(r)
       if r.normal and r.price then
-        withVs = withVs + 1
-        check(math.abs(r.vs - (r.price / r.normal - 1) * 100) < 1e-6, "vs normal is not the price against the normal price: " .. tostring(r.key))
+        withNormal = withNormal + 1
         shown = shown or r
-      else
-        check(r.vs == nil, "a row without a normal price has a vs normal: " .. tostring(r.key))
       end
+      check(r.vs == nil, "a row still carries the removed vs Market value: " .. tostring(r.key))
       check(r.listed == nil or type(r.listed) == "number", "listed is no number: " .. tostring(r.key))
     end
-    check(withVs >= 3, "too few rows with a normal price: " .. withVs)
+    check(withNormal >= 3, "too few rows with a normal price: " .. withNormal)
     local w1, h1 = win:GetSize()
-    win:SetSize(1500, 700); tickSeconds(0.4)
-    check(visible(res.header.buttons.vs) and visible(res.header.buttons.sold), "the vs normal column is hidden in a wide window")
+    widen()
+    check(visible(res.header.buttons.normal) and visible(res.header.buttons.sold), "the Market value column is hidden in a wide window")
     local frame = shown and rowWhere(function(d) return d == shown end)
-    check(frame and (textOf(frame.vs) or ""):find("%%") and textOf(frame.normal) ~= "", "a row should draw its vs normal as a percent")
-    click(res.header.buttons.vs, "vs normal header"); tickSeconds(0.2)
+    check(frame and textOf(frame.normal) ~= "", "a row should draw its market value")
+    click(res.header.buttons.normal, "Market value header"); tickSeconds(0.2)
     local prev, ok = math.huge, true
-    for _, r in ipairs(items()) do if r.vs then if r.vs > prev + 1e-9 then ok = false end; prev = r.vs end end
-    check(ok and mv.sortKey == "vs" and not mv.sortAsc, "vs normal should sort high to low")
+    for _, r in ipairs(items()) do if r.normal then if r.normal > prev + 1e-9 then ok = false end; prev = r.normal end end
+    check(ok and mv.sortKey == "normal" and not mv.sortAsc, "Market value should sort high to low")
     mv.sortKey = nil; sset.marketSort = nil; mv:Refresh()
-    win:SetSize(w1, h1); tickSeconds(0.4)
+    win:SetSize(w1, h1); mv:Arrange(); tickSeconds(0.4)
+  end
+
+  -- FAL-542: one flat Change column (the price change over the range, + green and - red) instead of vs Market and Trend, and
+  -- headers that show in full: a title and a range each in a text of their own (a line break in a text that cannot wrap is
+  -- cut short by the client, "TREN..."), sized to the column, with a tooltip saying what the column means.
+  do
+    local Sk = A.UI.Skin
+    local w0s, h0s = win:GetSize()
+    check(res.header.buttons.vs == nil and res.header.buttons.change ~= nil, "the vs Market column should be gone and the Change column there")
+    for _, c in ipairs(A.UI.MarketRow.COLS) do check(c.key ~= "vs", "the Market columns still list vs Market") end
+    local function headers(where)
+      local shownCols = 0
+      for key, b in pairs(res.header.buttons) do
+        if visible(b) then
+          shownCols = shownCols + 1
+          local text = b.fs:GetText() or ""
+          check(not text:find("\n", 1, true) and not (b.chip and (b.chip:GetText() or ""):find("\n", 1, true)), where .. ": the " .. key .. " header has a line break in a text that cannot wrap")
+          check(b.fs:GetStringWidth() <= b:GetWidth() - 14 + 0.5, where .. ": the " .. key .. " header title " .. text .. " is cut off")
+          check(not b.chip or b.chip:GetStringWidth() <= b:GetWidth() - 14 + 0.5, where .. ": the " .. key .. " header range is cut off")
+        end
+      end
+      local w = {}
+      for k2, p2 in pairs(res.pos) do w[#w + 1] = k2 .. "=" .. p2.w end
+      table.sort(w)
+      check(shownCols >= 4 and visible(res.header.buttons.change) and visible(res.header.buttons.net), where .. ": the Change and Net headers should show, " .. shownCols .. " columns do in " .. res.content:GetWidth() .. " px: " .. table.concat(w, " "))
+      local change = res.header.buttons.change
+      check(change and plain(change.fs:GetText()) == A.L["Change"]:upper(), where .. ": the Change header reads " .. tostring(change and change.fs:GetText()))
+    end
+    for _, cell in ipairs({ { w0s, h0s, 0 }, { 840, 498, 0 }, { 840, 498, 4 } }) do
+      win:SetSize(cell[1], cell[2]); Sk.ApplyTextSize(cell[3]); tickSeconds(0.4)
+      headers(cell[1] .. "x" .. cell[2] .. " text " .. cell[3])
+    end
+    -- every header says what its column means
+    win:SetSize(1500, 700); Sk.ApplyTextSize(0); tickSeconds(0.4)
+    for key, b in pairs(res.header.buttons) do
+      if visible(b) then
+        local onEnter = b:GetScript("OnEnter")
+        check(onEnter ~= nil, "the " .. key .. " header has no tooltip")
+        if onEnter then
+          onEnter(b)
+          local tip = tipText()
+          check(tip ~= "", "the " .. key .. " header tooltip is empty")
+          GameTooltip:Hide()
+        end
+      end
+    end
+    local chTip = (function() res.header.buttons.change:GetScript("OnEnter")(res.header.buttons.change); local t = tipText(); GameTooltip:Hide(); return t end)()
+    check(chTip:find(A.L["Price change over the range: green up, red down"], 1, true), "the Change header tooltip should say what it means: " .. chTip)
+    -- + green, - red, 0 neutral
+    local up, down
+    for _, r in ipairs(items()) do
+      local pct = r.change and r.change.pct
+      if pct and pct > 0.05 and not up then up = r end
+      if pct and pct < -0.05 and not down then down = r end
+    end
+    for _, case in ipairs({ { up, "+", "green" }, { down, "-", "red" } }) do
+      if case[1] then
+        local row = rowWhere(function(d) return d == case[1] end)
+        local txt = row and row.change:GetText() or ""
+        check(txt:find("^|c" .. Sk.Hex(Sk.C[case[3]])) and plain(txt):sub(1, 1) == case[2], "a " .. case[3] .. " change should read " .. case[2] .. " in " .. case[3] .. ", reads " .. txt)
+      end
+    end
+    check(up or down, "the Change column needs a rising or falling item to read")
+    check(plain(A.UI.MarketRow.ChangeText({ diff = 0, pct = 0 })) == "0%" and A.UI.MarketRow.ChangeText({ diff = 0, pct = 0 }):find(Sk.Hex(Sk.C.muted), 1, true), "no change reads 0% in the muted colour")
+    win:SetSize(w0s, h0s); tickSeconds(0.3)
   end
 
   -- FAL-449: a row with other gear versions has a [+] that lists them under it
@@ -13192,7 +13257,7 @@ do
       group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
     end
     local hb = {}
-    for _, c in ipairs({ "name", "ilvl", "price", "normal", "vs", "listed", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
+    for _, c in ipairs({ "name", "ilvl", "price", "normal", "listed", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
     group("sort header", hb, res.frame)
     -- the Hist / Mkt tags on the chart's right axis keep a text line apart
     local _, fsize = Sk.Fonts.label:GetFont()

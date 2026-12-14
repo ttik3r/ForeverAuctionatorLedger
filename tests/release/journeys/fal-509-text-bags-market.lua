@@ -165,7 +165,7 @@ return {
     tip = P.hover(hdr.net)
     tipHas(P, tip, "Sales minus the AH cut and deposits lost", "Net")
     tip = P.hover(hdr.change)
-    tipHas(P, tip, "Price change over the range", "Trend")
+    tipHas(P, tip, "Price change over the range: green up, red down", "Change")
     P.unhover()
 
     P.step("Market: the chart's range note is short")

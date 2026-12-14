@@ -1381,10 +1381,6 @@ do
     eq(M.RowLevel({ kind = "item" }, fact({ ilvl = 33 })), 33, "a plain key has the item's level")
     eq(M.RowLevel({ kind = "item" }, fact({ ilvl = 0 })), nil, "an item with no level has none")
     eq(M.RowLevel({ kind = "item" }, { ilvl = 33 }), nil, "an unloaded item has no level")
-    eq(M.VsNormal(75, 100), -25, "vs normal: 25% under")
-    eq(M.VsNormal(150, 100), 50, "vs normal: 50% over")
-    eq(M.VsNormal(nil, 100), nil, "vs normal: no price")
-    eq(M.VsNormal(100, 0), nil, "vs normal: no normal price")
     -- ranges as typed
     local function range(t) local lo, hi, ok = M.ParseRange(t); return tostring(lo) .. "/" .. tostring(hi) .. "/" .. tostring(ok) end
     eq(range("10-40"), "10/40/true", "range: both bounds")

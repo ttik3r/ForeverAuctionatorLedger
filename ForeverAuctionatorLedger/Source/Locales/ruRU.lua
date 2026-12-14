@@ -1650,8 +1650,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Speed"] = "Скорость"
   -- UI/MarketResults.lua
   L["24h"] = "24 ч"
-  L["Trend"] = "Тренд"
-  L["Price change over the range"] = "Изменение цены за период"
   L["Sales minus the AH cut and deposits lost"] = "Продажи минус комиссия АН и потерянные залоги"
   L["Trade goods"] = "Хозяйственные товары"
   L["Armor"] = "Доспехи"
@@ -1693,9 +1691,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Pin to watchlist"] = "Закрепить в списке"
   -- Market search filters, columns and category tree (FAL-448)
   L["iLvl"] = "УрПр"
-  L["vs"] = "vs"
   L["Market value: the 14-day median of the daily prices"] = "Рыночная цена: медиана ежедневных цен за 14 дней"
-  L["The price now against the market value: green below it, red above"] = "Цена сейчас относительно рыночной цены: зелёный — ниже, красный — выше"
   L["Units on the AH at the latest scan"] = "Штук на АН при последнем скане"
   L["Level %s"] = "Уровень %s"
   L["iLvl %s"] = "УрПр %s"
@@ -3441,4 +3437,9 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Who knows it"] = "Кто знает"
   L["Whole stack"] = "Вся стопка"
   L["Your item"] = "Ваш предмет"
+  L["The item. Click a header to sort the list by it."] = "Предмет. Нажмите на заголовок, чтобы отсортировать список."
+  L["The price now, from the latest scan"] = "Текущая цена по последнему сканированию"
+  L["Price change against the last priced day before it"] = "Изменение цены относительно предыдущего дня с ценой"
+  L["Price change over the range: green up, red down"] = "Изменение цены за период: зелёный — рост, красный — падение"
+  L["Units you sold over the range"] = "Единиц, проданных вами за период"
 end)
