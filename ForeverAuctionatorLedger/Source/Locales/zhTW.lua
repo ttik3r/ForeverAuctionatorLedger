@@ -3430,6 +3430,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Stop warning"] = "停止刊登警告"
   L["Light Leather"] = "輕皮"
   L["Item lines"] = "物品行"
+  L["Trend"] = "趨勢"
   L["Trader"] = "商人"
   L["Vendor price"] = "商人價格"
   L["What hovering a mob you have looted shows."] = "滑鼠移到你拾取過戰利品的怪物上時顯示的內容。"

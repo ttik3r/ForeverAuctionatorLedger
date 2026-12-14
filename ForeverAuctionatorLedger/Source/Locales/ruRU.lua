@@ -3430,6 +3430,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Stop warning"] = "Предупреждение"
   L["Light Leather"] = "Легкая кожа"
   L["Item lines"] = "Строки предмета"
+  L["Trend"] = "Тренд"
   L["Trader"] = "Торговец"
   L["Vendor price"] = "Цена у торговца"
   L["What hovering a mob you have looted shows."] = "Что показывает наведение на моба, с которого вы получали добычу."

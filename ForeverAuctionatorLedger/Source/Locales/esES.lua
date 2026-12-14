@@ -3430,6 +3430,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Stop warning"] = "Aviso de parar"
   L["Light Leather"] = "Cuero ligero"
   L["Item lines"] = "Líneas de objeto"
+  L["Trend"] = "Tendencia"
   L["Trader"] = "Comerciante"
   L["Vendor price"] = "Precio de vendedor"
   L["What hovering a mob you have looted shows."] = "Lo que muestra pasar el ratón sobre un enemigo del que has obtenido botín."
