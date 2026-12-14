@@ -13,8 +13,11 @@
 --   AHLEDGER_DB.reputation[char][factionID] = standing id (1 Hated .. 8 Exalted, the client's) with each faction a recipe
 --     item needs (A.RecipeFactions): read at login and on UPDATE_FACTION (Recorder/Recipes.lua).
 -- Trainer recipes (FAL-444): the data also lists the profession spells no recipe item teaches (the trainer's), with
--- their skill-up colours, product and materials. The client's tables have no trainer skill or price, so a trainer
--- row's skill is estimated from its colours (RS.TRAINER_GAP) and it has no price.
+-- their skill-up colours, product and materials. A trainer row's skill is SkillLineAbility's MinSkillLineRank where that is
+-- a real value (FAL-498), else estimated from its colours (RS.TRAINER_GAP); the client has no trainer price.
+-- Skill-up thresholds (FAL-498): the data has yellow and grey (and orange, the skill a recipe needs, where known) for every
+-- recipe spell, recipe items' and trainer's (RS.StaticLevels): the level up planner's fallback for a recipe whose colours
+-- no profession window gave.
 -- Skill climb (FAL-446): a recipe above your best skill, or in a profession no character has, also costs the climb to its
 -- skill. RS.Climbs prices it with the level up planner (Ledger/LevelUp.lua) over the cached recipes and the trainer's;
 -- the cost is the planner's net (materials at your cost basis or market value, minus what the crafted items sell for
@@ -73,10 +76,10 @@ end
 local trainerDecoded = {}
 
 -- The static row of a trainer recipe (a profession spell no recipe item teaches), decoded: { trainer = true, spell,
--- prof, skill (an estimate: yellow - RS.TRAINER_GAP, at least 1), skillEst = true, yellow, grey, th = { yellow, grey }
--- (the colour thresholds as LevelUp.CleanThresholds reads them: green is their midpoint, orange is below yellow), out,
--- outQty, reagents = { { itemID, count } }, kind = "trainer" } or nil. No itemID and no cost: the client has neither
--- a recipe item nor the trainer's price.
+-- prof, skill (MinSkillLineRank where the data has a real one, skillEst = false; else an estimate: yellow -
+-- RS.TRAINER_GAP, at least 1, skillEst = true), yellow, grey, th = { orange (the real skill, or nil), yellow, grey } (the
+-- colour thresholds as LevelUp.CleanThresholds reads them: green is their midpoint), out, outQty, reagents = { { itemID,
+-- count } }, kind = "trainer" } or nil. No itemID and no cost: the client has neither a recipe item nor the trainer's price.
 function RS.StaticTrainer(spell)
   local D = RS.Data()
   local raw = D and D.trainer and D.trainer[spell]
@@ -84,18 +87,38 @@ function RS.StaticTrainer(spell)
   local row = trainerDecoded[spell]
   if row then return row end
   row = { trainer = true, kind = "trainer", spell = spell, prof = D.profs[raw[1]], yellow = raw[2], grey = raw[3],
-    skill = math.max(1, raw[2] - RS.TRAINER_GAP), skillEst = true, out = raw[4], outQty = raw[5], reagents = {},
-    th = { yellow = raw[2], grey = raw[3] } }
+    skill = raw[7] or math.max(1, raw[2] - RS.TRAINER_GAP), skillEst = raw[7] == nil, out = raw[4], outQty = raw[5],
+    reagents = {}, th = { orange = raw[7], yellow = raw[2], grey = raw[3] } }
   for i = 1, #raw[6], 2 do row.reagents[#row.reagents + 1] = { raw[6][i], raw[6][i + 1] } end
   trainerDecoded[spell] = row
   return row
 end
 
+local levelsDecoded, levelsDecodedFor = {}, nil
+
+-- The static skill-up thresholds of a recipe spell (the spell a recipe item teaches, or a trainer's), as
+-- LevelUp.CleanThresholds returns them: { orange (the skill it needs, nil where the data has only the placeholder),
+-- yellow, green (the midpoint), grey }, or nil for a spell the data has no colours for. One shared table per spell, do
+-- not change it.
+function RS.StaticLevels(spell)
+  local D = RS.Data()
+  if not (D and type(spell) == "number") then return nil end
+  if levelsDecodedFor ~= D then levelsDecoded, levelsDecodedFor = {}, D end
+  local th = levelsDecoded[spell]
+  if th == nil then
+    local raw, t = D.levels and D.levels[spell], D.trainer and D.trainer[spell]
+    if raw then th = A.LevelUp.CleanThresholds({ yellow = raw[1], grey = raw[2], orange = raw[3] })
+    elseif t then th = A.LevelUp.CleanThresholds({ yellow = t[2], grey = t[3], orange = t[7] }) end
+    levelsDecoded[spell] = th or false
+  end
+  return th or nil
+end
+
 local trainerPlanned, trainerPlannedFor = {}, nil
 
 -- The trainer recipes of one profession as the level up planner reads recipes (LevelUp.Plan opts.recipes: [spell] =
--- { o = product, q = units per craft, r = { { itemID, count } }, p = profession, th = { yellow, grey } (no orange: below
--- yellow every craft is orange), tr = true }), skill-up colours known without the profession window ever opened. prof
+-- { o = product, q = units per craft, r = { { itemID, count } }, p = profession, th = { orange (nil when unknown),
+-- yellow, grey } (below yellow every craft is orange), tr = true }), skill-up colours known without the profession window ever opened. prof
 -- nil: every profession. A fresh table each call; the rows inside are built once per data table and shared, do not
 -- change them.
 function RS.TrainerRecipes(prof)
@@ -351,12 +374,50 @@ end
 
 -- ## Skill climb -----------------------------------------------------------------------------------------------
 
+-- The cached recipe `rec` (keyed by its spell id) as the planner reads it: itself when it has thresholds of its own, else a
+-- copy with the static ones (RS.StaticLevels) when the data has them, and static = those thresholds (nil otherwise).
+local function withLevels(id, rec)
+  if A.LevelUp.CleanThresholds(rec.th) then return rec end
+  local static = RS.StaticLevels(id)
+  if not static then return rec end
+  local copy = {}
+  for k, v in pairs(rec) do copy[k] = v end
+  copy.th = static
+  return copy, static
+end
+
+-- The recipes of the recipe cache (cached, default Crafting.AllRecipes(db)) as LevelUp.Plan's opts.recipes reads them: a
+-- recipe with no thresholds of its own takes the static ones, so one seen only at some colours, or at none, plans
+-- exactly. A recipe whose real orange threshold is above 1 and that has no lo of its own gets it as lo, as ClimbRecipes
+-- does. A fresh table; the recipes with thresholds and no lo to add are the cache's own.
+function RS.PlanRecipes(db, cached)
+  local out = {}
+  for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
+    if type(rec) == "table" then
+      local th = A.LevelUp.CleanThresholds(rec.th)
+      local static
+      rec, static = withLevels(id, rec)
+      th = static or th
+      if rec.lo == nil and th and th.orange and th.orange > 1 then
+        local copy = {}
+        for k, v in pairs(rec) do copy[k] = v end
+        copy.lo = th.orange
+        rec = copy
+      end
+    end
+    out[id] = rec
+  end
+  return out
+end
+
 -- The recipes the planner climbs prof with: the cached recipes of the profession and the trainer's (TrainerRecipes). A
 -- cached recipe wins over a trainer recipe of the same spell, or of the same product when it has colours to plan with.
 -- A cached recipe whose orange threshold is known (the skill it is learned at), else the lowest skill a colour was seen
--- at (rec.d), gets it as lo, so the climb never crafts it below that. A trainer recipe gets its taught-at skill as lo (RS.StaticTrainer's estimate, loEst), except the
--- profession's lowest-yellow recipes, which a new character must be able to learn: lo 1 (also an estimate). Without
--- lo the plan from skill 1 would craft every recipe of the profession at once. cached: Crafting.AllRecipes(db)
+-- at (rec.d), gets it as lo, so the climb never crafts it below that. A cached recipe with no thresholds of its own gets the
+-- static ones (RS.StaticLevels): exact colours for a recipe whose colours no profession window gave. A trainer recipe gets
+-- its taught-at skill as lo (RS.StaticTrainer's skill, loEst when that is an estimate), except the profession's
+-- lowest-yellow recipes without a real skill, which a new character must be able to learn: lo 1 (also an estimate).
+-- Without lo the plan from skill 1 would craft every recipe of the profession at once. cached: Crafting.AllRecipes(db)
 -- (default), trainer: RS.TrainerRecipes() (default), given once for several professions.
 function RS.ClimbRecipes(db, prof, cached, trainer)
   local LU = A.LevelUp
@@ -364,6 +425,9 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
   for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
     if type(rec) == "table" and rec.p == prof then
       local th = LU.CleanThresholds(rec.th)
+      local static
+      rec, static = withLevels(id, rec)
+      if static then th = static end
       local lo = th and th.orange
       if not lo and type(rec.d) == "table" then -- no orange threshold: the lowest skill a colour was seen at
         for _, r in pairs(rec.d) do
@@ -389,7 +453,8 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
     if rec.p == prof and not out[spell] and not made[rec.o] then
       local copy = {}
       for k, v in pairs(rec) do copy[k] = v end
-      copy.lo, copy.loEst = rec.th.yellow <= lowest and 1 or math.max(1, rec.th.yellow - RS.TRAINER_GAP), true
+      if rec.th.orange then copy.lo = rec.th.orange
+      else copy.lo, copy.loEst = rec.th.yellow <= lowest and 1 or math.max(1, rec.th.yellow - RS.TRAINER_GAP), true end
       out[spell] = copy
     end
   end
@@ -657,7 +722,7 @@ end
 -- teaches) the same way. Rows { id = itemID (a trainer row: minus its spell id), itemID (a trainer row: its product), itemName,
 -- prof, skill, status, chars, best, who, where, source (SourceLabel), classic, kind, ah, favor, favorGold, profit, price,
 -- payback, rep (RS.Rep, a recipe item that needs a standing) }, and for a trainer row trainer = true, spell and skillEst
--- (the skill is an estimate, RS.TRAINER_GAP). status: "can" (chars = the characters with the profession at its skill),
+-- (the skill is an estimate, RS.TRAINER_GAP, when the data has no real one). status: "can" (chars = the characters with the profession at its skill),
 -- "skill" (a character has the profession, below the skill: best = { char, skill } of the highest), "new" (no character
 -- has the profession). nameOf(itemID) -> name or nil (loading); favor: RS.FavorRate, to price recipes sold for Merchant's
 -- Favor. The rows have no climb yet: RS.AddClimbs gives it to those in the All recipes scope.
@@ -723,7 +788,7 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
     if status then
       local q = RS.Quote(db, row, buy, sell, nil, nil)
       rows[#rows + 1] = { id = -spell, itemID = row.out, itemName = nameOf and nameOf(row.out) or nil, prof = row.prof,
-        skill = row.skill, skillEst = true, status = status, chars = can, best = status == "skill" and b or nil, who = who,
+        skill = row.skill, skillEst = row.skillEst, status = status, chars = can, best = status == "skill" and b or nil, who = who,
         where = RS.WhereText(row), source = RS.SourceLabel(row), classic = false, kind = "trainer", trainer = true, spell = spell,
         profit = q.profit, price = q.price, payback = q.payback }
     end

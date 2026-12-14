@@ -5255,7 +5255,8 @@ do
     check(row ~= nil, "All recipes should draw " .. what)
     return row
   end
-  local function trainerPred(d) return d.trainer and d.status == "new" end
+  local function trainerPred(d) return d.trainer and d.skillEst and d.status == "new" end
+  local function realTrainerPred(d) return d.trainer and not d.skillEst end
   local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 end
   local trainerRow, repRow = showRow(trainerPred, "a trainer recipe"), nil
   if trainerRow then
@@ -5269,6 +5270,16 @@ do
     check(tip:find(d.prof .. " ~" .. d.skill, 1, true), "the trainer recipe's tooltip should show the skill as ~" .. d.skill .. ": " .. tip)
     check(visible(GameTooltip) and tip:find("Taught by a profession trainer", 1, true) and tip:find("estimate", 1, true),
       "the trainer recipe's tooltip should say who teaches it and that the skill is an estimate: " .. tip)
+    PG.mouseMove(1, 1); tickSeconds(0.2)
+  end
+  local realRow = showRow(realTrainerPred, "a trainer recipe with a real skill")
+  if realRow then
+    local d = realRow._pgData
+    check(textOf(cellOf(realRow, skillCol)) == tostring(d.skill), "a trainer recipe with a real skill shows it without a ~: " .. tostring(textOf(cellOf(realRow, skillCol))))
+    local cx, cy = realRow:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find(d.prof .. " " .. d.skill .. ".", 1, true) and not tip:find("estimate", 1, true), "its tooltip gives the skill and no estimate note: " .. tip)
     PG.mouseMove(1, 1); tickSeconds(0.2)
   end
   repRow = showRow(repPred, "a recipe that needs standing with Timbermaw Hold")
@@ -5362,7 +5373,7 @@ do
   A.UI.Settings().learnScope = "all"; ll:Apply(); tickSeconds(0.1)
   check(not ll.list.off[climbCol], "All recipes should bring the Climb column back")
   A.UI.Settings().learnScope = nil; ll:Apply()
-  for _, r in ipairs(ll.rows) do check(not r.trainer, "Can learn now should leave the trainer recipes (their skill is an estimate) to All recipes") end
+  for _, r in ipairs(ll.rows) do check(not (r.trainer and r.skillEst), "Can learn now should leave the trainer recipes whose skill is an estimate to All recipes") end
   A.UI.Settings().learnScope = "all"; ll:Apply()
   -- the Source and Skill cells hold in every skin and at the largest text in the smallest window
   do
