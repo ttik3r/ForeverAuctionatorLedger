@@ -356,7 +356,7 @@ function Driver.new(ctx)
     elseif view.tabs and view.tabs[key] and view.tabs[key]:IsVisible() then
       P.click(view.tabs[key])
     else
-      P.slash("/fal " .. key)
+      P.slash("/fal " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
     end
   end
   -- A tab of the open Settings section by its key (Settings.TABS), clicked as a player does: its button, or the

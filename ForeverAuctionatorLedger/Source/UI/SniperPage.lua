@@ -216,14 +216,24 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   cdBtn:Hide()
   page.cooldownsButton = cdBtn
-  -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
+  -- Snipe only: Show low-trust lists the low-trust deals, hits and flips too (settings.sniperShowRisky); they are left
+  -- out by default. The label is the action the click does (Show low-trust, then Hide low-trust; a plain
+  -- button, not a lit chip, so it never reads as a state), and the tooltip spells out the state.
   local riskyBtn = S.FitWidth(S.Button(bar, L["Show low-trust"], 90, "compact", function()
     local s = UI.Settings()
     s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
-    if s.sniperView == "flips" then page:RefreshSnipe() else page:RefreshScan() end
+    page:RefreshSnipe()
   end), 90)
   riskyBtn:Hide()
   page.riskyButton = riskyBtn
+  riskyBtn:HookScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if not tip then return end
+    tip:Line(A.Trust.ShowRisky(UI.Settings()) and L["Low-trust deals are listed now. Click to hide them."]
+      or L["Low-trust deals are hidden now. Click to list them too."], "white", true)
+    tip:Show()
+  end)
+  riskyBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- Snipe, Recommended view only: Min profit (settings.sniperMinProfit, SniperPicks.MinProfit: profit per unit after the
   -- AH cut; empty = the default, 0 = any profit) and Max price (settings.sniperMaxPrice, SniperPicks.MaxPrice: price now
   -- per unit; empty = no limit) open the bar on the left. The list follows them as you type (UI.MoneyBox live). An
@@ -651,6 +661,20 @@ function UI.CreateSniperPage(parent, ctx)
   elist.frame:SetHeight(EDITOR_H)
   page.elist = elist
 
+  -- The trust of a row (Deals, scan results, Flips): "Low 23" in its level's colour; the same words as the Deals you bought
+  -- line and the detail pane.
+  local function trustText(h)
+    local t = h.trust
+    if not t then return S.Color("-", "dim") end
+    local lv = A.Trust.LEVELS[t.level]
+    return S.Color(lv.label .. " " .. t.score, lv.color)
+  end
+  -- The trust level on a tooltip: one line; the checks are in the detail pane a click opens.
+  local function trustLine(tip, t)
+    local lv = A.Trust.LEVELS[t.level]
+    tip:Line(S.Color(L["Trust: %s (%d/100). Click the row to see each check."]:format(lv.label, t.score), lv.color), "white", true)
+  end
+
   -- Recommended: SniperPicks rows, best first. Click shows the item.
   local function tagsText(r)
     local t = {}
@@ -668,13 +692,14 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "pct", title = L["% of value"], width = 72, align = "RIGHT", firstAsc = true,
       text = function(r) return S.Color(string.format("%.0f%%", r.pct * 100), "green") end },
     { key = "profit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "trustScore", title = L["Trust"], width = 66, drop = 3, align = "RIGHT", text = trustText },
     { key = "margin", title = L["Margin"], width = 62, drop = 6, align = "RIGHT",
       text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
     { key = "volume", title = L["Listed / day"], width = 76, drop = 5, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
     { key = "age", title = L["Age"], width = 60, drop = 7, align = "RIGHT", nosort = true, text = function() return L["today"] end }, -- every pick was seen today
     { key = "tags", title = "", weight = 18, nosort = true, text = tagsText },
   }
-  local plist = UI.CreateList(sn, pcols, { id = "sniper.pending", sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"),
+  local plist = UI.CreateList(sn, pcols, { id = "sniper.pending", sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"), minFlex = 330,
     dropAnySize = true,
     isSelected = function(r) return page:IsSelected("pick", r) end,
     onSort = function() page:RefreshSnipe() end,
@@ -692,6 +717,7 @@ function UI.CreateSniperPage(parent, ctx)
       end
       local keep = A.Targets.SniperKeep(A.DB.Get(), r.itemID, time())
       tip:Line(L["You hold %d%s."]:format(r.held, keep and L["; the buy list stops at %d"]:format(keep) or ""), nil, true)
+      if r.trust then trustLine(tip, r.trust) end
       tip:Line(L["The listing may be gone. Scan checks it live."], "dim", true)
     end,
     emptyText = "" })
@@ -945,17 +971,6 @@ function UI.CreateSniperPage(parent, ctx)
   local function pctText(h)
     local good = h.unitPrice <= h.threshold
     return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
-  end
-  local function trustText(h)
-    local t = h.trust
-    if not t then return S.Color("-", "dim") end
-    local lv = A.Trust.LEVELS[t.level]
-    return S.Color(lv.label .. " " .. t.score, lv.color)
-  end
-  -- The trust level on a tooltip: one line; the checks are in the detail pane a click opens.
-  local function trustLine(tip, t)
-    local lv = A.Trust.LEVELS[t.level]
-    tip:Line(S.Color(L["Trust: %s (%d/100). Click the row to see each check."]:format(lv.label, t.score), lv.color), "white", true)
   end
   local rcols = {
     { key = "rank", title = L["#"], width = 30, align = "RIGHT", firstAsc = true,
@@ -1251,7 +1266,6 @@ function UI.CreateSniperPage(parent, ctx)
     local hits, hidden, small = list2.rows, list2.hidden or 0, list2.small or 0
     local smallText = small > 0 and L["%d under Min profit %s hidden"]:format(small, U.CoinsShort(list2.minProfit)) or nil
     local showRisky = A.Trust.ShowRisky(UI.Settings())
-    riskyBtn:SetSelected(showRisky)
     riskyBtn:SetLabel(showRisky and L["Hide low-trust"] or L["Show low-trust"])
     local clock = time()
     for _, h in ipairs(hits) do
@@ -1318,6 +1332,7 @@ function UI.CreateSniperPage(parent, ctx)
           { term = L["Min profit"], text = L["profit per unit (empty: %s)."]:format(U.CoinsShort(Picks.DEFAULT_MIN_PROFIT)) },
           { term = L["Max price"], text = L["price now per unit (empty: no limit)."] },
           L["Both narrow Deals as you type."],
+          { term = L["Trust"], text = L["read for each deal; Show low-trust lists the low-trust ones too."] },
         } },
         { heading = L["Clicks"], rows = {
           { key = "right", text = L["open the item menu"] },
@@ -1363,19 +1378,21 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, elist.sortKey, elist.sortAsc)
   end
 
-  -- Recommended rows: a copy of SniperPicks.Compute at the Max price (rows above it go before Compute's limit, so
-  -- cheap deals ranked low still show), sorted by the header. Rows under a Min profit raised since the last walk go at
-  -- once (the walk at the new minimum follows); a lowered one brings its rows when that walk is done. Also returns the
-  -- rows waiting on that walk.
+  -- Recommended rows: a copy of SniperPicks.Shown at the Max price (rows above it go before Compute's limit, so cheap
+  -- deals ranked low still show), each with its trust, sorted by the header. Shown leaves the low-trust ones out unless
+  -- Show low-trust is on (settings.sniperShowRisky), the one rule of the list, the chime and the cards. Rows under a Min
+  -- profit raised since the last walk go at once (the walk at the new minimum follows); a lowered one brings its rows when
+  -- that walk is done. Also returns the rows waiting on that walk and how many low-trust deals were left out.
   function page:PickRows()
     local s = UI.Settings()
     local maxP = Picks.MaxPrice(s)
-    local all, st = Picks.Compute(maxP and { maxPrice = maxP } or nil)
+    local all, st, hidden = Picks.Shown(maxP and { maxPrice = maxP } or nil)
     local minP = Picks.MinProfit(s)
     local rows, waiting = {}, 0
     for _, r in ipairs(all) do
       if r.profit < minP then waiting = waiting + 1
       else
+        r.trustScore = r.trust and r.trust.score or -1
         r.itemName = M.NameOf(r.itemID)
         if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
         r.link = linkOf(r.itemID)
@@ -1383,7 +1400,7 @@ function UI.CreateSniperPage(parent, ctx)
         rows[#rows + 1] = r
       end
     end
-    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st, waiting
+    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st, waiting, hidden
   end
 
   -- Min profit and Max price show on Recommended alone; a box you are typing in keeps its text. True when the saved
@@ -1418,8 +1435,8 @@ function UI.CreateSniperPage(parent, ctx)
     if changed then self:ArrangeBar() end
     local rows = self:EditorRows()
     self.entries = rows
-    local picks, st, waiting = self:PickRows()
-    self.picks = picks
+    local picks, st, waiting, hiddenDeals = self:PickRows()
+    self.picks, self.hiddenDeals = picks, hiddenDeals
     picksChip:SetLabel(L["Deals (%d)"]:format(#picks))
     listChip:SetLabel(L["My list (%d)"]:format(#rows))
     picksChip.fit(); listChip.fit()
@@ -1445,9 +1462,17 @@ function UI.CreateSniperPage(parent, ctx)
     self:SnipeInfo()
     if lv then elist:SetRows(rows) elseif not fv then
       plist:SetRows(picks)
-      if st.over > 0 and #picks == 0 and waiting == 0 then
-        plist:SetEmptyText(L["No deals at or under your Max price: %d hidden."]:format(st.over) .. "\n"
-          .. L["Current Max price: %s"]:format(U.CoinsShort(Picks.MaxPrice(s))))
+      -- nothing listed for the Max price and/or the low-trust ones left out: say each, with its count
+      local over = st.over > 0 and #picks == 0 and waiting == 0
+      local risky = hiddenDeals > 0 and #picks == 0 and waiting == 0 and not st.pending
+      if over or risky then
+        local lines = {}
+        if over then
+          lines[#lines + 1] = L["No deals at or under your Max price: %d hidden."]:format(st.over) .. "\n"
+            .. L["Current Max price: %s"]:format(U.CoinsShort(Picks.MaxPrice(s)))
+        end
+        if risky then lines[#lines + 1] = L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(hiddenDeals) end
+        plist:SetEmptyText(table.concat(lines, "\n"))
       else
         plist:SetEmptyText(picksEmpty(st, waiting > 0))
       end
@@ -1521,7 +1546,7 @@ function UI.CreateSniperPage(parent, ctx)
   local planView = UI.CreatePlanView(f, ctx, {
     crafts = function() return page:PlanCrafts() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
-    picks = function() return (A.SniperPicks.Compute()) end,
+    picks = function() return (A.SniperPicks.Shown()) end,
     searched = function() return Sn.Searched() end,
     de = function() return (A.DEDeals.Compute({ plan = true })) end,
     vendor = function() return (A.VendorDeals.Compute({})) end,

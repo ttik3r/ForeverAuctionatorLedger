@@ -201,6 +201,48 @@ return function(A, eq, fresh, NOW)
   eq(out.deals.lots, 0, "DE buy: not a calibration deal"); eq(out.levels.medium.lots, 0, "DE buy: not in its trust level")
   classes[14] = nil
 
+  -- ## Stock you no longer hold is not stuck (FAL-531): units bought and then used up (crafted, vendored, mailed on) were
+  -- never resold, and a record that counts them as stuck reads "resold 0 of 100" for every crafter. Only the units still
+  -- held (opts.heldOf; the inventory when it has any) can be stuck, taken from the newest lots first.
+  fresh(); db = A.DB.Get()
+  buy(40, T0, 10, 1000); buy(40, T0 + DAY, 10, 1000)      -- 20 bought, none resold
+  buy(41, T0, 4, 400); buy(41, T0 + DAY, 4, 400); buy(41, T0 + 2 * DAY, 4, 400); sell(41, T0 + 5 * DAY, 4, 800, 40) -- 12 bought, 4 resold
+  buy(42, T0, 5, 500, { level = "low", profit = 30 })   -- a Sniper deal, never resold
+  A.Data.Changed()
+  local heldNow = { [40] = 4, [41] = 0, [42] = 0 }
+  local heldOpts = { classOf = classOf, heldOf = function(id) return heldNow[id] or 0 end }
+  out = O.Get(db, NOW, heldOpts)
+  eq(out.items[40].stuck, 4, "only the units still held are stuck")
+  eq(out.items[40].bought, 20, "the units bought stay counted")
+  eq(out.items[40].pending, 0, "the units used up are no pending stock either")
+  near(out.items[40].share, 0, "what is held and unsold is all that counts against the share")
+  eq(out.items[41].stuck, 0, "an item you hold none of has nothing stuck"); near(out.items[41].share, 1, "its resold units are its whole share")
+  eq(out.levels.low.stuck, 0, "the calibration counts only held units as stuck too")
+  eq(out.levels.low.bought, 5, "the calibration still counts the units bought")
+  eq(O.Record(42, NOW, { db = db, classOf = classOf, heldOf = heldOpts.heldOf }).share, nil, "nothing held and nothing resold: no share to judge")
+  local r42 = T.Assess((function() local ctx = T.Build({}, nil, NOW, A.Market.Day0(), nil, nil)
+    ctx.record = O.Record(42, NOW, { db = db, classOf = classOf, heldOf = heldOpts.heldOf }); return ctx end)(), 500, 0.05)
+  local rc
+  for _, ck in ipairs(r42.checks) do if ck.check == "record" then rc = ck end end
+  eq(rc and rc.status, "unknown", "a record of used-up stock is unknown, not a warning")
+  eq(rc and rc.points, 0, "and takes no points")
+  -- the units held are the newest ones: a lot older than STUCK_DAYS keeps its held units, a young lot stays pending
+  fresh(); db = A.DB.Get()
+  buy(43, T0, 10, 1000); buy(43, NOW - DAY, 10, 1000)
+  A.Data.Changed()
+  out = O.Get(db, NOW, { classOf = classOf, heldOf = function() return 12 end })
+  eq(out.items[43].pending, 10, "the newest lot, held, is pending"); eq(out.items[43].stuck, 2, "the rest of the held units come from the older lot")
+  -- without heldOf the inventory decides, and with no inventory recorded at all nothing is capped
+  fresh(); db = A.DB.Get()
+  buy(44, T0, 10, 1000); buy(45, T0, 10, 1000)
+  A.Data.Changed()
+  eq(O.Get(db, NOW, { classOf = classOf }).items[44].stuck, 10, "no inventory recorded: every unsold old unit stays stuck")
+  db.inv = { ["Hero-Realm"] = { bags = { [44] = 3 }, t = {} } }
+  A.Data.Changed(); A.Inventory.rev = A.Inventory.rev + 1
+  out = O.Get(db, NOW, { classOf = classOf })
+  eq(out.items[44].stuck, 3, "with an inventory, only the units in it are stuck"); eq(out.items[45].stuck, 0, "an item missing from it has none")
+  db.inv = nil
+
   -- ## Trust "your record" check --------------------------------------------------------------------
   fresh(); db = A.DB.Get()
   for i = 1, 3 do

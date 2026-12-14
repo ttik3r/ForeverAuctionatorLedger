@@ -96,11 +96,17 @@ local USAGE = {
   L["/fal bug: report a bug"],
 }
 
+-- The page words of /fal services: Overview, the services' pages, Disenchanting.
+local function pageWords()
+  local out = {}
+  for _, p in ipairs(A.Services.PAGES) do out[#out + 1] = p end
+  out[#out + 1] = "disenchanting"
+  return out
+end
+
 local function usage()
   for _, line in ipairs(USAGE) do A.Print(line) end
-  local keys = {}
-  for _, h in ipairs(A.UI and A.UI.Helpers and A.UI.Helpers.LIST or {}) do keys[#keys + 1] = h.key end
-  A.Print(L["/fal helpers [<helper>]: the Helpers tab, or that helper's own window (%s)"]:format(table.concat(keys, ", ")))
+  A.Print(L["/fal services [<page>]: the Services tab, or that page's own window (%s)"]:format(table.concat(pageWords(), ", ")))
 end
 
 -- /fal new without a window: the newest release's notes in chat.
@@ -126,13 +132,16 @@ local function handler(msg)
     if page then page:SetMode("plan") else A.Print(L["window not available"]) end
   elseif cmd == "sniper" or cmd == "goldmaking" or cmd == "plan" then
     A.Print(A.Mode.OffHint()) -- never flips the mode silently
-  elseif cmd == "helpers" then
+  elseif cmd == "services" then
     if not A.Modules.On("helpers") then return A.Modules.Tell("helpers") end
     if arg == "" then
       if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("helpers")) then return A.Print(L["window not available"]) end
-      if A.Mode.Pro() then A.Print(L["Helpers is a Ledger tab: it opens here without one; /fal pro off shows it in the tab row."]) end
+      if A.Mode.Pro() then A.Print(L["Services is a Ledger tab: it opens here without one; /fal pro off shows it in the tab row."]) end
     elseif A.UI and A.UI.ToggleHelperWindow then
-      A.UI.ToggleHelperWindow(arg:lower())
+      local word = arg:lower()
+      if word == "disenchanting" then A.UI.ToggleHelperWindow("disenchanting")
+      elseif A.Services.PageLabel(word) or word == "overview" then A.UI.ToggleHelperWindow("services", word)
+      else A.Print(L["No page called %s. Pages: %s"]:format(arg, table.concat(pageWords(), ", "))) end
     else
       A.Print(L["window not available"])
     end

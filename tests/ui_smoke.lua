@@ -354,7 +354,7 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has eight tabs, Farming after Activity, Crates and Helpers between Market and Bags; trading navigation is separate.
+-- The Ledger nav has eight tabs, Farming after Activity, Crates and Services between Market and Bags; trading navigation is separate.
 do
   local order, last = { "ledger", "activity", "farming", "market", "crates", "helpers", "bags", "stats" }, -1
   for _, key in ipairs(order) do
@@ -1639,7 +1639,7 @@ end
 do
   goTo("Ledger", "ledger")
   local prev = -1
-  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Helpers", "Bags", "Stats" }) do
+  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Services", "Bags", "Stats" }) do
     local b = visibleButton(label)
     check(b, "Ledger nav tab " .. label .. " is missing")
     local l = b and b:GetRect()
@@ -2935,10 +2935,10 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       local cfg = A.Tooltip.Config()
       local function hover() linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
         local t = tipText(); GameTooltip:Hide(); return t end
-      cfg.listRows, cfg.lines.sold = true, "always"
+      cfg.listRows, cfg.lines.sold, cfg.lines.sellThrough = true, "always", "always"
       local on = hover()
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
-      check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row by default: " .. on)
+      check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row with its line on: " .. on)
       check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
       cfg.lines.sellThrough = "off"
       check(not hover():find("Your postings", 1, true), "Your postings stays with its line off")
@@ -4164,30 +4164,88 @@ do
     click(dp.picksChip, "Deals"); tickSeconds(0.2); checkNoErrors("sniper flips back")
     check(db.settings.sniperView == nil and dp.plist.frame:IsShown() and not dp.flist.frame:IsShown(), "Deals chip did not leave Flips")
     check(not dp.detail.frame:IsShown() and dp.sel == nil, "leaving Flips should close a Flips row's pane")
-    do -- a Deals row: the Margin and Age columns, and the pane with a trust read for it
-      local SP = A.SniperPicks
+    do -- a Deals row: low-trust deals are left out until Show low-trust (FAL-531); the Trust, Margin and Age columns; the pane
+      local SP, T = A.SniperPicks, A.Trust
       local computeKept = SP.Compute
-      SP.Compute = function()
+      local cut = A.Sniper.Cut()
+      SP.Compute = function() -- a bait deal (7% of the usual price) and an ordinary one
         return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
-          profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } }, { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
-          notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 1 }
+          profit = A.Market.AfterCut(130000, nil, cut) - 10000, days = 14, held = 0, score = 120000 },
+          { itemID = 2592, key = "2592", current = 70000, safe = 100000, value = 100000, volume = 20, pct = 0.7,
+            profit = A.Market.AfterCut(100000, nil, cut) - 70000, days = 14, held = 0, score = 100 } },
+          { seen = 2, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0,
+          notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 2 }
       end
+      local s = A.DB.Get().settings
+      local riskyKept = s.sniperShowRisky
+      s.sniperShowRisky = nil
       dp:RefreshSnipe(); tickSeconds(0.2)
-      local pick = dp.picks[1]
-      check(pick, "the stubbed deal should be recommended")
+      local function lowIn(rows) local n = 0 for _, r in ipairs(rows) do if r.trust and r.trust.level == "low" then n = n + 1 end end return n end
+      local function deal(id) for _, r in ipairs(dp.picks) do if r.itemID == id then return r end end end
+      -- by default: the low-trust deals are not listed and not counted
+      check(lowIn(dp.picks) == 0 and #dp.picks < 2 and deal(2589) == nil, "Deals: the bait deal (Trust Low) should be hidden by default, got " .. #dp.picks .. " rows")
+      check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(#dp.picks), "Deals (N) should count only the deals shown, got " .. tostring(textOf(dp.picksChip)))
+      check(dp.hiddenDeals and dp.hiddenDeals >= 1, "Deals: the hidden low-trust deals should be counted")
+      check(visibleButton("Show low-trust") and not visibleButton("Hide low-trust"), "Deals: the toggle should offer Show low-trust while they are hidden")
+      if #dp.picks == 0 then
+        check((dp.plist.empty:GetText() or ""):find(A.L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(dp.hiddenDeals), 1, true)
+          and visible(dp.plist.empty), "Deals: an empty list should say how many low-trust deals are hidden")
+      end
+      local before = #dp.picks
+      click(visibleButton("Show low-trust"), "Show low-trust on Deals"); tickSeconds(0.2); checkNoErrors("deals show low-trust")
+      local pick = deal(2589)
+      check(#dp.picks == 2 and pick and pick.trust and pick.trust.level == "low" and pick.trust.score < 40,
+        "Deals: Show low-trust should list the low-trust bait deal, got " .. #dp.picks .. " rows")
+      check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(2) and dp.hiddenDeals == 0, "Deals (N) should count the low-trust deals too once shown")
+      check(visibleButton("Hide low-trust") and not visibleButton("Show low-trust"), "Deals: the label should flip to Hide low-trust")
       if pick then
         local pt = visibleTexts()
+        local lv = T.LEVELS[pick.trust.level]
+        check(pt:find("TRUST", 1, true) and pt:find(lv.label .. " " .. pick.trust.score, 1, true),
+          "Deals: the Trust column should read '" .. lv.label .. " " .. pick.trust.score .. "' like the detail pane: " .. pt)
         check(pt:find("MARGIN", 1, true) and pt:find("AGE", 1, true), "Deals: the Margin and Age columns are missing")
         check(pt:find(string.format("%+.0f%%", pick.margin * 100), 1, true), "Deals: the margin of the first row is not drawn")
+        -- the pane reads the same trust as the list cell
         click(rowWhere(function(d) return d == pick end), "recommended row"); tickSeconds(0.3); checkNoErrors("sniper pick detail")
         check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "pick", "clicking a Deals row should open its detail pane")
         pt = visibleTexts()
         check(pt:find("Lowest listing", 1, true) and pt:find("Price age", 1, true) == nil and pt:find("Trust:", 1, true), "Deals: the pane lines are missing: " .. pt)
+        check(pt:find(string.format("(%d/100)", pick.trust.score), 1, true), "Deals: the pane should show the same trust score as the list: " .. pt)
         check(pt:find("Market value", 1, true) and pt:find("Safe price net of the", 1, true), "Deals: the pane should name the usual and the safe price")
         click(dp.listChip, "My list"); tickSeconds(0.2)
         check(not dp.detail.frame:IsShown(), "switching view should close a Deals row's pane")
         click(dp.picksChip, "Deals"); tickSeconds(0.2)
+        -- the Trust header sorts the deals: lowest first, then highest first
+        local hdr
+        for i, c in ipairs(dp.plist.columns) do if c.key == "trustScore" and not dp.plist.off[i] then hdr = dp.plist.headers[i] end end
+        check(hdr and hdr:IsVisible(), "Deals: the Trust header should be drawn and clickable")
+        if hdr then
+          click(hdr, "Trust header"); tickSeconds(0.2)
+          local a, b = dp.picks[1], dp.picks[2]
+          local desc = a.trustScore >= b.trustScore
+          click(hdr, "Trust header again"); tickSeconds(0.2)
+          check(dp.plist.sortKey == "trustScore" and (dp.picks[1].trustScore >= dp.picks[2].trustScore) ~= desc or a.trustScore == b.trustScore,
+            "Deals: the Trust header should sort by trust, both ways")
+        end
       end
+      -- a second click hides them again
+      click(visibleButton("Hide low-trust"), "Hide low-trust on Deals"); tickSeconds(0.2); checkNoErrors("deals hide low-trust")
+      check(#dp.picks == before and deal(2589) == nil and visibleButton("Show low-trust"), "Deals: Hide low-trust should take the low-trust deals away again")
+      check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(before), "Deals (N) should drop the hidden deals again")
+      -- nothing listed with both a Max price and the low-trust deals hidden: the empty list says both, with their counts
+      do
+        local two, maxKept = SP.Compute, s.sniperMaxPrice
+        SP.Compute = function() local r, st = two(); st.over = 3; return { r[1] }, st end
+        s.sniperMaxPrice = 5000
+        dp:RefreshSnipe(); tickSeconds(0.2)
+        local et = dp.plist.empty:GetText() or ""
+        check(#dp.picks == 0 and visible(dp.plist.empty) and et:find(A.L["No deals at or under your Max price: %d hidden."]:format(3), 1, true)
+          and et:find(A.L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(1), 1, true),
+          "Deals: with a Max price and low-trust deals hidden the empty list should say both counts, reads: " .. et)
+        SP.Compute, s.sniperMaxPrice = two, maxKept
+        dp:RefreshSnipe(); tickSeconds(0.2)
+      end
+      s.sniperShowRisky = riskyKept
       SP.Compute = computeKept
       dp:RefreshSnipe()
     end
@@ -4270,6 +4328,10 @@ do
     rec(db.purchases, { t = t0, itemID = 99001, itemName = "Test Deal Herb", qty = 4, price = 400, unit = 100, snipe = { level = "high", score = 80, profit = 40 } })
     rec(db.sales, { t = t0 + 86400, itemID = 99001, itemName = "Test Deal Herb", qty = 4, gross = 800, cut = 40 })
     rec(db.purchases, { t = t0, itemID = 99002, itemName = "Test Stuck Ore", qty = 2, price = 400, unit = 200, snipe = { level = "low", score = 20, profit = 30 } })
+    -- the ore is still in a bag: only units held can be stuck (FAL-531)
+    local invKept = db.inv
+    db.inv = { [A.Util.Char()] = { bags = { [99002] = 2 }, bank = {}, mail = {} } }
+    A.Inventory.rev = A.Inventory.rev + 1
     A.Data.Changed(); dp:RefreshSnipe(); tickSeconds(0.2); checkNoErrors("calibration")
     local txt = visibleTexts()
     check(txt:find("Deals you bought: 2", 1, true) and txt:find("realised vs expected", 1, true), "calibration line missing")
@@ -4289,6 +4351,8 @@ do
       local list, r = added[i][1], added[i][2]
       for j = #list, 1, -1 do if list[j] == r then table.remove(list, j) end end
     end
+    db.inv = invKept
+    A.Inventory.rev = A.Inventory.rev + 1
     A.Data.Changed(); dp:RefreshSnipe()
   end
   -- AH open: a full scan with stubbed search results, one search per click
@@ -8071,7 +8135,7 @@ do
           for _, c in ipairs({ f:GetChildren() }) do
             if c.help == nil and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" and c.text then
               for label in pairs(want) do
-                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, trend, volatility, volume and your sales."]
+                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."]
                   or label == A.L["Trend threshold (%)"] and A.L["The change in percent from which the trend reads rising or falling."]
                   or A.L["Fewer units than this on the AH, on average, count as low supply."]) then want[label] = true end
               end
@@ -8605,7 +8669,7 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
--- FAL-490: the Helpers tab in Ledger mode, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
+-- FAL-490: the Services tab in Ledger mode, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
 -- the range and the character picked in Filters; Pop out opens the same helper in its own window, which Escape, its close
 -- button, the slash command, the key binding, the minimap menu and the Disenchant helper's History button reach too.
 do
@@ -8626,39 +8690,55 @@ do
   local function value(inst, i) return plain(inst.tiles[i].value:GetText()) end
 
   -- Ledger mode: a tab between Crates and Bags. Goblinomics: no tab (its row has no room at the default 960 px, and the
-  -- eleven tabs it has stay whole); /fal helpers opens the page there, says it is a Ledger-mode tab, with the range and
+  -- eleven tabs it has stay whole); /fal services opens the page there, says it is a Ledger-mode tab, with the range and
   -- Filters as on the tab.
   local w0, h0 = win:GetSize()
   win:SetSize(960, h0); tickSeconds(0.3)
   for _, pro in ipairs({ true, false }) do
-    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle (Helpers)"); tickSeconds(0.3) end
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle (Services)"); tickSeconds(0.3) end
     local mode = pro and "Goblinomics" or "Ledger mode"
     if pro then
-      check(not visibleButton("Helpers") and visibleButton("Bags") and visibleButton("Stats") and not visible(view.tradeFlow.more),
-        "Goblinomics at the default width: no Helpers tab, and the row keeps Bags and Stats without a More menu")
+      check(not visibleButton("Services") and visibleButton("Bags") and visibleButton("Stats") and not visible(view.tradeFlow.more),
+        "Goblinomics at the default width: no Services tab, and the row keeps Bags and Stats without a More menu")
       local oldPrint, printed = A.Print, {}
       A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
-      PG.slash("/fal helpers")
+      PG.slash("/fal services")
       A.Print = oldPrint
-      check((printed[1] or ""):find("Ledger tab", 1, true), "/fal helpers in Goblinomics names it a Ledger tab, got " .. tostring(printed[1]))
+      check((printed[1] or ""):find("Ledger tab", 1, true), "/fal services in Goblinomics names it a Ledger tab, got " .. tostring(printed[1]))
     else
-      local crates, helpers, bags = visibleButton("Crates"), visibleButton("Helpers"), visibleButton("Bags")
+      local crates, helpers, bags = visibleButton("Crates"), visibleButton("Services"), visibleButton("Bags")
       check(crates and helpers and bags and helpers:GetLeft() > crates:GetLeft() and helpers:GetLeft() < bags:GetLeft(),
-        mode .. ": Helpers should sit between Crates and Bags")
-      click(helpers, mode .. " Helpers tab")
+        mode .. ": Services should sit between Crates and Bags")
+      click(helpers, mode .. " Services tab")
     end
-    tickSeconds(0.3); checkNoErrors(mode .. " Helpers tab")
-    check(view.page == "helpers" and visible(view.pages.helpers.frame), mode .. ": Helpers did not open the Helpers page, got " .. tostring(view.page))
-    check(visible(view.rangeDrop) and visible(view.filters), mode .. ": Helpers follows the range and Filters")
+    tickSeconds(0.3); checkNoErrors(mode .. " Services tab")
+    check(view.page == "helpers" and visible(view.pages.helpers.frame), mode .. ": Helpers did not open the Services page, got " .. tostring(view.page))
+    check(visible(view.rangeDrop) and visible(view.filters), mode .. ": Services follows the range and Filters")
   end
   local hp = view.pages.helpers
-  local de = hp.instances.disenchanting
-  check(de and visible(de.frame) and hp.switch.disenchanting and hp.switch.disenchanting.selected and visible(hp.popButton),
-    "the Helpers tab should show the Disenchanting helper, picked in the switch, with Pop out")
+  -- one row of pages, no section switch: the tab reads Services, the row Overview ... Disenchanting, and clicks switch pages
+  local sv = hp.instances.services
+  check(visibleButton("Services") and not visibleButton("Helpers"), "the tab row should read Services, not Helpers")
+  check(sv and visible(sv.frame) and not hp.switch and sv.page == "overview" and visible(hp.popButton), "the Services tab should open on Overview, with Pop out")
+  do
+    local row = {}
+    for _, key in ipairs(sv.pages) do row[#row + 1] = textOf(sv.pageTabs[key]) end
+    local text = table.concat(row, ",")
+    check(text:match("^Overview,") and text:match(",Disenchanting$"), "the page row should run Overview ... Disenchanting, got " .. text)
+    check(sv.pageTabs.disenchanting and visible(sv.pageTabs.disenchanting), "Disenchanting should be one of the row's buttons")
+  end
+  click(sv.pageTabs.disenchanting, "Disenchanting page"); tickSeconds(0.3)
+  local de = sv.disenchanting
+  check(sv.page == "disenchanting" and de and visible(de.frame) and sv.pageTabs.disenchanting.selected and not visible(sv.tiles[1]),
+    "the Disenchanting page should show the Disenchanting helper, picked in the row")
+  check(UIx.Settings().servicesPage == "disenchanting" and UIx.Settings().helpersTab == nil, "the picked page is remembered as servicesPage")
+  click(sv.pageTabs.overview, "Overview page"); tickSeconds(0.3)
+  check(sv.page == "overview" and not visible(de.frame) and visible(sv.tiles[1]), "Overview should replace Disenchanting in the same row")
+  click(sv.pageTabs.disenchanting, "Disenchanting page again"); tickSeconds(0.3)
   -- one (?) on the switch row, left of Pop out, with the picked helper's help (FAL-530)
   check(visible(hp.helpButton) and hp.helpButton:GetRight() <= hp.popButton:GetLeft() and math.abs(hp.helpButton:GetTop() - hp.popButton:GetTop()) < 2,
-    "the Helpers (?) should sit on the switch row, left of Pop out")
-  check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Helpers (?) should show the Disenchanting help")
+    "the Services (?) should sit on the top row, left of Pop out")
+  check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Services (?) should show the Disenchanting help")
   pickRange("7 days")
   check(value(de, 1) == "2", "7 days: two disenchants, got " .. value(de, 1))
   check(value(de, 2) == coins(cut(2000) + cut(5000)), "7 days: Materials got is the worth then, got " .. value(de, 2))
@@ -8680,9 +8760,9 @@ do
     PG.mouseMove(2, 2)
   end
   -- one character: the cast from before characters were recorded drops out
-  click(menuEntry(openMenu(view.filters, "Filters (Helpers)"), me), "filter " .. me); tickSeconds(0.3)
+  click(menuEntry(openMenu(view.filters, "Filters (Services)"), me), "filter " .. me); tickSeconds(0.3)
   check(value(de, 1) == "2", "one character: only the casts recorded with it, got " .. value(de, 1))
-  click(menuEntry(openMenu(view.filters, "Filters (Helpers again)"), "All characters"), "filter all characters"); tickSeconds(0.3)
+  click(menuEntry(openMenu(view.filters, "Filters (Services again)"), "All characters"), "filter all characters"); tickSeconds(0.3)
   checkNoErrors("Disenchanting helper on the tab")
 
   -- Pop out: the same numbers in a window of its own, which follows the range picked in the main window
@@ -8713,10 +8793,10 @@ do
     check(hw:IsShown(), "the key binding should open the window")
     if hw.CloseButton then click(hw.CloseButton, "helper window close button") else AHLedger_ToggleHelper("disenchanting") end
     check(not hw:IsShown(), "the close button should close the window")
-    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
-    check(hw:IsShown(), "/fal helpers disenchanting should open the window")
-    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
-    check(not hw:IsShown(), "/fal helpers disenchanting again should close it")
+    PG.slash("/fal services disenchanting"); tickSeconds(0.2)
+    check(hw:IsShown(), "/fal services disenchanting should open the window")
+    PG.slash("/fal services disenchanting"); tickSeconds(0.2)
+    check(not hw:IsShown(), "/fal services disenchanting again should close it")
     local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu (helpers)"), "Disenchanting")
     check(entry, "the minimap menu lacks Disenchanting")
     if entry then PG.clickFrame(entry); tickSeconds(0.2) end
@@ -8736,24 +8816,24 @@ do
     A.Modules.Set("disenchant", false); tickSeconds(0.3)
     check(not hw:IsShown(), "the Disenchanting window should close with the Disenchant module off")
     A.UI.OpenPage("helpers"); tickSeconds(0.3)
-    check(view.page == "helpers" and not visible(hp.switch.disenchanting) and hp.instances.services and visible(hp.instances.services.frame),
-      "Disenchant off: the tab drops Disenchanting and shows the Services helper")
+    check(view.page == "helpers" and not visible(sv.pageTabs.disenchanting) and sv.page == "overview" and visible(sv.frame),
+      "Disenchant off: the row drops Disenchanting and shows Overview")
     A.Modules.Set("disenchant", true); tickSeconds(0.3)
   end
-  PG.slash("/fal helpers"); tickSeconds(0.3)
-  check(view.page == "helpers" and visible(de.frame), "/fal helpers should open the Helpers tab")
+  PG.slash("/fal services"); tickSeconds(0.3)
+  check(view.page == "helpers" and visible(de.frame), "/fal services should open the Services tab")
   A.Modules.Set("helpers", false); tickSeconds(0.3)
-  check(not visibleButton("Helpers") and view.page ~= "helpers", "Helpers module off: the tab goes")
+  check(not visibleButton("Services") and view.page ~= "helpers", "Services module off: the tab goes")
   A.Modules.Set("helpers", true); tickSeconds(0.3)
-  check(visibleButton("Helpers"), "Helpers module on: the tab returns")
+  check(visibleButton("Services"), "Services module on: the tab returns")
   db.destroys, M.FairPrice, UIx.state.char = saved.destroys, saved.fair, saved.char
   UIx.SetRange(saved.range)
   win:SetSize(w0, h0)
   A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
-  checkNoErrors("Helpers")
+  checkNoErrors("Services")
 end
 
--- FAL-284: the Services helper, picked in the Helpers tab's switch: tips tied to services in the range, the enchant price
+-- FAL-284: the Services helper, picked in the Services tab's switch: tips tied to services in the range, the enchant price
 -- list with Your tip typed in and the tick, and Post to Trade (one message per press, only to the Trade channel); Pop out
 -- shows the same numbers in its own window.
 do
@@ -8789,11 +8869,11 @@ do
   if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
   A.UI.OpenPage("helpers"); tickSeconds(0.3)
   local hp = view.pages.helpers
-  check(hp and hp.switch.services, "the Helpers switch should offer Services")
-  if hp and hp.switch.services then
-    click(hp.switch.services, "Services in the Helpers switch"); tickSeconds(0.3); checkNoErrors("Services helper")
-    local sv = hp.instances.services
-    check(sv and visible(sv.frame) and hp.switch.services.selected, "the Services switch should show the Services helper")
+  local sv = hp and hp.instances.services
+  check(sv and sv.pageTabs.overview, "the Services row should offer Overview")
+  if sv and sv.pageTabs.overview then
+    click(sv.pageTabs.overview, "Overview in the Services row"); tickSeconds(0.3); checkNoErrors("Services helper")
+    check(visible(sv.frame) and sv.pageTabs.overview.selected, "the Services row should show Overview")
     click(menuEntry(openMenu(view.rangeDrop, "range menu (Services)"), "7 days"), "range 7 days"); tickSeconds(0.3)
     local txt = visibleTexts()
     check(plain(sv.tiles[1].value:GetText()) == coins(30000), "Tips: the portal and the enchant, got " .. plain(sv.tiles[1].value:GetText()))
@@ -8875,10 +8955,10 @@ do
     check(hw and hw:IsShown() and hw.inst and hw.inst.page == "portal" and plain(hw.inst.tiles[1].value:GetText()) == coins(10000),
       "Pop out opens Services on the page picked")
     UIx.CloseHelperWindow("services")
-    -- a warrior picked: Overview only
+    -- a warrior picked: Overview and Disenchanting only
     UIx.state.char = "Grunt-Nowhere"; UIx.ChangedNow(); tickSeconds(0.3)
-    check(sv.page == "overview" and visible(sv.pageTabs.overview) and not visible(sv.pageTabs.portal)
-      and not visible(sv.pageTabs.enchant), "a warrior with no services sees Overview only")
+    check(sv.page == "overview" and visible(sv.pageTabs.overview) and visible(sv.pageTabs.disenchanting)
+      and not visible(sv.pageTabs.portal) and not visible(sv.pageTabs.enchant), "a warrior with no services sees Overview and Disenchanting only")
     UIx.state.char = saved.char; UIx.ChangedNow(); tickSeconds(0.3)
     check(sv.page == "portal", "back on your character, Portals shows again")
   end
@@ -9688,7 +9768,7 @@ do
     do
       local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
       click(m.itemBox, "Mass buy item box"); m.itemBox:SetText("")
-      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or drop an item", 1, true), "the empty Item box shows no placeholder")
+      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or type a name", 1, true) and not visibleTexts():find("drop an item", 1, true), "the empty Item box shows no placeholder, or still offers a drop")
       HandleModifiedItemClick(snapper)
       check(m.itemBox:GetText() == "Longjaw Mud Snapper" and not m.placeholder:IsShown(), "a shift-clicked link did not fill the Item box: " .. m.itemBox:GetText())
       ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
@@ -10992,7 +11072,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Helpers,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Services,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
   -- a stored Goblinomics section falls back to General in Ledger mode
   sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)
@@ -11469,12 +11549,13 @@ do
     check(panel and panel:IsShown(), "AH panel not shown for the mode checks")
     if panel then
       A.Mode.Set(true); tickSeconds(0.2)
-      check(panel.gob:GetChecked() and panel.gob.sel:IsShown() and panel.tabs[1]:IsShown(), "AH panel: Goblinomics on shows the goblin tab lit and the Bags tab")
+      check(panel.gob:GetChecked() and not panel.gob.sel:IsShown() and not panel.gob.icon:IsDesaturated() and panel.tabs[1]:IsShown(),
+        "AH panel: Goblinomics on shows the goblin tab in colour, with no glow, and the Bags tab")
       click(panel.tabs[1], "AH Bags tab"); tickSeconds(0.3)
       check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
-      check(panel.gob:IsShown() and not panel.gob.sel:IsShown(), "AH panel: the goblin tab should show, unlit, in Ledger mode")
+      check(panel.gob:IsShown() and not panel.gob.sel:IsShown() and panel.gob.icon:IsDesaturated(), "AH panel: the goblin tab should show, grey, in Ledger mode")
       check(panel.tabs[1]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
       do -- top to bottom: Bags, Recent, Undercut (FAL-411)
         local _, yb = panel.tabs[1]:GetRect()

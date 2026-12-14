@@ -306,7 +306,7 @@ FACTS.tooltip = function(f, db, s)
   local modes = {}
   for _, mode in pairs(type(t.lines) == "table" and t.lines or {}) do modes[mode] = (modes[mode] or 0) + 1 end
   local parts = {}
-  for _, mode in ipairs({ "always", "shift", "alt", "ctrl", "off" }) do
+  for _, mode in ipairs({ "always", "shift", "alt", "off" }) do
     if modes[mode] then parts[#parts + 1] = mode .. " " .. modes[mode] end
   end
   f("lines changed", #parts > 0 and table.concat(parts, " ") or "none")

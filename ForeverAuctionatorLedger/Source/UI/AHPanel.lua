@@ -358,8 +358,8 @@ local function build()
   f.section = sec
 
   -- The Goblinomics switch: the goblin logo (the main window's switch) as a side tab the Shopping list tab's size, at
-  -- the bottom of the right edge. Lit while Goblinomics is on, grey in Ledger mode; the nav, Settings and /fal pro
-  -- show the same state. applyMode sets it (f.gob:SetChecked).
+  -- the bottom of the right edge. In colour while Goblinomics is on, grey in Ledger mode (no glow); the nav, Settings
+  -- and /fal pro show the same state. applyMode sets it (f.gob:SetChecked).
   local gob = newSideTab(f, "gob", A.L["Goblinomics"], SHOP_TAB)
   gob:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 0, 4)
   gob:SetScript("OnClick", function() A.Mode.Set(not A.Mode.Pro()) end)
@@ -372,7 +372,6 @@ local function build()
   end)
   function gob:SetChecked(on)
     self.checked = on and true or false
-    self.sel:SetShown(self.checked)
     self.icon:SetDesaturated(not self.checked)
     local v = self.checked and 1 or 0.6
     self.icon:SetVertexColor(v, v, v)

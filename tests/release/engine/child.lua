@@ -10,7 +10,8 @@
 --   ITEM kind name extra                       list output
 --   SKIP reason / END
 -- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved AHLEDGER_DB), savedb=<file> (save it at
--- the end, after PLAYER_LOGOUT), pro=0|1, mode=standalone|ah, skin=, size=WxH, text=normal|largest, phase=N.
+-- the end, after PLAYER_LOGOUT), pro=0|1, mode=standalone|ah, skin=, size=WxH, text=normal|largest, phase=N,
+-- combat=0|1 (log in during a fight: the lockdown is on while the add-on loads; P.combat(false) ends it).
 -- FAL_LOCALE picks the client locale.
 io.stdout:setvbuf("line")
 local out = io.stdout
@@ -112,6 +113,7 @@ function C.boot(spec)
     if not PG.real.available(PG.realDir) then record("SKIP", "no saves in " .. dir); record("END"); os.exit(0) end
   end
   local t0 = os.clock()
+  PG.inCombat = spec.combat == true or spec.combat == "1"
   PG.boot({ seed = tonumber(spec.seed) or 1, real = real, mode = spec.mode == "ah" and "ah" or "standalone", skin = spec.skin })
   record("STAT", "boot_ms", string.format("%.0f", (os.clock() - t0) * 1000))
   if real and PG.realError then C.emit("engine", "fail", unitId .. " > boot", "real saves did not load: " .. tostring(PG.realError)) end
