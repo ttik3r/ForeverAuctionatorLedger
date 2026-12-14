@@ -367,10 +367,12 @@ function IS.DestroyFor(d, item, info, ah, now)
     end
   end
   -- no yield with a price: Auctionator's own estimate, unless the client flags the item as not disenchantable
-  if not de and not A.NoDisenchant[item.itemID or 0] then
+  -- (it is the price at the AH in use, so only that AH gets it)
+  local home = A.Util.AH() or "faction"
+  if not de and not A.NoDisenchant[item.itemID or 0] and (ah == "best" or ah == home) then
     local own = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
     if own then
-      if ah == "best" then ah = A.Util.AH() or "faction" end -- Auctionator's price is of the one AH in use: no choice to make
+      ah = home
       de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator"
       mats = unpricedMats -- the materials and chances, none priced: the value stays Auctionator's
     end

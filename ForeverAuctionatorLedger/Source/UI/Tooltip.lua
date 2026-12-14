@@ -250,13 +250,13 @@ function builders.marketLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest
 
 -- "Blackwater | 12g (median 11g, 2d ago)": the price the item has at the other auction house, labelled by that house's name,
 -- with its 14-day median and how old the price is (the age only when it is not today's). o = T.OtherAHFor result.
-local OTHER_AH = { blackwater = L["Blackwater"], faction = L["Faction AH"] }
+local function ahName(ah) return A.SniperDetail.AHName(ah) end
 function T.OtherAHText(o)
   if not (o and o.price and o.price > 0) then return nil end
   local parts = {}
   if o.median then parts[#parts + 1] = L["median %s"]:format(money(o.median)) end
   if o.age and o.age > 0 then parts[#parts + 1] = L["%s ago"]:format(L["%sd"]:format(o.age)) end
-  return row(OTHER_AH[o.ah], money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
+  return row((ahName(o.ah):gsub("^%l", string.upper)), money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
 end
 function builders.otherAH(S) return T.OtherAHText(S.otherAH) end
 
@@ -402,7 +402,8 @@ function builders.bagSlot(S) return T.BagSlotText(S.bagSlot) end
 
 -- The mobs that drop an item: the Classic data (DropSources.ForItem: name, pct, zone) with your own loot (Farming.ItemDrops:
 -- mob, n of m kills, rate) put over it, by name: your kills replace the Classic percent of that mob, and a mob only you saw
--- drop it joins. Rows { name, zone, pct, n, m } by percent, highest first.
+-- drop it joins. Your rate counts from Farming.FEW_KILLS kills of that mob on; fewer keep the Classic percent (a mob only
+-- you saw has none, and sorts last) with your count beside it. Rows { name, zone, pct, n, m } by percent, highest first.
 function T.DropRows(static, own)
   local rows, byName = {}, {}
   for _, e in ipairs(static and static.mobs or {}) do
@@ -413,10 +414,12 @@ function T.DropRows(static, own)
     local r = byName[o.mob.name]
     if not r then r = { name = o.mob.name }; rows[#rows + 1] = r; byName[r.name] = r end
     r.zone = o.mob.zone or r.zone
-    r.pct, r.n, r.m = o.rate * 100, o.n, o.m
+    r.n, r.m = o.n, o.m
+    if o.m >= A.Farming.FEW_KILLS then r.pct = o.rate * 100 end -- a few kills say nothing: they keep the Classic percent, or have none
   end
   table.sort(rows, function(a, b)
-    if a.pct ~= b.pct then return a.pct > b.pct end
+    if (a.pct ~= nil) ~= (b.pct ~= nil) then return a.pct ~= nil end
+    if a.pct and a.pct ~= b.pct then return a.pct > b.pct end
     return a.name < b.name
   end)
   return rows
@@ -425,6 +428,7 @@ end
 T.DROPS_SHOWN = 3
 local function pctText(p)
   if p >= 10 then return U.Round(p) .. "%" end
+  if p < 0.05 then return "<0.1%" end
   return (string.format("%.1f", p):gsub("%.0$", "")) .. "%"
 end
 
@@ -436,7 +440,7 @@ function T.DroppedByText(rows)
   for i = 1, math.min(#rows, T.DROPS_SHOWN) do
     local r = rows[i]
     out[#out + 1] = { text = T.DE_INDENT .. r.name .. (r.zone and (" " .. lbl("(" .. r.zone .. ")")) or ""),
-      right = pctText(r.pct) .. (r.n and (" " .. lbl("(" .. L["%d of %d"]:format(r.n, r.m) .. ")")) or "") }
+      right = (r.pct and pctText(r.pct) or "") .. (r.n and ((r.pct and " " or "") .. lbl("(" .. L["%d of %d"]:format(r.n, r.m) .. ")")) or "") }
   end
   if #rows > T.DROPS_SHOWN then out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(#rows - T.DROPS_SHOWN)), right = "" } end
   return out
@@ -503,14 +507,14 @@ local function itemIcon(id)
   if ok and icon then return "|T" .. icon .. ":0|t " end
   return ""
 end
-local DE_AH_WORD = { blackwater = L["Blackwater"], faction = L["faction AH"], best = L["best AH"] }
+local function deAHWord(ah) return ah == "best" and L["best AH"] or ahName(ah) end
 function T.DisenchantLines(d)
   if not (d and d.net and d.source) then return nil end
   local src = d.source == "measured" and L["your %d casts"]:format(d.deN or 0)
     or d.source == "estimate" and L["estimate"]
     or d.mats and L["Auctionator, materials not priced"] or "Auctionator"
   local home = U.AH() or "faction"
-  if d.ah and d.ah ~= home then src = L["%s, %s"]:format(src, DE_AH_WORD[d.ah]) end -- priced at the other AH, or at the better of the two
+  if d.ah and d.ah ~= home then src = L["%s, %s"]:format(src, deAHWord(d.ah)) end -- priced at the other AH, or at the better of the two
   local out = { { text = C_GREY .. L["Disenchant"] .. " (" .. src .. ")" .. C_END, right = money(d.net) } }
   local function qualityColor(id)
     local ok, q = pcall(C_Item and C_Item.GetItemQualityByID or error, id)
@@ -526,7 +530,7 @@ function T.DisenchantLines(d)
     local keep = at and 1 - U.Cut(at) or 1
     local value = m.price and m.price > 0 and money(U.Round(m.price * (m.qty or (lo + hi) / 2) * m.chance * keep))
       or (C_GREY .. L["no price"] .. C_END)
-    local where = d.ah == "best" and m.ah and m.ah ~= home and (" " .. DE_AH_WORD[m.ah]) or "" -- sold at the other AH
+    local where = d.ah == "best" and m.ah and m.ah ~= home and (" " .. deAHWord(m.ah)) or "" -- sold at the other AH
     out[#out + 1] = { text = T.DE_INDENT .. itemIcon(m.id) .. color .. name .. C_END .. " " .. C_GREY
       .. rangeText(lo, hi) .. "x " .. U.Round(m.chance * 100) .. "%" .. where .. C_END, right = value }
   end

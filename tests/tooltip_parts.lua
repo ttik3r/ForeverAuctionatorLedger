@@ -94,23 +94,35 @@ return function(A, eq, fresh, NOW)
   eq(plain(lines[3].text), T.DE_INDENT .. "Kobold Miner (Elwynn Forest)", "the zone follows the name")
   eq(plain(lines[3].right), "2.5%", "a fraction of a percent keeps its decimal")
   eq(plain(lines[4].right), "1.2%", "third mob")
+  eq(plain(T.DroppedByText({ { name = "Rare", pct = 0.04 } })[2].right), "<0.1%", "under 0.05% is not 0%")
+  eq(plain(T.DroppedByText({ { name = "Rare", pct = 0.06 } })[2].right), "0.1%", "0.06% rounds to 0.1%")
   eq(flat(lines[5]), T.DE_INDENT .. "+2 more|", "the mobs left out")
   eq(#T.DroppedByText(T.DropRows({ mobs = { STATIC.mobs[1], STATIC.mobs[2] } }, nil)), 3, "two mobs: no more row")
   eq(T.DroppedByText(T.DropRows({ mobs = {} }, nil)), nil, "a world drop with no mob: nothing")
   eq(T.DroppedByText(T.DropRows(nil, nil)), nil, "no data: nothing")
   -- your own loot: n of m kills replaces the Classic percent of that mob; a mob only you saw drop it joins
-  local own = { { mob = { name = "Murloc Tidehunter", zone = "Elwynn Forest" }, n = 3, m = 4, rate = 0.75 },
+  local own = { { mob = { name = "Murloc Tidehunter", zone = "Elwynn Forest" }, n = 15, m = 20, rate = 0.75 },
     { mob = { name = "Stranger", zone = "Duskwood" }, n = 1, m = 50, rate = 0.02 } }
   drops = T.DropRows(STATIC, own)
   eq(#drops, 6, "your mob joins the list"); eq(drops[1].name, "Murloc Tidehunter", "your 75% tops the list"); eq(drops[2].name, "Gnoll Brute", "8% still tops 2%")
   local byName = {}
   for _, d in ipairs(drops) do byName[d.name] = d end
-  eq(byName["Murloc Tidehunter"].pct, 75, "your 3 of 4 replaces the Classic 0.5%"); eq(byName["Murloc Tidehunter"].n, 3, "with your counts")
+  eq(byName["Murloc Tidehunter"].pct, 75, "your 15 of 20 replaces the Classic 0.5%"); eq(byName["Murloc Tidehunter"].n, 15, "with your counts")
   eq(byName["Defias Pillager"].pct, 1.2, "other mobs keep the Classic percent")
   eq(byName["Stranger"].pct, 2, "a rate is a percent")
   eq(T.DropRows(nil, own)[1].name, "Murloc Tidehunter", "your own loot alone is enough")
   lines = T.DroppedByText(T.DropRows(nil, { own[1] }))
-  eq(plain(lines[2].right), "75% (3 of 4)", "your own rows say how many kills it is from")
+  eq(plain(lines[2].right), "75% (15 of 20)", "your own rows say how many kills it is from")
+  -- a few kills say nothing: 1 kill with 1 drop does not outrank a real 8% source, the Classic percent stays with your count beside it
+  local few = T.DropRows(STATIC, { { mob = { name = "Gnoll Brute", zone = "Elwynn Forest" }, n = 1, m = 1, rate = 1 } })
+  eq(few[1].name .. few[1].pct, "Gnoll Brute8", "1 of 1 kills keeps the Classic 8%"); eq(few[1].n .. "/" .. few[1].m, "1/1", "with your count beside it")
+  eq(plain(T.DroppedByText(few)[2].right), "8% (1 of 1)", "shown as the Classic percent and your count")
+  local fewMob = { mob = { name = "Newcomer", zone = "Duskwood" }, n = 1, m = 1, rate = 1 }
+  local mixed = T.DropRows(nil, { fewMob, own[1] })
+  eq(mixed[1].name .. "|" .. mixed[2].name, "Murloc Tidehunter|Newcomer", "a mob only a few kills show sorts after the real ones")
+  eq(mixed[2].pct, nil, "and has no percent"); eq(plain(T.DroppedByText(mixed)[3].right), "(1 of 1)", "only its count")
+  fewMob.m = F.FEW_KILLS; fewMob.n, fewMob.rate = 4, 0.2
+  eq(T.DropRows(nil, { fewMob })[1].pct, 20, "from FEW_KILLS kills on the rate counts")
   -- the data: Gather asks only while the line is on, and only for items with a source
   do
     fresh(); local db = A.DB.Get()
@@ -134,16 +146,20 @@ return function(A, eq, fresh, NOW)
       loot[#loot + 1] = { t = NOW - 1000 + i, char = "Hero-Realm", itemID = withItem and 4242 or 11, qty = 1, source = "mob",
         sourceName = "Gnoll Brute", guid = "C-" .. i, zone = "Elwynn Forest" }
     end
-    for i = 1, 4 do kill(i, i <= 1) end
+    for i = 1, 4 do kill(i, i <= 1) end -- 1 of 4 kills: too few to replace the Classic percent
     db.loot = loot; A.Data.Changed(); IS.Invalidate()
     S, Mk = T.Gather({ itemID = 4242, name = "Charm" }, nil, cfg, NOW)
     rows = rowsOf(S, Mk, cfg, { shift = true }, "droppedBy")
-    eq(rows[2], T.DE_INDENT .. "Gnoll Brute (Elwynn Forest)|25% (1 of 4)", "your 1 of 4 kills replaces the Classic 8%: " .. tostring(rows[2]))
-    -- a new kill inside the cache window is picked up after it
-    for i = 5, 8 do kill(i, true) end
+    eq(rows[2], T.DE_INDENT .. "Gnoll Brute (Elwynn Forest)|8% (1 of 4)", "1 of 4 kills keeps the Classic 8% with your count: " .. tostring(rows[2]))
+    -- enough kills replace it; new kills inside the cache window are picked up after it
+    for i = 5, 20 do kill(i, i <= 10) end
     A.Data.Changed(); IS.Invalidate()
-    S, Mk = T.Gather({ itemID = 4242, name = "Charm" }, nil, cfg, NOW + F.OWN_TTL + 1)
-    eq(rowsOf(S, Mk, cfg, { shift = true }, "droppedBy")[2], T.DE_INDENT .. "Gnoll Brute (Elwynn Forest)|63% (5 of 8)", "after the cache window: the new kills count")
+    S, Mk = T.Gather({ itemID = 4242, name = "Charm" }, nil, cfg, NOW + 2 * F.OWN_TTL + 2)
+    eq(rowsOf(S, Mk, cfg, { shift = true }, "droppedBy")[2], T.DE_INDENT .. "Gnoll Brute (Elwynn Forest)|35% (7 of 20)", "20 kills: your rate replaces the Classic 8%")
+    for i = 21, 30 do kill(i, true) end
+    A.Data.Changed(); IS.Invalidate()
+    S, Mk = T.Gather({ itemID = 4242, name = "Charm" }, nil, cfg, NOW + 4 * F.OWN_TTL)
+    eq(rowsOf(S, Mk, cfg, { shift = true }, "droppedBy")[2], T.DE_INDENT .. "Gnoll Brute (Elwynn Forest)|57% (17 of 30)", "after the cache window: the new kills count")
     DS.ForItem = realFor
     db.loot = {}; A.Data.Changed(); IS.Invalidate()
   end
@@ -246,6 +262,13 @@ return function(A, eq, fresh, NOW)
     cfg.deAH = "blackwater"; IS.Invalidate()
     S = T.Gather(item, nil, cfg, NOW)
     eq(S.deValue and S.deValue.ah, "blackwater", "Blackwater")
+    -- no material has a price: Auctionator's own estimate is of the AH in use, so another AH gets none
+    Auctionator = { API = { v1 = { GetDisenchantPriceByItemID = function() return 4000 end } } }
+    H.Current = function() return nil end
+    db.candlesBW = {}; IS.Invalidate()
+    eq(IS.Destroy(item, NOW).source, "auctionator", "home: Auctionator's estimate")
+    eq(IS.Destroy(item, NOW, "best").ah, "faction", "best: Auctionator's estimate, cut at the home AH")
+    eq(IS.Destroy(item, NOW, "blackwater"), nil, "Blackwater: Auctionator's price is not Blackwater's, so no value")
     cfg.deAH = "home"; IS.Invalidate()
     S = T.Gather(item, nil, cfg, NOW)
     eq(S.deValue and S.deValue.ah, "faction", "home")
