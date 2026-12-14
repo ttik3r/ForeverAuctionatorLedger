@@ -220,10 +220,12 @@ end
 
 -- GameTooltip is the client's own frame and looks the same in every skin, so its line colours are one fixed palette
 -- defined here, not skin tokens: white titles and values, grey (0.8) plain lines and data labels, dim (0.55) hints and
--- side notes, gold for a title or a hint's key, green for a gain, orange for a warning, red for a loss, blue for a link.
+-- side notes, gold for a title or a hint's key, green for a gain, orange for a warning, red for a loss, blue for a link
+-- or a help section's heading, calc (pale lime) for a formula.
 S.TIP = {
   white = { 1, 1, 1 }, grey = { 0.8, 0.8, 0.8 }, dim = { 0.55, 0.55, 0.55 },
   gold = { 1, 0.82, 0 }, green = { 0.4, 1, 0.4 }, orange = { 1, 0.5, 0.25 }, red = { 1, 0.4, 0.4 }, blue = { 0.5, 0.8, 1 },
+  calc = { 0.75, 0.92, 0.5 },
 }
 local TIP = S.TIP
 local TIP_KEY = "|cffffd100%s|r"
@@ -269,6 +271,143 @@ function Tip:Hint(key, action, wrap)
   return self:Line(TIP_KEY:format(S.KEY[key] or key) .. " " .. action, "dim", wrap ~= false)
 end
 function Tip:Show() self.gt:Show(); return self end
+
+-- ## Help tips: the (?) of a tool, drawn from a spec instead of one wall of text.
+--   { title = "Plan",                          gold, the tooltip's header
+--     intro = "What it is.",                   normal text; \n starts a new line
+--     sections = { { heading = "How it is ranked", rows = {
+--         { formula = "Net = chance x profit" },             one line in the formula colour
+--         { term = "Invest", text = "the gold to plan" },    "Invest: the gold to plan", the term in gold
+--         { key = "shift", text = "add to a list" },         the same, the term a mouse or key name (S.KEY)
+--         "A plain line of text" } } },
+--     foot = "A dim last line.",
+--     status = { "What is going on now.", ... } } drawn first, right under the title, in orange; only when not empty
+-- Every line is wrapped here, to S.HELP_WIDTH pixels measured in the tooltip's own font, and added without the client's
+-- wrap, so a line never runs wider than that and a formula breaks only at a space (or between two CJK characters).
+S.HELP_WIDTH = 300
+local helpMeasure
+function S.TipTextWidth(text)
+  if not helpMeasure and UIParent and UIParent.CreateFontString then
+    helpMeasure = UIParent:CreateFontString(nil, "OVERLAY")
+    helpMeasure:SetFontObject(rawget(_G, "GameTooltipText") and "GameTooltipText" or "GameFontHighlight")
+    helpMeasure:Hide()
+  end
+  if not helpMeasure then return #text * 6 end
+  helpMeasure:SetText(text)
+  return helpMeasure:GetStringWidth() or #text * 6
+end
+
+-- Words of a text as { word, spaceBefore }: a space-separated run is a word, each CJK character is a word of its own
+-- (no space between), and a closing mark (、。，：) stays with the character before it.
+local function helpWords(text)
+  local out, word, space, i, n = {}, "", false, 1, #text
+  while i <= n do
+    local c = text:byte(i)
+    local len = c < 0x80 and 1 or c >= 0xF0 and 4 or c >= 0xE0 and 3 or c >= 0xC0 and 2 or 1
+    local ch = text:sub(i, i + len - 1)
+    if ch == " " then
+      if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
+      space = true
+    elseif len == 3 and c >= 0xE3 and c <= 0xED then
+      local c2 = text:byte(i + 1)
+      if (c == 0xE3 and c2 == 0x80) or (c == 0xEF and (c2 == 0xBC or c2 == 0xBD)) then -- closing or full-width mark
+        if word ~= "" then word = word .. ch
+        elseif #out > 0 then out[#out][1] = out[#out][1] .. ch
+        else out[#out + 1] = { ch, space } end
+      else
+        if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
+        out[#out + 1] = { ch, space }; space = false
+      end
+    else
+      word = word .. ch
+    end
+    i = i + len
+  end
+  if word ~= "" then out[#out + 1] = { word, space } end
+  return out
+end
+
+-- The lines of a text (plain, no colour codes) no wider than `width` px; each line after the first starts with `hang`.
+-- A word wider than the width stays whole on a line of its own.
+function S.HelpWrap(text, width, hang)
+  local lines = {}
+  for para in (text .. "\n"):gmatch("(.-)\n") do
+    local line = ""
+    for _, w in ipairs(helpWords(para)) do
+      local cand = line == "" and w[1] or (line .. (w[2] and " " or "") .. w[1])
+      if line ~= "" and line ~= hang and S.TipTextWidth(cand) > width then
+        lines[#lines + 1] = line
+        line = (hang or "") .. w[1]
+      else
+        line = cand
+      end
+    end
+    lines[#lines + 1] = line
+  end
+  return lines
+end
+
+local function stripCodes(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+local function rowParts(row)
+  if type(row) == "string" then return nil, row end
+  if row.formula then return nil, row.formula, true end
+  return row.term or (row.key and (S.KEY[row.key] or row.key)), row.text or ""
+end
+
+-- The spec as plain text, one line per row ("Term: text"): what a player reads, for tests and the bug report.
+function S.HelpPlain(spec, status)
+  if not spec then return "" end
+  local out = {}
+  local function add(t) out[#out + 1] = stripCodes(t) end
+  if spec.title then add(spec.title) end
+  for _, t in ipairs(spec.status or {}) do add(t) end
+  for _, t in ipairs(status or {}) do add(t) end
+  if spec.intro then add(spec.intro) end
+  for _, sec in ipairs(spec.sections or {}) do
+    if sec.heading then add(sec.heading) end
+    for _, row in ipairs(sec.rows or {}) do
+      local term, text = rowParts(row)
+      add(term and (term .. ": " .. text) or text)
+    end
+  end
+  if spec.foot then add(spec.foot) end
+  return table.concat(out, "\n")
+end
+
+-- Draws the help spec on the tooltip; `status` (a list of sentences) joins spec.status.
+function Tip:Help(spec, status)
+  local W, gt = S.HELP_WIDTH, self.gt
+  local function lines(text, colour, hang, term)
+    local wrapped = S.HelpWrap(stripCodes(text), W, hang or "")
+    for i, l in ipairs(wrapped) do
+      if i == 1 and term and l:sub(1, #term + 1) == term .. ":" then
+        l = TIP_KEY:format(term .. ":") .. l:sub(#term + 2)
+      end
+      local r, g, b = rgb(colour, "grey")
+      if gt:NumLines() == 0 then gt:SetText(l, r, g, b, 1, false) else gt:AddLine(l, r, g, b, false) end
+    end
+  end
+  local function gap() if gt:NumLines() > 0 then gt:AddLine(" ") end end
+  if spec.title then self:Title(spec.title, "gold") end
+  for _, list in ipairs({ spec.status or {}, status or {} }) do
+    for _, t in ipairs(list) do lines(t, "orange") end
+  end
+  if spec.intro then lines(spec.intro, "white") end
+  for _, sec in ipairs(spec.sections or {}) do
+    if #(sec.rows or {}) > 0 then
+      gap()
+      if sec.heading then lines(sec.heading, "blue") end
+      for _, row in ipairs(sec.rows) do
+        local term, text, formula = rowParts(row)
+        if formula then lines(text, "calc", "  ")
+        elseif term then lines(term .. ": " .. text, "grey", "  ", term)
+        else lines(text, "grey") end
+      end
+    end
+  end
+  if spec.foot then gap(); lines(spec.foot, "dim") end
+  return self
+end
 
 -- A tooltip helper over an owned GameTooltip (a list row's onTooltip gets one already owned).
 function S.TipOn(gt) return setmetatable({ gt = gt }, Tip) end
@@ -1206,7 +1345,7 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
       else
         setColor(self.bg, (sel or self.down) and C.btnSelBg or C.btnBg)
         if pressed then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
-        local f = sel and C.btnSelFg or C.btnFg
+        local f = sel and C.btnSelFg or (C[self.tint] or C.btnFg)
         self.fs:SetTextColor(f[1], f[2], f[3])
       end
     elseif not self:IsEnabled() then
@@ -1216,10 +1355,13 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
       setColor(self.bg, c, 0.20); self.edge.SetColor(c)
       self.fs:SetTextColor(C.btnSelFg[1], C.btnSelFg[2], C.btnSelFg[3])
     else
+      local f = C[self.tint] or C.btnFg
       setColor(self.bg, C.btnBg); self.edge.SetColor(C.btnLight)
-      self.fs:SetTextColor(C.btnFg[1], C.btnFg[2], C.btnFg[3])
+      self.fs:SetTextColor(f[1], f[2], f[3])
     end
   end
+  -- A colour for the label while the button is plain (a hint that something is waiting); nil: the theme's own.
+  function b:SetTint(name) self.tint = name; self:Restyle() end
   function b:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
   function b:SetAccent(name) self.accent = name; self:Restyle() end
   function b:SetLabel(t) self:SetText(t); if self.fit then self.fit() end end

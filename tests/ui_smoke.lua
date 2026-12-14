@@ -6056,6 +6056,30 @@ do
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
   click(visibleButton("Plan"), "Plan again")
   check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  -- FAL-487: the Plan's (?) is a structured help: a gold title, a few headed sections and no line wider than the help width
+  do
+    local Sk = A.UI.Skin
+    check(visible(dp.helpButton), "Plan: the (?) is shown")
+    local hx, hy = dp.helpButton:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.3)
+    check(PG.hover == dp.helpButton and visible(GameTooltip), "Plan: hovering the (?) shows its tooltip")
+    local lines, headings, formulas, widest = GameTooltip._lines or {}, 0, 0, 0
+    local function near(a, b) return math.abs(a - b) < 0.01 end
+    local t1 = lines[1]
+    check(t1 and near(t1.r, Sk.TIP.gold[1]) and near(t1.g, Sk.TIP.gold[2]) and near(t1.b, Sk.TIP.gold[3]), "Plan help: the title should be gold")
+    for _, l in ipairs(lines) do
+      local txt = plain(l.text)
+      widest = math.max(widest, Sk.TipTextWidth(txt))
+      if near(l.r, Sk.TIP.blue[1]) and near(l.g, Sk.TIP.blue[2]) and near(l.b, Sk.TIP.blue[3]) then headings = headings + 1 end
+      if near(l.r, Sk.TIP.calc[1]) and near(l.g, Sk.TIP.calc[2]) and near(l.b, Sk.TIP.calc[3]) then formulas = formulas + 1 end
+    end
+    check(headings > 1, "Plan help: should have more than one section heading, got " .. headings)
+    check(formulas >= 2, "Plan help: the Net and Return formulas should be coloured lines, got " .. formulas)
+    check(widest <= Sk.HELP_WIDTH, "Plan help: a line is " .. widest .. "px wide, over the " .. Sk.HELP_WIDTH .. " limit")
+    check(#lines >= 10, "Plan help: should be many short lines, got " .. #lines)
+    PG.mouseMove(1, 1); tickSeconds(0.3)
+    check(not visible(GameTooltip), "Plan help: moving off hides the tooltip")
+  end
   PG.slash("/fal sniper"); tickSeconds(0.2)
   check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
     "/fal sniper from Plan must select and show Sniper")
