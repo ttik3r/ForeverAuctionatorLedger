@@ -158,6 +158,7 @@ local TAB_INFO = {
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
   shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Shopping list in this panel; click again to go back"] },
+  gob = { UI.GOBLIN },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
 local function newSideTab(f, key, text, size)
@@ -355,17 +356,28 @@ local function build()
   sec.desc:SetWordWrap(false)
   f.section = sec
 
-  -- Goblinomics switch in the header, left of the title; the nav, Settings and /fal pro show the same state.
-  -- (Blizzard small font, like the rest of the panel: the header has no room for a larger text size.)
-  f.gob = S.Check(f, A.L["Goblinomics"], function(self) A.Mode.Set(not self:GetChecked()) end, "GameFontHighlightSmall")
-  f.gob:SetHeight(18)
-  f.gob:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -4)
-  f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
-  f.gob:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    S.Tip(self, "ANCHOR_BOTTOM"):Title(A.Mode.ABOUT):Show()
+  -- The Goblinomics switch: the goblin logo (the main window's switch) as a side tab the Shopping list tab's size, at
+  -- the bottom of the right edge. Lit while Goblinomics is on, grey in Ledger mode; the nav, Settings and /fal pro
+  -- show the same state. applyMode sets it (f.gob:SetChecked).
+  local gob = newSideTab(f, "gob", A.L["Goblinomics"], SHOP_TAB)
+  gob:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 0, 4)
+  gob:SetScript("OnClick", function() A.Mode.Set(not A.Mode.Pro()) end)
+  gob:SetScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_RIGHT")
+    if not tip then return end
+    tip:Title(self.checked and A.L["Goblinomics on"] or A.L["Goblinomics off"])
+    tip:Line(A.Mode.ABOUT, nil, true)
+    tip:Hint("click", A.L["switch, or /fal pro on|off"]):Show()
   end)
-  f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  function gob:SetChecked(on)
+    self.checked = on and true or false
+    self.sel:SetShown(self.checked)
+    self.icon:SetDesaturated(not self.checked)
+    local v = self.checked and 1 or 0.6
+    self.icon:SetVertexColor(v, v, v)
+  end
+  function gob:GetChecked() return self.checked end
+  f.gob = gob
 
   f.open = newOpenTab(f)
   -- The tab hangs outside the frame, so the list runs down to the bottom edge.
@@ -511,16 +523,20 @@ local function applyMode(f)
   if not tabShown(tab, pro) then tab = tabShown("bags", pro) and "bags" or "recent" end
   f.shopTab:SetShown(tabShown("shopping", pro))
   f.gob:SetChecked(pro)
-  local n = 0
+  local shown = {}
   for _, b in ipairs(f.tabs) do
-    if tabShown(b.key, pro) then
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -SIDE_TOP - n * (SIDE_TAB + SIDE_GAP))
-      b:Show()
-      n = n + 1
-    else
-      b:Hide()
-    end
+    if tabShown(b.key, pro) then shown[#shown + 1] = b else b:Hide() end
+  end
+  -- The goblin tab keeps the bottom (SHOP_TAB + 4 px, then a gap); on a short panel the gaps shrink so the column fits.
+  local step = SIDE_TAB + SIDE_GAP
+  if #shown > 1 then
+    local room = (f:GetHeight() or 0) - SIDE_TOP - SIDE_TAB - (SHOP_TAB + 4 + SIDE_GAP)
+    step = math.max(SIDE_TAB, math.min(step, room / (#shown - 1)))
+  end
+  for n, b in ipairs(shown) do
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -SIDE_TOP - (n - 1) * step)
+    b:Show()
   end
 end
 
