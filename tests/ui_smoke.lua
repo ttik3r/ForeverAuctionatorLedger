@@ -4170,6 +4170,23 @@ do
   addText("Zzzz Nothing"); check(visibleTexts():find("No item called", 1, true), "unknown name not reported")
   addText("1710"); addText("12640")
   check(#Sn.List() == 5, "snipe list should hold 5 items, has " .. #Sn.List())
+  -- a shift-click while the Add box has focus fills it with an item the player does not own: Blizzard's link click (bags,
+  -- chat) and Auctionator's rows (ChatFrameUtil.InsertLink); Add then takes that item, not whatever the name resolves to
+  do
+    local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
+    click(dp.itemBox.edit, "Add box"); check(PG.focus == dp.itemBox.edit, "clicking the Add box did not focus it")
+    HandleModifiedItemClick("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
+    check(dp.itemBox:GetText() == "Brilliant Smallfish", "a shift-clicked link did not fill the Add box: " .. dp.itemBox:GetText())
+    ChatFrameUtil.InsertLink(snapper)
+    check(dp.itemBox:GetText() == "Longjaw Mud Snapper", "an Auctionator row's link did not fill the Add box: " .. dp.itemBox:GetText())
+    dp.itemBox.edit:ClearFocus(); ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
+    check(dp.itemBox:GetText() == "Longjaw Mud Snapper", "a link filled the Add box without focus")
+    click(dp.addButton, "Add"); tickSeconds(0.3); checkNoErrors("snipe add shift-clicked")
+    local added = false
+    for _, e in ipairs(Sn.List()) do if e.itemID == 6289 then added = true end end
+    check(added and #Sn.List() == 6, "Add did not take the shift-clicked item")
+    Sn.Remove(6289); dp:RefreshSnipe()
+  end
   check(#dp.entries == 5 and dp.entries[1].value, "editor rows missing the market value")
   check(visibleTexts():find("70% of value", 1, true), "threshold not shown as % of value")
   -- change pct through the row menu, a fixed max through the edit box, remove
@@ -9564,6 +9581,22 @@ do
       for ch in text:gmatch(".") do PG.char(ch) end
       PG.key("Enter")
     end
+    -- the empty Item box says what it takes; a shift-click fills it with an item the player does not own, from Blizzard's link
+    -- click (bags, chat) and from Auctionator's rows (ChatFrameUtil.InsertLink), and only while the box has focus
+    do
+      local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
+      click(m.itemBox, "Mass buy item box"); m.itemBox:SetText("")
+      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or drop an item", 1, true), "the empty Item box shows no placeholder")
+      HandleModifiedItemClick(snapper)
+      check(m.itemBox:GetText() == "Longjaw Mud Snapper" and not m.placeholder:IsShown(), "a shift-clicked link did not fill the Item box: " .. m.itemBox:GetText())
+      ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
+      check(m.itemBox:GetText() == "Brilliant Smallfish", "an Auctionator row's link did not fill the Item box: " .. m.itemBox:GetText())
+      m.itemBox:ClearFocus(); HandleModifiedItemClick(snapper)
+      check(m.itemBox:GetText() == "Brilliant Smallfish", "a link filled the Item box without focus")
+      click(m.qtyBox, "Mass buy quantity"); HandleModifiedItemClick(snapper)
+      check(m.itemBox:GetText() == "Brilliant Smallfish", "a link went into the Item box while another box had the focus")
+      m.itemBox:SetText(""); check(m.placeholder:IsShown(), "the placeholder did not come back with an empty box")
+    end
     typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
     local api = C_AuctionHouse
     local realStart, realConfirm, starts, confirms = api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase, 0, 0
@@ -12751,6 +12784,36 @@ do
     HandleModifiedItemClick(link); tickSeconds(0.3); checkNoErrors("link click")
     check(view.page == "market" and mv.sel == "2592", "Shift-click on an item link should open Market on it, page " .. tostring(view.page) .. " sel " .. tostring(mv.sel))
     HandleModifiedItemClick(nil)
+    IsShiftKeyDown = realShift
+  end
+
+  -- An item box with focus takes a shift-click on one of our own rows (a Market result), and the row does nothing else; the
+  -- same click with no item box focused still opens the row
+  do
+    local took = {}
+    local realShift = IsShiftKeyDown
+    IsShiftKeyDown = function() return PG.mods.shift end -- earlier blocks left a fixed answer here: the click's own modifiers count
+    PG.focusStaysOnButton = true -- as in the client: a click on a row leaves the keyboard in the item box
+    local eb = CreateFrame("EditBox", nil, UIParent)
+    eb:SetSize(60, 20); eb:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0); eb:SetAutoFocus(false)
+    A.UI.ItemBox(eb, function(id, link) took[#took + 1] = id end)
+    goTo("Market", "market"); mv:SetGroup("all"); tickSeconds(0.4)
+    local withID = {}
+    for _, r in ipairs(items()) do if r.itemID then withID[#withID + 1] = r end end
+    local first, second = withID[1], withID[2]
+    check(first and second and first.itemID and second.itemID, "the Market list has no two item rows to click")
+    if first and second then
+      mv:Select(first.key); tickSeconds(0.2)
+      local f2 = rowWhere(function(d) return d.key == second.key end)
+      eb:SetFocus()
+      shiftClick(f2, "Market row, item box focused"); tickSeconds(0.2)
+      check(took[1] == second.itemID and mv.sel == first.key, "a shift-click on a Market row should fill the item box and leave the selection, got " .. tostring(took[1]) .. " sel " .. tostring(mv.sel))
+      eb:ClearFocus()
+      shiftClick(f2, "Market row, no item box focused"); tickSeconds(0.2)
+      check(#took == 1 and mv.sel == second.key, "a shift-click on a Market row with no item box focused should open it, sel " .. tostring(mv.sel))
+    end
+    eb:Hide()
+    PG.focusStaysOnButton = nil
     IsShiftKeyDown = realShift
   end
 

@@ -498,19 +498,12 @@ function UI.CreateSniperPage(parent, ctx)
   page.itemBox = itemBox
   local addMsg = S.Text(addBar, S.FONT_SMALL, "LEFT", C.muted)
 
-  local function putLink(link)
-    if type(link) ~= "string" or not itemBox.edit:HasFocus() then return end
-    local id = U.ItemIDFromLink(link)
-    if not id then return end
+  UI.ItemBox(itemBox.edit, function(id, link) -- a shift-click on an item while the box has focus fills it
     settingText = true
-    itemBox:SetText(U.NameFromLink(link) or tostring(id))
+    itemBox:SetText((link and U.NameFromLink(link)) or A.Market.NameOf(id) or tostring(id))
     settingText = false
     pickedID = id
-  end
-  if hooksecurefunc then -- a shift-click on an item while the box has focus fills it
-    pcall(hooksecurefunc, "ChatEdit_InsertLink", putLink)
-    pcall(hooksecurefunc, "HandleModifiedItemClick", putLink)
-  end
+  end)
 
   -- Item id for what the box holds: the shift-clicked item while its name is still there, else UI.ItemIDFromText.
   local function resolve(text)

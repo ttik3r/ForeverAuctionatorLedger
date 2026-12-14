@@ -233,6 +233,7 @@ local function rowClick(self, button)
     end
     return
   end
+  if UI.TakeItemClick(e.link) or UI.TakeItemClick(e.itemID) then return end -- an item box with focus takes it
   if IsControlKeyDown and IsControlKeyDown() then
     if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end
     return
