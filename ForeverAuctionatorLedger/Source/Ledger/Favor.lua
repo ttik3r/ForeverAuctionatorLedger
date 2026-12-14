@@ -375,7 +375,7 @@ function F.TooltipText(db, itemID, now, ctx)
   local coins = A.Util.CoinsShort
   if crate then
     local r = F.Crate(db, itemID, ctx)
-    if not r.best then return L["Crate: no Auctionator price for any bundle yet"] end
+    if not r.best then return L["Crate: no bundle priced"] end
     local name = (r.best.itemID and A.Market.NameOf(r.best.itemID)) or r.best.name
     local fill = L["Fill: %d %s, %s"]:format(r.best.qty, name, coins(r.fill))
     if not r.favor then return fill .. L[", Favor ?"] end
@@ -385,6 +385,6 @@ function F.TooltipText(db, itemID, now, ctx)
     local r = F.Writ(db, itemID, ctx)
     local what = L["Writ: %d %s"]:format(r.qty, r.name)
     if not r.cost then return what .. L[", no price yet"] end
-    return L["%s, %s (%s), %s per rep (est.)"]:format(what, coins(r.cost), r.how == "buy" and L["buy"] or L["craft"], F.PerText(r.perRep))
+    return L["%s, %s (%s), %s per Favor (est.)"]:format(what, coins(r.cost), r.how == "buy" and L["buy"] or L["craft"], F.PerText(r.perRep))
   end
 end

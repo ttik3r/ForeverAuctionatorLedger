@@ -808,7 +808,7 @@ return {
       P.open("snipe")
       P.open("plan")
       P.eq(#pv.result.steps, 0, "there is nothing to invest in")
-      P.see("Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts.",
+      P.see("Nothing to invest in",
         "the empty plan names the scan as the way to new buys")
       P.see("Scan the AH in Sniper", "the banner points at the scan")
       P.look("plan, nothing to invest in")
@@ -1104,7 +1104,7 @@ return {
       P.ah(true)
       local panel = A.UI.AHPanelFrame()
       for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
-      P.see("No Sniper hits yet")
+      P.see("No deals yet")
       P.click(panel.scanBtn)
       P.wait(1)
       P.eq(Sn.Status().scanned, 1, "one press searches exactly one item")

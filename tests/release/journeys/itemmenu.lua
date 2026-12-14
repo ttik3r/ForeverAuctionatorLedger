@@ -306,7 +306,7 @@ J[#J + 1] = {
         P.expect(plain(P, shopRows(P)[i].name:GetText()):find(name, 1, true), "row " .. i .. " is " .. name .. ", in the order added")
         P.see(name)
       end
-      P.notSee("Nothing on the shopping list", "the empty text goes once there are items")
+      P.notSee("Nothing on the list", "the empty text goes once there are items")
       P.notSee("Click an item to search it on the Auction House", "the help text is gone")
       P.look("shopping list window", { w })
 
@@ -373,7 +373,7 @@ J[#J + 1] = {
       P.step("take the last item off")
       P.click(shopRows(P)[1].remove)
       P.eq(A.Shopping.Count(P.db()), 0, "the list is empty")
-      P.see("Nothing on the shopping list")
+      P.see("Nothing on the list")
       P.eq(#shopRows(P), 0, "no rows are left")
       P.expect(shopList(P) == nil, "Auctionator still has no list \"" .. SHOP .. "\"")
     end,

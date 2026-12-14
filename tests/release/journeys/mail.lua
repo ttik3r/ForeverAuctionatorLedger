@@ -42,11 +42,11 @@ return {
       P.mail.open()
       local saleMail = findMail(P, auction)
       P.expect(saleMail and not saleMail.wasRead, "the auction invoice starts unread")
-      P.see("Gold only (3)")
+      P.see("Take gold (3)")
       local gold = A.UI.MailGoldButton()
-      P.look("Inbox and Gold only", { MailFrame, gold })
+      P.look("Inbox and Take gold", { MailFrame, gold })
       local tooltip = P.hover(gold) or ""
-      P.expect(tooltip:find("Items, letters and C.O.D.", 1, true), "the Gold only tooltip explains what stays in the inbox")
+      P.expect(tooltip:find("Items, letters and C.O.D.", 1, true), "the Take gold tooltip explains what stays in the inbox")
 
       P.step("Stop the sweep and resume it")
       local cash, bagCount = GetMoney(), C_Item.GetItemCount(2589)
@@ -57,28 +57,28 @@ return {
       local stopped = GetMoney()
       P.wait(3)
       P.eq(GetMoney(), stopped, "no more gold is collected after pressing Stop")
-      P.expect(P.has({ pattern = "^Gold only %(%d+%)$" }), "some eligible mail is still available after stopping")
+      P.expect(P.has({ pattern = "^Take gold %(%d+%)$" }), "some eligible mail is still available after stopping")
       P.click(gold)
       P.wait(3)
       P.see("No gold")
       P.eq(GetMoney() - cash, saleMail and saleMail.money + 4512 + 9123 or 0, "only eligible gold reaches the wallet")
       P.eq(P.calls("TakeInboxItem", mark) + P.calls("AutoLootMailItem", mark) + P.calls("DeleteInboxItem", mark), 0,
-        "Gold only never takes items or deletes mail")
+        "Take gold never takes items or deletes mail")
       P.eq(C_Item.GetItemCount(2589), bagCount, "the attachment was not picked up")
       local mixed, cod = findMail(P, "Supplies and change"), findMail(P, "Pay on delivery")
       P.expect(mixed and mixed.money == 0 and mixed.items[1][1] == 2589 and mixed.items[1][2] == 2, "the mixed mail keeps its entire stack")
       P.expect(cod and cod.cod == 3300 and cod.items[1][2] == 3, "the C.O.D. mail and its attachments stay in the inbox")
       P.expect(findMail(P, "A letter to keep"), "the letter stays in the inbox")
       P.eq(findMail(P, auction), nil, "the collected auction mail leaves the inbox")
-      P.step("Move Gold only and reopen the mailbox")
+      P.step("Move Take gold and reopen the mailbox")
       local oldX = gold:GetLeft()
       P.drag(gold, 120, -42)
       local newX, newY = gold:GetLeft(), gold:GetTop()
-      P.expect(newX > oldX + 40, "dragging moves the Gold only button")
+      P.expect(newX > oldX + 40, "dragging moves the Take gold button")
       P.mail.close()
       P.mail.open()
-      P.eq(gold:GetLeft(), newX, "Gold only stays at its moved horizontal position")
-      P.eq(gold:GetTop(), newY, "Gold only stays at its moved vertical position")
+      P.eq(gold:GetLeft(), newX, "Take gold stays at its moved horizontal position")
+      P.eq(gold:GetTop(), newY, "Take gold stays at its moved vertical position")
 
       P.step("Read the sale and letter gold in Activity")
       P.mail.close()
@@ -93,7 +93,7 @@ return {
         local tip = P.hover(saleRow) or ""
         P.expect(tip:find("Buyer: Mirelle", 1, true) and tip:find("AH cut", 1, true), "the sale tooltip shows the buyer and cut")
       end
-      P.notSee("(estimated)", "Gold only recorded the invoice instead of an estimate")
+      P.notSee("(estimated)", "Take gold recorded the invoice instead of an estimate")
       P.look("Auction House activity")
       local sale = P.db().sales[1]
       P.eq(#P.db().sales, 1, "the sale was recorded exactly once")
@@ -116,7 +116,7 @@ return {
   },
   {
     name = "mail-gold-cap",
-    title = "Gold only stops at the current gold cap, not the old cap",
+    title = "Take gold stops at the current gold cap, not the old cap",
     covers = { "fal-303-mail-gold", "fal-329-gold-cap" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
@@ -141,14 +141,14 @@ return {
       local cash = GetMoney()
       P.click(gold)
       P.wait(8)
-      P.eq(P.A.MailHelper.GoldCap(cash), maxMoney, "Gold only uses the 9,999,999g 99s 99c limit once the wallet is past 214,748g (MailHelper.lua:401-408; without MAX_MONEY the classic 2147483647 applies only to a smaller wallet)")
+      P.eq(P.A.MailHelper.GoldCap(cash), maxMoney, "Take gold uses the 9,999,999g 99s 99c limit once the wallet is past 214,748g (MailHelper.lua:401-408; without MAX_MONEY the classic 2147483647 applies only to a smaller wallet)")
       P.eq(GetMoney(), cash, "a refused take does not change the wallet")
-      P.see("Gold only (1)")
+      P.see("Take gold (1)")
       local letter = findMail(P, "Gold to leave for later")
       P.expect(letter and letter.money == 200, "the uncollected gold stays in the letter")
       local warned
       for _, msg in ipairs(P.PG.chat) do if msg:find("you are at the gold cap", 1, true) then warned = true end end
-      P.expect(warned, "chat explains why Gold only stopped")
+      P.expect(warned, "chat explains why Take gold stopped")
       P.look("Inbox after a refused take", { MailFrame, gold })
       P.mail.close()
       openOther(P)
@@ -185,7 +185,7 @@ return {
       P.escape()
       P.mail.open()
       P.click({ text = "Send Mail", within = MailFrame })
-      P.notSee("Gold only", "Gold only is confined to the Inbox tab")
+      P.notSee("Take gold", "Take gold is confined to the Inbox tab")
       P.see("Ledger Mail")
       local panel = P.A.UI.MailHelperFrame()
       if not P.expect(panel, "the mail helper is visible beside Send Mail") then return end
@@ -214,7 +214,7 @@ return {
       P.mail.close()
       P.escape()
       P.mail.open()
-      P.expect(not P.A.UI.MailGoldButton() or not P.A.UI.MailGoldButton():IsVisible(), "disabling Gold only hides its Inbox button")
+      P.expect(not P.A.UI.MailGoldButton() or not P.A.UI.MailGoldButton():IsVisible(), "disabling Take gold hides its Inbox button")
       P.mail.close()
     end,
   },
@@ -308,7 +308,7 @@ return {
   },
   {
     name = "mail-gold-open",
-    title = "With no gold in the mail, Gold only is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
+    title = "With no gold in the mail, Take gold is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
     covers = { "fal-351-gold-open" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
@@ -339,9 +339,9 @@ return {
       P.escape()
       P.mail.open()
       local gold = A.UI.MailGoldButton()
-      if not P.expect(gold and gold:IsVisible(), "the Gold only button is beside the Inbox tab") then return end
-      P.see("Gold Only Open")
-      P.notSee("Gold only (", "there is no gold to count")
+      if not P.expect(gold and gold:IsVisible(), "the Take gold button is beside the Inbox tab") then return end
+      P.see("Take gold")
+      P.notSee("Take gold (", "there is no gold to count")
       P.expect(greyed(gold), "the button is drawn greyed out: disabled label and no colour in its art")
       P.look("Inbox with no gold in the mail", { MailFrame, gold })
       local tip = P.hover(gold) or ""
@@ -356,7 +356,7 @@ return {
       P.eq(GetMoney(), cash, "the wallet does not change")
       P.eq(#P.mail.list(), 3, "all three mails stay in the inbox")
       P.eq(#PG.chat, chats, "pressing it prints nothing in chat")
-      P.see("Gold Only Open", "the label is unchanged after the press")
+      P.see("Take gold", "the label is unchanged after the press")
       P.expect(not A.MailHelper.GoldRunning(), "no sweep started")
       local x, y = gold:GetLeft(), gold:GetTop()
       P.drag(gold, 60, -30)
@@ -366,13 +366,13 @@ return {
       P.step("Gold arrives in the mail, and goes again once taken")
       P.mail.add { sender = "Brynn", subject = "Here is your share", money = 5000 }
       P.wait(1)
-      P.see("Gold only (1)")
+      P.see("Take gold (1)")
       P.expect(coloured(gold), "with gold to take the button is drawn in its usual colours")
       P.look("Inbox with gold in the mail", { MailFrame, gold })
       P.click(gold)
       P.wait(3)
-      P.eq(GetMoney() - cash, 5000, "Gold only took just the gold")
-      P.see("Gold Only Open")
+      P.eq(GetMoney() - cash, 5000, "Take gold took just the gold")
+      P.see("Take gold")
       P.expect(greyed(gold), "with the gold gone the button is greyed out again")
       P.eq(#P.mail.list(), 3, "the letter, the parcel and the C.O.D. package stay")
 
@@ -413,9 +413,9 @@ return {
       P.expect(panel:GetWidth() >= narrow, "a bigger text never narrows the panel")
       P.step("Back at the Inbox the greyed-out button still fits its label")
       P.click({ text = "Inbox", within = MailFrame })
-      P.see("Gold Only Open")
+      P.see("Take gold")
       local fs = gold:GetFontString()
-      P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, "the Gold Only Open label is whole at the largest text size")
+      P.expect(not PG.textLayout(fs, fs:GetWidth()).cut, "the Take gold label is whole at the largest text size")
       P.look("Inbox at the largest text size", { MailFrame, gold })
       P.textSize("normal")
       P.mail.close()

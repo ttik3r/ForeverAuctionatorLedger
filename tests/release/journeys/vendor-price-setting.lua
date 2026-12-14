@@ -7,7 +7,7 @@ return {
   boot = {},
   run = function(P)
     local A, L = P.A, P.A.L
-    P.game("the Tooltips module is off in Modules", function() A.Modules.Set("tooltip", false) end)
+    P.game("the Tooltips module is off", function() A.Modules.Set("tooltip", false) end)
     P.open("settings")
     local page = P.view().pages.settings
     P.click(page.rows.tooltips)

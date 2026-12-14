@@ -10,7 +10,7 @@ return function(A, eq, fresh, NOW)
     { section = "look", text = "Text size" },
     { section = "look", text = "Window scale" },
     { section = "general", text = "Show the minimap button" },
-    { section = "goblinomics", tab = "sniper", text = "Buy list budget" },
+    { section = "goblinomics", tab = "sniper", text = "Sniper budget" },
     { section = "look", text = "Look Skin, text size, scale", kind = "section" },
     { section = "look", text = "TEXT SIZE" }, -- the same label in the same place counts once
   }
@@ -23,7 +23,7 @@ return function(A, eq, fresh, NOW)
   eq(select(2, SE.Search(index, "size zzz")), 0, "one word missing: no match")
   eq(select(2, SE.Search(index, "budget")), 0, "Goblinomics is not searched in Ledger mode")
   A.Mode.Set(true)
-  eq(texts((SE.Search(index, "BUDGET"))), "Buy list budget", "in Goblinomics mode it is")
+  eq(texts((SE.Search(index, "BUDGET"))), "Sniper budget", "in Goblinomics mode it is")
   A.Mode.Set(false)
   hits, n = SE.Search(index, "s", 2)
   eq(#hits, 2, "the hits are capped")
