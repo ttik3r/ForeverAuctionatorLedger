@@ -4200,6 +4200,19 @@ do
       click(visibleButton("Hide low-trust"), "Hide low-trust on Deals"); tickSeconds(0.2); checkNoErrors("deals hide low-trust")
       check(#dp.picks == before and deal(2589) == nil and visibleButton("Show low-trust"), "Deals: Hide low-trust should take the low-trust deals away again")
       check(textOf(dp.picksChip) == A.L["Deals (%d)"]:format(before), "Deals (N) should drop the hidden deals again")
+      -- nothing listed with both a Max price and the low-trust deals hidden: the empty list says both, with their counts
+      do
+        local two, maxKept = SP.Compute, s.sniperMaxPrice
+        SP.Compute = function() local r, st = two(); st.over = 3; return { r[1] }, st end
+        s.sniperMaxPrice = 5000
+        dp:RefreshSnipe(); tickSeconds(0.2)
+        local et = dp.plist.empty:GetText() or ""
+        check(#dp.picks == 0 and visible(dp.plist.empty) and et:find(A.L["No deals at or under your Max price: %d hidden."]:format(3), 1, true)
+          and et:find(A.L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(1), 1, true),
+          "Deals: with a Max price and low-trust deals hidden the empty list should say both counts, reads: " .. et)
+        SP.Compute, s.sniperMaxPrice = two, maxKept
+        dp:RefreshSnipe(); tickSeconds(0.2)
+      end
       s.sniperShowRisky = riskyKept
       SP.Compute = computeKept
       dp:RefreshSnipe()

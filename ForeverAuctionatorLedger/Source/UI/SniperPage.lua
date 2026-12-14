@@ -1386,31 +1386,26 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, elist.sortKey, elist.sortAsc)
   end
 
-  -- Recommended rows: a copy of SniperPicks.Compute at the Max price (rows above it go before Compute's limit, so
-  -- cheap deals ranked low still show), each with its trust, sorted by the header. The low-trust ones are left out unless
-  -- Show low-trust is on (settings.sniperShowRisky), as in Flips and the scan results. Rows under a Min profit raised since
-  -- the last walk go at once (the walk at the new minimum follows); a lowered one brings its rows when that walk is done.
-  -- Also returns the rows waiting on that walk and how many low-trust deals were left out.
+  -- Recommended rows: a copy of SniperPicks.Shown at the Max price (rows above it go before Compute's limit, so cheap
+  -- deals ranked low still show), each with its trust, sorted by the header. Shown leaves the low-trust ones out unless
+  -- Show low-trust is on (settings.sniperShowRisky), the one rule of the list, the chime and the cards. Rows under a Min
+  -- profit raised since the last walk go at once (the walk at the new minimum follows); a lowered one brings its rows when
+  -- that walk is done. Also returns the rows waiting on that walk and how many low-trust deals were left out.
   function page:PickRows()
     local s = UI.Settings()
     local maxP = Picks.MaxPrice(s)
-    local all, st = Picks.Compute(maxP and { maxPrice = maxP } or nil)
+    local all, st, hidden = Picks.Shown(maxP and { maxPrice = maxP } or nil)
     local minP = Picks.MinProfit(s)
-    local showRisky = A.Trust.ShowRisky(s)
-    local rows, waiting, hidden, now = {}, 0, 0, time()
+    local rows, waiting = {}, 0
     for _, r in ipairs(all) do
       if r.profit < minP then waiting = waiting + 1
       else
-        local t = Picks.Trust(r, now)
-        if t and t.level == "low" and not showRisky then hidden = hidden + 1
-        else
-          r.trustScore = t and t.score or -1
-          r.itemName = M.NameOf(r.itemID)
-          if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
-          r.link = linkOf(r.itemID)
-          r.margin = r.current > 0 and r.profit / r.current or 0
-          rows[#rows + 1] = r
-        end
+        r.trustScore = r.trust and r.trust.score or -1
+        r.itemName = M.NameOf(r.itemID)
+        if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
+        r.link = linkOf(r.itemID)
+        r.margin = r.current > 0 and r.profit / r.current or 0
+        rows[#rows + 1] = r
       end
     end
     return Q.Sort(rows, plist.sortKey, plist.sortAsc), st, waiting, hidden
@@ -1475,11 +1470,17 @@ function UI.CreateSniperPage(parent, ctx)
     self:SnipeInfo()
     if lv then elist:SetRows(rows) elseif not fv then
       plist:SetRows(picks)
-      if st.over > 0 and #picks == 0 and waiting == 0 then
-        plist:SetEmptyText(L["No deals at or under your Max price: %d hidden."]:format(st.over) .. "\n"
-          .. L["Current Max price: %s"]:format(U.CoinsShort(Picks.MaxPrice(s))))
-      elseif hiddenDeals > 0 and #picks == 0 and waiting == 0 and not st.pending then
-        plist:SetEmptyText(L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(hiddenDeals))
+      -- nothing listed for the Max price and/or the low-trust ones left out: say each, with its count
+      local over = st.over > 0 and #picks == 0 and waiting == 0
+      local risky = hiddenDeals > 0 and #picks == 0 and waiting == 0 and not st.pending
+      if over or risky then
+        local lines = {}
+        if over then
+          lines[#lines + 1] = L["No deals at or under your Max price: %d hidden."]:format(st.over) .. "\n"
+            .. L["Current Max price: %s"]:format(U.CoinsShort(Picks.MaxPrice(s)))
+        end
+        if risky then lines[#lines + 1] = L["Low-trust deals hidden: %d. Click Show low-trust to see them."]:format(hiddenDeals) end
+        plist:SetEmptyText(table.concat(lines, "\n"))
       else
         plist:SetEmptyText(picksEmpty(st, waiting > 0))
       end

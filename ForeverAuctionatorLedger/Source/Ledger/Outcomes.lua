@@ -195,7 +195,10 @@ local function defaultHeldOf(itemID)
   return A.SniperPicks.Held(itemID, heldDB, heldNow)
 end
 
-local cache -- valid while Flips.Matched returns the same result (a new one per data version)
+-- Valid while Flips.Matched returns the same result (a new one per data version) for the hour. The held units are read when
+-- the lots are built and not again at a bag change: looting must not rebuild every lot, and "still held" is a judgement
+-- over days (STUCK_DAYS), so the hour is fine enough.
+local cache
 
 function O.Get(db, now, opts)
   db = db or A.DB.Get()
@@ -205,12 +208,10 @@ function O.Get(db, now, opts)
   if not heldOf and A.SniperPicks and db.inv and next(db.inv) ~= nil then heldOf = defaultHeldOf end
   local R = A.Flips.Matched(db)
   local hour = math.floor(now / 3600)
-  local stamp = A.Inventory and A.Inventory.Stamp() or 0
-  if cache and cache.R == R and cache.hour == hour and cache.classOf == classOf and cache.heldOf == heldOf
-    and cache.stamp == stamp then return cache.out end
+  if cache and cache.R == R and cache.hour == hour and cache.classOf == classOf and cache.heldOf == heldOf then return cache.out end
   heldDB, heldNow = db, now
   local out = O.Build(R.lots, now, classOf, heldOf)
-  cache = { R = R, hour = hour, classOf = classOf, heldOf = heldOf, stamp = stamp, out = out }
+  cache = { R = R, hour = hour, classOf = classOf, heldOf = heldOf, out = out }
   return out
 end
 

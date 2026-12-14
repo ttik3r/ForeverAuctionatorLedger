@@ -581,6 +581,50 @@ return function(A, eq, fresh, NOW)
     P.ResetCache()
   end
 
+  -- ## Sniper deals' trust (FAL-531): a bag change (a loot, an Inventory.Stamp bump) rebuilds Compute's rows but neither
+  -- rates the deals again (Trust.Assess) nor rebuilds the lots of your record (Outcomes.Build); a trade record does
+  do
+    fresh()
+    local P, H, Mk, DM, O, T = A.SniperPicks, A.History, A.Market, A.DealMath, A.Outcomes, A.Trust
+    local saved = { H.Keys, H.AuctionAge, DM.Quality, Mk.CurrentPrice, Auctionator, time, T.Context, T.Assess, O.Build }
+    Auctionator = nil
+    local t0 = NOW - NOW % 3600 + 100
+    time = function() return t0 end
+    H.Keys = function() local i, keys = 0, { "2001", "2002", "2003", "2004", "2005" }; return function() i = i + 1; return keys[i] end end
+    H.AuctionAge = function() return 0 end
+    Mk.CurrentPrice = function() return 100 end
+    DM.Quality = function() return { price = 100000, safe = 100000, sigma = 0, days = 14, volume = 50 } end
+    local assessed, built = 0, 0
+    T.Context = function(id) return { id = id } end
+    T.Assess = function() assessed = assessed + 1; return { score = 55, level = "medium", checks = {} } end
+    local build = O.Build
+    O.Build = function(...) built = built + 1; return build(...) end
+    P.ResetCache()
+    P.ScanIDs({}) -- finishes the first walk at once
+    local rows = P.Shown()
+    O.Get(nil, t0)
+    eq(#rows, 5, "deals trust: five deals shown")
+    eq(assessed, 5, "deals trust: each deal rated once")
+    eq(built, 1, "deals trust: the lots built once")
+    local before = P.Compute()
+    A.Inventory.rev = A.Inventory.rev + 1 -- a bag change: Compute's rows are built again
+    local after = P.Compute()
+    eq(after ~= before, true, "deals trust: a bag change builds the rows again")
+    rows = P.Shown()
+    O.Get(nil, t0)
+    A.Data.OtherChanged() -- a loot record
+    P.Shown(); O.Get(nil, t0)
+    eq(assessed, 5, "deals trust: a bag change or a loot does not rate the deals again")
+    eq(built, 1, "deals trust: a bag change or a loot does not rebuild the lots")
+    eq(rows[1] and rows[1].trust and rows[1].trust.level, "medium", "deals trust: the rebuilt rows carry the trust")
+    A.Data.Changed() -- a trade record
+    P.Shown(); O.Get(nil, t0)
+    eq(assessed, 10, "deals trust: a trade record rates them again")
+    eq(built, 2, "deals trust: a trade record rebuilds the lots")
+    H.Keys, H.AuctionAge, DM.Quality, Mk.CurrentPrice, Auctionator, time, T.Context, T.Assess, O.Build = (table.unpack or unpack)(saved, 1, 9)
+    P.ResetCache()
+  end
+
   -- ## Disenchant deals: the walk over Auctionator's keys takes DD.FRAME_MS of profiler time per frame and builds only the
   -- rows that make the best DD.LIMIT; an Auctionator update re-walks only DD.TTL after the last walk (scaled: 1,500 gear
   -- keys, 500 other keys)
