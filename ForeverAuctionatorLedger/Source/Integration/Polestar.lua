@@ -29,6 +29,35 @@ function P.Needed(itemID)
   return ok and v == true
 end
 
+-- Can Guide me to a recipe's source run: Polestar loaded with the calls it needs (Lookup.BuildGuide, RegisterGuide,
+-- Engine.SetGuide).
+function P.CanGuide()
+  local ok, v = pcall(function()
+    local p = Polestar
+    return api() ~= nil and type(p.Lookup) == "table" and type(p.Lookup.BuildGuide) == "function"
+      and type(p.RegisterGuide) == "function" and type(p.Engine) == "table" and type(p.Engine.SetGuide) == "function"
+  end)
+  return ok and v == true
+end
+
+-- Sets Polestar's guide to the source of a recipe item: BuildGuide("recipe", itemID), RegisterGuide, SetGuide (what its
+-- own Lookup does, without opening a tab). The first answer is true; otherwise false and a reason for the caller to say:
+-- Polestar's own ("unknown": no data for it, "nosource", "noguide", "nolocation"), the text RegisterGuide refused it with,
+-- "refused" (SetGuide said no), "missing" (not loaded) or "error" (a call failed). Runs only on the player's click.
+function P.GuideRecipe(itemID)
+  if type(itemID) ~= "number" or not A.Util.Readable(itemID) or not P.CanGuide() then return false, "missing" end
+  local ok, guide, why = pcall(Polestar.Lookup.BuildGuide, "recipe", itemID)
+  if not ok then return false, "error" end
+  if type(guide) ~= "table" or type(guide.id) ~= "string" then return false, type(why) == "string" and why or "unknown" end
+  local reg, rok, rwhy = pcall(Polestar.RegisterGuide, guide)
+  if not reg then return false, "error" end
+  if rok ~= true then return false, type(rwhy) == "string" and rwhy or "error" end
+  local set, sok = pcall(Polestar.Engine.SetGuide, guide.id)
+  if not set then return false, "error" end
+  if sok ~= true then return false, "refused" end
+  return true
+end
+
 -- The guide moved on (or changed): which items are needed ahead changes with it, so the bag list is built again.
 -- Polestar calls the handler inside its own message dispatch: it only asks for a debounced pass.
 A.Events.Register("PLAYER_LOGIN", function()

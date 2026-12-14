@@ -242,6 +242,22 @@ local function pickEntry(f, what, text)
   if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
   return e
 end
+-- FAL-500: a stand-in Polestar whose guide builder is `build(kind, id)`; calls.build, calls.reg and calls.set note what
+-- the Ledger asked. Set Polestar = nil to take it away.
+local GUIDE_ME = "Guide me to its source (Polestar)"
+local function polestarStub(build)
+  local calls = {}
+  Polestar = { API = { version = 1 },
+    Lookup = { BuildGuide = function(kind, id) calls.build = { kind, id }; return build(kind, id) end },
+    RegisterGuide = function(g) calls.reg = g; return true end,
+    Engine = { SetGuide = function(id) calls.set = id; return true end } }
+  return calls
+end
+local function chatFrom(n)
+  local out = {}
+  for i = n + 1, #PG.chat do out[#out + 1] = PG.chat[i]; PG.chatSeen = PG.chatSeen or {}; PG.chatSeen[PG.chat[i]] = true end
+  return table.concat(out, "\n")
+end
 local function checkItemMenu(f, what, itemID, o)
   o = o or {}
   o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
@@ -4526,6 +4542,32 @@ do
       and t:find("Pays back: ", 1, true), "the unlearned craft's detail should say the recipe price and payback: " .. t)
     check(t:find("Sale options:", 1, true) and t:find("vendor", 1, true), "the detail should compare the AH with the vendor")
     checkNoErrors("unlearned craft detail")
+    do -- FAL-500: Guide me in the unlearned craft's detail, only while Polestar can guide
+      check(not visibleButton("Guide me (Polestar)"), "no Polestar: the detail has no Guide me button")
+      dp:CloseCraft()
+      local rec = un.learn.recipeItem
+      check(type(rec) == "number", "the unlearned craft names its recipe item")
+      local calls = polestarStub(function(kind, id) return { id = "lookup/recipe/" .. id } end)
+      click(rowWhere(function(d) return d.unlearned end), "unlearned craft row (Polestar)"); tickSeconds(0.2)
+      local gb = visibleButton("Guide me (Polestar)")
+      check(gb, "Polestar loaded: the unlearned craft's detail has a Guide me button")
+      local n = #PG.chat
+      if gb then click(gb, "Guide me (craft detail)") end
+      check(calls.build and calls.build[1] == "recipe" and calls.build[2] == rec, "Guide me builds the guide of the recipe item")
+      check(calls.reg and calls.reg.id == "lookup/recipe/" .. rec and calls.set == "lookup/recipe/" .. rec, "the guide is registered and set")
+      check(chatFrom(n) == "", "a guide that built says nothing in chat")
+      dp:CloseCraft()
+      polestarStub(function() return nil, "nosource" end)
+      click(rowWhere(function(d) return d.unlearned end), "unlearned craft row (no source)"); tickSeconds(0.2)
+      n = #PG.chat
+      click(visibleButton("Guide me (Polestar)"), "Guide me (no source)")
+      check(chatFrom(n):find("Polestar knows no source for this recipe", 1, true), "a failed guide says why in chat")
+      dp:CloseCraft()
+      Polestar = nil
+      click(rowWhere(function(d) return d.unlearned end), "unlearned craft row (Polestar gone)"); tickSeconds(0.2)
+      check(not visibleButton("Guide me (Polestar)"), "Polestar gone: the Guide me button is gone")
+      checkNoErrors("craft detail guide me")
+    end
     dp:CloseCraft()
     click(dp.knownButton, "Known recipes only (on)"); tickSeconds(0.4)
     check(not set.craftUnlearned, "the button should turn Known recipes only back on")
@@ -5270,6 +5312,30 @@ do
   click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)
   check(view.page ~= "market" and learnWin.peek and learnWin.peek.frame:IsVisible(), "a plain click on a Can learn row should peek at the item, not open Market")
   learnWin.peek:Close()
+  do -- FAL-500: the row menu's Guide me to its source, only while Polestar can guide; a failed build says why in chat
+    local row = rowWhere(function(d) return d.where ~= nil end)
+    local data = row._pgData
+    check(not menuEntry(rightClickMenu(row, "can learn row"), GUIDE_ME), "no Polestar: the Can learn menu has no Guide me")
+    PG.closeMenu()
+    local calls = polestarStub(function(kind, id) return { id = "lookup/recipe/" .. id } end)
+    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to shopping list") or menuEntry(itemMenuRows(), "Remove from shopping list"),
+      "the shared item entries stay in the Can learn menu")
+    PG.closeMenu()
+    pickEntry(row, "can learn row", GUIDE_ME)
+    check(calls.build and calls.build[1] == "recipe" and calls.build[2] == data.itemID, "Guide me builds the guide of the row's recipe item")
+    check(calls.set == "lookup/recipe/" .. data.itemID, "Guide me sets Polestar's guide")
+    for why, text in pairs({ nosource = "Polestar knows no source for this recipe", unknown = "Polestar has no data for this recipe",
+      noguide = "Polestar can't build a guide to its source", nolocation = "its source has no known place" }) do
+      polestarStub(function() return nil, why end)
+      local n = #PG.chat
+      pickEntry(row, "can learn row", GUIDE_ME)
+      check(chatFrom(n):find(text, 1, true), "a build that fails with " .. why .. " says so in chat")
+    end
+    Polestar = nil
+    check(not menuEntry(rightClickMenu(row, "can learn row (Polestar gone)"), GUIDE_ME), "Polestar gone: no Guide me")
+    PG.closeMenu()
+    checkNoErrors("can learn guide me")
+  end
   do
     local oldShift = IsShiftKeyDown
     IsShiftKeyDown = function() return true end

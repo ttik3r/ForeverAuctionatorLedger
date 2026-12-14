@@ -476,6 +476,15 @@ local function modePass(ctx, cell, pro, opts)
           ctx.tick(1)
           state("craft detail unlearned")
           dp:CloseCraft()
+          -- with Polestar able to guide (FAL-500) the head also holds Guide me
+          local realPolestar = Polestar
+          Polestar = { API = { version = 1 }, Lookup = { BuildGuide = function() end }, RegisterGuide = function() end,
+            Engine = { SetGuide = function() end } }
+          dp:OpenCraft(r)
+          ctx.tick(1)
+          state("craft detail unlearned guide me")
+          dp:CloseCraft()
+          Polestar = realPolestar
           break
         end
       end
