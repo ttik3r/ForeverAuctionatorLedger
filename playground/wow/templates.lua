@@ -200,3 +200,6 @@ Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -30, -30)
 local mm = Minimap:CreateTexture(nil, "BACKGROUND"); mm:SetAllPoints(); mm:SetAtlas("PG_CIRCLE")
 
 PG.mode = nil
+
+-- The tooltip's own look comes from the GameTooltip frame type here.
+T("GameTooltipTemplate", function() end)

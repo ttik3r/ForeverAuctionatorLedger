@@ -82,7 +82,7 @@ end
 
 return {
   name = "fal-511-tooltip-settings",
-  title = "A player opens Settings > Tooltips: the master switch, the topic headings, a (?) on every row, and On/Shift/Alt/Off",
+  title = "A player opens Settings > Tooltips: the master switch, the topic headings over the line chips, a help on every row, and the mob lines' On/Shift/Alt/Off",
   covers = { "fal-511-tooltip-settings" },
   features = { "Selling" },
   boot = { pro = false },
@@ -97,28 +97,33 @@ return {
     local master = page.tipMaster
     P.expect(master and master:IsVisible() and master:GetChecked(), "the page opens with the Item tooltip lines switch on")
     P.eq(plain(P, master.text or master.label or master), "Item tooltip lines", "the switch is the Modules page's Item tooltip lines")
-    local firstLine = page.tipLines[T.LINES[1].key]
+    local firstLine = page.tipChips[T.LINES[1].key]
     P.expect(master:GetTop() > firstLine:GetTop(), "the switch sits above the lines")
 
     P.step("the lines sit under topic headings, in order")
-    local names = { advice = "ADVICE", market = "MARKET", trades = "YOUR TRADES", values = "VALUES", recipes = "RECIPES AND CRATES", mobs = "MOBS" }
+    local names = { advice = "ADVICE", market = "MARKET", trades = "YOUR TRADES", values = "VALUES", recipes = "RECIPES AND CRATES", }
     local headTop = {}
     for _, g in ipairs(T.GROUPS) do
-      local h = textIn(P, page.scroll, names[g.key])
-      P.expect(h, "the heading " .. names[g.key] .. " is on the page")
-      headTop[g.key] = h and h:GetTop()
+      if names[g.key] then
+        local h = textIn(P, page.scroll, names[g.key])
+        P.expect(h, "the heading " .. names[g.key] .. " is on the page")
+        headTop[g.key] = h and h:GetTop()
+      end
     end
+    P.expect(textIn(P, page.scroll, "MOB TOOLTIPS"), "the mob lines have their own Mob tooltips heading")
     for i, g in ipairs(T.GROUPS) do
-      local nextTop = T.GROUPS[i + 1] and headTop[T.GROUPS[i + 1].key] or -math.huge
+      if names[g.key] then
+      local nextTop = T.GROUPS[i + 1] and names[T.GROUPS[i + 1].key] and headTop[T.GROUPS[i + 1].key] or -math.huge
       local count = 0
       for _, l in ipairs(T.LINES) do
-        if l.group == g.key then
+        if l.group == g.key and not l.unit then
           count = count + 1
-          local top = page.tipLines[l.key]:GetTop()
+          local top = page.tipChips[l.key]:GetTop()
           P.expect(headTop[g.key] and top < headTop[g.key] and top > nextTop, l.key .. " sits under " .. names[g.key] .. " and above the next heading", tostring(top))
         end
       end
       P.expect(count > 0, names[g.key] .. " has lines")
+      end
     end
 
     P.step("every row has a (?) that says in one line what it shows")
@@ -129,10 +134,17 @@ return {
     end
     for _, l in ipairs(T.LINES) do
       local btn = helpOf[l.help]
-      P.expect(btn, "the " .. l.key .. " row has a (?)")
+      if l.unit then P.expect(btn, "the " .. l.key .. " row has a (?)") end -- a chip has its help on hover
       P.expect(not l.help:find("\n", 1, true) and #l.help < 140, l.key .. "'s help is one line", l.help)
-      if btn and (l.key == "verdict" or l.key == "droppedBy" or l.key == "crate") then
-        if btn and reach(P, page, btn) then
+      if not l.unit and (l.key == "verdict" or l.key == "droppedBy" or l.key == "crate") then
+        local chip = page.tipChips[l.key]
+        if reach(P, page, chip) then
+          local tip = P.hover(chip)
+          P.expect(tip and tip:gsub("%s+", " "):find(l.help, 1, true), "hovering the chip of " .. l.key .. " shows its help", tip)
+          P.unhover()
+        end
+      elseif btn and l.key == "mobWorth" then
+        if reach(P, page, btn) then
           local tip = P.hover(btn)
           P.expect(tip and tip:gsub("%s+", " "):find(l.help, 1, true), "hovering the (?) of " .. l.key .. " shows its help", tip)
           P.unhover()
@@ -141,14 +153,15 @@ return {
     end
 
     P.step("the mode that shows every time is On")
-    local verdict = page.tipLines.verdict
+    local verdict = page.tipLines.mobWorth
     reach(P, page, verdict)
-    P.eq(T.Config().lines.verdict, "always", "the verdict line is on by default")
+    T.Config().lines.mobWorth = "always"; P.click(page.rows.tooltips)
+    reach(P, page, verdict)
     P.eq(plain(P, verdict.fs), "On", "its button reads On")
     local seen = { "On" }
     for _, want in ipairs({ "shift", "alt", "off", "always" }) do
       P.click(verdict)
-      P.eq(T.Config().lines.verdict, want, "a click moves to " .. want)
+      P.eq(T.Config().lines.mobWorth, want, "a click moves to " .. want)
       seen[#seen + 1] = plain(P, verdict.fs)
     end
     P.eq(table.concat(seen, ","), "On,Shift,Alt,Off,On", "the button cycles On, Shift, Alt, Off")
@@ -163,7 +176,7 @@ return {
     P.click(master)
     P.eq(Mod.On("tooltip"), false, "clicking the switch turns the Item tooltip lines module off")
     for _, l in ipairs(T.LINES) do
-      P.expect(not page.tipLines[l.key]:IsEnabled(), l.key .. " is dimmed")
+      P.expect(not (page.tipChips[l.key] or page.tipLines[l.key]):IsEnabled(), l.key .. " is dimmed")
     end
     P.expect(not page.tipDEAH:IsEnabled(), "the Disenchant AH button is dimmed")
     hoverItem(P, LINEN, true)
@@ -175,7 +188,7 @@ return {
     P.click(master)
     P.eq(Mod.On("tooltip"), true, "switching on again")
     for _, l in ipairs(T.LINES) do
-      P.expect(page.tipLines[l.key]:IsEnabled(), l.key .. " is live again")
+      P.expect((page.tipChips[l.key] or page.tipLines[l.key]):IsEnabled(), l.key .. " is live again")
     end
     hoverItem(P, LINEN, true)
     P.expect(rowStarting(P, "Ledger"), "the Ledger lines are back", P.tooltip())

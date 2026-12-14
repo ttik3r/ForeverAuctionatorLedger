@@ -23,9 +23,14 @@ The Lines heading and its cycle buttons are replaced by:
    sold / Last bought switch. The button whose modes match the current ones shows as selected; none does once the
    player changes a line.
 2. **Chips**, under the heading "Shown with no key held", "Shown while Shift is held" or "Shown while Alt is held",
-   following the switch. One chip per line of `T.LINES`, grouped under the `T.GROUPS` headings, laid out left to right
+   following the switch. One chip per item line of `T.LINES` (every line without `unit = true`), grouped under the
+   `T.GROUPS` headings, laid out left to right
    and wrapped to the page width. A chip is a check box with a short label ("Sell chance", "Volatility", "Who knows
    it"); its hover is the line's `help` text and its mode.
+3. **Mob tooltips**, a section of its own under the item editor, with its own heading and a line saying it sets what
+   hovering a mob you have looted shows. It holds the mob lines (`unit = true`: mobWorth, mobMore) as today's cycle
+   buttons (On / Shift / Alt / Off), each with its help. The item presets, the switch and the item preview don't touch
+   or show them; the Mobs group gets no chips.
 
 The page's Reset (the section reset, `SE.ResetSectionNow`) goes back to Minimal and the default options, as today.
 
@@ -41,13 +46,12 @@ key K (No key edits `always`, Shift `shift`, Alt `alt`):
 | another key, or `off` | unticked; a line on the other key is tagged with it ("Alt") | K |
 
 So one click moves a line to the key being edited, and a second click turns it off. Every click saves at once
-(`T.Config().lines[key]`, `IS.Invalidate()`), refreshes the preview and re-reads the preset buttons. The mob lines
-(`unit = true`) are chips like the rest under Mobs, with the note "Shows on mob tooltips"; the item preview doesn't
-show them.
+(`T.Config().lines[key]`, `IS.Invalidate()`), refreshes the preview and re-reads the preset buttons.
 
 ## Presets
 
-`T.PRESETS` in `UI/Tooltip.lua`, each a full map of line key to mode plus `lastTrades`:
+`T.PRESETS` in `UI/Tooltip.lua`, each a full map of item line key to mode plus `lastTrades`. Presets leave the mob
+lines as they are, and `PresetOf` ignores them:
 
 | Line | Minimal | Trader | Full |
 |---|---|---|---|
@@ -59,10 +63,10 @@ show them.
 | craftCost, recipeWhere, recipeWho, recipeProfit, crate | Alt | Alt | Alt |
 | owned, stack, vendorPrice, bagSlot | Off | Alt | Alt |
 | droppedBy | Off | Off | Alt |
-| mobWorth / mobMore | On / Shift | On / Shift | On / Shift |
 | Last sold / Last bought (`lastTrades`) | off | on | on |
 
-Minimal is exactly `T.Defaults()` (a test pins it). A line added to `T.LINES` later needs a mode in each preset (a
+Minimal is exactly `T.Defaults()` for the item lines (a test pins it). An item line added to `T.LINES` later needs a
+mode in each preset (a
 test fails otherwise).
 
 ## The preview panel
@@ -81,7 +85,7 @@ window is shown; it hides with either. Top to bottom:
 |---|---|---|
 | BoE | the first item in your bags that binds when equipped and isn't bound | a fixed BoE green |
 | Soulbound | the first bound item in your bags | your equipped chest, else main hand |
-| Thin Leather | item 2318 | none (always there) |
+| Light Leather (ttik3r asked for "Thin Leather"; Classic has none) | item 2318 | none (always there) |
 | Recipe | the first recipe in your bags | a fixed vendor recipe |
 
 The fixed ids are chosen at build time from the Classic data the addon ships and pinned by a test. An item the client

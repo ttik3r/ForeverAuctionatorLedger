@@ -554,6 +554,22 @@ local function modePass(ctx, cell, pro, opts)
       if not s.pro or pro then
         sp:Select(s.key)
         state("settings " .. s.key)
+        if s.key == "tooltips" then
+          -- the editor's preview panel: every switch position, the panel drawn wherever it found room (beside the
+          -- window, or docked inside it when there is none)
+          local TP = A.UI.TooltipPreview
+          for _, v in ipairs(A.Tooltip.VIEWS) do
+            TP.SetView(v)
+            ctx.tick(1)
+            if TP.Shown() then
+              state("settings tooltips panel " .. v .. " " .. tostring(TP.Side()), { win, TP.Frame() })
+            else
+              ctx.fail(mode .. " settings tooltips", "the preview panel is not shown")
+            end
+          end
+          TP.SetView("always")
+          ctx.tick(1)
+        end
         -- a long section's Jump to row: its last chip scrolls to the last sub-heading
         if sp.jump:IsShown() then
           local last
