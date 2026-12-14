@@ -4729,6 +4729,17 @@ do
       pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
       SA.state.result, SA.Scan = pass, function() return true end
       check(pass.total == 0 and SA.KeepGroup(pass), "the seeded pass should hold all 5 back")
+      do -- FAL-504: the held row's tooltip names the SkillUp route when that is what holds the units, Targets otherwise
+        local held = list[1]
+        A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+        check(tipText():find("Held for Targets x5", 1, true), "a Targets-held row's tooltip should say so: " .. tipText())
+        GameTooltip:Hide()
+        held.holdWhy = "SkillUp route: Tailoring to 150"
+        A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+        check(tipText():find("SkillUp route: Tailoring to 150 x5", 1, true) and not tipText():find("Held for Targets", 1, true), "a route-held row's tooltip should name the route: " .. tipText())
+        GameTooltip:Hide()
+        held.holdWhy = nil
+      end
       goTo("Bags", "bags")
       check(view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should say units are kept before the change")
       goTo("Crafts", "goldmaking")

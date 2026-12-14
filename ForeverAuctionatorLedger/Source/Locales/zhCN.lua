@@ -1181,6 +1181,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Skipped %s"] = "已跳过%s"
   L["Kept x%d%s"] = "保留 x%d%s"
   L["Held for Targets x%d%s"] = "为目标保留 x%d%s"
+  L["SkillUp route: %s to %s"] = "SkillUp 路线：%s 至 %s"
   L["Profession tool x%d%s"] = "专业工具 x%d%s"
   L["worth %s at %s"] = "价值%s（按%s）"
   L["%s x%d: %s"] = "%s x%d：%s"

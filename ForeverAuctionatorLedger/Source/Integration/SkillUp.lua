@@ -12,13 +12,18 @@
 -- a "loading" answer is never kept. SU.Version() moves then, so caches built from the answers know to drop them.
 -- What a character learned changes while you play: Characters and Knows are kept until any Subscribe callback (the next read
 -- asks again), and SU.Stamp() moves then. SU.Parts(spell) (RequiredMaterials, SubComponents) too (FAL-505).
+--   SU.Routes() -> { { profession, target, items = { { itemID, need } } } }: the tracked routes' reagents (ShoppingList, FAL-504);
+--     SU.RouteHold(itemID) -> need, profession, target: the most units of an item one tracked route needs, or nil.
+--     SU.OnRoutes(fn): fn() once a callback changed what the routes hold (the bag advice regroups).
 local A = AHLedger
 local SU = {}
 A.SkillUp = SU
 
 local requirements, levels = {}, {}
 local version, pending, subscribedTo = 0, false, nil
-local charsKept, knowsKept, partsKept, dirty, epoch = nil, {}, {}, false, 0
+local charsKept, knowsKept, partsKept, routesKept, dirty, epoch = nil, {}, {}, nil, false, 0
+local watch, watchSig -- SU.OnRoutes: the function, and the holds it last saw
+local watchRoutes
 
 local function apiOf(root)
   local a = root.API
@@ -36,11 +41,13 @@ end
 -- SkillUp answered "loading" to something: when its Subscribe next fires, the answers are real and ours are stale.
 local function onChange()
   dirty = true
-  if not pending then return end
-  pending = false
-  requirements, levels = {}, {}
-  version = version + 1
-  if A.Data and A.Data.Changed then A.Data.Changed() end
+  if pending then
+    pending = false
+    requirements, levels = {}, {}
+    version = version + 1
+    if A.Data and A.Data.Changed then A.Data.Changed() end
+  end
+  if watch then watchRoutes() end
 end
 
 -- Once per API table: a failed Subscribe is not retried on every read.
@@ -112,7 +119,7 @@ end
 
 local function stale() -- a callback came: what a character learned is asked again
   if dirty then
-    charsKept, knowsKept, partsKept, dirty = nil, {}, {}, false
+    charsKept, knowsKept, partsKept, routesKept, dirty = nil, {}, {}, nil, false
     epoch = epoch + 1
   end
 end
@@ -183,14 +190,78 @@ function SU.Parts(spell)
   return out or nil
 end
 
+-- The tracked routes' reagents: { { profession (string), target (number), items = { { itemID, need } } } }, empty when no
+-- route is tracked, SkillUp is missing or still loading, or the answer is bad (rows that are not whole counts are dropped).
+-- Kept until a callback: the callback fires on bag changes too, so the next read asks again.
+function SU.Routes()
+  stale()
+  if routesKept then return routesKept end
+  local r, why = call("ShoppingList")
+  local out = {}
+  if type(r) == "table" then
+    for _, route in ipairs(r) do
+      local prof, target = type(route) == "table" and route.profession, type(route) == "table" and num(route.target)
+      if type(prof) == "string" and prof ~= "" and target and type(route.items) == "table" then
+        local items = {}
+        for _, it in ipairs(route.items) do
+          local id, need = type(it) == "table" and num(it.itemID), type(it) == "table" and num(it.need)
+          if id and need and need >= 1 and need % 1 == 0 then items[#items + 1] = { itemID = id, need = need } end
+        end
+        if #items > 0 then out[#out + 1] = { profession = prof, target = target, items = items } end
+      end
+    end
+  end
+  if why ~= "missing" and why ~= "loading" then routesKept = out end
+  return out
+end
+
+-- The most units of the item one tracked route needs (routes are followed one at a time, so not summed), with that route's
+-- profession and target; nil when no tracked route needs it. A route's first listed (professions sort by name) wins a tie.
+function SU.RouteHold(itemID)
+  local best, prof, target
+  for _, route in ipairs(SU.Routes()) do
+    for _, it in ipairs(route.items) do
+      if it.itemID == itemID and (not best or it.need > best) then best, prof, target = it.need, route.profession, route.target end
+    end
+  end
+  return best, prof, target
+end
+
+local function holdSignature()
+  local parts = {}
+  for _, route in ipairs(SU.Routes()) do
+    for _, it in ipairs(route.items) do parts[#parts + 1] = it.itemID .. ":" .. it.need .. ":" .. route.profession .. ":" .. route.target end
+  end
+  table.sort(parts)
+  return table.concat(parts, ";")
+end
+
+function watchRoutes()
+  local sig = holdSignature()
+  if sig == watchSig then return end
+  watchSig = sig
+  pcall(watch)
+end
+
+-- fn() runs when a SkillUp callback changed which items the tracked routes hold (not on every bag change).
+function SU.OnRoutes(fn)
+  watch = fn
+  watchSig = holdSignature()
+end
+
 -- Forget what is kept (tests; and a profile change would call it).
 function SU.Reset()
   requirements, levels, pending = {}, {}, false
-  charsKept, knowsKept, partsKept, dirty = nil, {}, {}, false
+  charsKept, knowsKept, partsKept, routesKept, dirty = nil, {}, {}, nil, false
+  watchSig = nil
   version, epoch = version + 1, epoch + 1
 end
 
 A.Events.Register("PLAYER_LOGIN", function()
   local a = api()
   if a then subscribe(a) end
+  SU.OnRoutes(function()
+    local SA = A.SellAdvisor
+    if SA and SA.Regroup then SA.Regroup(A.DB.Get()) end
+  end)
 end)

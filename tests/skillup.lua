@@ -8,8 +8,8 @@ return function(A, eq, fresh, NOW)
   -- a stub of the API: fake.req[spell] / fake.skill[spell] answer, fake.state = "loading" | "none" answers that instead
   local fake, calls, subs
   local function install(extra)
-    fake = { req = {}, skill = {}, chars = {}, learned = {}, parts = {}, state = nil }
-    calls, subs = { req = 0, skill = 0, subscribe = 0, chars = 0, knows = 0, mats = 0, subs = 0 }, {}
+    fake = { req = {}, skill = {}, chars = {}, learned = {}, parts = {}, routes = {}, state = nil }
+    calls, subs = { req = 0, skill = 0, subscribe = 0, chars = 0, knows = 0, mats = 0, subs = 0, routes = 0 }, {}
     local api = {
       version = 1,
       RecipeRequirement = function(spell)
@@ -39,6 +39,11 @@ return function(A, eq, fresh, NOW)
         local p = fake.parts[spell]
         if not p or n ~= 1 then return nil, "none" end
         return p.subs
+      end,
+      ShoppingList = function()
+        calls.routes = calls.routes + 1
+        if fake.state then return nil, fake.state end
+        return fake.routes
       end,
       Characters = function()
         calls.chars = calls.chars + 1
@@ -556,6 +561,100 @@ return function(A, eq, fresh, NOW)
   SU.Reset()
   rs = rows(d)
   eq(rs[1].cost, 850, "without SkillUp: the current cost"); eq(rs[1].sub, nil, "no sub")
+
+  -- ## Tracked routes' reagents (FAL-504) --------------------------------------------------------------------------------
+  install()
+  fake.routes = {
+    { profession = "Tailoring", skillLine = 197, target = 150, items = { { itemID = 100, need = 20, have = 5, missing = 15 }, { itemID = 101, need = 4 },
+      { itemID = 102, need = 1.5 }, { itemID = "x", need = 2 } } },
+    { profession = "Leatherworking", skillLine = 165, target = 75, items = { { itemID = 100, need = 30, have = 0, missing = 30 } } },
+    { profession = "Mining", target = "x", items = { { itemID = 103, need = 3 } } },
+    "junk",
+  }
+  local rts = SU.Routes()
+  eq(#rts, 2, "the routes with a name and a target"); eq(#rts[1].items, 2, "bad item rows dropped")
+  SU.Routes(); SU.RouteHold(100)
+  eq(calls.routes, 1, "kept")
+  local need, prof, target = SU.RouteHold(100)
+  eq(need, 30, "the most one route needs (not summed)"); eq(prof, "Leatherworking", "that route's profession"); eq(target, 75, "and target")
+  need, prof, target = SU.RouteHold(101)
+  eq(need == 4 and prof == "Tailoring" and target == 150, true, "an item of one route")
+  eq(SU.RouteHold(102), nil, "a fractional need: dropped"); eq(SU.RouteHold(555), nil, "an item no route needs")
+  fake.routes = {}
+  eq(SU.RouteHold(100), 30, "kept until a callback")
+  fire()
+  eq(SU.RouteHold(100), nil, "no tracked route after it")
+  fake.state = "loading"
+  fire()
+  eq(#SU.Routes(), 0, "loading: none"); fake.state = nil
+  fake.routes = { { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 2 } } } }
+  eq(SU.RouteHold(100), 2, "a loading answer is not kept")
+  SkillUpForever = { API = { version = 1, ShoppingList = function() error("x") end } }
+  SU.Reset()
+  eq(#SU.Routes(), 0, "a raising ShoppingList: none")
+  SkillUpForever = nil
+  SU.Reset()
+  eq(#SU.Routes(), 0, "no SkillUp: none"); eq(SU.RouteHold(100), nil, "no SkillUp: nothing held")
+
+  -- OnRoutes: the bag advice regroups when the held items change, not on every callback
+  install()
+  fake.routes = { { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 5 } } } }
+  local told = 0
+  SU.OnRoutes(function() told = told + 1 end)
+  fire()
+  eq(told, 0, "a callback that changed nothing it holds: not told")
+  fake.routes = { { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 6 } } } }
+  fire()
+  eq(told, 1, "a route's need changed: told once")
+  fire()
+  eq(told, 1, "and not again")
+  fake.routes = {}
+  fire()
+  eq(told, 2, "the route untracked: told")
+  SU.OnRoutes(nil)
+
+  -- the bag advice: units held back up to what a route needs, outside the totals
+  fresh()
+  db = AHLEDGER_DB
+  local SA, TG = A.SellAdvisor, A.Targets
+  local ah = { best = "ah", net = 100 }
+  local function track(r) fake.routes = r; quietly(fire) end
+  local function bags(n) return { { itemID = 100, count = n, verdict = ah } } end
+  local function result(n) local list = SA.HoldBack(db, bags(n), NOW); return list, SA.Group(list) end
+  install()
+  local list, G = result(6)
+  eq(G.total, 600, "no tracked route: everything sells"); eq(SA.KeepGroup(G), nil, "no Keep group")
+  track({ { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 4, have = 6, missing = 0 } } } })
+  list, G = result(6)
+  eq(#list, 2, "the surplus splits off"); eq(G.total, 200, "6 in the bags, the route needs 4: 2 sell")
+  eq(SA.KeepGroup(G).count, 4, "4 are kept"); eq(SA.KeepGroup(G).total, 400, "worth shown outside the total")
+  eq(list[2].holdWhy, "SkillUp route: Tailoring to 150", "with the route as the reason")
+  list, G = result(3)
+  eq(G.total, 0, "fewer than the route needs: all kept"); eq(SA.KeepGroup(G).count, 3, "3 kept"); eq(list[1].held and list[1].holdWhy, "SkillUp route: Tailoring to 150", "the whole stack carries the reason")
+  -- Targets holds more: its own reason (none) stays
+  db.inv = { [A.Util.Char()] = { bags = { [100] = 6 }, bank = {}, mail = {} } }
+  TG.SetKeep(db, 100, 5)
+  list, G = result(6)
+  eq(SA.KeepGroup(G).count, 5, "Targets' keep of 5 beats the route's 4"); eq(list[#list].holdWhy, nil, "and the reason is Targets'")
+  TG.SetKeep(db, 100, nil)
+  -- an item the route does not need
+  track({ { profession = "Tailoring", target = 150, items = { { itemID = 101, need = 4 } } } })
+  list, G = result(6)
+  eq(G.total, 600, "another item: everything sells")
+  -- Regroup folds the held copies back and applies the new need
+  track({ { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 4 } } } })
+  list, G = result(6)
+  G.items, G.skipped, G.t, G.ah = list, { count = 0 }, NOW, "faction"
+  local realRes, realLis = SA.state.result, SA.listeners
+  SA.state.result, SA.listeners = G, {}
+  track({ { profession = "Tailoring", target = 150, items = { { itemID = 100, need = 1 } } } })
+  quietly(fire)
+  SA.Regroup(db)
+  eq(SA.state.result.total, 500, "the need dropped to 1: 5 sell"); eq(SA.KeepGroup(SA.state.result).count, 1, "1 kept")
+  track({})
+  SA.Regroup(db)
+  eq(SA.state.result.total, 600, "the route untracked: all 6 sell"); eq(SA.KeepGroup(SA.state.result), nil, "nothing kept")
+  SA.state.result, SA.listeners = realRes, realLis
 
   SkillUpForever = saved
   SU.Reset()
