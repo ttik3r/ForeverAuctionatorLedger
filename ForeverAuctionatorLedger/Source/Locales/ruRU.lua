@@ -3354,4 +3354,12 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Market value under break-even"] = "Рыночная цена ниже окупаемости"
   -- Ledger/SniperDetail.lua
   L["Safe price net of the %.0f%% AH cut"] = "Безопасная цена за вычетом комиссии аукциона %.0f%%"
+  -- UI/Tooltip.lua: mob tooltips
+  L["Mobs: what a kill is worth and its best drops"] = "Враги: сколько стоит убийство и лучшая добыча"
+  L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."] = "На враге, с которого вы собирали добычу: средняя ценность убийства (предметы по сегодняшней цене, монеты и шкуры) и лучшая добыча с трупа."
+  L["Mobs: more drops, coin and skinning"] = "Враги: больше добычи, монеты и снятие шкур"
+  L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "Больше добычи врага, монеты за убийство и что дало снятие шкуры."
+  L["%d kill"] = "%d убийство"
+  L["Coin a kill"] = "Монеты за убийство"
+  L["%d skinned"] = "снято шкур: %d"
 end)

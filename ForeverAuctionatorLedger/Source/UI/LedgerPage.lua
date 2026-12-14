@@ -920,7 +920,7 @@ function UI.CreateLedgerPage(parent, ctx)
     if not A.Modules.PageOn("farming") then return "" end
     local key = table.concat({ tostring(char), A.Data.version or 0, math.floor(now / 60) }, "|")
     if not (farmCache and farmCache.key == key) then
-      local F = DD.FarmingToday(db, char, now, extra, UI.FarmPricer(db, now))
+      local F = DD.FarmingToday(db, char, now, extra, A.Farming.Pricer(db, now))
       local txt = ""
       if F then
         local m = math.floor(F.secs / 60)

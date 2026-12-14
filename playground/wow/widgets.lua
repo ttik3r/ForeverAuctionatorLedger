@@ -538,9 +538,9 @@ function Tooltip:_init()
   self._strata = "TOOLTIP"
   self._level = 100
 end
-function Tooltip:SetOwner(owner, anchor) self._owner, self._anchor = owner, anchor or "ANCHOR_RIGHT"; self._lines = {} end
+function Tooltip:SetOwner(owner, anchor) self._owner, self._anchor = owner, anchor or "ANCHOR_RIGHT"; self._lines = {}; self._unit = nil end
 function Tooltip:GetOwner() return self._owner end
-function Tooltip:ClearLines() self._lines = {} end
+function Tooltip:ClearLines() self._lines = {}; self._unit = nil end
 function Tooltip:NumLines() return #self._lines end
 function Tooltip:AddLine(text, r, g, b, wrap) self._lines[#self._lines + 1] = { text = tostring(text or ""), r = r or 1, g = g or 0.82, b = b or 0, wrap = wrap } end
 function Tooltip:AddDoubleLine(l, rt, lr, lg, lb, rr, rg, rb)
@@ -567,6 +567,14 @@ end
 function Tooltip:SetBagItem(bag, slot)
   local item = C_Container.GetContainerItemInfo(bag, slot)
   if item and item.hyperlink then self:SetHyperlink(item.hyperlink) end
+end
+-- A unit's tooltip: its name as the header; GetUnit gives the name and the unit token back.
+function Tooltip:SetUnit(unit)
+  self._lines = { { text = tostring(UnitName(unit) or ""), r = 1, g = 0.82, b = 0, header = true } }
+  self._unit = unit
+end
+function Tooltip:GetUnit()
+  if self._unit then return UnitName(self._unit), self._unit end
 end
 function Tooltip:IsForbidden() return false end
 function Tooltip:SetPadding() end
