@@ -3166,5 +3166,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Goblinomics mode on"] = "Режим Goblinomics включён"
   L["Ledger (default): your records, Activity, Market, Bags and Stats."] = "Журнал (по умолчанию): ваши записи, Активность, Рынок, Сумки и Статистика."
   L["List \"%s\": %d items%s"] = "Список \"%s\": %d предм.%s"
+  L["List \"%s\": %d materials%s"] = "Список \"%s\": %d материалов%s"
   L["Nothing to add"] = "Нечего добавлять"
 end)

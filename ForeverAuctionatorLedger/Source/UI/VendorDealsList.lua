@@ -55,7 +55,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     { key = "kind", title = L["Kind"], width = 120, text = kindText },
     { key = "age", title = L["Price age"], width = 64, align = "RIGHT", text = ageText },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
@@ -157,20 +156,19 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local H = A.History
     local text
     if #specs == 0 then
-      text = S.Color(L["Not added: the material names are not loaded yet, try again in a moment."], "orange")
+      A.Print(L["Not added: the material names are not loaded yet, try again in a moment."])
     else
       local err
       for _, spec in ipairs(specs) do
         local n, e = H.AddToShoppingList(VD.CRAFT_LIST_NAME, spec)
         if not n then err = e; break end
       end
-      if err then text = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
+      if err then A.Print(L["Not added: %s"]:format(tostring(err)))
       else
-        text = S.Color(L["Added %s to \"%s\""]:format(L["%d materials of %s"]:format(#specs, r.itemName), VD.CRAFT_LIST_NAME)
-          .. (skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green")
+        A.Print(L["Added %s to \"%s\""]:format(L["%d materials of %s"]:format(#specs, r.itemName), VD.CRAFT_LIST_NAME)
+          .. (skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""))
       end
     end
-    if self.onMessage then self.onMessage(text) end
   end
 
   -- What the page's Create shopping list button puts, and where.
@@ -185,11 +183,10 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = VD.Act(r)
     if kind == "list" then
-      msg = S.Color(L["Added %s to \"%s\""]:format(r.itemName, VD.LIST_NAME), "green")
+      A.Print(L["Added %s to \"%s\""]:format(r.itemName, VD.LIST_NAME))
     else
-      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
+      A.Print(L["Not added: %s"]:format(tostring(why)))
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   -- Recomputes the rows (VD.Compute reuses them while nothing they depend on changed); returns the info line.
@@ -221,7 +218,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       local note = #rows > 0 and A.DEDeals.STALE or A.DEDeals.FAILED
       text, short = text .. "\n" .. note, short .. " " .. note
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 
@@ -244,7 +240,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       local more = " " .. (st.loading == 1 and L["%d more product is loading."] or L["%d more products are loading."]):format(st.loading)
       text, short = text .. more, short .. more
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 

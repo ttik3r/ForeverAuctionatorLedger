@@ -42,7 +42,6 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       text = function(r) return r.source == "measured" and S.Color(DD.SourceText(r), "green") or S.Color(DD.SourceText(r), "dim") end },
     { key = "age", title = L["Price age"], width = 64, align = "RIGHT", text = ageText },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(parent, cols, { id = "sniper.disenchant", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
@@ -81,11 +80,10 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = DD.Act(r)
     if kind == "list" then
-      msg = S.Color(L["Added %s to \"%s\""]:format(r.itemName, DD.LIST_NAME), "green")
+      A.Print(L["Added %s to \"%s\""]:format(r.itemName, DD.LIST_NAME))
     else
-      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
+      A.Print(L["Not added: %s"]:format(tostring(why)))
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   -- Recomputes the rows (DD.Compute reuses them while nothing they depend on changed); returns the info line.
@@ -117,7 +115,6 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       local note = #rows > 0 and DD.STALE or DD.FAILED
       text, short = text .. "\n" .. note, short .. " " .. note
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 

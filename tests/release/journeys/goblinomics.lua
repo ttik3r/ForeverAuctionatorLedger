@@ -1074,7 +1074,7 @@ return {
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
       P.click(crate)
-      P.see("to \"Ledger Crates\"", "the click on a crate says what it did")
+      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the click on a crate says what it did in chat")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1701,7 +1701,7 @@ return {
         P.expect(items ~= nil, "Auctionator now has the list \"" .. listName .. "\"")
         P.eq(#(items or {}), entries + 1, "the list gained exactly one item")
         P.expect(hasEntry(items, d.name, maxOf(d)), "the list holds " .. tostring(d.name) .. ", bought up to " .. tostring(maxOf(d)))
-        P.see("Added " .. d.itemName .. " to \"" .. listName .. "\"", "the page tells the player what it added")
+        P.expect((P.PG.chat[#P.PG.chat] or ""):find("Added " .. d.itemName .. " to \"" .. listName .. "\"", 1, true), "chat tells the player what it added")
         P.eq(searches, nSearch, "the click starts no AH search")
         P.expect(lst.frame:IsVisible() and A.DB.Get().settings.goldTab == key, "the page stays on " .. label)
         if not ahOpen then P.look(label .. " after the click") end

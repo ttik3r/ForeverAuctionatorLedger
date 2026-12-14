@@ -1919,15 +1919,15 @@ function UI.CreateSniperPage(parent, ctx)
     local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
     local specs, skipped = A.Crafting.ShoppingSpecs(missing, function(id) return M.NameOf(id) end)
     if #specs == 0 then
-      self:SetInfo(S.Color(skipped > 0 and L["Material names are not loaded yet, try again in a moment."] or L["Nothing to buy."], "orange"))
+      A.Print(skipped > 0 and L["Material names are not loaded yet, try again in a moment."] or L["Nothing to buy."])
       return
     end
     local n, err = H.CreateShoppingList(A.Crafting.LIST_NAME, specs)
     if n then
-      self:SetInfo(S.Color(L["List \"%s\": %d items%s"]:format(A.Crafting.LIST_NAME, n,
-        skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green"))
+      A.Print(L["List \"%s\": %d materials%s"]:format(A.Crafting.LIST_NAME, n,
+        skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""))
     else
-      self:SetInfo(S.Color(L["Could not create the shopping list: %s"]:format(tostring(err)), "red"))
+      A.Print(L["Could not create the shopping list: %s"]:format(tostring(err)))
     end
   end
 
@@ -1936,9 +1936,9 @@ function UI.CreateSniperPage(parent, ctx)
     local n, err, st = H.UpdateShoppingList(name, specs)
     if n then
       local extra = st and st.skipped > 0 and L[" (%d more items did not fit; delete the list in Auctionator and try again)"]:format(st.skipped) or ""
-      self:SetInfo(S.Color(L["List \"%s\": %d items%s"]:format(name, n, extra), "green"))
+      A.Print(L["List \"%s\": %d items%s"]:format(name, n, extra))
     else
-      self:SetInfo(S.Color(L["Could not create the shopping list: %s"]:format(tostring(err)), "red"))
+      A.Print(L["Could not create the shopping list: %s"]:format(tostring(err)))
     end
   end
 

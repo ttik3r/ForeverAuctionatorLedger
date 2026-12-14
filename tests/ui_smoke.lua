@@ -6302,11 +6302,12 @@ do
     check(PG.data.shoppingLists["Ledger Disenchant"] == nil, "a click on a Disenchant row must not add it to the shopping list")
     deWin.peek:Close()
     -- AH closed: Shift-click puts the item on the shopping list (a right-click is the item menu)
+    local chat0 = #PG.chat
     shiftClick(srow, "disenchant row"); tickSeconds(0.2); checkNoErrors("disenchant list")
     check(not (PG.menu and PG.menu:IsShown()) and not deWin.peek.frame:IsShown() and view.page == dePage, "Shift-click on a Disenchant row should neither open the menu nor the peek")
     local l = PG.data.shoppingLists["Ledger Disenchant"]
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "Shift-click did not put the item on the shopping list")
-    check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
+    check(table.concat(PG.chat, "\n", chat0 + 1):find("Added Raider Shortsword", 1, true), "shopping list result not in chat")
     -- FAL-321: a right-click opens the item menu and leaves the deal's own shopping list alone
     PG.data.shoppingLists["Ledger Disenchant"] = nil
     checkItemMenu(srow, "Disenchant row", 15210, {})
@@ -6323,12 +6324,13 @@ do
   srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
   check(srow, "no row frame for the green weapon (AH open)")
   if srow then
+    chat0 = #PG.chat
     shiftClick(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant list (AH open)")
     local l = PG.data.shoppingLists["Ledger Disenchant"]
     check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true), "AH open: Shift-click did not put the item on the shopping list")
     check(#sent == 0, "AH open: the add should send no Sniper search")
     check(A.DB.Get().settings.goldTab == goldTab and not dp.snipe:IsShown() and de.frame:IsShown(), "AH open: the add should stay on Disenchant")
-    check(visibleTexts():find("Added Raider Shortsword", 1, true), "AH open: shopping list result not shown")
+    check(table.concat(PG.chat, "\n", chat0 + 1):find("Added Raider Shortsword", 1, true), "AH open: shopping list result not in chat")
     PG.ensureAH(); local wasOpen = A.UI.AHOpen(); AuctionHouseFrame:Show()
     checkItemMenu(srow, "Disenchant row (AH open)", 15210, {})
     -- an add made while the AH is open writes nothing to Auctionator, before or after the AH closes

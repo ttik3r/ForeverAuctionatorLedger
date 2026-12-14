@@ -3166,5 +3166,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Goblinomics mode on"] = "Goblinomics 模式已開啟"
   L["Ledger (default): your records, Activity, Market, Bags and Stats."] = "帳本(預設):你的記錄、動態、市場、背包和統計。"
   L["List \"%s\": %d items%s"] = "清單「%s」:%d 件%s"
+  L["List \"%s\": %d materials%s"] = "清單「%s」:%d 種材料%s"
   L["Nothing to add"] = "沒有可新增的內容"
 end)

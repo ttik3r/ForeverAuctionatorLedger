@@ -3166,5 +3166,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Goblinomics mode on"] = "Modo Goblinomics activado"
   L["Ledger (default): your records, Activity, Market, Bags and Stats."] = "Libro de cuentas (por defecto): tus registros, Actividad, Mercado, Bolsas y Estadísticas."
   L["List \"%s\": %d items%s"] = "Lista \"%s\": %d objetos%s"
+  L["List \"%s\": %d materials%s"] = "Lista \"%s\": %d materiales%s"
   L["Nothing to add"] = "Nada que añadir"
 end)

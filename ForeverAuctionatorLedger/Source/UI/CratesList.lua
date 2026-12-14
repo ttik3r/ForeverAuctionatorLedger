@@ -43,7 +43,6 @@ function UI.CreateCratesList(parent, anchor)
     { key = "perFavor", title = L["Per Favor"], width = 70, align = "RIGHT", text = function(r) return r.perFavor and money(r.perFavor) or S.Color(UI.UNKNOWN, "dim") end },
     { key = "owned", drop = 1, title = L["Have"], width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh
   local list = UI.CreateList(box, cols, { id = "crates.crates", rowH = S.Compact("rowH"), sortKey = "perFavor", sortAsc = true,
     onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
@@ -146,16 +145,15 @@ function UI.CreateCratesList(parent, anchor)
     local specs = writ and F.WritSpecs({ r }, nameOf, true) or F.CrateSpecs({ r }, nameOf, true)
     local listName = writ and F.WRIT_LIST or F.CRATE_LIST
     if #specs == 0 then
-      msg = S.Color(L["Not added: no bundle of this crate has an Auctionator price yet."], "orange")
+      A.Print(L["Not added: no bundle of this crate has an Auctionator price yet."])
     else
       local n, err = A.History.AddToShoppingList(listName, specs[1])
       if n then
-        msg = S.Color(L["Added %s to \"%s\""]:format(specs[1].searchString, listName), "green")
+        A.Print(L["Added %s to \"%s\""]:format(specs[1].searchString, listName))
       else
-        msg = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
+        A.Print(L["Not added: %s"]:format(tostring(err)))
       end
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   function obj:Refresh()
@@ -177,7 +175,6 @@ function UI.CreateCratesList(parent, anchor)
       ranked, #rows)
     local short = L["%d of %d crates priced, cheapest gold per Favor first. Shift-click: list its fill."]:format(ranked, #rows)
     if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their fills."]:format(held) end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 
@@ -196,7 +193,6 @@ function UI.CreateCratesList(parent, anchor)
       priced, #rows)
     local short = L["%d of %d writs priced, cheapest gold per rep first. Shift-click: list its items."]:format(priced, #rows)
     if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their items."]:format(held) end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
 
