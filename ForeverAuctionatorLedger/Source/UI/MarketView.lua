@@ -306,6 +306,7 @@ function UI.CreateMarketView(parent, ctx)
   })
   local function numberBox(placeholder, name)
     local b = S.SearchBox(fBody, placeholder, function(t) mv:SetNumber(name, t) end, 0.4)
+    b.edit:SetNumeric(true) -- digits only: the 4-letter cap would cut typed text such as a colour code mid-escape
     b.edit:SetMaxLetters(4)
     return b
   end
