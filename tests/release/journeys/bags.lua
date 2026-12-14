@@ -13,7 +13,7 @@ local function open(P)
   tooltips()
   P.open("bags")
   P.wait(1)
-  P.see("at the best way each")
+  P.see("best way per item")
   return P.view().pages.bags.columns
 end
 
@@ -105,7 +105,7 @@ return {
       P.eq(keptCount(P, LINEN), reserve, "only the shortfall after stock elsewhere goes to Keep")
       P.eq(row(cols, LINEN).e.it.count, original - reserve, "only the surplus stays in the sell way")
       P.expect(total(P) < before, "the kept units are out of the sell total")
-      P.see("kept, not for sale")
+      P.see("kept")
       P.look("bags with part of Linen Cloth reserved")
 
       P.step("open the surplus item's peek and Market")
@@ -151,7 +151,7 @@ return {
         P.pick("Keep this item")
         P.eq(row(cols, LINEN), nil, "the marked stack leaves the sell column")
         P.expect(keptCount(P, LINEN) > 0 and total(P) < before, "the kept stack is counted only in Keep")
-        P.see("kept, not for sale")
+        P.see("kept")
         local mark = #P.PG.chat
         P.slash("/fal kept")
         local listed

@@ -9191,9 +9191,9 @@ do
       if row then
         row:GetScript("OnEnter")(row)
         local tip = tipText()
-        check(tip:find("Click put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
+        check(tip:find("Click post it", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
         -- every hint reads "<Key> action" and comes last, after one blank line
-        check(tip:find("\n  \nClick put it up for sale in Auctionator", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
+        check(tip:find("\n  \nClick post it", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
         GameTooltip:Hide()
         win:Hide()
         click(row, "AH panel bag row")
@@ -9320,7 +9320,7 @@ do
         check(tonumber(amount:gsub("|c%x%x%x%x%x%x%x%x", ""):match("(%d+)%%")) == math.floor((g and g.total or 0) / R2.total * 100 + 0.5), col.action .. " column header has the wrong share: " .. amount)
         check(col.head.name:GetText():find("· " .. (g and g.count or 0), 1, true), col.action .. " column header lacks its unit count")
       end
-      check(bc.total:GetText():find("Bags", 1, true) and bc.total:GetText():find(CS(R2.total), 1, true) and bc.total:GetText():find("at the best way each", 1, true), "the summary line lacks the grand total")
+      check(bc.total:GetText():find("Bags", 1, true) and bc.total:GetText():find(CS(R2.total), 1, true) and bc.total:GetText():find("best way per item", 1, true), "the summary line lacks the grand total")
       check(bc.note:GetText():find("Skipped 1 soulbound, 1 openable", 1, true), "the footer lacks what was skipped: " .. tostring(bc.note:GetText()))
       -- the same items as the AH panel's list
       local nPanel = 0
@@ -9596,8 +9596,8 @@ do
         PG.clickFrame(menuEntry(es, ALT)); if PG.menu then PG.menu:Hide() end
         tickSeconds(0.3)
         check(bc:Char() == alt and A.UI.Settings().bagsChar == nil, "picking a character should show it and not save it")
-        check(cols[2].empty:IsShown() and cols[2].empty:GetText() == ALT .. "'s bank has not been read yet. Open the bank once on " .. ALT .. ".", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
-        check(cols[3].empty:GetText() == ALT .. "'s mailbox has not been read yet. Open a mailbox once on " .. ALT .. ".", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
+        check(cols[2].empty:IsShown() and cols[2].empty:GetText() == "Open " .. ALT .. "'s bank once", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
+        check(cols[3].empty:GetText() == "Open " .. ALT .. "'s mailbox once", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
         linen = rowOf(cols[1], 2589)
         check(linen and plain(linen.tag:GetText()) == "x10", "one character picked: no holder tag, " .. tostring(linen and linen.tag:GetText()))
         check(rowOf(cols[1], 2592) == nil, "one character picked: only theirs")
@@ -11409,7 +11409,7 @@ do
     click(mv.searchBox.edit, "Market search box (no match)")
     for ch in ("zzqx"):gmatch(".") do PG.char(ch) end
     PG.key("Enter"); tickSeconds(0.3)
-    local nr = noteRow("Pick All watched to search every item.")
+    local nr = noteRow("Try All watched.")
     check(visibleTexts():find("NO MATCHES IN THIS GROUP", 1, true) and nr, "a search with no match in a group should show its header and the note row")
     if nr then
       local sel = mv.sel
@@ -11418,7 +11418,7 @@ do
     end
     click(rowWhere(function(d) return d.id == "all" end), "All watched (no match)")
     tickSeconds(0.3)
-    check(visibleTexts():find("NO MATCHES", 1, true) and noteRow("Names may still be loading."), "a search with no match in All watched should show its header and the note row")
+    check(visibleTexts():find("NO MATCHES", 1, true) and noteRow("Names may be loading."), "a search with no match in All watched should show its header and the note row")
     click(rowWhere(function(d) return d.id == gid end), "Raid prep again")
     click(mv.searchBox.edit, "Market search box (clear)")
     for _ = 1, 4 do PG.key("Backspace") end
@@ -11774,7 +11774,7 @@ do
       check(askedFor == 0, "an item the category drops should not be asked for, asked " .. askedFor .. " times")
       mv:SetCategory(2, nil); tickSeconds(0.3)
       check(#items() == 0 and res.pending == 1 and res.pendingIDs[id], "a weapon that has not loaded waits for its quality")
-      check(visibleTexts():find("Item details are still loading.", 1, true), "the empty list should say the details are loading")
+      check(visibleTexts():find("Details loading.", 1, true), "the empty list should say the details are loading")
       PG.fireEvent("GET_ITEM_INFO_RECEIVED", 2589, true); tickSeconds(0.75)
       check(#items() == 0 and res.pendingIDs[id], "another item arriving leaves the waiting item waiting")
       late = false
@@ -12477,8 +12477,8 @@ do
     A.ToolsCard.Lines = function()
       return {
         { key = "todo", label = "To do", text = "collect 1 mail" },
-        { key = "de", label = "Disenchant", text = "1 bag item worth more as dust", target = { page = "bags", arg = "de" } },
-        { key = "vendor", label = "Vendor", text = "1 bag item worth more to a vendor", target = { page = "bags", arg = "vendor" } },
+        { key = "de", label = "Disenchant", text = "1 worth more disenchanted", target = { page = "bags", arg = "de" } },
+        { key = "vendor", label = "Vendor", text = "1 worth more to a vendor", target = { page = "bags", arg = "vendor" } },
       }
     end
     view:SetTrade("ledger"); tickSeconds(0.3)
