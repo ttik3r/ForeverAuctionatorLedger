@@ -58,7 +58,7 @@ function O.Build(panel)
   gcb:SetPoint("TOPLEFT", 12, -106)
   local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
-  gcl:SetText(L["Goblinomics mode (Plan page, trading tools, Bags tab and price advice)"])
+  gcl:SetText(L["Goblinomics mode"])
   gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
   A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
 

@@ -193,8 +193,7 @@ function UI.BuildCapital(page, ctx, section, H)
     cs.rows = rows
     itemList:SetRows(rows)
     itemSum:SetText(H.plural(#rows, L["item"], L["items"]) .. (R.underwater > 0 and (", " .. L["%s underwater"]:format(R.underwater)) or "")
-      .. (R.uncounted > 0 and (", " .. L["%s not counted: no price or no known cost"]:format(H.plural(R.uncounted, L["item"], L["items"]))) or "")
-      .. "   " .. dim(L["click a header to sort"]))
+      .. (R.uncounted > 0 and (", " .. L["%s not counted: no price or no known cost"]:format(H.plural(R.uncounted, L["item"], L["items"]))) or ""))
     place()
   end
 

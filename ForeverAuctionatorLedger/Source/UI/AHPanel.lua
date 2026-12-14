@@ -201,14 +201,14 @@ local function addToList(e)
   local name = nameOf(e)
   -- Recent and Undercut rows go on by name; a tool row only with its own entry (max price, quantity)
   local specs = e.specs or { e.spec or (not TOOLS[tab] and name and { searchString = name, isExact = true }) or nil }
-  if #specs == 0 then return A.Print(A.L["nothing to put on a shopping list for %s"]:format(name or A.L["this row"])) end
+  if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
   local list, n, err = listOf(), 0, nil
   for _, spec in ipairs(specs) do
     local ok, why = H.AddToShoppingList(list, spec)
     if ok then n = n + 1 else err = why end
   end
   if n == 0 then return A.Print(A.L["shopping list not saved: %s"]:format(tostring(err))) end
-  A.Print(A.L["%s on the Auctionator shopping list \"%s\""]:format(
+  A.Print(A.L["Added %s to \"%s\""]:format(
     e.specs and A.L["%d materials of %s"]:format(n, name or "?") or (name or "?"), list))
 end
 
@@ -363,7 +363,7 @@ local function build()
   f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
-    S.Tip(self, "ANCHOR_BOTTOM"):Title(A.L["On: adds the Plan, Sniper, Crafts, Disenchant, Vendor and Crates tabs and the price advice under the post hint."]):Show()
+    S.Tip(self, "ANCHOR_BOTTOM"):Title(A.Mode.ABOUT):Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
@@ -946,14 +946,14 @@ function UI.AHPanelPutList()
   local H = A.History
   if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator shopping lists are not available"]) end
   local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
-  if #specs == 0 then return A.Print(A.L["nothing to put on the shopping list \"%s\""]:format(tool.list)) end
+  if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
   local n, err, st
   if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err, st = H.UpdateShoppingList(tool.list, specs) end
   if not n then return A.Print(A.L["shopping list not saved: %s"]:format(tostring(err))) end
   -- a list shared with the window is updated in place; without DeleteShoppingList what does not fit is skipped
   local left = st and st.skipped or 0
   n = n - left
-  A.Print(A.L["%d %s on the Auctionator shopping list \"%s\"%s"]:format(n, n == 1 and A.L["item"] or A.L["items"], tool.list,
+  A.Print(A.L["List \"%s\": %d items%s"]:format(tool.list, n,
     left > 0 and A.L[" (%d more did not fit; delete the list in Auctionator and try again)"]:format(left) or ""))
 end
 

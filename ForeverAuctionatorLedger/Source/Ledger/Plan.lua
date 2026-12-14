@@ -272,7 +272,7 @@ local function countDropped(counts, id)
 end
 
 -- The buy action of n units of id sold on market m: p = { n, sold (sum of the units' sell chances), cost, sellNet,
--- dep (deposit per unit), link, itemName, source, seen, confidence, target, whyIn(L, chance) }.
+-- dep (deposit per unit), link, itemName, source, seen, confidence, target, whyIn(L) }.
 local function buyAction(ctx, m, id, hours, cut, p)
   local n, chance = p.n, p.sold / p.n
   return action({ kind = "buy", itemID = id, link = p.link, itemName = p.itemName, qty = n,
@@ -281,7 +281,7 @@ local function buyAction(ctx, m, id, hours, cut, p)
     confidence = p.confidence,
     parts = { { L["%d at %s"]:format(n, U.CoinsShort(math.floor(p.cost / n + 0.5))), p.cost } },
     listed = m.listed, demand = m.demand, seenAt = p.seenAt, trust = p.trust,
-    target = p.target, why = p.whyIn(L, chance), whyEn = p.whyIn(A.EN, chance) }, ctx, cut)
+    target = p.target, why = p.whyIn(L), whyEn = p.whyIn(A.EN) }, ctx, cut)
 end
 
 -- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut, marketOf (itemID -> P.Inputs'
@@ -326,11 +326,10 @@ function P.FromBuys(rows, ctx)
           link = r.link, itemName = r.itemName, source = "sniper", confidence = lower(P.MarketLevel(m), P.Level(trust)),
           seenAt = r.seenAt, trust = r.trust,
           target = { kind = "hit", itemID = id, auctionID = r.auctionID, commodity = r.commodity },
-          whyIn = function(L, chance)
-            return L["%s each, resells for %s net, the market takes %s a day of %s listed: %d%% sells within %s%s"]:format(
-              U.CoinsShort(math.floor(price + 0.5)), U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0, pct(chance),
-              hoursText(hours, L),
-              trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. (r.trustScore and (" " .. r.trustScore) or "")) or "")
+          whyIn = function(L)
+            return L["Resells net %s · %s a day of %s listed%s"]:format(
+              U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0,
+              trust and L[" · trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. (r.trustScore and (" " .. r.trustScore) or "")) or "")
           end })
         out[#out + 1] = a
         if not ctx.keep or ctx.keep(a) then
@@ -369,10 +368,10 @@ function P.FromPicks(rows, ctx)
           local a = buyAction(ctx, m, id, hours, ctx.cut, { n = n, sold = sold, cost = price * n, sellNet = sellNet,
             dep = dep, link = r.link, itemName = r.itemName, source = "picks", seen = seen,
             confidence = lower(P.MarketLevel(m), "medium"), target = { kind = "pick", itemID = id },
-            whyIn = function(L, chance)
-              return L["%s each as Auctionator saw it %s, not checked live; resells for %s net, the market takes %s a day of %s listed: %d%% sells within %s"]:format(
-                U.CoinsShort(math.floor(price + 0.5)), seen and L["%sh ago"]:format(math.floor(seen / 3600)) or L["today"],
-                U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0, pct(chance), hoursText(hours, L))
+            whyIn = function(L)
+              return L["Auctionator scan %s · not checked live · resells net %s · %s a day of %s listed"]:format(
+                seen and L["%sh ago"]:format(math.floor(seen / 3600)) or L["today"],
+                U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0)
             end })
           out[#out + 1] = a
           if not ctx.keep or ctx.keep(a) then queued[id] = (queued[id] or 0) + n end
@@ -426,12 +425,11 @@ function P.FromCrafts(rows, ctx)
           local profit = sellNet * per - cost
           local chance = sold / (n * per)
           local function whyIn(L)
-            return L["+%s per craft, %d%% sells within %s, %s%s%s%s"]:format(U.CoinsShort(math.floor(profit + 0.5)),
-              pct(chance), hoursText(hours, L),
+            return L["+%s per craft · %s · %s · market takes %s a day, you have %d%s"]:format(U.CoinsShort(math.floor(profit + 0.5)),
               held > 0 and L["%s of %s from your materials"]:format(held, n) or L["materials %s each"]:format(U.CoinsShort(cost)),
-              lp and L[", made %d sold %d"]:format(l.made or 0, l.sold or 0) or L[", no crafts recorded yet"],
-              L[", the market takes %s a day, you have %d"]:format(unitsText(m.demand), have),
-              room and L[", %d short of your target"]:format(room) or "")
+              lp and L["made %d, sold %d"]:format(l.made or 0, l.sold or 0) or L["no crafts recorded yet"],
+              unitsText(m.demand), have,
+              room and L[" · %d short of your target"]:format(room) or "")
           end
           out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n, units = n * per,
             gold = cost * buyN, cost = cost * n, profit = profit * n, chance = chance, slots = 1, source = "crafts",
@@ -490,9 +488,8 @@ function P.FromDE(rows, ctx)
       elseif profit > 0 then
         local chance = w / sum
         local function whyIn(L)
-          return L["disenchants for %s net (%s), +%s, needs Enchanting %d (you have %d), %d%% the materials sell within %s"]:format(
-            U.CoinsShort(math.floor(rev)), DD.SourceText(r, L), U.CoinsShort(profit), need, skill, pct(chance),
-            hoursText(hours, L))
+          return L["Materials net %s (%s) · needs Enchanting %d, you have %d"]:format(
+            U.CoinsShort(math.floor(rev)), DD.SourceText(r, L), need, skill)
         end
         local a = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
           gold = r.price, cost = r.price, profit = profit, chance = chance, slots = 1, source = "disenchant", deSource = r.source,
@@ -519,8 +516,7 @@ function P.FromVendor(rows)
     if #out >= P.VENDOR_LIMIT then break end
     if r.kind == "under" and r.itemID and num(r.price) and r.price > 0 and (num(r.profit) or 0) > 0 and not r.stale then
       local function whyIn(L)
-        return L["a vendor pays %s and the AH asks %s: +%s, no AH cut, no deposit"]:format(U.CoinsShort(r.vendor or 0),
-          U.CoinsShort(r.price), U.CoinsShort(r.profit))
+        return L["Vendor %s, AH %s · no deposit"]:format(U.CoinsShort(r.vendor or 0), U.CoinsShort(r.price))
       end
       out[#out + 1] = action({ kind = "vendor", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
         gold = r.price, cost = r.price, profit = r.profit, chance = 1, slots = 1, source = "vendor", confidence = "high",
@@ -573,11 +569,11 @@ function P.FromCooldowns(rows, ctx)
           local profit, chance = sellNet * per - cost, sold / per
           local who = A.Inventory.ShortName(r.char, chars)
           local function whyIn(L)
-            return L["Cooldown ready on %s: "]:format(r.char) .. L["+%s per craft, %d%% sells within %s, %s%s%s%s"]:format(
-              U.CoinsShort(math.floor(profit + 0.5)), pct(chance), hoursText(hours, L),
+            return L["Cooldown ready on %s: "]:format(r.char) .. L["+%s per craft · %s · %s · market takes %s a day, you have %d%s"]:format(
+              U.CoinsShort(math.floor(profit + 0.5)),
               onHand and L["%s of %s from your materials"]:format(1, 1) or L["materials %s each"]:format(U.CoinsShort(cost)),
-              lp and L[", made %d sold %d"]:format(l.made or 0, l.sold or 0) or L[", no crafts recorded yet"],
-              L[", the market takes %s a day, you have %d"]:format(unitsText(m.demand), have), "")
+              lp and L["made %d, sold %d"]:format(l.made or 0, l.sold or 0) or L["no crafts recorded yet"],
+              unitsText(m.demand), have, "")
           end
           local a = action({ kind = "cooldown", itemID = id, itemName = L["%s on %s"]:format(r.name, who), qty = 1, units = per,
             gold = onHand and 0 or cost, cost = cost, profit = profit, chance = chance, slots = 1, source = "cooldowns",
@@ -657,8 +653,8 @@ function P.FromCrates(rows, ctx)
         local id = r.crateID
         local c = A.CrateData and A.CrateData.CRATES[id]
         local function whyIn(L)
-          return L["Fill %d (%s each) for %d Merchant's Favor%s, worth %s: it buys recipes you can learn that cost more on the AH"]:format(
-            n, U.CoinsShort(math.floor(per + 0.5)), n * favor, est and L[" (est.)"] or "", U.CoinsShort(value))
+          return L["Fill %s each · %d Merchant's Favor%s worth %s · buys recipes you can learn that cost more on the AH"]:format(
+            U.CoinsShort(math.floor(per + 0.5)), n * favor, est and L[" (est.)"] or "", U.CoinsShort(value))
         end
         -- the name without "Waylaid Crate:" (the Action column says it): a crate's full name is wider than the Item column
         local name = A.Market.NameOf(id) or (c and (A.CrateData.TIERS[c.tier] .. " " .. c.kind)) or nil
@@ -709,10 +705,9 @@ function P.FromFlips(rows, ctx)
           local trust = r.trust and r.trust.level
           local cost = price * n
           local function whyIn(L)
-            return L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s net: %d%% sells within %s%s"]:format(
-              n, ahText(L, r.buyAH), U.CoinsShort(price), ahText(L, r.sellAH), U.CoinsShort(sellNet),
-              pct(sold / n), hoursText(hours, L),
-              r.trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. " " .. r.trust.score) or "")
+            return L["Earlier scans, not checked live · buy at %s, resell at %s, net %s%s"]:format(
+              ahText(L, r.buyAH), ahText(L, r.sellAH), U.CoinsShort(sellNet),
+              r.trust and L[" · trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. " " .. r.trust.score) or "")
           end
           local a = action({ kind = "flips", itemID = id, itemName = A.Market.NameOf(id) or L["Item %s"]:format(id), qty = n,
             gold = cost, cost = cost, profit = sellNet * n - cost, chance = sold / n, slots = 1, source = "flips",

@@ -14,7 +14,7 @@ H.TOPICS = {
     { q = L["What does the addon do?"],
       a = L["It records your auction house posts, sales, buys, cancels and expiries.\nProfit counts the real AH cut and deposits."] },
     { q = L["Ledger or Goblinomics?"],
-      a = L["Ledger (default): your records, Activity, Market, Bags and Stats.\nGoblinomics adds trading tools: Plan, Sniper, Crafts, Disenchant and Vendor.\nClick the goblin logo to switch. Both use the same records."],
+      a = L["Ledger (default): your records, Activity, Market, Bags and Stats."] .. "\nGoblinomics: " .. A.Mode.ABOUT,
       link = { settings = "general" } },
     { q = L["Where do I start?"],
       a = L["Open the window with the minimap button or /fal.\nPost and sell as usual; the addon records it.\nThe Ledger page shows what came in and went out."],
