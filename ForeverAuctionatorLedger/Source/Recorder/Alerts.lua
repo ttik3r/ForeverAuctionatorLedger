@@ -7,17 +7,20 @@
 --   Enabled(s, kind)       kind "sold" | "won" | "undercut": its card is on (settings.alertSold / alertWon /
 --                          alertUndercut; default on). s = db.settings.
 --   SoundOn(s)             settings.alertSound: a sound with each card (default on)
---   OnNotification(_, kind, name, auctionID)  the event handler; a sale also keeps its notice (System.Note), so the
---                          sale record gets the real sale time
+--   OnNotification(_, kind, name, auctionID)  the event handler; a link name reads as its plain name. A sale also
+--                          keeps its notice (System.Note), so the sale record gets the real sale time
+--   OnCommodityWon(_, name, qty) AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION: a won card for a commodity buy
 --   SoldCard(db, char, name, auctionID)  -> card: the auction's quantity and money after the cut from the own-auction
 --                          snapshot (db.owned) and its posting (the AH it went up at); a card without them has no money
---   WonCard(name, auctionID) -> card, with what the bid or buyout cost when this session sent it (OnBid)
+--   WonCard(name, auctionID, count?) -> card, with what the bid or buyout cost when this session sent it (OnBid)
 --   OnBid(auctionID, amount) the PlaceBid hook
 --   UndercutCards(db, char, verdictFn) -> cards of the own auctions undercut at a price not alerted yet, at most
---                          MAX_UNDERCUT, the rest folded into one card. verdictFn as PanelHints.Undercuts.
+--                          MAX_UNDERCUT, the rest folded into one card (pointing at the AH panel's Undercut tab when
+--                          that module is on). verdictFn as PanelHints.Undercuts.
 --   CheckUndercuts(verdictFn) show the cards UndercutCards finds (the UndercutScan.OnUpdate handler, no verdictFn)
---   ScanVerdict(scan, db, char) -> verdictFn from an Auctionator scan's rows (History.ScanRow): the lowest unit price
---                          of each item; random-suffix rows are left to the Undercut scan.
+--   ScanVerdict(scan, db, char) -> verdictFn from an Auctionator scan's rows (History.ScanRow): undercut when the
+--                          item's lowest price is under your own lowest for it (the rows hold yours too); items with an
+--                          item level or a suffix are left to the Undercut scan.
 --   OnScanComplete(scan)   History.RegisterForScanComplete handler: CheckUndercuts(ScanVerdict(scan, ...))
 --   Show(card)             set by UI/AlertCard.lua
 --   Reset()                forget the alerted prices and bids (tests)
@@ -83,13 +86,14 @@ function AL.SoldCard(db, char, name, auctionID)
       or L["In your mailbox in about an hour"] }
 end
 
-function AL.WonCard(name, auctionID)
+function AL.WonCard(name, auctionID, count)
   local paid = auctionID and bids[auctionID]
-  return { kind = "won", name = name,
+  return { kind = "won", name = name, count = count,
     detail = paid and L["%s paid, in your mailbox"]:format(U.Coins(paid)) or L["In your mailbox"] }
 end
 
 function AL.OnBid(auctionID, amount)
+  if not (U.Readable(auctionID) and U.Readable(amount)) then return end
   if type(auctionID) == "number" and type(amount) == "number" and amount > 0 then bids[auctionID] = amount end
 end
 
@@ -109,10 +113,17 @@ local function show(card)
   play(card.kind)
 end
 
+-- The event's item name, plain: a link gives its name, as the sale chat line and the mail subject read.
+local function plainName(name)
+  name = U.ReadableString(name, "AH notification")
+  if not name or name == "" then return nil end
+  return U.NameFromLink(name) or name
+end
+
 function AL.OnNotification(_, kind, name, auctionID)
   if not (A.DB.ready and U.Readable(kind) and type(kind) == "number") then return end
-  name = U.ReadableString(name, "AH notification")
-  if not name or name == "" then return end
+  name = plainName(name)
+  if not name then return end
   if not U.Readable(auctionID) or type(auctionID) ~= "number" then auctionID = nil end
   local s = settings()
   if kind == enumOf("AuctionSold", AL.SOLD) then
@@ -121,6 +132,15 @@ function AL.OnNotification(_, kind, name, auctionID)
   elseif kind == enumOf("AuctionWon", AL.WON) then
     if AL.Enabled(s, "won") then show(AL.WonCard(name, auctionID)) end
   end
+end
+
+-- A commodity bought from the AH (AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION: name, quantity).
+function AL.OnCommodityWon(_, name, qty)
+  if not A.DB.ready then return end
+  name = plainName(name)
+  if not (name and AL.Enabled(settings(), "won")) then return end
+  if not U.Readable(qty) or type(qty) ~= "number" then qty = nil end
+  show(AL.WonCard(name, nil, qty))
 end
 
 -- The row's item name: from its link, else the client's cache, else "item:<id>".
@@ -152,7 +172,7 @@ function AL.UndercutCards(db, char, verdictFn)
   end
   if more > 0 then
     cards[#cards + 1] = { kind = "undercut", name = L["%s more auctions"]:format(more), icon = AL.MORE_ICON,
-      detail = L["The Undercut tab on the AH panel lists them"] }
+      detail = A.Modules.On("ahpanel") and L["The Undercut tab on the AH panel lists them"] or nil }
   end
   return cards
 end
@@ -169,23 +189,29 @@ end
 function AL.ScanVerdict(scan, db, char)
   local H = A.History
   local snap = db.owned and db.owned[char]
-  local own = {}
+  -- [itemID] = the lowest unit price of your own plain auctions of it. A scan row is the item's lowest price over
+  -- every listing, yours too, and lumps item levels under one itemID: only items without levels or suffixes count.
+  local mine = {}
   for _, o in ipairs(type(snap) == "table" and type(snap.list) == "table" and snap.list or {}) do
-    if o.status ~= SOLD_STATUS and o.itemID and (o.suffix or 0) == 0 then own[o.itemID] = true end
+    if o.status ~= SOLD_STATUS and o.itemID and (o.ilvl or 0) == 0 and (o.suffix or 0) == 0 then
+      local p = o.auctionID and postingOf(db, o.auctionID)
+      local unit = p and p.unit or (o.buyout and o.buyout > 0 and math.floor(o.buyout / math.max(1, o.qty or 1))) or nil
+      if unit and (not mine[o.itemID] or unit < mine[o.itemID]) then mine[o.itemID] = unit end
+    end
   end
   local low = {}
-  if next(own) and H and H.ScanRow and type(scan) == "table" then
+  if next(mine) and H and H.ScanRow and type(scan) == "table" then
     for i = 1, scan.n or 0 do
       local id, _, p = H.ScanRow(scan, i)
-      if id and p and own[id] and (not low[id] or p < low[id]) then low[id] = p end
+      if id and p and mine[id] and (not low[id] or p < low[id]) then low[id] = p end
     end
   end
   local t = time()
   return function(r)
-    local p = (r.suffix or 0) == 0 and low[r.itemID]
-    if not (p and r.unit) then return nil end
-    if p < r.unit then return { status = "undercut", under = r.unit - p, cheapest = p, t = t } end
-    return { status = "lowest", ahead = 0, cheapest = p, t = t }
+    if (r.ilvl or 0) ~= 0 or (r.suffix or 0) ~= 0 then return nil end
+    local p, m = low[r.itemID], mine[r.itemID]
+    if not (p and m and r.unit) or p >= m then return nil end -- the lowest is one of yours
+    return { status = "undercut", under = r.unit - p, cheapest = p, t = t }
   end
 end
 
@@ -194,6 +220,7 @@ function AL.OnScanComplete(scan)
 end
 
 A.Events.Register("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", AL.OnNotification)
+A.Events.Register("AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION", AL.OnCommodityWon)
 A.UndercutScan.OnUpdate(function(kind)
   if kind == "progress" or kind == "stopped" then AL.CheckUndercuts() end
 end)

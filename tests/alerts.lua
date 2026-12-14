@@ -61,6 +61,12 @@ return function(A, eq, fresh, NOW)
   eq(cards[1] and cards[1].detail, "In your mailbox in about an hour", "sold, auction unknown: no money")
   eq(cards[1] and cards[1].count, nil, "sold, auction unknown: no count")
 
+  -- a link payload reads as its plain name: the card title and the notice the sale mail pairs with
+  reset()
+  A.Events.Dispatch(EV, 4, "|cffffffff|Hitem:4306::::::::|h[Silk Cloth]|h|r", 999)
+  eq(cards[1] and cards[1].name, "Silk Cloth", "link payload: the card names the item")
+  eq(noticesOf("Silk Cloth"), 1, "link payload: the notice keeps the plain name")
+
   -- the chat line and the notification of one sale keep one notice; two sales keep two
   reset()
   A.System.Note("Silk Cloth", "chat")
@@ -81,6 +87,16 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch(EV, 2, "Expert Cookbook", 51)
   eq(cards[2] and cards[2].detail, "In your mailbox", "won, bid not seen: no money")
   eq(noticesOf("Expert Cookbook"), 0, "won: no sale notice")
+
+  -- a commodity buy: its own event, name and quantity
+  reset()
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION", "Silk Cloth", 40)
+  eq(cards[1] and cards[1].kind, "won", "commodity won: a won card")
+  eq(cards[1] and cards[1].count, 40, "commodity won: the quantity")
+  eq(cards[1] and cards[1].detail, "In your mailbox", "commodity won: no money")
+  A.DB.Get().settings.alertWon = false
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION", "Silk Cloth", 40)
+  eq(#cards, 1, "commodity won, switch off: no card")
 
   -- other notifications (outbid, removed, expired) show nothing
   reset()
@@ -107,6 +123,9 @@ return function(A, eq, fresh, NOW)
   own({ { auctionID = 4242, itemID = 4306, qty = 20, buyout = 40200, status = 0 } })
   A.Events.Dispatch(EV, 4, "Silk Cloth", 4242)
   eq(cards[1] and cards[1].count, nil, "secret auction id: not looked up")
+  AL.OnBid(60, 4242)
+  A.Events.Dispatch(EV, 2, "Expert Cookbook", 60)
+  eq(cards[2] and cards[2].detail, "In your mailbox", "secret bid amount: not kept")
   issecretvalue = realSecret
 
   -- two sales inside the sound gap play one sound, both cards show
@@ -162,26 +181,43 @@ return function(A, eq, fresh, NOW)
   eq(#cards, AL.MAX_UNDERCUT + 1, "many undercuts: capped, plus one card for the rest")
   eq(cards[#cards] and cards[#cards].name, ("%s more auctions"):format(4), "many undercuts: the rest counted")
   eq(cards[#cards] and cards[#cards].icon, AL.MORE_ICON, "many undercuts: the count card has its own icon")
+  eq(cards[#cards] and cards[#cards].detail, "The Undercut tab on the AH panel lists them", "many undercuts: points at the tab")
+  A.Modules.Set("ahpanel", false)
+  cheapest = 400; cards = {}
+  AL.CheckUndercuts(verdict)
+  eq(cards[#cards] and cards[#cards].name, ("%s more auctions"):format(4), "many undercuts again: the rest counted")
+  eq(cards[#cards] and cards[#cards].detail, nil, "AH panel off: the count card names no tab")
+  A.Modules.Set("ahpanel", true)
   eq(#played, 1, "many undercuts: one sound")
 
-  -- ## An Auctionator scan: the lowest price of each item a plain auction of yours is listed under
+  -- ## An Auctionator scan: an item's lowest price under your own lowest for it. The rows hold your listings too.
   reset()
-  own({ { auctionID = 1, itemID = 2589, ilvl = 5, suffix = 0, qty = 10, buyout = 3000, status = 0 },
-    { auctionID = 2, itemID = 2592, ilvl = 5, suffix = 0, qty = 1, buyout = 500, status = 0 },
+  own({ { auctionID = 1, itemID = 2589, ilvl = 0, suffix = 0, qty = 10, buyout = 3000, status = 0 },
+    { auctionID = 5, itemID = 2589, ilvl = 0, suffix = 0, qty = 5, buyout = 1250, status = 0 },
+    { auctionID = 2, itemID = 2592, ilvl = 0, suffix = 0, qty = 1, buyout = 500, status = 0 },
     { auctionID = 3, itemID = 7000, ilvl = 30, suffix = 1200, qty = 1, buyout = 50000, status = 0 },
-    { auctionID = 4, itemID = 2996, ilvl = 5, suffix = 0, qty = 1, buyout = 900, status = 1 } })
+    { auctionID = 6, itemID = 7001, ilvl = 33, suffix = 0, qty = 1, buyout = 50000, status = 0 },
+    { auctionID = 4, itemID = 2996, ilvl = 0, suffix = 0, qty = 1, buyout = 900, status = 1 } })
   local function srow(id, units, price)
     return { itemKey = { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }, totalQuantity = units,
       minPrice = price, containsOwnerItem = false }
   end
-  local data = { srow(2589, 40, 250), srow(2589, 10, 260), srow(2592, 3, 500), srow(7000, 1, 100), srow(2996, 5, 1) }
-  AL.OnScanComplete({ family = "incremental", data = data, n = #data })
-  eq(#cards, 1, "scan: only the item listed under yours")
-  eq(cards[1] and cards[1].itemID, 2589, "scan: Linen Cloth at 250 under 300")
-  eq(cards[1] and cards[1].detail, ("Someone lists it at %s, %s under yours"):format(U.Coins(250), U.Coins(50)),
-    "scan: the lowest row of the item")
-  AL.OnScanComplete({ family = "incremental", data = data, n = #data })
-  eq(#cards, 1, "scan: the next scan at that price shows nothing")
+  local function scanOf(rows) return { family = "incremental", data = rows, n = #rows } end
+  -- yours at 300 and 250: the 250 row is your own, nobody is under you
+  local data = { srow(2589, 15, 250), srow(2592, 3, 500), srow(7000, 1, 100), srow(7001, 1, 100), srow(2996, 5, 1) }
+  AL.OnScanComplete(scanOf(data))
+  eq(#cards, 0, "scan: your own lowest listing is no undercut")
+  -- someone at 240: both your auctions of it are under
+  data[1] = srow(2589, 18, 240)
+  AL.OnScanComplete(scanOf(data))
+  eq(#cards, 2, "scan: an item under your lowest: each of your auctions of it")
+  eq(cards[1] and cards[1].itemID, 2589, "scan: Linen Cloth")
+  eq(cards[1] and cards[1].detail, ("Someone lists it at %s, %s under yours"):format(U.Coins(240), U.Coins(60)),
+    "scan: the farthest under first, from your 300")
+  eq(cards[2] and cards[2].detail, ("Someone lists it at %s, %s under yours"):format(U.Coins(240), U.Coins(10)),
+    "scan: then your 250")
+  AL.OnScanComplete(scanOf(data))
+  eq(#cards, 2, "scan: the next scan at that price shows nothing")
 
   PlaySound, SOUNDKIT, GetTime, AL.Show = realPlay, realKit, realTime, realShow
   fresh(); AL.Reset()
