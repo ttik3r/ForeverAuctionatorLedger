@@ -1774,6 +1774,7 @@ local function buildSections(add, page)
     b:head(L["Sniper"])
     keyRow(L["Scan the next item"], "AHLEDGER_SNIPE_SCAN")
     keyRow(L["Buy next (press again to confirm)"], "AHLEDGER_SNIPE_BUY")
+    keyRow(L["Mass buy next (press again to confirm)"], "AHLEDGER_MASS_BUY")
     b:head(L["Disenchant"])
     keyRow(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,

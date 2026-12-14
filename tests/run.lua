@@ -3200,6 +3200,7 @@ dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sale_time.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)
+dofile("tests/mass_buy.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_detail.lua")(A, eq, fresh, NOW)
 dofile("tests/plan_detail.lua")(A, eq, fresh, NOW)
@@ -3607,9 +3608,9 @@ end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_FALEDGER1 = true,
-    AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
+    AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true, AHLedger_MassBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
-    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true }
+    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true }
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))

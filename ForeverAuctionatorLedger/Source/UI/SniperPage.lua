@@ -103,6 +103,7 @@ local function showAsk(info)
   A.Print(ASK_UNAVAILABLE)
   return false
 end
+UI.SniperAsk = showAsk -- Mass buy's confirm asks in the same window (UI/MassBuyPane.lua)
 
 local function confirmAsked(info)
   if askShown ~= info then return end
@@ -567,29 +568,10 @@ function UI.CreateSniperPage(parent, ctx)
     pcall(hooksecurefunc, "HandleModifiedItemClick", putLink)
   end
 
-  -- Item id for what the box holds: a link, a number, an exact client lookup, then the Market search.
+  -- Item id for what the box holds: the shift-clicked item while its name is still there, else UI.ItemIDFromText.
   local function resolve(text)
-    text = trim(text)
-    if pickedID and text ~= "" then return pickedID end
-    if text == "" then return nil, L["Type an item name or id, or shift-click an item into the box."] end
-    local id = U.ItemIDFromLink(text) or tonumber(text:match("^(%d+)$")) or tonumber(text:match("^item:(%d+)"))
-    if id then return id end
-    if C_Item and C_Item.GetItemIDForItemInfo then
-      local ok, v = pcall(C_Item.GetItemIDForItemInfo, text)
-      if ok and type(v) == "number" then return v end
-    end
-    local db, now = A.DB.Get(), time()
-    local _, ours = M.OurItems(db, now)
-    local found = M.Search(text, ours, 30)
-    local first
-    for _, it in ipairs(found) do
-      if it.itemID then
-        if (it.displayName or ""):lower() == text:lower() then return it.itemID end
-        first = first or it.itemID
-      end
-    end
-    if first then return first end
-    return nil, L["No item called \"%s\" is known yet. Shift-click the item into the box instead."]:format(text)
+    if pickedID and trim(text) ~= "" then return pickedID end
+    return UI.ItemIDFromText(text)
   end
 
   local function inList(id)
