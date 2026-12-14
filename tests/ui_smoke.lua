@@ -10114,7 +10114,9 @@ do
       walk(win.view, name)
     end
   end
-  cycle() -- first pass builds whatever is lazy
+  -- the first two passes build whatever is lazy: a chart's settled redraw (Chart.lua RequestRedraw) can land a pass
+  -- late and fill its pooled labels to their high-water mark (a hidden skin-test view's chart did, +13 once, then flat)
+  cycle(); cycle()
   local f0, r0 = counts()
   for _ = 1, 4 do cycle() end
   local f1, r1 = counts()
