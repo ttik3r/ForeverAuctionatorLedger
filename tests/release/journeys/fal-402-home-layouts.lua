@@ -14,9 +14,21 @@ return {
       P.click(sp.rows.home)
       return sp
     end
+    -- The Net worth panel is Simple's; Detailed has Wealth instead. The chart's Profit | Gold | Net worth switch keeps a
+    -- "Net worth" button in both layouts (FAL-434) and panel titles are sentence case (FAL-459), so the words alone
+    -- no longer tell the panel from the button: ask for the panel itself (found by its title while Simple shows it).
+    local worth
+    local function worthPanelShown()
+      for _, panel in ipairs(not worth and lp.panels or {}) do
+        if panel.title and P.Ids.plain(panel.title:GetText() or "") == "Net worth" then worth = panel end
+      end
+      if not P.expect(worth, "the Ledger page has a Net worth panel") then return false end
+      return worth:IsVisible()
+    end
     P.step("Ledger starts with Simple")
     P.open("ledger")
     P.see("Net worth")
+    P.expect(worthPanelShown(), "Simple shows the Net worth panel")
     P.see("AH")
     P.notSee("Next move")
 
@@ -26,7 +38,7 @@ return {
     P.open("ledger")
     P.see("Wealth")
     P.see("Held stock")
-    P.notSee("Net worth")
+    P.expect(not worthPanelShown(), "Detailed shows Wealth, not the Net worth panel")
     P.expect(not lp.ribbon.frame:IsVisible(), "Ledger mode has no tools ribbon")
     P.click(lp.wealth.stashLink)
     P.eq(v.page, "bags", "Held stock opens Bags")
@@ -38,6 +50,7 @@ return {
     P.click(sp.homePicks.homeGob.simple)
     P.open("ledger")
     P.see("Net worth")
+    P.expect(worthPanelShown(), "Simple in Goblinomics shows the Net worth panel")
     P.expect(lp.ribbon.frame:IsVisible(), "Goblinomics shows the ribbon in Simple")
     P.mode(false)
     P.open("ledger")
@@ -49,9 +62,11 @@ return {
     P.open("ledger")
     P.click(lp.layoutButtons.simple)
     P.see("Net worth")
+    P.expect(worthPanelShown(), "the page header's Simple brings the Net worth panel back")
     P.mode(true)
     P.open("ledger")
     P.see("Net worth")
+    P.expect(worthPanelShown(), "the shared Simple layout shows the Net worth panel in Goblinomics")
     P.notSee("Next move")
     P.look("shared Simple in Goblinomics")
   end,

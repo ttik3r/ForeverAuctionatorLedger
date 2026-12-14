@@ -120,8 +120,12 @@ return {
       P.slash("/fal farming")
       local fp = P.view().pages.farming
       if not P.expect(fp and P.view().page == "farming" and fp.frame:IsVisible(), "/fal farming opens the Farming page") then return end
-      for _, s in ipairs({ "Gathering", "Mobs & Drops", "GATHERS", "VALUE GOT", "GOLD PER HOUR", "BEST PLACE", "Items got", "Trips", "What to gather" }) do
+      -- The tile captions and panel titles are sentence case since FAL-459/FAL-460; the detail's figures stay capitals.
+      for _, s in ipairs({ "Gathering", "Mobs & Drops", "Gathers", "Value got", "Gold per hour", "Best place", "Items got", "Trips", "What to gather" }) do
         P.see(s, "the Farming page shows \"" .. s .. "\"")
+      end
+      for i, caption in ipairs({ "Gathers", "Value got", "Gold per hour", "Best place" }) do
+        P.eq(plainOf(P, fp.tiles[i].label:GetText()), caption, "the Gathering tile " .. i .. " is captioned " .. caption)
       end
       P.eq(fp.view, "gathering", "the Farming page opens on Gathering")
 
@@ -167,8 +171,11 @@ return {
       P.step("Mobs & Drops ranks the mobs by gold per hour")
       P.click("Mobs & Drops")
       P.expect(fp.view == "mobs", "Mobs & Drops is shown")
-      for _, s in ipairs({ "LOOTED", "COIN", "GOLD PER HOUR", "BEST MOB", "WHERE TO FARM", "FIND LOOT", "Open world" }) do
+      for _, s in ipairs({ "Looted", "Coin", "Gold per hour", "Best mob", "Where to farm", "Find loot", "Open world" }) do
         P.see(s, "Mobs & Drops shows " .. s)
+      end
+      for i, caption in ipairs({ "Looted", "Coin", "Gold per hour", "Best mob" }) do
+        P.eq(plainOf(P, fp.mobTiles[i].label:GetText()), caption, "the Mobs & Drops tile " .. i .. " is captioned " .. caption)
       end
       P.see("needs 20+ kills", "no mob has 20 kills, so the Best mob tile says what it needs")
       local mobs = rowsOf(P, fp.mobs)

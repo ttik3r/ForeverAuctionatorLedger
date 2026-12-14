@@ -107,6 +107,36 @@ local function countBefore(text, phrase)
   return tonumber(oneLine(text):match("(%d+) " .. phrase)) or 0
 end
 
+-- The Crafts toolbar has no "Recipes by profit." line since FAL-486: the (?) says how the list is ranked, and the
+-- list itself runs from the best profit down.
+local function craftsRankedByProfit(P, dp, what)
+  local help = oneLine(P.hover("(?)") or "")
+  P.expect(help:find("How it is ranked", 1, true) and help:find("Profit = sale x sell chance - deposit - materials", 1, true),
+    what .. ": the (?) says the recipes are ranked by profit", help)
+  P.unhover()
+  local rows = {}
+  for _, c in ipairs(P.all({ kind = "Button", within = dp.clist.frame })) do
+    if c.f.data and c.f.data.profit then rows[#rows + 1] = { y = c.y, profit = c.f.data.profit } end
+  end
+  table.sort(rows, function(a, b) return a.y > b.y end)
+  P.expect(#rows > 1, what .. ": the list shows recipes")
+  for i = 2, #rows do
+    if not P.expect(rows[i - 1].profit >= rows[i].profit, what .. ": the list runs from the best profit down", rows[i - 1].profit .. " above " .. rows[i].profit) then break end
+  end
+end
+
+-- Can learn has no "N recipes you can learn" line in its toolbar since FAL-486: the "Can learn now (N)" chip counts them
+-- and the (?) says what the list is, with the same count.
+local function canLearnListed(P, what)
+  P.see("Can learn now (", what .. ": the chip counts the recipes the player can learn now")
+  local chip = tonumber(P.text():match("Can learn now %((%d+)%)"))
+  local help = oneLine(P.hover("(?)") or "")
+  local n = tonumber(help:match("(%d+) recipes your characters can learn now, by profit per craft%."))
+  P.expect(n, what .. ": the (?) counts the recipes the characters can learn now, by profit per craft", help)
+  P.eq(n, chip, what .. ": the (?) and the chip count the same recipes")
+  P.unhover()
+end
+
 -- FAL-421: six Deals at 60% of their usual price, from 12g to 90g, each making several gold after the cut.
 local function sniperFilterDeals(P)
   P.step("Auctionator holds six deals at 60% of their usual price")
@@ -131,7 +161,10 @@ return {
       P.open("plan")
       P.eq(P.view().page, "goldmaking", "the Plan tab opens the Goldmaking page")
       P.eq(A.DB.Get().settings.goldTab, "plan", "the Plan tab is remembered as the tool")
-      P.see("ranked by return on the gold you invest")
+      local why = oneLine(P.hover("(?)") or "")
+      P.expect(why:find("Buys, crafts, cooldowns, crates, disenchants and vendor deals.", 1, true), "the (?) says what the Plan holds", why)
+      P.expect(why:find("Best return per gold first, until your amount is used.", 1, true), "the (?) says the Plan is ranked by return on the gold you invest", why)
+      P.unhover()
       P.see("Quick (2d)")
       P.see("Week (7d)")
       P.look("plan")
@@ -730,25 +763,26 @@ return {
         local function right(f) local l, _, w = f:GetRect(); return l + w end
         local investLabel
         for _, r in ipairs({ pv.frame:GetRegions() }) do
-          if r.GetText and P.Ids.plain(r:GetText() or ""):upper() == "INVEST" then investLabel = r end
+          if r:GetObjectType() == "FontString" and P.Ids.plain(r:GetText() or ""):upper() == "INVEST" then investLabel = r end
         end
         if not P.expect(investLabel, "the Invest label is drawn") then return end
         local order = { { "Invest label", investLabel }, { "Invest box", pv.box }, { "Min profit box", pv.minBox },
-          { "gold on hand", pv.hint } }
+          { "gold on hand", pv.hint }, { "(?)", pv.help } }
         for i = 2, #order do
           P.expect(order[i][2]:GetLeft() >= right(order[i - 1][2]) - 0.5, order[i][1] .. " sits right of " .. order[i - 1][1])
         end
         -- the filter row under it: the Filters label, Quick, Week, then a chip per tool
         local filterLabel
         for _, r in ipairs({ pv.frame:GetRegions() }) do
-          if r.GetText and P.Ids.plain(r:GetText() or ""):upper() == "FILTERS" then filterLabel = r end
+          if r:GetObjectType() == "FontString" and P.Ids.plain(r:GetText() or ""):upper() == "FILTERS" then filterLabel = r end
         end
         if P.expect(filterLabel, "the Filters label is drawn") then
           P.expect(pv.quick:GetLeft() >= right(filterLabel) - 0.5, "Quick sits right of the Filters label")
         end
         P.expect(pv.week:GetLeft() >= right(pv.quick) - 0.5, "Week sits right of Quick")
         P.expect(pv.quick:GetTop() < pv.minBox:GetBottom() + 0.5, "the filter row sits under the top row")
-        P.expect(math.abs(right(pv.hint) - right(pv.frame)) <= 3, "the gold on hand sits at the right end")
+        P.expect(math.abs(right(pv.help) - right(pv.frame)) <= 3, "the (?) sits at the right end")
+        P.expect(math.abs(right(pv.hint) - (pv.help:GetLeft() - 8)) <= 3, "the gold on hand sits at the right end, just left of the (?)")
         P.expect(pv.hint:GetText():find("on hand", 1, true), "the right end says the gold is on hand", pv.hint:GetText())
         P.notSee("Reserve", "the top row has no Reserve")
         P.look("plan top row")
@@ -770,7 +804,8 @@ return {
         local _, mb = pv.minBox:GetRect()
         P.expect(ql >= ml + mw - 0.5 or qb + qh <= mb + 0.5, "Quick never sits on the Min profit box")
         P.expect(right(pv.week) <= right(pv.frame) + 0.5, "Week stays on the page")
-        P.expect(pv.hint:GetText() == "" or right(pv.hint) <= right(pv.frame) + 0.5, "the gold on hand stays on the page")
+        P.expect(right(pv.help) <= right(pv.frame) + 0.5, "the (?) stays on the page")
+        P.expect(pv.hint:GetText() == "" or right(pv.hint) <= pv.help:GetLeft() + 0.5, "the gold on hand stays on the page, left of the (?)")
         P.look("plan top row, smallest")
         P.textSize("normal")
         P.size(960, 588)
@@ -808,6 +843,23 @@ return {
       P.open("snipe")
       P.open("plan")
       P.eq(#pv.result.steps, 0, "there is nothing to invest in")
+      -- Sniper's Flips feed the Plan (FAL-455): the playground holds Blackwater prices, whose flips all return under 10%
+      P.expect(pv.result.dropped > 0, "the playground's Blackwater flips are in the plan, and under the return floor")
+      P.see("Nothing returns 10% or more right now. Scan the AH in Sniper for new buys, or check Crafts.",
+        "the empty plan names the scan as the way to new buys, and that the flips it found return too little")
+      P.see(pv.result.dropped .. " under 10% return", "the note counts the flips the plan left out")
+      P.see("Scan the AH in Sniper", "the banner points at the scan")
+      P.look("plan, nothing returns enough")
+
+      P.step("no Blackwater prices to flip")
+      P.game("a player who never looked at Blackwater has no prices there", function()
+        A.DB.Get().candlesBW = nil
+        A.Data.Invalidate() -- the Plan's inputs are kept until the data changes
+      end)
+      P.open("snipe")
+      P.open("plan")
+      P.eq(#pv.result.steps, 0, "there is still nothing to invest in")
+      P.eq(pv.result.dropped, 0, "no flip is left out for its return")
       P.see("Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts.",
         "the empty plan names the scan as the way to new buys")
       P.see("Scan the AH in Sniper", "the banner points at the scan")
@@ -1098,6 +1150,12 @@ return {
         P.eq(P.calls("ConfirmCommoditiesPurchase", mark + 1), 0, why)
         P.eq(P.calls("PlaceBid", mark + 1), 0, why)
       end
+      -- Since FAL-486 the scan's summary and the last message (a refusal, a quote) are the status lines of the (?)
+      local function status(want, why)
+        local tip = oneLine(P.hover("(?)") or "")
+        P.expect(tip:find(want), why, tip)
+        P.unhover()
+      end
 
       P.step("scan a listing from My list")
       local start = P.mark()
@@ -1111,7 +1169,7 @@ return {
       P.look("AH Sniper results", { panel })
       P.click(panel.open)
       P.open("snipe")
-      P.see("1 of")
+      status("1 of %d+ items searched", "the (?) counts the item the scan searched")
       local dp = sniperPage(P)
       local row = rowOf(P, dp.rlist, function(h) return h.rank == 1 and h.commodity end)
       if not P.expect(row ~= nil, "the scan ranked a commodity listing first") then return end
@@ -1128,7 +1186,7 @@ return {
       local st = A.DB.Get().settings
       P.game("load a saved 1 copper purchase cap", function() st.sniperSpendCap = 1 end)
       P.click(button.f)
-      P.see("Not bought:")
+      status("Not bought:", "the (?) says the cap refused the buy")
       P.eq(P.calls("StartCommoditiesPurchase", start + 1), 0, "the cap blocks the quote request")
       noPayment(start, "a refused Buy does not pay")
       P.game("load saved settings without a cap", function() st.sniperSpendCap = nil end)
@@ -1138,7 +1196,7 @@ return {
       local popups = catchPopups(P)
       P.click(buy)
       P.eq(P.calls("StartCommoditiesPurchase", start + 1), 1, "Buy requests exactly one quote")
-      P.see("Price quoted:")
+      status("Price quoted:", "the (?) says the server quoted a price")
       local quote = Sn.Pending()
       if not P.expect(quote and quote.status == "confirm", "Buy quotes the commodity and offers Confirm") then popups.restore(); return end
       P.eq(P.Guard.calls[start + 1].press, true, "the quote needed a player press")
@@ -1194,7 +1252,7 @@ return {
       time = function() return now end
       P.open("crafts")
       local dp = sniperPage(P)
-      P.see("Recipes by profit")
+      craftsRankedByProfit(P, dp, "Crafts")
       P.see("MATERIALS")
       P.look("craft rankings")
       local craft = rowOf(P, dp.clist, function(r) return r.itemID == 4374 end) -- Coarse Dynamite
@@ -1211,7 +1269,7 @@ return {
       P.eq(dp.craftDetail.bd and dp.craftDetail.bd.profit, profit, "the detail agrees with the profit on the list")
       P.look("craft detail")
       P.click("< Crafts")
-      P.see("Recipes by profit")
+      craftsRankedByProfit(P, dp, "Back from the detail")
       P.expect(dp.clist.frame:IsVisible(), "Back shows the recipe list")
       P.eq(rows, 0, "opening and closing detail does not reprice every recipe")
       A.Crafting.Rows, time = priceRows, realTime
@@ -1222,7 +1280,7 @@ return {
       P.see("Ledger Targets")
       P.look("targets")
       P.click(dp.learnButton)
-      P.see("recipes you can learn")
+      canLearnListed(P, "Can learn")
       P.see("PAYS BACK")
       P.look("can learn")
       P.click(dp.learnButton)
@@ -1264,7 +1322,7 @@ return {
         P.eq(A.Modules.On("recipes"), false, "the switch stays off after login")
         P.eq(A.RecipeData, nil, "no recipe source table was built during login")
         P.open("crafts")
-        P.see("Recipes by profit")
+        craftsRankedByProfit(P, sniperPage(P), "Crafts with Recipe sources off")
         P.expect(not P.has("Can learn"), "regular Crafts works but Can learn is not shown")
         P.eq(A.RecipeData, nil, "visiting Crafts with Recipe sources off still does not allocate the table")
         P.step("turn on Recipe sources and open Can learn")
@@ -1278,7 +1336,7 @@ return {
         P.eq(A.Modules.On("recipes"), true, "Recipe sources is back on")
         P.open("crafts")
         P.click("Can learn")
-        P.see("recipes you can learn")
+        canLearnListed(P, "Can learn after enabling Recipe sources")
         P.expect(A.RecipeData and next(A.RecipeData.recipes), "the recipe source table is built when needed")
         P.look("can learn after enabling Recipe sources")
       end,
@@ -1362,10 +1420,16 @@ return {
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
+      -- Since FAL-486 what a tool is sits in the (?) tooltip, not in a line of the toolbar.
+      local function help(pattern, why)
+        local tip = oneLine(P.hover("(?)") or "")
+        P.expect(tip:find(pattern), why, tip)
+        P.unhover()
+      end
       P.step("disenchant deal listings")
       P.open("de")
       P.wait(3) -- the walk over Auctionator's prices runs over a few frames
-      P.see("Gear that makes money disenchanted")
+      help("Gear worth more disenchanted at the .- %d+ deals%.", "the (?) says Disenchant lists gear that makes money disenchanted")
       P.see("DE VALUE")
       P.see("measured")
       P.look("Disenchant deals")
@@ -1378,17 +1442,17 @@ return {
       end
       P.step("vendor deals and craft for vendor")
       P.open("vendor")
-      P.see("Items under the vendor price")
+      help("Items the AH sells under the vendor price, seen within a day%.", "the (?) says Vendor lists items under the vendor price")
       P.see("under vendor")
       P.look("Vendor deals")
       P.click("Craft for vendor")
       P.expect(not dp.vd.list.frame:IsVisible(), "Craft for vendor replaces the under-vendor list")
       P.look("Craft for vendor")
       P.click("Under the vendor price")
-      P.see("Items under the vendor price")
+      help("Items the AH sells under the vendor price, seen within a day%.", "the (?) says Vendor lists items under the vendor price again")
       P.step("crate fills and writs")
       P.open("crates")
-      P.see("crates priced")
+      help("Cheapest fill per crate, by gold per Favor%. %d+ of %d+ priced%.", "the (?) says how many crates are priced")
       P.see("CHEAPEST FILL")
       P.see("PER FAVOR")
       P.look("Crates")
@@ -1808,8 +1872,8 @@ return {
       local st = A.DB.Get().settings
       local pending = "Looking through Auctionator's prices for deals..."
       for _, spec in ipairs({
-        { key = "de", fail = 3, recover = "1s", text = "Gear that makes money disenchanted" },
-        { key = "vendor", fail = 4, recover = "2s", text = "Items under the vendor price" },
+        { key = "de", fail = 3, recover = "1s", help = "Gear worth more disenchanted at the .- %d+ deals%." },
+        { key = "vendor", fail = 4, recover = "2s", help = "Items the AH sells under the vendor price, seen within a day%." },
       }) do
         P.step(spec.key .. ": a price read fails three times")
         local attempts, logged = 0, false
@@ -1859,7 +1923,11 @@ return {
         P.wait(4)
         debugprofilestop = realClock
         P.expect(frameCount > 1, "finishing the deal walk takes more than one frame")
-        P.see(spec.text, "the successful price walk updates the page")
+        -- since FAL-486 the (?) holds what the tool lists and the walk's status; the pending sentence is gone from it
+        local tip = oneLine(P.hover("(?)") or "")
+        P.expect(tip:find(spec.help), "the successful price walk updates the page", tip)
+        P.expect(not tip:find(pending, 1, true), "the (?) stops promising to finish", tip)
+        P.unhover()
         P.notSee(pending)
         P.look("deals after retry")
       end

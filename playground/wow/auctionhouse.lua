@@ -36,7 +36,6 @@ local Tooltip = PG.classes.Tooltip
 function Tooltip:SetItemKey(id) if id and PG.itemInfo(id) then self:SetItemByID(id) end end
 function Tooltip:SetAuctionItem() end
 function Tooltip:SetItemByGUID(guid) local l = C_Item.GetItemLinkByGUID(guid); if l then self:SetHyperlink(l) end end
-function Tooltip:SetBagItem(b, s) local l = C_Container.GetContainerItemLink(b, s); if l then self:SetHyperlink(l) end end
 function Tooltip:SetRecipeReagentItem() end
 function Tooltip:SetRecipeResultItem() end
 function Tooltip:SetTradeSkillItem() end

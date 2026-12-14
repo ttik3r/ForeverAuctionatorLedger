@@ -225,7 +225,7 @@ J[#J + 1] = {
     P.eq(row.d.amount, 120000, "the player gets the entered 12g")
     P.rightClick(row.f)
     P.pick("Edit quantity / amount...")
-    P.see("EDIT ENTRY")
+    P.see("Edit entry")
     P.type(dialog.gold.edit, "17g")
     P.click(dialog.ok)
     P.see("(manual)", "an edited manual entry stays marked manual")

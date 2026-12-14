@@ -35,7 +35,7 @@ return {
       P.expect(not tabs.snipe:IsShown(), "Ledger-only panel does not show Goldmaking tabs")
       selectTab(P, panel, tabs.undercut, "Undercut")
       selectTab(P, panel, tabs.recent, "Recent")
-      P.see("Your latest sales, buys and postings")
+      P.see("Sales, buys, postings")
       selectTab(P, panel, tabs.bags, "Bags")
 
       P.step("toggle Goblinomics on the panel")
@@ -263,7 +263,7 @@ return {
             P.look((pro and "Goblinomics " or "Ledger ") .. tab.key, { panel })
           end
         end
-        P.expect(shown == (pro and 9 or 3), "the mode shows its own tabs (" .. shown .. ")")
+        P.expect(shown == (pro and 10 or 3), "the mode shows its own tabs (" .. shown .. ")")
       end
       P.eq(P.calls(nil, start + 1), 0, "opening every panel tab never posts or spends")
     end,

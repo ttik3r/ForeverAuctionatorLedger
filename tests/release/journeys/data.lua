@@ -38,7 +38,7 @@ end
 local function copyExport(P)
   local d = AHLedgerExportFrame
   if not P.expect(d and d:IsShown(), "the export opens a copyable window") then return "" end
-  P.see(P.A.L["Export string (Ctrl+C to copy)"]:upper())
+  P.see(P.A.L["Export string (Ctrl+C to copy)"])
   local text = d.edit:GetText()
   P.expect(#text > 0, "the export box contains a save")
   P.escape()
@@ -392,8 +392,9 @@ return {
       if P.expect(row, "By item lists " .. cloth.name) then
         local tip = P.hover(row) or ""
         P.expect(tip:find("to sell", 1, true), "the hint gives a time to sell: " .. tip)
-        P.expect(tip:find("at or below 100%", 1, true), "the cheaper post counts as sold: " .. tip)
-        P.expect(tip:find("above 0%", 1, true), "the dearer post counts as expired, not sold: " .. tip)
+        -- each tier is its own tooltip row: the label left, its sell-through rate right (FAL-493)
+        P.expect(tip:find("at or below%s+100%%"), "the cheaper post counts as sold: " .. tip)
+        P.expect(tip:find("above%s+0%%"), "the dearer post counts as expired, not sold: " .. tip)
         P.unhover()
       end
       P.type(stats.searchBox.edit, "")

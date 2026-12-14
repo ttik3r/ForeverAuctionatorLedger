@@ -1,16 +1,6 @@
 local LINEN, SWORD, BAG, CHEAPER_BAG = 2589, 15210, 14046, 4041
 
--- The lightweight playground omits the bag-tooltip methods from its standalone boot.
-local function tooltips()
-  GameTooltip.SetBagItem = function(tip, bag, slot)
-    local item = C_Container.GetContainerItemInfo(bag, slot)
-    if item then tip:SetHyperlink(item.hyperlink) end
-  end
-  GameTooltip.IsForbidden = function() return false end
-end
-
 local function open(P)
-  tooltips()
   P.open("bags")
   P.wait(1)
   P.see("best way per item")
@@ -300,7 +290,6 @@ return {
     run = function(P)
       local A, PG = P.A, P.PG
       local B, H = A.BagSlots, A.History
-      tooltips()
       P.step("open a bag in Market and hover it with Shift")
       P.open("market")
       local mv = P.view().pages.market
