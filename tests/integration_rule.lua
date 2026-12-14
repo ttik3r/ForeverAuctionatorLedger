@@ -1,4 +1,4 @@
--- AHL-178: Auctionator (and, AHL-233, EllesmereUI) is reached only from Source/Integration, and every wrapper degrades
+-- AHL-178: Auctionator (and, AHL-233, EllesmereUI; FAL-497, SkillUpForever) is reached only from Source/Integration, and every wrapper degrades
 -- when the internal it reads is missing.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -10,7 +10,7 @@ return function(A, eq, fresh, NOW)
     H, A.History = A.History, live
   end
 
-  -- ## the rule: no Auctionator or EllesmereUI global, internal or saved variable named outside Source/Integration
+  -- ## the rule: no Auctionator, EllesmereUI or SkillUpForever global, internal or saved variable named outside Source/Integration
   -- (Auctionator.API.v1 included: the adapter wraps every public call too)
   local function codeOf(src) -- source without comments; string literals kept in `strs` by position
     local out, strs, i, n = {}, {}, 1, #src
@@ -39,7 +39,7 @@ return function(A, eq, fresh, NOW)
     return table.concat(out), strs
   end
 
-  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") end
+  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") or id:find("^SkillUpForever") end
   local function violations(src)
     local code, strs = codeOf(src)
     local found = {}
@@ -67,6 +67,9 @@ return function(A, eq, fresh, NOW)
   eq(#violations('-- Auctionator.API\nlocal s = "Auctionator.API" --[[ AUCTIONATOR_X ]] local t = [[Auctionator.Y]]'), 0, "rule: comments and strings ignored")
   eq(#violations('A.AuctionatorPosts.Run() local c = x.Auctionator IsAddOnLoaded("Auctionator")'), 0, "rule: our fields and addon names ignored")
   eq(#violations("if EllesmereUI and EllesmereUI.RegisterSkin then end"), 2, "rule: EllesmereUI caught")
+  eq(#violations("if SkillUpForever and SkillUpForever.API then end"), 2, "rule: SkillUpForever caught")
+  eq(#violations('local x = _G.SkillUpForever or _G["SkillUpForever"]'), 2, "rule: SkillUpForever through _G caught")
+  eq(#violations('A.SkillUp.Levels(1) local SU = A.SkillUp -- SkillUpForever.API\nlocal s = "SkillUpForever"'), 0, "rule: our adapter's name, comments and strings ignored")
 
   local files = {}
   local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua' | sort")
@@ -82,7 +85,7 @@ return function(A, eq, fresh, NOW)
       if #v > 0 then bad[#bad + 1] = f .. " (" .. table.concat(v, ", ") .. ")" end
     end
   end
-  eq(table.concat(bad, "; "), "", "rule: Auctionator or EllesmereUI named outside Source/Integration")
+  eq(table.concat(bad, "; "), "", "rule: Auctionator, EllesmereUI or SkillUpForever named outside Source/Integration")
 
   -- ## each wrapper with the internal stubbed away: nothing throws, the fallback answers
   local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, canc = AuctionatorTabs_Cancelling, bag = AuctionatorBagCacheFrame,

@@ -1256,6 +1256,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Climb"] = "Прокачка"
   L["Climb from %d to %s: %s"] = "Прокачка с %d до %s: %s"
   L["Climb from %d to %s: %s (estimate)"] = "Прокачка с %d до %s: %s (оценка)"
+  L["The climb includes trainer fees: %s"] = "В прокачку входят платежи тренерам: %s"
   L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"] = "Прокачка с %d до %s: цены нет, ни один рецепт не даёт очков навыка на %d"
   L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"] = "Прокачка с %d до %s: цены нет, нет рецептов с цветами навыка и ценами"
   L["Recipe and climb: %s"] = "Рецепт и прокачка: %s"
