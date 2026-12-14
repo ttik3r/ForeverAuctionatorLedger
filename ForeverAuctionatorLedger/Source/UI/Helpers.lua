@@ -3,11 +3,13 @@
 -- (UI.Range) and character filter (UI.state.char); they have no period control of their own.
 --
 -- A helper is a def in UI.Helpers.LIST (another file adds its own with UI.Helpers.Register, loaded after this one):
---   { key, label, make = function(parent) return { frame, Refresh = function(self) end, Layout = function(self) end } end,
---     on = function() return <its modules are on> end }
+--   { key, label, make = function(parent) return { frame, helpSpec, action, Refresh = function(self) end,
+--     Layout = function(self) end } end, on = function() return <its modules are on> end }
 -- The tab and each window call make() for their own instance; the host sizes the instance's frame and calls Layout
--- when that size changes, and Refresh when what it shows may have changed. The tab shows while the Helpers module is
--- on (A.Modules: its page), a helper while its on() is true too.
+-- when that size changes, and Refresh when what it shows may have changed. On the tab's switch row, while the helper
+-- is picked: the (?) shows helpSpec (a Tip:Help spec), and action ({ label, click, tip = function(tip) end }, optional)
+-- is a button left of it. The windows have neither. The tab shows while the Helpers module is on (A.Modules: its
+-- page), a helper while its on() is true too.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -64,6 +66,33 @@ function UI.CreateHelpersPage(parent)
   end)
   pop:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.popButton = pop
+  -- (?): the picked helper's help, left of Pop out on the switch row
+  local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
+  help:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+  help:HookScript("OnEnter", function(self)
+    local inst = page.key and page.instances[page.key]
+    local tip = inst and inst.helpSpec and S.Tip(self, "ANCHOR_BOTTOMLEFT")
+    if tip then tip:Help(inst.helpSpec):Show() end
+  end)
+  help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  page.helpButton = help
+  page.actions = {}
+  -- The picked helper's action button, left of the (?): one per helper, made the first time it is picked.
+  local function actionButton(key, a)
+    local b = page.actions[key]
+    if b then return b end
+    b = S.FitWidth(S.Button(bar, a.label, 80, "compact", a.click), 80)
+    b:SetPoint("RIGHT", help, "LEFT", -6, 0)
+    if a.tip then
+      b:HookScript("OnEnter", function(self)
+        local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
+        if tip then a.tip(tip); tip:Show() end
+      end)
+      b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
+    page.actions[key] = b
+    return b
+  end
 
   local body = CreateFrame("Frame", nil, f)
   body:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2 * S.Compact("gap"))
@@ -120,11 +149,14 @@ function UI.CreateHelpersPage(parent)
     end
     self.key = pick and pick.key or nil
     pop:SetShown(pick ~= nil)
+    help:SetShown(pick ~= nil)
     empty:SetShown(pick == nil)
     for key, host in pairs(self.hosts) do host:SetShown(pick ~= nil and key == pick.key) end
+    for _, b in pairs(self.actions) do b:Hide() end
     if pick then
       local inst = self:Instance(pick)
       self.hosts[pick.key]:Show()
+      if inst.action then actionButton(pick.key, inst.action):Show() end
       inst:Refresh()
     end
   end

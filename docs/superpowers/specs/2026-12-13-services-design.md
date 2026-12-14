@@ -38,7 +38,7 @@ Registers `{ key = "services", label = L["Services"], make, on }` with `UI.Helpe
 - Cards: **Tips**, **Average tip**, **Best customer**, **No service** (gold from trades with no service).
 - Left: **Service** list (Times, Tips, Average), then the feed (When, From, For, Tip).
 - Right: **Enchant** list (Mats now, Your tip (editable; empty = your average), Charge) with a tick per row, and **Post to Trade**.
-- Footer (?): what counts as a tip, and that posting sends one message per press.
+- (?) on the Helpers tab's top bar (`helpSpec`): what counts as a tip, how the charge is worked out, and that posting sends one message per press.
 
 ## Tests
 

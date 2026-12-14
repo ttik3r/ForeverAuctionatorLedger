@@ -19,23 +19,30 @@ function UI.CreateServicesHelper(parent)
   local obj = { frame = f }
   local gap = 2 * S.Compact("gap")
 
-  local help = S.FitWidth(S.Button(f, "(?)", 26, "compact", function() end), 26)
-  help:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  help:HookScript("OnEnter", function(self)
-    local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if not tip then return end
-    tip:Title(L["Services"])
-    tip:Line(L["A tip is the gold a player gave you in a trade tied to a service: an enchant in the trade window, or a portal, summon or Pick Lock you cast within a minute of the trade, or conjured food and water you handed over. Trades with your own characters never count."], nil, true)
-    tip:Line(L["Post to Trade sends one message to the Trade channel per press, with the ticked enchants and their charge."], "dim", true)
-    tip:Show()
-  end)
-  help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  obj.helpButton = help
+  -- what counts as a tip and how the price list works: the Helpers tab's (?) shows it
+  obj.helpSpec = {
+    title = L["Services"],
+    intro = L["A tip is the gold a player gave you in a trade tied to a service."],
+    sections = {
+      { heading = L["What counts as a service"], rows = {
+        { term = L["Enchant"], text = L["in the trade window"] },
+        { term = L["Portal, summon, Pick Lock"], text = L["cast within a minute of the trade"] },
+        { term = L["Conjured food and water"], text = L["handed over in the trade"] },
+        L["Trades with your own characters never count."],
+      } },
+      { heading = L["Price list"], rows = {
+        { formula = L["Charge = mats now + your tip"] },
+        { term = L["Mats now"], text = L["at today's prices"] },
+        { term = L["Your tip"], text = L["leave it empty to use your average tip for that enchant"] },
+      } },
+    },
+    foot = L["Post to Trade sends the ticked enchants: one message per press."],
+  }
 
   -- four tiles in a row, or two rows of two when a row of four cannot show them whole (a narrow window, large text)
   local tileBox = CreateFrame("Frame", nil, f)
   tileBox:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  tileBox:SetPoint("RIGHT", help, "LEFT", -gap, 0)
+  tileBox:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   tileBox:SetHeight(S.KpiHeight("dense"))
   local tiles = {}
   for i = 1, 4 do tiles[i] = S.Kpi(tileBox); tiles[i]:SetStyle("dense") end
