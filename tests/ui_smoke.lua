@@ -915,7 +915,7 @@ check(view.page == "ledger", "default page should be ledger, got " .. tostring(v
 local lp = view.pages.ledger
 local t = visibleTexts()
 for _, label in ipairs({ "Today", "On the AH", "Profit curve", "Auction house", "Total",
-  "Net worth", "Recent activity", "All activity >", "Search any item" }) do
+  "Net worth", "Recent activity", "All activity >", "Search items" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
 check(#lp.tiles == 3 and not t:find("This week", 1, true) and not t:find("Next move", 1, true),
@@ -1789,7 +1789,7 @@ do
     click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
     local R = sp.cache and sp.cache.Regret
     check(R and R.enough, "playground data should pass the undercut regret gate")
-    check((sp.sections.market.regret:GetText() or ""):find("Undercut regret: posting under the market price", 1, true),
+    check((sp.sections.market.regret:GetText() or ""):find("Under market: ", 1, true),
       "Vs market does not show the undercut regret")
     local min = A.PriceCurve.REGRET_MIN_POSTS
     A.PriceCurve.REGRET_MIN_POSTS = 1e9
@@ -1802,7 +1802,7 @@ do
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "Net value (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value", "Net value (14-day median)", "Counted", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -1906,12 +1906,12 @@ do
     click(sp.rows.money, "stats Money with only quest gold"); tickSeconds(0.2); checkNoErrors("stats money other gold only")
     check(sp.stats.empty and sp.sections.money:IsShown(), "Stats > Money should show the quest gold of a character without AH records")
     local t = visibleTexts()
-    check(t:find("All gold, by source", 1, true) and not t:find("Nothing recorded in this range", 1, true),
+    check(t:find("All gold, by source", 1, true) and not t:find("Nothing in this range", 1, true),
       "Stats > Money should show All gold, by source and no Nothing recorded")
     click(sp.rows.overview, "stats Overview with only quest gold"); tickSeconds(0.2); checkNoErrors("stats overview other gold only")
     check(sp.sections.overview:IsShown() and sp.overview and sp.overview.allNet == 123400, "Stats > Overview should show the All gold net of the quest gold")
     click(sp.rows.fees, "stats Fees with only quest gold"); tickSeconds(0.2)
-    check(not sp.sections.fees:IsShown() and visibleTexts():find("Nothing recorded in this range", 1, true), "Stats > Fees has no AH record to show")
+    check(not sp.sections.fees:IsShown() and visibleTexts():find("Nothing in this range", 1, true), "Stats > Fees has no AH record to show")
     table.remove(db.other)
     A.Data.Changed()
     A.UI.state.char = "Nobody-Nowhere"
