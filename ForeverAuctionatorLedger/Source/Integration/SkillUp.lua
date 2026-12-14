@@ -6,14 +6,19 @@
 --   SU.Requirement(spell) -> { skill, source = "trainer" or "item", fee (trainer fee in copper, trainer recipes only),
 --     recipeItem }: the skill a recipe is learned at (the trainer's ask), or nil.
 --   SU.Levels(spell) -> { orange, yellow, green, grey } as LevelUp.CleanThresholds returns them, or nil.
--- Answers are kept until SkillUp says (Subscribe) that its saved variables finished loading, since they are static data;
+--   SU.Characters() -> { key }: the characters SkillUp saved, in its own key form; SU.Knows(key, spell) -> true or false:
+--     whether it saved the spell as learned by that character (FAL-503).
+-- Requirement and Levels are static data: kept until SkillUp says (Subscribe) that its saved variables finished loading;
 -- a "loading" answer is never kept. SU.Version() moves then, so caches built from the answers know to drop them.
+-- What a character learned changes while you play: Characters and Knows are kept until any Subscribe callback (the next read
+-- asks again), and SU.Stamp() moves then.
 local A = AHLedger
 local SU = {}
 A.SkillUp = SU
 
 local requirements, levels = {}, {}
 local version, pending, subscribedTo = 0, false, nil
+local charsKept, knowsKept, dirty, epoch = nil, {}, false, 0
 
 local function apiOf(root)
   local a = root.API
@@ -30,6 +35,7 @@ end
 
 -- SkillUp answered "loading" to something: when its Subscribe next fires, the answers are real and ours are stale.
 local function onChange()
+  dirty = true
   if not pending then return end
   pending = false
   requirements, levels = {}, {}
@@ -104,10 +110,49 @@ function SU.Levels(spell)
   return out or nil
 end
 
+local function stale() -- a callback came: what a character learned is asked again
+  if dirty then
+    charsKept, knowsKept, dirty = nil, {}, false
+    epoch = epoch + 1
+  end
+end
+
+-- Moves when what SkillUp says about learned recipes may have changed: the stamp of caches built from SU.Characters/Knows.
+function SU.Stamp() stale(); return epoch end
+
+-- The characters SkillUp saved (strings, its key form), or nil (no SkillUp, loading, a bad answer).
+function SU.Characters()
+  stale()
+  if charsKept then return charsKept end
+  local r, why = call("Characters")
+  if r == nil and why == "loading" then return nil end
+  local out = {}
+  if type(r) == "table" then
+    for _, k in ipairs(r) do if type(k) == "string" and k ~= "" then out[#out + 1] = k end end
+  end
+  if why ~= "missing" then charsKept = out end
+  return out
+end
+
+-- true when SkillUp saved the spell as learned by that character (a key from SU.Characters); false when it did not, does not
+-- know the spell or the key, or answered something else; nil while it is loading (asked again).
+function SU.Knows(key, spell)
+  if type(key) ~= "string" or type(spell) ~= "number" then return nil end
+  stale()
+  local own = knowsKept[key]
+  if own and own[spell] ~= nil then return own[spell] end
+  local r, why = call("Knows", key, spell)
+  if r == nil and why == "loading" then return nil end
+  if not own then own = {}; knowsKept[key] = own end
+  own[spell] = r == true
+  return own[spell]
+end
+
 -- Forget what is kept (tests; and a profile change would call it).
 function SU.Reset()
   requirements, levels, pending = {}, {}, false
-  version = version + 1
+  charsKept, knowsKept, dirty = nil, {}, false
+  version, epoch = version + 1, epoch + 1
 end
 
 A.Events.Register("PLAYER_LOGIN", function()
