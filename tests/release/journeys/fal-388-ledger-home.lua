@@ -74,7 +74,7 @@ return {
     P.expect(title:find("^Next move"), "tile 5 is titled Next move", title)
     P.notSee("Change this week")
     local tip = P.hover(page.change)
-    P.expect(tip and tip:find("^Next moves"), "hovering it titles the tooltip Next moves", tip)
+    P.expect(tip and tip:find("^Next move"), "hovering it titles the tooltip Next move", tip)
     P.unhover()
     P.size(840, 498)
     title = plain(P, page.tiles[5].label:GetText())

@@ -620,9 +620,9 @@ return {
         P.eq(mv:Group(), "ungrouped", "the player is in a group")
         search("zzqx")
         P.eq(headerOf(mv), L["No matches in this group"], "the header says there is no match in this group")
-        P.eq(note(), L["Pick All watched to search every item."], "a line under it says how to search every item")
+        P.eq(note(), L["Try All watched."], "a line under it says how to search every item")
         P.see(L["No matches in this group"]:upper())
-        P.see(L["Pick All watched to search every item."])
+        P.see(L["Try All watched."])
         P.look("no match in a group, " .. size .. " text")
         local sel = mv.sel
         local noteRow
@@ -638,8 +638,8 @@ return {
         P.click(mv.filtersButton)
         P.pick(L["All watched"])
         P.eq(headerOf(mv), L["No matches"], "the header says there is no match")
-        P.eq(note(), L["Names may still be loading."], "a line under it says names may still be loading")
-        P.see(L["Names may still be loading."])
+        P.eq(note(), L["Names may be loading."], "a line under it says names may still be loading")
+        P.see(L["Names may be loading."])
         P.look("no match in All watched, " .. size .. " text")
 
         P.step("clearing the search drops the note at the " .. size .. " text")

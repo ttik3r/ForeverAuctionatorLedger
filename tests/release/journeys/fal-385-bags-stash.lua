@@ -86,7 +86,7 @@ return {
     P.eq(bc:Char(), alt, "the holder filter shows")
     rowText(P, bags, LINEN, "tag", "x30", "Linen counts only the alt's units")
     P.eq(rowOf(bags, WOOL), nil, "Wool is hidden for the alt")
-    P.see("Goldbank's bank has not been read yet. Open the bank once on Goldbank.")
+    P.see("Open Goldbank's bank once")
 
     P.step("compare the alt's held stock with 24 hours ago")
     P.click(bc.windowButtons[1])

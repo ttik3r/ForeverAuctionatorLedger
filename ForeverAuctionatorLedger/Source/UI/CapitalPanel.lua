@@ -39,15 +39,26 @@ function UI.BuildCapital(page, ctx, section, H)
   tot:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
   H.subheading(tot, L["Stock held"], 0, 0)
   local kv, _, kvFit = H.kvRows(tot, {
-    { key = "held", label = L["Held (bags, bank, mail, auctions)"] },
-    { key = "counted", label = L["Counted (price and cost known)"] },
+    { key = "held", label = L["Held"] },
+    { key = "counted", label = L["Counted"] },
     { key = "cost", label = L["At cost"] },
-    { key = "market", label = L["Market value (latest price)"] },
+    { key = "market", label = L["Market value"] },
     { key = "value", label = L["Net value (14-day median)"] },
     { key = "pl", label = L["Unrealised P/L"] },
-    { key = "turn", label = L["Days to turn (gold-weighted)"] },
-    { key = "under", label = L["Underwater (market under break-even)"] },
+    { key = "turn", label = L["Days to turn"] },
+    { key = "under", label = L["Underwater"] },
   }, 22)
+  -- What each label's qualifier says, as a tooltip on its row.
+  for key, text in pairs({ held = L["Bags, bank, mail, auctions"], counted = L["Price and cost known"], market = L["Latest price"],
+    turn = L["Weighted by gold"], under = L["Market under break-even"] }) do
+    local row = kv[key]
+    row:EnableMouse(true)
+    row:SetScript("OnEnter", function(self)
+      local tip = S.Tip(self, "ANCHOR_RIGHT")
+      if tip then tip:Line(text, "white", true):Show() end
+    end)
+    row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
   local buckets = S.Text(tot, S.FONT_SMALL, "LEFT", C.muted)
   buckets:SetWordWrap(true)
 
@@ -118,10 +129,10 @@ function UI.BuildCapital(page, ctx, section, H)
         t:Data(L["Market value (latest)"], U.CoinsShort(r.latest))
         t:Data(L["14-day median, net"], U.CoinsShort(r.marketNet))
       end
-      if not r.counted then t:Warn(L["Not counted in the totals: %s"]:format(r.market and L["no known cost."] or L["no price."])) end
+      if not r.counted then t:Warn(r.market and L["Not counted: no cost"] or L["Not counted: no price"]) end
       if r.days then
         t:Data(L["Days to sell"], A.Capital.DaysText(r.days) .. " " .. L["(%.2f a day)"]:format(r.rate))
-        if r.inferred then t:Warn(L["Inferred: you never posted it, so the rate is the class prior."]) end
+        if r.inferred then t:Warn(L["Estimated rate: never posted"]) end
       end
       if r.breakEven then
         t:Data(L["Break-even"], U.CoinsShort(r.breakEven))

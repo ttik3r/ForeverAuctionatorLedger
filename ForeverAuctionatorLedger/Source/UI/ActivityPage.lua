@@ -111,7 +111,7 @@ function UI.CreateActivityPage(parent, ctx)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
   addBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Title(L["Also /fal add sale|purchase|other <item or text> <qty> <gold>"]):Show() end
+    if tip then tip:Title(L["/fal add sale|purchase|other <item> <qty> <gold>"]):Show() end
   end)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
