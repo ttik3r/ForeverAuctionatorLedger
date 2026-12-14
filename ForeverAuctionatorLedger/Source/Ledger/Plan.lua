@@ -327,7 +327,7 @@ function P.FromBuys(rows, ctx)
           seenAt = r.seenAt, trust = r.trust,
           target = { kind = "hit", itemID = id, auctionID = r.auctionID, commodity = r.commodity },
           whyIn = function(L, chance)
-            return L["%s each, resells for %s after the cut, the market takes %s a day of %s listed: %d%% sells within %s%s"]:format(
+            return L["%s each, resells for %s net, the market takes %s a day of %s listed: %d%% sells within %s%s"]:format(
               U.CoinsShort(math.floor(price + 0.5)), U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0, pct(chance),
               hoursText(hours, L),
               trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. (r.trustScore and (" " .. r.trustScore) or "")) or "")
@@ -370,7 +370,7 @@ function P.FromPicks(rows, ctx)
             dep = dep, link = r.link, itemName = r.itemName, source = "picks", seen = seen,
             confidence = lower(P.MarketLevel(m), "medium"), target = { kind = "pick", itemID = id },
             whyIn = function(L, chance)
-              return L["%s each as Auctionator saw it %s, not checked live; resells for %s after the cut, the market takes %s a day of %s listed: %d%% sells within %s"]:format(
+              return L["%s each as Auctionator saw it %s, not checked live; resells for %s net, the market takes %s a day of %s listed: %d%% sells within %s"]:format(
                 U.CoinsShort(math.floor(price + 0.5)), seen and L["%sh ago"]:format(math.floor(seen / 3600)) or L["today"],
                 U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0, pct(chance), hoursText(hours, L))
             end })
@@ -490,7 +490,7 @@ function P.FromDE(rows, ctx)
       elseif profit > 0 then
         local chance = w / sum
         local function whyIn(L)
-          return L["disenchants for %s after the cut (%s), +%s, needs Enchanting %d (you have %d), %d%% the materials sell within %s"]:format(
+          return L["disenchants for %s net (%s), +%s, needs Enchanting %d (you have %d), %d%% the materials sell within %s"]:format(
             U.CoinsShort(math.floor(rev)), DD.SourceText(r, L), U.CoinsShort(profit), need, skill, pct(chance),
             hoursText(hours, L))
         end
@@ -709,7 +709,7 @@ function P.FromFlips(rows, ctx)
           local trust = r.trust and r.trust.level
           local cost = price * n
           local function whyIn(L)
-            return L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s after the cut: %d%% sells within %s%s"]:format(
+            return L["Buy %d at %s for %s each as earlier scans saw it, not checked live, and resell at %s for %s net: %d%% sells within %s%s"]:format(
               n, ahText(L, r.buyAH), U.CoinsShort(price), ahText(L, r.sellAH), U.CoinsShort(sellNet),
               pct(sold / n), hoursText(hours, L),
               r.trust and L[", trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. " " .. r.trust.score) or "")

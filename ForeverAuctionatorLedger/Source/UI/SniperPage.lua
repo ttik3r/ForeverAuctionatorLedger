@@ -1097,7 +1097,7 @@ function UI.CreateSniperPage(parent, ctx)
         tip:Warn(L["You hold %d, target %d: %s.\nChange the target in Targets, or the stock cap in Recommended limits."]:format(
           Picks.Held(h.itemID), A.Targets.SniperKeep(A.DB.Get(), h.itemID, time()) or 0,
           h.inBudget and L["only %d of these fit"]:format(h.units) or L["not on the buy list"]), true)
-      elseif not h.inBudget then tip:Warn(L["Outside the budget or no profit after the cut: not on the buy list."], true) end
+      elseif not h.inBudget then tip:Warn(L["Outside the budget or no net profit: not on the buy list."], true) end
       tip:Line(h.commodity and L["Commodity: Buy quotes the price, a second press confirms it."]
         or L["Single auction: Buy searches it again, a second press pays the buyout."], "dim", true)
     end,
@@ -1119,7 +1119,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "typeText", title = L["Type"], width = 132, drop = 1, firstAsc = true, text = function(r) return r.typeText end },
     { key = "listed", title = L["Listed"], width = 104, drop = 3, align = "RIGHT", text = listedText },
     { key = "buy", title = L["Buy"], width = 72, align = "RIGHT", firstAsc = true, text = function(r) return U.CoinsShort(math.floor(r.buy + 0.5)) end },
-    { key = "afterCut", title = L["Sell after cut"], width = 84, drop = 2, align = "RIGHT", text = function(r) return U.CoinsShort(math.floor(r.afterCut + 0.5)) end },
+    { key = "afterCut", title = L["Sell net"], width = 84, drop = 2, align = "RIGHT", text = function(r) return U.CoinsShort(math.floor(r.afterCut + 0.5)) end },
     { key = "profit", title = L["Profit"], width = 76, align = "RIGHT", text = function(r) return S.Signed(math.floor(r.profit + 0.5)) end },
     { key = "roi", title = L["Margin"], width = 62, align = "RIGHT", text = function(r) return S.Color(string.format("%+.0f%%", r.roi * 100), "green") end },
     { key = "trustScore", title = L["Trust"], width = 78, align = "RIGHT", text = trustText },
