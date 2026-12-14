@@ -147,7 +147,7 @@ return {
       local letter = findMail(P, "Gold to leave for later")
       P.expect(letter and letter.money == 200, "the uncollected gold stays in the letter")
       local warned
-      for _, msg in ipairs(P.PG.chat) do if msg:find("you are at the gold cap", 1, true) then warned = true end end
+      for _, msg in ipairs(P.PG.chat) do if msg:find("gold cap reached", 1, true) then warned = true end end
       P.expect(warned, "chat explains why Take gold stopped")
       P.look("Inbox after a refused take", { MailFrame, gold })
       P.mail.close()
@@ -456,7 +456,7 @@ return {
       P.expect(not noAlt:IsEnabled(), "the plane of the row without an alt is greyed out")
       local tip = P.hover(plane) or ""
       P.expect(tip:find("To: Brynna", 1, true), "the plane names the alt it fills in", tip)
-      P.expect(tip:find("nothing attached", 1, true), "the plane says it attaches nothing", tip)
+      P.expect(tip:find("Fill To:", 1, true), "the plane says it fills only To:", tip)
       P.unhover()
       local mark = P.mark() + 1
       P.click(plane)

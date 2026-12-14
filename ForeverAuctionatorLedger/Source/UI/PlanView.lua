@@ -596,7 +596,7 @@ function UI.CreatePlanView(parent, ctx, opts)
         or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan the AH in Sniper for new buys."]:format(money(minP))
         or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan the AH in Sniper for new buys, or check Crafts."]:format(pct(P.MIN_RETURN))
         or res.noData > 0 and A.L["No prices steady enough to plan on. Scan in Auctionator, then look again."]
-        or A.L["Nothing to invest in"]
+        or A.L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."]
       listMsg = msg
       if res.small > 0 and not A.DEDeals.Pending() then listMsg = msg .. "\n" .. A.L["Current min profit: %s"]:format(money(minP)) end
     end

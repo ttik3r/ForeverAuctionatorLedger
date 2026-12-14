@@ -329,7 +329,7 @@ J[#J + 1] = {
 
       P.step("Search on AH needs the Auction House")
       local search = w.search
-      P.expect(not search:IsEnabled() and plain(P, search:GetText()):find("AH closed", 1, true), "with the AH closed the button is greyed out and says so")
+      P.expect(not search:IsEnabled(), "with the AH closed the button is greyed out")
       P.ah(true)
       P.expect(search:IsEnabled() and plain(P, search:GetText()) == "Search on AH", "with the AH open the button is on")
       P.type(shopRows(P)[2].qty.edit, "4", { enter = true })

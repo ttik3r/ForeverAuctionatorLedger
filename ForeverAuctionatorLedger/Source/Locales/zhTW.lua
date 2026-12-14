@@ -1071,6 +1071,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["no sales recorded"] = "沒有售出紀錄"
   L["%s left"] = "剩餘 %s"
   L["Lowest"] = "最低"
+  L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."] = "目前沒有可投資的。在狙擊中掃描拍賣場尋找新的購買機會，或查看製造。"
   L["Nothing to invest in"] = "沒有可投資的"
   L["Looking through Auctionator's prices for deals..."] = "正在查找 Auctionator 價格中的好價..."
   L["No deals yet"] = "暫無好價"

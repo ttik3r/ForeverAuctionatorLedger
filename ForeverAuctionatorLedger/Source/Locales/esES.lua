@@ -1071,6 +1071,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["no sales recorded"] = "no hay ventas registradas"
   L["%s left"] = "quedan %s"
   L["Lowest"] = "Más bajo"
+  L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."] = "Nada en qué invertir ahora. Escanea la CS en Francotirador para compras nuevas o revisa Fabricación."
   L["Nothing to invest in"] = "Nada en qué invertir"
   L["Looking through Auctionator's prices for deals..."] = "Buscando ofertas en los precios de Auctionator..."
   L["No deals yet"] = "Aún no hay ofertas"

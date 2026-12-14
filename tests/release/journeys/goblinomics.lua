@@ -808,7 +808,7 @@ return {
       P.open("snipe")
       P.open("plan")
       P.eq(#pv.result.steps, 0, "there is nothing to invest in")
-      P.see("Nothing to invest in",
+      P.see("Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts.",
         "the empty plan names the scan as the way to new buys")
       P.see("Scan the AH in Sniper", "the banner points at the scan")
       P.look("plan, nothing to invest in")

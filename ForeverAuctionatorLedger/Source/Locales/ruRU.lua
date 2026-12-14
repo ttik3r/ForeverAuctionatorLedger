@@ -1071,6 +1071,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["no sales recorded"] = "продаж нет"
   L["%s left"] = "осталось %s"
   L["Lowest"] = "Мин."
+  L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."] = "Вкладывать не во что. Сканируйте аукцион в Снайпере ради покупок или проверьте Ремесло."
   L["Nothing to invest in"] = "Вкладывать не во что"
   L["Looking through Auctionator's prices for deals..."] = "Ищем выгодные сделки в ценах Auctionator..."
   L["No deals yet"] = "Сделок пока нет"
