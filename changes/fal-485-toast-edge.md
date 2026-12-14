@@ -6,6 +6,6 @@ section: fixed
   off the screen: it hangs from the corner nearest to where you drop it, and
   a wider or taller stack grows away from that edge. The cards also get an
   even border in your skin, are 25% larger, wrap a long item name instead of
-  cutting it, and a sale reads "2s 75c · mail in ~1 h"
+  cutting it, and a sale reads "2s 75c · mail in ~1h"
   without the "after the cut" every figure in the addon already means.
   (reported by ttik3r)
