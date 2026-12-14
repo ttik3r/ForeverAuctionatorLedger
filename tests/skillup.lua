@@ -287,12 +287,13 @@ return function(A, eq, fresh, NOW)
 
   -- the climb: a trainer recipe of a profession nobody has, no fee for a recipe some character knows
   local prof = "Leatherworking"
+  local feeCopper = 900
   local function feeInstall()
     install()
     local realReq = SkillUpForever.API.RecipeRequirement
     SkillUpForever.API.RecipeRequirement = function(sp)
       local t = RS.StaticTrainer(sp)
-      if t then return { skill = math.max(1, t.th.yellow - 45), source = "trainer", trainerFee = 900 } end -- the starter recipes are learned at 1
+      if t then return { skill = math.max(1, t.th.yellow - 45), source = "trainer", trainerFee = feeCopper } end -- the starter recipes are learned at 1
       return realReq(sp)
     end
     SU.Reset()
@@ -341,6 +342,26 @@ return function(A, eq, fresh, NOW)
   end
   eq(checked > 0, true, "climbs with fees were checked: " .. checked)
 
+  -- a fee of 1g or more is a fee: copper is not a skill number (< 10000)
+  eq(plan({ [1] = { n = "Dear", p = "Tailoring", o = 100, q = 1, r = { { 10, 1 } }, th = { yellow = 5, grey = 40 }, fee = 25000 } }, cp).fees, 25000, "a 2g50s fee is in the plan")
+  eq(cp.fee[15] == 25000 and cp.net[15] == cf.net[15] + 25000, true, "and in the curve")
+  eq(RS.ClimbCost(cp, 15), math.max(0, cp.net[15]), "ClimbCost's net carries it")
+  eq(select(3, RS.ClimbCost(cp, 15)), 25000, "and its fees")
+  feeCopper = 25000
+  feeInstall()
+  eq(RS.ClimbRecipes(db, prof)[victim].fee, 25000, "a trainer recipe keeps a 2g50s fee")
+  checked = 0
+  for _, x in ipairs(climbRows(src)) do
+    if x.prof == prof and x.climb and x.climbFee and checked < 4 and x.skill % 5 == 0 then
+      checked = checked + 1
+      local p = LU.Plan(db, { prof = prof, current = x.climbFrom, target = x.skill, recipes = RS.ClimbRecipes(db, prof), held = {}, now = NOW,
+        costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut })
+      eq(x.climbFee, p.fees, "the row's climb fees are the plan's with fees over 1g: skill " .. x.skill)
+      eq(x.climbFee > 0 and x.climbFee % 25000 == 0, true, "whole 2g50s fees")
+    end
+  end
+  eq(checked > 0, true, "climbs with fees over 1g were checked: " .. checked)
+  feeCopper = 900
 
   -- ## Learned recipes: Characters and Knows (FAL-503) ----------------------------------------------------------------
   install()
