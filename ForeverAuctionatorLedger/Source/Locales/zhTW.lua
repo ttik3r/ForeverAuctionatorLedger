@@ -1594,13 +1594,12 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Gold arrives in about %s min"] = "金幣約 %s 分鐘後送達"
   L["<Click for Activity · right-click to close>"] = "<點擊查看動態 · 右鍵點擊關閉>"
   -- Recorder/Alerts.lua
-  L["%s after the cut, in your mailbox in about an hour"] = "扣除手續費後 %s，約一小時後送達信箱"
+  L["%s · mail in ~1 h"] = "%s · 約 1 小時後到信箱"
   L["In your mailbox in about an hour"] = "約一小時後送達信箱"
-  L["%s paid, in your mailbox"] = "已付 %s，在信箱中"
+  L["%s paid"] = "已付 %s"
   L["In your mailbox"] = "在信箱中"
   L["Someone lists it at %s, %s under yours"] = "有人以 %s 上架，比你的低 %s"
   L["%s more auctions"] = "還有 %s 筆拍賣"
-  L["The Undercut tab on the AH panel lists them"] = "拍賣場面板的「被壓價」分頁列出全部"
   -- UI/AlertCard.lua
   L["Sold:"] = "售出："
   L["Won:"] = "得標："

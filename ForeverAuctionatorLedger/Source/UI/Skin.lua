@@ -316,14 +316,19 @@ local FONT_SPECS = {
   { key = "normal", var = "FONT_NORMAL", name = "AHLedgerFontNormal", base = "GameFontNormal" },
   { key = "disable", var = "FONT_DISABLE", name = "AHLedgerFontDisable", base = "GameFontDisable" },
   { key = "disableSmall", var = "FONT_DISABLE_SMALL", name = "AHLedgerFontDisableSmall", base = "GameFontDisableSmall" },
+  -- the sale, won and undercut cards (UI/AlertCard.lua): the base and small fonts a quarter larger
+  { key = "toast", var = "FONT_TOAST", name = "AHLedgerFontToast", base = "GameFontHighlight", scale = 1.25 },
+  { key = "toastSmall", var = "FONT_TOAST_SMALL", name = "AHLedgerFontToastSmall", base = "GameFontHighlightSmall", scale = 1.25 },
 }
+-- A font spec's size: its base's, plus the text size offset, times its scale, plus its `plus`
+local function specSize(spec, size, offset) return (size + offset) * (spec.scale or 1) + (spec.plus or 0) end
 S.Fonts = {}
 for _, spec in ipairs(FONT_SPECS) do
   local obj = CreateFont(spec.name)
   obj:CopyFontObject(spec.base)
-  if spec.plus and _G[spec.base].GetFont then -- a size above its base (the KPI value: 2 px over the big font)
+  if (spec.plus or spec.scale) and _G[spec.base].GetFont then -- a size above its base (the KPI value: 2 px over the big font)
     local path, size, flags = _G[spec.base]:GetFont()
-    if path and size then obj:SetFont(path, size + spec.plus, flags or "") end
+    if path and size then obj:SetFont(path, specSize(spec, size, 0), flags or "") end
   end
   S.Fonts[spec.key] = obj
   S[spec.var] = spec.name
@@ -345,10 +350,10 @@ function S.ApplyTextSize(offset)
   for _, spec in ipairs(FONT_SPECS) do
     local obj, base = S.Fonts[spec.key], _G[spec.base]
     obj:CopyFontObject(base)
-    if (offset ~= 0 or face or spec.plus) and base.GetFont then
+    if (offset ~= 0 or face or spec.plus or spec.scale) and base.GetFont then
       local path, size, flags = base:GetFont()
       if path and size then
-        size, flags = math.max(8, size + offset + (spec.plus or 0)), flags or ""
+        size, flags = math.max(8, specSize(spec, size, offset)), flags or ""
         if obj:SetFont(face or path, size, flags) == false and face then obj:SetFont(path, size, flags) end
       end
     end
@@ -597,19 +602,22 @@ local function applyPanel(f)
   setColor(f.bg, f._bgTok)
   if f.tile then S.Tile(f.tile, "panel") end
   local pn = S.theme.panel
-  if pn.kind == "inset" then f.edge.Configure("bevel", pn.w, pn.dark, pn.light)
+  if f._line then f.edge.Configure("line", pn.w or 1, f._borderTok)
+  elseif pn.kind == "inset" then f.edge.Configure("bevel", pn.w, pn.dark, pn.light)
   elseif pn.kind == "thin" then f.edge.Configure("line", pn.w or 1, f._borderTok, nil, 1, pn.light)
   else f.edge.Configure("line", pn.w or 1, f._borderTok) end
 end
 
 -- Dark panel. opts: bg (colour; flat, no tile unless opts.tex), border (colour), title (label top-left),
--- role ("main" default | "side": the theme's list-panel tone).
+-- role ("main" default | "side": the theme's list-panel tone), line (true: an even line on all four sides in every
+-- theme, for a panel that floats on its own; the default draws the theme's own edge, a sunken bevel in Stone).
 function S.Panel(parent, opts)
   opts = opts or {}
   local side = opts.role == "side"
   local f = CreateFrame("Frame", nil, parent)
   f._bgTok = opts.bg or (side and C.side) or C.panel
   f._borderTok = opts.border or (side and C.sideBorder) or C.border
+  f._line = opts.line
   f.bg = f:CreateTexture(nil, "BACKGROUND", nil, 0)
   f.bg:SetAllPoints()
   if (not opts.bg and not side) or opts.tex then
