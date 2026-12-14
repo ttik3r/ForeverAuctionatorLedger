@@ -69,3 +69,29 @@ A.Events.Register("PLAYER_LOGIN", function()
   end
   for _, msg in ipairs({ "GUIDE_CHANGED", "STEP_CHANGED" }) do pcall(on, msg, moved) end
 end)
+
+-- Polestar.Nav.API when it is the version this adapter was written for (its arrow and travel planner, a table of its own).
+local function nav()
+  local ok, v = pcall(function()
+    local p = Polestar
+    local n = type(p) == "table" and p.Nav
+    local a = type(n) == "table" and n.API
+    return type(a) == "table" and a.version == 1 and type(a.Navigate) == "function" and a or nil
+  end)
+  return ok and v or nil
+end
+
+-- Can Guide me to a map point run: Polestar loaded with its Nav API at version 1.
+function P.CanNavigate() return nav() ~= nil end
+
+-- Sets Polestar's arrow to a map point (Polestar.Nav.API.Navigate): map a uiMapID, x and y 0-1 map fractions, title the
+-- name the arrow shows. true when Polestar took it; false when it is not there, the point is unusable or it said no.
+-- Runs only on the player's click.
+function P.Navigate(map, x, y, title)
+  local a = nav()
+  if not a or type(title) ~= "string" then return false end
+  if type(map) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then return false end
+  if not (A.Util.Readable(map) and A.Util.Readable(x) and A.Util.Readable(y)) then return false end
+  local ok, took = pcall(a.Navigate, "ForeverAuctionatorLedger", map, x, y, title)
+  return ok and took == true
+end

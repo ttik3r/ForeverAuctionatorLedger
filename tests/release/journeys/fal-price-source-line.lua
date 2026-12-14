@@ -32,7 +32,12 @@ return {
     P.step("hover a craft priced from Auctionator alone")
     local tip = P.hover(plain.f) or ""
     P.expect(tip:find("per craft", 1, true) ~= nil, "the row tooltip shows", tip)
-    P.expect(not tip:find("Prices from", 1, true), "it has no Prices from line", tip)
+    -- The Trust checks add "Prices from today." (how fresh the prices are): not a price source line, so only the
+    -- assumed sources' names are looked for after "Prices from".
+    for src in pairs(ASSUMED) do
+      local name = A.Crafting.SOURCE_LABEL[src] or src
+      P.expect(not tip:find(A.L["Prices from %s"]:format(name), 1, true), "it has no Prices from " .. name .. " line", tip)
+    end
     P.unhover()
 
     P.step("one of its materials has no AH price: it is priced at what you paid")

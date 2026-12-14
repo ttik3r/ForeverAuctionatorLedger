@@ -99,7 +99,7 @@ function UI.CreateLedgerPage(parent, ctx)
   page.frame = f
 
   -- Search: Enter or [>] opens Market with the query and selects the first match.
-  local searchBox = S.SearchBox(f, A.L["Search any item for its price and your history..."])
+  local searchBox = S.SearchBox(f, A.L["Search items"])
   local goBtn = S.Button(f, ">", 28, nil, function() page:Search() end)
   searchBox.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); page:Search() end)
   page.searchBox, page.goButton = searchBox, goBtn
@@ -141,7 +141,7 @@ function UI.CreateLedgerPage(parent, ctx)
   change:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Title(A.L["Next moves"] .. " · " .. UI.RANGE_NAME[UI.Range()], "gold")
+    tip:Title(A.L["Next move"] .. " · " .. UI.RANGE_NAME[UI.Range()], "gold")
     local weekly = false
     for i, c in ipairs(self.changes or {}) do
       tip:Data(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c))
@@ -291,7 +291,7 @@ function UI.CreateLedgerPage(parent, ctx)
       if d.parts and (d.parts.unpriced or 0) > 0 then
         tip:Line(A.L["%s items without a price, not counted"]:format(d.parts.unpriced), "dim")
       end
-      if not d.parts then tip:Line(A.L["Categories show after this character's next login"], "dim") end
+      if not d.parts then tip:Line(A.L["Shown after next login"], "dim") end
       tip:Line(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - d.t))), "dim")
       tip:Hint("click", A.L["open this character's net worth chart"]):Show()
     end)

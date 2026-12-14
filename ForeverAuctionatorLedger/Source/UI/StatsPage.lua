@@ -343,7 +343,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   local empty = S.Text(right, S.FONT_DISABLE, "CENTER")
   empty:SetPoint("CENTER", right, "CENTER", 0, 0)
-  empty:SetText(A.L["Nothing recorded in this range. Try a longer range or clear the filters."])
+  empty:SetText(A.L["Nothing in this range"])
 
   -- A section is the scroll child of its own scroll frame over the body. It is as tall as the body (a list anchored
   -- to its bottom fills the rest), taller when what it shows reaches further down (a big text size, the minimum
@@ -943,7 +943,7 @@ function UI.CreateStatsPage(parent, ctx)
   tagNone:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -26)
   tagNone:SetWidth(460)
   tagNone:SetWordWrap(true)
-  tagNone:SetText(A.L["No tags yet. Right-click an item in By item to tag it, or create them in Settings."])
+  tagNone:SetText(A.L["No tags"])
   local tagLink = UI.SettingsLink(tgs, A.L["Characters & tags"], "people", "tags")
   tagLink:SetPoint("TOPLEFT", tagNone, "BOTTOMLEFT", 0, -6)
   local tagNote = S.Text(tgs, S.FONT_DISABLE_SMALL, "LEFT")
@@ -967,7 +967,7 @@ function UI.CreateStatsPage(parent, ctx)
     tagList.frame:SetShown(#st.tags > 0)
     tagList:SetRows(rows)
     fitTags()
-    tagNote:SetText(#st.tags > 0 and A.L["Profit counts the items of the tag whose cost is known."] or "")
+    tagNote:SetText(#st.tags > 0 and A.L["Profit: items with a known cost only"] or "")
   end
 
   -- ## By item: the per-item table (sorting, search, CSV, cost and tags menu) ---------------------
@@ -1043,14 +1043,14 @@ function UI.CreateStatsPage(parent, ctx)
       end
       if d.sellChance then
         tip:Line(" ")
-        tip:Line(A.L["Sell chance %.0f%% in %d h (%s)"]:format(d.sellChance * 100,
+        tip:Line(A.L["Sell chance %.0f%% in %dh (%s)"]:format(d.sellChance * 100,
           d.exposure.horizon, d.exposure.confidence), "white", true)
         if A.Mode.Pro() then
-          tip:Line(A.L["Rate: %.2f sold per listed unit-day"]:format(d.exposure.lambda), "dim")
+          tip:Line(A.L["Rate: %.2f sold per unit-day"]:format(d.exposure.lambda), "dim")
         end
       end
       local stop = stopOf(d)
-      if stop then tip:Line(A.L["Stop posting: %s (last 30 days)"]:format(stop), "red", true) end
+      if stop then tip:Line(A.L["Stop posting: %s (30d)"]:format(stop), "red", true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local rows = A.Tooltip.HintText(h)
       if rows then

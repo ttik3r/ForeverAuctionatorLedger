@@ -5,7 +5,8 @@
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
 --   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
---     actions whose expected net is less are left out) and, on the right, the gold on hand. The boxes read 2g, 50s,
+--     actions whose expected net is less are left out) and, at the right end, the gold on hand and the (?) with the
+--     page's explanation (view:SetHelp; the page has no info line of its own: the two rows are the whole header, FAL-486). The boxes read 2g, 50s,
 --     1g 50s or 12.5. Invest and Min profit are the gold filters; one item takes at most a quarter of the amount
 --     (Plan.MAX_SHARE), so no separate cap per action.
 --   * Filter row (FAL-443; Plan.Filters): the time (Quick | Week), a chip per tool with the number of its actions
@@ -71,7 +72,15 @@ function UI.CreatePlanView(parent, ctx, opts)
   S.FitWidth(week, 110)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
-  view.box, view.minBox, view.quick, view.week, view.hint = box, minBox, quick, week, hint
+  local help = S.FitWidth(S.Button(f, "(?)", 26, "compact", function() end), 26)
+  help:HookScript("OnEnter", function(self)
+    if not view.helpSpec then return end
+    local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
+    if tip then tip:Help(view.helpSpec):Show() end
+  end)
+  help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  view.box, view.minBox, view.quick, view.week, view.hint, view.help = box, minBox, quick, week, hint, help
+  function view:SetHelp(spec) self.helpSpec = spec end
 
   -- ## Filter row: Quick | Week (time), a chip per tool, the lowest confidence
   local filterLabel = S.Label(f, A.L["Filters"])
@@ -352,7 +361,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
-  -- The gold on hand right of the Min profit box (an empty Invest box plans with all of it), dropped when there is no room.
+  -- The gold on hand left of the (?), right of the Min profit box (an empty Invest box plans with all of it), dropped when there is no room.
   local function fitHint()
     local gold = view.gold
     hint:SetText(gold and A.L["%s on hand"]:format(money(gold)) or A.L["Gold on hand unknown"])
@@ -400,7 +409,9 @@ function UI.CreatePlanView(parent, ctx, opts)
     minBox:SetPoint("LEFT", minLabel, "RIGHT", 8, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", minBox, "RIGHT", 12, 0)
-    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, y1)
+    help:ClearAllPoints()
+    help:SetPoint("RIGHT", f, "TOPRIGHT", 0, y1)
+    hint:SetPoint("RIGHT", help, "LEFT", -8, 0)
     -- the filter row under it: the label, then the flow, which wraps to more lines when it must
     local labelW = math.ceil(filterLabel:GetUnboundedStringWidth()) + 8
     local fw = f:GetWidth() or 0

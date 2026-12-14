@@ -346,11 +346,11 @@ function MH.Line(i, scan)
   local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
   local alt = MH.Alt(i)
   local n = #r.items
-  if not alt then return L["Pick an alt for %s items"]:format(word), "alt" end
-  if isSelf(alt) then return L["You are the %s alt: no mail to yourself"]:format(word), nil end
+  if not alt then return L["Pick an alt for %s"]:format(word), "alt" end
+  if isSelf(alt) then return L["You are the %s alt"]:format(word), nil end
   if r.locked > 0 and MH.SameName(scan.recipient, alt) then
     local more = r.locked < n and scan.attached < maxAttach()
-    return L["%d of %d %s items attached, press Send"]:format(r.locked, n, word), more and "fill" or nil
+    return L["%d of %d %s items attached"]:format(r.locked, n, word), more and "fill" or nil
   end
   local who = MH.ClassName(alt)
   if n == 0 then return L["No %s items for %s"]:format(word, who), nil end
@@ -365,7 +365,7 @@ function MH.Label(i, scan)
   if not alt then return L["Pick %s alt"]:format(word) end
   if isSelf(alt) then return L["Can't send to self"] end
   if r.locked > 0 and MH.SameName(scan.recipient, alt) then return L["%d/%d %s attached"]:format(r.locked, n, word) end
-  if n == 0 then return (rt.way == "ah" and L["None for %s"] or L["None to %s"]):format(word) end
+  if n == 0 then return L["No %s items"]:format(word) end
   return L["Send %d %s"]:format(n, word)
 end
 
@@ -524,8 +524,8 @@ function MH.GoldStop(why)
   g.why = why or "stopped"
   if g.why == "refused" or g.why == "cap" then
     g.mails = g.mails - 1
-    A.Print(g.why == "cap" and L["Gold only: you are at the gold cap, so the rest of the gold stays in your mail."]
-      or L["Gold only: the mailbox did not hand over the gold. Try again in a moment."])
+    A.Print(g.why == "cap" and L["Take gold: gold cap reached, the rest stays in your mail."]
+      or L["Take gold: the mailbox did not hand over the gold. Try again."])
   end
   MH.goldLast = g
   goldChanged()

@@ -76,7 +76,7 @@ local function paint()
   win.more:SetText(below > 0 and L["+%d more"]:format(below) or "")
   if win.clear.SetEnabled then win.clear:SetEnabled(n > 0) end
   local open = UI.AHOpen()
-  win.search:SetLabel(open and L["Search on AH"] or L["Search on AH (AH closed)"])
+  win.search:SetLabel(L["Search on AH"])
   if win.search.SetEnabled then win.search:SetEnabled(n > 0 and open) end
   painting = false
   relayout()
@@ -86,7 +86,7 @@ end
 function UI.SearchShoppingList()
   if not UI.AHOpen() then return A.Print(L["can't search the Auction House: %s"]:format(L["Auction House closed"])) end
   local terms, skipped = Sh.Terms(A.DB.Get())
-  if #terms == 0 then return A.Print(L["nothing to search for yet: the item name is not loaded"]) end
+  if #terms == 0 then return A.Print(L["item name not loaded"]) end
   local ok, why = A.History.SearchAdvanced(terms)
   if not ok then return A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
   if skipped > 0 then A.Print(L["%d skipped: item names not loaded yet"]:format(skipped)) end
@@ -216,13 +216,19 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -28)
   f.empty:SetPoint("RIGHT", inset, "RIGHT", -14, 0)
-  f.empty:SetText(L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."])
+  f.empty:SetText(L["Nothing on the list"])
   f.clear = S.Button(inset, L["Clear"], 90, nil, function()
     if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end
   end)
   f.clear:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -10, 8)
   f.search = S.FitWidth(S.Button(inset, L["Search on AH"], 110, nil, UI.SearchShoppingList), 110)
   f.search:SetPoint("RIGHT", f.clear, "LEFT", -GAP, 0)
+  f.search:SetMotionScriptsWhileDisabled(true) -- the disabled button still says why
+  f.search:HookScript("OnEnter", function(self)
+    if self:IsEnabled() or UI.AHOpen() or not GameTooltip then return end
+    S.Tip(self, "ANCHOR_TOP"):Title(L["Open the AH first"]):Show()
+  end)
+  f.search:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.total = S.Text(inset, S.FONT_SMALL, "LEFT")
   f.total:SetPoint("LEFT", inset, "BOTTOMLEFT", 12, 19)
   return f
