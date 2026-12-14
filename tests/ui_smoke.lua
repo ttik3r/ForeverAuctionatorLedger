@@ -8037,7 +8037,7 @@ do
     -- test left the channels open), every box and control there stands at the one right edge
     do
       for _, g in ipairs(sp.gears) do
-        if visible(g.cog) and sp.gearOpen[g] then click(g.cog, "shut a cog on Alerts"); tickSeconds(0.1) end
+        if visible(g.cog) and sp.gearOpen[g] then click(reveal(sp, g.cog), "shut a cog on Alerts"); tickSeconds(0.1) end
       end
       local edges = {}
       local function add(r) local seen = false
@@ -13639,6 +13639,112 @@ do
   f:Hide()
   checkNoErrors("mail toast")
   MS.Reset()
+end
+
+-- Sold, won and undercut cards (FAL-297): the AH notification shows a card with the item, its count and the money
+-- after the cut; in every skin and at the default and largest text the text stays inside its card and the cards do
+-- not overlap; they fade unless hovered, a click closes one and the rest move up, a drag moves the stack and saves it.
+do
+  local AL, AC, Sk, U = A.Alerts, A.UI.AlertCard, A.UI.Skin, A.Util
+  local EV = "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION"
+  local db, char = A.DB.Get(), U.Char()
+  local owned0 = db.owned[char]
+  db.owned[char] = { t = time(), list = {
+    { auctionID = 9101, itemID = 4306, qty = 20, buyout = 40200, status = 0 },
+    { auctionID = 9103, itemID = 2589, ilvl = 5, suffix = 0, qty = 10, buyout = 3000, status = 0,
+      link = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r" } } }
+  AL.Reset()
+  PG.closeSpecialWindows()
+  PG.mouseMove(2, 2)
+  A.Events.Dispatch(EV, 4, "Silk Cloth", 9101); tickSeconds(0.5)
+  local f = AC.Shown()[1]
+  check(f and f:IsShown() and f:GetAlpha() > 0.99, "alert card: a sale shows a card")
+  check(f and f.title:GetText():find("Silk Cloth", 1, true) and f.title:GetText():find("x20", 1, true),
+    "alert card: the item and its count in the title")
+  check(f and f.detail:GetText():find(U.Coins(38190), 1, true) and f.detail:GetText():find("about an hour", 1, true),
+    "alert card: the money after the cut and when it arrives")
+  AL.OnBid(9102, 15000)
+  A.Events.Dispatch(EV, 2, "Formula: Enchant Two-Handed Weapon - Major Intellect of the Long Name", 9102)
+  AL.CheckUndercuts(function(r) return { status = "undercut", under = 120, ahead = 3, cheapest = r.unit - 120, t = time() } end)
+  tickSeconds(0.5)
+  local cards = AC.Shown()
+  check(#cards == 3, "alert card: sold, won and undercut stack: " .. #cards)
+  check(cards[3] and cards[3].title:GetText():find("Linen Cloth", 1, true), "alert card: the undercut card names the item")
+
+  local function inside(child, card, what)
+    local l, b, w, h = child:GetRect()
+    local cl, cb, cw, ch = card:GetRect()
+    check(l and l >= cl - 0.5 and l + w <= cl + cw + 0.5 and b >= cb - 0.5 and b + h <= cb + ch + 0.5, what .. " stays inside the card")
+  end
+  for _, ts in ipairs({ 0, 4 }) do
+    Sk.ApplyTextSize(ts)
+    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal", "ellesmere" }) do
+      Sk.SetTheme(skin); tickSeconds(0.1)
+      local where = "alert card " .. skin .. " text +" .. ts
+      for i, c in ipairs(AC.Shown()) do
+        inside(c.icon, c, where .. " card " .. i .. " icon"); inside(c.title, c, where .. " card " .. i .. " title")
+        inside(c.detail, c, where .. " card " .. i .. " detail")
+        check(c.detail:GetStringHeight() <= c.detail:GetHeight() + 1, where .. " card " .. i .. ": the detail is clipped")
+        check(c:GetWidth() <= AC.W + 0.5, where .. " card " .. i .. ": wider than AC.W")
+        local nx = AC.Shown()[i + 1]
+        if nx then check(nx:GetTop() <= c:GetBottom() + 0.5, where .. ": card " .. (i + 1) .. " overlaps card " .. i) end
+      end
+      checkNoErrors(where)
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); tickSeconds(0.1)
+
+  -- the mouse over a card keeps it and holds the stack still; the others fade, and the stack closes up once the mouse
+  -- leaves. A click closes it.
+  local won = cards[2]
+  local cx, cy = won:GetCenter()
+  local top1, top2 = cards[1]:GetTop(), won:GetTop()
+  PG.mouseMove(cx, PG.SH - cy); tickSeconds(AC.SHOW + 1)
+  check(won:IsShown() and #AC.Shown() == 1 and AC.Shown()[1] == won, "alert card: hover keeps the card, the rest fade")
+  check(math.abs(won:GetTop() - top2) < 1, "alert card: the hovered card stays under the cursor")
+  PG.mouseMove(2, 2); tickSeconds(0.25)
+  check(math.abs(won:GetTop() - top1) < 1, "alert card: the stack closes up once the mouse leaves")
+  cx, cy = won:GetCenter()
+  PG.mouseMove(cx, PG.SH - cy)
+  PG.clickFrame(won); tickSeconds(0.3)
+  check(not won:IsShown() and #AC.Shown() == 0, "alert card: a click closes the card")
+
+  -- the next card moves up; right-click closes too
+  PG.mouseMove(2, 2)
+  A.Events.Dispatch(EV, 4, "Silk Cloth", 9101); A.Events.Dispatch(EV, 4, "Linen Cloth", 1); tickSeconds(0.3)
+  local a, b = AC.Shown()[1], AC.Shown()[2]
+  local top = a:GetTop()
+  PG.clickFrame(a); tickSeconds(0.3)
+  check(not a:IsShown() and AC.Shown()[1] == b and math.abs(b:GetTop() - top) < 1, "alert card: the next card moves up")
+  PG.clickFrame(b, 2); tickSeconds(0.3)
+  check(not b:IsShown() and #AC.Shown() == 0, "alert card: right-click closes")
+
+  -- at most AC.MAX: the oldest go
+  for i = 1, AC.MAX + 2 do A.Events.Dispatch(EV, 4, "Item " .. i, 1) end
+  tickSeconds(0.3)
+  check(#AC.Shown() == AC.MAX and AC.Shown()[1].title:GetText():find("Item 3", 1, true), "alert card: at most AC.MAX, the oldest go")
+  for i = #AC.Shown(), 1, -1 do AC.Close(AC.Shown()[i]) end
+
+  -- a drag moves the stack and saves the spot; the next card shows there; reset puts it back
+  A.Events.Dispatch(EV, 4, "Silk Cloth", 9101); tickSeconds(0.3)
+  f = AC.Shown()[1]
+  local l0, t0 = f:GetLeft(), f:GetTop()
+  cx, cy = f:GetCenter()
+  PG.mouseDown(cx, PG.SH - cy, 1); PG.mouseMove(cx + 5, PG.SH - cy); PG.mouseMove(cx + 105, PG.SH - cy + 50)
+  PG.mouseUp(cx + 105, PG.SH - cy + 50, 1); tickSeconds(0.3)
+  check(f:IsShown(), "alert card: a drag does not close it")
+  check(math.abs(f:GetLeft() - l0 - 100) < 1 and math.abs(f:GetTop() - t0 + 50) < 1, "alert card: dragged by the cursor")
+  check(A.UI.Settings().alertPos ~= nil, "alert card: spot saved")
+  AC.Close(f)
+  A.Events.Dispatch(EV, 4, "Silk Cloth", 9101); tickSeconds(0.3)
+  f = AC.Shown()[1]
+  check(f and math.abs(f:GetLeft() - l0 - 100) < 1, "alert card: shows again at the saved spot")
+  AC.ResetPosition()
+  check(A.UI.Settings().alertPos == nil and f and math.abs(f:GetLeft() - l0) < 1, "alert card: reset position")
+  if f then AC.Close(f) end
+  checkNoErrors("alert card")
+  db.owned[char] = owned0
+  AL.Reset()
 end
 
 -- The layout scan sees each kind of defect on a frame set built to have exactly those, and none on a clean one.

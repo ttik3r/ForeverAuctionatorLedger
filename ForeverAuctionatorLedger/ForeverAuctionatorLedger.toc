@@ -125,6 +125,7 @@ Source/Recorder/Mail.lua
 Source/Recorder/MailExpiry.lua
 Source/Recorder/OtherGold.lua
 Source/Recorder/MailSummary.lua
+Source/Recorder/Alerts.lua
 Source/Recorder/Capture.lua
 Source/Recorder/Destroy.lua
 Source/Recorder/Favor.lua
@@ -177,6 +178,7 @@ Source/UI/DEHelper.lua
 Source/UI/ShoppingList.lua
 Source/UI/Tooltip.lua
 Source/UI/MailToast.lua
+Source/UI/AlertCard.lua
 Source/UI/SettingsPage.lua
 Source/UI/SetupPage.lua
 Source/UI/HelpPage.lua

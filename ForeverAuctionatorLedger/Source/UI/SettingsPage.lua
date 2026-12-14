@@ -1176,6 +1176,19 @@ local function buildSections(add, page)
       a:gear(function(g)
         g:key("mailToastPos"):action(L["Reset the summary's position"], function() UI.MailToast.ResetPosition() end, { w = 200 })
       end)
+      a:head(L["Auction cards"])
+      local AL = A.Alerts
+      a:key("alertSold"):check(L["Card when an auction sells"],
+        function() return AL.Enabled(st(), "sold") end, function(v) st().alertSold = v and true or false end, nil, true)
+      a:key("alertWon"):check(L["Card when you win an auction"],
+        function() return AL.Enabled(st(), "won") end, function(v) st().alertWon = v and true or false end, nil, true)
+      a:key("alertUndercut"):check(L["Card when a scan at the AH finds you undercut"],
+        function() return AL.Enabled(st(), "undercut") end, function(v) st().alertUndercut = v and true or false end, nil, true)
+      a:key("alertSound"):check(L["Sound with each card"],
+        function() return AL.SoundOn(st()) end, function(v) st().alertSound = v and true or false end, nil, true)
+      a:gear(function(g)
+        g:key("alertPos"):action(L["Reset the cards' position"], function() UI.AlertCard.ResetPosition() end, { w = 200 })
+      end)
       a:head(L["Deals"])
       a:needs("sniper", function(o)
         o:key("dealChime"):check(L["Chime on a new deal at the Auction House"],
