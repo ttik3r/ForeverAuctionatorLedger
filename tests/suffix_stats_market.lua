@@ -160,7 +160,8 @@ return function(A, eq, fresh, NOW)
 
   -- ## the tooltip's item and the API's carry the version
   local seen
-  local realLT = IS.LastTrades
+  local realLT, wasLT = IS.LastTrades, T.Config().lastTrades
+  T.Config().lastTrades = true -- off by default since 0.1.6: the hook reads the item through the last-trades lines
   IS.LastTrades = function(dbx, item, now) seen = item; return realLT(dbx, item, now) end
   local function hover(lnk)
     seen = nil
@@ -177,6 +178,7 @@ return function(A, eq, fresh, NOW)
   it = hover(BEAR); eq(it and it.vk, GR_BEAR, "a Bear link: the Bear's vk")
   it = hover(PLAIN); eq(it and it.itemID, ID, "a plain link: the item"); eq(it and it.vk, nil, "with no vk")
   IS.LastTrades = realLT
+  T.Config().lastTrades = wasLT
   local V1 = A.API.v1
   eq(V1.GetLastSold(OWL), 6000, "API: the last sale of an Owl link")
   eq(V1.GetLastSold(PLAIN), 1000, "API: the last sale of a plain link")

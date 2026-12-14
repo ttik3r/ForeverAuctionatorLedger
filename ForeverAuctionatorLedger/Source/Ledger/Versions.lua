@@ -103,7 +103,7 @@ local function advance(w, from)
     w.i = i
     if i >= n then w.recs = nil end
     if stop and clock() >= stop then
-      C_Timer.After(0, w.go)
+      C_Timer.After(0, function() w.go() end) -- a timer may pass its callback an argument: never a start time
       return false
     end
   end

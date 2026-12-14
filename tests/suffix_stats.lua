@@ -237,7 +237,7 @@ return function(A, eq, fresh, NOW)
       if not k then return n, longest end
       local e = table.remove(queue, k)
       local from = ms
-      e.fn()
+      e.fn({}) -- as the game's timers may: an argument the callback must not take for a start time
       n, longest = n + 1, math.max(longest, ms - from)
     end
   end
