@@ -343,6 +343,78 @@ return function(A, eq, fresh, NOW)
     Polestar = navApi({ Navigate = function() error("nav") end })
     eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "a failing Navigate is false, not a crash")
     Polestar = savedP
+
+    -- Guide me (FAL-500): BuildGuide("recipe", id), RegisterGuide, SetGuide; every refusal is a reason
+    local calls
+    local function guiding(o)
+      o = o or {}
+      calls = {}
+      Polestar = { API = { version = 1 },
+        Lookup = { BuildGuide = o.build or function(kind, id) calls[#calls + 1] = "build " .. kind .. " " .. id; return { id = "lookup/" .. kind .. "/" .. id } end },
+        RegisterGuide = o.register or function(g) calls[#calls + 1] = "register " .. g.id; return true end,
+        Engine = { SetGuide = o.set or function(id) calls[#calls + 1] = "set " .. id; return true end } }
+    end
+    guiding()
+    eq(P.CanGuide(), true, "Polestar with the three calls can guide")
+    eq(P.GuideRecipe(555), true, "a recipe guide is set")
+    eq(table.concat(calls, ","), "build recipe 555,register lookup/recipe/555,set lookup/recipe/555", "build, register, set, in that order")
+    for _, c in ipairs({ { "Lookup", false }, { "BuildGuide", {} } }) do
+      guiding(); Polestar.Lookup = c[2] or nil
+      eq(P.CanGuide(), false, "Polestar without " .. c[1] .. " cannot guide")
+      local ok, why = P.GuideRecipe(555)
+      eq(ok == false and why, "missing", "no guide without " .. c[1])
+    end
+    guiding(); Polestar.RegisterGuide = nil
+    eq(P.CanGuide(), false, "no RegisterGuide: cannot guide")
+    guiding(); Polestar.Engine = {}
+    eq(P.CanGuide(), false, "no SetGuide: cannot guide")
+    guiding(); Polestar.API.version = 2
+    eq(P.CanGuide(), false, "another API version: cannot guide")
+    Polestar = nil
+    eq(P.CanGuide(), false, "no Polestar: cannot guide")
+    local ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "missing", "no Polestar: nothing to guide with")
+    guiding({ build = function() return nil, "nosource" end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "nosource", "Polestar's own reason comes back"); eq(#calls, 0, "nothing registered after a failed build")
+    guiding({ build = function() return nil end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "unknown", "a build with no reason is unknown")
+    guiding({ build = function() return "junk" end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "unknown", "a guide that is not a table is not used")
+    guiding({ build = function() return { id = 5 } end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "unknown", "a guide without a text id is not used")
+    guiding({ build = function() error("codex") end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "error", "a failing build is an error, not a crash")
+    guiding({ register = function() return false, "no steps" end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "no steps", "RegisterGuide's reason comes back"); eq(table.concat(calls, ","), "build recipe 555", "no SetGuide after a refused guide")
+    guiding({ register = function() return false end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "error", "a refusal without a reason is an error")
+    guiding({ register = function() error("pack") end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "error", "a failing RegisterGuide is an error")
+    guiding({ set = function() return false end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "refused", "SetGuide saying no is refused")
+    guiding({ set = function() error("tabs") end })
+    ok, why = P.GuideRecipe(555)
+    eq(ok == false and why, "error", "a failing SetGuide is an error")
+    for _, id in ipairs({ "555", false }) do
+      guiding()
+      ok, why = P.GuideRecipe(id)
+      eq(ok == false and why, "missing", "a recipe id that is not a number is never asked"); eq(#calls, 0, "nothing was called")
+    end
+    guiding()
+    issecretvalue = function(v) return v == 99 end
+    ok = P.GuideRecipe(99)
+    eq(ok, false, "a secret recipe id is not asked"); eq(#calls, 0, "no call saw the secret value")
+    issecretvalue = savedSecret
+    Polestar = savedP
   end
 
 end

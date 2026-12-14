@@ -2263,23 +2263,23 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do if o[#o] ~= l.key then o[#o + 1] = l.key end end; return table.concat(o, ",") end
-  local compact = "rate,market,hint"
+  local compact = "rate,market,sellThrough,hint"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
   eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
+  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   A.Mode.Set(true)
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
   A.Mode.Set(false)
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market", "hint setting off")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market,sellThrough", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,paid,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,sellThrough,paid,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
@@ -3198,6 +3198,7 @@ dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
+dofile("tests/helpers.lua")(A, eq, fresh, NOW)
 dofile("tests/sale_time.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)
@@ -3210,6 +3211,7 @@ dofile("tests/window_fade.lua")(A, eq, fresh, NOW)
 dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_disenchant.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_lines.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_parts.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)
@@ -3261,6 +3263,15 @@ do -- Bindings.xml: loaded by the client from the addon folder, calls a global w
   eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
   local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
   eq(toc:find("Bindings.xml", 1, true), nil, "bindings.xml is not listed in the toc")
+  -- FAL-490: one binding per helper window, named after its key, toggling it through a global Helpers.lua defines
+  local helpers = io.open("ForeverAuctionatorLedger/Source/UI/Helpers.lua"):read("*a")
+  eq(helpers:find("\nfunction AHLedger_ToggleHelper(key)", 1, true) ~= nil, true, "helper toggle global is defined")
+  local n = 0
+  for name, key in x:gmatch('<Binding name="AHLEDGER_HELPER_(%u+)" category="ADDONS">AHLedger_ToggleHelper%("(%l+)"%)</Binding>') do
+    n = n + 1
+    eq(name, key:upper(), "helper binding " .. name .. " toggles its own helper")
+  end
+  eq(n >= 1 and x:find('AHLedger_ToggleHelper("disenchanting")', 1, true) ~= nil, true, "bindings.xml toggles the Disenchanting window")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
@@ -3610,9 +3621,11 @@ end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_FALEDGER1 = true,
-    AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true, AHLedger_MassBuy = true,
+    AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
+    AHLedger_MassBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
-    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true }
+    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true,
+    BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = true }
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
