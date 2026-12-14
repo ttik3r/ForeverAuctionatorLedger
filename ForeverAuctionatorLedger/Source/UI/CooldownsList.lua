@@ -82,8 +82,7 @@ function UI.CreateCooldownsList(parent, anchor)
     local function go()
       pending = false
       if obj.frame:IsVisible() then
-        local text, short = obj:Refresh()
-        if obj.onMessage then obj.onMessage(text, short) end
+        if obj.onMessage then obj.onMessage(obj:Refresh()) end
       end
     end
     if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end
@@ -103,12 +102,11 @@ function UI.CreateCooldownsList(parent, anchor)
     for _, r in ipairs(rows) do
       if r.char and not seen[r.char] then seen[r.char] = true; chars[#chars + 1] = r.char end
     end
-    local ready, known = 0, 0
+    local known = 0
     for _, r in ipairs(rows) do
       if r.kind == "known" then
         known = known + 1
         r.who = A.Inventory.ShortName(r.char, chars)
-        if r.ready then ready = ready + 1 end
       end
     end
     self.rows = rows
@@ -127,7 +125,7 @@ function UI.CreateCooldownsList(parent, anchor)
         } },
       },
     }
-    return spec, L["%d cooldowns, %d ready."]:format(known, ready)
+    return spec
   end
 
   return obj

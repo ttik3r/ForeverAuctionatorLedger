@@ -37,8 +37,8 @@ local function changeRow(parent, onClick)
     if not tip then return end
     tip:Title(d.label .. ": " .. (d.itemName or "?"), "gold")
     tip:Line(d.reason, "white", true)
-    tip:Line(d.perWeek and L["Impact: gold lost per week over the last 30 days, whatever the page range"]
-      or L["Impact: what the aged stock is worth"], "dim", true)
+    tip:Line(d.perWeek and L["Impact: gold lost per week (last 30 days)"]
+      or L["Impact: aging stock value"], "dim", true)
     tip:Show()
   end)
   r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -68,7 +68,7 @@ function UI.BuildResults(page, ctx, section, H)
   for i = 1, CHANGE_ROWS do rs.changes[i] = changeRow(rs, H.openMarket) end
   local noChange = S.Text(rs, S.FONT_SMALL, "LEFT", C.dim)
   noChange:SetPoint("TOPLEFT", rs, "TOPLEFT", 4, -26)
-  noChange:SetText(L["Nothing to change: no item to stop posting in the last 30 days and no stock is aging."])
+  noChange:SetText(L["Nothing to change"])
 
   -- ## Stop posting (placed with the rows below by place(): row heights follow the theme, Skin.RowH)
   local stopHead = H.subheading(rs, L["Stop posting, last 30 days"], 0, 0)
@@ -195,7 +195,7 @@ function UI.BuildResults(page, ctx, section, H)
       local tip = S.Tip(self, "ANCHOR_RIGHT")
       if not tip then return end
       tip:Title(L["Aging stock"], "gold")
-      tip:Line(L["Flip lots and held stock older than %s days.\nHeld units date from your newest craft or loot of the item."]:format(A.Results.AGE_DAYS), "white", true)
+      tip:Line(L["Flips and held stock older than %sd.\nHeld units age from your last craft or loot."]:format(A.Results.AGE_DAYS), "white", true)
       for i = 1, math.min(6, #ag.rows) do
         local r2 = ag.rows[i]
         tip:Data(L["%s x%d (%d days)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
@@ -232,7 +232,7 @@ function UI.BuildResults(page, ctx, section, H)
       local since = E.since and (" " .. L["since %s"]:format(date("%d %b %Y", E.since))) or ""
       lines[2] = S.Color(L["%.1f h at the AH over %s%s"]:format(E.ah.hours, H.plural(E.ah.visits, L["visit"], L["visits"]), since), "dim")
     else
-      lines[2] = S.Color(L["AH time is recorded from your next auction house visit on."], "dim")
+      lines[2] = S.Color(L["Recorded from your next AH visit"], "dim")
     end
     earnSum:SetText(table.concat(lines, "\n"))
     earnList:SetRows(E.items)

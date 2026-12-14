@@ -1051,7 +1051,7 @@ return {
       local function checkBar(label)
         local dp = sniperPage(P)
         local help = dp.helpButton
-        if not P.expect(help:IsVisible(), label .. ": the info line shows the (?)") then return end
+        if not P.expect(help:IsVisible(), label .. ": the toolbar shows the (?)") then return end
         helpSeen = helpSeen + 1
         local hr, shown = rect(help), 0
         for _, b in ipairs({ dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton, dp.deHelperButton, dp.createButton }) do
@@ -1104,7 +1104,7 @@ return {
       P.ah(true)
       local panel = A.UI.AHPanelFrame()
       for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
-      P.see("No Sniper hits yet")
+      P.see("No deals yet")
       P.click(panel.scanBtn)
       P.wait(1)
       P.eq(Sn.Status().scanned, 1, "one press searches exactly one item")
@@ -1477,7 +1477,9 @@ return {
         P.expect(r.profit > 0, "a listed gear makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
       end
       P.notSee("profitable", "every listed gear makes money: the footer has no profitable part")
-      P.notSee("Not enough data", "every listing is fresh and every material trusted")
+      local fresh = P.hover("(?)")
+      P.expect(fresh and not fresh:find("no data", 1, true), "every listing is fresh and every material trusted: the (?) counts nothing", fresh)
+      P.unhover()
       local sword = rowFor(SWORD)
       if not P.expect(sword, "Raider Shortsword is a deal") then return end
       P.look("disenchant deals")
@@ -1493,9 +1495,8 @@ return {
       lookAgain()
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone from the list")
       P.eq(header(), n - 1, "the footer counts one deal fewer")
-      P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
-      local help = oneLine(P.hover("(?)") or "")
-      P.expect(help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
+      local help = P.hover("(?)")
+      P.expect(help and help:find("1 no data: 1 old", 1, true), "the (?) counts the old listing", help)
       P.unhover()
       P.look("disenchant with an old listing")
 
@@ -1504,11 +1505,10 @@ return {
       auctionatorPrices(P, ESSENCE, { lows = { 1900, 1880 }, listed = { 40, 38 } })
       lookAgain()
       P.expect(not rowFor(SWORD), "the sword pays only on the essence, whose price is too thin to trust: not listed")
-      P.see("Not enough data for", "the header counts gear it cannot trust")
       help = oneLine(P.hover("(?)") or "")
-      local thin = tonumber(help:match("(%d+) with shaky material prices"))
-      P.expect(thin and thin >= 1, "the help counts gear that pays only on a thin material", help)
-      P.expect(help:find(" 0 seen over a day ago", 1, true), "no listing is old any more", help)
+      local thin = tonumber(help:match("(%d+) shaky"))
+      P.expect(thin and thin >= 1, "the (?) counts gear that pays only on a thin material", help)
+      P.expect(help:find(" 0 old", 1, true), "no listing is old any more", help)
       P.unhover()
       for _, r in ipairs(rows()) do
         P.expect(r.profit > 0, "a listed gear still makes money: " .. tostring(r.itemName))
@@ -1564,9 +1564,8 @@ return {
       P.wait(3)
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone")
       P.eq(header(), n - 1, "the footer counts one deal fewer")
-      P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
-      local tip = oneLine(P.hover("(?)") or "")
-      P.expect(tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
+      local tip = P.hover("(?)")
+      P.expect(tip and tip:find("1 need a scan", 1, true), "the (?) counts the old listing", tip)
       P.unhover()
       P.look("vendor with an old listing")
 
@@ -1614,14 +1613,18 @@ return {
         P.expect((r.profit or 0) > 0, "a listed recipe makes money: " .. tostring(r.itemName) .. " " .. tostring(r.profit))
       end
       P.expect(not rowFor(GRENADE), "Iron Grenade loses money: not listed")
-      P.notSee("Not enough data")
+      local clear = P.hover("(?)")
+      P.expect(clear and not clear:find("need a scan", 1, true), "nothing is left to count", clear)
+      P.unhover()
       P.look("crafts that make money")
 
       P.step("Iron Grenade sells for 9g today, but Auctionator has two days of its prices")
       auctionatorPrices(P, GRENADE, { recorded = true, lows = { 90000, 91000 }, listed = { 100, 98 } })
       lookAgain()
       P.expect(not rowFor(GRENADE), "a product price too thin to trust is not listed")
-      P.see("Not enough data for 1 more (scan the AH).", "the header counts the craft that would pay at today's price")
+      local thinTip = P.hover("(?)")
+      P.expect(thinTip and thinTip:find("1 need a scan", 1, true), "the (?) counts the craft that would pay at today's price", thinTip)
+      P.unhover()
       P.look("crafts with a thin product")
 
       P.step("two weeks of steady prices: Iron Grenade is a craft")
@@ -1629,7 +1632,9 @@ return {
       lookAgain()
       local g = rowFor(GRENADE)
       P.expect(g and g.profit > 0, "with trusted prices Iron Grenade is listed with its profit")
-      P.notSee("Not enough data", "nothing is left to count")
+      local done = P.hover("(?)")
+      P.expect(done and not done:find("need a scan", 1, true), "nothing is left to count", done)
+      P.unhover()
       P.look("crafts with a trusted product")
     end,
   },
@@ -1918,7 +1923,7 @@ return {
   },
   {
     name = "goblinomics-de-info-line-and-helper",
-    title = "Disenchant's bar at the smallest window and largest text: the info line fits while the deals load, and the Disenchant helper button opens the helper",
+    title = "Disenchant's bar at the smallest window and largest text: the toolbar has no info line and its (?) says the deals load, and the Disenchant helper button opens the helper",
     covers = { "fal-378-info-line", "fal-378-de-helper-button" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -1928,9 +1933,7 @@ return {
       P.size(840, 498)
       P.textSize("largest")
       P.open("de")
-      local info = dp.info
-      P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5,
-        string.format("the info line fits: %.0f px of text in %.0f px (%s)", info:GetUnboundedStringWidth(), info:GetWidth(), info:GetText() or ""))
+      P.expect(dp.info == nil, "the toolbar has no info line")
       P.look("Disenchant while it looks through the prices")
       local tip = oneLine(P.hover("(?)") or "")
       P.expect(tip:find("Looking through Auctionator's prices for deals...", 1, true), "the (?) says the deals are still loading", tip)
@@ -1939,7 +1942,6 @@ return {
       P.step("the walk ends")
       P.wait(3)
       P.see("shown", "the footer counts the deals")
-      P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5, "the info line fits once the deals are listed: " .. (info:GetText() or ""))
       P.look("Disenchant with its deals counted")
 
       P.step("open the Disenchant helper from the Disenchant bar")

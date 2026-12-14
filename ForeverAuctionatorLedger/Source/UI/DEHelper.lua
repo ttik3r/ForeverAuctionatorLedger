@@ -75,8 +75,8 @@ local function whyNot()
   if not A.Modules.On("disenchant") then return L["%s is off"]:format(A.Modules.Label("disenchant")) end
   if bagsOff() then return L["%s is off"]:format(A.Modules.Label("bags")) end
   if not state or not state.ready then return L["Reading bags..."] end
-  if state.known == false then return L["This character does not know Disenchant."] end
-  if state.setsUnread then return L["Equipment sets could not be read, so nothing is offered."] end
+  if state.known == false then return L["Disenchant not known"] end
+  if state.setsUnread then return L["Can't read equipment sets"] end
   return L["Nothing to disenchant"]
 end
 
@@ -374,7 +374,6 @@ local function buttonTip(self)
     if not ok and target.link then A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, target.link) end
     tip:Line(" ")
     tip:Line(itemText(target), "white")
-    tip:Hint("press", L["cast Disenchant on it. One press, one item"], true)
   else
     tip:Title(L["Disenchant next"], "gold")
     tip:Line(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), "white", true)
@@ -521,7 +520,7 @@ end
 -- Open the window (out of combat: its button is secure, so the client blocks showing or hiding it in a fight).
 function UI.OpenDisenchant()
   if not A.Modules.On("disenchant") then A.Modules.Tell("disenchant"); return false end
-  if inCombat() then A.Print(L["The Disenchant helper opens out of combat."]); return false end
+  if inCombat() then A.Print(L["Disenchant helper: not in combat"]); return false end
   if not ensure() then return false end
   front(win)
   place(win)
@@ -533,7 +532,7 @@ end
 
 function UI.CloseDisenchant()
   if not win then return end
-  if inCombat() then A.Print(L["The Disenchant helper closes out of combat."]); return end
+  if inCombat() then A.Print(L["Disenchant helper: not in combat"]); return end
   win:Hide()
 end
 

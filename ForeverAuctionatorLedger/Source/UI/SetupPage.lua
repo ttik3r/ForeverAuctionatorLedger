@@ -191,12 +191,12 @@ function UI.CreateSetupPage(parent, ctx)
   local skip = S.FitWidth(S.Button(foot, L["Skip setup"], 90, nil, function() page:Skip() end), 90)
   skip:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
   tip(skip, function()
-    if Setup.First() then return L["What you picked stays; the rest is the usual.\n/fal setup opens it again."] end
-    return L["Profile %s keeps the usual settings.\n/fal setup opens it again."]:format(A.Profiles.Active())
+    if Setup.First() then return L["What you picked stays; the rest is the usual."] end
+    return L["Profile %s keeps the usual settings."]:format(A.Profiles.Active())
   end)
   local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, nil, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
-  tip(usual, L["For what you haven't answered: Ledger mode, no alts, and any imports with data."])
+  tip(usual, L["Unanswered: Ledger mode, no alts, imports with data."])
 
   local function stepFrame(key)
     local s = CreateFrame("Frame", nil, f)
@@ -738,7 +738,7 @@ function UI.CreateSetupPage(parent, ctx)
       layoutData()
     else
       title:SetText(L["You're set"])
-      sub:SetText(first and L["Every pick works now, no reload."]
+      sub:SetText(first and L["Your picks are active."]
         or L["Profile %s is ready. Records and prices are the same as on your other profiles."]:format(name))
       layoutStart()
     end
