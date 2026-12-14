@@ -70,6 +70,22 @@ for _, line in ipairs(PG.chat) do
   check(not line:lower():find("could not build"), "login in combat: " .. line)
 end
 
+-- the player asks for the helper (key binding, slash command, the Bags page) while the fight goes on: it refuses, tells
+-- them, and builds nothing
+check(A.Modules.On("disenchant"), "the Disenchant module is off: the requests below would prove nothing")
+local told = 0
+for _, line in ipairs(PG.chat) do if line:find("not in combat", 1, true) then told = told + 1 end end
+for _, call in ipairs({ { "OpenDisenchant", UI.OpenDisenchant }, { "ToggleDisenchant", UI.ToggleDisenchant }, { "CloseDisenchant", UI.CloseDisenchant } }) do
+  local ok, res = pcall(call[2])
+  check(ok, call[1] .. " in combat raised: " .. tostring(res))
+  check(not (ok and res), call[1] .. " in combat opened the helper")
+end
+check(UI.DisenchantFrame() == nil and UI.DisenchantButton() == nil, "a request in combat built the Disenchant helper")
+local toldNow = 0
+for _, line in ipairs(PG.chat) do if line:find("not in combat", 1, true) then toldNow = toldNow + 1 end end
+check(toldNow - told == 2, "Open and Toggle in combat told the player twice, got " .. (toldNow - told))
+noBlocked("a request in combat")
+
 -- the fight ends: the helper is built then, and works as ever
 PG.inCombat = false
 PG.fireEvent("PLAYER_REGEN_ENABLED")
@@ -78,6 +94,18 @@ local btn, win = UI.DisenchantButton(), UI.DisenchantFrame()
 check(btn ~= nil and win ~= nil, "the Disenchant helper was not built when the fight ended")
 check(btn and btn._secure == true, "the Disenchant button is not a secure button")
 noBlocked("fight ends")
+
+-- open, the window refuses to close in combat: hiding a protected frame is blocked, and it stays up
+check(UI.OpenDisenchant() == true and win:IsShown(), "the Disenchant helper did not open out of combat")
+PG.inCombat = true
+local okT, resT = pcall(UI.ToggleDisenchant)
+check(okT, "ToggleDisenchant in combat raised: " .. tostring(resT))
+check(win:IsShown(), "the Disenchant window closed in combat")
+noBlocked("close in combat")
+PG.inCombat = false
+PG.fireEvent("PLAYER_REGEN_ENABLED")
+tick(1)
+noBlocked("fight ends with the window open")
 
 -- the model catches a real one: a resize of the secure button in combat
 if btn then
@@ -108,6 +136,10 @@ if btn and other then
   S.ApplyTextSize(0)
   tick(1)
   noBlocked("skin change in combat")
+  -- an end-of-fight event with the lockdown still on (the waiting look checks the lockdown again) changes nothing yet
+  PG.fireEvent("PLAYER_REGEN_ENABLED")
+  noBlocked("regen event with the lockdown on")
+  check(btn:GetHeight() ~= S.theme.btnH, "the button took the new theme's height while the lockdown was on")
   PG.inCombat = false
   PG.fireEvent("PLAYER_REGEN_ENABLED")
   tick(1)
