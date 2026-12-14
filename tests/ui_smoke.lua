@@ -13058,6 +13058,17 @@ do
   C_Item.GetItemCount = function() return 1 end
   PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
   check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the count check")
+  do -- FAL-504: a tracked SkillUp route starts needing the armed item after the last pass: the press does nothing
+    local realHold = A.SkillUp.RouteHold
+    A.SkillUp.RouteHold = function(id) if id == 20 then return 1, "Enchanting", 100 end end
+    check(btn:GetAttribute("target-slot") == 2, "the button should still be armed before the press")
+    n = #PG.secureClicks
+    btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+    check(#PG.secureClicks == n, "a press acted on an item a SkillUp route just held back")
+    A.SkillUp.RouteHold = realHold
+    PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+    check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the route check")
+  end
 
   -- dragging the window in combat is left to the client's block
   local moved = 0
