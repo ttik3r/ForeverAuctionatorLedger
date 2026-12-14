@@ -62,10 +62,16 @@ return {
     local sv = hp.instances.services
     if not P.expect(sv and sv.frame:IsVisible(), "the switch shows the Services helper") then return end
     P.choose(view.rangeDrop, "7 days")
+    P.expect(rowOf(P, sv.services, function(d) return d.id == "conjure" and d.times == 1 end),
+      "Overview's Service list has Water and food")
+    P.expect(rowOf(P, sv.services, function(d) return d.id == "portal" and d.times == 1 end),
+      "Overview's Service list has Portals")
+    P.click(sv.pageTabs.conjure)
     P.expect(rowOf(P, sv.services, function(d) return d.id == "conjure:22895" and d.times == 1 end),
-      "the Service list has the Cinnamon Rolls")
+      "Water and food lists the Cinnamon Rolls")
+    P.click(sv.pageTabs.portal)
     P.expect(rowOf(P, sv.services, function(d) return d.id == "portal:11416" and d.times == 1 end),
-      "the Service list has Portal: Ironforge")
+      "Portals lists Portal: Ironforge")
     P.look("Services helper with conjured food and a portal")
   end,
 }

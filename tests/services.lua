@@ -308,6 +308,20 @@ return function(A, eq, fresh, NOW)
   pdb.lockpicking = {}
   eq(#Sv.PriceList(pdb, me, rune, NOW, "lockpick"), #O.LOCKBOXES, "skill not read: every lockbox")
   eq(#Sv.PriceList(pdb, "Other-Realm", rune, NOW, "portal"), 0, "another character knows no portal")
+  -- the average as a price to post: to the silver
+  table.insert(pdb.other, { id = "svr1", t = NOW - 30, char = me, kind = "trade", amount = 14567, source = "R1",
+    service = "portal", spell = 11417 })
+  eq(rowsBy("portal")["portal:11417"].tip, 14600, "an average of 1g 45s 67c suggests 1g 46s")
+  table.insert(pdb.other, { id = "svr2", t = NOW - 20, char = me, kind = "trade", amount = 30, source = "R2",
+    service = "lockpick", item = llist[1].key:match("%d+") + 0 })
+  local _, llist2 = rowsBy("lockpick")
+  eq(Sv.Summary(pdb, "all", nil, NOW, "lockpick").byService[llist2[1].key].tips, 30, "a 30c tip on the first lockbox")
+  eq(llist2[1].tip, nil, "an average under 50c: no tip"); eq(llist2[1].charge, 0, "...a charge of 0")
+  Sv.SetTicked(llist2[1].key, true)
+  local none, noneWhy = Sv.PostText(llist2, Sv.Ticked(), nil, "lockpick")
+  eq(none, nil, "a ticked row with no materials and no tip posts nothing, never 0c")
+  eq(noneWhy, A.L["Tick a row with a price to post."], "...and says why")
+  Sv.SetTicked(llist2[1].key, nil)
 
   -- tips and ticks by row key; enchants keep their spell ID
   Sv.SetTip("portal:11416", 500)

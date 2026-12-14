@@ -8761,7 +8761,8 @@ do
   local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
     post = db.settings.servicePost, range = UIx.Settings().range, char = UIx.state.char, fair = A.Market.FairPrice,
     list = rawget(_G, "GetChannelList"), name = rawget(_G, "GetChannelName"), send = rawget(_G, "SendChatMessage"),
-    cci = C_ChatInfo and C_ChatInfo.SendChatMessage }
+    cci = C_ChatInfo and C_ChatInfo.SendChatMessage, spells = db.serviceSpells, classes = db.classes,
+    page = UIx.Settings().servicesPage }
   local now, me = time(), A.Util.Char()
   db.other = {
     { id = 9101, t = now - 7200, char = me, kind = "trade", amount = 4000, source = "Cid" },
@@ -8769,10 +8770,13 @@ do
     { id = 9103, t = now - 600, char = me, kind = "trade", amount = 20000, source = "Bob", service = "enchant", spell = 7443 },
   }
   db.knownRecipes = { [me] = { [7443] = true } }
+  db.serviceSpells, db.classes = { [me] = { [11416] = true } }, { [me] = "PALADIN", ["Grunt-Nowhere"] = "WARRIOR" }
   db.enchants, db.settings.serviceTips, db.settings.servicePost = nil, nil, nil
-  A.Market.FairPrice = function(id) return id == 10938 and 300 or nil end
+  UIx.Settings().servicesPage = nil
+  local function price(id) return (id == 10938 and 300) or (id == 17032 and 1000) or nil end -- Rune of Portals 10s
+  A.Market.FairPrice = price
   local homePrice = A.History.HomePrice
-  A.History.HomePrice = function(id) return id == 10938 and 300 or nil end
+  A.History.HomePrice = price
   local sent = {}
   GetChannelList = function() return 1, "General - Stormwind City", false, 2, "Trade - City", false end
   GetChannelName = function(name) return name == "Trade - City" and 2 or 0 end
@@ -8804,10 +8808,19 @@ do
       check(txt:find("Tips earned", 1, true) and not txt:find("No service", 1, true), "no No service card is shown")
     end
     check(rowWhere(function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
-    check(rowWhere(function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
+    -- Overview: one Service row per page, the feed across the width, no price list
+    check(sv.page == "overview" and sv.pageTabs.overview and sv.pageTabs.overview.selected, "Services opens on Overview")
+    check(visible(sv.pageTabs.enchant) and visible(sv.pageTabs.portal)
+      and not (sv.pageTabs.conjure and visible(sv.pageTabs.conjure)), "the page row offers Enchanting and Portals, not Water and food")
+    check(rowWhere(function(d) return d.id == "portal" and d.label == "Portals" and d.times == 1 end), "Overview's Service list has Portals")
+    check(not visible(sv.postButton), "Overview has no price list")
+    click(rowWhere(function(d) return d.id == "enchant" and d.label == "Enchanting" end), "Enchanting row on Overview"); tickSeconds(0.2)
+    check(sv.page == "enchant" and sv.pageTabs.enchant.selected and UIx.Settings().servicesPage == "enchant",
+      "a click on Overview's Enchanting row opens Enchanting and keeps it")
+    check(plain(sv.tiles[1].value:GetText()) == coins(20000), "Enchanting's cards sum its tips only, got " .. plain(sv.tiles[1].value:GetText()))
     local ench = rowWhere(function(d) return d.spellID == 7443 end)
     check(ench and ench._pgData.mats == 300 and ench._pgData.charge == 20300, "the enchant row: mats 300 and charge mats + your average tip")
-    check(txt:find("Post to Trade", 1, true), "Post to Trade is shown")
+    check(visible(sv.postButton), "Post to Trade is shown on Enchanting")
     -- type your own tip: the charge follows
     if ench then
       local edit
@@ -8831,13 +8844,46 @@ do
     GetChannelList = function() return 1, "General - Elwynn Forest", false end
     click(sv.postButton, "Post to Trade (no Trade)"); tickSeconds(0.1)
     check(#sent == 1 and table.concat(PG.chat, "\n"):find("No Trade channel here", 1, true), "outside a city Post says why and sends nothing")
-    -- Pop out: the same numbers in the Services window
+    -- Portals: its own rows, a Rune of Portals as mats, a tip typed there changes that row only, Post sends its rows only
+    click(sv.pageTabs.portal, "Portals page"); tickSeconds(0.2); checkNoErrors("Services Portals")
+    check(sv.page == "portal" and sv.pageTabs.portal.selected and not sv.pageTabs.enchant.selected, "the Portals tab shows Portals")
+    check(plain(sv.tiles[1].value:GetText()) == coins(10000), "Portals' cards sum the portal tip, got " .. plain(sv.tiles[1].value:GetText()))
+    check(rowWhere(function(d) return d.from == "Amy" end) and not rowWhere(function(d) return d.from == "Bob" end),
+      "the Portals feed lists Amy's tip, not the enchant")
+    local port = rowWhere(function(d) return d.key == "portal:11416" end)
+    check(port and port._pgData.mats == 1000 and port._pgData.charge == 1000, "the portal row: a Rune of Portals as mats, no tip yet")
+    local pl = sv.prices.portal
+    check(pl and pl.columns[2].title == "Portal", "the portal list's first column is Portal")
+    if port then
+      local edit, tick
+      for i, col in ipairs(pl.columns) do if col.key == "tip" then edit = port.cells[i].edit end end
+      click(edit.edit, "portal Your tip box"); edit.edit:SetText(""); PG.char("5"); PG.char("s"); PG.key("Enter"); tickSeconds(0.2)
+      port = rowWhere(function(d) return d.key == "portal:11416" end)
+      check(port and port._pgData.charge == 1500, "typing 5s on the portal sets its charge to 15s")
+      check(db.settings.serviceTips[7443] == 10000, "the enchant's tip is unchanged")
+      for i, col in ipairs(pl.columns) do if col.key == "post" then tick = port and port.cells[i].btn end end
+      click(tick, "portal tick"); tickSeconds(0.1)
+      GetChannelList = function() return 1, "General - Stormwind City", false, 2, "Trade - City", false end
+      click(sv.postButton, "Post to Trade (Portals)"); tickSeconds(0.1)
+      local last = sent[#sent] and sent[#sent].text or ""
+      check(#sent == 2 and last:find("^Portals: ") and last:find(" 15s$") and not last:find("Enchant", 1, true),
+        "Post on Portals sends the portal rows only: " .. last)
+    end
+    -- the page is kept: Pop out opens on it
     click(hp.popButton, "Pop out (Services)"); tickSeconds(0.3)
     local hw = UIx.HelperWindow("services")
-    check(hw and hw:IsShown() and hw.inst and plain(hw.inst.tiles[1].value:GetText()) == coins(30000), "Pop out shows Services with the tab's tips")
+    check(hw and hw:IsShown() and hw.inst and hw.inst.page == "portal" and plain(hw.inst.tiles[1].value:GetText()) == coins(10000),
+      "Pop out opens Services on the page picked")
     UIx.CloseHelperWindow("services")
+    -- a warrior picked: Overview only
+    UIx.state.char = "Grunt-Nowhere"; UIx.ChangedNow(); tickSeconds(0.3)
+    check(sv.page == "overview" and visible(sv.pageTabs.overview) and not visible(sv.pageTabs.portal)
+      and not visible(sv.pageTabs.enchant), "a warrior with no services sees Overview only")
+    UIx.state.char = saved.char; UIx.ChangedNow(); tickSeconds(0.3)
+    check(sv.page == "portal", "back on your character, Portals shows again")
   end
   db.other, db.knownRecipes, db.enchants = saved.other, saved.known, saved.enchants
+  db.serviceSpells, db.classes, UIx.Settings().servicesPage = saved.spells, saved.classes, saved.page
   db.settings.serviceTips, db.settings.servicePost = saved.tips, saved.post
   A.Market.FairPrice, UIx.state.char, A.History.HomePrice = saved.fair, saved.char, homePrice
   GetChannelList, GetChannelName, SendChatMessage = saved.list, saved.name, saved.send

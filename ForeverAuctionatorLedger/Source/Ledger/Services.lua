@@ -219,7 +219,8 @@ end
 
 -- The price list of a page (nil: Enchanting) for char (nil: any of your characters): rows { key, name, mats (what
 -- the materials cost now by priceOf, 0 for a service with none, nil when one has no price), tip (your saved tip for
--- the key, else your average tip for that row of all time, else nil), charge (mats + tip, nil without mats) }.
+-- the key, else your average tip for that row of all time to the silver, else nil: none, or under 50c),
+-- charge (mats + tip, nil without mats) }.
 -- Enchanting: the enchants known, key = spellID (a number, also in row.spellID). Water and food: the items of the
 -- conjure spells known. Portals: the portals known, a Rune of Portals each. Summons: Ritual of Summoning. Lockboxes:
 -- those the character's Lockpicking skill opens (every one while it is not read), by skill; the rest by name.
@@ -232,7 +233,8 @@ function Sv.PriceList(db, char, priceOf, now, page)
     local tip = saved[key]
     if tip == nil then
       local b = by[type(key) == "number" and "enchant:" .. key or key]
-      tip = b and math.floor(b.tips / b.times + 0.5)
+      if b then tip = math.floor(b.tips / b.times / 100 + 0.5) * 100 end -- a price to post: "4g 87s", never "4g 87s 12c"
+      if tip == 0 then tip = nil end
     end
     local row = { key = key, name = name, mats = mats, tip = tip, charge = mats and (mats + (tip or 0)) or nil }
     rows[#rows + 1] = row
@@ -306,7 +308,7 @@ function Sv.Money(copper)
   return table.concat(out, " ")
 end
 
--- One Trade message of a page's ticked rows that have a charge (page nil: Enchanting), in list order: "Enchants: A
+-- One Trade message of a page's ticked rows that have a charge above 0 (page nil: Enchanting), in list order: "Enchants: A
 -- 1g 20s, B 35s"; a portal goes by its place ("Portals: Stormwind 5s"). Cut at maxLen (default MAX_POST) bytes on a
 -- whole entry, so a multibyte name is never split. Returns the text, or nil and why: nothing ticked with a price, or
 -- the first ticked entry alone is too long.
@@ -315,7 +317,7 @@ function Sv.PostText(rows, ticked, maxLen, page)
   maxLen = maxLen or Sv.MAX_POST
   local text, n, any = PREFIX[page] or PREFIX.enchant, 0, false
   for _, r in ipairs(rows) do
-    if ticked[r.key or r.spellID] and r.charge then
+    if ticked[r.key or r.spellID] and r.charge and r.charge > 0 then -- a row with no materials and no tip: nothing to ask
       any = true
       local name = page == "portal" and A.Other.PortalPlace(r.name, A.Util.SpellName) or r.name
       local entry = (n > 0 and ", " or "") .. name .. " " .. Sv.Money(r.charge)

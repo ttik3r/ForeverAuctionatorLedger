@@ -1,5 +1,7 @@
 # Services helper (FAL-284)
 
+The pages (Overview and one per service) and the per-row keys came later: [2026-12-14-services-pages-design.md](2026-12-14-services-pages-design.md) (FAL-523).
+
 The Helpers tab (FAL-490) gets a second helper, **Services**: the tips other players gave for a service tied to a trade (an enchant, a portal, a summon, Pick Lock, conjured food and water), and a price list of the enchants you know that you can post to the Trade channel with one press. It follows the main window's range and character, like every helper.
 
 ## Capture
