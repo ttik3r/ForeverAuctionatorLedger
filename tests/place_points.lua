@@ -70,6 +70,11 @@ return function(A, eq, fresh, NOW)
   eq(P.Count(db), places, "...and no place went for it")
   eq(P.Get(db, "Zone 52", "s"), 1, "no other place went")
   eq(count(db.placePoints) <= P.MAX_PLACES, true, "zones are bounded as well")
+  -- farming a place again (a point near one it has, so nothing is stored) keeps it from being the first to go
+  eq(P.Record(db, "Zone 52", "s", 1, 0.5, 0.5, 100000), false, "a point near one the place has is not stored")
+  P.Record(db, "Zone new", "s", 1, 0.5, 0.5, 100001)
+  eq(P.Get(db, "Zone 52", "s"), 1, "...yet the place counts as used: it stays when a new place takes the room")
+  eq(P.Get(db, "Zone 53", "s"), nil, "the place stored longest ago went instead")
 
   -- ## Saved data: new saves have the table; it is this machine's, so an import and EraseRecords keep it, the export leaves it out
   fresh()

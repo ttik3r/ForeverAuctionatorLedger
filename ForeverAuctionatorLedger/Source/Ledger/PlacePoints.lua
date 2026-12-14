@@ -59,6 +59,7 @@ function P.Record(db, zone, subzone, map, x, y, now)
   local place = type(all[zone]) == "table" and type(all[zone][subzone]) == "table" and all[zone][subzone] or nil
   x, y = math.floor(x * PRECISION + 0.5) / PRECISION, math.floor(y * PRECISION + 0.5) / PRECISION
   if place then
+    place.t = now or time() -- a place you keep farming is not the one the cap drops, whether or not the point is new
     for _, p in ipairs(place) do
       if p[1] == map and math.abs(p[2] - x) < P.MIN_GAP and math.abs(p[3] - y) < P.MIN_GAP then return false end
     end
