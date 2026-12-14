@@ -1153,6 +1153,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Open %s's bank once"] = "Откройте банк %s один раз"
   L["Open %s's mailbox once"] = "Откройте почтовый ящик %s один раз"
   L["Not read yet: %s"] = "Ещё не прочитано: %s"
+  L["Not read yet: 1 character"] = "Ещё не прочитано: 1 персонаж"
+  L["Not read yet: %d characters"] = "Ещё не прочитано, персонажей: %d"
   L["%d characters"] = "Персонажей: %d"
   L["%s read %s"] = "%s: прочитано %s"
   L["%s never read"] = "%s: ещё не читалось"

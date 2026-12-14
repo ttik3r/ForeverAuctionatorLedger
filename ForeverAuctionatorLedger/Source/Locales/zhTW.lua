@@ -1153,6 +1153,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Open %s's bank once"] = "打開 %s 的銀行一次"
   L["Open %s's mailbox once"] = "打開 %s 的郵箱一次"
   L["Not read yet: %s"] = "尚未讀取：%s"
+  L["Not read yet: 1 character"] = "尚未讀取：1個角色"
+  L["Not read yet: %d characters"] = "尚未讀取：%d個角色"
   L["%d characters"] = "%d個角色"
   L["%s read %s"] = "%s讀取於%s"
   L["%s never read"] = "%s從未讀取"

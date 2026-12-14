@@ -10238,6 +10238,11 @@ do
           and not plain(linen.tag:GetText()):find("characters", 1, true) and not plain(wool.tag:GetText()):find(MY, 1, true),
           "the rows lose the holder: " .. tostring(linen and linen.tag:GetText()) .. " | " .. tostring(wool and wool.tag:GetText()))
         check(plain(linen.tag:GetText()):find("x50", 1, true) and plain(wool.tag:GetText()):find("x", 1, true), "the count stays: " .. tostring(linen.tag:GetText()))
+        do -- FAL-532: the Not read yet note counts the characters instead of naming them
+          local note = cols[2].rows[1] and cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note) or ""
+          check(note == "Not read yet: 1 character" and not visibleTexts():find("Not read yet: " .. ALT, 1, true),
+            "with the names hidden, Not read yet counts the characters: " .. note)
+        end
         check(wool.name:GetWidth() > nameW2, "the name takes the freed width: " .. nameW2 .. " -> " .. tostring(wool.name:GetWidth()))
         A.DB.MigrateSettings(A.UI.Settings())
         check(A.UI.Settings().bagsNoNames == true, "the hidden names survive the settings pass of a /reload")
@@ -10260,6 +10265,9 @@ do
         linen = rowOf(cols[1], 2589)
         check(bc:Names() and A.UI.Settings().bagsNoNames == nil and bc.namesButton.selected and plain(linen.tag:GetText()):find(" · 2 characters", 1, true),
           "the person chip brings the names back and clears the setting: " .. tostring(linen.tag:GetText()))
+        local unreadNote = cols[2].rows[1] and cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note) or ""
+        check(unreadNote:find("Not read yet: " .. ALT, 1, true) and visibleTexts():find("Not read yet: " .. ALT, 1, true),
+          "with the names back, Not read yet names the character again: " .. unreadNote)
         click(bc.viewButtons.sell, "Bags Sell action switch again"); tickSeconds(0.3)
         checkNoErrors("stash view switch")
         click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)

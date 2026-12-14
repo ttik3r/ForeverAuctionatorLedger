@@ -12,8 +12,9 @@
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
 -- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
 -- gives its width to the names. In Stash a person chip left of the % chip hides the holder part of the "xN · holder"
--- tags the same way. settings.bagsView, bagsWindow, bagsNoPct and bagsNoNames keep the choices; the picked character
--- lasts until logout or /reload (each login opens on the character you play).
+-- tags the same way, and counts the characters not read yet instead of naming them. settings.bagsView, bagsWindow,
+-- bagsNoPct and bagsNoNames keep the choices; the picked character lasts until logout or /reload (each login opens on
+-- the character you play).
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
@@ -537,7 +538,12 @@ function UI.CreateBagsColumns(parent)
         local who = I.ShortName(c.char, c.chars)
         return out, LOC_UNREAD[action]:format(who)
       end
-      if not c.char and unread[1] then out[1] = { note = L["Not read yet: %s"]:format(names(unread, c.chars)) } end
+      if not c.char and unread[1] then
+        -- the person chip off hides the names here too: a count instead
+        local note = self:Names() and L["Not read yet: %s"]:format(names(unread, c.chars))
+          or #unread == 1 and L["Not read yet: 1 character"] or L["Not read yet: %d characters"]:format(#unread)
+        out[1] = { note = note }
+      end
       if cd.count == 0 then
         if not out[1] then return out, LOC_EMPTY[action] end
         out[2] = { note = LOC_EMPTY[action] }
