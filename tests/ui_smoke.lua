@@ -9734,7 +9734,7 @@ do
     do
       local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
       click(m.itemBox, "Mass buy item box"); m.itemBox:SetText("")
-      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or drop an item", 1, true), "the empty Item box shows no placeholder")
+      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or type a name", 1, true) and not visibleTexts():find("drop an item", 1, true), "the empty Item box shows no placeholder, or still offers a drop")
       HandleModifiedItemClick(snapper)
       check(m.itemBox:GetText() == "Longjaw Mud Snapper" and not m.placeholder:IsShown(), "a shift-clicked link did not fill the Item box: " .. m.itemBox:GetText())
       ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")

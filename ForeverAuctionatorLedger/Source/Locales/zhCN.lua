@@ -3229,7 +3229,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Not bought."] = "未购买。"
   L["One step per press: search, buy, then confirm."] = "每按一次一步：搜索、购买、确认。"
   L["Pick an item first."] = "请先选择物品。"
-  L["Shift-click or drop an item"] = "Shift+点击或拖入物品"
+  L["Shift-click or type a name"] = "Shift+点击或输入名称"
   L["Price received: press Buy next to buy."] = "已收到价格：点击购买下一个以购买。"
   L["Quantity must be 1 to %d."] = "数量必须为 1 到 %d。"
   L["Quote %s each is over your max: not bought."] = "报价每个 %s，超过你的上限：未购买。"

@@ -123,7 +123,7 @@ return {
     P.step("shift-click items you don't own into the Item box: a chat link, and an Auctionator browse row")
     P.type(m.itemBox, "")
     P.expect(m.placeholder:IsShown(), "the empty Item box shows its placeholder")
-    P.see("Shift-click or drop an item")
+    P.see("Shift-click or type a name")
     P.click(m.itemBox)
     P.expect(m.itemBox:HasFocus(), "the Item box has the focus a shift-click needs")
     local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r" -- in no bag of this player
