@@ -42,15 +42,17 @@ A record holds a few more bytes for these three services only. Records written b
 ## Static data (`Ledger/Other.lua`, beside `O.CONJURED`)
 
 - `O.CONJURE_SPELLS = { [spellID] = itemID }`: every Conjure Water, Conjure Food and Conjure Refreshment rank
-  (Classic to Wrath), and the item it makes. Every item is in `O.CONJURED`.
+  (Classic to Wrath, as `O.CONJURED` covers), and the item it makes. Every item is in `O.CONJURED`, which gains the
+  Conjured Cinnamon Roll (22895, Conjure Food rank 7, Forever's top rank) it misses today.
 - `O.PORTAL_IDS`, today local: made public, and the portal rows' source.
-- `O.LOCKBOXES = { { itemID, skill } }`: the lockboxes a rogue opens for others, Ornate Bronze Lockbox up to
-  Titanium Lockbox, with the Lockpicking skill each one needs. Junkboxes are left out (pickpocketed, not traded).
+- `O.LOCKBOXES = { { itemID, skill } }`: the lockboxes on Forever (a Classic-era realm), Ornate Bronze Lockbox (1)
+  up to Eternium Lockbox (225), with the Lockpicking skill each one needs. Junkboxes are left out (pickpocketed,
+  not traded).
 - `O.SUMMON_ID` (698) and `O.LOCKPICK_ID` (1804), today local: made public.
 
-The IDs and skills come from the Wrath data on Wowhead. `tests/services.lua` checks the tables' shapes (every
-conjured item in `O.CONJURED`, skills rising). Before release, the IDs are checked in game: each spell's name with
-`GetSpellInfo`, each item's name with `GetItemInfo` (the release journey lists them for ttik3r).
+The IDs, names and skills were checked on Wowhead's Forever database (the spells and items TBC and Wrath added
+are only in its Wrath one). `tests/services.lua` checks the tables' shapes: every conjured item in `O.CONJURED`,
+skills rising.
 
 ## What a character can offer (`Recorder/Services.lua`, new)
 
@@ -58,10 +60,11 @@ conjured item in `O.CONJURED`, skills rising). Before release, the IDs are check
   `O.SUMMON_ID` and `O.LOCKPICK_ID` the character knows (`IsPlayerSpell`, else `IsSpellKnown`), read on
   `PLAYER_ENTERING_WORLD`, `SPELLS_CHANGED` and `LEARNED_SPELL_IN_TAB`. The set is rewritten whole each time, so a
   respec or an unlearned spell drops out.
-- `db.lockpicking[char] = skill`: the Lockpicking skill line's rank (`GetNumSkillLines` / `GetSkillLineInfo`), else
-  5 × `UnitLevel("player")` (Wrath's rule) when the skill lines don't list it. Rogues only.
-- Both follow `knownRecipes` everywhere a character key moves or goes: `DB.EraseRecords` keeps them, the key
-  repair and the realm rename move them, and a character's deletion drops them.
+- `db.lockpicking[char] = skill`: the rank of the Lockpicking skill line (`GetNumSkillLines` / `GetSkillLineInfo`,
+  the line named `L["Lockpicking"]`), for a character that knows Pick Lock. Unknown while no line matches.
+- Both follow `classes` everywhere a character key moves: the defaults and the login migration create them,
+  `DB.EraseRecords` and `DB.ApplyData` keep them, and the key repair and the realm rename move them
+  (`serviceSpells` joins both sets, `lockpicking` keeps the higher skill).
 
 ## `Ledger/Services.lua`
 
@@ -148,7 +151,7 @@ Three pull requests into `next`, in order. Capture comes first, so records carry
 
 ## In game, before release
 
-- Each conjure, portal and lockbox ID shows the expected name (the journey lists them).
 - `GetTradeTargetItemLink(7)` gives the lockbox while the rogue picks it in the trade window.
-- The Lockpicking skill line reads on Forever's client, or the level rule matches what the rogue can open.
+- The Lockpicking skill line reads on Forever's client under its localized name.
 - `IsPlayerSpell` answers for portal and conjure spells.
+- Forever's tuned ranks (Sweet Rolls come 22 to a cast) still make the items `O.CONJURE_SPELLS` names.
