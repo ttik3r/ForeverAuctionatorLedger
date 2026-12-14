@@ -98,6 +98,9 @@ local USAGE = {
 
 local function usage()
   for _, line in ipairs(USAGE) do A.Print(line) end
+  local keys = {}
+  for _, h in ipairs(A.UI and A.UI.Helpers and A.UI.Helpers.LIST or {}) do keys[#keys + 1] = h.key end
+  A.Print(L["/fal helpers [<helper>]: the Helpers tab, or that helper's own window (%s)"]:format(table.concat(keys, ", ")))
 end
 
 -- /fal new without a window: the newest release's notes in chat.
@@ -123,6 +126,16 @@ local function handler(msg)
     if page then page:SetMode("plan") else A.Print(L["window not available"]) end
   elseif cmd == "sniper" or cmd == "goldmaking" or cmd == "plan" then
     A.Print(A.Mode.OffHint()) -- never flips the mode silently
+  elseif cmd == "helpers" then
+    if not A.Modules.On("helpers") then return A.Modules.Tell("helpers") end
+    if arg == "" then
+      if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("helpers")) then return A.Print(L["window not available"]) end
+      if A.Mode.Pro() then A.Print(L["Helpers is a Ledger tab: it opens here without one; /fal pro off shows it in the tab row."]) end
+    elseif A.UI and A.UI.ToggleHelperWindow then
+      A.UI.ToggleHelperWindow(arg:lower())
+    else
+      A.Print(L["window not available"])
+    end
   elseif cmd == "panel" then
     if not A.Modules.On("ahpanel") then return A.Modules.Tell("ahpanel") end
     if not A.UI.ShowAHPanel() then A.Print(L["the AH panel shows at the AH: open the AH first"]) end

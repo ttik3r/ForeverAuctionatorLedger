@@ -3198,6 +3198,7 @@ dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
+dofile("tests/helpers.lua")(A, eq, fresh, NOW)
 dofile("tests/sale_time.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)
@@ -3249,6 +3250,7 @@ dofile("tests/drop_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
 dofile("tests/de_helper.lua")(A, eq, fresh, NOW)
+dofile("tests/services.lua")(A, eq, fresh, NOW)
 dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 dofile("tests/farming.lua")(A, eq, fresh, NOW)
 dofile("tests/place_points.lua")(A, eq, fresh, NOW)
@@ -3262,6 +3264,15 @@ do -- Bindings.xml: loaded by the client from the addon folder, calls a global w
   eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
   local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
   eq(toc:find("Bindings.xml", 1, true), nil, "bindings.xml is not listed in the toc")
+  -- FAL-490: one binding per helper window, named after its key, toggling it through a global Helpers.lua defines
+  local helpers = io.open("ForeverAuctionatorLedger/Source/UI/Helpers.lua"):read("*a")
+  eq(helpers:find("\nfunction AHLedger_ToggleHelper(key)", 1, true) ~= nil, true, "helper toggle global is defined")
+  local n = 0
+  for name, key in x:gmatch('<Binding name="AHLEDGER_HELPER_(%u+)" category="ADDONS">AHLedger_ToggleHelper%("(%l+)"%)</Binding>') do
+    n = n + 1
+    eq(name, key:upper(), "helper binding " .. name .. " toggles its own helper")
+  end
+  eq(n >= 1 and x:find('AHLedger_ToggleHelper("disenchanting")', 1, true) ~= nil, true, "bindings.xml toggles the Disenchanting window")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
@@ -3611,9 +3622,11 @@ end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_FALEDGER1 = true,
-    AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true, AHLedger_MassBuy = true,
+    AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
+    AHLedger_MassBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
-    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true }
+    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true,
+    BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = true, BINDING_NAME_AHLEDGER_HELPER_SERVICES = true }
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
@@ -3717,6 +3730,7 @@ do
               ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, free = 3, t = { bags = 100, mail = 100, free = 100 } } },
       worth = { ["Aldric-"] = { [10] = 50, [11] = 70 }, ["Aldric Stonehand-PvP"] = { [10] = 60, [12] = 5 } },
       gold = { ["Aldric-"] = { [10] = 9 } },
+      enchants = { [7418] = { n = "Enchant Bracer - Minor Health", r = { { 10940, 1 } }, kb = { ["Aldric-"] = true } } },
       settings = { ignoredChars = { ["Aldric-"] = true } },
     }
   end
@@ -3740,6 +3754,8 @@ do
   eq(db.worth["Aldric Stonehand-PvP"][10], 60, "worth keeps max per day")
   eq(db.worth["Aldric Stonehand-PvP"][11], 70, "worth adds missing day")
   eq(db.gold["Aldric Stonehand-PvP"][10], 9, "gold moved")
+  eq(db.enchants[7418].kb["Aldric Stonehand-PvP"], true, "an enchant's knower moved")
+  eq(db.enchants[7418].kb["Aldric-"], nil, "...from the bad key")
   eq(db.settings.ignoredChars["Aldric Stonehand-PvP"], true, "ignoredChars moved")
   eq(db.settings.ignoredChars["Aldric-"], nil, "ignoredChars bad key gone")
   eq(c.sales.char, 1, "sales count")

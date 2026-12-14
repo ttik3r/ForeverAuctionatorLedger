@@ -46,6 +46,15 @@ function R.Profession()
   return nil
 end
 
+-- The skill line id of the open profession (R.ENCHANTING = 333, Enchanting), or nil.
+R.ENCHANTING = 333
+function R.ProfessionID()
+  local TS = C_TradeSkillUI
+  if not (TS and TS.GetBaseProfessionInfo) then return nil end
+  local ok, info = pcall(TS.GetBaseProfessionInfo)
+  return ok and type(info) == "table" and info.professionID or nil
+end
+
 -- Skill of the open profession: cur, max, profession name, or nil. C_TradeSkillUI's base profession,
 -- then its child (expansion) line, then the classic GetTradeSkillLine.
 function R.Skill()
@@ -153,6 +162,7 @@ function R.Scan()
   local db, st = A.DB.Get(), R.state
   db.recipes = db.recipes or {}
   local prof = R.Profession()
+  local enchanting = R.ProfessionID() == R.ENCHANTING
   local skill, maxSkill, skillProf = R.Skill()
   prof = prof or skillProf
   local char = A.Util.Char()
@@ -161,6 +171,11 @@ function R.Scan()
   local i = 1
   local function one(id)
     local rec, info = R.Read(id, TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
+    -- an enchant has no product, so the recipe cache skips it: the Services price list keeps its materials
+    if info and not rec and enchanting then
+      local okS, schematic = pcall(TS.GetRecipeSchematic, id, false)
+      if okS then A.Services.Remember(db, id, schematic, info.name, char, basicType()) end
+    end
     if rec and A.Crafting.Add(db, id, rec, char) then st.lastAdded = st.lastAdded + 1 end
     -- info is the recipe info of a recipe not marked unlearned (R.Read drops those); a failed GetRecipeInfo gives no
     -- info, and a recipe we could not check is not marked known

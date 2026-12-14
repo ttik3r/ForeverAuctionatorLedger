@@ -89,6 +89,12 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
   -- Head: Back, the product, Item details (the peek).
   d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, "compact", function() onBack() end), 80)
   d.peekButton = S.FitWidth(S.Button(f, L["Item details"], 110, "compact", function() if d.row then onPeek(d.row.itemID) end end), 110)
+  -- Guide me (FAL-500): an unlearned recipe's source through Polestar, shown only while it can guide
+  d.guideButton = S.FitWidth(S.Button(f, L["Guide me (Polestar)"], 130, "compact", function()
+    local lw = d.row and d.row.learn
+    if lw then UI.GuideToRecipe(lw.recipeItem) end
+  end), 130)
+  d.guideButton:Hide()
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
 
   -- The five tiles with arrows between them, in reading order.
@@ -213,7 +219,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     self.peekButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y - (headH - 24) / 2)
     self.title:ClearAllPoints()
     self.title:SetPoint("LEFT", self.back, "RIGHT", 12, 0)
-    self.title:SetPoint("RIGHT", self.peekButton, "LEFT", -12, 0)
+    self.guideButton:ClearAllPoints()
+    self.guideButton:SetPoint("TOPRIGHT", self.peekButton, "TOPLEFT", -6, 0)
+    self.title:SetPoint("RIGHT", self.guideButton:IsShown() and self.guideButton or self.peekButton, "LEFT", -12, 0)
     y = y + headH + 6
     -- tiles: as tall as the tallest label and value measure (coin icons run taller than the font), 5 px above and
     -- below, 4 px between
@@ -364,6 +372,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     self.sale:SetText(UI.CraftSaleText(rowData.itemID, bd))
     self.learnMax = 3
     self:SetLearn()
+    self.guideButton:SetShown(rowData.unlearned == true and rowData.learn ~= nil and A.Polestar.CanGuide())
 
     for i, line in ipairs(bd.reagents) do
       local r = row(i)

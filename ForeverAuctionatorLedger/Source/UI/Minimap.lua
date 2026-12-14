@@ -52,6 +52,9 @@ local function create()
         root:CreateButton(L["Ledger"], function() UI.Toggle() end)
         root:CreateButton(L["Disenchant helper"], function() UI.OpenDisenchant() end)
         if A.Modules.On("shopping") then root:CreateButton(L["Shopping list"], function() UI.OpenShopping() end) end
+        for _, h in ipairs(UI.Helpers.Shown()) do -- each helper's own window (UI/Helpers.lua)
+          root:CreateButton(h.label, function() UI.OpenHelperWindow(h.key) end)
+        end
         root:CreateButton(L["Settings"], function() UI.ToggleSettings() end)
       end)
       return

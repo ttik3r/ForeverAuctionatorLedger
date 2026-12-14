@@ -572,16 +572,30 @@ local function countItems(fn)
 end
 
 -- Slot 7 of the trade window is the "will not be traded" slot; an enchantment there means an enchanting service.
+-- Returns the enchantment's text, nil when there is none.
 local function tradeEnchanted(fn)
   local _, _, _, _, _, ench = safe(fn, 7)
-  return A.Util.ReadableString(ench, "trade enchantment") ~= nil and ench ~= ""
+  ench = A.Util.ReadableString(ench, "trade enchantment")
+  return ench ~= "" and ench or nil
+end
+
+-- The player's side holds conjured food or water (Other.CONJURED).
+local function offersConjured()
+  if type(GetTradePlayerItemLink) ~= "function" then return false end
+  for i = 1, 6 do
+    local link = A.Util.ReadableString(safe(GetTradePlayerItemLink, i), "trade item link")
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if id and O.CONJURED[id] then return true end
+  end
+  return false
 end
 
 local function readTrade()
   if not trade.active or trade.active.done then return end
   trade:Money(safe(GetPlayerTradeMoney), safe(GetTargetTradeMoney))
-  trade:Items(countItems(GetTradePlayerItemInfo), countItems(GetTradeTargetItemInfo))
-  if tradeEnchanted(GetTradePlayerItemInfo) or tradeEnchanted(GetTradeTargetItemInfo) then trade:Enchant() end
+  trade:Items(countItems(GetTradePlayerItemInfo), countItems(GetTradeTargetItemInfo), offersConjured())
+  local ench = tradeEnchanted(GetTradePlayerItemInfo) or tradeEnchanted(GetTradeTargetItemInfo)
+  if ench then trade:Enchant(ench) end
 end
 
 -- A lockpick, portal or summon cast of the player tags the trade it belongs to (Other.NewTradeTracker Cast):
@@ -594,6 +608,7 @@ local function onServiceCast(_, unit, _, spellID)
   if snap and (snap.done or t - snap.closedAt > O.WINDOW) then trade.snap, snap = nil, nil end
   if last and t - last.t > O.SERVICE_WINDOW then trade.last, last = nil, nil end
   if not (trade.active or snap or last) then return end
+  if trade.active and A.Services.IsEnchant(spellID) then trade:Spell(spellID); return end
   local kind = O.ServiceCast(spellID, A.Util.SpellName)
   if not kind then return end
   if trade:Cast(kind, now()) and A.DB.ready then A.Data.OtherChanged() end

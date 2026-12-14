@@ -173,6 +173,8 @@ SE.NO_CONTROL = {
   activityView = "the Activity page's own view switch",
   farmingView = "the Farming page's own view switch",
   bagsView = "the Bags page's own view switch (Sell action, Stash)",
+  serviceTips = "edited where it is used: the Services helper's Your tip column",
+  servicePost = "edited where it is used: the Services helper's ticks (what Post to Trade posts)",
   bagsWindow = "the Bags page's own change window switch (24h, 72h, 7d)",
   bagsNoPct = "the Bags page's own % chip",
   bagsNoNames = "the Bags page's own person chip (Stash character names)",
@@ -214,6 +216,8 @@ SE.NO_CONTROL = {
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
   shoppingPos = "the Shopping list window's position (drag it; it opens where you left it)",
+  helpersTab = "the Helpers tab's own switch (the helper it shows)",
+  helperWin = "each helper window's position and size (drag it, drag its corner; it opens where you left it)",
   mailGoldPos = "the Take gold button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
@@ -456,7 +460,7 @@ local RESET_WHAT = {
   data = L["Data & backups: price recording"],
 }
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true }
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true, helperWin = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
 -- The marks of what you made (they go and stay with it: watchKindsV says the watch groups were migrated, so without it

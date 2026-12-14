@@ -107,6 +107,7 @@ Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Data/RecipeSources.lua
 Source/Ledger/RecipeSources.lua
+Source/Ledger/Services.lua
 Source/Data/DropSources.lua
 Source/Ledger/DropSources.lua
 Source/Ledger/Farming.lua
@@ -168,6 +169,9 @@ Source/UI/CounterpartiesPanel.lua
 Source/UI/ResultsPanel.lua
 Source/UI/CapitalPanel.lua
 Source/UI/StatsPage.lua
+Source/UI/Helpers.lua
+Source/UI/HelpersDisenchant.lua
+Source/UI/HelpersServices.lua
 Source/UI/LedgerView.lua
 Source/UI/WindowFade.lua
 Source/UI/Window.lua

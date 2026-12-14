@@ -66,7 +66,7 @@ end
 
 -- One global range for every page, seven pages. Old keys map to the closest new one. The saved names are the
 -- new ones (ledger, goldmaking); UI.PAGE_ALIAS keeps the old names opening their pages.
-DB.PAGE_KEYS = { "ledger", "activity", "farming", "market", "bags", "goldmaking", "stats" }
+DB.PAGE_KEYS = { "ledger", "activity", "farming", "market", "helpers", "bags", "goldmaking", "stats" }
 local RANGE_OK = { session = true, today = true, ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
 local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
@@ -333,15 +333,18 @@ local function invCombine(dst, src)
   end
   return dst
 end
--- rec.kb (who knows each recipe) of every cached recipe: to(key) -> the new key or nil. Returns keys moved.
+-- rec.kb (who knows each recipe) of every cached recipe and enchant (Services): to(key) -> the new key or nil.
+-- Returns keys moved.
 local function renameKb(db, to)
   local n = 0
-  for _, rec in pairs(type(db.recipes) == "table" and db.recipes or {}) do
-    local kb = type(rec) == "table" and rec.kb
-    if type(kb) == "table" then
-      local moves = {}
-      for k in pairs(kb) do local m = to(k); if m and m ~= k then moves[#moves + 1] = { k, m } end end
-      for _, m in ipairs(moves) do kb[m[2]] = kb[m[2]] or kb[m[1]]; kb[m[1]] = nil; n = n + 1 end
+  for _, field in ipairs({ "recipes", "enchants" }) do
+    for _, rec in pairs(type(db[field]) == "table" and db[field] or {}) do
+      local kb = type(rec) == "table" and rec.kb
+      if type(kb) == "table" then
+        local moves = {}
+        for k in pairs(kb) do local m = to(k); if m and m ~= k then moves[#moves + 1] = { k, m } end end
+        for _, m in ipairs(moves) do kb[m[2]] = kb[m[2]] or kb[m[1]]; kb[m[1]] = nil; n = n + 1 end
+      end
     end
   end
   return n
@@ -1030,7 +1033,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
@@ -1179,6 +1182,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
+  AHLEDGER_DB.enchants = old.enchants or AHLEDGER_DB.enchants
   AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
   AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
   AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen

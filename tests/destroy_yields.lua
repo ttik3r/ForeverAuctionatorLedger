@@ -23,6 +23,16 @@ return function(A, eq, fresh, NOW)
   eq(D.Record(db, NOW, "mill", 2447, 0, { { 1, 1 } }), nil, "no source quantity, no record")
   local r = D.Record(db, NOW, "mill", 2447, 5, { { 39151, 2 }, { 39151, 1 }, { 39334, 1 } })
   eq(#r.results, 2, "duplicate results merged"); eq(r.results[1][2], 3, "merged quantity")
+  eq(r.char, "Hero-Realm", "the cast names the character who made it")
+  eq(r.v, nil, "no result has a price: no worth then")
+  do -- the worth then: the results' after-cut fair price at the faction AH, floored, priced results only
+    local M, oldFair = A.Market, A.Market.FairPrice
+    M.FairPrice = function(id) return ({ [39151] = 1001 })[id] end
+    local p = D.Record(db, NOW, "mill", 2447, 5, { { 39151, 3 }, { 39334, 1 } })
+    eq(p.v, math.floor(M.AfterCut(3003, "faction")), "v: the priced results after the cut")
+    M.FairPrice = oldFair
+    table.remove(db.destroys)
+  end
   local m = D.Measured(db, "mill:2447")
   eq(m.n, 1, "one cast"); near(m.per[39151], 0.6, "per unit pigment"); near(m.per[39334], 0.2, "per unit second pigment")
   eq(D.Measured(db, "mill:1"), nil, "no casts, no measurement"); eq(D.Measured(db, nil), nil, "nil key")
@@ -52,13 +62,21 @@ return function(A, eq, fresh, NOW)
   eq(D.Measured(db, "de:2:20").n, 5, "five disenchants of one band")
   eq(D.Measured(db, "de:3:20"), nil, "other quality has no data"); eq(D.Measured(db, "de:2:30"), nil, "other band has no data")
 
-  -- Prune: last 200 per key, other keys untouched
+  -- Prune: every cast of the last year is kept; older ones while among the last 200 of their key; other keys untouched
   fresh(); db = A.DB.Get()
-  for i = 1, 210 do D.Record(db, NOW + i, "mill", 2447, 5, { { 39151, 1 } }) end
+  local OLD = NOW - D.YEAR - 1000
+  for i = 1, 210 do D.Record(db, OLD + i, "mill", 2447, 5, { { 39151, 1 } }) end
+  eq(#db.destroys, 210, "casts within a year of the newest are all kept")
   D.Record(db, NOW, "mill", 765, 5, { { 39151, 1 } })
-  eq(#db.destroys, 201, "200 per source kept, others untouched")
+  eq(#db.destroys, 211, "a cast of another key prunes nothing of this one")
+  D.Record(db, NOW, "mill", 2447, 5, { { 39151, 1 } })
+  eq(#db.destroys, 201, "over a year old: the last 200 per source kept, others untouched")
   eq(D.Measured(db, "mill:2447").n, 200, "n capped at 200")
-  eq(db.destroys[1].t, NOW + 11, "oldest dropped")
+  eq(db.destroys[1].t, OLD + 12, "oldest dropped")
+  fresh(); db = A.DB.Get()
+  for i = 1, 250 do D.Record(db, NOW - 300 * 86400 + i, "de", 100, 1, { { 10940, 1 } }, 2, 20) end
+  eq(#db.destroys, 250, "a year of disenchants is kept past 200")
+  eq(D.Prune(db, nil, NOW + 300 * 86400), 50, "a year later the cap applies again")
 
   -- ## Migration: idempotent, old data untouched
   fresh(); db = A.DB.Get(); db.destroys = nil
