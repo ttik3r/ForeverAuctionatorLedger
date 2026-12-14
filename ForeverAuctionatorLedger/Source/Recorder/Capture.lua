@@ -148,6 +148,27 @@ local function versionOf(link)
   return H and H.VersionKey and H.VersionKey(link) or nil
 end
 
+-- Where the player stands: uiMapID and 0-1 map coordinates; nil when the client cannot say (an instance, a map with no
+-- position) or answers with secret values.
+local function playerPoint()
+  local C = C_Map
+  if not (C and C.GetBestMapForUnit and C.GetPlayerMapPosition) then return end
+  local map = safe(C.GetBestMapForUnit, "player")
+  if type(map) ~= "number" or not U.Readable(map) then return end
+  local pos = safe(C.GetPlayerMapPosition, map, "player")
+  if type(pos) ~= "table" or type(pos.GetXY) ~= "function" then return end
+  local x, y = safe(pos.GetXY, pos)
+  if type(x) == "number" and type(y) == "number" and U.Readable(x) and U.Readable(y) then return map, x, y end
+end
+
+-- A loot window of a gather or a kill remembers the spot for its place (Ledger/PlacePoints), out of instances.
+local function notePlace(zone, subzone, inst)
+  local d = db()
+  if not (d and zone and not inst) then return end
+  local map, x, y = playerPoint()
+  if map then A.PlacePoints.Record(d, zone, subzone or "", map, x, y, time()) end
+end
+
 -- Item slots of the open loot window: id, quantity, the source GUID kind, and what the record carries besides
 -- (zone and subzone read now, source GUID, gather kind, the link's version, the mob's level when it is the dead
 -- target, whether the loot is in an instance).
@@ -164,6 +185,7 @@ local function scanLoot()
   local cast = A.Loot.RecentCast(lastCast, now())
   if cast then lastCast = nil elseif windowOpen then cast = lastWinCast end
   windowOpen, lastWinCast = true, cast
+  local spot = false -- a slot of a gather or a kill: the window's place gets this spot
   for i = 1, n do
     local slotType = safe(GetLootSlotType, i)
     if slotType == nil or slotType == itemType then
@@ -186,9 +208,11 @@ local function scanLoot()
           extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast), vk = versionOf(link),
             level = mob and level or nil, inst = inst } }
         lastSource, lastName, lastSourceT, lastFishing, lastWinCast = kind, slots[i].name, now(), fishing, cast
+        if mob or slots[i].extra.gather then spot = true end
       end
     end
   end
+  if spot then notePlace(zone, subzone, inst) end
 end
 
 -- LOOT_READY and LOOT_OPENED both announce one window: the second one only scans when the window changed
