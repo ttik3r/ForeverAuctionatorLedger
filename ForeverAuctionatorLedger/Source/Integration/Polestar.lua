@@ -46,13 +46,13 @@ end
 -- "refused" (SetGuide said no), "missing" (not loaded) or "error" (a call failed). Runs only on the player's click.
 function P.GuideRecipe(itemID)
   if type(itemID) ~= "number" or not A.Util.Readable(itemID) or not P.CanGuide() then return false, "missing" end
-  local ok, guide, why = pcall(Polestar.Lookup.BuildGuide, "recipe", itemID)
+  local ok, guide, why = pcall(function() return Polestar.Lookup.BuildGuide("recipe", itemID) end)
   if not ok then return false, "error" end
   if type(guide) ~= "table" or type(guide.id) ~= "string" then return false, type(why) == "string" and why or "unknown" end
-  local reg, rok, rwhy = pcall(Polestar.RegisterGuide, guide)
+  local reg, rok, rwhy = pcall(function() return Polestar.RegisterGuide(guide) end)
   if not reg then return false, "error" end
   if rok ~= true then return false, type(rwhy) == "string" and rwhy or "error" end
-  local set, sok = pcall(Polestar.Engine.SetGuide, guide.id)
+  local set, sok = pcall(function() return Polestar.Engine.SetGuide(guide.id) end)
   if not set then return false, "error" end
   if sok ~= true then return false, "refused" end
   return true
