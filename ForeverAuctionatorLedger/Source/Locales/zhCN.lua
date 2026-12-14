@@ -3354,4 +3354,12 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Market value under break-even"] = "市场价低于保本价"
   -- Ledger/SniperDetail.lua
   L["Safe price net of the %.0f%% AH cut"] = "扣除 %.0f%% 拍卖行手续费后的稳妥价"
+  -- UI/Tooltip.lua: mob tooltips
+  L["Mobs: what a kill is worth and its best drops"] = "怪物：每次击杀的价值和最佳掉落"
+  L["On a mob you have looted: what a kill gave on average (items at today's value, and coin) and the drops worth the most."] = "你拾取过的怪物：每次击杀的平均收益（物品按今日价值，加上金币）和最值钱的掉落。"
+  L["Mobs: more drops, coin and skinning"] = "怪物：更多掉落、金币和剥皮"
+  L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "怪物的更多掉落、每次击杀的金币，以及剥皮所得。"
+  L["%d kill"] = "%d 次击杀"
+  L["Coin a kill"] = "每次击杀金币"
+  L["%d skinned"] = "剥皮 %d 次"
 end)

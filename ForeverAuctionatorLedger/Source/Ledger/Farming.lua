@@ -26,17 +26,22 @@
 --       assess(itemID) -> info (see Confidence), which gives the row its trend, conf (level) and confRank
 --   Mobs(loot, coins, opts) -> { mob } by gold per kill   coins: coin loot records { t, char, amount, source };
 --       opts: price(itemID, vk). mob = { name, kills, coin, value, perKill, few, level (the newest recorded), zone (where
---       most of its loot was), inst (looted in an instance), drops = { [itemID] = { qty, kills, value } }, runs = { run }
---       oldest first, secs (the runs' time), gph = (coin + value) per hour of it }; run = { start, secs, kills, value (the
---       drops and the coin of its kills), gph }. A run is one character's kills of the mob with no gap over BREAK
---       seconds between two; its time is last - first + PAD, as a gathering trip's.
+--       most of its loot was), inst (looted in an instance), drops = { [itemID] = { qty, kills, value } }, looted (the
+--       same for the corpses' loot alone) and skins (for what skinning them gave, a record with gather "skin"), skinned
+--       (corpses skinned), runs = { run } oldest first, secs (the runs' time), gph = (coin + value) per hour of it };
+--       run = { start, secs, kills, value (the drops and the coin of its kills), gph }. A run is one character's kills of
+--       the mob with no gap over BREAK seconds between two; its time is last - first + PAD, as a gathering trip's.
 --   MobTotals(mobs) -> { value, coin, kills, secs, gph, best (the mob of the most gold per hour with FEW_KILLS kills or
 --       more, or nil) }
 --   Looted(mobs, query, nameOf) -> { { itemID, qty, value } } by value: the drops summed over the mobs, the ones whose
 --       name holds query (when it is not empty)
 --   ItemDrops(mobs, itemID) -> { { mob, n, m, rate, qty, value, perKill } } by rate: the mobs that dropped the item, on n
 --       of their m kills, perKill = the item's value / m
---   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot (kept OWN_TTL seconds while your loot changes)
+--   Pricer(db, now) -> price(itemID, vk)   today's after-cut value of a unit: the AH value (Market.HeldValue), else the
+--       vendor price, else 0; cached per item for the pricer's life
+--   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot (kept OWN_TTL seconds while your loot changes,
+--       OWN_MAX_AGE seconds at most: the drops are priced by Pricer)
+--   OwnMob(db, name, now) -> the mob of that name in the mobs of all your loot (the same build as OwnItemDrops), or nil
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
 --   MaterialKind(classID, subClassID) -> "herb" | "ore" | "skin" | "cloth" | "fish" | "elemental" | nil   the Trade Goods
@@ -275,6 +280,15 @@ local function runsOf(ev)
   return runs
 end
 
+-- One loot record into a mob's drops table; seen: the items already counted for this corpse in that table (a kill counts
+-- once an item in each table: drops, and looted or skins).
+local function addDrop(tbl, seen, id, qty, v)
+  local d = tbl[id]
+  if not d then d = { qty = 0, kills = 0, value = 0 }; tbl[id] = d end
+  d.qty, d.value = d.qty + qty, d.value + v
+  if not seen[id] then seen[id] = true; d.kills = d.kills + 1 end
+end
+
 function F.Mobs(loot, coins, opts)
   opts = opts or {}
   local price = opts.price or function() return 0 end
@@ -282,7 +296,8 @@ function F.Mobs(loot, coins, opts)
   local function mobOf(name)
     local m = byName[name]
     if not m then
-      m = { name = name, kills = 0, coin = 0, value = 0, drops = {}, zones = {}, corpses = {}, times = {}, ev = {} }
+      m = { name = name, kills = 0, coin = 0, value = 0, drops = {}, looted = {}, skins = {}, skinned = 0, zones = {},
+        corpses = {}, times = {}, ev = {} }
       byName[name] = m
       mobs[#mobs + 1] = m
     end
@@ -303,10 +318,14 @@ function F.Mobs(loot, coins, opts)
       m.value = m.value + v
       local ev = evOf(m, c)
       ev.vt[#ev.vt + 1], ev.vv[#ev.vv + 1] = t, v
-      local d = m.drops[r.itemID]
-      if not d then d = { qty = 0, kills = 0, value = 0 }; m.drops[r.itemID] = d end
-      d.qty, d.value = d.qty + qty, d.value + v
-      if not corpse[r.itemID] then corpse[r.itemID] = true; d.kills = d.kills + 1 end
+      addDrop(m.drops, corpse, r.itemID, qty, v)
+      if r.gather == "skin" then
+        if not corpse.s then corpse.s = {}; m.skinned = m.skinned + 1 end
+        addDrop(m.skins, corpse.s, r.itemID, qty, v)
+      else
+        corpse.l = corpse.l or {}
+        addDrop(m.looted, corpse.l, r.itemID, qty, v)
+      end
       if r.zone then m.zones[r.zone] = (m.zones[r.zone] or 0) + 1 end
       if type(r.level) == "number" and (r.t or 0) >= (m.levelT or -1) then m.level, m.levelT = r.level, r.t or 0 end
       if r.inst then m.inst = true end
@@ -421,20 +440,43 @@ function F.ItemDrops(mobs, itemID)
   return out
 end
 
--- The item tooltip's "Dropped by": ItemDrops over the mobs of all your loot. The mobs are built from the whole loot history,
--- so they are kept: for the same data version, and while the version moves (a loot pickup) for OWN_TTL seconds.
+-- Today's after-cut value of a unit: the AH value (Market.HeldValue), else the vendor price (the Farming page, the Ledger
+-- home and the mob tooltip price loot the same way).
+function F.Pricer(db, now)
+  local M, H = A.Market, A.History
+  local cache = {}
+  return function(itemID, vk)
+    local key = vk and M.PriceKey(itemID, vk) or tostring(itemID)
+    local v = cache[key]
+    if v == nil then
+      v = M.HeldValue(key, now, db) or (H and H.VendorPrice and H.VendorPrice(itemID)) or 0
+      cache[key] = v
+    end
+    return v
+  end
+end
+
+-- The item tooltip's "Dropped by" and the mob tooltip: the mobs of all your loot. They are built from the whole loot
+-- history, so they are kept: for the same data version, and while the version moves (a loot pickup) for OWN_TTL seconds;
+-- OWN_MAX_AGE seconds at most, so the drops' values follow the prices.
 F.OWN_TTL = 30
+F.OWN_MAX_AGE = 300
 local own
-function F.OwnItemDrops(db, itemID, now)
-  if not (own and own.db == db and now >= own.t and (own.v == A.Data.version or now - own.t < F.OWN_TTL)) then
+local function ownMobs(db, now)
+  if not (own and own.db == db and now >= own.t and now - own.t < F.OWN_MAX_AGE
+    and (own.v == A.Data.version or now - own.t < F.OWN_TTL)) then
     local coins = {}
     for _, r in ipairs(A.Archive.OtherList(db)) do
       if r.kind == "loot" then coins[#coins + 1] = r end
     end
-    own = { db = db, t = now, v = A.Data.version, mobs = F.Mobs(A.Archive.LootList(db), coins) }
+    local mobs, byName = F.Mobs(A.Archive.LootList(db), coins, { price = F.Pricer(db, now) }), {}
+    for _, m in ipairs(mobs) do byName[m.name] = m end
+    own = { db = db, t = now, v = A.Data.version, mobs = mobs, byName = byName }
   end
-  return F.ItemDrops(own.mobs, itemID)
+  return own
 end
+function F.OwnItemDrops(db, itemID, now) return F.ItemDrops(ownMobs(db, now).mobs, itemID) end
+function F.OwnMob(db, name, now) return ownMobs(db, now).byName[name] end
 
 -- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }.
 local recipeIndex

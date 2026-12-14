@@ -3354,4 +3354,12 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Market value under break-even"] = "Valor de mercado bajo el umbral"
   -- Ledger/SniperDetail.lua
   L["Safe price net of the %.0f%% AH cut"] = "Precio seguro neto de la comisión de la CS del %.0f%%"
+  -- UI/Tooltip.lua: mob tooltips
+  L["Mobs: what a kill is worth and its best drops"] = "Enemigos: lo que vale una muerte y sus mejores botines"
+  L["On a mob you have looted: what a kill gave on average (items at today's value, and coin) and the drops worth the most."] = "En un enemigo que saqueaste: lo que dio una muerte de media (objetos al valor de hoy y monedas) y los botines que más valen."
+  L["Mobs: more drops, coin and skinning"] = "Enemigos: más botines, monedas y desuello"
+  L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "Más botines del enemigo, las monedas por muerte y lo que dio desollarlo."
+  L["%d kill"] = "%d muerte"
+  L["Coin a kill"] = "Monedas por muerte"
+  L["%d skinned"] = "%d desollados"
 end)

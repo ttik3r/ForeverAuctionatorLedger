@@ -3,7 +3,8 @@
 -- the "Ledger" block with rows of market data and our own trade stats. Each Ledger line is Always / Shift / Alt / Ctrl / Off
 -- (settings.tooltip.lines) and is followed as set; the lines left on Always (verdict, what disenchanting gives, sell chance,
 -- market value) are the compact tooltip, the rest shows while holding its key. Every row is a label left and a value right.
--- Line building and the sparkline are pure (tested offline); hooks at the bottom.
+-- Line building and the sparkline are pure (tested offline); hooks at the bottom. A mob's tooltip gets a Ledger block of its
+-- own, the mob lines (unit = true in T.LINES), from your loot of it.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
 -- (Apache-2.0, Anahkas); no code is copied.
 local A = AHLedger
@@ -13,7 +14,7 @@ local IS = A.ItemStats
 local T = {}
 A.Tooltip = T
 
--- Order is the order in the tooltip and in Settings, by topic (T.GROUPS): advice, market, your trades, values, recipes. group
+-- Order is the order in the tooltip and in Settings, by topic (T.GROUPS): advice, market, your trades, values, recipes, mobs. group
 -- is the line's topic, the heading it sits under in Settings; help what the (?) beside it says: what it shows, in one line.
 -- def = the mode with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and
 -- volume), so one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
@@ -23,6 +24,7 @@ T.GROUPS = {
   { key = "trades", label = L["Your trades"] },
   { key = "values", label = L["Values"] },
   { key = "recipes", label = L["Recipes and crates"] },
+  { key = "mobs", label = L["Mobs"] },
 }
 T.LINES = {
   -- advice
@@ -94,6 +96,12 @@ T.LINES = {
     help = L["The profit of one craft, and how many crafts pay back the recipe."], def = "shift" },
   { key = "crate", group = "recipes", label = L["Crates and writs: cheapest fill, gold per Favor or rep"],
     help = L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."], def = "always" },
+  -- mobs: unit tooltips (unit = true), from your own loot (Farming.OwnMob); the item tooltip skips them
+  { key = "mobWorth", group = "mobs", unit = true, label = L["Mobs: what a kill is worth and its best drops"],
+    help = L["On a mob you have looted: what a kill gave on average (items at today's value, and coin) and the drops worth the most."],
+    def = "always" },
+  { key = "mobMore", group = "mobs", unit = true, label = L["Mobs: more drops, coin and skinning"],
+    help = L["More of the mob's drops, the coin a kill gave, and what skinning it gave."], def = "shift" },
 }
 -- Which AH prices the Disenchant materials: where you are (your faction's AH away from the AH), Blackwater, or each material at
 -- the one that nets more (settings.tooltip.deAH).
@@ -547,6 +555,13 @@ local function itemIcon(id)
   if ok and icon then return "|T" .. icon .. ":0|t " end
   return ""
 end
+-- The item's quality colour escape, white when the client does not know it.
+local function qualityColor(id)
+  local ok, q = pcall(C_Item and C_Item.GetItemQualityByID or error, id)
+  local c = ok and q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+  local hex = c and c.hex
+  return hex and (hex:sub(1, 2) == "|c" and hex or "|c" .. hex) or C_WHITE
+end
 local function deAHWord(ah) return ah == "best" and L["best AH"] or ahName(ah) end
 function T.DisenchantLines(d)
   if not (d and d.net and d.source) then return nil end
@@ -556,12 +571,6 @@ function T.DisenchantLines(d)
   local home = U.AH() or "faction"
   if d.ah and d.ah ~= home then src = L["%s, %s"]:format(src, deAHWord(d.ah)) end -- priced at the other AH, or at the better of the two
   local out = { { text = C_GREY .. L["Disenchant"] .. " (" .. src .. ")" .. C_END, right = money(d.net) } }
-  local function qualityColor(id)
-    local ok, q = pcall(C_Item and C_Item.GetItemQualityByID or error, id)
-    local c = ok and q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-    local hex = c and c.hex
-    return hex and (hex:sub(1, 2) == "|c" and hex or "|c" .. hex) or C_WHITE
-  end
   for _, m in ipairs(d.mats or {}) do
     local name = (A.Market.NameOf and A.Market.NameOf(m.id)) or L["item %s"]:format(m.id)
     local color = qualityColor(m.id)
@@ -716,6 +725,60 @@ end
 function builders.recipeWho(S) return T.RecipeWhoText(S.recipe) end
 function builders.recipeProfit(S) return T.RecipeProfitText(S.recipe) end
 
+-- ## Mobs (unit tooltips) -------------------------------------------------------
+-- A mob you looted (Farming.OwnMob): "Per kill" with what a kill gave on average and the kills, the drops worth the most a
+-- kill (icon, name, how often it dropped; its share of a kill's value right), then with mobMore the next drops, the coin a
+-- kill and what skinning gave (the same rows, over the corpses skinned).
+T.MOB_DROPS_SHOWN, T.MOB_DROPS_MORE = 3, 10
+local mobBuilders = {}
+local bestMemo = setmetatable({}, { __mode = "k" }) -- the mob's drops sorted, kept while the mob (one Farming build) lives
+local function bestDrops(m, which)
+  local memo = bestMemo[m]
+  if not memo then memo = {}; bestMemo[m] = memo end
+  if memo[which] then return memo[which] end
+  local out = {}
+  for id, d in pairs(m[which] or {}) do if d.value > 0 then out[#out + 1] = { id = id, d = d } end end
+  table.sort(out, function(a, b)
+    if a.d.value ~= b.d.value then return a.d.value > b.d.value end
+    return a.id < b.id
+  end)
+  memo[which] = out
+  return out
+end
+local function dropRow(id, d, of)
+  local name = (A.Market.NameOf and A.Market.NameOf(id)) or L["item %s"]:format(id)
+  return { text = T.DE_INDENT .. itemIcon(id) .. qualityColor(id) .. name .. C_END .. " " .. lbl(pctText(d.kills / of * 100)),
+    right = money(U.Round(d.value / of)) }
+end
+
+function T.MobWorthText(m)
+  if not (m and m.kills > 0) then return nil end
+  local kills = (m.kills == 1 and L["%d kill"] or L["%d kills"]):format(m.kills)
+  local out = { row(L["Per kill"], money(U.Round(m.perKill)) .. " " .. lbl("(" .. kills .. ")")) }
+  local best = bestDrops(m, "looted")
+  for i = 1, math.min(#best, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(best[i].id, best[i].d, m.kills) end
+  return out
+end
+
+function T.MobMoreText(m)
+  if not (m and m.kills > 0) then return nil end
+  local out = {}
+  local best = bestDrops(m, "looted")
+  for i = T.MOB_DROPS_SHOWN + 1, math.min(#best, T.MOB_DROPS_MORE) do out[#out + 1] = dropRow(best[i].id, best[i].d, m.kills) end
+  if #best > T.MOB_DROPS_MORE then
+    out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(#best - T.MOB_DROPS_MORE)), right = "" }
+  end
+  if m.coin > 0 then out[#out + 1] = row(L["Coin a kill"], money(U.Round(m.coin / m.kills))) end
+  local skins = (m.skinned or 0) > 0 and bestDrops(m, "skins") or {}
+  if #skins > 0 then
+    out[#out + 1] = row(L["Skinning"], lbl("(" .. L["%d skinned"]:format(m.skinned) .. ")"))
+    for i = 1, math.min(#skins, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(skins[i].id, skins[i].d, m.skinned) end
+  end
+  return #out > 0 and out or nil
+end
+function mobBuilders.mobWorth(m) return T.MobWorthText(m) end
+function mobBuilders.mobMore(m) return T.MobMoreText(m) end
+
 -- Is a line with this mode shown with these modifiers held? mods: { shift, alt, ctrl } (true alone: Shift).
 function T.Visible(mode, mods)
   if mode == "always" then return true end
@@ -743,13 +806,15 @@ end
 -- content are hidden. With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry; on
 -- its own line its row also takes the runner-up in its right column, when that line is shown (it has no row then).
 -- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil, shift: whether Shift is held, or { shift, alt, ctrl }.
-function T.BuildLines(S, Mk, cfg, shift, now)
+-- unit: the mob lines instead (S is the Farming mob, Mk nil).
+function T.BuildLines(S, Mk, cfg, shift, now, unit)
   local out, need = {}, {}
   local merged -- the runner-up is in the verdict row
+  local from = unit and mobBuilders or builders
   for _, l in ipairs(T.LINES) do
     local mode = cfg.lines[l.key] or l.def
-    if mode ~= "off" and not (l.key == "runnerUp" and merged) then
-      local text = builders[l.key](S, Mk, cfg, now)
+    if mode ~= "off" and (l.unit or false) == (unit or false) and not (l.key == "runnerUp" and merged) then
+      local text = from[l.key](S, Mk, cfg, now)
       if text then
         if not T.Visible(mode, shift) then need[mode] = true
         elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
@@ -883,8 +948,9 @@ function T.Sample(now)
 end
 
 -- Add the block to a tooltip, under a blank line. Returns true when something was added.
-function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
-  local lines = T.BuildLines(S, Mk, cfg, shift, now)
+-- unit: S is a Farming mob (the mob lines).
+function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit)
+  local lines = T.BuildLines(S, Mk, cfg, shift, now, unit)
   if #lines == 0 and not lines.header then return false end
   tooltip:AddLine(" ")
   tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header and lines.header.text or "")
@@ -916,6 +982,8 @@ local lastDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the las
 local pending = setmetatable({}, { __mode = "k" }) -- tooltips waiting for the block: the post call's data (false: none)
 local onUpdateHooked = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
+local mobDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the mob lines
+local mobSeen = setmetatable({}, { __mode = "k" }) -- tooltip -> the unit of a mob of yours it shows (a key re-fills it)
 -- Frame (GetTime) and item id of the last deferred block, and the item id whose block goes on at once: its owner
 -- re-set the tooltip in the same frame the deferred block went on, so a deferred block would never be drawn.
 local addedT, addedID, refill = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
@@ -976,14 +1044,14 @@ end
 
 local function onCleared(self)
   if done[self] and addedT[self] ~= nil and GetTime and addedT[self] == GetTime() then refill[self] = addedID[self] end
-  done[self] = nil; lastDone[self] = nil; pending[self] = nil
+  done[self] = nil; lastDone[self] = nil; pending[self] = nil; mobDone[self] = nil; mobSeen[self] = nil
 end
 
 function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
   pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", onCleared)
-  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil end)
+  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil; mobSeen[self] = nil end)
 end
 
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
@@ -1177,6 +1245,30 @@ local function hookAuctionator()
   A.History.HookAuctionTip(safeAuctionTip)
 end
 
+-- A unit tooltip: the mob lines when the unit is a mob you looted (by its name, Farming.OwnMob). Players and their pets get
+-- none.
+local function processUnit(tooltip)
+  if not A.DB.ready or not A.Modules.On("tooltip") or mobDone[tooltip] then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() or not tooltip.GetUnit then return end
+  local name, unit = tooltip:GetUnit()
+  if not (readable(name) and readable(unit) and type(name) == "string" and type(unit) == "string") then return end
+  local player = (UnitIsPlayer and UnitIsPlayer(unit)) or (UnitPlayerControlled and UnitPlayerControlled(unit))
+  if not readable(player) or player then return end
+  trackLifecycle(tooltip)
+  local now = time()
+  local mob = A.Farming.OwnMob(A.DB.Get(), name, now)
+  if not mob then return end
+  mobSeen[tooltip] = unit
+  local mods = { shift = IsShiftKeyDown and IsShiftKeyDown() or false, alt = IsAltKeyDown and IsAltKeyDown() or false,
+    ctrl = IsControlKeyDown and IsControlKeyDown() or false }
+  if T.AddBlock(tooltip, mob, nil, T.Config(), mods, now, true) then
+    mobDone[tooltip] = true
+    if tooltip.Show then tooltip:Show() end
+  end
+end
+T.ProcessUnit = processUnit
+local safeUnit = guarded(processUnit)
+
 function T.Install()
   pcall(hookAuctionator)
   local ok = pcall(function()
@@ -1187,6 +1279,7 @@ function T.Install()
         safeLastTrades(tooltip, data)
         deferProcess(tooltip, data)
       end)
+      if Enum.TooltipDataType.Unit then TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, safeUnit) end
       T.hooked = "processor"
       if Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
         TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
@@ -1202,16 +1295,24 @@ function T.Install()
           T.hooked = "script"
         end
       end
+      if GameTooltip and GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipSetUnit") then
+        GameTooltip:HookScript("OnTooltipSetUnit", safeUnit)
+      end
     end
   end)
   if not ok then T.hooked = nil end
 end
 
 -- Holding or releasing Shift, Alt or Ctrl rebuilds the shown item tooltip. RefreshData only:
--- RebuildFromTooltipInfo threw errors on Forever.
+-- RebuildFromTooltipInfo threw errors on Forever. A mob's tooltip is set again (SetUnit), which every client has.
 local function refreshShown()
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
   if not A.Modules.On("tooltip") then return end
+  local unit = mobSeen[GameTooltip]
+  if unit then
+    if GameTooltip.SetUnit then pcall(GameTooltip.SetUnit, GameTooltip, unit) end
+    return
+  end
   if ownTip[GameTooltip] ~= nil and not T.Config().listRows then return end
   local isItem = false
   pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)

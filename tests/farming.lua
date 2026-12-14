@@ -168,6 +168,21 @@ return function(A, eq, fresh, NOW)
     eq(shared.kills, 1, "one corpse, one kill"); eq(#shared.runs, 1, "only the first looter's run")
   end
 
+  -- ## skinning: what a skinned corpse gave goes to skins, its loot to looted; drops keep both
+  do
+    local function k(t, id, guid, gather, qty)
+      return rec(t, id, { source = "mob", name = "Wolf", guid = guid, gather = gather or false, qty = qty })
+    end
+    local loot = { k(0, 1, "a"), k(1, 2, "a", "skin", 2), k(30, 1, "b"), k(31, 2, "b", "skin"), k(60, 1, "c"), k(90, 2, "d") }
+    local wolf = F.Mobs(loot, {}, { price = price })[1]
+    eq(wolf.kills, 4, "four corpses"); eq(wolf.skinned, 2, "two of them skinned")
+    eq(wolf.skins[2].kills, 2, "skins: the item on both skinned corpses"); eq(wolf.skins[2].qty, 3, "skins: 2 + 1")
+    near(wolf.skins[2].value, 3 * price(2), "skins: valued"); eq(wolf.skins[1], nil, "the loot is not a skin")
+    eq(wolf.looted[1].kills, 3, "looted: item 1 on three corpses"); eq(wolf.looted[2].kills, 1, "looted: item 2 dropped once")
+    eq(wolf.drops[2].kills, 3, "drops: item 2 from any corpse"); eq(wolf.drops[2].qty, 4, "drops: skinned and looted")
+    near(wolf.value, 3 * price(1) + 4 * price(2), "the mob's value has both")
+  end
+
   -- ## best mob: the highest gold per hour among mobs with FEW_KILLS kills or more
   do
     local loot, coins = {}, {}
