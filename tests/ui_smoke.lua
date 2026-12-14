@@ -8161,7 +8161,7 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
--- FAL-490: the Helpers tab in both modes, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
+-- FAL-490: the Helpers tab in Ledger mode, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
 -- the range and the character picked in Filters; Pop out opens the same helper in its own window, which Escape, its close
 -- button, the slash command, the key binding, the minimap menu and the Disenchant helper's History button reach too.
 do

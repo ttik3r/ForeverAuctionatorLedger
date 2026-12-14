@@ -107,8 +107,9 @@ function D.Record(db, t, method, srcItemID, srcQty, results, quality, ilvl)
     end
   end
   if #list == 0 then return nil end
+  local ok, v = pcall(worth, list, t) -- the loot handler records this: a price lookup that raises leaves v out
   local rec = { t = t, method = method, srcItemID = srcItemID, srcQty = srcQty, results = list,
-    char = U.Char(), v = worth(list, t) }
+    char = U.Char(), v = ok and v or nil }
   if method == "de" then
     if type(quality) == "number" then rec.q = quality end
     if type(ilvl) == "number" then rec.il = ilvl end
@@ -205,9 +206,10 @@ D.MeasuredAllCached = measuredAllCached
 -- ## Disenchant history (the Helpers tab's Disenchanting helper, FAL-490) -----------------------------------------
 
 -- The disenchants since startT (nil: all) by char (nil: every character; a cast without char counts only there),
--- valued at the faction AH after the cut: { n, got, now, oldPriced, items = { [srcItemID] = { times, got } },
--- mats = { [itemID] = { qty, now } } }. got: what the results were worth then (v), or now for a cast recorded
--- before v was (oldPriced counts those); now: what the materials are worth today, Σ mats[].now. Kept while the
+-- valued at the faction AH: { n, got, now, oldPriced, items = { [srcItemID] = { times, got } },
+-- mats = { [itemID] = { qty, now } } }. got: what the results were worth then (v; 0 for a cast with char but no v,
+-- none of its results priced then), or now for a cast recorded before char and v were (oldPriced counts those); now:
+-- what the materials are worth today, Σ mats[].now. Kept while the
 -- list, its length and last cast, the range, the character and the second are the same. Read-only for callers.
 local historyMemo = setmetatable({}, { __mode = "k" })
 
@@ -229,7 +231,7 @@ function D.History(db, startT, char, now)
   local H = { n = 0, got = 0, now = 0, oldPriced = 0, items = {}, mats = {} }
   for _, r in ipairs(list) do
     if r.method == "de" and (not startT or (tonumber(r.t) or 0) >= startT) and (not char or r.char == char) then
-      local got = r.v
+      local got = r.v or (r.char and 0)
       if not got then
         got = worth(r.results, now) or 0
         H.oldPriced = H.oldPriced + 1
