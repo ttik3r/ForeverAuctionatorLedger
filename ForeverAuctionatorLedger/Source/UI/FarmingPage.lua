@@ -1,9 +1,10 @@
 -- Farming page (FAL-285, FAL-71, FAL-441), a Ledger-mode tab: what your own loot says about farming, and what the
 -- materials sell for, in three views.
 --   Gathering: four tiles (gathers, value got, gold per hour, best place), the places (zones, the arrow opens their
---     subzones) by gold per hour, and the selected place's detail: gold per hour per trip, six figures and the tabs
---     Items got, Trips and What to gather (price, sold a day, 7d trend, per day and a Confidence, high, medium or low;
---     low rows are dimmed, the tooltip gives the reasons). Chips pick one gather kind.
+--     subzones; after a click, the arrow keys and Enter walk them) by gold per hour, and the selected place's detail: gold
+--     per hour per trip, six figures and the tabs Items got, Trips and What to gather (price, sold a day, 7d trend, per
+--     day and a Confidence, high, medium or low; low rows are dimmed, the tooltip gives the reasons). Chips pick one
+--     gather kind.
 --   Mobs & Drops: four tiles (looted, coin, gold per hour, best mob), Where to farm (the mobs by gold per hour, Open
 --     world) over Find loot (what you looted, searched by name; with the Classic drop data, items you never looted),
 --     and the detail of the picked mob (its loot and its runs) or item (who drops it, you and Classic data).
@@ -394,6 +395,7 @@ function UI.CreateFarmingPage(parent, ctx)
     onSort = function() page:Refresh() end, ownMenu = true,
     onClick = function(d, button, row)
       if button == "RightButton" then return placeMenu(row, d) end
+      page.keyIntent = true
       page:Select(d.place.zone, d.sub and d.place.subzone or nil)
     end,
     isSelected = function(d)
@@ -765,6 +767,44 @@ function UI.CreateFarmingPage(parent, ctx)
     places:RefreshSelection()
     self:RefreshDetail()
   end
+
+  -- ## Keys: after a click on a place, Up and Down pick the row above or below (held at the first and last), Right opens
+  -- the selected zone, Left closes it (on a subzone: back to its zone) and Enter opens or closes it. Any other key, or one
+  -- with nothing to do there, goes to the game, as do all of them while typing, after Escape, with the mouse off the
+  -- page or in another view.
+  local function selRow()
+    local s = page.sel
+    if not s then return nil end
+    for i, r in ipairs(places.rows or {}) do
+      if r.place.zone == s.zone and (r.sub and r.place.subzone or nil) == s.sub then return i, r end
+    end
+  end
+  f:HookScript("OnHide", function() page.keyIntent = nil end)
+  UI.SetKeyboard(f, true)
+  f:SetScript("OnKeyDown", function(self, key)
+    local typing = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
+    if key == "ESCAPE" or typing or not self:IsMouseOver() or page.view ~= "gathering" then page.keyIntent = nil end
+    local at, r
+    if page.keyIntent then at, r = selRow() end
+    local move = at and ((key == "UP" and -1) or (key == "DOWN" and 1))
+    local zone = r and r.place.zone
+    local back = r and r.sub and key == "LEFT"
+    local toggle = r and not r.sub and #r.place.subs > 0
+      and (key == "ENTER" or (key == "RIGHT" and not page.open[zone]) or (key == "LEFT" and page.open[zone]))
+    local handled = move or back or toggle
+    if not UI.SetPropagate(self, not handled) or not handled then return end
+    if move then
+      local rows = places.rows
+      local n = rows[math.max(1, math.min(#rows, at + move))]
+      if n ~= r then page:Select(n.place.zone, n.sub and n.place.subzone or nil) end
+    elseif back then
+      page:Select(zone)
+    else
+      page:Toggle(zone)
+    end
+    local s = page.sel
+    places:ScrollTo(function(row) return row.place.zone == s.zone and (row.sub and row.place.subzone or nil) == s.sub end)
+  end)
 
   -- The data of the range, character filter and gather kind. A pick (those, or UI.ChangedNow) rebuilds it at once; new
   -- records only every REBUILD seconds while the page shows, since a loot pickup changes the data while farming and
