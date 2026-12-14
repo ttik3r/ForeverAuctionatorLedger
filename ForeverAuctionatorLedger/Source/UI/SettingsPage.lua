@@ -19,7 +19,7 @@ local Q, IS, T, M = A.Query, A.ItemStats, A.Tooltip, A.Market
 
 local DEFAULT_W = 500 -- body width before the first layout
 local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 24, 14
-local SEARCH_W = 170 -- the search box in the heading
+local SEARCH_W, SEARCH_MIN = 170, 120 -- the search box in the heading, and its width on a narrow page
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local DIM = 0.45 -- alpha of settings that do nothing while their module is off
 
@@ -2464,10 +2464,18 @@ function UI.CreateSettingsPage(parent, ctx)
     end
   end
 
+  -- The search box gives up width (down to SEARCH_MIN) when the title would not fit beside it: a narrow page, as with
+  -- the tooltip preview docked over its right part.
+  local function fitSearch()
+    local tw = title.GetUnboundedStringWidth and title:GetUnboundedStringWidth() or title:GetStringWidth()
+    local room = math.floor((right:GetWidth() or 0) - 2 * PAD - 8 - math.ceil(tw or 0))
+    search:SetWidth(math.max(SEARCH_MIN, math.min(SEARCH_W, room)))
+  end
   -- Place the rows of the selected section again (after a refresh, a text size or a skin change).
   function page.layout()
     local sec = page.secs[page.section]
     if not sec then return end
+    fitSearch()
     local w = math.floor(scroll:GetWidth() or 0)
     if w <= 0 then w = DEFAULT_W end
     content:SetWidth(w)

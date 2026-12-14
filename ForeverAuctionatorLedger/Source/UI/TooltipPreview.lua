@@ -404,11 +404,23 @@ local function build()
   local function layout()
     dress()
     local w = WIDTH - 2 * S.Metric("winPad") - 2 * PAD
-    local bw = math.floor((w - 8) / 3)
+    -- each segment fits its label ("Без клавиши" is longer than Shift and Alt); the room left is shared out evenly
+    local need, sum = {}, 0
     for i, b in ipairs(tabs) do
+      local fs = b.fs
+      local tw = fs and (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()) or 0
+      need[i] = math.ceil(tw or 0) + 16
+      sum = sum + need[i]
+    end
+    local gaps = 4 * (#tabs - 1)
+    local extra = math.floor((w - gaps - sum) / #tabs)
+    local x = PAD
+    for i, b in ipairs(tabs) do
+      local bw = extra >= 0 and need[i] + extra or math.floor((w - gaps) / #tabs)
       b:SetWidth(bw)
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", body, "TOPLEFT", PAD + (i - 1) * (bw + 4), -PAD)
+      b:SetPoint("TOPLEFT", body, "TOPLEFT", x, -PAD)
+      x = x + bw + 4
     end
     local y = PAD + tabs[1]:GetHeight() + 6
     for i, b in ipairs(sampleButtons) do

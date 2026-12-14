@@ -179,7 +179,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Modules"] = "Модули"
   L["Turn pages, Goblinomics tools and the add-ons around the game on or off."] = "Включение и отключение страниц, инструментов Goblinomics и дополнений в игре."
   L["Tooltips"] = "Подсказки"
-  L["Build the Ledger block on item tooltips."] = "Настройте блок Журнала в подсказках предметов."
+  L["Build the Ledger block on item tooltips."] = "Блок Журнала в подсказках предметов."
   L["Chat & alerts"] = "Чат и оповещения"
   L["Mail warning and summary, price checks and debug messages."] = "Предупреждение о почте и сводка, проверки цен и отладочные сообщения."
   L["Sniper, Deals, Crafts, Plan, Vendor and the AH panel."] = "Снайпер, Сделки, Ремесло, План, Торговец и панель аукциона."
