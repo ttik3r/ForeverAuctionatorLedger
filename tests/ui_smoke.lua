@@ -252,6 +252,12 @@ local function pickEntry(f, what, text)
   if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
   return e
 end
+local function zoneName0(z) return (z and z ~= "") and z or "Unknown zone" end
+local function chatFrom0(n)
+  local out = {}
+  for i = n + 1, #PG.chat do out[#out + 1] = PG.chat[i]; PG.chatSeen = PG.chatSeen or {}; PG.chatSeen[PG.chat[i]] = true end
+  return table.concat(out, "\n")
+end
 local function checkItemMenu(f, what, itemID, o)
   o = o or {}
   o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
@@ -526,6 +532,54 @@ do
       srow:GetScript("OnEnter")(srow)
       check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
       GameTooltip:Hide()
+    end
+    do -- FAL-506: Guide me there on a place row, only with Polestar's Nav API and a recorded point for the place
+      local GUIDE_THERE = "Guide me there (Polestar)"
+      local PP, d = A.PlacePoints, A.DB.Get()
+      local zonePlace = zrow._pgData.place
+      local subPlace = srow and srow._pgData.place
+      local function zoneRow() return rowWhere(function(x) return x.place ~= nil and not x.sub and x.place.zone == zonePlace.zone end) end
+      local function subRow() return rowWhere(function(x) return x.sub == true and x.place.zone == subPlace.zone and x.place.subzone == subPlace.subzone end) end
+      local function menuOf(row, what)
+        local es = rightClickMenu(row, what)
+        return es
+      end
+      local sent
+      local function nav(taken)
+        Polestar = { API = { version = 1 }, Nav = { API = { version = 1, Navigate = function(...) sent = { ... }; return taken end } } }
+      end
+      d.placePoints = {}
+      Polestar = nil
+      check(not menuEntry(menuOf(zoneRow(), "zone row"), GUIDE_THERE), "no Polestar: a place row's menu has no Guide me there")
+      PG.closeMenu()
+      nav(true)
+      check(not menuEntry(menuOf(zoneRow(), "zone row (Polestar)"), GUIDE_THERE), "no point for the place: no Guide me there")
+      PG.closeMenu()
+      PP.Record(d, subPlace.zone, subPlace.subzone, 1429, 0.42, 0.65, NOW)
+      sent = nil
+      local e = menuEntry(menuOf(subRow(), "subzone row (point)"), GUIDE_THERE)
+      check(e, "a subzone with a point offers Guide me there")
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(sent and sent[1] == "ForeverAuctionatorLedger" and sent[2] == 1429 and sent[3] == 0.42 and sent[4] == 0.65
+        and sent[5] == zoneName0(subPlace.zone) .. " \194\187 " .. (subPlace.subzone ~= "" and subPlace.subzone or "No subzone"), "Guide me there sets Polestar's arrow on the point")
+      sent = nil
+      e = menuEntry(menuOf(zoneRow(), "zone row (a subzone's point)"), GUIDE_THERE)
+      check(e, "the zone row offers it from its newest subzone's point")
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(sent and sent[2] == 1429 and sent[5] == zoneName0(zonePlace.zone), "...titled with the zone")
+      nav(false)
+      local n = #PG.chat
+      e = menuEntry(menuOf(zoneRow(), "zone row (refused)"), GUIDE_THERE)
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(chatFrom0(n):find("Polestar would not set its arrow", 1, true), "an arrow Polestar refuses says so in chat")
+      Polestar = { API = { version = 1 }, Nav = { API = { version = 2, Navigate = function() sent = true end } } }
+      check(not menuEntry(menuOf(zoneRow(), "zone row (Nav v2)"), GUIDE_THERE), "another Nav API version: no Guide me there")
+      PG.closeMenu()
+      Polestar, d.placePoints = nil, {}
+      checkNoErrors("farming guide me there")
     end
     -- a long place name at the smallest window and the normal text size: Where shows it whole and the other columns
     -- keep their text (Each, then From, hides rather than cut: the list's dropAnySize); What, the item, abbreviates by design
