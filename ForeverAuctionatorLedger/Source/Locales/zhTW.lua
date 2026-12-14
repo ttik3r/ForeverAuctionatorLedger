@@ -1650,8 +1650,6 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Speed"] = "速度"
   -- UI/MarketResults.lua
   L["24h"] = "24小時"
-  L["Trend"] = "趨勢"
-  L["Price change over the range"] = "該時間範圍內的價格變化"
   L["Sales minus the AH cut and deposits lost"] = "銷售額減去拍賣行抽成和損失的押金"
   L["Trade goods"] = "商品"
   L["Armor"] = "護甲"
@@ -1693,9 +1691,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Pin to watchlist"] = "釘選到關注清單"
   -- Market search filters, columns and category tree (FAL-448)
   L["iLvl"] = "裝等"
-  L["vs"] = "對比"
   L["Market value: the 14-day median of the daily prices"] = "市場價：每日價格的 14 天中位數"
-  L["The price now against the market value: green below it, red above"] = "目前價格與市場價對比：綠色低於，紅色高於"
   L["Units on the AH at the latest scan"] = "最近一次掃描時拍賣行的數量"
   L["Level %s"] = "等級 %s"
   L["iLvl %s"] = "裝等 %s"
@@ -3406,4 +3402,9 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Card when you loot a valuable drop"] = "拾取貴重掉落時顯示卡片"
   L["Valuable from"] = "貴重下限"
   L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "價值達到或超過此金額的掉落會顯示卡片：按今日拍賣場扣除手續費後的價值計算數量，否則按商人售價。"
+  L["The item. Click a header to sort the list by it."] = "物品。點擊表頭可依該欄排序。"
+  L["The price now, from the latest scan"] = "目前價格，來自最近一次掃描"
+  L["Price change against the last priced day before it"] = "與上一個有價格的日期相比的價格變化"
+  L["Price change over the range: green up, red down"] = "所選範圍內的價格變化：綠色上漲，紅色下跌"
+  L["Units you sold over the range"] = "所選範圍內你售出的數量"
 end)

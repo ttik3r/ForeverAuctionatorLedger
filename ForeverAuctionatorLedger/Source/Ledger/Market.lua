@@ -1186,12 +1186,6 @@ function M.RowLevel(item, fact)
   return lvl and lvl > 0 and lvl or nil
 end
 
--- Price against the normal price as a percent ( -12.5 = 12.5% under), nil without both.
-function M.VsNormal(price, normal)
-  if type(price) ~= "number" or type(normal) ~= "number" or price <= 0 or normal <= 0 then return nil end
-  return (price / normal - 1) * 100
-end
-
 -- What the Usable filter means: the character's level is at least the item's required level, and armor is a type the
 -- class wears (cloth to plate by class, class-only shields, librams, idols, totems and sigils; cloaks and jewelry are for
 -- everyone). Classic rules: warriors and paladins wear mail until HEAVY_ARMOR_LEVEL and plate from it, hunters and shamans

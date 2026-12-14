@@ -128,6 +128,7 @@ function UI.CreateMarketView(parent, ctx)
   mv.pane = "groups"  -- the filters pane's view: "groups" or "filters" (not saved)
   mv.catOpen = {}     -- item classes open in the category tree (not saved)
   mv.sortKey, mv.sortAsc = s0.marketSort, s0.marketSortAsc == true
+  if mv.sortKey == "vs" then mv.sortKey, s0.marketSort = nil, nil end -- the vs Market column is gone
   mv.sel = s0.marketSel
 
   -- ## Panes ---------------------------------------------------------------------

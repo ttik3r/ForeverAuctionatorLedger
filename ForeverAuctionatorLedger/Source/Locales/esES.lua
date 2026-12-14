@@ -1650,8 +1650,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Speed"] = "Velocidad"
   -- UI/MarketResults.lua
   L["24h"] = "24h"
-  L["Trend"] = "Tendencia"
-  L["Price change over the range"] = "Cambio de precio en el rango"
   L["Sales minus the AH cut and deposits lost"] = "Ventas menos la comisión de la CS y los depósitos perdidos"
   L["Trade goods"] = "Objetos comerciables"
   L["Armor"] = "Armadura"
@@ -1693,9 +1691,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Pin to watchlist"] = "Fijar en seguimiento"
   -- Market search filters, columns and category tree (FAL-448)
   L["iLvl"] = "NObj"
-  L["vs"] = "vs"
   L["Market value: the 14-day median of the daily prices"] = "Valor de mercado: la mediana de 14 días de los precios diarios"
-  L["The price now against the market value: green below it, red above"] = "El precio de ahora frente al valor de mercado: verde por debajo, rojo por encima"
   L["Units on the AH at the latest scan"] = "Unidades en la SA en el último escaneo"
   L["Level %s"] = "Nivel %s"
   L["iLvl %s"] = "NObj %s"
@@ -3406,4 +3402,9 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Card when you loot a valuable drop"] = "Tarjeta al saquear un botín valioso"
   L["Valuable from"] = "Valioso desde"
   L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "Un botín que valga esto o más recibe una tarjeta: su cantidad al valor de hoy en la CS tras la comisión, o si no, su precio de vendedor."
+  L["The item. Click a header to sort the list by it."] = "El objeto. Pulsa una cabecera para ordenar la lista por ella."
+  L["The price now, from the latest scan"] = "El precio de ahora, del último escaneo"
+  L["Price change against the last priced day before it"] = "Cambio de precio frente al último día con precio anterior"
+  L["Price change over the range: green up, red down"] = "Cambio de precio en el rango: verde sube, rojo baja"
+  L["Units you sold over the range"] = "Unidades que vendiste en el rango"
 end)
