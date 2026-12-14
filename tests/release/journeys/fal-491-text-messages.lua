@@ -73,7 +73,7 @@ return {
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
     P.hover(panel.gob)
-    P.expect(tipText(P) == ABOUT, "the AH panel's switch says the same sentence", tipText(P))
+    P.expect(("\n" .. tipText(P) .. "\n"):find("\n" .. ABOUT .. "\n", 1, true), "the AH panel's switch says the same sentence", tipText(P))
     P.unhover()
     P.ah(false)
     P.escape()

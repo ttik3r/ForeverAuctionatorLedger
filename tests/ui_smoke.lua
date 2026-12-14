@@ -11357,7 +11357,7 @@ do
     checkNoErrors("last scan")
   end
 
-  -- Auction House panel: the header switch, the Bags tab in both modes and no advice in Ledger mode
+  -- Auction House panel: the goblin tab switch, the Bags tab in both modes and no advice in Ledger mode
   do
     local U_ = A.UI
     PG.setMode("ah"); tickSeconds(1)
@@ -11365,11 +11365,12 @@ do
     check(panel and panel:IsShown(), "AH panel not shown for the mode checks")
     if panel then
       A.Mode.Set(true); tickSeconds(0.2)
-      check(panel.gob:GetChecked() and panel.tabs[1]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
+      check(panel.gob:GetChecked() and panel.gob.sel:IsShown() and panel.tabs[1]:IsShown(), "AH panel: Goblinomics on shows the goblin tab lit and the Bags tab")
       click(panel.tabs[1], "AH Bags tab"); tickSeconds(0.3)
       check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
+      check(panel.gob:IsShown() and not panel.gob.sel:IsShown(), "AH panel: the goblin tab should show, unlit, in Ledger mode")
       check(panel.tabs[1]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
       do -- top to bottom: Bags, Recent, Undercut (FAL-411)
         local _, yb = panel.tabs[1]:GetRect()
@@ -11539,8 +11540,7 @@ do
         local where = "AH panel " .. skin .. " tab " .. tabKey
         checkNoErrors(where)
         local pr = rect(panel)
-        local boxes = { { "Goblinomics", panel.gob }, { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule },
-          { "section", panel.section } }
+        local boxes = { { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule }, { "section", panel.section } }
         if panel.open.isTab then
           -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
           local r = rect(panel.open)
@@ -11551,7 +11551,10 @@ do
         if panel.TitleText then table.insert(boxes, 1, { "title", panel.TitleText }) end
         -- the tabs hang off the right edge, top to bottom within the panel's height, apart from each other
         local tabRects = {}
-        for _, t in ipairs(panel.tabs) do
+        local side = {}
+        for _, t in ipairs(panel.tabs) do side[#side + 1] = t end
+        side[#side + 1] = panel.gob
+        for _, t in ipairs(side) do
           if t:IsShown() then
             local r = rect(t)
             check(r and r[1] >= pr[3] - 2 and r[2] >= pr[2] - 1 and r[4] <= pr[4] + 1, where .. ": tab " .. t.text .. " does not hang off the right edge")
@@ -11584,8 +11587,6 @@ do
         end
         local sec = panel.section
         check(sec.name:GetStringWidth() + 6 + sec.desc:GetStringWidth() <= sec:GetWidth() + 0.5, where .. ": the header text is clipped")
-        check(panel.gob.fs:GetStringWidth() + 24 <= panel.gob:GetWidth() + 1, where .. ": the Goblinomics label is clipped")
-        check(panel.gob:GetHeight() >= math.ceil(select(2, panel.gob.fs:GetFont()) or 11), where .. ": the Goblinomics switch is too short for its text")
       end
     end
     click(panel.tabs[2], "AH panel Recent"); A.UI.AHPanelSelect(nil)
