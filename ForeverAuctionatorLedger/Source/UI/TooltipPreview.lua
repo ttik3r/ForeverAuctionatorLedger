@@ -113,7 +113,7 @@ local function worn()
   end
 end
 
-local function fixed(id) return { id = id, link = linkOf(id) } end
+local function fixed(id) return { id = id, link = linkOf(id), fixed = true } end
 
 -- The samples: BoE, Soulbound, Light Leather, Recipe.
 function TP.FindSamples()
@@ -141,10 +141,24 @@ end
 
 -- ## Drawing ----------------------------------------------------------------------
 
+-- The item still in the bag slot or worn slot it was found in; else nil, and the sample falls back to its link.
+local function stillThere(s)
+  if s.bag then
+    local get = C_Container and C_Container.GetContainerItemInfo
+    local ok, info = pcall(get, s.bag, s.slot)
+    return ok and type(info) == "table" and info.itemID == s.id
+  end
+  if s.inv then
+    local ok, link = pcall(GetInventoryItemLink, "player", s.inv)
+    return ok and type(link) == "string" and U.ItemIDFromLink(link) == s.id
+  end
+end
+
 local function setLines(s)
   tip:SetOwner(slot, "ANCHOR_NONE")
   tip:ClearAllPoints()
   tip:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
+  if (s.bag or s.inv) and not stillThere(s) then s.bag, s.slot, s.inv = nil, nil, nil end -- moved, sold or swapped since
   if s.bag then tip:SetBagItem(s.bag, s.slot)
   elseif s.inv then tip:SetInventoryItem("player", s.inv)
   else tip:SetHyperlink(s.link) end
@@ -230,13 +244,19 @@ local function item(s)
 end
 
 -- The tooltip for the selected sample under the switch's key.
+local drawN = 0   -- each Draw's number: the next frame's overlay pass only belongs to the newest one
+local waitingID   -- the sample item whose name the client has not sent yet (GET_ITEM_INFO_RECEIVED redraws for it)
 function TP.Draw()
   if not (f and tip and A.DB.ready) then return end
   local s = samples[selected]
   if not s then return end
+  drawN = drawN + 1
+  local mine = drawN
   local marks = {}
+  waitingID = nil
   if not s.id or not nameOf(s.id) and not s.bag and not s.inv then
     -- the client has not loaded it: its name comes with GET_ITEM_INFO_RECEIVED
+    waitingID = s.id
     tip:SetOwner(slot, "ANCHOR_NONE")
     tip:ClearAllPoints()
     tip:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
@@ -247,6 +267,7 @@ function TP.Draw()
     fit()
     return
   end
+  if s.fixed then s.link = linkOf(s.id) end -- built before its name arrived: "[?]"
   setLines(s)
   if A.Modules.On("tooltip") then
     local cfg = T.Config()
@@ -262,7 +283,9 @@ function TP.Draw()
   placeOverlays(marks)
   fit()
   if C_Timer and C_Timer.After then
-    C_Timer.After(0, function() if f:IsVisible() then fit(); placeOverlays(marks) end end) -- the tooltip sizes itself a frame late
+    C_Timer.After(0, function() -- the tooltip sizes itself a frame late
+      if mine == drawN and f:IsVisible() then fit(); placeOverlays(marks) end
+    end)
   end
 end
 
@@ -407,7 +430,9 @@ local function build()
   win:HookScript("OnSizeChanged", function() if f:IsShown() then TP.Place() end end)
   S.OnRelayout(function() if f:IsVisible() then layout(); TP.Refresh() end end)
   A.Data.Subscribe(function() TP.Refresh() end)
-  A.Events.Register("GET_ITEM_INFO_RECEIVED", function() TP.Refresh() end)
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, id)
+    if waitingID and (id == nil or id == waitingID) then TP.Refresh() end
+  end)
   if hooksecurefunc and HandleModifiedItemClick then
     pcall(hooksecurefunc, "HandleModifiedItemClick", function(link)
       if not TP.Shown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end

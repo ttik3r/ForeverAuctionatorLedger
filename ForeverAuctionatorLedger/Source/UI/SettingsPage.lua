@@ -1212,8 +1212,9 @@ local function buildSections(add, page)
         gateControl(o, presetBtns[i])
       end
 
-      local viewHead = o:head(T.VIEW_HEAD.always)
-      o:reg(function() viewHead:SetText(T.VIEW_HEAD[TP.View()]:upper()) end)
+      o:head(L["Item lines"]) -- one name for every key, so search and Jump to find it; the note under it names the key
+      local viewNote = o:note(T.VIEW_HEAD[TP.View()], C.text)
+      o:reg(function() viewNote:SetText(T.VIEW_HEAD[TP.View()]) end)
       page.tipChips = {} -- the item line chips by key
       for _, g in ipairs(T.GROUPS) do
         local lines = {}

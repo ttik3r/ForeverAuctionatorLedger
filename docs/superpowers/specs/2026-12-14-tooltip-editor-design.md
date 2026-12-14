@@ -22,8 +22,8 @@ The Lines heading and its cycle buttons are replaced by:
 1. **Presets**: three buttons, Minimal, Trader, Full. A click sets every line's mode at once (table below) and the Last
    sold / Last bought switch. The button whose modes match the current ones shows as selected; none does once the
    player changes a line.
-2. **Chips**, under the heading "Shown with no key held", "Shown while Shift is held" or "Shown while Alt is held",
-   following the switch. One chip per item line of `T.LINES` (every line without `unit = true`), grouped under the
+2. **Chips**, under the heading "Item lines" (one name for search and Jump to) and a note "Shown with no key
+   held", "Shown while Shift is held" or "Shown while Alt is held", following the switch. One chip per item line of `T.LINES` (every line without `unit = true`), grouped under the
    `T.GROUPS` headings, laid out left to right
    and wrapped to the page width. A chip is a check box with a short label ("Sell chance", "Volatility", "Who knows
    it"); its hover is the line's `help` text and its mode.
