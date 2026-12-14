@@ -2955,6 +2955,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Runs"] = "Tandas"
   L["Search loot..."] = "Buscar botín..."
   L["Where to farm"] = "Dónde farmear"
+  L["World drop: %d mob, level %d-%d"] = "Botín del mundo: %d enemigo, nivel %d-%d"
   L["World drop: %d mobs, level %d-%d"] = "Botín del mundo: %d enemigos, nivel %d-%d"
   L["You have not looted this item in this range."] = "No has saqueado este objeto en este periodo."
   L["down %s over the runs"] = "baja %s entre tandas"

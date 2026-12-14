@@ -1090,7 +1090,8 @@ function UI.CreateFarmingPage(parent, ctx)
     end
     local w = c.world
     if w and w.minLevel and w.maxLevel then -- the data gives a world entry's levels; nil ones would break %d
-      rows[#rows + 1] = { span = "mob", text = L["World drop: %d mobs, level %d-%d"]:format(w.mobs, w.minLevel, w.maxLevel) }
+      rows[#rows + 1] = { span = "mob", text = (w.mobs == 1 and L["World drop: %d mob, level %d-%d"] or L["World drop: %d mobs, level %d-%d"])
+        :format(w.mobs, w.minLevel, w.maxLevel) }
     end
   end
 
