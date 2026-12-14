@@ -8896,6 +8896,64 @@ do
   A.Mode.Set(pro); tickSeconds(0.2)
 end
 
+-- AH panel Mass buy tab (FAL-489): a Recent row's menu opens the tab with the item, the order is typed in, Start sends one
+-- search, then each Buy next click does one step: the quote, then the confirm. Nothing is bought without a click.
+do
+  local panel, MB = A.UI.AHPanelFrame(), A.MassBuy
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); tickSeconds(0.2)
+  local massTab
+  for _, t in ipairs(panel and panel.tabs or {}) do if t.key == "massbuy" then massTab = t end end
+  check(panel and panel:IsShown() and massTab and massTab:IsShown(), "AH panel has no Mass buy tab in Goblinomics mode")
+  if massTab then
+    local m = panel.mass
+    click(panel.tabs[2], "AH panel Recent tab"); tickSeconds(0.3)
+    local row
+    for i, r in ipairs(panel.rows) do
+      local e = panel.events[i]
+      if r:IsVisible() and e and e.itemID == 2589 then row = r break end
+    end
+    if row then
+      pickEntry(row, "AH panel Recent row", "Mass buy"); tickSeconds(0.3)
+      check(m.frame:IsVisible() and m.itemBox:GetText() == "Linen Cloth", "the menu's Mass buy did not open the tab with the item: " .. tostring(m.itemBox:GetText()))
+    else
+      click(massTab, "AH panel Mass buy tab"); tickSeconds(0.3)
+    end
+    check(m.frame:IsVisible() and not panel.list:IsShown() and m.startBtn:IsVisible() and m.buyBtn:IsVisible(), "Mass buy tab: form and buttons not shown")
+    local function typeInto(box, text, what)
+      click(box, what); box:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      PG.key("Enter")
+    end
+    typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
+    local api = C_AuctionHouse
+    local realStart, realConfirm, starts, confirms = api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase, 0, 0
+    api.StartCommoditiesPurchase = function(...) starts = starts + 1; return realStart(...) end
+    api.ConfirmCommoditiesPurchase = function(...) confirms = confirms + 1; return realConfirm(...) end
+    click(m.startBtn, "Mass buy Start"); tickSeconds(1)
+    checkNoErrors("mass buy start")
+    check(m.itemBox:GetText() == "Linen Cloth", "Start did not show the item it found: " .. tostring(m.itemBox:GetText()))
+    check(m.startBtn:GetText() == "Stop" and m.buyBtn:GetText() == "Buy 10", "after the search: Stop and Buy 10, got " .. tostring(m.buyBtn:GetText()))
+    check((m.range:GetText() or ""):match("^%d+ in range from"), "the listings in range are not shown: " .. tostring(m.range:GetText()))
+    check(starts == 0, "Mass buy started a purchase without a Buy next click")
+    click(m.buyBtn, "Mass buy Buy next (quote)"); tickSeconds(1)
+    check(starts == 1 and confirms == 0 and m.buyBtn:GetText() == "Confirm 10", "the first Buy next should quote 10: " .. tostring(m.buyBtn:GetText()))
+    tickSeconds(2)
+    check(confirms == 0, "Mass buy confirmed without a click")
+    click(m.buyBtn, "Mass buy Buy next (confirm)"); tickSeconds(1)
+    checkNoErrors("mass buy confirm")
+    check(confirms == 1, "the second Buy next should confirm")
+    check((m.prog:GetText() or ""):match("^Bought 10 of 10 for") and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
+    check((m.state:GetText() or ""):find("Done: bought 10", 1, true), "the run should end at the target: " .. tostring(m.state:GetText()))
+    check(m.startBtn:GetText() == "Start" and not m.buyBtn:IsEnabled(), "a finished run: Start again, Buy next off")
+    api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase = realStart, realConfirm
+    MB.Clear()
+    click(panel.tabs[2], "AH panel Recent tab"); tickSeconds(0.3)
+    check(not m.frame:IsShown() and not m.startBtn:IsShown(), "the Mass buy pane stays on another tab")
+  end
+  A.Mode.Set(pro); tickSeconds(0.2)
+end
+
 -- AH panel Bags tab: bag items grouped by best way to sell, with totals; rebuilt once a bag burst settles
 do
   local panel = A.UI.AHPanelFrame()
