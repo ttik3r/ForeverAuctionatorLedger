@@ -542,13 +542,6 @@ end
 -- Text wrapped in a skin colour name ("green", "muted", ...).
 function S.Color(text, name) return "|c" .. S.Hex(C[name] or C.text) .. text .. "|r" end
 
--- Marker for a price that is not for the exact item version (History.IsExact == false): an orange "~" in
--- front of the price, with the reason for the row's hover (S.INEXACT_REASON). Plain ASCII: the client fonts
--- have no "≈".
-S.INEXACT_REASON = L["~ Price from another version of this item (no data for this suffix)."]
-function S.InexactMark() return S.Color("~", "orange") end
-function S.InexactText(text, inexact) return inexact and (S.InexactMark() .. text) or text end
-
 function S.Money(v, name)
   local t = U.CoinsShort(v)
   return name and S.Color(t, name) or t

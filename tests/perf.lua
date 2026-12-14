@@ -900,8 +900,8 @@ return function(A, eq, fresh, NOW)
     -- the tooltip config fills from defaults without sharing them
     local T = A.Tooltip
     local cfg = T.Config({})
-    cfg.lines.exact = "off"; cfg.period = "all"
-    eq(T.Config({}).lines.exact, T.Defaults().lines.exact, "a changed config does not change the defaults")
+    cfg.lines.sparks = "off"; cfg.period = "all"
+    eq(T.Config({}).lines.sparks, T.Defaults().lines.sparks, "a changed config does not change the defaults")
     eq(T.Config({}).period, "7d", "a fresh config starts from the default period")
 
     -- loot: the merged list is shared per data version and follows a new record

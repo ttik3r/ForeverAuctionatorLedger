@@ -1,7 +1,8 @@
--- FAL-350: random-suffix gear is priced from its own Auctionator key ("gr:<id>:<suffix>"), not the item id's, which
--- holds the cheapest listing of any suffix. Without data for the suffix the item id's price stands in, flagged
--- inexact. Covers History.DBKeyForItem / HomePriceOf, the bag verdict and bag rows, the tooltip verdict cache, the
--- Sniper's per-listing value, Posting's market price and the chat price check.
+-- FAL-350, FAL-539: random-suffix gear is priced from its own Auctionator key ("gr:<id>:<suffix>"), never the item
+-- id's, which holds the cheapest listing of any suffix, nor another suffix's: each version is an item of its own, and
+-- one without prices of its own has no AH price. Covers History.DBKeyForItem / HomePriceOf / VersionKey, the bag
+-- verdict and bag rows, the tooltip verdict cache, the Sniper's per-listing value, Posting's market price, the chat
+-- price check, net worth, Capital, aging stock, Flips, loot and purchases.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local SA, SN = A.SellAdvisor, A.Sniper
@@ -36,7 +37,6 @@ return function(A, eq, fresh, NOW)
   Auctionator = {
     API = { v1 = {
       GetAuctionPriceByItemID = function(_, id) return db[tostring(id)] and db[tostring(id)].m end,
-      IsAuctionDataExactByItemLink = function(_, link) return db[keysOf(link)[1]] ~= nil end,
     } },
     Database = { db = db,
       GetPrice = function(self, k) return db[k] and db[k].m end,
@@ -65,30 +65,41 @@ return function(A, eq, fresh, NOW)
 
   -- ## the price key
   eq(H.DBKeyForItem(BEAR), GR, "a suffix Auctionator has prices for: its own key")
-  eq(H.DBKeyForItem(OWL), BASE, "a suffix without prices: the item id's key")
+  eq(H.DBKeyForItem(OWL), GR_NONE, "a suffix without prices: still its own key, never the item id's")
   eq(H.DBKeyForItem(PLAIN), BASE, "no suffix: the item id's key")
   eq(H.DBKeyForItem(ID), BASE, "an item id: its key")
-  eq(H.IsExact(BEAR), true, "the suffix's own price is exact"); eq(H.IsExact(OWL), false, "the stand-in is not")
   -- through a wrapper, so next's sources (no HomePriceOf) fail these checks rather than stop the file
   local function homePriceOf(id, link) return H.HomePriceOf and H.HomePriceOf(id, link) end
-  eq(homePriceOf(ID, BEAR), 50000, "home price of the Bear version"); eq(homePriceOf(ID, OWL), 520, "stand-in price")
+  eq(homePriceOf(ID, BEAR), 50000, "home price of the Bear version")
+  eq(homePriceOf(ID, OWL), nil, "a suffix without prices: no home price, not the item id's 520")
   eq(homePriceOf(ID), 520, "no link: the item id's price")
   eq(H.AuctionAge(GR), 0, "age of one price key: from its scan days")
   Auctionator.Utilities.DBKeyFromLink = function() end -- the item is not loaded: no answer yet
   eq(H.DBKeyForItem(BEAR), BASE, "no answer from Auctionator: the item id's key")
   Auctionator.Utilities.DBKeyFromLink = function() error("changed") end
   eq(H.DBKeyForItem(BEAR), BASE, "a failing DBKeyFromLink: the item id's key")
+  -- Forever links carry the suffix as a bonus ID: Auctionator's SuffixBonusIDs maps it to the key's index, so the version
+  -- is known before the client has loaded the item (DBKeyFromLink still failing here)
+  local FOREVER = "|cff1eff00|Hitem:7455::::::::21:1489:::1:12691::::::|h[Knight's Legguards of the Owl]|h|r"
+  local FOREVER2 = "|cff1eff00|Hitem:7455::::::::21:1489:::2:5240:12747::::::|h[Knight's Legguards]|h|r"
+  Auctionator.Utilities.SuffixBonusIDs = { [12691] = 4, [12747] = 32 }
+  eq(H.VersionKey(FOREVER), "gr:7455:4", "a suffix bonus ID gives the version key")
+  eq(H.VersionKey(FOREVER2), "gr:7455:32", "the suffix bonus ID after another bonus ID")
+  eq(H.DBKeyForItem(FOREVER), "gr:7455:4", "and the price key, with no answer from DBKeyFromLink")
+  eq(homePriceOf(ID, FOREVER), nil, "that version has no prices: none, not the item id's")
+  eq(H.VersionKey("|cff1eff00|Hitem:7455::::::::21:1489:::1:5240::::::|h[Knight's Legguards]|h|r"), nil,
+    "a bonus ID that is not a suffix: no version from it")
+  Auctionator.Utilities.SuffixBonusIDs = nil
   Auctionator.Utilities.DBKeyFromLink = function(link, cb) cb(keysOf(link)) end
 
-  -- ## the bag verdict: the Bear version sells on the AH, the stand-in price says vendor
+  -- ## the bag verdict: the Bear version sells on the AH; the Owl has no AH price of its own, so vendor
   local adb = A.DB.Get()
   local v = SA.Evaluate({ itemID = ID, link = BEAR }, SA.Context(adb, NOW, "faction"))
   eq(v and v.best, "ah", "suffix gear priced from its own key: AH")
   eq(v and v.options.ah and v.options.ah.price, 50000, "the Bear version's market value")
-  eq(v and v.inexact, nil, "its own price: no inexact flag")
   v = SA.Evaluate({ itemID = ID, link = OWL }, SA.Context(adb, NOW, "faction"))
-  eq(v and v.best, "vendor", "a suffix without prices: the item id's price, vendor")
-  eq(v and v.inexact, true, "and flagged inexact")
+  eq(v and v.best, "vendor", "a suffix without prices: vendor")
+  eq(v and v.options.ah, nil, "and no AH option: neither the item id's nor the Bear's price stands in")
 
   -- ## the tooltip verdict is cached per version, not per item id
   local tb = SA.ForItem({ itemID = ID, link = BEAR, flags = {}, held = "bags" }, NOW)
@@ -96,7 +107,7 @@ return function(A, eq, fresh, NOW)
   eq(type(tb) == "table" and tb.best, "ah", "tooltip: Bear version AH")
   eq(type(to) == "table" and to.best, "vendor", "tooltip: the Owl version right after it is not served the Bear's verdict")
 
-  -- ## bag rows: each version its own row; a version without prices joins the item id's
+  -- ## bag rows: each version its own row, a version without prices too
   local queue = {}
   local realAfter, realBatch, realListeners = SA.after, SA.BATCH, SA.listeners
   SA.after = function(_, fn) queue[#queue + 1] = fn end
@@ -119,12 +130,15 @@ return function(A, eq, fresh, NOW)
   for _, g in ipairs(got and got.groups or {}) do
     for _, it in ipairs(g.items) do rows[#rows + 1] = { action = g.action, count = it.count, link = it.link } end
   end
-  table.sort(rows, function(a, b) return a.action < b.action end)
-  eq(#rows, 2, "two rows: the Bear version, and the rest priced from the item id")
+  table.sort(rows, function(a, b) if a.action ~= b.action then return a.action < b.action end return a.link < b.link end)
+  eq(#rows, 3, "three rows: the Bear version, the plain item and the Owl version")
   eq(rows[1] and rows[1].action, "ah", "Bear row: AH"); eq(rows[1] and rows[1].count, 2, "both Bear copies")
   eq(rows[1] and rows[1].link, BEAR, "Bear row link")
-  eq(rows[2] and rows[2].action, "vendor", "item id row: vendor"); eq(rows[2] and rows[2].count, 2, "plain and Owl copies")
+  eq(rows[2] and rows[2].link, OWL, "Owl row"); eq(rows[2] and rows[2].count, 1, "only the Owl copy")
+  eq(rows[2] and rows[2].action, "vendor", "Owl row: vendor")
+  eq(rows[3] and rows[3].link, PLAIN, "plain row"); eq(rows[3] and rows[3].count, 1, "only the plain copy")
   eq(A.API.v1.GetMarketValue(BEAR), 50000, "addon API: a link's market value is its version's")
+  eq(A.API.v1.GetMarketValue(OWL), nil, "addon API: a version without prices has none")
   eq(A.API.v1.GetMarketValue(ID), 520, "addon API: an id's is the item id's")
 
   -- a Targets hold folds back into its own version's row when the marks change (Regroup), never into another version's
@@ -150,6 +164,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Posting's market price and the chat price check read the link's version
   eq(A.Posting.Market(ID, BEAR), 50000, "post market price of the Bear version")
+  eq(A.Posting.Market(ID, OWL), nil, "post market price of a version without prices: none")
   eq(A.Posting.Market(ID), 520, "post market price without a link")
   local req = A.PriceCheck.Parse("!pc " .. BEAR)
   eq(req and req.link ~= nil and H.DBKeyForItem(req.link), GR, "price check keeps the link")
@@ -172,17 +187,17 @@ return function(A, eq, fresh, NOW)
     { itemLink = BEAR, buyoutAmount = 20000, quantity = 1, auctionID = 1 }, -- cheap for a Bear version
     { itemLink = BEAR, buyoutAmount = 30000, quantity = 1, auctionID = 2 }, -- above the Bear threshold
     { itemLink = PLAIN, buyoutAmount = 250, quantity = 1, auctionID = 3 },  -- under the item id's threshold
-    { itemLink = OWL, buyoutAmount = 250, quantity = 1, auctionID = 4 },    -- no Bear price: the item id's
+    { itemLink = OWL, buyoutAmount = 250, quantity = 1, auctionID = 4 },    -- no Owl price: no value to judge it by
   }
   SN.Start({ ID }); SN.Step()
   A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = ID })
   local hits = {}
   for _, h in ipairs(SN.Hits()) do hits[h.auctionID] = h end
   eq(hits[1] ~= nil, true, "a Bear listing at 20000 is a hit against the Bear value")
-  eq(hits[1] and hits[1].value, 50000, "its value: the Bear version's"); eq(hits[1] and hits[1].inexact, nil, "exact")
+  eq(hits[1] and hits[1].value, 50000, "its value: the Bear version's")
   eq(hits[2], nil, "a Bear listing above half its value: no hit")
   eq(hits[3] and hits[3].value, 520, "a plain listing: the item id's value")
-  eq(hits[4] and hits[4].value, 520, "a suffix without prices: the item id's value"); eq(hits[4] and hits[4].inexact, true, "flagged")
+  eq(hits[4], nil, "a suffix without prices: no hit, the item id's value never stands in")
 
   -- a version whose own price is older than the Sniper's age limit is no hit: the item's price is fresh, the Bear's not
   local saveBear = db[GR]
@@ -208,7 +223,7 @@ return function(A, eq, fresh, NOW)
   eq(H.VersionKey and H.VersionKey(PLAIN), nil, "no version key without a suffix")
   eq(H.VersionKey and H.VersionKey(ID), nil, "no version key for an item id")
   eq(H.PriceKey and H.PriceKey(ID, GR), GR, "a version with prices is priced at its own key")
-  eq(H.PriceKey and H.PriceKey(ID, GR_NONE), BASE, "a version without prices: the item id's key")
+  eq(H.PriceKey and H.PriceKey(ID, GR_NONE), GR_NONE, "a version without prices: still its own key")
   local CH, I, M = A.Util.Char(), A.Inventory, A.Market
 
   -- ## the bag scan keeps the versions; a snapshot that only changes them bumps the stamp
@@ -230,15 +245,16 @@ return function(A, eq, fresh, NOW)
   eq(I.Stamp() ~= stamp, true, "a snapshot whose versions changed: a new stamp")
   I.Set(db0, CH, "bags", counts, NOW, versions)
 
-  -- ## net worth: the Bear at its version's price, the Owl and the plain one at the item id's
+  -- ## net worth: the Bear at its version's price, the plain one at the item id's, the Owl unpriced
   local function held(key) return M.HeldValue(tostring(key), NOW, db0) end
   eq((held(GR) or 0) > (held(BASE) or 0), true, "the Bear's after-cut value is above the item id's")
+  eq(held(GR_NONE), nil, "the Owl has no value of its own")
   local worth, unpricedN = I.Value(db0, CH, held, NOW)
-  eq(worth, held(GR) + 2 * held(BASE), "net worth prices each version")
-  eq(unpricedN, 0, "nothing unpriced")
+  eq(worth, held(GR) + held(BASE), "net worth prices each version at its own price, the Owl at none")
+  eq(unpricedN, 1, "the Owl counts as unpriced")
   local oldInv = { [CH] = { t = {}, bags = { [ID] = 3 } } }
   eq((I.Value({ inv = oldInv, postings = {} }, CH, held, NOW)), 3 * held(BASE), "a snapshot without versions: the item id's price")
-  eq((I.Value(db0, CH, function(key) return ({ [ID] = 400 })[key] end, NOW)), 1200, "a version without a value of its own: the item id's")
+  eq((I.Value(db0, CH, function(key) return ({ [ID] = 400 })[key] end, NOW)), 400, "versions without a value of their own: none, only the plain one counts")
 
   -- ## Stats > Capital and Results' aging stock
   local values = { [ID] = 520, [GR] = 50000 }
@@ -251,12 +267,22 @@ return function(A, eq, fresh, NOW)
   local cut = C.cut
   local function net(v) return v - math.floor(v * cut) end
   eq(row and row.held, 3, "Capital: three units held")
-  eq(row and row.value, net(50000) + 2 * net(520), "Capital: value after the cut, each version at its price")
-  eq(row and row.marketValue, 50000 + 2 * 520, "Capital: market value, each version at its price")
-  eq(C.chars[1] and C.chars[1].value, net(50000) + 2 * net(520), "Capital: the character's value")
-  local ag = A.Results.Aging(db0, nil, NOW, nil, { valueOf = valueOf, nameOf = function() return "Knight's Legguards" end })
+  eq(row and row.value, nil, "Capital: the Owl has no price, so the row is not priced from the item id")
+  values[GR_NONE] = 3000
+  C = A.Capital.Compute(db0, nil, NOW, nil, { valueOf = valueOf, latestOf = valueOf,
+    costOf = function() return 100, "manual" end, nameOf = function() return "Knight's Legguards" end })
+  row = C.rows[1]
+  eq(row and row.value, net(50000) + net(3000) + net(520), "Capital: value after the cut, each version at its price")
+  eq(row and row.marketValue, 50000 + 3000 + 520, "Capital: market value, each version at its price")
+  eq(C.chars[1] and C.chars[1].value, net(50000) + net(3000) + net(520), "Capital: the character's value")
+  local function aging() return A.Results.Aging(db0, nil, NOW, nil, { valueOf = valueOf, nameOf = function() return "Knight's Legguards" end }) end
+  local ag = aging()
   eq(ag.rows[1] and ag.rows[1].qty, 3, "aging: three units from the loot")
-  eq(ag.value, 50000 + 2 * 520, "aging: the Bear loot at the Bear's price, the rest at the item id's")
+  eq(ag.value, 50000 + 3000 + 520, "aging: the Bear and the Owl at their own prices, the plain one at the item id's")
+  values[GR_NONE] = nil
+  ag = aging()
+  eq(ag.rows[1] and ag.rows[1].value, nil, "aging: an Owl without a price leaves the row unpriced, not at the item id's")
+  eq(ag.unpriced, 1, "aging: the row counts as unpriced")
   db0.loot = {}
 
   -- ## Flips: an open lot bought as a Bear is valued at the Bear's price
@@ -271,13 +297,13 @@ return function(A, eq, fresh, NOW)
   eq(lotValue[BEAR], 50000, "open lot bought as a Bear: the Bear's value")
   eq(lotValue.none, 520, "open lot without a link: the item id's value")
 
-  -- ## gold per hour: looted Bear at the Bear's price
+  -- ## gold per hour: looted Bear at the Bear's price, the Owl at none
   db0.loot = { { t = NOW - 60, char = CH, itemID = ID, qty = 1, source = "mob", vk = GR },
     { t = NOW - 50, char = CH, itemID = ID, qty = 1, source = "mob", vk = GR_NONE } }
   local gph = A.Sessions.GoldPerHour(db0, { start = NOW - 3600, stop = NOW, char = CH }, nil, NOW)
-  eq(gph.itemValue, 50000 + 520, "session loot: the Bear at its price, the Owl at the item id's")
+  eq(gph.itemValue, 50000, "session loot: the Bear at its price, the Owl not priced from the item id")
   eq(A.Sessions.DefaultPrice(ID, GR), 50000, "default price of the Bear version")
-  eq(A.Sessions.DefaultPrice(ID, GR_NONE), 520, "default price of an unpriced version: the item id's")
+  eq(A.Sessions.DefaultPrice(ID, GR_NONE), nil, "default price of an unpriced version: none")
 
   -- ## the loot window records the slot's version
   do
@@ -321,7 +347,7 @@ return function(A, eq, fresh, NOW)
   A.Purchase.StashSnipe(ID, { score = 1 }, OWL); A.Events.Dispatch("ITEM_PURCHASED", ID)
   A.Purchase.StashSnipe(ID, { score = 1 }, BEAR); A.Events.Dispatch("ITEM_PURCHASED", ID)
   local owl = A.Purchase.Record({ itemName = "Knight's Legguards of the Owl", qty = 1, price = 300, t = time(), itemID = ID, link = OWL })
-  eq(owl.mkt, 520, "the Owl invoice: the Owl purchase's market price, not the newer Bear's")
+  eq(owl.mkt, nil, "the Owl invoice: the Owl purchase's market price (none of its own), not the newer Bear's")
   eq(owl.link, OWL, "and its own link")
   local bear = A.Purchase.Record({ itemName = "Knight's Legguards of the Bear", qty = 1, price = 20000, t = time(), itemID = ID, link = BEAR })
   eq(bear.mkt, 50000, "the Bear invoice: the Bear purchase's market price")

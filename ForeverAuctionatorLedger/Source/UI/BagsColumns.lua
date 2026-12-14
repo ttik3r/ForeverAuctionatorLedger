@@ -442,9 +442,8 @@ function UI.CreateBagsColumns(parent)
       local id = it.itemID
       if id then
         local key = M.LinkPriceKey(id, it.link)
-        -- both prices from one key: a version priced today against the item id's old price is a change that never was
+        -- both prices from one key, never another's: a version without a price of its own has no change
         local now = c.nowOf(key)
-        if not now and key ~= id then key, now = id, c.nowOf(id) end
         local before = now and c.thenOf(key, win)
         if now and before then w = { now = now * (it.count or 1), before = before * (it.count or 1) } end
         if now and not before then by.missing = (by.missing or 0) + 1 end
@@ -645,7 +644,7 @@ function UI.CreateBagsColumns(parent)
         if not col.noPct and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
       else
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
-        r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
+        r.amount:SetText(U.CoinsShort(it.total))
         if not col.noPct then
           local w = sellWin(it, win)
           r.pct:SetText(w and pctText(pctOf(w)) or (it.itemID and it.total > 0 and S.Color("-", "dim")) or "")

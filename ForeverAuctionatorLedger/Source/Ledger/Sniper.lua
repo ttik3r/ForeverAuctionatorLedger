@@ -56,9 +56,7 @@
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, ah (the resale AH: the AH open when the scan
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
---        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore,
---        inexact (true when Auctionator's price is not for this exact item version: History.IsExact == false;
---        adds the Trust "exact" note) }
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore }
 local A = AHLedger
 local L = A.L
 local S = {}
@@ -494,24 +492,24 @@ end
 local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustCtx, ah)
   local cut = S.Cut(ah)
   local profitUnit = A.Market.AfterCut(aw.value, nil, cut) - unit
-  local inexact = A.History and A.History.IsExact(link or aw.itemID) == false or nil
   local trust
   if A.Trust and trustCtx then
-    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut, inexact and { exact = false } or nil)
+    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut)
     trust = ok and v or nil
   end
   return { ah = ah, cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
-    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, inexact = inexact,
+    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score,
     seenAt = time() } -- when the scan read it, for the age the detail pane shows
 end
 
--- A gear listing's own version (FAL-350): random-suffix gear has a price key per suffix (History.DBKeyForItem), and the
--- item id's key holds the cheapest listing of any suffix. A listing whose link has a key of its own is judged against
--- that key's value and threshold, and its trust against that key's history; else against the item's (aw). nil: that
--- key's price is older than the Sniper's age limit (MaxAgeDays, as for the item's), so the listing is no hit. Only
--- with the default value (no provider). Kept per key on aw for the rest of its results.
+-- A gear listing's own version (FAL-350, FAL-539): random-suffix gear has a price key per suffix (History.DBKeyForItem),
+-- each version an item of its own. A listing whose link has a key of its own is judged against that key's value and
+-- threshold, and its trust against that key's history, never the item id's (that holds the cheapest listing of any
+-- suffix); a listing without a key of its own against the item's (aw). nil: no hit, as that key has no value or its price
+-- is older than the Sniper's age limit (MaxAgeDays, as for the item's). Only with the default value (no provider). Kept
+-- per key on aw for the rest of its results.
 local function versionOf(st, aw, link, search)
   if st.valueOf or provider or type(link) ~= "string" then return aw end
   local key = A.History and A.History.DBKeyForItem(link)
@@ -539,7 +537,7 @@ local function versionOf(st, aw, link, search)
     aw.versions[key] = v
   end
   if v == "stale" then return nil end
-  return v or aw
+  return v or nil
 end
 
 local function results(itemID, commodity, itemKey)

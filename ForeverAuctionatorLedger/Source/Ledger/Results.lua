@@ -268,11 +268,10 @@ function RS.Aging(db, char, now, extra, opts)
   local R = { rows = {}, qty = 0, cost = 0, value = 0, unpriced = 0, unknownQty = 0, buckets = {} }
   for i, d in ipairs(RS.AGE_BUCKETS) do R.buckets[i] = { label = d.label, days = d.days, qty = 0, cost = 0, value = 0 } end
   local byKey, values = {}, {}
-  -- A version without a price of its own takes the item id's.
-  local function price(key, id)
+  -- A version without a price of its own has none, never the item id's.
+  local function price(key)
     if not key then return nil end
     if values[key] == nil then values[key] = valueOf(key) or false end
-    if not values[key] and id and key ~= id then return price(id) end
     return values[key] or nil
   end
   local search = extra and extra.search ~= "" and extra.search or nil
@@ -293,7 +292,7 @@ function RS.Aging(db, char, now, extra, opts)
       byKey[key] = r; R.rows[#R.rows + 1] = r
     end
     local cost = round((unitCost or 0) * qty)
-    local v = price(pkey or id, id)
+    local v = price(pkey or id)
     r.qty, r.cost = r.qty + qty, r.cost + cost
     if v then r.value = (r.value or 0) + round(v * qty) else r.priced = false end
     if age > r.age then r.age = age end

@@ -85,8 +85,8 @@ function I.VersionsAt(inv, loc)
   return type(v) == "table" and v[loc] or nil
 end
 
--- Units of an item by what they are priced by: fn(key, m, id, a, b) for the units of each version with a price of its
--- own (key: Market.PriceKey, a "gr:<id>:<suffix>" string) and once for the rest (key: the item id). n units in all;
+-- Units of an item by what they are priced by: fn(key, m, id, a, b) for the units of each version (key: Market.PriceKey,
+-- a "gr:<id>:<suffix>" string) and once for the rest (key: the item id). n units in all;
 -- vers {[versionKey] = m} or nil (old snapshots and records, items without versions: all n at the item id).
 function I.Split(id, n, vers, fn, a, b)
   if type(n) ~= "number" then return end
@@ -194,7 +194,7 @@ end
 
 -- Value of one character's holdings: bags, bank, mail and open auctions at priceOf(key) (copper or nil), key the item
 -- id, or a version's own price key for the units of random-suffix gear (I.Split; a version without a price of its own
--- takes the item id's). classOf(itemID) -> classID (default StatsMore.ClassOf). Returns value, unpriced (items
+-- is unpriced). classOf(itemID) -> classID (default StatsMore.ClassOf). Returns value, unpriced (items
 -- without a price), parts = { mat, gear, cons, other } (copper per category, summing to value).
 function I.Value(db, char, priceOf, now, classOf)
   classOf = classOf or (A.StatsMore and A.StatsMore.ClassOf) or function() return nil end
@@ -210,7 +210,6 @@ function I.Value(db, char, priceOf, now, classOf)
   end
   local function add(key, n, id)
     local p = price(key)
-    if not (p and p > 0) and key ~= id then p = price(id) end
     if p and p > 0 then
       local cat = I.Category(classOf(id))
       total = total + p * n
@@ -251,8 +250,8 @@ end
 
 -- What chars hold, by place, valued now and N days ago (Bags page, Storage view; the Ledger home's held stock).
 -- chars: the character names to count (the caller leaves ignored ones out). priceOf(key) and priceThenOf(key, days):
--- copper per unit after the AH cut, or nil; key as I.Split gives it (a version without a price of its own takes the item
--- id's). windows: days, e.g. { 1, 3, 7 }. Every win[d] = { now, before } counts only the units with a price both now and
+-- copper per unit after the AH cut, or nil; key as I.Split gives it (a version without a price of its own is unpriced).
+-- windows: days, e.g. { 1, 3, 7 }. Every win[d] = { now, before } counts only the units with a price both now and
 -- d days ago, so now - before is what holding them gained or lost; win[d].missing (top level) counts the items left out
 -- for want of an old price. Items without a price now count in unpriced and stay listed in locs at value 0.
 -- R = { value, unpriced, win = { [d] = { now, before, missing } }, chars = { [c] = { value, win } },
@@ -267,11 +266,10 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows)
   end
   local R = { value = 0, unpriced = 0, win = newWin(true), chars = {}, items = {}, unread = {}, locs = {} }
   local nowCache, thenCache = {}, {}
-  -- the price now and the key it came from: a version without a price of its own takes the item id's
-  local function nowOf(key, id)
+  -- the price now of a key and the key, never another key's: a version without a price of its own is unpriced
+  local function nowOf(key)
     local p = nowCache[key]
     if p == nil then p = priceOf(key) or false; nowCache[key] = p end
-    if not (p and p > 0) and key ~= id then return nowOf(id, id) end
     if p and p > 0 then return p, key end
   end
   -- the price d days ago of that same key (never another key's: a version priced today against the item id's old
@@ -287,7 +285,7 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows)
   -- the current row (one item in one place), its char, item and place totals, and what its units lacked a price for
   local row, cw, iw, lw, short
   local function add(key, n, id)
-    local p, used = nowOf(key, id)
+    local p, used = nowOf(key)
     if not p then short.unpriced = true; return end
     local v = p * n
     row.value, cw.value, iw.value, lw.value, R.value = row.value + v, cw.value + v, iw.value + v, lw.value + v, R.value + v

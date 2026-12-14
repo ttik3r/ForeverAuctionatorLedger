@@ -93,7 +93,8 @@ local function tooltipName(fs, names)
   local text = plain(fs._text):match("^%s*(.-)%s*$")
   local noQty = text:gsub("%s*\195\151%s*[%d,]+$", "")
   local base = noQty:gsub(" %(ilvl %d+%)$", ""):gsub(" %(variant %d+%)$", "") -- Market.DisplayName's gear suffix
-  if not (names[text] or names[noQty] or names[base]) then return false end
+  local unsuffixed = base:match("^(.-) of .+$") -- random-suffix gear: the item's name, then "of the Owl"
+  if not (names[text] or names[noQty] or names[base] or (unsuffixed and names[unsuffixed])) then return false end
   local f = fs._parent
   for _ = 1, 3 do
     if not f then break end

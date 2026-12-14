@@ -112,7 +112,7 @@ end
 -- A line split into several keys (the market's volatility and volume, the rate's speed and stop, the AH lowest line that
 -- became a sub-row of the market value) gives each part the new default when its parent was untouched, else the parent's mode.
 local TOOLTIP_V1 = {
-  keys = { disenchant = { old = "shift", new = "always" }, exact = { old = "always", new = "shift" } },
+  keys = { disenchant = { old = "shift", new = "always" } },
   split = {
     marketVolume = { "market", "always" }, marketVolatility = { "market", "always" },
     rateSpeed = { "rate", "always" }, rateStop = { "rate", "always" }, marketLowest = { "ahLowest", "shift" },
@@ -122,6 +122,7 @@ local TOOLTIP_V1 = {
 local function migrateTooltipLines(s)
   local t = s.tooltip
   if type(t) ~= "table" then s.tooltip = { linesV = 1 }; return end -- a fresh table (new profile, reset) holds the new defaults
+  if type(t.lines) == "table" then t.lines.exact = nil end -- the removed "price from another version" line (FAL-539)
   if t.linesV then return end
   t.linesV = 1
   local lines = t.lines

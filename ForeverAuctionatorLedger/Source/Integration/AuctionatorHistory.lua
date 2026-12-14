@@ -156,60 +156,6 @@ function H.AuctionAge(itemOrKey)
   return nil
 end
 
--- Is Auctionator's price for this exact item version real data? linkOrID = an item link (preferred:
--- IsAuctionDataExactByItemLink) or an item id (IsAuctionDataExactByItemID). Random-suffix gear without
--- data of its own is priced from another suffix or the base item; that answers false. nil = unknown (an
--- API call missing, failing or not answering true / false; a secret link): never a reason to show a flag.
--- The link variant is used whenever it exists; the id variant only stands in when it is missing or errors.
--- Answers (nil too) are cached per link or id until Auctionator's database updates (RegisterForDBUpdate);
--- when that cannot be registered the cache expires after H.EXACT_TTL seconds. The only Auctionator access
--- for this question; rows and tooltips may call it freely.
-H.EXACT_TTL = 60
-local EXACT_MAX = 2000
-local exactCache, exactCount, exactFollows, exactAPI = {}, 0, false, nil
-
-local function exactBump() exactCache, exactCount = {}, 0 end
-
-local function exactCall(name, arg)
-  local fn = Auctionator.API.v1[name]
-  if type(fn) ~= "function" then return false end
-  return true, fn(CALLER, arg)
-end
-
-local function tryExact(name, arg)
-  local ok, called, v = pcall(exactCall, name, arg)
-  if ok and called then return true, v end
-  return false
-end
-
-function H.IsExact(linkOrID)
-  local link, id
-  if type(linkOrID) == "string" then
-    if issecretvalue and issecretvalue(linkOrID) then return nil end
-    link, id = linkOrID, tonumber(linkOrID:match("item:(%d+)"))
-  elseif type(linkOrID) == "number" then
-    id = linkOrID
-  end
-  local key = link or id
-  if not key then return nil end
-  local okA, api = pcall(function() return Auctionator.API.v1 end)
-  if not okA then api = nil end
-  if api ~= exactAPI then exactBump(); exactFollows, exactAPI = false, api end
-  local now = time()
-  local e = exactCache[key]
-  if e and (exactFollows or now - e.t < H.EXACT_TTL) then return e.v end
-  if not exactFollows then exactFollows = H.RegisterForDBUpdate(exactBump) == true end
-  local v
-  local called, r = false, nil
-  if link then called, r = tryExact("IsAuctionDataExactByItemLink", link) end
-  if not called and id then called, r = tryExact("IsAuctionDataExactByItemID", id) end
-  if called and type(r) == "boolean" then v = r end
-  if exactCount >= EXACT_MAX then exactBump() end
-  exactCache[key] = { v = v, t = now }
-  exactCount = exactCount + 1
-  return v
-end
-
 -- Close of the latest home candle (db.candles is home data) for a price key, or nil.
 function H.HomeClose(key)
   local ok, byDay = pcall(candlesOf, key)
@@ -301,44 +247,61 @@ local function keysFromLink(link)
   return keysOut
 end
 
--- Auctionator's key for a link's own version of the item, whether or not its database has prices for it: keys[1] of
--- Utilities.DBKeyFromLink when it gives two keys ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"). Nil for an
--- item id, an item without versions, and when Auctionator is missing or does not answer at once (the item not loaded).
--- What records and snapshots keep: H.PriceKey turns it into the key to price by when they are read.
+-- The "gr:<id>:<suffix>" key of a Forever link from its bonus IDs, as Auctionator names it: Utilities.SuffixBonusIDs maps a
+-- suffix's bonus ID to the index its keys use. Read from the link itself, so it answers before the client has loaded the
+-- item. Item string fields: 1 item id, 13 the number of bonus IDs, 14 on the bonus IDs. nil without a suffix bonus.
+local function keyFromBonus(link)
+  local map = Auctionator.Utilities.SuffixBonusIDs
+  local s = type(map) == "table" and link:match("item:([^|]+)")
+  if not s then return nil end
+  local f = {}
+  for v in (s .. ":"):gmatch("([^:]*):") do f[#f + 1] = v end
+  local id, n = tonumber(f[1]), tonumber(f[13])
+  if not (id and n) then return nil end
+  for i = 14, 13 + n do
+    local index = map[tonumber(f[i])]
+    if index then return "gr:" .. id .. ":" .. tostring(index) end
+  end
+  return nil
+end
+
+-- Auctionator's key for a link's own version of the item, whether or not its database has prices for it: from the
+-- link's suffix bonus ID (keyFromBonus), else keys[1] of Utilities.DBKeyFromLink when it gives two keys
+-- ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"). Nil for an item id, an item without versions, and when
+-- Auctionator is missing or does not answer at once (the item not loaded). Each version is an item of its own: records
+-- and snapshots keep this key, and every price of the version is read from it alone.
 function H.VersionKey(link)
   if type(link) ~= "string" then return nil end
+  local okB, bk = pcall(keyFromBonus, link)
+  if okB and bk then return bk end
   local ok, keys = pcall(keysFromLink, link)
   local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
   return type(k) == "string" and k or nil
 end
 
--- The key to price one version of an item by: vkey (H.VersionKey) when Auctionator's database holds a price for it, else
--- the item id's key, which holds the cheapest listing of any version.
+-- The key to price one version of an item by: vkey (H.VersionKey) when given, whether or not Auctionator has prices for
+-- it; else the item id's key. A version without prices of its own has none: the item id's key holds the cheapest listing
+-- of any version, which never stands in for it.
 function H.PriceKey(itemID, vkey)
-  if vkey then
-    local d = database()
-    if d and type(d.db[vkey]) == "table" then return vkey end
-  end
+  if vkey then return vkey end
   return tostring(itemID)
 end
 
 -- db key for an item id or item link. A link of gear with a version of its own gets that version's key (random-suffix
--- gear: "gr:<id>:<suffix>") when Auctionator's database holds a price for it, as Auctionator prices the link itself
--- (GetAuctionPriceByItemLink: the first of its keys with a price). Without one it gets the basic key, the item id, which
--- holds the cheapest listing of any version; H.IsExact(link) answers false for that. An id, or a link of an item the
--- client has not loaded yet, gets the basic key.
+-- gear: "gr:<id>:<suffix>"), with or without prices in Auctionator's database. An id, a link without a version, or a
+-- link of an item the client has not loaded yet (and no suffix bonus ID) gets the basic key, the item id.
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end
   if type(itemOrLink) ~= "string" then return nil end
   local vkey = H.VersionKey(itemOrLink)
+  if vkey then return vkey end
   local ok, base = pcall(basicKey, itemOrLink)
   if not (ok and base) then base = itemOrLink:match("item:(%d+)") end
-  if vkey and H.PriceKey(base, vkey) == vkey then return vkey end
   return base
 end
 
 -- The home market price (H.HomePrice) of an item as its link prices it: the price of the link's own version
--- (H.DBKeyForItem) when that differs from the item id's, else the item id's. link may be nil.
+-- (H.DBKeyForItem; nil when that version has none) when that differs from the item id's, else the item id's. link may be nil.
 function H.HomePriceOf(itemID, link)
   local key = link and H.DBKeyForItem(link)
   if key and key ~= tostring(itemID) then return H.HomePrice(nil, key) end

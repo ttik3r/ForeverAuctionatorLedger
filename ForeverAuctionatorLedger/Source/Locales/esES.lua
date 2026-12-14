@@ -972,7 +972,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["lost %s"] = "perdido %s"
   L["%s too recent to tell"] = "%s demasiado reciente para saberlo"
   L[" (%s)"] = " (%s)"
-  L["Price from another version: no data for this exact suffix."] = "Precio de otra versión: sin datos para este sufijo exacto."
   L["Market value %s is over twice this price: check it sells there."] = "El valor de mercado de %s es más del doble que este: comprueba que se vende allí."
   -- Ledger/Watch.lua
   L["no group name"] = "sin nombre de grupo"
@@ -2208,7 +2207,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Profile %s is ready. Records and prices are the same as on your other profiles."] = "El perfil %s está listo. Los registros y precios son los mismos que en tus otros perfiles."
   -- UI/Skin.lua
   L["type"] = "tipo"
-  L["~ Price from another version of this item (no data for this suffix)."] = "~ Precio de otra versión de este objeto (sin datos para este sufijo)."
   L["Search"] = "Buscar"
   -- UI/SniperPage.lua
   L["Create Auctionator list"] = "Crear lista de Auctionator"
@@ -2673,7 +2671,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["best AH"] = "mejor CS"
   L["Verdict runner-up and its margin"] = "Segunda opción del veredicto y su margen"
   L["Sell chance (24h)"] = "Probabilidad de venta (24h)"
-  L["Price from another version (random-suffix gear)"] = "Precio de otra versión (equipo con sufijo aleatorio)"
   L["Price and volume sparklines"] = "Minigráficos de precio y volumen"
   L["Sales: units, gold, avg, min-max"] = "Ventas: unidades, oro, media, mín-máx"
   L["Expired, cancelled, deposits lost"] = "Caducados, cancelados, depósitos perdidos"
@@ -2702,8 +2699,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Low supply"] = "Poca oferta"
   L["(%s, 30d)"] = "(%s, 30d)"
   L["(current price, %s/%s days of history)"] = "(precio actual, %s/%s días de historial)"
-  L["~ Price from another version"] = "~ Precio de otra versión"
-  L["(no Auctionator data for this suffix)"] = "(sin datos de Auctionator para este sufijo)"
   L["~%s to sell"] = "~%s para vender"
   L["at or below"] = "al mismo precio o menos"
   L["above"] = "por encima"
@@ -2730,7 +2725,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s each"] = "%s c/u"
   L["Hold %s for more"] = "Mantén %s para más"
   L["A last line that names the key which shows the lines still hidden."] = "Una última línea que dice qué tecla muestra las líneas aún ocultas."
-  L["A mark on a price borrowed from another version of the item, because this one has no data."] = "Una marca en un precio tomado de otra versión del objeto, porque esta no tiene datos."
   L["A price to post at, from your sales of it in 90 days and how fast they went."] = "Un precio al que publicar, según tus ventas de él en 90 días y lo rápido que se vendieron."
   L["A warning when most of your postings of it failed in the last 30 days."] = "Un aviso cuando la mayoría de tus publicaciones de él fallaron en los últimos 30 días."
   L["Advice"] = "Consejo"

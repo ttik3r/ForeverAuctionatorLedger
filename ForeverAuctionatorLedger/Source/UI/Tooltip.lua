@@ -55,8 +55,6 @@ T.LINES = {
     help = L["Its price at the other AH and the market value there, when both AHs have a price."], def = "shift" },
   { key = "trendVol", group = "market", label = L["Trend and low supply"],
     help = L["Whether the price is rising or falling, and a warning when few units are listed."], def = "shift" },
-  { key = "exact", group = "market", label = L["Price from another version (random-suffix gear)"],
-    help = L["A mark on a price borrowed from another version of the item, because this one has no data."], def = "shift" },
   { key = "sparks", group = "market", label = L["Price and volume sparklines"],
     help = L["Two small bar charts: the price and the volume over the period."], def = "shift" },
   -- your trades
@@ -307,16 +305,6 @@ function T.OtherAHText(o)
   return row((ahName(o.ah):gsub("^%l", string.upper)), money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
 end
 function builders.otherAH(S) return T.OtherAHText(S.otherAH) end
-
--- "~ Price from another version" when Auctionator has no data for this exact link (S.exact == false,
--- History.IsExact); unknown (nil) and exact show nothing.
-T.EXACT_TEXT = L["~ Price from another version"]
-function T.ExactText(exact)
-  if exact ~= false then return nil end
-  return { text = C_LOW .. T.EXACT_TEXT .. C_END, right = lbl(L["(no Auctionator data for this suffix)"]) }
-end
-
-function builders.exact(S) return T.ExactText(S.exact) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
@@ -909,7 +897,6 @@ function T.Gather(item, dbKey, cfg, now)
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
-  if lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
   local db = A.DB.Get()
   -- a kept item, or one you hold no more than a Targets keep row asks for: read outside the stats cache, a mark shows at once
   local kept = item.itemID and (A.Kept.Is(db, item.itemID) or A.Targets.AtKeep(db, item.itemID, now))

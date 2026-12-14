@@ -972,7 +972,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["lost %s"] = "потеряно %s"
   L["%s too recent to tell"] = "%s — слишком недавно, чтобы судить"
   L[" (%s)"] = " (%s)"
-  L["Price from another version: no data for this exact suffix."] = "Цена другой версии: нет данных для этого суффикса."
   L["Market value %s is over twice this price: check it sells there."] = "Рыночная цена %s более чем вдвое выше этой: проверьте, что там это продаётся."
   -- Ledger/Watch.lua
   L["no group name"] = "нет названия группы"
@@ -2208,7 +2207,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Profile %s is ready. Records and prices are the same as on your other profiles."] = "Профиль %s готов. Записи и цены те же, что и в других профилях."
   -- UI/Skin.lua
   L["type"] = "тип"
-  L["~ Price from another version of this item (no data for this suffix)."] = "~ Цена другой версии предмета (нет данных для этого суффикса)."
   L["Search"] = "Поиск"
   -- UI/SniperPage.lua
   L["Create Auctionator list"] = "Создать список Auctionator"
@@ -2673,7 +2671,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["best AH"] = "лучший аукцион"
   L["Verdict runner-up and its margin"] = "Второй вариант вердикта и разница"
   L["Sell chance (24h)"] = "Шанс продажи (24h)"
-  L["Price from another version (random-suffix gear)"] = "Цена другой версии (экипировка со случайным суффиксом)"
   L["Price and volume sparklines"] = "Мини-графики цены и объёма"
   L["Sales: units, gold, avg, min-max"] = "Продажи: шт., золото, сред., мин.-макс."
   L["Expired, cancelled, deposits lost"] = "Истекло, отменено, потеряно залогов"
@@ -2702,8 +2699,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Low supply"] = "Мало товара"
   L["(%s, 30d)"] = "(%s, 30д)"
   L["(current price, %s/%s days of history)"] = "(текущая цена, история %s/%s дн.)"
-  L["~ Price from another version"] = "~ Цена другой версии"
-  L["(no Auctionator data for this suffix)"] = "(нет данных Auctionator для этого суффикса)"
   L["~%s to sell"] = "~%s до продажи"
   L["at or below"] = "по цене или ниже"
   L["above"] = "выше"
@@ -2730,7 +2725,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%s each"] = "%s за шт."
   L["Hold %s for more"] = "Удерживайте %s для подробностей"
   L["A last line that names the key which shows the lines still hidden."] = "Последняя строка с названием клавиши, которая показывает скрытые строки."
-  L["A mark on a price borrowed from another version of the item, because this one has no data."] = "Отметка у цены, взятой у другой версии предмета: для этой нет данных."
   L["A price to post at, from your sales of it in 90 days and how fast they went."] = "Цена выставления по вашим продажам за 90 дней и скорости, с которой они прошли."
   L["A warning when most of your postings of it failed in the last 30 days."] = "Предупреждение, если большинство ваших лотов с ним за последние 30 дней не удались."
   L["Advice"] = "Совет"
