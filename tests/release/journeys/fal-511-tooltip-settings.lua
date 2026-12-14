@@ -82,7 +82,7 @@ end
 
 return {
   name = "fal-511-tooltip-settings",
-  title = "A player opens Settings > Tooltips: the master switch, the topic headings, a (?) on every row, and On/Shift/Alt/Ctrl/Off",
+  title = "A player opens Settings > Tooltips: the master switch, the topic headings, a (?) on every row, and On/Shift/Alt/Off",
   covers = { "fal-511-tooltip-settings" },
   features = { "Selling" },
   boot = { pro = false },
@@ -146,12 +146,12 @@ return {
     P.eq(T.Config().lines.verdict, "always", "the verdict line is on by default")
     P.eq(plain(P, verdict.fs), "On", "its button reads On")
     local seen = { "On" }
-    for _, want in ipairs({ "shift", "alt", "ctrl", "off", "always" }) do
+    for _, want in ipairs({ "shift", "alt", "off", "always" }) do
       P.click(verdict)
       P.eq(T.Config().lines.verdict, want, "a click moves to " .. want)
       seen[#seen + 1] = plain(P, verdict.fs)
     end
-    P.eq(table.concat(seen, ","), "On,Shift,Alt,Ctrl,Off,On", "the button cycles On, Shift, Alt, Ctrl, Off")
+    P.eq(table.concat(seen, ","), "On,Shift,Alt,Off,On", "the button cycles On, Shift, Alt, Off")
     local tip = P.hover(verdict)
     P.expect(tip and tip:find("> On", 1, true), "its tooltip marks On as the mode", tip)
     P.unhover()

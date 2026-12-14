@@ -58,13 +58,19 @@ return {
     local A = P.A
     local IS = A.ItemStats
 
+    P.game("the lines that are Off by default are put on Shift", function()
+      local l = A.Tooltip.Config().lines
+      l.rate, l.marketLowest, l.owned, l.vendorPrice, l.runnerUp = "shift", "shift", "shift", "shift", "shift"
+      IS.Invalidate()
+    end)
+
     P.step("hold Shift over the Raider Shortsword")
     hoverItem(P, SWORD)
     local lines = ledgerLines()
     P.expect(#lines > 6, "the Ledger block has its lines", P.tooltip())
 
     P.step("every fact is one line: a grey label on the left, its amount on the right")
-    local want = { "Market value", "Volatility", "Volume", "Trend 7d", "AH lowest", "Sell chance", "Owned", "AH net" }
+    local want = { "Market value", "Volatility", "Volume", "Trend 1d", "AH lowest", "Sell chance", "Owned", "AH net" }
     for _, label in ipairs(want) do
       local ln
       for _, l in ipairs(lines) do if plainLeft(P, l):find(label, 1, true) == 1 then ln = l break end end

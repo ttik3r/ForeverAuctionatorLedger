@@ -105,12 +105,13 @@ return function(A, eq, fresh, NOW)
   eq(#lines, 4, "estimate: header and three materials")
   eq(T.DisenchantLines(nil), nil, "no value, no line")
 
-  -- ## Modes: Alt and Ctrl per line
-  eq(T.MODE_LABEL.alt, "Alt"); eq(T.MODE_LABEL.ctrl, "Ctrl")
+  -- ## Modes: Alt per line; Ctrl is no mode
+  eq(T.MODE_LABEL.alt, "Alt"); eq(T.MODE_LABEL.ctrl, nil, "no Ctrl mode")
+  local modes = table.concat(T.MODES, ",")
+  eq(modes, "always,shift,alt,off", "the modes: On, Shift, Alt, Off")
   eq(T.Visible("alt", { alt = true }), true, "alt line with Alt held"); eq(T.Visible("alt", { shift = true }), false, "alt line without Alt")
-  eq(T.Visible("ctrl", { ctrl = true }), true, "ctrl line with Ctrl held"); eq(T.Visible("ctrl", { alt = true }), false, "ctrl line with Alt held")
   eq(T.Visible("shift", { shift = true }), true, "shift line with Shift held"); eq(T.Visible("shift", true), true, "shift as a boolean")
-  eq(T.Visible("always", {}), true, "always"); eq(T.Visible("off", { shift = true, alt = true, ctrl = true }), false, "off")
+  eq(T.Visible("always", {}), true, "always"); eq(T.Visible("off", { shift = true, alt = true }), false, "off")
   local S, Mk = T.Sample(NOW)
   S.deValue = IS.Destroy(item, NOW)
   local cfg = T.Defaults()
@@ -118,7 +119,7 @@ return function(A, eq, fresh, NOW)
     for _, l in ipairs(T.BuildLines(S, Mk, cfg, mods, NOW)) do if l.key == "disenchant" then return true end end
     return false
   end
-  eq(shows({}), true, "default: always"); cfg.lines.disenchant = "shift"; eq(shows({}), false, "Shift mode: hidden with nothing held"); eq(shows({ shift = true }), true, "Shift mode: shown with Shift")
+  eq(shows({}), false, "default: Shift, hidden with nothing held"); eq(shows({ shift = true }), true, "default: shown with Shift")
   do -- the default tooltip with nothing held: a handful of rows, each a label and a value
     local lines = T.BuildLines(S, Mk, T.Defaults(), {}, NOW)
     local out = { lines.header and "header" or "" }
@@ -126,23 +127,23 @@ return function(A, eq, fresh, NOW)
       out[#out + 1] = l.grey and "hint" or (l.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
       eq(l.grey or l.right ~= nil, true, "every default row has two columns: " .. l.text)
     end
-    eq(table.concat(out, "/"), "header/Disenchant (estimate)/    Strange Dust 4-6x 75%/    Lesser Astral Essence 1-2x 15%/    Small Glimmering Shard 1x 10%/Sell chance/Market value/Your postings/hint", "default rows: verdict, disenchant and its materials, sell chance, market value, your auctions sold, the Shift hint")
+    eq(table.concat(out, "/"), "header/hint", "default rows: the verdict on the header, then the Shift hint")
     local held = T.BuildLines(S, Mk, T.Defaults(), { shift = true }, NOW)
     local labels = {}
     for _, l in ipairs(held) do labels[#labels + 1] = l.text end
     local all = table.concat(labels, "\n")
-    eq(#held > #lines and all:find("Volatility", 1, true) ~= nil and all:find("Volume", 1, true) ~= nil and all:find("Hold Shift", 1, true) == nil, true,
-      "Shift adds the hidden rows (volatility, volume) and drops the hint")
-    eq(#lines <= 10, true, "the default tooltip has at most 10 rows: " .. #lines)
+    eq(#held > #lines and all:find("Disenchant", 1, true) ~= nil and all:find("Market value", 1, true) ~= nil
+      and all:find("Volatility", 1, true) ~= nil and all:find("Volume", 1, true) ~= nil and all:find("Trend 1d", 1, true) ~= nil
+      and all:find("Hold Shift", 1, true) == nil, true, "Shift adds disenchant and the market rows, and drops the hint")
+    eq(all:find("Sell chance", 1, true) == nil and all:find("Your postings", 1, true) == nil, true, "Shift leaves out the Off lines")
   end
   cfg.lines.disenchant = "alt"
   eq(shows({ shift = true }), false, "Alt mode: Shift does not show it"); eq(shows({ alt = true }), true, "Alt mode: Alt shows it")
-  cfg.lines.disenchant = "ctrl"
-  eq(shows({ alt = true }), false, "Ctrl mode: Alt does not show it"); eq(shows({ ctrl = true }), true, "Ctrl mode: Ctrl shows it")
+  cfg.lines.craftCost = "off"
   local hint
   for _, l in ipairs(T.BuildLines(S, Mk, cfg, {}, NOW)) do if l.key == "hint" then hint = l.text end end
-  eq(hint ~= nil and hint:find("Ctrl", 1, true) ~= nil, true, "the hint names the key a hidden line waits for: " .. tostring(hint))
-  cfg.lines.disenchant = "off"; eq(shows({ shift = true, alt = true, ctrl = true }), false, "Off: never")
+  eq(hint ~= nil and hint:find("Alt", 1, true) ~= nil, true, "the hint names the key a hidden line waits for: " .. tostring(hint))
+  cfg.lines.disenchant = "off"; eq(shows({ shift = true, alt = true }), false, "Off: never")
   local n = 0
   for _, l in ipairs(T.BuildLines(S, Mk, (function() local c = T.Defaults(); c.lines.disenchant = "always"; return c end)(), {}, NOW)) do
     if l.key == "disenchant" then n = n + 1 end
@@ -213,9 +214,7 @@ return function(A, eq, fresh, NOW)
   c.lines.disenchant = "alt"
   T.OnModifier(nil, "RALT"); eq(refreshed, 2, "a line on Alt: Alt rebuilds")
   T.OnModifier(nil, "LCTRL"); eq(refreshed, 2, "Ctrl still skipped")
-  c.lines.disenchant = "ctrl"
-  T.OnModifier(nil, "LCTRL"); eq(refreshed, 3, "a line on Ctrl: Ctrl rebuilds")
-  T.OnModifier(nil, "SOMETHING"); eq(refreshed, 3, "other keys never")
+  T.OnModifier(nil, "SOMETHING"); eq(refreshed, 2, "other keys never")
   GameTooltip = savedTip
 
   GetItemInfo, A.History.Current, A.Market.NameOf, Auctionator = saved.GetItemInfo, saved.Current, saved.NameOf, saved.Auctionator

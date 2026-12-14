@@ -48,10 +48,11 @@ return function(A, eq, fresh, NOW)
 
   -- ## Tooltip lines: verdict Always on the header, the runner-up on its own Shift line
   local def = T.Defaults()
-  eq(def.lines.verdict, "always", "verdict default Always"); eq(def.lines.runnerUp, "shift", "runner-up default Shift")
+  eq(def.lines.verdict, "always", "verdict default Always"); eq(def.lines.runnerUp, "off", "runner-up default Off")
   eq(def.verdictAt, "header", "verdict on the header by default")
   eq(T.Config({ tooltip = { verdictAt = "bogus" } }).verdictAt, "header", "config repairs verdict placement")
   local cfg = T.Config({})
+  cfg.lines.runnerUp = "shift"
   local S = { verdict = { best = "ah", runner = "vendor", runnerNet = 100, margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
   local function has(lines, key) for _, l in ipairs(lines) do if l.key == key then return true end end return false end
   local hl = T.BuildLines(S, nil, cfg, false, NOW)
@@ -133,7 +134,7 @@ return function(A, eq, fresh, NOW)
     A.ItemStats.Invalidate()
     local c2 = T.Config()
     c2.show = "shift" -- the old block-wide switch is ignored
-    c2.lines.sold = "always"
+    c2.lines.sold, c2.lines.rate = "always", "always"
     local plain = shown(false)
     eq(plain:find("Sold", 1, true) ~= nil and plain:find("Sell chance", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Always shows without Shift")
     eq(plain:find("Hold Shift for more", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": the hint shows while Shift lines are hidden")
@@ -157,6 +158,7 @@ return function(A, eq, fresh, NOW)
     local post = postCalls[#postCalls]
     IsShiftKeyDown = function() return false end
     A.ItemStats.Invalidate()
+    T.Config().lastTrades = true
     local texts, scripts, shows = {}, {}, 0
     local FOO = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end
     local tt = { GetItem = FOO, Show = function() shows = shows + 1 end,
@@ -283,15 +285,16 @@ return function(A, eq, fresh, NOW)
     end
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true } -- new lines: T.Config fills them, the migration does not
+    -- v1 then v2 (FAL-537) in one run: every line the player never touched ends on today's default
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
-      else eq(l[line.key], line.def, "an untouched save takes the new default of " .. line.key) end
+      else eq(l[line.key], line.def, "an untouched save takes the current default of " .. line.key) end
     end
     eq(l.ahLowest, nil, "the old AH lowest key is dropped")
     l = migrated(function(x) x.market = "off" end)
     eq(l.marketVolatility, "off", "market off: volatility off"); eq(l.marketVolume, "off", "market off: volume off")
     l = migrated(function(x) x.rate = "ctrl" end)
-    eq(l.rateSpeed, "ctrl", "rate ctrl: speed ctrl"); eq(l.rateStop, "ctrl", "rate ctrl: stop ctrl")
+    eq(l.rate .. l.rateSpeed .. l.rateStop, "altaltalt", "rate ctrl: its parts follow it, and Ctrl lines wait for Alt")
     l = migrated(function(x) x.disenchant = "off"; x.exact = "always"; x.ahLowest = "always" end)
     eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, "shift", "exact always was the old default: new default")
     eq(l.marketLowest, "always", "AH lowest the player changed moves onto marketLowest")
@@ -301,7 +304,7 @@ return function(A, eq, fresh, NOW)
     -- a save with no tooltip table (new profile, Reset settings): marked fresh, so a later choice is never migrated
     local fresh1 = {}
     A.DB.MigrateSettings(fresh1); A.DB.MigrateSettings(fresh1)
-    eq(fresh1.tooltip and fresh1.tooltip.linesV, 1, "no tooltip table: marked, two runs in a row")
+    eq(fresh1.tooltip and fresh1.tooltip.linesV, A.DB.TOOLTIP_LINES_V, "no tooltip table: marked, two runs in a row")
     local cfgNew = T.Config(fresh1)
     cfgNew.lines.disenchant, cfgNew.lines.exact = "shift", "always"
     A.DB.MigrateSettings(fresh1)
@@ -313,6 +316,34 @@ return function(A, eq, fresh, NOW)
     local bare = { tooltip = {} }
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
+  end
+  -- ## FAL-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
+  do
+    local function v1Save(edit)
+      local s = { tooltip = { linesV = 1, lastTrades = true, lines = {} } }
+      local v1Def = { runnerUp = "shift", disenchant = "always", convert = "shift", rate = "always", rateSpeed = "shift",
+        market = "always", marketLowest = "shift", otherAH = "shift", sparks = "shift", sellThrough = "always", sold = "shift",
+        failed = "shift", bought = "shift", paid = "shift", flips = "shift", postHint = "shift", owned = "shift", stack = "shift",
+        vendorPrice = "shift", craftCost = "shift", bagSlot = "shift", recipeWhere = "always", recipeWho = "always",
+        recipeProfit = "shift", crate = "always" }
+      for _, line in ipairs(T.LINES) do s.tooltip.lines[line.key] = v1Def[line.key] or line.def end
+      if edit then edit(s.tooltip) end
+      A.DB.MigrateSettings(s)
+      return s.tooltip
+    end
+    local t = v1Save()
+    for _, line in ipairs(T.LINES) do eq(t.lines[line.key], line.def, "a 0.1.5 save left alone: " .. line.key .. " takes the new default") end
+    eq(t.lastTrades, false, "Last sold / Last bought left on (the old default) turns off")
+    eq(t.linesV, A.DB.TOOLTIP_LINES_V, "marked")
+    t = v1Save(function(x) x.lines.sold, x.lines.rate, x.lines.market, x.lines.droppedBy, x.lastTrades = "always", "shift", "off", "alt", false end)
+    eq(t.lines.sold .. t.lines.rate .. t.lines.market .. t.lines.droppedBy, "alwaysshiftoffalt", "lines the player changed keep their mode")
+    eq(t.lastTrades, false, "Last sold / Last bought turned off stays off")
+    t = v1Save(function(x) x.lines.owned = "ctrl" end)
+    eq(t.lines.owned, "alt", "a Ctrl line waits for Alt")
+    local s = { tooltip = t }
+    t.lines.rate, t.lastTrades = "always", true
+    A.DB.MigrateSettings(s)
+    eq(t.lines.rate, "always", "the update runs once: a choice made after it stays"); eq(t.lastTrades, true, "and Last sold turned back on stays")
   end
 
   -- ## FAL-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows

@@ -214,20 +214,21 @@ return {
       hoverItem(P, sword, SWORD)
       tooltipHas(P, "Raider Shortsword")
       tooltipHas(P, "Ledger")
-      tooltipHas(P, "Disenchant ")
-      tooltipHas(P, "(estimate)")
-      tooltipHas(P, "Strange Dust", "the compact tooltip lists the disenchant materials without a key")
+      tooltipNot(P, "(estimate)", "the disenchant materials wait for Shift")
+      tooltipNot(P, "Strange Dust", "the disenchant materials wait for Shift")
       tooltipNot(P, "Volatility", "the market volatility waits for Shift")
       tooltipHas(P, "Hold Shift for more", "the hint says rows wait for Shift")
       P.look("compact tooltip without Shift")
       P.press("hold Shift", PG.setMods, true, false, false)
       hoverItem(P, sword, SWORD)
-      tooltipHas(P, "Strange Dust", "the materials stay with Shift held")
+      tooltipHas(P, "Disenchant ")
+      tooltipHas(P, "(estimate)")
+      tooltipHas(P, "Strange Dust", "Shift lists the disenchant materials")
       tooltipHas(P, "Volatility", "Shift adds the market volatility")
       tooltipNot(P, "Hold Shift for more", "nothing waits for Shift any more")
       P.look("tooltip with Shift")
 
-      P.step("move the lines to Alt and Ctrl")
+      P.step("move the lines to Alt and Shift")
       P.press("release Shift", PG.setMods, false, false, false)
       P.open("settings")
       local settings = P.view().pages.settings
@@ -249,8 +250,7 @@ return {
       cycle("stack")
       cycle("stack")
       cycle("disenchant")
-      cycle("disenchant")
-      P.eq(A.Tooltip.Config().lines.stack, "ctrl", "Whole stack is set to Ctrl")
+      P.eq(A.Tooltip.Config().lines.stack, "shift", "Whole stack is set to Shift")
       P.eq(A.Tooltip.Config().lines.disenchant, "alt", "Disenchant is set to Alt")
       cols = open(P)
       sword = row(cols, SWORD)
@@ -261,7 +261,7 @@ return {
       hoverItem(P, sword, SWORD)
       tooltipHas(P, "Strange Dust")
 
-      P.step("read whole stack value with Ctrl")
+      P.step("read whole stack value with Shift")
       local linen = row(cols, LINEN)
       local it = linen.e.it
       local info = C_Container.GetContainerItemInfo(it.bag, it.slot)
@@ -271,13 +271,13 @@ return {
       C_Item.GetItemLocation = function(key) if key == guid then return loc end end
       C_Item.GetStackCount = function(location) if location == loc then return info.stackCount end end
       hoverItem(P, linen, LINEN, { guid = guid })
-      P.expect(not (P.tooltip() or ""):find("Stack of", 1, true), "Alt does not reveal the Ctrl stack line")
-      P.press("hold Ctrl", PG.setMods, false, true, false)
+      P.expect(not (P.tooltip() or ""):find("Stack of", 1, true), "Alt does not reveal the Shift stack line")
+      P.press("hold Shift", PG.setMods, true, false, false)
       hoverItem(P, linen, LINEN, { guid = guid })
       tooltipHas(P, "Stack of " .. C_Item.GetStackCount(loc))
-      P.look("whole stack tooltip with Ctrl")
+      P.look("whole stack tooltip with Shift")
       C_Item.GetItemLocation, C_Item.GetStackCount = getLocation, getCount
-      P.press("release Ctrl", PG.setMods, false, false, false)
+      P.press("release Shift", PG.setMods, false, false, false)
       P.unhover()
     end,
   },
@@ -315,6 +315,7 @@ return {
         return function() i = i + 1; return offers[i] end
       end
       settings.sniperMaxAgeDays = 0
+      A.Tooltip.Config().lines.bagSlot = "shift" -- the bag row is off by default
       P.press("hold Shift", PG.setMods, true, false, false)
       local function inspect() hoverItem(P, bag, BAG, slots) end
       inspect()
@@ -462,6 +463,7 @@ return {
 
       P.step("the tooltip of the Bear copy says AH at the Bear price")
       if bear then
+        P.press("hold Shift", P.PG.setMods, true, false, false) -- the market value waits for Shift
         hoverItem(P, bear, SWORD, { hyperlink = BEAR })
         tooltipHas(P, "Ledger")
         tooltipRow(P, "Market value", "25", "the tooltip's market value is the Bear price (25g)")

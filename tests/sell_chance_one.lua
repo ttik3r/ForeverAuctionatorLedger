@@ -98,6 +98,7 @@ return function(A, eq, fresh, NOW)
 
   -- tooltip: the Your sales line
   local cfg = T.Config({})
+  cfg.lines.rate = "always"
   local S, Mk = T.Gather({ itemID = ID, name = NAME }, nil, cfg, NOW)
   eq(S.sellChance, c.chance, "tooltip: the engine's chance")
   local lines = T.BuildLines(S, Mk, cfg, false, NOW)

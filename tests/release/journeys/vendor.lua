@@ -272,6 +272,7 @@ return {
       -- Item tooltips leave the vendor value to the game's own Sell Price line; hiding that line makes the add-on show it.
       P.step("Hide the game's sell price line, so the add-on's own Vendor rows show")
       hideSellPrice(P, true)
+      A.Tooltip.Config().lines.stack, A.Tooltip.Config().lines.runnerUp = "shift", "shift" -- both are off by default
 
       P.step("Open Bags")
       P.open("bags")

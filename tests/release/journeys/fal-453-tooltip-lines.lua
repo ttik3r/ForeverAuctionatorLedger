@@ -88,13 +88,15 @@ return {
       api.GetAuctionAgeByItemID = function() return 2 end
       Auctionator.Database.GetPriceAge = function() return 2 end
       A.History.Bump()
+      local lines = A.Tooltip.Config().lines
+      lines.craftCost, lines.marketLowest, lines.vendorPrice = "shift", "shift", "shift" -- the three lines this journey reads, on Shift
       A.ItemStats.Invalidate()
     end)
 
     P.step("without Shift the crafted item's cost waits")
     hoverItem(P, POTION)
     P.expect(not rowStarting(P, "Cost to make"), "no cost to make without Shift", P.tooltip())
-    P.expect(rowStarting(P, "Hold Shift for more"), "the hint names Shift", P.tooltip())
+    P.expect(rowStarting(P, "Hold Shift"), "the hint names Shift", P.tooltip())
 
     P.step("Shift shows the cost to make, who knows the recipe and the profit")
     hoverItem(P, POTION, true)

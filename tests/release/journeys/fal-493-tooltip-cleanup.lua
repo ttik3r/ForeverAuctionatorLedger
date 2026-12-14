@@ -1,5 +1,5 @@
--- A shorter item tooltip: by default the Ledger block shows the verdict, the sell chance, the market value and the
--- disenchant value; the rest waits behind Shift and the hint shows only while rows are hidden. The AH lowest price is a
+-- A shorter item tooltip: by default the Ledger block shows only the verdict on its header; the rest waits behind
+-- Shift or Alt and the hint shows only while rows are hidden. The AH lowest price is a
 -- row of the market value, the vendor row is left to the game's Sell Price line, the AH net sits beside it, and every row
 -- is a grey label with its value on the right. A line the player changed keeps its mode after the update. The equipped
 -- comparison gets no Ledger block, and Settings > Tooltips turns the block off in Ledger's own lists.
@@ -73,7 +73,7 @@ end
 return {
   name = "fal-493-tooltip-cleanup",
   title = "A player reads the short default item tooltip, holds Shift for the rest, keeps a line she changed after the update, and turns the block off in Ledger's own lists",
-  covers = { "fal-493-tooltip-cleanup" },
+  covers = { "fal-493-tooltip-cleanup", "fal-537-tooltip-defaults" },
   features = { "Selling" },
   boot = { pro = false },
   phases = {
@@ -84,27 +84,29 @@ return {
 
       P.step("a fresh install: every line has the short default")
       local lines = A.Tooltip.Config().lines
-      for key, mode in pairs({ verdict = "always", rate = "always", market = "always", disenchant = "always", sellThrough = "always",
-        marketVolatility = "shift", marketVolume = "shift", rateSpeed = "shift", rateStop = "shift", marketLowest = "shift", exact = "shift",
-        vendorPrice = "shift" }) do
+      for key, mode in pairs({ verdict = "always", market = "shift", disenchant = "shift", trendVol = "shift",
+        marketVolatility = "shift", marketVolume = "shift", rateStop = "shift", exact = "shift",
+        rate = "off", sellThrough = "off", rateSpeed = "off", marketLowest = "off", vendorPrice = "off" }) do
         P.eq(lines[key], mode, key .. " defaults to " .. mode)
       end
 
-      P.step("without Shift: the verdict, sell chance, market value and disenchant value with its materials")
+      P.step("without Shift: only the verdict on the header, and the hint")
       hoverItem(P, SWORD)
       P.expect(find(P, "Ledger"), "the block has its Ledger header", P.tooltip())
-      for _, label in ipairs({ "Sell chance", "Market value", "Disenchant (", "Strange Dust" }) do
-        P.expect(find(P, label), "the default block shows " .. label, P.tooltip())
-      end
       P.expect(plain(P, linesOf()[find(P, "Ledger")].right):find("DISENCHANT", 1, true), "the verdict is on the header", P.tooltip())
-      for _, label in ipairs({ "Volatility", "Volume", "Trend", "AH lowest", "AH net", "Owned" }) do
+      for _, label in ipairs({ "Sell chance", "Market value", "Disenchant (", "Strange Dust", "Volatility", "Volume", "Trend", "AH lowest", "AH net", "Owned" }) do
         P.expect(not find(P, label), "the default block hides " .. label .. " behind Shift", P.tooltip())
       end
       P.expect(find(P, "Hold Shift for more"), "the hint shows while rows are hidden", P.tooltip())
 
       P.step("with Shift: the rest, the AH lowest price right under the market value, the AH net, no hint")
+      P.game("the lines that are Off by default are put on Shift", function()
+        local l = A.Tooltip.Config().lines
+        l.marketLowest, l.vendorPrice, l.rate = "shift", "shift", "shift"
+        A.ItemStats.Invalidate()
+      end)
       hoverItem(P, SWORD, { shift = true })
-      for _, label in ipairs({ "Volatility", "Volume", "Trend", "AH lowest", "AH net" }) do
+      for _, label in ipairs({ "Disenchant (", "Strange Dust", "Volatility", "Volume", "Trend", "AH lowest", "AH net" }) do
         P.expect(find(P, label), "Shift shows " .. label, P.tooltip())
       end
       local market, lowest = find(P, "Market value"), find(P, "AH lowest")
@@ -118,6 +120,12 @@ return {
         local _, ln = find(P, label)
         P.expect(ln and ln.text:find("^|cff9d9d9d") and ln.right and ln.right ~= "", label .. " is a grey label with its value on the right", ln and ln.text)
       end
+
+      P.game("back to the defaults", function()
+        local d = A.Tooltip.Defaults().lines
+        for k in pairs(A.Tooltip.Config().lines) do A.Tooltip.Config().lines[k] = d[k] end
+        A.ItemStats.Invalidate()
+      end)
 
       P.step("a line that waits behind Shift: Linen's stop-posting warning")
       hoverItem(P, LINEN)
@@ -181,7 +189,7 @@ return {
       if not P.expect(row, "Linen has a row in the Stash") then return end
       P.hover(row)
       P.expect(find(P, "Price now"), "the Stash tooltip is Ledger's own", P.tooltip())
-      P.expect(find(P, "Market value") and find(P, "Sell chance"), "it carries the Ledger block", P.tooltip())
+      P.expect(find(P, "Ledger"), "it carries the Ledger block", P.tooltip())
       P.unhover()
       P.open("settings")
       local page = P.view().pages.settings
@@ -203,7 +211,7 @@ return {
       end
       P.step("a hover anywhere else still gets the block")
       hoverItem(P, SWORD)
-      P.expect(find(P, "Market value"), "the item tooltip elsewhere keeps its block", P.tooltip())
+      P.expect(find(P, "Ledger"), "the item tooltip elsewhere keeps its block", P.tooltip())
 
       P.step("a save from the version before: the player had turned Market value and the AH lowest line off, Disenchant sat on Shift, Exact on On")
       P.game("write the old save: no linesV mark, every line the old build wrote", function()
@@ -215,19 +223,21 @@ return {
     end,
     function(P)
       local A = P.A
-      P.step("after the reload each line the player left alone takes the short default; the ones she changed keep their mode")
+      P.step("after the reload each line the player left alone takes today's minimal default; the ones she changed keep their mode")
       local lines = A.Tooltip.Config().lines
-      P.eq(lines.disenchant, "always", "Disenchant on Shift was the old default: it is now On")
+      P.eq(lines.disenchant, "shift", "Disenchant was left alone: it is on Shift, today's default")
       P.eq(lines.exact, "shift", "Exact on On was the old default: it is now Shift")
       P.eq(lines.market, "off", "the Market value line she turned off stays off")
       P.eq(lines.marketVolatility, "off", "its volatility part follows it")
       P.eq(lines.marketVolume, "off", "and its volume part")
       P.eq(lines.marketLowest, "off", "the AH lowest line she turned off stays off")
-      P.eq(lines.rateSpeed, "shift", "an untouched Sell chance line: its speed part waits behind Shift")
-      P.eq(lines.rateStop, "shift", "and its stop part")
-      P.eq(A.Tooltip.Config().linesV, 1, "the update runs once")
+      P.eq(lines.rate, "off", "the untouched Sell chance line is off, today's default")
+      P.eq(lines.rateSpeed, "off", "so is its speed part")
+      P.eq(lines.rateStop, "shift", "its stop part waits behind Shift")
+      P.eq(A.Tooltip.Config().lastTrades, false, "Last sold / Last bought, left on, take today's default: off")
+      P.eq(A.Tooltip.Config().linesV, A.DB.TOOLTIP_LINES_V, "the update runs once")
 
-      P.step("what the player reads: Disenchant without Shift, nothing from the Market lines even with Shift")
+      P.step("what the player reads: nothing but the verdict without Shift; Disenchant with Shift, still nothing from the Market lines")
       local post
       P.game("the add-on hooks the tooltip", function()
         local processor, enums = TooltipDataProcessor, Enum
@@ -254,11 +264,12 @@ return {
         return P.tooltip() or ""
       end
       local tip = look(false)
-      P.expect(tip:find("Disenchant (", 1, true) and tip:find("Strange Dust", 1, true), "Disenchant shows without Shift", tip)
+      P.expect(not tip:find("Disenchant (", 1, true), "Disenchant waits for Shift", tip)
       tip = look(true)
+      P.expect(tip:find("Disenchant (", 1, true) and tip:find("Strange Dust", 1, true), "Disenchant shows with Shift", tip)
       P.expect(not tip:find("Market value", 1, true), "no Market value row", tip)
       P.expect(not tip:find("Volatility", 1, true) and not tip:find("AH lowest", 1, true), "no volatility or AH lowest rows", tip)
-      P.expect(tip:find("Sell chance", 1, true), "the Sell chance row is there", tip)
+      P.expect(not tip:find("Sell chance", 1, true), "no Sell chance row", tip)
     end,
   },
 }

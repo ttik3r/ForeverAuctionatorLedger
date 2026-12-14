@@ -105,7 +105,8 @@ return function(A, eq, fresh, NOW)
 
   -- ## Gating: modes follow the settings; the crafts module and a stack
   local cfg = T.Config()
-  eq(cfg.lines.craftCost, "shift", "cost to make waits for Shift"); eq(cfg.lines.marketLowest, "shift", "AH lowest waits for Shift")
+  eq(cfg.lines.craftCost, "alt", "cost to make waits for Alt"); eq(cfg.lines.marketLowest, "off", "AH lowest is off")
+  cfg.lines.craftCost, cfg.lines.marketLowest, cfg.lines.vendorPrice = "shift", "shift", "shift" -- the gating below is about Shift, not the defaults
   local S = T.Sample(NOW)
   S.craft, S.vendorPrice, S.ahLowest = T.CraftFor(db, PRODUCT2), 300, { price = 5 }
   cfg.lines.market = "off"

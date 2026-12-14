@@ -122,6 +122,7 @@ return {
     local U = A.Util
 
     P.step("Your postings: an item you never posted has no such row")
+    A.Tooltip.Config().lines.sellThrough = "always" -- the line is Off by default
     hoverItem(P, SWORD)
     P.expect(not rowStarting(P, "Your postings"), "the sword was never posted: no row", P.tooltip())
 
@@ -141,7 +142,7 @@ return {
     end)
     hoverItem(P, SWORD)
     local sold = rowStarting(P, "Your postings")
-    P.expect(sold and sold:find("7 of 9 sold", 1, true), "the row says 7 of 9 sold, without Shift (it is on by default)", sold or P.tooltip())
+    P.expect(sold and sold:find("7 of 9 sold", 1, true), "the row says 7 of 9 sold, without Shift (the line is On)", sold or P.tooltip())
 
     P.step("the line has its own setting: Off takes it away")
     setLine(P, "sellThrough", "off")
@@ -210,7 +211,7 @@ return {
       A.ItemStats.Invalidate(); A.History.Bump(); A.Data.Changed()
     end)
     local function deRows(mode)
-      hoverItem(P, SWORD)
+      hoverItem(P, SWORD, true) -- Disenchant waits for Shift
       local header, mats, on = nil, {}, false
       for _, ln in ipairs(GameTooltip._lines) do
         local left = P.Ids.plain(ln.text)
@@ -272,6 +273,7 @@ return {
       db.candlesBW[tostring(LINEN)] = c
       A.ItemStats.Invalidate(); A.History.Bump(); A.Data.Changed()
     end)
+    A.Tooltip.Config().lines.otherAH = "shift" -- the line is Off by default
     hoverItem(P, LINEN)
     P.expect(not rowStarting(P, "Blackwater"), "without Shift the other AH waits", P.tooltip())
     hoverItem(P, LINEN, true)
