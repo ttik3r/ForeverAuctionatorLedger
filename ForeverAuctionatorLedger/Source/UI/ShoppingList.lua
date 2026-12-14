@@ -223,6 +223,12 @@ local function build()
   f.clear:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -10, 8)
   f.search = S.FitWidth(S.Button(inset, L["Search on AH"], 110, nil, UI.SearchShoppingList), 110)
   f.search:SetPoint("RIGHT", f.clear, "LEFT", -GAP, 0)
+  f.search:SetMotionScriptsWhileDisabled(true) -- the disabled button still says why
+  f.search:HookScript("OnEnter", function(self)
+    if self:IsEnabled() or UI.AHOpen() or not GameTooltip then return end
+    S.Tip(self, "ANCHOR_TOP"):Title(L["Open the AH first"]):Show()
+  end)
+  f.search:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.total = S.Text(inset, S.FONT_SMALL, "LEFT")
   f.total:SetPoint("LEFT", inset, "BOTTOMLEFT", 12, 19)
   return f

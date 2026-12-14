@@ -2846,6 +2846,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Replace your Auctionator list %s?"] = "替换你的 Auctionator 清单 %s？"
   L["Take every item off the shopping list?"] = "清空购物清单中的所有物品？"
   L["Search on AH"] = "在拍卖行搜索"
+  L["Open the AH first"] = "请先打开拍卖行"
   L["Nothing on the list"] = "列表是空的"
   L["Show the shopping list in this panel; click again to go back"] = "在此面板中显示购物清单；再次点击返回"
   L["The Shopping list window and its item menu entry.\nOff keeps the list."] = "购物清单窗口及物品菜单中的对应项。\n关闭后清单保留。"

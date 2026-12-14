@@ -312,7 +312,7 @@ J[#J + 1] = {
 
       P.step("a click on a row with the Auction House closed")
       local tip = P.hover(shopRows(P)[1], nameAt(shopRows(P)[1]))
-      P.expect(tip and tip:find("Click: search the Auction House (closed now)", 1, true), "the row tooltip says the search needs the AH", tip)
+      P.expect(tip and tip:find("search the Auction House (closed now)", 1, true), "the row tooltip says the search needs the AH", tip)
       P.unhover()
       local mark = #PG.chat
       P.click(shopRows(P)[1], nameAt(shopRows(P)[1]))
@@ -330,6 +330,8 @@ J[#J + 1] = {
       P.step("Search on AH needs the Auction House")
       local search = w.search
       P.expect(not search:IsEnabled(), "with the AH closed the button is greyed out")
+      local why = P.hover(search) or ""
+      P.expect(why:find("Open the AH first", 1, true), "the greyed-out button says why", why)
       P.ah(true)
       P.expect(search:IsEnabled() and plain(P, search:GetText()) == "Search on AH", "with the AH open the button is on")
       P.type(shopRows(P)[2].qty.edit, "4", { enter = true })

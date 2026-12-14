@@ -2846,6 +2846,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Replace your Auctionator list %s?"] = "¿Reemplazar tu lista de Auctionator %s?"
   L["Take every item off the shopping list?"] = "¿Quitar todos los objetos de la lista de la compra?"
   L["Search on AH"] = "Buscar en la CS"
+  L["Open the AH first"] = "Abre antes la CS"
   L["Nothing on the list"] = "Nada en la lista"
   L["Show the shopping list in this panel; click again to go back"] = "Muestra la lista de la compra en este panel; haz clic otra vez para volver"
   L["The Shopping list window and its item menu entry.\nOff keeps the list."] = "La ventana Lista de la compra y su entrada en el menú de objeto.\nApagado conserva la lista."
