@@ -90,6 +90,18 @@ for _, l in ipairs(cjk) do check(S.TipTextWidth(l) <= S.HELP_WIDTH, "CJK line fi
 check(table.concat(cjk) == string.rep("净额回报利润", 30), "CJK wrap keeps every character")
 local mark = S.HelpWrap(string.rep("净额", 40) .. "。", S.HELP_WIDTH, "")
 check(not mark[#mark]:find("^。"), "a closing mark does not start a line")
+-- full-width marks (EF BC xx) stay with the character before them, whatever the width
+local zh = "净额，回报：利润！" .. string.rep("每次制造利润，按回报排序：", 12) .. "（括号）"
+local marks = { ["，"] = true, ["："] = true, ["！"] = true, ["？"] = true, ["；"] = true, ["）"] = true, ["。"] = true }
+for _, width in ipairs({ 40, 70, S.HELP_WIDTH }) do
+  local wrapped = S.HelpWrap(zh, width, "")
+  check(#wrapped > 1, "a zhCN sentence wraps at " .. width .. " px")
+  for _, l in ipairs(wrapped) do
+    check(not marks[l:sub(1, 3)], "a full-width mark starts a line at " .. width .. " px: " .. l)
+  end
+  check(table.concat(wrapped) == zh, "zhCN wrap at " .. width .. " px keeps every character")
+end
+check(S.HelpWrap("，", 100, "")[1] == "，", "a lone mark is kept")
 local over = S.HelpWrap("short " .. string.rep("x", 200), 100, "")
 check(#over == 2 and over[1] == "short", "a word wider than the width gets its own line")
 

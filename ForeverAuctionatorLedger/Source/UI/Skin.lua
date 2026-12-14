@@ -299,6 +299,7 @@ end
 
 -- Words of a text as { word, spaceBefore }: a space-separated run is a word, each CJK character is a word of its own
 -- (no space between), and a closing mark (、。，：) stays with the character before it.
+local FULL_CLOSING = { [0x81] = true, [0x89] = true, [0x8C] = true, [0x8E] = true, [0x9A] = true, [0x9B] = true, [0x9F] = true }
 local function helpWords(text)
   local out, word, space, i, n = {}, "", false, 1, #text
   while i <= n do
@@ -308,9 +309,10 @@ local function helpWords(text)
     if ch == " " then
       if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
       space = true
-    elseif len == 3 and c >= 0xE3 and c <= 0xED then
-      local c2 = text:byte(i + 1)
-      if (c == 0xE3 and c2 == 0x80) or (c == 0xEF and (c2 == 0xBC or c2 == 0xBD)) then -- closing or full-width mark
+    elseif len == 3 and c >= 0xE3 and c <= 0xEF then
+      local c2, c3 = text:byte(i + 1), text:byte(i + 2)
+      -- a CJK mark (E3 80 xx) or a full-width closing mark (！），．：；？ are EF BC xx) stays with the character before it
+      if (c == 0xE3 and c2 == 0x80) or (c == 0xEF and c2 == 0xBC and FULL_CLOSING[c3]) then
         if word ~= "" then word = word .. ch
         elseif #out > 0 then out[#out][1] = out[#out][1] .. ch
         else out[#out + 1] = { ch, space } end
