@@ -122,6 +122,16 @@ do -- pages are built on their first visit, not with the window
 end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
+
+-- the text of the page's (?) tooltip on a real hover of dp.helpButton (FAL-486)
+local function helpTipOf(dp)
+  local hx, hy = dp.helpButton:GetCenter()
+  PG.mouseMove(hx + 400, PG.SH - hy + 300); tickSeconds(0.05)
+  PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+  local t = visible(GameTooltip) and tipText() or ""
+  GameTooltip:Hide()
+  return t
+end
 -- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
 local function rowWhere(pred)
   local found, best
@@ -3934,9 +3944,11 @@ do
     local function chip(n) return textOf(dp.picksChip) == A.L["Recommended (%d)"]:format(n) end
     check(visible(minBox) and visible(maxBox) and visibleTexts():find("MIN PROFIT", 1, true) and visibleTexts():find("MAX PRICE", 1, true),
       "Recommended: the Min profit and Max price boxes should open the toolbar")
-    check(minBox:GetRight() < maxBox:GetLeft() and maxBox:GetRight() <= dp.info:GetLeft() + 1, "the boxes should come first on the toolbar, Min profit then Max price")
-    check(not visibleTexts():find("Scan on the AH panel.", 1, true) and (dp.infoFull or ""):find("Max price: price now per unit", 1, true),
-      "the toolbar should drop the description; the (?) keeps it and explains the boxes")
+    check((minBox.edit.placeholder:GetText() or ""):find("empty = ", 1, true) and (maxBox.edit.placeholder:GetText() or ""):find("empty = no limit", 1, true),
+      "Recommended: the boxes should show their empty value as placeholder text")
+    check(minBox:GetRight() < maxBox:GetLeft() and (not visible(dp.helpButton) or maxBox:GetRight() <= dp.helpButton:GetLeft() + 1), "the boxes should come first on the toolbar, Min profit then Max price")
+    check(not visibleTexts():find("Scan on the AH panel.", 1, true) and dp.info == nil and (dp.infoFull or "") ~= "",
+      "the toolbar should drop the description; the (?) keeps it")
     check(ids() == "1,2,3,4" and chip(4), "no filter: all four deals, got " .. ids())
     typeIn(maxBox, "5g") -- no Enter: the list follows after a pause in typing
     check(s.sniperMaxPrice == 50000 and ids() == "1,2,3" and chip(3), "Max price 5g while typing: deals priced 5g or less, got " .. ids() .. " " .. tostring(textOf(dp.picksChip)))
@@ -4002,7 +4014,7 @@ do
     check(#data.rows == 3 and data.count == 3, "Flips: the three seeded items should all be rows, got " .. #data.rows)
     check(low >= 1 and #dp.flips == 3 - low and dp.flipsHidden == low, "Flips: low-trust rows should be hidden and counted, got "
       .. #dp.flips .. " shown, " .. tostring(dp.flipsHidden) .. " hidden, " .. low .. " low")
-    check((dp.infoFull or ""):find(("Flips from %d items"):format(data.count), 1, true), "Flips: the toolbar help should say how many items were compared: " .. tostring(dp.infoFull))
+    check(dp:HelpText():find(("%d items compared"):format(data.count), 1, true), "Flips: the (?) should say how many items were compared: " .. dp:HelpText())
     -- FAL-452: the footer under the Flips list counts the rows shown and the low-trust ones left out (a unit profit has no total)
     expectFooter("Flips", dp.flips, nil, low, dp.flist, nil, dp.flipFooter)
     for _, r in ipairs(dp.flips) do
@@ -4196,9 +4208,9 @@ do
   check(#sent == 1 and sent[1] == 2589, "first press should search the first item")
   check(Sn.Status().awaiting, "a search should be out after the first press")
   press(); check(#sent == 1, "a press while waiting must not send another search")
-  check(visibleTexts():find("Still waiting for the last search", 1, true), "waiting message missing")
+  check(dp:HelpText():find("Still waiting for the last search", 1, true), "waiting message missing")
   PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589); tickSeconds(0.2); checkNoErrors("results 1")
-  check(visibleTexts():find("1 of 4 items searched", 1, true), "progress 1 of 4 missing")
+  check(dp:HelpText():find("1 of 4 items searched", 1, true), "progress 1 of 4 missing")
   check(#dp.hits == 1 and dp.hits[1].itemID == 2589, "first result should produce one hit")
   press(); PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 14047); tickSeconds(0.2)
   press(); PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2)
@@ -4206,7 +4218,7 @@ do
   check(#sent == 4, "four presses should send four searches, sent " .. #sent)
   PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 858); tickSeconds(0.2)
   press()
-  check(Sn.Status().done and visibleTexts():find("4 of 4 items searched", 1, true), "scan not finished after the last press")
+  check(Sn.Status().done and dp:HelpText():find("4 of 4 items searched", 1, true), "scan not finished after the last press")
   check(#dp.hits == 3, "expected 3 hits (400, 850, 60000 copper), got " .. #dp.hits)
   check(dp.hits[1].rank < dp.hits[2].rank and dp.hits[1].inBudget, "hits not ranked by the buy list")
 check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
@@ -4420,7 +4432,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   AHLedger_SnipeBuy()
   check(Sn.Pending() == nil, "unavailable confirmation did not cancel the purchase")
   check(calls.confirm == 2, "unavailable confirmation should never pay")
-  check(visibleTexts():find("confirmation window is not available", 1, true), "unavailable confirmation did not say why")
+  check(dp:HelpText():find("confirmation window is not available", 1, true), "unavailable confirmation did not say why")
   -- Declining an ask skips this listing: the binding must move on instead of asking again.
   StaticPopup_Show = function(which, text, _, data) popup = { which = which, text = text, data = data }; return popup end
   local function twoListings()
@@ -4464,7 +4476,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   -- AH closed again: a press says so
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   AHLedger_SnipeScan(); tickSeconds(0.1)
-  check(visibleTexts():find("Auction House is closed", 1, true), "a Scan press with the AH closed should say it is closed")
+  check(dp:HelpText():find("Auction House is closed", 1, true), "a Scan press with the AH closed should say it is closed")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
   A.DB.Get().sniper = {}
@@ -4524,7 +4536,7 @@ do
     local gone = true
     for _, r in ipairs(dp.rows) do if first and r.recipeID == first.recipeID then gone = false end end
     check(first and gone, "a craft whose product has too little data should be no row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true), "the crafts info line should count the craft without enough data: " .. tostring(dp.info:GetText()))
+    check(dp:HelpText():find("need a scan", 1, true), "the crafts (?) should count the craft without enough data: " .. dp:HelpText())
     DM.Quality = realQ
     A.Data.Changed(); click(visibleButton("Crafts"), "Crafts mode (data back)"); tickSeconds(0.4)
     check(first and dp.rows[1] and dp.rows[1].recipeID == first.recipeID, "the craft is back once its data is trusted")
@@ -6120,10 +6132,10 @@ do
   -- FAL-487: the Plan's (?) is a structured help: a gold title, a few headed sections and no line wider than the help width
   do
     local Sk = A.UI.Skin
-    check(visible(dp.helpButton), "Plan: the (?) is shown")
-    local hx, hy = dp.helpButton:GetCenter()
+    check(visible(dp.planView.help), "Plan: the (?) is shown")
+    local hx, hy = dp.planView.help:GetCenter()
     PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.3)
-    check(PG.hover == dp.helpButton and visible(GameTooltip), "Plan: hovering the (?) shows its tooltip")
+    check(PG.hover == dp.planView.help and visible(GameTooltip), "Plan: hovering the (?) shows its tooltip")
     local lines, headings, formulas, widest = GameTooltip._lines or {}, 0, 0, 0
     local function near(a, b) return math.abs(a - b) < 0.01 end
     local t1 = lines[1]
@@ -6144,32 +6156,29 @@ do
   PG.slash("/fal sniper"); tickSeconds(0.2)
   check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
     "/fal sniper from Plan must select and show Sniper")
-  -- FAL-346: the (?) comes and goes with the info line; the bar buttons move with it at once, not on the next refresh
+  -- FAL-346, FAL-486: the (?) comes and goes with its text; the bar buttons move with it at once, not on the next refresh
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local barButtons = { dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.cooldownsButton, dp.riskyButton }
   dp:SetInfo("")
-  check(not dp.helpButton:IsShown(), "(?) hidden with no info line")
+  check(not dp.helpButton:IsShown(), "(?) hidden with no help text and no status")
   dp:SetInfo("First sentence. Second sentence.")
-  check(visible(dp.helpButton), "(?) shown for a two-sentence info line")
+  check(visible(dp.helpButton), "(?) shown for a help text")
   local hr, shown = rect(dp.helpButton), 0
   for _, b in ipairs(barButtons) do
     if visible(b) then
       shown = shown + 1
-      check(not overlaps(rect(b), hr), "Sniper bar: " .. tostring(textOf(b)) .. " overlaps (?) when the info line appears")
+      check(not overlaps(rect(b), hr), "Sniper bar: " .. tostring(textOf(b)) .. " overlaps (?)")
     end
   end
   check(shown > 0, "Sniper bar shows no buttons")
+  check(helpTipOf(dp):find("First sentence. Second sentence.", 1, true), "the (?) tooltip should show the help text")
+  -- FAL-486: the live status follows the help text in the tooltip, and goes with the counts
+  dp:SetInfo({ title = "Tool", intro = "First sentence.", status = { "7 need a scan" } })
+  check(helpTipOf(dp):find("First sentence.", 1, true) and helpTipOf(dp):find("7 need a scan", 1, true), "the (?) tooltip should show the status after the help: " .. helpTipOf(dp))
+  dp:SetInfo({ title = "Tool", intro = "First sentence.", status = {} })
+  check(not helpTipOf(dp):find("need a scan", 1, true), "the (?) tooltip should drop the status with the counts")
   dp:SetInfo("")
-  local right = 0
-  for _, b in ipairs(barButtons) do if visible(b) then right = math.max(right, rect(b)[3]) end end
-  check(right > hr[1] + 1, "Sniper bar: buttons leave a gap where the hidden (?) was")
-  -- FAL-378: a last sentence that ends in "..." (a status such as "Looking through Auctionator's prices for deals...")
-  -- goes too when the line does not fit, as one that ends in "." does
-  dp:SetInfo("Gear that makes money.", "Gear that makes money. " .. string.rep("Looking through prices ", 60) .. "for deals...")
-  check(dp.info:GetUnboundedStringWidth() <= dp.info:GetWidth() and dp.info:GetText() == "Gear that makes money.",
-    "Sniper bar: a long last sentence ending in ... is cut, got " .. tostring(dp.info:GetText()):sub(1, 60))
-  check(visible(dp.helpButton), "(?) shown when the info line was cut")
   dp:Refresh(); tickSeconds(0.2)
 end
 
@@ -6460,8 +6469,9 @@ do
     local shown = false
     for _, r in ipairs(de.rows) do if r.itemID == 15210 then shown = true end end
     check(not shown and (de.stats.stale or 0) >= 1, "a listing last seen 3 days ago should be no disenchant row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
-      "the disenchant info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
+    local tip = helpTipOf(dp)
+    check(tip:find("1 no data: 1 old", 1, true),
+      "the disenchant (?) should say there is not enough data for the old listing: " .. tip)
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     A.DEDeals.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (listing seen again)"); tickSeconds(0.2); tickWalks()
@@ -6476,12 +6486,12 @@ do
   click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2); tickWalks()
   local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
   check(not hasSword(), "an unloaded item should have no row yet")
-  check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
+  check(dp:HelpText():find("Loading 1…", 1, true), "the (?) should count the item still loading")
   check((de.list.empty:GetText() or ""):find("^Loading item info %(1 left%)"), "while items load the empty text says loading, not No deals: " .. tostring(de.list.empty:GetText()))
   C_Item.GetItemInfo = realInfo
   PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); tickWalks(); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
-  check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
+  check(visibleTexts():find("Raider Shortsword", 1, true) and not dp:HelpText():find("Loading", 1, true), "the arrived item is not drawn")
   check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
   -- a walk that keeps failing (FAL-265): the page walks again on its own until the walk is given up (DD.MAX_FAILS walks),
   -- then says so, with the last rows when it has them, never "Looking through..."; only the first refresh is by hand
@@ -6504,29 +6514,29 @@ do
     fault(false)
     H.Bump()
     de:Refresh(); tickSeconds(1)
-    local info = dp.info:GetText() or ""
+    local info = dp:HelpText()
     check(walks == DD.MAX_FAILS, "failing walks: the page walked " .. DD.MAX_FAILS .. " times on its own, not " .. walks)
     check(#de.rows == rowsBefore and de.stats.failed and not de.stats.pending, "failing walks: the last rows stay with st.failed")
-    check(info:find(DD.STALE, 1, true) and not info:find("Looking through", 1, true), "failing walks: the info line has the note, not Looking through: " .. info)
+    check(info:find(DD.STALE, 1, true) and not info:find("Looking through", 1, true), "failing walks: the (?) has the note, not Looking through: " .. info)
     tickSeconds(1)
     check(walks == DD.MAX_FAILS, "failing walks: no walk after the give-up (" .. walks .. ")")
     DD.TTL = realTTL
     DD.ResetCache(); walks = 0
     fault(true) -- the fault inside the walk's key copy
     de:Refresh(); tickSeconds(1)
-    info = dp.info:GetText() or ""
+    info = dp:HelpText()
     check(walks == 2 * DD.MAX_FAILS, "failing walks: three walks, each copying the keys twice, not " .. walks .. " copies")
     check(#de.rows == 0 and de.stats.failed and (de.list.empty:GetText() or "") == DD.FAILED, "failing walks: no rows, the empty text is the error: " .. tostring(de.list.empty:GetText()))
-    check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the info line is the error, not Looking through: " .. info)
+    check(info:find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the (?) has the error, not Looking through: " .. info)
     -- the vendor page, the same
     click(visibleButton("Vendor"), "Vendor mode (failing walks)"); tickSeconds(0.2)
     A.VendorDeals.ResetCache(); walks = 0
     local vd = dp.vd
     vd:Refresh(); tickSeconds(1)
-    info = dp.info:GetText() or ""
+    info = dp:HelpText()
     check(walks == 2 * DD.MAX_FAILS, "failing walks: the vendor page walked three times on its own (" .. walks .. " copies)")
     check(vd.stats.failed and not vd.stats.pending and (vd.list.empty:GetText() or "") == DD.FAILED, "failing walks: the vendor page says it failed: " .. tostring(vd.list.empty:GetText()))
-    check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the vendor info line is the error: " .. info)
+    check(info:find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the vendor (?) has the error: " .. info)
     H.Keys, A.UI.LogOnce = realKeys, realLog
     A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4); tickWalks()
@@ -6538,8 +6548,8 @@ do
     click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
     local want = ("%d deals"):format(all)
     check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
-    check((dp.infoFull or ""):find(want, 1, true) and not (dp.info:GetText() or ""):find("deals", 1, true),
-      "limit 2: the full header should read '" .. want .. "' and the info line count no deals: " .. tostring(dp.info:GetText()))
+    check((dp.infoFull or ""):find(want, 1, true) and not (dp.infoSpec and table.concat(dp.infoSpec.status or {}, " "):find("deals", 1, true)),
+      "limit 2: the help should read '" .. want .. "' and the status count no deals: " .. dp:HelpText())
     expectFooter("Disenchant (limit 2)", de.rows, "profit", nil, de.list, all)
     DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
@@ -6606,8 +6616,10 @@ do
     local shown = false
     for _, r in ipairs(vd.rows) do if r.itemID == top.itemID then shown = true end end
     check(not shown and (vd.stats.stale or 0) >= 1, "a vendor listing last seen 3 days ago should be no row")
-    check((dp.info:GetText() or ""):find("Not enough data for", 1, true) and (dp.infoFull or ""):find("seen over a day ago", 1, true),
-      "the vendor info line should say there is not enough data for the old listing: " .. tostring(dp.info:GetText()))
+    local tip = helpTipOf(dp)
+    check(tip:find("1 need a scan", 1, true),
+      "the vendor (?) should say there is not enough data for the old listing: " .. tip)
+    check(not dp.info, "no info line on the bar")
     H.AuctionAge, DM.KeyAge = realAge, realKeyAge
     VD.ResetCache(); A.Data.Changed()
     click(visibleButton("Vendor"), "Vendor mode (listing seen again)"); tickSeconds(0.4); tickWalks()
@@ -6747,6 +6759,39 @@ do
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  -- the Plan header (FAL-486): Invest and the (?) on the first row, the filters right under it, no text over either
+  local function planHeader(where)
+      -- the Plan header (FAL-486): Invest and the (?) on the first row, the filters right under it, no text over either
+      local pv = dp.planView
+      local ir, qr, hr, pr = rect(pv.box), rect(pv.quick), rect(pv.help), rect(dp.frame)
+      check(not dp.bar:IsShown() and not visibleTexts():find("ranked by return on the gold you invest", 1, true), "sniper " .. where .. ": the Plan shows an info line")
+      check(ir[4] >= pr[4] - 6, "sniper " .. where .. ": the Invest row is not the top row")
+      check(qr[4] <= ir[2] + 1 and ir[2] - qr[4] <= 14, "sniper " .. where .. ": the filters should sit right under the Invest row")
+      check(hr[3] >= pr[3] - 1 and math.abs((hr[2] + hr[4]) / 2 - (ir[2] + ir[4]) / 2) <= 2, "sniper " .. where .. ": the (?) should end the Invest row")
+      if (pv.hint:GetText() or "") ~= "" then
+        local nr = rect(pv.hint)
+        check(nr[3] <= hr[1] + 1 and nr[1] >= rect(pv.minBox)[3] - 1, "sniper " .. where .. ": on hand should sit between Min profit and the (?)")
+      end
+      check(helpTipOf(dp.planView and { helpButton = pv.help }):find("Net = sell chance", 1, true), "sniper " .. where .. ": the Plan (?) should hold the explanation")
+      local controls = { pv.box, pv.minBox, pv.quick, pv.week, pv.help, pv.riskMenu.frame }
+      for _, c in pairs(pv.chips) do controls[#controls + 1] = c end
+      local function within(o, c) while o do if o == c then return true end o = o.GetParent and o:GetParent() end return false end
+      for _, p in ipairs(PG.drawList(true)) do
+        if p.k == "t" and p.o then
+          local l, rr = p.x, p.x + PG.measure(p.s, p.sz)
+          local t, bt = p.y - p.sz / 2, p.y + p.sz / 2
+          for _, c in ipairs(controls) do
+            if visible(c) then
+              local cr = rect(c)
+              local cl, ct, cb2, cright = cr[1], PG.SH - cr[4], PG.SH - cr[2], cr[3]
+              if l < cright - 1 and rr > cl + 1 and t < cb2 - 1 and bt > ct + 1 then
+                check(within(p.o, c), "sniper " .. where .. ": the text '" .. p.s .. "' is drawn over " .. boxName(c))
+              end
+            end
+          end
+        end
+      end
+  end
   Sk.ApplyTextSize(3)
   for _, size in ipairs({ { 820, 470 }, { 520, 470 } }) do
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
@@ -6757,8 +6802,8 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.minProfitBox, dp.maxPriceBox, dp.learnButton, dp.cooldownsButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
-          dp.cr.chips.crates, dp.cr.chips.writs }
+          dp.riskyButton, dp.minProfitBox, dp.maxPriceBox, dp.learnButton, dp.cooldownsButton, dp.minProfitButton, dp.targetsButton, dp.deHelperButton, dp.planView.box, dp.planView.minBox, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.planView.help, dp.helpButton,
+          dp.cr.chips.crates, dp.cr.chips.writs, dp.vd.chips.deals, dp.vd.chips.craft }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
           if visible(f) then
@@ -6774,38 +6819,51 @@ do
               .. " overlaps " .. boxName(b.f))
           end
         end
-        local info = rect(dp.info) -- the text box overhangs its row by 3 px, into the gaps above and below
-        check(info and inside(info, page, 4), "sniper " .. where .. ": the info text leaves the page")
-        for _, s in ipairs(shown) do
-          if s.f:GetParent() and s.f:GetParent():GetParent() == dp.info:GetParent() then
-            check(not overlaps(info, s.r), "sniper " .. where .. ": the info text overlaps " .. tostring(textOf(s.f)))
+        -- FAL-486: no tool has an info line; its controls are at most two rows, the (?) and the main action end the first
+        check(dp.info == nil, "sniper " .. where .. ": the toolbar has an info line")
+        if mode ~= "plan" then
+          local tops = {}
+          for _, s in ipairs(shown) do
+            if s.f ~= dp.itemBox and s.f ~= dp.addButton and s.f ~= dp.watchlistButton and s.f:GetParent() == dp.helpButton:GetParent()
+              or s.f == dp.vd.chips.deals or s.f == dp.vd.chips.craft or s.f == dp.cr.chips.crates or s.f == dp.cr.chips.writs then
+              local t, seen = s.r[4], false
+              for _, v in ipairs(tops) do if math.abs(v - t) <= 3 then seen = true end end
+              if not seen then tops[#tops + 1] = t end
+            end
+          end
+          table.sort(tops, function(a, b) return a > b end)
+          check(#tops <= 2, "sniper " .. where .. ": the header has " .. #tops .. " rows")
+          for _, f in ipairs({ dp.helpButton, dp.createButton }) do
+            if visible(f) then check(tops[1] and math.abs(rect(f)[4] - tops[1]) <= 3, "sniper " .. where .. ": " .. boxName(f) .. " is not on the first row") end
+          end
+          if visible(dp.helpButton) and visible(dp.createButton) then
+            check(rect(dp.helpButton)[3] <= rect(dp.createButton)[1] + 1, "sniper " .. where .. ": the (?) should be left of the main action")
           end
         end
         if mode == "crafts" and visible(dp.learnButton) then
-          -- The Crafts bar (FAL-477): the info line on its own row, the filters (Min profit, Known recipes only) on the
-          -- next, the views (Targets, Can learn, Cooldowns) and Create shopping list on the last; the list starts under it
-          local lb, lr, ir = rect(dp.learnButton), rect(dp.clist.frame), rect(dp.info)
-          local cb = rect(dp.createButton)
-          check(lb[4] <= ir[2] + 4, "sniper " .. where .. ": Can learn should be under the info line")
-          check(cb and math.abs(cb[4] - lb[4]) <= 1.5 and cb[1] >= lb[3] - 1, "sniper " .. where .. ": Create shopping list should end the views row")
-          for _, btn in ipairs({ dp.minProfitButton, dp.knownButton }) do
-            if visible(btn) then
-              local r = rect(btn)
-              check(r[4] <= ir[2] + 4 and r[2] >= lb[4] - 1, "sniper " .. where .. ": " .. tostring(textOf(btn)) .. " should sit between the info line and the views row")
-            end
-          end
+          -- The Crafts bar (FAL-477, FAL-486): Min profit, Known recipes only and the views (Targets, Can learn, Cooldowns) wrap
+          -- over two rows, with the (?) and Create shopping list ending the first; the list starts under it
+          local lb, lr = rect(dp.learnButton), rect(dp.clist.frame)
           check(lr[4] <= lb[2] + 1, "sniper " .. where .. ": the crafts list starts above the bar's buttons")
-          check(dp.info:GetWidth() >= dp.INFO_MIN - 1, "sniper " .. where .. ": the info line is narrower than INFO_MIN: " .. dp.info:GetWidth())
+          for _, btn in ipairs({ dp.minProfitButton, dp.knownButton }) do
+            if visible(btn) then check(rect(btn)[4] >= lb[4] - 1, "sniper " .. where .. ": " .. tostring(textOf(btn)) .. " should not sit under the views") end
+          end
         end
-        if mode == "plan" then
-          check(visible(dp.helpButton) and #(dp.infoFull or "") > #(dp.info:GetText() or ""), "sniper " .. where .. ": the plan text should be one line with the full text in the (?) tooltip")
-        end
-        -- the header is one line: what the text box cannot show is in the (?) tooltip
-        check(dp.info:GetStringWidth() <= dp.info:GetWidth() + 1 or visible(dp.helpButton), "sniper " .. where .. ": the info line is cut off without a (?)")
-        check(dp.info:GetHeight() <= math.ceil(select(2, Sk.Fonts.small:GetFont()) or 11) + 6, "sniper " .. where .. ": the info is taller than one line")
+        if mode == "plan" then planHeader(where) end
       end
     end
   end
+  -- the same Plan header at the default text size
+  Sk.ApplyTextSize(0)
+  for _, size in ipairs({ { 820, 470 }, { 520, 470 } }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(size[1], size[2])
+      dp:SetMode("plan"); tickSeconds(0.3)
+      checkNoErrors("plan header " .. skin .. " " .. size[1])
+      planHeader(skin .. " " .. size[1] .. "x" .. size[2] .. " text 0 plan")
+    end
+  end
+  Sk.ApplyTextSize(3)
   -- The workspace's top-level navigation overflows as one row on a small window.
   win:SetSize(330, 470); dp:SetMode("snipe"); tickSeconds(0.3)
   local flow = view.tradeFlow
@@ -11266,7 +11324,7 @@ do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
     check(sset.goldTab == want[label], label .. " did not save goldTab, got " .. tostring(sset.goldTab))
     for k, fr in pairs(shown) do check(fr:IsShown() == (k == want[label]), label .. ": the " .. k .. " body should " .. (k == want[label] and "" or "not ") .. "show") end
-    check(#visibleTexts() > 0 and gm.info:GetText() and #gm.info:GetText() > 10, label .. " shows no text")
+    check(#visibleTexts() > 0 and gm.info == nil, label .. " shows no text, or an info line")
   end
   click(visibleButton("Vendor"), "Vendor tab"); click(view.gear, "trading settings"); click(view.gear, "back to Vendor")
   check(sset.goldTab == "vendor" and gm.vd.frame:IsVisible(), "returning from Settings lost the trading destination")
@@ -11321,7 +11379,7 @@ do
       tickSeconds(0.3); checkNoErrors("goldmaking " .. skin .. " " .. label)
       local where = skin .. " 820x470 " .. label
       local page = rect(gm.frame)
-      local items = { gm.info, gm.helpButton, gm.createButton }
+      local items = { gm.helpButton, gm.createButton }
       local rs = {}
       for _, fr in ipairs(items) do
         if visible(fr) then

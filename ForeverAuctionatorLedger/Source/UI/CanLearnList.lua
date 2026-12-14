@@ -27,8 +27,7 @@ function UI.CreateCanLearnList(parent, anchor)
   local function allScope() return UI.Settings().learnScope == "all" end
   local function canNow(r) return r.status == "can" and not r.skillEst end
   local function apply()
-    local text, short = obj:Apply()
-    if obj.onMessage then obj.onMessage(text, short) end
+    if obj.onMessage then obj.onMessage(obj:Apply()) end
   end
   local viewBar = CreateFrame("Frame", nil, frame)
   viewBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -162,7 +161,7 @@ function UI.CreateCanLearnList(parent, anchor)
   function obj:Apply()
     local s = UI.Settings()
     local all, prof = allScope(), s.learnProf
-    local rows, nNow, nAll, paying = {}, 0, 0, 0
+    local rows, nNow, nAll = {}, 0, 0
     self.loading = false
     if all and not self.climbed then
       -- the climbs cost a planner run per profession: only the scope that shows them, once per refresh of the rows
@@ -179,7 +178,6 @@ function UI.CreateCanLearnList(parent, anchor)
         if all or canNow(r) then
           fillName(r)
           rows[#rows + 1] = r
-          if r.payback then paying = paying + 1 end
         end
       end
     end
@@ -193,9 +191,8 @@ function UI.CreateCanLearnList(parent, anchor)
     list:Reflow()
     list:SetEmptyText(prof and L["No %s recipes here."]:format(prof) or EMPTY)
     self:Sort()
-    local short, spec
+    local spec
     if all then
-      short = L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
       spec = {
         title = L["All recipes"],
         intro = L["%d recipes none of your characters knows, by profit per craft."]:format(#rows),
@@ -215,7 +212,6 @@ function UI.CreateCanLearnList(parent, anchor)
         },
       }
     else
-      short = L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
       spec = {
         title = L["Can learn now"],
         intro = L["%d recipes your characters can learn now, by profit per craft."]:format(#rows),
@@ -231,7 +227,7 @@ function UI.CreateCanLearnList(parent, anchor)
         },
       }
     end
-    return spec, short
+    return spec
   end
 
   function obj:Refresh()

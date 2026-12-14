@@ -14,7 +14,7 @@
 --     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
 --     a click, key press or wheel tick, one purchase each. Each hit carries a trust score (Ledger/Trust.lua,
 --     reasons in the detail pane a click on a row opens: UI/SniperDetail.lua, also for Recommended and Flips rows); low-trust hits are hidden and kept off the buy list unless "Show risky" (toolbar) is on
---     (settings.sniperShowRisky). The toolbar's info line carries the scan's summary and messages; on Recommended
+--     (settings.sniperShowRisky). The (?) carries the scan's summary and messages; on Recommended
 --     the toolbar opens with Min profit and Max price (settings.sniperMinProfit / sniperMaxPrice). Above the
 --     results, the deals you bought through the Sniper and how
 --     they resold, per trust level of the hit (Ledger/Outcomes.lua calibration; top items on hover);
@@ -43,7 +43,6 @@ local Q, U, M = A.Query, A.Util, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local BAR_H = 30
-local INFO_MIN = 320 -- least width for the help text beside the buttons; narrower, it goes below them
 -- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
 local MODES = { { "plan", L["Plan"] }, { "snipe", L["Sniper"] }, { "crafts", L["Crafts"] }, { "de", L["Disenchant"] },
@@ -148,9 +147,10 @@ function UI.CreateSniperPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- Toolbar: one line saying what the tool is (the (?) beside it holds the full text) and, on the right, Create shopping
-  -- list (Crafts, Vendor). The trading destinations are the workspace's top row, not repeated here. Sizes
-  -- come from the compact tokens (Skin.Compact).
+  -- Toolbar (FAL-486): controls only, at most two rows, no description line. Row 1 ends with the tool's main action
+  -- (Create shopping list: Crafts, Vendor, Crates) and the (?), whose tooltip holds what the tool does (page.infoSpec,
+  -- a S.Tip:Help spec) and the live status (spec.status: sentences such as "3 need a scan"). The trading destinations are the
+  -- workspace's top row, not repeated here. Sizes come from the compact tokens (Skin.Compact).
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
@@ -158,18 +158,15 @@ function UI.CreateSniperPage(parent, ctx)
   local create = S.FitWidth(S.ActionButton(bar, L["Create shopping list"], 150, "compact", function() page:CreateList() end), 150) -- primary action
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
-  local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
-  info:SetWordWrap(false)
-  info:SetMaxLines(1)
-  page.info = info
   local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
   help:HookScript("OnEnter", function(self)
     if not page.infoSpec then return end
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Help(page.infoSpec, page.status):Show() end
+    if tip then tip:Help(page.infoSpec):Show() end
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
+  page.bar = bar
 
   -- Crafts only: the minimum profit per craft (Crafting.MinProfit). Recipes under it leave the list, its shopping
   -- list, the Plan page. The label shows the minimum the list uses (Crafting.Floor): the minimum deal profit when higher.
@@ -239,9 +236,9 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
   local minLabel = S.Label(bar, L["Min profit"])
-  local minBox = UI.MoneyBox(bar, U.PlainMoney(Picks.DEFAULT_MIN_PROFIT), saveFilter("sniperMinProfit"), true)
+  local minBox = UI.MoneyBox(bar, L["empty = %s"]:format(U.PlainMoney(Picks.DEFAULT_MIN_PROFIT)), saveFilter("sniperMinProfit"), true)
   local maxLabel = S.Label(bar, L["Max price"])
-  local maxBox = UI.MoneyBox(bar, L["any"], saveFilter("sniperMaxPrice"), true)
+  local maxBox = UI.MoneyBox(bar, L["empty = %s"]:format(L["no limit"]), saveFilter("sniperMaxPrice"), true)
   page.minProfitBox, page.maxPriceBox = minBox, maxBox
   local filters = { minLabel, minBox, maxLabel, maxBox }
   for _, w in ipairs(filters) do w:Hide() end
@@ -250,69 +247,30 @@ function UI.CreateSniperPage(parent, ctx)
   local helperBtn = S.FitWidth(S.Button(bar, L["Disenchant helper"], 90, "compact", function() UI.OpenDisenchant() end), 90)
   helperBtn:Hide()
   page.deHelperButton = helperBtn
-  page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
-  page.INFO_FIT = 240 -- px the line may ask for beyond that, when it is short enough to fit whole
-
-  -- Crafts bar (FAL-477), three lines: the info line with its (?), then the filters (Min profit, Known recipes only), then the
-  -- views (Targets, Can learn, Cooldowns) with the main action, Create shopping list, at the end of that row. A row
-  -- with nothing shown (Create and the filters leave while Can learn or Cooldowns is open) takes no height.
-  function page:ArrangeCraftsBar()
-    local bhgt = help:GetHeight()
-    local ih = math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3
-    local h = math.max(ih, bhgt)
-    help:ClearAllPoints()
-    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -math.floor((h - bhgt) / 2))
-    info:ClearAllPoints()
-    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, -math.floor((h - ih) / 2))
-    info:SetPoint("TOPRIGHT", help:IsShown() and help or bar, help:IsShown() and "TOPLEFT" or "TOPRIGHT", help:IsShown() and -6 or 0, -math.floor((h - ih) / 2))
-    info:SetHeight(ih)
-    local y = h
-    local function row(buttons, tail)
-      local x, tall = 0, 0
-      for _, b in ipairs(buttons) do
-        b:ClearAllPoints()
-        if b:IsShown() then
-          b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -(y + 4))
-          x = x + b:GetWidth() + 6
-          tall = math.max(tall, b:GetHeight())
-        end
-      end
-      if tail and tail:IsShown() then
-        tail:ClearAllPoints()
-        tail:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(y + 4))
-        tall = math.max(tall, tail:GetHeight())
-      end
-      if tall > 0 then y = y + 4 + tall end
-    end
-    row({ minProfit, knownBtn })
-    row({ targetsBtn, learnBtn, cdBtn }, create)
-    if math.abs((bar:GetHeight() or 0) - y) > 0.5 then bar:SetHeight(y) end
-  end
-
+  -- The rows (FAL-486), at most two. Row 1: the Min profit and Max price boxes (Sniper), then the buttons the mode shows, as
+  -- many as leave room for the (?) and the main action, which end the row at the right; the buttons that do not fit go on
+  -- row 2, from the left. A row with nothing in it takes no height.
+  page.chipModules = {} -- mode -> the list that has section chips (set where it is created)
   function page:ArrangeBar()
     if self.arranging then return end
     self.arranging = true
-    if UI.GoldMode(self) == "crafts" then
-      self:ArrangeCraftsBar()
-      self.arranging = false
-      return
-    end
-    create:ClearAllPoints()
-    create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
     local filtersOn = minBox:IsShown()
-    local reserve = create:IsShown() and (create:GetWidth() + 8) or 0
-    local ih = math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3
-    local h = math.max(ih, help:GetHeight(), create:IsShown() and create:GetHeight() or 0, filtersOn and minBox:GetHeight() or 0)
-    local top = -math.floor((h - ih) / 2) -- the info line sits centred beside the buttons
-    local btnTop = -math.floor((h - help:GetHeight()) / 2) -- and so do the buttons, all as tall as the (?)
+    local hh, ch = help:GetHeight(), create:GetHeight()
+    local h = math.max(help:IsShown() and hh or 0, create:IsShown() and ch or 0, filtersOn and minBox:GetHeight() or 0)
+    local buttons = { helperBtn, minProfit, knownBtn, targetsBtn, learnBtn, cdBtn, riskyBtn }
+    for _, b in ipairs(buttons) do if b:IsShown() then h = math.max(h, b:GetHeight()) end end
+    create:ClearAllPoints()
+    create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -math.floor((h - ch) / 2))
+    local reserve = create:IsShown() and (create:GetWidth() + 6) or 0
     help:ClearAllPoints()
-    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, btnTop)
-    -- the Min profit and Max price boxes come first on the left; the info line starts after them
-    local left = 8 -- the page edge is the window's border: keep the text off it
+    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -math.floor((h - hh) / 2))
+    local right = reserve + (help:IsShown() and (help:GetWidth() + 6) or 0)
+    local left = 0
     if filtersOn then
       UI.FitMoneyBox(minBox, 70)
       UI.FitMoneyBox(maxBox, 70)
       local y = -math.floor(h / 2)
+      left = 8 -- the page edge is the window's border: keep the text off it
       minLabel:ClearAllPoints()
       minLabel:SetPoint("LEFT", bar, "TOPLEFT", left, y)
       minBox:ClearAllPoints()
@@ -324,70 +282,50 @@ function UI.CreateSniperPage(parent, ctx)
       left = left + minLabel:GetUnboundedStringWidth() + 8 + minBox:GetWidth() + 12 + maxLabel:GetUnboundedStringWidth() + 8
         + maxBox:GetWidth() + 12
     end
-    info:ClearAllPoints()
-    info:SetPoint("TOPLEFT", bar, "TOPLEFT", left, top)
-    -- from the right: Create, (?), Disenchant helper, Min profit, Targets, Can learn, Cooldowns, Known recipes only, Show risky; the info line takes
-    -- what is left, at least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
-    -- right-aligned, and the buttons after it follow there.
-    local edge, infoEdge, row2H = help, nil, nil
     local width = bar:GetWidth() or 0
-    local used = reserve + (help:IsShown() and help:GetWidth() or 0)
-    -- the line wants its own width (a short one, up to INFO_FIT), so a one-sentence line is not cut by a button
-    local want = math.max(self.INFO_MIN, math.min(math.ceil(info:GetUnboundedStringWidth() or 0) + 4, self.INFO_FIT))
-    for _, b in ipairs({ helperBtn, minProfit, targetsBtn, learnBtn, cdBtn, knownBtn, riskyBtn }) do
+    local x, row2H = left, nil
+    local on1 = filtersOn or right > 0
+    for _, b in ipairs(buttons) do
       b:ClearAllPoints()
       if b:IsShown() then
-        -- Known recipes only is the last of the buttons the player rarely needs: it leaves the first row sooner, so the
-        -- info line keeps room for its sentence
-        local keep = b == knownBtn and want + 110 or want
-        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - left - keep then
-          infoEdge, row2H = edge, 0
-          b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
-        elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
-        else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, btnTop) end
-        if row2H then row2H = math.max(row2H, b:GetHeight()) end
-        used = used + 6 + b:GetWidth()
-        edge = b
+        if not row2H and on1 and width > 0 and x + b:GetWidth() > width - right then x, row2H = 0, 0 end
+        if row2H then
+          b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -(h + 4))
+          row2H = math.max(row2H, b:GetHeight())
+        else
+          on1 = true
+          b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -math.floor((h - b:GetHeight()) / 2))
+        end
+        x = x + b:GetWidth() + 6
       end
     end
-    info:SetPoint("TOPRIGHT", infoEdge or edge, "TOPLEFT", -6, 0)
-    info:SetHeight(ih)
+    -- Vendor and Crates have their own chips (their sections) on top of the list: when they fit left of the (?) and the main
+    -- action they take row 1 with them, else they stay a row under it.
+    for key, mod in pairs(self.chipModules) do
+      local w, merged = 0, false
+      if UI.GoldMode(self) == key then
+        for _, c in pairs(mod.chips) do if c:IsShown() then w = w + c:GetWidth() + 6 end end
+        merged = width > 0 and w + right <= width
+      end
+      mod.frame:SetPoint("TOPLEFT", bar, merged and "TOPLEFT" or "BOTTOMLEFT", 0, merged and 0 or -S.Compact("gap"))
+    end
     local bh = row2H and (h + 4 + row2H) or h
     if math.abs((bar:GetHeight() or 0) - bh) > 0.5 then bar:SetHeight(bh) end
     self.arranging = false
   end
 
-  -- One line for the bar: `short` when the caller has one, else the status line of a multi-line text, else the first
-  -- sentence. The full text goes to the (?) tooltip.
-  local function oneLine(text)
-    if text:find("\n", 1, true) then return text:match("([^\n]*)$") end
-    local first = text:match("^(.-%.)%s") or text
-    if first:find("|c", 1, true) and not first:find("|r", 1, true) then first = first .. "|r" end
-    return first
-  end
-  -- text: a help spec (S.Tip:Help) for a tool, or a message (a string, shown whole in the (?) when it is long).
-  function page:SetInfo(text, short)
+  -- What the (?) says, as plain text: the help spec with its status sentences (spec.status).
+  function page:HelpText() return S.HelpPlain(self.infoSpec) end
+  -- text: a help spec (S.Tip:Help) for a tool, or a message (a string); the spec's status is the live
+  -- sentences the (?) draws under the title. The (?) shows while there is help.
+  function page:SetInfo(text)
     text = text or ""
     local spec = type(text) == "table" and text or nil
     self.infoSpec = spec or (text ~= "" and { intro = text } or nil)
     self.infoFull = S.HelpPlain(self.infoSpec)
-    local line = short or (spec and "") or oneLine(text)
-    help:SetTint(((spec and spec.status and #spec.status > 0) or (self.status and #self.status > 0)) and "gold" or nil, "muted")
-    info:SetText(line)
-    -- one line: the last sentences go until it fits (the (?) holds them all). Showing or hiding the (?) moves the
-    -- buttons and so the room the line has: arrange again, and cut again, until the (?) stays as it is (two passes).
-    local cut, had
-    repeat
-      had = help:IsShown()
-      self:ArrangeBar()
-      -- a sentence ends in "." or "..." (a status such as "Looking through Auctionator's prices for deals...") followed
-      -- by a space; the dot of an amount ("4.8g") is not an end
-      while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s") do
-        line, cut = line:match("^(.*%.)%s"), true
-        info:SetText(line)
-      end
-      help:SetShown(text ~= "" and (spec ~= nil or cut or short ~= nil or oneLine(text) ~= text))
-    until help:IsShown() == had
+    help:SetTint((spec and spec.status and #spec.status > 0) and "gold" or nil, "muted")
+    help:SetShown(self.infoSpec ~= nil)
+    self:ArrangeBar()
   end
   bar:SetScript("OnSizeChanged", function() page:ArrangeBar() end)
   S.OnRelayout(function() page:ArrangeBar() end)
@@ -477,20 +415,22 @@ function UI.CreateSniperPage(parent, ctx)
     function() page:Refresh() end)
   page.targets = targets
   local learn = UI.CreateCanLearnList(f, bar)
-  learn.onMessage = function(text, short) page:SetInfo(text, short) end
+  learn.onMessage = function(text) page:SetInfo(text) end
   page.learn = learn
   local cooldowns = UI.CreateCooldownsList(f, bar)
-  cooldowns.onMessage = function(text, short) page:SetInfo(text, short) end
+  cooldowns.onMessage = function(text) page:SetInfo(text) end
   page.cooldowns = cooldowns
   local de = UI.CreateDEDealsList(f, bar, footer.frame)
-  de.onMessage = function(text, short) page:SetInfo(text, short); footer:Set(de.footerStats) end
+  de.onMessage = function(text) page:SetInfo(text); footer:Set(de.footerStats) end
   page.de = de
   local vd = UI.CreateVendorDealsList(f, bar, footer.frame)
-  vd.onMessage = function(text, short) page:SetInfo(text, short); footer:Set(vd.footerStats) end
+  page.chipModules.vendor = vd
+  vd.onMessage = function(text) page:SetInfo(text); footer:Set(vd.footerStats) end
   vd.onSection = function() page:Refresh() end
   page.vd = vd
   local cr = UI.CreateCratesList(f, bar)
-  cr.onMessage = function(text, short) page:SetInfo(text, short) end
+  page.chipModules.crates = cr
+  cr.onMessage = function(text) page:SetInfo(text) end
   cr.onSection = function() page:Refresh() end
   page.cr = cr
 
@@ -799,7 +739,7 @@ function UI.CreateSniperPage(parent, ctx)
     self:RefreshSnipe()
   end
 
-  -- The last scan or purchase message (say(scanMsg, ...)); the toolbar's info line shows it (page:SnipeInfo).
+  -- The last scan or purchase message (say(scanMsg, ...)); the (?) shows it (page:SnipeInfo).
   local scanMsg = { SetText = function() page:SnipeInfo() end }
   page.scanMsg = scanMsg
 
@@ -1364,9 +1304,8 @@ function UI.CreateSniperPage(parent, ctx)
     self:RefreshDetail()
   end
 
-  -- The toolbar's info line in Snipe mode: a message that needs reading (a refusal, an error, a quote), else the
-  -- scan's summary, else the last progress message, else nothing. The (?) holds what the tool does, the help and the
-  -- summary.
+  -- The (?) in Snipe mode: what the tool does, then the live status: the last message (a refusal, an error, a quote, the
+  -- progress), the flips' item count and the scan's summary.
   local function snipeHelp(status)
     return {
       title = L["Sniper"],
@@ -1414,12 +1353,10 @@ function UI.CreateSniperPage(parent, ctx)
   end
   function page:SnipeInfo()
     if UI.GoldMode(self) ~= "snipe" then return end
-    local msg, c, line, flips = scanMsg._t, scanMsg._c or "muted", self.scanLine, self.flipLine
-    local show = (msg and c ~= "muted" and S.Color(msg, c)) or flips or line or (msg and S.Color(msg, c)) or ""
+    local flips = self.flipLine
     local status = {}
-    if flips then status[1] = flips end
-    if line then status[#status + 1] = line end
-    self:SetInfo(flips and flipsHelp(status) or snipeHelp(status), show)
+    for _, v in ipairs({ scanMsg._t or "", flips or "", self.scanLine or "" }) do if v ~= "" then status[#status + 1] = v end end
+    self:SetInfo(flips and flipsHelp(status) or snipeHelp(status))
   end
 
   function page:EditorRows()
@@ -1502,7 +1439,7 @@ function UI.CreateSniperPage(parent, ctx)
       flist:SetEmptyText(hidden > 0 and L["Low-trust flips hidden: %d. Click Show risky to see them."]:format(hidden)
         or L["No flips: no item is cheaper on one auction house than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."])
       flist.empty:SetShown(#flips == 0)
-      self.flipLine = L["Flips from %d items with enough prices at both AHs."]:format(compared)
+      self.flipLine = L["%d items compared"]:format(compared)
       -- profit is per unit here, so no total: the rows shown and the low-trust ones left out
       local counts = UI.ToolFooterStats(flips, "profit")
       counts.profit, counts.risky = 0, hidden
@@ -1513,6 +1450,7 @@ function UI.CreateSniperPage(parent, ctx)
       flipFooter:Hide()
     end
     flipsChip.fit()
+    self:SnipeInfo()
     if lv then elist:SetRows(rows) elseif not fv then
       plist:SetRows(picks)
       if st.over > 0 and #picks == 0 and waiting == 0 then
@@ -1598,7 +1536,7 @@ function UI.CreateSniperPage(parent, ctx)
     scanned = function() return #Sn.Hits() > 0 end,
     go = function(a) page:PlanGo(a) end,
     openSniper = function() page:SetMode("snipe") end })
-  planView.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
+  planView.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0) -- the toolbar is hidden on Plan: its two rows are the header
   planView.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.planView, page.plan = planView, planView.frame
 
@@ -1654,7 +1592,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo({
+    planView:SetHelp({
       title = L["Plan"],
       intro = L["Buys, crafts, cooldowns, crates, disenchants and vendor deals."],
       sections = {
@@ -1674,7 +1612,7 @@ function UI.CreateSniperPage(parent, ctx)
         } },
       },
       foot = L["Suggestions only: you do every buy and craft."],
-    }, L["Buys, crafts, cooldowns, crates, disenchants and vendor deals ranked by return on the gold you invest."])
+    })
   end
 
   local function mode() return UI.GoldMode(page) end
@@ -1839,21 +1777,16 @@ function UI.CreateSniperPage(parent, ctx)
     local min, deal = A.Crafting.Floor(UI.Settings())
     local filters = {}
     local status = {}
-    local short
-    if min == 0 then
-      short = L["Recipes by profit."]
-    else
+    if min ~= 0 then
       local at = U.CoinsShort(min)
       filters[#filters + 1] = L["Recipes under %s profit per craft are hidden (%s)."]:format(at,
         deal and L["Settings > Goblinomics > Min profit per deal"] or L["Min profit"])
-      short = L["Recipes making %s+ per craft."]:format(at)
     end
     if unlearnedOn() then
       filters[#filters + 1] = L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
     end
     if (self.craftNoData or 0) > 0 then
-      local more = L["Not enough data for %d more (scan the AH)."]:format(self.craftNoData)
-      status[1], short = more, short .. " " .. more
+      status[1] = L["%d need a scan"]:format(self.craftNoData)
     end
     local spec = {
       title = L["Crafts"],
@@ -1873,7 +1806,7 @@ function UI.CreateSniperPage(parent, ctx)
         } },
       },
     }
-    return spec, short
+    return spec
   end
 
   function page:Refresh()
@@ -1913,10 +1846,11 @@ function UI.CreateSniperPage(parent, ctx)
     end
     if tg then targets:Show() else targets:Hide() end
     self.plan:SetShown(m == "plan")
+    bar:SetShown(m ~= "plan")
     self:ArrangeBar()
     if not m then return end -- the tool's module is off: the view shows the Ledger page instead
     if m == "snipe" then
-      -- the info line comes from RefreshScan (page:SnipeInfo)
+      -- the (?) comes from RefreshScan (page:SnipeInfo)
       self:RefreshSnipe()
       return
     end
