@@ -300,7 +300,7 @@ function UI.LedgerFlow(parent, ctx)
       tip:Data(L["Change since %s"]:format(date("%Y-%m-%d %H:%M", R.since)), U.SignedMoney(R.held))
       tip:Data(L["Recorded, transfers included"], U.SignedMoney(R.held - R.unexplained))
       tip:Data(L["Not explained"], U.SignedMoney(R.unexplained))
-      tip:Help({ sections = { { heading = L["Not explained"], rows = {
+      tip:Help({ sections = { { rows = {
         L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } } })
     end
     tip:Show()

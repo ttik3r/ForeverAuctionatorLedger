@@ -16,6 +16,7 @@ local failures = 0
 local function check(cond, msg) if not cond then failures = failures + 1; say("FAIL: " .. msg) end end
 local function plain(t) return (tostring(t):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function near(a, b) return math.abs(a - b) < 0.01 end
+local function tick(n) for _ = 1, math.max(1, math.floor(n * 4)) do PG.tick(0.25) end end
 local function colourOf(l, c) return near(l.r, c[1]) and near(l.g, c[2]) and near(l.b, c[3]) end
 
 local owner = CreateFrame("Frame", nil, UIParent)
@@ -102,6 +103,49 @@ for _, width in ipairs({ 40, 70, S.HELP_WIDTH }) do
   check(table.concat(wrapped) == zh, "zhCN wrap at " .. width .. " px keeps every character")
 end
 check(S.HelpWrap("，", 100, "")[1] == "，", "a lone mark is kept")
+-- smart quotes and brackets: a line never starts with a closing mark or ends with an opening one
+local quoted = "两者都会在你输入时缩小“推荐”。" .. string.rep("按“回报”排序（利润），再看「价格」《书》【表】。", 8) .. "‘引’"
+local closers = { "”", "’", "）", "」", "》", "】", "。", "，", "：", "！", "？", "、" }
+local openers = { "“", "‘", "（", "「", "《", "【" }
+for _, width in ipairs({ 30, 45, 70, S.HELP_WIDTH }) do
+  local wrapped = S.HelpWrap(quoted, width, "")
+  check(#wrapped > 1, "a quoted zhCN text wraps at " .. width .. " px")
+  for _, l in ipairs(wrapped) do
+    for _, m in ipairs(closers) do check(l:sub(1, #m) ~= m, "a closing mark starts a line at " .. width .. " px: " .. l) end
+    for _, m in ipairs(openers) do check(l:sub(-#m) ~= m, "an opening mark ends a line at " .. width .. " px: " .. l) end
+  end
+  check(table.concat(wrapped) == quoted, "quoted zhCN wrap at " .. width .. " px keeps every character")
+end
+local latin = S.HelpWrap("Show \226\128\156risky\226\128\157 lists the low-trust ones.", 1000, "")
+check(#latin == 1 and latin[1] == "Show \226\128\156risky\226\128\157 lists the low-trust ones.", "smart quotes in Latin text keep their spaces")
+
+-- a term row: "Term: text" in Latin, "术语：text" when the term ends in a CJK character
+local tl = draw({ sections = { { rows = { { term = "回报", text = "净额除以成本" }, { term = "Return", text = "net / cost" } } } } })
+local cjkRow, latinRow = find(tl, "回报"), find(tl, "Return")
+check(cjkRow and plain(cjkRow.text) == "回报：净额除以成本", "a CJK term takes a full-width colon and no space, got " .. tostring(cjkRow and plain(cjkRow.text)))
+check(latinRow and plain(latinRow.text) == "Return: net / cost", "a Latin term keeps ': '")
+check(S.HelpPlain({ sections = { { rows = { { term = "回报", text = "x" } } } } }) == "回报：x", "HelpPlain follows the same separator")
+
+-- the button tint shows in every button style (the Classic style's stock label is gold: the untinted one is quieter)
+local function lab(b) return { b.fs:GetTextColor() } end
+local function same(a, c) return near(a[1], c[1]) and near(a[2], c[2]) and near(a[3], c[3]) end
+local seen = {}
+for _, skin in ipairs(A.DB.SKIN_KEYS) do
+  S.SetTheme(skin); tick(0.3)
+  local b = S.Button(owner, "(?)", 30, nil, function() end)
+  b:SetTint(nil, "muted"); tick(0.1)
+  local plainCol = lab(b)
+  b:SetTint("gold", "muted"); tick(0.1)
+  local tinted = lab(b)
+  check(same(tinted, S.C.gold), skin .. " (" .. b.mode .. "): a tinted button has the gold label")
+  check(not same(plainCol, tinted), skin .. " (" .. b.mode .. "): the tint changes the label, plain " .. table.concat(plainCol, ","))
+  if b.mode == "native" then check(same(plainCol, S.C.muted), skin .. ": an untinted native button has the quiet label") end
+  b:SetTint(nil, nil); tick(0.1)
+  check(not same(lab(b), tinted) or b.mode == "native" and same(lab(b), S.C.gold), skin .. " (" .. b.mode .. "): SetTint(nil) takes the gold off")
+  seen[b.mode] = true
+end
+S.SetTheme("stone")
+check(seen.raised and seen.flat and seen.native, "every button style was tried: raised " .. tostring(seen.raised) .. ", flat " .. tostring(seen.flat) .. ", native " .. tostring(seen.native))
 local over = S.HelpWrap("short " .. string.rep("x", 200), 100, "")
 check(#over == 2 and over[1] == "short", "a word wider than the width gets its own line")
 

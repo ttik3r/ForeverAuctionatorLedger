@@ -165,7 +165,7 @@ function UI.CreateSniperPage(parent, ctx)
   help:HookScript("OnEnter", function(self)
     if not page.infoSpec then return end
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Help(page.infoSpec, bar.status):Show() end
+    if tip then tip:Help(page.infoSpec, page.status):Show() end
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
@@ -371,7 +371,7 @@ function UI.CreateSniperPage(parent, ctx)
     self.infoSpec = spec or (text ~= "" and { intro = text } or nil)
     self.infoFull = S.HelpPlain(self.infoSpec)
     local line = short or (spec and "") or oneLine(text)
-    help:SetTint(((spec and spec.status and #spec.status > 0) or (bar.status and #bar.status > 0)) and "gold" or nil)
+    help:SetTint(((spec and spec.status and #spec.status > 0) or (self.status and #self.status > 0)) and "gold" or nil, "muted")
     info:SetText(line)
     -- one line: the last sentences go until it fits (the (?) holds them all). Showing or hiding the (?) moves the
     -- buttons and so the room the line has: arrange again, and cut again, until the (?) stays as it is (two passes).

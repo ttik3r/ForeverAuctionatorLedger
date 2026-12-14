@@ -298,33 +298,52 @@ function S.TipTextWidth(text)
 end
 
 -- Words of a text as { word, spaceBefore }: a space-separated run is a word, each CJK character is a word of its own
--- (no space between), and a closing mark (、。，：) stays with the character before it.
-local FULL_CLOSING = { [0x81] = true, [0x89] = true, [0x8C] = true, [0x8E] = true, [0x9A] = true, [0x9B] = true, [0x9F] = true }
+-- (no space between). A closing mark (、。，：！？ ” ’ ） 」 》 】) stays with the character before it, an opening mark
+-- (“ ‘ （ 「 《 【) goes with the word after it, so a line never starts with the first or ends with the second.
+local CLOSING = { -- [lead byte * 65536 + second * 256 + third]
+  E38081 = true, E38082 = true, E38089 = true, E3808B = true, E3808D = true, E3808F = true, E38091 = true, E38095 = true,
+  E38097 = true, E38099 = true, E3809B = true, -- 、。〉》」』】〕〗〙〛
+  E28099 = true, E2809D = true, -- ’ ”
+  EFBC81 = true, EFBC89 = true, EFBC8C = true, EFBC8E = true, EFBC9A = true, EFBC9B = true, EFBC9F = true, -- ！），．：；？
+}
+local OPENING = {
+  E38088 = true, E3808A = true, E3808C = true, E3808E = true, E38090 = true, E38094 = true, E38096 = true, E38098 = true,
+  E3809A = true, -- 〈《「『【〔〖〘〚
+  E28098 = true, E2809C = true, -- ‘ “
+  EFBC88 = true, -- （
+}
+local function markKind(ch)
+  if #ch ~= 3 then return nil end
+  local key = ("%02X%02X%02X"):format(ch:byte(1, 3))
+  return CLOSING[key] and "close" or OPENING[key] and "open" or nil
+end
 local function helpWords(text)
-  local out, word, space, i, n = {}, "", false, 1, #text
+  local out, word, pre, space, i, n = {}, "", "", false, 1, #text
   while i <= n do
     local c = text:byte(i)
     local len = c < 0x80 and 1 or c >= 0xF0 and 4 or c >= 0xE0 and 3 or c >= 0xC0 and 2 or 1
     local ch = text:sub(i, i + len - 1)
+    local kind = markKind(ch)
     if ch == " " then
+      if word == "" and pre ~= "" then word, pre = pre, "" end
       if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
       space = true
-    elseif len == 3 and c >= 0xE3 and c <= 0xEF then
-      local c2, c3 = text:byte(i + 1), text:byte(i + 2)
-      -- a CJK mark (E3 80 xx) or a full-width closing mark (！），．：；？ are EF BC xx) stays with the character before it
-      if (c == 0xE3 and c2 == 0x80) or (c == 0xEF and c2 == 0xBC and FULL_CLOSING[c3]) then
-        if word ~= "" then word = word .. ch
-        elseif #out > 0 then out[#out][1] = out[#out][1] .. ch
-        else out[#out + 1] = { ch, space } end
-      else
-        if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
-        out[#out + 1] = { ch, space }; space = false
-      end
+    elseif kind == "open" then
+      if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
+      pre = pre .. ch
+    elseif kind == "close" then
+      if word ~= "" then word = word .. ch
+      elseif pre == "" and #out > 0 then out[#out][1] = out[#out][1] .. ch
+      else out[#out + 1] = { pre .. ch, space }; pre, space = "", false end
+    elseif len == 3 and c >= 0xE3 and c <= 0xEF then -- a CJK character
+      if word ~= "" then out[#out + 1] = { word, space }; word, space = "", false end
+      out[#out + 1] = { pre .. ch, space }; pre, space = "", false
     else
-      word = word .. ch
+      if word == "" then word, pre = pre .. ch, "" else word = word .. ch end
     end
     i = i + len
   end
+  if word == "" and pre ~= "" then word, pre = pre, "" end
   if word ~= "" then out[#out + 1] = { word, space } end
   return out
 end
@@ -349,6 +368,11 @@ function S.HelpWrap(text, width, hang)
   return lines
 end
 
+-- "Term: " for a Latin term, "术语：" for one that ends in a CJK character (no space after the full-width colon).
+local function termLabel(term)
+  return term .. (term:find("[\227-\233][\128-\191][\128-\191]$") and "\239\188\154" or ": ")
+end
+
 local function stripCodes(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function rowParts(row)
   if type(row) == "string" then return nil, row end
@@ -369,7 +393,7 @@ function S.HelpPlain(spec, status)
     if sec.heading then add(sec.heading) end
     for _, row in ipairs(sec.rows or {}) do
       local term, text = rowParts(row)
-      add(term and (term .. ": " .. text) or text)
+      add(term and (termLabel(term) .. text) or text)
     end
   end
   if spec.foot then add(spec.foot) end
@@ -379,11 +403,12 @@ end
 -- Draws the help spec on the tooltip; `status` (a list of sentences) joins spec.status.
 function Tip:Help(spec, status)
   local W, gt = S.HELP_WIDTH, self.gt
-  local function lines(text, colour, hang, term)
+  local function lines(text, colour, hang, label)
     local wrapped = S.HelpWrap(stripCodes(text), W, hang or "")
+    local head = label and label:gsub(" +$", "")
     for i, l in ipairs(wrapped) do
-      if i == 1 and term and l:sub(1, #term + 1) == term .. ":" then
-        l = TIP_KEY:format(term .. ":") .. l:sub(#term + 2)
+      if i == 1 and head and l:sub(1, #head) == head then
+        l = TIP_KEY:format(head) .. l:sub(#head + 1)
       end
       local r, g, b = rgb(colour, "grey")
       if gt:NumLines() == 0 then gt:SetText(l, r, g, b, 1, false) else gt:AddLine(l, r, g, b, false) end
@@ -402,7 +427,7 @@ function Tip:Help(spec, status)
       for _, row in ipairs(sec.rows) do
         local term, text, formula = rowParts(row)
         if formula then lines(text, "calc", "  ")
-        elseif term then lines(term .. ": " .. text, "grey", "  ", term)
+        elseif term then local label = termLabel(term); lines(label .. text, "grey", "  ", label)
         else lines(text, "grey") end
       end
     end
@@ -1333,6 +1358,14 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
       if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
         if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.chipOff[1], C.chipOff[2], C.chipOff[3]) end
+      elseif self.tintSet and self.fs and self:IsEnabled() then -- see SetTint: the stock label is gold already
+        local f = C[self.tint] or C[self.tintRest]
+        if not f then
+          local fo = S.Fonts.normal
+          local r, g, b = fo and fo.GetTextColor and fo:GetTextColor()
+          f = { r or C.gold[1], g or C.gold[2], b or C.gold[3] }
+        end
+        self.fs:SetTextColor(f[1], f[2], f[3])
       end
       return
     end
@@ -1363,7 +1396,9 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
     end
   end
   -- A colour for the label while the button is plain (a hint that something is waiting); nil: the theme's own.
-  function b:SetTint(name) self.tint = name; self:Restyle() end
+  -- A native button's stock label is gold already, so a gold tint would show nothing there: `rest` is the colour it
+  -- has while untinted (native only; the other styles' own plain colour stands out against the tint).
+  function b:SetTint(name, rest) self.tint, self.tintRest, self.tintSet = name, rest, true; self:Restyle() end
   function b:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
   function b:SetAccent(name) self.accent = name; self:Restyle() end
   function b:SetLabel(t) self:SetText(t); if self.fit then self.fit() end end

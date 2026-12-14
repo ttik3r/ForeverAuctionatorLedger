@@ -569,7 +569,7 @@ function UI.CreateLedgerPage(parent, ctx)
     tip:Data(A.L["Change since %s"]:format(date("%Y-%m-%d %H:%M", d.since)), U.SignedMoney(d.held))
     tip:Data(A.L["Recorded, transfers included"], U.SignedMoney(d.held - d.unexplained))
     tip:Data(A.L["Not explained"], U.SignedMoney(d.unexplained))
-    tip:Help({ sections = { { heading = A.L["Not explained"], rows = {
+    tip:Help({ sections = { { rows = {
       A.L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } },
       foot = A.L["Counts from the start of the range's first day (UTC)."] })
     tip:Show()
