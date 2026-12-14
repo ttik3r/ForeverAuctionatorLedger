@@ -115,7 +115,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Tooltip line: own toggle, off hides it, unknown and exact show nothing
   local def = TT.Defaults()
-  eq(def.lines.exact, "always", "exact line default")
+  eq(def.lines.exact, "shift", "exact line default")
   local cfg = TT.Config({})
   local function stats(exact) return { exact = exact, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 } end
   local S = stats(false)
@@ -124,8 +124,9 @@ return function(A, eq, fresh, NOW)
     for _, l in ipairs(TT.BuildLines(s, nil, cfg, shift, NOW)) do out[#out + 1] = l.key end
     return table.concat(out, ",")
   end
+  cfg.lines.exact = "always"
   eq(keys(S, false):find("exact", 1, true) ~= nil, true, "inexact: line shown")
-  eq(TT.ExactText(false):find(TT.EXACT_TEXT, 1, true) ~= nil, true, "line text")
+  eq(TT.ExactText(false).text:find(TT.EXACT_TEXT, 1, true) ~= nil, true, "line text")
   eq(keys(stats(true), true):find("exact", 1, true), nil, "exact: no line")
   eq(keys(stats(nil), true):find("exact", 1, true), nil, "unknown: no line")
   cfg.lines.exact = "off"

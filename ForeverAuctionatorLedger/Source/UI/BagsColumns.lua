@@ -84,8 +84,8 @@ end
 function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   local tip = S.Tip(owner, anchor)
   if not tip then return end
-  local shown = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID)
-  if not shown then shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
+  local shown = GameTooltip.SetItemByID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, it.itemID)
+  if not shown then shown = A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
   if not shown then tip:Title(name or "?") end
   tip:Line(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), "gold")
   local now, showPct = prices.priceOf(it.itemID), not UI.Settings().bagsNoPct

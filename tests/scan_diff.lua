@@ -245,7 +245,7 @@ return function(A, eq, fresh, NOW)
     IsShiftKeyDown = function() return false end
     db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - 100, qty = 1, gross = 100, cut = 5, itemID = 104, itemName = "Leaf", char = "A-R" }
     A.Data.Changed(); A.ItemStats.Invalidate()
-    T.Config().lines.sold = "always"
+    T.Config().lines.sold, T.Config().lines.rateSpeed = "always", "always"
     local texts = {}
     T.Process({ GetItem = function() return "Leaf", "|cffffffff|Hitem:104::::::::70:::::|h[Leaf]|h|r" end, Show = function() end,
       AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }, nil)

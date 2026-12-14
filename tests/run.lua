@@ -1541,8 +1541,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(math.abs(SC.profitPct - SC.profitPerUnit / 50 * 100) < 1e-9, true, "is profit pct")
   local pl = A.Tooltip.BuildLines(SC, nil, (function() local c = A.Tooltip.Defaults(); c.lines.paid = "always"; return c end)(), false, NOW)
   local paidLine
-  for _, l in ipairs(pl) do if l.key == "paid" then paidLine = l end end
-  eq(paidLine ~= nil, true, "paid line shown"); eq(paidLine and paidLine.text:find("manual", 1, true) ~= nil, true, "paid line names source")
+  for _, l in ipairs(pl) do if l.key == "paid" and not paidLine then paidLine = l end end
+  eq(paidLine ~= nil, true, "paid line shown"); eq(paidLine and (paidLine.text .. paidLine.right):find("manual", 1, true) ~= nil, true, "paid line names source")
   Co.SetOverride(db, item, nil)
   eq(Co.Basis(db, item), 72, "override cleared")
   eq(db.costOverrides["100"], nil, "override removed from db")
@@ -2067,10 +2067,10 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     -- tooltip text
     eq(A.Tooltip.OwnedText(nil), nil, "owned text nil")
     local txt = A.Tooltip.OwnedText(o, { "A-R", "B-R", "C-R" })
-    eq(txt:find("Owned|r 36: B 8, A 25, C 3", 1, true) ~= nil, true, "owned text")
+    eq((txt.text .. " " .. txt.right):find("Owned|r 36: B 8, A 25, C 3", 1, true) ~= nil, true, "owned text")
     local many = { total = 6, chars = {} }
     for i = 1, 6 do many.chars[i] = { char = "C" .. i .. "-R", total = 1 } end
-    eq(A.Tooltip.OwnedText(many, {}):find("+2 more", 1, true) ~= nil, true, "owned text caps characters")
+    eq(A.Tooltip.OwnedText(many, {}).right:find("+2 more", 1, true) ~= nil, true, "owned text caps characters")
     -- net worth series
     fresh()
     local d5 = AHLEDGER_DB
@@ -2244,7 +2244,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local lone = D.PostHint({ { qty = 2, gross = 300 } }, nil, nil)
     eq(lone.price, 150, "hint without postings"); eq(lone.hours, nil, "hint no wait"); eq(lone.atOrBelow.rate, nil, "hint no tier rate")
     eq(A.Tooltip.HintText(nil), nil, "hint text nil")
-    eq(A.Tooltip.HintText(h):find("Post near", 1, true) ~= nil, true, "hint text")
+    eq(A.Tooltip.HintText(h)[1].text:find("Post near", 1, true) ~= nil, true, "hint text")
     -- through the db: postings and sales of the item in the last 90 days
     fresh()
     local d2 = AHLEDGER_DB
@@ -2267,19 +2267,19 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
   eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
+  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   A.Mode.Set(true)
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
   A.Mode.Set(false)
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,paid,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned,verdict", "verdict as its own line")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
@@ -2427,10 +2427,11 @@ do -- movers, settings migration
     eq(M.ComputeValue({ h(98, 100), h(99, 100), h(100, 100) }, nil, nil, now, day0).volatility, 0, "flat prices have zero volatility")
     eq(M.VolatilityLabel(2), "steady", "volatility steady"); eq(M.VolatilityLabel(10), "moderate", "volatility moderate")
     eq(M.VolatilityLabel(40), "volatile", "volatility volatile"); eq(M.VolatilityLabel(nil), nil, "no volatility label")
-    local function flat(rows) local o = {}; for _, r in ipairs(rows) do o[#o + 1] = (r.text or r) .. " " .. (r.right or "") end; return table.concat(o, "\n") end
-    local tx = flat(A.Tooltip.MarketText(v))
+    local function flat(r) return r.text .. " " .. r.right end
+    local tx = table.concat({ flat(A.Tooltip.MarketText(v)), flat(A.Tooltip.VolatilityText(v)), flat(A.Tooltip.VolumeText(v)) }, "\n")
     eq(tx:find("Market value", 1, true) ~= nil and tx:find("Volatility", 1, true) ~= nil and tx:find("Volume", 1, true) ~= nil, true, "market tooltip line")
     eq(flat(A.Tooltip.MarketText(thin)):find("current price", 1, true) ~= nil, true, "market tooltip names the fallback")
+    eq(A.Tooltip.VolatilityText(thin), nil, "thin history: no volatility row")
     eq(A.Tooltip.MarketText({ days = 0 }), nil, "no market line without a value")
   end
 
@@ -2684,7 +2685,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == 1, true, "reset tooltip"); eq(st.window, nil, "reset window")
   eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
   eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")

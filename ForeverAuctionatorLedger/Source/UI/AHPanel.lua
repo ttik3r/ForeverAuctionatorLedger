@@ -255,7 +255,7 @@ local function rowEnter(self)
   if not e then return end
   local tip = S.Tip(self, "ANCHOR_LEFT")
   if not tip then return end
-  local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
+  local shown = e.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then tip:Title(nameOf(e) or "?") end
   if e.note then tip:Line(e.note, nil, true) end
   local search = e.search and A.L["search the Auction House for %s"]:format(e.what or A.L["its materials"]) or A.L["search the Auction House"]

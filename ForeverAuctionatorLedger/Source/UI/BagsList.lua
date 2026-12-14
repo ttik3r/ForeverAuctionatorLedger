@@ -74,8 +74,8 @@ end
 function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   local tip = S.Tip(owner, anchor)
   if not tip then return end
-  local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
-  if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
+  local shown = it.bag and GameTooltip.SetBagItem and A.Tooltip.OwnRow(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
+  if not shown then shown = it.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, it.link) end
   if not shown then tip:Title(name or "?") end
   local v = it.verdict
   if it.kept or it.held then

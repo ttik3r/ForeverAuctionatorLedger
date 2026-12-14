@@ -369,7 +369,7 @@ function UI.CreateMarketResults(parent, mv)
         if not (d and d.kind == "item") then return end
         local tip = S.Tip(self, "ANCHOR_RIGHT")
         if not tip then return end
-        local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        local shown = d.itemID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         if not shown then tip:Title(d.displayName or d.key) end
         tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)

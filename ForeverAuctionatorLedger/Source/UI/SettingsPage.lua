@@ -1126,6 +1126,8 @@ local function buildSections(add, page)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
       o:check(L["Last sold and last bought under Auctionator's prices"], function() return T.Config().lastTrades end,
         tipSet(function(cfg, v) cfg.lastTrades = v end))
+      o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
+        tipSet(function(cfg, v) cfg.listRows = v end))
       o:check(L["Show \"Hold Shift for more\" hint"], function() return T.Config().hint end,
         tipSet(function(cfg, v) cfg.hint = v end))
       o:head(L["Numbers"])
