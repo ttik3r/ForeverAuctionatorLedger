@@ -852,6 +852,8 @@ function Sweep.run(ctx, opts)
   -- the Shopping list names are ones a row may abbreviate (read once, at the first scan)
   ctx.PG.itemNames = ctx.PG.itemNames or {}
   for i, n in ipairs(SHOPPING_NAMES) do ctx.PG.itemNames[900 + i] = { name = n } end
+  -- the Services pass's enchants are named after them (a long name shows whole on hover, like an item's)
+  for i, n in ipairs(SHOPPING_NAMES) do ctx.PG.itemNames[990000 + i] = { name = "Enchant " .. n } end
   local A = ctx.A
   local Sk = A.UI.Skin
   local texts = Sweep.textSizes(A)
