@@ -93,7 +93,7 @@ return {
   {
     name = "farming-tab",
     title = "/fal farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per hour, their loot, and Find loot with the Classic drop data",
-    covers = { "fal-285-farming-tab", "fal-390-mobs-loot", "fal-429-world-drop-plural" },
+    covers = { "fal-285-farming-tab", "fal-390-mobs-loot", "fal-429-world-drop-plural", "fal-377-place-keys" },
     features = { "What gets counted" },
     boot = { pro = false, size = "840x498", data = "empty" },
     run = function(P)
@@ -151,6 +151,24 @@ return {
       P.expect(sub and sub.text:find("Herbs", 1, true), "a subzone says what it was gathered from: Herbs", sub and sub.text)
       if sub then P.click(sub.frame) end
       P.expect(plainOf(P, fp.detailTitle:GetText()):find("Jadefire Glen", 1, true), "the detail follows to Jadefire Glen", fp.detailTitle:GetText())
+
+      P.step("after the click, the arrow keys and Enter walk the places")
+      local function key(k) P.press("press " .. k, fp.frame:GetScript("OnKeyDown"), fp.frame, k) end
+      local function title() return plainOf(P, fp.detailTitle:GetText()) end
+      key("LEFT")
+      P.eq(title(), "Felwood", "Left goes from the subzone back to Felwood")
+      P.expect(rowWith(P, fp.places, "Jadefire Glen"), "its subzones stay listed")
+      key("LEFT")
+      P.expect(not rowWith(P, fp.places, "Jadefire Glen"), "Left again closes Felwood")
+      key("RIGHT")
+      P.expect(rowWith(P, fp.places, "Jadefire Glen"), "Right opens it")
+      key("DOWN")
+      local first = fp.places.rows[2] and fp.places.rows[2].place.subzone
+      P.expect(first and title():find(first, 1, true), "Down selects its first subzone", title())
+      key("UP")
+      P.eq(title(), "Felwood", "Up goes back to Felwood")
+      key("ENTER")
+      P.expect(not rowWith(P, fp.places, "Jadefire Glen"), "Enter closes it")
 
       P.step("the detail lists its items and its two trips")
       P.click(zone.frame)

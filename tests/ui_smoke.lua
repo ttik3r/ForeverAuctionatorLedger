@@ -411,6 +411,36 @@ do
       click(srow, "subzone row"); tickSeconds(0.2)
       check(fp.sel.sub == sub, "a subzone row selects the subzone")
       check(visibleTexts():find("ITEM", 1, true), "a subzone's figures name its item")
+      do -- FAL-377: after a click, the arrow keys and Enter walk the places; Escape gives the keys back
+        local function key(k) fp.frame:GetScript("OnKeyDown")(fp.frame, k); tickSeconds(0.05) end
+        local function at()
+          for i, r in ipairs(fp.places.rows) do
+            if r.place.zone == fp.sel.zone and (r.sub and r.place.subzone or nil) == fp.sel.sub then return i end
+          end
+        end
+        local cx, cy = fp.frame:GetCenter()
+        PG.mouseMove(cx, PG.SH - cy)
+        key("LEFT")
+        check(fp.sel.zone == zone and fp.sel.sub == nil and fp.open[zone], "Left on a subzone selects its zone, still open")
+        key("LEFT")
+        check(not fp.open[zone] and fp.sel.zone == zone, "Left on an open zone closes it")
+        key("RIGHT")
+        check(fp.open[zone] == true, "Right opens the zone")
+        key("ENTER")
+        check(not fp.open[zone], "Enter closes it")
+        local i = at()
+        key("DOWN")
+        local want = fp.places.rows[math.min(#fp.places.rows, i + 1)]
+        check(fp.sel.zone == want.place.zone and at() == math.min(#fp.places.rows, i + 1), "Down selects the next place")
+        key("UP")
+        check(fp.sel.zone == zone, "Up steps back")
+        for _ = 1, #fp.places.rows + 2 do key("UP") end
+        check(at() == 1, "Up at the first place stays on it")
+        key("ESCAPE"); key("DOWN")
+        check(at() == 1, "after Escape the keys go to the game")
+        tickSeconds(0.2)
+        checkNoErrors("farming place keys")
+      end
     end
     click(visibleButton("Trips"), "Trips tab"); tickSeconds(0.2)
     check(fp.detailLists.trips.frame:IsShown() and not fp.detailLists.items.frame:IsShown(), "the Trips tab shows the trips")
