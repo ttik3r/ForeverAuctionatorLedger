@@ -48,7 +48,7 @@ function UI.CreateCooldownsList(parent, anchor)
       if r.kind == "unlearned" then
         tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
         if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
-        if r.favorGold then tip:Line(L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
+        if r.favorGold then tip:Line(L["%d Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
         if r.sibling then tip:Line(L["Shares its cooldown with %s, so only the gain over it counts"]:format(r.sibling), nil, true) end
         if r.payback then
           tip:Good(L["Pays for itself after %s days of cooldown profit, then every cooldown is profit"]:format(r.payback), true)

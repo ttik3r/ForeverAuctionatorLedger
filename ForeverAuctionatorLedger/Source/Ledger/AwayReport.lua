@@ -65,7 +65,7 @@ function AR.Line(db, char, now)
     parts[#parts + 1] = s .. "."
   end
   if ended > 0 then
-    parts[#parts + 1] = (ended == 1 and L["%s auction ended while you were away (sold or expired)."] or L["%s auctions ended while you were away (sold or expired)."]):format(ended)
+    parts[#parts + 1] = (ended == 1 and L["%s posting ended while you were away (sold or expired)."] or L["%s postings ended while you were away (sold or expired)."]):format(ended)
       .. (sales > 0 and L[" That may include those sales."] or L[" Open your mailbox to see."])
   end
   if #parts == 0 then return nil end

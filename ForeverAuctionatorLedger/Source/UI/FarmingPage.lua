@@ -623,13 +623,13 @@ function UI.CreateFarmingPage(parent, ctx)
   matBar:SetPoint("TOPLEFT", matView, "TOPLEFT", 0, 0)
   matBar:SetPoint("TOPRIGHT", matView, "TOPRIGHT", 0, 0)
   matBar:SetHeight(barH())
-  local watchBtn = S.FitWidth(S.Button(matBar, L["Watch these"], 90, nil, function() page:WatchMaterials() end), 90)
+  local watchBtn = S.FitWidth(S.Button(matBar, L["Add to Watchlist"], 90, nil, function() page:WatchMaterials() end), 90)
   watchBtn:SetPoint("TOPRIGHT", matBar, "TOPRIGHT", 0, -1)
   page.watchButton = watchBtn
   watchBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Title(L["Watch these"], "gold"):Line(L["Watch all, grouped by kind."], "white", true):Show()
+    tip:Title(L["Add to Watchlist"], "gold"):Line(L["Watch all, grouped by kind."], "white", true):Show()
   end)
   watchBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local matNote = S.Text(matBar, S.FONT_SMALL, "LEFT", C.muted)
@@ -655,8 +655,8 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "kind", title = L["Type"], width = 84, firstAsc = true, drop = 4,
       text = function(d) return S.Color(MATERIAL_LABEL[d.kind] or "", "muted") end },
     { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.price)) end },
-    { key = "normal", title = L["Normal"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.normal)) end },
-    { key = "vs", title = L["vs normal"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs, d.conf == "low") end },
+    { key = "normal", title = L["Market value"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.normal)) end },
+    { key = "vs", title = L["vs Market value"], width = 66, align = "RIGHT", drop = 2, text = function(d) return signed(d.vs, d.conf == "low") end },
     { key = "day", title = L["24h"], width = 52, align = "RIGHT", drop = 3, text = function(d) return signed(d.day and d.day / 100, d.conf == "low") end },
     { key = "trend", title = L["7d"], width = 46, align = "RIGHT", drop = 3, text = function(d) return signed(d.trend, d.conf == "low") end },
     { key = "demand", title = L["Sold/day"], width = 62, align = "RIGHT", text = function(d) return plain(d.demand, "%.1f", d) end },
@@ -665,12 +665,12 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "got", title = L["Looted"], width = 60, align = "RIGHT", drop = 1, text = function(d) return d.got and fade(d, tostring(d.got)) or S.Color("-", "dim") end },
   }
   local matList = UI.CreateList(matView, matCols, { id = "farming.materials", sortKey = "gold", sortAsc = false, rowH = 22,
-    minFlex = 110, dropAnySize = true, emptyText = L["No prices for these yet. Scan the Auction House."],
+    minFlex = 110, dropAnySize = true, emptyText = L["No prices for these yet. Scan the AH."],
     onSort = function() page:RefreshMaterials() end, onClick = UI.PeekRow,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
-      tip:Line(L["Per day is the net normal price times what sells a day."], "dim", true)
+      tip:Line(L["Per day is the net market value times what sells a day."], "dim", true)
       if d.got then tip:Good(L["You looted %d in this range."]:format(d.got)) end
       confTip(d, tip)
     end })

@@ -353,7 +353,7 @@ local function dropOldList(background)
     local n, why, stats = H.UpdateShoppingList(T.OLD_LIST, {}, { remove = true, background = background })
     if why == H.WAIT_AH then return end
     if not (n and stats.left == 0) then
-      A.Print(L["The old \"%s\" shopping list could not be removed from Auctionator; delete it on its Shopping tab."]:format(T.OLD_LIST))
+      A.Print(L["The old \"%s\" Auctionator list could not be removed; delete it on Auctionator's Shopping tab."]:format(T.OLD_LIST))
     end
   end
   st.oldGone = true
@@ -384,7 +384,7 @@ function T.Refresh(force, background)
   local sig = signature(specs)
   if not force and sig == st.lastSig then return #specs, nil, nil, skipped end
   local H = A.History
-  if not H.CanCreateShoppingList() then return nil, L["Auctionator shopping lists are not available"] end
+  if not H.CanCreateShoppingList() then return nil, L["Auctionator lists are not available"] end
   local n, err, stats = H.UpdateShoppingList(T.LIST_NAME, specs, { remove = true, background = background })
   if n then st.lastSig = sig end
   st.last = { t = time(), n = n, err = err, stats = stats, skipped = skipped }
@@ -426,18 +426,18 @@ end
 
 -- ## /fal keep [<item> <n|clear>] -------------------------------------------------------------------------------
 
-local SOURCE_TEXT = { craft = L["craft"], keep = L["keep"], cap = L["sniper cap"] }
+local SOURCE_TEXT = { craft = L["craft"], keep = L["target"], cap = L["default target"] }
 -- A row's source as shown ("craft", "keep", "sniper cap" are stored in English; a set's label is its own).
 function T.SourceText(r) return SOURCE_TEXT[r.kind] or r.source end
 
 local function describe(r)
-  local bits = { L["%s: keep %d, have %d, short %d, %s"]:format( r.name, r.keep, r.have, r.short, T.SourceText(r)) }
+  local bits = { L["%s: target %d, have %d, short %d, %s"]:format( r.name, r.keep, r.have, r.short, T.SourceText(r)) }
   local c = r.craft
   if c then
     local tag = c.source == "realised" and L[" realised"] or c.source == "sales" and L[" from sales, estimated"] or ""
     bits[#bits + 1] = c.profit and (A.Util.CoinsShort(c.profit) .. L["/craft"] .. tag) or L["profit unknown"]
   end
-  bits[#bits + 1] = L["on list: %s"]:format(T.Status(r))
+  bits[#bits + 1] = L["on the Auctionator list: %s"]:format(T.Status(r))
   return table.concat(bits, ", ")
 end
 
@@ -446,16 +446,16 @@ function T.SlashKeep(arg)
   local CS = A.CraftStock
   if (arg or "") == "" then
     local rows = T.Compute(db, time()).rows
-    if #rows == 0 then return A.Print(L["no targets. /fal keep <item> <n|clear>"]) end
+    if #rows == 0 then return A.Print(L["no targets. /fal target <item> <n|clear>"]) end
     for _, r in ipairs(rows) do A.Print(describe(r)) end
     return
   end
   local id, n = CS.ParseCommand(db, arg)
-  if not id then return A.Print(L["/fal keep <item link, id or name> <units | clear>"]) end
+  if not id then return A.Print(L["/fal target <item link, id or name> <units | clear>"]) end
   if n then
     T.SetKeep(db, id, n, { recipe = (CS.Recipe(db, id, (T.Items(db)[id] or {}).recipe)) })
     local r = T.Row(db, id, time())
-    A.Print(r and describe(r) or L["keeping %s of item %s"]:format(n, id))
+    A.Print(r and describe(r) or L["target %s for item %s"]:format(n, id))
   else
     T.SetKeep(db, id, nil)
     A.Print(L["target cleared for %s"]:format(A.Market.NameOf(id) or L["item %s"]:format(id)))

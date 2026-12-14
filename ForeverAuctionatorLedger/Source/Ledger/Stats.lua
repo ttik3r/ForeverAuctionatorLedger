@@ -291,7 +291,7 @@ ST.SECTIONS = {
   { key = "fees", label = A.L["Fees"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_06" },
   { key = "losses", label = A.L["Losses"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
   { key = "results", label = A.L["Results"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_Book_09" },
-  { key = "listings", label = A.L["Listings"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Scroll_03" },
+  { key = "listings", label = A.L["Postings"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "tts", label = A.L["Time to sell"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
   { key = "durations", label = A.L["Durations"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
   { key = "timing", label = A.L["Timing"], group = A.L["Selling"], icon = "Interface\\Icons\\Spell_Nature_TimeStop" },

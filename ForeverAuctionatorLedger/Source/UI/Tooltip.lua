@@ -23,9 +23,9 @@ T.LINES = {
   { key = "disenchant", label = L["Disenchant: what it gives"], def = "always" },
   { key = "convert", label = L["Convert first: worth more as another item"], def = "shift" },
   -- market
-  { key = "rate", label = L["Sell chance (24 hours)"], def = "always" },
+  { key = "rate", label = L["Sell chance (24h)"], def = "always" },
   { key = "rateSpeed", label = L["Sell speed from Auctionator's scans"], def = "shift" },
-  { key = "rateStop", label = L["Stop posting warning (30 days)"], def = "shift" },
+  { key = "rateStop", label = L["Stop posting warning (30d)"], def = "shift" },
   { key = "market", label = L["Market value"], def = "always" },
   { key = "marketLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
   { key = "marketVolatility", label = L["Market volatility"], def = "shift" },
@@ -39,7 +39,7 @@ T.LINES = {
   { key = "bought", label = L["Purchases: units, avg"], def = "shift" },
   { key = "paid", label = L["Paid and profit per unit"], def = "shift" },
   { key = "flips", label = L["Flips: count, average ROI and hold time (Goblinomics)"], def = "shift" },
-  { key = "postHint", label = L["Post price hint (90 days)"], def = "shift" },
+  { key = "postHint", label = L["Post price hint (90d)"], def = "shift" },
   -- values
   { key = "owned", label = L["Owned by your characters"], def = "shift" },
   { key = "stack", label = L["Whole stack: market, vendor and disenchant value"], def = "shift" },
@@ -193,7 +193,7 @@ end
 -- The stop-posting flag of the last 30 days (Results.StopOf).
 function builders.rateStop(S)
   if not S.stop then return nil end
-  return { text = C_DOWN .. L["Stop posting"] .. C_END, right = lbl(L["(%s, 30 days)"]:format(S.stop)) }
+  return { text = C_DOWN .. L["Stop posting"] .. C_END, right = lbl(L["(%s, 30d)"]:format(S.stop)) }
 end
 
 -- Market value (value right), then its Volatility and Volume as rows of their own. v = Market.ComputeValue result.

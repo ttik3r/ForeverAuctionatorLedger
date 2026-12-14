@@ -83,7 +83,7 @@ local function create()
         end
       end
     end
-    tip:Hint("click", L["open the ledger"])
+    tip:Hint("click", L["open the Ledger"])
     tip:Hint("shift", L["settings"])
     tip:Hint("right", L["menu"])
     tip:Hint("drag", L["move this button"])

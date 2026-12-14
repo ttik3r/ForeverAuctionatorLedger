@@ -595,7 +595,7 @@ function X.Import(str, mode)
 end
 
 function X.Describe(res)
-  if res.replaced then return L["replaced the ledger: %d records now"]:format(res.counts.total) end
+  if res.replaced then return L["replaced the Ledger: %d records now"]:format(res.counts.total) end
   local parts = {}
   local NAMES = { postings = L["%s postings"], sales = L["%s sales"], purchases = L["%s purchases"], failures = L["%s failures"],
     other = L["%s other"], loot = L["%s loot"], sessions = L["%s sessions"], crafts = L["%s crafts"] }

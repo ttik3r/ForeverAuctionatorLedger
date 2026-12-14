@@ -148,14 +148,14 @@ end
 local SIDE_TAB, SIDE_GAP, SIDE_TOP, SHOP_TAB = 32, 6, 36, 20
 local TAB_INFO = {
   recent = { "Interface\\Icons\\INV_Misc_PocketWatch_01", A.L["Sales, buys, postings"] },
-  undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Open auctions"] },
+  undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Open postings"] },
   bags = { "Interface\\Icons\\INV_Misc_Bag_08", A.L["Sell advice"] },
   plan = { "Interface\\Icons\\INV_Scroll_03", A.L["Buys and crafts"] },
   snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", A.L["Below market value"] },
   crafts = { "Interface\\Icons\\Trade_BlackSmithing", A.L["Crafts that pay"] },
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
-  crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Merchant's Favor"] },
+  crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
   shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the shopping list in this panel; click again to go back"] },
 }
@@ -197,7 +197,7 @@ local function listOf() return (TOOLS[tab] and TOOLS[tab].list) or LIST_NAME end
 -- Shift-click: the row's shopping list entries (a craft: its missing materials) onto the tab's list.
 local function addToList(e)
   local H = A.History
-  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator shopping lists are not available"]) end
+  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator lists are not available"]) end
   local name = nameOf(e)
   -- Recent and Undercut rows go on by name; a tool row only with its own entry (max price, quantity)
   local specs = e.specs or { e.spec or (not TOOLS[tab] and name and { searchString = name, isExact = true }) or nil }
@@ -207,7 +207,7 @@ local function addToList(e)
     local ok, why = H.AddToShoppingList(list, spec)
     if ok then n = n + 1 else err = why end
   end
-  if n == 0 then return A.Print(A.L["shopping list not saved: %s"]:format(tostring(err))) end
+  if n == 0 then return A.Print(A.L["Auctionator list not saved: %s"]:format(tostring(err))) end
   A.Print(A.L["Added %s to \"%s\""]:format(
     e.specs and A.L["%d materials of %s"]:format(n, name or "?") or (name or "?"), list))
 end
@@ -247,7 +247,7 @@ local function rowClick(self, button)
   local names = e.search or (name and { name })
   if not (names and #names > 0) then return A.Print(A.L["item name not loaded"]) end
   local ok, why = A.History.SearchExact(names)
-  if not ok then A.Print(A.L["can't search the Auction House: %s"]:format(tostring(why))) end
+  if not ok then A.Print(A.L["can't search the AH: %s"]:format(tostring(why))) end
 end
 
 local function rowEnter(self)
@@ -258,7 +258,7 @@ local function rowEnter(self)
   local shown = e.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then tip:Title(nameOf(e) or "?") end
   if e.note then tip:Line(e.note, nil, true) end
-  local search = e.search and A.L["search the Auction House for %s"]:format(e.what or A.L["its materials"]) or A.L["search the Auction House"]
+  local search = e.search and A.L["search the AH for %s"]:format(e.what or A.L["its materials"]) or A.L["search the AH"]
   if sellsOnClick(e) then
     tip:Hint("click", A.L["put it up for sale in Auctionator"])
     tip:Hint("alt", search)
@@ -266,7 +266,7 @@ local function rowEnter(self)
     tip:Hint("click", search)
   end
   if (e.specs or e.spec or not TOOLS[tab]) and tab ~= "shopping" then
-    tip:Hint("shift", A.L["add %s to the shopping list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
+    tip:Hint("shift", A.L["add %s to the Auctionator list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
   end
   tip:Hint("ctrl", A.L["open it in the Ledger"])
   if e.itemID then tip:Hint("right", A.L["the item menu"]) end
@@ -422,7 +422,7 @@ local function build()
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator shopping list \"%s\""]:format(self.listName)):Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator list \"%s\""]:format(self.listName)):Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- Undercut tab: Undercut scan (one AH search per press) and Cancel undercut (one confirmed auction per press).
@@ -609,9 +609,9 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(shop and A.L["Nothing on the list"]
+  f.empty:SetText(shop and A.L["Nothing on the Shopping list"]
     or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
-    or tab == "undercut" and A.L["No open auctions recorded"] or A.L["No activity recorded yet"])
+    or tab == "undercut" and A.L["No open postings recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
 end
 
@@ -628,9 +628,9 @@ end
 local function hintText(h, market)
   local lines = {}
   local vs = ""
-  if market then vs = A.L["  |cff9d9d9d·|r  %d%% of market"]:format( math.floor(h.price / market * 100 + 0.5)) end
+  if market then vs = A.L["  |cff9d9d9d·|r  %d%% of market value"]:format( math.floor(h.price / market * 100 + 0.5)) end
   lines[1] = A.L["|cffffd100Post at|r %s%s"]:format( U.CoinsShort(h.price), vs)
-  lines[2] = A.L["%d%% chance in %dh  %s[%s]|r  |cff9d9d9d%d sold, %dh posted|r"]:format(
+  lines[2] = A.L["%d%% sell chance in %dh  %s[%s]|r  |cff9d9d9d%d sold, %dh posted|r"]:format(
     math.floor(h.chance * 100 + 0.5), h.horizon, COLOR[h.confidence] or GREY, U.ConfText(h.confidence), h.sold,
     math.floor(h.listedHours + 0.5))
   return table.concat(lines, "\n")
@@ -666,7 +666,7 @@ local function adviceText(db, now, item, market)
   local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
     market = market, deposit = deposit, cut = ctx.cut })
   if not adv then return nil end
-  local lines = { A.L["%sPer %dh post: chance · net|r"]:format( GREY, hours) }
+  local lines = { A.L["%sPer %dh post: sell chance · net|r"]:format( GREY, hours) }
   for _, p in ipairs(adv.points) do
     local c = p.best and GREEN or WHITE
     lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %s%s%s|r", c, p.label, U.CoinsShort(p.price),
@@ -944,16 +944,16 @@ function UI.AHPanelPutList()
   local f, tool = panel, TOOLS[tab]
   if not (f and tool) then return end
   local H = A.History
-  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator shopping lists are not available"]) end
+  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator lists are not available"]) end
   local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
   if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
   local n, err, st
   if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err, st = H.UpdateShoppingList(tool.list, specs) end
-  if not n then return A.Print(A.L["shopping list not saved: %s"]:format(tostring(err))) end
+  if not n then return A.Print(A.L["Auctionator list not saved: %s"]:format(tostring(err))) end
   -- a list shared with the window is updated in place; without DeleteShoppingList what does not fit is skipped
   local left = st and st.skipped or 0
   n = n - left
-  A.Print(A.L["List \"%s\": %d items%s"]:format(tool.list, n,
+  A.Print(A.L["Auctionator list \"%s\": %d items%s"]:format(tool.list, n,
     left > 0 and A.L[" (%d more did not fit; delete the list in Auctionator and try again)"]:format(left) or ""))
 end
 
@@ -1042,7 +1042,7 @@ local function placeReopen(ah, show)
     reopen:SetScript("OnClick", function() UI.ShowAHPanel() end)
     reopen:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
-      S.Tip(self, "ANCHOR_RIGHT"):Title(A.L["Show the Ledger panel"]):Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(A.L["Show the AH panel"]):Show()
     end)
     reopen:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end

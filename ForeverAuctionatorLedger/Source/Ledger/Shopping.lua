@@ -156,7 +156,7 @@ local function retry()
   if not A.DB.ready then return end
   local db = A.DB.Get()
   local function failed(ok, why)
-    if not ok and why ~= A.History.WAIT_AH then A.Print(L["shopping list not saved: %s"]:format(tostring(why))) end
+    if not ok and why ~= A.History.WAIT_AH then A.Print(L["Auctionator list not saved: %s"]:format(tostring(why))) end
   end
   S.CleanupMirror(db) -- a failure is tried again at the next close or login
   if type(db.shoppingLists) == "table" then

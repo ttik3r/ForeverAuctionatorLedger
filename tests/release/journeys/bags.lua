@@ -111,7 +111,7 @@ return {
       local T = P.A.Targets
       local have = T.Have(P.db(), time())[LINEN]
       local reserve = math.floor(original / 2)
-      P.slash("/fal keep 2589 " .. (have - original + reserve))
+      P.slash("/fal target 2589 " .. (have - original + reserve))
       P.wait(1)
       P.eq(keptCount(P, LINEN), reserve, "only the shortfall after stock elsewhere goes to Keep")
       P.eq(row(cols, LINEN).e.it.count, original - reserve, "only the surplus stays in the sell way")
@@ -132,7 +132,7 @@ return {
       P.eq(peek:Key(), nil, "the drawer closes")
 
       P.step("reserve all held units and read the tooltip verdict")
-      P.slash("/fal keep 2589 " .. have)
+      P.slash("/fal target 2589 " .. have)
       P.type(market.searchBox.edit, "linen cloth", { enter = true })
       hoverItem(P, { text = "Linen Cloth", within = market.results.frame }, LINEN)
       tooltipHas(P, "Ledger")
@@ -141,7 +141,7 @@ return {
       cols = open(P)
       P.eq(row(cols, LINEN), nil, "none of Linen Cloth is suggested for sale")
       P.eq(keptCount(P, LINEN), original, "the whole bag stack is kept")
-      P.slash("/fal keep 2589 clear")
+      P.slash("/fal target 2589 clear")
       P.wait(1)
       P.eq(keptCount(P, LINEN), 0, "clearing the target releases the stack")
       P.eq(total(P), before, "the sale total returns to its starting value")

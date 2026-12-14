@@ -34,8 +34,8 @@ local function duration(sec)
   if not sec then return dash() end
   if sec < 90 then return A.L["%ss"]:format(sec) end
   if sec < 5400 then return A.L["%d min"]:format(math.floor(sec / 60 + 0.5)) end
-  if sec < 129600 then return A.L["%.1f h"]:format(sec / 3600) end
-  return A.L["%.1f days"]:format(sec / 86400)
+  if sec < 129600 then return A.L["%.1fh"]:format(sec / 3600) end
+  return A.L["%.1fd"]:format(sec / 86400)
 end
 
 local function rateColor(rate) return rate and (rate >= 0.5 and "green" or rate >= 0.25 and "orange" or "red") or "gold" end
@@ -494,7 +494,7 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   -- Auction house block: waterfall (left) with the day figures, breakdown (right).
-  local ahHead = subheading(money, A.L["Auction house: where the gold goes"], 0, 0)
+  local ahHead = subheading(money, A.L["AH: where the gold goes"], 0, 0)
   local mleft = CreateFrame("Frame", nil, money)
   local mright = CreateFrame("Frame", nil, money)
   local wrows = {}
@@ -512,7 +512,7 @@ function UI.CreateStatsPage(parent, ctx)
     wrows[i] = r
   end
   local mrows, _, mFit = kvRows(mright, { { key = "gross", label = A.L["Gross sales"] }, { key = "cut", label = A.L["AH cut paid"] },
-    { key = "paid", label = A.L["Deposits paid on posts"] }, { key = "back", label = A.L["Deposits refunded on sales"] },
+    { key = "paid", label = A.L["Deposits paid on postings"] }, { key = "back", label = A.L["Deposits refunded on sales"] },
     { key = "lost", label = A.L["Deposits lost"] }, { key = "fees", label = A.L["Cancel fees"] }, { key = "spent", label = A.L["Purchases spent"] } }, 0)
   local drows, _, dFit = kvRows(mleft, { { key = "days", label = A.L["Active days"] }, { key = "avg", label = A.L["Average net per active day"] },
     { key = "bw", label = A.L["Best / worst day"] } }, 0)
@@ -617,7 +617,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   -- ## Listings: rate bars plus counts ----------------------------------------------
   local lst = section("listings")
-  subheading(lst, A.L["What happens to your listings"], 0, 0)
+  subheading(lst, A.L["What happens to your postings"], 0, 0)
   local RROW = 34
   local rbars = {}
   for i, d in ipairs({ { "sale", A.L["Sale rate"], "green" }, { "cancel", A.L["Cancel rate"], "orange" },
@@ -653,8 +653,8 @@ function UI.CreateStatsPage(parent, ctx)
   subheading(lright, A.L["Timing and price"], 0, 0)
   local lrows = kvRows(lleft, { { key = "posts", label = A.L["Postings made"] }, { key = "units", label = A.L["Units posted"] },
     { key = "sold", label = A.L["Sold"] }, { key = "expired", label = A.L["Expired"] }, { key = "cancelled", label = A.L["Cancelled"] } }, 24)
-  local trows = kvRows(lright, { { key = "ttl", label = A.L["Average time to sell"] }, { key = "timed", label = A.L["Sales with a known post time"] },
-    { key = "chg", label = A.L["Median sale price vs listing"] }, { key = "priced", label = A.L["Sales compared"] } }, 24)
+  local trows = kvRows(lright, { { key = "ttl", label = A.L["Average time to sell"] }, { key = "timed", label = A.L["Sales with a known posting time"] },
+    { key = "chg", label = A.L["Median sale price vs posting"] }, { key = "priced", label = A.L["Sales compared"] } }, 24)
 
   function lst.Refresh(st)
     local L = st.listings
@@ -1016,12 +1016,12 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "avgPrice", title = A.L["Avg sell"], width = 56, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
     { key = "avgCost", title = A.L["Avg cost"], width = 62, align = "RIGHT", text = cost },
     { key = "sellChance", drop = 3, title = A.L["Sell chance"], width = 76, kind = "bar", value = function(r) return r.sellChance end },
-    { key = "sellThrough", drop = 2, title = A.L["Sell-thru"], width = 50, align = "RIGHT", text = function(r)
+    { key = "sellThrough", drop = 2, title = A.L["Sale rate"], width = 50, align = "RIGHT", text = function(r)
         if not r.sellThrough then return dash() end
         local t = string.format("%.0f%%", r.sellThrough * 100)
         return stopOf(r) and tint(t .. " !", "red") or t
       end },
-    { key = "lostDepositRate", drop = 6, title = A.L["Dep. lost"], width = 44, align = "RIGHT",
+    { key = "lostDepositRate", drop = 6, title = A.L["Deposits lost"], width = 44, align = "RIGHT",
       text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
     { key = "depositLost", drop = 1, title = A.L["Deposits lost"], width = 64, align = "RIGHT",
       text = function(r) return r.depositLost > 0 and tint(unit(r.depositLost), "red") or tint("0", "dim") end },
@@ -1144,7 +1144,7 @@ function UI.CreateStatsPage(parent, ctx)
     local m, L, R = st.money, st.listings, st.records
     if key == "money" then return plural(m.activeDays, A.L["active day"], A.L["active days"])
     elseif key == "listings" then return plural(L.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(L.soldCount, A.L["sale"], A.L["sales"])
-    elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, A.L["failed listing"], A.L["failed listings"])
+    elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, A.L["failed posting"], A.L["failed postings"])
     elseif key == "records" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"]))
     elseif key == "chars" then return plural(#st.chars, A.L["character"], A.L["characters"])
     elseif key == "tags" then return plural(#st.tags, A.L["tag"], A.L["tags"])

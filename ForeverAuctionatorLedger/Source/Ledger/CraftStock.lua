@@ -292,7 +292,7 @@ function CS.SlashList(arg)
     CS.AddCrafts(db, id, n, key, time())
   end
   local items, err, _, skipped = A.Targets.Refresh(true)
-  if not items then return A.Print(L["shopping list not updated: %s"]:format(tostring(err))) end
+  if not items then return A.Print(L["Auctionator list not updated: %s"]:format(tostring(err))) end
   A.Print(L["\"%s\": %d items to buy%s"]:format(A.Targets.LIST_NAME, items,
     (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
 end

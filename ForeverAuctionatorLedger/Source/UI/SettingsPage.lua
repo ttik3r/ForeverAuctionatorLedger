@@ -884,7 +884,7 @@ end
 -- Price history limits: the dropdown choices for the days, with a value typed in an older version kept choosable.
 local DAY_CHOICES = { 30, 90, 180, 365, 730 }
 
-local function dayText(d) return L["%s days"]:format(d) end
+local function dayText(d) return L["%sd"]:format(d) end
 
 -- Apply a price history limit, or ask first when it would roll daily candles into weeks or drop weekly ones.
 local function setRetention(days, weeks)
@@ -925,12 +925,12 @@ local function buildSections(add, page)
     local tab = tabbed(b, page, "general")
     tab("general", function(o)
       o:head(L["Goblinomics"])
-      o:key("goblinomics"):check(L["Goblinomics mode"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end, nil, true)
+      o:key("goblinomics"):check(L["Goblinomics"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end, nil, true)
       o:sub(A.Mode.ABOUT)
       o:gear(function(g)
-        g:key("ahGoblinomics"):check(L["Goblinomics while the Auction House is open"], function() return st().ahGoblinomics == true end,
+        g:key("ahGoblinomics"):check(L["Goblinomics while the AH is open"], function() return st().ahGoblinomics == true end,
           function(v) st().ahGoblinomics = v and true or nil end, nil, true)
-        g:sub(L["On while the Auction House is open, off when it closes.\nSwitching by hand keeps your choice."])
+        g:sub(L["On while the AH is open, off when it closes.\nSwitching by hand keeps your choice."])
       end)
       o:head(L["Window"])
       local function pages()
@@ -940,7 +940,7 @@ local function buildSections(add, page)
         end
         return list
       end
-      local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger mode)"], pages, function()
+      local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger)"], pages, function()
         local v = st().defaultTab
         for _, t in ipairs(UI.PAGES) do
           if t.modes.ledger and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
@@ -1044,7 +1044,7 @@ local function buildSections(add, page)
       function(v) DD.SetSame(st(), v, A.Mode.Pro()) end, nil, true)
     local options = { { key = "simple", label = L["Simple"] }, { key = "detailed", label = L["Detailed"] } }
     page.homePicks = {}
-    for _, m in ipairs({ { false, L["Ledger mode"], "homeLedger" }, { true, L["Goblinomics mode"], "homeGob" } }) do
+    for _, m in ipairs({ { false, L["Ledger"], "homeLedger" }, { true, L["Goblinomics"], "homeGob" } }) do
       local pro = m[1]
       page.homePicks[m[3]] = b:key(m[3]):segments(m[2], options, function() return DD.Layout(st(), pro) end,
         function(v) DD.SetLayout(st(), pro, v) end)
@@ -1066,8 +1066,8 @@ local function buildSections(add, page)
     for _, g in ipairs(Mod.GROUPS) do
       b:head(g.label)
       if g.key == "tools" then
-        local hint = b:note(L["Goblinomics mode is off."])
-        local on = b:action(L["Turn Goblinomics mode on"], function() setMode(page, true) end, { w = 200 })
+        local hint = b:note(L["Goblinomics is off."])
+        local on = b:action(L["Turn Goblinomics on"], function() setMode(page, true) end, { w = 200 })
         local shown = function() return not A.Mode.Pro() end
         b:reg(function() hint:SetShown(shown()); on:SetShown(shown()) end)
         page.moduleRows.modeHint, page.moduleRows.modeButton = hint, on
@@ -1169,7 +1169,7 @@ local function buildSections(add, page)
       a:head(L["Mail"])
       a:needs("mailexpiry", function(o)
         local mailDays = {}
-        for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and L["1 day"] or L["%s days"]:format(n) } end
+        for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and L["1d"] or L["%sd"]:format(n) } end
         o:key("mailExpiryDays"):dropdown(L["Mail warning: expiring within"], mailDays, function() return ME.Days(st()) end,
           function(v) st().mailExpiryDays = v end)
       end)
@@ -1180,7 +1180,7 @@ local function buildSections(add, page)
       end)
       a:head(L["Auction cards"])
       local AL = A.Alerts
-      a:key("alertSold"):check(L["Card when an auction sells"],
+      a:key("alertSold"):check(L["Card when a posting sells"],
         function() return AL.Enabled(st(), "sold") end, function(v) st().alertSold = v and true or false end, nil, true)
       a:key("alertWon"):check(L["Card when you win an auction"],
         function() return AL.Enabled(st(), "won") end, function(v) st().alertWon = v and true or false end, nil, true)
@@ -1193,7 +1193,7 @@ local function buildSections(add, page)
       end)
       a:head(L["Deals"])
       a:needs("sniper", function(o)
-        o:key("dealChime"):check(L["Chime on a new deal at the Auction House"],
+        o:key("dealChime"):check(L["Chime on a new deal at the AH"],
           function() return A.Chime.Enabled(st()) end, function(v) st().dealChime = v and true or false end, nil, true)
         o:gear(function(g)
           g:key("flashOnDeal"):check(L["Flash the taskbar icon with the chime"],
@@ -1269,7 +1269,7 @@ local function buildSections(add, page)
 
   -- Goblinomics (listed only in Goblinomics mode): the minimum deal profit above six tabs
   add("goblinomics", function(b)
-    b:key("dealMinProfit"):textField(L["Min profit per deal"],
+    b:key("dealMinProfit"):textField(L["Min profit"],
       function() local v = A.Market.MinDealProfit(st()); return v > 0 and A.Util.PlainMoney(v) or "" end,
       function(text)
         local v = text:match("^%s*$") and 0 or A.Cost.ParseMoney(text)
@@ -1292,7 +1292,7 @@ local function buildSections(add, page)
       g:key("sniperBudget"):dropdown(L["Sniper budget"], budgets, function() return st().sniperBudget or 0 end,
         function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
       local ages = { { value = 0, text = L["Never"] } }
-      for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = (d == 1 and L["%s day"] or L["%s days"]):format(d) } end
+      for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = (d == 1 and L["%s day"] or L["%sd"]):format(d) } end
       g:key("sniperMaxAgeDays"):dropdown(L["My list: max price age"], ages, function() return A.Sniper.MaxAgeDays() end,
         function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
       g:key("sniperShowRisky"):check(L["Show low-trust listings"],
@@ -1315,7 +1315,7 @@ local function buildSections(add, page)
       g:key("sniperAfford"):check(L["Check available gold before buying"],
         function() return A.Sniper.AffordOn() end, function(v) st().sniperAfford = v and true or false; A.Data.Changed() end)
       g:gear(function(m)
-        moneyField(m, "sniperReserve", L["Keep back (never spend below this)"])
+        moneyField(m, "sniperReserve", L["Reserve (never spend below this)"])
         moneyField(m, "sniperSpendCap", L["Most to spend on one purchase"])
         m:note(L["Type 50s, 2g or 1g 50s. Blank: none.\nA reserve applies even with the gold check off."])
       end)
@@ -1331,7 +1331,7 @@ local function buildSections(add, page)
       g:gear(function(m)
         moneyField(m, "sniperAskAbove", L["Ask above (when asking above an amount)"], A.Sniper.DEFAULT_ASK_ABOVE)
       end)
-      g:note(L["Nothing is paid until you press Buy in the confirmation window.\nA price over the deal threshold always asks."])
+      g:note(L["Nothing is paid until you press Buy in the confirmation window.\nA price over Buy at always asks."])
     end)
 
     tab("picks", function(g)
@@ -1339,7 +1339,7 @@ local function buildSections(add, page)
       g:key("sniperMinVolume"):dropdown(L["Min listed per day"], choices(Picks.VOLUME_CHOICES, tostring),
         function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
       local T = A.Targets
-      g:dropdown(L["Stock cap (no target)"], choices(T.CAP_CHOICES, function(v) return v == 0 and L["Off"] or tostring(v) end),
+      g:dropdown(L["Default target (items with no target)"], choices(T.CAP_CHOICES, function(v) return v == 0 and L["Off"] or tostring(v) end),
         function() return T.Cap(A.DB.Get()) end, function(v) T.SetCap(A.DB.Get(), v) end)
       g:key("sniperScanTop"):dropdown(L["Deals searched per scan"], choices(Picks.SCAN_CHOICES, tostring),
         function() return Picks.ScanTop(st()) end, function(v) st().sniperScanTop = v; A.Data.Changed() end)
@@ -1348,7 +1348,7 @@ local function buildSections(add, page)
     tab("crafts", function(g)
       local batches = {}
       for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
-      g:key("craftBatch"):dropdown(L["Crafts per list"], batches, function() return A.Crafting.Batch(st()) end,
+      g:key("craftBatch"):dropdown(L["Crafts per Auctionator list"], batches, function() return A.Crafting.Batch(st()) end,
         function(v) st().craftBatch = v; A.Data.Changed() end)
       g:key("craftMinProfit"):dropdown(L["Min profit"], choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and L["Any"] or A.Util.CoinsShort(v) end),
         function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
@@ -1564,12 +1564,12 @@ local function buildSections(add, page)
         { note = function() return L["Merges or replaces, after a safety copy (/fal import string)."] end })
       local ap = b:action(L["Import Auctionator history"], function() A.AuctionatorPosts.Run() end, {
         enabled = function() return A.AuctionatorPosts.Available() and not A.AuctionatorPosts.running end,
-        note = function() return L["Auctionator's past posts, for price history and post hints."] end })
+        note = function() return L["Auctionator's past postings, for price history and post hints."] end })
       ap:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
         local ok, why = A.AuctionatorPosts.Available()
         local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(L["Import posting history"], "gold")
-          :Line(L["Adds Auctionator's past posts to your postings.\nTheir outcome is unknown, so sale rates and expiries skip them."], "white", true)
+          :Line(L["Adds Auctionator's past postings to yours.\nTheir outcome is unknown, so sale rates and expiries skip them."], "white", true)
         if not ok then tip:Line(why, "red", true) end
         tip:Show()
       end)
@@ -1608,8 +1608,8 @@ local function buildSections(add, page)
         return function()
           local e = backupInfo()[which]
           if not e then return end
-          local keep = which == "safety" and L["The records and settings now in the ledger are not kept."]
-            or L["The records and settings now in the ledger go to the safety copy first."]
+          local keep = which == "safety" and L["The records and settings now in the Ledger are not kept."]
+            or L["The records and settings now in the Ledger go to the safety copy first."]
           popup("AHLEDGER_RESTORE_BACKUP", string.format(L["Restore the %s (%s)? It replaces all records and settings. Price history and inventory are kept. %s"], name, copyDetails(e), keep), which)
         end
       end
@@ -1729,7 +1729,7 @@ local function buildSections(add, page)
     end
 
     page.addons = {}
-    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and shopping lists."],
+    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator lists."],
       function() return A.History and A.History.Available() end) }
     b:gap(10)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data", "import") end, { w = 180,

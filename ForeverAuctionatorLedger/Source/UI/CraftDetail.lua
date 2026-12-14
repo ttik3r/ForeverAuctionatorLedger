@@ -42,7 +42,7 @@ function UI.CraftLearnLines(r, max)
   lines[#lines + 1] = where .. (classic and (" " .. L["(Classic data: not checked in Forever)"]) or "")
   if lw.ah then lines[#lines + 1] = L["On the AH: %s (Auctionator's last price)"]:format(U.CoinsShort(lw.ah)) end
   if lw.favorGold then
-    lines[#lines + 1] = L["%d Merchant's Favor: about %s at the cheapest crate fill"]:format(lw.favor, U.CoinsShort(lw.favorGold))
+    lines[#lines + 1] = L["%d Favor: about %s at the cheapest crate fill"]:format(lw.favor, U.CoinsShort(lw.favorGold))
   end
   if lw.can then
     lines[#lines + 1] = L["%s %d. Can learn: %s"]:format(row.prof, row.skill, RS.Names(lw.can, nil, 99))
@@ -64,7 +64,7 @@ function UI.CraftSaleText(itemID, bd)
   local cutPct = string.format("%.0f%%", bd.cutRatio * 100)
   local parts = {}
   if ah then
-    parts[#parts + 1] = (bd.expected and L["AH %s after the %s cut (expected)"] or L["AH %s after the %s cut"]):format(U.CoinsShort(ah), cutPct)
+    parts[#parts + 1] = (bd.expected and L["AH %s, net of the %s AH cut (expected)"] or L["AH %s, net of the %s AH cut"]):format(U.CoinsShort(ah), cutPct)
   else
     parts[#parts + 1] = L["AH: no sale price"]
   end
@@ -119,7 +119,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
 
   -- Keep: the product's target. Enter in the box sets it; - and + step it; 0 removes it.
   local T = A.Targets
-  d.keepLabel = S.Label(f, L["KEEP"], C.label)
+  d.keepLabel = S.Label(f, L["TARGET"], C.label)
   d.minus = S.Button(f, "-", 26, "compact", function() d:SetKeep(d:Keep() - 1) end)
   d.field = S.SearchBox(f, "0")
   d.field:SetWidth(52)
@@ -346,12 +346,12 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
       bits[#bits + 1] = named and L["%s each, %s"]:format(price, named) or L["%s each"]:format(price)
     end
     if bd.chance then
-      bits[#bits + 1] = L["%d%% sells within a day; the deposit is lost when it does not"]:format(math.floor(bd.chance * 100 + 0.5))
+      bits[#bits + 1] = L["%d%% sell chance in a day; the deposit is lost when it does not"]:format(math.floor(bd.chance * 100 + 0.5))
     end
     if bd.perHour then
       bits[#bits + 1] = L["%s an hour at your pace of %.1f crafts an hour"]:format(U.CoinsShort(bd.perHour), bd.craftsPerHour)
     end
-    if bd.deposit then bits[#bits + 1] = L["deposit %s if posted for 24 h, back when it sells"]:format(U.CoinsShort(bd.deposit)) end
+    if bd.deposit then bits[#bits + 1] = L["deposit %s if posted for 24h, back when it sells"]:format(U.CoinsShort(bd.deposit)) end
     self.note:SetText(table.concat(bits, "; "))
     if bd.profit then
       self.warn:SetText("")
@@ -406,7 +406,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     local text = L["Have %s across your characters."]:format(have)
     local short = math.max(0, keep - have)
     if keep == 0 then
-      text = text .. " " .. L["No target: set Keep and what is short goes on \"%s\"."]:format(T.LIST_NAME)
+      text = text .. " " .. L["No target: set one and what is short goes on \"%s\"."]:format(T.LIST_NAME)
     elseif short == 0 then
       text = text .. " " .. L["Stocked: nothing goes on \"%s\"."]:format(T.LIST_NAME)
     else

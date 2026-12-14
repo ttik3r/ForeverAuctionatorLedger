@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/hero.gif" width="836" alt="The Ledger page in Ledger mode; a click on the goblin logo switches to Goblinomics, then Plan picks a deal and Stats lists what to stop posting, and the logo switches back">
+  <img src="docs/media/hero.gif" width="836" alt="The Ledger page; a click on the goblin logo switches to Goblinomics, then Plan picks a deal and Stats lists what to stop posting, and the logo switches back">
 </p>
 
 <table>
@@ -34,7 +34,7 @@
       <br><sub><b>What you really earned.</b> Today, this week and any range, after every fee.</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/media/goblinomics.png" width="418" alt="Goblinomics mode, Plan: buys, crafts, disenchants and vendor deals ranked by return on the gold you invest">
+      <img src="docs/media/goblinomics.png" width="418" alt="Goblinomics, Plan: buys, crafts, disenchants and vendor deals ranked by return on the gold you invest">
       <br><sub><b>Be a goblin.</b> Plan ranks buys, crafts and disenchants by return on your gold.</sub>
     </td>
   </tr>

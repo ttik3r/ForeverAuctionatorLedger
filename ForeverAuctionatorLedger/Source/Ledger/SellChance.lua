@@ -245,7 +245,7 @@ function SC.FromSummary(e, lambda0, hours, now)
   if conf == "inferred" then
     r.text = L["inferred, no sales of yours"]
   else
-    r.text = L["%d sold, %.0f h listed, last activity %.0f d ago"]:format( S, r.hours, r.ageDays or 0)
+    r.text = L["%d sold, %.0fh posted, last activity %.0fd ago"]:format( S, r.hours, r.ageDays or 0)
   end
   return r
 end

@@ -12,7 +12,7 @@ Actions.KEYS = { "Escape", "Enter", "Tab", "Backspace", "Up", "Down", "Escape" }
 Actions.SLASH = { "/fal", "/fal stats", "/fal market", "/fal activity", "/fal bags", "/fal settings", "/fal help",
   "/fal pro", "/fal pro on", "/fal pro off", "/fal panel", "/fal minimap", "/fal counts", "/fal prices", "/fal size",
   "/fal new", "/fal other", "/fal log", "/fal cd", "/fal kept", "/fal group list", "/fal profile", "/fal setup",
-  "/fal bug", "/fal export", "/fal plan", "/fal sniper", "/fal keep 2589", "/fal ignore 2589", "/fal unignore 2589",
+  "/fal bug", "/fal export", "/fal plan", "/fal sniper", "/fal target 2589", "/fal ignore 2589", "/fal unignore 2589",
   "/fal cost 2589 1000", "/fal craftlist", "/fal levelup", "/fal phase", "/fal dump 3", "/fal nonsense", "/fal import",
   "/fal ledger", "/fal goldmaking", "/fal options" }
 Actions.EVENTS = { { "BAG_UPDATE_DELAYED" }, { "PLAYER_MONEY" }, { "GET_ITEM_INFO_RECEIVED", 2589, true },

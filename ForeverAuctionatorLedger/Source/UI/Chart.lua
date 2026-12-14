@@ -562,7 +562,7 @@ function C.GoldSpec(db, startT, now, other)
       tip:Line(L["In: %s"]:format(U.Coins(p.inn, true)), "green")
       tip:Line(L["Out: %s"]:format(U.Coins(p.out, true)), "red")
       if other then
-        tip:Line(L["Auction house: %s"]:format(U.SignedMoney(p.ah)))
+        tip:Line(L["AH: %s"]:format(U.SignedMoney(p.ah)))
         tip:Line(L["Other gold: %s"]:format(U.SignedMoney(p.other)))
       end
       tip:Line((hourly and L["Hour net: %s"] or L["Day net: %s"]):format(U.SignedMoney(p.net)), "white")
@@ -611,7 +611,7 @@ function C.WalletSpec(db, char, startT, now, worth, realm)
       tip:Line((worth and L["Net worth: %s"] or L["Gold: %s"]):format(U.Coins(p.value, true)), "gold")
       if worth then
         tip:Line(L["Gold: %s"]:format(U.Coins(p.gold or 0, true)))
-        tip:Line(L["Items and auctions: %s"]:format(U.Coins(p.items or 0, true)))
+        tip:Line(L["Items and postings: %s"]:format(U.Coins(p.items or 0, true)))
         if (p.mail or 0) > 0 then tip:Line(L["Mailbox: %s"]:format(U.Coins(p.mail, true))) end
       end
       if p.change then

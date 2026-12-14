@@ -46,7 +46,7 @@ function UI.CreateActivityPage(parent, ctx)
   page.bar = bar
 
   -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
-  local viewAH = S.FitWidth(S.Button(bar, L["Auction House"], 104, nil, function() page:SetView("ah") end), 104)
+  local viewAH = S.FitWidth(S.Button(bar, L["AH"], 104, nil, function() page:SetView("ah") end), 104)
   viewAH:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
   local viewOther = S.FitWidth(S.Button(bar, L["Other"], 56, nil, function() page:SetView("other") end), 56)
   viewOther:SetPoint("LEFT", viewAH, "RIGHT", 4, 0)
@@ -230,7 +230,7 @@ function UI.CreateActivityPage(parent, ctx)
     end
     if d.char and d.char ~= "" then tip:Line(L["Character: %s"]:format(d.char)) end
     if d.estimated then
-      tip:Warn(L["Estimated at the market price (invoice not readable)"])
+      tip:Warn(L["Estimated at the market value (invoice not readable)"])
     elseif d.provisional then
       tip:Warn(L["Estimated from the mail (invoice not readable)"])
     end

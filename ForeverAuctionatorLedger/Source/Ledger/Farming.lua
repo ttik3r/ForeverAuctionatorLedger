@@ -536,8 +536,8 @@ function F.Why(info)
   if not sigma then add(1, L["Volatility: unknown, no prices in the last %d days."]:format(A.DealMath.WINDOW))
   else
     local r, p = sigmaRank(sigma), string.format("%.0f%%", sigma * 100)
-    add(r, (r == 3 and L["Steady price: it stays within about %s of its usual."] or r == 2 and L["Price swings: it moves about %s around its usual."]
-      or L["Volatile price: it moves about %s around its usual."]):format(p))
+    add(r, (r == 3 and L["Steady price: it stays within about %s of its market value."] or r == 2 and L["Price swings: it moves about %s around its market value."]
+      or L["Volatile price: it moves about %s around its market value."]):format(p))
   end
   local demand = info.demand
   if not demand then add(1, L["Sold a day: unknown, not enough listed-quantity history."])

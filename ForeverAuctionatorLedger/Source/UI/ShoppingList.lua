@@ -25,7 +25,7 @@ local relayout -- set below: the widths follow the text size and what the rows s
 local offset = 0 -- the first row shown, when the list is longer than ROWS
 
 StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"] = {
-  text = L["Take every item off the shopping list?"],
+  text = L["Take every item off the Shopping list?"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   OnAccept = function() Sh.Clear(A.DB.Get()) end,
@@ -84,11 +84,11 @@ end
 
 -- Search on AH: Auctionator's temporary search with every entry that has a loaded name, each with its quantity.
 function UI.SearchShoppingList()
-  if not UI.AHOpen() then return A.Print(L["can't search the Auction House: %s"]:format(L["Auction House closed"])) end
+  if not UI.AHOpen() then return A.Print(L["can't search the AH: %s"]:format(L["AH closed"])) end
   local terms, skipped = Sh.Terms(A.DB.Get())
   if #terms == 0 then return A.Print(L["item name not loaded"]) end
   local ok, why = A.History.SearchAdvanced(terms)
-  if not ok then return A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
+  if not ok then return A.Print(L["can't search the AH: %s"]:format(tostring(why))) end
   if skipped > 0 then A.Print(L["%d skipped: item names not loaded yet"]:format(skipped)) end
 end
 
@@ -110,7 +110,7 @@ local function rowTip(self)
   local tip = S.Tip(self, "ANCHOR_RIGHT")
   if not tip then return end
   tip:Title(e.name)
-  tip:Hint("click", UI.AHOpen() and L["search the Auction House"] or L["search the Auction House (closed now)"])
+  tip:Hint("click", UI.AHOpen() and L["search the AH"] or L["search the AH (closed now)"])
   tip:Hint("right", L["the item menu"])
   tip:Show()
 end
@@ -216,7 +216,7 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -28)
   f.empty:SetPoint("RIGHT", inset, "RIGHT", -14, 0)
-  f.empty:SetText(L["Nothing on the list"])
+  f.empty:SetText(L["Nothing on the Shopping list"])
   f.clear = S.Button(inset, L["Clear"], 90, nil, function()
     if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end
   end)

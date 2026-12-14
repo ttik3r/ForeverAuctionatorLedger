@@ -118,7 +118,7 @@ function P.Map(history)
 end
 
 local function summary(st)
-  return L["Auctionator posting history import done: %d posts added, %d already present, %d unusable."]:format(
+  return L["Auctionator posting history import done: %d postings added, %d already present, %d unusable."]:format(
     st.postings, st.dup + st.native, st.invalid)
 end
 

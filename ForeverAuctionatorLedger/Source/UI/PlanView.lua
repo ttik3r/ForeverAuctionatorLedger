@@ -66,8 +66,8 @@ function UI.CreatePlanView(parent, ctx, opts)
   local box = UI.MoneyBox(f, "0g", save("planInvest"))
   local minLabel = S.Label(f, A.L["Min profit"])
   local minBox = UI.MoneyBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT), save("planMinProfit"))
-  local quick = S.Button(f, A.L["Quick (2 days)"], 110, nil, function() view:SetHorizon("quick") end)
-  local week = S.Button(f, A.L["Week (7 days)"], 110, nil, function() view:SetHorizon("week") end)
+  local quick = S.Button(f, A.L["Quick (2d)"], 110, nil, function() view:SetHorizon("quick") end)
+  local week = S.Button(f, A.L["Week (7d)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
   S.FitWidth(week, 110)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
@@ -289,7 +289,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       row(A.L["Level"], nil, S.Color(U.ConfText(c.level), CONF[c.level]))
     end
     for _, check in ipairs(c.checks) do para(UI.TrustCheckText(check)) end
-    row(A.L["Sells within %s"]:format(m.horizonLabel), m.speed and A.PlanDetail.SpeedText(m.speed) or nil, pct(m.chance))
+    row(A.L["Sell chance in %s"]:format(m.horizonLabel), m.speed and A.PlanDetail.SpeedText(m.speed) or nil, pct(m.chance))
     -- the bottom line
     head(A.L["Profit"])
     row(m.qty > 1 and A.L["Expected profit each"] or A.L["Expected profit"], nil,
@@ -623,7 +623,7 @@ function UI.CreatePlanView(parent, ctx, opts)
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
       local why = res.dropped > 0 and A.L["%d under %s return"]:format(res.dropped, pct(P.MIN_RETURN))
-        or A.L["Expected: each profit weighted by its chance to sell"]
+        or A.L["Expected: each profit weighted by its sell chance"]
       local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
       local small = res.small > 0 and A.L["%d under Min profit %s"]:format(res.small, money(minP)) or nil
       local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady"]:format(res.noData) or nil

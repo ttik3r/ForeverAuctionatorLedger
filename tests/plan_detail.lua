@@ -18,11 +18,11 @@ return function(A, eq, fresh, NOW)
     parts = { { "1 at 2s", 2000 } }, listed = 98, demand = 17, seenAt = NOW - 300, trust = trust }
   local m = D.Build(buy, { now = NOW })
   eq(m.listed, 98, "buy: the units listed")
-  eq(labels(m), "Lowest listing|Resale price|AH cut|After the 5% cut|Deposit to post it", "buy: one unit shows the price rows only")
+  eq(labels(m), "Lowest listing|Market value|AH cut|Net of the 5% AH cut|Deposit to post it", "buy: one unit shows the price rows only")
   eq(price(m, "Lowest").copper, 2000, "buy: the lowest listing is what one unit costs")
   eq(price(m, "Lowest").sub, "Sniper scan, 5m ago", "buy: the scan's age")
-  eq(price(m, "Resale").copper, 12000, "buy: the resale price is the price it posts at")
-  eq(price(m, "After the").copper, 11400, "buy: the value after the cut")
+  eq(price(m, "Market value").copper, 12000, "buy: the market value is the price it posts at")
+  eq(price(m, "Net of the").copper, 11400, "buy: the value after the cut")
   eq(price(m, "AH cut").neg and price(m, "AH cut").copper, 600, "buy: the cut is a cost, in copper per unit")
   eq(price(m, "Deposit").neg and price(m, "Deposit").copper, 300, "buy: the deposit is a cost")
   eq(m.what, "Buy 1 at " .. coins(2000) .. ", post at " .. coins(12000), "buy: one action line")
@@ -37,9 +37,9 @@ return function(A, eq, fresh, NOW)
   buy.qty, buy.units, buy.cost, buy.sale, buy.cut, buy.profit, buy.deposit = 3, 3, 6000, 36000, 1800, 28200, 0
   buy.parts = { { "3 at 2s", 6000 } }
   m = D.Build(buy, { now = NOW })
-  eq(labels(m), "Lowest listing|3 at 2s|Resale price|AH cut|After the 5% cut", "buy: several units show the total paid")
+  eq(labels(m), "Lowest listing|3 at 2s|Market value|AH cut|Net of the 5% AH cut", "buy: several units show the total paid")
   eq(m.what, "Buy 3 at " .. coins(2000) .. ", post at " .. coins(12000), "buy: the line is per unit")
-  eq(price(m, "After the").copper, 11400, "buy: the value after the cut stays per unit")
+  eq(price(m, "Net of the").copper, 11400, "buy: the value after the cut stays per unit")
 
   -- ## A listing without a scan time or listed count shows neither
   buy.seenAt, buy.listed, buy.demand, buy.trust = nil, nil, nil, nil
@@ -60,8 +60,8 @@ return function(A, eq, fresh, NOW)
   local craft = { kind = "craft", qty = 2, units = 2, cost = 4000, sale = 30000, cut = 1500, profit = 24500, net = 20000, ret = 5,
     chance = 0.8, deposit = 200, confidence = "medium", parts = { { "Materials", 4000 } }, demand = 5, listed = 40 }
   m = D.Build(craft, { now = NOW })
-  eq(labels(m), "Materials|Resale price|AH cut|After the 5% cut|Deposit to post it", "craft: the materials, the resale price, the cut, the deposit")
-  eq(price(m, "Resale").copper, 15000, "craft: the resale price is per unit"); eq(price(m, "After the").copper, 14250, "craft: the value after the cut is per unit")
+  eq(labels(m), "Materials|Market value|AH cut|Net of the 5% AH cut|Deposit to post it", "craft: the materials, the market value, the cut, the deposit")
+  eq(price(m, "Market value").copper, 15000, "craft: the resale price is per unit"); eq(price(m, "Net of the").copper, 14250, "craft: the value after the cut is per unit")
   eq(m.what, "Craft 2, post at " .. coins(15000), "craft: one action line")
   eq(m.conf.score, nil, "craft: it has a level, no score")
 
@@ -75,7 +75,7 @@ return function(A, eq, fresh, NOW)
   eq(cd2.net, 12000, "cooldown: the model carries the expected total")
   local de = D.Build({ kind = "de", qty = 1, units = 1, cost = 2000, sale = 5000, cut = 250, profit = 2750, net = 2500, ret = 1.2,
     chance = 0.9, deposit = 0, confidence = "high", deSource = "measured", parts = { { "Dust", 3000 }, { "Essence", 2000 } } }, { now = NOW })
-  eq(labels(de), "Dust|Essence|Materials sell for|AH cut|After the 5% cut", "de: what it yields, what that sells for, after the cut")
+  eq(labels(de), "Dust|Essence|Materials sell for|AH cut|Net of the 5% AH cut", "de: what it yields, what that sells for, after the cut")
   eq(de.conf.checks[1].status, "ok", "de: measured yields are a good reason")
   local est = D.Build({ kind = "de", qty = 1, units = 1, cost = 2000, profit = 2750, net = 2500, chance = 0.9, deposit = 0,
     confidence = "low", parts = {} }, { now = NOW })

@@ -132,7 +132,7 @@ return {
       P.step("the player keeps another item")
       refuse = true
       local mark = #PG.chat
-      P.slash("/fal keep Linen Cloth 5000")
+      P.slash("/fal target Linen Cloth 5000")
       P.wait(3) -- the list is brought up to date a moment after the change
       P.expect(refused > 0, "the add-on asked Auctionator for the bigger list and was refused")
       local now = lists[TARGETS]

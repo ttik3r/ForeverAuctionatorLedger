@@ -84,7 +84,7 @@ function D.Build(a, opts)
   local function cutRow(perUnit)
     if not a.sale then return end
     row(L["AH cut"], nil, a.cut / perUnit, true)
-    row(L["After the %.0f%% cut"]:format(cutPct), nil, gain / perUnit)
+    row(L["Net of the %.0f%% AH cut"]:format(cutPct), nil, gain / perUnit)
   end
   local function deposit()
     if (a.deposit or 0) > 0 then row(L["Deposit to post it"], L["lost if it doesn't sell"], a.deposit, true) end
@@ -98,13 +98,13 @@ function D.Build(a, opts)
     elseif a.seenAt then sub = L["Sniper scan, %s"]:format(U.Ago(now - a.seenAt)) end
     row(kind == "flips" and L["Buy at %s"]:format(ahName(a.buyAH)) or L["Lowest listing"], sub, unit)
     if qty > 1 then parts() end
-    row(kind == "flips" and L["Sell at %s"]:format(ahName(a.sellAH)) or L["Resale price"], L["safe 14-day price"], sellUnit)
+    row(kind == "flips" and L["Sell at %s"]:format(ahName(a.sellAH)) or L["Market value"], L["safe 14-day price"], sellUnit)
     cutRow(units)
     deposit()
     m.what = L["Buy %d at %s, post at %s"]:format(qty, coins(unit), coins(sellUnit))
   elseif kind == "craft" or kind == "cooldown" then
     parts()
-    row(L["Resale price"], L["the lower of the safe price and today's lowest"], sellUnit)
+    row(L["Market value"], L["the lower of the safe price and today's lowest"], sellUnit)
     cutRow(units)
     deposit()
     m.what = L["Craft %d, post at %s"]:format(kind == "craft" and qty or units, coins(sellUnit))
@@ -121,7 +121,7 @@ function D.Build(a, opts)
   elseif kind == "crates" then
     parts()
     row(L["The Favor is worth"], nil, gain)
-    m.what = L["Fill %d crates, turn them in for Merchant's Favor"]:format(qty)
+    m.what = L["Fill %d crates, turn them in for Favor"]:format(qty)
   end
 
   -- Confidence: the Sniper's trust (a scan listing's and a flip's come with the action) with each check's reason; a

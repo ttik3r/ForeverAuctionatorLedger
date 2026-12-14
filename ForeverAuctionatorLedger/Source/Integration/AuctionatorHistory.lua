@@ -608,7 +608,7 @@ function H.SellItem(itemID, bag, slot)
   if not H.CanSell() then return nil, L["Auctionator's Selling tab is not available"] end
   local open = false
   pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
-  if not open then return nil, L["the Auction House is not open"] end
+  if not open then return nil, L["the AH is not open"] end
   local okl, loc, blocked = pcall(sellLocation, itemID, bag, slot)
   if not okl then return nil, L["bags not readable"] end
   if not loc then
@@ -617,7 +617,7 @@ function H.SellItem(itemID, bag, slot)
         if isFn(Auctionator.Selling, "ShowCannotSellReason") then Auctionator.Selling.ShowCannotSellReason(blocked)
         else C_AuctionHouse.IsSellItemValid(blocked, true) end
       end)
-      return nil, L["the Auction House does not take that item"]
+      return nil, L["the AH does not take that item"]
     end
     return nil, L["none in your bags"]
   end
@@ -686,7 +686,7 @@ local function ahOpen()
 end
 
 -- UpdateShoppingList's reason when a background push waits for the Auction House to close.
-H.WAIT_AH = L["waiting for the Auction House to close"]
+H.WAIT_AH = L["waiting for the AH to close"]
 
 -- Deletes a shopping list: the API's DeleteShoppingList when Auctionator has it, else its list manager's Delete (what
 -- its own Delete button calls; v358's API has no list delete). Raises an error when neither exists or the list is
@@ -695,7 +695,7 @@ local function deleteList(listName)
   local fn = Auctionator.API.v1.DeleteShoppingList
   if type(fn) == "function" then return fn(CALLER, listName) end
   local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
-  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"], 0) end
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete lists"], 0) end
   lm:Delete(listName)
 end
 
@@ -842,7 +842,7 @@ function H.AddToShoppingList(listName, spec)
     local exists = listExists(listName)
     if exists == nil then exists = not (not okL and missingListError(existing)) end
     if exists then
-      return nil, L["Auctionator could not read the shopping list \"%s\""]:format(listName) .. (okL and "" or (": " .. reason("GetShoppingListItems", existing)))
+      return nil, L["Auctionator could not read the list \"%s\""]:format(listName) .. (okL and "" or (": " .. reason("GetShoppingListItems", existing)))
     end
     existing = nil
   end

@@ -59,8 +59,8 @@ local USAGE = {
   L["/fal: open the window"],
   L["/fal ledger, activity, farming, market, bags, stats: open that page"],
   L["/fal goldmaking, plan: open that Goblinomics page"],
-  L["/fal pro [on|off]: Goblinomics mode"],
-  L["/fal panel: show the Auction House panel again"],
+  L["/fal pro [on|off]: Goblinomics"],
+  L["/fal panel: show the AH panel again"],
   L["/fal other: Activity, Other view"],
   L["/fal options: Settings"],
   L["/fal config: the game's options panel"],
@@ -68,16 +68,16 @@ local USAGE = {
   L["/fal help: questions and answers"],
   L["/fal new: what changed"],
   L["/fal shopping: open the Shopping list"],
-  L["/fal keep [<item> <n|clear>]: Targets"],
+  L["/fal target [<item> <n|clear>]: Targets"],
   L["/fal kept [<item>|clear]: items never suggested for sale"],
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
-  L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the list"],
+  L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator list"],
   L["/fal levelup [<target skill>] [list]: leveling plan"],
   L["/fal craft [scan|probe]: cached recipes"],
   L["/fal cost <item> <gold|clear>: set an item's cost"],
   L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"],
   L["/fal phase [add|del]: date markers"],
-  L["/fal group [list|new|rename|delete|move]: Market watch groups"],
+  L["/fal group [list|new|rename|delete|move]: Watchlist groups"],
   L["/fal profile [<name>|new <name>]: settings profiles"],
   L["/fal import journalator|tsm|auctionator|string|undo: import records"],
   L["/fal export: all records as text"],
@@ -117,7 +117,7 @@ local function handler(msg)
     or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
     if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then return A.Print(L["window not available"]) end
-    if cmd == "farming" and A.Mode.Pro() then A.Print(L["Farming is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."]) end
+    if cmd == "farming" and A.Mode.Pro() then A.Print(L["Farming is a Ledger tab: it opens here without one; /fal pro off shows it in the tab row."]) end
   elseif cmd == "plan" and A.Mode.Pro() then
     local page = A.UI and A.UI.OpenPage and A.UI.OpenPage("goldmaking") and A.UI.sniperPage
     if page then page:SetMode("plan") else A.Print(L["window not available"]) end
@@ -125,14 +125,14 @@ local function handler(msg)
     A.Print(A.Mode.OffHint()) -- never flips the mode silently
   elseif cmd == "panel" then
     if not A.Modules.On("ahpanel") then return A.Modules.Tell("ahpanel") end
-    if not A.UI.ShowAHPanel() then A.Print(L["the Ledger panel shows beside the Auction House: open the Auction House first"]) end
+    if not A.UI.ShowAHPanel() then A.Print(L["the AH panel shows at the AH: open the AH first"]) end
   elseif cmd == "pro" then
     local want
     if arg == "on" then want = true elseif arg == "off" then want = false
     elseif arg == "" then want = not A.Mode.Pro()
     else return A.Print(L["/fal pro on | off (empty toggles)"]) end
     A.Mode.Set(want)
-    A.Print(want and L["Goblinomics mode on"] or L["Goblinomics mode off"])
+    A.Print(want and L["Goblinomics on"] or L["Goblinomics off"])
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
@@ -205,7 +205,7 @@ local function handler(msg)
     else
       A.Print(L["%d recipes cached. /fal craft scan (profession window open)"]:format(A.Crafting.Count(A.DB.Get())))
     end
-  elseif cmd == "keep" then
+  elseif cmd == "target" or cmd == "keep" then -- "keep" is the old name of target, still typed
     if not A.Modules.AnyOn("crafts", "sniper") then return A.Modules.Tell("crafts") end
     A.Targets.SlashKeep(arg)
   elseif cmd == "kept" then

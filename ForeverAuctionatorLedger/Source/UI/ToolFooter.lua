@@ -49,7 +49,7 @@ function UI.ToolFooterText(st, tier, now)
       left[#left + 1] = S.Color(L["total profit %s"]:format(U.CoinsShort(st.profit)), "green")
     end
     if tier < 3 and (st.risky or 0) > 0 then
-      left[#left + 1] = S.Color(L["%d risky hidden"]:format(st.risky), "orange")
+      left[#left + 1] = S.Color(L["%d low-trust hidden"]:format(st.risky), "orange")
     end
   end
   local right = ""

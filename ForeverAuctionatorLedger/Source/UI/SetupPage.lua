@@ -15,14 +15,14 @@ local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's 
 local MAX_CHIPS = 7 -- alts with a chip of their own; the rest are in More...
 
 local MODES = {
-  { pro = false, title = L["Ledger"], badge = L["Most players"], desc = L["A record of your auction house gold."],
+  { pro = false, title = L["Ledger"], badge = L["Most players"], desc = L["A record of your AH gold."],
     bullets = { L["What you sold, bought, posted and lost"], L["Gold from mail"], L["Profit per item"] },
     tabs = { L["Ledger"], L["Activity"], L["Market"], L["Stats"] } },
   { pro = true, title = "Goblinomics", desc = L["The Ledger plus gold-making tools."],
     bullets = { L["Price advice for what you post"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
     tabs = { L["Ledger"], L["Plan"], L["Market"], L["Activity"], L["Sniper"], L["Crafts..."] } },
 }
-local QUESTIONS = { L["Who sells on the auction house?"], L["Who disenchants?"] }
+local QUESTIONS = { L["Who sells on the AH?"], L["Who disenchants?"] }
 
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
@@ -196,7 +196,7 @@ function UI.CreateSetupPage(parent, ctx)
   end)
   local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, nil, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
-  tip(usual, L["Unanswered: Ledger mode, no alts, imports with data."])
+  tip(usual, L["Unanswered: Ledger, no alts, imports with data."])
 
   local function stepFrame(key)
     local s = CreateFrame("Frame", nil, f)
@@ -449,7 +449,7 @@ function UI.CreateSetupPage(parent, ctx)
 
   local function layoutAddons()
     local found = A.History.Available()
-    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and shopping lists."],
+    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and Auctionator lists."],
       status = found and L["Found"] or L["Not installed"], tone = found and "good" or "bad" })
     local bag = bagName()
     addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],
@@ -462,7 +462,7 @@ function UI.CreateSetupPage(parent, ctx)
 
   local function layoutData()
     local J = A.JImport
-    local jt = { name = "Journalator", desc = L["Its auction history: sales, buys and failed auctions."] }
+    local jt = { name = "Journalator", desc = L["Its auction history: sales, buys and failed postings."] }
     if not J.Available() then
       jt.status, jt.dim = L["Not installed"], true
     else
@@ -479,14 +479,14 @@ function UI.CreateSetupPage(parent, ctx)
       jt.dim = not usable
     end
     dataTiles[1]:Set(jt)
-    local pt = { name = L["Posting history"], desc = L["The posts Auctionator remembers, as past postings."] }
+    local pt = { name = L["Posting history"], desc = L["Postings Auctionator remembers, recorded as past postings."] }
     if not A.AuctionatorPosts.Available() then
       pt.status, pt.dim = L["Not installed"], true
     else
       local n = page.pcount or 0
       local on = n > 0 and state.imports.posting
       pt.status, pt.tone, pt.lit, pt.switch = on and L["On"] or L["Off"], on and "on" or "off", on, n > 0
-      pt.count = n > 0 and plural(n, L["%s past post"], L["%s past posts"]) or L["Nothing to import"]
+      pt.count = n > 0 and plural(n, L["%s past posting"], L["%s past postings"]) or L["Nothing to import"]
       pt.dim = n == 0
     end
     dataTiles[2]:Set(pt)
@@ -725,7 +725,7 @@ function UI.CreateSetupPage(parent, ctx)
       layoutMode()
     elseif step == "alts" then
       title:SetText(L["Alts for this profile"])
-      sub:SetText(first and L["The characters the ledger has seen on this realm. Click one in each row."]
+      sub:SetText(first and L["The characters the Ledger has seen on this realm. Click one in each row."]
         or L["Which alts %s mails to. Click one in each row."]:format(name))
       layoutAlts()
     elseif step == "addons" then
