@@ -101,7 +101,7 @@ StaticPopupDialogs["AHLEDGER_MARKET_RANGE"] = {
   end,
   OnAccept = function(self, data)
     local lo, hi, ok = M.ParseRange(boxText(self))
-    if not ok then A.Print(L["Not a range. Type 10-40, 10+, -40 or one number; empty for any."]); return end
+    if not ok then A.Print(L["Range: 10-40, 10+, -40"]); return end
     data.mv:SetBounds(data.min, data.max, lo, hi)
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -325,11 +325,11 @@ function UI.CreateMarketView(parent, ctx)
     end)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
-  hintOn(ownedCheck, L["Owned"], L["Only items you hold (bags, bank, mail or listed on the AH, any character)."])
-  hintOn(usableCheck, L["Usable"], L["Only items your character can use: its level is high enough and, for armor, a type its class wears. Weapons are not checked."])
-  hintOn(exactCheck, L["Exact name"], L["With a search: only the item named exactly like the search."])
-  hintOn(boxes.reqMin.edit, L["Level"], L["The level an item needs to be used. Items the game has not loaded yet show once it has."])
-  hintOn(boxes.ilvlMin.edit, L["Item level"], L["The item level of the item, or of the gear variant in a row."])
+  hintOn(ownedCheck, L["Owned"], L["Held in bags, bank, mail or on the AH, any character."])
+  hintOn(usableCheck, L["Usable"], L["Level and armor type your character can use. Weapons are not checked."])
+  hintOn(exactCheck, L["Exact name"], L["Only the item named exactly like the search."])
+  hintOn(boxes.reqMin.edit, L["Level"], L["Level needed to use it. Unloaded items show once loaded."])
+  hintOn(boxes.ilvlMin.edit, L["Item level"], L["Item level, or of the gear variant in a row."])
 
   -- Filters of the Filters tab that are on (a level range counts once).
   function mv:FilterCount()

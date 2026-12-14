@@ -45,7 +45,7 @@ local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow
 -- the repo's characters icon (Settings, Stats), on the names chip
 local PERSON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
-local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell to a vendor"], de = L["Nothing to disenchant"] }
+local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell"], de = L["Nothing to disenchant"] }
 local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
 local PAD, INSET, MAX_ROWS = 4, 2, 60 -- gap around and between the columns, the panel border, most rows a column draws
 local GUTTER = 8 -- the right edge of a row's amount, clear of the scroll marker
@@ -56,8 +56,8 @@ local WINDOWS = { 1, 3, 7 } -- days; the change window switch
 local WINDOW_LABEL = { [1] = L["24h"], [3] = L["72h"], [7] = L["7d"] }
 local LOC_LABEL = { bags = L["Bags"], bank = L["Bank"], mail = L["Mail"] }
 local LOC_EMPTY = { bags = L["Nothing in the bags"], bank = L["Nothing in the bank"], mail = L["No items in the mail"] }
-local LOC_UNREAD = { bank = L["%s's bank has not been read yet. Open the bank once on %s."],
-  mail = L["%s's mailbox has not been read yet. Open a mailbox once on %s."] }
+local LOC_UNREAD = { bank = L["Open %s's bank once"],
+  mail = L["Open %s's mailbox once"] }
 local CTRL_H = 26 -- the bar's row of switches
 
 -- The % change of { now, before } (the held units priced both times), nil when unknown.
@@ -535,7 +535,7 @@ function UI.CreateBagsColumns(parent)
       end
       if cd.count == 0 and c.char and unread[1] then
         local who = I.ShortName(c.char, c.chars)
-        return out, LOC_UNREAD[action]:format(who, who)
+        return out, LOC_UNREAD[action]:format(who)
       end
       if not c.char and unread[1] then out[1] = { note = L["Not read yet: %s"]:format(names(unread, c.chars)) } end
       if cd.count == 0 then
@@ -799,7 +799,7 @@ function UI.CreateBagsColumns(parent)
           if g.action ~= SA.KEEP then winSum(sum, sellSum(g.items, win)) end
         end
         local head = string.format("%s  %s", S.Color(L["Bags"], "gold"), S.Color(U.CoinsShort(R.total), "num"))
-        local note = S.Color(R.ah == "blackwater" and L["at the best way each, Blackwater cut"] or L["at the best way each"], "dim")
+        local note = S.Color(R.ah == "blackwater" and L["best way per item, Blackwater"] or L["best way per item"], "dim")
         local change = headChange(sum, win)
         fitText(self.total, { head .. "  " .. note .. (change ~= "" and "  " .. change or ""), head .. (change ~= "" and "  " .. change or ""), head })
       end
@@ -809,7 +809,7 @@ function UI.CreateBagsColumns(parent)
         local _, by = sellPrices(win)
         if (by.missing or 0) > 0 then parts[#parts + 1] = L["%s without a price %s ago"]:format(by.missing, WINDOW_LABEL[win]) end
         local kept = SA.KeepGroup(R)
-        if kept then parts[#parts + 1] = L["%d kept, not for sale (/fal kept lists them)"]:format(#kept.items) end
+        if kept then parts[#parts + 1] = L["%d kept"]:format(#kept.items) end
       end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
