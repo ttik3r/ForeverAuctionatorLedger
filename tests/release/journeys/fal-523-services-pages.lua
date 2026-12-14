@@ -56,8 +56,8 @@ return {
     P.step("Services opens on Overview: one row per service")
     P.open("helpers")
     local hp = view.pages.helpers
-    P.click(hp.switch.services)
     local sv = hp.instances.services
+    P.click(sv.pageTabs.overview)
     if not P.expect(sv and sv.frame:IsVisible() and sv.page == "overview", "Services opens on Overview") then return end
     P.choose(view.rangeDrop, "7 days")
     P.eq(tile(P, sv, 1), coins(P, 10000), "Tips earned: every service")

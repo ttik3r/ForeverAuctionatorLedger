@@ -354,7 +354,7 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has eight tabs, Farming after Activity, Crates and Helpers between Market and Bags; trading navigation is separate.
+-- The Ledger nav has eight tabs, Farming after Activity, Crates and Services between Market and Bags; trading navigation is separate.
 do
   local order, last = { "ledger", "activity", "farming", "market", "crates", "helpers", "bags", "stats" }, -1
   for _, key in ipairs(order) do
@@ -1639,7 +1639,7 @@ end
 do
   goTo("Ledger", "ledger")
   local prev = -1
-  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Helpers", "Bags", "Stats" }) do
+  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Services", "Bags", "Stats" }) do
     local b = visibleButton(label)
     check(b, "Ledger nav tab " .. label .. " is missing")
     local l = b and b:GetRect()
@@ -8669,7 +8669,7 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
--- FAL-490: the Helpers tab in Ledger mode, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
+-- FAL-490: the Services tab in Ledger mode, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
 -- the range and the character picked in Filters; Pop out opens the same helper in its own window, which Escape, its close
 -- button, the slash command, the key binding, the minimap menu and the Disenchant helper's History button reach too.
 do
@@ -8690,39 +8690,55 @@ do
   local function value(inst, i) return plain(inst.tiles[i].value:GetText()) end
 
   -- Ledger mode: a tab between Crates and Bags. Goblinomics: no tab (its row has no room at the default 960 px, and the
-  -- eleven tabs it has stay whole); /fal helpers opens the page there, says it is a Ledger-mode tab, with the range and
+  -- eleven tabs it has stay whole); /fal services opens the page there, says it is a Ledger-mode tab, with the range and
   -- Filters as on the tab.
   local w0, h0 = win:GetSize()
   win:SetSize(960, h0); tickSeconds(0.3)
   for _, pro in ipairs({ true, false }) do
-    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle (Helpers)"); tickSeconds(0.3) end
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle (Services)"); tickSeconds(0.3) end
     local mode = pro and "Goblinomics" or "Ledger mode"
     if pro then
-      check(not visibleButton("Helpers") and visibleButton("Bags") and visibleButton("Stats") and not visible(view.tradeFlow.more),
-        "Goblinomics at the default width: no Helpers tab, and the row keeps Bags and Stats without a More menu")
+      check(not visibleButton("Services") and visibleButton("Bags") and visibleButton("Stats") and not visible(view.tradeFlow.more),
+        "Goblinomics at the default width: no Services tab, and the row keeps Bags and Stats without a More menu")
       local oldPrint, printed = A.Print, {}
       A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
-      PG.slash("/fal helpers")
+      PG.slash("/fal services")
       A.Print = oldPrint
-      check((printed[1] or ""):find("Ledger tab", 1, true), "/fal helpers in Goblinomics names it a Ledger tab, got " .. tostring(printed[1]))
+      check((printed[1] or ""):find("Ledger tab", 1, true), "/fal services in Goblinomics names it a Ledger tab, got " .. tostring(printed[1]))
     else
-      local crates, helpers, bags = visibleButton("Crates"), visibleButton("Helpers"), visibleButton("Bags")
+      local crates, helpers, bags = visibleButton("Crates"), visibleButton("Services"), visibleButton("Bags")
       check(crates and helpers and bags and helpers:GetLeft() > crates:GetLeft() and helpers:GetLeft() < bags:GetLeft(),
-        mode .. ": Helpers should sit between Crates and Bags")
-      click(helpers, mode .. " Helpers tab")
+        mode .. ": Services should sit between Crates and Bags")
+      click(helpers, mode .. " Services tab")
     end
-    tickSeconds(0.3); checkNoErrors(mode .. " Helpers tab")
-    check(view.page == "helpers" and visible(view.pages.helpers.frame), mode .. ": Helpers did not open the Helpers page, got " .. tostring(view.page))
-    check(visible(view.rangeDrop) and visible(view.filters), mode .. ": Helpers follows the range and Filters")
+    tickSeconds(0.3); checkNoErrors(mode .. " Services tab")
+    check(view.page == "helpers" and visible(view.pages.helpers.frame), mode .. ": Helpers did not open the Services page, got " .. tostring(view.page))
+    check(visible(view.rangeDrop) and visible(view.filters), mode .. ": Services follows the range and Filters")
   end
   local hp = view.pages.helpers
-  local de = hp.instances.disenchanting
-  check(de and visible(de.frame) and hp.switch.disenchanting and hp.switch.disenchanting.selected and visible(hp.popButton),
-    "the Helpers tab should show the Disenchanting helper, picked in the switch, with Pop out")
+  -- one row of pages, no section switch: the tab reads Services, the row Overview ... Disenchanting, and clicks switch pages
+  local sv = hp.instances.services
+  check(visibleButton("Services") and not visibleButton("Helpers"), "the tab row should read Services, not Helpers")
+  check(sv and visible(sv.frame) and not hp.switch and sv.page == "overview" and visible(hp.popButton), "the Services tab should open on Overview, with Pop out")
+  do
+    local row = {}
+    for _, key in ipairs(sv.pages) do row[#row + 1] = textOf(sv.pageTabs[key]) end
+    local text = table.concat(row, ",")
+    check(text:match("^Overview,") and text:match(",Disenchanting$"), "the page row should run Overview ... Disenchanting, got " .. text)
+    check(sv.pageTabs.disenchanting and visible(sv.pageTabs.disenchanting), "Disenchanting should be one of the row's buttons")
+  end
+  click(sv.pageTabs.disenchanting, "Disenchanting page"); tickSeconds(0.3)
+  local de = sv.disenchanting
+  check(sv.page == "disenchanting" and de and visible(de.frame) and sv.pageTabs.disenchanting.selected and not visible(sv.tiles[1]),
+    "the Disenchanting page should show the Disenchanting helper, picked in the row")
+  check(UIx.Settings().servicesPage == "disenchanting" and UIx.Settings().helpersTab == nil, "the picked page is remembered as servicesPage")
+  click(sv.pageTabs.overview, "Overview page"); tickSeconds(0.3)
+  check(sv.page == "overview" and not visible(de.frame) and visible(sv.tiles[1]), "Overview should replace Disenchanting in the same row")
+  click(sv.pageTabs.disenchanting, "Disenchanting page again"); tickSeconds(0.3)
   -- one (?) on the switch row, left of Pop out, with the picked helper's help (FAL-530)
   check(visible(hp.helpButton) and hp.helpButton:GetRight() <= hp.popButton:GetLeft() and math.abs(hp.helpButton:GetTop() - hp.popButton:GetTop()) < 2,
-    "the Helpers (?) should sit on the switch row, left of Pop out")
-  check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Helpers (?) should show the Disenchanting help")
+    "the Services (?) should sit on the top row, left of Pop out")
+  check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Services (?) should show the Disenchanting help")
   pickRange("7 days")
   check(value(de, 1) == "2", "7 days: two disenchants, got " .. value(de, 1))
   check(value(de, 2) == coins(cut(2000) + cut(5000)), "7 days: Materials got is the worth then, got " .. value(de, 2))
@@ -8744,9 +8760,9 @@ do
     PG.mouseMove(2, 2)
   end
   -- one character: the cast from before characters were recorded drops out
-  click(menuEntry(openMenu(view.filters, "Filters (Helpers)"), me), "filter " .. me); tickSeconds(0.3)
+  click(menuEntry(openMenu(view.filters, "Filters (Services)"), me), "filter " .. me); tickSeconds(0.3)
   check(value(de, 1) == "2", "one character: only the casts recorded with it, got " .. value(de, 1))
-  click(menuEntry(openMenu(view.filters, "Filters (Helpers again)"), "All characters"), "filter all characters"); tickSeconds(0.3)
+  click(menuEntry(openMenu(view.filters, "Filters (Services again)"), "All characters"), "filter all characters"); tickSeconds(0.3)
   checkNoErrors("Disenchanting helper on the tab")
 
   -- Pop out: the same numbers in a window of its own, which follows the range picked in the main window
@@ -8777,10 +8793,10 @@ do
     check(hw:IsShown(), "the key binding should open the window")
     if hw.CloseButton then click(hw.CloseButton, "helper window close button") else AHLedger_ToggleHelper("disenchanting") end
     check(not hw:IsShown(), "the close button should close the window")
-    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
-    check(hw:IsShown(), "/fal helpers disenchanting should open the window")
-    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
-    check(not hw:IsShown(), "/fal helpers disenchanting again should close it")
+    PG.slash("/fal services disenchanting"); tickSeconds(0.2)
+    check(hw:IsShown(), "/fal services disenchanting should open the window")
+    PG.slash("/fal services disenchanting"); tickSeconds(0.2)
+    check(not hw:IsShown(), "/fal services disenchanting again should close it")
     local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu (helpers)"), "Disenchanting")
     check(entry, "the minimap menu lacks Disenchanting")
     if entry then PG.clickFrame(entry); tickSeconds(0.2) end
@@ -8800,24 +8816,24 @@ do
     A.Modules.Set("disenchant", false); tickSeconds(0.3)
     check(not hw:IsShown(), "the Disenchanting window should close with the Disenchant module off")
     A.UI.OpenPage("helpers"); tickSeconds(0.3)
-    check(view.page == "helpers" and not visible(hp.switch.disenchanting) and hp.instances.services and visible(hp.instances.services.frame),
-      "Disenchant off: the tab drops Disenchanting and shows the Services helper")
+    check(view.page == "helpers" and not visible(sv.pageTabs.disenchanting) and sv.page == "overview" and visible(sv.frame),
+      "Disenchant off: the row drops Disenchanting and shows Overview")
     A.Modules.Set("disenchant", true); tickSeconds(0.3)
   end
-  PG.slash("/fal helpers"); tickSeconds(0.3)
-  check(view.page == "helpers" and visible(de.frame), "/fal helpers should open the Helpers tab")
+  PG.slash("/fal services"); tickSeconds(0.3)
+  check(view.page == "helpers" and visible(de.frame), "/fal services should open the Services tab")
   A.Modules.Set("helpers", false); tickSeconds(0.3)
-  check(not visibleButton("Helpers") and view.page ~= "helpers", "Helpers module off: the tab goes")
+  check(not visibleButton("Services") and view.page ~= "helpers", "Services module off: the tab goes")
   A.Modules.Set("helpers", true); tickSeconds(0.3)
-  check(visibleButton("Helpers"), "Helpers module on: the tab returns")
+  check(visibleButton("Services"), "Services module on: the tab returns")
   db.destroys, M.FairPrice, UIx.state.char = saved.destroys, saved.fair, saved.char
   UIx.SetRange(saved.range)
   win:SetSize(w0, h0)
   A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
-  checkNoErrors("Helpers")
+  checkNoErrors("Services")
 end
 
--- FAL-284: the Services helper, picked in the Helpers tab's switch: tips tied to services in the range, the enchant price
+-- FAL-284: the Services helper, picked in the Services tab's switch: tips tied to services in the range, the enchant price
 -- list with Your tip typed in and the tick, and Post to Trade (one message per press, only to the Trade channel); Pop out
 -- shows the same numbers in its own window.
 do
@@ -8853,11 +8869,11 @@ do
   if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
   A.UI.OpenPage("helpers"); tickSeconds(0.3)
   local hp = view.pages.helpers
-  check(hp and hp.switch.services, "the Helpers switch should offer Services")
-  if hp and hp.switch.services then
-    click(hp.switch.services, "Services in the Helpers switch"); tickSeconds(0.3); checkNoErrors("Services helper")
-    local sv = hp.instances.services
-    check(sv and visible(sv.frame) and hp.switch.services.selected, "the Services switch should show the Services helper")
+  local sv = hp and hp.instances.services
+  check(sv and sv.pageTabs.overview, "the Services row should offer Overview")
+  if sv and sv.pageTabs.overview then
+    click(sv.pageTabs.overview, "Overview in the Services row"); tickSeconds(0.3); checkNoErrors("Services helper")
+    check(visible(sv.frame) and sv.pageTabs.overview.selected, "the Services row should show Overview")
     click(menuEntry(openMenu(view.rangeDrop, "range menu (Services)"), "7 days"), "range 7 days"); tickSeconds(0.3)
     local txt = visibleTexts()
     check(plain(sv.tiles[1].value:GetText()) == coins(30000), "Tips: the portal and the enchant, got " .. plain(sv.tiles[1].value:GetText()))
@@ -8939,10 +8955,10 @@ do
     check(hw and hw:IsShown() and hw.inst and hw.inst.page == "portal" and plain(hw.inst.tiles[1].value:GetText()) == coins(10000),
       "Pop out opens Services on the page picked")
     UIx.CloseHelperWindow("services")
-    -- a warrior picked: Overview only
+    -- a warrior picked: Overview and Disenchanting only
     UIx.state.char = "Grunt-Nowhere"; UIx.ChangedNow(); tickSeconds(0.3)
-    check(sv.page == "overview" and visible(sv.pageTabs.overview) and not visible(sv.pageTabs.portal)
-      and not visible(sv.pageTabs.enchant), "a warrior with no services sees Overview only")
+    check(sv.page == "overview" and visible(sv.pageTabs.overview) and visible(sv.pageTabs.disenchanting)
+      and not visible(sv.pageTabs.portal) and not visible(sv.pageTabs.enchant), "a warrior with no services sees Overview and Disenchanting only")
     UIx.state.char = saved.char; UIx.ChangedNow(); tickSeconds(0.3)
     check(sv.page == "portal", "back on your character, Portals shows again")
   end
@@ -11051,7 +11067,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Helpers,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Services,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
   -- a stored Goblinomics section falls back to General in Ledger mode
   sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)

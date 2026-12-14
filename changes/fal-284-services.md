@@ -1,8 +1,8 @@
 ---
 section: added
 ---
-- **Helpers: Services, tips tied to enchants, portals, summons and Pick Lock,
-  with an enchant price list (FAL-284).** The Helpers tab's Services helper
+- **Services: tips tied to enchants, portals, summons and Pick Lock, with
+  an enchant price list (FAL-284).** The Services tab's Overview
   totals the tips players gave you in a trade tied to a service (an enchant,
   a portal, a summon, Pick Lock, conjured food and water handed over) for the
   range and character picked: tips, average tip and best customer, each service with its times and tips, and a feed of who

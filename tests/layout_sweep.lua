@@ -857,6 +857,7 @@ local function servicesPass(ctx, cell)
     local f = UIx.HelperWindow("services")
     local states = { { 620, 420, "overview" } }
     for _, p in ipairs(A.Services.PAGES) do states[#states + 1] = { 480, 320, p } end
+    states[#states + 1] = { 480, 320, "disenchanting" }
     for _, s in ipairs(states) do
       f:SetSize(s[1], s[2])
       f.inst:SetPage(s[3])
