@@ -220,14 +220,17 @@ local function layout()
     put(win.intro, textH(win.intro))
     y = y + GAP / 2
     local head = win.head
+    -- place the header row first: a header's wrapped height is measured at its column's width, which needs a placed row
+    head:SetWidth(inner)
+    head:SetHeight(rowH)
+    put(head, 0)
     head.faction:SetWidth(colW)
     head.bw:SetWidth(colW)
     local hh = math.max(rowH, textH(head.faction), textH(head.bw)) -- a second line only where a header wraps (FAL-431)
-    head:SetWidth(inner)
     head:SetHeight(hh)
     head.faction:SetHeight(hh)
     head.bw:SetHeight(hh)
-    put(head, hh)
+    y = y + hh
     for i = 1, ROWS do
       local r = win.rows[i]
       r:SetHeight(rowH)
