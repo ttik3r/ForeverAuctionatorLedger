@@ -1158,7 +1158,7 @@ local function buildSections(add, page)
         end, "off")
         if line.key == "disenchant" then
           -- the AH that prices the materials: its own button (not a mode), so it stays out of tipLines
-          page.tipDEAH = o:cycle(L["Disenchant: the AH that prices the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
+          page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
             T.Config().deAH = ah
             IS.Invalidate()
           end)

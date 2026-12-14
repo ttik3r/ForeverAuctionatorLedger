@@ -30,7 +30,7 @@ T.LINES = {
   { key = "marketLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
   { key = "marketVolatility", label = L["Market volatility"], def = "shift" },
   { key = "marketVolume", label = L["Market volume per day"], def = "shift" },
-  { key = "otherAH", label = L["Price and median at the other auction house (Blackwater or faction)"], def = "shift" },
+  { key = "otherAH", label = L["Other auction house: Blackwater or faction, with the median there"], def = "shift" },
   { key = "trendVol", label = L["Trend and low supply"], def = "shift" },
   { key = "exact", label = L["Price from another version (random-suffix gear)"], def = "shift" },
   { key = "sparks", label = L["Price and volume sparklines"], def = "shift" },

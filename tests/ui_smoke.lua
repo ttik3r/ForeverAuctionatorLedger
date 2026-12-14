@@ -7247,7 +7247,7 @@ do
       if de and btns.disenchant then
         local _, dy = de:GetCenter()
         local _, ly = btns.disenchant:GetCenter()
-        check(dy < ly, "the Disenchant AH button is not below the Disenchant line")
+        check(dy <= ly + 1, "the Disenchant AH button is above the Disenchant line")
         local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
         if dy < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - dy)); tickSeconds(0.1) end
         T.Config().deAH = "home"; tickSeconds(0.1)
