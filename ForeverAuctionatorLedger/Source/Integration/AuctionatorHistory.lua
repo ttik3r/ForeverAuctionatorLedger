@@ -358,8 +358,14 @@ end
 -- callers then also expire what they cached by time. Caches of price-derived results key on it, not on the
 -- records' A.Data.version.
 local stamp, stampFollows, stampAPI, stampTried = 0, false, nil, nil
+local bumpSubs = {}
 local function apiV1() return Auctionator.API.v1 end
-function H.Bump() stamp = stamp + 1 end
+-- fn() after each H.Bump: the window refreshes the page it shows, whose price reads key on the stamp.
+function H.OnBump(fn) bumpSubs[#bumpSubs + 1] = fn end
+function H.Bump()
+  stamp = stamp + 1
+  for _, fn in ipairs(bumpSubs) do pcall(fn) end
+end
 function H.Stamp()
   local ok, api = pcall(apiV1)
   if not ok then api = nil end
