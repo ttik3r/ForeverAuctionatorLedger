@@ -1594,13 +1594,12 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Gold arrives in about %s min"] = "El oro llega en unos %s min"
   L["<Click for Activity · right-click to close>"] = "<Clic para Actividad · clic derecho para cerrar>"
   -- Recorder/Alerts.lua
-  L["%s, in your mailbox in about an hour"] = "%s, en tu buzón en una hora aprox."
+  L["%s · mail in ~1 h"] = "%s · correo en ~1 h"
   L["In your mailbox in about an hour"] = "En tu buzón en una hora aprox."
-  L["%s paid, in your mailbox"] = "%s pagado, en tu buzón"
+  L["%s paid"] = "%s pagado"
   L["In your mailbox"] = "En tu buzón"
   L["Someone lists it at %s, %s under yours"] = "Alguien lo publica a %s, %s por debajo del tuyo"
   L["%s more auctions"] = "%s subastas más"
-  L["The Undercut tab on the AH panel lists them"] = "La pestaña Rebajada del panel de la CS las muestra"
   -- UI/AlertCard.lua
   L["Sold:"] = "Vendido:"
   L["Won:"] = "Ganado:"

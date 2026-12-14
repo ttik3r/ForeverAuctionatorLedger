@@ -15,8 +15,8 @@
 --   WonCard(name, auctionID, count?) -> card, with what the bid or buyout cost when this session sent it (OnBid)
 --   OnBid(auctionID, amount) the PlaceBid hook
 --   UndercutCards(db, char, verdictFn) -> cards of the own auctions undercut at a price not alerted yet, at most
---                          MAX_UNDERCUT, the rest folded into one card (pointing at the AH panel's Undercut tab when
---                          that module is on). verdictFn as PanelHints.Undercuts.
+--                          MAX_UNDERCUT, the rest folded into one card, "N more auctions".
+--                          verdictFn as PanelHints.Undercuts.
 --   CheckUndercuts(verdictFn) show the cards UndercutCards finds (the UndercutScan.OnUpdate handler, no verdictFn)
 --   ScanVerdict(scan, db, char) -> verdictFn from an Auctionator scan's rows (History.ScanRow): undercut when the
 --                          item's lowest price is under your own lowest for it (the rows hold yours too); items with an
@@ -82,14 +82,14 @@ function AL.SoldCard(db, char, name, auctionID)
   local gross = o and o.buyout and o.buyout > 0 and o.buyout or (p and p.unit and count and p.unit * count) or nil
   local net = gross and A.Market.AfterCut(gross, p and p.ah)
   return { kind = "sold", name = name, itemID = (o and o.itemID) or (p and p.itemID), link = (o and o.link) or (p and p.link),
-    count = count, detail = net and L["%s, in your mailbox in about an hour"]:format(U.Coins(net))
+    count = count, detail = net and L["%s · mail in ~1 h"]:format(U.Coins(net))
       or L["In your mailbox in about an hour"] }
 end
 
 function AL.WonCard(name, auctionID, count)
   local paid = auctionID and bids[auctionID]
   return { kind = "won", name = name, count = count,
-    detail = paid and L["%s paid, in your mailbox"]:format(U.Coins(paid)) or L["In your mailbox"] }
+    detail = paid and L["%s paid"]:format(U.Coins(paid)) or L["In your mailbox"] }
 end
 
 function AL.OnBid(auctionID, amount)
@@ -171,8 +171,7 @@ function AL.UndercutCards(db, char, verdictFn)
     end
   end
   if more > 0 then
-    cards[#cards + 1] = { kind = "undercut", name = L["%s more auctions"]:format(more), icon = AL.MORE_ICON,
-      detail = A.Modules.On("ahpanel") and L["The Undercut tab on the AH panel lists them"] or nil }
+    cards[#cards + 1] = { kind = "undercut", name = L["%s more auctions"]:format(more), icon = AL.MORE_ICON }
   end
   return cards
 end

@@ -1594,13 +1594,12 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Gold arrives in about %s min"] = "Золото придёт примерно через %s мин"
   L["<Click for Activity · right-click to close>"] = "<Клик: Активность · ПКМ: закрыть>"
   -- Recorder/Alerts.lua
-  L["%s, in your mailbox in about an hour"] = "%s, на почте примерно через час"
+  L["%s · mail in ~1 h"] = "%s · почта через ~1 ч"
   L["In your mailbox in about an hour"] = "На почте примерно через час"
-  L["%s paid, in your mailbox"] = "Оплачено %s, на почте"
+  L["%s paid"] = "Оплачено %s"
   L["In your mailbox"] = "На почте"
   L["Someone lists it at %s, %s under yours"] = "Кто-то выставил за %s, на %s дешевле вашего"
   L["%s more auctions"] = "Ещё аукционов: %s"
-  L["The Undercut tab on the AH panel lists them"] = "Они все на вкладке «Перебиты» панели аукциона"
   -- UI/AlertCard.lua
   L["Sold:"] = "Продано:"
   L["Won:"] = "Выиграно:"

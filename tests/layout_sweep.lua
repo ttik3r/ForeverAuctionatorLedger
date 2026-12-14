@@ -715,7 +715,7 @@ local function alertPass(ctx, cell)
   local AC, st = A.UI.AlertCard, A.UI.Settings()
   local saved = st.alertPos
   local cards = {
-    { kind = "sold", name = "Stranglekelp", count = 7, detail = A.Util.Coins(275) .. ", in your mailbox in about an hour" },
+    { kind = "sold", name = "Stranglekelp", count = 7, detail = A.Util.Coins(275) .. " · mail in ~1 h" },
     { kind = "won", name = "Cenarion Hold Dragonscale Leggings of the Whale", count = 2, detail = "In your mailbox" },
     { kind = "undercut", name = "Spellweave Gloves of the Archmage",
       detail = "Your auction was undercut by a long explanation that has to wrap onto a second line of the card" },
