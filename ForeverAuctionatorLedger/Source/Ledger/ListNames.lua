@@ -1,0 +1,79 @@
+-- The names of the Auctionator shopping lists the Ledger writes, in one place (FAL-536). Every name starts with "(FAL)":
+-- Auctionator sorts its list of lists by lower-cased name and "(" comes before every letter and digit, so the Ledger's
+-- lists sit together at the top whatever else the player has. They used to be "Ledger Plan" and so on (N.RENAMES): a
+-- player's old lists move to the new names once (N.Migrate), entry by entry, so nothing the player put on one is lost.
+-- These are Auctionator's lists. The Ledger's own list, the Ledger Shopping list window, is a different thing
+-- (Ledger/Shopping.lua).
+local A = AHLedger
+local L = A.L
+local N = {}
+A.ListNames = N
+
+N.PLAN = "(FAL) Plan"
+N.SNIPER = "(FAL) Sniper"
+N.TARGETS = "(FAL) Targets"
+N.CRAFTS = "(FAL) Crafts"
+N.DISENCHANT = "(FAL) Disenchant"
+N.CRATES = "(FAL) Crates"
+N.WRITS = "(FAL) Writs"
+N.VENDOR = "(FAL) Vendor"
+N.CRAFT_VENDOR = "(FAL) Craft Vendor"
+N.LEVEL_UP = "(FAL) Level up"
+N.PANEL = "(FAL) AH panel" -- the AH panel's Recent and Undercut rows, shift-clicked
+-- The add-on name every Auctionator API call carries. Auctionator names its one temporary list for searches
+-- "<caller> (temporary)" (MultiSearch) and drops temporary lists at load, so it is the "(FAL) Search (temporary)" list.
+N.SEARCH = "(FAL) Search"
+
+-- { old name, new name }: lists the Ledger wrote under another name.
+N.RENAMES = {
+  { "Ledger Plan", N.PLAN },
+  { "Ledger Sniper", N.SNIPER },
+  { "Ledger Targets", N.TARGETS },
+  { "Ledger Crafts", N.CRAFTS },
+  { "Ledger Disenchant", N.DISENCHANT },
+  { "Ledger Crates", N.CRATES },
+  { "Ledger Writs", N.WRITS },
+  { "Ledger Vendor", N.VENDOR },
+  { "Ledger Craft Vendor", N.CRAFT_VENDOR },
+  { "AHLedger Level up", N.LEVEL_UP },
+  { "Ledger", N.PANEL },
+}
+
+-- Is it the name of a list the Ledger fills on its own?
+function N.IsOurs(listName)
+  for _, r in ipairs(N.RENAMES) do
+    if listName == r[2] then return true end
+  end
+  return false
+end
+
+N.told = {} -- old names the player was told about this session
+
+-- Moves each old list to its new name (History.RenameShoppingList), once per save: AHLEDGER_DB.listsRenamed is set when
+-- every list is done. A list the Auction House being open or an Auctionator that cannot delete lists holds back stays
+-- as it is and is tried again when the AH closes or at the next login; the player is told once a session when it fails.
+function N.Migrate()
+  if not (A.DB and A.DB.ready) then return end
+  local db, H = A.DB.Get(), A.History
+  if db.listsRenamed then return true end
+  if not (H and H.CanCreateShoppingList()) then return end
+  local pending = false
+  for _, r in ipairs(N.RENAMES) do
+    local ok, why = H.RenameShoppingList(r[1], r[2], { background = true })
+    if not ok then
+      pending = true
+      if why ~= H.WAIT_AH and not N.told[r[1]] then
+        N.told[r[1]] = true
+        A.Print(L["The Auctionator list \"%s\" could not be moved to \"%s\": %s"]:format(r[1], r[2], tostring(why)))
+      end
+    end
+  end
+  if not pending then db.listsRenamed = true end
+  return not pending
+end
+
+local function retry() N.Migrate() end
+A.Events.Register("AUCTION_HOUSE_CLOSED", function()
+  if C_Timer and C_Timer.After then C_Timer.After(0, retry) else retry() end
+end)
+A.Events.Register("PLAYER_LOGIN", retry)

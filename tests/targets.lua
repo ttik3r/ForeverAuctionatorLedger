@@ -1,6 +1,6 @@
 -- Tests for Ledger/Targets.lua (AHL-177): the v5 migration of craft stocks, raid prep and the Sniper's stock cap
 -- into one store, export merges of old and new data, dated sets, the rows, the Sniper's keep and the one shopping
--- list "Ledger Targets". Loaded by tests/run.lua.
+-- list "(FAL) Targets". Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local DB, T, X = A.DB, A.Targets, A.Export
   local function load(tbl) AHLEDGER_DB = tbl; DB.Init(); return AHLEDGER_DB end
@@ -259,7 +259,7 @@ return function(A, eq, fresh, NOW)
   A.Inventory.Set(db, "Hero-Realm", "bags", { [13444] = 4 }, NOW)
   T.SetKeep(db, 600, 2)
   T.Refresh(true)
-  local L = lists["Ledger Targets"]
+  local L = lists["(FAL) Targets"]
   eq(L and table.concat(L, " | "), '"Cloth";;0;2 | "Elixir";;0;6', "set and keep rows push their shortage, the cap row nothing")
   eq(lists["AHLedger Crafts"], nil, "the old craft list is deleted"); eq(lists["Ledger Raid prep"] ~= nil, true, "the raid prep list stays")
   eq(deleted, 1, "deleted once")
@@ -267,10 +267,10 @@ return function(A, eq, fresh, NOW)
   eq(deleted, 1, "not again in the session")
   T.SlashKeep("600 clear")
   T.Refresh()
-  eq(table.concat(lists["Ledger Targets"], " | "), '"Elixir";;0;6', "/fal target clear: the item leaves the list")
+  eq(table.concat(lists["(FAL) Targets"], " | "), '"Elixir";;0;6', "/fal target clear: the item leaves the list")
   T.SlashKeep("13444 4")
   T.Refresh()
-  eq(#lists["Ledger Targets"], 0, "stocked: the list empties in place")
+  eq(#lists["(FAL) Targets"], 0, "stocked: the list empties in place")
   eq(db.targets.items[13444].set, live, "/fal target keeps the row in its set")
 
   Auctionator.API, A.Market.NameOf, T.after = oldAPI, oldName, oldAfter
@@ -367,18 +367,18 @@ return function(A, eq, fresh, NOW)
     T.state.lastSig, T.state.last, T.state.oldGone, T.state.waitName = nil, nil, true, nil
     pending = {}
     T.Refresh(false, true)
-    eq(T.state.last and T.state.last.skipped, 15, "no names loaded: all 15 left off"); eq(lists["Ledger Targets"], nil, "nothing to write yet")
+    eq(T.state.last and T.state.last.skipped, 15, "no names loaded: all 15 left off"); eq(lists["(FAL) Targets"], nil, "nothing to write yet")
     for id in pairs(db.targets.items) do
       names[id] = "Item " .. id
       A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", id, true)
     end
     runPending()
     eq(T.state.last and T.state.last.err, A.History.WAIT_AH, "the names loaded: a background push, waiting for the AH")
-    eq(lists["Ledger Targets"], nil, "no list while the AH is open")
+    eq(lists["(FAL) Targets"], nil, "no list while the AH is open")
     open = false
     A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
     runPending()
-    eq(lists["Ledger Targets"] and #lists["Ledger Targets"], 15, "the AH closed: the 15 raid items land")
+    eq(lists["(FAL) Targets"] and #lists["(FAL) Targets"], 15, "the AH closed: the 15 raid items land")
     time, A.Market.NameOf, T.after, AuctionHouseFrame = realTime, oldName, oldAfter, oldFrame
     Auctionator.API = oldAPI
     T.state.lastSig, T.state.last, T.state.oldGone, T.state.waitName = nil, nil, nil, nil

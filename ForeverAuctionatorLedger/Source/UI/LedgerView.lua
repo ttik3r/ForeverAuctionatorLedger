@@ -405,7 +405,7 @@ function UI.CreateLedgerView(parent, opts)
       local db = A.DB.ready and A.DB.Get()
       local n = db and A.Shopping.Count(db) or 0
       local total = db and A.Shopping.TotalQty(db) or 0
-      tip:Title(L["Shopping list"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
+      tip:Title(L["Ledger Shopping list"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
       if total ~= n then tip:Line(L["%d to buy in all"]:format(total), "white") end
       tip:Hint("click", L["open it, or /fal shopping"]):Show()
     end

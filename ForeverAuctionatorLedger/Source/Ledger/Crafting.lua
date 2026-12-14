@@ -14,10 +14,10 @@ local L = A.L
 local C = {}
 A.Crafting = C
 
-C.LIST_NAME = "Ledger Crafts"
+C.LIST_NAME = A.ListNames.CRAFTS
 C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
-C.MAX_LIST = 15            -- recipes that go into one shopping list
+C.MAX_LIST = 15            -- recipes that go into one Auctionator list
 C.SOURCE_LABEL = { auctionator = "Auctionator", market = L["market value"], cost = L["your cost"],
   candle = L["your history"], vendor = L["vendor price"] }
 -- Prices read from Auctionator's data (its current price, the market value, DealMath's realistic price) are the

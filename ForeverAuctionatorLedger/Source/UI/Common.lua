@@ -336,14 +336,14 @@ function UI.ToggleShoppingItem(itemID, name)
   local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
     S.Remove(db, itemID)
-    return A.Print(L["%s taken off the Shopping list"]:format(label))
+    return A.Print(L["%s taken off the Ledger Shopping list"]:format(label))
   end
   local added, why = S.Add(db, itemID, real)
-  if added == nil then return A.Print(L["%s: not added to the Shopping list: %s"]:format(label, tostring(why))) end
-  A.Print(L["%s added to the Shopping list (/fal shopping opens it)"]:format(label))
+  if added == nil then return A.Print(L["%s: not added to the Ledger Shopping list: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the Ledger Shopping list (/fal shopping opens it)"]:format(label))
 end
 
-UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
+UI.AH_LIST_NAME = A.ListNames.PANEL -- the AH panel's Auctionator list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
 
 -- Sends item keys (a Market watch group's) to the Auctionator shopping list called listName, holding exactly those items
 -- (A.Shopping.SendList: its push waits for the AH to close). Only items whose real name is loaded go on it;
@@ -353,7 +353,7 @@ UI.AH_LIST_NAME = "Ledger" -- the AH panel's shopping list (UI/AHPanel.lua): its
 function UI.SendToShoppingList(listName, keys, confirmed)
   local S = A.Shopping
   if S.OwnList(listName) then
-    return A.Print(L["Auctionator list not saved: %s"]:format(L["that name is used by the Shopping list"]))
+    return A.Print(L["Auctionator list not saved: %s"]:format(L["that name is used by the Ledger Shopping list"]))
   end
   local specs, skipped, seen = {}, 0, {}
   for _, key in ipairs(keys) do
@@ -410,7 +410,7 @@ function UI.AddItemEntries(root, itemID, opts)
   local name = (opts and opts.name) or A.Market.NameOf(itemID)
   if A.Modules.On("shopping") then
     local on = A.Shopping.Has(A.DB.Get(), itemID)
-    root:CreateButton(on and L["Remove from Shopping list"] or L["Add to Shopping list"], function()
+    root:CreateButton(on and L["Remove from Ledger Shopping list"] or L["Add to Ledger Shopping list"], function()
       UI.ToggleShoppingItem(itemID, name)
     end)
   end
@@ -428,7 +428,7 @@ function UI.AddItemEntries(root, itemID, opts)
     UI.SearchOnAH(name)
   end)
   if not open and search and search.SetEnabled then search:SetEnabled(false) end
-  if UI.MassBuyAvailable() then -- the AH panel's Mass buy tab with the item, and its shopping list quantity
+  if UI.MassBuyAvailable() then -- the AH panel's Mass buy tab with the item, and its Ledger Shopping list quantity
     root:CreateButton(L["Mass buy"], function()
       local qty
       for _, e in ipairs(A.Modules.On("shopping") and A.Shopping.Items(A.DB.Get()) or {}) do
