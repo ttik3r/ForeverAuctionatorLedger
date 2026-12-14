@@ -21,9 +21,9 @@ local function colourOf(l, c) return near(l.r, c[1]) and near(l.g, c[2]) and nea
 
 local owner = CreateFrame("Frame", nil, UIParent)
 owner:SetSize(20, 20); owner:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-local function draw(spec, status)
+local function draw(spec)
   local tip = S.Tip(owner, "ANCHOR_RIGHT")
-  tip:Help(spec, status)
+  tip:Help(spec)
   tip:Show()
   return GameTooltip._lines
 end
@@ -46,7 +46,9 @@ local spec = {
 }
 
 -- plain text keeps one line per row, so a test can read what a player reads
-local pt = S.HelpPlain(spec, { "Scan is running." })
+spec.status = { "Scan is running." }
+local pt = S.HelpPlain(spec)
+spec.status = nil
 check(pt:find("Plan\nScan is running.\nBuys", 1, true), "HelpPlain: title, status, intro in order, got " .. pt)
 check(pt:find("Return: net / cost", 1, true), "HelpPlain: a term row reads 'Term: text'")
 
@@ -74,12 +76,16 @@ for _, l in ipairs(lines) do
 end
 
 -- the status comes right under the title, in orange, only with a sentence
-lines = draw(spec, { "Scan is running." })
+local function withStatus(status)
+  local s = {}
+  for k, v in pairs(spec) do s[k] = v end
+  s.status = status
+  return s
+end
+lines = draw(withStatus({ "Scan is running." }))
 check(plain(lines[2].text) == "Scan is running." and colourOf(lines[2], T.orange), "status sits under the title in orange")
-lines = draw(spec, {})
+lines = draw(withStatus({}))
 check(not find(lines, "Scan is running"), "an empty status list draws nothing")
-lines = draw({ title = "T", status = { "From the spec." }, intro = "x" })
-check(colourOf(lines[2], T.orange), "spec.status is drawn as a status")
 
 -- wrapping: words stay whole, a CJK text breaks between characters under the width
 local w = S.HelpWrap(string.rep("word ", 80), S.HELP_WIDTH, "")
