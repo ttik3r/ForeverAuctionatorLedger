@@ -126,7 +126,7 @@ return function(A, eq, fresh, NOW)
       out[#out + 1] = l.grey and "hint" or (l.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
       eq(l.grey or l.right ~= nil, true, "every default row has two columns: " .. l.text)
     end
-    eq(table.concat(out, "/"), "header/Disenchant (estimate)/    Strange Dust 4-6x 75%/    Lesser Astral Essence 1-2x 15%/    Small Glimmering Shard 1x 10%/Sell chance/Market value/hint", "default rows: verdict, disenchant and its materials, sell chance, market value, the Shift hint")
+    eq(table.concat(out, "/"), "header/Disenchant (estimate)/    Strange Dust 4-6x 75%/    Lesser Astral Essence 1-2x 15%/    Small Glimmering Shard 1x 10%/Sell chance/Market value/Your auctions/hint", "default rows: verdict, disenchant and its materials, sell chance, market value, your auctions sold, the Shift hint")
     local held = T.BuildLines(S, Mk, T.Defaults(), { shift = true }, NOW)
     local labels = {}
     for _, l in ipairs(held) do labels[#labels + 1] = l.text end
