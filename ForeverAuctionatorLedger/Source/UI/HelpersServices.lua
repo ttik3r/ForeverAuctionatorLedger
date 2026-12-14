@@ -32,27 +32,30 @@ function UI.CreateServicesHelper(parent)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   obj.helpButton = help
 
-  -- four tiles in a row, or two rows of two when a row of four cannot show them whole (a narrow window, large text)
+  -- three tiles in a row, or two and one when a row of three cannot show them whole (a narrow window, large text);
+  -- the tiles of a row share its width, so a short last row has no gap
   local tileBox = CreateFrame("Frame", nil, f)
   tileBox:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   tileBox:SetPoint("RIGHT", help, "LEFT", -gap, 0)
   tileBox:SetHeight(S.KpiHeight("dense"))
   local tiles = {}
-  for i = 1, 4 do tiles[i] = S.Kpi(tileBox); tiles[i]:SetStyle("dense") end
+  for i = 1, 3 do tiles[i] = S.Kpi(tileBox); tiles[i]:SetStyle("dense") end
   local function placeTiles()
     local w = tileBox:GetWidth()
     if not w or w <= 0 then return end
     local need = 0
     for _, t in ipairs(tiles) do need = math.max(need, t:MinWidth()) end
-    local per = (4 * need + 3 * gap <= w) and 4 or 2
-    local th, tw = S.KpiHeight("dense"), math.floor((w - (per - 1) * gap) / per)
+    local per = (3 * need + 2 * gap <= w) and 3 or 2
+    local th = S.KpiHeight("dense")
     for i, t in ipairs(tiles) do
       local r, c = math.floor((i - 1) / per), (i - 1) % per
+      local n = math.min(per, #tiles - r * per) -- tiles in this row
+      local tw = math.floor((w - (n - 1) * gap) / n)
       t:ClearAllPoints()
       t:SetPoint("TOPLEFT", tileBox, "TOPLEFT", c * (tw + gap), -r * (th + gap))
-      t:SetSize(c == per - 1 and w - c * (tw + gap) or tw, th)
+      t:SetSize(c == n - 1 and w - c * (tw + gap) or tw, th)
     end
-    local rows = 4 / per
+    local rows = math.ceil(#tiles / per)
     tileBox:SetHeight(rows * th + (rows - 1) * gap)
   end
   tileBox:SetScript("OnSizeChanged", placeTiles)
@@ -175,7 +178,6 @@ function UI.CreateServicesHelper(parent)
     tiles[1]:Set(L["Tips earned"], money(s.tips), L["%d services"]:format(s.services))
     tiles[2]:Set(L["Average tip"], money(s.avg), L["per service"])
     tiles[3]:Set(L["Best customer"], s.best and s.best.name or S.Color("-", "dim"), s.best and U.CoinsShort(s.best.tips) or "")
-    tiles[4]:Set(L["No service"], money(s.noService), L["trade gold with no service"])
     local srows, frows = {}, {}
     for key, b in pairs(s.byService) do
       srows[#srows + 1] = { id = key, label = b.label, times = b.times, tips = b.tips, avg = b.tips / b.times }

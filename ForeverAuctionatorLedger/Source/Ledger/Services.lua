@@ -88,12 +88,12 @@ end
 -- The trade tips in range for char (nil = everyone). range: anything Query.Filter takes (a range key or
 -- { start, stop }). A tip is the gold a trade partner gave in a trade tied to a service; trades with your own
 -- characters (transfers) never count. Returns { tips, services (trades with a tip), avg (nil without one),
--- best = { name, tips } or nil, noService (gold from trades with no service), byService = { [key] = { label, times,
+-- best = { name, tips } or nil, byService = { [key] = { label, times,
 -- tips } }, feed = { { t, from, ["for"], tip } } newest first }.
 function Sv.Summary(db, range, char, now)
   local O, Q = A.Other, A.Query
   local own = O.OwnSet(db)
-  local s = { tips = 0, services = 0, noService = 0, byService = {}, feed = {} }
+  local s = { tips = 0, services = 0, byService = {}, feed = {} }
   local byFrom = {}
   for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now)) do
     if r.kind == "trade" and (r.amount or 0) > 0 and O.Kind(r, own) == "trade" then
@@ -106,8 +106,6 @@ function Sv.Summary(db, range, char, now)
         local from = r.source or L["Unknown"]
         byFrom[from] = (byFrom[from] or 0) + r.amount
         s.feed[#s.feed + 1] = { t = r.t or 0, from = from, ["for"] = label, tip = r.amount }
-      else
-        s.noService = s.noService + r.amount
       end
     end
   end

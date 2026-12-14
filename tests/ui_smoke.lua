@@ -8764,7 +8764,14 @@ do
     check(plain(sv.tiles[1].value:GetText()) == coins(30000), "Tips: the portal and the enchant, got " .. plain(sv.tiles[1].value:GetText()))
     check(plain(sv.tiles[2].value:GetText()) == coins(15000), "Average tip, got " .. plain(sv.tiles[2].value:GetText()))
     check(plain(sv.tiles[3].value:GetText()) == "Bob", "Best customer is Bob, got " .. plain(sv.tiles[3].value:GetText()))
-    check(plain(sv.tiles[4].value:GetText()) == coins(4000), "No service: Cid's trade, got " .. plain(sv.tiles[4].value:GetText()))
+    check(#sv.tiles == 3 and not sv.tiles[4], "Services shows three cards")
+    do -- the three cards share one row: same top, side by side with no overlap, filling the width
+      local x1, x2, x3 = sv.tiles[1]:GetLeft(), sv.tiles[2]:GetLeft(), sv.tiles[3]:GetLeft()
+      check(x1 and x2 and x3 and x1 < x2 and x2 < x3, "the cards are side by side")
+      check(sv.tiles[1]:GetRight() <= x2 and sv.tiles[2]:GetRight() <= x3, "the cards do not overlap")
+      check(sv.tiles[1]:GetTop() == sv.tiles[3]:GetTop(), "the cards share a row")
+      check(txt:find("Tips earned", 1, true) and not txt:find("No service", 1, true), "no No service card is shown")
+    end
     check(rowWhere(function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
     check(rowWhere(function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
     local ench = rowWhere(function(d) return d.spellID == 7443 end)

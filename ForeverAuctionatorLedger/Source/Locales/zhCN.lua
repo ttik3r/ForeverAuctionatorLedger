@@ -3176,7 +3176,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["For"] = "服务"
   L["Mats now"] = "当前材料"
   L["No enchants known yet: open your Enchanting window once."] = "还不知道任何附魔：请打开一次附魔窗口。"
-  L["No service"] = "无服务"
   L["No tips in this range."] = "此时段没有小费。"
   L["One message per press."] = "每次点击一条消息。"
   L["Post to Trade sends one message to the Trade channel per press, with the ticked enchants and their charge."] = "发布到交易频道：每次点击向交易频道发送一条消息，包含勾选的附魔及其收费。"
@@ -3187,7 +3186,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Tips earned"] = "小费"
   L["Your tip"] = "你的小费"
   L["per service"] = "每次服务"
-  L["trade gold with no service"] = "无服务的交易金币"
   L["Helpers: open or close the Services window"] = "助手：打开或关闭服务窗口"
   -- Ledger/MassBuy.lua, UI/MassBuyPane.lua (FAL-489)
   L["%d in range from %s"] = "范围内 %d 个，最低 %s"
