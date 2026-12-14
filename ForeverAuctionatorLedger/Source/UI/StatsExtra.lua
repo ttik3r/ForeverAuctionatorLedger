@@ -168,7 +168,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           return duration(o.avgTimeToSell), median and (median .. cov(o)) or nil, median
         end, function(o)
           return A.L["Time to sell"], { A.L["Average %s"]:format(duration(o.avgTimeToSell)), A.L["Median %s"]:format(duration(o.medianTimeToSell)),
-            o.timeCoverage and A.L["Known for %s of sales (sales matched to a recorded posting)"]:format(pctText(o.timeCoverage)) or A.L["No sale with a known post time"] }
+            o.timeCoverage and A.L["%s of sales matched to a posting"]:format(pctText(o.timeCoverage)) or A.L["No sale with a known post time"] }
         end },
     } },
     { title = A.L["Fees and losses"], cells = {
@@ -186,7 +186,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         end, function(o)
           local a = o.activeListings or {}
           return A.L["On the AH now"], { A.L["%s in %s"]:format(plural(a.qty or 0, A.L["unit"], A.L["units"]), plural(a.count or 0, A.L["listing"], A.L["listings"])),
-            A.L["%s ending soon, %s overdue"]:format(a.soon or 0, a.overdue or 0), A.L["Open listings now, whatever the range."] }
+            A.L["%s ending soon, %s overdue"]:format(a.soon or 0, a.overdue or 0), A.L["Open now, any range."] }
         end },
     } },
     { title = A.L["Patterns"], cells = {
@@ -268,9 +268,6 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   end
   ov:SetScript("OnSizeChanged", layoutGrid)
   layoutGrid()
-  local ovHint = S.Text(ov, S.FONT_DISABLE_SMALL, "LEFT")
-  ovHint:SetPoint("BOTTOMLEFT", ov, "BOTTOMLEFT", 2, 0)
-  ovHint:SetText(A.L["Click a number to open its section."])
 
   function ov.Refresh(st)
     local o = overview(st)
@@ -343,7 +340,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     sortRows(rows, ttList.sortKey, ttList.sortAsc)
     tt.rows = rows
     ttList:SetRows(rows)
-    ttNote:SetText(d.unknown > 0 and A.L["%s of %s sales have no recorded post time (imported or unmatched) and are left out of the times."]:format(d.unknown, d.sales) or "")
+    ttNote:SetText(d.unknown > 0 and A.L["%s of %s sales left out: no post time"]:format(d.unknown, d.sales) or "")
   end
 
   -- ## Timing (sale rate by posting time, sales by time of sale) ---------------------------------------------------------------------------------
@@ -403,7 +400,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         tip(self, b.label, { plural(b.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(b.units, A.L["unit"], A.L["units"]),
           A.L["Sold %s, expired %s, cancelled %s"]:format(b.soldQty, b.expiredQty, b.cancelledQty),
           A.L["Sale rate %s"]:format(pctText(b.saleRate) or "-"),
-          b.qualifies and "" or A.L["Fewer than %s postings, not counted as best."]:format(A.StatsMore.MIN_POSTS) })
+          b.qualifies and "" or A.L["Under %s postings: not ranked"]:format(A.StatsMore.MIN_POSTS) })
       end)
       slot:SetScript("OnLeave", hideTip)
       box.slots[i] = slot
@@ -465,8 +462,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     days.Set(d.weekdays, d.bestWeekday)
     hours.hint:SetText(d.bestHour and A.L["best %s, %s"]:format(d.bestHour.label, pctText(d.bestHour.saleRate)) or A.L["no hour has enough postings yet"])
     days.hint:SetText(d.bestWeekday and A.L["best %s, %s"]:format(d.bestWeekday.label, pctText(d.bestWeekday.saleRate)) or A.L["no weekday has enough postings yet"])
-    btNote:SetText(A.L["Bar: share of posted units that sold. Number: postings.\nDimmed: under %s postings."]:format(d.minPosts)
-      .. (d.unattributedSales > 0 and ("  " .. A.L["%s sales without a recorded posting are not counted."]:format(d.unattributedSales)) or ""))
+    btNote:SetText(A.L["Bar: share sold. Number: postings. Dim: under %s postings."]:format(d.minPosts)
+      .. (d.unattributedSales > 0 and ("  " .. A.L["%s sales without a posting left out."]:format(d.unattributedSales)) or ""))
   end
 
   -- ## Vs market ------------------------------------------------------------------------------------
@@ -497,7 +494,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   function mk.Refresh()
     local d = data("VsMarket")
     mkList:SetRows(d.buckets)
-    local explain = A.L["Sales and expired listings, by your price vs that day's market value.\nCancels don't count."]
+    local explain = A.L["Your price vs that day's market value.\nSales and expiries only."]
     if A.Mode.Pro() then explain = explain .. "\n" .. A.L["Sale rate = sold / (sold + expired)"] end
     mkExplain:SetText(explain)
     if d.priced + d.unpriced == 0 then
@@ -510,7 +507,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     if c.Regret == nil then c.Regret = A.PriceCurve.Regret(args()) end
     local r = c.Regret
     if r.enough then
-      mkRegret:SetText(A.L["Undercut regret: posting under the market price at post time sold %s vs %s at or above. You gave up ~%s in price for %s that would likely have sold anyway."]:format(
+      mkRegret:SetText(A.L["Under market: %s sold. At or above: %s. Left on the table ~%s on %s that likely sold anyway."]:format(
         tint(pctText(r.under.sellThrough or 0), "gold"), tint(pctText(r.above.sellThrough or 0), "gold"),
         tint(U.CoinsShort(r.givenUp), r.givenUp > 0 and "red" or "dim"), plural(r.likely, A.L["sale"], A.L["sales"])))
     else
@@ -578,7 +575,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   fs:HookScript("OnSizeChanged", fPlace)
   local fnote = note(fs)
   fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
-  fnote:SetText(A.L["Percent of gross sales.\nA deposit comes back when the item sells; expired and cancelled listings lose it."])
+  fnote:SetText(A.L["Percent of gross sales.\nDeposit lost on expiry or cancel."])
 
   function fs.Refresh()
     local d = data("Fees")
@@ -682,7 +679,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       t:Title(r.char)
       t:Line(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), "white")
       if (r.mail or 0) > 0 then t:Data(A.L["Gold in the mailbox"], U.Coins(r.mail, true)) end
-      if not r.parts then t:Line(A.L["Categories show after this character's next login."], "white", true) end
+      if not r.parts then t:Line(A.L["Shown after next login"], "white", true) end
       t:Hint("click", A.L["show only this character"])
     end,
     emptyText = A.L["No net worth recorded yet: log in and open your bags"] })
@@ -995,10 +992,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local pr = d.premium
     local hasData = d.cand.count > 0
     if pr.median then
-      bwPremium:SetText(A.L["Blackwater premium %s (median over %s seen on both AHs, data %s)"]:format(tint(string.format("%+.0f%%", pr.median * 100), "gold"),
+      bwPremium:SetText(A.L["Blackwater premium %s (median of %s on both AHs, data %s)"]:format(tint(string.format("%+.0f%%", pr.median * 100), "gold"),
         plural(pr.count, A.L["item"], A.L["items"]), U.ConfText(pr.confidence)))
     else
-      bwPremium:SetText(tint(A.L["Blackwater premium: no item has prices on both AHs yet."], "dim"))
+      bwPremium:SetText(tint(A.L["Blackwater premium: no item priced on both AHs"], "dim"))
     end
     bwEmpty:SetShown(not hasData)
     bwToHome.frame:GetParent():SetShown(hasData)

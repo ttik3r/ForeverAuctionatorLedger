@@ -73,7 +73,7 @@ function UI.LedgerWealth(parent, ctx)
       tip:Data(L["Net worth"], U.Coins(d.value, true))
       tip:Data(L["Recorded"], U.SignedMoney(d.recorded))
       tip:Data(L["Held stock change"] .. " · " .. WINDOW_NAME[W.deltaDays], U.SignedMoney(d.held))
-      tip:Line(L["Δ: the gold its records made plus what its held stock gained or lost in value."], "dim", true)
+      tip:Line(L["Δ = records + stock value change"], "dim", true)
       tip:Show()
     end)
     W.rows[i] = r

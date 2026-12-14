@@ -143,9 +143,9 @@ function UI.FilterHint(o)
   if not o.noChar and UI.state.char then parts[#parts + 1] = UI.state.char end
   if not o.noAH and UI.state.ah then parts[#parts + 1] = L["%s AH"]:format(UI.AH_LABEL[UI.state.ah] or UI.state.ah) end
   for _, e in ipairs(o.extra or {}) do parts[#parts + 1] = e end
-  if #parts > 0 then out[1] = L["Current filters: %s"]:format(table.concat(parts, ", ")) end
+  if #parts > 0 then out[1] = L["Filters: %s"]:format(table.concat(parts, ", ")) end
   local range = o.range and UI.Range()
-  if range and range ~= "all" then out[#out + 1] = L["Current range: %s"]:format(UI.RANGE_NAME[range] or tostring(range)) end
+  if range and range ~= "all" then out[#out + 1] = L["Range: %s"]:format(UI.RANGE_NAME[range] or tostring(range)) end
   return out[1] and table.concat(out, "; ") or nil
 end
 
@@ -270,7 +270,7 @@ end
 -- that cannot run says why in chat; it never opens another window.
 function UI.SearchOnAH(name)
   if not UI.AHOpen() then return A.Print(L["can't search the Auction House: %s"]:format(L["Auction House closed"])) end
-  if type(name) ~= "string" or name == "" then return A.Print(L["nothing to search for yet: the item name is not loaded"]) end
+  if type(name) ~= "string" or name == "" then return A.Print(L["item name not loaded"]) end
   local ok, why = A.History.SearchExact({ name })
   if not ok then A.Print(L["can't search the Auction House: %s"]:format(tostring(why))) end
 end
