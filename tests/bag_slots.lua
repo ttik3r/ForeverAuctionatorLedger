@@ -235,14 +235,15 @@ return function(A, eq, fresh, NOW)
 
   -- ## Tooltip line: text and the Always / Shift / Off modes
   A.Market.NameOf = function(id) return id == 103 and "Mageweave Bag" or nil end
-  local plain = T.BagSlotText({ itemID = 100, slots = 16, perSlot = 15000, best = { itemID = 103, perSlot = 10000 } })
+  local function flat(r) return r and (r.text .. " " .. r.right) end
+  local plain = flat(T.BagSlotText({ itemID = 100, slots = 16, perSlot = 15000, best = { itemID = 103, perSlot = 10000 } }))
   eq(plain:find("16 slots", 1, true) ~= nil and plain:find(A.Util.CoinsShort(15000) .. " a slot", 1, true) ~= nil, true, "text: slots and price a slot: " .. plain)
   eq(plain:find("Cheapest now:", 1, true) ~= nil and plain:find("Mageweave Bag", 1, true) ~= nil
     and plain:find(A.Util.CoinsShort(10000) .. " a slot", 1, true) ~= nil, true, "text: the cheapest bag and its price a slot: " .. plain)
-  eq(T.BagSlotText({ itemID = 103, slots = 10, perSlot = 10000, best = { itemID = 103, perSlot = 10000 } }):find("The cheapest now", 1, true) ~= nil,
+  eq(flat(T.BagSlotText({ itemID = 103, slots = 10, perSlot = 10000, best = { itemID = 103, perSlot = 10000 } })):find("The cheapest now", 1, true) ~= nil,
     true, "text: the cheapest bag says so")
-  eq(T.BagSlotText({ itemID = 100, slots = 1 }), "1 slot", "text: one slot, no price, no pass yet")
-  eq(T.BagSlotText({ itemID = 100, slots = 16, best = { itemID = 777, perSlot = 5 } }):find("item 777", 1, true) ~= nil, true,
+  eq(T.BagSlotText({ itemID = 100, slots = 1 }).right, "1 slot", "text: one slot, no price, no pass yet")
+  eq(flat(T.BagSlotText({ itemID = 100, slots = 16, best = { itemID = 777, perSlot = 5 } })):find("item 777", 1, true) ~= nil, true,
     "text: a bag whose name is not loaded still reads")
   eq(T.BagSlotText(nil), nil, "text: not a bag, no line")
 
