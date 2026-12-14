@@ -2895,6 +2895,11 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       cfg.listRows, cfg.lines.sold = true, "always"
       local on = hover()
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
+      check(on:find("Your auctions", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row by default: " .. on)
+      check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
+      cfg.lines.sellThrough = "off"
+      check(not hover():find("Your auctions", 1, true), "Your auctions stays with its line off")
+      cfg.lines.sellThrough = "always"
       cfg.listRows = false
       check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
       -- holding Shift re-runs the post call outside the row's call: still no block while the row's tooltip is shown
@@ -7235,6 +7240,30 @@ do
       check(T.Config().lines[key] == want, "right-click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
     end
     check(T.Config().lines[key] == old, "cycling forward then back did not return to the start")
+    do -- the new lines have their buttons, and the Disenchant AH cycles Current > Blackwater > Best beside the Disenchant line
+      for _, k in ipairs({ "sellThrough", "droppedBy", "otherAH" }) do check(btns[k], "Tooltips has no button for the " .. k .. " line") end
+      local de = sp.tipDEAH
+      check(de, "Tooltips lacks the Disenchant AH button")
+      if de and btns.disenchant then
+        local _, dy = de:GetCenter()
+        local _, ly = btns.disenchant:GetCenter()
+        check(dy < ly, "the Disenchant AH button is not below the Disenchant line")
+        local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
+        if dy < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - dy)); tickSeconds(0.1) end
+        T.Config().deAH = "home"; tickSeconds(0.1)
+        local labelOf = {}
+        for _, o in ipairs(T.DE_AH) do labelOf[o.key] = o.label end
+        for _, want in ipairs({ "blackwater", "best", "home" }) do
+          click(de, "Disenchant AH button")
+          check(T.Config().deAH == want, "the Disenchant AH click stored " .. tostring(T.Config().deAH) .. ", want " .. want)
+          check(de:GetText() == labelOf[want], "the Disenchant AH button says " .. tostring(de:GetText()) .. ", want " .. labelOf[want])
+        end
+        PG.clickFrame(de, 2)
+        check(T.Config().deAH == "best", "right-click did not go back to the previous AH")
+        T.Config().deAH = "home"
+        checkNoErrors("Disenchant AH cycle")
+      end
+    end
     btn:GetScript("OnEnter")(btn)
     local tip = tipText()
     for _, mode in ipairs(T.MODES) do check(tip:find(T.MODE_LABEL[mode], 1, true), "tooltip lacks the mode " .. mode) end
