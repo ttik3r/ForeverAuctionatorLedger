@@ -752,6 +752,37 @@ local function shoppingPass(ctx, cell)
   ctx.tick(1)
 end
 
+-- The Disenchanting helper's own window (FAL-490), at its default and its smallest size, with long item names and the
+-- widest amounts. Its size does not depend on the main window's; it runs in every cell.
+local function helpersPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local UIx, db, now = A.UI, A.DB.Get(), time()
+  local saved, savedName, savedRange = db.destroys, A.Market.NameOf, UIx.Settings().range
+  A.Market.NameOf = function(id) return SHOPPING_NAMES[id - 900] end
+  db.destroys = {}
+  for i = 1, #SHOPPING_NAMES do
+    db.destroys[i] = { t = now - i * 3600, method = "de", srcItemID = 900 + i, srcQty = 1, char = A.Util.Char(),
+      v = i % 2 == 0 and 99999990000 or 1234567, results = { { 900 + ((i % 4) + 1), i % 3 == 0 and 9999 or 2 } } }
+  end
+  UIx.SetRange("all")
+  if not UIx.OpenHelperWindow("disenchanting") then
+    ctx.fail("helper disenchanting", "the Disenchanting helper window did not open")
+  else
+    local f = UIx.HelperWindow("disenchanting")
+    for _, s in ipairs({ { 620, 420, "default" }, { 480, 320, "smallest" } }) do
+      f:SetSize(s[1], s[2])
+      ctx.tick(1)
+      PG.mouseMove(2, 2)
+      ctx.state({ page = "helper disenchanting (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+    end
+    UIx.CloseHelperWindow("disenchanting")
+  end
+  db.destroys, A.Market.NameOf = saved, savedName
+  UIx.SetRange(savedRange)
+  A.Data.Changed()
+  ctx.tick(1)
+end
+
 -- opts.hover: also hover the first cell's pages (ctx.hover); opts.extraRanges, opts.picks: see modePass
 function Sweep.run(ctx, opts)
   opts = opts or {}
@@ -780,6 +811,7 @@ function Sweep.run(ctx, opts)
         if size == Sweep.SIZES[1] then ahPass(ctx, cell) end
         dePass(ctx, cell) -- not size dependent; run in every cell all the same
         shoppingPass(ctx, cell)
+        helpersPass(ctx, cell)
       end
     end
   end

@@ -53,13 +53,14 @@ function UI.Settings()
 end
 
 -- The Ledger Mail panel keeps Blizzard's stock frame under every Ledger skin, like the mailbox beside it.
-function UI.MailPanel(title, top)
-  local ok, f = pcall(CreateFrame, "Frame", nil, UIParent, "ButtonFrameTemplate")
+-- name: the frame's global name (optional; a window Escape closes needs one, UI.Skin.EscapeCloses).
+function UI.MailPanel(title, top, name)
+  local ok, f = pcall(CreateFrame, "Frame", name, UIParent, "ButtonFrameTemplate")
   if ok then
     if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(f) end
     if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(f) end
   else
-    f = CreateFrame("Frame", nil, UIParent, "BasicFrameTemplateWithInset")
+    f = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
   end
   local heading = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
   if f.SetTitle then f:SetTitle(title) elseif heading then heading:SetText(title) end

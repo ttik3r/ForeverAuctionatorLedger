@@ -1776,6 +1776,10 @@ local function buildSections(add, page)
     keyRow(L["Buy next (press again to confirm)"], "AHLEDGER_SNIPE_BUY")
     b:head(L["Disenchant"])
     keyRow(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
+    b:head(L["Helpers"])
+    for _, h in ipairs(UI.Helpers.LIST) do -- each helper's window (Bindings.xml: AHLEDGER_HELPER_<KEY>)
+      keyRow(L["Open or close %s"]:format(h.label), "AHLEDGER_HELPER_" .. h.key:upper())
+    end
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
       note = function() return L["The game's own list shows these keys too, under AddOns."] end })
   end)

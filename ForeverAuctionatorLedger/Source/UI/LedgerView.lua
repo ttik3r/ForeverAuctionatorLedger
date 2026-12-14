@@ -1,11 +1,12 @@
--- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Bags,
--- Stats), the global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode
--- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Activity, Market, Plan, Sniper,
--- Crafts, Disenchant, Vendor, Crates, Bags, Stats), with the range buttons and Filters only where the destination
--- uses them. Switching the mode on lands on the Ledger page (with its From your tools card); switching it off returns
--- to the ledger page that was open. A goldmaking tool whose module is off shows the Ledger page. Activity, Stats and
--- Bags are tabs in both modes: Bags is one page (UI/BagsColumns.lua) that both navs open, so its state is the same in
--- either.
+-- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Farming, Market,
+-- Crates, Helpers, Bags, Stats), the global range buttons, a Filters menu and a settings cog, with the current page
+-- below. Goblinomics mode (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Activity,
+-- Market, Plan, Sniper, Crafts, Disenchant, Vendor, Crates, Bags, Stats), with the range buttons and Filters
+-- only where the destination uses them. Switching the mode on lands on the Ledger page (with its From your tools
+-- card); switching it off returns to the ledger page that was open. A goldmaking tool whose module is off shows the
+-- Ledger page. Farming and Helpers are Ledger-mode tabs only (the Goblinomics row has no room for Helpers at the
+-- default 960 px); in Goblinomics they open without one. Activity, Stats and Bags are tabs in both modes: Bags is one page (UI/BagsColumns.lua) that
+-- both navs open, so its state is the same in either.
 -- The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
 -- logo, and with opts.placeGear the settings cog in its title bar, in both modes).
 local A = AHLedger
@@ -28,6 +29,7 @@ local PAGES = {
   { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true, gob = true } },
   { key = "farming", name = "farming", label = L["Farming"], make = "CreateFarmingPage", modes = { ledger = true } },
   { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
+  { key = "helpers", name = "helpers", label = L["Helpers"], make = "CreateHelpersPage", modes = { ledger = true } },
   { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },
   { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage", modes = { ledger = true, gob = true } },
@@ -92,6 +94,7 @@ local function tradeDestinations()
   end
   page("bags", L["Bags"])
   page("stats", L["Stats"])
+
   return list
 end
 -- Which of the nav's global controls a trading destination uses (Ledger mode always shows both on its pages).

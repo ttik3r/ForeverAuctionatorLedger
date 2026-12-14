@@ -59,6 +59,9 @@ local function usage()
   A.Print(L["/fal (window) | ledger (desk is the old name) | activity | farming | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm"])
   A.Print(L["ignore [<item>|clear] | unignore <item> (hide or show items in tool lists)"])
   A.Print(L["shopping (open the Shopping list window)"])
+  local keys = {}
+  for _, h in ipairs(A.UI and A.UI.Helpers and A.UI.Helpers.LIST or {}) do keys[#keys + 1] = h.key end
+  A.Print(L["helpers [<helper>] (the Helpers tab, or that helper's own window: %s)"]:format(table.concat(keys, " | ")))
 end
 
 -- /fal new without a window: the newest release's notes in chat.
@@ -84,6 +87,16 @@ local function handler(msg)
     if page then page:SetMode("plan") else A.Print(L["window not available"]) end
   elseif cmd == "sniper" or cmd == "goldmaking" or cmd == "plan" then
     A.Print(A.Mode.OffHint()) -- never flips the mode silently
+  elseif cmd == "helpers" then
+    if not A.Modules.On("helpers") then return A.Modules.Tell("helpers") end
+    if arg == "" then
+      if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("helpers")) then return A.Print(L["window not available"]) end
+      if A.Mode.Pro() then A.Print(L["Helpers is a Ledger-mode tab: it opens here without one; /fal pro off shows it in the tab row."]) end
+    elseif A.UI and A.UI.ToggleHelperWindow then
+      A.UI.ToggleHelperWindow(arg:lower())
+    else
+      A.Print(L["window not available"])
+    end
   elseif cmd == "panel" then
     if not A.Modules.On("ahpanel") then return A.Modules.Tell("ahpanel") end
     if not A.UI.ShowAHPanel() then A.Print(L["the Ledger panel shows beside the Auction House: open the Auction House first"]) end

@@ -334,9 +334,9 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has seven tabs, Farming after Activity, Crates between Market and Bags; trading navigation is separate.
+-- The Ledger nav has eight tabs, Farming after Activity, Crates and Helpers between Market and Bags; trading navigation is separate.
 do
-  local order, last = { "ledger", "activity", "farming", "market", "crates", "bags", "stats" }, -1
+  local order, last = { "ledger", "activity", "farming", "market", "crates", "helpers", "bags", "stats" }, -1
   for _, key in ipairs(order) do
     local tab = view.tabs[key]
     check(tab, "nav tab " .. key .. " missing")
@@ -1541,7 +1541,7 @@ end
 do
   goTo("Ledger", "ledger")
   local prev = -1
-  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Bags", "Stats" }) do
+  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Helpers", "Bags", "Stats" }) do
     local b = visibleButton(label)
     check(b, "Ledger nav tab " .. label .. " is missing")
     local l = b and b:GetRect()
@@ -8160,6 +8160,141 @@ if mm then
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 
+-- FAL-490: the Helpers tab in both modes, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
+-- the range and the character picked in Filters; Pop out opens the same helper in its own window, which Escape, its close
+-- button, the slash command, the key binding, the minimap menu and the Disenchant helper's History button reach too.
+do
+  local UIx, D, M, db = A.UI, A.Destroy, A.Market, A.DB.Get()
+  local saved = { destroys = db.destroys, fair = M.FairPrice, range = UIx.Settings().range, char = UIx.state.char }
+  local PRICE = { [10940] = 1000, [10938] = 5000 }
+  M.FairPrice = function(id) return PRICE[id] end
+  local now, me = time(), A.Util.Char()
+  db.destroys = {}
+  D.Record(db, now - 3600, "de", 2589, 1, { { 10940, 2 } }, 2, 20)
+  D.Record(db, now - 2 * 86400, "de", 2589, 1, { { 10938, 1 } }, 2, 20)
+  -- from before the character and the worth then were recorded: counts under All characters, priced today
+  db.destroys[#db.destroys + 1] = { t = now - 20 * 86400, method = "de", srcItemID = 14047, srcQty = 1, results = { { 10940, 3 } } }
+  A.Data.Changed()
+  local function cut(v) return math.floor(M.AfterCut(v, "faction")) end
+  local function coins(v) return plain(A.Util.CoinsShort(v)) end
+  local function pickRange(label) click(menuEntry(openMenu(view.rangeDrop, "range menu (" .. label .. ")"), label), "range " .. label); tickSeconds(0.3) end
+  local function value(inst, i) return plain(inst.tiles[i].value:GetText()) end
+
+  -- Ledger mode: a tab between Crates and Bags. Goblinomics: no tab (its row has no room at the default 960 px, and the
+  -- eleven tabs it has stay whole); /fal helpers opens the page there, says it is a Ledger-mode tab, with the range and
+  -- Filters as on the tab.
+  local w0, h0 = win:GetSize()
+  win:SetSize(960, h0); tickSeconds(0.3)
+  for _, pro in ipairs({ true, false }) do
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle (Helpers)"); tickSeconds(0.3) end
+    local mode = pro and "Goblinomics" or "Ledger mode"
+    if pro then
+      check(not visibleButton("Helpers") and visibleButton("Bags") and visibleButton("Stats") and not visible(view.tradeFlow.more),
+        "Goblinomics at the default width: no Helpers tab, and the row keeps Bags and Stats without a More menu")
+      local oldPrint, printed = A.Print, {}
+      A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+      PG.slash("/fal helpers")
+      A.Print = oldPrint
+      check((printed[1] or ""):find("Ledger-mode tab", 1, true), "/fal helpers in Goblinomics names it a Ledger-mode tab, got " .. tostring(printed[1]))
+    else
+      local crates, helpers, bags = visibleButton("Crates"), visibleButton("Helpers"), visibleButton("Bags")
+      check(crates and helpers and bags and helpers:GetLeft() > crates:GetLeft() and helpers:GetLeft() < bags:GetLeft(),
+        mode .. ": Helpers should sit between Crates and Bags")
+      click(helpers, mode .. " Helpers tab")
+    end
+    tickSeconds(0.3); checkNoErrors(mode .. " Helpers tab")
+    check(view.page == "helpers" and visible(view.pages.helpers.frame), mode .. ": Helpers did not open the Helpers page, got " .. tostring(view.page))
+    check(visible(view.rangeDrop) and visible(view.filters), mode .. ": Helpers follows the range and Filters")
+  end
+  local hp = view.pages.helpers
+  local de = hp.instances.disenchanting
+  check(de and visible(de.frame) and hp.switch.disenchanting and hp.switch.disenchanting.selected and visible(hp.popButton),
+    "the Helpers tab should show the Disenchanting helper, picked in the switch, with Pop out")
+  pickRange("7 days")
+  check(value(de, 1) == "2", "7 days: two disenchants, got " .. value(de, 1))
+  check(value(de, 2) == coins(cut(2000) + cut(5000)), "7 days: Materials got is the worth then, got " .. value(de, 2))
+  local linen = rowWhere(function(d) return d.itemID == 2589 end)
+  check(linen and linen._pgData.times == 2 and plain(visibleTexts()):find("Linen Cloth", 1, true), "7 days: Linen Cloth, disenchanted twice, is listed")
+  check(not rowWhere(function(d) return d.itemID == 14047 end), "7 days: the Runecloth from 20 days ago is out of the range")
+  check(rowWhere(function(d) return d.itemID == 10940 and d.qty == 2 end), "7 days: the two dust got are listed")
+  if linen then peekOpens(linen, 2589, "Disenchanting item row") end
+  -- a wider range takes in the old cast, priced at today's prices, and the tile says so
+  pickRange("All time")
+  check(value(de, 1) == "3" and rowWhere(function(d) return d.itemID == 10940 and d.qty == 5 end),
+    "All time: three disenchants and five dust, got " .. value(de, 1))
+  check(value(de, 2) == coins(cut(2000) + cut(5000) + cut(3000)), "All time: the old cast is valued today, got " .. value(de, 2))
+  do
+    local t = de.tiles[2]
+    local x, y = t:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.2)
+    check(tipText():find("1 disenchants from before this was recorded", 1, true), "the Materials got tip should name the old cast: " .. tipText())
+    PG.mouseMove(2, 2)
+  end
+  -- one character: the cast from before characters were recorded drops out
+  click(menuEntry(openMenu(view.filters, "Filters (Helpers)"), me), "filter " .. me); tickSeconds(0.3)
+  check(value(de, 1) == "2", "one character: only the casts recorded with it, got " .. value(de, 1))
+  click(menuEntry(openMenu(view.filters, "Filters (Helpers again)"), "All characters"), "filter all characters"); tickSeconds(0.3)
+  checkNoErrors("Disenchanting helper on the tab")
+
+  -- Pop out: the same numbers in a window of its own, which follows the range picked in the main window
+  click(hp.popButton, "Pop out"); tickSeconds(0.3)
+  local hw = UIx.HelperWindow("disenchanting")
+  check(hw and hw:IsShown() and hw.inst, "Pop out should open the Disenchanting window")
+  if hw and hw.inst then
+    local heading = hw.TitleText or (hw.TitleContainer and hw.TitleContainer.TitleText)
+    check(heading and heading:GetText() == "Disenchanting", "the window's title should name the helper")
+    check(value(hw.inst, 1) == "3" and value(hw.inst, 2) == value(de, 2), "the window should show the tab's numbers")
+    check(plain(hw.info:GetText()):find("All time", 1, true), "the window should name the range: " .. tostring(hw.info:GetText()))
+    check(math.floor(hw:GetWidth() + 0.5) == 620 and math.floor(hw:GetHeight() + 0.5) == 420, "the window opens at 620x420")
+    hw:ClearAllPoints(); hw:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0) -- clear of the range dropdown
+    pickRange("7 days")
+    check(value(hw.inst, 1) == "2" and plain(hw.info:GetText()):find("7 days", 1, true), "the window should follow the range: " .. value(hw.inst, 1))
+    PG.key("Escape"); tickSeconds(0.2)
+    check(not hw:IsShown(), "Escape should close the helper window")
+    if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
+    AHLedger_ToggleHelper("disenchanting"); tickSeconds(0.2)
+    check(hw:IsShown(), "the key binding should open the window")
+    if hw.CloseButton then click(hw.CloseButton, "helper window close button") else AHLedger_ToggleHelper("disenchanting") end
+    check(not hw:IsShown(), "the close button should close the window")
+    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
+    check(hw:IsShown(), "/fal helpers disenchanting should open the window")
+    PG.slash("/fal helpers disenchanting"); tickSeconds(0.2)
+    check(not hw:IsShown(), "/fal helpers disenchanting again should close it")
+    local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu (helpers)"), "Disenchanting")
+    check(entry, "the minimap menu lacks Disenchanting")
+    if entry then PG.clickFrame(entry); tickSeconds(0.2) end
+    check(hw:IsShown(), "the minimap menu should open the Disenchanting window")
+    UIx.CloseHelperWindow("disenchanting")
+    -- the Disenchant helper's History button
+    if UIx.OpenDisenchant() then
+      tickSeconds(0.3)
+      local dw = UIx.DisenchantFrame()
+      click(dw.history, "Disenchant helper History"); tickSeconds(0.2)
+      check(hw:IsShown(), "History in the Disenchant helper should open the Disenchanting window")
+      UIx.CloseDisenchant()
+    else
+      fail("the Disenchant helper did not open for its History button")
+    end
+    -- the window goes with the helper's module, and the tab shows why it is empty
+    A.Modules.Set("disenchant", false); tickSeconds(0.3)
+    check(not hw:IsShown(), "the Disenchanting window should close with the Disenchant module off")
+    A.UI.OpenPage("helpers"); tickSeconds(0.3)
+    check(view.page == "helpers" and visible(hp.empty) and not visible(hp.popButton), "no helper on: the tab says so, without Pop out")
+    A.Modules.Set("disenchant", true); tickSeconds(0.3)
+  end
+  PG.slash("/fal helpers"); tickSeconds(0.3)
+  check(view.page == "helpers" and visible(de.frame), "/fal helpers should open the Helpers tab")
+  A.Modules.Set("helpers", false); tickSeconds(0.3)
+  check(not visibleButton("Helpers") and view.page ~= "helpers", "Helpers module off: the tab goes")
+  A.Modules.Set("helpers", true); tickSeconds(0.3)
+  check(visibleButton("Helpers"), "Helpers module on: the tab returns")
+  db.destroys, M.FairPrice, UIx.state.char = saved.destroys, saved.fair, saved.char
+  UIx.SetRange(saved.range)
+  win:SetSize(w0, h0)
+  A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
+  checkNoErrors("Helpers")
+end
+
 -- FAL-321, FAL-373: the Shopping list window opens from the minimap menu and works with real clicks: quantity box, unit price,
 -- totals, Search on AH (Auctionator's temporary search), remove, Clear
 do
@@ -10134,7 +10269,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Helpers,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
   -- a stored Goblinomics section falls back to General in Ledger mode
   sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)
