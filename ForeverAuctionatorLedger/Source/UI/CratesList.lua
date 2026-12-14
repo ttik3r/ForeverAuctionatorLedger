@@ -171,7 +171,6 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.rows = rows
     self:Sort()
-    local short = L["%d of %d crates priced, cheapest gold per Favor first. Shift-click: list its fill."]:format(ranked, #rows)
     local status, tips = {}, {}
     if held > 0 then tips[1] = L["You hold %d; Create shopping list puts their fills."]:format(held) end
     local spec = {
@@ -192,7 +191,7 @@ function UI.CreateCratesList(parent, anchor)
         { heading = L["Tips"], rows = tips },
       },
     }
-    return spec, short
+    return spec
   end
 
   function obj:RefreshWrits()
@@ -206,7 +205,6 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.writRows = rows
     self:SortWrits()
-    local short = L["%d of %d writs priced, cheapest gold per rep first. Shift-click: list its items."]:format(priced, #rows)
     local status, tips = {}, {}
     if held > 0 then tips[1] = L["You hold %d; Create shopping list puts their items."]:format(held) end
     local spec = {
@@ -225,7 +223,7 @@ function UI.CreateCratesList(parent, anchor)
         { heading = L["Tips"], rows = tips },
       },
     }
-    return spec, short
+    return spec
   end
 
   function obj:Export()
