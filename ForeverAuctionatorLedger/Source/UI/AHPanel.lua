@@ -14,7 +14,9 @@
 -- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
 -- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper,
 -- Crafts, Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
--- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan).
+-- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan). With the
+-- Sniper module on, it also adds Mass buy (UI/MassBuyPane.lua): an item, a quantity and a price range, bought one press
+-- per purchase step through the Sniper (Ledger/MassBuy.lua).
 -- The tabs are icon tabs down the panel's right edge (spellbook-style, named on hover), Bags first and selected when
 -- the panel first opens; the header over the list names the selected one. A smaller ribbon by the X (with the Shopping
 -- list module) swaps the list for the Ledger's shopping list (Ledger/Shopping.lua) and back (FAL-411): its rows search the
@@ -154,6 +156,7 @@ local TAB_INFO = {
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Merchant's Favor"] },
+  massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
   shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the shopping list in this panel; click again to go back"] },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
@@ -198,14 +201,14 @@ local function addToList(e)
   local name = nameOf(e)
   -- Recent and Undercut rows go on by name; a tool row only with its own entry (max price, quantity)
   local specs = e.specs or { e.spec or (not TOOLS[tab] and name and { searchString = name, isExact = true }) or nil }
-  if #specs == 0 then return A.Print(A.L["nothing to put on a shopping list for %s"]:format(name or A.L["this row"])) end
+  if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
   local list, n, err = listOf(), 0, nil
   for _, spec in ipairs(specs) do
     local ok, why = H.AddToShoppingList(list, spec)
     if ok then n = n + 1 else err = why end
   end
   if n == 0 then return A.Print(A.L["shopping list not saved: %s"]:format(tostring(err))) end
-  A.Print(A.L["%s on the Auctionator shopping list \"%s\""]:format(
+  A.Print(A.L["Added %s to \"%s\""]:format(
     e.specs and A.L["%d materials of %s"]:format(n, name or "?") or (name or "?"), list))
 end
 
@@ -252,7 +255,7 @@ local function rowEnter(self)
   if not e then return end
   local tip = S.Tip(self, "ANCHOR_LEFT")
   if not tip then return end
-  local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
+  local shown = e.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then tip:Title(nameOf(e) or "?") end
   if e.note then tip:Line(e.note, nil, true) end
   local search = e.search and A.L["search the Auction House for %s"]:format(e.what or A.L["its materials"]) or A.L["search the Auction House"]
@@ -330,6 +333,7 @@ local function build()
   f.tabs = {}
   local defs = { { "bags", A.L["Bags"] }, { "recent", A.L["Recent"] }, { "undercut", A.L["Undercut"] } }
   for _, m in ipairs(UI.GOLD_MODES or {}) do defs[#defs + 1] = m end
+  defs[#defs + 1] = { "massbuy", A.L["Mass buy"] }
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   -- the shopping list ribbon: a smaller side tab level with the X
   f.shopTab = newSideTab(f, "shopping", A.L["Shopping list"], SHOP_TAB)
@@ -359,7 +363,7 @@ local function build()
   f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
-    S.Tip(self, "ANCHOR_BOTTOM"):Title(A.L["On: adds the Plan, Sniper, Crafts, Disenchant, Vendor and Crates tabs and the price advice under the post hint."]):Show()
+    S.Tip(self, "ANCHOR_BOTTOM"):Title(A.Mode.ABOUT):Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
@@ -480,6 +484,9 @@ local function build()
   bags.frame:SetAllPoints(f.list)
   bags.frame:Hide()
   f.bags = bags
+  -- Mass buy tab: its order and run (UI/MassBuyPane.lua), Start and Buy next on the bar.
+  f.mass = UI.CreateMassBuyPane(f, bar, BTN_H)
+  f.mass.frame:SetAllPoints(f.list)
   return f
 end
 
@@ -494,6 +501,7 @@ end
 local function tabShown(key, pro)
   if key == "recent" or key == "undercut" then return true end
   if key == "bags" or key == "shopping" then return A.Modules.On(key) end
+  if key == "massbuy" then return pro and A.Modules.On("sniper") end
   return pro and A.Modules.ToolOn(key)
 end
 
@@ -517,8 +525,10 @@ local function applyMode(f)
 end
 
 local function render(f)
-  f.list:SetShown(tab ~= "bags")
+  local mass = tab == "massbuy"
+  f.list:SetShown(tab ~= "bags" and not mass)
   f.bags.frame:SetShown(tab == "bags")
+  f.mass:SetShown(mass)
   local tool = TOOLS[tab]
   local undercut = tab == "undercut" and #f.events > 0 -- Undercut tab: Undercut scan and Cancel undercut under the rows
   f.undercutScanBtn:SetShown(undercut)
@@ -535,7 +545,7 @@ local function render(f)
   local shop = tab == "shopping"
   f.shopSearch:SetShown(shop)
   f.shopClear:SetShown(shop)
-  local bar = tool ~= nil or undercut or shop
+  local bar = tool ~= nil or undercut or shop or mass
   f.toolBar:SetShown(bar)
   if f.listAbove ~= bar then -- a tool tab's rows end above its buttons
     f.listAbove = bar
@@ -547,6 +557,7 @@ local function render(f)
     f.shopClear:SetEnabled(#f.events > 0)
   end
   if tab == "bags" then return f.bags:Render() end
+  if mass then return f.mass:Render() end
   if tool then
     local scan = (tab == "snipe" or tab == "plan") and A.Modules.On("sniper")
     f.scanBtn:SetShown(scan)
@@ -935,14 +946,14 @@ function UI.AHPanelPutList()
   local H = A.History
   if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator shopping lists are not available"]) end
   local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
-  if #specs == 0 then return A.Print(A.L["nothing to put on the shopping list \"%s\""]:format(tool.list)) end
+  if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
   local n, err, st
   if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err, st = H.UpdateShoppingList(tool.list, specs) end
   if not n then return A.Print(A.L["shopping list not saved: %s"]:format(tostring(err))) end
   -- a list shared with the window is updated in place; without DeleteShoppingList what does not fit is skipped
   local left = st and st.skipped or 0
   n = n - left
-  A.Print(A.L["%d %s on the Auctionator shopping list \"%s\"%s"]:format(n, n == 1 and A.L["item"] or A.L["items"], tool.list,
+  A.Print(A.L["List \"%s\": %d items%s"]:format(tool.list, n,
     left > 0 and A.L[" (%d more did not fit; delete the list in Auctionator and try again)"]:format(left) or ""))
 end
 
@@ -1094,6 +1105,15 @@ function UI.ApplyAHPanelScale()
 end
 
 function UI.AHPanelFrame() return panel end
+function UI.AHPanelMassBuyPane() return panel and panel.mass end
+
+-- The menu's Mass buy: the panel on its Mass buy tab with the item (and the quantity, when given) filled in.
+function UI.AHPanelMassBuy(itemID, qty)
+  if not (UI.MassBuyAvailable() and UI.ShowAHPanel()) then return false end
+  panel.mass:Prefill(itemID, qty)
+  pickTab("massbuy")
+  return true
+end
 
 -- The item being posted (nil clears the hint).
 function UI.AHPanelSelect(itemID, link)
