@@ -11,7 +11,7 @@ local U, Q, M, CD = A.Util, A.Query, A.Market, A.Cooldowns
 local EMPTY = L["No profession cooldowns recorded yet.\nOpen each character's profession windows."]
 
 -- parent: the page frame; anchor: the frame the list sits under; a click peeks at the item (UI.PeekItem).
--- Returns { list, frame, rows, Refresh() -> info text, short }.
+-- Returns { list, frame, rows, Refresh() -> help spec, bar line }.
 function UI.CreateCooldownsList(parent, anchor)
   local obj = { rows = {} }
   local function dash() return S.Color("-", "dim") end
@@ -43,7 +43,7 @@ function UI.CreateCooldownsList(parent, anchor)
         tip:Line(L["Cooldown: %s"]:format(CD.Left(r.len)) .. (r.est and (" " .. L["(a guess from the time left when first seen)"]) or ""), nil, true)
       end
       if r.cost and r.net then
-        tip:Line(L["Materials %s, the product sells for %s after the cut"]:format(U.Coins(r.cost, true), U.Coins(r.net, true)), nil, true)
+        tip:Line(L["Materials %s, the product sells for %s"]:format(U.Coins(r.cost, true), U.Coins(r.net, true)), nil, true)
       end
       if r.kind == "unlearned" then
         tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
@@ -55,9 +55,6 @@ function UI.CreateCooldownsList(parent, anchor)
         end
       end
       if not r.profit then tip:Line(r.reason or L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      if r.itemID then
-        tip:Hint("click", L["show its details"])
-      end
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -116,9 +113,21 @@ function UI.CreateCooldownsList(parent, anchor)
     end
     self.rows = rows
     self:Sort()
-    local text = L["%d profession cooldowns, by profit per day (after the %.0f%% cut).\nPer day: what one craft earns over the cooldown's length; ~ is a guess at the length.\nPays back: days of cooldown profit that earn back the price of a recipe none of your characters has learned."]:format(
-      known, U.Cut() * 100)
-    return text, L["%d cooldowns, %d ready."]:format(known, ready)
+    local spec = {
+      title = L["Cooldowns"],
+      intro = L["%d profession cooldowns, by profit per day."]:format(known),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { term = L["Per day"], text = L["what one craft earns over the cooldown's length; ~ is a guess at the length."] },
+          { term = L["Pays back"], text = L["days of cooldown profit to earn back a recipe none of your characters has learned."] },
+          L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
+        } },
+        { heading = L["Clicks"], rows = {
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+    return spec, L["%d cooldowns, %d ready."]:format(known, ready)
   end
 
   return obj

@@ -61,7 +61,7 @@ end
 -- The model of the panel for action a. opts: { now (seconds, default time()), horizon (P.HORIZONS key), ah (the resale AH, for
 -- the trust read now) }. Returns:
 --   listed   units of the item listed on the market it sells on, nil when unknown
---   what     the one sentence of what to do
+--   what     the one line of what to do
 --   prices   { { label, sub (grey source or age, nil = none), copper, neg (a cost: shown with a minus) }, ... }
 --   conf     { level (the plan's: high | medium | low), score (the trust's, nil without trust), trustLevel, label, color,
 --              rated (the plan's level is lower than the trust's), checks = { { status, points, text } } }
@@ -77,7 +77,6 @@ function D.Build(a, opts)
   local gain = a.profit + a.cost                      -- what the sale brings after the cut (all units)
   local sellUnit = (a.sale or gain) / units           -- the price it posts at, before the cut
   local cutPct = (a.sale and a.sale > 0 and a.cut) and a.cut / a.sale * 100 or 0
-  local cutText = string.format("%.0f%%", cutPct)
   local m = { listed = num(a.listed), prices = {}, horizonLabel = hLabel, chance = a.chance, qty = qty, net = a.net,
     each = a.net / qty, ret = a.ret, profit = a.profit }
   local function row(label, sub, copper, neg) m.prices[#m.prices + 1] = { label = label, sub = sub, copper = copper, neg = neg } end
@@ -102,48 +101,27 @@ function D.Build(a, opts)
     row(kind == "flips" and L["Sell at %s"]:format(ahName(a.sellAH)) or L["Resale price"], L["safe 14-day price"], sellUnit)
     cutRow(units)
     deposit()
-    if kind == "flips" then
-      m.what = L["Buy %d at %s for %s each and post them at %s at about %s each: you keep %s each after the %s cut, if they sell within %s."]:format(
-        qty, ahName(a.buyAH), coins(unit), ahName(a.sellAH), coins(sellUnit), coins(a.profit / qty), cutText, hLabel)
-    elseif qty > 1 then
-      m.what = L["Buy %d at %s each and post them again at about %s each: you keep %s each after the %s cut, if they sell within %s."]:format(
-        qty, coins(unit), coins(sellUnit), coins(a.profit / qty), cutText, hLabel)
-    else
-      m.what = L["Buy it at %s and post it again at about %s: you keep %s after the %s cut, if it sells within %s."]:format(
-        coins(unit), coins(sellUnit), coins(a.profit), cutText, hLabel)
-    end
+    m.what = L["Buy %d at %s, post at %s"]:format(qty, coins(unit), coins(sellUnit))
   elseif kind == "craft" or kind == "cooldown" then
     parts()
     row(L["Resale price"], L["the lower of the safe price and today's lowest"], sellUnit)
     cutRow(units)
     deposit()
-    if kind == "craft" then
-      m.what = L["Craft %d and post them at about %s each: you keep %s in all after the %s cut and the materials, if they sell within %s."]:format(
-        qty, coins(sellUnit), coins(a.profit), cutText, hLabel)
-    elseif units > 1 then
-      m.what = L["Craft %d with the ready cooldown and post them at about %s each: you keep %s in all after the %s cut and the materials, if they sell within %s."]:format(
-        units, coins(sellUnit), coins(a.profit), cutText, hLabel)
-    else
-      m.what = L["Craft it with the ready cooldown and post the result at about %s: you keep %s after the %s cut and the materials, if it sells within %s."]:format(
-        coins(sellUnit), coins(a.profit), cutText, hLabel)
-    end
+    m.what = L["Craft %d, post at %s"]:format(kind == "craft" and qty or units, coins(sellUnit))
   elseif kind == "de" then
     parts()
     row(L["Materials sell for"], nil, a.sale or gain)
     cutRow(1)
     deposit()
-    m.what = L["Buy it at %s, disenchant it and post the materials, worth about %s in all: you keep %s after the %s cut, if they sell within %s."]:format(
-      coins(a.cost), coins(a.sale or gain), coins(a.profit), cutText, hLabel)
+    m.what = L["Buy at %s, disenchant, post the materials"]:format(coins(a.cost))
   elseif kind == "vendor" then
     parts()
     row(L["A vendor pays"], nil, gain)
-    m.what = L["Buy it at %s and sell it to a vendor for %s: you keep %s, with no AH cut and no deposit."]:format(
-      coins(a.cost), coins(gain), coins(a.profit))
+    m.what = L["Buy at %s, sell to a vendor at %s"]:format(coins(a.cost), coins(gain))
   elseif kind == "crates" then
     parts()
     row(L["The Favor is worth"], nil, gain)
-    m.what = L["Fill %d crates and turn them in for Merchant's Favor worth %s: you keep %s after the materials and the crates."]:format(
-      qty, coins(gain), coins(a.profit))
+    m.what = L["Fill %d crates, turn them in for Merchant's Favor"]:format(qty)
   end
 
   -- Confidence: the Sniper's trust (a scan listing's and a flip's come with the action) with each check's reason; a

@@ -225,7 +225,8 @@ return function(A, eq, fresh, NOW)
   eq(h.atOrBelow.rate, 1, "hint: cheap tier sells"); near(h.above.rate, 0, "hint: dear tier expires")
   eq(h.above.units, 2, "hint: the cancelled unit is no failure and not counted")
   local text = A.Tooltip.HintText(h)
-  eq(text:find("100%", 1, true) ~= nil and text:find("/1d", 1, true) == nil, true, "hint text shows the tier sale rates")
+  local both = text[2].right .. " " .. text[3].right
+  eq(both:find("100%", 1, true) ~= nil and both:find("/1d", 1, true) == nil, true, "hint text shows the tier sale rates")
 
   -- ## Stays O(records): one build serves every item
   fresh(); db = A.DB.Get(); nextId = 100

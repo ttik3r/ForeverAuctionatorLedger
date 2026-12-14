@@ -170,7 +170,7 @@ function RS.Action(inp)
     deposit = e.depQty > 0 and e.depSum / e.depQty or nil, chance = it.sellChance,
     confidence = it.exposure.confidence, hours = it.exposure.horizon, cut = U.Cut(it.ah) })
   if V and V.best == "vendor" and V.options.ah then
-    return "vendor", L["Vendor %s beats %s expected on the AH after the cut and %s deposit risk"]:format(
+    return "vendor", L["Vendor %s beats %s expected on the AH and %s deposit risk"]:format(
       U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
   end
   if tips(e.long, e.short) then
