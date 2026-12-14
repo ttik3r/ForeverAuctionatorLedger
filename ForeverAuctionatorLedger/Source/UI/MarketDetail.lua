@@ -174,7 +174,7 @@ function UI.CreateMarketDetail(parent, mv)
       if not tip then return end
       tip:Title(t.tip)
       if t.days and self.haveDays and self.haveDays < t.days then
-        tip:Warn(L["Needs %d days of prices; this item has %d, so nothing is drawn yet."]:format(t.days, self.haveDays), true)
+        tip:Warn(L["%d of %d days of prices"]:format(self.haveDays, t.days), true)
       end
       S.ChipHelp(tip, L["line"])
       tip:Show()
@@ -239,10 +239,10 @@ function UI.CreateMarketDetail(parent, mv)
         points, priced = M.Series(H.History(item.key), recs, from, day0, (db.candles or {})[item.key], (db.weeks or {})[item.key])
       end
       series(now - 7 * 86400)
-      local span = L["Showing the last 7 days: %s has under 2 priced days"]
+      local span = L["Last 7 days: %s has under 2 priced days"]
       if priced < 2 then
         series(nil)
-        span = L["Showing all history: %s has under 2 priced days"]
+        span = L["All history: %s has under 2 priced days"]
       end
       if priced >= 2 then
         local label = range()

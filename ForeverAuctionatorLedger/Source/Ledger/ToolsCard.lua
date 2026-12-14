@@ -150,9 +150,9 @@ local function slow(db, now, ctx)
   if R then
     local W = bagWays(R)
     r.posts = W.ah
-    if M.On("disenchant") then add(wayLine("de", A.L["Disenchant"], A.L["%d bag %s worth more as dust"], W.de)) end
-    if M.On("vendor") then add(wayLine("vendor", A.L["Vendor"], A.L["%d bag %s worth more to a vendor"], W.vendor)) end
-    add({ key = "bags", label = A.L["Bags"], text = A.L["In bags at the best way each"], value = W.total > 0 and math.floor(W.total) or nil,
+    if M.On("disenchant") then add(wayLine("de", A.L["Disenchant"], A.L["%d worth more disenchanted"], W.de)) end
+    if M.On("vendor") then add(wayLine("vendor", A.L["Vendor"], A.L["%d worth more to a vendor"], W.vendor)) end
+    add({ key = "bags", label = A.L["Bags"], text = A.L["Bag value"], value = W.total > 0 and math.floor(W.total) or nil,
       target = { page = "bags" } })
   end
   if R and A.Plan and A.Plan.Relists then r.relists = relistCount(db, char, now, ctx) end -- relist advice is the Bags module's

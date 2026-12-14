@@ -36,6 +36,15 @@ local function bagItem(P, id)
   for _, it in ipairs(P.A.SellAdvisor.state.result.items) do if it.itemID == id then return it end end
 end
 
+-- Settings > Tooltips > "Hide the vendor sell price line", ticked or unticked as a player does; checks it took.
+local function hideSellPrice(P, on)
+  P.open("settings")
+  local page = P.view().pages.settings
+  P.click(page.rows.tooltips)
+  P.click({ text = P.A.L["Hide the vendor sell price line"], within = page.scroll })
+  P.eq(P.A.Tooltip.Config().hideSellPrice, on, on and "the game's sell price line is hidden" or "the game's sell price line shows again")
+end
+
 local function other(P)
   P.open("activity")
   P.click(P.view().pages.activity.viewButtons.other)
@@ -265,10 +274,14 @@ return {
       end)
       local function coins(copper) return P.Ids.plain(A.Util.Money(copper)) end
 
+      -- Item tooltips leave the vendor value to the game's own Sell Price line; hiding that line makes the add-on show it.
+      P.step("Hide the game's sell price line, so the add-on's own Vendor rows show")
+      hideSellPrice(P, true)
+
       P.step("Open Bags")
       P.open("bags")
       P.wait(1)
-      P.see("at the best way each")
+      P.see("best way per item")
       P.expect(bagRow(P, BREASTPLATE) == nil, "the breastplate has no sell way yet, so no merchant price puts it under Sell to a vendor")
       P.expect(bagItem(P, BREASTPLATE) == nil, "the bag advice has no vendor value for it")
       P.notSee(coins(SELL[BREASTPLATE] * 4), "the merchant price of the breastplate is nowhere on the Bags tab")
@@ -345,6 +358,18 @@ return {
         P.expect(not tip:find(coins(SELL[LINEN] * 4 * stack), 1, true), "and not at the merchant price", tip)
         P.expect(tip:find("AH beats vendor", 1, true), "the verdict compares the AH with what a vendor pays", tip)
         P.look("Linen Cloth tooltip once the item has loaded")
+      end
+      P.step("Show the game's own sell price line again")
+      hideSellPrice(P, false)
+      P.open("bags")
+      P.wait(1)
+      linen = bagRow(P, LINEN)
+      P.press("hold Shift", PG.setMods, true, false, false)
+      if P.expect(linen, "Linen Cloth is still listed") then
+        hoverItem(P, linen, LINEN, links[LINEN], { guid = guid })
+        tip = P.tooltip() or ""
+        P.expect(tip:find("Stack of " .. stack, 1, true), "the stack line shows", tip)
+        P.expect(not tip:find("Vendor ", 1, true), "the add-on leaves the vendor value to the game's own Sell Price line", tip)
       end
       C_Item.GetItemLocation, C_Item.GetStackCount = nil, nil
       P.press("release Shift", PG.setMods, false, false, false)
