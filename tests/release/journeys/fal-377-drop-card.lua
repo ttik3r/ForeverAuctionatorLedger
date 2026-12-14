@@ -20,14 +20,23 @@ local function lootClient(P)
     GetNumLootItems = function() return #win.items end
     GetLootSlotType = function() return 1 end
     GetLootSourceInfo = function() return win.guid, 1 end
-    GetLootSlotLink = function(i) local id = win.items[i][1]; return ("|cffffffff|Hitem:%d::::::::::::::|h[%s]|h|r"):format(id, C_Item.GetItemNameByID(id)) end
+    GetLootSlotLink = function(i) return win.link(win.items[i][1]) end
     GetLootSlotInfo = function(i) return nil, C_Item.GetItemNameByID(win.items[i][1]), win.items[i][2] end
   end)
-  return function(n, items)
+  win.link = function(id) return ("|cffffffff|Hitem:%d::::::::::::::|h[%s]|h|r"):format(id, C_Item.GetItemNameByID(id)) end
+  -- someoneElse: in a group another player wins the slots; the window clears them with no "You receive loot" line
+  return function(n, items, someoneElse)
     win.zone, win.mob, win.items = "Stranglethorn Vale", MERC, items
     win.guid = "Creature-0-0-0-0-2977-" .. n
     P.event("LOOT_READY")
-    for i = 1, #items do P.event("LOOT_SLOT_CLEARED", i) end
+    for i, it in ipairs(items) do
+      P.event("LOOT_SLOT_CLEARED", i)
+      if not someoneElse then
+        local line = it[2] > 1 and (LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d."):format(win.link(it[1]), it[2])
+          or (LOOT_ITEM_SELF or "You receive loot: %s."):format(win.link(it[1]))
+        P.event("CHAT_MSG_LOOT", line)
+      end
+    end
     P.event("LOOT_CLOSED")
     P.wait(1)
   end
@@ -76,6 +85,10 @@ return {
     P.eq(list[1].detail, P.Ids.plain(("Worth %s · from %s"):format(U.Coins(3 * ruby), MERC)), "the line under it: its worth and the mob")
     closeAll(P)
 
+    P.step("in a group, three Star Rubies another player wins: no card")
+    loot(3, { { RUBY, 3 } }, true)
+    P.eq(#cards(P), 0, "a slot with no loot line of the player's pops no card")
+
     P.step("Settings > Chat & alerts > Drops: the amount set to 1g lets one ruby through")
     P.open("settings")
     local page = P.view().pages.settings
@@ -84,7 +97,7 @@ return {
     P.see(L["Card when you loot a valuable drop"], "the drop card switch")
     P.choose(page.keys.alertDropMin.control, P.Ids.plain(U.CoinsShort(10000)))
     P.eq(P.db().settings.alertDropMin, 10000, "1g is saved")
-    loot(3, { { RUBY, 1 }, { RUNECLOTH, 2 } })
+    loot(4, { { RUBY, 1 }, { RUNECLOTH, 2 } })
     list = cards(P)
     P.expect(#list == 1 and list[1].detail == P.Ids.plain(("Worth %s · from %s"):format(U.Coins(ruby), MERC)),
       "one ruby now pops a card, the cloth still none", list[1] and list[1].detail)
@@ -93,7 +106,8 @@ return {
     P.step("the switch off: three rubies pop no card")
     P.click(P.find({ text = L["Card when you loot a valuable drop"], within = page.scroll }).f)
     P.eq(P.db().settings.alertDrop, false, "the switch is saved off")
-    loot(4, { { RUBY, 3 } })
+    P.expect(not page.keys.alertDropMin.control:IsEnabled(), "the amount is greyed out while the switch is off")
+    loot(5, { { RUBY, 3 } })
     P.eq(#cards(P), 0, "no card with the switch off")
     P.look("Settings > Chat & alerts > Drops")
   end,

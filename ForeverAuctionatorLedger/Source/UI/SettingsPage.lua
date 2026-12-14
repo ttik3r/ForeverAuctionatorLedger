@@ -1246,7 +1246,8 @@ local function buildSections(add, page)
       a:key("alertDrop"):check(L["Card when you loot a valuable drop"],
         function() return AL.Enabled(st(), "drop") end, function(v) st().alertDrop = v and true or false end, nil, true)
       a:key("alertDropMin"):dropdown(L["Valuable from"], choices(AL.DROP_MINS, A.Util.CoinsShort),
-        function() return AL.DropMin(st()) end, function(v) st().alertDropMin = v end, A.Util.CoinsShort)
+        function() return AL.DropMin(st()) end, function(v) st().alertDropMin = v end, A.Util.CoinsShort,
+        function() return AL.Enabled(st(), "drop") end)
       a:help(L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."])
       a:head(L["Deals"])
       a:needs("sniper", function(o)

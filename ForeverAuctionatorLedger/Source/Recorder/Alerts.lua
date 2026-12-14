@@ -174,8 +174,10 @@ function AL.DropCard(rec, value)
     detail = mob and L["Worth %s · from %s"]:format(U.Coins(value), mob) or L["Worth %s"]:format(U.Coins(value)) }
 end
 
+-- A loot record the player got (Recorder/Capture.lua: a chat line confirms it): a card when it is worth DropMin or more.
+-- Loot from an item (disenchant, prospect, mill, an opened box) is no drop.
 function AL.OnLoot(rec)
-  if not (A.DB.ready and type(rec) == "table" and type(rec.itemID) == "number") then return end
+  if not (A.DB.ready and type(rec) == "table" and type(rec.itemID) == "number") or rec.source == "item" then return end
   local s = settings()
   if not AL.Enabled(s, "drop") then return end
   local value = A.Farming.Pricer(A.DB.Get(), time())(rec.itemID, rec.vk) * (type(rec.qty) == "number" and rec.qty or 1)

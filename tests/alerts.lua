@@ -238,6 +238,8 @@ return function(A, eq, fresh, NOW)
   eq(cards[2] and cards[2].detail, ("Worth %s"):format(U.Coins(120000)), "drop: no AH value: its vendor price")
   AL.OnLoot({ itemID = 2589, qty = 1, source = "mob" })
   eq(#cards, 2, "drop: no price at all: no card")
+  AL.OnLoot({ itemID = 7910, qty = 1, source = "item" })
+  eq(#cards, 2, "drop: loot from an item (disenchant, prospect, an opened box) is no drop")
   reset()
   s = A.DB.Get().settings
   s.alertDropMin = 10000

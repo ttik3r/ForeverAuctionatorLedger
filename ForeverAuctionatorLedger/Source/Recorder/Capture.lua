@@ -112,7 +112,15 @@ local function onGatherCast(_, unit, _, spellID)
   if kind then lastCast = { kind = kind, t = now() } end
 end
 
-local function addLoot(rec)
+-- A valuable drop's card (Alerts.OnLoot), for loot a chat line confirms the player got. An error there is logged and
+-- never stops the recording: flushLoot records the rest of its batch.
+local function cardLoot(rec)
+  local ok, err = pcall(A.Alerts.OnLoot, rec)
+  if not ok then A.LogError("OnLoot", err) end
+end
+
+-- confirmed: the player's chat line came with the loot (Loot.NewTracker), so it is a card's.
+local function addLoot(rec, confirmed)
   local d = db()
   if not (d and rec) then return end
   rec.t, rec.char = time(), U.Char()
@@ -120,7 +128,7 @@ local function addLoot(rec)
   table.insert(d.loot, rec)
   touch()
   A.Data.OtherChanged()
-  A.Alerts.OnLoot(rec) -- a valuable drop's card
+  if confirmed then cardLoot(rec) end
 end
 
 -- Readable, non-empty text from a client function (zone names), or nil.
@@ -231,7 +239,7 @@ local function onSlotCleared(_, slot)
 end
 
 local function flushLoot()
-  for _, rec in ipairs(tracker:Flush(now())) do addLoot(rec) end
+  for _, rec in ipairs(tracker:Flush(now())) do addLoot(rec, true) end
 end
 
 local function onChatLoot(_, msg)
@@ -242,9 +250,10 @@ local function onChatLoot(_, msg)
   -- The gather kind only comes from the window this line belongs to: open now, or closed within Loot.WINDOW.
   local tied = fresh and (windowOpen or (lastCloseT and now() - lastCloseT <= A.Loot.WINDOW))
   -- no slot to read: the zone is the one at record time
-  tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
+  local rec = tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
     { zone = textOf(GetRealZoneText, "loot zone"), subzone = textOf(GetSubZoneText, "loot subzone"),
       gather = gatherOf(id, tied and src or nil, tied and lastFishing or false, tied and lastWinCast or nil), vk = versionOf(link) })
+  if rec then cardLoot(rec) end -- the slot this line confirms was recorded first
   after(A.Loot.WINDOW + 0.2, flushLoot)
 end
 
