@@ -54,8 +54,11 @@ function Checks:chat(where)
     local line = Ids.plain(list[i])
     local l = line:lower()
     if not l:find("^>") and not l:find("%[playground%]") then
-      for _, w in ipairs(Checks.ERROR_WORDS) do
-        if l:find(w, 1, true) then self.emit("addon-error", "fail", where, line); break end
+      -- a /fal help line ("/fal bug: informar de un error") describes a command; it reports nothing
+      if not l:find("^ahledger:%s+/fal[^:]*: ") then
+        for _, w in ipairs(Checks.ERROR_WORDS) do
+          if l:find(w, 1, true) then self.emit("addon-error", "fail", where, line); break end
+        end
       end
       self:scanText(where, line, "chat")
     end
@@ -155,13 +158,9 @@ end
 local Scan
 function Checks:layout(where, roots)
   Scan = Scan or dofile("tests/layout_scan.lua")
-  -- the item names a row may abbreviate (its tooltip has them): the generated items, and on real saves the items the
-  -- saves name (PG.itemNames), as tests/layout_scan.lua's own collector reads them
-  self.names = self.names or {}
-  if not next(self.names) then
-    for _, it in pairs(self.PG.data.byId or {}) do if it.name then self.names[it.name] = true end end
-    for _, it in pairs(self.PG.itemNames or {}) do if it.name then self.names[it.name] = true end end
-  end
+  -- the names a row may abbreviate (its tooltip has them), as real_smoke's sweep reads them: the items, and the
+  -- characters and other names of AHLEDGER_DB (a long character name in the Ledger's Net worth rows)
+  self.names = self.names or Scan.names(self.PG)
   for _, f in ipairs(Scan.findings(self.PG, roots, self.names, false)) do
     self.emit("layout", "fail", where, f[1] .. " " .. f[2] .. (f[3] ~= "" and (" / " .. f[3]) or "") .. (f.label and ("  " .. f.label) or ""))
   end
