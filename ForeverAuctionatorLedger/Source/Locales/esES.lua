@@ -3165,7 +3165,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   -- Ledger/MassBuy.lua, UI/MassBuyPane.lua (FAL-489)
   L["%d in range from %s"] = "%d en rango desde %s"
   L["Bought %d for %s."] = "Comprados %d por %s."
-  L["Bought %d of %d for %s"] = "Comprados %d de %d por %s"
+  L["%s: bought %d of %d for %s"] = "%s: comprados %d de %d por %s"
+  L["Waiting for the answer to an earlier purchase."] = "Esperando la respuesta a una compra anterior."
   L["Buy %d"] = "Comprar %d"
   L["Bulk buy within a price range"] = "Por lotes, con precio tope"
   L["Buy next"] = "Comprar siguiente"

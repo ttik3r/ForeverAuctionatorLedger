@@ -12,13 +12,14 @@
 --                    purchase, or Sniper.Confirm of the armed one. ok, why[, info]: why "ask" with info = Sniper.AskInfo
 --                    (the panel opens the Sniper's confirmation window; its Buy button is the only press that pays)
 --   WheelPress(d)    a wheel tick: up = Press, but a confirm only after Sniper.WHEEL_PAUSE with no tick; down does nothing
---   Next(run)        pure: the purchase the next press starts, { qty, unit, cost[, auctionID, buyout, link, index] } or nil.
+--   Next(run)        the purchase the next press starts, { qty, unit, cost[, auctionID, buyout, link, index] } or nil.
 --                    Commodity: min(left, units in range) at the average of the cheapest ones; item: the cheapest listing
---                    in range that is not bigger than what is left
+--                    in range that is not bigger than what is left. Left is the target less what is bought and less the
+--                    units of the run's late purchases
 --   Stop()           ends the run; an unsent purchase of it is cancelled
 --   Status()         { active, itemID, link, target, bought, spent, min, max, commodity, step ("search" | "buy" |
---                    "confirm" | "waiting" | "sent" | nil), next, quote, inRange, cheapest, listings, ended ("target" |
---                    "none" | "stopped"), note, bad } or { active = false }
+--                    "confirm" | "waiting" | "sent" | "held" (late purchases cover what is left) | nil), next, quote,
+--                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), note, bad } or { active = false }
 --   EndText(st)      how the run ended, in words
 --   Busy()           a Mass buy search waits for its answer (Sniper.Step and UndercutScan.Press hold theirs)
 --   OnUpdate(fn)     fn(kind) on every change; returns the remover
@@ -33,13 +34,18 @@ MB.MAX_QTY = A.Shopping.MAX_QTY -- 9999
 MB.MAX_ROWS = 200      -- listings read per search
 MB.SEARCH_TIMEOUT = 8  -- seconds before an unanswered search is given up (on the next press)
 MB.STALE = 60          -- seconds the listings of a search are used before a press searches again
+MB.LATE_KEEP = 120     -- seconds after it was sent that a purchase with no answer still counts when it goes through
+MB.ERROR_KEEP = 10     -- seconds a bid the AH answered with an error still counts when its BID_PLACED comes after all
 
 -- run: { itemID, link, target, min, max, bought, spent, commodity, key, listings = { { unit, qty, auctionID, buyout, link } }
 --        cheapest first, searchedAt, awaiting (now() of the unanswered search), throttled, inflight, ended, note, bad }
 -- inflight: the purchase this run started { run, kind, itemID, auctionID, qty, t, prevSent, prevReject, armedAt, sent,
 --           sentAt, unitPrice, totalPrice }
 local run
-local late -- a sent purchase given up on (SENT_TIMEOUT, AH closed): its answer still counts
+-- late: sent purchases the run stopped waiting on (no answer after Sniper.SENT_TIMEOUT, AH closed, an AH error for a
+-- bid), oldest first. Until keepUntil a success still counts, so their units are held back from what is left: a target
+-- of 1 never gets a second purchase while the first may still go through. After that they are forgotten.
+local late = {}
 local lastWheel
 local callbacks = {}
 
@@ -54,7 +60,39 @@ function MB.OnUpdate(fn)
   end
 end
 
-function MB.Clear() run, late, lastWheel = nil, nil, nil end
+function MB.Clear() run, late, lastWheel = nil, {}, nil end
+
+local function goLate(f, keepUntil)
+  f.keepUntil = keepUntil
+  late[#late + 1] = f
+end
+
+local function unlate(f)
+  for i, l in ipairs(late) do if l == f then table.remove(late, i); return end end
+end
+
+-- Forgets late purchases past their keepUntil.
+local function prune()
+  local t = now()
+  for i = #late, 1, -1 do if t > late[i].keepUntil then table.remove(late, i) end end
+end
+
+-- Units of the run's late purchases that may still go through.
+local function owed(r)
+  prune()
+  local q = 0
+  for _, f in ipairs(late) do if f.run == r then q = q + (f.qty or 0) end end
+  return q
+end
+
+-- The oldest late purchase that ok(f) accepts, taken off the list.
+local function takeLate(ok)
+  prune()
+  for i, f in ipairs(late) do if ok(f) then table.remove(late, i); return f end end
+end
+
+-- What the run may still start: the target less what is bought and less its late purchases.
+local function free(r) return r.target - r.bought - owed(r) end
 
 -- The run's note: what the last press or answer did (bad: it is why nothing happened). Returns ok, text for Press.
 local function note(text, bad)
@@ -78,7 +116,7 @@ function MB.Validate(form)
 end
 
 function MB.Next(r)
-  local left = (r and r.target or 0) - (r and r.bought or 0)
+  local left = (r and r.target or 0) - (r and r.bought or 0) - (r and owed(r) or 0)
   if left <= 0 or not r.listings then return nil end
   if r.commodity then
     local qty, cost = 0, 0
@@ -172,7 +210,7 @@ local function credit(f)
 end
 
 local function failed(f, why)
-  if late == f then late = nil end
+  unlate(f)
   if run and run.inflight == f then
     run.inflight, run.listings = nil, nil
     run.note, run.bad = why, true
@@ -185,7 +223,7 @@ local function dropInflight()
   local f = run and run.inflight
   if not f then return end
   run.inflight = nil
-  if f.sent then late = f; return end
+  if f.sent then goLate(f, f.sentAt + MB.LATE_KEEP); return end
   local p = A.Sniper.Pending()
   if p and p.status ~= "sent" and p.kind == f.kind and p.itemID == f.itemID and (f.kind ~= "item" or p.auctionID == f.auctionID) then
     A.Sniper.CancelPurchase()
@@ -234,7 +272,8 @@ function MB.Press()
   if f then
     if f.sent then
       if now() - f.sentAt < A.Sniper.SENT_TIMEOUT then return note(L["purchase in progress"], true) end
-      r.inflight, late = nil, f
+      r.inflight = nil
+      goLate(f, f.sentAt + MB.LATE_KEEP)
       return note(L["no answer to the purchase yet, it may still go through"], true)
     end
     local p = A.Sniper.Pending()
@@ -247,6 +286,7 @@ function MB.Press()
     end
     return note(L["waiting for the price"], true)
   end
+  if free(r) <= 0 then return note(L["Waiting for the answer to an earlier purchase."], true) end
   if r.awaiting then
     if now() - r.awaiting < MB.SEARCH_TIMEOUT then return note(L["waiting for results"], true) end
     r.awaiting = nil -- unanswered: this press searches again
@@ -290,6 +330,7 @@ function MB.Status()
     if f.sent then step = "sent"
     elseif p and p.status == "confirm" then step, quote = "confirm", { qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice }
     else step = "waiting" end
+  elseif free(r) <= 0 then step = "held"
   elseif r.awaiting and now() - r.awaiting < MB.SEARCH_TIMEOUT then step = "waiting"
   elseif r.ended == "none" or not n or now() - (r.searchedAt or 0) >= MB.STALE then step = "search"
   else step = "buy" end
@@ -299,7 +340,8 @@ function MB.Status()
     note = r.note, bad = r.bad }
 end
 
--- The awaited search's listings in range from other sellers, cheapest first.
+-- The awaited search's listings in range from other sellers, cheapest first. An item listing is in range by its exact
+-- price (buyout against min and max times its stack), as the Sniper's re-check compares it.
 local function read(r, commodity, itemKey)
   local out = {}
   if commodity then
@@ -320,7 +362,7 @@ local function read(r, commodity, itemKey)
         local own = row.containsOwnerItem == true or (type(row.owners) == "table" and row.owners[1] == "player")
         local buyout, qty = tonumber(row.buyoutAmount), math.max(1, tonumber(row.quantity) or 1)
         local unit = buyout and math.floor(buyout / qty)
-        if not own and row.auctionID and isMoney(buyout) and unit >= r.min and unit <= r.max then
+        if not own and row.auctionID and isMoney(buyout) and buyout >= r.min * qty and buyout <= r.max * qty then
           out[#out + 1] = { unit = unit, qty = qty, auctionID = row.auctionID, buyout = buyout, link = row.itemLink }
         end
       end
@@ -338,7 +380,7 @@ local function answered(itemID, commodity, itemKey)
   if not (r and r.awaiting and r.itemID == itemID) then return end
   r.awaiting, r.commodity, r.searchedAt = nil, commodity, now()
   r.listings = read(r, commodity, type(itemKey) == "table" and itemKey or r.key)
-  if not MB.Next(r) then r.ended, r.note, r.bad = "none", nil, nil
+  if free(r) > 0 and not MB.Next(r) then r.ended, r.note, r.bad = "none", nil, nil
   else r.note, r.bad = nil, nil end
   fire("results")
 end
@@ -371,28 +413,26 @@ A.Events.Register("AUCTION_HOUSE_CLOSED", function()
   fire("closed")
 end)
 
--- The purchase answers. A sent commodity purchase is answered in send order: a given-up one (late) first.
+-- The purchase answers. A sent commodity purchase is answered in send order: a late one first.
+local function isCommodity(f) return f.kind == "commodity" end
+
 A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
   sync()
-  local f = run and run.inflight
-  if late and late.kind == "commodity" then f = late; late = nil
-  elseif not (f and f.sent and f.kind == "commodity") then return end
-  credit(f)
+  local f = takeLate(isCommodity) or run and run.inflight
+  if f and (f.keepUntil or f.sent) and f.kind == "commodity" then credit(f) end
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
   sync()
-  local f = run and run.inflight
-  if late and late.kind == "commodity" then f = late
-  elseif not (f and f.sent and f.kind == "commodity") then return end
-  failed(f, L["The purchase failed: nothing was bought."])
+  local f = takeLate(isCommodity) or run and run.inflight
+  if f and (f.keepUntil or f.sent) and f.kind == "commodity" then failed(f, L["The purchase failed: nothing was bought."]) end
 end)
 
 local function itemSent(match)
   sync()
   local f = run and run.inflight
   if f and f.sent and f.kind == "item" and match(f) then return f end
-  if late and late.kind == "item" and match(late) then local l = late; late = nil; return l end
+  return takeLate(function(l) return l.kind == "item" and match(l) end)
 end
 
 A.Events.Register("BID_PLACED", function(_, auctionID)
@@ -405,11 +445,17 @@ A.Events.Register("ITEM_PURCHASED", function(_, itemID)
   if f then credit(f) end
 end)
 
--- The server refused a sent bid (not enough money, already sold, ...); an error long after the bid is not about it.
+-- The server answered a sent bid with an error (not enough money, already sold, ...): the bid is given up, but for
+-- ERROR_KEEP it stays late, its units held back, as the error may be about something else and its BID_PLACED may still
+-- come. An error long after the bid is not about it.
 A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", function()
-  local f = run and run.inflight
+  local r = run
+  local f = r and r.inflight
   if f and f.sent and f.kind == "item" and now() - f.sentAt <= MB.SEARCH_TIMEOUT then
-    failed(f, L["The Auction House refused the purchase: nothing was bought."])
+    r.inflight, r.listings = nil, nil
+    goLate(f, now() + MB.ERROR_KEEP)
+    r.note, r.bad = L["The Auction House refused the purchase: nothing was bought."], true
+    fire("failed")
   end
 end)
 

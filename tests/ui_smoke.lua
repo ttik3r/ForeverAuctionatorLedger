@@ -8940,10 +8940,11 @@ do
     check(starts == 1 and confirms == 0 and m.buyBtn:GetText() == "Confirm 10", "the first Buy next should quote 10: " .. tostring(m.buyBtn:GetText()))
     tickSeconds(2)
     check(confirms == 0, "Mass buy confirmed without a click")
+    m.itemBox:SetText("Wool Cloth") -- an edit after Start changes nothing the run buys; the progress names the run's item
     click(m.buyBtn, "Mass buy Buy next (confirm)"); tickSeconds(1)
     checkNoErrors("mass buy confirm")
     check(confirms == 1, "the second Buy next should confirm")
-    check((m.prog:GetText() or ""):match("^Bought 10 of 10 for") and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
+    check((m.prog:GetText() or ""):match("^Linen Cloth: bought 10 of 10 for") and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
     check((m.state:GetText() or ""):find("Done: bought 10", 1, true), "the run should end at the target: " .. tostring(m.state:GetText()))
     check(m.startBtn:GetText() == "Start" and not m.buyBtn:IsEnabled(), "a finished run: Start again, Buy next off")
     api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase = realStart, realConfirm

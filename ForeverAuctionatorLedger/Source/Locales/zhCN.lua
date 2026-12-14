@@ -3165,7 +3165,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   -- Ledger/MassBuy.lua, UI/MassBuyPane.lua (FAL-489)
   L["%d in range from %s"] = "范围内 %d 个，最低 %s"
   L["Bought %d for %s."] = "已购买 %d 个，花费 %s。"
-  L["Bought %d of %d for %s"] = "已购买 %d / %d，花费 %s"
+  L["%s: bought %d of %d for %s"] = "%s：已购买 %d / %d，花费 %s"
+  L["Waiting for the answer to an earlier purchase."] = "正在等待之前一次购买的结果。"
   L["Buy %d"] = "购买 %d"
   L["Bulk buy within a price range"] = "按价格范围批量购买"
   L["Buy next"] = "购买下一个"

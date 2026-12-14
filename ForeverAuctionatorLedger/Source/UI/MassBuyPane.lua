@@ -208,9 +208,11 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
     startBtn:SetText(st.active and L["Stop"] or L["Start"])
     startBtn:SetEnabled(st.active or ready)
     buyBtn:SetText(buyLabel(st))
+    -- held stays pressable: its hold ends on time, with no event to redraw the button
     buyBtn:SetEnabled(ready and st.step ~= nil and st.step ~= "waiting" and st.step ~= "sent")
-    if st.itemID then
-      prog:SetText(L["Bought %d of %d for %s"]:format(st.bought, st.target, U.CoinsShort(st.spent)))
+    if st.itemID then -- the run's item, which the Item box may no longer show
+      local name = (st.link and U.NameFromLink(st.link)) or A.Market.NameOf(st.itemID) or tostring(st.itemID)
+      prog:SetText(L["%s: bought %d of %d for %s"]:format(name, st.bought, st.target, U.CoinsShort(st.spent)))
     else
       prog:SetText("")
     end
@@ -222,6 +224,8 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
         text, color = st.note, st.bad and "|cffff6060" or "|cffffffff"
       elseif st.step == "buy" then
         text, color = L["Next: buy %d at about %s each."]:format(st.next.qty, U.CoinsShort(st.next.unit)), "|cffffffff"
+      elseif st.step == "held" then
+        text, color = L["Waiting for the answer to an earlier purchase."], "|cffffffff"
       elseif not st.itemID then
         text, color = L["Set the item, quantity and price range, then press Start."], "|cffffffff"
       end

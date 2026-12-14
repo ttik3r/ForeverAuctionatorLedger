@@ -35,7 +35,8 @@ return function(A, eq, fresh, NOW)
   local clock = NOW
   time = function() return clock end
   GetTime = function() return clock end
-  GetMoney = function() return 10000000 end
+  local gold, freeSlots = 10000000, 16
+  GetMoney = function() return gold end
   local calls, rows = {}, {}
   local function ncalls(prefix) local c = 0; for _, x in ipairs(calls) do if x:find(prefix, 1, true) == 1 then c = c + 1 end end; return c end
   local function last() return calls[#calls] end
@@ -55,7 +56,7 @@ return function(A, eq, fresh, NOW)
   Enum = { AuctionHouseSortOrder = { Price = 4 } }
   NUM_BAG_SLOTS = 1
   C_Container = {
-    GetContainerNumFreeSlots = function() return 16, 0 end,
+    GetContainerNumFreeSlots = function() return freeSlots, 0 end,
     GetContainerNumSlots = function() return 16 end,
     GetContainerItemInfo = function() return nil end,
   }
@@ -194,6 +195,111 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("BID_PLACED", 2)
   st = MB.Status(); eq(st.bought, 5, "5 bought"); eq(st.ended, "target", "done")
   eq(ncalls("bid:4"), 0, "the listing bigger than the order is never bought")
+
+  -- an item listing is in range by its exact price: 1001 for 10 at max 100 is 100.1 each, which the Sniper's re-check
+  -- refuses, so it is never offered (it would be searched, bought, refused and searched again forever)
+  local function itemRun(id, qty, max, list, min)
+    reset()
+    MB.Start({ itemID = id, qty = qty, min = min, max = max })
+    rows[id] = list
+    itemAnswer(id)
+  end
+  itemRun(400, 10, 100, { { buyoutAmount = 1001, quantity = 10, auctionID = 11 }, { buyoutAmount = 1000, quantity = 10, auctionID = 12 },
+    { buyoutAmount = 1999, quantity = 20, auctionID = 13 } }, 100)
+  st = MB.Status()
+  eq(#st.listings, 1, "exact price: 100.1 each is over max 100, 99.95 under min 100"); eq(st.next.auctionID, 12, "the one at exactly 100")
+  MB.Press(); itemAnswer(400)
+  eq(MB.Status().step, "confirm", "the re-check accepts it"); MB.Press()
+  eq(last(), "bid:12:1000", "bought at its exact price"); eq(ncalls("search"), 2, "one search and one re-check, no loop")
+  A.Events.Dispatch("BID_PLACED", 12)
+  eq(MB.Status().ended, "target", "done"); eq(ncalls("bid:11"), 0, "the 100.1 listing is never bought")
+
+  -- the price went over max at the re-check: the purchase is cancelled, never offered; the next search leaves it out
+  itemRun(401, 1, 100, { { buyoutAmount = 100, quantity = 1, auctionID = 21 } })
+  MB.Press()
+  rows[401] = { { buyoutAmount = 150, quantity = 1, auctionID = 21 } }
+  itemAnswer(401)
+  st = MB.Status()
+  eq(SN.Pending(), nil, "re-check over max: the purchase is dropped"); eq(ncalls("bid"), 0, "re-check over max: no bid")
+  eq(st.bad, true, "re-check over max: says why"); eq(st.note:find("max", 1, true) ~= nil, true, "re-check over max: names the max")
+  eq(st.step, "search", "re-check over max: the next press searches")
+  MB.Press(); itemAnswer(401)
+  eq(MB.Status().ended, "none", "the dearer listing is out of range: the run ends"); eq(ncalls("bid"), 0, "still no bid")
+
+  -- the listing turned out to be the player's own at the re-check: not bought, the next press goes to the next listing
+  itemRun(402, 2, 100, { { buyoutAmount = 100, quantity = 1, auctionID = 31 }, { buyoutAmount = 100, quantity = 1, auctionID = 32 } })
+  MB.Press()
+  rows[402][1].containsOwnerItem = true
+  itemAnswer(402)
+  st = MB.Status()
+  eq(SN.Pending(), nil, "own auction: dropped"); eq(ncalls("bid"), 0, "own auction: no bid"); eq(st.bought, 0, "own auction: nothing counted")
+  eq(st.bad, true, "own auction: says why"); eq(st.step, "buy", "own auction: the next listing is next")
+  MB.Press(); itemAnswer(402); MB.Press()
+  eq(last(), "bid:32:100", "own auction: the next press buys the other listing")
+
+  -- the Sniper's gold and bag guards hold a Mass buy: nothing is searched or bid, the note says why
+  itemRun(403, 1, 100, { { buyoutAmount = 100, quantity = 1, auctionID = 41 } })
+  gold = 50
+  local n0 = #calls
+  ok = MB.Press()
+  st = MB.Status()
+  eq(ok, false, "can't afford: refused"); eq(#calls, n0, "can't afford: no search, no bid")
+  eq(st.bad, true, "can't afford: bad"); eq(st.note:find("costs", 1, true) ~= nil, true, "can't afford: names the cost")
+  eq(st.step, "buy", "can't afford: the listing stays for a later press")
+  gold = 10000000
+  freeSlots = 0
+  ok = MB.Press()
+  st = MB.Status()
+  eq(ok, false, "full bags: refused"); eq(#calls, n0, "full bags: no search, no bid")
+  eq(st.note:find("bag slot", 1, true) ~= nil, true, "full bags: names the bag slots")
+  freeSlots = 16
+  MB.Press(); itemAnswer(403); MB.Press()
+  eq(last(), "bid:41:100", "with gold and room the same listing is bought")
+
+  -- a bid with no answer after Sniper.SENT_TIMEOUT goes late: its unit is held back, so a target of 1 never bids twice,
+  -- and its BID_PLACED still counts; once LATE_KEEP passes it is forgotten and no longer counts
+  local two = function() return { { buyoutAmount = 100, quantity = 1, auctionID = 51 }, { buyoutAmount = 100, quantity = 1, auctionID = 52 } } end
+  itemRun(404, 1, 100, two())
+  MB.Press(); itemAnswer(404); MB.Press()
+  eq(last(), "bid:51:100", "late: the first bid")
+  clock = clock + SN.SENT_TIMEOUT + 1
+  eq((MB.Press()), false, "late: the press after the timeout gives up waiting")
+  eq(MB.Status().step, "held", "late: what is left is held for it")
+  n0 = #calls
+  ok = MB.Press()
+  eq(ok, false, "late: a press is held"); eq(#calls, n0, "late: no search, no second bid")
+  eq(MB.Status().note, A.L["Waiting for the answer to an earlier purchase."], "late: says it waits")
+  A.Events.Dispatch("BID_PLACED", 51)
+  st = MB.Status()
+  eq(st.bought, 1, "late: its success counts"); eq(st.ended, "target", "late: the target is met with one bid")
+  eq(ncalls("bid"), 1, "late: never a second bid")
+  itemRun(404, 1, 100, two())
+  MB.Press(); itemAnswer(404); MB.Press()
+  clock = clock + SN.SENT_TIMEOUT + 1; MB.Press()
+  clock = clock + MB.LATE_KEEP
+  eq(MB.Status().step, "search", "late, forgotten: what is left is free again")
+  A.Events.Dispatch("BID_PLACED", 51)
+  eq(MB.Status().bought, 0, "late, forgotten: an answer after LATE_KEEP no longer counts")
+
+  -- an AH error right after a bid: the bid stays late for ERROR_KEEP, so a BID_PLACED after the error still counts and
+  -- no second bid goes out meanwhile
+  itemRun(405, 1, 100, two())
+  MB.Press(); itemAnswer(405); MB.Press()
+  eq(last(), "bid:51:100", "error: the bid")
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 10)
+  st = MB.Status()
+  eq(st.bad, true, "error: says so"); eq(st.step, "held", "error: the unit is held")
+  n0 = #calls
+  MB.Press(); eq(#calls, n0, "error: no search, no second bid while held")
+  A.Events.Dispatch("BID_PLACED", 51)
+  st = MB.Status()
+  eq(st.bought, 1, "error then success: counted"); eq(st.ended, "target", "error then success: done"); eq(ncalls("bid"), 1, "one bid")
+  itemRun(405, 1, 100, two())
+  MB.Press(); itemAnswer(405); MB.Press()
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 10)
+  clock = clock + MB.ERROR_KEEP + 1
+  n0 = ncalls("search")
+  MB.Press(); eq(ncalls("search"), n0 + 1, "error, window over: the press searches for the next listing")
 
   -- a pending Sniper purchase of something else holds the press
   reset()

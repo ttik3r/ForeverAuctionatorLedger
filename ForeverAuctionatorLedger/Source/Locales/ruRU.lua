@@ -3165,7 +3165,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   -- Ledger/MassBuy.lua, UI/MassBuyPane.lua (FAL-489)
   L["%d in range from %s"] = "%d в диапазоне, от %s"
   L["Bought %d for %s."] = "Куплено %d за %s."
-  L["Bought %d of %d for %s"] = "Куплено %d из %d за %s"
+  L["%s: bought %d of %d for %s"] = "%s: куплено %d из %d за %s"
+  L["Waiting for the answer to an earlier purchase."] = "Ждём ответа на прошлую покупку."
   L["Buy %d"] = "Купить %d"
   L["Bulk buy within a price range"] = "Оптом в рамках цены"
   L["Buy next"] = "Купить след."
