@@ -57,10 +57,11 @@ return function(A, eq, fresh, NOW)
   eq(A.Tooltip.ConvertText(nil), nil, "no verdict, no line")
   local text = A.Tooltip.ConvertText({ itemID = 10, outputID = 100, name = "Bolt", gain = 28 })
   eq((text.text .. " " .. text.right):find("Worth more as", 1, true) ~= nil and text.right:find("28", 1, true) ~= nil, true, "tooltip line names the gain per unit")
-  eq(A.Tooltip.Defaults().lines.convert, "shift", "the convert line has its own toggle, shift by default")
+  eq(A.Tooltip.Defaults().lines.convert, "off", "the convert line has its own toggle, off by default")
   local Sx, Mx = A.Tooltip.Sample(NOW)
   Sx.convert = { itemID = 10, outputID = 100, name = "Bolt", gain = 28 }
   local cfg = A.Tooltip.Defaults()
+  cfg.lines.convert = "shift"
   local function has(shift)
     for _, l in ipairs(A.Tooltip.BuildLines(Sx, Mx, cfg, shift, NOW)) do if l.key == "convert" then return true end end
     return false

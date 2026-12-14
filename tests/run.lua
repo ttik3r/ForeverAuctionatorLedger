@@ -2285,19 +2285,23 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do if o[#o] ~= l.key then o[#o + 1] = l.key end end; return table.concat(o, ",") end
-  local compact = "rate,market,sellThrough,hint"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "without a key: the verdict on the header, then the hint")
   eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
+  c.lines.flips = "shift"
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
+  eq(keys(shiftAll), "market,marketVolatility,marketVolume,trendVol", "shift shows the market lines (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   A.Mode.Set(true)
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "market,marketVolatility,marketVolume,trendVol,flips", "Goblinomics adds the Flips line")
   A.Mode.Set(false)
+  c.lines.flips = "off"
+  eq(keys(T.BuildLines(Sx, Mx, c, { alt = true }, NOW)), "hint", "Alt alone: the Shift lines wait, the hint says so")
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market,sellThrough", "hint setting off")
-  c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,sellThrough,paid,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "", "hint setting off")
+  c.hint = true; c.lines.rate = "always"; c.lines.paid = "always"; c.lines.market = "off"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,paid,hint", "off and always modes")
+  c.lines.sold = "alt"
+  eq(keys(T.BuildLines(Sx, Mx, c, { alt = true }, NOW)), "rate,sold,paid,hint", "Alt shows an Alt line, Shift lines still wait")
   for k in pairs(c.lines) do c.lines[k] = "always" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
@@ -2306,20 +2310,24 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 19, true, "shift block within 20 lines with header")
-  local nl = T.BuildLines(none, nil, T.Defaults(), true, NOW)
+  local cr = T.Defaults(); cr.lines.rate = "shift"
+  local nl = T.BuildLines(none, nil, cr, true, NOW)
   eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
   local line
-  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
+  local thin = setmetatable({ trend = { enough = false, n = 1, need = 2 } }, { __index = Sx })
+  for _, l in ipairs(T.BuildLines(thin, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
+  eq(line:find("Trend 1d", 1, true) ~= nil, true, "the trend reads the last day, whatever the period")
   eq(T.Config({}).period, "7d", "config default period")
   local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
   local cc = T.Config(st)
-  eq(cc.lines.paid, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
-  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.rate, "always", "config default always")
+  eq(cc.lines.paid, "off", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
+  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.verdict, "always", "config default always")
+  eq(T.Config({ tooltip = { lines = { sold = "ctrl", paid = "shift" } } }).lines.sold, "alt", "a Ctrl line moves to Alt")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
-  eq(T.Config({}).lastTrades, true, "last trades lines on by default")
-  eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
-  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, true, "config repairs last trades")
+  eq(T.Config({}).lastTrades, false, "last trades lines off by default")
+  eq(T.Config({ tooltip = { lastTrades = true } }).lastTrades, true, "config keeps last trades on")
+  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, false, "config repairs last trades")
 
   -- last sold / last bought lines: newest record of all time, unit prices, ignored characters left out
   fresh(); db = AHLEDGER_DB; IS.Invalidate()

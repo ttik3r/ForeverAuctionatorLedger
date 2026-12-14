@@ -1176,7 +1176,7 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.verdictAt = v end), nil, nil, true)
       o:help(L["Where the sell verdict word goes: on the Ledger header or on a line of its own."])
       o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
-      o:help(L["The time span the lines are read over: market value, trend, volatility, volume and your sales."])
+      o:help(L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."])
       -- no cog behind Period: a cell's cog and its (?) share one column, and every row here has a (?)
       o:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
         tipSet(function(cfg, v) cfg.trendThreshold = v end))
@@ -1185,7 +1185,7 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.lowSupply = v end))
       o:help(L["Fewer units than this on the AH, on average, count as low supply."])
       o:head(L["Lines"])
-      o:note(L["On: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
+      o:note(L["On: every time.\nShift or Alt: only while you hold that key.\nOff: never."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key

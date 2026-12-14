@@ -2933,10 +2933,10 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       local cfg = A.Tooltip.Config()
       local function hover() linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
         local t = tipText(); GameTooltip:Hide(); return t end
-      cfg.listRows, cfg.lines.sold = true, "always"
+      cfg.listRows, cfg.lines.sold, cfg.lines.sellThrough = true, "always", "always"
       local on = hover()
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
-      check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row by default: " .. on)
+      check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row with its line on: " .. on)
       check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
       cfg.lines.sellThrough = "off"
       check(not hover():find("Your postings", 1, true), "Your postings stays with its line off")
@@ -8073,7 +8073,7 @@ do
           for _, c in ipairs({ f:GetChildren() }) do
             if c.help == nil and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" and c.text then
               for label in pairs(want) do
-                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, trend, volatility, volume and your sales."]
+                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."]
                   or label == A.L["Trend threshold (%)"] and A.L["The change in percent from which the trend reads rising or falling."]
                   or A.L["Fewer units than this on the AH, on average, count as low supply."]) then want[label] = true end
               end

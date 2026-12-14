@@ -234,6 +234,7 @@ return function(A, eq, fresh, NOW)
   eq(line and line:find("^Writ: 1 ") ~= nil and line:find("(buy)", 1, true) ~= nil, true, "the writ line")
   eq(F.TooltipText(db, 2589, NOW, tctx), nil, "no line on other items")
   local cfg = T.Config({})
+  cfg.lines.crate = "always"
   local S0, Mk0 = T.Sample(NOW)
   S0.crate = "Fill: x"
   local lines = T.BuildLines(S0, Mk0, cfg, false, NOW)

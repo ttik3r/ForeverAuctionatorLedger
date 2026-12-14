@@ -48,10 +48,11 @@ return function(A, eq, fresh, NOW)
 
   -- ## Tooltip lines: verdict Always on the header, the runner-up on its own Shift line
   local def = T.Defaults()
-  eq(def.lines.verdict, "always", "verdict default Always"); eq(def.lines.runnerUp, "shift", "runner-up default Shift")
+  eq(def.lines.verdict, "always", "verdict default Always"); eq(def.lines.runnerUp, "off", "runner-up default Off")
   eq(def.verdictAt, "header", "verdict on the header by default")
   eq(T.Config({ tooltip = { verdictAt = "bogus" } }).verdictAt, "header", "config repairs verdict placement")
   local cfg = T.Config({})
+  cfg.lines.runnerUp = "shift"
   local S = { verdict = { best = "ah", runner = "vendor", runnerNet = 100, margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
   local function has(lines, key) for _, l in ipairs(lines) do if l.key == key then return true end end return false end
   local hl = T.BuildLines(S, nil, cfg, false, NOW)
@@ -133,7 +134,7 @@ return function(A, eq, fresh, NOW)
     A.ItemStats.Invalidate()
     local c2 = T.Config()
     c2.show = "shift" -- the old block-wide switch is ignored
-    c2.lines.sold = "always"
+    c2.lines.sold, c2.lines.rate = "always", "always"
     local plain = shown(false)
     eq(plain:find("Sold", 1, true) ~= nil and plain:find("Sell chance", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Always shows without Shift")
     eq(plain:find("Hold Shift for more", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": the hint shows while Shift lines are hidden")
@@ -157,6 +158,7 @@ return function(A, eq, fresh, NOW)
     local post = postCalls[#postCalls]
     IsShiftKeyDown = function() return false end
     A.ItemStats.Invalidate()
+    T.Config().lastTrades = true
     local texts, scripts, shows = {}, {}, 0
     local FOO = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end
     local tt = { GetItem = FOO, Show = function() shows = shows + 1 end,
@@ -283,9 +285,12 @@ return function(A, eq, fresh, NOW)
     end
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true } -- new lines: T.Config fills them, the migration does not
+    -- v1's own targets: the old default, but Disenchant Always, Price from another version Shift and every split part Shift
+    local v1 = { disenchant = "always", exact = "shift", marketVolume = "shift", marketVolatility = "shift", rateSpeed = "shift",
+      rateStop = "shift", marketLowest = "shift" }
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
-      else eq(l[line.key], line.def, "an untouched save takes the new default of " .. line.key) end
+      else eq(l[line.key], v1[line.key] or old[line.key], "an untouched save takes the v1 default of " .. line.key) end
     end
     eq(l.ahLowest, nil, "the old AH lowest key is dropped")
     l = migrated(function(x) x.market = "off" end)
