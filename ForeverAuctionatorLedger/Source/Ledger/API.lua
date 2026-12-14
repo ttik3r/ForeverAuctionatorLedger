@@ -11,12 +11,13 @@ A.API = { v1 = V1 }
 
 local PERIODS = { ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
 
--- item: itemID (number), item link, or item name -> { itemID?, name? }; nil when unusable.
+-- item: itemID (number), item link, or item name -> { itemID?, name?, vk? }; nil when unusable. A link keeps its version
+-- (vk): a random-suffix version is an item of its own, with its own stats.
 local function resolve(item)
   if type(item) == "number" then return { itemID = item } end
   if type(item) ~= "string" or item == "" then return nil end
   local id = U.ItemIDFromLink(item)
-  if id then return { itemID = id, name = U.NameFromLink(item) } end
+  if id then return { itemID = id, name = U.NameFromLink(item), vk = A.History and A.History.VersionKey(item) or nil } end
   return { name = item }
 end
 

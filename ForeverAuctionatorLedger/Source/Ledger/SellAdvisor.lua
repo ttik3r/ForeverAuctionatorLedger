@@ -397,7 +397,8 @@ function SA.Evaluate(item, ctx)
   local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah, item.count)
   local game = ctx.ah == U.AH() and U.GameDeposit(id, duration)
   if game then deposit, dsrc = game, "game" end
-  local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah })
+  local vk = type(key) == "string" and key:sub(1, 3) == "gr:" and key or nil -- a version's own trades (FAL-540)
+  local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah, vk = vk })
   local M = A.Modules
   -- the Vendor and Disenchant ways are those modules' work: with one off, the item is not priced that way
   local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil

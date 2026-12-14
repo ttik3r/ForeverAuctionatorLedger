@@ -12,8 +12,10 @@ A.Cost = Cost
 
 Cost.SOURCE_LABEL = { override = L["manual"], purchases = L["purchases"], crafted = L["crafted"] }
 
--- Stable key for an item: itemID when known, else "n:<name>".
+-- Stable key for an item: the version's key (item.vk) for a random-suffix version of gear, an item of its own; else
+-- itemID when known, else "n:<name>".
 function Cost.Key(item)
+  if item.vk then return item.vk end
   if item.itemID then return tostring(item.itemID) end
   return item.name and ("n:" .. item.name) or nil
 end
@@ -43,9 +45,9 @@ function Cost.FromPurchases(db, item)
 end
 
 -- Average reagent cost of our recorded crafts of the item, or nil (no craft, or a craft with neither a recorded
--- cost nor a price for every reagent).
+-- cost nor a price for every reagent). Crafts are of the item itself, never of a random-suffix version.
 function Cost.FromCrafts(db, item)
-  if not item.itemID or not (A.Crafts and A.Crafts.CostOf) then return nil end
+  if not item.itemID or item.vk or not (A.Crafts and A.Crafts.CostOf) then return nil end
   local ok, c = pcall(A.Crafts.CostOf, item.itemID, db)
   if ok and type(c) == "number" and c >= 0 then return math.floor(c) end
 end
@@ -83,13 +85,14 @@ function Cost.ParseMoney(text)
   return math.floor(total + 0.5)
 end
 
--- "/fal cost <item link or name> <amount|clear>" -> item {itemID, name}, copper|false (clear); nil on bad input.
+-- "/fal cost <item link or name> <amount|clear>" -> item {itemID, name, vk (the version a link names)}, copper|false
+-- (clear); nil on bad input.
 function Cost.ParseCommand(arg)
   arg = arg or ""
   local link = arg:match("|c%x+|H.-|h%[.-%]|h|r")
   local rest, item = arg, nil
   if link then
-    item = { itemID = U.ItemIDFromLink(link), name = U.NameFromLink(link) }
+    item = { itemID = U.ItemIDFromLink(link), name = U.NameFromLink(link), vk = A.History and A.History.VersionKey(link) }
     rest = arg:gsub("|c%x+|H.-|h%[.-%]|h|r", " ")
   end
   local words = {}

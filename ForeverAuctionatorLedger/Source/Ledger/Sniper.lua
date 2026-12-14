@@ -497,7 +497,7 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
     local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut)
     trust = ok and v or nil
   end
-  return { ah = ah, cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
+  return { ah = ah, cut = cut, itemID = aw.itemID, vk = aw.vk, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
     trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score,
@@ -527,7 +527,7 @@ local function versionOf(st, aw, link, search)
       local value = ok and type(val) == "table" and val.value
       local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
       if thr and thr > 0 then
-        v = { itemID = aw.itemID, value = value, threshold = thr }
+        v = { itemID = aw.itemID, vk = key, value = value, threshold = thr }
         if A.Trust then
           local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
           v.trustCtx = okT and ctx or nil
@@ -974,7 +974,7 @@ function S.BuyList(opts)
   local hits, hidden, small, min = S.Shown(SC and (scan and scan.hits or {}) or S.Hits())
   if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0, hidden = hidden, small = small, minProfit = min } end
   local roi
-  if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
+  if A.Flips and A.Flips.ItemROI then roi = function(id, vk) return A.Flips.ItemROI(id, nil, nil, vk) end end
   local budget = opts.budget
   if budget == nil then budget = S.Budget() end
   local db, now = A.DB.Get(), opts.now or time()

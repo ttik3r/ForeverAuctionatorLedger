@@ -232,9 +232,17 @@ C_Item = {
     end
   end,
   RequestLoadItemDataByID = function() end,
-  -- item locations without the Auction House client (the stub AH's sell frames): { itemID } tables
+  -- item locations without the Auction House client (the stub AH's sell frames): { itemID } tables; one that names a
+  -- bag slot (GetBagAndSlot) has that slot's own link, as a random-suffix copy does in game
   GetItemID = function(loc) return type(loc) == "table" and loc.itemID or nil end,
-  GetItemLink = function(loc) local i = type(loc) == "table" and byId[loc.itemID]; return i and linkOf(i) or nil end,
+  GetItemLink = function(loc)
+    if type(loc) == "table" and loc.GetBagAndSlot and C_Container then
+      local info = C_Container.GetContainerItemInfo(loc:GetBagAndSlot())
+      if info and info.hyperlink then return info.hyperlink end
+    end
+    local i = type(loc) == "table" and byId[loc.itemID]
+    return i and linkOf(i) or nil
+  end,
 }
 
 -- ## mock Auction House search/buy API (Sniper): listings per item, some far below the item's base price.

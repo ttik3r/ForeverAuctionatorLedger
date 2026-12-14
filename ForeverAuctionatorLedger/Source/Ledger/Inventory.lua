@@ -134,8 +134,8 @@ function I.SetMailGold(db, char, copper, t)
 end
 
 -- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings. With withVersions, also
--- { [char] = { [itemID] = { [versionKey] = n } } }: the units of gear with a version of its own (History.VersionKey of
--- the posting's link).
+-- { [char] = { [itemID] = { [versionKey] = n } } }: the units of gear with a version of its own (the posting's vk, else
+-- History.VersionKey of its link).
 function I.ListedByChar(db, now, withVersions)
   local out, vers = {}, withVersions and {} or nil
   local Q = A.Query
@@ -150,7 +150,7 @@ function I.ListedByChar(db, now, withVersions)
           out[p.char] = m
           local n = p.remaining or p.qty or 0
           m[id] = (m[id] or 0) + n
-          local vk = H and H.VersionKey and n > 0 and H.VersionKey(p.link)
+          local vk = withVersions and n > 0 and (p.vk or (H and H.VersionKey and H.VersionKey(p.link)))
           if vk then
             local c = vers[p.char] or {}
             vers[p.char] = c
@@ -166,10 +166,19 @@ function I.ListedByChar(db, now, withVersions)
 end
 
 -- Who owns an item: { total, chars = { { char, bags, bank, mail, ah, total } } }, current character
--- first (cur), then the most units; ignored characters left out. Nil when nobody owns it.
-function I.Owned(db, itemID, now, cur)
+-- first (cur), then the most units; ignored characters left out. Nil when nobody owns it. vk: a random-suffix
+-- version's units only, an item of its own (FAL-540); nil: the units at the item id (I.Split), no version's.
+function I.Owned(db, itemID, now, cur, vk)
   if not itemID then return nil end
-  local listed = I.ListedByChar(db, now)
+  local want = vk and A.Market.PriceKey(itemID, vk) or itemID
+  local listed, lvers = I.ListedByChar(db, now, true)
+  local got = 0
+  local function add(key, m) if key == want then got = got + m end end
+  local function units(counts, vers)
+    got = 0
+    I.Split(itemID, counts and counts[itemID], vers and vers[itemID], add)
+    return got
+  end
   local names, seen = {}, {}
   for c in pairs(db.inv or {}) do names[#names + 1] = c; seen[c] = true end
   for c in pairs(listed) do if not seen[c] then names[#names + 1] = c end end
@@ -177,8 +186,9 @@ function I.Owned(db, itemID, now, cur)
   for _, c in ipairs(names) do
     if not A.Query.IsIgnored(c) then
       local inv = db.inv and db.inv[c] or {}
-      local e = { char = c, bags = (inv.bags or {})[itemID] or 0, bank = (inv.bank or {})[itemID] or 0,
-        mail = (inv.mail or {})[itemID] or 0, ah = (listed[c] or {})[itemID] or 0 }
+      local e = { char = c, bags = units(inv.bags, I.VersionsAt(inv, "bags")),
+        bank = units(inv.bank, I.VersionsAt(inv, "bank")), mail = units(inv.mail, I.VersionsAt(inv, "mail")),
+        ah = units(listed[c], lvers[c]) }
       e.total = e.bags + e.bank + e.mail + e.ah
       if e.total > 0 then R.chars[#R.chars + 1] = e; R.total = R.total + e.total end
     end

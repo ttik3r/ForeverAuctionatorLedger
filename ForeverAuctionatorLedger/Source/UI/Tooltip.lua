@@ -864,7 +864,7 @@ function T.DropsFor(itemID, now)
 end
 
 -- Output of the stats for an item in the shape the tooltip needs.
--- item = { itemID, name, link, flags (SellAdvisor.TooltipFlags) }, dbKey for the market side (nil = no market data).
+-- item = { itemID, name, link, vk (the link's version, nil for the item itself), flags (SellAdvisor.TooltipFlags) }, dbKey for the market side (nil = no market data).
 function T.Gather(item, dbKey, cfg, now)
   now = now or time()
   local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
@@ -873,7 +873,7 @@ function T.Gather(item, dbKey, cfg, now)
   local lines = cfg.lines
   if lines.postHint ~= "off" then extra.hint = IS.Hint(A.DB.Get(), item, now) end
   if lines.owned ~= "off" and item.itemID then
-    extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
+    extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now, item.vk)
   end
   if lines.disenchant ~= "off" and item.itemID and A.Modules.On("disenchant") then
     local d = IS.Destroy(item, now, T.DEAH(cfg))
@@ -892,7 +892,7 @@ function T.Gather(item, dbKey, cfg, now)
     extra.craft = T.CraftFor(A.DB.Get(), item.itemID)
   end
   if lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
-  if lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
+  if lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name, nil, item.vk) end
   if lines.market ~= "off" or lines.marketVolatility ~= "off" or lines.marketVolume ~= "off" then
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
@@ -1041,7 +1041,9 @@ function trackLifecycle(tooltip)
   pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil; mobSeen[self] = nil end)
 end
 
--- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
+-- { itemID, name, link, vk } of the item a tooltip shows, or nil; vk: the version of the link (History.VersionKey), nil
+-- for the item itself: a random-suffix version is an item of its own, with its own trade stats. data: the tooltip data
+-- when the caller has it.
 local function identify(tooltip, data)
   local id, link = data and data.id, data and data.hyperlink
   if not link and tooltip.GetItem then
@@ -1054,7 +1056,7 @@ local function identify(tooltip, data)
   if not id and not link then return nil end
   local name = link and U.NameFromLink(link)
   if not name and id and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
-  return { itemID = id, name = name, link = link }
+  return { itemID = id, name = name, link = link, vk = link and A.History and A.History.VersionKey(link) or nil }
 end
 
 -- Where the tooltip's copy of the item is: "equipped", "bags" (bags or bank) or nil (not this character's: a

@@ -854,6 +854,9 @@ local STEPS = {
   -- FAL-306: linked sales recorded at their mail time move back to their auction's end, once (Relink clamps the
   -- sales it links itself, so a relink run after this mark needs no rerun of it)
   { "saleClamp", function(db) A.Match.ClampSales(db) end },
+  -- FAL-540: the version of the item each trade record trades (Ledger/Versions), filled by a pass a little later: the
+  -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link.
+  { "versions", function(db) db.versionsPending = true; A.Versions.Schedule() end },
 }
 
 function DB.Remigrate(db)
@@ -1165,12 +1168,13 @@ function DB.NextId()
   return id
 end
 
--- Stamp the fields every record carries.
+-- Stamp the fields every record carries, and the version of the item an item record trades (Ledger/Versions).
 function DB.Stamp(rec, t)
   rec.id = DB.NextId()
   rec.char = rec.char or A.Util.Char()
   rec.house = rec.house or A.Util.House()
   rec.t = rec.t or t or time()
+  if A.Versions then A.Versions.Stamp(rec, AHLEDGER_DB) end
   return rec
 end
 

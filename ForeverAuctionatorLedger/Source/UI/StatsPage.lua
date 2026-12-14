@@ -1001,7 +1001,7 @@ function UI.CreateStatsPage(parent, ctx)
   end
   local function profit(r) return r.profit and S.Signed(r.profit, unit) or dash() end
   -- the one stop-posting flag: Results' list over the last 30 days, whatever the page range
-  local function stopOf(r) return A.Results.StopOf(A.DB.Get(), { itemID = r.itemID, name = r.itemName }, time()) end
+  local function stopOf(r) return A.Results.StopOf(A.DB.Get(), { itemID = r.itemID, vk = r.vk, name = r.itemName }, time()) end
   local function profitPct(r)
     if not r.profitPct then return dash() end
     return tint(string.format("%+.0f%%", r.profitPct), r.profit >= 0 and "green" or "red")
@@ -1051,7 +1051,7 @@ function UI.CreateStatsPage(parent, ctx)
       end
       local stop = stopOf(d)
       if stop then tip:Line(A.L["Stop posting: %s (30d)"]:format(stop), "red", true) end
-      local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
+      local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, vk = d.vk, name = d.itemName }, time())
       local rows = A.Tooltip.HintText(h)
       if rows then
         tip:Line(" ")
@@ -1069,7 +1069,7 @@ function UI.CreateStatsPage(parent, ctx)
   -- Last 30 days of Auctionator lows for the sparkline, cached until the next refresh.
   function its.SparkValues(r)
     if not r.itemID then return nil end
-    local key = tostring(r.itemID)
+    local key = r.vk or tostring(r.itemID) -- a random-suffix version's own Auctionator key
     local v = its.sparks[key]
     if v == nil then
       v = {}
@@ -1085,7 +1085,7 @@ function UI.CreateStatsPage(parent, ctx)
     UI.OpenMenu(UIParent, function(_, root)
       root:CreateTitle(d.itemName)
       root:CreateButton(A.L["Set cost per unit..."], function()
-        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, name = d.itemName }) end
+        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, vk = d.vk, name = d.itemName }) end
       end)
       root:CreateDivider()
       root:CreateTitle(A.L["Tags"])

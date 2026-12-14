@@ -224,7 +224,8 @@ function UI.CreateMarketDetail(parent, mv)
 
   -- Chart spec for an item.
   function det:ItemSpec(db, now, item, startT)
-    local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
+    -- the name of the item's records without an item id: a version's own (it carries the suffix), never the plain item's
+    local base = item.vk and item.name or M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
     local rangeRecs = M.ItemRecords(db, item, startT, base, UI.state.char, mv.Extra())
     local day0 = M.Day0()
     local rangePoints, priced = M.Series(H.History(item.key), rangeRecs, startT, day0, (db.candles or {})[item.key],
@@ -452,8 +453,15 @@ function UI.CreateMarketDetail(parent, mv)
       stat(L["Sold/day"], R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
     layoutHead()
     local St = M.ItemStats(recs)
+    -- this character's bags and bank: from its snapshot, which keeps each random-suffix version apart (FAL-540)
     local held
-    if item.itemID and C_Item and C_Item.GetItemCount then
+    local cur = A.Util.Char()
+    if item.itemID and db.inv and db.inv[cur] then
+      local owned = A.ItemStats.Owned(db, item.itemID, now, item.vk)
+      local n = 0
+      for _, e in ipairs(owned and owned.chars or {}) do if e.char == cur then n = e.bags + e.bank end end
+      held = tostring(n)
+    elseif item.itemID and not item.vk and C_Item and C_Item.GetItemCount then
       local ok, n = pcall(C_Item.GetItemCount, item.itemID, true)
       if ok and n then held = tostring(n) end
     end
