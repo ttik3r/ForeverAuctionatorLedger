@@ -109,6 +109,7 @@ function UI.CreateCanLearnList(parent, anchor)
         local to = (r.skillEst and "~" or "") .. r.climbTo
         if r.climb then
           tip:Line((r.climbEst and L["Climb from %d to %s: %s (estimate)"] or L["Climb from %d to %s: %s"]):format(r.climbFrom, to, U.Coins(r.climb, true)), nil, true)
+          if r.climbFee then tip:Line(L["The climb includes trainer fees: %s"]:format(U.Coins(r.climbFee, true)), "dim", true) end
         elseif r.climbWhy == "no recipes" then
           tip:Line(L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, to), "dim", true)
         else

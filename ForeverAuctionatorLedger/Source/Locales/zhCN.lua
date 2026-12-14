@@ -1255,6 +1255,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Climb"] = "练级"
   L["Climb from %d to %s: %s"] = "从 %d 练到 %s：%s"
   L["Climb from %d to %s: %s (estimate)"] = "从 %d 练到 %s：%s（估算）"
+  L["The climb includes trainer fees: %s"] = "练级费用包含训练师费用：%s"
   L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"] = "从 %d 练到 %s：无法估价，在 %d 没有能提升技能的配方"
   L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"] = "从 %d 练到 %s：无法估价，没有带技能颜色和价格的配方"
   L["Recipe and climb: %s"] = "配方加练级：%s"

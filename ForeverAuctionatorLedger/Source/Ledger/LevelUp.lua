@@ -273,21 +273,24 @@ end
 
 -- A recipe may carry lo (the lowest skill it can be crafted at, e.g. the skill a trainer teaches it at) and loEst (true:
 -- lo is an estimate); the plan never uses it below lo, and a step on it counts as an estimate. Cached recipes have neither.
+-- It may also carry fee (copper, a trainer's price for a recipe nobody knows): the plan pays it once, with the recipe's
+-- first step, and it is part of that step's gross, so of the net (curve.fee[s] is the fees paid on the way to s). The choice
+-- of the recipe for a skill point looks at the craft only, not at the fee.
 -- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap), recipes (default
 -- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
 -- costOf, marketOf, chanceOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
--- the climb from `current` to each skill s it reaches, and curve.est[s] whether that climb has an estimate step, so
--- one plan to the highest target prices every lower one: the same net as a plan to s) }.
+-- the climb from `current` to each skill s it reaches, curve.est[s] whether that climb has an estimate step and curve.fee[s]
+-- the recipe fees in it, so one plan to the highest target prices every lower one: the same net as a plan to s) }.
 -- Returns { prof, from, to (skill the plan reaches), target, capped (max when the target was above it),
 --   reached (already at the target), stuckAt (no recipe gives skill-ups there), why ("no skill", "no recipes"),
---   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross, credit, net,
---     perCraft (CraftValue), estimate } }, gross, credit, net, estimate,
+--   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross (reagents and the recipe's fee),
+--     credit, net, fee (the recipe's, on its first step), perCraft (CraftValue), estimate } }, gross, credit, net, fees, estimate,
 --   reagents = { { itemID, want, held, need } } by id (every reagent), buy = the ones with need > 0,
 --   skipped = { cooldown, noColour, noPrice } (recipe counts) }.
 function LU.Plan(db, opts)
   opts = opts or {}
   local now = opts.now or time()
-  local R = { prof = opts.prof, target = skillNum(opts.target), steps = {}, gross = 0, credit = 0, net = 0,
+  local R = { prof = opts.prof, target = skillNum(opts.target), steps = {}, gross = 0, credit = 0, net = 0, fees = 0,
     reagents = {}, buy = {}, estimate = false, skipped = { cooldown = 0, noColour = 0, noPrice = 0 } }
   local s = skillNum(opts.current)
   R.from, R.to = s, s
@@ -308,8 +311,10 @@ function LU.Plan(db, opts)
         R.skipped.noColour = R.skipped.noColour + 1
       else
         local v = LU.CraftValue(rec, src)
+        local fee = tonumber(rec.fee) -- copper: not a skill number, a fee of 1g or more is real
+        fee = fee and fee == fee and fee > 0 and math.floor(fee) or nil
         if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false,
-          lo = skillNum(rec.lo), loEst = rec.loEst == true } else R.skipped.noPrice = R.skipped.noPrice + 1 end
+          lo = skillNum(rec.lo), loEst = rec.loEst == true, fee = fee } else R.skipped.noPrice = R.skipped.noPrice + 1 end
       end
     end
   end
@@ -317,7 +322,8 @@ function LU.Plan(db, opts)
   table.sort(cands, function(a, b) return tostring(a.id) < tostring(b.id) end)
 
   local step, done, curve = nil, 0, opts.curve
-  if curve then curve.net, curve.est = {}, {} end
+  if curve then curve.net, curve.est, curve.fee = {}, {}, {} end
+  local fees, feePaid = 0, {}
   local anyEst = false
   while s < goal do
     local best, bestPer, bestUp, bestColour, bestEst
@@ -335,6 +341,10 @@ function LU.Plan(db, opts)
       if step then done = done + math.ceil(step.exp - 1e-9) * step.perCraft.net end
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
         from = s, exp = 0, estimate = false }
+      if best.fee and best.fee > 0 and not feePaid[best.id] then
+        feePaid[best.id] = true
+        step.fee, fees = best.fee, fees + best.fee
+      end
       step.name = best.rec.n or A.Market.NameOf(best.rec.o) or L["Recipe %s"]:format(tostring(best.id))
       R.steps[#R.steps + 1] = step
     end
@@ -344,7 +354,8 @@ function LU.Plan(db, opts)
     step.to = s
     if curve then
       anyEst = anyEst or bestEst == true
-      curve.net[s], curve.est[s] = done + math.ceil(step.exp - 1e-9) * step.perCraft.net, anyEst
+      curve.net[s], curve.est[s] = fees + done + math.ceil(step.exp - 1e-9) * step.perCraft.net, anyEst
+      curve.fee[s] = fees
     end
   end
   R.to = s
@@ -352,9 +363,9 @@ function LU.Plan(db, opts)
   local want, order = {}, {}
   for _, st in ipairs(R.steps) do
     st.crafts = math.ceil(st.exp - 1e-9)
-    st.gross, st.credit = st.crafts * st.perCraft.gross, st.crafts * st.perCraft.credit
+    st.gross, st.credit = st.crafts * st.perCraft.gross + (st.fee or 0), st.crafts * st.perCraft.credit
     st.net = st.gross - st.credit
-    R.gross, R.credit, R.net = R.gross + st.gross, R.credit + st.credit, R.net + st.net
+    R.gross, R.credit, R.net, R.fees = R.gross + st.gross, R.credit + st.credit, R.net + st.net, R.fees + (st.fee or 0)
     R.estimate = R.estimate or st.estimate
     for _, e in ipairs(st.rec.r) do
       if not want[e[1]] then want[e[1]] = 0; order[#order + 1] = e[1] end
