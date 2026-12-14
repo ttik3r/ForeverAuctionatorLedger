@@ -308,6 +308,7 @@ local function stale(t)
   if not (e and e.itemID == t.itemID and e.link == t.link and not e.locked) then return true end
   local db = A.DB.Get()
   if A.Kept.Is(db, t.itemID) or (db.ignoredItems ~= nil and db.ignoredItems[t.itemID] ~= nil) then return true end
+  if A.Polestar.Needed(t.itemID) then return true end -- a quest or guide step changed since the last pass
   local sets = DH.SetItems()
   if not sets or sets[t.itemID] then return true end -- in a set, or the sets cannot be read: fail closed
   -- units Targets holds back since the last pass: what is left to disenchant must still cover this slot; a count
