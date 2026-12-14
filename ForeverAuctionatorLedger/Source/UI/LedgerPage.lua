@@ -284,7 +284,7 @@ function UI.CreateLedgerPage(parent, ctx)
       tip:Title(d.char, "gold")
       tip:Data(A.L["Net worth"], U.Coins(d.value, true))
       tip:Data(A.L["Cash"], U.Coins(d.gold, true))
-      tip:Data(A.L["Items and auctions, after the AH cut"], U.Coins(d.items, true))
+      tip:Data(A.L["Items and auctions"], U.Coins(d.items, true))
       if (d.mail or 0) > 0 then
         tip:Data(A.L["Gold in the mailbox"], U.Coins(d.mail, true))
       end
@@ -335,7 +335,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
     if not tip then return end
     tip:Title(A.L["Capital tied up"], "gold")
-    tip:Data(A.L["After the AH cut (14-day median)"], U.CoinsShort(R.value))
+    tip:Data(A.L["Value (14-day median)"], U.CoinsShort(R.value))
     tip:Data(A.L["At cost"], U.CoinsShort(R.cost))
     tip:Data(A.L["Unrealised P/L"], S.Signed(R.unrealised))
     if R.uncounted > 0 then
@@ -569,8 +569,9 @@ function UI.CreateLedgerPage(parent, ctx)
     tip:Data(A.L["Change since %s"]:format(date("%Y-%m-%d %H:%M", d.since)), U.SignedMoney(d.held))
     tip:Data(A.L["Recorded, transfers included"], U.SignedMoney(d.held - d.unexplained))
     tip:Data(A.L["Not explained"], U.SignedMoney(d.unexplained))
-    tip:Line(A.L["Counts from the start of the range's first day (UTC)."], "dim", true)
-    tip:Line(A.L["Not explained: gold with no record,\nlike mail taken before the addon loaded\nor a character played without it."], "dim", true)
+    tip:Help({ sections = { { rows = {
+      A.L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } },
+      foot = A.L["Counts from the start of the range's first day (UTC)."] })
     tip:Show()
   end)
   srcFoot:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

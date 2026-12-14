@@ -25,8 +25,7 @@ return function(A, eq, fresh, NOW)
   eq(price(m, "After the").copper, 11400, "buy: the value after the cut")
   eq(price(m, "AH cut").neg and price(m, "AH cut").copper, 600, "buy: the cut is a cost, in copper per unit")
   eq(price(m, "Deposit").neg and price(m, "Deposit").copper, 300, "buy: the deposit is a cost")
-  eq(has(m.what, coins(2000)) and has(m.what, coins(12000)) and has(m.what, coins(9400)) and has(m.what, "5%") and has(m.what, "2 days"), true,
-    "buy: the sentence names what it pays, posts at and keeps (" .. m.what .. ")")
+  eq(m.what, "Buy 1 at " .. coins(2000) .. ", post at " .. coins(12000), "buy: one action line")
   eq(m.conf.score, 72, "buy: the trust score is shown"); eq(m.conf.label, A.Trust.LEVELS.medium.label, "buy: with its level")
   eq(#m.conf.checks, 2, "buy: every reason is listed"); eq(m.conf.rated, false, "buy: a plan level equal to the trust's needs no note")
   eq(m.speed.demand, 17, "buy: the sales speed"); eq(D.SpeedText(m.speed), "17 a day of 98 listed", "buy: the speed with the listing")
@@ -39,7 +38,7 @@ return function(A, eq, fresh, NOW)
   buy.parts = { { "3 at 2s", 6000 } }
   m = D.Build(buy, { now = NOW })
   eq(labels(m), "Lowest listing|3 at 2s|Resale price|AH cut|After the 5% cut", "buy: several units show the total paid")
-  eq(has(m.what, "Buy 3 at " .. coins(2000) .. " each") and has(m.what, coins(9400) .. " each"), true, "buy: the sentence is per unit (" .. m.what .. ")")
+  eq(m.what, "Buy 3 at " .. coins(2000) .. ", post at " .. coins(12000), "buy: the line is per unit")
   eq(price(m, "After the").copper, 11400, "buy: the value after the cut stays per unit")
 
   -- ## A listing without a scan time or listed count shows neither
@@ -63,17 +62,16 @@ return function(A, eq, fresh, NOW)
   m = D.Build(craft, { now = NOW })
   eq(labels(m), "Materials|Resale price|AH cut|After the 5% cut|Deposit to post it", "craft: the materials, the resale price, the cut, the deposit")
   eq(price(m, "Resale").copper, 15000, "craft: the resale price is per unit"); eq(price(m, "After the").copper, 14250, "craft: the value after the cut is per unit")
-  eq(has(m.what, "Craft 2") and has(m.what, coins(24500)), true, "craft: the sentence (" .. m.what .. ")")
+  eq(m.what, "Craft 2, post at " .. coins(15000), "craft: one action line")
   eq(m.conf.score, nil, "craft: it has a level, no score")
 
   -- ## A cooldown, a disenchant, a vendor deal and a crate fill
   local cd = D.Build({ kind = "cooldown", qty = 1, units = 1, cost = 1000, sale = 8000, cut = 400, profit = 6600, net = 6000, ret = 6,
     chance = 0.9, deposit = 0, confidence = "medium", parts = { { "Materials", 1000 } } }, { now = NOW })
-  eq(has(cd.what, "ready cooldown"), true, "cooldown: the sentence (" .. cd.what .. ")")
+  eq(cd.what, "Craft 1, post at " .. coins(8000), "cooldown: one action line")
   local cd2 = D.Build({ kind = "cooldown", qty = 2, units = 2, cost = 2000, sale = 16000, cut = 800, profit = 13200, net = 12000, ret = 6,
     chance = 0.9, deposit = 0, confidence = "medium", parts = {} }, { now = NOW })
-  eq(has(cd2.what, "Craft 2 with the ready cooldown") and has(cd2.what, coins(8000) .. " each") and has(cd2.what, coins(13200) .. " in all"), true,
-    "cooldown: several units are priced each and kept in all (" .. cd2.what .. ")")
+  eq(cd2.what, "Craft 2, post at " .. coins(8000), "cooldown: several units post at the price each")
   eq(cd2.net, 12000, "cooldown: the model carries the expected total")
   local de = D.Build({ kind = "de", qty = 1, units = 1, cost = 2000, sale = 5000, cut = 250, profit = 2750, net = 2500, ret = 1.2,
     chance = 0.9, deposit = 0, confidence = "high", deSource = "measured", parts = { { "Dust", 3000 }, { "Essence", 2000 } } }, { now = NOW })
@@ -86,7 +84,7 @@ return function(A, eq, fresh, NOW)
     confidence = "high", parts = { { "5 at 1c", 500 } } }, { now = NOW })
   eq(labels(vd), "5 at 1c|A vendor pays", "vendor: what it costs and what a vendor pays")
   eq(price(vd, "vendor").copper, 750, "vendor: the vendor pays what it costs plus the profit"); eq(vd.conf.checks[1].status, "ok", "vendor: it always pays")
-  eq(has(vd.what, "no AH cut"), true, "vendor: the sentence says there is no cut (" .. vd.what .. ")")
+  eq(vd.what, "Buy at " .. coins(500) .. ", sell to a vendor at " .. coins(750), "vendor: one action line")
   local cr = D.Build({ kind = "crates", qty = 2, units = 2, cost = 3000, profit = 5000, net = 5000, ret = 1.6, chance = 1, deposit = 0,
     confidence = "low", parts = { { "Crate", 3000 } } }, { now = NOW })
   eq(price(cr, "Favor").copper, 8000, "crates: the Favor is worth what it costs plus the profit"); eq(cr.conf.checks[1].status, "warn", "crates: an estimated Favor warns")
@@ -96,5 +94,5 @@ return function(A, eq, fresh, NOW)
     chance = 0.9, deposit = 0, confidence = "medium", buyAH = "faction", sellAH = "blackwater", age = 3600, parts = { { "3 at 1s", 3000 } },
     trust = trust }, { now = NOW })
   eq(price(flip, "Buy at").sub, "Earlier scan, 1h ago", "flip: the age of the price"); eq(has(price(flip, "Sell at").label, "Blackwater"), true, "flip: the AH it sells at")
-  eq(has(flip.what, "Blackwater"), true, "flip: the sentence names the AH (" .. flip.what .. ")")
+  eq(flip.what, "Buy 3 at " .. coins(1000) .. ", post at " .. coins(6000), "flip: one action line")
 end

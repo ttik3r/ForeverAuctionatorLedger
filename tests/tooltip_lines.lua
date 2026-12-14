@@ -7,7 +7,10 @@ return function(A, eq, fresh, NOW)
   local H = A.History
   local saved = { HomePrice = H.HomePrice, LastDay = H.LastDay, AvailableOn = H.AvailableOn, AuctionAge = H.AuctionAge,
     LastScanTime = H.LastScanTime, VendorPrice = H.VendorPrice, Chains = C.Chains }
-  local function has(s, part) return s ~= nil and s:find(part, 1, true) ~= nil end
+  local function has(s, part)
+    if type(s) == "table" then s = s.text .. " " .. s.right end
+    return s ~= nil and s:find(part, 1, true) ~= nil
+  end
 
   -- ## Crafted item: a cached recipe of a made-up product (cache first, no static row)
   fresh(); local db = A.DB.Get()
@@ -25,8 +28,8 @@ return function(A, eq, fresh, NOW)
   eq(c.profit, U.Round((A.Market.AfterCut(2000) - 300) / 2), "profit per item after the cut")
   local lines = T.CraftLines(c)
   eq(#lines, 2, "cost and profit lines")
-  eq(has(lines[1], "Cost to make") and has(lines[1], U.CoinsShort(150)) and has(lines[1], "Tailoring, known by"), true, "known: " .. lines[1])
-  eq(has(lines[2], "Profit if made and sold") and has(lines[2], "+") and has(lines[2], "after the cut"), true, "profit: " .. lines[2])
+  eq(has(lines[1], "Cost to make") and has(lines[1], U.CoinsShort(150)) and has(lines[1], "Tailoring, known by"), true, "known: " .. lines[1].right)
+  eq(has(lines[2], "Profit if made and sold") and has(lines[2], "+") and has(lines[2], "net"), true, "profit: " .. lines[2].right)
 
   -- a second recipe rebuilds the index; nobody knows it: "not learned"
   local RID2, PRODUCT2 = 900004, 900005
@@ -35,8 +38,8 @@ return function(A, eq, fresh, NOW)
   price[PRODUCT2] = 50
   c = T.CraftFor(db, PRODUCT2)
   lines = T.CraftLines(c)
-  eq(has(lines[1], "not learned"), true, "unlearned: " .. lines[1])
-  eq(c.profit < 0, true, "a loss"); eq(has(lines[2], "-") and not has(lines[2], "+"), true, "loss shows a minus: " .. lines[2])
+  eq(has(lines[1], "not learned"), true, "unlearned: " .. lines[1].right)
+  eq(c.profit < 0, true, "a loss"); eq(has(lines[2], "-") and not has(lines[2], "+"), true, "loss shows a minus: " .. lines[2].right)
 
   -- no price for a material: no lines; no price for the product: the cost only
   price[MAT] = nil
@@ -102,17 +105,18 @@ return function(A, eq, fresh, NOW)
 
   -- ## Gating: modes follow the settings; the crafts module and a stack
   local cfg = T.Config()
-  eq(cfg.lines.craftCost, "shift", "cost to make waits for Shift"); eq(cfg.lines.ahLowest, "shift", "AH lowest waits for Shift")
+  eq(cfg.lines.craftCost, "shift", "cost to make waits for Shift"); eq(cfg.lines.marketLowest, "shift", "AH lowest waits for Shift")
   local S = T.Sample(NOW)
   S.craft, S.vendorPrice, S.ahLowest = T.CraftFor(db, PRODUCT2), 300, { price = 5 }
+  cfg.lines.market = "off"
   local out = T.BuildLines(S, nil, cfg, false, NOW)
   local keys = {}
   for _, l in ipairs(out) do keys[l.key] = true end
-  eq(keys.craftCost or keys.vendorPrice or keys.ahLowest, nil, "no Shift: none of the new lines")
+  eq(keys.craftCost or keys.vendorPrice or keys.marketLowest, nil, "no Shift: none of the new lines")
   out = T.BuildLines(S, nil, cfg, true, NOW)
   keys = {}
   for _, l in ipairs(out) do keys[l.key] = (keys[l.key] or 0) + 1 end
-  eq(keys.craftCost, 2, "Shift: both craft lines"); eq(keys.vendorPrice, 1, "Shift: vendor"); eq(keys.ahLowest, 1, "Shift: AH lowest")
+  eq(keys.craftCost, 2, "Shift: both craft lines"); eq(keys.vendorPrice, 1, "Shift: vendor"); eq(keys.marketLowest, 1, "Shift: AH lowest")
   cfg.lines.craftCost = "off"
   keys = {}
   for _, l in ipairs(T.BuildLines(S, nil, cfg, true, NOW)) do keys[l.key] = true end
@@ -124,24 +128,24 @@ return function(A, eq, fresh, NOW)
   A.DB.Get().settings.modules = nil
   H.VendorPrice = function() return 300 end
   g = T.Gather({ itemID = PRODUCT2, name = "Cap", stack = 5 }, nil, cfg, NOW)
-  eq(g.vendorPrice, 300, "a stack's vendor price is gathered; BuildLines decides")
+  eq(g.vendorPrice, nil, "the client's Sell Price line shows: no vendor row of ours")
+  cfg.hideSellPrice = true
+  g = T.Gather({ itemID = PRODUCT2, name = "Cap", stack = 5 }, nil, cfg, NOW)
+  eq(g.vendorPrice, 300, "the client's Sell Price line hidden: the vendor row is gathered")
+  cfg.hideSellPrice = false
   local function vendorLine(stackMode, mods)
     cfg.lines.stack, cfg.lines.vendorPrice = stackMode, "always"
     local n = 0
     local S2 = T.Sample(NOW)
     S2.stack, S2.vendorPrice = { n = 5, vendor = 300 }, 300
     for _, l in ipairs(T.BuildLines(S2, nil, cfg, mods, NOW)) do
-      if l.key == "vendorPrice" then n = n + 1 end
+      if l.key == "vendorPrice" and has(l, "Vendor") then n = n + 1 end
     end
     return n
   end
-  eq(vendorLine("always", false), 0, "stack line shown: no plain vendor line")
-  eq(vendorLine("off", false), 1, "stack line off: a stack gets the vendor line")
-  eq(vendorLine("shift", false), 1, "stack line waits for Shift, not held: vendor line")
-  eq(vendorLine("shift", { shift = true }), 0, "stack line shown with Shift: no vendor line")
-  eq(vendorLine("alt", { shift = true }), 1, "stack line waits for Alt, only Shift held: vendor line")
-  eq(vendorLine("alt", { alt = true }), 0, "stack line shown with Alt: no vendor line")
-  eq(vendorLine("ctrl", { alt = true }), 1, "stack line waits for Ctrl: vendor line")
+  for _, m in ipairs({ "always", "off", "shift", "alt" }) do
+    eq(vendorLine(m, { shift = true }), 1, "stack line " .. m .. ": the unit's vendor row stays (the stack line has its own total)")
+  end
   cfg.lines.stack, cfg.lines.vendorPrice = "shift", "shift"
 
   H.HomePrice, H.LastDay, H.AvailableOn, H.AuctionAge = saved.HomePrice, saved.LastDay, saved.AvailableOn, saved.AuctionAge

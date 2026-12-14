@@ -33,7 +33,7 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 1000, canDE = true })
   eq(r.best, "de", "DE wins with an enchanter"); eq(r.runner, "ah", "AH runner-up behind DE"); eq(r.margin, 50, "DE margin")
   eq(r.options.de.net, 950, "DE net after the cut")
-  eq(RUtext(r):find("Disenchant", 1, true) ~= nil and RUtext(r):find("beats", 1, true) ~= nil
+  eq(RUtext(r):find("DISENCHANT", 1, true) ~= nil and RUtext(r):find("beats", 1, true) ~= nil
     and RUtext(r):find("AH", 1, true) ~= nil, true, "DE text: " .. RUtext(r))
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 940, canDE = true })
   eq(r.best, "ah", "940 gross DE nets 893: AH (900) wins")
@@ -49,7 +49,7 @@ return function(A, eq, fresh, NOW)
     "DE as a candidate: named in the runner-up text")
   eq(V.Compute({ chance = 0.5, de = 950, canDE = false }), nil, "DE alone without ability: no verdict")
   r = V.Compute({ chance = 0.5, vendor = 500, de = 400, canDE = true })
-  eq(RUtext(r):find("Vendor", 1, true) ~= nil and RUtext(r):find("beats", 1, true) ~= nil
+  eq(RUtext(r):find("VENDOR", 1, true) ~= nil and RUtext(r):find("beats", 1, true) ~= nil
     and RUtext(r):find("disenchant", 1, true) ~= nil, true, "vendor over DE text: " .. RUtext(r))
 
   -- ## Missing vendor price

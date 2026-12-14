@@ -84,7 +84,7 @@ return function(A, eq, fresh, NOW)
   end
   cfg.verdictAt = "line"
   local found
-  for _, l in ipairs(T.BuildLines(S, nil, cfg, true, NOW)) do if l.key == "verdict" then found = l.text end end
+  for _, l in ipairs(T.BuildLines(S, nil, cfg, true, NOW)) do if l.key == "verdict" then found = l.text .. " " .. l.right end end
   eq(found and found:find("Sell verdict", 1, true) ~= nil and found:find("KEEP", 1, true) ~= nil, true, "on its own line: Sell verdict KEEP")
   cfg.lines.verdict = "off"
   eq(T.Gather({ itemID = 100 }, nil, cfg, NOW).verdict, nil, "verdict off: no KEEP")

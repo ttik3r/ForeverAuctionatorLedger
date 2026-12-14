@@ -23,8 +23,6 @@ local MODES = {
     tabs = { L["Ledger"], L["Plan"], L["Market"], L["Activity"], L["Sniper"], L["Crafts..."] } },
 }
 local QUESTIONS = { L["Who sells on the auction house?"], L["Who disenchants?"] }
-local HINTS = { mode = L["Click a card, or press its number"], alts = L["Click a name, or press its number"],
-  data = L["Click a tile to switch it"] }
 
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
@@ -199,7 +197,6 @@ function UI.CreateSetupPage(parent, ctx)
   local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, nil, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
   tip(usual, L["For what you haven't answered: Ledger mode, no alts, and any imports with data."])
-  local hint = S.Text(foot, S.FONT_SMALL, "RIGHT", C.dim)
 
   local function stepFrame(key)
     local s = CreateFrame("Frame", nil, f)
@@ -493,7 +490,6 @@ function UI.CreateSetupPage(parent, ctx)
       pt.dim = n == 0
     end
     dataTiles[2]:Set(pt)
-    page.dataSwitch = jt.switch or pt.switch
     dataTiles[3]:Set({ name = "TSM Accounting", desc = L["Paste a TSM Accounting CSV export. TSM itself is not needed."] })
     dataNote:SetText(L["Settings > Data & backups can undo the last import."])
     layoutTiles(dataF, dataTiles, dataNote, dataGo)
@@ -750,11 +746,6 @@ function UI.CreateSetupPage(parent, ctx)
     back:SetShown(not isFirst and not self.running)
     usual:SetShown(step ~= "start")
     skip:SetShown(not self.running and self.active and true or false)
-    local h = HINTS[step]
-    if step == "data" and not self.dataSwitch then h = nil end
-    hint:SetText(h or "")
-    hint:ClearAllPoints()
-    hint:SetPoint("RIGHT", usual:IsShown() and usual or skip, "LEFT", -12, 0)
   end
 
   f:SetScript("OnSizeChanged", function() if f:IsVisible() then page:Refresh() end end)

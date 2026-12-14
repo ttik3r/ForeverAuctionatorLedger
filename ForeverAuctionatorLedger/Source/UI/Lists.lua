@@ -212,7 +212,7 @@ local function showTooltip(list, row)
   if not d.itemName and not custom then return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if d.itemName then
-    local shown = d.link and pcall(GameTooltip.SetHyperlink, GameTooltip, d.link)
+    local shown = d.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, d.link)
     if not shown then GameTooltip:SetText(d.itemName) end
   end
   if custom then custom(d, GameTooltip) end
