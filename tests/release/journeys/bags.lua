@@ -244,10 +244,14 @@ return {
       P.click(settings.rows.tooltips)
       local function cycle(key)
         local btn, scroll = settings.tipLines[key], settings.scroll
-        local y, bottom = select(2, btn:GetCenter()), scroll:GetBottom()
+        local y, bottom, top = select(2, btn:GetCenter()), scroll:GetBottom(), scroll:GetTop()
         if y < bottom + 20 then
           P.press("scroll the tooltip settings down to " .. key, function()
             scroll:SetVerticalScroll(scroll:GetVerticalScroll() + bottom + 40 - y)
+          end)
+        elseif y > top - 20 then
+          P.press("scroll the tooltip settings up to " .. key, function()
+            scroll:SetVerticalScroll(math.max(0, scroll:GetVerticalScroll() - (y - top + 40)))
           end)
         end
         P.click(btn)
