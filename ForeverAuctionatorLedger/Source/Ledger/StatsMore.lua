@@ -255,9 +255,9 @@ function SM.CandleValueAt(db)
 end
 
 local BUCKETS = {
-  { key = "below", label = A.L["Below market value (<90%)"] },
-  { key = "near", label = A.L["At market value (90-110%)"] },
-  { key = "above", label = A.L["Above market value (>110%)"] },
+  { key = "below", label = A.L["Below market (<90%)"] },
+  { key = "near", label = A.L["At market (90-110%)"] },
+  { key = "above", label = A.L["Above market (>110%)"] },
 }
 
 local function bucketKey(r)

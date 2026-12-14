@@ -148,7 +148,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { title = A.L["Money"], cells = {
       { A.L["Net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["active day"], A.L["active days"]), plural(o.activeDays, A.L["day"], A.L["days"]) end },
       { A.L["All gold net"], "money", function(o) return S.Signed(o.allNet), A.L["all sources"] end },
-      { A.L["Gross"], "money", function(o) return inn(o.gross), o.cut > 0 and A.L["AH cut %s"]:format(U.CoinsShort(o.cut)) or nil end },
+      { A.L["Gross"], "money", function(o) return inn(o.gross), o.cut > 0 and A.L["cut %s"]:format(U.CoinsShort(o.cut)) or nil end },
       { A.L["Net / day"], "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
       { A.L["Biggest sale"], "records", function(o)
           local b = o.biggestSale

@@ -862,9 +862,9 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Cancel fees"] = "Tasas de cancel."
   L["Net"] = "Neto"
   -- Ledger/StatsMore.lua
-  L["Below market value (<90%)"] = "Bajo el valor de mercado (<90%)"
-  L["At market value (90-110%)"] = "Al valor de mercado (90-110%)"
-  L["Above market value (>110%)"] = "Sobre el valor de mercado (>110%)"
+  L["Below market (<90%)"] = "Bajo el mercado (<90%)"
+  L["At market (90-110%)"] = "En el mercado (90-110%)"
+  L["Above market (>110%)"] = "Sobre el mercado (>110%)"
   L["Total"] = "Total"
   -- Ledger/Tags.lua
   L["A tag needs a name."] = "Una etiqueta necesita un nombre."
@@ -2557,6 +2557,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s on both AHs"] = "%s en ambas CS"
   L["%s of sales timed"] = "%s de las ventas con tiempo"
   L["%s crafted"] = "%s fabricados"
+  L["cut %s"] = "com %s"
   -- UI/StatsPage.lua
   L["%d min"] = "%d min"
   L["Nothing in this range"] = "Nada en este periodo"

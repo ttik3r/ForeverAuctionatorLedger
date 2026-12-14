@@ -862,9 +862,9 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Cancel fees"] = "取消費用"
   L["Net"] = "淨收入"
   -- Ledger/StatsMore.lua
-  L["Below market value (<90%)"] = "低於市場價（<90%）"
-  L["At market value (90-110%)"] = "接近市場價（90-110%）"
-  L["Above market value (>110%)"] = "高於市場價（>110%）"
+  L["Below market (<90%)"] = "低於市場價（<90%）"
+  L["At market (90-110%)"] = "接近市場價（90-110%）"
+  L["Above market (>110%)"] = "高於市場價（>110%）"
   L["Total"] = "總計"
   -- Ledger/Tags.lua
   L["A tag needs a name."] = "標籤需要名稱。"
@@ -2557,6 +2557,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["%s on both AHs"] = "%s 在兩個拍賣場"
   L["%s of sales timed"] = "%s 的售出有時間"
   L["%s crafted"] = "已製造 %s"
+  L["cut %s"] = "手續費 %s"
   -- UI/StatsPage.lua
   L["%d min"] = "%d 分鐘"
   L["Nothing in this range"] = "此範圍內沒有紀錄"

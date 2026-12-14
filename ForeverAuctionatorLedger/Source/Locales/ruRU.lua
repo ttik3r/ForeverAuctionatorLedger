@@ -862,9 +862,9 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Cancel fees"] = "Плата за отмену"
   L["Net"] = "Итог"
   -- Ledger/StatsMore.lua
-  L["Below market value (<90%)"] = "Ниже рыночной цены (<90%)"
-  L["At market value (90-110%)"] = "По рыночной цене (90-110%)"
-  L["Above market value (>110%)"] = "Выше рыночной цены (>110%)"
+  L["Below market (<90%)"] = "Ниже рыночной цены (<90%)"
+  L["At market (90-110%)"] = "По рыночной цене (90-110%)"
+  L["Above market (>110%)"] = "Выше рыночной цены (>110%)"
   L["Total"] = "Всего"
   -- Ledger/Tags.lua
   L["A tag needs a name."] = "Метке нужно название."
@@ -2557,6 +2557,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%s on both AHs"] = "%s на обоих аукционах"
   L["%s of sales timed"] = "%s продаж с временем"
   L["%s crafted"] = "создано %s"
+  L["cut %s"] = "комис. %s"
   -- UI/StatsPage.lua
   L["%d min"] = "%d мин"
   L["Nothing in this range"] = "Ничего за этот период"
