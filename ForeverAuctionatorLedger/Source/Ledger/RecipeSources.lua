@@ -374,6 +374,29 @@ end
 
 -- ## Skill climb -----------------------------------------------------------------------------------------------
 
+-- The cached recipe `rec` (keyed by its spell id) as the planner reads it: itself when it has thresholds of its own, else a
+-- copy with the static ones (RS.StaticLevels) when the data has them, and static = those thresholds (nil otherwise).
+local function withLevels(id, rec)
+  if A.LevelUp.CleanThresholds(rec.th) then return rec end
+  local static = RS.StaticLevels(id)
+  if not static then return rec end
+  local copy = {}
+  for k, v in pairs(rec) do copy[k] = v end
+  copy.th = static
+  return copy, static
+end
+
+-- The recipes of the recipe cache (cached, default Crafting.AllRecipes(db)) as LevelUp.Plan's opts.recipes reads them: a
+-- recipe with no thresholds of its own takes the static ones, so one seen only at some colours, or at none, plans
+-- exactly. A fresh table; the recipes with thresholds are the cache's own.
+function RS.PlanRecipes(db, cached)
+  local out = {}
+  for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
+    out[id] = type(rec) == "table" and withLevels(id, rec) or rec
+  end
+  return out
+end
+
 -- The recipes the planner climbs prof with: the cached recipes of the profession and the trainer's (TrainerRecipes). A
 -- cached recipe wins over a trainer recipe of the same spell, or of the same product when it has colours to plan with.
 -- A cached recipe whose orange threshold is known (the skill it is learned at), else the lowest skill a colour was seen
@@ -389,7 +412,8 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
   for id, rec in pairs(cached or A.Crafting.AllRecipes(db)) do
     if type(rec) == "table" and rec.p == prof then
       local th = LU.CleanThresholds(rec.th)
-      local static = not th and RS.StaticLevels(id)
+      local static
+      rec, static = withLevels(id, rec)
       if static then th = static end
       local lo = th and th.orange
       if not lo and type(rec.d) == "table" then -- no orange threshold: the lowest skill a colour was seen at
@@ -397,11 +421,10 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
           if type(r) == "table" and type(r[1]) == "number" and (not lo or r[1] < lo) then lo = r[1] end
         end
       end
-      if static or (lo and lo > 1) then
+      if lo and lo > 1 then
         local copy = {}
         for k, v in pairs(rec) do copy[k] = v end
-        if static then copy.th = static end
-        if lo and lo > 1 then copy.lo = lo end
+        copy.lo = lo
         rec = copy
       end
       out[id] = rec

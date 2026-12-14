@@ -254,6 +254,22 @@ return function(A, eq, fresh, NOW)
   printed = {}
   LU.Slash("60 list")
   eq(lists[LU.LIST_NAME] ~= nil and lists[LU.LIST_NAME][1], '"Linen";;0;5', "slash list pushes the reagents")
+  -- a cached recipe with no colours plans from the game data's thresholds (FAL-498), with Recipe sources on
+  do
+    local kept = db.recipes
+    db.recipes = { [2389] = { n = "Red Linen Robe", o = 100, q = 1, r = { { 10, 4 } }, p = "Tailoring" } } -- spell 2389: yellow 50, grey 85
+    printed = {}
+    LU.Slash("60")
+    out = table.concat(printed, "\n")
+    eq(out:find("Red Linen Robe", 1, true) ~= nil and out:find("Tailoring 50 to 60", 1, true) ~= nil, true, "slash plans a recipe with no colours from the static thresholds")
+    eq(out:find("(estimate)", 1, true), nil, "and it is no estimate")
+    A.Modules.Set("recipes", false)
+    printed = {}
+    LU.Slash("60")
+    eq((printed[1] or ""):find("no recipe with skill-up colours", 1, true) ~= nil, true, "with Recipe sources off the recipe has no colours")
+    A.Modules.Set("recipes", true)
+    db.recipes = kept
+  end
   printed = {}
   db.profSkill = {}
   LU.Slash("60")

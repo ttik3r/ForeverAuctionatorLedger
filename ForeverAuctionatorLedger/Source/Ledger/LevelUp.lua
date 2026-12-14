@@ -381,7 +381,10 @@ function LU.ForChar(db, target, prof, now)
   if not p then return nil, L["no profession skill seen yet: open the profession window once"] end
   target = skillNum(target) or skillNum(e.max)
   if not target then return nil, L["no target skill"] end
-  return LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now })
+  -- with Recipe sources on, a recipe without colours of its own plans from the game data's thresholds (FAL-498)
+  local RS = A.RecipeSources
+  local recipes = RS and A.Modules.On("recipes") and RS.PlanRecipes(db) or nil
+  return LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now, recipes = recipes })
 end
 
 -- ## Shopping list ---------------------------------------------------------------------------------------
