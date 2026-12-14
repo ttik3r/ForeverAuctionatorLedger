@@ -208,15 +208,27 @@ return function(A, eq, fresh, NOW)
   for _ in pairs(sdb.serviceSpells[me]) do got = got + 1 end
   eq(got, 3, "exactly the known service spells"); eq(sdb.serviceSpells[me][11416], true, "...a portal among them")
   eq(sdb.lockpicking[me], 140, "Pick Lock known: the Lockpicking skill read")
+  -- a burst of events reads once, after the delay
+  local SR = A.ServiceRecorder
+  local timerSaved, recordSaved, queued, reads = C_Timer, SR.Record, {}, 0
+  C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+  SR.Record = function() reads = reads + 1; recordSaved() end
+  local function runQueued() local q = queued; queued = {}; for _, fn in ipairs(q) do fn() end end
   known[11416] = nil
-  A.Events.Dispatch("SPELLS_CHANGED")
+  A.Events.Dispatch("SPELLS_CHANGED"); A.Events.Dispatch("SKILL_LINES_CHANGED"); A.Events.Dispatch("LEARNED_SPELL_IN_TAB")
+  eq(reads, 0, "nothing read before the delay"); eq(sdb.serviceSpells[me][11416], true, "...the old set stays")
+  runQueued()
+  eq(reads, 1, "a burst of spell and skill events reads once")
   eq(sdb.serviceSpells[me][11416], nil, "a spell no longer known drops out")
-  lines[3][4] = 160; known[1804] = nil
-  A.Events.Dispatch("SKILL_LINES_CHANGED")
-  eq(sdb.lockpicking[me], 140, "no Pick Lock: the skill is not read")
+  A.Events.Dispatch("SKILL_LINES_CHANGED"); runQueued()
+  eq(reads, 2, "the next burst reads again")
+  C_Timer, SR.Record = timerSaved, recordSaved
   known[1804] = true; lines[3] = nil
   A.ServiceRecorder.Record()
-  eq(sdb.lockpicking[me], 140, "no Lockpicking line: the skill read before stays")
+  eq(sdb.lockpicking[me], 140, "no Lockpicking line (a collapsed header): the skill read before stays")
+  known[1804] = nil
+  A.ServiceRecorder.Record()
+  eq(sdb.lockpicking[me], nil, "Pick Lock no longer known: the skill is dropped")
   known = {}
   A.ServiceRecorder.Record()
   eq(sdb.serviceSpells[me], nil, "no service spell: nothing kept for the character")
