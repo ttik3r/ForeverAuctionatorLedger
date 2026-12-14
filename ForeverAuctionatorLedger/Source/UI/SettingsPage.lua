@@ -1128,7 +1128,7 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.lastTrades = v end))
       o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
         tipSet(function(cfg, v) cfg.listRows = v end))
-      o:check(L["Show \"Hold Shift for more\" hint"], function() return T.Config().hint end,
+      o:check(L["Show the \"Hold <key> for more\" hint"], function() return T.Config().hint end,
         tipSet(function(cfg, v) cfg.hint = v end))
       o:head(L["Numbers"])
       local periods = {}
@@ -1147,7 +1147,7 @@ local function buildSections(add, page)
           tipSet(function(cfg, v) cfg.lowSupply = v end))
       end)
       o:head(L["Lines"])
-      o:note(L["Always: on every tooltip.\nShift, Alt or Ctrl: while you hold that key."])
+      o:note(L["Always: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key
@@ -1156,6 +1156,13 @@ local function buildSections(add, page)
           T.Config().lines[line.key] = mode
           IS.Invalidate()
         end, "off")
+        if line.key == "disenchant" then
+          -- the AH that prices the materials: its own button (not a mode), so it stays out of tipLines
+          page.tipDEAH = o:cycle(L["Disenchant: the AH that prices the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
+            T.Config().deAH = ah
+            IS.Invalidate()
+          end)
+        end
       end
     end)
   end)
@@ -1818,7 +1825,7 @@ UI.settingsPages = {}
 
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
-local LAZY_FIELDS = { profileList = true, moduleRows = true, tipLines = true, expandCheck = true,
+local LAZY_FIELDS = { profileList = true, moduleRows = true, tipLines = true, tipDEAH = true, expandCheck = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
   addons = true, keyRows = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }

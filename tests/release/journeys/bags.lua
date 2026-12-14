@@ -327,7 +327,7 @@ return {
       inspect()
       tooltipHas(P, "14 slots")
       tooltipHas(P, "a slot")
-      tooltipHas(P, "The cheapest now", "before Mageweave Bag loads, the first bag is cheapest")
+      tooltipHas(P, "Cheapest now", "before Mageweave Bag loads, the first bag is cheapest")
 
       P.step("ask about the cold item again on later passes")
       for _ = 1, B.INFO_TRIES do
@@ -340,7 +340,7 @@ return {
       P.game("the bag's item data arrives and prices update", H.Bump)
       P.wait(B.TTL + 1)
       inspect()
-      tooltipHas(P, "Cheapest now: Mageweave Bag", "the newly loaded cheaper bag appears without reload")
+      tooltipHas(P, "Cheaper: Mageweave Bag", "the newly loaded cheaper bag appears without reload")
       P.look("bag tooltip with the newly loaded cheaper bag")
 
       local function pendingPriceWindow(desc, change, old)
@@ -362,7 +362,7 @@ return {
       P.step("change the maximum age while a price pass is pending")
       pendingPriceWindow("a narrower price window starts", function() settings.sniperMaxAgeDays = 2 end, "Mageweave Bag")
       inspect()
-      tooltipHas(P, "The cheapest now", "the older offer is excluded after the pass")
+      tooltipHas(P, "Cheapest now", "the older offer is excluded after the pass")
 
       P.step("open Blackwater while a new price pass is pending")
       local realFaction = UnitFactionGroup
@@ -372,7 +372,7 @@ return {
           return realFaction(unit, ...)
         end
         PG.fireEvent("AUCTION_HOUSE_SHOW")
-      end, "The cheapest now")
+      end, "Cheapest now")
       P.eq(A.Util.AH(), "blackwater", "the bag pass is now for Blackwater")
       UnitFactionGroup = realFaction
       P.event("AUCTION_HOUSE_CLOSED")
@@ -385,11 +385,11 @@ return {
         return priceOf(key)
       end
       inspect()
-      P.expect(not (P.tooltip() or ""):find("The cheapest now", 1, true), "a failed pass does not publish an answer")
+      P.expect(not (P.tooltip() or ""):find("Cheapest now", 1, true), "a failed pass does not publish an answer")
       tooltipHas(P, "14 slots", "the tooltip is still the bag's own, with its slot count, while the price pass failed")
       A.Market.CurrentPrice = priceOf
       inspect()
-      tooltipHas(P, "The cheapest now", "the next hover gets a fresh pass without reloading")
+      tooltipHas(P, "Cheapest now", "the next hover gets a fresh pass without reloading")
       H.AuctionAge, H.Keys, C_TooltipInfo = ageOf, keys, tipInfo
       P.unhover()
     end,

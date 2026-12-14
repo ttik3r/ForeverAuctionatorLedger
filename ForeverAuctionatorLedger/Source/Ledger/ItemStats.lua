@@ -350,7 +350,8 @@ end
 -- applies the cut), net (after the cut: the deals' value), source ("measured" | "estimate" | "auctionator"; then mats are the unpriced yield, for the tooltip), deN (casts
 -- measured), mats = { { id, chance, qty, low, high, price } } (DE), yield (mill / prospect) } or nil when none applies.
 -- The cache miss of IS.Destroy: the value of item (itemID, link) whose client facts are info = { quality, ilvl,
--- classID, subclassID, equipLoc } (nil: not known), at AH ah, from db d.
+-- classID, subclassID, equipLoc } (nil: not known), at AH ah ("faction", "blackwater", or "best": each material at the AH
+-- where it nets more, DEDeals.Value, and the material's own AH is its `ah`), from db d.
 function IS.DestroyFor(d, item, info, ah, now)
   local H, DD, D = A.History, A.DEDeals, A.Destroy
   local function priceOf(id) return H and H.HomePrice(id) or nil end
@@ -368,7 +369,9 @@ function IS.DestroyFor(d, item, info, ah, now)
   -- no yield with a price: Auctionator's own estimate, unless the client flags the item as not disenchantable
   if not de and not A.NoDisenchant[item.itemID or 0] then
     local own = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
-    if own then de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator"
+    if own then
+      if ah == "best" then ah = A.Util.AH() or "faction" end -- Auctionator's price is of the one AH in use: no choice to make
+      de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator"
       mats = unpricedMats -- the materials and chances, none priced: the value stays Auctionator's
     end
   end
@@ -378,16 +381,19 @@ function IS.DestroyFor(d, item, info, ah, now)
 end
 
 -- The value depends on the AH, the item and its level (gear of one base item with another suffix shares an entry; the
--- link only picks the level), so the cache key is those, not the link.
-function IS.Destroy(item, now)
-  local ah = A.Util.AH() or "faction"
+-- link only picks the level), so the cache key is those, not the link. ah: "faction", "blackwater" or "best" (see
+-- DestroyFor); nil = the AH in use, the one the verdict and the deals read.
+function IS.Destroy(item, now, ah)
+  local home = A.Util.AH() or "faction"
+  ah = ah or home
   local d = A.DB.ready and A.DB.Get() or nil
   local info
   if d and (item.link or item.itemID) then
     local ok, _, _, q, il, _, _, _, _, equipLoc, _, _, cls, sub = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, item.link or item.itemID)
     if ok and type(q) == "number" then info = { quality = q, ilvl = il, classID = cls, subclassID = sub, equipLoc = equipLoc } end
   end
-  local key = "d|" .. ah .. "|" .. IS.ItemKey(item) .. "|" .. tostring(info and info.ilvl)
+  -- "best" settles a tie at the home AH, so the home AH is part of its key
+  local key = "d|" .. ah .. (ah == "best" and home or "") .. "|" .. IS.ItemKey(item) .. "|" .. tostring(info and info.ilvl)
   local v = IS.Cached(key, now, function() return IS.DestroyFor(d, item, info, ah, now) end)
   return v or nil
 end

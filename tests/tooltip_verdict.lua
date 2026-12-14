@@ -282,7 +282,11 @@ return function(A, eq, fresh, NOW)
       return s.tooltip.lines, s
     end
     local l = migrated()
-    for _, line in ipairs(T.LINES) do eq(l[line.key], line.def, "an untouched save takes the new default of " .. line.key) end
+    local added = { sellThrough = true, droppedBy = true, otherAH = true } -- new lines: T.Config fills them, the migration does not
+    for _, line in ipairs(T.LINES) do
+      if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
+      else eq(l[line.key], line.def, "an untouched save takes the new default of " .. line.key) end
+    end
     eq(l.ahLowest, nil, "the old AH lowest key is dropped")
     l = migrated(function(x) x.market = "off" end)
     eq(l.marketVolatility, "off", "market off: volatility off"); eq(l.marketVolume, "off", "market off: volume off")

@@ -2263,23 +2263,23 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do if o[#o] ~= l.key then o[#o + 1] = l.key end end; return table.concat(o, ",") end
-  local compact = "rate,market,hint"
+  local compact = "rate,market,sellThrough,hint"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
   eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
+  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   A.Mode.Set(true)
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
   A.Mode.Set(false)
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market", "hint setting off")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market,sellThrough", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,paid,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,sellThrough,paid,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
@@ -3210,6 +3210,7 @@ dofile("tests/window_fade.lua")(A, eq, fresh, NOW)
 dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_disenchant.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_lines.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_parts.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)

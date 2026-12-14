@@ -36,6 +36,7 @@
 --       name holds query (when it is not empty)
 --   ItemDrops(mobs, itemID) -> { { mob, n, m, rate, qty, value, perKill } } by rate: the mobs that dropped the item, on n
 --       of their m kills, perKill = the item's value / m
+--   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot (kept OWN_TTL seconds while your loot changes)
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
 --   MaterialKind(classID, subClassID) -> "herb" | "ore" | "skin" | "cloth" | "fish" | "elemental" | nil   the Trade Goods
@@ -418,6 +419,21 @@ function F.ItemDrops(mobs, itemID)
     return a.mob.name < b.mob.name
   end)
   return out
+end
+
+-- The item tooltip's "Dropped by": ItemDrops over the mobs of all your loot. The mobs are built from the whole loot history,
+-- so they are kept: for the same data version, and while the version moves (a loot pickup) for OWN_TTL seconds.
+F.OWN_TTL = 30
+local own
+function F.OwnItemDrops(db, itemID, now)
+  if not (own and own.db == db and now >= own.t and (own.v == A.Data.version or now - own.t < F.OWN_TTL)) then
+    local coins = {}
+    for _, r in ipairs(A.Archive.OtherList(db)) do
+      if r.kind == "loot" then coins[#coins + 1] = r end
+    end
+    own = { db = db, t = now, v = A.Data.version, mobs = F.Mobs(A.Archive.LootList(db), coins) }
+  end
+  return F.ItemDrops(own.mobs, itemID)
 end
 
 -- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }.
