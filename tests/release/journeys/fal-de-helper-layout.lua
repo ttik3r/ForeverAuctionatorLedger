@@ -26,7 +26,7 @@ end
 return {
   name = "fal-de-helper-layout",
   title = "An enchanter opens the Disenchant helper at every text size: the next item under the button, nothing clipped, no empty space with an empty list",
-  covers = { "fal-de-helper-layout" },
+  covers = { "fal-de-helper-layout", "fal-431-de-helper-band" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -73,6 +73,19 @@ return {
           probe:SetText(word)
           P.expect(probe:GetStringWidth() <= fs:GetWidth() + 0.5, size .. ": the header \"" .. word .. "\" fits its column whole", probe:GetStringWidth() .. " > " .. fs:GetWidth())
         end
+      end
+      -- a header row is as tall as its text: one list row while neither header wraps, so no band sits above it (FAL-431)
+      local rowH, wraps = helper.rows[1]:GetHeight(), false
+      for _, key in ipairs({ "faction", "bw" }) do
+        local fs = helper.head[key]
+        local full = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+        if full > fs:GetWidth() + 0.5 then wraps = true end
+      end
+      if not wraps then
+        P.eq(helper.head:GetHeight(), rowH, size .. ": with one-line headers the header row is one list row high")
+      else
+        P.expect(helper.head:GetHeight() >= helper.head.faction:GetStringHeight() and helper.head:GetHeight() >= helper.head.bw:GetStringHeight(),
+          size .. ": a wrapped header gets the room of its lines")
       end
       P.look(size .. ": Disenchant helper", { helper })
 

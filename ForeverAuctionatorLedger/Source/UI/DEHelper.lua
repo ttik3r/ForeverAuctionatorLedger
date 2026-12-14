@@ -186,8 +186,7 @@ local function layout()
   local inner = w - 10 - 2 * PAD -- the inset keeps 4 px on the left and 6 on the right of the window
   win:SetWidth(w)
   probe:SetText("Ag")
-  local lineH = textH(probe)
-  local rowH = math.max(22, lineH + 8)
+  local rowH = math.max(22, textH(probe) + 8)
   local n = state and #state.list or 0
   local shown = math.min(n, ROWS)
   local inset = win.Inset or win
@@ -223,7 +222,7 @@ local function layout()
     local head = win.head
     head.faction:SetWidth(colW)
     head.bw:SetWidth(colW)
-    local hh = math.max(rowH, 2 * lineH + 2, textH(head.faction), textH(head.bw)) -- up to two lines
+    local hh = math.max(rowH, textH(head.faction), textH(head.bw)) -- a second line only where a header wraps (FAL-431)
     head:SetWidth(inner)
     head:SetHeight(hh)
     head.faction:SetHeight(hh)
