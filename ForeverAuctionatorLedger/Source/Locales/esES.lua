@@ -1674,7 +1674,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Delete the watch group %s? Its items move to Ungrouped and stay watched."] = "¿Borrar el grupo de seguimiento %s? Sus objetos pasan a Sin grupo y siguen seguidos."
   L["Watch groups"] = "Grupos de seguimiento"
   L["Price change of the group's items, summed: %s to %s."] = "Cambio de precio de los objetos del grupo, sumado: de %s a %s."
-  L["No item of the group has 2 priced days in the range."] = "Ningún objeto del grupo tiene 2 días con precio en el rango."
+  L["No item of the group has two priced days to compare."] = "Ningún objeto del grupo tiene dos días con precio que comparar."
   L["New"] = "Nuevo"
   L["Rename"] = "Renom."
   L["Delete"] = "Borrar"

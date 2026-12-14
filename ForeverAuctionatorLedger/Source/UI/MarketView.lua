@@ -196,9 +196,9 @@ function UI.CreateMarketView(parent, ctx)
         if c then
           tip:Line(L["Price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), "white", true)
         else
-          tip:Line(L["No item of the group has 2 priced days in the range."], "white", true)
+          tip:Line(L["No item of the group has two priced days to compare."], "white", true)
         end
-        tip:Line(L["Range: %s"]:format(mv:RangeName())):Show()
+        tip:Line(L["Range: %s"]:format(UI.RANGE_NAME[UI.Range()] or UI.Range())):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self, button)
@@ -416,13 +416,6 @@ function UI.CreateMarketView(parent, ctx)
     end
   end
 
-  -- The range's name in full, as the range menu lists it.
-  function mv:RangeName()
-    local key = UI.Range()
-    for _, r in ipairs(M.RANGES) do if r.key == key then return r.full or r.label end end
-    return key
-  end
-
   -- Price change over the page's range per item key ({ first, last, ... } or false), dropped when the price data moves
   -- (History.Stamp) or another range is picked.
   local rangeChange, rangeStamp, rangeKey = {}, nil, nil
@@ -430,7 +423,7 @@ function UI.CreateMarketView(parent, ctx)
     local stamp, range = A.History.Stamp(), UI.Range()
     if stamp ~= rangeStamp or range ~= rangeKey then rangeChange, rangeStamp, rangeKey = {}, stamp, range end
     local c = rangeChange[key]
-    if c == nil then c = M.RangeChange(H.History(key), M.StartT(range, time())) or false; rangeChange[key] = c end
+    if c == nil then c = M.RangeChange(H.History(key), range, M.StartT(range, time())) or false; rangeChange[key] = c end
     return c or nil
   end
 

@@ -1674,7 +1674,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Delete the watch group %s? Its items move to Ungrouped and stay watched."] = "删除关注分组%s？其物品会移到未分组并保持关注。"
   L["Watch groups"] = "关注分组"
   L["Price change of the group's items, summed: %s to %s."] = "分组物品的价格变化总和：%s到%s。"
-  L["No item of the group has 2 priced days in the range."] = "分组中没有物品在此范围内有 2 个有价天数。"
+  L["No item of the group has two priced days to compare."] = "分组中没有物品有两个可比较的有价天数。"
   L["New"] = "新建"
   L["Rename"] = "重命名"
   L["Delete"] = "删除"

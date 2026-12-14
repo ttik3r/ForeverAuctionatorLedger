@@ -12058,19 +12058,32 @@ do
   end
   -- each group row shows its items' summed price change over the page's range left of the count, and follows a range pick
   -- through the range button (FAL-524); an item with under two priced days in the range is left out, and a row none
-  -- of whose items has two shows "-". The Trend column and the item header read the same rule: "-", not 0%, with
-  -- under two priced days in the range
+  -- of whose items has two shows "-". The Trend column and the item header read the same rule. A range of a day or
+  -- less (1d, Today, Session) holds one of Auctionator's daily prices at most, so it reads the 24h change: today's
+  -- price against the last priced day before it, the 24h column's
   do
     local H, M = A.History, A.Market
-    local function basket(keys, range)
+    local DAY = { ["1d"] = true, today = true, session = true }
+    -- { first, last } of one item over a range, worked out from its history here, or nil
+    local function changeOf(k, range)
+      local h = H.History(k)
+      if DAY[range] then
+        local n = #h
+        if n >= 2 and h[n].low and h[n - 1].low and h[n].day - h[n - 1].day <= 3 then return { first = h[n - 1].low, last = h[n].low } end
+        return nil
+      end
       local startT = M.StartT(range, time())
+      local n, first, last = 0, nil, nil
+      for _, p in ipairs(h) do
+        if not startT or p.t >= startT then n = n + 1; first = first or p.low; last = p.low end
+      end
+      return n >= 2 and { first = first, last = last } or nil
+    end
+    local function basket(keys, range)
       local f, l = 0, 0
       for _, k in ipairs(keys) do
-        local n, first, last = 0, nil, nil
-        for _, h in ipairs(H.History(k)) do
-          if not startT or h.t >= startT then n = n + 1; first = first or h.low; last = h.low end
-        end
-        if n >= 2 then f, l = f + first, l + last end
+        local c = changeOf(k, range)
+        if c then f, l = f + c.first, l + c.last end
       end
       return f > 0 and { first = f, last = l } or nil
     end
@@ -12095,7 +12108,8 @@ do
     local range0, seen = A.UI.Range(), {}
     local sel0 = mv.sel
     mv:Select(items()[1].key); tickSeconds(0.2) -- an item row's header shows its change under the page's range
-    local steps = { { "7 days", "7d" }, { "30 days", "30d" }, { "All time", "all" }, { "24 hours", "1d" }, { "7 days", "7d" } }
+    local steps = { { "7 days", "7d" }, { "30 days", "30d" }, { "All time", "all" }, { "24 hours", "1d" }, { "Today", "today" },
+      { "This session", "session" }, { "7 days", "7d" } }
     for _, r in ipairs(steps) do
       click(menuEntry(openMenu(view.rangeDrop, "Market range menu"), r[1]), "Market range " .. r[1])
       tickSeconds(0.3); checkNoErrors("Market range " .. r[2])
@@ -12108,25 +12122,26 @@ do
       local cx, nx = allRow.pct:GetCenter(), allRow.count:GetCenter()
       check(cx and nx and cx < nx, "the change should sit left of the count at " .. r[2])
       local tip = tipOf("all")
-      check(tip:find("Range: " .. r[1], 1, true), "the group tooltip should name the range " .. r[1] .. ": " .. tip)
+      check(tip:find("Range: " .. A.UI.RANGE_NAME[r[2]], 1, true), "the group tooltip should name the range " .. A.UI.RANGE_NAME[r[2]] .. ": " .. tip)
       if allWant then
         check(tip:find("Price change of the group's items, summed", 1, true), "the group tooltip should say what the change is: " .. tip)
       else
         check(tip:find("priced days", 1, true), "a group with no change should say why: " .. tip)
       end
-      local noChange, cells = 0, 0
+      local cells = 0
       for _, it in ipairs(items()) do
         local want = basket({ it.key }, r[2])
         check((it.change ~= nil) == (want ~= nil), "the Trend of " .. it.key .. " at " .. r[2] .. " should be " .. (want and "a change" or "none (under two priced days)"))
-        if not it.change then noChange = noChange + 1 end
         local row = rowWhere(function(d) return d == it end)
         if row then
           cells = cells + 1
           check(plain(row.change:GetText()) == textOf(want), "the Trend cell of " .. it.key .. " at " .. r[2] .. " should read " .. textOf(want) .. ", reads " .. plain(row.change:GetText()))
+          if DAY[r[2]] then
+            check(row.change:GetText() == row.change24:GetText(), "the Trend cell of " .. it.key .. " at " .. r[2] .. " should read the 24h column's: " .. plain(row.change:GetText()) .. " vs " .. plain(row.change24:GetText()))
+          end
         end
       end
       check(cells >= 3, "the test needs Trend cells to read at " .. r[2] .. ", found " .. cells)
-      if r[2] == "1d" then check(noChange == #items(), "no item has two priced days in 24 hours: every Trend should be a dash, " .. noChange .. " of " .. #items()) end
       local head = plain(det.changeFS:GetText() or "")
       local label, wantHead = A.UI.ShortRangeName(r[2]) .. ":", textOf(basket({ mv.sel }, r[2]))
       check(head:sub(1, #label) == label and head:sub(-#wantHead) == wantHead and (wantHead ~= "-" or not head:find("%", 1, true)),
@@ -12134,7 +12149,8 @@ do
       seen[r[2]] = shown("all")
     end
     check(seen["7d"] ~= seen["30d"] and seen["30d"] ~= seen["all"] and seen["7d"] ~= seen["all"], "the test data should give the groups another change in each range")
-    check(seen["1d"] == "-", "one priced day in the last 24 hours is no change, not 0%: " .. tostring(seen["1d"]))
+    check(seen["1d"] ~= "-" and seen["1d"] == seen["today"] and seen["1d"] == seen["session"],
+      "1d, Today and Session read the 24h change, not a dash: " .. tostring(seen["1d"]) .. " / " .. tostring(seen["today"]) .. " / " .. tostring(seen["session"]))
     local allC = mv.groupRows[1].change
     check(allC and groupRow("all").pct:GetText() == R.ChangeText(allC), "the row should show the change its data carries")
     if sel0 then mv:Select(sel0) end
