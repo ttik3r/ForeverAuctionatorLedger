@@ -616,6 +616,58 @@ return function(A, eq, fresh, NOW)
     eq(cr[spellHigh] and cr[spellHigh].lo, RS.StaticTrainer(spellHigh).skill, "another trainer recipe from the skill it is taught at")
     eq(cr[spellHigh] and cr[spellHigh].loEst, true, "an estimate")
     eq(RS.TrainerRecipes("Leatherworking")[spellHigh].lo, nil, "TrainerRecipes itself has no lo")
+    -- static thresholds (FAL-498): every recipe spell has them in the data; the skill only where it is real
+    local robeTh = RS.StaticLevels(2389) -- Pattern: Red Linen Robe (spell 2389): the placeholder skill
+    eq(robeTh and robeTh.yellow == 50 and robeTh.green == 67 and robeTh.grey == 85 and robeTh.orange == nil, true, "a recipe item's spell has yellow, grey and the midpoint green, no orange for the placeholder")
+    local realTh = RS.StaticLevels(2332) -- a real MinSkillLineRank of 40
+    eq(realTh and realTh.orange == 40 and realTh.yellow == 70 and realTh.green == 90 and realTh.grey == 110, true, "a real MinSkillLineRank is the orange threshold")
+    eq(RS.StaticLevels(2332) == realTh, true, "decoded once")
+    eq(RS.StaticLevels(1), nil, "a spell the data has no colours for")
+    eq(RS.StaticLevels("x"), nil, "a name is no spell")
+    local noLevels, nLevels = 0, 0
+    for itemID, raw in pairs(D.recipes) do
+      local th = RS.StaticLevels(raw[4])
+      if th then nLevels = nLevels + 1 else noLevels = noLevels + 1 end
+      if th and not (th.yellow < th.grey and th.green >= th.yellow and th.green <= th.grey and (not th.orange or th.orange <= th.yellow)) then noLevels = -1e9 end
+    end
+    eq(nLevels > 1000 and noLevels >= 0, true, "most recipe items have sound thresholds: " .. nLevels .. " with, " .. noLevels .. " without")
+    local realTrainer
+    for spell, raw in pairs(D.trainer) do if raw[7] and (not realTrainer or spell < realTrainer) then realTrainer = spell end end
+    local rt = realTrainer and RS.StaticTrainer(realTrainer)
+    eq(rt and rt.skill == D.trainer[realTrainer][7] and rt.skillEst == false and rt.th.orange == rt.skill, true, "a trainer row with a real MinSkillLineRank takes it as its skill, not an estimate")
+    eq(RS.StaticTrainer(2153).skillEst, true, "the placeholder keeps the estimate")
+    eq(RS.StaticLevels(realTrainer).orange, rt and rt.skill, "a trainer spell's thresholds carry it too")
+    local rtPlan = RS.TrainerRecipes(rt and rt.prof)[realTrainer]
+    local rtCr = RS.ClimbRecipes(db, rt.prof)[realTrainer]
+    eq(rtCr.lo == rt.skill and rtCr.loEst == nil and rtPlan.th.orange == rt.skill, true, "its climb lo is that skill, not an estimate")
+
+    -- a cached recipe with no thresholds of its own takes the static ones; its own win
+    db.recipes = {
+      [2389] = { o = 2572, q = 1, r = { { 2318, 1 } }, p = "Tailoring" },
+      [2332] = { o = 2456, q = 1, r = { { 785, 2 } }, p = "Alchemy", d = { orange = { 1, 30 } } },
+      [2335] = { o = 2459, q = 1, r = { { 785, 2 } }, p = "Alchemy", th = { yellow = 15, grey = 25 } },
+    }
+    cr = RS.ClimbRecipes(db, "Tailoring")
+    eq(cr[2389].th and cr[2389].th.yellow == 50 and cr[2389].th.grey == 85, true, "a cached recipe without colours takes the static thresholds")
+    eq(cr[2389].lo, nil, "a placeholder skill gives no lo")
+    eq(db.recipes[2389].th, nil, "the cache's own recipe is not changed")
+    cr = RS.ClimbRecipes(db, "Alchemy")
+    eq(cr[2332].th.yellow == 70 and cr[2332].lo == 40, true, "observed colours without thresholds: the static ones, and the real skill as lo")
+    eq(cr[2335].th.yellow == 15 and cr[2335].th == db.recipes[2335].th, true, "a cached recipe's own thresholds win")
+    local exactPlan = LU.Plan(db, { prof = "Alchemy", current = 45, target = 60, recipes = { [2332] = cr[2332] }, held = {}, now = NOW,
+      costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut })
+    eq(exactPlan.to, 60, "it plans from the static thresholds")
+    eq(exactPlan.estimate, false, "and the climb is no estimate")
+    local seenOnly = LU.Plan(db, { prof = "Alchemy", current = 45, target = 60, recipes = { [2332] = db.recipes[2332] }, held = {}, now = NOW,
+      costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut })
+    eq(seenOnly.estimate == true or seenOnly.stuckAt ~= nil, true, "without the static thresholds the same recipe is an estimate or stuck")
+    local pr = RS.PlanRecipes(db, db.recipes)
+    eq(pr[2332].lo == 40 and pr[2332].th.yellow == 70, true, "PlanRecipes: the static real orange is lo, as in the climb")
+    eq(pr[2389].lo == nil and pr[2335].lo == nil and pr[2335] == db.recipes[2335], true, "PlanRecipes: no real orange, no lo; own thresholds untouched")
+    db.recipes[2332].lo = 55
+    eq(RS.PlanRecipes(db, db.recipes)[2332].lo, 55, "PlanRecipes: a lo the recipe has is kept")
+    db.recipes = {}
+
     -- a climb from 1 never crafts a recipe above the skill it is at, in any profession
     for _, p in ipairs(D.profs) do
       local recipes = RS.ClimbRecipes(db, p)

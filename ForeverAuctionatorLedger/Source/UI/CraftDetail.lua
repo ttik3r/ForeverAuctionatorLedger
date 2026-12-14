@@ -1,6 +1,7 @@
 -- Craft cost/profit detail (AHL-89): opens over the Crafts list in Goldmaking when you click a craft row.
 -- Shows what Crafting.Breakdown computed for that recipe: a Price -> AH cut -> Sells for (after the cut) ->
--- Materials -> Profit line,
+-- Materials -> Profit line (the Materials tile is the cost through SkillUp's sub-crafts when that is cheaper, FAL-505; a line
+-- under the sale options names the parts to craft),
 -- the reagent table (material, price source, units on hand, quantity, unit price, line cost) and, when a
 -- reagent has no price, a notice instead of a profit. Nothing here computes a price: the numbers are the
 -- Breakdown's, so they equal the Crafts list row of the same recipe. Above the table, Keep - [n] + sets the
@@ -75,6 +76,21 @@ function UI.CraftSaleText(itemID, bd)
   return L["Sale options:"] .. " " .. table.concat(parts, "; ") .. "."
 end
 
+-- The table's lines: the raw materials of the sub-crafts when the cost goes through them (bd.sub, so the table adds up to the
+-- Materials tile), else the recipe's own reagents.
+local function linesOf(bd) return bd.sub and bd.sub.materials or bd.reagents end
+
+-- The line under the sale options when SkillUp Forever's sub-crafts make the materials cheaper (bd.sub, FAL-505): which
+-- parts to craft and what the materials cost that way against buying them. Plain text.
+function UI.CraftSubText(bd)
+  local sub = bd.sub
+  local parts = {}
+  for _, p in ipairs(sub.parts) do
+    parts[#parts + 1] = nameOf(p.itemID) .. " (" .. (p.crafts == 1 and L["%s craft"] or L["%s crafts"]):format(p.crafts) .. ")"
+  end
+  return L["Crafting the parts: %s. Materials cost %s instead of %s."]:format(table.concat(parts, ", "), U.CoinsShort(bd.cost), U.CoinsShort(bd.direct))
+end
+
 -- parent: the page frame; anchor: the frame the detail sits under (same place as the list);
 -- onBack(): back to the list; onPeek(itemID): show the product in the item peek.
 -- Returns { frame, Show(row, breakdown), Hide() }.
@@ -119,6 +135,8 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
   d.warn:SetWordWrap(true)
   d.sale = S.Text(f, S.FONT_SMALL, "LEFT", C.text)
   d.sale:SetWordWrap(true)
+  d.sub = S.Text(f, S.FONT_SMALL, "LEFT", C.text)
+  d.sub:SetWordWrap(true)
   d.learn = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
   d.learn:SetWordWrap(true)
   d.learnMax = 3
@@ -252,7 +270,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     end
     y = y + tileH + 6
     -- notes: the recipe and sale line, the missing-price notice, the sale options and, for an unlearned recipe, its price
-    for _, fs in ipairs({ self.note, self.warn, self.sale, self.learn }) do
+    for _, fs in ipairs({ self.note, self.warn, self.sale, self.sub, self.learn }) do
       fs:ClearAllPoints()
       if fs:GetText() and fs:GetText() ~= "" then
         fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
@@ -296,7 +314,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
     self.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(y + lh))
     self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(y + lh))
     y = y + lh + 1
-    local n = #self.bd.reagents
+    local n = #linesOf(self.bd)
     local floorH = fh("small") + 4
     if H > 0 and self.learnMax > 2 and self.row and self.row.unlearned and y + n * floorH + 6 > H then
       self.learnMax = 2
@@ -370,11 +388,12 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
         #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or ""))
     end
     self.sale:SetText(UI.CraftSaleText(rowData.itemID, bd))
+    self.sub:SetText(bd.sub and UI.CraftSubText(bd) or "")
     self.learnMax = 3
     self:SetLearn()
     self.guideButton:SetShown(rowData.unlearned == true and rowData.learn ~= nil and A.Polestar.CanGuide())
 
-    for i, line in ipairs(bd.reagents) do
+    for i, line in ipairs(linesOf(bd)) do
       local r = row(i)
       r.f.name:SetText(nameOf(line.itemID))
       r.f.source:SetText(line.source and (A.Crafting.SOURCE_LABEL[line.source] or line.source) or "")

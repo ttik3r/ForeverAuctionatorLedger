@@ -314,17 +314,14 @@ local function stale(t)
   if A.Polestar.Needed(t.itemID) then return true end -- a quest or guide step changed since the last pass
   local sets = DH.SetItems()
   if not sets or sets[t.itemID] then return true end -- in a set, or the sets cannot be read: fail closed
-  -- units Targets holds back since the last pass: what is left to disenchant must still cover this slot; a count
-  -- that cannot be read fails closed
-  local T = A.Targets
-  if T and T.Held then
-    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
-    local ok, have = false, nil
-    if count then ok, have = pcall(count, t.itemID) end
-    if not (ok and type(have) == "number") then return true end
-    local okH, held = pcall(T.Held, db, t.itemID, have, time())
-    if not (okH and type(held) == "number") or have - held < (t.count or 1) then return true end
-  end
+  -- units held back since the last pass (Targets, a tracked SkillUp route: SA.HeldUnits): what is left to disenchant must
+  -- still cover this slot; a count that cannot be read fails closed
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local ok, have = false, nil
+  if count then ok, have = pcall(count, t.itemID) end
+  if not (ok and type(have) == "number") then return true end
+  local okH, held = pcall(SA.HeldUnits, db, t.itemID, have, time())
+  if not (okH and type(held) == "number") or have - held < (t.count or 1) then return true end
   return false
 end
 

@@ -204,7 +204,7 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
   local function quote(rec)
     local q = byRecipe[rec]
     if not q then
-      local bd = C.Breakdown(rec, buy, nil, sell)
+      local bd = C.Breakdown(rec, buy, nil, sell) -- no parts: the recipe's own reagents, not SkillUp's sub-crafts (FAL-505)
       q = { profit = bd.profit, cost = bd.cost, net = bd.net, reason = bd.reason, itemID = rec.o, units = rec.q or 1, reagents = rec.r }
       byRecipe[rec] = q
     end

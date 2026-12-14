@@ -4881,6 +4881,17 @@ do
       pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
       SA.state.result, SA.Scan = pass, function() return true end
       check(pass.total == 0 and SA.KeepGroup(pass), "the seeded pass should hold all 5 back")
+      do -- FAL-504: the held row's tooltip names the SkillUp route when that is what holds the units, Targets otherwise
+        local held = list[1]
+        A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+        check(tipText():find("Held for Target x5", 1, true), "a Targets-held row's tooltip should say so: " .. tipText())
+        GameTooltip:Hide()
+        held.holdWhy = "SkillUp route: Tailoring to 150"
+        A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+        check(tipText():find("SkillUp route: Tailoring to 150 x5", 1, true) and not tipText():find("Held for Target", 1, true), "a route-held row's tooltip should name the route: " .. tipText())
+        GameTooltip:Hide()
+        held.holdWhy = nil
+      end
       goTo("Bags", "bags")
       check(view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should say units are kept before the change")
       goTo("Crafts", "goldmaking")
@@ -4995,6 +5006,9 @@ do
     { "unlearned eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 0, recipeID = -2,
         unlearned = true, recipePrice = 123456, payback = 12, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598), can = { "Alpha-Realm", "Beta-Realm" }, ah = 120000 } },
       A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+    { "sub-crafts", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -4 },
+      A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end,
+        parts = function() return { materials = { { itemID = 1, count = 1 } }, subs = { { recipeID = 5, itemID = 1002, crafts = 2, made = 4 }, { recipeID = 6, itemID = 1003, crafts = 1, made = 1 } } } end }) },
     { "unlearned", { itemName = "Potion", itemID = row.itemID, recipe = row.recipe, canCraft = 0, recipeID = -3,
         unlearned = true, recipePrice = 5000, payback = 1, learn = { row = A.RecipeSources.Get(A.DB.Get(), 2598) } }, dp:CraftBreakdown(row) },
   }
@@ -5009,9 +5023,11 @@ do
       local where = skin .. " " .. c[1]
       checkNoErrors("craft detail " .. where)
       local page, shown = rect(cd.frame), {}
-      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.sale, cd.sub, cd.learn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
-      for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
+      local lines = c[3].sub and c[3].sub.materials or c[3].reagents -- the table shows the raw materials when the cost goes through sub-crafts
+      for i = 1, #lines do frames[#frames + 1] = cd.rows[i] end
+      check(not visible(cd.rows[#lines + 1]), "craft detail " .. where .. ": the table has no line past the " .. #lines .. " it shows")
       for _, f in ipairs(frames) do
         if visible(f) then
           local r = rect(f)
@@ -5031,6 +5047,8 @@ do
         check(l and v and l[2] >= v[4] - 1 and inside(l, rect(tile), 1) and inside(v, rect(tile), 1), "craft detail " .. where .. ": the " .. key .. " tile's label overlaps its value or leaves the tile")
       end
       local t = visibleTexts()
+      check(not not t:find("Crafting the parts: ", 1, true) == (c[3].sub ~= nil), "craft detail " .. where .. ": the sub-craft line shows exactly when the breakdown has one")
+      if c[3].sub then check(t:find("(2 crafts)", 1, true) and t:find("instead of", 1, true), "craft detail " .. where .. ": the sub-craft line names the parts and both costs") end
       if c[3].profit then check(not t:find("Profit unknown", 1, true), "craft detail " .. where .. ": no notice expected")
       else check(t:find("Profit unknown: no price for 1 material", 1, true), "craft detail " .. where .. ": the missing-price notice is not shown") end
     end
@@ -5255,7 +5273,8 @@ do
     check(row ~= nil, "All recipes should draw " .. what)
     return row
   end
-  local function trainerPred(d) return d.trainer and d.status == "new" end
+  local function trainerPred(d) return d.trainer and d.skillEst and d.status == "new" end
+  local function realTrainerPred(d) return d.trainer and not d.skillEst end
   local function repPred(d) return d.rep ~= nil and d.rep.faction == 576 and d.rep.need == 6 end
   local trainerRow, repRow = showRow(trainerPred, "a trainer recipe"), nil
   if trainerRow then
@@ -5269,6 +5288,16 @@ do
     check(tip:find(d.prof .. " ~" .. d.skill, 1, true), "the trainer recipe's tooltip should show the skill as ~" .. d.skill .. ": " .. tip)
     check(visible(GameTooltip) and tip:find("Taught by a profession trainer", 1, true) and tip:find("estimate", 1, true),
       "the trainer recipe's tooltip should say who teaches it and that the skill is an estimate: " .. tip)
+    PG.mouseMove(1, 1); tickSeconds(0.2)
+  end
+  local realRow = showRow(realTrainerPred, "a trainer recipe with a real skill")
+  if realRow then
+    local d = realRow._pgData
+    check(textOf(cellOf(realRow, skillCol)) == tostring(d.skill), "a trainer recipe with a real skill shows it without a ~: " .. tostring(textOf(cellOf(realRow, skillCol))))
+    local cx, cy = realRow:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+    local tip = tipText()
+    check(tip:find(d.prof .. " " .. d.skill .. ".", 1, true) and not tip:find("estimate", 1, true), "its tooltip gives the skill and no estimate note: " .. tip)
     PG.mouseMove(1, 1); tickSeconds(0.2)
   end
   repRow = showRow(repPred, "a recipe that needs standing with Timbermaw Hold")
@@ -5345,6 +5374,12 @@ do
       check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
       if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
       if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
+      check(not tip:find("trainer fees", 1, true), "no trainer fees line without SkillUp: " .. tip)
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+      d.climbFee = 4321 -- what SkillUp's fees would give the climb (FAL-502)
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      check(tipText():find("The climb includes trainer fees: ", 1, true), "the tooltip should name the trainer fees in the climb: " .. tipText())
+      d.climbFee = nil
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
   end
@@ -5362,7 +5397,7 @@ do
   A.UI.Settings().learnScope = "all"; ll:Apply(); tickSeconds(0.1)
   check(not ll.list.off[climbCol], "All recipes should bring the Climb column back")
   A.UI.Settings().learnScope = nil; ll:Apply()
-  for _, r in ipairs(ll.rows) do check(not r.trainer, "Can learn now should leave the trainer recipes (their skill is an estimate) to All recipes") end
+  for _, r in ipairs(ll.rows) do check(not (r.trainer and r.skillEst), "Can learn now should leave the trainer recipes whose skill is an estimate to All recipes") end
   A.UI.Settings().learnScope = "all"; ll:Apply()
   -- the Source and Skill cells hold in every skin and at the largest text in the smallest window
   do
@@ -13502,6 +13537,17 @@ do
   C_Item.GetItemCount = function() return 1 end
   PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
   check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the count check")
+  do -- FAL-504: a tracked SkillUp route starts needing the armed item after the last pass: the press does nothing
+    local realHold = A.SkillUp.RouteHold
+    A.SkillUp.RouteHold = function(id) if id == 20 then return 1, "Enchanting", 100 end end
+    check(btn:GetAttribute("target-slot") == 2, "the button should still be armed before the press")
+    n = #PG.secureClicks
+    btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+    check(#PG.secureClicks == n, "a press acted on an item a SkillUp route just held back")
+    A.SkillUp.RouteHold = realHold
+    PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+    check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the route check")
+  end
   do -- FAL-499: Polestar starts needing the armed item after the last pass: the press does nothing, then the pick moves on
     local savedP, needed = Polestar, false
     Polestar = { API = { version = 1, IsItemNeeded = function() return needed end } }

@@ -836,12 +836,12 @@ TOOLS = {
     entry = function(r)
       local Cr = A.Crafting
       local mats, parts = {}, {}
-      for _, m in ipairs(r.recipe and r.recipe.r or {}) do
-        local name = itemName(m[1])
+      for _, m in ipairs(r.recipe and Cr.Inputs(r) or {}) do -- what the row's cost buys: its sub-crafts' raw materials when it has them
+        local name = itemName(m.itemID)
         mats[#mats + 1] = name
-        parts[#parts + 1] = (name or A.L["Item %s"]:format(m[1])) .. ((m[2] or 1) > 1 and (" x" .. m[2]) or "")
+        parts[#parts + 1] = (name or A.L["Item %s"]:format(m.itemID)) .. ((m.qty or 1) > 1 and (" x" .. m.qty) or "")
       end
-      local specs = r.recipe and Cr.ShoppingSpecs(Cr.Missing({ { profit = 1, recipe = r.recipe } }, Cr.Batch(UI.Settings()), heldOfID), itemName)
+      local specs = r.recipe and Cr.ShoppingSpecs(Cr.Missing({ { profit = 1, recipe = r.recipe, sub = r.sub } }, Cr.Batch(UI.Settings()), heldOfID), itemName)
       -- the second line is what it takes: the materials (a click searches them, shift-click lists the missing ones)
       local make = (r.canCraft or 0) > 0 and (GREEN .. A.L["can make %s"]:format(r.canCraft) .. "|r" .. GREY .. " · |r") or ""
       return { itemID = r.itemID, itemName = r.itemName, agoText = GREY .. coins(r.cost) .. "|r",

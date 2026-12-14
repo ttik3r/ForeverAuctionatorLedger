@@ -1,8 +1,8 @@
 -- Crafts > Can learn (AHL-220, FAL-440): recipe items none of your characters knows (Ledger/RecipeSources.lua), with
 -- how to get them (a word in the list, the whole line in the row's tooltip), what one craft makes and after how many
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
--- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
--- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
+-- All recipes (any profession, also those no character has, and the trainer's recipes: those whose skill is an estimate
+-- stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
 -- recipe item (UI.PeekItem); its right-click menu adds Guide me to its source while Polestar can guide (FAL-500).
 local A = AHLedger
 local L = A.L
@@ -25,7 +25,7 @@ function UI.CreateCanLearnList(parent, anchor)
   obj.frame = frame
 
   local function allScope() return UI.Settings().learnScope == "all" end
-  local function canNow(r) return r.status == "can" and not r.trainer end
+  local function canNow(r) return r.status == "can" and not r.skillEst end
   local function apply()
     if obj.onMessage then obj.onMessage(obj:Apply()) end
   end
@@ -109,6 +109,7 @@ function UI.CreateCanLearnList(parent, anchor)
         local to = (r.skillEst and "~" or "") .. r.climbTo
         if r.climb then
           tip:Line((r.climbEst and L["Climb from %d to %s: %s (estimate)"] or L["Climb from %d to %s: %s"]):format(r.climbFrom, to, U.Coins(r.climb, true)), nil, true)
+          if r.climbFee then tip:Line(L["The climb includes trainer fees: %s"]:format(U.Coins(r.climbFee, true)), "dim", true) end
         elseif r.climbWhy == "no recipes" then
           tip:Line(L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, to), "dim", true)
         else
