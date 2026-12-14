@@ -8550,7 +8550,8 @@ do
     A.Modules.Set("disenchant", false); tickSeconds(0.3)
     check(not hw:IsShown(), "the Disenchanting window should close with the Disenchant module off")
     A.UI.OpenPage("helpers"); tickSeconds(0.3)
-    check(view.page == "helpers" and visible(hp.empty) and not visible(hp.popButton), "no helper on: the tab says so, without Pop out")
+    check(view.page == "helpers" and not visible(hp.switch.disenchanting) and hp.instances.services and visible(hp.instances.services.frame),
+      "Disenchant off: the tab drops Disenchanting and shows the Services helper")
     A.Modules.Set("disenchant", true); tickSeconds(0.3)
   end
   PG.slash("/fal helpers"); tickSeconds(0.3)
@@ -8564,6 +8565,92 @@ do
   win:SetSize(w0, h0)
   A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
   checkNoErrors("Helpers")
+end
+
+-- FAL-284: the Services helper, picked in the Helpers tab's switch: tips tied to services in the range, the enchant price
+-- list with Your tip typed in and the tick, and Post to Trade (one message per press, only to the Trade channel); Pop out
+-- shows the same numbers in its own window.
+do
+  local UIx, db = A.UI, A.DB.Get()
+  local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
+    post = db.settings.servicePost, range = UIx.Settings().range, char = UIx.state.char, fair = A.Market.FairPrice,
+    list = rawget(_G, "GetChannelList"), name = rawget(_G, "GetChannelName"), send = rawget(_G, "SendChatMessage"),
+    cci = C_ChatInfo and C_ChatInfo.SendChatMessage }
+  local now, me = time(), A.Util.Char()
+  db.other = {
+    { id = 9101, t = now - 7200, char = me, kind = "trade", amount = 4000, source = "Cid" },
+    { id = 9102, t = now - 3600, char = me, kind = "trade", amount = 10000, source = "Amy", service = "portal" },
+    { id = 9103, t = now - 600, char = me, kind = "trade", amount = 20000, source = "Bob", service = "enchant", spell = 7443 },
+  }
+  db.knownRecipes = { [me] = { [7443] = true } }
+  db.enchants, db.settings.serviceTips, db.settings.servicePost = nil, nil, nil
+  A.Market.FairPrice = function(id) return id == 10938 and 300 or nil end
+  local homePrice = A.History.HomePrice
+  A.History.HomePrice = function(id) return id == 10938 and 300 or nil end
+  local sent = {}
+  GetChannelList = function() return 1, "General - Stormwind City", false, 2, "Trade - City", false end
+  GetChannelName = function(name) return name == "Trade - City" and 2 or 0 end
+  local function record(text, kind, _, target) sent[#sent + 1] = { text = text, kind = kind, target = target } end
+  SendChatMessage = record
+  if C_ChatInfo then C_ChatInfo.SendChatMessage = record end
+  A.Data.Changed()
+  local function coins(v) return plain(A.Util.CoinsShort(v)) end
+
+  if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
+  A.UI.OpenPage("helpers"); tickSeconds(0.3)
+  local hp = view.pages.helpers
+  check(hp and hp.switch.services, "the Helpers switch should offer Services")
+  if hp and hp.switch.services then
+    click(hp.switch.services, "Services in the Helpers switch"); tickSeconds(0.3); checkNoErrors("Services helper")
+    local sv = hp.instances.services
+    check(sv and visible(sv.frame) and hp.switch.services.selected, "the Services switch should show the Services helper")
+    click(menuEntry(openMenu(view.rangeDrop, "range menu (Services)"), "7 days"), "range 7 days"); tickSeconds(0.3)
+    local txt = visibleTexts()
+    check(plain(sv.tiles[1].value:GetText()) == coins(30000), "Tips: the portal and the enchant, got " .. plain(sv.tiles[1].value:GetText()))
+    check(plain(sv.tiles[2].value:GetText()) == coins(15000), "Average tip, got " .. plain(sv.tiles[2].value:GetText()))
+    check(plain(sv.tiles[3].value:GetText()) == "Bob", "Best customer is Bob, got " .. plain(sv.tiles[3].value:GetText()))
+    check(plain(sv.tiles[4].value:GetText()) == coins(4000), "No service: Cid's trade, got " .. plain(sv.tiles[4].value:GetText()))
+    check(rowWhere(function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
+    check(rowWhere(function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
+    local ench = rowWhere(function(d) return d.spellID == 7443 end)
+    check(ench and ench._pgData.mats == 300 and ench._pgData.charge == 20300, "the enchant row: mats 300 and charge mats + your average tip")
+    check(txt:find("Post to Trade", 1, true), "Post to Trade is shown")
+    -- type your own tip: the charge follows
+    if ench then
+      local edit
+      for i, col in ipairs(sv.enchants.columns) do if col.key == "tip" then edit = ench.cells[i].edit end end
+      click(edit.edit, "Your tip box"); edit.edit:SetText(""); PG.char("1"); PG.char("g"); PG.key("Enter"); tickSeconds(0.2)
+      ench = rowWhere(function(d) return d.spellID == 7443 end)
+      check(ench and ench._pgData.tip == 10000 and ench._pgData.charge == 10300, "typing 1g as Your tip sets the charge to 1g 3s")
+    end
+    -- nothing ticked: Post to Trade says why and sends nothing
+    click(sv.postButton, "Post to Trade (nothing ticked)"); tickSeconds(0.1)
+    check(#sent == 0 and table.concat(PG.chat, "\n"):find("Tick an enchant", 1, true), "Post with nothing ticked sends nothing and says why")
+    -- tick it, one press = one message to Trade
+    local tick
+    for i, col in ipairs(sv.enchants.columns) do if col.key == "post" then tick = ench and ench.cells[i].btn end end
+    click(tick, "enchant tick"); tickSeconds(0.1)
+    check(db.settings.servicePost and db.settings.servicePost[7443], "the tick is saved")
+    click(sv.postButton, "Post to Trade"); tickSeconds(0.1)
+    check(#sent == 1 and sent[1].kind == "CHANNEL" and sent[1].target == 2, "one press sends one message to the Trade channel")
+    check(sent[1] and sent[1].text:find("1g 3s", 1, true), "the message carries the charge: " .. tostring(sent[1] and sent[1].text))
+    -- no Trade channel (outside a city): nothing is sent
+    GetChannelList = function() return 1, "General - Elwynn Forest", false end
+    click(sv.postButton, "Post to Trade (no Trade)"); tickSeconds(0.1)
+    check(#sent == 1 and table.concat(PG.chat, "\n"):find("No Trade channel here", 1, true), "outside a city Post says why and sends nothing")
+    -- Pop out: the same numbers in the Services window
+    click(hp.popButton, "Pop out (Services)"); tickSeconds(0.3)
+    local hw = UIx.HelperWindow("services")
+    check(hw and hw:IsShown() and hw.inst and plain(hw.inst.tiles[1].value:GetText()) == coins(30000), "Pop out shows Services with the tab's tips")
+    UIx.CloseHelperWindow("services")
+  end
+  db.other, db.knownRecipes, db.enchants = saved.other, saved.known, saved.enchants
+  db.settings.serviceTips, db.settings.servicePost = saved.tips, saved.post
+  A.Market.FairPrice, UIx.state.char, A.History.HomePrice = saved.fair, saved.char, homePrice
+  GetChannelList, GetChannelName, SendChatMessage = saved.list, saved.name, saved.send
+  if C_ChatInfo then C_ChatInfo.SendChatMessage = saved.cci end
+  UIx.SetRange(saved.range); A.Mode.Set(true); A.Data.Changed(); tickSeconds(0.3)
+  checkNoErrors("Services helper")
 end
 
 -- FAL-321, FAL-373: the Shopping list window opens from the minimap menu and works with real clicks: quantity box, unit price,

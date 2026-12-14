@@ -9,4 +9,5 @@
   <Binding name="CLICK AHLedgerDEButton:LeftButton" category="ADDONS"></Binding>
   <!-- The Helpers tab's helpers in their own window (FAL-490): one toggle per helper. -->
   <Binding name="AHLEDGER_HELPER_DISENCHANTING" category="ADDONS">AHLedger_ToggleHelper("disenchanting")</Binding>
+  <Binding name="AHLEDGER_HELPER_SERVICES" category="ADDONS">AHLedger_ToggleHelper("services")</Binding>
 </Bindings>

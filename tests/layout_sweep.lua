@@ -819,12 +819,50 @@ local function helpersPass(ctx, cell)
   ctx.tick(1)
 end
 
+-- The Services helper's own window (FAL-284), at its default and its smallest size, with long names and the widest
+-- amounts in every list. Not size dependent; runs in every cell.
+local function servicesPass(ctx, cell)
+  local A, PG = ctx.A, ctx.PG
+  local UIx, db, now, me = A.UI, A.DB.Get(), time(), A.Util.Char()
+  local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
+    range = UIx.Settings().range }
+  db.other, db.enchants, db.knownRecipes = {}, {}, { [me] = {} }
+  db.settings.serviceTips = {}
+  for i = 1, #SHOPPING_NAMES do
+    db.other[i] = { id = 9200 + i, t = now - (#SHOPPING_NAMES - i + 1) * 600, char = me, kind = "trade",
+      amount = i % 2 == 0 and 99999990000 or 1234567, source = SHOPPING_NAMES[i],
+      service = i % 3 == 0 and "conjure" or "enchant", enchant = SHOPPING_NAMES[i] }
+    local spell = 990000 + i
+    db.enchants[spell] = { n = "Enchant " .. SHOPPING_NAMES[i], r = { { 900 + i, 20 } }, kb = { [me] = true } }
+    db.settings.serviceTips[spell] = 99999990000
+  end
+  UIx.SetRange("all")
+  if not UIx.OpenHelperWindow("services") then
+    ctx.fail("helper services", "the Services helper window did not open")
+  else
+    local f = UIx.HelperWindow("services")
+    for _, s in ipairs({ { 620, 420, "default" }, { 480, 320, "smallest" } }) do
+      f:SetSize(s[1], s[2])
+      ctx.tick(1)
+      PG.mouseMove(2, 2)
+      ctx.state({ page = "helper services (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+    end
+    UIx.CloseHelperWindow("services")
+  end
+  db.other, db.knownRecipes, db.enchants, db.settings.serviceTips = saved.other, saved.known, saved.enchants, saved.tips
+  UIx.SetRange(saved.range)
+  A.Data.Changed()
+  ctx.tick(1)
+end
+
 -- opts.hover: also hover the first cell's pages (ctx.hover); opts.extraRanges, opts.picks: see modePass
 function Sweep.run(ctx, opts)
   opts = opts or {}
   -- the Shopping list names are ones a row may abbreviate (read once, at the first scan)
   ctx.PG.itemNames = ctx.PG.itemNames or {}
   for i, n in ipairs(SHOPPING_NAMES) do ctx.PG.itemNames[900 + i] = { name = n } end
+  -- the Services pass's enchants are named after them (a long name shows whole on hover, like an item's)
+  for i, n in ipairs(SHOPPING_NAMES) do ctx.PG.itemNames[990000 + i] = { name = "Enchant " .. n } end
   local A = ctx.A
   local Sk = A.UI.Skin
   local texts = Sweep.textSizes(A)
@@ -849,6 +887,7 @@ function Sweep.run(ctx, opts)
         alertPass(ctx, cell)
         shoppingPass(ctx, cell)
         helpersPass(ctx, cell)
+        servicesPass(ctx, cell)
       end
     end
   end

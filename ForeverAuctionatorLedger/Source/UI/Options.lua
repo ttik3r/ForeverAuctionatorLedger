@@ -17,6 +17,7 @@ BINDING_NAME_AHLEDGER_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again
 BINDING_NAME_AHLEDGER_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
 _G["BINDING_NAME_CLICK AHLedgerDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
 BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = L["Helpers: open or close the Disenchanting window"]
+BINDING_NAME_AHLEDGER_HELPER_SERVICES = L["Helpers: open or close the Services window"]
 
 local function bindingText(key)
   local ok, txt = pcall(GetBindingText, key)

@@ -3250,6 +3250,7 @@ dofile("tests/drop_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
 dofile("tests/de_helper.lua")(A, eq, fresh, NOW)
+dofile("tests/services.lua")(A, eq, fresh, NOW)
 dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 dofile("tests/farming.lua")(A, eq, fresh, NOW)
 dofile("tests/place_points.lua")(A, eq, fresh, NOW)
@@ -3625,7 +3626,7 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     AHLedger_MassBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
     BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true,
-    BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = true }
+    BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = true, BINDING_NAME_AHLEDGER_HELPER_SERVICES = true }
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
@@ -3729,6 +3730,7 @@ do
               ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, free = 3, t = { bags = 100, mail = 100, free = 100 } } },
       worth = { ["Aldric-"] = { [10] = 50, [11] = 70 }, ["Aldric Stonehand-PvP"] = { [10] = 60, [12] = 5 } },
       gold = { ["Aldric-"] = { [10] = 9 } },
+      enchants = { [7418] = { n = "Enchant Bracer - Minor Health", r = { { 10940, 1 } }, kb = { ["Aldric-"] = true } } },
       settings = { ignoredChars = { ["Aldric-"] = true } },
     }
   end
@@ -3752,6 +3754,8 @@ do
   eq(db.worth["Aldric Stonehand-PvP"][10], 60, "worth keeps max per day")
   eq(db.worth["Aldric Stonehand-PvP"][11], 70, "worth adds missing day")
   eq(db.gold["Aldric Stonehand-PvP"][10], 9, "gold moved")
+  eq(db.enchants[7418].kb["Aldric Stonehand-PvP"], true, "an enchant's knower moved")
+  eq(db.enchants[7418].kb["Aldric-"], nil, "...from the bad key")
   eq(db.settings.ignoredChars["Aldric Stonehand-PvP"], true, "ignoredChars moved")
   eq(db.settings.ignoredChars["Aldric-"], nil, "ignoredChars bad key gone")
   eq(c.sales.char, 1, "sales count")
