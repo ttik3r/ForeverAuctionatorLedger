@@ -73,6 +73,16 @@ return function(A, eq, fresh, NOW)
   eq(ids(MH.Scan().routes[1].items), "101,7005", "a miner's goes with the AH items")
   bag[5], best[7005] = nil, nil
   GetProfessions, GetProfessionInfo = oldGP, oldGPI
+  -- an item Polestar says a quest or guide step needs stays in the bags too (FAL-499)
+  do
+    local savedP = Polestar
+    bag[5], best[108] = { id = 108, name = "Gnoll Paw" }, "ah"
+    Polestar = { API = { version = 1, IsItemNeeded = function(id) return id == 108 end } }
+    eq(ids(MH.Scan().routes[1].items), "101", "an item Polestar needs is not mailed with the AH items")
+    Polestar = nil
+    eq(ids(MH.Scan().routes[1].items), "101,108", "without Polestar it goes with them")
+    bag[5], best[108], Polestar = nil, nil, savedP
+  end
   -- an item marked Keep and one held for Targets never go (FAL-312); the rest route as before
   bag[5], bag[6], bag[7] = { id = 105, name = "Kept Silk" }, { id = 106, name = "Held Silk", count = 3 }, { id = 107, name = "Free Silk" }
   bag[8] = { id = 106, name = "Held Silk", count = 2 }
