@@ -311,8 +311,10 @@ function LU.Plan(db, opts)
         R.skipped.noColour = R.skipped.noColour + 1
       else
         local v = LU.CraftValue(rec, src)
+        local fee = tonumber(rec.fee) -- copper: not a skill number, a fee of 1g or more is real
+        fee = fee and fee == fee and fee > 0 and math.floor(fee) or nil
         if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false,
-          lo = skillNum(rec.lo), loEst = rec.loEst == true, fee = skillNum(rec.fee) } else R.skipped.noPrice = R.skipped.noPrice + 1 end
+          lo = skillNum(rec.lo), loEst = rec.loEst == true, fee = fee } else R.skipped.noPrice = R.skipped.noPrice + 1 end
       end
     end
   end
