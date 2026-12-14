@@ -11,8 +11,6 @@
 --   seller     your sell chance at this AH (Ledger/SellChance.lua: exposure model, with its confidence)
 --   fresh      age of the newest price we hold
 --   floor      more than 10 listings within 10% of the buy price: the price is the market floor
---   exact      only when Auctionator's price is not for this exact item version (opts.exact == false, from
---              History.IsExact: a suffix or base-item price): a note, EXACT_PTS; unknown or exact adds no check
 --   record     your record (Ledger/Outcomes.lua): how the units you bought of it, or of its class when
 --              you bought it fewer than Outcomes.MIN_LOTS times, resold, got stuck or lost money
 -- A check without data is "unknown" (no points, history excepted) and says so; missing data alone
@@ -30,7 +28,6 @@
 --       own = SellChance.Chance result ({ sold, hours, posts, chance, confidence }) or nil
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
---       opts.exact = false: the market value is not for this exact version (see the exact check)
 --       opts.flip: the usual price is another AH's, not the listing's own: a far lower price there is a warning to
 --       check it sells, never bait (the margin check stays a "warn")
 --       opts.noMargin = true: no margin check (a product you make: its price is its materials, not a price you pay)
@@ -81,8 +78,6 @@ T.RECORD_STUCK_SHARE = 0.4 -- shrunk resold share at or below: your buys of it g
 T.RECORD_MISS = -0.5       -- shrunk realised vs expected profit at or below: deals fell well short
 T.RECORD_SOLD_PTS, T.RECORD_BEAT_PTS, T.RECORD_STUCK_PTS, T.RECORD_LOSS_PTS = 10, 5, -15, -15
 T.RECORD_CLASS_WEIGHT = 0.5 -- points scale when the record is the item's class, not the item
-
-T.EXACT_PTS = -10         -- price from another item version: as small as the other warnings (trend, flood, rare seller)
 
 T.LEVELS = { high = { label = L["High"], color = "green" }, medium = { label = L["Medium"], color = "orange" },
   low = { label = L["Low"], color = "red" }, unknown = { label = L["Unknown"], color = "dim" } }
@@ -404,11 +399,6 @@ local function record(ctx)
   return points < 0 and "warn" or "ok", points, text
 end
 
--- Auctionator priced this link from another suffix or the base item: the market value is a guess for it.
-local function exactNote()
-  return "warn", T.EXACT_PTS, L["Price from another version: no data for this exact suffix."]
-end
-
 -- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction; opts see the header.
 function T.Assess(ctx, price, cut, opts)
   cut = cut or A.Util.Cut(nil)
@@ -418,7 +408,7 @@ function T.Assess(ctx, price, cut, opts)
     checks[#checks + 1] = { check = name, status = status, points = points, text = text }
     score = score + points
     if status == "bad" then bads = bads + 1 end
-    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "exact" then known = true end
+    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" then known = true end
   end
   add("history", history(ctx))
   if not (type(opts) == "table" and opts.noMargin) then
@@ -431,7 +421,6 @@ function T.Assess(ctx, price, cut, opts)
   add("fresh", fresh(ctx))
   add("floor", floor(ctx, price))
   add("record", record(ctx))
-  if type(opts) == "table" and opts.exact == false then add("exact", exactNote()) end
   score = math.max(0, math.min(100, score))
   local level
   if bads > 0 then level, score = "low", math.min(score, T.MEDIUM - 1)

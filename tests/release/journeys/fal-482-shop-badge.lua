@@ -1,12 +1,12 @@
--- The Shopping list button's count badge (FAL-482, FAL-527: the total quantity to buy, not the number of items): a small number on the button's corner (99+ above 99) that follows the
--- list as items are added from any page and removed in the Shopping list window, pops with a gold flash once when an item
+-- The Ledger Shopping list button's count badge (FAL-482, FAL-527: the total quantity to buy, not the number of items): a small number on the button's corner (99+ above 99) that follows the
+-- list as items are added from any page and removed in the Ledger Shopping list window, pops with a gold flash once when an item
 -- is added, and a tooltip that says how many items are on the list.
 
 local function plain(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
 return {
   name = "fal-482-shop-badge",
-  title = "A player adds items to the Shopping list and the button's badge counts them, pops on an add and reads 99+",
+  title = "A player adds items to the Ledger Shopping list and the button's badge counts them, pops on an add and reads 99+",
   covers = { "fal-482-shop-badge", "fal-527-shopping-badge-qty" },
   features = { "Selling" },
   boot = { pro = false },
@@ -34,7 +34,7 @@ return {
     P.step("an empty list: no badge, and the tooltip says so")
     P.game("the shopping list is empty", function() A.Shopping.Clear(db) end)
     P.open("market")
-    P.expect(shop:IsVisible(), "the Shopping list button is on screen")
+    P.expect(shop:IsVisible(), "the Ledger Shopping list button is on screen")
     P.expect(not badge:IsShown(), "an empty list shows no badge")
     local tip = P.hover(shop)
     P.expect(tip and tip:find("The list is empty", 1, true), "the tooltip says the list is empty", tip)
@@ -52,7 +52,7 @@ return {
     local row, firstID = marketRow()
     if not P.expect(row, "Market lists an item that is not on the list") then return end
     P.rightClick(row)
-    P.pick("Add to Shopping list")
+    P.pick("Add to Ledger Shopping list")
     P.expect(A.Shopping.Has(db, firstID), "the row menu put the item on the list")
     P.eq(badgeText(), "1", "the badge counts one item")
     P.eq(pops, 1, "the add pops the badge and flashes the button once")
@@ -75,7 +75,7 @@ return {
     local row2 = marketRow()
     if not P.expect(row2, "Market lists another item that is not on the list") then return end
     P.rightClick(row2)
-    P.pick("Add to Shopping list")
+    P.pick("Add to Ledger Shopping list")
     P.eq(badgeText(), "2", "the badge counts two items")
     P.eq(pops, 2, "this add pops it again")
     P.wait(0.6)
@@ -88,12 +88,12 @@ return {
     end
     if not P.expect(arow, "Recent has an item that is not on the list yet") then return end
     P.rightClick(arow)
-    P.pick("Add to Shopping list")
+    P.pick("Add to Ledger Shopping list")
     P.ah(false)
     P.eq(badgeText(), "3", "the badge follows an add made at the AH panel")
     P.eq(pops, 2, "the Market button was not on screen then, so it does not pop")
 
-    P.step("a quantity change and a page switch do not pop; removing in the Shopping list window counts down")
+    P.step("a quantity change and a page switch do not pop; removing in the Ledger Shopping list window counts down")
     P.game("the player raises the first item to five", function() A.Shopping.SetQty(db, firstID, 5) end)
     P.eq(badgeText(), "7", "a quantity edit moves the badge to the total quantity (5 + 1 + 1)")
     P.eq(pops, 2, "and does not pop")
@@ -106,13 +106,13 @@ return {
     badgeInside("Ledger page")
     P.slash("/fal shopping")
     local sw = A.UI.ShoppingFrame()
-    P.expect(sw and sw:IsVisible(), "/fal shopping opens the Shopping list")
+    P.expect(sw and sw:IsVisible(), "/fal shopping opens the Ledger Shopping list")
     P.click(sw.rows[1].remove)
     P.eq(badgeText(), "2", "removing the item with five takes its whole quantity off the badge")
     P.eq(pops, 2, "and does not pop")
     P.click(sw.CloseButton)
 
-    P.step("a player types a quantity of 10 in the Shopping list window: the badge reads it")
+    P.step("a player types a quantity of 10 in the Ledger Shopping list window: the badge reads it")
     P.game("the list holds one item", function()
       A.Shopping.Clear(db)
       A.Shopping.Add(db, firstID)

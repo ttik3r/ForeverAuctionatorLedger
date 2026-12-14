@@ -3,11 +3,11 @@
 -- price - vendor price, the cost of using the item and then selling it to a vendor), from listings Auctionator saw
 -- within a day. Ledger/VendorDeals.lua has the rules; the info line counts the older listings; the page's footer
 -- (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
--- A click on a row peeks at the item (UI.PeekItem); Shift-click puts the item on the Auctionator shopping list
--- "Ledger Vendor" (FAL-480).
+-- A click on a row peeks at the item (UI.PeekItem); Shift-click puts the item on the Auctionator list
+-- "(FAL) Vendor" (FAL-480).
 -- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
 -- materials cost on the AH, with the materials to buy and the most to pay for each. Shift-click puts that
--- recipe's materials on the shopping list "Ledger Craft Vendor". settings.vendorView picks the section.
+-- recipe's materials on the Auctionator list "(FAL) Craft Vendor". settings.vendorView picks the section.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -225,7 +225,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["add to the Shopping list"] },
+          { key = "shift", text = L["add to the Ledger Shopping list"] },
           { key = "right", text = L["open the item menu"] },
         } },
       },

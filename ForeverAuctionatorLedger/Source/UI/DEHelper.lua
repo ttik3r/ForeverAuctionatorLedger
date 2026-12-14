@@ -9,7 +9,9 @@
 -- press, one item per press.
 --   Out of combat only. The attributes are set only while InCombatLockdown() is false: blanked on PLAYER_REGEN_DISABLED
 --   (before the lockdown), armed again on PLAYER_REGEN_ENABLED, the button hidden for the fight by a visibility driver, and
---   the window opens and closes only out of combat (a secure button makes its window protected).
+--   the window opens and closes only out of combat (a secure button makes its window protected). The button and the window
+--   are built out of combat too (a login in combat builds them at PLAYER_REGEN_ENABLED), and a skin change in a fight reaches
+--   the button after it (UI/Skin.lua): the client blocks a call that sizes or moves a protected frame in combat.
 --   The target changes only between presses: after a bag update or the end of a fight (refresh), never to another item
 --   inside a click. Attributes set in PreClick apply to the click already under way, so a click on a slot that no longer
 --   holds the item on the label is blanked (type nil): the label moves to the new pick, PostClick arms it, and only the
@@ -556,8 +558,12 @@ end
 -- ## Events
 
 A.OnReady(function()
-  ensure()
-  refresh()
+  -- the secure button and the window above it are built out of combat only (the client blocks sizing a protected frame in
+  -- a fight): a login in combat builds them when the fight ends
+  if not inCombat() then
+    ensure()
+    refresh()
+  end
   A.Events.Register("PLAYER_REGEN_DISABLED", function()
     fighting = true
     if btn and not inCombat() then pcall(blank) end
@@ -565,6 +571,7 @@ A.OnReady(function()
   end)
   A.Events.Register("PLAYER_REGEN_ENABLED", function()
     hold, skipUp, fighting = false, false, false
+    if not inCombat() then ensure() end
     if win and win.dragging and not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then
       win.dragging = nil
       win:StopMovingOrSizing()

@@ -36,7 +36,7 @@ local Q, U = A.Query, A.Util
 local PANEL_W, GAP = 250, 0
 local MAX_ROWS, ROW_H = 30, 34
 local BTN_H = 22
-local LIST_NAME = UI.AH_LIST_NAME -- shopping list of the Recent and Undercut rows shift-clicked
+local LIST_NAME = UI.AH_LIST_NAME -- Auctionator list of the Recent and Undercut rows shift-clicked
 
 -- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
 local KIND = {
@@ -50,7 +50,7 @@ local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
 local tab = "bags" -- "bags" | "recent" | "undercut" | "shopping" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
-local back -- the tab the shopping list replaced: its ribbon brings it back
+local back -- the tab the Ledger Shopping list replaced: its ribbon brings it back
 local TOOLS -- Goldmaking tool tabs by key, below
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
@@ -157,7 +157,7 @@ local TAB_INFO = {
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
-  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Shopping list in this panel; click again to go back"] },
+  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Ledger Shopping list in this panel; click again to go back"] },
   gob = { UI.GOBLIN },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
@@ -338,7 +338,7 @@ local function build()
   defs[#defs + 1] = { "massbuy", A.L["Mass buy"] }
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   -- the shopping list ribbon: a smaller side tab level with the X
-  f.shopTab = newSideTab(f, "shopping", A.L["Shopping list"], SHOP_TAB)
+  f.shopTab = newSideTab(f, "shopping", A.L["Ledger Shopping list"], SHOP_TAB)
   f.shopTab:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -4)
   f.shopTab:SetScript("OnClick", function()
     if tab == "shopping" then pickTab(back or "bags") else back = tab; pickTab("shopping") end
@@ -432,7 +432,12 @@ local function build()
   f.listBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.listBtn:SetSize(110, BTN_H)
   f.listBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  f.listBtn:SetText(A.L["Shopping list"])
+  f.listBtn:SetText(A.L["To Auctionator list"])
+  do -- the label sets the width (110 px at least), leaving Scan's 100 px and a gap of the bar
+    local fs = f.listBtn:GetFontString()
+    local w = fs and fs.GetStringWidth and fs:GetStringWidth() or 0
+    if w > 0 then f.listBtn:SetWidth(math.min(math.max(110, math.ceil(w) + 24), (bar:GetWidth() > 0 and bar:GetWidth() or 230) - 108)) end
+  end
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
@@ -627,7 +632,7 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(shop and A.L["Nothing on the Shopping list"]
+  f.empty:SetText(shop and A.L["Nothing on the Ledger Shopping list"]
     or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
     or tab == "undercut" and A.L["No open postings recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
@@ -802,7 +807,7 @@ end
 -- (default: the shown rows' specs); replace: the button replaces the list, as the Crafts page does.
 TOOLS = {
   plan = {
-    list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
+    list = A.ListNames.PLAN, -- panel-only: the button replaces it, so it never keeps stale buys
     replace = true,
     empty = A.L["Nothing to invest in"],
     pending = A.L["Looking through Auctionator's prices for deals..."],
@@ -833,7 +838,7 @@ TOOLS = {
     end,
   },
   snipe = {
-    list = "Ledger Sniper", -- panel-only, replaced like Plan
+    list = A.ListNames.SNIPER, -- panel-only, replaced like Plan
     replace = true,
     empty = A.L["No deals yet"],
     rows = function() return A.Sniper.BuyList().rows end,

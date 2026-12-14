@@ -296,7 +296,7 @@ return function(A, eq, fresh, NOW)
     l = migrated(function(x) x.rate = "ctrl" end)
     eq(l.rate .. l.rateSpeed .. l.rateStop, "altaltalt", "rate ctrl: its parts follow it, and Ctrl lines wait for Alt")
     l = migrated(function(x) x.disenchant = "off"; x.exact = "always"; x.ahLowest = "always" end)
-    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, "shift", "exact always was the old default: new default")
+    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, nil, "the removed exact line is dropped (FAL-539)")
     eq(l.marketLowest, "always", "AH lowest the player changed moves onto marketLowest")
     local l2, s = migrated(function(x) x.market = "off" end)
     s.tooltip.lines.market = "always"; A.DB.MigrateSettings(s)
@@ -306,13 +306,13 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(fresh1); A.DB.MigrateSettings(fresh1)
     eq(fresh1.tooltip and fresh1.tooltip.linesV, A.DB.TOOLTIP_LINES_V, "no tooltip table: marked, two runs in a row")
     local cfgNew = T.Config(fresh1)
-    cfgNew.lines.disenchant, cfgNew.lines.exact = "shift", "always"
+    cfgNew.lines.disenchant, cfgNew.lines.sparks = "shift", "always"
     A.DB.MigrateSettings(fresh1)
-    eq(cfgNew.lines.disenchant .. cfgNew.lines.exact, "shiftalways", "a choice made after a reset survives the next migration run")
+    eq(cfgNew.lines.disenchant .. cfgNew.lines.sparks, "shiftalways", "a choice made after a reset survives the next migration run")
     local reset = {}
-    T.Config(reset).lines.exact = "always"
+    T.Config(reset).lines.sparks = "always"
     A.DB.MigrateSettings(reset)
-    eq(reset.tooltip.lines.exact, "always", "T.Config's own table is marked too")
+    eq(reset.tooltip.lines.sparks, "always", "T.Config's own table is marked too")
     local bare = { tooltip = {} }
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")

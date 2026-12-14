@@ -9,7 +9,7 @@ local L = A.L
 local H = {}
 A.History = H
 
-local CALLER = "ForeverAuctionatorLedger"
+local CALLER = A.ListNames.SEARCH
 
 -- The reason a failed Auctionator call gives the player: the error text without the "file.lua:123: " a Lua error starts
 -- with. A Lua error (one that had that prefix) is kept whole in A.ErrorLog for /fal bug, as `what`.
@@ -156,60 +156,6 @@ function H.AuctionAge(itemOrKey)
   return nil
 end
 
--- Is Auctionator's price for this exact item version real data? linkOrID = an item link (preferred:
--- IsAuctionDataExactByItemLink) or an item id (IsAuctionDataExactByItemID). Random-suffix gear without
--- data of its own is priced from another suffix or the base item; that answers false. nil = unknown (an
--- API call missing, failing or not answering true / false; a secret link): never a reason to show a flag.
--- The link variant is used whenever it exists; the id variant only stands in when it is missing or errors.
--- Answers (nil too) are cached per link or id until Auctionator's database updates (RegisterForDBUpdate);
--- when that cannot be registered the cache expires after H.EXACT_TTL seconds. The only Auctionator access
--- for this question; rows and tooltips may call it freely.
-H.EXACT_TTL = 60
-local EXACT_MAX = 2000
-local exactCache, exactCount, exactFollows, exactAPI = {}, 0, false, nil
-
-local function exactBump() exactCache, exactCount = {}, 0 end
-
-local function exactCall(name, arg)
-  local fn = Auctionator.API.v1[name]
-  if type(fn) ~= "function" then return false end
-  return true, fn(CALLER, arg)
-end
-
-local function tryExact(name, arg)
-  local ok, called, v = pcall(exactCall, name, arg)
-  if ok and called then return true, v end
-  return false
-end
-
-function H.IsExact(linkOrID)
-  local link, id
-  if type(linkOrID) == "string" then
-    if issecretvalue and issecretvalue(linkOrID) then return nil end
-    link, id = linkOrID, tonumber(linkOrID:match("item:(%d+)"))
-  elseif type(linkOrID) == "number" then
-    id = linkOrID
-  end
-  local key = link or id
-  if not key then return nil end
-  local okA, api = pcall(function() return Auctionator.API.v1 end)
-  if not okA then api = nil end
-  if api ~= exactAPI then exactBump(); exactFollows, exactAPI = false, api end
-  local now = time()
-  local e = exactCache[key]
-  if e and (exactFollows or now - e.t < H.EXACT_TTL) then return e.v end
-  if not exactFollows then exactFollows = H.RegisterForDBUpdate(exactBump) == true end
-  local v
-  local called, r = false, nil
-  if link then called, r = tryExact("IsAuctionDataExactByItemLink", link) end
-  if not called and id then called, r = tryExact("IsAuctionDataExactByItemID", id) end
-  if called and type(r) == "boolean" then v = r end
-  if exactCount >= EXACT_MAX then exactBump() end
-  exactCache[key] = { v = v, t = now }
-  exactCount = exactCount + 1
-  return v
-end
-
 -- Close of the latest home candle (db.candles is home data) for a price key, or nil.
 function H.HomeClose(key)
   local ok, byDay = pcall(candlesOf, key)
@@ -301,44 +247,78 @@ local function keysFromLink(link)
   return keysOut
 end
 
+-- The index Auctionator's "gr:" keys use for a Forever suffix bonus ID. It keys gear by the suffix in the item's name
+-- (Utilities.SuffixesToLabel, name -> index, one index per name), so a bonus ID whose name another bonus ID shares
+-- ("of Intellect" is 1 and 14) takes the index that name holds there. A bonus ID that changes the item's base name
+-- (Utilities.SuffixesExtraChecks) keeps its own (Utilities.SuffixBonusIDs). nil for a bonus ID that is no suffix.
+local NONE = {}
+local function suffixIndex(U, bonus)
+  local index = U.SuffixBonusIDs[bonus]
+  if not index then return nil end
+  for _, b in ipairs(type(U.SuffixesExtraChecks) == "table" and U.SuffixesExtraChecks or NONE) do
+    if b == bonus then return index end
+  end
+  local label = type(U.SuffixLabels) == "table" and U.SuffixLabels[index]
+  local byName = label and type(U.SuffixesToLabel) == "table" and U.SuffixesToLabel[label]
+  return byName or index
+end
+
+-- The "gr:<id>:<suffix>" key of a Forever link from its bonus IDs, as Auctionator names it. Read from the link itself, so
+-- it answers before the client has loaded the item. Item string fields: 1 item id, 13 the number of bonus IDs, 14 on the
+-- bonus IDs. nil without a suffix bonus, at once for a link with no bonus IDs.
+local BONUS_PAT = "item:(%d+)" .. (":[^:|]*"):rep(11) .. ":(%d*)([:%d%-]*)"
+local function keyFromBonus(link)
+  local U = Auctionator.Utilities
+  if type(U.SuffixBonusIDs) ~= "table" then return nil end
+  local id, n, rest = link:match(BONUS_PAT)
+  n = tonumber(n)
+  if not n or n < 1 then return nil end
+  for bonus in rest:gmatch(":(%d*)") do
+    local index = suffixIndex(U, tonumber(bonus))
+    if index then return "gr:" .. id .. ":" .. tostring(index) end
+    n = n - 1
+    if n == 0 then break end
+  end
+  return nil
+end
+
 -- Auctionator's key for a link's own version of the item, whether or not its database has prices for it: keys[1] of
--- Utilities.DBKeyFromLink when it gives two keys ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"). Nil for an
--- item id, an item without versions, and when Auctionator is missing or does not answer at once (the item not loaded).
--- What records and snapshots keep: H.PriceKey turns it into the key to price by when they are read.
+-- Utilities.DBKeyFromLink when it gives two keys ("gr:<id>:<suffix>" random-suffix gear, "g:<id>:<ilvl>"), else from the
+-- link's suffix bonus ID (keyFromBonus: the item not loaded yet). Nil for an item id, an item without versions, and when
+-- Auctionator is missing. Each version is an item of its own: records and snapshots keep this key, and every price of
+-- the version is read from it alone.
 function H.VersionKey(link)
   if type(link) ~= "string" then return nil end
   local ok, keys = pcall(keysFromLink, link)
   local k = ok and type(keys) == "table" and #keys > 1 and keys[1]
-  return type(k) == "string" and k or nil
+  if type(k) == "string" then return k end
+  local okB, bk = pcall(keyFromBonus, link)
+  return okB and bk or nil
 end
 
--- The key to price one version of an item by: vkey (H.VersionKey) when Auctionator's database holds a price for it, else
--- the item id's key, which holds the cheapest listing of any version.
+-- The key to price one version of an item by: vkey (H.VersionKey) when given, whether or not Auctionator has prices for
+-- it; else the item id's key. A version without prices of its own has none: the item id's key holds the cheapest listing
+-- of any version, which never stands in for it.
 function H.PriceKey(itemID, vkey)
-  if vkey then
-    local d = database()
-    if d and type(d.db[vkey]) == "table" then return vkey end
-  end
+  if vkey then return vkey end
   return tostring(itemID)
 end
 
 -- db key for an item id or item link. A link of gear with a version of its own gets that version's key (random-suffix
--- gear: "gr:<id>:<suffix>") when Auctionator's database holds a price for it, as Auctionator prices the link itself
--- (GetAuctionPriceByItemLink: the first of its keys with a price). Without one it gets the basic key, the item id, which
--- holds the cheapest listing of any version; H.IsExact(link) answers false for that. An id, or a link of an item the
--- client has not loaded yet, gets the basic key.
+-- gear: "gr:<id>:<suffix>"), with or without prices in Auctionator's database. An id, a link without a version, or a
+-- link of an item the client has not loaded yet (and no suffix bonus ID) gets the basic key, the item id.
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end
   if type(itemOrLink) ~= "string" then return nil end
   local vkey = H.VersionKey(itemOrLink)
+  if vkey then return vkey end
   local ok, base = pcall(basicKey, itemOrLink)
   if not (ok and base) then base = itemOrLink:match("item:(%d+)") end
-  if vkey and H.PriceKey(base, vkey) == vkey then return vkey end
   return base
 end
 
 -- The home market price (H.HomePrice) of an item as its link prices it: the price of the link's own version
--- (H.DBKeyForItem) when that differs from the item id's, else the item id's. link may be nil.
+-- (H.DBKeyForItem; nil when that version has none) when that differs from the item id's, else the item id's. link may be nil.
 function H.HomePriceOf(itemID, link)
   local key = link and H.DBKeyForItem(link)
   if key and key ~= tostring(itemID) then return H.HomePrice(nil, key) end
@@ -832,6 +812,50 @@ function H.ShoppingListExists(listName)
   if ok and type(items) == "table" then return true end
   if not ok and missingListError(items) then return false end
   return nil
+end
+
+-- Moves the list oldName to newName (the API has no rename): the entries of both lists end up on newName (the ones
+-- already there first, then the old list's others), and oldName is deleted. Nothing is dropped, so entries the player
+-- added by hand come along. Nothing is touched when Auctionator cannot delete lists, when either list cannot be read,
+-- or (opts.background) while the Auction House is open: the Shopping tab searches every list CreateShoppingList makes.
+-- Returns true (moved, or there was no oldName), or nil and a reason (H.WAIT_AH while the AH is open).
+function H.RenameShoppingList(oldName, newName, opts)
+  local exists = listExists(oldName)
+  local ok, old = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, oldName) end)
+  if exists == nil then
+    if ok and type(old) == "table" then exists = true
+    elseif not ok and missingListError(old) then exists = false
+    else return nil, L["Auctionator could not tell whether \"%s\" exists"]:format(oldName) end
+  end
+  if not exists then return true end
+  if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
+  if not (ok and type(old) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(oldName) end
+  if not (canDeleteList() and H.CanCreateShoppingList()) then return nil, L["Auctionator cannot delete lists"] end
+  local okN, have = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, newName) end)
+  if not (okN and type(have) == "table") then
+    local newExists = listExists(newName)
+    if newExists == nil then newExists = not (not okN and missingListError(have)) end
+    if newExists then return nil, L["Auctionator could not read the list \"%s\""]:format(newName) end
+    have = {}
+  end
+  local strings, seen = {}, {}
+  for _, str in ipairs(have) do strings[#strings + 1] = str; seen[str] = true end
+  for _, str in ipairs(old) do
+    if not seen[str] then strings[#strings + 1] = str; seen[str] = true end
+  end
+  local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, newName, strings) end)
+  if not okC then return nil, reason("CreateShoppingList", err) end
+  -- the old list goes only once the new one reads back with every entry: Auctionator may have dropped some
+  local okR, back = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, newName) end)
+  if not (okR and type(back) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(newName) end
+  local got = {}
+  for _, str in ipairs(back) do got[str] = true end
+  for _, str in ipairs(strings) do
+    if not got[str] then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(newName) end
+  end
+  local okD, derr = pcall(deleteList, oldName)
+  if not okD then return nil, reason("DeleteShoppingList", derr) end
+  return true
 end
 
 -- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,

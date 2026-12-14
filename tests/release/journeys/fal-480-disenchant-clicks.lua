@@ -78,7 +78,7 @@ return {
       row = pick()
       P.rightClick(row)
       P.expect(not (peekKey(P)), "a right-click does not open the peek")
-      P.see("Add to Shopping list")
+      P.see("Add to Ledger Shopping list")
       P.escape()
     end
 

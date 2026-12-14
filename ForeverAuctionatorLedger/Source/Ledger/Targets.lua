@@ -1,5 +1,5 @@
 -- Targets (AHL-177): one "keep N of this item" store for craft stocks, dated target sets (raid prep) and the
--- Sniper's stock cap. Pure Lua apart from Refresh, which pushes the one shopping list "Ledger Targets" through the
+-- Sniper's stock cap. Pure Lua apart from Refresh, which pushes the one Auctionator list "(FAL) Targets" through the
 -- adapter (Integration/AuctionatorHistory.lua).
 --   AHLEDGER_DB.targets = {
 --     cap   = n,  -- default keep of every item the Sniper buys that has no row of its own (nil = T.DEFAULT_CAP, 0 = off)
@@ -19,14 +19,14 @@
 --   sniper cap  every item on the snipe list with no row, while the cap is on: keep = the cap. Not pushed: the Sniper
 --               buys up to it. The cap is the default keep of the Sniper's buys and recommendations (SniperKeep); a
 --               row of any source overrides it for its item.
--- Everything pushed, merged by item, makes the Auctionator shopping list "Ledger Targets".
+-- Everything pushed, merged by item, makes the Auctionator list "(FAL) Targets".
 -- Ignoring an item does not change a target you set or remove a material another target needs.
 local A = AHLedger
 local L = A.L
 local T = {}
 A.Targets = T
 
-T.LIST_NAME = "Ledger Targets"
+T.LIST_NAME = A.ListNames.TARGETS
 T.OLD_LIST = "AHLedger Crafts" -- the craft stock list before AHL-177: deleted from Auctionator once it is seen
 -- ("Ledger Raid prep" stays: it was made on request and may hold your own edits)
 T.DEFAULT_CAP = 20
@@ -359,7 +359,7 @@ local function dropOldList(background)
   st.oldGone = true
 end
 
--- Bring "Ledger Targets" up to date in place: what is short gets its count, the rest is removed. Skipped when
+-- Bring "(FAL) Targets" up to date in place: what is short gets its count, the rest is removed. Skipped when
 -- nothing changed since the last push (force pushes anyway). background: a push the player did not ask for, which
 -- never creates the list while the AH is open (H.UpdateShoppingList opts.background); it returns nil, H.WAIT_AH
 -- then and runs again when the AH closes. An item whose name the client has not loaded yet is left off and its name

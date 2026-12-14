@@ -1,6 +1,6 @@
--- Chat and shopping-list journeys for FAL-384: what !pc says in chat, and the Ledger Targets list when Auctionator
+-- Chat and shopping-list journeys for FAL-384: what !pc says in chat, and the (FAL) Targets list when Auctionator
 -- will not make the bigger list the add-on asks for.
-local TARGETS = "Ledger Targets"
+local TARGETS = "(FAL) Targets"
 local SWORD = 15210 -- Raider Shortsword: has an Auctionator price in the playground world
 
 local function copy(list)
@@ -103,7 +103,7 @@ return {
   },
   {
     name = "shopping-list-kept",
-    title = "A player adds a target while Auctionator refuses the bigger list; the Ledger Targets list keeps its entries",
+    title = "A player adds a target while Auctionator refuses the bigger list; the (FAL) Targets list keeps its entries",
     covers = { "fal-384-shopping-restore" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
