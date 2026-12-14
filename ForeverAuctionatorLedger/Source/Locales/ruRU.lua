@@ -3362,4 +3362,11 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%d kill"] = "%d убийство"
   L["Coin a kill"] = "Монеты за убийство"
   L["%d skinned"] = "снято шкур: %d"
+  -- Recorder/Alerts.lua, UI/SettingsPage.lua: valuable drop cards
+  L["Valuable drop:"] = "Ценная добыча:"
+  L["Worth %s"] = "Стоит %s"
+  L["Worth %s · from %s"] = "Стоит %s · с %s"
+  L["Card when you loot a valuable drop"] = "Карточка при ценной добыче"
+  L["Valuable from"] = "Ценная от"
+  L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "Добыча, которая стоит столько или больше, получает карточку: её количество по сегодняшней цене аукциона после комиссии, иначе по цене торговца."
 end)

@@ -1,0 +1,100 @@
+-- Valuable drop cards (FAL-377): looting a drop worth the amount set in Settings > Chat & alerts (10g by default) pops a
+-- card with the item, its count, what it is worth and the mob it came from; cheaper loot pops none. The amount and the
+-- switch are in Settings > Chat & alerts > Drops.
+local DUST, ESSENCE = 10940, 10998
+local MERC = "Venture Co. Mercenary"
+
+-- What the client says while the player loots a corpse (as the Farming journey): the zone, the loot window, the target.
+local function lootClient(P)
+  local win = { items = {} }
+  P.game("the client reports the zone, the loot window and the target the player has", function()
+    local real = { UnitExists = UnitExists, UnitIsDead = UnitIsDead, UnitName = UnitName, UnitGUID = UnitGUID }
+    GetRealZoneText = function() return win.zone end
+    GetSubZoneText = function() return "" end
+    IsInInstance = function() return false end
+    UnitLevel = function(unit) if unit == "target" and win.mob then return 40 end end
+    UnitExists = function(unit) return (unit == "target" and win.mob ~= nil) or real.UnitExists(unit) end
+    UnitIsDead = function(unit) if unit == "target" then return win.mob ~= nil end return real.UnitIsDead(unit) end
+    UnitName = function(unit) if unit == "target" and win.mob then return win.mob end return real.UnitName(unit) end
+    UnitGUID = function(unit) if unit == "target" and win.mob then return win.guid end return real.UnitGUID(unit) end
+    GetNumLootItems = function() return #win.items end
+    GetLootSlotType = function() return 1 end
+    GetLootSourceInfo = function() return win.guid, 1 end
+    GetLootSlotLink = function(i) local id = win.items[i][1]; return ("|cffffffff|Hitem:%d::::::::::::::|h[%s]|h|r"):format(id, C_Item.GetItemNameByID(id)) end
+    GetLootSlotInfo = function(i) return nil, C_Item.GetItemNameByID(win.items[i][1]), win.items[i][2] end
+  end)
+  return function(n, items)
+    win.zone, win.mob, win.items = "Stranglethorn Vale", MERC, items
+    win.guid = "Creature-0-0-0-0-2977-" .. n
+    P.event("LOOT_READY")
+    for i = 1, #items do P.event("LOOT_SLOT_CLEARED", i) end
+    P.event("LOOT_CLOSED")
+    P.wait(1)
+  end
+end
+
+-- The cards on screen as text: "Valuable drop: Lesser Astral Essence / Worth ...", plain.
+local function cards(P)
+  local out = {}
+  for _, f in ipairs(P.A.UI.AlertCard.Shown()) do
+    out[#out + 1] = { f = f, title = P.Ids.plain(f.title:GetText() or ""), detail = P.Ids.plain(f.detail:GetText() or "") }
+  end
+  return out
+end
+local function closeAll(P)
+  for _, c in ipairs(cards(P)) do P.click(c.f) end
+end
+
+return {
+  name = "fal-377-drop-card",
+  title = "A player loots a valuable drop and gets a card with what it is worth, lowers the amount in Settings, and turns the card off",
+  covers = { "fal-377-drop-card" },
+  features = { "Alerts and chat" },
+  boot = { pro = false, data = "empty" },
+  run = function(P)
+    local A, L = P.A, P.A.L
+    local U = A.Util
+    P.step("first login: the player skips the setup")
+    P.wait(3.5)
+    P.click("Skip setup")
+    P.escape()
+    local loot = lootClient(P)
+    local price = A.Farming.Pricer(A.DB.Get(), time())
+    local essence, dust = price(ESSENCE), price(DUST)
+    if not P.expect(essence >= 100000 and 2 * dust < 100000 and 2 * dust >= 10000,
+      "the essence is worth 10g or more, two dust 1g to 10g", essence .. " / " .. dust) then return end
+
+    P.step("two Strange Dust from a mercenary: under 10g, no card")
+    loot(1, { { DUST, 2 } })
+    P.eq(#cards(P), 0, "cheap loot pops no card")
+
+    P.step("a Lesser Astral Essence: a card with the item, its worth and the mob")
+    loot(2, { { ESSENCE, 1 } })
+    local list = cards(P)
+    if not P.expect(#list == 1, "one card for the essence: " .. #list) then return end
+    P.eq(list[1].title, "Valuable drop: " .. C_Item.GetItemNameByID(ESSENCE), "the title names the drop")
+    P.eq(list[1].detail, P.Ids.plain(("Worth %s · from %s"):format(U.Coins(essence), MERC)), "the line under it: its worth and the mob")
+    closeAll(P)
+
+    P.step("Settings > Chat & alerts > Drops: the amount set to 1g lets the dust through")
+    P.open("settings")
+    local page = P.view().pages.settings
+    P.click(page.rows.chat)
+    P.settingsTab("alerts")
+    P.see(L["Card when you loot a valuable drop"], "the drop card switch")
+    P.choose(page.keys.alertDropMin.control, U.CoinsShort(10000))
+    P.eq(P.db().settings.alertDropMin, 10000, "1g is saved")
+    loot(3, { { DUST, 2 } })
+    list = cards(P)
+    P.expect(#list == 1 and list[1].detail == P.Ids.plain(("Worth %s · from %s"):format(U.Coins(2 * dust), MERC)),
+      "two dust now pop a card worth both", list[1] and list[1].detail)
+    closeAll(P)
+
+    P.step("the switch off: the essence pops no card")
+    P.click(P.find({ text = L["Card when you loot a valuable drop"], within = page.scroll }).f)
+    P.eq(P.db().settings.alertDrop, false, "the switch is saved off")
+    loot(4, { { ESSENCE, 1 } })
+    P.eq(#cards(P), 0, "no card with the switch off")
+    P.look("Settings > Chat & alerts > Drops")
+  end,
+}

@@ -216,6 +216,41 @@ return function(A, eq, fresh, NOW)
   AL.OnScanComplete(scanOf(data))
   eq(#cards, 2, "scan: the next scan at that price shows nothing")
 
+  -- ## Valuable drop (FAL-377): a loot record worth DropMin or more (qty x the AH value after the cut, else vendor)
+  local M, H = A.Market, A.History
+  local realHeld, realVendor = M.HeldValue, H.VendorPrice
+  local held = { ["4306"] = 2000, ["7910"] = 150000 }
+  M.HeldValue = function(key) return held[key] end
+  H.VendorPrice = function(id) return id == 12360 and 120000 or nil end
+  reset()
+  AL.OnLoot({ itemID = 7910, qty = 1, source = "mob", sourceName = "Stonevault Ambusher" })
+  eq(#cards, 1, "drop: a 15g item gets a card at the 10g default")
+  c = cards[1] or {}
+  eq(c.kind, "drop", "drop: kind"); eq(c.itemID, 7910, "drop: item id for the icon"); eq(c.count, 1, "drop: count")
+  eq(c.detail, ("Worth %s · from %s"):format(U.Coins(150000), "Stonevault Ambusher"), "drop: its worth and the mob")
+  eq(played[1], 891, "drop: the coin sound")
+  reset()
+  AL.OnLoot({ itemID = 4306, qty = 20, source = "mob", sourceName = "Defias Pillager" })
+  eq(#cards, 0, "drop: 20 Silk Cloth at 20s each (4g) is under 10g")
+  AL.OnLoot({ itemID = 4306, qty = 50, source = "node" })
+  eq(cards[1] and cards[1].detail, ("Worth %s"):format(U.Coins(100000)), "drop: a stack counts its quantity; no mob, no name")
+  AL.OnLoot({ itemID = 12360, qty = 1, source = "container" })
+  eq(cards[2] and cards[2].detail, ("Worth %s"):format(U.Coins(120000)), "drop: no AH value: its vendor price")
+  AL.OnLoot({ itemID = 2589, qty = 1, source = "mob" })
+  eq(#cards, 2, "drop: no price at all: no card")
+  reset()
+  s = A.DB.Get().settings
+  s.alertDropMin = 10000
+  AL.OnLoot({ itemID = 4306, qty = 20 })
+  eq(#cards, 1, "drop: the 1g setting lets 4g through")
+  s.alertDropMin = 12345
+  eq(AL.DropMin(s), AL.DROP_MIN, "drop: an amount not in the list reads as the default")
+  s.alertDropMin, s.alertDrop = nil, false
+  AL.OnLoot({ itemID = 7910, qty = 1 })
+  eq(#cards, 1, "drop: the switch off shows no card")
+  s.alertDrop = nil
+  M.HeldValue, H.VendorPrice = realHeld, realVendor
+
   PlaySound, SOUNDKIT, GetTime, AL.Show = realPlay, realKit, realTime, realShow
   fresh(); AL.Reset()
 end

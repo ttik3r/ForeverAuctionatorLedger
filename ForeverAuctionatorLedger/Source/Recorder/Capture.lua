@@ -120,6 +120,7 @@ local function addLoot(rec)
   table.insert(d.loot, rec)
   touch()
   A.Data.OtherChanged()
+  A.Alerts.OnLoot(rec) -- a valuable drop's card
 end
 
 -- Readable, non-empty text from a client function (zone names), or nil.
