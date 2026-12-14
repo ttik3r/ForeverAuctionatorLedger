@@ -43,7 +43,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "counted", label = L["Counted (price and cost known)"] },
     { key = "cost", label = L["At cost"] },
     { key = "market", label = L["Market value (latest price)"] },
-    { key = "value", label = L["After AH cut (14-day median)"] },
+    { key = "value", label = L["Net value (14-day median)"] },
     { key = "pl", label = L["Unrealised P/L"] },
     { key = "turn", label = L["Days to turn (gold-weighted)"] },
     { key = "under", label = L["Underwater (market under break-even)"] },
@@ -57,7 +57,7 @@ function UI.BuildCapital(page, ctx, section, H)
   H.subheading(byChar, L["By character"], 0, 0)
   local charList = UI.CreateList(byChar, {
     { key = "char", title = L["Character"], weight = 1, nosort = true, text = function(r) return r.char:match("^[^%-]+") or r.char end },
-    { key = "value", title = L["After cut"], width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.value) end },
+    { key = "value", title = L["Net"], width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.value) end },
     { key = "cost", drop = 2, title = L["Cost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.cost) end },
     { key = "unrealised", title = L["P/L"], width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
     { key = "turnDays", drop = 1, title = L["Turn"], width = 52, align = "RIGHT", nosort = true,
@@ -90,7 +90,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "held", drop = 4, title = L["Held"], width = 44, align = "RIGHT", text = function(r) return tostring(r.held) end },
     { key = "unitCost", title = L["Cost"], width = 60, align = "RIGHT", text = function(r) return money(r.unitCost) end },
     { key = "latest", drop = 3, title = L["Market"], width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
-    { key = "marketNet", drop = 2, title = L["After cut"], width = 60, align = "RIGHT", text = function(r) return money(r.marketNet) end },
+    { key = "marketNet", drop = 2, title = L["Net"], width = 60, align = "RIGHT", text = function(r) return money(r.marketNet) end },
     { key = "value", title = L["Value"], width = 66, align = "RIGHT",
       text = function(r) return r.value and (r.counted and unit(r.value) or dim(unit(r.value))) or dim("-") end },
     { key = "unrealised", title = L["P/L"], width = 62, align = "RIGHT",
@@ -116,7 +116,7 @@ function UI.BuildCapital(page, ctx, section, H)
         or L["unknown"])
       if r.market then
         t:Data(L["Market value (latest)"], U.CoinsShort(r.latest))
-        t:Data(L["14-day median, after the cut"], U.CoinsShort(r.marketNet))
+        t:Data(L["14-day median, net"], U.CoinsShort(r.marketNet))
       end
       if not r.counted then t:Warn(L["Not counted in the totals: %s"]:format(r.market and L["no known cost."] or L["no price."])) end
       if r.days then

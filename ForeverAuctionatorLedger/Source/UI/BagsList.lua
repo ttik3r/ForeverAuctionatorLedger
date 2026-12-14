@@ -93,7 +93,7 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
       local out = (A.Market.NameOf(cv.outputID)) or cv.name or L["item %s"]:format(cv.outputID)
-      tip:Good(L["Worth more as %s: +%s for %d of them after the cut"]:format(out, U.CoinsShort(cv.gain * units), units), true)
+      tip:Good(L["Worth more as %s: +%s net for %d of them"]:format(out, U.CoinsShort(cv.gain * units), units), true)
     end
   end
   if sell then

@@ -1802,7 +1802,7 @@ do
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "After AH cut (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "AFTER CUT" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "Net value (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -2409,8 +2409,8 @@ do -- the tooltip splits it into cash, items and the gold waiting in the mailbox
   local c = next(db.gold)
   local function tip() view.gold:GetScript("OnEnter")(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
   local t = tip()
-  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and auctions", 1, true) and not t:find("in the mailbox", 1, true),
-    "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold: " .. t)
+  check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and auctions", 1, true) and not t:find("in the mailbox", 1, true) and not t:find("cut", 1, true),
+    "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold and no after-the-cut note: " .. t)
   local before = titleWorthNow()
   A.Inventory.SetMailGold(db, c, 123456, time()); view:Refresh()
   t = tip()
@@ -3948,7 +3948,7 @@ do
       "Flips chip did not switch the view")
     check(not dp.minProfitBox:IsShown() and not dp.maxPriceBox:IsShown(), "Flips: the Recommended limits should be hidden")
     local ft = visibleTexts()
-    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "SELL AFTER CUT", "PROFIT", "MARGIN", "TRUST" }) do
+    for _, h in ipairs({ "ITEM", "TYPE", "LISTED", "BUY", "SELL NET", "PROFIT", "MARGIN", "TRUST" }) do
       check(ft:find(h, 1, true), "Flips: column header missing: " .. h)
     end
     -- trust is read at the selling AH from the playground's price history, so which rows are low-trust is not pinned
@@ -9430,7 +9430,7 @@ do
         check(cols[1].rows[1].pct:GetText() ~= "", "a type sub-header shows its change")
         check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
         local tot = plain(bc.total:GetText())
-        check(tot:find("Stash", 1, true) and tot:find("after the AH cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: " .. tot)
+        check(tot:find("^Stash%s*%d") and not tot:find("cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: the value and the change, no after-the-cut note (every amount is after it): " .. tot)
         check(cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note):find("Not read yet: " .. ALT, 1, true), "All characters says which banks were not read")
         check(plain(bc.note:GetText()):find("2 characters", 1, true), "the Stash footer counts the characters: " .. plain(bc.note:GetText()))
         linen:GetScript("OnEnter")(linen)

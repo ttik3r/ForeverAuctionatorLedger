@@ -48,8 +48,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
-      tip:Line(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
-        U.Cut(r.ah) * 100), "gold")
+      tip:Line(L["Disenchant value at the %s: %s net"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true)), "gold")
       tip:Line(L["Value = material price x chance to sell in a day - deposit lost"], nil, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
