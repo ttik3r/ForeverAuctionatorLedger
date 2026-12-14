@@ -594,7 +594,10 @@ function D.extend(db, c)
     [ALTS[3]] = { 14047, 14048, 14341, 4338, 14342, 14046, 14256, 4306 },
     [MAIN[2]] = { 8170, 15417, 8154, 4234, 15564, 2934 },
   }
-  for ch, ids in pairs(holdIds) do
+  -- A fixed order: the draws below come from one stream, so pairs() (LuaJIT's order changes between runs) would give
+  -- each character different holdings from run to run.
+  for _, ch in ipairs({ MAIN[2], ALTS[3], ALTS[2], ALTS[1] }) do
+    local ids = holdIds[ch]
     local inv = db.inv[ch] or { bags = {}, bank = {}, mail = {}, t = {} }
     for _, id in ipairs(ids) do
       inv.bags[id] = (inv.bags[id] or 0) + between(2, 30)

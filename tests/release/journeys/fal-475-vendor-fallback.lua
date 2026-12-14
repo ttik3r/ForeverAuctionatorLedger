@@ -28,7 +28,7 @@ return {
   name = "fal-475-vendor-fallback",
   title = "A player holds items only a vendor buys: Market, Bags' Bank and Mail columns and the net worth use the vendor price",
   covers = { "fal-475-vendor-fallback" },
-  features = { "Market", "Selling" },
+  features = { "What gets counted", "Selling" },
   boot = { pro = false },
   run = function(P)
     local A, U = P.A, P.A.Util

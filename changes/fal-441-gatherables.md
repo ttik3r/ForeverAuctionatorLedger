@@ -6,5 +6,5 @@ section: added
   (FAL-441).** Open Farming
   and press Materials. Pick a kind (Herbs, Mining, Skinning, Cloth, Fish &
   meat, Elementals) to see its prices, the normal price, the 24h change and
-  the gold a day each one makes, and press Watch these to put them in Market
+  the gold a day each one makes, and press Add to Watchlist to put them in Market
   in a group for each kind. Items you already watch stay where they are.
