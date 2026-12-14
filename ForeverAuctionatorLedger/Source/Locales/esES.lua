@@ -1593,6 +1593,25 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["back"] = "devuelto"
   L["Gold arrives in about %s min"] = "El oro llega en unos %s min"
   L["<Click for Activity · right-click to close>"] = "<Clic para Actividad · clic derecho para cerrar>"
+  -- Recorder/Alerts.lua
+  L["%s after the cut, in your mailbox in about an hour"] = "%s tras la comisión, en tu buzón en una hora aprox."
+  L["In your mailbox in about an hour"] = "En tu buzón en una hora aprox."
+  L["%s paid, in your mailbox"] = "%s pagado, en tu buzón"
+  L["In your mailbox"] = "En tu buzón"
+  L["Someone lists it at %s, %s under yours"] = "Alguien lo publica a %s, %s por debajo del tuyo"
+  L["%s more auctions"] = "%s subastas más"
+  L["The Undercut tab on the AH panel lists them"] = "La pestaña Rebajada del panel de la CS las muestra"
+  -- UI/AlertCard.lua
+  L["Sold:"] = "Vendido:"
+  L["Won:"] = "Ganado:"
+  L["Undercut:"] = "Rebajada:"
+  -- UI/SettingsPage.lua (auction cards)
+  L["Auction cards"] = "Tarjetas de subasta"
+  L["Card when an auction sells"] = "Tarjeta al vender una subasta"
+  L["Card when you win an auction"] = "Tarjeta al ganar una subasta"
+  L["Card when a scan at the AH finds you undercut"] = "Tarjeta cuando un escaneo en la CS te encuentra rebajado"
+  L["Sound with each card"] = "Sonido con cada tarjeta"
+  L["Reset the cards' position"] = "Restablecer la posición de las tarjetas"
   -- UI/ManualEntry.lua
   L["Sale"] = "Venta"
   L["Purchase"] = "Compra"

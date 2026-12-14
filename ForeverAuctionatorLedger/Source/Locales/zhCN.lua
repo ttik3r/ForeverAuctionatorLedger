@@ -1593,6 +1593,25 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["back"] = "退回"
   L["Gold arrives in about %s min"] = "金币约%s分钟后到达"
   L["<Click for Activity · right-click to close>"] = "<点击查看动态 · 右键关闭>"
+  -- Recorder/Alerts.lua
+  L["%s after the cut, in your mailbox in about an hour"] = "扣除手续费后 %s，约一小时后到达邮箱"
+  L["In your mailbox in about an hour"] = "约一小时后到达邮箱"
+  L["%s paid, in your mailbox"] = "已付 %s，在邮箱中"
+  L["In your mailbox"] = "在邮箱中"
+  L["Someone lists it at %s, %s under yours"] = "有人以 %s 上架，比你的低 %s"
+  L["%s more auctions"] = "还有 %s 件拍卖"
+  L["The Undercut tab on the AH panel lists them"] = "拍卖行面板的“被压价”标签页列出全部"
+  -- UI/AlertCard.lua
+  L["Sold:"] = "售出："
+  L["Won:"] = "赢得："
+  L["Undercut:"] = "被压价："
+  -- UI/SettingsPage.lua (auction cards)
+  L["Auction cards"] = "拍卖卡片"
+  L["Card when an auction sells"] = "拍卖售出时显示卡片"
+  L["Card when you win an auction"] = "赢得拍卖时显示卡片"
+  L["Card when a scan at the AH finds you undercut"] = "拍卖行扫描发现被压价时显示卡片"
+  L["Sound with each card"] = "每张卡片播放声音"
+  L["Reset the cards' position"] = "重置卡片位置"
   -- UI/ManualEntry.lua
   L["Sale"] = "售出"
   L["Purchase"] = "购买"

@@ -1593,6 +1593,25 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["back"] = "назад"
   L["Gold arrives in about %s min"] = "Золото придёт примерно через %s мин"
   L["<Click for Activity · right-click to close>"] = "<Клик: Активность · ПКМ: закрыть>"
+  -- Recorder/Alerts.lua
+  L["%s after the cut, in your mailbox in about an hour"] = "%s после комиссии, на почте примерно через час"
+  L["In your mailbox in about an hour"] = "На почте примерно через час"
+  L["%s paid, in your mailbox"] = "Оплачено %s, на почте"
+  L["In your mailbox"] = "На почте"
+  L["Someone lists it at %s, %s under yours"] = "Кто-то выставил за %s, на %s дешевле вашего"
+  L["%s more auctions"] = "Ещё аукционов: %s"
+  L["The Undercut tab on the AH panel lists them"] = "Они все на вкладке «Перебиты» панели аукциона"
+  -- UI/AlertCard.lua
+  L["Sold:"] = "Продано:"
+  L["Won:"] = "Выиграно:"
+  L["Undercut:"] = "Перебит:"
+  -- UI/SettingsPage.lua (auction cards)
+  L["Auction cards"] = "Карточки аукциона"
+  L["Card when an auction sells"] = "Карточка при продаже лота"
+  L["Card when you win an auction"] = "Карточка при выигрыше лота"
+  L["Card when a scan at the AH finds you undercut"] = "Карточка, когда скан на аукционе находит, что вас перебили"
+  L["Sound with each card"] = "Звук с каждой карточкой"
+  L["Reset the cards' position"] = "Сбросить положение карточек"
   -- UI/ManualEntry.lua
   L["Sale"] = "Продажа"
   L["Purchase"] = "Покупка"
