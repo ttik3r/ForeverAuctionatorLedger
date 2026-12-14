@@ -232,7 +232,7 @@ return {
       P.step("the minimap tooltip and clicks")
       if P.window():IsShown() then P.slash("/fal") end
       local tip = P.hover(b) or ""
-      P.expect(tip:find(L["Click: open the ledger"], 1, true), "the minimap tooltip explains a click")
+      P.expect(tip:find(L["Click"] .. " " .. L["open the Ledger"], 1, true), "the minimap tooltip explains a click", tip)
       P.click(b)
       P.expect(P.window():IsShown(), "left-click opens the Ledger")
       P.click(b)

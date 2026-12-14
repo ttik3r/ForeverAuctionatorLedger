@@ -564,6 +564,11 @@ function Tooltip:SetHyperlink(link)
   if col then r, g, b = tonumber(link:match("^|c%x%x(%x%x)"), 16) / 255, tonumber(link:match("^|c%x%x%x%x(%x%x)"), 16) / 255, tonumber(link:match("^|c%x%x%x%x%x%x(%x%x)"), 16) / 255 end
   self._lines = { { text = name, r = r, g = g, b = b, header = true } }
 end
+function Tooltip:SetBagItem(bag, slot)
+  local item = C_Container.GetContainerItemInfo(bag, slot)
+  if item and item.hyperlink then self:SetHyperlink(item.hyperlink) end
+end
+function Tooltip:IsForbidden() return false end
 function Tooltip:SetPadding() end
 function Tooltip:Show()
   local m = self

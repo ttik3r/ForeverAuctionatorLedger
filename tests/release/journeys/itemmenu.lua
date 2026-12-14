@@ -206,12 +206,6 @@ J[#J + 1] = {
 
     -- Bags
     P.step("right-click a Bags row")
-    -- the lightweight playground omits the bag-tooltip methods from its standalone boot
-    GameTooltip.SetBagItem = function(tip, bag, slot)
-      local item = C_Container.GetContainerItemInfo(bag, slot)
-      if item then tip:SetHyperlink(item.hyperlink) end
-    end
-    GameTooltip.IsForbidden = function() return false end
     P.open("bags")
     P.wait(1)
     local bagRow
@@ -439,12 +433,6 @@ J[#J + 1] = {
     P.eq(P.view().pages.market.sel, tostring(id), "Market selects " .. name)
 
     P.step("right-click a row on the panel's Bags tab")
-    -- the lightweight playground omits the bag-tooltip methods from its standalone boot
-    GameTooltip.SetBagItem = function(tip, bag, slot)
-      local item = C_Container.GetContainerItemInfo(bag, slot)
-      if item then tip:SetHyperlink(item.hyperlink) end
-    end
-    GameTooltip.IsForbidden = function() return false end
     local tab
     for _, t in ipairs(panel.tabs) do if t.key == "bags" then tab = t end end
     if P.expect(tab, "the panel has a Bags tab") then

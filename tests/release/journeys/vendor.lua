@@ -266,11 +266,6 @@ return {
           return sell and sell * 4 or merchant(caller, id)
         end
         unloaded = true
-        GameTooltip.SetBagItem = function(tip, bag, slot)
-          local item = C_Container.GetContainerItemInfo(bag, slot)
-          if item then tip:SetHyperlink(item.hyperlink) end
-        end
-        GameTooltip.IsForbidden = function() return false end
       end)
       local function coins(copper) return P.Ids.plain(A.Util.Money(copper)) end
 

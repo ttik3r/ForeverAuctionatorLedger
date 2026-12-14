@@ -79,7 +79,7 @@ return {
       P.step("the range picker updates the summary and the daily bars")
       local todayAH, todayOther = net(P, "today")
       P.choose(view.rangeDrop, "Today")
-      P.see("NET · today")
+      P.see("Net · today")
       money(P, page.tiles[1].value, todayAH + todayOther, "Today tile shows today's combined net")
       money(P, page.tiles[2].value, todayAH + todayOther, "the chosen range now agrees with Today")
       money(P, page.sourceTotal.net, todayAH + todayOther, "the source total uses today's range")
@@ -300,7 +300,7 @@ return {
           local tip = P.hover(r)
           if P.expect(tip, "hovering the " .. (r.e.other and "Other" or "AH") .. " row " .. name .. " shows a tooltip") then
             P.expect(tip:find(name, 1, true), "the tooltip names the row (" .. name .. ")", tip)
-            P.expect(tip:find("Click: open it in Activity", 1, true), "the tooltip says a click opens it in Activity", tip)
+            P.expect(tip:find("Click open it in Activity", 1, true), "the tooltip says a click opens it in Activity", tip)
           end
           P.unhover()
           P.expect(P.tooltip() == nil, "the tooltip goes when the mouse leaves the row")

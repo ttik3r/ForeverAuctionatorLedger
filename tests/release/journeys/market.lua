@@ -552,12 +552,19 @@ return {
         P.event("AUCTION_HOUSE_SHOW")
         P.open("de")
       end
+      -- Since FAL-486 the note that the deals are from the last look is a status sentence of the (?), not a line of the page.
+      local function help()
+        local tip = (P.hover("(?)") or ""):gsub("%s+", " ")
+        P.unhover()
+        P.expect(tip:find("Gear worth more disenchanted", 1, true), "the (?) is Disenchant's help", tip)
+        return tip
+      end
 
       P.step("open the home-faction Disenchant deal list")
       switchAuctioneer("Alliance")
       P.wait(1)
       P.see("Raider Shortsword", "the home AH shows a priced disenchant deal")
-      P.notSee(DD.STALE)
+      P.expect(not help():find(DD.STALE, 1, true), "no read has failed: the (?) has no stale note")
       P.look("disenchant deals before the read failure")
 
       P.step("show the last deals with a read failure note")
@@ -569,7 +576,8 @@ return {
       P.wait(1)
       P.eq(faults, 0, "the list retried the failed read before giving up")
       P.see("Raider Shortsword", "the last priced deals stay on screen")
-      P.see(DD.STALE, "the list explains why the displayed prices are stale")
+      local tip = help()
+      P.expect(tip:find(DD.STALE, 1, true), "the list explains why the displayed prices are stale", tip)
       P.look("disenchant deals with the stale note")
 
       P.step("switch to Blackwater and back before the next walk finishes")
@@ -583,13 +591,15 @@ return {
       switchAuctioneer("Alliance")
       P.eq(A.Util.AH(), "faction", "the home auctioneer is active again")
       P.see("Raider Shortsword", "the previous home deals are visible while Auctionator refreshes")
-      P.notSee(DD.STALE, "the old stale note is already gone before the new pass finishes")
+      tip = help()
+      P.expect(not tip:find(DD.STALE, 1, true), "the old stale note is already gone before the new pass finishes", tip)
       P.notSee(DD.FAILED)
       P.look("disenchant deals before the new price pass finishes")
       H.Keys, UnitFactionGroup, DD.ExtraKeys, DD.FRAME_MS = realKeys, realFaction, extraKeys, realBudget
       DD.Compute = compute
       P.wait(1)
-      P.notSee(DD.STALE, "the note stays gone once prices are loaded")
+      tip = help()
+      P.expect(not tip:find(DD.STALE, 1, true), "the note stays gone once prices are loaded", tip)
     end,
   },
   {
