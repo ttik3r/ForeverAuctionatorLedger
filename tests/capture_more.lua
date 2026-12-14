@@ -109,6 +109,65 @@ return function(A, eq, fresh, NOW)
     slotsData[3] = nil
     A.Events.Dispatch("LOOT_CLOSED")
   end
+  do -- FAL-506: a loot window of a kill or a gather remembers where the player stood, for its place
+    local saved = { GetRealZoneText, GetSubZoneText, C_Map, IsInInstance, issecretvalue, GetItemInfoInstant }
+    local P = A.PlacePoints
+    local mapID, pos = 1429, { 0.42, 0.65 }
+    function GetRealZoneText() return "Elwynn Forest" end
+    function GetSubZoneText() return "Goldshire" end
+    C_Map = { GetBestMapForUnit = function() return mapID end,
+      GetPlayerMapPosition = function() return pos and { GetXY = function() return pos[1], pos[2] end } or nil end }
+    function IsInInstance() return false end
+    local function window(guid, itemID)
+      slotsData = { { link = link(itemID, "Thing"), qty = 1, guid = guid } }
+      A.CaptureRec.Reset()
+      A.Events.Dispatch("LOOT_READY")
+      A.Events.Dispatch("LOOT_CLOSED")
+    end
+    db.placePoints = {}
+    window("Creature-0-1-2-3-4-5", 2589)
+    local m, x, y = P.Get(db, "Elwynn Forest", "Goldshire")
+    eq(m == 1429 and x == 0.42 and y == 0.65, true, "a kill's loot window stores the spot of its place")
+    pos = { 0.6, 0.2 }
+    function GetItemInfoInstant() return 2770, nil, nil, nil, nil, 7, 7 end -- ore
+    window("GameObject-0-1-2", 2770)
+    eq(select(2, P.Count(db)), 2, "a gather's window stores another spot")
+    pos = { 0.9, 0.9 }
+    function GetItemInfoInstant() return nil end
+    window("Item-0-1-2", 4338)
+    window("GameObject-0-1-2", 4338)
+    eq(select(2, P.Count(db)), 2, "a window of a container item or a plain node stores no spot")
+    pos = { 0.9, 0.9 }
+    function IsInInstance() return true end
+    window("Creature-0-1-2-3-4-5", 2589)
+    eq(select(2, P.Count(db)), 2, "nothing is stored inside an instance")
+    function IsInInstance() return false end
+    pos = nil
+    window("Creature-0-1-2-3-4-5", 2589)
+    eq(select(2, P.Count(db)), 2, "a client with no position stores nothing")
+    pos = { 0, 0 }
+    window("Creature-0-1-2-3-4-5", 2589)
+    eq(select(2, P.Count(db)), 2, "the client's 0, 0 (no position) stores nothing")
+    pos = { 0.9, 0.9 }
+    mapID = nil
+    window("Creature-0-1-2-3-4-5", 2589)
+    eq(select(2, P.Count(db)), 2, "no map stores nothing")
+    mapID = 1429
+    function issecretvalue(v) return v == 0.9 end
+    window("Creature-0-1-2-3-4-5", 2589)
+    eq(select(2, P.Count(db)), 2, "a secret position stores nothing")
+    issecretvalue = saved[5]
+    C_Map = { GetBestMapForUnit = function() error("poisoned") end }
+    eq(pcall(window, "Creature-0-1-2-3-4-5", 2589), true, "a failing map call does not break the loot window")
+    C_Map = nil
+    eq(pcall(window, "Creature-0-1-2-3-4-5", 2589), true, "no C_Map does not break the loot window")
+    function GetRealZoneText() return nil end
+    C_Map = { GetBestMapForUnit = function() return 1429 end, GetPlayerMapPosition = function() return { GetXY = function() return 0.1, 0.1 end } end }
+    window("Creature-0-1-2-3-4-5", 2589)
+    eq(select(2, P.Count(db)), 2, "no zone name stores nothing")
+    GetRealZoneText, GetSubZoneText, C_Map, IsInInstance, issecretvalue, GetItemInfoInstant = unpack(saved, 1, 6)
+    slotsData = { { link = link(2589, "Linen Cloth"), qty = 3, guid = "Creature-0-1-2-3-4-5" } }
+  end
   GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists = nil, nil, nil, nil, nil, nil
 
   -- ## Loot: 90-day cap archives like other

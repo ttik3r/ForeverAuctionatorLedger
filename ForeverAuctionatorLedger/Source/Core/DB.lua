@@ -32,6 +32,7 @@ local function defaults()
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
     knownRecipes = {}, -- [char][recipeID] = true: recipes the character learned, see Ledger/RecipeSources
     recipeSeen = {},   -- [recipe itemID][npcID] = { n, z, c, cur, amt, t }: recipes seen at vendors, see Ledger/RecipeSources
+    placePoints = {},  -- [zone][subzone] = { t, { uiMapID, x, y }, ... }: where gathers and kills happened, at most 4 points a place, see Ledger/PlacePoints
     reputation = {},   -- [char][factionID] = standing id (1 Hated .. 8 Exalted) of the factions recipe items need, see Ledger/RecipeSources
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
@@ -873,6 +874,7 @@ local function migrate(db, from, init)
   if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
   if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
   if type(db.reputation) ~= "table" then db.reputation = {} end -- standings with the factions recipes need (recipe sources)
+  if type(db.placePoints) ~= "table" then db.placePoints = {} end -- map points of the Farming places (Ledger/PlacePoints)
   if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
@@ -1028,7 +1030,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "reputation", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
@@ -1181,6 +1183,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
   AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen
   AHLEDGER_DB.reputation = old.reputation or AHLEDGER_DB.reputation
+  AHLEDGER_DB.placePoints = old.placePoints or AHLEDGER_DB.placePoints
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE

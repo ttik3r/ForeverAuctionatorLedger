@@ -252,6 +252,12 @@ local function pickEntry(f, what, text)
   if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
   return e
 end
+local function zoneName0(z) return (z and z ~= "") and z or "Unknown zone" end
+local function chatFrom0(n)
+  local out = {}
+  for i = n + 1, #PG.chat do out[#out + 1] = PG.chat[i]; PG.chatSeen = PG.chatSeen or {}; PG.chatSeen[PG.chat[i]] = true end
+  return table.concat(out, "\n")
+end
 local function checkItemMenu(f, what, itemID, o)
   o = o or {}
   o.ah = A.UI.AHOpen() -- the search entry follows the real state of the Auction House
@@ -526,6 +532,54 @@ do
       srow:GetScript("OnEnter")(srow)
       check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
       GameTooltip:Hide()
+    end
+    do -- FAL-506: Guide me there on a place row, only with Polestar's Nav API and a recorded point for the place
+      local GUIDE_THERE = "Guide me there (Polestar)"
+      local PP, d = A.PlacePoints, A.DB.Get()
+      local zonePlace = zrow._pgData.place
+      local subPlace = srow and srow._pgData.place
+      local function zoneRow() return rowWhere(function(x) return x.place ~= nil and not x.sub and x.place.zone == zonePlace.zone end) end
+      local function subRow() return rowWhere(function(x) return x.sub == true and x.place.zone == subPlace.zone and x.place.subzone == subPlace.subzone end) end
+      local function menuOf(row, what)
+        local es = rightClickMenu(row, what)
+        return es
+      end
+      local sent
+      local function nav(taken)
+        Polestar = { API = { version = 1 }, Nav = { API = { version = 1, Navigate = function(...) sent = { ... }; return taken end } } }
+      end
+      d.placePoints = {}
+      Polestar = nil
+      check(not menuEntry(menuOf(zoneRow(), "zone row"), GUIDE_THERE), "no Polestar: a place row's menu has no Guide me there")
+      PG.closeMenu()
+      nav(true)
+      check(not menuEntry(menuOf(zoneRow(), "zone row (Polestar)"), GUIDE_THERE), "no point for the place: no Guide me there")
+      PG.closeMenu()
+      PP.Record(d, subPlace.zone, subPlace.subzone, 1429, 0.42, 0.65, NOW)
+      sent = nil
+      local e = menuEntry(menuOf(subRow(), "subzone row (point)"), GUIDE_THERE)
+      check(e, "a subzone with a point offers Guide me there")
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(sent and sent[1] == "ForeverAuctionatorLedger" and sent[2] == 1429 and sent[3] == 0.42 and sent[4] == 0.65
+        and sent[5] == zoneName0(subPlace.zone) .. " \194\187 " .. (subPlace.subzone ~= "" and subPlace.subzone or "No subzone"), "Guide me there sets Polestar's arrow on the point")
+      sent = nil
+      e = menuEntry(menuOf(zoneRow(), "zone row (a subzone's point)"), GUIDE_THERE)
+      check(e, "the zone row offers it from its newest subzone's point")
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(sent and sent[2] == 1429 and sent[5] == zoneName0(zonePlace.zone), "...titled with the zone")
+      nav(false)
+      local n = #PG.chat
+      e = menuEntry(menuOf(zoneRow(), "zone row (refused)"), GUIDE_THERE)
+      if e then PG.clickFrame(e) end
+      if PG.menu and PG.menu:IsShown() then PG.closeMenu() end
+      check(chatFrom0(n):find("Polestar would not set its arrow", 1, true), "an arrow Polestar refuses says so in chat")
+      Polestar = { API = { version = 1 }, Nav = { API = { version = 2, Navigate = function() sent = true end } } }
+      check(not menuEntry(menuOf(zoneRow(), "zone row (Nav v2)"), GUIDE_THERE), "another Nav API version: no Guide me there")
+      PG.closeMenu()
+      Polestar, d.placePoints = nil, {}
+      checkNoErrors("farming guide me there")
     end
     -- a long place name at the smallest window and the normal text size: Where shows it whole and the other columns
     -- keep their text (Each, then From, hides rather than cut: the list's dropAnySize); What, the item, abbreviates by design
@@ -9312,6 +9366,30 @@ do
         GameTooltip:Hide()
       end
     end
+    do -- FAL-499: an item Polestar says a guide step needs is listed under Keep, and its hover says why
+      local SA = A.SellAdvisor
+      local list = { { itemID = 2589, count = 3, kept = true, polestar = true, verdict = { best = "vendor", net = 100 } },
+        { itemID = 2592, count = 1, verdict = { best = "ah", net = 100 } } }
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      SA.state.result = pass
+      check(SA.KeepGroup(pass) and SA.KeepGroup(pass).items[1].polestar, "the seeded pass should keep the Polestar item")
+      panel.bags:Render()
+      local header, prow
+      for _, r in ipairs(panel.bags.rows) do
+        if r:IsShown() and r.e and r.e.g and r.e.g.action == "keep" then header = r end
+        if r:IsShown() and r.e and r.e.it and r.e.it.polestar then prow = r end
+      end
+      check(header and prow, "the panel's list should show the Keep group and the item Polestar needs")
+      if prow then
+        prow:GetScript("OnEnter")(prow)
+        check(tipText():find("Needed by Polestar x3", 1, true), "its hover should say Polestar needs it, got: " .. tipText())
+        GameTooltip:Hide()
+      end
+      checkNoErrors("polestar bags row")
+      SA.state.result = R
+      panel.bags:Render()
+    end
     local txt = visibleTexts()
     check(txt:find("Post on the AH", 1, true) and txt:find("Sell to a vendor", 1, true), "bag group headers not drawn")
     local drawn = false
@@ -13162,6 +13240,18 @@ do
   C_Item.GetItemCount = function() return 1 end
   PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
   check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the count check")
+  do -- FAL-499: Polestar starts needing the armed item after the last pass: the press does nothing, then the pick moves on
+    local savedP, needed = Polestar, false
+    Polestar = { API = { version = 1, IsItemNeeded = function() return needed end } }
+    needed = true -- no new pass yet: the armed target is the old one
+    check(btn:GetAttribute("target-slot") == 2, "the button should still be armed before the press")
+    n = #PG.secureClicks
+    btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+    check(#PG.secureClicks == n, "a press acted on an item Polestar just started needing")
+    Polestar = savedP
+    PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+    check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the Polestar check")
+  end
 
   -- dragging the window in combat is left to the client's block
   local moved = 0
