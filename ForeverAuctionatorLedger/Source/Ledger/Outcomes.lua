@@ -8,7 +8,8 @@
 --   lots, bought      purchase records and their units
 --   sold              units resold (matched to a later sale)
 --   stuck, pending    units still held, bought more / less than STUCK_DAYS ago; pending units are
---                     too young to judge and stay out of the share
+--                     too young to judge and stay out of the share. Units no longer held (crafted, vendored, mailed on)
+--                     are neither: they stay in bought, and out of the share (the inventory decides; none recorded = all held)
 --   share             sold / (sold + stuck); shrunk = the same with a Beta prior of PRIOR_LOTS
 --                     pseudo-lots (of the group's mean lot size) at PRIOR_SHARE, so a small record
 --                     stays near neutral
@@ -24,8 +25,8 @@
 -- Cached per Flips matching (it is rebuilt on the same invalidation) and hour. Pure Lua, no frames.
 --
 -- API
---   Build(lots, now, classOf) -> { items, classes, levels, deals }      from plain Flips lots
---   Get(db, now, opts) -> the same, cached; opts.classOf = fn(itemID) -> classID, subClassID (tests)
+--   Build(lots, now, classOf, heldOf) -> { items, classes, levels, deals }      from plain Flips lots
+--   Get(db, now, opts) -> the same, cached; opts.classOf = fn(itemID) -> classID, subClassID, opts.heldOf = fn(itemID) -> units held (tests)
 --   Record(itemID, now, opts) -> group + { scope = "item"|"subclass"|"class", label } or nil
 --   Calibration(db, now, opts) -> { deals = group, levels = { [level] = group + { top } }, order }
 local A = AHLedger
@@ -55,11 +56,13 @@ local function newGroup(key, name)
     deposits = 0, losing = 0, holds = {}, tLots = 0, tSoldLots = 0, tSold = 0, realised = 0, expected = 0, tCost = 0 }
 end
 
-local function addLot(g, lot, now)
+-- held: the units of this lot still held (nil = every unsold unit counts, no inventory to tell otherwise).
+local function addLot(g, lot, now, held)
   local sold = lot.sold or (lot.qty - lot.rem)
   g.lots, g.bought, g.sold = g.lots + 1, g.bought + lot.qty, g.sold + sold
   if lot.rem > 0 then
-    if now - lot.t > O.STUCK_DAYS * DAY then g.stuck = g.stuck + lot.rem else g.pending = g.pending + lot.rem end
+    local open = held or lot.rem
+    if now - lot.t > O.STUCK_DAYS * DAY then g.stuck = g.stuck + open else g.pending = g.pending + open end
   end
   g.profit = g.profit + (lot.net or 0)
   g.deposits = g.deposits + (lot.depSold or 0) + (lot.dep or 0)
@@ -110,28 +113,54 @@ local function boughtForValue(lot)
   return type(s) == "table" and (s.purpose == "de" or s.purpose == "vendor")
 end
 
--- lots: Flips lots (Flips.Matched(db).lots); classOf(itemID) -> classID, subClassID or nil.
-function O.Build(lots, now, classOf)
+-- Which units of the open lots are still held. Units bought and then used up (crafted, vendored, mailed on, destroyed)
+-- were never resold, but they are not stuck stock either: only what is held can be stuck. The held units are taken
+-- from the newest lots first (the oldest sell first). Returns { [lot] = units held of it }, or nil without heldOf.
+local function heldLots(lots, heldOf)
+  if not heldOf then return nil end
+  local left, out = {}, {}
+  for i = #lots, 1, -1 do
+    local lot = lots[i]
+    if lot.rem > 0 and not boughtForValue(lot) then
+      local id = lot.itemID
+      if not id then
+        out[lot] = lot.rem -- no item id to look the stock up by
+      else
+        if left[id] == nil then left[id] = heldOf(id) or math.huge end -- nil: not known, nothing is capped
+        local take = math.min(lot.rem, left[id])
+        left[id] = left[id] - take
+        out[lot] = take
+      end
+    end
+  end
+  return out
+end
+
+-- lots: Flips lots (Flips.Matched(db).lots); classOf(itemID) -> classID, subClassID or nil; heldOf(itemID) -> units held
+-- now, or nil (a function returning nil, or no function: every unsold unit older than STUCK_DAYS is stuck).
+function O.Build(lots, now, classOf, heldOf)
   local out = { items = {}, classes = {}, levels = {}, deals = newGroup("deals", "Deals") }
   local byLevel = {}
   for _, lv in ipairs(O.LEVELS) do out.levels[lv] = newGroup(lv, lv); byLevel[lv] = {} end
+  local held = heldLots(lots or {}, heldOf)
   for _, lot in ipairs(lots or {}) do
     if not boughtForValue(lot) then
+      local open = held and held[lot] or nil
       local it = get(out.items, lot.key, lot.itemName)
-      addLot(it, lot, now)
+      addLot(it, lot, now, open)
       if lot.itemID and classOf then
         local c, sc = classOf(lot.itemID)
         if c then
-          addLot(get(out.classes, tostring(c)), lot, now)
-          if sc then addLot(get(out.classes, c .. ":" .. sc), lot, now) end
+          addLot(get(out.classes, tostring(c)), lot, now, open)
+          if sc then addLot(get(out.classes, c .. ":" .. sc), lot, now, open) end
         end
       end
       local s = lot.rec and lot.rec.snipe
       if type(s) == "table" then
         local lv = levelOf(s)
-        addLot(out.levels[lv], lot, now)
-        addLot(out.deals, lot, now)
-        addLot(get(byLevel[lv], lot.key, lot.itemName), lot, now)
+        addLot(out.levels[lv], lot, now, open)
+        addLot(out.deals, lot, now, open)
+        addLot(get(byLevel[lv], lot.key, lot.itemName), lot, now, open)
       end
     end
   end
@@ -159,17 +188,29 @@ local function defaultClassOf(itemID)
   return nil
 end
 
+-- The units held now, from the inventory the addon recorded (SniperPicks.Held: bags, bank, mail and open auctions of every
+-- character). Without any inventory record there is nothing to tell what is gone: no cap (nil).
+local heldDB, heldNow
+local function defaultHeldOf(itemID)
+  return A.SniperPicks.Held(itemID, heldDB, heldNow)
+end
+
 local cache -- valid while Flips.Matched returns the same result (a new one per data version)
 
 function O.Get(db, now, opts)
   db = db or A.DB.Get()
   now = now or time()
   local classOf = opts and opts.classOf or defaultClassOf
+  local heldOf = opts and opts.heldOf
+  if not heldOf and A.SniperPicks and db.inv and next(db.inv) ~= nil then heldOf = defaultHeldOf end
   local R = A.Flips.Matched(db)
   local hour = math.floor(now / 3600)
-  if cache and cache.R == R and cache.hour == hour and cache.classOf == classOf then return cache.out end
-  local out = O.Build(R.lots, now, classOf)
-  cache = { R = R, hour = hour, classOf = classOf, out = out }
+  local stamp = A.Inventory and A.Inventory.Stamp() or 0
+  if cache and cache.R == R and cache.hour == hour and cache.classOf == classOf and cache.heldOf == heldOf
+    and cache.stamp == stamp then return cache.out end
+  heldDB, heldNow = db, now
+  local out = O.Build(R.lots, now, classOf, heldOf)
+  cache = { R = R, hour = hour, classOf = classOf, heldOf = heldOf, stamp = stamp, out = out }
   return out
 end
 

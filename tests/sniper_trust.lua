@@ -59,6 +59,21 @@ return function(A, eq, fresh, NOW)
   eq(check(r, "trend").status, "warn", "gentle fall is a warning")
   eq(check(T.Assess(ctx, 700, 0.05), "trend").status, "ok", "flat trend ok")
 
+  -- ## The deal's own day is not the trend (FAL-531): a Recommended deal is cheap because today's price dipped, so that dip
+  -- must not read as "falling fast". The slope is read over the days before today.
+  local dip = series(20, function(i) if i == 20 then return 450, 50 end return 1000, 50 end)
+  r = T.Assess(T.Build(dip, nil, NOW, day0, nil, calm), 450, 0.05)
+  eq(check(r, "trend").status, "ok", "a one-day dip on a flat market is no falling trend")
+  eq(check(r, "trend").points >= 0, true, "a flat market before the dip takes no trend points")
+  local dipAfterFall = series(20, function(i) if i == 20 then return 450, 50 end if i <= 13 then return 1300, 50 end return 1300 - (i - 13) * 100, 50 end)
+  r = T.Assess(T.Build(dipAfterFall, nil, NOW, day0, seller, calm), 450, 0.05)
+  eq(check(r, "trend").status, "bad", "a dip that follows a steep fall of the days before is still a falling market")
+  local young = {}
+  for i = 1, 3 do young[today - 3 + i] = { c = 1000, a = 50 } end
+  r = T.Assess(T.Build(young, nil, NOW, day0, seller, calm), 700, 0.05)
+  eq(check(r, "trend").status, "unknown", "under three days of prices before today: the trend is unknown")
+  eq(check(r, "trend").points, 0, "an unknown trend takes no points")
+
   -- ## Valuation: the market-only checks (no listing price, seller or record), for valuing what you gather
   do
     local names = {}
@@ -68,6 +83,7 @@ return function(A, eq, fresh, NOW)
     for _, c in ipairs(v) do eq(c.status, "ok", "a steady, supplied market is ok: " .. c.check) end
     local function of(list, name) for _, c in ipairs(list) do if c.check == name then return c end end end
     eq(of(T.Valuation(T.Build(falling, nil, NOW, day0)), "trend").status, "bad", "a steep fall is bad in a valuation too")
+    eq(of(T.Valuation(T.Build(dip, nil, NOW, day0)), "trend").status, "bad", "a valuation reads the week with today: a market that just fell is falling")
     eq(of(T.Valuation(T.Build({}, nil, NOW, day0)), "history").status, "unknown", "no prices: history unknown")
     -- quiet: the same statuses and points, no words
     local loud, quiet = T.Valuation(T.Build(falling, nil, NOW, day0)), T.Valuation(T.Build(falling, nil, NOW, day0), true)

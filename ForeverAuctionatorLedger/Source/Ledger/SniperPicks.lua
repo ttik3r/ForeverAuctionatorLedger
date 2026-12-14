@@ -29,6 +29,10 @@
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
 --                   the first walk at once: a Scan needs its result now.
+--   Trust(row, now) the deal's Trust.Assess result, kept on the row as row.trust for an hour (nil when unreadable).
+--   Shown(opts)     Compute's rows with row.trust, the low-trust ones left out unless Show low-trust is on
+--                   (settings.sniperShowRisky); rows, st, hidden. The Deals list, Plan, the chime and the Ledger card
+--                   read this, never Compute, so each shows the deals the player can see.
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
 --   MinVolume(s) / MinProfit(s) / ScanTop(s)   the settings with their defaults (s = db.settings). MinProfit is the
 --                   Sniper tab's Min profit box.
@@ -300,6 +304,36 @@ function P.Compute(opts)
     if maxP then memo.capped = m else memo.none = m end
   end
   return rows, st
+end
+
+-- The trust of a deal (Trust.Assess at the open AH, at the price now and the Sniper's cut), read once an hour and kept
+-- on the row as row.trust. nil when it cannot be read.
+function P.Trust(row, now)
+  now = now or time()
+  local hour = math.floor(now / 3600)
+  if row.trustHour == hour then return row.trust end
+  if not A.Trust then return nil end
+  local ok, ctx = pcall(A.Trust.Context, row.itemID, now, nil, nil, row.key)
+  local t
+  if ok then
+    local ok2, v = pcall(A.Trust.Assess, ctx, row.current, A.Sniper.Cut())
+    t = ok2 and v or nil
+  end
+  row.trust, row.trustHour = t, hour
+  return t
+end
+
+-- Compute's deals as a player may see them: each with its trust (row.trust), the low-trust ones left out unless
+-- settings.sniperShowRisky (Show low-trust) is on. Returns rows (the cached list itself when nothing is left out: do not
+-- sort or change it), st (Compute's, every deal found) and how many deals were left out. Takes Compute's opts.
+function P.Shown(opts)
+  local rows, st = P.Compute(opts)
+  if #rows == 0 or not A.Trust then return rows, st, 0 end
+  local now = opts and opts.now or time()
+  local db = opts and opts.db or A.DB.Get()
+  for _, r in ipairs(rows) do P.Trust(r, now) end
+  local kept, hidden = A.Trust.Filter(rows, A.Trust.ShowRisky(db and db.settings))
+  return kept, st, hidden
 end
 
 function P.ScanIDs(skip)
