@@ -81,7 +81,7 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if it.kept or it.held then
     local worth = v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""
     tip:Line(it.holdWhy and not (it.tool or it.kept) and (it.holdWhy .. " x" .. it.count .. worth)
-      or (it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count, worth), "blue")
+      or (it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Target x%d%s"]):format(it.count, worth), "blue")
   else
     tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
     if v.runner then
@@ -94,11 +94,11 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
       local out = (A.Market.NameOf(cv.outputID)) or cv.name or L["item %s"]:format(cv.outputID)
-      tip:Good(L["Worth more as %s: +%s net for %d of them"]:format(out, U.CoinsShort(cv.gain * units), units), true)
+      tip:Good(L["Worth +%s as %s (x%d)"]:format(U.CoinsShort(cv.gain * units), out, units), true)
     end
   end
   if sell then
-    tip:Hint("click", L["put it up for sale in Auctionator"])
+    tip:Hint("click", L["post it"])
     tip:Hint("ctrl", L["open it in the Ledger"])
   end
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
