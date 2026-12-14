@@ -3354,4 +3354,19 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Market value under break-even"] = "市價低於成本"
   -- Ledger/SniperDetail.lua
   L["Safe price net of the %.0f%% AH cut"] = "扣除 %.0f%% 拍賣場手續費後的穩妥價"
+  -- UI/Tooltip.lua: mob tooltips
+  L["Mobs: what a kill is worth and its best drops"] = "怪物：每次擊殺的價值和最佳掉落"
+  L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."] = "你拾取過的怪物：每次擊殺的平均價值（物品按今日價值，加上金幣和毛皮）和拾取到的最佳掉落。"
+  L["Mobs: more drops, coin and skinning"] = "怪物：更多掉落、金幣和剝皮"
+  L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "怪物的更多掉落、每次擊殺的金幣，以及剝皮所得。"
+  L["%d kill"] = "%d 次擊殺"
+  L["Coin a kill"] = "每次擊殺金幣"
+  L["%d skinned"] = "剝皮 %d 次"
+  -- Recorder/Alerts.lua, UI/SettingsPage.lua: valuable drop cards
+  L["Valuable drop:"] = "貴重掉落："
+  L["Worth %s"] = "價值 %s"
+  L["Worth %s · from %s"] = "價值 %s · 來自 %s"
+  L["Card when you loot a valuable drop"] = "拾取貴重掉落時顯示卡片"
+  L["Valuable from"] = "貴重下限"
+  L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "價值達到或超過此金額的掉落會顯示卡片：按今日拍賣場扣除手續費後的價值計算數量，否則按商人售價。"
 end)

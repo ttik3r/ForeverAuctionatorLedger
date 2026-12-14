@@ -126,8 +126,9 @@ return function(A, eq, fresh, NOW)
   -- the data: Gather asks only while the line is on, and only for items with a source
   do
     fresh(); local db = A.DB.Get()
-    local realFor = DS.ForItem
+    local realFor, realTimer = DS.ForItem, C_Timer
     DS.ForItem = function(id) return id == 4242 and STATIC or nil end
+    C_Timer = nil -- no timer: the build of your mobs runs in the call (the client's runs on the next frame)
     local cfg = T.Config()
     local EARLY = NOW - 1000 -- before the cache window of the next calls
     local S, Mk = T.Gather({ itemID = 4242, name = "Charm" }, nil, cfg, EARLY)
@@ -160,7 +161,7 @@ return function(A, eq, fresh, NOW)
     A.Data.Changed(); IS.Invalidate()
     S, Mk = T.Gather({ itemID = 4242, name = "Charm" }, nil, cfg, NOW + 4 * F.OWN_TTL)
     eq(rowsOf(S, Mk, cfg, { shift = true }, "droppedBy")[2], T.DE_INDENT .. "Gnoll Brute (Elwynn Forest)|57% (17 of 30)", "after the cache window: the new kills count")
-    DS.ForItem = realFor
+    DS.ForItem, C_Timer = realFor, realTimer
     db.loot = {}; A.Data.Changed(); IS.Invalidate()
   end
 

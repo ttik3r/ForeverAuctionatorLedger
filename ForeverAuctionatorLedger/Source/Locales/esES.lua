@@ -3354,4 +3354,19 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Market value under break-even"] = "Valor de mercado bajo el umbral"
   -- Ledger/SniperDetail.lua
   L["Safe price net of the %.0f%% AH cut"] = "Precio seguro neto de la comisión de la CS del %.0f%%"
+  -- UI/Tooltip.lua: mob tooltips
+  L["Mobs: what a kill is worth and its best drops"] = "Enemigos: lo que vale una muerte y sus mejores botines"
+  L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."] = "En un enemigo que saqueaste: lo que vale una muerte de media (objetos al valor de hoy, monedas y pieles) y sus mejores botines saqueados."
+  L["Mobs: more drops, coin and skinning"] = "Enemigos: más botines, monedas y desuello"
+  L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "Más botines del enemigo, las monedas por muerte y lo que dio desollarlo."
+  L["%d kill"] = "%d muerte"
+  L["Coin a kill"] = "Monedas por muerte"
+  L["%d skinned"] = "%d desollados"
+  -- Recorder/Alerts.lua, UI/SettingsPage.lua: valuable drop cards
+  L["Valuable drop:"] = "Botín valioso:"
+  L["Worth %s"] = "Vale %s"
+  L["Worth %s · from %s"] = "Vale %s · de %s"
+  L["Card when you loot a valuable drop"] = "Tarjeta al saquear un botín valioso"
+  L["Valuable from"] = "Valioso desde"
+  L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "Un botín que valga esto o más recibe una tarjeta: su cantidad al valor de hoy en la CS tras la comisión, o si no, su precio de vendedor."
 end)

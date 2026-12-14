@@ -111,22 +111,6 @@ local function dropData()
   return DS and DS.Data() and DS or nil
 end
 
--- Today's after-cut value of a unit: the AH value (Market.HeldValue), else the vendor price.
-local function pricer(db, now)
-  local M, H = A.Market, A.History
-  local cache = {}
-  return function(itemID, vk)
-    local key = vk and M.PriceKey(itemID, vk) or tostring(itemID)
-    local v = cache[key]
-    if v == nil then
-      v = M.HeldValue(key, now, db) or (H and H.VendorPrice and H.VendorPrice(itemID)) or 0
-      cache[key] = v
-    end
-    return v
-  end
-end
-UI.FarmPricer = pricer -- the Ledger home prices today's farming the same way
-
 -- A heading over a list: the title (S.Heading, panel level, no rule: the list's frame has one) and a dim note on the right.
 local function heading(parent, title, note)
   local h = CreateFrame("Frame", nil, parent)
@@ -836,7 +820,7 @@ function UI.CreateFarmingPage(parent, ctx)
     for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now, scope)) do
       if r.kind == "loot" then coins[#coins + 1] = r end
     end
-    local price = pricer(db, now)
+    local price = F.Pricer(db, now)
     self.cache = { pick = pick, v = v, at = GetTime(), now = now, price = price, loot = loot,
       G = F.Gathering(loot, { price = price, kind = self.kind }), mobs = F.Mobs(loot, coins, { price = price }) }
     return self.cache

@@ -3354,4 +3354,19 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Market value under break-even"] = "Рыночная цена ниже окупаемости"
   -- Ledger/SniperDetail.lua
   L["Safe price net of the %.0f%% AH cut"] = "Безопасная цена за вычетом комиссии аукциона %.0f%%"
+  -- UI/Tooltip.lua: mob tooltips
+  L["Mobs: what a kill is worth and its best drops"] = "Враги: сколько стоит убийство и лучшая добыча"
+  L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."] = "На враге, с которого вы собирали добычу: средняя ценность убийства (предметы по сегодняшней цене, монеты и шкуры) и лучшая добыча с трупа."
+  L["Mobs: more drops, coin and skinning"] = "Враги: больше добычи, монеты и снятие шкур"
+  L["More of the mob's drops, the coin a kill gave, and what skinning it gave."] = "Больше добычи врага, монеты за убийство и что дало снятие шкуры."
+  L["%d kill"] = "%d убийство"
+  L["Coin a kill"] = "Монеты за убийство"
+  L["%d skinned"] = "снято шкур: %d"
+  -- Recorder/Alerts.lua, UI/SettingsPage.lua: valuable drop cards
+  L["Valuable drop:"] = "Ценная добыча:"
+  L["Worth %s"] = "Стоит %s"
+  L["Worth %s · from %s"] = "Стоит %s · с %s"
+  L["Card when you loot a valuable drop"] = "Карточка при ценной добыче"
+  L["Valuable from"] = "Ценная от"
+  L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "Добыча, которая стоит столько или больше, получает карточку: её количество по сегодняшней цене аукциона после комиссии, иначе по цене торговца."
 end)

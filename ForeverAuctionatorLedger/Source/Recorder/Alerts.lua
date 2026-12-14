@@ -1,12 +1,18 @@
--- Sold, won and undercut cards (FAL-297), shown by UI/AlertCard.lua. The sale chat line is a secret value on Forever,
--- but the AH's own notification (AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION: kind, item name, auctionID) reads, at the
--- AH or anywhere else. Sold and won come from it. Undercut comes only from searches the player starts at the AH: an
--- Undercut scan press (UndercutScan) or a finished Auctionator scan. Nothing here searches, posts, bids or cancels.
+-- Sold, won, undercut and valuable drop cards (FAL-297, FAL-377), shown by UI/AlertCard.lua. The sale chat line is a
+-- secret value on Forever, but the AH's own notification (AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION: kind, item name,
+-- auctionID) reads, at the AH or anywhere else. Sold and won come from it. Undercut comes only from searches the player
+-- starts at the AH: an Undercut scan press (UndercutScan) or a finished Auctionator scan. A drop comes from the loot
+-- Capture saves. Nothing here searches, posts, bids or cancels.
 --
 -- API
---   Enabled(s, kind)       kind "sold" | "won" | "undercut": its card is on (settings.alertSold / alertWon /
---                          alertUndercut; default on). s = db.settings.
+--   Enabled(s, kind)       kind "sold" | "won" | "undercut" | "drop": its card is on (settings.alertSold / alertWon /
+--                          alertUndercut / alertDrop; default on). s = db.settings.
 --   SoundOn(s)             settings.alertSound: a sound with each card (default on)
+--   DropMin(s)             settings.alertDropMin: the least a drop is worth for its card (copper), one of DROP_MINS,
+--                          else DROP_MIN
+--   DropCard(rec, value)   -> card: the looted item and its count, "Worth 12g" (and the mob it came from)
+--   OnLoot(rec)            a loot record as Capture saves it: its card when the drop is worth DropMin or more (the
+--                          record's quantity at Farming.Pricer's unit value: the AH value after the cut, else vendor)
 --   OnNotification(_, kind, name, auctionID)  the event handler; a link name reads as its plain name. A sale also
 --                          keeps its notice (System.Note), so the sale record gets the real sale time
 --   OnCommodityWon(_, name, qty) AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION: a won card for a commodity buy
@@ -36,7 +42,9 @@ AL.MAX_UNDERCUT = 3
 AL.GAP = 2              -- seconds between two sounds
 AL.MORE_ICON = "Interface\\Icons\\INV_Misc_Note_01" -- the card that folds the undercuts past MAX_UNDERCUT
 AL.SOUNDS = { sold = { "LOOT_WINDOW_COIN_SOUND", 891 }, won = { "LOOT_WINDOW_COIN_SOUND", 891 },
-  undercut = { "TELL_MESSAGE", 3081 } }
+  undercut = { "TELL_MESSAGE", 3081 }, drop = { "LOOT_WINDOW_COIN_SOUND", 891 } }
+AL.DROP_MINS = { 10000, 50000, 100000, 250000, 500000, 1000000 } -- 1g to 100g
+AL.DROP_MIN = 100000
 local SOLD_STATUS = 1   -- Enum.AuctionStatus.Sold
 
 local bids = {}         -- [auctionID] = copper sent with PlaceBid this session
@@ -48,7 +56,13 @@ function AL.Enabled(s, kind)
   if kind == "sold" then return s.alertSold ~= false end
   if kind == "won" then return s.alertWon ~= false end
   if kind == "undercut" then return s.alertUndercut ~= false end
+  if kind == "drop" then return s.alertDrop ~= false end
   return false
+end
+function AL.DropMin(s)
+  local v = s and s.alertDropMin
+  for _, m in ipairs(AL.DROP_MINS) do if m == v then return v end end
+  return AL.DROP_MIN
 end
 function AL.SoundOn(s) return s ~= nil and s.alertSound ~= false end
 
@@ -151,6 +165,23 @@ local function itemName(r)
     n = ok and U.ReadableString(v, "item name") or nil
   end
   return n or ("item:" .. tostring(r.itemID))
+end
+
+function AL.DropCard(rec, value)
+  local mob = rec.source == "mob" and type(rec.sourceName) == "string" and rec.sourceName or nil
+  return { kind = "drop", name = itemName(rec), itemID = rec.itemID,
+    count = type(rec.qty) == "number" and rec.qty or nil,
+    detail = mob and L["Worth %s · from %s"]:format(U.Coins(value), mob) or L["Worth %s"]:format(U.Coins(value)) }
+end
+
+-- A loot record the player got (Recorder/Capture.lua: a chat line confirms it): a card when it is worth DropMin or more.
+-- Loot from an item (disenchant, prospect, mill, an opened box) is no drop.
+function AL.OnLoot(rec)
+  if not (A.DB.ready and type(rec) == "table" and type(rec.itemID) == "number") or rec.source == "item" then return end
+  local s = settings()
+  if not AL.Enabled(s, "drop") then return end
+  local value = A.Farming.Pricer(A.DB.Get(), time())(rec.itemID, rec.vk) * (type(rec.qty) == "number" and rec.qty or 1)
+  if value >= AL.DropMin(s) then show(AL.DropCard(rec, value)) end
 end
 
 function AL.UndercutCards(db, char, verdictFn)

@@ -40,15 +40,23 @@ return function(A, eq, fresh, NOW)
 
   -- ## Loot: the two paths are one loot
   local tr = L.NewTracker()
-  local rec = tr:Slot(10, 2, "mob", "Boar", 100)
+  local rec, seen = tr:Slot(10, 2, "mob", "Boar", 100)
   eq(rec.itemID, 10, "slot record item"); eq(rec.source, "mob", "slot record source"); eq(rec.sourceName, "Boar", "slot record name")
-  tr:Chat(10, 2, nil, nil, 100.5)
+  eq(seen, false, "a slot with no chat line yet is not confirmed")
+  eq(tr:Chat(10, 2, nil, nil, 100.5), rec, "the chat line after the slot confirms that slot's record")
   eq(#tr:Flush(110), 0, "chat after slot: no duplicate")
   tr:Chat(11, 1, "mob", "Wolf", 200)
   eq(#tr:Flush(200.5), 0, "chat waits for a slot")
-  rec = tr:Slot(11, 1, "mob", "Wolf", 201)
-  eq(rec ~= nil, true, "slot after chat records")
+  rec, seen = tr:Slot(11, 1, "mob", "Wolf", 201)
+  eq(rec ~= nil and seen, true, "slot after chat records, confirmed")
   eq(#tr:Flush(210), 0, "chat after a later slot: no duplicate")
+  tr:Slot(13, 1, "mob", "Wolf", 220); tr:Slot(13, 1, "mob", "Wolf", 220.5)
+  local first = tr:Chat(13, 1, nil, nil, 221)
+  local second = tr:Chat(13, 1, nil, nil, 221.2)
+  eq(first ~= nil and second ~= nil and first ~= second, true, "two like slots: each chat line confirms one of them")
+  tr:Slot(14, 1, "mob", "Wolf", 230)
+  eq(tr:Chat(14, 1, nil, nil, 234), nil, "a slot WINDOW seconds old with no chat line (another player's) is not confirmed")
+  eq(#tr:Flush(240), 1, "...that line is a loot of its own")
   tr:Chat(12, 3, "node", nil, 300)
   local out = tr:Flush(304)
   eq(#out, 1, "unmatched chat line is flushed"); eq(out[1].itemID, 12, "flushed item"); eq(out[1].qty, 3, "flushed qty"); eq(out[1].source, "node", "flushed source")
@@ -86,6 +94,31 @@ return function(A, eq, fresh, NOW)
   eq(#db.loot, 2, "chat fallback waits")
   clock = 2004
   A.CaptureRec.tracker:Flush(clock) -- what the timer does
+  do -- FAL-377: only loot the player's chat line confirms gets a card; a card error never loses the batch's other loot
+    local realOnLoot, realTimer, carded, timers = A.Alerts.OnLoot, C_Timer, {}, {}
+    A.Alerts.OnLoot = function(rec) carded[#carded + 1] = rec.itemID end
+    C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+    clock = 3000
+    A.CaptureRec.Reset()
+    A.Events.Dispatch("LOOT_READY")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 2) -- another player won it: no line
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(2589, "Linen Cloth") .. "x3.")
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(table.concat(carded, ","), "2589", "the slot with the player's loot line is carded, the other is not")
+    carded = {}
+    A.Alerts.OnLoot = function(rec) carded[#carded + 1] = rec.itemID; error("card failed") end
+    local n0 = #db.loot
+    clock = 3100
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3000, "Bone") .. ".")
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3001, "Rib") .. ".")
+    clock = 3104
+    timers[#timers]()
+    eq(#db.loot - n0, 2, "a card error keeps the rest of the batch: both chat loots are recorded")
+    eq(#carded, 2, "each chat-only loot is offered a card")
+    eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "OnLoot", "the card error is logged")
+    A.Alerts.OnLoot, C_Timer = realOnLoot, realTimer
+  end
   -- LOOT_READY and LOOT_OPENED of one window scan the slots once; either alone still records the loot
   do
     local scans = 0
