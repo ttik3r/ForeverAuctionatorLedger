@@ -126,6 +126,9 @@ local function namesFromData(PG)
   end
   return names
 end
+-- The names a row may abbreviate because its tooltip names them: the items of the data and the saves, the characters
+-- and other names in AHLEDGER_DB, cached recipes' products. The release engine reads the same (tests/release/engine/checks.lua).
+Scan.names = namesFromData
 
 local function controlItems(PG, roots)
   local out = {}
