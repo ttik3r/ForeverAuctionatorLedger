@@ -7,10 +7,10 @@
 // Upstreams:
 //   - Wago DB2 CSVs of the WoW: Forever client (product wowf), build WAGO_BUILD: which recipe items exist in
 //     Forever, their profession and skill, the spell each teaches, its product and materials, the faction and
-//     standing a recipe item needs (ItemSparse, Faction), and the profession spells no recipe item teaches, with
-//     their skill-up colours (SkillLineAbility): those the trainer teaches. The client has no trainer table (the
-//     skill a trainer asks and its price are not in it). Game data is Blizzard's; wago.tools serves the CSVs for
-//     public use.
+//     standing a recipe item needs (ItemSparse, Faction), the skill-up colours of every recipe spell and the
+//     profession spells no recipe item teaches (SkillLineAbility): those the trainer teaches. The client has no
+//     trainer table (the price a trainer asks is not in it); SkillLineAbility's MinSkillLineRank is the skill a
+//     recipe needs where it is a real value. Game data is Blizzard's; wago.tools serves the CSVs for public use.
 //   - nexus-devs/wow-classic-items (MIT, Copyright (c) 2019 Nakroma) data/json/data.json at NEXUS_SHA: vendor
 //     price and quest of Classic recipes.
 //   - shagu/pfQuest (MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu)) db files at PFQUEST_SHA: the vendors and
@@ -91,8 +91,17 @@ type Row = {
   faction?: number; rep?: number;
 };
 // A spell a profession trainer teaches: its skill-up colours are SkillLineAbility's yellow (TrivialSkillLineRankLow) and
-// grey (TrivialSkillLineRankHigh); the client's tables have no skill the trainer asks or price.
-type Trainer = { spell: number; prof: number; yellow: number; grey: number; out: number; outQty: number; reagents: number[] };
+// grey (TrivialSkillLineRankHigh), its skill (orange) the MinSkillLineRank where that is a real value; the client's
+// tables have no trainer price.
+type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; out: number; outQty: number; reagents: number[] };
+// The skill-up thresholds of one recipe spell. Orange is the skill the recipe needs (MinSkillLineRank).
+type Levels = { yellow: number; grey: number; orange?: number };
+// SkillLineAbility's MinSkillLineRank is 1 for nearly every row (a placeholder); a real skill is above 1 and no higher
+// than the yellow colour. Anything else is no skill (undefined).
+const realSkill = (min: string, yellow: number): number | undefined => {
+  const m = Number(min);
+  return m > 1 && m <= yellow ? m : undefined;
+};
 
 async function build() {
   await fetchAll(Object.entries(urls).map(([key, url]) => ({ pin: pinOf(key), key, url })));
@@ -181,12 +190,26 @@ async function build() {
     const prof = PROFS[a.SkillLine];
     if (!prof || a.AcquireMethod !== "0" || taught.has(a.Spell) || trainers.has(Number(a.Spell))) continue;
     const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
+    const orange = realSkill(a.MinSkillLineRank, yellow);
     const made = creates.get(a.Spell), mats = reagents.get(a.Spell);
     if (made && !inClient.has(made[0])) { skip("product is not an item in the Forever client"); continue; }
     // Classic's skill cap is 300: a craft that turns yellow above it is a quest or discovery craft, not a trainer's.
     if (yellow > 300) { skip("yellow above the skill cap of 300 (a quest or discovery craft)"); continue; }
     if (!made || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
-    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, out: made[0], outQty: made[1], reagents: mats });
+    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, orange, out: made[0], outQty: made[1], reagents: mats });
+  }
+
+  // The skill-up thresholds of every spell a recipe item teaches (a spell with no yellow below its grey has none: it
+  // never gives a skill-up).
+  const levels = new Map<number, Levels>();
+  const slaOf = new Map<string, Record<string, string>>();
+  for (const a of sla) if (PROFS[a.SkillLine] && !slaOf.has(a.Spell)) slaOf.set(a.Spell, a);
+  for (const r of rows) {
+    const a = slaOf.get(String(r.spell));
+    if (!a || levels.has(r.spell)) continue;
+    const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
+    if (!(grey > yellow)) { skip("recipe spell with no skill-up colours"); continue; }
+    levels.set(r.spell, { yellow, grey, orange: realSkill(a.MinSkillLineRank, yellow) });
   }
 
   // NPCs the rows name (vendors, mobs, quest givers), with the zone they are seen in most.
@@ -235,8 +258,12 @@ async function build() {
   L.push(`--   faction id the recipe item needs (a key of A.RecipeFactions), standing it needs (1 Hated .. 8 Exalted, the client's id) }`);
   L.push(`-- trainer[spell] = { profession, yellow (skill where an orange craft stops: SkillLineAbility's`);
   L.push(`--   TrivialSkillLineRankLow), grey (no skill-ups from here, TrivialSkillLineRankHigh), product itemID, units per craft,`);
-  L.push(`--   materials { itemID, count, ... } }: profession spells no recipe item teaches. The client has no trainer table, so the`);
-  L.push(`--   skill a trainer asks and its price are not here (Ledger/RecipeSources.lua estimates the skill from the colours).`);
+  L.push(`--   materials { itemID, count, ... }, orange (the skill the trainer asks: SkillLineAbility's MinSkillLineRank where it is`);
+  L.push(`--   a real value, above 1 and not above yellow; absent for the placeholder 1, then Ledger/RecipeSources.lua estimates`);
+  L.push(`--   it from the colours) }: profession spells no recipe item teaches. The client has no trainer table, so the price a`);
+  L.push(`--   trainer asks is not here.`);
+  L.push(`-- levels[spell] = { yellow, grey, orange }: the same skill-up thresholds for every spell a recipe item teaches (orange as`);
+  L.push(`--   in trainer). Green is not stored: it is the midpoint, floor((yellow + grey) / 2), and everything below yellow is orange.`);
   L.push(`-- A.RecipeFactions[faction id] = faction name (English), for the factions recipe items need: small, kept outside the`);
   L.push(`--   built table so the reputation recorder never builds it.`);
   L.push(`-- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.`);
@@ -262,7 +289,11 @@ async function build() {
   L.push(`  },`);
   L.push(`  trainer = {`);
   for (const t of [...trainers.values()].sort((a, b) => a.spell - b.spell))
-    L.push(`[${t.spell}]={${t.prof},${t.yellow},${t.grey},${t.out},${t.outQty},{${t.reagents.join(",")}}},`);
+    L.push(`[${t.spell}]={${t.prof},${t.yellow},${t.grey},${t.out},${t.outQty},{${t.reagents.join(",")}}${t.orange ? `,${t.orange}` : ""}},`);
+  L.push(`  },`);
+  L.push(`  levels = {`);
+  for (const [spell, v] of [...levels].sort((a, b) => a[0] - b[0]))
+    L.push(`[${spell}]={${v.yellow},${v.grey}${v.orange ? `,${v.orange}` : ""}},`);
   L.push(`  },`);
   L.push(`  npcs = {`);
   for (const [id, name, zone, fac] of npcs) L.push(`[${id}]={${q(name)},${zone},${q(fac)}},`);
@@ -277,7 +308,7 @@ async function build() {
   writeFileSync(out, body);
   const kinds: Record<string, number> = {};
   for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
-  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${trainers.size} trainer spells, ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
+  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${trainers.size} trainer spells (${[...trainers.values()].filter(t => t.orange).length} with a skill), ${levels.size} spells with thresholds (${[...levels.values()].filter(v => v.orange).length} with a skill), ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
   console.log(`left out: ${JSON.stringify(skipped)}`);
   writeNoDisenchant(item, sparse);
 }

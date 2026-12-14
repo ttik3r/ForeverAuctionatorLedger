@@ -1,8 +1,8 @@
 -- Crafts > Can learn (AHL-220, FAL-440): recipe items none of your characters knows (Ledger/RecipeSources.lua), with
 -- how to get them (a word in the list, the whole line in the row's tooltip), what one craft makes and after how many
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
--- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
--- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
+-- All recipes (any profession, also those no character has, and the trainer's recipes: those whose skill is an estimate
+-- stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
 -- recipe item (UI.PeekItem).
 local A = AHLedger
 local L = A.L
@@ -25,7 +25,7 @@ function UI.CreateCanLearnList(parent, anchor)
   obj.frame = frame
 
   local function allScope() return UI.Settings().learnScope == "all" end
-  local function canNow(r) return r.status == "can" and not r.trainer end
+  local function canNow(r) return r.status == "can" and not r.skillEst end
   local function apply()
     local text, short = obj:Apply()
     if obj.onMessage then obj.onMessage(text, short) end
