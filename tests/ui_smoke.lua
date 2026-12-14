@@ -8991,6 +8991,30 @@ do
         GameTooltip:Hide()
       end
     end
+    do -- FAL-499: an item Polestar says a guide step needs is listed under Keep, and its hover says why
+      local SA = A.SellAdvisor
+      local list = { { itemID = 2589, count = 3, kept = true, polestar = true, verdict = { best = "vendor", net = 100 } },
+        { itemID = 2592, count = 1, verdict = { best = "ah", net = 100 } } }
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      SA.state.result = pass
+      check(SA.KeepGroup(pass) and SA.KeepGroup(pass).items[1].polestar, "the seeded pass should keep the Polestar item")
+      panel.bags:Render()
+      local header, prow
+      for _, r in ipairs(panel.bags.rows) do
+        if r:IsShown() and r.e and r.e.g and r.e.g.action == "keep" then header = r end
+        if r:IsShown() and r.e and r.e.it and r.e.it.polestar then prow = r end
+      end
+      check(header and prow, "the panel's list should show the Keep group and the item Polestar needs")
+      if prow then
+        prow:GetScript("OnEnter")(prow)
+        check(tipText():find("Needed by Polestar x3", 1, true), "its hover should say Polestar needs it, got: " .. tipText())
+        GameTooltip:Hide()
+      end
+      checkNoErrors("polestar bags row")
+      SA.state.result = R
+      panel.bags:Render()
+    end
     local txt = visibleTexts()
     check(txt:find("Post on the AH", 1, true) and txt:find("Sell to a vendor", 1, true), "bag group headers not drawn")
     local drawn = false

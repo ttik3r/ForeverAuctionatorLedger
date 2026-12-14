@@ -79,7 +79,8 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not shown then tip:Title(name or "?") end
   local v = it.verdict
   if it.kept or it.held then
-    tip:Line((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
+    tip:Line((it.tool and L["Profession tool x%d%s"] or it.polestar and L["Needed by Polestar x%d%s"] or it.kept and L["Kept x%d%s"]
+      or L["Held for Targets x%d%s"]):format(it.count,
       v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""), "blue")
   else
     tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")

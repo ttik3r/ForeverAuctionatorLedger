@@ -1,4 +1,4 @@
--- AHL-178: Auctionator (and, AHL-233, EllesmereUI) is reached only from Source/Integration, and every wrapper degrades
+-- AHL-178: Auctionator (and, AHL-233, EllesmereUI; FAL-499, Polestar) is reached only from Source/Integration, and every wrapper degrades
 -- when the internal it reads is missing.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -10,7 +10,7 @@ return function(A, eq, fresh, NOW)
     H, A.History = A.History, live
   end
 
-  -- ## the rule: no Auctionator or EllesmereUI global, internal or saved variable named outside Source/Integration
+  -- ## the rule: no Auctionator, EllesmereUI or Polestar global, internal or saved variable named outside Source/Integration
   -- (Auctionator.API.v1 included: the adapter wraps every public call too)
   local function codeOf(src) -- source without comments; string literals kept in `strs` by position
     local out, strs, i, n = {}, {}, 1, #src
@@ -39,7 +39,7 @@ return function(A, eq, fresh, NOW)
     return table.concat(out), strs
   end
 
-  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") end
+  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") or id:find("^Polestar") end
   local function violations(src)
     local code, strs = codeOf(src)
     local found = {}
@@ -57,7 +57,7 @@ return function(A, eq, fresh, NOW)
     return found
   end
 
-  -- the scanner itself: flags every way into Auctionator and EllesmereUI, ignores prose, fields and our own names
+  -- the scanner itself: flags every way into Auctionator, EllesmereUI and Polestar, ignores prose, fields and our own names
   eq(#violations("local x = Auctionator.API.v1"), 1, "rule: Auctionator.API caught")
   eq(#violations("if Auctionator and Auctionator.Tooltip then end"), 2, "rule: guard and use caught")
   eq(#violations("local h = AUCTIONATOR_POSTING_HISTORY"), 1, "rule: saved variable caught")
@@ -67,6 +67,8 @@ return function(A, eq, fresh, NOW)
   eq(#violations('-- Auctionator.API\nlocal s = "Auctionator.API" --[[ AUCTIONATOR_X ]] local t = [[Auctionator.Y]]'), 0, "rule: comments and strings ignored")
   eq(#violations('A.AuctionatorPosts.Run() local c = x.Auctionator IsAddOnLoaded("Auctionator")'), 0, "rule: our fields and addon names ignored")
   eq(#violations("if EllesmereUI and EllesmereUI.RegisterSkin then end"), 2, "rule: EllesmereUI caught")
+  eq(#violations("if Polestar and Polestar.API then end"), 2, "rule: Polestar caught")
+  eq(#violations('A.Polestar.Needed(1) IsAddOnLoaded("Polestar")'), 0, "rule: our adapter and the addon name ignored")
 
   local files = {}
   local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua' | sort")
@@ -82,7 +84,7 @@ return function(A, eq, fresh, NOW)
       if #v > 0 then bad[#bad + 1] = f .. " (" .. table.concat(v, ", ") .. ")" end
     end
   end
-  eq(table.concat(bad, "; "), "", "rule: Auctionator or EllesmereUI named outside Source/Integration")
+  eq(table.concat(bad, "; "), "", "rule: Auctionator, EllesmereUI or Polestar named outside Source/Integration")
 
   -- ## each wrapper with the internal stubbed away: nothing throws, the fallback answers
   local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, canc = AuctionatorTabs_Cancelling, bag = AuctionatorBagCacheFrame,
@@ -243,6 +245,65 @@ return function(A, eq, fresh, NOW)
     AUCTIONATOR_POSTING_HISTORY = "junk"
     eq(H.PostingHistory(), nil, "PostingHistory ignores a non-table")
     Auctionator, AUCTIONATOR_POSTING_HISTORY = saved.Auctionator, saved.posts
+  end
+
+
+  -- ## Polestar (FAL-499): Polestar.API version 1 only, every call guarded, a bad answer is "not known to be needed"
+  do
+    local P = A.Polestar
+    local savedP, savedSecret = Polestar, issecretvalue
+    local function api(extra)
+      local a = { version = 1, IsItemNeeded = function(id) return id == 7 end }
+      for k, v in pairs(extra or {}) do a[k] = v end
+      return { API = a }
+    end
+    local function boom() error("poisoned") end
+    local cases = {
+      { "no Polestar", nil, false },
+      { "not a table", "junk", false },
+      { "no API", {}, false },
+      { "another version", { API = { version = 2, IsItemNeeded = function() return true end } }, false },
+      { "no version", { API = { IsItemNeeded = function() return true end } }, false },
+      { "poisoned", setmetatable({}, { __index = boom }), false },
+      { "poisoned API", { API = setmetatable({}, { __index = boom }) }, false },
+    }
+    for _, c in ipairs(cases) do
+      Polestar = c[2]
+      eq(P.Loaded(), false, "Polestar " .. c[1] .. ": not loaded")
+      eq(P.Needed(7), false, "Polestar " .. c[1] .. ": nothing is needed")
+    end
+    Polestar = api()
+    eq(P.Loaded(), true, "Polestar version 1: loaded")
+    eq(P.Needed(7), true, "Polestar says an item is needed")
+    eq(P.Needed(8), false, "Polestar says an item is not known to be needed")
+    eq(P.Needed("7"), false, "an item id that is not a number is never asked")
+    eq(P.Needed(nil), false, "no item id is never asked")
+    Polestar = api({ IsItemNeeded = function() return 1 end })
+    eq(P.Needed(7), false, "an answer that is not true counts as none")
+    Polestar = api({ IsItemNeeded = function() error("quest database") end })
+    eq(P.Needed(7), false, "a failing call counts as none")
+    Polestar = api({ IsItemNeeded = "no" })
+    eq(P.Needed(7), false, "a missing call counts as none")
+    local asked = 0
+    Polestar = api({ IsItemNeeded = function() asked = asked + 1; return true end })
+    issecretvalue = function(v) return v == 99 end
+    eq(P.Needed(99), false, "a secret item id is not asked"); eq(asked, 0, "the call never saw the secret value")
+    issecretvalue = savedSecret
+
+    -- login: a guide that moves on asks for a new bag pass, once debounced
+    local handlers, requested = {}, 0
+    Polestar = api({})
+    Polestar.On = function(msg, fn) handlers[msg] = fn; return {} end
+    local SA, request = A.SellAdvisor, A.SellAdvisor.Request
+    SA.Request = function() requested = requested + 1 end
+    A.Events.Dispatch("PLAYER_LOGIN")
+    eq(type(handlers.STEP_CHANGED) == "function" and type(handlers.GUIDE_CHANGED) == "function", true, "login follows the guide's steps and guides")
+    handlers.STEP_CHANGED(); handlers.GUIDE_CHANGED("g")
+    eq(requested, 2, "each message asks for a bag pass")
+    Polestar.On = function() error("poisoned") end
+    eq(pcall(A.Events.Dispatch, "PLAYER_LOGIN"), true, "a failing On does not break login")
+    SA.Request = request
+    Polestar = savedP
   end
 
 end

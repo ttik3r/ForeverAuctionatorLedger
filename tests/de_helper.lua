@@ -49,6 +49,14 @@ return function(A, eq, fresh, NOW)
   P = pick({ slot(0, 1, 10) }, { entry(10, 1, 5000, { kept = true, tool = true }) })
   eq(#P.list, 0, "a profession tool is never offered")
 
+  -- An item Polestar says a quest or guide step needs (FAL-499): never offered, even when the pass is older than the answer
+  P = pick({ slot(0, 1, 10), slot(0, 2, 20) }, { entry(10), entry(20) },
+    { plan = function(s) return s.itemID == 10 and { polestar = true } or {} end })
+  eq(ids(P), "20", "an item Polestar needs is not offered")
+  eq(P.skipped.kept, 1, "it is counted as kept")
+  P = pick({ slot(0, 1, 10) }, { entry(10, 1, 5000, { kept = true, polestar = true }) })
+  eq(#P.list, 0, "an item the pass kept for Polestar is not offered")
+
   -- Ignored items and Equipment Manager sets
   P = pick({ slot(0, 1, 10), slot(0, 2, 20) }, { entry(10), entry(20) }, { ignored = function(id) return id == 10 end })
   eq(ids(P), "20", "an ignored item is not offered")

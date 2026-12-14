@@ -1182,6 +1182,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Kept x%d%s"] = "Guardado x%d%s"
   L["Held for Targets x%d%s"] = "Reservado para Objetivos x%d%s"
   L["Profession tool x%d%s"] = "Herramienta de profesión x%d%s"
+  L["Needed by Polestar x%d%s"] = "Lo necesita Polestar x%d%s"
   L["worth %s at %s"] = "vale %s en %s"
   L["%s x%d: %s"] = "%s x%d: %s"
   L["+%s over %s"] = "+%s sobre %s"
