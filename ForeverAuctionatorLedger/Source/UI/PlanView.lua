@@ -26,7 +26,8 @@
 --     makes if everything sells.
 --   * Detail panel (fixed width, on the right): why the selected row is there and what it costs and brings.
 -- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
--- (in that order) before the Item column gives way.
+-- (in that order) before the Item column gives way. A cooldown action's name ("Mooncloth on Elowen") does not fit one
+-- line there: while one is in the table its rows are two lines tall and the Item column wraps a long name.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -162,7 +163,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true,
       text = function(a) return a.divider and "" or S.Color(U.ConfText(a.confidence), a.blocked and "dim" or CONF[a.confidence]) end },
   }
-  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150, dropAnySize = true,
+  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150, tallMinFlex = 170, dropAnySize = true,
     isSelected = function(a) return view.sel ~= nil and a.key == view.sel end,
     onClick = function(a)
       if a.divider then return end
@@ -633,6 +634,11 @@ function UI.CreatePlanView(parent, ctx, opts)
     end
     fitNote()
     list:SetEmptyText(listMsg or "")
+    -- a cooldown's name ("<recipe> on <character>") is long: with one in the table the rows are two lines tall and the
+    -- Item column wraps its names instead of cutting them (FAL-517)
+    local tall = false
+    for _, a in ipairs(rows) do if a.kind == "cooldown" then tall = true; break end end
+    list:SetTall(tall)
     list:SetRows(rows)
     -- the selection follows the action (kind + target); it goes when the action left the plan
     local sel

@@ -82,6 +82,22 @@ local function fitBar(cell)
   cell.bar:SetWidth(math.max(0, math.min(56, (cell.frame:GetWidth() or 0) - tw - 4)))
 end
 
+-- A list whose item names may be long (list:SetTall) draws its rows two text lines tall, an item name wrapping to a
+-- second line instead of being cut: at least two lines of the base font and 8 px.
+local function rowHeight(list)
+  local h = S.RowH(list.baseH)
+  if list.tall then
+    local _, size = S.Fonts.base:GetFont()
+    h = math.max(h, 2 * math.ceil(size or 12) + 8)
+  end
+  return h
+end
+
+-- The room the flexible columns keep (the item name): opts.minFlex, or opts.tallMinFlex while the rows are two lines tall.
+local function flexMin(list)
+  return list.tall and list.opts.tallMinFlex or list.opts.minFlex or MIN_FLEX
+end
+
 local function relayout(list, row)
   if not row.cells then return end
   local h = list.rowH
@@ -104,7 +120,12 @@ local function relayout(list, row)
     cell.frame:ClearAllPoints()
     cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
     cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), h)
-    if cell.icon then cell.icon:SetSize(h - 8, h - 8) end
+    if cell.icon then
+      local icon = (list.tall and S.RowH(list.baseH) or h) - 8 -- two lines tall, the icon stays the size of a one-line row's
+      cell.icon:SetSize(icon, icon)
+      cell.fs:SetWordWrap(list.tall == true)
+      cell.fs:SetMaxLines(list.tall and 2 or 0)
+    end
     if cell.bar then fitBar(cell) end
     if cell.spark then cell.spark:SetHeight(h - 10) end
     if cell.btn then cell.btn:SetHeight(math.min(S.theme.btnH, h - 2)) end
@@ -464,7 +485,7 @@ local function layoutColumns(list)
       end
     end
   end
-  local minFlex = flex and math.floor((list.opts.minFlex or MIN_FLEX) * sc + 0.5) or 0
+  local minFlex = flex and math.floor(flexMin(list) * sc + 0.5) or 0
   local room = width - minFlex
   -- above the normal text size (any size with opts.dropAnySize), hide the droppable columns (highest col.drop first,
   -- never the one the list is sorted by) while even the least widths do not fit
@@ -831,14 +852,15 @@ end
 -- entries of the list's own after the shared ones);
 -- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's reason line or nil; emptyAction = { text, run } is the
 -- empty state's button (clear what the reason names, "Show all"), shown only while emptyHint() gives a reason;
--- rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); dropAnySize:
+-- rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); tallMinFlex (minFlex while list:SetTall(true)
+-- holds the rows two lines tall); dropAnySize:
 -- col.drop columns hide at every text size, not only above the normal one (a list whose fixed columns can outgrow it).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
     pref = {}, need = {}, least = {}, wOf = {}, floorOf = {}, cw = {}, -- layoutColumns' scratch, reused
     sortKey = opts.sortKey or "t", sortAsc = opts.sortAsc == true }
-  list.rowH, list.headerH = S.RowH(list.baseH), S.Metric("headerH")
+  list.rowH, list.headerH = rowHeight(list), S.Metric("headerH")
   local f = S.Panel(parent)
   list.frame = f
   f.list = list
@@ -984,7 +1006,7 @@ function UI.CreateList(parent, columns, opts)
         if self.need[i] then n = n + self.need[i] else flex = true end
       end
     end
-    local minFlex = flex and math.floor((self.opts.minFlex or MIN_FLEX) * textScale() + 0.5) or 0
+    local minFlex = flex and math.floor(flexMin(self) * textScale() + 0.5) or 0
     return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
   end
   -- The empty state: the base line, the reason from opts.emptyHint() (what hides the rows, UI.FilterHint) when it gives
@@ -998,7 +1020,7 @@ function UI.CreateList(parent, columns, opts)
   function list:SetEmptyText(t) self.emptyBase = t; self:ShowEmptyText() end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.
   function list:Relayout()
-    local rowH, headerH = S.RowH(self.baseH), S.Metric("headerH")
+    local rowH, headerH = rowHeight(self), S.Metric("headerH")
     updateArrows(self)
     if rowH ~= self.rowH or headerH ~= self.headerH then
       self.rowH, self.headerH = rowH, headerH
@@ -1008,6 +1030,14 @@ function UI.CreateList(parent, columns, opts)
     if self.rows then self:SetRows(self.rows) else layoutColumns(self) end
   end
   S.OnRelayout(function() list:Relayout() end)
+  -- Two text lines per row (an item name wraps) or one; call before SetRows, which draws the rows at the new height.
+  function list:SetTall(tall)
+    tall = tall == true
+    if tall == self.tall then return end
+    self.tall = tall
+    self.rowH = rowHeight(self)
+    view:SetElementExtent(self.rowH)
+  end
   function list:SetRows(rows)
     for i, r in ipairs(rows) do r._i = i end
     self.rows = rows
