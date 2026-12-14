@@ -24,13 +24,6 @@ check(A and A.UI and A.UI.GetWindow, "addon namespace/UI not loaded")
 local bootPro = A.Mode.Pro()
 A.Mode.Set(false) -- cover the Ledger pages before switching to the trading workspace
 
--- AHL-72: Auctionator has exact data only for the two Sniper listings below (link variant); every other link
--- or id is priced from another version, so rows, bags and tooltips show the marker.
-local EXACT_LINKS = { ["|Hitem:2589::::::::|h[Linen Cloth]|h"] = true, ["|Hitem:14047::::::::|h[Runecloth]|h"] = true }
-Auctionator.API.v1.IsAuctionDataExactByItemLink = function(_, link) return EXACT_LINKS[link] == true end
-Auctionator.API.v1.IsAuctionDataExactByItemID = function() return false end
--- the boot already asked (and cached "unknown"): an Auctionator database update drops those answers
-for _, cb in ipairs(PG.data.dbCallbacks) do cb() end
 -- Text without colour codes: a tooltip as the player reads it (a hint reads "Click open it in Activity").
 local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function tipText()
@@ -4348,27 +4341,6 @@ do
   check(#dp.hits == 3, "expected 3 hits (400, 850, 60000 copper), got " .. #dp.hits)
   check(dp.hits[1].rank < dp.hits[2].rank and dp.hits[1].inBudget, "hits not ranked by the buy list")
 check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
-  do -- AHL-72: only the listing Auctionator has no exact data for carries the marker, the Trust note and the hover reason
-    local inexactHit, exactHits = nil, 0
-    for _, h in ipairs(dp.hits) do
-      local note = false
-      for _, c in ipairs(h.trust and h.trust.checks or {}) do if c.check == "exact" then note = true end end
-      if h.itemID == 6731 then inexactHit = h; check(h.inexact == true and note, "inexact hit lacks the flag or the Trust note")
-      else exactHits = exactHits + 1; check(not h.inexact and not note, "exact hit is flagged: " .. tostring(h.itemID)) end
-    end
-    check(inexactHit and exactHits == 2, "expected one inexact and two exact hits")
-    check(visibleTexts():find("~", 1, true), "inexact hit has no marker drawn")
-    local irow
-    for _, e in ipairs(PG.frameOrder()) do
-      if inexactHit and e.f.data == inexactHit and visible(e.f) and e.f:GetScript("OnEnter") then irow = e.f end
-    end
-    check(irow, "no row frame for the inexact hit")
-    if irow then
-      irow:GetScript("OnEnter")(irow)
-      check(tipText():find("Price from another version", 1, true), "inexact hit hover lacks the reason")
-      GameTooltip:Hide()
-    end
-  end
   check(visibleTexts():find("40%", 1, true) and visibleTexts():find("Linen Cloth", 1, true), "results table does not show the hit")
   local low = 0
   for _, h in ipairs(dp.hits) do
@@ -9793,19 +9765,6 @@ do
       end
     end
     check(R and R.skipped.soulbound == 1 and R.skipped.openable == 1, "bound and openable bag items not skipped")
-    do -- AHL-72: Linen Cloth's bag link has no exact data: marker on its row, reason in the hover
-      local linen
-      for _, g in ipairs(R and R.groups or {}) do for _, it in ipairs(g.items) do if it.itemID == 2589 then linen = it end end end
-      check(linen and linen.verdict and linen.verdict.inexact == true, "bag verdict for an inexact price lacks the flag")
-      local lrow
-      for _, r in ipairs(panel.bags.rows) do if r:IsShown() and r.e and r.e.it == linen then lrow = r end end
-      check(lrow and lrow.amount:GetText():find("~", 1, true), "bag row lacks the inexact marker")
-      if lrow then
-        lrow:GetScript("OnEnter")(lrow)
-        check(tipText():find("Price from another version", 1, true), "bag row hover lacks the reason")
-        GameTooltip:Hide()
-      end
-    end
     do -- FAL-499: an item Polestar says a guide step needs is listed under Keep, and its hover says why
       local SA = A.SellAdvisor
       local list = { { itemID = 2589, count = 3, kept = true, polestar = true, verdict = { best = "vendor", net = 100 } },
@@ -10037,7 +9996,7 @@ do
       -- a way with nothing in it keeps its column and shows one dim line
       check(cols[3].group == nil and cols[3].empty:IsShown() and cols[3].empty:GetText() == "Nothing to disenchant", "the empty disenchant column lacks its line")
       check(not (cols[3].rows[1] and cols[3].rows[1]:IsShown()) and not cols[1].empty:IsShown(), "empty line shown with items, or rows without any")
-      -- rows: hover reason for an inexact price, click opens the item
+      -- rows: click opens the item
       local linenRow
       -- the row showing Linen Cloth now: rows are reused, and a data change (a module toggle relearns the deposit
       -- rate from the postings) can reorder them
@@ -10046,10 +10005,9 @@ do
         return linenRow
       end
       findLinen()
-      check(linenRow and linenRow.amount:GetText():find("~", 1, true), "the Bags page lacks the inexact marker")
+      check(linenRow, "the Bags page lacks the Linen Cloth row")
       if linenRow then
         linenRow:GetScript("OnEnter")(linenRow)
-        check(tipText():find("Price from another version", 1, true), "the Bags page hover lacks the reason")
         GameTooltip:Hide()
         -- FAL-294: a right-click opens the Keep / Ignore menu; Ignore takes the item off the page at once, Stop
         -- ignoring (Settings, /fal unignore) brings it back with the next bag pass

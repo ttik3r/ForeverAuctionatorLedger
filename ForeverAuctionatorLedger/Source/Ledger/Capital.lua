@@ -149,7 +149,7 @@ function CP.Compute(db, char, now, extra, opts)
   local ids = {}
   local held = holdings(db, char, now, extra and extra.realm)
   -- Unit prices per price key: { market, net (after the cut), latest }, false without a price. A version without a
-  -- price of its own takes the item id's. An item Auctionator has never priced is worth its vendor price, uncut.
+  -- price of its own has none, never the item id's. An item Auctionator has never priced is worth its vendor price, uncut.
   local priced = {}
   local function priceOf(key)
     local p = priced[key]
@@ -167,10 +167,10 @@ function CP.Compute(db, char, now, extra, opts)
     return p
   end
   -- Value after the cut, latest value and market value of units by price key ({ [key] = n }); nil when one has no price.
-  local function sums(keys, id)
+  local function sums(keys)
     local net, latest, market = 0, 0, 0
     for key, n in pairs(keys) do
-      local p = priceOf(key) or (key ~= id and priceOf(id))
+      local p = priceOf(key)
       if not p then return nil end
       net, latest, market = net + p.net * n, latest + p.latest * n, market + p.market * n
     end
@@ -194,7 +194,7 @@ function CP.Compute(db, char, now, extra, opts)
       table.sort(r.chars, function(a, b) if a.qty ~= b.qty then return a.qty > b.qty end return a.char < b.char end)
       local unit, src = costOf(id, name)
       r.unitCost, r.costSource = num(unit), src
-      local value, latestValue, marketSum = sums(h.keys, id)
+      local value, latestValue, marketSum = sums(h.keys)
       if value then
         if next(h.keys, next(h.keys)) == nil and h.keys[id] then
           local one = priceOf(id)
@@ -260,7 +260,7 @@ function CP.Compute(db, char, now, extra, opts)
         cr.qty, cr.items = cr.qty + e.qty, cr.items + 1
         local cc = r.unitCost and round(r.unitCost * e.qty)
         local cv, cl
-        if r.value then cv, cl = sums(h.charKeys[e.char], id) end
+        if r.value then cv, cl = sums(h.charKeys[e.char]) end
         if not cc then cr.costUnknownQty = cr.costUnknownQty + e.qty end
         if not cv then cr.unpricedQty = cr.unpricedQty + e.qty end
         if cc and cv then

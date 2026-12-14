@@ -321,10 +321,6 @@ function F.Compute(db, range, char, now, opts)
       if id then
         pkey = A.Market.LinkPriceKey(id, lot.link)
         if values[pkey] == nil then values[pkey] = marketValue(pkey, now, opts) or false end
-        if not values[pkey] and pkey ~= id then
-          if values[id] == nil then values[id] = marketValue(id, now, opts) or false end
-          values[pkey] = values[id]
-        end
         value = values[pkey] or nil
       end
       local cost = lot.unit * lot.rem

@@ -944,7 +944,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   local function pctText(h)
     local good = h.unitPrice <= h.threshold
-    return S.InexactText(S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange"), h.inexact)
+    return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
   end
   local function trustText(h)
     local t = h.trust
@@ -1003,7 +1003,6 @@ function UI.CreateSniperPage(parent, ctx)
       tip:Line(L["Market value %s, you pay %s a unit (%.0f%%).\nNet of the %.0f%% AH cut: %s a unit, %s for %d."]:format(
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), nil, true)
-      if h.inexact then tip:Line(S.Color(S.INEXACT_REASON, "orange"), "white", true) end
       if h.chance then
         tip:Line(L["Sell chance in %dh: %.0f%% (%s: %s).\nRank = profit per unit x sell chance = %s"]:format(
           h.horizon, h.chance * 100, U.ConfText(h.confidence), h.confText or "", U.Coins(math.floor(h.score or 0), true)), nil, true)

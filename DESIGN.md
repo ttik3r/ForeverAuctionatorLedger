@@ -354,7 +354,6 @@ An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, t
 
 ### Money
 - `Skin.Money(v, colour)` formats with the short coin text; `Skin.Signed(v)` is "+1g" in green, "-1g" in red and "0" in muted.
-- A price from another version of the item (not the exact suffix) carries an orange "~" in front (`Skin.InexactText`), explained on hover.
 
 ### Bars and scrolling
 - `Skin.Bar`: a track in text colour at 9%; the fill is green from 50%, orange from 25%, red below, unless the caller names a colour.

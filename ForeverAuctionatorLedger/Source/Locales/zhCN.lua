@@ -972,7 +972,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["lost %s"] = "亏损%s"
   L["%s too recent to tell"] = "%s太新，无法判断"
   L[" (%s)"] = " （%s）"
-  L["Price from another version: no data for this exact suffix."] = "价格来自其他版本：此后缀无数据。"
   L["Market value %s is over twice this price: check it sells there."] = "市场价 %s 是此价格的两倍以上：请确认那边卖得出去。"
   -- Ledger/Watch.lua
   L["no group name"] = "没有分组名称"
@@ -2210,7 +2209,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Profile %s is ready. Records and prices are the same as on your other profiles."] = "配置文件 %s 已就绪。记录和价格与你的其他配置文件相同。"
   -- UI/Skin.lua
   L["type"] = "类型"
-  L["~ Price from another version of this item (no data for this suffix)."] = "~ 价格来自该物品的其他版本（此后缀无数据）。"
   L["Search"] = "搜索"
   -- UI/SniperPage.lua
   L["Create Auctionator list"] = "创建 Auctionator 清单"
@@ -2675,7 +2673,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["best AH"] = "最优拍卖行"
   L["Verdict runner-up and its margin"] = "建议的次优选项及差距"
   L["Sell chance (24h)"] = "售出几率（24h）"
-  L["Price from another version (random-suffix gear)"] = "来自其他版本的价格（随机后缀装备）"
   L["Price and volume sparklines"] = "价格和交易量迷你图"
   L["Sales: units, gold, avg, min-max"] = "售出：件数、金币、平均、最低-最高"
   L["Expired, cancelled, deposits lost"] = "已过期、已取消、损失的保证金"
@@ -2704,8 +2701,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Low supply"] = "低供应"
   L["(%s, 30d)"] = "（%s，30 天）"
   L["(current price, %s/%s days of history)"] = "（当前价格，%s/%s 天历史）"
-  L["~ Price from another version"] = "~ 来自其他版本的价格"
-  L["(no Auctionator data for this suffix)"] = "（此后缀无 Auctionator 数据）"
   L["~%s to sell"] = "~%s 售出"
   L["at or below"] = "等于或低于"
   L["above"] = "高于"
@@ -2732,7 +2727,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["%s each"] = "每个 %s"
   L["Hold %s for more"] = "按住 %s 查看更多"
   L["A last line that names the key which shows the lines still hidden."] = "最后一行，写明哪个按键可显示仍隐藏的行。"
-  L["A mark on a price borrowed from another version of the item, because this one has no data."] = "价格借自该物品的另一版本时的标记，因为此版本没有数据。"
   L["A price to post at, from your sales of it in 90 days and how fast they went."] = "根据你 90 天内的销量和售出速度得出的上架价格。"
   L["A warning when most of your postings of it failed in the last 30 days."] = "最近 30 天内你多数上架都失败时的警告。"
   L["Advice"] = "建议"
