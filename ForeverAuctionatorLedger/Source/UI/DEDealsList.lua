@@ -97,24 +97,18 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
     if min > 0 then filters[1] = L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["Gear that makes money disenchanted, after the %.0f%% cut. Shift-click: %s."]:format(U.Cut(ah) * 100,
-      L["add to a shopping list"])
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then
-      status[#status + 1] = L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(
+      status[#status + 1] = L["%d no data: %d old, %d shaky"]:format(
         noData, st.stale, st.thin)
-      short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(noData)
     end
     if (st.loading or 0) > 0 then
-      local more = (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
-      status[#status + 1] = more
-      short = short .. " " .. more
+      status[#status + 1] = L["Loading %d…"]:format(st.loading)
     end
-    if st.pending then status[#status + 1] = PENDING; short = short .. " " .. PENDING end
+    if st.pending then status[#status + 1] = PENDING end
     if st.failed then
       local note = #rows > 0 and DD.STALE or DD.FAILED
       status[#status + 1] = note
-      short = short .. " " .. note
     end
     local spec = {
       title = L["Disenchant"],
@@ -133,7 +127,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
         } },
       },
     }
-    return spec, short
+    return spec
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while
@@ -145,8 +139,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     local function go()
       refreshPending = false
       if obj.frame:IsVisible() and DD.InfoVersion() ~= obj.infoVersion then
-        local text, short = obj:Refresh()
-        if obj.onMessage then obj.onMessage(text, short) end
+        if obj.onMessage then obj.onMessage(obj:Refresh()) end
       end
     end
     if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end
