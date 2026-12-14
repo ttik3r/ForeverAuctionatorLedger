@@ -360,7 +360,7 @@ end
 -- it) and who (their names, "A, B +1"), both on rows only }; sell, profit, margin and chance
 -- are nil on a priced row that DealMath has not enough data for. ah and cutRatio are what the profit used:
 -- C.Breakdown of the same craft takes them (opts.market at that ah). An unlearned row has unlearned = true, learn = { row
--- (the RecipeSources row), can (characters that could learn it now), ah (the recipe item's AH price), favor, favorGold },
+-- (the RecipeSources row), recipeItem (the recipe item's ID), can (characters that could learn it now), ah (the recipe item's AH price), favor, favorGold },
 -- recipePrice (copper, nil when unknown), payback (crafts until recipePrice is earned back, nil without one) and named
 -- (the product's name is known: the static data has none).
 function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
@@ -408,7 +408,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
     if x then
       local o = unlearned.offer(x.row)
       r.unlearned, r.named = true, name ~= nil
-      r.learn = { row = x.row, can = x.can, ah = o.ah, favor = o.favor, favorGold = o.favorGold }
+      r.learn = { row = x.row, recipeItem = x.itemID, can = x.can, ah = o.ah, favor = o.favor, favorGold = o.favorGold }
       r.recipePrice, r.payback = o.price, RS.Payback(o.price, B.profit)
       lost[#lost + 1] = r
       return
