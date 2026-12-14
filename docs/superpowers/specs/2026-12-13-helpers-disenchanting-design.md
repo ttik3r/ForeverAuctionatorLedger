@@ -1,22 +1,22 @@
 # Helpers tab and Disenchanting history (FAL-490, then FAL-284)
 
-A new **Helpers** tab sits between Crates and Bags, in both modes. It holds helpers that are views of what the player did, not AH tools. Each helper shows inside the tab and also opens as its own floating window with the same content. The first helper is **Disenchanting**: what the player disenchanted over the window's range and what it got. The second, **Services** (FAL-284), follows in its own change.
+A new **Helpers** tab sits between Crates and Bags in Ledger mode. Goblinomics has no Helpers tab (see below); the page opens there without one. It holds helpers that are views of what the player did, not AH tools. Each helper shows inside the tab and also opens as its own floating window with the same content. The first helper is **Disenchanting**: what the player disenchanted over the window's range and what it got. The second, **Services** (FAL-284), follows in its own change.
 
 The "Disenchant next" window (`UI/DEHelper.lua`) stays as it is. It gains a **History** button that opens the Disenchanting window.
 
 ## Helpers tab
 
-- `PAGES` (`UI/LedgerView.lua`) gets `{ key = "helpers", name = "helpers", label = L["Helpers"], make = "CreateHelpersPage", modes = { ledger = true, gob = true } }` between `market` and `bags`. In Ledger mode Crates is inserted right after Market, so the row reads Market, Crates, Helpers, Bags. `tradeDestinations` adds `page("helpers", L["Helpers"])` before `page("bags", ...)`, so the Goblinomics row reads ..., Vendor, Crates, Helpers, Bags, Stats.
-- `USES_RANGE` and `USES_FILTERS` get `helpers`: the helpers follow the window's range dropdown and character filter. No range of their own, no 1 year.
+- `PAGES` (`UI/LedgerView.lua`) gets `{ key = "helpers", name = "helpers", label = L["Helpers"], make = "CreateHelpersPage", modes = { ledger = true } }` between `market` and `bags`. In Ledger mode Crates is inserted right after Market, so the row reads Market, Crates, Helpers, Bags. The Goblinomics row (`tradeDestinations`) leaves Helpers out because the row has no room at 960 px: its eleven tabs need 951 to 960 px of the default window, so a twelfth anywhere brings up the More button, which pushes Stats into More as well (Bags too between Crates and Bags); an always-there More entry keeps the button up all the same. Tab padding stays as it is. In Goblinomics the page opens without a tab, like Farming (`UI.PageShown`): `/fal helpers` (which says it is a Ledger-mode tab), a link to the page, `settings.defaultTab`; the helper windows open from `/fal helpers <key>`, the minimap menu, the key bindings and the Disenchant helper's History button.
+- The helpers follow the window's range dropdown and character filter: Ledger mode shows both on its pages, and Goblinomics on a Ledger page opened without a tab (`USES_RANGE` and `USES_FILTERS` list trading destinations only, so they need no entry). No range of their own, no 1 year.
 - Top bar of the page: a switch with one button per helper (Disenchanting now; Services joins with FAL-284) and, on the right, **Pop out**, which opens the current helper's floating window. The page remembers the last helper in `settings.helpersTab`.
-- Module: a helper shows when its module is on. Disenchanting uses the existing `disenchant` module. The tab shows when at least one helper's module is on (`Modules.ForPage("helpers")` returns a check over the helpers).
+- Module: the tab has its own entry in `Core/Modules.lua` `M.LIST`, `{ key = "helpers", group = "pages", label = L["Helpers"], page = "helpers", note = ..., uses = { { "disenchant", L["no Disenchanting helper"] } } }`, so Settings > Modules turns the tab off like any page and `Modules.ForPage("helpers")` needs nothing special. Each helper also has an `on()` check: Disenchanting needs the existing `disenchant` module. With the tab on and no helper on, the tab says so and hides Pop out.
 - `/fal helpers` opens the tab. `settings.defaultTab` accepts `helpers`.
 
 ## Helper contract
 
-A helper is built by `UI.Helpers.<Name>(parent)` and returns `{ frame, Refresh(), Layout(w, h) }`. The tab and the floating window each build their own instance from the same function, so there is one layout and one data path. Both instances refresh on the view's data refresh (`UI.DATA_REFRESH`) and on a range or character change.
+`UI/Helpers.lua` holds `UI.Helpers.LIST`, one def per helper: `{ key = "disenchanting", label = L["Disenchanting"], make = function(parent) ... end, on = function() return A.Modules.On("disenchant") end }`. A helper in its own file adds its def with `UI.Helpers.Register(def)` (Services does, from a file loaded after `UI/Helpers.lua`). `make(parent)` returns `{ frame = <Frame>, Refresh = function(self) end, Layout = function(self) end }`. The tab and the floating window each call `make()` for their own instance, so there is one layout and one data path. The tab refreshes with the view (`UI.DATA_REFRESH`), a shown window on `A.Data.Subscribe`; a range or character change reaches both (`UI.ChangedNow`).
 
-The floating window is a `UI.MailPanel` like the Disenchant helper: title "Disenchanting", the range name under it ("7 days, all characters"), resizable, position and size saved in `settings.helperWin[key]`, closed with Escape. Default size 620 x 420, least 480 x 320.
+The floating window is a `UI.MailPanel` like the Disenchant helper, one per helper key, named `AHLedgerHelper_<key>`: title the helper's label, a dim line under it with the range name and the character ("7 days · All characters"), movable, resizable from its corner grip, position and size saved in `settings.helperWin[key]`, closed with Escape. Default size 620 x 420, least 480 x 320. API: `UI.OpenHelperWindow(key)`, `UI.CloseHelperWindow(key)`, `UI.ToggleHelperWindow(key)`, `UI.HelperWindow(key)` (the frame, for tests). `/fal helpers <key>` toggles it; each helper has a key binding (`AHLEDGER_HELPER_<KEY>` in `Bindings.xml`, calling `AHLedger_ToggleHelper(key)`) and an entry in the minimap button's right-click menu. Settings > Key bindings, the minimap menu and the slash usage loop over the helpers, so a new helper adds only its `Bindings.xml` line and its `BINDING_NAME_` in `UI/Options.lua`.
 
 ## Disenchanting helper
 
@@ -30,7 +30,7 @@ A compact version of Forever Profiteer's Disenchanting tab: dense tiles (`tile:S
 - **Lists** (`UI.CreateList`, side by side in `S.SplitH`, 55 / 45):
   - Item disenchanted: icon and name, Times, Got (value at the time), Each (Got / Times). Sorted by Got, descending.
   - Material: icon and name, Got (count), Worth now. Sorted by Worth now, descending.
-  - Hovering a row shows the item's tooltip (`GameTooltip:SetHyperlink("item:" .. id)`). Shift-click links it, like the other lists.
+  - Rows are 20 px. Hovering a row shows the item's tooltip; a click peeks at the item (`UI.PeekRow`), like the other item lists.
   - Empty: "No disenchants in this range." with `UI.FilterHint` naming the range or character that hides rows.
 
 ## Data: `db.destroys`
@@ -42,7 +42,7 @@ A compact version of Forever Profiteer's Disenchanting tab: dense tiles (`tile:S
   - `v`: the results' value after the cut at record time, in copper: the sum of `Market.AfterCut(Market.FairPrice(id, t) * qty, "faction")` over `results`, rounded down. Absent when no result has a price.
 - **Retention:** every record of the last 365 days is kept. Older ones are kept up to `D.KEEP` per key, as today. The yield stats (`D.Measured`) read the same list, so they gain data and lose none.
 - **Older records** have no `char` and no `v`. They count under "All characters" only. Their Materials got uses today's price, and the Materials got card says so in its tooltip when the range holds any.
-- `D.History(db, startT, char, now)` returns `{ n, got, now, items = { [srcItemID] = { times, got } }, mats = { [itemID] = { qty, now } } }` for `method == "de"`. Pure, cached per data stamp and range like `O.Rows`. The UI does no counting.
+- `D.History(db, startT, char, now)` returns `{ n, got, now, oldPriced, items = { [srcItemID] = { times, got } }, mats = { [itemID] = { qty, now } } }` for `method == "de"`; `oldPriced` counts the records without `v`, valued at today's prices. Pure, memoized per db on the list, its length and last record, the range start, the character and `now`, so no writer has to invalidate it. The UI does no counting.
 - `X.MergeDestroys` needs no change: its dedup key is the canonical content of every field, so the new fields travel with the record.
 - `docs/design.md`, capture section: the two fields and the retention rule.
 
@@ -50,7 +50,7 @@ A compact version of Forever Profiteer's Disenchanting tab: dense tiles (`tile:S
 
 - `tests/destroy_yields.lua`: `D.Record` writes `char` and `v`; a record without prices has no `v`; the prune keeps a year and still caps older records per key.
 - New `tests/helpers.lua`: `D.History` over records in and out of the range, one character and all, a record without `v` priced now, an empty range.
-- `tests/ui_smoke.lua`: click the Helpers tab in both modes, see the four cards and both lists filled from fixture records, change the range, hover a row (item tooltip), Pop out opens the window with the same numbers, the DE helper's History button opens it, Escape closes it.
+- `tests/ui_smoke.lua`: click the Helpers tab in Ledger mode; in Goblinomics at 960 px no Helpers tab and no More button, and `/fal helpers` opens the page; see the four cards and both lists filled from fixture records, change the range, hover a row (item tooltip), Pop out opens the window with the same numbers, the DE helper's History button opens it, Escape closes it.
 - `tests/layout_sweep.lua`: the Helpers tab and the floating window at the smallest size and largest text. `scripts/real_smoke.lua --layout-only` default and zhCN at 0 findings.
 - New strings in all five locales.
 
