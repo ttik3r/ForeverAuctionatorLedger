@@ -151,6 +151,31 @@ return function(A, eq, fresh, NOW)
   p = SA.Plan({ itemID = 6218, bound = true, soul = true }, { profs = { [333] = true } })
   eq(p.tool and p.noAH and p.why == "soulbound", true, "a soulbound Runed Copper Rod: kept, still bound")
   eq(T.VerdictWord(SA.TOOL_KEEP):find("KEEP", 1, true) ~= nil, true, "a tool in use: KEEP")
+
+  -- ## Polestar (FAL-499): an item a quest or guide step ahead still needs is kept; its false is "not known"
+  do
+    local savedP, needed = Polestar, { [777] = true }
+    Polestar = { API = { version = 1, IsItemNeeded = function(id) return needed[id] == true end } }
+    eq(SA.Plan({ itemID = 777 }, {}).polestar, true, "Polestar needs an item: kept")
+    eq(SA.Plan({ itemID = 778 }, {}).polestar, nil, "Polestar does not name an item: priced like the rest")
+    eq(SA.Plan({ itemID = 777, openable = true }, {}).skip, "openable", "an openable item is still skipped")
+    -- a quest item no quest in the log uses, one a guide step ahead needs: kept, priced without the AH
+    local log = { items = {}, names = {}, partial = false }
+    local p = SA.Plan({ itemID = 777, name = "Gnoll Paw", quest = true }, { log = log })
+    eq(p.polestar and p.quest and p.noAH and p.skip == nil, true, "a quest item a guide step needs: kept, not skipped")
+    p = SA.Plan({ itemID = 778, name = "Gnoll Paw", quest = true }, { log = log })
+    eq(p.polestar == nil and p.quest, true, "the same quest item Polestar does not name: as before")
+    -- the quest log's own answer stays: Polestar's false never frees an item a quest in the log uses
+    log.names["gnoll paw"] = true
+    p = SA.Plan({ itemID = 778, name = "Gnoll Paw", quest = true }, { log = log })
+    eq(p.skip == "quest" and p.inUse, true, "a quest in the log uses it, Polestar says nothing: still kept")
+    Polestar = nil
+    eq(SA.Plan({ itemID = 777 }, {}).polestar, nil, "without Polestar nothing changes")
+    Polestar = { API = { version = 1, IsItemNeeded = function() error("quest database") end } }
+    eq(SA.Plan({ itemID = 777 }, {}).polestar, nil, "a failing Polestar counts as none")
+    Polestar = savedP
+    eq(T.VerdictWord(SA.POLESTAR_KEEP):find("KEEP", 1, true) ~= nil, true, "an item Polestar needs: KEEP")
+  end
   do
     local oldGP, oldGPI = GetProfessions, GetProfessionInfo
     local lines = { 2947, 186 }
@@ -384,6 +409,18 @@ return function(A, eq, fresh, NOW)
     eq(tip(KNIFE, "Skinning Knife", {}), SA.TOOL_KEEP, "tooltip: no profession API: keep")
     GetProfessions, GetProfessionInfo = oldGP, oldGPI
   end
+  do -- an item Polestar says a guide step ahead needs says KEEP (FAL-499)
+    local savedP = Polestar
+    local thing = { bound = true, soul = true }
+    local base = tip(998, "Old Letter", { quest = true })
+    eq(tip(500, "Thing", thing).best, "vendor", "tooltip: Polestar absent: its way to sell")
+    Polestar = { API = { version = 1, IsItemNeeded = function(id) return id == 500 end } }
+    eq(tip(500, "Thing", thing), SA.POLESTAR_KEEP, "tooltip: Polestar needs it: keep")
+    eq(tip(998, "Old Letter", { quest = true }), base, "tooltip: a quest item Polestar does not name: as before")
+    Polestar = { API = { version = 1, IsItemNeeded = function(id) return id == 998 end } }
+    eq(tip(998, "Old Letter", { quest = true }), SA.POLESTAR_KEEP, "tooltip: a quest item a guide step needs: keep, not destroy")
+    Polestar = savedP
+  end
   quests[2] = { questID = 10, obj = {} }
   eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a deliver or speak-with quest in the log: no verdict")
   eq(tip(503, "Gnoll Paw", { quest = true }), SA.QUEST_KEEP, "B1: a named objective still keeps it")
@@ -510,6 +547,21 @@ return function(A, eq, fresh, NOW)
   SA.Scan(); drain()
   eq(SA.KeepGroup(got), nil, "a miner's Skinning Knife: not kept")
   eq(got.total, 1000 + 30, "it sells with the rest")
+  -- an item Polestar says a guide step ahead needs goes to the Keep group too, out of the total (FAL-499)
+  do
+    local savedP, needed = Polestar, { [7005] = true }
+    Polestar = { API = { version = 1, IsItemNeeded = function(id) return needed[id] == true end } }
+    SA.Scan(); drain()
+    keep = SA.KeepGroup(got)
+    eq(keep and #keep.items == 1 and keep.items[1].itemID == KNIFE and keep.items[1].polestar, true, "Polestar's item: in the Keep group")
+    eq(got.total, 1000, "and out of the bag total")
+    SA.Regroup(A.DB.Get())
+    eq(SA.KeepGroup(got) and SA.KeepGroup(got).items[1].polestar, true, "a regroup keeps it kept")
+    needed[7005] = nil -- the guide moved on: the next pass sells it again
+    SA.Scan(); drain()
+    eq(SA.KeepGroup(got), nil, "no longer needed: not kept"); eq(got.total, 1000 + 30, "it sells with the rest")
+    Polestar = savedP
+  end
   GetProfessions, GetProfessionInfo = oldGP, oldGPI
   GetContainerNumSlots, GetContainerItemInfo = nil, nil
   SA.after, SA.BATCH, SA.listeners = realAfter, realBatch, {}

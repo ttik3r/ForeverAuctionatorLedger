@@ -18,8 +18,10 @@
 -- asks for it or hands it out) is kept, one no quest uses is priced like the rest without the AH when quest-bound,
 -- and destroyed when the client says no vendor buys it. Any doubt (log not loaded, a quest no objective explains,
 -- price not cached) gives no verdict. A profession tool this character uses (SA.ToolInUse: a Skinning Knife for a
--- skinner, a fishing pole for an angler; any tool while its professions are unknown) is kept. Kept items
--- (Ledger/Kept.lua), those tools and the units Targets holds back (SA.HoldBack) are priced like the rest but listed in
+-- skinner, a fishing pole for an angler; any tool while its professions are unknown) is kept, and so is an item
+-- Polestar says a quest in the log or a guide step ahead still needs (Integration/Polestar.lua: its false is only
+-- "not known", so the quest check above stays). Kept items
+-- (Ledger/Kept.lua), those items and the units Targets holds back (SA.HoldBack) are priced like the rest but listed in
 -- a Keep group after the sell ways, outside the totals. The bag list is built in batches across frames and rebuilt
 -- debounced. TooltipFlags, SkipReason, Plan, QuestUse, ToolSkills, ToolInUse, CanDisenchant and Group are pure (tested
 -- offline).
@@ -82,6 +84,7 @@ end
 
 SA.QUEST_KEEP = { best = "keep", kept = true, quest = true } -- a quest still uses it
 SA.TOOL_KEEP = { best = "keep", kept = true, tool = true }   -- a profession tool this character uses
+SA.POLESTAR_KEEP = { best = "keep", kept = true, polestar = true } -- Polestar says a quest or guide step still needs it
 SA.DESTROY = { best = "destroy", destroy = true }             -- a quest item no quest uses, worth nothing
 
 -- Drops pcall's status. Results pass straight through: a table of them would lose trailing values after a leading nil.
@@ -205,7 +208,9 @@ end
 -- ctx = SA.Context. Returns { skip = reason, inUse } (not priced: openable, or a quest item a quest uses or whose
 -- use is unknown; inUse = a quest uses it) or { noAH (bound or quest-bound: no AH way), deSelf (disenchanted only
 -- by this character: bound, not account-bound), quest (a quest item no quest uses), why (the skip reason when
--- no way pays), tool (a profession tool this character uses: kept, SA.ToolInUse) }.
+-- no way pays), tool (a profession tool this character uses: kept, SA.ToolInUse), polestar (Polestar says a quest in
+-- the log or a guide step ahead still needs it: kept, A.Polestar.Needed; its false is "not known", so the quest
+-- check above stays) }.
 function SA.Plan(it, ctx)
   if it.openable then return { skip = "openable" } end
   local p = {}
@@ -217,6 +222,7 @@ function SA.Plan(it, ctx)
   if it.bound or it.quest then p.noAH = true end
   if it.bound then p.deSelf, p.why = not it.account, p.why or "soulbound" end
   if SA.ToolInUse(it, ctx) then p.tool = true end
+  if A.Polestar.Needed(it.itemID) then p.polestar = true end
   return p
 end
 
@@ -409,7 +415,8 @@ function SA.Evaluate(item, ctx)
 end
 
 -- Tooltip verdict for an item (cached a few seconds), or nil when skipped or worthless: SA.QUEST_KEEP for a quest
--- item a quest uses, SA.TOOL_KEEP for a profession tool this character uses, SA.DESTROY for one no quest uses that
+-- item a quest uses, SA.TOOL_KEEP for a profession tool this character uses, SA.POLESTAR_KEEP for an item Polestar
+-- says is needed, SA.DESTROY for one no quest uses that
 -- nothing pays for (the client says no vendor buys it: sell price 0, with the Vendor module on). A bound or quest
 -- item gets one only in this character's bags or bank.
 -- item = { itemID, link, name, flags = SA.TooltipFlags result, held = "bags" | "equipped" | nil (not this
@@ -433,6 +440,7 @@ function SA.ForItem(item, now)
     if p.inUse then return SA.QUEST_KEEP end
     if p.skip then return false end
     if p.tool then return SA.TOOL_KEEP end
+    if p.polestar then return SA.POLESTAR_KEEP end
     it.noAH, it.deSelf = p.noAH, p.deSelf
     local r = SA.Evaluate(it, ctx)
     if not r and p.quest and A.Modules.On("vendor") and select(11, itemInfo(it)) == 0 then return SA.DESTROY end
@@ -611,7 +619,7 @@ function SA.Regroup(db)
     if not base then items[#items + 1] = it end
   end
   items = A.IgnoredItems.Filter(db, items) -- an ignored item (Ledger/IgnoredItems.lua) is in no list
-  for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) or it.tool == true end
+  for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) or it.tool == true or it.polestar == true end
   items = SA.HoldBack(db, items, R.t)
   local N = SA.Group(items)
   N.items, N.skipped, N.t, N.ah = items, R.skipped, R.t, R.ah
@@ -746,7 +754,7 @@ function SA.Scan()
           if byKey[key].link ~= e.link then byKey[key].mixed = true end
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
-            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true, tool = p.tool,
+            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true or p.polestar == true, tool = p.tool, polestar = p.polestar,
             noAH = p.noAH, deSelf = p.deSelf, why = p.why, priceKey = priceKey }
           byKey[key] = it
           order[#order + 1] = it
