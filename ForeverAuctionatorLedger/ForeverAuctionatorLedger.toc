@@ -129,6 +129,7 @@ Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
 Source/Recorder/MailExpiry.lua
 Source/Recorder/OtherGold.lua
+Source/Recorder/Services.lua
 Source/Recorder/MailSummary.lua
 Source/Recorder/Alerts.lua
 Source/Recorder/Capture.lua

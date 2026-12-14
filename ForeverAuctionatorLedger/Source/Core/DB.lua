@@ -47,6 +47,8 @@ local function defaults()
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     canDE = {},        -- [char] = true/false: knows Disenchanting, see Ledger/SellAdvisor
     classes = {},      -- [char] = class file ("MAGE"), recorded at login: names in class colours, see Recorder/Gold
+    serviceSpells = {}, -- [char][spellID] = true: the conjure, portal, summon and Pick Lock spells it knows, see Recorder/Services
+    lockpicking = {},  -- [char] = Lockpicking skill of a character that knows Pick Lock, see Recorder/Services
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
@@ -445,6 +447,8 @@ function DB.RepairKeys(db)
   merge("owned", newerSnapshot)
   merge("canDE", eitherTrue)
   merge("classes", eitherTrue)
+  merge("serviceSpells", unionTrue)
+  merge("lockpicking", laterTime) -- the higher skill
   merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
@@ -531,6 +535,7 @@ function DB.MigrateRuleset(db)
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
   rename("canDE", eitherTrue); rename("classes", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
+  rename("serviceSpells", unionTrue); rename("lockpicking", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
   rename("reputation", byDayMax)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
@@ -875,6 +880,8 @@ local function migrate(db, from, init)
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
+  if type(db.serviceSpells) ~= "table" then db.serviceSpells = {} end -- service spells each character knows (Services)
+  if type(db.lockpicking) ~= "table" then db.lockpicking = {} end -- each rogue's Lockpicking skill (Services)
   if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
   if type(db.reputation) ~= "table" then db.reputation = {} end -- standings with the factions recipes need (recipe sources)
   if type(db.placePoints) ~= "table" then db.placePoints = {} end -- map points of the Farming places (Ledger/PlacePoints)
@@ -1033,7 +1040,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
@@ -1192,6 +1199,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.classes = old.classes or AHLEDGER_DB.classes
+  AHLEDGER_DB.serviceSpells = old.serviceSpells or AHLEDGER_DB.serviceSpells
+  AHLEDGER_DB.lockpicking = old.lockpicking or AHLEDGER_DB.lockpicking
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets

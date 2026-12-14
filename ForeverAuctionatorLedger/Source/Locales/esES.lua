@@ -3163,6 +3163,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Portal"] = "Portal"
   L["Summon"] = "Invocación"
   L["Pick Lock"] = "Abrir cerradura"
+  L["Lockpicking"] = "Forzar cerraduras"
   L["Conjured food and water"] = "Comida y agua conjuradas"
   L["Enchants: "] = "Encantamientos: "
   L["Tick an enchant with a price to post."] = "Marca un encantamiento con precio para anunciarlo."

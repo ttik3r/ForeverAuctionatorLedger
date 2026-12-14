@@ -30,12 +30,52 @@ return function(A, eq, fresh, NOW)
   eq(r.service, nil, "an enchant spell alone does not make a service"); eq(r.spell, nil, "...nor names one")
   -- conjured food and water handed over; a cast or an enchant wins over it
   local t4 = O.NewTradeTracker()
-  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, true)
-  eq(t4:Complete(300)[1].service, "conjure", "conjured water handed over")
-  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, true); t4:Cast("portal", 305)
-  eq(t4:Complete(306)[1].service, "portal", "a portal cast wins over the water")
+  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, { [8079] = 20 })
+  r = t4:Complete(300)[1]
+  eq(r.service, "conjure", "conjured water handed over"); eq(r.conjured[8079], 20, "...the item and its count kept")
+  t4:Show("Mo"); t4:Money(0, 500); t4:Items(1, 0, { [8079] = 20 }); t4:Cast("portal", 305, 11416)
+  r = t4:Complete(306)[1]
+  eq(r.service, "portal", "a portal cast wins over the water"); eq(r.conjured, nil, "...and keeps no conjured items")
+  eq(r.spell, 11416, "the portal's spell is kept")
   eq(O.CONJURED[8079], true, "Conjured Crystal Water is conjured"); eq(O.CONJURED[159], nil, "Refreshing Spring Water is not")
-  eq(O.TradeService(nil, nil, true), "conjure", "conjure service"); eq(O.TradeService(true, nil, true), "enchant", "enchant first")
+  eq(O.TradeService(nil, nil, { [5350] = 1 }), "conjure", "conjure service"); eq(O.TradeService(true, nil, { [5350] = 1 }), "enchant", "enchant first")
+  -- water and food in one trade: both kept; a later empty reading (the window clears first) keeps them
+  t4:Show("Mo"); t4:Money(0, 900); t4:Items(2, 0, { [8079] = 20, [8076] = 10 }); t4:Items(0, 0, nil)
+  r = t4:Complete(400)[1]
+  eq(r.conjured[8079], 20, "the water"); eq(r.conjured[8076], 10, "...and the food")
+  -- the cast's details: a portal cast after the trade completed names the written record's spell
+  local t5 = O.NewTradeTracker()
+  t5:Show("Ann"); t5:Money(0, 700)
+  local done5 = t5:Complete(500)
+  t5:Cast("portal", 510, 11420)
+  eq(done5[1].service, "portal", "portal after the trade"); eq(done5[1].spell, 11420, "...with its spell")
+  -- a closed trade that completes later takes the tag back, spell included
+  t5:Show("Ann"); t5:Money(0, 800)
+  local early = t5:Complete(600)
+  t5:Show("Ben"); t5:Money(0, 900); t5:Closed(605)
+  t5:Cast("portal", 606, 11416)
+  eq(early[1].spell, 11416, "the last completed trade is tagged meanwhile")
+  local late = t5:Complete(607)
+  eq(late[1].spell, 11416, "the closed trade that completed owns the portal"); eq(early[1].service, nil, "the earlier trade's tag is taken back")
+  eq(early[1].spell, nil, "...and its spell")
+  -- a lockbox in the partner's slot 7: kept only with a Pick Lock cast
+  local t6 = O.NewTradeTracker()
+  t6:Show("Rog"); t6:Money(0, 1500); t6:Lock(4636); t6:Cast("lockpick", 700, 1804)
+  r = t6:Complete(701)[1]
+  eq(r.service, "lockpick", "Pick Lock during the trade"); eq(r.item, 4636, "...the lockbox kept")
+  eq(r.spell, nil, "a lockpick keeps no spell")
+  t6:Show("Rog"); t6:Money(0, 1500); t6:Lock(4636)
+  r = t6:Complete(800)[1]
+  eq(r.service, nil, "a lockbox shown with no Pick Lock is no service"); eq(r.item, nil, "...and keeps no item")
+  t6:Cast("lockpick", 810, 1804)
+  eq(r.service, "lockpick", "Pick Lock after the trade tags it"); eq(r.item, 4636, "...with that trade's lockbox")
+  -- the static tables
+  for spell, item in pairs(O.CONJURE_SPELLS) do eq(O.CONJURED[item], true, "conjure spell " .. spell .. " makes a conjured item") end
+  eq(O.CONJURE_SPELLS[28612], 22895, "Conjure Food rank 7 makes Cinnamon Rolls"); eq(O.CONJURED[22895], true, "...which are conjured")
+  for i = 2, #O.LOCKBOXES do
+    eq(O.LOCKBOXES[i][2] >= O.LOCKBOXES[i - 1][2], true, "lockbox skills never fall: " .. O.LOCKBOXES[i][1])
+  end
+  eq(O.PORTAL_IDS[11416], true, "Portal: Ironforge"); eq(O.SUMMON_ID, 698, "Ritual of Summoning"); eq(O.LOCKPICK_ID, 1804, "Pick Lock")
 
   -- ## Summary
   fresh()
@@ -153,4 +193,44 @@ return function(A, eq, fresh, NOW)
   A.DB.EraseRecords()
   eq((A.DB.Get().enchants or {})[13538] ~= nil, true, "erase keeps the enchants")
   Sv.SetTicked(5, true); eq(Sv.Ticked()[5], true, "tick saved"); Sv.SetTicked(5, false); eq(Sv.Ticked()[5], nil, "untick")
+
+  -- ## What a character can offer (Recorder/Services.lua)
+  fresh()
+  local sdb, me = A.DB.Get(), A.Util.Char()
+  local spSaved = { IsPlayerSpell, IsSpellKnown, GetNumSkillLines, GetSkillLineInfo }
+  local known = { [10140] = true, [11416] = true, [1804] = true }
+  local lines = { { "Weapon Skills", true }, { "Daggers", false, false, 150 }, { "Lockpicking", false, false, 140 } }
+  IsPlayerSpell, IsSpellKnown = function(id) return known[id] == true end, nil
+  GetNumSkillLines = function() return #lines end
+  GetSkillLineInfo = function(i) local l = lines[i]; return l[1], l[2], l[3], l[4] end
+  A.ServiceRecorder.Record()
+  local got = 0
+  for _ in pairs(sdb.serviceSpells[me]) do got = got + 1 end
+  eq(got, 3, "exactly the known service spells"); eq(sdb.serviceSpells[me][11416], true, "...a portal among them")
+  eq(sdb.lockpicking[me], 140, "Pick Lock known: the Lockpicking skill read")
+  -- a burst of events reads once, after the delay
+  local SR = A.ServiceRecorder
+  local timerSaved, recordSaved, queued, reads = C_Timer, SR.Record, {}, 0
+  C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+  SR.Record = function() reads = reads + 1; recordSaved() end
+  local function runQueued() local q = queued; queued = {}; for _, fn in ipairs(q) do fn() end end
+  known[11416] = nil
+  A.Events.Dispatch("SPELLS_CHANGED"); A.Events.Dispatch("SKILL_LINES_CHANGED"); A.Events.Dispatch("LEARNED_SPELL_IN_TAB")
+  eq(reads, 0, "nothing read before the delay"); eq(sdb.serviceSpells[me][11416], true, "...the old set stays")
+  runQueued()
+  eq(reads, 1, "a burst of spell and skill events reads once")
+  eq(sdb.serviceSpells[me][11416], nil, "a spell no longer known drops out")
+  A.Events.Dispatch("SKILL_LINES_CHANGED"); runQueued()
+  eq(reads, 2, "the next burst reads again")
+  C_Timer, SR.Record = timerSaved, recordSaved
+  known[1804] = true; lines[3] = nil
+  A.ServiceRecorder.Record()
+  eq(sdb.lockpicking[me], 140, "no Lockpicking line (a collapsed header): the skill read before stays")
+  known[1804] = nil
+  A.ServiceRecorder.Record()
+  eq(sdb.lockpicking[me], nil, "Pick Lock no longer known: the skill is dropped")
+  known = {}
+  A.ServiceRecorder.Record()
+  eq(sdb.serviceSpells[me], nil, "no service spell: nothing kept for the character")
+  IsPlayerSpell, IsSpellKnown, GetNumSkillLines, GetSkillLineInfo = unpack(spSaved, 1, 4)
 end
