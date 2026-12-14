@@ -249,9 +249,9 @@ local function canon(v, out)
     out[#out + 1] = tostring(v)
   end
 end
--- ah is derived (DB.MigrateAH fills a missing one at the next migration), so a record from an export taken before
--- it was filled matches the filled copy
-local SKIP = { id = true, postingId = true, imp = true, mailT = true, ah = true }
+-- ah and vk are derived (DB.MigrateAH fills a missing ah at the next migration, Versions.Pass a missing vk), so a
+-- record from an export taken before they were filled matches the filled copy
+local SKIP = { id = true, postingId = true, imp = true, mailT = true, ah = true, vk = true }
 -- What happens to a posting after it is made (remaining, soldQty, state, endT, the auction id and fee) never makes
 -- two copies of it differ: an export taken while it was open matches the sold one.
 local POSTING_SKIP = { remaining = true, soldQty = true, state = true, endT = true, auctionID = true, cancelFee = true }
@@ -279,7 +279,7 @@ end
 -- session's start) a number, the amounts and counts numbers when present, the character, house and item name text.
 local NUMBER_FIELDS = { "t", "qty", "gross", "cut", "depositBack", "price", "unit", "deposit", "remaining", "soldQty", "endT",
   "mailT", "amount", "depositLost", "cancelFee", "start", "stop", "itemID" }
-local TEXT_FIELDS = { "char", "house", "itemName" }
+local TEXT_FIELDS = { "char", "house", "itemName", "vk" }
 local function wellTyped(r, name)
   if type(r) ~= "table" or type(r[name == "sessions" and "start" or "t"]) ~= "number" then return false end
   for _, k in ipairs(NUMBER_FIELDS) do if r[k] ~= nil and type(r[k]) ~= "number" then return false end end
@@ -585,8 +585,11 @@ function X.Import(str, mode)
     if type(measured) == "table" then X.MergeDestroys(A.DB.Get(), measured) end
     res = { replaced = true, counts = A.DB.Counts(A.DB.Get()) }
   else
-    res = X.Merge(A.DB.Get(), p.data)
+    local db = A.DB.Get()
+    res = X.Merge(db, p.data)
     A.DB.Remigrate() -- the merged records get the key repairs at the next login
+    db.versionsPending = true -- and their versions (Ledger/Versions) a little after this
+    A.Versions.Schedule()
   end
   res.dropped = bad
   if A.Archive and A.Archive.Invalidate then A.Archive.Invalidate() end

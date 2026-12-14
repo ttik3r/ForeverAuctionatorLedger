@@ -22,7 +22,7 @@ return function(A, eq, fresh, NOW)
   local db = A.DB.Get()
   local n
   eq(type(db.shopping) == "table" and #db.shopping, 0, "a new save has an empty shopping list")
-  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator list has its own name, apart from Ledger Targets")
+  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator list has its own name, apart from (FAL) Targets")
   eq(Sh.LIST_NAME ~= A.Targets.LIST_NAME, true, "it is not the Targets list")
   local v0 = Sh.Version()
 
@@ -48,6 +48,11 @@ return function(A, eq, fresh, NOW)
   eq(Sh.Toggle(db, 999), nil, "toggle of an item with no name says why")
   eq(Sh.Add(db, 100), true, "back on")
   local v1 = Sh.Version()
+  eq(Sh.TotalQty(db), Sh.Count(db), "one of each: the total is the count")
+  Sh.SetQty(db, 100, 10); Sh.SetQty(db, 101, 4)
+  eq(Sh.TotalQty(db), 14, "the total is the sum of the quantities")
+  db.shopping[1].qty = "junk"; db.shopping[2].qty = 4
+  eq(Sh.TotalQty(db), 5, "a bad saved quantity counts as one")
   eq(Sh.Clear(db), 2, "clear says how many went"); eq(Sh.Count(db), 0, "empty")
   eq(Sh.Version() > v1, true, "clear moves the version")
   eq(Sh.Clear(db), 0, "clearing an empty list does nothing")
@@ -219,12 +224,12 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Empty", { "999" })
     eq(lists["Empty"], nil, "a group with no named item creates no list"); eq(#said, 1, "and says so")
     -- every list the Ledger fills on its own is refused, whatever group carries its name
-    for _, own in ipairs({ "Ledger Shopping", "Ledger Targets", "Ledger", "Ledger Crafts", "Ledger Disenchant", "Ledger Vendor",
-      "Ledger Craft Vendor", "AHLedger Level up" }) do
+    for _, own in ipairs({ "Ledger Shopping", "(FAL) Targets", "(FAL) AH panel", "(FAL) Crafts", "(FAL) Disenchant", "(FAL) Vendor",
+      "(FAL) Craft Vendor", "(FAL) Level up" }) do
       said = {}
       A.UI.SendToShoppingList(own, { "100" })
       eq(lists[own], nil, "a group cannot take over the Ledger's own list " .. own)
-      eq(joined():find("used by the Shopping list", 1, true) ~= nil, true, "the chat says why for " .. own)
+      eq(joined():find("used by the Ledger Shopping list", 1, true) ~= nil, true, "the chat says why for " .. own)
     end
     eq(asked, nil, "a list name new to Auctionator asks nothing")
 

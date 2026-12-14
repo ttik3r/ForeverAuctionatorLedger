@@ -93,7 +93,7 @@ return {
   {
     name = "farming-tab",
     title = "/fal farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per hour, their loot, and Find loot with the Classic drop data",
-    covers = { "fal-285-farming-tab", "fal-390-mobs-loot", "fal-429-world-drop-plural", "fal-377-place-keys" },
+    covers = { "fal-285-farming-tab", "fal-390-mobs-loot", "fal-429-world-drop-plural", "fal-377-place-keys", "farming-item-drops-sort" },
     features = { "What gets counted" },
     boot = { pro = false, size = "840x498", data = "empty" },
     run = function(P)
@@ -247,7 +247,17 @@ return {
         "the best rate comes first: the Bandit dropped it on 2 of 2 kills, 100%", first)
       P.expect(second:find("Venture Co. Mercenary", 1, true) and second:find("3 of 4", 1, true) and second:find("75%", 1, true),
         "then the Mercenary: Strange Dust on 3 of its 4 kills, 75%", second)
-      if who[2] then P.click(who[2].frame) end
+
+      P.step("a click on the Rate header sorts who dropped it the other way")
+      local rateHead
+      for i, c in ipairs(fp.itemDrops.columns) do if c.key == "rate" then rateHead = fp.itemDrops.headers[i] end end
+      if not P.expect(rateHead and rateHead:IsVisible(), "the item's drop list has a Rate header") then return end
+      P.click(rateHead)
+      who = {}
+      for _, r in ipairs(rowsOf(P, fp.itemDrops)) do if r.data.mob then who[#who + 1] = r end end
+      P.expect(#who == 2 and who[1].text:find("Venture Co. Mercenary", 1, true) and who[2].text:find("Defias Bandit", 1, true),
+        "the lower rate comes first now: the Mercenary, then the Bandit", who[1] and who[1].text)
+      if who[1] then P.click(who[1].frame) end
       P.expect(fp.pick and fp.pick.kind == "mob" and fp.pick.name == "Venture Co. Mercenary", "the Mercenary's row opens the Mercenary")
 
       P.step("Find loot searches what was looted, then the Classic data for what never was")

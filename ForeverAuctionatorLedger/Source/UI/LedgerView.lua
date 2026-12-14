@@ -29,7 +29,7 @@ local PAGES = {
   { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true, gob = true } },
   { key = "farming", name = "farming", label = L["Farming"], make = "CreateFarmingPage", modes = { ledger = true } },
   { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
-  { key = "helpers", name = "helpers", label = L["Helpers"], make = "CreateHelpersPage", modes = { ledger = true } },
+  { key = "helpers", name = "helpers", label = L["Services"], make = "CreateHelpersPage", modes = { ledger = true } },
   { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },
   { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage", modes = { ledger = true, gob = true } },
@@ -402,23 +402,32 @@ function UI.CreateLedgerView(parent, opts)
   shop:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
     if tip then
-      local n = shop.badge.count
-      tip:Title(L["Shopping list"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
-        :Hint("click", L["open it, or /fal shopping"]):Show()
+      local db = A.DB.ready and A.DB.Get()
+      local n = db and A.Shopping.Count(db) or 0
+      local total = db and A.Shopping.TotalQty(db) or 0
+      tip:Title(L["Ledger Shopping list"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
+      if total ~= n then tip:Line(L["%d to buy in all"]:format(total), "white") end
+      tip:Hint("click", L["open it, or /fal shopping"]):Show()
     end
   end)
   shop:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   shop:Hide()
   view.shopBtn = shop
-  -- The count of items on the list, at the button's corner; it pops when an item is added while the button is shown.
+  -- The quantity to buy in all (99+ above 99; the tooltip has the exact numbers), at the button's corner; it pops when an
+  -- item is added while the button is shown.
   -- The data hub tells us about every list change (Shopping's changed()); counting is O(1).
   shop.badge = S.CountBadge(shop)
   local function shopCount()
+    return A.DB.ready and A.Shopping.TotalQty(A.DB.Get()) or 0
+  end
+  local function shopItems()
     return A.DB.ready and A.Shopping.Count(A.DB.Get()) or 0
   end
+  local items = shopItems()
   local function syncShopBadge()
-    local n, was = shopCount(), shop.badge.count
-    shop.badge:SetCount(n)
+    local n, was = shopItems(), items
+    items = n
+    shop.badge:SetCount(shopCount())
     if n > was and shop:IsVisible() then shop.badge:Pop() end
   end
   A.Data.Subscribe(syncShopBadge)

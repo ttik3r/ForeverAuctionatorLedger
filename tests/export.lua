@@ -221,14 +221,14 @@ return function(A, eq, fresh, NOW)
     local str = X.Build(db, NOW)
     db.destroys = { here }
     db.owned = { ["Ann-Realm"] = { { itemID = 1 } } }; db.cooldowns = { ["Ann-Realm"] = { [1] = NOW } }
-    db.shoppingLists = { ["Ledger Targets"] = true }; db.shoppingSent = { ["Ledger Targets"] = "x" }
-    db.shoppingPending = { ["Ledger Targets"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
+    db.shoppingLists = { ["(FAL) Targets"] = true }; db.shoppingSent = { ["(FAL) Targets"] = "x" }
+    db.shoppingPending = { ["(FAL) Targets"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
     X.Import(str, "replace")
     db = DB.Get()
     eq(#db.destroys, 2, "replace import: the destroy results measured here stay and the string's are added")
     eq(db.destroys[1].srcItemID .. "," .. db.destroys[2].srcItemID, "2770,765", "replace import: destroy results oldest first")
-    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["Ledger Targets"] and db.shoppingSent["Ledger Targets"]
-      and db.shoppingPending["Ledger Targets"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
+    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["(FAL) Targets"] and db.shoppingSent["(FAL) Targets"]
+      and db.shoppingPending["(FAL) Targets"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
     db.destroys = {}
     local res = X.Import(str, "merge")
     eq(#DB.Get().destroys, 1, "merge: the string's destroy results are added")

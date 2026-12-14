@@ -872,13 +872,13 @@ function UI.CreateLedgerPage(parent, ctx)
     local last = SA.state.result
     if A.Modules.On("bags") and not SA.state.running and (not last or (last.t or 0) < now - 60) then SA.Scan() end
     local ours
-    local picks, pst = A.SniperPicks.Compute()
+    local picks = A.SniperPicks.Shown() -- the deals the Deals list shows: low-trust ones only with Show low-trust
     return {
       char = UI.state.char or U.Char(), range = UI.Range(), settings = UI.Settings(),
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah), tostring(last and last.t), tostring(Sn.HitsVersion()),
-        pst.picked, picks[1] and picks[1].profit or 0 }, "|"),
+        #picks, picks[1] and picks[1].profit or 0 }, "|"),
       sniper = function()
-        return { scanned = Sn.Status().total > 0, rows = Sn.BuyList().rows, picks = pst.picked, pickBest = picks[1] and picks[1].profit }
+        return { scanned = Sn.Status().total > 0, rows = Sn.BuyList().rows, picks = #picks, pickBest = picks[1] and picks[1].profit }
       end,
       crafts = function() local tools = ctx.Page("goldmaking"); return tools and tools:CraftRows() or {} end,
       bags = function() return SA.state.result end,

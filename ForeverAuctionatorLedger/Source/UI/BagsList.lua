@@ -89,7 +89,6 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
       tip:Line(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), "dim")
     end
   end
-  if v and v.inexact then tip:Line(S.Color(S.INEXACT_REASON, "orange"), "white", true) end
   local cv = not (it.kept or it.held) and A.Convert and A.Convert.ForItem(it.itemID, time())
   if cv and v.best == "ah" then
     local units = math.floor(it.count / cv.qty) * cv.qty
@@ -102,7 +101,7 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     tip:Hint("click", L["post it"])
     tip:Hint("ctrl", L["open it in the Ledger"])
   end
-  tip:Hint("right", L["Shopping list, Watchlist, keep or ignore"])
+  tip:Hint("right", L["Ledger Shopping list, Watchlist, keep or ignore"])
   tip:Show()
 end
 
@@ -153,6 +152,7 @@ function UI.CreateBagsList(parent, opts)
         if GameTooltip then GameTooltip:Hide() end
         return UI.OpenItemMenu(self, it.itemID)
       end
+      if UI.TakeItemClick(it.itemID) then return end -- an item box with focus takes a shift-click
       -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click opens Market; the AH closed: the item peek
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
         local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)
@@ -249,7 +249,7 @@ function UI.CreateBagsList(parent, opts)
           nameAt(r, nil)
           r.icon:Set(it.itemID or it.link, e.name)
           r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
-          r.amount:SetText(it.verdict and S.InexactText(U.CoinsShort(it.total), it.verdict.inexact) or (GREY .. "-|r"))
+          r.amount:SetText(it.verdict and U.CoinsShort(it.total) or (GREY .. "-|r"))
           r:EnableMouse(true)
         end
       end

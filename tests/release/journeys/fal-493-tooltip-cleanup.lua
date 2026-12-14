@@ -85,7 +85,7 @@ return {
       P.step("a fresh install: every line has the short default")
       local lines = A.Tooltip.Config().lines
       for key, mode in pairs({ verdict = "always", market = "shift", disenchant = "shift", trendVol = "shift",
-        marketVolatility = "shift", marketVolume = "shift", rateStop = "shift", exact = "shift",
+        marketVolatility = "shift", marketVolume = "shift", rateStop = "shift",
         rate = "off", sellThrough = "off", rateSpeed = "off", marketLowest = "off", vendorPrice = "off" }) do
         P.eq(lines[key], mode, key .. " defaults to " .. mode)
       end
@@ -226,7 +226,7 @@ return {
       P.step("after the reload each line the player left alone takes today's minimal default; the ones she changed keep their mode")
       local lines = A.Tooltip.Config().lines
       P.eq(lines.disenchant, "shift", "Disenchant was left alone: it is on Shift, today's default")
-      P.eq(lines.exact, "shift", "Exact on On was the old default: it is now Shift")
+      P.eq(lines.exact, nil, "the removed Exact line is gone from the save")
       P.eq(lines.market, "off", "the Market value line she turned off stays off")
       P.eq(lines.marketVolatility, "off", "its volatility part follows it")
       P.eq(lines.marketVolume, "off", "and its volume part")

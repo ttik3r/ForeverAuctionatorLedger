@@ -1,4 +1,5 @@
--- Flip detection: purchases matched oldest-first (FIFO) to later sales of the same item.
+-- Flip detection: purchases matched oldest-first (FIFO) to later sales of the same item. A random-suffix version of
+-- gear is an item of its own: a lot is resold as the same version only (rec.vk), never as another's or the plain item.
 --   Lots     one per purchase record, matched by item id (item name when a record has no id and none
 --            can be resolved), account-wide unless settings.flipsSameChar is on (then per character).
 --   Flip     one sale taking units from one lot: qty, buy / sell unit, the AH cut recorded on the sale,
@@ -25,11 +26,11 @@ function F.SameChar(db) return settingsOf(db or A.DB.Get()).flipsSameChar == tru
 
 local RANK = { purchase = 1, failure = 2, sale = 3 }
 
--- Item key of a record: its id, else the id other records carry for that name, else the client's
--- cache, else "n:<name>". names: { [name] = itemID } built from the records that have both.
+-- Item key of a record: its version's key (rec.vk), else its id, else the item the other records carry for that name,
+-- else the client's cache, else "n:<name>". names: { [name] = key } built from the records that have an id.
 local function keyOf(r, names, memo)
   local id = r.itemID or U.ItemIDFromLink(r.link)
-  if id then return id end
+  if id then return r.vk or id end
   local name = r.itemName or U.NameFromLink(r.link)
   if not name then return nil end
   id = names[name]
@@ -37,11 +38,22 @@ local function keyOf(r, names, memo)
     id = memo[name]
     if id == nil then
       id = A.Purchase and A.Purchase.IDForName and A.Purchase.IDForName(name) or false
+      -- the client knows the item's own id by a version's name too: the name says which version it is
+      if id then id = A.History.SuffixKey(id, name) or id end
       memo[name] = id
     end
   end
   return id or ("n:" .. name)
 end
+
+-- The item id a key stands for: the id itself, or the one inside a version's key ("gr:<id>:<suffix>").
+local function idOfKey(key)
+  if type(key) == "number" then return key end
+  return type(key) == "string" and tonumber(key:match("^gr:(%d+):")) or nil
+end
+
+-- The version a key stands for (nil for an item id or a name).
+local function vkOfKey(key) return type(key) == "string" and key:find("^gr:") and key or nil end
 
 local function match(db, sameChar)
   db = A.Archive.View(db, nil)
@@ -50,7 +62,7 @@ local function match(db, sameChar)
     for _, r in ipairs(list or {}) do
       local id = r.itemID or U.ItemIDFromLink(r.link)
       local name = r.itemName or U.NameFromLink(r.link)
-      if id and name then names[name] = id end
+      if id and name then names[name] = r.vk or id end
     end
   end
   learn(db.purchases); learn(db.sales); learn(db.failures)
@@ -80,7 +92,7 @@ local function match(db, sameChar)
       if e.kind == "purchase" then
         local qty = r.qty or 0
         if qty > 0 then
-          local lot = { rec = r, key = key, itemID = type(key) == "number" and key or nil,
+          local lot = { rec = r, key = key, itemID = idOfKey(key), vk = vkOfKey(key),
             itemName = r.itemName or U.NameFromLink(r.link), link = r.link, qty = qty, rem = qty,
             unit = (r.price or 0) / qty, dep = 0, t = e.t, char = r.char,
             sold = 0, net = 0, holdSum = 0, depSold = 0 }
@@ -111,7 +123,7 @@ local function match(db, sameChar)
             local net = revenue - cost - dep
             local invested = cost + dep
             local hold = math.max(0, e.t - lot.t)
-            local f = { key = key, itemID = lot.itemID or (type(key) == "number" and key or nil),
+            local f = { key = key, itemID = lot.itemID or idOfKey(key), vk = lot.vk,
               itemName = lot.itemName or r.itemName, link = lot.link or r.link, qty = take,
               buyUnit = round(lot.unit), sellUnit = round(gross / qty), cut = round(cut * frac),
               deposits = round(dep), cost = round(cost), revenue = round(revenue), hold = hold,
@@ -142,7 +154,7 @@ local function match(db, sameChar)
   for _, f in ipairs(R.flips) do
     local it = R.byItem[f.key]
     if not it then
-      it = { key = f.key, itemID = f.itemID, itemName = f.itemName, link = f.link, flips = 0, qty = 0, profit = 0,
+      it = { key = f.key, itemID = f.itemID, vk = f.vk, itemName = f.itemName, link = f.link, flips = 0, qty = 0, profit = 0,
         invested = 0, roiSum = 0, roiN = 0, holdSum = 0, wins = 0 }
       R.byItem[f.key] = it
     end
@@ -184,8 +196,9 @@ local function matched(db, sameChar)
   return R
 end
 
--- The matching of all history (cached): { lots, flips, byItem, bySale, unmatchedQty }. A lot: { rec (the
--- purchase record), key, itemID, itemName, link, qty, rem (units still held), unit, dep (deposits lost
+-- The matching of all history (cached): { lots, flips, byItem (by the version's key, else the item id), bySale,
+-- unmatchedQty }. A lot: { rec (the purchase record), key, itemID, vk (its version), itemName, link, qty, rem (units
+-- still held), unit, dep (deposits lost
 -- on the units still held), t, char, sold (units resold), net (realised net of those units), holdSum
 -- (hold seconds x units resold), depSold (deposits lost on the resold units) }. For Ledger/Outcomes.
 function F.Matched(db)
@@ -196,15 +209,16 @@ end
 -- ## Queries ---------------------------------------------------------------------------------------
 
 -- Realised flip numbers of one item over all history: { flips, qty, profit, roi (profit over invested),
--- avgROI (mean of the flips' ROI), avgHold (seconds, per unit), wins } or nil when it was never flipped.
+-- avgROI (mean of the flips' ROI), avgHold (seconds, per unit), wins } or nil when it was never flipped. vk: the
+-- random-suffix version asked for (the plain item and each version are items of their own); nil: the plain item.
 -- For the tooltip and the Sniper buy list.
 local nameIndex = setmetatable({}, { __mode = "k" }) -- matching -> { [itemName] = item entry }, built on the first name miss
 
-function F.ItemROI(itemID, name, db)
+function F.ItemROI(itemID, name, db, vk)
   db = db or A.DB.Get()
   if not db then return nil end
   local R = matched(db, F.SameChar(db))
-  local it = (itemID and R.byItem[itemID]) or (name and R.byItem["n:" .. name])
+  local it = (vk and R.byItem[vk]) or (not vk and itemID and R.byItem[itemID]) or (name and R.byItem["n:" .. name])
   if not it and name then
     local idx = nameIndex[R]
     if not idx then
@@ -216,6 +230,7 @@ function F.ItemROI(itemID, name, db)
     end
     it = idx[name]
   end
+  if it and it.itemID and it.vk ~= vk then return nil end -- another version's (or the plain item's) entry of that name
   return it
 end
 
@@ -255,9 +270,9 @@ end
 --   char   nil = every character; else flips sold by it and positions bought by it
 --   opts   { sameChar = bool (default: settings.flipsSameChar), extra = Query filter table (realm, tagMatch,
 --            search), valueOf = fn(key) -> copper per unit (key: the item id, or a version's own price key) }
--- flips: newest sale first. open: oldest first, { itemID, itemName, link, qty, buyUnit, deposits, cost, t, age,
--- char, value (unit, nil unknown), unrealised (nil unknown), priceKey (Market.LinkPriceKey of the link: random-suffix
--- gear is valued at its own version's price, else at the item id's) }.
+-- flips: newest sale first. open: oldest first, { itemID, vk (the version it was bought as), itemName, link, qty,
+-- buyUnit, deposits, cost, t, age, char, value (unit, nil unknown), unrealised (nil unknown), priceKey (Market.PriceKey
+-- of the lot's version: random-suffix gear is valued at its own version's price, else at the item id's) }.
 function F.Compute(db, range, char, now, opts)
   opts = opts or {}
   now = now or time()
@@ -281,7 +296,8 @@ function F.Compute(db, range, char, now, opts)
       if f.roi then S.roiSum = S.roiSum + f.roi; S.roiN = S.roiN + 1 end
       local it = byItem[f.key]
       if not it then
-        it = { key = f.key, itemID = f.itemID, itemName = f.itemName, link = f.link, flips = 0, qty = 0, profit = 0, invested = 0 }
+        it = { key = f.key, itemID = f.itemID, vk = f.vk, itemName = f.itemName, link = f.link, flips = 0, qty = 0,
+          profit = 0, invested = 0 }
         byItem[f.key] = it; order[#order + 1] = it
       end
       it.flips = it.flips + 1; it.qty = it.qty + f.qty; it.profit = it.profit + f.net
@@ -319,17 +335,13 @@ function F.Compute(db, range, char, now, opts)
       local id = lot.itemID
       local value, pkey
       if id then
-        pkey = A.Market.LinkPriceKey(id, lot.link)
+        pkey = A.Market.PriceKey(id, lot.vk)
         if values[pkey] == nil then values[pkey] = marketValue(pkey, now, opts) or false end
-        if not values[pkey] and pkey ~= id then
-          if values[id] == nil then values[id] = marketValue(id, now, opts) or false end
-          values[pkey] = values[id]
-        end
         value = values[pkey] or nil
       end
       local cost = lot.unit * lot.rem
       local dep = lot.dep
-      local p = { itemID = id, itemName = lot.itemName, link = lot.link, qty = lot.rem, buyUnit = round(lot.unit),
+      local p = { itemID = id, vk = lot.vk, itemName = lot.itemName, link = lot.link, qty = lot.rem, buyUnit = round(lot.unit),
         deposits = round(dep), cost = round(cost), t = lot.t, age = math.max(0, now - lot.t), char = lot.char,
         buyAH = lot.rec.ah, value = value, purchaseId = lot.rec.id, priceKey = pkey }
       if value then

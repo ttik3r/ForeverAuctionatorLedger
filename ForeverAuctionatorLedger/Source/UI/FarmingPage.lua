@@ -621,7 +621,7 @@ function UI.CreateFarmingPage(parent, ctx)
       return d.span and "" or d.classic and S.Color("-", "dim") or money(d.perKill)
     end },
   }, { id = "farming.itemdrops", sortKey = "rate", sortAsc = false, rowH = 22, minFlex = 100, emptyText = L["You have not looted this item in this range."],
-    onSort = function() page:RefreshDetailItem() end,
+    onSort = function() page:RefreshDetailMobs() end,
     onClick = function(d, button) if button ~= "RightButton" and d.mob and not d.classic then page:SelectMob(d.mob.name) end end })
   local mobLists = { loot = mobLoot, runs = runsList }
   for _, l in pairs(mobLists) do

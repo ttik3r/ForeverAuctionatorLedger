@@ -1,5 +1,7 @@
 # Services helper (FAL-284)
 
+The pages (Overview and one per service) and the per-row keys came later: [2026-12-14-services-pages-design.md](2026-12-14-services-pages-design.md) (FAL-523).
+
 The Helpers tab (FAL-490) gets a second helper, **Services**: the tips other players gave for a service tied to a trade (an enchant, a portal, a summon, Pick Lock, conjured food and water), and a price list of the enchants you know that you can post to the Trade channel with one press. It follows the main window's range and character, like every helper.
 
 ## Capture
@@ -22,7 +24,7 @@ Pick Lock, portals and summons are tagged as today. A trade with no gold records
 
 Pure except `PostToTrade`.
 
-- **`Sv.Summary(db, range, char, now)`** (range: anything `Query.Filter` takes) → `{ tips, services, avg, best = { name, tips }, noService, byService = { [key] = { label, times, tips } }, feed = { { t, from, for, tip } } }`. A tip is the positive gold of a trade record with a service. Outgoing gold and trades with your own characters (`Other.Kind` = transfer) never count. `noService` = positive trade gold with no service. Keys: `enchant:<spellID>` (label the spell's name), `enchant:<text>` when only the slot's text is known, else the service kind. The feed is newest first.
+- **`Sv.Summary(db, range, char, now)`** (range: anything `Query.Filter` takes) → `{ tips, services, avg, best = { name, tips }, byService = { [key] = { label, times, tips } }, feed = { { t, from, for, tip } } }`. A tip is the positive gold of a trade record with a service. Outgoing gold and trades with your own characters (`Other.Kind` = transfer) never count. Keys: `enchant:<spellID>` (label the spell's name), `enchant:<text>` when only the slot's text is known, else the service kind. The feed is newest first.
 - **`Sv.PriceList(db, char, priceOf, now)`** → the enchants `char` knows (nil: any character; `knownRecipes` or the cache's `kb`), by name: `{ spellID, name, mats, tip, charge }`. `mats` = the materials at `priceOf` (`Crafting.Chains`), nil when one has no price. `tip` = `settings.serviceTips[spellID]`, else your average tip for that enchant of all time, else nil. `charge` = `mats + (tip or 0)`, nil without mats.
 - **`Sv.SetTip(spellID, copper)`**: saves your tip; nil clears it (back to the average).
 - **`Sv.Ticked()` / `Sv.SetTicked(spellID, on)`**: the enchants ticked for posting, `settings.servicePost[spellID] = true`.
@@ -35,7 +37,7 @@ Both settings keys are in `SE.NO_CONTROL`: they are edited in the helper.
 
 Registers `{ key = "services", label = L["Services"], make, on }` with `UI.Helpers.Register` (contract: FAL-490 spec). Gating: the `helpers` module (Core/Modules.lua) shows the tab; the Services helper needs no module of its own.
 
-- Cards: **Tips**, **Average tip**, **Best customer**, **No service** (gold from trades with no service).
+- Cards: **Tips**, **Average tip**, and **Best customer**.
 - Left: **Service** list (Times, Tips, Average), then the feed (When, From, For, Tip).
 - Right: **Enchant** list (Mats now, Your tip (editable; empty = your average), Charge) with a tick per row, and **Post to Trade**.
 - (?) on the Helpers tab's top bar (`helpSpec`): what counts as a tip, how the charge is worked out, and that posting sends one message per press.

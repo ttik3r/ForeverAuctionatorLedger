@@ -216,8 +216,9 @@ SE.NO_CONTROL = {
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
-  shoppingPos = "the Shopping list window's position (drag it; it opens where you left it)",
-  helpersTab = "the Helpers tab's own switch (the helper it shows)",
+  shoppingPos = "the Ledger Shopping list window's position (drag it; it opens where you left it)",
+  helpersTab = "the old Helpers tab's switch: moved into servicesPage when the Services tab first builds",
+  servicesPage = "the Services tab's own page row (the page it shows)",
   helperWin = "each helper window's position and size (drag it, drag its corner; it opens where you left it)",
   mailGoldPos = "the Take gold button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }

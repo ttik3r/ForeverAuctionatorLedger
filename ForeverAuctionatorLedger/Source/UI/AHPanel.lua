@@ -36,7 +36,7 @@ local Q, U = A.Query, A.Util
 local PANEL_W, GAP = 250, 0
 local MAX_ROWS, ROW_H = 30, 34
 local BTN_H = 22
-local LIST_NAME = UI.AH_LIST_NAME -- shopping list of the Recent and Undercut rows shift-clicked
+local LIST_NAME = UI.AH_LIST_NAME -- Auctionator list of the Recent and Undercut rows shift-clicked
 
 -- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
 local KIND = {
@@ -50,7 +50,7 @@ local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
 local tab = "bags" -- "bags" | "recent" | "undercut" | "shopping" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
-local back -- the tab the shopping list replaced: its ribbon brings it back
+local back -- the tab the Ledger Shopping list replaced: its ribbon brings it back
 local TOOLS -- Goldmaking tool tabs by key, below
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
@@ -157,7 +157,7 @@ local TAB_INFO = {
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
-  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Shopping list in this panel; click again to go back"] },
+  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Ledger Shopping list in this panel; click again to go back"] },
   gob = { UI.GOBLIN },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
@@ -234,6 +234,7 @@ local function rowClick(self, button)
     end
     return
   end
+  if UI.TakeItemClick(e.link) or UI.TakeItemClick(e.itemID) then return end -- an item box with focus takes it
   if IsControlKeyDown and IsControlKeyDown() then
     if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end
     return
@@ -337,7 +338,7 @@ local function build()
   defs[#defs + 1] = { "massbuy", A.L["Mass buy"] }
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   -- the shopping list ribbon: a smaller side tab level with the X
-  f.shopTab = newSideTab(f, "shopping", A.L["Shopping list"], SHOP_TAB)
+  f.shopTab = newSideTab(f, "shopping", A.L["Ledger Shopping list"], SHOP_TAB)
   f.shopTab:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -4)
   f.shopTab:SetScript("OnClick", function()
     if tab == "shopping" then pickTab(back or "bags") else back = tab; pickTab("shopping") end
@@ -357,8 +358,8 @@ local function build()
   f.section = sec
 
   -- The Goblinomics switch: the goblin logo (the main window's switch) as a side tab the Shopping list tab's size, at
-  -- the bottom of the right edge. Lit while Goblinomics is on, grey in Ledger mode; the nav, Settings and /fal pro
-  -- show the same state. applyMode sets it (f.gob:SetChecked).
+  -- the bottom of the right edge. In colour while Goblinomics is on, grey in Ledger mode (no glow); the nav, Settings
+  -- and /fal pro show the same state. applyMode sets it (f.gob:SetChecked).
   local gob = newSideTab(f, "gob", A.L["Goblinomics"], SHOP_TAB)
   gob:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 0, 4)
   gob:SetScript("OnClick", function() A.Mode.Set(not A.Mode.Pro()) end)
@@ -371,7 +372,6 @@ local function build()
   end)
   function gob:SetChecked(on)
     self.checked = on and true or false
-    self.sel:SetShown(self.checked)
     self.icon:SetDesaturated(not self.checked)
     local v = self.checked and 1 or 0.6
     self.icon:SetVertexColor(v, v, v)
@@ -432,7 +432,12 @@ local function build()
   f.listBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.listBtn:SetSize(110, BTN_H)
   f.listBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  f.listBtn:SetText(A.L["Shopping list"])
+  f.listBtn:SetText(A.L["To Auctionator list"])
+  do -- the label sets the width (110 px at least), leaving Scan's 100 px and a gap of the bar
+    local fs = f.listBtn:GetFontString()
+    local w = fs and fs.GetStringWidth and fs:GetStringWidth() or 0
+    if w > 0 then f.listBtn:SetWidth(math.min(math.max(110, math.ceil(w) + 24), (bar:GetWidth() > 0 and bar:GetWidth() or 230) - 108)) end
+  end
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
@@ -627,7 +632,7 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(shop and A.L["Nothing on the Shopping list"]
+  f.empty:SetText(shop and A.L["Nothing on the Ledger Shopping list"]
     or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
     or tab == "undercut" and A.L["No open postings recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
@@ -681,8 +686,8 @@ local function adviceText(db, now, item, market)
   local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
   local hours = V.DURATION_HOURS[duration]
   local deposit = (ctx.ah == A.Util.AH() and A.Util.GameDeposit(item.itemID, duration)) or V.Deposit(learned, vendor, duration, ctx.ah)
-  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
-    market = market, deposit = deposit, cut = ctx.cut })
+  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours,
+    ah = ctx.ah, vk = item.vk }), market = market, deposit = deposit, cut = ctx.cut })
   if not adv then return nil end
   local lines = { A.L["%sPer %dh post: sell chance · net|r"]:format( GREY, hours) }
   for _, p in ipairs(adv.points) do
@@ -698,7 +703,10 @@ end
 local function updateHint(f, db, now, char, extra)
   local text, advice
   if selected and selected.itemID then
-    local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
+    local name = nameOf(selected)
+    -- a random-suffix version is an item of its own (FAL-540): its hint, sell chance and price points read its trades
+    local vk = A.Versions.Of({ itemID = selected.itemID, link = selected.link, itemName = name }) or nil
+    local item = { itemID = selected.itemID, link = selected.link, name = name, vk = vk }
     local market = homePrice(selected.itemID, selected.link)
     local ok, h = pcall(A.ItemStats.Hint, db, item, now)
     if ok and h then text = hintText(h, market)
@@ -802,7 +810,7 @@ end
 -- (default: the shown rows' specs); replace: the button replaces the list, as the Crafts page does.
 TOOLS = {
   plan = {
-    list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
+    list = A.ListNames.PLAN, -- panel-only: the button replaces it, so it never keeps stale buys
     replace = true,
     empty = A.L["Nothing to invest in"],
     pending = A.L["Looking through Auctionator's prices for deals..."],
@@ -833,7 +841,7 @@ TOOLS = {
     end,
   },
   snipe = {
-    list = "Ledger Sniper", -- panel-only, replaced like Plan
+    list = A.ListNames.SNIPER, -- panel-only, replaced like Plan
     replace = true,
     empty = A.L["No deals yet"],
     rows = function() return A.Sniper.BuyList().rows end,

@@ -579,15 +579,25 @@ local function tradeEnchanted(fn)
   return ench ~= "" and ench or nil
 end
 
--- The player's side holds conjured food or water (Other.CONJURED).
+local function itemID(fn, slot)
+  local link = A.Util.ReadableString(safe(fn, slot), "trade item link")
+  return link and tonumber(link:match("item:(%d+)"))
+end
+
+-- The conjured food and water (Other.CONJURED) on the player's side: { [itemID] = count }, nil for none.
 local function offersConjured()
-  if type(GetTradePlayerItemLink) ~= "function" then return false end
+  if type(GetTradePlayerItemLink) ~= "function" then return nil end
+  local out
   for i = 1, 6 do
-    local link = A.Util.ReadableString(safe(GetTradePlayerItemLink, i), "trade item link")
-    local id = link and tonumber(link:match("item:(%d+)"))
-    if id and O.CONJURED[id] then return true end
+    local id = itemID(GetTradePlayerItemLink, i)
+    if id and O.CONJURED[id] then
+      local _, _, n = safe(GetTradePlayerItemInfo, i)
+      if not (A.Util.Readable(n) and type(n) == "number" and n > 0) then n = 1 end
+      out = out or {}
+      out[id] = (out[id] or 0) + n
+    end
   end
-  return false
+  return out
 end
 
 local function readTrade()
@@ -596,6 +606,8 @@ local function readTrade()
   trade:Items(countItems(GetTradePlayerItemInfo), countItems(GetTradeTargetItemInfo), offersConjured())
   local ench = tradeEnchanted(GetTradePlayerItemInfo) or tradeEnchanted(GetTradeTargetItemInfo)
   if ench then trade:Enchant(ench) end
+  -- the partner's "will not be traded" slot: a lockbox for Pick Lock
+  if type(GetTradeTargetItemLink) == "function" then trade:Lock(itemID(GetTradeTargetItemLink, 7)) end
 end
 
 -- A lockpick, portal or summon cast of the player tags the trade it belongs to (Other.NewTradeTracker Cast):
@@ -611,7 +623,7 @@ local function onServiceCast(_, unit, _, spellID)
   if trade.active and A.Services.IsEnchant(spellID) then trade:Spell(spellID); return end
   local kind = O.ServiceCast(spellID, A.Util.SpellName)
   if not kind then return end
-  if trade:Cast(kind, now()) and A.DB.ready then A.Data.OtherChanged() end
+  if trade:Cast(kind, now(), spellID) and A.DB.ready then A.Data.OtherChanged() end
 end
 
 local function onTradeShow()

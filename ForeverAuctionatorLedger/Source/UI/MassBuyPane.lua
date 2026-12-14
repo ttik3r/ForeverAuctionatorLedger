@@ -59,13 +59,22 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
   end
   local itemBox = row(L["Item"], 1)
   itemBox:SetMaxLetters(200)
-  itemBox:SetScript("OnTextChanged", function() if not settingText then pickedID, pickedLink = nil, nil end end)
+  local placeholder = itemBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") -- on the box: its frame would cover one on the pane
+  placeholder:SetPoint("LEFT", itemBox, "LEFT", 0, 0)
+  placeholder:SetPoint("RIGHT", itemBox, "RIGHT", 0, 0)
+  placeholder:SetJustifyH("LEFT")
+  placeholder:SetWordWrap(false)
+  placeholder:SetText(L["Shift-click or type a name"]) -- the item is rarely in the player's bags, so no drop
+  itemBox:SetScript("OnTextChanged", function(self)
+    if not settingText then pickedID, pickedLink = nil, nil end
+    placeholder:SetShown((self:GetText() or "") == "")
+  end)
   local qtyBox = row(L["Quantity"], 2)
   qtyBox:SetNumeric(true)
   qtyBox:SetMaxLetters(4)
   local maxBox = row(L["Max each"], 3)
   local minBox = row(L["Min each"], 4)
-  pane.itemBox, pane.qtyBox, pane.maxBox, pane.minBox = itemBox, qtyBox, maxBox, minBox
+  pane.itemBox, pane.qtyBox, pane.maxBox, pane.minBox, pane.placeholder = itemBox, qtyBox, maxBox, minBox, placeholder
 
   local function setItem(id, link)
     settingText = true
@@ -73,15 +82,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
     settingText = false
     pickedID, pickedLink = id, link
   end
-  local function putLink(link)
-    if type(link) ~= "string" or not itemBox:HasFocus() then return end
-    local id = U.ItemIDFromLink(link)
-    if id then setItem(id, link) end
-  end
-  if hooksecurefunc then -- a shift-click on an item while the box has focus fills it
-    pcall(hooksecurefunc, "ChatEdit_InsertLink", putLink)
-    pcall(hooksecurefunc, "HandleModifiedItemClick", putLink)
-  end
+  UI.ItemBox(itemBox, setItem) -- a shift-click on an item while the box has focus fills it
   itemBox:SetScript("OnReceiveDrag", function() -- an item dropped on the box
     local kind, id, link = GetCursorInfo()
     if kind == "item" and type(id) == "number" then

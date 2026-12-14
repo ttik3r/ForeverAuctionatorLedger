@@ -5,13 +5,12 @@
 --              30-day usual price); far below that usual price with little sales history = bait
 --   pushed     the 7-day usual price, or the latest day's low, far above the 30-day usual (someone bought
 --              out the cheap listings and relisted high); high-volume items count as real demand
---   trend      7-day slope of the daily close
+--   trend      slope of the daily close over 7 days: the 7 days before today for a listing (today is the price being
+--              judged; a deal is cheap because it dipped), the last 7 days with today for valuing what you hold
 --   flood      listed quantity vs its recent level, or vs your sales per day
 --   seller     your sell chance at this AH (Ledger/SellChance.lua: exposure model, with its confidence)
 --   fresh      age of the newest price we hold
 --   floor      more than 10 listings within 10% of the buy price: the price is the market floor
---   exact      only when Auctionator's price is not for this exact item version (opts.exact == false, from
---              History.IsExact: a suffix or base-item price): a note, EXACT_PTS; unknown or exact adds no check
 --   record     your record (Ledger/Outcomes.lua): how the units you bought of it, or of its class when
 --              you bought it fewer than Outcomes.MIN_LOTS times, resold, got stuck or lost money
 -- A check without data is "unknown" (no points, history excepted) and says so; missing data alone
@@ -29,7 +28,6 @@
 --       own = SellChance.Chance result ({ sold, hours, posts, chance, confidence }) or nil
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
 --   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
---       opts.exact = false: the market value is not for this exact version (see the exact check)
 --       opts.flip: the usual price is another AH's, not the listing's own: a far lower price there is a warning to
 --       check it sells, never bait (the margin check stays a "warn")
 --       opts.noMargin = true: no margin check (a product you make: its price is its materials, not a price you pay)
@@ -80,8 +78,6 @@ T.RECORD_STUCK_SHARE = 0.4 -- shrunk resold share at or below: your buys of it g
 T.RECORD_MISS = -0.5       -- shrunk realised vs expected profit at or below: deals fell well short
 T.RECORD_SOLD_PTS, T.RECORD_BEAT_PTS, T.RECORD_STUCK_PTS, T.RECORD_LOSS_PTS = 10, 5, -15, -15
 T.RECORD_CLASS_WEIGHT = 0.5 -- points scale when the record is the item's class, not the item
-
-T.EXACT_PTS = -10         -- price from another item version: as small as the other warnings (trend, flood, rare seller)
 
 T.LEVELS = { high = { label = L["High"], color = "green" }, medium = { label = L["Medium"], color = "orange" },
   low = { label = L["Low"], color = "red" }, unknown = { label = L["Unknown"], color = "dim" } }
@@ -141,17 +137,31 @@ function T.Build(candles, history, now, day0, own, search)
     end
   end
   if #long >= T.MIN_DAYS then ctx.usualLong = median(long) end
-  if #short >= T.MIN_DAYS then
-    ctx.usualShort = median(short)
-    -- least-squares slope of the close per day, as the change over the window vs the usual price
-    local n, sx, sy, sxx, sxy = #shortDays, 0, 0, 0, 0
-    for _, d in ipairs(shortDays) do
-      local x = d.day - shortFrom
+  -- least-squares slope of the close per day over list (days from `from` on), as the change over the window vs `usual`
+  local function slopeChange(list, from, usual)
+    local n, sx, sy, sxx, sxy = #list, 0, 0, 0, 0
+    for _, d in ipairs(list) do
+      local x = d.day - from
       sx, sy, sxx, sxy = sx + x, sy + d.close, sxx + x * x, sxy + x * d.close
     end
     local den = n * sxx - sx * sx
-    if den > 0 and ctx.usualShort > 0 then ctx.change = (n * sxy - sx * sy) / den * (T.SHORT_DAYS - 1) / ctx.usualShort end
+    if den > 0 and usual > 0 then return (n * sxy - sx * sy) / den * (T.SHORT_DAYS - 1) / usual end
   end
+  if #short >= T.MIN_DAYS then
+    ctx.usualShort = median(short)
+    ctx.change = slopeChange(shortDays, shortFrom, ctx.usualShort)
+  end
+  -- changeBefore (FAL-531): the same over the SHORT_DAYS days before today, against the median close of those days. What
+  -- Assess reads as the trend of a listing: its price is today's, and a deal is cheap because today dipped, so counting
+  -- today would read every dip as a falling market.
+  local trendFrom, trendDays, trendCloses = today - T.SHORT_DAYS, {}, {}
+  for _, d in ipairs(days) do
+    if d.day >= trendFrom and d.day < today then
+      trendDays[#trendDays + 1] = d
+      trendCloses[#trendCloses + 1] = d.close
+    end
+  end
+  if #trendDays >= T.MIN_DAYS then ctx.changeBefore = slopeChange(trendDays, trendFrom, median(trendCloses)) end
   -- latest day's close vs the days before it (a day's low that jumped once the cheap listings went)
   local last = days[#days]
   if last and #long - 1 >= T.MIN_DAYS then
@@ -187,7 +197,7 @@ function T.Context(itemID, now, search, ah, key, opts)
   local H = A.History
   local own
   if A.SellChance and db.postings then
-    local ok, c = pcall(A.SellChance.Chance, itemID, { db = db, now = now, ah = ah })
+    local ok, c = pcall(A.SellChance.Chance, itemID, { db = db, now = now, ah = ah, vk = A.Versions.Key(key) })
     if ok then own = c end
   end
   local candles = (bw and db.candlesBW or db.candles) or {}
@@ -268,12 +278,16 @@ local function pushed(ctx, quiet)
   return "bad", T.PUSHED_PTS, L["Pushed-up price: the %s is x%.1f the 30-day usual."]:format(what, r)
 end
 
-local function trend(ctx, quiet)
-  if not ctx.change then return "unknown", 0, say(quiet, L["Trend: unknown, under %s days of prices in the last %s."], T.MIN_DAYS, T.SHORT_DAYS) end
-  local c = not quiet and L["%s over %s days."]:format(string.format("%+.0f%%", ctx.change * 100), T.SHORT_DAYS)
-  if ctx.change <= T.FALL_BAD then return "bad", T.FALL_BAD_PTS, say(quiet, L["Falling fast: %s"], c) end
-  if ctx.change <= T.FALL_WARN then return "warn", T.FALL_WARN_PTS, say(quiet, L["Falling price: %s"], c) end
-  return "ok", ctx.change >= 0 and T.RISE_PTS or 0, say(quiet, L["Trend: %s"], c)
+-- listing: the price judged is today's (a listing), so the days before today are read (ctx.changeBefore); else the market
+-- alone (Valuation), the whole week with today (ctx.change).
+local function trend(ctx, quiet, listing)
+  local change = ctx.change
+  if listing then change = ctx.changeBefore end
+  if not change then return "unknown", 0, say(quiet, L["Trend: unknown, under %s days of prices in the last %s."], T.MIN_DAYS, T.SHORT_DAYS) end
+  local c = not quiet and L["%s over %s days."]:format(string.format("%+.0f%%", change * 100), T.SHORT_DAYS)
+  if change <= T.FALL_BAD then return "bad", T.FALL_BAD_PTS, say(quiet, L["Falling fast: %s"], c) end
+  if change <= T.FALL_WARN then return "warn", T.FALL_WARN_PTS, say(quiet, L["Falling price: %s"], c) end
+  return "ok", change >= 0 and T.RISE_PTS or 0, say(quiet, L["Trend: %s"], c)
 end
 
 -- market: ctx.perDay is what the whole market sells a day (Valuation), else your own sales (Assess).
@@ -385,11 +399,6 @@ local function record(ctx)
   return points < 0 and "warn" or "ok", points, text
 end
 
--- Auctionator priced this link from another suffix or the base item: the market value is a guess for it.
-local function exactNote()
-  return "warn", T.EXACT_PTS, L["Price from another version: no data for this exact suffix."]
-end
-
 -- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction; opts see the header.
 function T.Assess(ctx, price, cut, opts)
   cut = cut or A.Util.Cut(nil)
@@ -399,20 +408,19 @@ function T.Assess(ctx, price, cut, opts)
     checks[#checks + 1] = { check = name, status = status, points = points, text = text }
     score = score + points
     if status == "bad" then bads = bads + 1 end
-    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "exact" then known = true end
+    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" then known = true end
   end
   add("history", history(ctx))
   if not (type(opts) == "table" and opts.noMargin) then
     add("margin", margin(ctx, price, cut, resell, type(opts) == "table" and opts.flip == true))
   end
   add("pushed", pushed(ctx))
-  add("trend", trend(ctx))
+  add("trend", trend(ctx, false, true))
   add("flood", flood(ctx))
   add("seller", seller(ctx))
   add("fresh", fresh(ctx))
   add("floor", floor(ctx, price))
   add("record", record(ctx))
-  if type(opts) == "table" and opts.exact == false then add("exact", exactNote()) end
   score = math.max(0, math.min(100, score))
   local level
   if bads > 0 then level, score = "low", math.min(score, T.MEDIUM - 1)

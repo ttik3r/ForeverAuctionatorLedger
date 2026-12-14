@@ -21,7 +21,7 @@ local U = A.Util
 local DD = {}
 A.DEDeals = DD
 
-DD.LIST_NAME = "Ledger Disenchant"
+DD.LIST_NAME = A.ListNames.DISENCHANT
 DD.LIMIT = 300 -- rows kept, best profit first
 DD.LISTING_DAYS = 1 -- days since Auctionator last saw a listing after which it is gone: an auction runs 24 h at most
 DD.SELL_DAYS = 1 -- materials are posted once for 24 h (SellChance's horizon); a unit unsold then is worth nothing
@@ -930,7 +930,7 @@ function DD.Spec(r)
   return { searchString = r.name, isExact = true, maxPrice = r.de }
 end
 
--- The click on a row: the item goes on the Auctionator shopping list DD.LIST_NAME (max = its DE value), with
+-- The click on a row: the item goes on the Auctionator list DD.LIST_NAME (max = its DE value), with
 -- the AH open or closed, so it shows on Auctionator's Shopping tab. Returns "list", count, or nil, reason.
 function DD.Act(r)
   local spec = DD.Spec(r)

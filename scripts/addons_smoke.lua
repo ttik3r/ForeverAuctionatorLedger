@@ -266,8 +266,8 @@ if panel then
     click(row, "ledger panel row, shift"); tickSeconds(0.3)
     PG.setMods()
     checkNoErrors("shift-click")
-    local l = listNamed("Ledger")
-    check(l and #l.items >= 1, "shift-click did not put the item on the Ledger shopping list")
+    local l = listNamed("(FAL) AH panel")
+    check(l and #l.items >= 1, "shift-click did not put the item on the (FAL) AH panel Auctionator list")
   end
   -- the first tool tab whose list button writes a list ("nothing to put" moves on to the next tab)
   local byKey, listed, nothing = {}, nil, 0
@@ -298,9 +298,23 @@ if panel then
     return n == nil or lc.ScrollBox:FindElementDataIndexByPredicate(function(d) return d.list and d.list:GetName() == n end) ~= nil
   end
   local t = textsUnder(shop)
-  check(inView("Ledger") and inView(listed), "Shopping tab's list view lacks the ledger's shopping lists")
-  check(realRun or (hasText(t, "Ledger") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's shopping lists")
+  check(inView("(FAL) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator lists")
+  check(realRun or (hasText(t, "(FAL) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator lists")
   check(lc and lc:IsVisible(), "Shopping lists container not shown")
+  -- a list under an earlier name moves to its "(FAL) ..." name through Auctionator's list manager, entries kept, and the
+  -- "(FAL) ..." lists sort first in Auctionator's own list order
+  do
+    local H = A.History
+    local old, new = "Ledger Vendor", A.ListNames.VENDOR
+    if listNamed(new) then Auctionator.Shopping.ListManager:Delete(new) end
+    Auctionator.API.v1.CreateShoppingList("fal-smoke", old, { "Hand picked", "Second" })
+    local ok, why = H.RenameShoppingList(old, new)
+    check(ok, "renaming an old list failed: " .. tostring(why))
+    local moved, gone = listNamed(new), listNamed(old)
+    check(moved and #moved.items == 2 and not gone, "the old list did not move to " .. new .. " with its entries")
+    check(AUCTIONATOR_SHOPPING_LISTS and AUCTIONATOR_SHOPPING_LISTS[1] and AUCTIONATOR_SHOPPING_LISTS[1].name:sub(1, 6) == "(FAL) ",
+      "a (FAL) list is not first in Auctionator's list of lists")
+  end
   checkNoErrors("Shopping lists")
   click(rowTab or panel.tabs[1], "ledger panel tab")
 end
@@ -365,6 +379,28 @@ if panel then
       check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Bags row click did not show the ledger's post hint")
     end
   end
+end
+
+-- ## a shift-click on an Auctionator result row (its own InsertLink, which calls ChatFrameUtil.InsertLink, not the old
+-- ChatEdit_InsertLink) fills the focused Mass buy Item box with an item the player does not own
+do
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); tickSeconds(0.3)
+  local tab
+  for _, b in ipairs(panel.tabs) do if b.key == "massbuy" and b:IsShown() then tab = b end end
+  if check(tab ~= nil, "no Mass buy tab in Goblinomics") then
+    click(tab, "ledger panel Mass buy tab"); tickSeconds(0.3)
+    local m = panel.mass
+    click(m.itemBox, "Mass buy item box")
+    local link = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
+    check(Auctionator.Utilities and Auctionator.Utilities.InsertLink, "Auctionator has no Utilities.InsertLink")
+    Auctionator.Utilities.InsertLink(link)
+    checkNoErrors("Auctionator row link")
+    check(m.itemBox:GetText() == "Longjaw Mud Snapper", "a link from Auctionator's InsertLink did not fill the Mass buy Item box: " .. tostring(m.itemBox:GetText()))
+    m.itemBox:SetText(""); m.itemBox:ClearFocus()
+    click(panel.tabs[1], "ledger panel tab")
+  end
+  A.Mode.Set(pro); tickSeconds(0.3)
 end
 
 -- ## a price scan reaches the ledger's database update callback

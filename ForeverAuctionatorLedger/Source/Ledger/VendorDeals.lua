@@ -17,7 +17,7 @@ local VD = {}
 local DD = A.DEDeals -- loads first (the .toc order)
 A.VendorDeals = VD
 
-VD.LIST_NAME = "Ledger Vendor" -- Auctionator shopping list of the under-vendor rows
+VD.LIST_NAME = A.ListNames.VENDOR -- Auctionator list of the under-vendor rows
 VD.LIMIT = 300 -- rows kept, best profit first
 VD.MARGIN_DEFAULT = 0.20
 VD.MARGIN_CHOICES = { 0.05, 0.10, 0.20, 0.30, 0.50 }
@@ -162,7 +162,7 @@ function VD.Compute(opts)
   return DD.SharedRows(tool, o)
 end
 
--- The click on a row: the item goes on the Auctionator shopping list VD.LIST_NAME (max = VD.Max), with the AH
+-- The click on a row: the item goes on the Auctionator list VD.LIST_NAME (max = VD.Max), with the AH
 -- open or closed, so it shows on Auctionator's Shopping tab. Returns "list", count, or nil, reason.
 function VD.Act(r)
   local spec = VD.Spec(r)
@@ -190,7 +190,7 @@ end
 -- that DealMath does not trust (DealMath.Quality: old, thin or volatile) is counted (st.noData), never a row (FAL-344).
 -- Nothing is scanned; item facts come from VD.ItemInfo, within VD.REQUEST_BUDGET unloaded items per call, and only
 -- for recipes whose materials are all priced.
-VD.CRAFT_LIST_NAME = "Ledger Craft Vendor"
+VD.CRAFT_LIST_NAME = A.ListNames.CRAFT_VENDOR
 
 -- One row for a recipe, or nil; nil, "loading" while the product is not loaded; nil, "noData" for a would-be row on
 -- an untrusted material. ctx: { infoOf, buyOf, trusted(itemID) -> true when DealMath trusts its price data, minProfit

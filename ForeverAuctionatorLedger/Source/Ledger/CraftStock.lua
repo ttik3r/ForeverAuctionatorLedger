@@ -11,7 +11,7 @@
 -- else market value). A target's crafts go on the list only while that profit is above 0; extra crafts are
 -- the player's own request and always go on.
 -- Reagents for those crafts, merged across items, minus the reagents held (bags, bank, mail; units listed
--- on the AH are for sale and do not count), go on the shopping list "Ledger Targets" (Targets.Refresh).
+-- on the AH are for sale and do not count), go on the Auctionator list "(FAL) Targets" (Targets.Refresh).
 local A = AHLedger
 local L = A.L
 local CS = {}

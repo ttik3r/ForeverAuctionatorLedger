@@ -391,8 +391,8 @@ return {
   },
   {
     name = "bags-suffix-price",
-    title = "Random-suffix gear is priced for its own suffix in Bags and its tooltip",
-    covers = { "fal-350-suffix-price" },
+    title = "Random-suffix gear is priced for its own suffix in Bags and its tooltip, never from another suffix",
+    covers = { "fal-350-suffix-price", "fal-539-suffix-items" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -413,7 +413,7 @@ return {
 
       P.step("Auctionator has scanned the Bear version of the sword; nobody listed an Owl one")
       P.game("Auctionator scans the Bear version", function()
-        local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
+        local adb, U = Auctionator.Database, Auctionator.Utilities
         local price, history = adb.GetPrice, adb.GetPriceHistory
         local day = math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
         adb.db[GR] = { m = BEAR_PRICE, h = {}, l = {} }
@@ -433,7 +433,6 @@ return {
           return i and { "gr:" .. id .. ":" .. i, tostring(id) } or { tostring(id) }
         end
         U.DBKeyFromLink = function(l, cb) cb(keys(l)) end
-        v1.IsAuctionDataExactByItemLink = function(_, l) return adb.db[keys(l)[1]] ~= nil end
         A.History.Bump()
       end)
       local cols = open(P)
@@ -450,15 +449,17 @@ return {
         P.eq(col.action, "ah", "the Bear version goes to the AH")
         P.eq(bear.e.it.count, 2, "both Bear copies in that row")
         P.eq(bear.e.it.verdict.options.ah.price, BEAR_PRICE, "priced at what Bear versions sell for")
-        P.eq(bear.e.it.verdict.inexact, nil, "its own price: no not-exact mark")
         P.expect(bear.amount:GetText():find(A.Util.CoinsShort(bear.e.it.total), 1, true), "the row shows its total", bear.amount:GetText())
       end
-      local rest = rowOf(cols, function(it) return it.link ~= BEAR end)
-      if P.expect(rest ~= nil, "the other copies keep the sword's row") then
-        P.eq(rest.e.it.count, plainCount + 1, "the Owl copy joins the plain sword's row: no Owl price")
+      local owl = rowOf(cols, function(it) return it.link == OWL end)
+      if P.expect(owl ~= nil, "the Owl copy gets a row of its own: it is a different item") then
+        P.eq(owl.e.it.count, 1, "one Owl copy")
+        P.eq(owl.e.it.verdict and owl.e.it.verdict.options.ah, nil, "no Owl price: no AH option, never the Bear's or the plain sword's")
+      end
+      local rest = rowOf(cols, function(it) return it.link ~= BEAR and it.link ~= OWL end)
+      if P.expect(rest ~= nil, "the plain copies keep the sword's row") then
+        P.eq(rest.e.it.count, plainCount, "the plain sword's row holds only plain copies")
         P.eq(rest.e.it.verdict.options.ah and rest.e.it.verdict.options.ah.price, plainPrice, "that row keeps the item's price")
-        local label = (rest.name:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        P.eq(label, name .. " " .. A.L["x%s"]:format(rest.e.it.count), "that row is named by the plain sword, not the Owl copy")
       end
       P.look("bags with a priced suffix")
 

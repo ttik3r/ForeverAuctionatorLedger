@@ -359,7 +359,7 @@ function UI.CreateMarketResults(parent, mv)
         if not d or d.kind ~= "item" then return end
         if button == "RightButton" then
           mv:RowMenu(d, self)
-        else
+        elseif not UI.TakeItemClick(d.itemID) then -- an item box with focus takes a shift-click
           mv.keyIntent = true
           mv:Select(d.key)
         end
@@ -369,7 +369,12 @@ function UI.CreateMarketResults(parent, mv)
         if not (d and d.kind == "item") then return end
         local tip = S.Tip(self, "ANCHOR_RIGHT")
         if not tip then return end
-        local shown = d.itemID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        local shown
+        if d.vk and d.link then -- a random-suffix version: its own link, the item id's tooltip is another item's
+          shown = A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, d.link)
+        elseif d.itemID then
+          shown = A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        end
         if not shown then tip:Title(d.displayName or d.key) end
         tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)
@@ -547,8 +552,8 @@ function UI.CreateMarketResults(parent, mv)
     return function(item)
       local fact = spec and item.itemID and M.ItemFacts(item.itemID) or nil
       if byName and not M.MatchesFilter(item, byName, fact) then return false end
-      if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now)) then return false end
-      if soldBy and soldBy.sold(item.itemID, item.name) <= 0 then return false end
+      if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now, item.vk)) then return false end
+      if soldBy and soldBy.sold(item.itemID, item.name, item.vk) <= 0 then return false end
       if not spec then return true end
       if (spec.cat or spec.sub) and not fact then hold(item.itemID); return false end
       if M.ItemNeedsInfo(item, spec) and not (fact and fact.full) then

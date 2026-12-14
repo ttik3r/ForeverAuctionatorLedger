@@ -6,7 +6,7 @@
 ## Notes-ruRU: Плагин для Auctionator: записывает ваши действия на аукционе и превращает их в возможные следующие шаги!
 ## Notes-zhCN: Auctionator 插件：记录你在拍卖行的活动，并给出可行的下一步建议！
 ## Notes-zhTW: Auctionator 外掛：記錄你在拍賣場的活動，並給出可行的下一步建議！
-## Version: 0.1.5
+## Version: 0.1.6
 ## Author: ttik3r
 ## Dependencies: Auctionator
 ## Group: Auctionator
@@ -39,6 +39,7 @@ Source/Data/Crates.lua
 Source/Data/WorldEvents.lua
 Source/Data/Writs.lua
 Source/Data/NoDisenchant.lua
+Source/Ledger/Versions.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
@@ -55,6 +56,7 @@ Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua
 Source/Ledger/Tags.lua
+Source/Ledger/ListNames.lua
 Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Destroy.lua
@@ -129,6 +131,7 @@ Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
 Source/Recorder/MailExpiry.lua
 Source/Recorder/OtherGold.lua
+Source/Recorder/Services.lua
 Source/Recorder/MailSummary.lua
 Source/Recorder/Alerts.lua
 Source/Recorder/Capture.lua

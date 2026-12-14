@@ -55,8 +55,6 @@ T.LINES = {
     help = L["Its price at the other AH and the market value there, when both AHs have a price."], def = "off" },
   { key = "trendVol", group = "market", label = L["Trend and low supply"],
     help = L["Whether the price rose or fell over the last day, and a warning when few units are listed."], def = "shift" },
-  { key = "exact", group = "market", label = L["Price from another version (random-suffix gear)"],
-    help = L["A mark on a price borrowed from another version of the item, because this one has no data."], def = "shift" },
   { key = "sparks", group = "market", label = L["Price and volume sparklines"],
     help = L["Two small bar charts: the price and the volume over the period."], def = "off" },
   -- your trades
@@ -397,16 +395,6 @@ function T.OtherAHText(o)
   return row((ahName(o.ah):gsub("^%l", string.upper)), money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
 end
 function builders.otherAH(S) return T.OtherAHText(S.otherAH) end
-
--- "~ Price from another version" when Auctionator has no data for this exact link (S.exact == false,
--- History.IsExact); unknown (nil) and exact show nothing.
-T.EXACT_TEXT = L["~ Price from another version"]
-function T.ExactText(exact)
-  if exact ~= false then return nil end
-  return { text = C_LOW .. T.EXACT_TEXT .. C_END, right = lbl(L["(no Auctionator data for this suffix)"]) }
-end
-
-function builders.exact(S) return T.ExactText(S.exact) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
@@ -964,7 +952,7 @@ function T.DropsFor(itemID, now)
 end
 
 -- Output of the stats for an item in the shape the tooltip needs.
--- item = { itemID, name, link, flags (SellAdvisor.TooltipFlags) }, dbKey for the market side (nil = no market data).
+-- item = { itemID, name, link, vk (the link's version, nil for the item itself), flags (SellAdvisor.TooltipFlags) }, dbKey for the market side (nil = no market data).
 function T.Gather(item, dbKey, cfg, now)
   now = now or time()
   local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
@@ -973,7 +961,7 @@ function T.Gather(item, dbKey, cfg, now)
   local lines = cfg.lines
   if lines.postHint ~= "off" then extra.hint = IS.Hint(A.DB.Get(), item, now) end
   if lines.owned ~= "off" and item.itemID then
-    extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
+    extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now, item.vk)
   end
   if lines.disenchant ~= "off" and item.itemID and A.Modules.On("disenchant") then
     local d = IS.Destroy(item, now, T.DEAH(cfg))
@@ -993,12 +981,11 @@ function T.Gather(item, dbKey, cfg, now)
     extra.craft = T.CraftFor(A.DB.Get(), item.itemID)
   end
   if lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
-  if lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
+  if lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name, nil, item.vk) end
   if lines.market ~= "off" or lines.marketVolatility ~= "off" or lines.marketVolume ~= "off" then
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
-  if lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
   local db = A.DB.Get()
   -- a kept item, or one you hold no more than a Targets keep row asks for: read outside the stats cache, a mark shows at once
   local kept = item.itemID and (A.Kept.Is(db, item.itemID) or A.Targets.AtKeep(db, item.itemID, now))
@@ -1153,7 +1140,9 @@ function trackLifecycle(tooltip)
   pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil; mobSeen[self] = nil end)
 end
 
--- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
+-- { itemID, name, link, vk } of the item a tooltip shows, or nil; vk: the version of the link (History.VersionKey), nil
+-- for the item itself: a random-suffix version is an item of its own, with its own trade stats. data: the tooltip data
+-- when the caller has it.
 local function identify(tooltip, data)
   local id, link = data and data.id, data and data.hyperlink
   if not link and tooltip.GetItem then
@@ -1166,7 +1155,7 @@ local function identify(tooltip, data)
   if not id and not link then return nil end
   local name = link and U.NameFromLink(link)
   if not name and id and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
-  return { itemID = id, name = name, link = link }
+  return { itemID = id, name = name, link = link, vk = A.Versions.Key(link and A.History and A.History.VersionKey(link)) }
 end
 
 -- Where the tooltip's copy of the item is: "equipped", "bags" (bags or bank) or nil (not this character's: a

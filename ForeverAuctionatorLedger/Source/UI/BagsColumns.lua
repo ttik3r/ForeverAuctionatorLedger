@@ -12,8 +12,9 @@
 -- the price N days ago after the AH cut, over the units held (Market.HeldPrices). A "%" chip left of the window switch
 -- hides the % on the rows, the type and column headers, the headline and the Stash hover (the gold change stays) and
 -- gives its width to the names. In Stash a person chip left of the % chip hides the holder part of the "xN · holder"
--- tags the same way. settings.bagsView, bagsWindow, bagsNoPct and bagsNoNames keep the choices; the picked character
--- lasts until logout or /reload (each login opens on the character you play).
+-- tags the same way, and counts the characters not read yet instead of naming them. settings.bagsView, bagsWindow,
+-- bagsNoPct and bagsNoNames keep the choices; the picked character lasts until logout or /reload (each login opens on
+-- the character you play).
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
 -- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
 -- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
@@ -109,7 +110,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     table.sort(list)
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
-  tip:Hint("right", L["Shopping list, Watchlist, keep or ignore"])
+  tip:Hint("right", L["Ledger Shopping list, Watchlist, keep or ignore"])
   tip:Show()
 end
 
@@ -442,9 +443,8 @@ function UI.CreateBagsColumns(parent)
       local id = it.itemID
       if id then
         local key = M.LinkPriceKey(id, it.link)
-        -- both prices from one key: a version priced today against the item id's old price is a change that never was
+        -- both prices from one key, never another's: a version without a price of its own has no change
         local now = c.nowOf(key)
-        if not now and key ~= id then key, now = id, c.nowOf(id) end
         local before = now and c.thenOf(key, win)
         if now and before then w = { now = now * (it.count or 1), before = before * (it.count or 1) } end
         if now and not before then by.missing = (by.missing or 0) + 1 end
@@ -537,7 +537,12 @@ function UI.CreateBagsColumns(parent)
         local who = I.ShortName(c.char, c.chars)
         return out, LOC_UNREAD[action]:format(who)
       end
-      if not c.char and unread[1] then out[1] = { note = L["Not read yet: %s"]:format(names(unread, c.chars)) } end
+      if not c.char and unread[1] then
+        -- the person chip off hides the names here too: a count instead
+        local note = self:Names() and L["Not read yet: %s"]:format(names(unread, c.chars))
+          or #unread == 1 and L["Not read yet: 1 character"] or L["Not read yet: %d characters"]:format(#unread)
+        out[1] = { note = note }
+      end
       if cd.count == 0 then
         if not out[1] then return out, LOC_EMPTY[action] end
         out[2] = { note = LOC_EMPTY[action] }
@@ -645,7 +650,7 @@ function UI.CreateBagsColumns(parent)
         if not col.noPct and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
       else
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
-        r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
+        r.amount:SetText(U.CoinsShort(it.total))
         if not col.noPct then
           local w = sellWin(it, win)
           r.pct:SetText(w and pctText(pctOf(w)) or (it.itemID and it.total > 0 and S.Color("-", "dim")) or "")

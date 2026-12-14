@@ -4,7 +4,7 @@
 -- Account-wide, outside settings (neither Reset touches it), in backups and the export string. Nothing is mirrored to
 -- Auctionator any more: the Shopping list window's Search on AH button starts a temporary Auctionator search with every
 -- entry (S.Terms, History.SearchAdvanced). The old permanent Auctionator list "Ledger Shopping" is deleted once
--- (S.CleanupMirror, db.shoppingMirrorGone). The Targets list ("Ledger Targets") is a different list; the two never mix.
+-- (S.CleanupMirror, db.shoppingMirrorGone). The Targets list ("(FAL) Targets") is a different list; the two never mix.
 -- Nothing here buys or posts. An item is searched by its exact name with no price cap.
 local A = AHLedger
 local L = A.L
@@ -51,6 +51,13 @@ function S.Qty(e)
   local q = type(e) == "table" and tonumber(e.qty)
   if not q then return 1 end
   return math.max(1, math.min(S.MAX_QTY, math.floor(q)))
+end
+
+-- How many items to buy in all: the sum of the entries' quantities (what the main window's badge shows).
+function S.TotalQty(db)
+  local n = 0
+  for _, e in ipairs(store(db)) do n = n + S.Qty(e) end
+  return n
 end
 
 -- The terms of Auctionator's temporary search (Auctionator.API.v1.MultiSearchAdvanced): one per entry with a loaded name,
@@ -134,15 +141,10 @@ function S.WasSent(db, listName)
   return type(db.shoppingSent) == "table" and db.shoppingSent[listName] == true
 end
 
--- Is it the name of a list the Ledger fills on its own (the old Ledger Shopping, Targets, Crafts, Disenchant, Vendor, Craft
--- Vendor, Level up, the AH panel's "Ledger")? S.SendList never takes one of those.
+-- Is it the name of a list the Ledger fills on its own (A.ListNames, the old Ledger Shopping mirror)? S.SendList never
+-- takes one of those.
 function S.OwnList(listName)
-  if listName == S.LIST_NAME then return true end
-  for _, key in ipairs({ "Targets", "Crafting", "DEDeals", "LevelUp", "VendorDeals" }) do
-    local m = A[key]
-    if m and (listName == m.LIST_NAME or listName == m.CRAFT_LIST_NAME) then return true end
-  end
-  return A.UI ~= nil and listName == A.UI.AH_LIST_NAME
+  return listName == S.LIST_NAME or A.ListNames.IsOurs(listName)
 end
 
 -- Is a push waiting for the Auction House to close?
@@ -179,7 +181,7 @@ end
 -- Puts the item on the list. name: its exact name (nil: the client's name for it). Returns true (added) or false (it was
 -- on it already); nil and a reason when the item has no name yet.
 function S.Add(db, itemID, name)
-  if type(itemID) ~= "number" then return nil, L["nothing to put on a Shopping list for %s"]:format(L["this row"]) end
+  if type(itemID) ~= "number" then return nil, L["nothing to put on the Ledger Shopping list for %s"]:format(L["this row"]) end
   if indexOf(db, itemID) then return false end
   name = name or A.Market.NameOf(itemID)
   if type(name) ~= "string" or name == "" then return nil, L["name not loaded yet"] end

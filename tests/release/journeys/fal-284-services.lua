@@ -1,4 +1,4 @@
--- The Services helper on the Helpers tab (FAL-284): tips tied to a service, the enchant price list with the player's
+-- The Services helper on the Services tab (FAL-284): tips tied to a service, the enchant price list with the player's
 -- own tip, and Post to Trade, one message per press, only to the Trade channel.
 
 -- The row of a window list (a Lists.lua list: row.data is the row's data) matching pred, or nil.
@@ -44,19 +44,24 @@ return {
       if C_ChatInfo then C_ChatInfo.SendChatMessage = record end
     end)
 
-    P.step("Services in the Helpers switch: the tips of the week")
+    P.step("Overview in the Services row: the tips of the week")
     P.open("helpers")
     local hp = view.pages.helpers
-    P.click(hp.switch.services)
     local sv = hp.instances.services
-    if not P.expect(sv and sv.frame:IsVisible() and hp.switch.services.selected, "the switch shows the Services helper") then return end
+    P.click(sv.pageTabs.overview)
+    if not P.expect(sv and sv.frame:IsVisible() and sv.pageTabs.overview.selected, "the row shows Overview") then return end
     P.choose(view.rangeDrop, "7 days")
     P.eq(tile(P, sv, 1), coins(P, 30000), "Tips earned: the portal and the enchant")
     P.eq(tile(P, sv, 2), coins(P, 15000), "the average tip")
     P.eq(tile(P, sv, 3), "Bob", "the best customer")
-    P.eq(tile(P, sv, 4), coins(P, 4000), "No service: the trade with nothing tied to it")
+    P.eq(#sv.tiles, 3, "three cards, none for trades with no service")
     P.expect(rowOf(P, sv.feed, function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
-    P.expect(rowOf(P, sv.services, function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
+    P.expect(rowOf(P, sv.services, function(d) return d.id == "portal" and d.label == "Portals" and d.times == 1 end),
+      "Overview's Service list has Portals")
+
+    P.step("the Enchanting page: the enchant price list")
+    P.click(sv.pageTabs.enchant)
+    P.eq(tile(P, sv, 1), coins(P, 20000), "Tips earned: the enchant")
     local ench = rowOf(P, sv.enchants, function(d) return d.spellID == 7443 end)
     if not P.expect(ench, "the enchant the player knows is in the price list") then return end
     P.eq(ench.data.mats, 300, "its materials at today's price")
@@ -65,7 +70,7 @@ return {
     local help = P.hover(hp.helpButton)
     P.expect(help and help:find("Charge = mats now + your tip", 1, true) and help:find("message per press", 1, true),
       "the (?) beside Pop out explains the charge and the posting", help)
-    P.expect(not hp.actions.services, "Services has no action button on the switch row")
+    P.expect(not (hp.actionButton and hp.actionButton:IsShown()), "Services has no action button on the top row")
     P.unhover()
 
     P.step("the player types their own tip: the charge follows")
@@ -96,10 +101,11 @@ return {
     P.click(sv.postButton)
     P.eq(#sent, 1, "no Trade channel: nothing is sent")
 
-    P.step("Pop out shows the same tips in the Services window")
+    P.step("Pop out opens the Services window on the page picked")
     P.click(hp.popButton)
     local hw = A.UI.HelperWindow("services")
-    P.expect(hw and hw:IsShown() and hw.inst and tile(P, hw.inst, 1) == coins(P, 30000), "the Services window shows the tab's tips")
+    P.expect(hw and hw:IsShown() and hw.inst and hw.inst.page == "enchant" and tile(P, hw.inst, 1) == coins(P, 20000),
+      "the Services window shows Enchanting's tips")
     P.escape()
   end,
 }

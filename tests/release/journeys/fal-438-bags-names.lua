@@ -1,5 +1,6 @@
 -- Bags > Stash: the person chip hides the holder part of each row's "x40 · 2 characters" tag, keeps the count, gives
--- the item names the room, keeps the holders in the hover, is saved across a /reload, and brings the names back.
+-- the item names the room, keeps the holders in the hover, is saved across a /reload, and brings the names back. The
+-- Not read yet note over the Bank and Mail columns counts the characters while the names are hidden (FAL-532).
 local LINEN, WOOL = 2589, 2592
 
 local function plain(s)
@@ -48,7 +49,7 @@ end
 return {
   name = "fal-438-bags-names",
   title = "A player hides the holder names on the Bags Stash rows with the person chip and brings them back",
-  covers = { "fal-438-bags-names" },
+  covers = { "fal-438-bags-names", "fal-532-bags-unread-names" },
   features = { "Selling" },
   boot = { pro = false },
   phases = {
@@ -73,6 +74,7 @@ return {
       local linen, wool = rowOf(bags, LINEN), rowOf(bags, WOOL)
       P.eq(plain(linen.tag:GetText()), "x40 · 2 characters", "Linen names both holders")
       P.eq(plain(wool.tag:GetText()), "x5 · " .. myName, "Wool names its holder")
+      P.see("Not read yet: Goldbank", "the Bank column names the character whose bank was never read")
       local nameW = wool.name:GetWidth()
 
       P.step("hide the names with the chip")
@@ -83,6 +85,8 @@ return {
       P.eq(plain(linen.tag:GetText()), "x40", "Linen keeps its count and loses the holder")
       P.eq(plain(wool.tag:GetText()), "x5", "Wool keeps its count and loses the holder")
       P.expect(wool.name:GetWidth() > nameW, "the item name gets the freed room", nameW .. " -> " .. wool.name:GetWidth())
+      P.see("Not read yet: 1 character", "the Bank column counts the unread character instead")
+      P.notSee("Goldbank", "no character name is left on the page")
       P.look("bags stash without the holder names")
 
       P.step("the hover still lists who holds each item")
@@ -112,6 +116,7 @@ return {
       P.eq(A.UI.Settings().bagsNoNames, nil, "showing the names is the default and is not saved")
       linen = rowOf(bc.cols[1], LINEN)
       P.eq(plain(linen.tag:GetText()), "x40 · 2 characters", "Linen names its holders again")
+      P.see("Not read yet: Goldbank", "the Bank column names the unread character again")
     end,
   },
 }

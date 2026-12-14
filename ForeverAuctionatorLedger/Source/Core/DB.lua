@@ -47,6 +47,8 @@ local function defaults()
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     canDE = {},        -- [char] = true/false: knows Disenchanting, see Ledger/SellAdvisor
     classes = {},      -- [char] = class file ("MAGE"), recorded at login: names in class colours, see Recorder/Gold
+    serviceSpells = {}, -- [char][spellID] = true: the conjure, portal, summon and Pick Lock spells it knows, see Recorder/Services
+    lockpicking = {},  -- [char] = Lockpicking skill of a character that knows Pick Lock, see Recorder/Services
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
@@ -54,7 +56,7 @@ local function defaults()
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
     ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
-    shopping = {},     -- { { itemID, name, qty } }: the shopping list, see Ledger/Shopping
+    shopping = {},     -- { { itemID, name, qty } }: the Ledger Shopping list, see Ledger/Shopping
     -- shoppingMirrorGone = true: the old Auctionator list "Ledger Shopping" has been deleted (once), see Ledger/Shopping
     -- shoppingPending = true: that list is the Ledger's (written before FAL-373) and its delete has not run yet, see Ledger/Shopping
     -- shoppingLists = { [list name] = specs }: other Auctionator lists (a Market watch group) whose push waits the same way
@@ -110,7 +112,7 @@ end
 -- A line split into several keys (the market's volatility and volume, the rate's speed and stop, the AH lowest line that
 -- became a sub-row of the market value) gives each part the new default when its parent was untouched, else the parent's mode.
 local TOOLTIP_V1 = {
-  keys = { disenchant = { old = "shift", new = "always" }, exact = { old = "always", new = "shift" } },
+  keys = { disenchant = { old = "shift", new = "always" } },
   split = {
     marketVolume = { "market", "always" }, marketVolatility = { "market", "always" },
     rateSpeed = { "rate", "always" }, rateStop = { "rate", "always" }, marketLowest = { "ahLowest", "shift" },
@@ -132,6 +134,7 @@ DB.TOOLTIP_LINES_V = 2 -- the mark a fresh settings.tooltip gets (T.Config): it 
 local function migrateTooltipLines(s)
   local t = s.tooltip
   if type(t) ~= "table" then s.tooltip = { linesV = DB.TOOLTIP_LINES_V }; return end -- a fresh table (new profile, reset)
+  if type(t.lines) == "table" then t.lines.exact = nil end -- the removed "price from another version" line (FAL-539)
   if t.linesV == DB.TOOLTIP_LINES_V then return end
   local lines = type(t.lines) == "table" and t.lines or nil
   if not t.linesV and lines then
@@ -466,6 +469,8 @@ function DB.RepairKeys(db)
   merge("owned", newerSnapshot)
   merge("canDE", eitherTrue)
   merge("classes", eitherTrue)
+  merge("serviceSpells", unionTrue)
+  merge("lockpicking", laterTime) -- the higher skill
   merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
@@ -552,6 +557,7 @@ function DB.MigrateRuleset(db)
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
   rename("canDE", eitherTrue); rename("classes", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
+  rename("serviceSpells", unionTrue); rename("lockpicking", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
   rename("reputation", byDayMax)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
@@ -869,6 +875,10 @@ local STEPS = {
   -- FAL-306: linked sales recorded at their mail time move back to their auction's end, once (Relink clamps the
   -- sales it links itself, so a relink run after this mark needs no rerun of it)
   { "saleClamp", function(db) A.Match.ClampSales(db) end },
+  -- FAL-540: the version of the item each trade record trades (Ledger/Versions), filled by a pass a little later: the
+  -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
+  -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
+  { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
 }
 
 function DB.Remigrate(db)
@@ -896,6 +906,8 @@ local function migrate(db, from, init)
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
+  if type(db.serviceSpells) ~= "table" then db.serviceSpells = {} end -- service spells each character knows (Services)
+  if type(db.lockpicking) ~= "table" then db.lockpicking = {} end -- each rogue's Lockpicking skill (Services)
   if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
   if type(db.reputation) ~= "table" then db.reputation = {} end -- standings with the factions recipes need (recipe sources)
   if type(db.placePoints) ~= "table" then db.placePoints = {} end -- map points of the Farming places (Ledger/PlacePoints)
@@ -903,7 +915,7 @@ local function migrate(db, from, init)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
   if type(db.ignoredItems) ~= "table" then db.ignoredItems = {} end -- items left out of every list (Ledger/IgnoredItems)
-  if type(db.shopping) ~= "table" then db.shopping = {} end -- the shopping list (Ledger/Shopping)
+  if type(db.shopping) ~= "table" then db.shopping = {} end -- the Ledger Shopping list (Ledger/Shopping)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
@@ -1054,8 +1066,8 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
-    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -1178,12 +1190,13 @@ function DB.NextId()
   return id
 end
 
--- Stamp the fields every record carries.
+-- Stamp the fields every record carries, and the version of the item an item record trades (Ledger/Versions).
 function DB.Stamp(rec, t)
   rec.id = DB.NextId()
   rec.char = rec.char or A.Util.Char()
   rec.house = rec.house or A.Util.House()
   rec.t = rec.t or t or time()
+  if A.Versions then A.Versions.Stamp(rec, AHLEDGER_DB) end
   return rec
 end
 
@@ -1213,6 +1226,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.classes = old.classes or AHLEDGER_DB.classes
+  AHLEDGER_DB.serviceSpells = old.serviceSpells or AHLEDGER_DB.serviceSpells
+  AHLEDGER_DB.lockpicking = old.lockpicking or AHLEDGER_DB.lockpicking
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
@@ -1223,6 +1238,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.shoppingPending = old.shoppingPending
   AHLEDGER_DB.shoppingLists = old.shoppingLists
   AHLEDGER_DB.shoppingSent = old.shoppingSent
+  AHLEDGER_DB.listsRenamed = old.listsRenamed
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart
