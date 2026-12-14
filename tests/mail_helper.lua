@@ -73,6 +73,16 @@ return function(A, eq, fresh, NOW)
   eq(ids(MH.Scan().routes[1].items), "101,7005", "a miner's goes with the AH items")
   bag[5], best[7005] = nil, nil
   GetProfessions, GetProfessionInfo = oldGP, oldGPI
+  -- an item Polestar says a quest or guide step needs stays in the bags too (FAL-499)
+  do
+    local savedP = Polestar
+    bag[5], best[108] = { id = 108, name = "Gnoll Paw" }, "ah"
+    Polestar = { API = { version = 1, IsItemNeeded = function(id) return id == 108 end } }
+    eq(ids(MH.Scan().routes[1].items), "101", "an item Polestar needs is not mailed with the AH items")
+    Polestar = nil
+    eq(ids(MH.Scan().routes[1].items), "101,108", "without Polestar it goes with them")
+    bag[5], best[108], Polestar = nil, nil, savedP
+  end
   -- an item marked Keep and one held for Targets never go (FAL-312); the rest route as before
   bag[5], bag[6], bag[7] = { id = 105, name = "Kept Silk" }, { id = 106, name = "Held Silk", count = 3 }, { id = 107, name = "Free Silk" }
   bag[8] = { id = 106, name = "Held Silk", count = 2 }
@@ -148,7 +158,7 @@ return function(A, eq, fresh, NOW)
   SA.Evaluate = function(e) return { best = e.itemID == 300 and "de" or "ah" } end
   s = MH.Scan()
   local text, act = MH.Line(1, s)
-  eq(plain(text), "Pick an alt for AH items", "no alt: the line asks for one")
+  eq(plain(text), "Pick an alt for AH", "no alt: the line asks for one")
   eq(act, "alt", "no alt: a click opens the settings")
   MH.SetAlt(1, "Goldbank"); MH.SetAlt(2, "Dustmancer")
   text, act = MH.Line(1, s)
@@ -166,13 +176,13 @@ return function(A, eq, fresh, NOW)
   for _, k in ipairs(used) do attach[#attach + 1] = "Cloth" end
   s = MH.Scan()
   text, act = MH.Line(1, s)
-  eq(plain(text), "12 of 14 AH items attached, press Send", "after the fill")
+  eq(plain(text), "12 of 14 AH items attached", "after the fill")
   eq(plain((MH.Label(1, s))), "12/14 AH attached", "the short attached label")
   eq(act, nil, "a full mail: nothing more to attach")
   bag = { { id = 213, name = "Cloth 13" } }
-  eq(plain((MH.Label(2, MH.Scan()))), "None to Disenchant", "the short empty label")
+  eq(plain((MH.Label(2, MH.Scan()))), "No Disenchant items", "the short empty label")
   bag = { { id = 300, name = "Bracers" } }
-  eq(plain((MH.Label(1, MH.Scan()))), "None for AH", "the short empty AH label")
+  eq(plain((MH.Label(1, MH.Scan()))), "No AH items", "the short empty AH label")
   MH.SetAlt(2, "Hero")
   eq(plain((MH.Label(2, MH.Scan()))), "Can't send to self", "the alt is the character playing")
   eq(select(2, MH.Line(2, MH.Scan())), nil, "a click does nothing on the alt itself")
@@ -259,7 +269,7 @@ return function(A, eq, fresh, NOW)
   eq(MH.ClassName("Goldbank"), "Goldbank", "no class colour table: plain")
   rawset(_G, "RAID_CLASS_COLORS", rawCC); rawset(_G, "UnitClass", rawUC)
 
-  -- Gold only (FAL-283): one press takes the gold of every mail without C.O.D., one mail at a time, highest index
+  -- Take gold (FAL-283): one press takes the gold of every mail without C.O.D., one mail at a time, highest index
   -- first; items, letters and C.O.D. mail stay in the inbox. The next take waits for the server's answer.
   fresh()
   local rawG = { GetInboxNumItems = rawget(_G, "GetInboxNumItems"), GetInboxHeaderInfo = rawget(_G, "GetInboxHeaderInfo"),

@@ -198,26 +198,21 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local filters, status = {}, {}
-    local short = L["Items under the vendor price. Shift-click: %s."]:format(L["add to a shopping list"])
     if VD.GearOn() then
       filters[#filters + 1] = L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
     end
     local min = A.Market.MinDealProfit()
     if min > 0 then filters[#filters + 1] = L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     if (st.stale or 0) > 0 then
-      status[#status + 1] = L["Not enough data for %d more: seen over a day ago. Scan the AH."]:format(st.stale)
-      short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(st.stale)
+      status[#status + 1] = L["%d need a scan"]:format(st.stale)
     end
     if (st.loading or 0) > 0 then
-      local more = (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
-      status[#status + 1] = more
-      short = short .. " " .. more
+      status[#status + 1] = L["Loading %d…"]:format(st.loading)
     end
-    if st.pending then status[#status + 1] = PENDING; short = short .. " " .. PENDING end
+    if st.pending then status[#status + 1] = PENDING end
     if st.failed then
       local note = #rows > 0 and A.DEDeals.STALE or A.DEDeals.FAILED
       status[#status + 1] = note
-      short = short .. " " .. note
     end
     local spec = {
       title = L["Vendor"],
@@ -235,7 +230,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         } },
       },
     }
-    return spec, short
+    return spec
   end
 
   function obj:RefreshCraft()
@@ -247,16 +242,11 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
     if min > 0 then filters[1] = L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
-    local short = L["Recipes that pay off at a vendor. Shift-click a row: its materials on the shopping list."]
     if (st.noData or 0) > 0 then
-      local more = L["Not enough data for %d more (scan the AH)."]:format(st.noData)
-      status[#status + 1] = more
-      short = short .. " " .. more
+      status[#status + 1] = L["%d need a scan"]:format(st.noData)
     end
     if (st.loading or 0) > 0 then
-      local more = (st.loading == 1 and L["%d more product is loading."] or L["%d more products are loading."]):format(st.loading)
-      status[#status + 1] = more
-      short = short .. " " .. more
+      status[#status + 1] = L["Loading %d…"]:format(st.loading)
     end
     local spec = {
       title = L["Vendor"],
@@ -274,7 +264,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         } },
       },
     }
-    return spec, short
+    return spec
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while
@@ -286,8 +276,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     local function go()
       refreshPending = false
       if obj.frame:IsVisible() and VD.InfoVersion() ~= obj.infoVersion then
-        local text, short = obj:Refresh()
-        if obj.onMessage then obj.onMessage(text, short) end
+        if obj.onMessage then obj.onMessage(obj:Refresh()) end
       end
     end
     if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end

@@ -71,20 +71,28 @@ local function unitValue(P, id)
   return v and v.value
 end
 
+-- A Ledger row is its grey label at the left and its value at the right: one tooltip line, the two joined by two spaces.
+local function hasRow(P, label, value)
+  local want = P.Ids.plain(label .. "  " .. value)
+  for _, l in ipairs(lines(P)) do
+    if l == want then return true end
+  end
+  return false
+end
+
 -- What the block shows for the item, once, per unit, with the Auction line before it: asserts on the tooltip now.
-local function blockIsThere(P, id, what)
+-- The volume (and the rest of the market rows) wait for Shift; `shift` says whether it is held.
+local function blockIsThere(P, id, what, shift)
   local tip = P.tooltip() or ""
   local value = unitValue(P, id)
   P.expect(value, what .. ": the item has a market value to show")
   P.eq(count(P, "Ledger"), 1, what .. ": the Ledger block is on the tooltip once")
   P.eq(count(P, "Market value"), 1, what .. ": the market value shows once")
-  P.eq(count(P, "/day"), 1, what .. ": the daily volume shows once")
+  P.eq(count(P, "/day"), shift and 1 or 0, what .. (shift and ": the daily volume shows once" or ": the daily volume waits for Shift"))
   P.eq(count(P, "Sell chance"), 1, what .. ": the sell chance shows once")
   if value then
-    local unit = P.Ids.plain("Market value " .. P.A.Util.CoinsShort(value))
-    local crafted = P.Ids.plain("Market value " .. P.A.Util.CoinsShort(value * MADE))
-    P.expect(tip:find(unit, 1, true), what .. ": the market value is the price of one unit", tip)
-    P.expect(not tip:find(crafted, 1, true), what .. ": the market value is not multiplied by what one craft makes", tip)
+    P.expect(hasRow(P, "Market value", P.A.Util.CoinsShort(value)), what .. ": the market value is the price of one unit", tip)
+    P.expect(not hasRow(P, "Market value", P.A.Util.CoinsShort(value * MADE)), what .. ": the market value is not multiplied by what one craft makes", tip)
   end
   P.expect(count(P, "Auction value") == 1, what .. ": Auctionator's price for the whole craft stays on the tooltip", tip)
   local ledgerAt, auctionAt
@@ -123,13 +131,13 @@ return {
       P.step("hold Shift over the crafted item")
       P.press("hold Shift", PG.setMods, true, false, false)
       P.wait(1)
-      blockIsThere(P, POTION, "with Shift held")
+      blockIsThere(P, POTION, "with Shift held", true)
       P.expect(count(P, "Post near") == 1, "the Post near line shows while Shift is held", P.tooltip())
       P.expect(count(P, "Owned") == 1, "the Owned line shows while Shift is held", P.tooltip())
       P.expect(count(P, "Hold Shift for more") == 0, "the hint to hold Shift goes while Shift is held", P.tooltip())
       P.look("profession tooltip with Shift", { GameTooltip })
       P.wait(10)
-      blockIsThere(P, POTION, "with Shift held for many frames")
+      blockIsThere(P, POTION, "with Shift held for many frames", true)
       P.eq(count(P, "Post near"), 1, "the Shift lines show once after many frames")
 
       P.step("release Shift")
