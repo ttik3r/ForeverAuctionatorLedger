@@ -296,6 +296,57 @@ function H.VersionKey(link)
   return okB and bk or nil
 end
 
+local function isGear(itemID)
+  local classID = select(6, C_Item.GetItemInfoInstant(itemID))
+  return classID ~= nil and Auctionator.Utilities.IsEquipment(classID)
+end
+
+-- Whether an item is gear (Auctionator's equipment classes), the only items with random-suffix versions. False when
+-- Auctionator or the client can't say.
+function H.IsGear(itemID)
+  local ok, g = pcall(isGear, itemID)
+  return ok and g or false
+end
+
+local function suffixKey(itemID, name)
+  local U = Auctionator.Utilities
+  if type(U.SuffixLabels) ~= "table" or not isGear(itemID) then return false end
+  -- the suffix Auctionator would read: the words after the item's name, " of ..." on
+  local label
+  for _, l in ipairs(U.SuffixLabels) do
+    if #name > #l + 1 and name:sub(-#l - 1) == " " .. l and (not label or #l > #label) then label = l end
+  end
+  if not label then return false end
+  local base = C_Item.GetItemNameByID(itemID)
+  local toLabel = type(U.SuffixesToLabel) == "table" and U.SuffixesToLabel or nil
+  if not (base and toLabel and next(toLabel)) then return nil end
+  if name ~= base .. " " .. label then return false end
+  local index = toLabel[label]
+  if not index then return nil end
+  return "gr:" .. itemID .. ":" .. tostring(index)
+end
+
+-- Auctionator's key for random-suffix gear by its name, the rule its Forever keys follow: the suffix after the item's
+-- own name ("of the Owl") through Utilities.SuffixesToLabel. "gr:<id>:<index>"; false for an item that is no
+-- random-suffix version (not gear, no suffix at the end of its name, or the name is the item's own); nil while it can't
+-- tell yet: the item's own name not loaded, or Auctionator's suffix table not built. For records that keep a name but
+-- no link the client can read the suffix from.
+function H.SuffixKey(itemID, name)
+  if type(itemID) ~= "number" or type(name) ~= "string" then return false end
+  local ok, k = pcall(suffixKey, itemID, name)
+  if ok then return k end
+  return false
+end
+
+-- The suffix text of a version key "gr:<id>:<index>" ("of the Owl", Utilities.SuffixLabels), nil for a key it can't read.
+-- For rows that hold only the key (stock without a trade record); a version's name is the item's name and this label.
+function H.VersionLabel(vk)
+  local index = type(vk) == "string" and vk:match("^gr:%d+:(%d+)$")
+  local U = Auctionator and Auctionator.Utilities
+  local label = index and type(U) == "table" and type(U.SuffixLabels) == "table" and U.SuffixLabels[tonumber(index)]
+  return type(label) == "string" and label or nil
+end
+
 -- The key to price one version of an item by: vkey (H.VersionKey) when given, whether or not Auctionator has prices for
 -- it; else the item id's key. A version without prices of its own has none: the item id's key holds the cheapest listing
 -- of any version, which never stands in for it.

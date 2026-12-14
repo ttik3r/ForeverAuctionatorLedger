@@ -10576,8 +10576,9 @@ PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
 checkNoErrors("end")
 
--- FAL-358: held random-suffix gear is valued per suffix. A bag holding a Bear copy (its own price 50000) and a plain
--- copy (the item id's 520) shows on Stats > Capital at the Bear's value plus the item id's, not twice the item id's.
+-- FAL-358, FAL-540: held random-suffix gear is valued per suffix, each version an item of its own. A bag holding a Bear
+-- copy (its own price 50000) and a plain copy (the item id's 520) shows on Stats > Capital as two rows: the Bear at the
+-- Bear's value, the plain item at the item id's.
 do
   local ID, GR = 7455, "gr:7455:7"
   local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
@@ -10617,20 +10618,24 @@ do
   click(sp.rows.capital, "suffix stock: Stats > Capital"); tickSeconds(0.3); checkNoErrors("suffix stock capital")
   local cs = sp.sections.capital
   local net = function(k) return A.Market.HeldValue(k, time()) or 0 end
-  local want = net(GR) + net(tostring(ID))
-  check(want > 2 * net(tostring(ID)), "suffix stock: the Bear's value should be above the item id's")
-  local r = cs.itemList:ScrollTo(function(d) return d.itemID == ID end); tickSeconds(0.1)
-  check(r and r.held == 2 and r.value == want, string.format("suffix stock: Capital row wants 2 held worth %s, got %s held worth %s",
-    tostring(want), tostring(r and r.held), tostring(r and r.value)))
-  local row = rowWhere(function(d) return d.itemID == ID end)
-  check(row, "suffix stock: no Capital row frame for the Bear's item")
+  check(net(GR) > 2 * net(tostring(ID)), "suffix stock: the Bear's value should be above the item id's")
+  local r = cs.itemList:ScrollTo(function(d) return d.vk == GR end); tickSeconds(0.1)
+  check(r and r.itemID == ID and r.held == 1 and r.value == net(GR), string.format(
+    "suffix stock: the Bear's Capital row wants 1 held worth %s, got %s held worth %s",
+    tostring(net(GR)), tostring(r and r.held), tostring(r and r.value)))
+  local row = rowWhere(function(d) return d.vk == GR end)
+  check(row, "suffix stock: no Capital row frame for the Bear")
   local shown = false
   if row then
     for i, col in ipairs(cs.itemList.columns) do
-      if col.key == "value" and row.cells[i] and (row.cells[i].fs:GetText() or ""):find(A.Util.CoinsUnit(want), 1, true) then shown = true end
+      if col.key == "value" and row.cells[i] and (row.cells[i].fs:GetText() or ""):find(A.Util.CoinsUnit(net(GR)), 1, true) then shown = true end
     end
   end
-  check(shown, "suffix stock: the Capital row does not show the per-suffix value " .. A.Util.CoinsUnit(want))
+  check(shown, "suffix stock: the Bear's Capital row does not show its own value " .. A.Util.CoinsUnit(net(GR)))
+  local p = cs.itemList:ScrollTo(function(d) return d.itemID == ID and not d.vk end); tickSeconds(0.1)
+  check(p and p.held == 1 and p.value == net(tostring(ID)), string.format(
+    "suffix stock: the plain item's Capital row wants 1 held worth %s, got %s held worth %s",
+    tostring(net(tostring(ID))), tostring(p and p.held), tostring(p and p.value)))
   C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
   adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
   A.History.Bump(); A.ItemStats.Invalidate()

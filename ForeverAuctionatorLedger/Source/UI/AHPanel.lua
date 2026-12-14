@@ -686,8 +686,8 @@ local function adviceText(db, now, item, market)
   local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
   local hours = V.DURATION_HOURS[duration]
   local deposit = (ctx.ah == A.Util.AH() and A.Util.GameDeposit(item.itemID, duration)) or V.Deposit(learned, vendor, duration, ctx.ah)
-  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
-    market = market, deposit = deposit, cut = ctx.cut })
+  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours,
+    ah = ctx.ah, vk = item.vk }), market = market, deposit = deposit, cut = ctx.cut })
   if not adv then return nil end
   local lines = { A.L["%sPer %dh post: sell chance · net|r"]:format( GREY, hours) }
   for _, p in ipairs(adv.points) do
@@ -703,7 +703,10 @@ end
 local function updateHint(f, db, now, char, extra)
   local text, advice
   if selected and selected.itemID then
-    local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
+    local name = nameOf(selected)
+    -- a random-suffix version is an item of its own (FAL-540): its hint, sell chance and price points read its trades
+    local vk = A.Versions.Of({ itemID = selected.itemID, link = selected.link, itemName = name }) or nil
+    local item = { itemID = selected.itemID, link = selected.link, name = name, vk = vk }
     local market = homePrice(selected.itemID, selected.link)
     local ok, h = pcall(A.ItemStats.Hint, db, item, now)
     if ok and h then text = hintText(h, market)

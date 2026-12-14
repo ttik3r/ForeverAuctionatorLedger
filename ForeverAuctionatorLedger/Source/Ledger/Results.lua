@@ -84,14 +84,16 @@ local function newExtra()
   return { short = split(), long = split(), under = split(), above = split(), fees = 0, depSum = 0, depQty = 0 }
 end
 
+-- The item a record trades: its version's key (rec.vk) for a random-suffix version of gear, else its id, else its name
+-- ("n:<name>").
 local function recKey(r)
-  local id = r.itemID or U.ItemIDFromLink(r.link)
+  local id = r.vk or r.itemID or U.ItemIDFromLink(r.link)
   if id then return id end
   return r.itemName and ("n:" .. r.itemName) or nil
 end
 
--- Per item key (id, or "n:<name>" for records without one): units sold and failed by posting duration and by
--- the posting price against the market at post time, cancel fees and the deposit per unit posted.
+-- Per item key (the version's key or id, or "n:<name>" for records without one): units sold and failed by posting
+-- duration and by the posting price against the market at post time, cancel fees and the deposit per unit posted.
 local function extras(view, sales, fails, posts)
   local by = {}
   local function get(r)
@@ -137,9 +139,9 @@ local function extras(view, sales, fails, posts)
   return by
 end
 
--- The extras of a Query.Items row: its id group plus the records of its name that carry no id.
+-- The extras of a Query.Items row: its version's or id's group plus the records of its name that carry no id.
 local function extrasOf(by, it)
-  local a = it.itemID and by[it.itemID]
+  local a = (it.vk or it.itemID) and by[it.vk or it.itemID]
   local b = it.itemName and by["n:" .. it.itemName]
   local out = newExtra()
   for _, e in ipairs({ a or false, b or false }) do
@@ -221,18 +223,15 @@ end
 
 -- ## Aging stock -------------------------------------------------------------------------------------------
 
--- Units held per item id for char (nil = every character not ignored): bags, bank, mail and open auctions. Second
--- result: the units of versions with a price of their own, { [itemID] = { [priceKey] = n } } (Inventory.Split).
+-- Units held per price key for char (nil = every character not ignored): bags, bank, mail and open auctions. A key is
+-- the item id for the item itself and the version's key for a random-suffix version, an item of its own (Inventory.Split).
+-- Second result: the item id of each key.
 local function heldMap(db, char, now)
-  local held, vers = {}, {}
+  local held, idOf = {}, {}
   local I = A.Inventory
   local function add(key, n, id)
-    held[id] = (held[id] or 0) + n
-    if key ~= id then
-      local v = vers[id] or {}
-      vers[id] = v
-      v[key] = (v[key] or 0) + n
-    end
+    held[key] = (held[key] or 0) + n
+    idOf[key] = id
   end
   local function addAll(m, v) for id, n in pairs(m or {}) do I.Split(id, n, v and v[id], add) end end
   for c, inv in pairs(db.inv or {}) do
@@ -244,7 +243,15 @@ local function heldMap(db, char, now)
   for c, m in pairs(listed) do
     if (char and c == char) or (not char and not Q.IsIgnored(c)) then addAll(m, listedVers[c]) end
   end
-  return held, vers
+  return held, idOf
+end
+
+-- The name of a random-suffix version: the item's name and the suffix label of the version's key "gr:<id>:<index>"
+-- (History.VersionLabel); the item's own name for a key it can't read. For rows that hold only a key.
+function RS.VersionName(base, vk)
+  local label = A.History and A.History.VersionLabel(vk)
+  if base and label then return base .. " " .. label end
+  return base
 end
 
 local function bucketOf(age)
@@ -255,11 +262,11 @@ end
 
 -- Open flip lots and held stock older than RS.AGE_DAYS. Held units beyond the open lots are taken as the newest
 -- recorded crafts and loot of the item (sales use the oldest first, so what is left is the newest); units no
--- record explains have no age (unknownQty). Random-suffix gear is priced per version: a lot at its link's, held units
--- at the versions the snapshots hold, a loot record's own version first, else units without a version of their own
--- first. opts: { valueOf(key) (the item id, or a version's own price key: Market.PriceKey), priceFn (reagent
+-- record explains have no age (unknownQty). Random-suffix gear is an item per version: each version has rows of its
+-- own (vk), valued at its own price, from the lots and loot records of its version and the units the snapshots hold
+-- of it. opts: { valueOf(key) (the item id, or a version's own price key: Market.PriceKey), priceFn (reagent
 -- prices), nameOf }.
--- Returns { rows = { { itemID, itemName, link, qty, cost, value (nil unpriced), age (oldest), sources } most
+-- Returns { rows = { { itemID, vk, itemName, link, qty, cost, value (nil unpriced), age (oldest), sources } most
 -- gold first }, qty, cost, value, unpriced (rows without a price), buckets = { { label, days, qty, cost, value } },
 -- unknownQty }.
 function RS.Aging(db, char, now, extra, opts)
@@ -276,19 +283,21 @@ function RS.Aging(db, char, now, extra, opts)
   end
   local search = extra and extra.search ~= "" and extra.search or nil
   if search then search = search:lower() end -- once per call, not per item
-  local function passes(id, name)
+  local function passes(id, name, vk)
     if not extra then return true end
-    if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name }) then return false end
+    if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name, vk = vk }) then return false end
     if search and not (name or ""):lower():find(search, 1, true) then return false end
     return true
   end
+  -- pkey: the price key of the units, the version's key or the item id; a version has rows of its own.
   local function add(id, name, link, qty, unitCost, t, source, pkey)
     local age = math.max(0, now - t)
     if age < RS.AGE_DAYS * DAY or qty <= 0 then return end
-    local key = id or ("n:" .. tostring(name))
+    local vk = type(pkey) == "string" and pkey or nil
+    local key = vk or id or ("n:" .. tostring(name))
     local r = byKey[key]
     if not r then
-      r = { itemID = id, itemName = name, link = link, qty = 0, cost = 0, age = 0, sources = {}, priced = true }
+      r = { itemID = id, vk = vk, itemName = name, link = link, qty = 0, cost = 0, age = 0, sources = {}, priced = true }
       byKey[key] = r; R.rows[#R.rows + 1] = r
     end
     local cost = round((unitCost or 0) * qty)
@@ -302,37 +311,36 @@ function RS.Aging(db, char, now, extra, opts)
     if v then b.value = b.value + round(v * qty) end
   end
 
-  -- Open flip lots (bought, not sold yet), capped per item at the units still held: lots of mats crafted into
-  -- products, or items used, vendored or destroyed, are gone. The newest lots are the ones kept.
+  -- Open flip lots (bought, not sold yet), capped per item (the version, for a random-suffix version) at the units
+  -- still held: lots of mats crafted into products, or items used, vendored or destroyed, are gone. The newest lots
+  -- are the ones kept.
   local F = A.Flips.Compute(db, "all", char, now, { extra = extra, valueOf = function(key) return price(key) end })
-  local held, vers = heldMap(db, char, now)
+  local held, idOf = heldMap(db, char, now)
   local lots = {}
   for i, p in ipairs(F.open) do lots[i] = p end
   table.sort(lots, function(a, b) return (a.t or 0) > (b.t or 0) end)
   local lotQty = {}
   for _, p in ipairs(lots) do
-    local q = p.qty
-    local id, pkey = p.itemID, p.priceKey
-    if id then
-      q = math.min(q, (held[id] or 0) - (lotQty[id] or 0))
-      if q > 0 then lotQty[id] = (lotQty[id] or 0) + q end
-      local pool = vers[id]
-      if q > 0 and pool and pkey and pool[pkey] then pool[pkey] = math.max(0, pool[pkey] - q) end
+    local q, pkey = p.qty, p.priceKey
+    if pkey then
+      q = math.min(q, (held[pkey] or 0) - (lotQty[pkey] or 0))
+      if q > 0 then lotQty[pkey] = (lotQty[pkey] or 0) + q end
     end
-    if q > 0 then add(id, p.itemName, p.link, q, p.qty > 0 and p.cost / p.qty or 0, p.t, "bought", pkey) end
+    if q > 0 then add(p.itemID, p.itemName, p.link, q, p.qty > 0 and p.cost / p.qty or 0, p.t, "bought", pkey) end
   end
 
-  -- Held units beyond the lots: the newest crafts and loot of the item.
+  -- Held units beyond the lots: the newest crafts and loot of the item (of the version, for a version).
   local acq = {}
   local function acquire(r, unitCost, source)
     local id, qty, t = r.itemID, num(r.qty), num(r.t)
-    if type(id) ~= "number" or not qty or qty <= 0 or not t or not held[id] then return end
+    if type(id) ~= "number" or not qty or qty <= 0 or not t then return end
+    local pkey = A.Market.PriceKey(id, r.vk)
+    if not held[pkey] then return end
     if char and r.char ~= char then return end
     if not char and r.char and Q.IsIgnored(r.char) then return end
-    local list = acq[id]
-    if not list then list = {}; acq[id] = list end
-    local pkey = r.vk and A.Market.PriceKey(id, r.vk) or id
-    list[#list + 1] = { t = t, qty = qty, unitCost = unitCost, source = source, key = pkey }
+    local list = acq[pkey]
+    if not list then list = {}; acq[pkey] = list end
+    list[#list + 1] = { t = t, qty = qty, unitCost = unitCost, source = source }
   end
   local craftCost = {}
   for _, c in ipairs(type(db.crafts) == "table" and db.crafts or {}) do
@@ -347,44 +355,27 @@ function RS.Aging(db, char, now, extra, opts)
     acquire(c, unit, "crafted")
   end
   for _, l in ipairs(type(db.loot) == "table" and db.loot or {}) do acquire(l, 0, "looted") end
-  local ids = {}
-  for id in pairs(held) do ids[#ids + 1] = id end
-  table.sort(ids)
-  for _, id in ipairs(ids) do
-    local rest = held[id] - (lotQty[id] or 0)
+  local keys = {}
+  for key in pairs(held) do keys[#keys + 1] = key end
+  table.sort(keys, function(a, b)
+    if idOf[a] ~= idOf[b] then return idOf[a] < idOf[b] end
+    return tostring(a) < tostring(b)
+  end)
+  for _, key in ipairs(keys) do
+    local rest = held[key] - (lotQty[key] or 0)
     if rest > 0 then
+      local id = idOf[key]
+      local vk = type(key) == "string" and key or nil
       local name = nameOf(id)
-      if passes(id, name) then
-        local list = acq[id] or {}
+      if vk then name = RS.VersionName(name, vk) end
+      if passes(id, name, vk) then
+        local list = acq[key] or {}
         table.sort(list, function(a, b) return a.t > b.t end)
-        -- The units left by version: pool[priceKey] for versions with a price of their own, plain for the rest.
-        local pool, order, plain = vers[id], nil, rest
-        if pool then
-          order = {}
-          for k, n in pairs(pool) do order[#order + 1] = k; plain = plain - n end
-          table.sort(order)
-          plain = math.max(0, plain)
-        end
         for _, a in ipairs(list) do
           if rest <= 0 then break end
           local q = math.min(rest, a.qty)
           rest = rest - q
-          if pool then
-            local own = a.key ~= id and pool[a.key] or 0
-            if own > 0 then
-              local m = math.min(q, own)
-              pool[a.key], q = own - m, q - m
-              add(id, name, nil, m, a.unitCost, a.t, a.source, a.key)
-            end
-            local m = math.min(q, plain)
-            if m > 0 then plain, q = plain - m, q - m; add(id, name, nil, m, a.unitCost, a.t, a.source, id) end
-            for _, k in ipairs(order) do
-              if q <= 0 then break end
-              m = math.min(q, pool[k])
-              if m > 0 then pool[k], q = pool[k] - m, q - m; add(id, name, nil, m, a.unitCost, a.t, a.source, k) end
-            end
-          end
-          if q > 0 then add(id, name, nil, q, a.unitCost, a.t, a.source, id) end
+          add(id, name, nil, q, a.unitCost, a.t, a.source, key)
         end
         R.unknownQty = R.unknownQty + math.max(0, rest)
       end
@@ -404,7 +395,9 @@ function RS.Aging(db, char, now, extra, opts)
   table.sort(R.rows, function(a, b)
     local x, y = a.value or a.cost, b.value or b.cost
     if x ~= y then return x > y end
-    return tostring(a.itemName or a.itemID) < tostring(b.itemName or b.itemID)
+    local an, bn = tostring(a.itemName or a.itemID), tostring(b.itemName or b.itemID)
+    if an ~= bn then return an < bn end
+    return tostring(a.vk or "") < tostring(b.vk or "")
   end)
   return R
 end
@@ -430,34 +423,38 @@ function RS.StopReason(it)
   return L["losing deposits"], "losing deposits"
 end
 
--- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
--- byName = { [name] = reason } (items with no id) }, reasons as RS.StopReason. Cached per trade version and hour;
+-- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason } (the item
+-- itself), byVK = { [vk] = reason } (each random-suffix version, an item of its own), byName = { [name] = reason }
+-- (items with no id) }, reasons as RS.StopReason. Cached per trade version and hour;
 -- shared, read-only. The Plan's stop list. The window starts at the top of the hour of `now` (a minute later in the
 -- hour gives the same list, whoever asked first); RS.StopOf does the same, so the two always agree.
 function RS.StopList(db, now)
   local hour = math.floor(now / 3600)
   return A.Data.TradeMemo(db, "rs|stop|" .. hour, function()
-    local byID, byName, byNameEn = {}, {}, {}
+    local byID, byVK, byName, byNameEn = {}, {}, {}, {}
     for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, hour * 3600, nil)) do
       if RS.IsStop(it) then
-        if it.itemID then byID[it.itemID] = RS.StopReason(it)
+        if it.vk then byVK[it.vk] = RS.StopReason(it)
+        elseif it.itemID then byID[it.itemID] = RS.StopReason(it)
         elseif it.itemName then byName[it.itemName], byNameEn[it.itemName] = RS.StopReason(it) end
       end
     end
-    return { byID = byID, byName = byName, byNameEn = byNameEn }
+    return { byID = byID, byVK = byVK, byName = byName, byNameEn = byNameEn }
   end)
 end
 
--- The records of the Query.Items row of item id X over the view's lists: { sales, failures, purchases }, each in
--- list order. The row holds the records with that id plus the id-less ones whose name belongs to exactly one id in
--- the whole view (Query.Items' groupKey), found through the per-list record index.
-local function rowRecords(view, X)
+-- The records of the Query.Items row of item id X (version vk, nil for the item itself) over the view's lists:
+-- { sales, failures, purchases }, each in list order. The row holds the records of that id and version plus the
+-- id-less ones whose name belongs to exactly one item in the whole view (Query.Items' groupKey), found through the
+-- per-list record index (byID: by the version's key, else the item id).
+local function rowRecords(view, X, vk)
   local M = A.Market
+  local ident = vk or X
   local lists = { { view.sales or {} }, { view.failures or {} }, { view.purchases or {} } }
   local names, any = {}, false
   for _, l in ipairs(lists) do
     l[2] = M.IndexOf(l[1])
-    l[3] = l[2].byID[X]
+    l[3] = l[2].byID[ident]
     if l[3] then
       any = true
       for _, r in ipairs(l[3]) do if r.itemName then names[r.itemName] = true end end
@@ -469,8 +466,8 @@ local function rowRecords(view, X)
     local only = true
     for _, l in ipairs(lists) do
       for _, r in ipairs(l[2].byName[n] or {}) do
-        local id = r.itemID or U.ItemIDFromLink(r.link)
-        if id and id ~= X then only = false; break end
+        local rid = r.vk or r.itemID or U.ItemIDFromLink(r.link)
+        if rid and rid ~= ident then only = false; break end
       end
       if not only then break end
     end
@@ -500,13 +497,13 @@ local function rowRecords(view, X)
   return out[1], out[2], out[3]
 end
 
--- The stop-posting reason of item = { itemID, name }, or nil when it is not on the list (RS.StopList). The item
--- tooltip's flag and Stats > By item's. An item with an id is worked out from its own records, to the number the
--- item's Query.Items row over RS.STOP_RANGE gives (same group, same cost basis, same flags) without building
--- the rows of every item; one without an id reads the list.
+-- The stop-posting reason of item = { itemID, vk, name }, or nil when it is not on the list (RS.StopList). The item
+-- tooltip's flag and Stats > By item's. An item with an id is worked out from its own records (a version's from its
+-- own, the plain item's without any version's), to the number the item's Query.Items row over RS.STOP_RANGE gives
+-- (same group, same cost basis, same flags) without building the rows of every item; one without an id reads the list.
 function RS.StopOf(db, item, now)
   now = math.floor(now / 3600) * 3600 -- the list's window (see RS.StopList)
-  local id = item.itemID
+  local id, vk = item.itemID, item.vk
   if not id then
     local m = RS.StopList(db, now)
     if not item.name then return nil end
@@ -514,7 +511,7 @@ function RS.StopOf(db, item, now)
   end
   local start = Q.StartOf(RS.STOP_RANGE, now)
   local view = A.Archive.View(db, start)
-  local sales, failures, purchases = rowRecords(view, id)
+  local sales, failures, purchases = rowRecords(view, id, vk)
   if not sales then return nil end
   local it = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, depositBack = 0, expiredQty = 0, cancelFees = 0,
     cancelledQty = 0, boughtQty = 0, spent = 0 }
@@ -539,7 +536,7 @@ function RS.StopOf(db, item, now)
   for _, r in ipairs(Q.Filter(purchases, RS.STOP_RANGE, nil, now, nil)) do see(r) end
   -- no record with the id in the window: the row has no item id and is listed by its name
   if not hasID then return nil end
-  if A.Cost then it.avgCost = A.Cost.Basis(view, { itemID = id, name = name }) end
+  if A.Cost then it.avgCost = A.Cost.Basis(view, { itemID = id, name = name, vk = vk }) end
   local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
     depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
   it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
@@ -547,8 +544,8 @@ function RS.StopOf(db, item, now)
   return nil
 end
 
--- db, range, char, now, extra as for Query.Filter. opts: { valueOf(itemID) (a stop row holds every version of an item:
--- it is priced at the item id's key), vendorOf(itemID, link),
+-- db, range, char, now, extra as for Query.Filter. opts: { valueOf(key) (a row is priced at its own key: the item id,
+-- or a version's price key, Market.PriceKey), vendorOf(itemID, link),
 -- classOf(itemID) -> classID, className(classID), priceFn, nameOf } (defaults: Market.ValueOf,
 -- History.VendorPrice, StatsMore.ClassOf / ClassName, Sessions.DefaultPrice, the client's item name).
 -- Returns { days, stop = { rows, lost, days (the RS.STOP_RANGE days) }, earners = { items, classes, net, ah = RS.AHTime, hourNet, perHour,
@@ -594,8 +591,9 @@ function RS.Compute(db, range, char, now, extra, opts)
     if RS.IsStop(it) then
       local e = extrasOf(sby, it)
       local lost = (it.depositLost or 0) + e.fees
-      local action, reason, V = RS.Action({ it = it, e = e, market = valueOf(it.itemID), vendor = vendorOf(it.itemID, it.link) })
-      local row = { itemID = it.itemID, itemName = it.itemName, link = it.link, lost = lost, depositLost = it.depositLost or 0,
+      local pkey = it.itemID and A.Market.PriceKey(it.itemID, it.vk) or it.vk
+      local action, reason, V = RS.Action({ it = it, e = e, market = valueOf(pkey), vendor = vendorOf(it.itemID, it.link) })
+      local row = { itemID = it.itemID, vk = it.vk, itemName = it.itemName, link = it.link, lost = lost, depositLost = it.depositLost or 0,
         fees = e.fees, sellThrough = it.sellThrough, lostDepositRate = it.lostDepositRate, flag = it.stop,
         soldQty = it.soldQty, expiredQty = it.expiredQty, cancelledQty = it.cancelledQty, net = it.net,
         action = action, label = RS.ACTIONS[action].label, reason = reason, weekly = round(lost / stop.days * 7),
@@ -617,7 +615,7 @@ function RS.Compute(db, range, char, now, extra, opts)
     local net = it.net or 0
     E.net = E.net + net
     if (it.soldQty or 0) > 0 and net > 0 then
-      E.items[#E.items + 1] = { itemID = it.itemID, itemName = it.itemName, link = it.link, net = net, profit = it.profit,
+      E.items[#E.items + 1] = { itemID = it.itemID, vk = it.vk, itemName = it.itemName, link = it.link, net = net, profit = it.profit,
         soldQty = it.soldQty }
     end
     if (it.soldQty or 0) > 0 or (it.depositLost or 0) > 0 then
@@ -668,14 +666,14 @@ function RS.Compute(db, range, char, now, extra, opts)
   local cand = {}
   for _, r in ipairs(stop.rows) do
     if r.weekly > 0 then
-      cand[#cand + 1] = { kind = r.action, label = r.label, itemID = r.itemID, itemName = r.itemName, link = r.link,
+      cand[#cand + 1] = { kind = r.action, label = r.label, itemID = r.itemID, vk = r.vk, itemName = r.itemName, link = r.link,
         impact = r.weekly, perWeek = true, reason = r.reason }
     end
   end
   for _, r in ipairs(D.aging.rows) do
     local v = r.value or r.cost
     if v > 0 then
-      cand[#cand + 1] = { kind = "aged", label = RS.ACTIONS.aged.label, itemID = r.itemID, itemName = r.itemName, link = r.link,
+      cand[#cand + 1] = { kind = "aged", label = RS.ACTIONS.aged.label, itemID = r.itemID, vk = r.vk, itemName = r.itemName, link = r.link,
         impact = v, perWeek = false, reason = (r.value and L["%d held %d+ days (%s), worth %s"] or L["%d held %d+ days (%s), cost %s"]):format(r.qty, math.floor(r.age / DAY),
           r.sources, U.CoinsShort(v)) }
     end

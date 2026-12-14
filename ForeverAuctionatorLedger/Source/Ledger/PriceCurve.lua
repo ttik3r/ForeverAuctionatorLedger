@@ -43,23 +43,25 @@ function PC.Band(ratio)
   return 4
 end
 
--- Curve data of the window: { items = { [itemID] = { [band] = cell } }, units = { [itemID] = closed units },
--- lambda0, now }. cell = SellChance.Add summary plus ratioSum. ah: see SC.Each.
+-- Curve data of the window: { items = { [key] = { [band] = cell } }, units = { [key] = closed units }, lambda0, now },
+-- key the item id, or a random-suffix version's key for its postings (an item of its own, FAL-540). cell =
+-- SellChance.Add summary plus ratioSum. ah: see SC.Each.
 function PC.Build(db, now, ah)
   local SC = A.SellChance
   local sb = SC.Build(db, now, ah)
   local B = { items = {}, units = {}, now = now, lambda0 = sb.lambda0 }
-  SC.Each(db, now, ah, function(p, x, id)
+  SC.Each(db, now, ah, function(p, x, id, _, vk)
     local mkt, unit = num(p.mkt), num(p.unit)
     local ratio = id and mkt and mkt > 0 and unit and unit / mkt
     local band = ratio and PC.Band(ratio)
     if band then
-      local row = B.items[id]
-      if not row then row = {}; B.items[id] = row end
+      local key = vk or id
+      local row = B.items[key]
+      if not row then row = {}; B.items[key] = row end
       local c = SC.Add(row[band], x)
       c.ratioSum = (c.ratioSum or 0) + ratio
       row[band] = c
-      if x.closed then B.units[id] = (B.units[id] or 0) + x.qty end
+      if x.closed then B.units[key] = (B.units[key] or 0) + x.qty end
     end
   end)
   return B
@@ -88,15 +90,17 @@ function PC.BandChance(B, itemID, band, hours)
 end
 
 -- Curve of one item: { bands = { [1..4] = BandChance }, units (closed units with a market at post time),
--- gate (units >= PC.MIN_UNITS), hours }. opts: { db, now, hours (default SellChance.HORIZON_HOURS), ah, build }.
+-- gate (units >= PC.MIN_UNITS), hours }. opts: { db, now, hours (default SellChance.HORIZON_HOURS), ah, build, vk (a
+-- random-suffix version: its own postings; nil: the item's, no version's) }.
 function PC.Curve(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
   local B = opts.build or PC.Cached(opts.db or A.DB.Get(), now, opts.ah)
   local hours = opts.hours or A.SellChance.HORIZON_HOURS
+  local key = opts.vk or itemID
   local bands = {}
-  for b = 1, #PC.BANDS do bands[b] = PC.BandChance(B, itemID, b, hours) end
-  local units = B.units[itemID] or 0
+  for b = 1, #PC.BANDS do bands[b] = PC.BandChance(B, key, b, hours) end
+  local units = B.units[key] or 0
   return { bands = bands, units = units, gate = units >= PC.MIN_UNITS, hours = hours }
 end
 

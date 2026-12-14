@@ -6,7 +6,8 @@ local function suffixLink(suffix, bonus)
   return ("|cff1eff00|Hitem:%d::::::::::::1:%d|h[%s %s]|h|r"):format(SWORD, bonus, C_Item.GetItemNameByID(SWORD), suffix)
 end
 
--- Auctionator has scanned the Bear version of the sword; nobody listed an Owl one.
+-- Auctionator has scanned the Bear version of the sword; nobody listed an Owl one. Forever's suffix tables (names by
+-- index) name each version, as Auctionator builds them in game.
 local function auctionatorKnowsBear(P)
   P.game("Auctionator scans the Bear version of the sword", function()
     local adb, U = Auctionator.Database, Auctionator.Utilities
@@ -21,6 +22,8 @@ local function auctionatorKnowsBear(P)
       return out
     end
     local index = { ["of the Bear"] = 7, ["of the Owl"] = 4 }
+    U.SuffixLabels, U.SuffixesToLabel = { "of the Owl", "of the Bear" }, index
+    U.IsEquipment = U.IsEquipment or function(classID) return classID == 2 or classID == 4 end
     local function keys(l)
       local id = C_Item.GetItemIDForItemInfo(l)
       local base, label = C_Item.GetItemNameByID(id), l:match("|h%[(.-)%]|h")
@@ -44,13 +47,14 @@ local function worthRow(P)
   end
 end
 
--- The sword's row in Stats > Capital's item list, after opening the section afresh.
-local function capitalRow(P)
+-- A sword's row in Stats > Capital's item list, after opening the section afresh: the version's (vk) or the plain
+-- sword's (nil). Each random-suffix version is a row of its own (FAL-540).
+local function capitalRow(P, vk)
   P.open("stats")
   local page = P.view().pages.stats
   P.click(page.rows.capital)
   local cs = page.sections.capital
-  for _, r in ipairs(cs.rows or {}) do if r.itemID == SWORD then return r, cs end end
+  for _, r in ipairs(cs.rows or {}) do if r.itemID == SWORD and r.vk == vk then return r, cs end end
   return nil, cs
 end
 
@@ -58,7 +62,7 @@ return {
   {
     name = "dealmath-suffix-stock",
     title = "Gear held in the bags counts at its suffix's own price in net worth and Stats > Capital, never at another's",
-    covers = { "fal-358-suffix-stock", "fal-539-suffix-items" },
+    covers = { "fal-358-suffix-stock", "fal-539-suffix-items", "fal-540-suffix-stats" },
     features = { "Stats", "What gets counted" },
     boot = { pro = true },
     run = function(P)
@@ -90,30 +94,36 @@ return {
       P.unhover()
       P.look("net worth with a Bear sword")
 
-      P.step("Stats > Capital values each sword at its own price")
-      local r, cs = capitalRow(P)
-      if not P.expect(r, "Stats > Capital lists the sword") then return end
-      P.eq(r.held, 3, "Capital counts the three swords held")
-      P.eq(r.value, 2 * plainNet + cut(BEAR_PRICE), "Capital values the plain swords at the plain price and the Bear at its own")
-      P.expect(r.marketValue == nil or r.marketValue > BEAR_PRICE, "Capital's market value includes the Bear's full price")
-      local shown = false
-      cs.itemList.scrollBox:ForEachFrame(function(f)
-        if not (f:IsVisible() and f.data and f.data.itemID == SWORD) then return end
-        for i, col in ipairs(cs.itemList.columns) do
-          if col.key == "value" and plain(f.cells[i].fs:GetText() or ""):find(plain(A.Util.CoinsUnit(r.value)), 1, true) then shown = true end
+      P.step("Stats > Capital lists each sword version as its own row, at its own price")
+      local r, cs = capitalRow(P, GR)
+      if not P.expect(r, "Stats > Capital lists the Bear sword") then return end
+      P.eq(r.held, 1, "the Bear row counts the Bear sword held")
+      P.eq(r.value, cut(BEAR_PRICE), "and values it at the Bear's own price")
+      P.expect(r.marketValue == nil or r.marketValue >= BEAR_PRICE, "the Bear row's market value is the Bear's full price")
+      local function valueShown(row)
+        local shown = false
+        local function scan()
+          cs.itemList.scrollBox:ForEachFrame(function(f)
+            if not (f:IsVisible() and f.data and f.data.itemID == SWORD and f.data.vk == row.vk) then return end
+            for i, col in ipairs(cs.itemList.columns) do
+              if col.key == "value" and plain(f.cells[i].fs:GetText() or ""):find(plain(A.Util.CoinsUnit(row.value)), 1, true) then shown = true end
+            end
+          end)
         end
-      end)
-      if not shown then
-        cs.itemList:ScrollTo(function(d) return d.itemID == SWORD end)
-        P.wait(0.2)
-        cs.itemList.scrollBox:ForEachFrame(function(f)
-          if not (f:IsVisible() and f.data and f.data.itemID == SWORD) then return end
-          for i, col in ipairs(cs.itemList.columns) do
-            if col.key == "value" and plain(f.cells[i].fs:GetText() or ""):find(plain(A.Util.CoinsUnit(r.value)), 1, true) then shown = true end
-          end
-        end)
+        scan()
+        if not shown then
+          cs.itemList:ScrollTo(function(d) return d.itemID == SWORD and d.vk == row.vk end)
+          P.wait(0.2)
+          scan()
+        end
+        return shown
       end
-      P.expect(shown, "the sword's Value cell shows " .. plain(A.Util.CoinsUnit(r.value)))
+      P.expect(valueShown(r), "the Bear row's Value cell shows " .. plain(A.Util.CoinsUnit(r.value)))
+      local pr = capitalRow(P, nil)
+      if not P.expect(pr, "Stats > Capital lists the plain swords") then return end
+      P.eq(pr.held, 2, "the plain row counts the two plain swords, not the Bear")
+      P.eq(pr.value, 2 * plainNet, "and values them at the plain price")
+      P.expect(valueShown(pr), "the plain row's Value cell shows " .. plain(A.Util.CoinsUnit(pr.value)))
       P.look("Stats > Capital with a Bear sword")
 
       P.step("an Owl sword nobody priced joins the bags: it has no price, never the plain sword's or the Bear's")
@@ -122,15 +132,16 @@ return {
       P.wait(1)
       row = worthRow(P)
       P.eq((row and row.d.items or 0) - withBear, 0, "the Owl sword adds nothing to net worth")
-      r = capitalRow(P)
-      P.eq(r and r.held, 4, "Capital counts the Owl sword held")
-      P.eq(r and r.value, nil, "and leaves the sword unpriced rather than price the Owl from another version")
+      local owl = capitalRow(P, "gr:" .. SWORD .. ":4")
+      P.eq(owl and owl.held, 1, "Capital lists the Owl sword as a row of its own")
+      P.eq(owl and owl.value, nil, "and leaves it unpriced rather than price the Owl from another version")
+      P.eq((capitalRow(P, GR) or {}).value, cut(BEAR_PRICE), "the Bear row keeps its own value")
     end,
   },
   {
     name = "dealmath-suffix-trade",
     title = "Suffix gear looted counts at its suffix's price in gold per hour, never at another's, and suffix gear bought is valued at it in Flips",
-    covers = { "fal-358-suffix-stock", "fal-539-suffix-items" },
+    covers = { "fal-358-suffix-stock", "fal-539-suffix-items", "fal-540-suffix-stats" },
     features = { "Activity", "Stats" },
     boot = { pro = true },
     run = function(P)
@@ -181,11 +192,7 @@ return {
 
       P.step("buy a Bear sword at the Auction House for 10g")
       local PAID = 100000
-      P.game("the letters carry the Bear sword", function()
-        local real = GetInboxItemLink
-        GetInboxItemLink = function(i, j) local m = P.mail.list()[i]; if m and m.items[j] and m.items[j][1] == SWORD then return BEAR end; return real(i, j) end
-      end)
-      P.ahBought(SWORD, 1, PAID)
+      P.ahBought(SWORD, 1, PAID, nil, BEAR)
       P.mail.open()
       P.wait(0.2)
       for _, letter in ipairs(P.mail.list()) do P.click({ text = letter.subject, within = InboxFrame }) end
@@ -204,6 +211,99 @@ return {
       P.eq(lot and lot.priceKey, GR, "the open lot is priced at the Bear's own key")
       P.expect(lot and lot.unrealised and lot.unrealised > 0, "the Bear sword bought for 10g is worth more than it cost: an unrealised profit, not a loss")
       P.look("Stats > Flips with a Bear sword")
+    end,
+  },
+  {
+    name = "dealmath-suffix-history",
+    title = "Selling suffix gear keeps each version's sales apart: the Market lists the Bear, the Owl and the plain sword as items of their own",
+    covers = { "fal-540-suffix-stats" },
+    features = { "How it works" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local BEAR, OWL = suffixLink("of the Bear", 12722), suffixLink("of the Owl", 12691)
+      local OWL_KEY = "gr:" .. SWORD .. ":4"
+      auctionatorKnowsBear(P)
+
+      P.step("post a plain sword, two Bear swords and an Owl sword at the Auction House")
+      P.bagAdd(SWORD, 1)
+      P.bagAdd(SWORD, 1, BEAR)
+      P.bagAdd(SWORD, 1, BEAR)
+      P.bagAdd(SWORD, 1, OWL)
+      P.ah(true)
+      P.wait(1)
+      P.ahPost(SWORD, 1, 2000, { deposit = 100 })
+      P.ahPost(SWORD, 1, 240000, { deposit = 100, link = BEAR })
+      P.ahPost(SWORD, 1, 250000, { deposit = 100, link = BEAR })
+      P.ahPost(SWORD, 1, 30000, { deposit = 100, link = OWL })
+      local posted = {}
+      for _, p in pairs(P.db().postings) do
+        if p.itemID == SWORD then local k = p.vk or "plain"; posted[k] = (posted[k] or 0) + 1 end
+      end
+      P.eq(posted[GR], 2, "the two Bear postings are the Bear's")
+      P.eq(posted[OWL_KEY], 1, "the Owl posting is the Owl's")
+      P.eq(posted.plain, 1, "the plain posting is the plain sword's")
+      P.ah(false)
+
+      P.step("all four sell; read the letters")
+      P.ahSell(SWORD, 1, 2000, 100)
+      P.ahSell(SWORD, 1, 240000, 100, BEAR)
+      P.ahSell(SWORD, 1, 250000, 100, BEAR)
+      P.ahSell(SWORD, 1, 30000, 100, OWL)
+      P.escape()
+      P.mail.open()
+      P.wait(0.2)
+      local seen = {}
+      for _, letter in ipairs(P.mail.list()) do
+        seen[letter.subject] = (seen[letter.subject] or 0) + 1
+        P.click({ text = letter.subject, within = InboxFrame, n = seen[letter.subject] })
+      end
+      P.wait(0.2)
+      for i = #P.mail.list(), 1, -1 do
+        if P.mail.list()[i].money > 0 then P.mail.clickTake(i); P.wait(0.2) end
+      end
+      P.mail.close()
+      local db = P.db()
+      local by = {}
+      for _, s in ipairs(db.sales) do
+        if s.itemID == SWORD then local k = s.vk or "plain"; by[k] = (by[k] or 0) + (s.qty or 0) end
+      end
+      P.eq(by[GR], 2, "the two Bear sales are the Bear's")
+      P.eq(by[OWL_KEY], 1, "the Owl sale is the Owl's")
+      P.eq(by.plain, 1, "the plain sale is the plain sword's")
+
+      P.step("search the Market for the sword: each version is a row of its own")
+      P.open("market")
+      local mv = P.view().pages.market
+      P.click(mv.searchBox.edit)
+      P.type(mv.searchBox.edit, "shortsword")
+      P.wait(1)
+      local rows = {}
+      for _, r in ipairs(mv.results.rows or {}) do if r.kind == "item" then rows[r.key] = r end end
+      local bearRow, owlRow, plainRow = rows[GR], rows[OWL_KEY], rows[tostring(SWORD)]
+      P.expect(bearRow and owlRow and plainRow, "the Market lists the Bear, the Owl and the plain sword apart")
+      P.look("Market search with three sword versions")
+
+      P.step("each version's detail shows its own average sale, never the mix of all four")
+      local plain = P.Ids.plain
+      -- the detail's Avg sell cell: its label (drawn in capitals) and the coins after it
+      local function avgSell()
+        local t = plain(P.text())
+        local at = t:upper():find("AVG SELL", 1, true)
+        return at and t:sub(at + 8, at + 40) or ""
+      end
+      local function shows(copper) return avgSell():find(plain(A.Util.CoinsShort(copper)), 1, true) ~= nil end
+      local function open(r, avg, what)
+        if not r then return end
+        P.click({ text = r.displayName, within = mv.results.frame })
+        P.eq(mv.sel, r.key, "clicking " .. tostring(r.displayName) .. " opens it")
+        P.expect(shows(avg), what, avgSell())
+        P.expect(not shows(130500), "and not the four sales' mixed average")
+      end
+      open(bearRow, 245000, "the Bear's average sale is its two sales' 24g 50s")
+      P.look("Market detail of the Bear sword")
+      open(owlRow, 30000, "the Owl's average sale is its own 3g")
+      open(plainRow, 2000, "the plain sword's average sale is its own 20s")
     end,
   },
   {

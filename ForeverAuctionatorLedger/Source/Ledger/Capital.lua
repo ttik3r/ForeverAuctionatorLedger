@@ -5,9 +5,9 @@
 --   Cost      Cost.Basis per unit (manual, purchases, crafts); nil = unknown
 --   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict, else the
 --             vendor price of an item Auctionator has never priced (Market.VendorOnlyPrice, no cut), as
---             Market.HeldValue (what the net worth item columns use too). Random-suffix gear prices each version at
---             its own key (Market.PriceKey of the snapshot's versions), the rest at the item id; a row's market,
---             after-cut and latest prices are then the means over its units
+--             Market.HeldValue (what the net worth item columns use too). Random-suffix gear is an item per version: each
+--             version held is a row of its own, priced at its own key (Market.PriceKey of the snapshot's versions),
+--             the rest at the item id; a version without a price of its own has no value, whatever the others hold
 --   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
 --   Counted   an item with both a cost and a value. The totals (cost, value, market, P/L), per character too,
 --             sum counted items only, so value and cost always cover the same stock; the others are listed
@@ -68,21 +68,18 @@ function CP.BreakEven(cost, loss, cut)
   return p
 end
 
--- Units per item and character: { [itemID] = { qty, bags, bank, mail, ah, chars = { [char] = qty }, keys = { [priceKey]
--- = qty }, charKeys = { [char] = { [priceKey] = qty } } } }; price keys as Inventory.Split. realm (optional): leave out
+-- Units per item and character, each random-suffix version apart from the item itself: { [priceKey] = { id, key, qty,
+-- bags, bank, mail, ah, chars = { [char] = qty } } }; price keys as Inventory.Split (the item id, or a version's own
+-- key). realm (optional): leave out
 -- characters whose records are on another realm (Query.CharRealms, as Wallet.Chars); characters without records stay.
 local function holdings(db, char, now, realm)
   local by = {}
   local function add(key, n, id, c, loc)
     if type(id) ~= "number" or type(n) ~= "number" or n <= 0 then return end
-    local e = by[id]
-    if not e then e = { qty = 0, bags = 0, bank = 0, mail = 0, ah = 0, chars = {}, keys = {}, charKeys = {} }; by[id] = e end
+    local e = by[key]
+    if not e then e = { id = id, key = key, qty = 0, bags = 0, bank = 0, mail = 0, ah = 0, chars = {} }; by[key] = e end
     e.qty, e[loc] = e.qty + n, e[loc] + n
     e.chars[c] = (e.chars[c] or 0) + n
-    e.keys[key] = (e.keys[key] or 0) + n
-    local ck = e.charKeys[c] or {}
-    e.charKeys[c] = ck
-    ck[key] = (ck[key] or 0) + n
   end
   local realms = realm and Q.CharRealms(db)
   local function wanted(c)
@@ -112,13 +109,15 @@ end
 -- db, char (nil = every character not ignored), now, extra ({ search, tagMatch } as Query.Filter; realm keeps the
 -- characters of that realm).
 -- opts: { valueOf(key) -> 14-day median, latestOf(key) -> latest price (key: the item id, or a version's own price key:
---   Market.PriceKey), costOf(itemID, name) -> unit cost, source, vendorOf(itemID), vendorOnlyOf(key) -> vendor price of
+--   Market.PriceKey), costOf(itemID, name, vk) -> unit cost, source (vk: the version held, nil for the item itself),
+--   vendorOf(itemID), vendorOnlyOf(key) -> vendor price of
 --   an item never priced (FAL-475), nameOf(itemID), ah (AH sold at for the cut, default faction), build
 --   (SellChance.Build result), priceFn (reagent prices) }.
 -- Returns { qty, items, counted, uncounted (items not counted), uncountedQty, cost, value, market, unrealised
 --   (cost, value, market and unrealised over counted items), costUnknownQty, costUnknownItems, unpricedQty,
 --   unpriced, turnDays (nil without a weighted item), inferredShare, underwater, atRisk, cut,
---   rows (most value first) = { itemID, itemName, held, bags, bank, mail, ah, chars, unitCost, costSource, cost,
+--   rows (most value first, one per item and per version held) = { itemID, vk, itemName, held, bags, bank, mail, ah,
+--     chars, unitCost, costSource, cost,
 --     market (median), marketNet (median after the cut), latest, value, marketValue (latest x held), counted,
 --     unrealised, rate, days, inferred, confidence, deposit, depositSource, chance, depositLoss, breakEven,
 --     underwater, atRisk, age, bucket },
@@ -133,20 +132,22 @@ function CP.Compute(db, char, now, extra, opts)
   local vendorOf = opts.vendorOf or defaultVendor
   local vendorOnlyOf = opts.vendorOnlyOf or defaultVendorOnly
   local nameOf = opts.nameOf or defaultName
-  local costOf = opts.costOf or function(id, name) return A.Cost.Basis(db, { itemID = id, name = name }) end
+  local costOf = opts.costOf or function(id, name, vk) return A.Cost.Basis(db, { itemID = id, name = name, vk = vk }) end
   local cut = U.Cut(opts.ah)
   local build = opts.build or SC.Build(db, now)
   local learned = V.LearnedDeposits(db.postings)
   local aging = A.Results.Aging(db, char, now, extra, { valueOf = valueOf, nameOf = nameOf, priceFn = opts.priceFn })
   local ageOf = {}
-  for _, r in ipairs(aging.rows) do if r.itemID then ageOf[r.itemID] = r.age end end
+  for _, r in ipairs(aging.rows) do
+    local k = r.vk or r.itemID
+    if k then ageOf[k] = r.age end
+  end
 
   local R = { qty = 0, items = 0, counted = 0, uncounted = 0, uncountedQty = 0, cost = 0, value = 0, market = 0,
     unrealised = 0, costUnknownQty = 0, costUnknownItems = 0, unpricedQty = 0, unpriced = 0, underwater = 0,
     atRisk = 0, cut = cut, rows = {}, chars = {}, aging = aging }
   local charBy = {}
   local wSum, wDays, wInferred = 0, 0, 0
-  local ids = {}
   local held = holdings(db, char, now, extra and extra.realm)
   -- Unit prices per price key: { market, net (after the cut), latest }, false without a price. A version without a
   -- price of its own has none, never the item id's. An item Auctionator has never priced is worth its vendor price, uncut.
@@ -166,43 +167,34 @@ function CP.Compute(db, char, now, extra, opts)
     end
     return p
   end
-  -- Value after the cut, latest value and market value of units by price key ({ [key] = n }); nil when one has no price.
-  local function sums(keys)
-    local net, latest, market = 0, 0, 0
-    for key, n in pairs(keys) do
-      local p = priceOf(key)
-      if not p then return nil end
-      net, latest, market = net + p.net * n, latest + p.latest * n, market + p.market * n
-    end
-    return net, latest, market
-  end
   local search = extra and extra.search ~= "" and extra.search or nil
   if search then search = search:lower() end -- once per call, not per item
-  for id in pairs(held) do ids[#ids + 1] = id end
-  table.sort(ids)
-  for _, id in ipairs(ids) do
-    local h = held[id]
+  local entries = {}
+  for _, h in pairs(held) do entries[#entries + 1] = h end
+  table.sort(entries, function(a, b)
+    if a.id ~= b.id then return a.id < b.id end
+    return tostring(a.key) < tostring(b.key)
+  end)
+  for _, h in ipairs(entries) do
+    local id, key = h.id, h.key
+    local vk = type(key) == "string" and key or nil
     local name = nameOf(id)
+    if vk then name = A.Results.VersionName(name, vk) end
     local pass = true
     if extra then
-      if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name }) then pass = false end
+      if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name, vk = vk }) then pass = false end
       if pass and search and not (name or ""):lower():find(search, 1, true) then pass = false end
     end
     if pass then
-      local r = { itemID = id, itemName = name, held = h.qty, bags = h.bags, bank = h.bank, mail = h.mail, ah = h.ah, chars = {} }
+      local r = { itemID = id, vk = vk, itemName = name, held = h.qty, bags = h.bags, bank = h.bank, mail = h.mail, ah = h.ah, chars = {} }
       for c, n in pairs(h.chars) do r.chars[#r.chars + 1] = { char = c, qty = n } end
       table.sort(r.chars, function(a, b) if a.qty ~= b.qty then return a.qty > b.qty end return a.char < b.char end)
-      local unit, src = costOf(id, name)
+      local unit, src = costOf(id, name, vk)
       r.unitCost, r.costSource = num(unit), src
-      local value, latestValue, marketSum = sums(h.keys)
-      if value then
-        if next(h.keys, next(h.keys)) == nil and h.keys[id] then
-          local one = priceOf(id)
-          r.market, r.marketNet, r.latest = one.market, one.net, one.latest
-        else -- several versions: the means over the units
-          r.market, r.marketNet, r.latest = round(marketSum / h.qty), round(value / h.qty), round(latestValue / h.qty)
-        end
-        r.value, r.marketValue = value, latestValue
+      local p = priceOf(key)
+      if p then
+        r.market, r.marketNet, r.latest = p.market, p.net, p.latest
+        r.value, r.marketValue = p.net * h.qty, p.latest * h.qty
       end
       local market = r.market
       if r.unitCost then r.cost = round(r.unitCost * h.qty) end
@@ -211,7 +203,7 @@ function CP.Compute(db, char, now, extra, opts)
       -- Days to sell at your own rate.
       local lf = learned[id]
       local duration = SC.HORIZON_DURATION -- the deposit of the post the chance is for
-      local c = SC.Chance(id, { build = build, now = now })
+      local c = SC.Chance(id, { build = build, now = now, vk = vk })
       r.rate, r.confidence, r.inferred = c.lambda, c.confidence, c.confidence == "inferred"
       if c.lambda and c.lambda > 0 then r.days = h.qty / c.lambda end
 
@@ -228,7 +220,7 @@ function CP.Compute(db, char, now, extra, opts)
           R.underwater, R.atRisk = R.underwater + 1, R.atRisk + r.atRisk
         end
       end
-      r.age = ageOf[id]
+      r.age = ageOf[key]
       if r.age then
         for _, b in ipairs(A.Results.AGE_BUCKETS) do if r.age >= b.days * 86400 then r.bucket = b.label end end
       end
@@ -260,7 +252,7 @@ function CP.Compute(db, char, now, extra, opts)
         cr.qty, cr.items = cr.qty + e.qty, cr.items + 1
         local cc = r.unitCost and round(r.unitCost * e.qty)
         local cv, cl
-        if r.value then cv, cl = sums(h.charKeys[e.char]) end
+        if p then cv, cl = p.net * e.qty, p.latest * e.qty end
         if not cc then cr.costUnknownQty = cr.costUnknownQty + e.qty end
         if not cv then cr.unpricedQty = cr.unpricedQty + e.qty end
         if cc and cv then

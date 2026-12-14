@@ -39,6 +39,7 @@ Source/Data/Crates.lua
 Source/Data/WorldEvents.lua
 Source/Data/Writs.lua
 Source/Data/NoDisenchant.lua
+Source/Ledger/Versions.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua

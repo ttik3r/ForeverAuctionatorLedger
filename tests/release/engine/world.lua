@@ -380,8 +380,11 @@ function World.preload(PG)
     P.money = function(delta) P.game("server changes wallet by " .. delta .. " copper", money, delta) end
     -- Put n of an item in the first free bag slot (looted, bought), with link as its hyperlink when given.
     P.bagAdd = function(id, n, link) return P.game("an item lands in the bags", insertBag, id, n or 1, link) end
-    P.ahSell = function(id, count, price, deposit)
-      local name, link = C_Item.GetItemInfo(id)
+    -- link: the sold copy's own link (a random-suffix version: the letters name the version), else the item's.
+    P.ahSell = function(id, count, price, deposit, link)
+      local name, itemLink = C_Item.GetItemInfo(id)
+      if link then name, itemLink = link:match("|h%[(.-)%]|h") or name, link end
+      link = itemLink
       local fullName = name .. (count > 1 and (" (%d)"):format(count) or "")
       deposit = deposit or 0
       local cut = math.floor(price * 0.05)
@@ -395,7 +398,8 @@ function World.preload(PG)
     end
     -- Post at the open Auction House as a player does: pick the bag item, type quantity and unit price, press Post.
     -- The server answers with the new auction id and takes the deposit. Returns the auction id, or nil when the post
-    -- did not go out. opts.deposit: what the auctioneer quotes (and charges) for the post.
+    -- did not go out. opts.deposit: what the auctioneer quotes (and charges) for the post; opts.link: post the bag copy
+    -- with that link (a random-suffix version), not the first of the item.
     local auctions, nextAuction = {}, 700001
     P.ahPost = function(id, count, unit, opts)
       opts = opts or {}
@@ -409,7 +413,22 @@ function World.preload(PG)
           C_AH.CalculateCommodityDeposit, C_AH.CalculateItemDeposit = function() return opts.deposit end, function() return opts.deposit end
         end)
       end
-      P.press("pick " .. name .. " from the bags", ah.SetPostItem, ah, { itemID = id })
+      local pick = { itemID = id }
+      if opts.link then
+        local found
+        for bag = 0, NUM_BAG_SLOTS or 4 do
+          for slot = 1, C_Container.GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if not found and info and info.hyperlink == opts.link then
+              found = true
+              pick.GetBagAndSlot = function() return bag, slot end -- the game's ItemLocation: the add-on reads the slot's link
+            end
+          end
+        end
+        name = opts.link:match("|h%[(.-)%]|h")
+        if not P.expect(found, "the bags hold " .. name) then return end
+      end
+      P.press("pick " .. name .. " from the bags", ah.SetPostItem, ah, pick)
       local sell = gear and ah.ItemSellFrame or ah.CommoditiesSellFrame
       local qtyBox, priceBox = sell.QuantityInput.InputBox
       for _, hit in ipairs(P.all({ kind = "EditBox", within = sell })) do
@@ -449,9 +468,18 @@ function World.preload(PG)
         end
       end)
     end
-    -- The invoice mail of an Auction House purchase (the goods come attached).
-    P.ahBought = function(id, count, price, seller)
-      local name = C_Item.GetItemNameByID(id)
+    -- The invoice mail of an Auction House purchase (the goods come attached). link: the bought copy's own link (a
+    -- random-suffix version: the letter names the version and carries that copy), else the item's.
+    P.ahBought = function(id, count, price, seller, link)
+      local name = link and link:match("|h%[(.-)%]|h") or C_Item.GetItemNameByID(id)
+      if link then
+        local real = GetInboxItemLink
+        GetInboxItemLink = function(i, j)
+          local m = P.mail.list()[i]
+          if m and m.subject == AUCTION_WON_MAIL_SUBJECT:format(name) and m.items[j] and m.items[j][1] == id then return link end
+          return real(i, j)
+        end
+      end
       P.mail.add { sender = "Auction House", subject = AUCTION_WON_MAIL_SUBJECT:format(name), items = { { id, count } },
         invoice = { "buyer", name, seller or "Rowan", price, price, 0, 0, 0, 0, 0, count } }
     end

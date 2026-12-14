@@ -197,7 +197,7 @@ function T.Context(itemID, now, search, ah, key, opts)
   local H = A.History
   local own
   if A.SellChance and db.postings then
-    local ok, c = pcall(A.SellChance.Chance, itemID, { db = db, now = now, ah = ah })
+    local ok, c = pcall(A.SellChance.Chance, itemID, { db = db, now = now, ah = ah, vk = A.Versions.Key(key) })
     if ok then own = c end
   end
   local candles = (bw and db.candlesBW or db.candles) or {}

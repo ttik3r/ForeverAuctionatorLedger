@@ -39,13 +39,17 @@ end
 
 -- ## Item keys ----------------------------------------------------------------
 
--- "123" | "gr:123:7" | "g:123:200" | "p:55" | "n:Some Name" -> descriptor.
+-- "123" | "gr:123:7" | "g:123:200" | "p:55" | "n:Some Name" -> descriptor. A random-suffix version ("gr:") is an item of
+-- its own (FAL-540): its vk is its key, and nil on every other descriptor (the plain item).
 function M.ParseKey(key)
   key = tostring(key)
   local id = key:match("^(%d+)$")
   if id then return { key = key, kind = "item", itemID = tonumber(id) } end
   local pre, gid, variant = key:match("^(g[r]?):(%d+):(.+)$")
-  if pre then return { key = key, kind = "gear", itemID = tonumber(gid), variant = variant, variantKind = pre } end
+  if pre then
+    return { key = key, kind = "gear", itemID = tonumber(gid), variant = variant, variantKind = pre,
+      vk = pre == "gr" and key or nil }
+  end
   local pid = key:match("^p:(%d+)$")
   if pid then return { key = key, kind = "pet", petID = tonumber(pid) } end
   local name = key:match("^n:(.+)$")
@@ -55,8 +59,10 @@ end
 
 local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 
--- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
--- Records with only a name join the item id seen elsewhere under the same name.
+-- Items we have records for: map key -> { key, itemID, vk, name, link, sold30, lastT }, plus list. Each random-suffix
+-- version of an item is an item of its own (FAL-540): key = its vk (rec.vk, "gr:<id>:<suffix>"), vk nil and key = the item
+-- id for the plain item. Records with only a name join the item id (and version) seen elsewhere under the same name:
+-- a version's name carries its suffix.
 -- Cached per trade version and hour of `now` (sold30 counts from the start of that hour), one entry only: the
 -- price recorder asks on every Auctionator update. The map and list are shared, callers must not modify them.
 -- A rebuild walks every record: M.OurItems does it at once, M.OurItemsStep in slices for a caller that must not hold
@@ -69,27 +75,32 @@ local function newBuild(db, hour)
   local view = A.Archive.View(db, nil)
   return { db = db, v = A.Data.tradeVersion, hour = hour, cut30 = hour - 30 * 86400, pass = 1, li = 1, i = 1,
     lists = { view.sales or {}, view.purchases or {}, view.failures or {}, Q.PostingList(view, nil, true) },
-    nameToID = {}, map = {}, order = {} }
+    nameToID = {}, nameToVK = {}, map = {}, order = {} }
 end
 
-local function nameIDs(nameToID, list, from, to)
+local function nameIDs(nameToID, nameToVK, list, from, to)
   for i = from, to do
     local r = list[i]
     local id = recItemID(r)
-    if id and r.itemName then nameToID[r.itemName] = id end
+    if id and r.itemName then
+      nameToID[r.itemName] = id
+      if r.vk then nameToVK[r.itemName] = r.vk end
+    end
   end
 end
 
 local function items(b, li, list, from, to)
-  local map, order, nameToID, cut30 = b.map, b.order, b.nameToID, b.cut30
+  local map, order, nameToID, nameToVK, cut30 = b.map, b.order, b.nameToID, b.nameToVK, b.cut30
   for i = from, to do
     local r = list[i]
-    local id = recItemID(r) or (r.itemName and nameToID[r.itemName])
-    local key = id and tostring(id) or (r.itemName and ("n:" .. r.itemName))
+    local id = recItemID(r)
+    local vk = r.vk
+    if not id and r.itemName then id, vk = nameToID[r.itemName], nameToVK[r.itemName] end
+    local key = vk or (id and tostring(id)) or (r.itemName and ("n:" .. r.itemName))
     if key then
       local it = map[key]
       if not it then
-        it = { key = key, itemID = id, name = r.itemName, link = r.link, sold30 = 0, lastT = 0 }
+        it = { key = key, itemID = id, vk = vk, name = r.itemName, link = r.link, sold30 = 0, lastT = 0 }
         map[key] = it; order[#order + 1] = it
       end
       it.name = it.name or r.itemName
@@ -111,7 +122,7 @@ local function runBuild(b, stop)
       local len = #list
       while b.i <= len do
         local to = math.min(len, b.i + OURS_CHUNK - 1)
-        if b.pass == 1 then nameIDs(b.nameToID, list, b.i, to) else items(b, b.li, list, b.i, to) end
+        if b.pass == 1 then nameIDs(b.nameToID, b.nameToVK, list, b.i, to) else items(b, b.li, list, b.i, to) end
         b.i = to + 1
         if stop and stop() then return false end
       end
@@ -217,16 +228,17 @@ function M.IsPinned(list, key)
   return false
 end
 
--- Does one of our records belong to the item? Ids decide when both sides have one, else names.
+-- Does one of our records belong to the item? Ids decide when both sides have one, else names. A version of an item
+-- (rec.vk, item.vk) is an item of its own: the plain item (vk nil) takes no version's records and the other way round.
 function M.RecMatches(r, item, baseName)
   local id = recItemID(r)
-  if id and item.itemID then return id == item.itemID end
+  if id and item.itemID then return id == item.itemID and r.vk == item.vk end
   local name = baseName or item.name
   return name ~= nil and r.itemName == name
 end
 
 -- Per-list record index for ItemRecords, valid for one trade version and list length: records by
--- item id, by name, and the ones without any item id by name. Built in one pass, so looking up an
+-- identity (the version's vk, else the item id), by name, and the ones without any item id by name. Built in one pass, so looking up an
 -- item costs its own records, not the whole list.
 local indexes = setmetatable({}, { __mode = "k" })
 local function indexOf(list)
@@ -239,8 +251,9 @@ local function indexOf(list)
     local id = recItemID(r)
     local name = r.itemName
     if id then
-      local l = byID[id]
-      if l then l[#l + 1] = r else byID[id] = { r } end
+      local k = r.vk or id
+      local l = byID[k]
+      if l then l[#l + 1] = r else byID[k] = { r } end
     end
     if name then
       local l = byName[name]
@@ -274,7 +287,7 @@ local function matching(list, item, name)
   if not item.itemID then
     return name ~= nil and ix.byName[name] or {}
   end
-  local a, b = ix.byID[item.itemID], name ~= nil and ix.noID[name] or nil
+  local a, b = ix.byID[item.vk or item.itemID], name ~= nil and ix.noID[name] or nil
   if not b then return a or {} end
   if not a then return b end
   local pos = positions(ix)
@@ -1067,8 +1080,8 @@ function M.RequestName(itemID)
   return true
 end
 
--- Descriptor for an item key: our record when we have one (ours = OurItems map), else the parsed
--- key. Adds displayName (nil while the name loads; a load is requested).
+-- Descriptor for an item key: our record when we have one (ours = OurItems map; a random-suffix version's entry has its
+-- own name and link), else the parsed key. Adds displayName (nil while the name loads; a load is requested).
 function M.Resolve(key, ours)
   local item = ours and ours[key]
   if item then
@@ -1077,11 +1090,12 @@ function M.Resolve(key, ours)
     item = copy
   else
     item = M.ParseKey(key)
-  end
-  if item.kind ~= "item" and item.kind ~= "name" and not (ours and ours[key]) then
-    -- gear or pet key: borrow our record's link for the base item when we have one
-    local base = item.itemID and ours and ours[tostring(item.itemID)]
-    if base then item.link = base.link end
+    if item.variantKind == "g" then
+      -- an item level version: borrow our record's link for the base item when we have one. A "gr:" version is an item
+      -- of its own: the base item's link is another item's.
+      local base = ours and ours[tostring(item.itemID)]
+      if base then item.link = base.link end
+    end
   end
   item.displayName = M.DisplayName(item, M.NameOf)
   if not item.displayName and item.itemID then M.RequestName(item.itemID) end
