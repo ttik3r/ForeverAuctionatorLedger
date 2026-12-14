@@ -11,6 +11,19 @@ Sv.MAX_POST = 255 -- the chat line limit
 local LABEL = { enchant = L["Enchant"], portal = L["Portal"], summon = L["Summon"], lockpick = L["Pick Lock"],
   conjure = L["Conjured food and water"] }
 
+-- The Services pages (FAL-523), in tab order: Overview, then one per service.
+Sv.PAGES = { "overview", "enchant", "conjure", "portal", "summon", "lockpick" }
+local PAGE_LABEL = { overview = L["Overview"], enchant = L["Enchanting"], conjure = L["Water and food"],
+  portal = L["Portals"], summon = L["Summons"], lockpick = L["Lockboxes"] }
+-- What a page's Trade message starts with.
+local PREFIX = { enchant = L["Enchants: "], conjure = L["Water and food: "], portal = L["Portals: "],
+  summon = L["Summons: "], lockpick = L["Lockboxes: "] }
+-- The class that offers a page's service (Enchanting: whoever knows an enchant).
+local CLASS = { conjure = "MAGE", portal = "MAGE", summon = "WARLOCK", lockpick = "ROGUE" }
+local RUNE_OF_PORTALS = 17032
+
+function Sv.PageLabel(page) return PAGE_LABEL[page] end
+
 -- [spellID] = static row (RecipeSources: recipe item or trainer) of every Enchanting spell, built on first use.
 local enchantRows
 local function enchants()
@@ -76,37 +89,76 @@ function Sv.IsEnchant(spellID, db)
   return type(spellID) == "number" and reagents(spellID, db) ~= nil
 end
 
--- The key and label a service record counts under: one per enchant (by spell, else by the slot's text), else the kind.
+local function itemName(id) return A.Market.NameOf(id) or ("#" .. id) end
+
+-- The conjured item a trade counts under: the one with the most units (ties: the lower ID), nil for none.
+local function largest(conjured)
+  local best, most
+  for id, n in pairs(conjured) do
+    if type(id) == "number" and type(n) == "number" and (not best or n > most or (n == most and id < best)) then
+      best, most = id, n
+    end
+  end
+  return best
+end
+
+-- Every conjured item of a trade, the most units first: "Conjured Crystal Water x20, Conjured Cinnamon Roll x10".
+local function conjuredText(conjured)
+  local ids, parts = {}, {}
+  for id, n in pairs(conjured) do if type(id) == "number" and type(n) == "number" then ids[#ids + 1] = id end end
+  table.sort(ids, function(a, b)
+    if conjured[a] ~= conjured[b] then return conjured[a] > conjured[b] end
+    return a < b
+  end)
+  for i, id in ipairs(ids) do parts[i] = itemName(id) .. " x" .. conjured[id] end
+  return table.concat(parts, ", ")
+end
+
+-- The row key and label a service record counts under, and the feed's text when it differs from the label:
+-- "enchant:<spellID>" (else "enchant:<the slot's text>"), "portal:<spellID>", "conjure:<itemID>" (the largest stack),
+-- "lockpick:<itemID>", "summon". A record from before FAL-523 (no spell, item or conjured items) counts under the
+-- bare service key.
 local function serviceKey(r, db)
-  if r.service == "enchant" then
+  local s = r.service
+  if s == "enchant" then
     if type(r.spell) == "number" then return "enchant:" .. r.spell, spellName(r.spell, db) end
     if type(r.enchant) == "string" then return "enchant:" .. r.enchant, r.enchant end
+  elseif s == "portal" and type(r.spell) == "number" then
+    return "portal:" .. r.spell, spellName(r.spell, db)
+  elseif s == "conjure" and type(r.conjured) == "table" then
+    local id = largest(r.conjured)
+    if id then return "conjure:" .. id, itemName(id), conjuredText(r.conjured) end
+  elseif s == "lockpick" and type(r.item) == "number" then
+    return "lockpick:" .. r.item, itemName(r.item)
   end
-  return r.service, LABEL[r.service] or r.service
+  return s, LABEL[s] or s
 end
 
 -- The trade tips in range for char (nil = everyone). range: anything Query.Filter takes (a range key or
 -- { start, stop }). A tip is the gold a trade partner gave in a trade tied to a service; trades with your own
--- characters (transfers) never count. Returns { tips, services (trades with a tip), avg (nil without one),
--- best = { name, tips } or nil, byService = { [key] = { label, times,
+-- characters (transfers) never count. page: a page key (only that service, by row key), "overview" (every service,
+-- one entry per page, labelled with the page's name) or nil (every service, by row key). Returns { tips, services
+-- (trades with a tip), avg (nil without one), best = { name, tips } or nil, byService = { [key] = { label, times,
 -- tips } }, feed = { { t, from, ["for"], tip } } newest first }.
-function Sv.Summary(db, range, char, now)
+function Sv.Summary(db, range, char, now, page)
   local O, Q = A.Other, A.Query
   local own = O.OwnSet(db)
   local s = { tips = 0, services = 0, byService = {}, feed = {} }
   local byFrom = {}
+  local overview = page == "overview"
   for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now)) do
-    if r.kind == "trade" and (r.amount or 0) > 0 and O.Kind(r, own) == "trade" then
-      if r.service then
-        local key, label = serviceKey(r, db)
-        local b = s.byService[key]
-        if not b then b = { label = label, times = 0, tips = 0 }; s.byService[key] = b end
-        b.times, b.tips = b.times + 1, b.tips + r.amount
-        s.tips, s.services = s.tips + r.amount, s.services + 1
-        local from = r.source or L["Unknown"]
-        byFrom[from] = (byFrom[from] or 0) + r.amount
-        s.feed[#s.feed + 1] = { t = r.t or 0, from = from, ["for"] = label, tip = r.amount }
-      end
+    if r.kind == "trade" and (r.amount or 0) > 0 and O.Kind(r, own) == "trade" and r.service
+      and (page == nil or overview or r.service == page) then
+      local key, label, said = serviceKey(r, db)
+      said = said or label
+      if overview then key, label = r.service, PAGE_LABEL[r.service] or label end
+      local b = s.byService[key]
+      if not b then b = { label = label, times = 0, tips = 0 }; s.byService[key] = b end
+      b.times, b.tips = b.times + 1, b.tips + r.amount
+      s.tips, s.services = s.tips + r.amount, s.services + 1
+      local from = r.source or L["Unknown"]
+      byFrom[from] = (byFrom[from] or 0) + r.amount
+      s.feed[#s.feed + 1] = { t = r.t or 0, from = from, ["for"] = said, tip = r.amount }
     end
   end
   if s.services > 0 then s.avg = math.floor(s.tips / s.services + 0.5) end
@@ -117,11 +169,9 @@ function Sv.Summary(db, range, char, now)
   return s
 end
 
--- The enchants char knows (nil: any of your characters), by name: { spellID, name, mats (what the materials cost
--- now by priceOf, nil when one has no price), tip (settings.serviceTips[spellID], else your average tip for that
--- enchant of all time, else nil), charge (mats + tip, nil without mats) }.
-function Sv.PriceList(db, char, priceOf, now)
-  local known, rows = {}, {}
+-- The enchants char knows (nil: any of your characters): { [spellID] = true }.
+local function knownEnchants(db, char)
+  local known = {}
   for c, set in pairs(type(db.knownRecipes) == "table" and db.knownRecipes or {}) do
     if (not char or c == char) and type(set) == "table" then
       for id in pairs(set) do if Sv.IsEnchant(id, db) then known[id] = true end end
@@ -132,42 +182,117 @@ function Sv.PriceList(db, char, priceOf, now)
       if not char or c == char then known[id] = true end
     end
   end
-  local saved = db.settings and db.settings.serviceTips or {}
-  local by = Sv.Summary(db, "all", nil, now or time()).byService
-  for id in pairs(known) do
-    local mats = 0
-    for _, re in ipairs(reagents(id, db)) do
-      local p = priceOf(re[1])
-      if not p then mats = nil; break end
-      mats = mats + p * re[2]
+  return known
+end
+
+-- The service spells char knows (nil: any of your characters; Recorder/Services): { [spellID] = true }.
+local function knownSpells(db, char)
+  local known = {}
+  for c, set in pairs(type(db.serviceSpells) == "table" and db.serviceSpells or {}) do
+    if (not char or c == char) and type(set) == "table" then for id in pairs(set) do known[id] = true end end
+  end
+  return known
+end
+
+-- The page keys to show for char (nil: any of your characters), in Sv.PAGES order, Overview first: a page shows when
+-- the character can offer it (its class, the enchants or service spells it knows) or has a tip of that kind on
+-- record.
+function Sv.Pages(db, char, now)
+  local O, on = A.Other, {}
+  for c, class in pairs(type(db.classes) == "table" and db.classes or {}) do
+    if not char or c == char then
+      for page, cl in pairs(CLASS) do if cl == class then on[page] = true end end
     end
-    local tip = saved[id]
-    if tip == nil then local b = by["enchant:" .. id]; tip = b and math.floor(b.tips / b.times + 0.5) end
-    rows[#rows + 1] = { spellID = id, name = spellName(id, db), mats = mats, tip = tip,
-      charge = mats and (mats + (tip or 0)) or nil }
+  end
+  local spells = knownSpells(db, char)
+  for id in pairs(spells) do
+    if O.CONJURE_SPELLS[id] then on.conjure = true elseif O.PORTAL_IDS[id] then on.portal = true end
+  end
+  if spells[O.SUMMON_ID] then on.summon = true end
+  if spells[O.LOCKPICK_ID] then on.lockpick = true end
+  if next(knownEnchants(db, char)) then on.enchant = true end
+  for page in pairs(Sv.Summary(db, "all", char, now or time(), "overview").byService) do on[page] = true end
+  local out = {}
+  for _, page in ipairs(Sv.PAGES) do if page == "overview" or on[page] then out[#out + 1] = page end end
+  return out
+end
+
+-- The price list of a page (nil: Enchanting) for char (nil: any of your characters): rows { key, name, mats (what
+-- the materials cost now by priceOf, 0 for a service with none, nil when one has no price), tip (your saved tip for
+-- the key, else your average tip for that row of all time, else nil), charge (mats + tip, nil without mats) }.
+-- Enchanting: the enchants known, key = spellID (a number, also in row.spellID). Water and food: the items of the
+-- conjure spells known. Portals: the portals known, a Rune of Portals each. Summons: Ritual of Summoning. Lockboxes:
+-- those the character's Lockpicking skill opens (every one while it is not read), by skill; the rest by name.
+function Sv.PriceList(db, char, priceOf, now, page)
+  page = page or "enchant"
+  local O, rows = A.Other, {}
+  local saved = db.settings and db.settings.serviceTips or {}
+  local by = Sv.Summary(db, "all", nil, now or time(), page).byService
+  local function add(key, name, mats)
+    local tip = saved[key]
+    if tip == nil then
+      local b = by[type(key) == "number" and "enchant:" .. key or key]
+      tip = b and math.floor(b.tips / b.times + 0.5)
+    end
+    local row = { key = key, name = name, mats = mats, tip = tip, charge = mats and (mats + (tip or 0)) or nil }
+    rows[#rows + 1] = row
+    return row
+  end
+  if page == "enchant" then
+    for id in pairs(knownEnchants(db, char)) do
+      local mats = 0
+      for _, re in ipairs(reagents(id, db)) do
+        local p = priceOf(re[1])
+        if not p then mats = nil; break end
+        mats = mats + p * re[2]
+      end
+      add(id, spellName(id, db), mats).spellID = id
+    end
+  else
+    local spells = knownSpells(db, char)
+    if page == "conjure" then
+      local items = {}
+      for spell, item in pairs(O.CONJURE_SPELLS) do if spells[spell] then items[item] = true end end
+      for item in pairs(items) do add("conjure:" .. item, itemName(item), 0) end
+    elseif page == "portal" then
+      local rune = priceOf(RUNE_OF_PORTALS)
+      for spell in pairs(O.PORTAL_IDS) do if spells[spell] then add("portal:" .. spell, spellName(spell, db), rune) end end
+    elseif page == "summon" then
+      if spells[O.SUMMON_ID] then add("summon", A.Util.SpellName(O.SUMMON_ID) or LABEL.summon, 0) end
+    elseif page == "lockpick" and spells[O.LOCKPICK_ID] then
+      local skill
+      for c, v in pairs(type(db.lockpicking) == "table" and db.lockpicking or {}) do
+        if (not char or c == char) and type(v) == "number" and (not skill or v > skill) then skill = v end
+      end
+      for _, box in ipairs(O.LOCKBOXES) do
+        if not skill or box[2] <= skill then add("lockpick:" .. box[1], itemName(box[1]), 0) end
+      end
+      return rows
+    end
   end
   table.sort(rows, function(a, b) return a.name < b.name end)
   return rows
 end
 
--- Saves your tip for an enchant; nil or below 0 clears it (back to your average).
-function Sv.SetTip(spellID, copper)
+-- Saves your tip for a price list row (key: an enchant's spell ID or a row key); nil or below 0 clears it (back to
+-- your average).
+function Sv.SetTip(key, copper)
   local st = A.DB.Get().settings
   copper = tonumber(copper)
   if copper and copper >= 0 then
     st.serviceTips = st.serviceTips or {}
-    st.serviceTips[spellID] = math.floor(copper)
+    st.serviceTips[key] = math.floor(copper)
   elseif st.serviceTips then
-    st.serviceTips[spellID] = nil
+    st.serviceTips[key] = nil
   end
 end
 
--- The enchants ticked for posting (settings.servicePost[spellID] = true).
+-- The rows ticked for posting (settings.servicePost[key] = true; an enchant's key is its spell ID).
 function Sv.Ticked() return A.DB.Get().settings.servicePost or {} end
-function Sv.SetTicked(spellID, on)
+function Sv.SetTicked(key, on)
   local st = A.DB.Get().settings
   st.servicePost = st.servicePost or {}
-  st.servicePost[spellID] = on and true or nil
+  st.servicePost[key] = on and true or nil
 end
 
 -- Money for chat: "1g 20s", "35s", "8c" (no zero parts).
@@ -181,23 +306,28 @@ function Sv.Money(copper)
   return table.concat(out, " ")
 end
 
--- One Trade message of the ticked rows that have a charge, in list order: "Enchants: A 1g 20s, B 35s". Cut at
--- maxLen (default MAX_POST) bytes on a whole entry, so a multibyte name is never split. Returns the text, or nil and
--- why: L["Tick an enchant with a price to post."], or, when the first ticked entry alone is too long,
--- L["The first ticked enchant is too long for one message."].
-function Sv.PostText(rows, ticked, maxLen)
+-- One Trade message of a page's ticked rows that have a charge (page nil: Enchanting), in list order: "Enchants: A
+-- 1g 20s, B 35s"; a portal goes by its place ("Portals: Stormwind 5s"). Cut at maxLen (default MAX_POST) bytes on a
+-- whole entry, so a multibyte name is never split. Returns the text, or nil and why: nothing ticked with a price, or
+-- the first ticked entry alone is too long.
+function Sv.PostText(rows, ticked, maxLen, page)
+  page = page or "enchant"
   maxLen = maxLen or Sv.MAX_POST
-  local text, n, any = L["Enchants: "], 0, false
+  local text, n, any = PREFIX[page] or PREFIX.enchant, 0, false
   for _, r in ipairs(rows) do
-    if ticked[r.spellID] and r.charge then
+    if ticked[r.key or r.spellID] and r.charge then
       any = true
-      local entry = (n > 0 and ", " or "") .. r.name .. " " .. Sv.Money(r.charge)
+      local name = page == "portal" and A.Other.PortalPlace(r.name, A.Util.SpellName) or r.name
+      local entry = (n > 0 and ", " or "") .. name .. " " .. Sv.Money(r.charge)
       if #text + #entry > maxLen then break end
       text, n = text .. entry, n + 1
     end
   end
   if n > 0 then return text end
-  return nil, any and L["The first ticked enchant is too long for one message."] or L["Tick an enchant with a price to post."]
+  if page == "enchant" then
+    return nil, any and L["The first ticked enchant is too long for one message."] or L["Tick an enchant with a price to post."]
+  end
+  return nil, any and L["The first ticked row is too long for one message."] or L["Tick a row with a price to post."]
 end
 
 -- The Trade channel's name in this client's language: the second of the server's channels (General, Trade, ...),

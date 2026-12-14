@@ -385,10 +385,18 @@ O.PORTAL_IDS = { [10059] = true, [11416] = true, [11417] = true, [11418] = true,
 O.LOCKPICK_ID, O.SUMMON_ID = 1804, 698 -- Pick Lock, Ritual of Summoning
 local PORTAL_IDS, LOCKPICK_ID, SUMMON_ID, PORTAL_REF = O.PORTAL_IDS, O.LOCKPICK_ID, O.SUMMON_ID, 10059
 
+-- The length of the prefix every portal spell's name shares, up to and including the colon ("Portal: Stormwind" ->
+-- "Portal:", read from Portal: Stormwind in the client's language), and that name; nil without a colon.
+local function portalPrefix(nameOf)
+  local ref = nameOf(PORTAL_REF)
+  local colon = type(ref) == "string" and (ref:find(":", 1, true) or ref:find("\239\188\154", 1, true))
+  if not colon then return nil end
+  return ref:sub(colon, colon) == ":" and colon or colon + 2, ref -- a fullwidth colon is 3 bytes
+end
+
 -- Service of a cast spell: "lockpick" (Pick Lock), "summon" (Ritual of Summoning) or "portal" (a mage portal),
 -- nil for any other spell. Matches by spell ID, else by name (a rank not in the list): the name of the lockpick
--- or summon spell, or the portal prefix up to and including the colon ("Portal: Stormwind" -> "Portal:").
--- nameOf(id) -> localized spell name or nil (injected).
+-- or summon spell, or the portal prefix. nameOf(id) -> localized spell name or nil (injected).
 function O.ServiceCast(spellID, nameOf)
   if type(spellID) ~= "number" then return nil end
   if spellID == LOCKPICK_ID then return "lockpick" end
@@ -399,13 +407,20 @@ function O.ServiceCast(spellID, nameOf)
   if type(name) ~= "string" or name == "" then return nil end
   if name == nameOf(LOCKPICK_ID) then return "lockpick" end
   if name == nameOf(SUMMON_ID) then return "summon" end
-  local ref = nameOf(PORTAL_REF)
-  local colon = type(ref) == "string" and (ref:find(":", 1, true) or ref:find("\239\188\154", 1, true))
-  if colon then
-    local last = ref:sub(colon, colon) == ":" and colon or colon + 2 -- a fullwidth colon is 3 bytes
-    if name:sub(1, last) == ref:sub(1, last) then return "portal" end
-  end
+  local last, ref = portalPrefix(nameOf)
+  if last and name:sub(1, last) == ref:sub(1, last) then return "portal" end
   return nil
+end
+
+-- The place a portal spell's name opens to ("Portal: Stormwind" -> "Stormwind"); the name itself when it has no
+-- portal prefix. nameOf as in ServiceCast.
+function O.PortalPlace(name, nameOf)
+  local last, ref = portalPrefix(nameOf)
+  if last and name:sub(1, last) == ref:sub(1, last) then
+    local place = name:sub(last + 1):gsub("^%s+", "")
+    if place ~= "" then return place end
+  end
+  return name
 end
 
 -- Mage-conjured food and water (Classic to Wrath ranks): handing them over in a trade is the "conjure" service.
