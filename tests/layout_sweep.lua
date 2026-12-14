@@ -819,20 +819,32 @@ local function helpersPass(ctx, cell)
   ctx.tick(1)
 end
 
--- The Services helper's own window (FAL-284), at its default and its smallest size, with long names and the widest
--- amounts in every list. Not size dependent; runs in every cell.
+-- The Services helper's own window (FAL-284, pages FAL-523), Overview at its default size and every page at its
+-- smallest, with long names and the widest amounts in every list. Not size dependent; runs in every cell.
 local function servicesPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
   local UIx, db, now, me = A.UI, A.DB.Get(), time(), A.Util.Char()
+  local O = A.Other
   local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
-    range = UIx.Settings().range }
+    range = UIx.Settings().range, spells = db.serviceSpells, classes = db.classes, lock = db.lockpicking,
+    page = UIx.Settings().servicesPage }
   db.other, db.enchants, db.knownRecipes = {}, {}, { [me] = {} }
   db.settings.serviceTips = {}
+  -- every service on record, and every service spell known: each page has rows in both halves
+  local spells = { [O.SUMMON_ID] = true, [O.LOCKPICK_ID] = true }
+  for id in pairs(O.CONJURE_SPELLS) do spells[id] = true end
+  for id in pairs(O.PORTAL_IDS) do spells[id] = true end
+  db.serviceSpells, db.classes, db.lockpicking = { [me] = spells }, { [me] = "MAGE" }, { [me] = 300 }
+  local kinds = { "enchant", "conjure", "portal", "summon", "lockpick" }
+  local portal = next(O.PORTAL_IDS)
   for i = 1, #SHOPPING_NAMES do
-    db.other[i] = { id = 9200 + i, t = now - (#SHOPPING_NAMES - i + 1) * 600, char = me, kind = "trade",
-      amount = i % 2 == 0 and 99999990000 or 1234567, source = SHOPPING_NAMES[i],
-      service = i % 3 == 0 and "conjure" or "enchant", enchant = SHOPPING_NAMES[i] }
+    local kind = kinds[(i - 1) % #kinds + 1]
     local spell = 990000 + i
+    db.other[i] = { id = 9200 + i, t = now - (#SHOPPING_NAMES - i + 1) * 600, char = me, kind = "trade",
+      amount = i % 2 == 0 and 99999990000 or 1234567, source = SHOPPING_NAMES[i], service = kind,
+      spell = kind == "enchant" and spell or kind == "portal" and portal or nil,
+      conjured = kind == "conjure" and { [8079] = 20, [8076] = 20 } or nil,
+      item = kind == "lockpick" and O.LOCKBOXES[#O.LOCKBOXES][1] or nil }
     db.enchants[spell] = { n = "Enchant " .. SHOPPING_NAMES[i], r = { { 900 + i, 20 } }, kb = { [me] = true } }
     db.settings.serviceTips[spell] = 99999990000
   end
@@ -841,15 +853,21 @@ local function servicesPass(ctx, cell)
     ctx.fail("helper services", "the Services helper window did not open")
   else
     local f = UIx.HelperWindow("services")
-    for _, s in ipairs({ { 620, 420, "default" }, { 480, 320, "smallest" } }) do
+    local states = { { 620, 420, "overview" } }
+    for _, p in ipairs(A.Services.PAGES) do states[#states + 1] = { 480, 320, p } end
+    for _, s in ipairs(states) do
       f:SetSize(s[1], s[2])
+      f.inst:SetPage(s[3])
       ctx.tick(1)
       PG.mouseMove(2, 2)
-      ctx.state({ page = "helper services (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
+      ctx.state({ page = "helper services (" .. s[3] .. ", " .. s[1] .. "x" .. s[2] .. ")", skin = cell.skin, size = cell.size,
+        textSize = cell.textSize }, { f })
     end
     UIx.CloseHelperWindow("services")
   end
   db.other, db.knownRecipes, db.enchants, db.settings.serviceTips = saved.other, saved.known, saved.enchants, saved.tips
+  db.serviceSpells, db.classes, db.lockpicking = saved.spells, saved.classes, saved.lock
+  UIx.Settings().servicesPage = saved.page
   UIx.SetRange(saved.range)
   A.Data.Changed()
   ctx.tick(1)

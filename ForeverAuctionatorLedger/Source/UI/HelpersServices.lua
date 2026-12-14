@@ -1,6 +1,7 @@
--- The Services helper (FAL-284; UI/Helpers.lua hosts it in the Helpers tab and its own window): the tips other players
--- gave for a service tied to a trade, in the range for the picked character (Services.Summary), and the enchants you
--- know with what to charge for them (Services.PriceList), which Post to Trade sends as one message per press.
+-- The Services helper (FAL-284, pages FAL-523; UI/Helpers.lua hosts it in the Helpers tab and its own window): a row
+-- of pages, Overview and one per service the picked character can offer (Services.Pages). A page shows the tips other
+-- players gave for that service in the range (Services.Summary), and its price list with what to charge
+-- (Services.PriceList), which Post to Trade sends as one message per press. Overview sums every service, one row each.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -10,39 +11,110 @@ local U = A.Util
 local ROW_H = 20
 local SIDE_W = 720 -- the least width (at the normal text size) for the two halves side by side
 
+-- Per page: the price list's first column, whether it has Mats now, and what its empty list says.
+local NAME_TITLE = { enchant = L["Enchant"], conjure = L["Item"], portal = L["Portal"], summon = L["Service"],
+  lockpick = L["Lockbox"] }
+local HAS_MATS = { enchant = true, portal = true }
+local NO_PRICES = {
+  enchant = L["No enchants known yet: open your Enchanting window once."],
+  conjure = L["Learn a conjure spell to price its food and water."],
+  portal = L["Learn a portal spell to price it."],
+  summon = L["Learn Ritual of Summoning to price it."],
+  lockpick = L["Learn Pick Lock to price lockboxes."],
+}
+
 local function money(v) return (v and v > 0) and U.CoinsShort(math.floor(v + 0.5)) or S.Color("-", "dim") end
 local function emptyFilters() return { range = true } end
+
+-- The (?) of each page: what counts as that service, then how its price list works.
+local COUNTS = {
+  enchant = { term = L["Enchant"], text = L["in the trade window"] },
+  cast = { term = L["Portal, summon, Pick Lock"], text = L["cast within a minute of the trade"] },
+  conjure = { term = L["Conjured food and water"], text = L["handed over in the trade"] },
+}
+local ROWS = {
+  conjure = L["Each conjured food or water you can make."],
+  portal = L["Each portal you know."],
+  summon = L["Ritual of Summoning, when you know it."],
+  lockpick = L["Each lockbox your Lockpicking skill opens."],
+}
+local function helpSpec(page)
+  local Sv = A.Services
+  local spec = { title = page == "overview" and L["Services"] or Sv.PageLabel(page),
+    intro = L["A tip is the gold a player gave you in a trade tied to a service."] }
+  local counts = { L["Trades with your own characters never count."] }
+  if page == "overview" then
+    counts = { COUNTS.enchant, COUNTS.cast, COUNTS.conjure, counts[1] }
+    spec.sections = { { heading = L["What counts as a service"], rows = counts } }
+    spec.foot = L["Click a service to open its page."]
+    return spec
+  end
+  table.insert(counts, 1, COUNTS[page] or COUNTS.cast)
+  local prices
+  if page == "enchant" then
+    prices = {
+      { formula = L["Charge = mats now + your tip"] },
+      { term = L["Mats now"], text = L["at today's prices"] },
+      { term = L["Your tip"], text = L["leave it empty to use your average tip for that enchant"] },
+    }
+  else
+    prices = { ROWS[page] }
+    if HAS_MATS[page] then
+      prices[#prices + 1] = { formula = L["Charge = mats now + your tip"] }
+      prices[#prices + 1] = { term = L["Mats now"], text = L["a Rune of Portals at today's price"] }
+    else
+      prices[#prices + 1] = { formula = L["Charge = your tip"] }
+    end
+    prices[#prices + 1] = { term = L["Your tip"], text = L["leave it empty to use your average tip for that row"] }
+  end
+  spec.sections = { { heading = L["What counts as a service"], rows = counts }, { heading = L["Price list"], rows = prices } }
+  spec.foot = page == "enchant" and L["Post to Trade sends the ticked enchants: one message per press."]
+    or L["Post to Trade sends the ticked rows: one message per press."]
+  return spec
+end
 
 function UI.CreateServicesHelper(parent)
   local Sv = A.Services
   local f = CreateFrame("Frame", nil, parent)
-  local obj = { frame = f }
+  -- page: the page shown; want: the page picked here (shown when the picked character offers it, else Overview)
+  local obj = { frame = f, pageTabs = {}, prices = {}, pages = { "overview" }, page = "overview" }
+  obj.want = UI.Settings().servicesPage or "overview"
+  obj.helpSpec = helpSpec("overview")
   local gap = 2 * S.Compact("gap")
 
-  -- what counts as a tip and how the price list works: the Helpers tab's (?) shows it
-  obj.helpSpec = {
-    title = L["Services"],
-    intro = L["A tip is the gold a player gave you in a trade tied to a service."],
-    sections = {
-      { heading = L["What counts as a service"], rows = {
-        { term = L["Enchant"], text = L["in the trade window"] },
-        { term = L["Portal, summon, Pick Lock"], text = L["cast within a minute of the trade"] },
-        { term = L["Conjured food and water"], text = L["handed over in the trade"] },
-        L["Trades with your own characters never count."],
-      } },
-      { heading = L["Price list"], rows = {
-        { formula = L["Charge = mats now + your tip"] },
-        { term = L["Mats now"], text = L["at today's prices"] },
-        { term = L["Your tip"], text = L["leave it empty to use your average tip for that enchant"] },
-      } },
-    },
-    foot = L["Post to Trade sends the ticked enchants: one message per press."],
-  }
+  -- the row of pages, in the Helpers switch's style; it wraps to a second line when the width runs out
+  local pageBar = CreateFrame("Frame", nil, f)
+  pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  pageBar:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  pageBar:SetHeight(S.Compact("barH"))
+  local function pageTab(key)
+    local b = obj.pageTabs[key]
+    if b then return b end
+    local label = key == "overview" and L["Overview"] or Sv.PageLabel(key)
+    b = S.FitWidth(S.Button(pageBar, label, 80, "compact", function() obj:SetPage(key) end), 80)
+    obj.pageTabs[key] = b
+    return b
+  end
+  local function placePages()
+    local w = pageBar:GetWidth()
+    if not w or w <= 0 then return end
+    local bh, x, y = S.Compact("barH"), 0, 0
+    for _, key in ipairs(obj.pages) do
+      local b = pageTab(key)
+      local bw = b:GetWidth()
+      if x > 0 and x + bw > w then x, y = 0, y + bh + 4 end
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", pageBar, "TOPLEFT", x, -y)
+      x = x + bw + 6
+    end
+    pageBar:SetHeight(y + bh)
+  end
+  pageBar:SetScript("OnSizeChanged", placePages)
 
   -- three tiles in a row, or two and one when a row of three cannot show them whole (a narrow window, large text);
   -- the tiles of a row share its width, so a short last row has no gap
   local tileBox = CreateFrame("Frame", nil, f)
-  tileBox:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  tileBox:SetPoint("TOPLEFT", pageBar, "BOTTOMLEFT", 0, -gap)
   tileBox:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   tileBox:SetHeight(S.KpiHeight("dense"))
   local tiles = {}
@@ -69,7 +141,8 @@ function UI.CreateServicesHelper(parent)
   tileBox.Relayout = placeTiles -- tile:Set asks its parent for room for the new text
   obj.tiles = tiles
 
-  -- tips on the left, the enchant price list on the right, or one over the other when too narrow for both
+  -- tips on the left, the page's price list on the right, or one over the other when too narrow for both; Overview
+  -- has no price list: its tips take the whole width
   local body = CreateFrame("Frame", nil, f)
   body:SetPoint("TOPLEFT", tileBox, "BOTTOMLEFT", 0, -gap)
   body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -84,9 +157,12 @@ function UI.CreateServicesHelper(parent)
     left:ClearAllPoints(); right:ClearAllPoints()
     left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
     right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    local overview = obj.page == "overview"
     -- too narrow for both halves: one over the other, and the Service list gives its room to the feed
-    local side = w >= SIDE_W * scale
-    if side then
+    local side = overview or w >= SIDE_W * scale
+    if overview then
+      left:SetSize(w, h)
+    elseif side then
       local lw = math.floor((w - gap) * 0.5)
       left:SetSize(lw, h); right:SetSize(w - lw - gap, h)
     elseif h >= 220 * scale then
@@ -96,6 +172,7 @@ function UI.CreateServicesHelper(parent)
       right:SetSize(w, h)
     end
     left:SetShown(side or h >= 220 * scale)
+    right:SetShown(not overview)
     if services then
       services.frame:SetShown(side)
       services.frame:SetHeight(math.floor((h - gap) * 0.4))
@@ -117,9 +194,13 @@ function UI.CreateServicesHelper(parent)
     return o
   end
 
+  -- on Overview a row is a page: a click opens it
   local so = opts("helpers.services.kinds", "tips", L["No tips in this range."])
   so.emptyHint = function() return UI.FilterHint(emptyFilters()) end
   so.emptyAction = UI.ShowAllAction(emptyFilters)
+  so.onClick = function(d, button)
+    if obj.page == "overview" and button ~= "RightButton" and Sv.PageLabel(d.id) then obj:SetPage(d.id) end
+  end
   services = UI.CreateList(left, {
     { key = "label", title = L["Service"], weight = 40, firstAsc = true, text = function(d) return d.label end },
     { key = "times", title = L["Times"], width = 46, align = "RIGHT", text = function(d) return tostring(d.times) end },
@@ -138,15 +219,16 @@ function UI.CreateServicesHelper(parent)
   }, fo)
   fo.list = feed
 
+  local function postText() return Sv.PostText(obj.priceRows or {}, Sv.Ticked(), nil, obj.page) end
   local post = S.FitWidth(S.Button(right, L["Post to Trade"], 110, "compact", function()
-    Sv.PostToTrade(Sv.PostText(obj.priceRows or {}, Sv.Ticked()))
+    Sv.PostToTrade(postText())
   end), 110)
   post:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 0)
   post:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_TOPLEFT")
     if not tip then return end
     tip:Title(L["Post to Trade"])
-    local text, why = Sv.PostText(obj.priceRows or {}, Sv.Ticked())
+    local text, why = postText()
     tip:Line(text or why, nil, true)
     tip:Line(L["One message per press."], "dim", true)
     tip:Show()
@@ -154,33 +236,61 @@ function UI.CreateServicesHelper(parent)
   post:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   obj.postButton = post
 
-  local po = opts("helpers.services.enchants", "name", L["No enchants known yet: open your Enchanting window once."], true)
-  local enchants = UI.CreateList(right, {
-    { key = "post", title = "", width = 30, minWidth = 30, kind = "button", nosort = true,
-      label = function(d) return Sv.Ticked()[d.spellID] and "[x]" or "[ ]" end,
-      click = function(d) Sv.SetTicked(d.spellID, not Sv.Ticked()[d.spellID]); sortList(obj.enchants) end },
-    { key = "name", title = L["Enchant"], weight = 40, firstAsc = true, text = function(d) return d.name end },
-    { key = "mats", title = L["Mats now"], width = 66, align = "RIGHT", drop = 1, text = function(d) return money(d.mats) end },
-    { key = "tip", title = L["Your tip"], width = 100, nosort = true, kind = "edit", placeholder = L["gold"],
+  -- A page's price list, made the first time the page shows. Lockboxes keep the skill order (row.order).
+  local function priceList(page)
+    if obj.prices[page] then return obj.prices[page] end
+    local lock = page == "lockpick"
+    local po = opts(page == "enchant" and "helpers.services.enchants" or "helpers.services." .. page,
+      lock and "order" or "name", NO_PRICES[page], true)
+    local cols = {
+      { key = "post", title = "", width = 30, minWidth = 30, kind = "button", nosort = true,
+        label = function(d) return Sv.Ticked()[d.key] and "[x]" or "[ ]" end,
+        click = function(d) Sv.SetTicked(d.key, not Sv.Ticked()[d.key]); sortList(obj.prices[page]) end },
+      { key = "name", title = NAME_TITLE[page], weight = 40, firstAsc = true, text = function(d) return d.name end },
+    }
+    if HAS_MATS[page] then
+      cols[#cols + 1] = { key = "mats", title = L["Mats now"], width = 66, align = "RIGHT", drop = 1,
+        text = function(d) return money(d.mats) end }
+    end
+    cols[#cols + 1] = { key = "tip", title = L["Your tip"], width = 100, nosort = true, kind = "edit", placeholder = L["gold"],
       value = function(d) return d.tip and U.PlainMoney(d.tip) or "" end,
-      commit = function(d, text) Sv.SetTip(d.spellID, A.Cost.ParseMoney(text)); obj:Refresh() end },
-    { key = "charge", title = L["Charge"], width = 70, align = "RIGHT", text = function(d) return money(d.charge) end },
-  }, po)
-  po.list = enchants
-  enchants.frame:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
-  enchants.frame:SetPoint("BOTTOMRIGHT", post, "TOPRIGHT", 0, gap)
-  enchants.frame:SetPoint("LEFT", right, "LEFT", 0, 0)
-  obj.services, obj.feed, obj.enchants = services, feed, enchants
+      commit = function(d, text) Sv.SetTip(d.key, A.Cost.ParseMoney(text)); obj:Refresh() end }
+    cols[#cols + 1] = { key = "charge", title = L["Charge"], width = 70, align = "RIGHT", text = function(d) return money(d.charge) end }
+    local list = UI.CreateList(right, cols, po)
+    po.list = list
+    list.frame:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
+    list.frame:SetPoint("BOTTOMRIGHT", post, "TOPRIGHT", 0, gap)
+    list.frame:SetPoint("LEFT", right, "LEFT", 0, 0)
+    obj.prices[page] = list
+    return list
+  end
+  obj.services, obj.feed = services, feed
 
   function obj:Layout()
+    placePages()
     placeTiles()
     placeLists()
   end
 
+  -- Picks a page here and keeps it for the next time the helper opens (settings.servicesPage).
+  function obj:SetPage(key)
+    self.want = key
+    UI.Settings().servicesPage = key
+    self:Refresh()
+  end
+
   function obj:Refresh()
     if not A.DB.ready then return end
-    local db, now = A.DB.Get(), time()
-    local s = Sv.Summary(db, UI.Range(), UI.state.char, now)
+    local db, now, char = A.DB.Get(), time(), UI.state.char
+    self.pages = Sv.Pages(db, char, now)
+    local page = "overview"
+    for _, p in ipairs(self.pages) do if p == self.want then page = p end end
+    self.page, self.helpSpec = page, helpSpec(page)
+    for key, b in pairs(self.pageTabs) do b:Hide(); b:SetSelected(key == page) end
+    for _, key in ipairs(self.pages) do pageTab(key):SetSelected(key == page); pageTab(key):Show() end
+    placePages()
+
+    local s = Sv.Summary(db, UI.Range(), char, now, page)
     self.summary = s
     tiles[1]:Set(L["Tips earned"], money(s.tips), L["%d services"]:format(s.services))
     tiles[2]:Set(L["Average tip"], money(s.avg), L["per service"])
@@ -191,12 +301,21 @@ function UI.CreateServicesHelper(parent)
     end
     for i, e in ipairs(s.feed) do frows[i] = { id = i, t = e.t, from = e.from, what = e["for"], tip = e.tip } end
     services.rows, feed.rows = srows, frows
-    local priceOf = A.Crafting.Chains(db)
-    local prows = Sv.PriceList(db, UI.state.char, priceOf, now)
-    for _, r in ipairs(prows) do r.id = r.spellID end
-    self.priceRows = prows
-    enchants.rows = prows
-    sortList(services); sortList(feed); sortList(enchants)
+    sortList(services); sortList(feed)
+
+    for _, list in pairs(self.prices) do list.frame:Hide() end
+    self.priceRows, self.priceList = nil, nil
+    if page ~= "overview" then
+      local list = priceList(page)
+      local prows = Sv.PriceList(db, char, A.Crafting.Chains(db), now, page)
+      for i, r in ipairs(prows) do r.id, r.order = r.key, i end
+      self.priceRows, self.priceList = prows, list
+      list.rows = prows
+      list.frame:Show()
+      sortList(list)
+    end
+    self.enchants = self.prices.enchant
+    placeLists()
   end
 
   obj:Layout()
