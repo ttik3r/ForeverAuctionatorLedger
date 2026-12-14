@@ -633,8 +633,8 @@ end
 
 -- A cell whose button cycles through the options: a click goes to the next, a right-click to the previous, both
 -- wrap. The button shows the current option and is as wide as the widest label; the label is bright when the
--- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. Returns the button.
-function Body:cycle(text, options, get, set, offKey)
+-- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. wide: as in addCell. Returns the button.
+function Body:cycle(text, options, get, set, offKey, wide)
   local n = #options
   self:index(text)
   local function index()
@@ -688,7 +688,7 @@ function Body:cycle(text, options, get, set, offKey)
     local rh = S.RowH(24)
     btn:SetHeight(rh)
     return placeCell(self, c, x, y, cw, math.min(btn:GetWidth(), math.floor(cw * 0.5)), rh)
-  end)
+  end, wide)
   return btn
 end
 
@@ -1128,7 +1128,7 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.lastTrades = v end))
       o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
         tipSet(function(cfg, v) cfg.listRows = v end))
-      o:check(L["Show \"Hold Shift for more\" hint"], function() return T.Config().hint end,
+      o:check(L["Show the \"Hold <key> for more\" hint"], function() return T.Config().hint end,
         tipSet(function(cfg, v) cfg.hint = v end))
       o:head(L["Numbers"])
       local periods = {}
@@ -1147,7 +1147,7 @@ local function buildSections(add, page)
           tipSet(function(cfg, v) cfg.lowSupply = v end))
       end)
       o:head(L["Lines"])
-      o:note(L["Always: on every tooltip.\nShift, Alt or Ctrl: while you hold that key."])
+      o:note(L["Always: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key
@@ -1156,6 +1156,13 @@ local function buildSections(add, page)
           T.Config().lines[line.key] = mode
           IS.Invalidate()
         end, "off")
+        if line.key == "disenchant" then
+          -- the AH that prices the materials: its own button (not a mode), so it stays out of tipLines
+          page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
+            T.Config().deAH = ah
+            IS.Invalidate()
+          end, nil, true) -- a long label: a line of its own
+        end
       end
     end)
   end)
@@ -1822,7 +1829,7 @@ UI.settingsPages = {}
 
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
-local LAZY_FIELDS = { profileList = true, moduleRows = true, tipLines = true, expandCheck = true,
+local LAZY_FIELDS = { profileList = true, moduleRows = true, tipLines = true, tipDEAH = true, expandCheck = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
   addons = true, keyRows = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }

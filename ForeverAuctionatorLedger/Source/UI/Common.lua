@@ -401,14 +401,43 @@ function UI.AddItemEntries(root, itemID, opts)
   UI.AddMarkEntries(root, itemID)
 end
 
--- The shared item menu on its own: a title with the item's name, then UI.AddItemEntries. Rows whose list has no menu of its
--- own open this one on right-click (UI.CreateList).
-function UI.OpenItemMenu(owner, itemID, name)
+-- Why Polestar could not guide the player to a recipe's source (Polestar.P.GuideRecipe's reason), as a chat phrase.
+local GUIDE_WHY = {
+  unknown = L["Polestar has no data for this recipe"],
+  nosource = L["Polestar knows no source for this recipe"],
+  noguide = L["Polestar can't build a guide to its source"],
+  nolocation = L["its source has no known place"],
+  refused = L["Polestar would not open the guide"],
+  missing = L["Polestar is not loaded"],
+  error = L["Polestar failed"],
+}
+
+-- Guide me: sets Polestar's guide to where a recipe item comes from (A.Polestar.GuideRecipe), on the player's click. A
+-- guide that cannot be built says why in chat.
+function UI.GuideToRecipe(itemID)
+  local ok, why = A.Polestar.GuideRecipe(itemID)
+  if ok then return true end
+  A.Print(L["can't guide you to the recipe: %s"]:format(GUIDE_WHY[why] or L["Polestar refused it (%s)"]:format(tostring(why))))
+  return false
+end
+
+-- A "Guide me to its source" entry under a divider, for a recipe item's menu: only while Polestar can guide (nothing is
+-- added without it).
+function UI.AddGuideEntry(root, itemID)
+  if type(itemID) ~= "number" or not A.Polestar.CanGuide() then return end
+  root:CreateDivider()
+  root:CreateButton(L["Guide me to its source (Polestar)"], function() UI.GuideToRecipe(itemID) end)
+end
+
+-- The shared item menu on its own: a title with the item's name, then UI.AddItemEntries, then extra(root) when a list
+-- adds entries of its own. Rows whose list has no menu of its own open this one on right-click (UI.CreateList).
+function UI.OpenItemMenu(owner, itemID, name, extra)
   if type(itemID) ~= "number" then return end
   name = name or A.Market.NameOf(itemID)
   UI.OpenMenu(owner, function(_, root)
     root:CreateTitle(name or L["item %s"]:format(itemID))
     UI.AddItemEntries(root, itemID, { name = name })
+    if extra then extra(root) end
   end)
 end
 

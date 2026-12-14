@@ -3,7 +3,7 @@
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
 -- All recipes (any profession, also those no character has, and the trainer's recipes: their skill is an estimate, so
 -- they stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
--- recipe item (UI.PeekItem).
+-- recipe item (UI.PeekItem); its right-click menu adds Guide me to its source while Polestar can guide (FAL-500).
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -86,6 +86,7 @@ function UI.CreateCanLearnList(parent, anchor)
   local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
     onClick = function(r) UI.PeekItem(r.itemID) end,
+    menuExtra = function(root, r) UI.AddGuideEntry(root, r.itemID) end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
