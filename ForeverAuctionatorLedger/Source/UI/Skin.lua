@@ -1335,10 +1335,7 @@ local function secureLook(b)
   buttonLook(b)
 end
 A.Events.Register("PLAYER_REGEN_ENABLED", function()
-  for b in pairs(lookWaits) do
-    lookWaits[b] = nil
-    protect(buttonLook, b)
-  end
+  for b in pairs(lookWaits) do protect(secureLook, b) end
 end)
 
 local function newButton(parent, text, w, h, onClick, action, secureName)
