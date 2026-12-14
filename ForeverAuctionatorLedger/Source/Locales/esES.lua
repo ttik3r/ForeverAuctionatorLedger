@@ -1153,6 +1153,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Open %s's bank once"] = "Abre el banco de %s una vez"
   L["Open %s's mailbox once"] = "Abre el buzón de %s una vez"
   L["Not read yet: %s"] = "Sin leer aún: %s"
+  L["Not read yet: 1 character"] = "Sin leer aún: 1 personaje"
+  L["Not read yet: %d characters"] = "Sin leer aún: %d personajes"
   L["%d characters"] = "%d personajes"
   L["%s read %s"] = "%s leído %s"
   L["%s never read"] = "%s nunca leído"
