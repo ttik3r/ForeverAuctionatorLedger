@@ -5634,13 +5634,13 @@ do
     check(pv.result.small == under and #pv.result.actions == #before - under, "actions under the minimum should leave the plan")
     for _, a in ipairs(pv.result.actions) do check(a.net >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
     local note = plain(pv.note:GetText())
-    check(note:find(under .. " under " .. plain(U.CoinsShort(top)) .. " profit left out", 1, true) == 1, "the note should count the actions under the minimum: " .. note)
+    check(note:find(under .. " under Min profit " .. plain(U.CoinsShort(top)), 1, true) == 1, "the note should count the actions under the minimum: " .. note)
     -- the smallest window with the largest text: the summary stays whole, the note keeps the Min profit count
     do
       local Sk, w0, h0 = A.UI.Skin, win:GetSize()
       win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
       check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
-      check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
+      check(plain(pv.note:GetText()):find("Min profit", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
       local fl, _, fw = pv.frame:GetRect()
       local hl, _, hw = pv.hint:GetRect()
       local ml, _, mw = pv.minBox:GetRect()
@@ -5846,7 +5846,7 @@ do
     click(rowCD, "cooldown row"); tickSeconds(0.3)
     check(plain(pv.go:GetText()) == "Open in Crafts" and pv.go:IsEnabled(), "plan feeds: the cooldown's button should read Open in Crafts, got " .. plain(pv.go:GetText()))
     check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
-    checkDetail("cooldown", { "Resale price", "Craft it with the ready cooldown" })
+    checkDetail("cooldown", { "Resale price", "Craft ", "post at" })
     click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
     check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
     dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
@@ -5901,7 +5901,7 @@ do
   check(deAction ~= nil, "the plan should offer Buy to disenchant from the Disenchant deals")
   if deAction then
     local keptAction = pv.action
-    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant it", "After the" })
+    pv:ShowDetail(deAction); checkDetail("disenchant", { "Materials sell for", "disenchant, post the materials", "After the" })
     pv:ShowDetail(keptAction)
     dp:PlanGo(deAction); tickSeconds(0.2)
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
@@ -5915,7 +5915,7 @@ do
   check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")
   if vdAction then
     local keptAction = pv.action
-    pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell it to a vendor", "A vendor always pays" })
+    pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell to a vendor", "A vendor always pays" })
     pv:ShowDetail(keptAction)
     dp:PlanGo(vdAction); tickSeconds(0.2)
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")

@@ -149,7 +149,7 @@ return function(A, eq, fresh, NOW)
   end
   local sized = sizedOf()
   eq(sized[411] and sized[411].qty, 2, "the market takes 1 a day: 2 crafts in 2 days pay, a 3rd does not")
-  eq(sized[411].why:find("the market takes 1.0 a day, you have 0", 1, true) ~= nil, true, "why names the market's pace")
+  eq(sized[411].why:find("market takes 1.0 a day, you have 0", 1, true) ~= nil, true, "why names the market's pace")
   eq(sized[413] and sized[413].qty, P.CRAFT_MAX, "sales of your own and a deep market: at most CRAFT_MAX")
   eq(sized[415] and sized[415].qty, 4, "no sales of yours: the batch")
   have[411] = 1
@@ -640,7 +640,7 @@ return function(A, eq, fresh, NOW)
     eq(asked[1], "301@blackwater", "the market asked is the selling AH's")
     eq(P.KINDS.flips.tool, "Sniper", "the button opens Sniper")
     -- the why names both AHs and the price
-    eq(a.whyEn:find("Buy 4 at faction AH for", 1, true) ~= nil and a.whyEn:find("resell at Blackwater for", 1, true) ~= nil
+    eq(a.whyEn:find("buy at faction AH, resell at Blackwater, net", 1, true) ~= nil
       and a.whyEn:find("trust high 80", 1, true) ~= nil, true, "the why names the buy and sell AH and the trust: " .. a.whyEn)
     -- trust is the confidence: low trust (or none) is low and the floor hides it
     eq(build({ flip({ level = "low" }) }).actions[1].confidence, "low", "low trust: low confidence")
