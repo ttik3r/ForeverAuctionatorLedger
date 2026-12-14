@@ -1,8 +1,8 @@
 -- Item tooltips. Two parts: "Last sold" / "Last bought" double lines right under
 -- Auctionator's own price lines (settings.tooltip.lastTrades), then, last on the tooltip after a blank line,
--- the "Ledger" block with lines of market data and our own trade stats. Each Ledger line is Always / Shift / Off
--- (settings.tooltip.lines: Always, Shift, Alt, Ctrl or Off) and is followed as set; the lines left on Always
--- (verdict, sell chance, market value) are the compact tooltip, the rest shows while holding its key.
+-- the "Ledger" block with rows of market data and our own trade stats. Each Ledger line is Always / Shift / Alt / Ctrl / Off
+-- (settings.tooltip.lines) and is followed as set; the lines left on Always (verdict, what disenchanting gives, sell chance,
+-- market value) are the compact tooltip, the rest shows while holding its key. Every row is a label left and a value right.
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
 -- (Apache-2.0, Anahkas); no code is copied.
@@ -13,30 +13,40 @@ local IS = A.ItemStats
 local T = {}
 A.Tooltip = T
 
--- Order is the order in the tooltip and in Settings. def = the mode without Shift: the compact tooltip is the
--- verdict (header), rate, market and Last sold (outside this list); the rest waits for Shift.
+-- Order is the order in the tooltip and in Settings, by topic: advice, market, your trades, values, recipes. def = the mode
+-- with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and volume), so
+-- one can be hidden alone.
 T.LINES = {
+  -- advice
+  { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"], def = "always" },
   { key = "runnerUp", label = L["Why this verdict: the runner-up and the margin"], def = "shift" },
-  { key = "trendVol", label = L["Trend and volume"], def = "shift" },
+  { key = "disenchant", label = L["Disenchant: what it gives"], def = "always" },
+  { key = "convert", label = L["Convert first: worth more as another item"], def = "shift" },
+  -- market
   { key = "rate", label = L["Sell chance (24 hours)"], def = "always" },
-  { key = "market", label = L["Market value, volatility, daily volume (14 days)"], def = "always" },
-  { key = "exact", label = L["Price from another version (random-suffix gear)"], def = "always" },
+  { key = "rateSpeed", label = L["Sell speed from Auctionator's scans"], def = "shift" },
+  { key = "rateStop", label = L["Stop posting warning (30 days)"], def = "shift" },
+  { key = "market", label = L["Market value"], def = "always" },
+  { key = "marketLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
+  { key = "marketVolatility", label = L["Market volatility"], def = "shift" },
+  { key = "marketVolume", label = L["Market volume per day"], def = "shift" },
+  { key = "trendVol", label = L["Trend and low supply"], def = "shift" },
+  { key = "exact", label = L["Price from another version (random-suffix gear)"], def = "shift" },
   { key = "sparks", label = L["Price and volume sparklines"], def = "shift" },
+  -- your trades
   { key = "sold", label = L["Sales: units, gold, avg, min-max"], def = "shift" },
   { key = "failed", label = L["Expired, cancelled, deposits lost"], def = "shift" },
   { key = "bought", label = L["Purchases: units, avg"], def = "shift" },
   { key = "paid", label = L["Paid and profit per unit"], def = "shift" },
   { key = "flips", label = L["Flips: count, average ROI and hold time (Goblinomics)"], def = "shift" },
   { key = "postHint", label = L["Post price hint (90 days)"], def = "shift" },
+  -- values
   { key = "owned", label = L["Owned by your characters"], def = "shift" },
   { key = "stack", label = L["Whole stack: market, vendor and disenchant value"], def = "shift" },
-  { key = "ahLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
-  { key = "vendorPrice", label = L["Vendor sell price of one item"], def = "shift" },
+  { key = "vendorPrice", label = L["AH net and vendor price of one item"], def = "shift" },
   { key = "craftCost", label = L["Crafted items: cost to make and profit if made and sold"], def = "shift" },
   { key = "bagSlot", label = L["Bags: slots, price a slot, cheapest bag a slot"], def = "shift" },
-  { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"], def = "always" },
-  { key = "disenchant", label = L["Disenchant: what it gives"], def = "shift" },
-  { key = "convert", label = L["Convert first: worth more as another item"], def = "shift" },
+  -- recipes
   { key = "recipeWhere", label = L["Recipes: where to learn it"], def = "always" },
   { key = "recipeWho", label = L["Recipes: which characters know it or can learn it"], def = "always" },
   { key = "recipeProfit", label = L["Recipes: profit per craft and crafts to pay for the recipe"], def = "shift" },
@@ -56,7 +66,7 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true,
+  return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true, listRows = true,
     verdictAt = "header", hideSellPrice = false,
     lines = lines }
 end
@@ -77,6 +87,7 @@ function T.Config(settings)
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
   if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
+  if type(c.listRows) ~= "boolean" then c.listRows = d.listRows end
   c.show = nil -- the old block-wide Shift switch: per-line modes replaced it
   if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
   local okPeriod = false
@@ -140,144 +151,161 @@ end
 local function money(c) return U.CoinsShort(c) end
 local function num(x) return tostring(U.Round(x)) end
 
-local function join(parts) return #parts > 0 and table.concat(parts, "   ") or nil end
+local function lbl(s) return C_GREY .. s .. C_END end
+-- One block row: a grey label left, its value right (every row of the block is such a pair; the values keep their own colours).
+local function row(label, value) return { text = lbl(label), right = value } end
 
 local builders = {}
 
 local function isPro() return A.Mode and A.Mode.Pro() end
 
-function builders.trendVol(S, Mk, cfg, now)
+-- Trend of the period (value right), and "Low supply" with the average units listed when that is under the threshold.
+function builders.trendVol(S, Mk, cfg)
   if not Mk then return nil end
-  local label = C_GREY .. L["Trend %s"]:format(IS.PeriodLabel(cfg.period)) .. C_END
+  local label = lbl(L["Trend %s"]:format(IS.PeriodLabel(cfg.period)))
   if not Mk.enough then
-    return { text = label, right = C_GREY .. L["Not enough history (%d/%d)"]:format(Mk.n, Mk.need) .. C_END }
+    return { text = label, right = lbl(L["Not enough history (%d/%d)"]:format(Mk.n, Mk.need)) }
   end
   local col = Mk.dir == "up" and C_UP or (Mk.dir == "down" and C_DOWN or C_GREY)
   local words = { up = L["Up"], down = L["Down"], stable = L["Stable"] }
   local rows = { { text = label, right = col .. words[Mk.dir] .. string.format(" %+.1f%%", Mk.pct) .. C_END } }
-  if Mk.listedNow then
-    local v = num(Mk.listedNow)
-    if Mk.avgListed then v = v .. " " .. C_GREY .. L["(avg %s)"]:format(num(Mk.avgListed)) .. C_END end
-    rows[#rows + 1] = { text = C_GREY .. L["Listed"] .. C_END, right = v }
-  end
-  if Mk.lowSupply then rows[#rows + 1] = C_LOW .. L["Low supply"] .. C_END end
+  if Mk.lowSupply then rows[2] = { text = C_LOW .. L["Low supply"] .. C_END, right = lbl(L["avg %s"]:format(num(Mk.avgListed))) } end
   return rows
 end
 
 -- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(estimate)" when it is
--- the prior only (you never posted the item), "(inferred)" when that prior came from AH scans. Then the sell speed
--- from Auctionator's scans (ScanDiff) when the item has any stored, and the stop-posting flag of the last 30 days
--- (Results.StopOf).
+-- the prior only (you never posted the item), "(inferred)" when that prior came from AH scans.
 function builders.rate(S)
-  local rows = {}
   local c = S.exposure
-  if c then
-    local badge = S.confidence or (c.confidence == "inferred" and L["estimate"] or nil)
-    rows[#rows + 1] = { text = C_GREY .. L["Sell chance"] .. (badge and (" (" .. badge .. ")") or "") .. C_END,
-      right = string.format("%d%% ", U.Round(c.chance * 100)) .. C_GREY .. "(" .. L["%sh"]:format(c.horizon) .. ")" .. C_END }
-    if c.speed then rows[#rows + 1] = { text = C_GREY .. L["Speed"] .. C_END, right = A.ScanDiff.Text(c.speed) } end
-  end
-  if S.stop then rows[#rows + 1] = { text = C_DOWN .. L["Stop posting"] .. C_END, right = C_GREY .. L["(%s, 30 days)"]:format(S.stop) .. C_END } end
-  return #rows > 0 and rows or nil
+  if not c then return nil end
+  local badge = S.confidence or (c.confidence == "inferred" and L["estimate"] or nil)
+  return { text = lbl(L["Sell chance"] .. (badge and (" (" .. badge .. ")") or "")),
+    right = string.format("%d%% ", U.Round(c.chance * 100)) .. lbl("(" .. L["%sh"]:format(c.horizon) .. ")") }
 end
 
--- Market value (value right), Volatility and Volume rows. S.value = Market.ComputeValue result.
+-- The sell speed from Auctionator's scans (ScanDiff), when the item has any stored.
+function builders.rateSpeed(S)
+  local c = S.exposure
+  if not (c and c.speed) then return nil end
+  return row(L["Speed"], A.ScanDiff.Text(c.speed))
+end
+
+-- The stop-posting flag of the last 30 days (Results.StopOf).
+function builders.rateStop(S)
+  if not S.stop then return nil end
+  return { text = C_DOWN .. L["Stop posting"] .. C_END, right = lbl(L["(%s, 30 days)"]:format(S.stop)) }
+end
+
+-- Market value (value right), then its Volatility and Volume as rows of their own. v = Market.ComputeValue result.
 function T.MarketText(v)
   if not v or not v.value then return nil end
-  local left = C_GREY .. L["Market value"] .. C_END
+  local label = L["Market value"]
   if v.source == "current" or v.source == "thin" then
-    left = left .. " " .. C_GREY .. L["(current price, %s/%s days of history)"]:format(v.days, A.Market.VALUE_MIN_DAYS) .. C_END
+    label = label .. " " .. L["(current price, %s/%s days of history)"]:format(v.days, A.Market.VALUE_MIN_DAYS)
   end
-  local rows = { { text = left, right = money(v.value) } }
-  if v.volatility then
-    local word, col = A.Market.VolatilityLabel(v.volatility)
-    local rgb = col == "green" and C_UP or (col == "red" and C_DOWN or C_LOW)
-    rows[#rows + 1] = { text = C_GREY .. L["Volatility"] .. C_END, right = rgb .. string.format("%.0f%% %s", v.volatility, word) .. C_END }
-  end
-  if v.volume then rows[#rows + 1] = { text = C_GREY .. L["Volume"] .. C_END, right = L["%s/day"]:format(num(v.volume)) } end
-  return rows
+  return row(label, money(v.value))
+end
+
+function T.VolatilityText(v)
+  if not (v and v.value and v.volatility) then return nil end
+  local word, col = A.Market.VolatilityLabel(v.volatility)
+  local rgb = col == "green" and C_UP or (col == "red" and C_DOWN or C_LOW)
+  return row(L["Volatility"], rgb .. string.format("%.0f%% %s", v.volatility, word) .. C_END)
+end
+
+function T.VolumeText(v)
+  if not (v and v.value and v.volume) then return nil end
+  return row(L["Volume"], L["%s/day"]:format(num(v.volume)))
 end
 
 function builders.market(S) return T.MarketText(S.value) end
+function builders.marketVolatility(S) return T.VolatilityText(S.value) end
+function builders.marketVolume(S) return T.VolumeText(S.value) end
+
+-- "AH lowest 12g (14 listed, avg 7, 1h ago)": the price Auctionator saw lowest now, a sub-row of the market value. a = { price,
+-- listed, t } (t: when the price was seen); the units listed come from Auctionator's scan, else from the market history
+-- (Mk.listedNow), with its average (Mk.avgListed). Parts left out when unknown; no price but units listed: a "Listed" row.
+function T.AHLowestText(a, now, Mk)
+  local price = a and a.price and a.price > 0 and a.price or nil
+  local listed = a and a.listed or Mk and Mk.listedNow
+  if not (price or listed) then return nil end
+  local avg = Mk and Mk.avgListed and L["avg %s"]:format(num(Mk.avgListed)) or nil
+  if not price then return row(L["Listed"], num(listed) .. (avg and (" " .. lbl("(" .. avg .. ")")) or "")) end
+  local parts = {}
+  if listed then parts[#parts + 1] = L["%d listed"]:format(listed) end
+  if avg then parts[#parts + 1] = avg end
+  if a.t then parts[#parts + 1] = L["%s ago"]:format(ago(now, a.t)) end
+  return row(L["AH lowest"], money(price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
+end
+function builders.marketLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now, Mk) end
 
 -- "~ Price from another version" when Auctionator has no data for this exact link (S.exact == false,
 -- History.IsExact); unknown (nil) and exact show nothing.
 T.EXACT_TEXT = L["~ Price from another version"]
 function T.ExactText(exact)
   if exact ~= false then return nil end
-  return C_LOW .. T.EXACT_TEXT .. C_END .. " " .. C_GREY .. L["(no Auctionator data for this suffix)"] .. C_END
+  return { text = C_LOW .. T.EXACT_TEXT .. C_END, right = lbl(L["(no Auctionator data for this suffix)"]) }
 end
 
 function builders.exact(S) return T.ExactText(S.exact) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
-  local parts = { C_GREY .. L["Price"] .. " " .. C_END .. T.Sparkline(Mk.prices, { color = TREND_RGB[Mk.dir] }) }
+  local rows = { row(L["Price"], T.Sparkline(Mk.prices, { color = TREND_RGB[Mk.dir] })) }
   if #Mk.volumes >= 2 then
-    parts[#parts + 1] = C_GREY .. L["Volume"] .. " " .. C_END ..
-      T.Sparkline(Mk.volumes, { color = Mk.lowSupply and LOW_RGB or VOL_RGB })
+    rows[2] = row(L["Volume"], T.Sparkline(Mk.volumes, { color = Mk.lowSupply and LOW_RGB or VOL_RGB }))
   end
-  return join(parts)
+  return rows
 end
 
 function builders.sold(S)
   if S.soldQty <= 0 then return nil end
-  local v = L["%sSold%s %d for %s   %sAvg%s %s"]:format(C_GREY, C_END, S.soldQty, money(S.gross), C_GREY,
-    C_END, money(S.avgSell))
-  if S.minSell and S.maxSell and S.minSell ~= S.maxSell then
-    v = v .. string.format("   %s-%s", money(S.minSell), money(S.maxSell))
-  end
-  if S.perDay then
-    v = v .. L["   %s%s/day%s"]:format(C_GREY, S.perDay < 10 and string.format("%.1f", S.perDay) or num(S.perDay), C_END)
-  end
-  return v
+  local v = { money(S.gross), lbl(L["Avg"]) .. " " .. money(S.avgSell) }
+  if S.minSell and S.maxSell and S.minSell ~= S.maxSell then v[#v + 1] = money(S.minSell) .. "-" .. money(S.maxSell) end
+  if S.perDay then v[#v + 1] = lbl(L["%s/day"]:format(S.perDay < 10 and string.format("%.1f", S.perDay) or num(S.perDay))) end
+  return { text = lbl(L["Sold"]) .. " " .. S.soldQty, right = table.concat(v, "  ") }
 end
 
 function builders.failed(S)
   if S.lostQty <= 0 and S.depositLost <= 0 then return nil end
   local parts = {}
-  if S.expired > 0 then parts[#parts + 1] = C_GREY .. L["Expired"] .. " " .. C_END .. S.expired end
-  if S.cancelled > 0 then parts[#parts + 1] = C_GREY .. L["Cancelled"] .. " " .. C_END .. S.cancelled end
-  if S.depositLost > 0 then parts[#parts + 1] = C_GREY .. L["Deposits lost"] .. " " .. C_END .. money(S.depositLost) end
-  return join(parts)
+  if S.expired > 0 then parts[#parts + 1] = lbl(L["Expired"]) .. " " .. S.expired end
+  if S.cancelled > 0 then parts[#parts + 1] = lbl(L["Cancelled"]) .. " " .. S.cancelled end
+  if S.depositLost > 0 then parts[#parts + 1] = lbl(L["Deposits lost"]) .. " " .. money(S.depositLost) end
+  if #parts == 0 then return nil end
+  return row(L["Unsold"], table.concat(parts, "  "))
 end
 
 function builders.bought(S)
   if S.boughtQty <= 0 then return nil end
-  return L["%sBought%s %d for %s   %sAvg%s %s"]:format(C_GREY, C_END, S.boughtQty, money(S.spent), C_GREY,
-    C_END, money(S.avgBuy))
+  return { text = lbl(L["Bought"]) .. " " .. S.boughtQty, right = money(S.spent) .. "  " .. lbl(L["Avg"]) .. " " .. money(S.avgBuy) }
 end
 
+-- What you paid per unit (with where that cost comes from), then the profit per unit against it.
 function builders.paid(S)
   if not S.cost then return nil end
   local label = A.Cost.SOURCE_LABEL[S.costSource]
-  local v = L["%sPaid%s %s"]:format(C_GREY, C_END, money(S.cost))
-  if label and S.costSource ~= "purchases" then v = v .. " " .. C_GREY .. "(" .. label .. ")" .. C_END end
+  local v = money(S.cost)
+  if label and S.costSource ~= "purchases" then v = v .. " " .. lbl("(" .. label .. ")") end
+  local rows = { row(L["Paid"], v) }
   if S.profitPerUnit then
     local n = U.Round(S.profitPerUnit)
-    v = L["%s   %sProfit%s %s%s%s"]:format(v, C_GREY, C_END, n >= 0 and C_UP or C_DOWN,
-      (n < 0 and "-" or "+") .. money(math.abs(n)), C_END)
-    if S.profitPct then
-      v = v .. string.format(" %s(%+.0f%%)%s", n >= 0 and C_UP or C_DOWN, S.profitPct, C_END)
-    end
+    local col = n >= 0 and C_UP or C_DOWN
+    local pv = col .. (n < 0 and "-" or "+") .. money(math.abs(n)) .. C_END
+    if S.profitPct then pv = pv .. string.format(" %s(%+.0f%%)%s", col, S.profitPct, C_END) end
+    rows[2] = row(L["Profit"], pv)
   end
-  return v
+  return rows
 end
 
--- "Flips: 4 · avg ROI +18% · avg hold 2d". f = Flips.ItemROI result.
+-- "Flips 4 | avg ROI +18%  avg hold 2d". f = Flips.ItemROI result.
 function T.FlipsText(f)
   if not f or f.flips <= 0 then return nil end
   local roi = f.avgROI or f.roi
-  local v = L["%sFlips%s %d"]:format(C_GREY, C_END, f.flips)
-  if roi then
-    v = v .. L[" \194\183 %savg ROI%s %s%+.0f%%%s"]:format(C_GREY, C_END, roi >= 0 and C_UP or C_DOWN, roi, C_END)
-  end
-  if f.avgHold then
-    local h = f.avgHold
-    v = v .. L[" \194\183 %savg hold%s %s"]:format(C_GREY, C_END,
-      U.HoldText(h))
-  end
-  return v
+  local v = {}
+  if roi then v[#v + 1] = lbl(L["avg ROI"]) .. " " .. (roi >= 0 and C_UP or C_DOWN) .. string.format("%+.0f%%", roi) .. C_END end
+  if f.avgHold then v[#v + 1] = lbl(L["avg hold"]) .. " " .. U.HoldText(f.avgHold) end
+  return { text = lbl(L["Flips"]) .. " " .. f.flips, right = #v > 0 and table.concat(v, "  ") or lbl("-") }
 end
 
 function builders.flips(S)
@@ -285,41 +313,44 @@ function builders.flips(S)
   return T.FlipsText(S.flips)
 end
 
--- Text of the post hint: typical sell price, median time to sell, how postings above and below fared.
+-- The post hint: typical sell price with the sales it rests on and the median time to sell, then how postings at or below
+-- and above it fared (a row each).
 function T.HintText(h)
   if not h then return nil end
-  local v = L["%sPost near%s %s %s(%d sold%s)%s"]:format(C_GREY, C_END, money(h.price), C_GREY, h.n,
-    h.hours and (", " .. L["~%s to sell"]:format(h.hours < 1 and L["<1h"] or h.hours < 48 and L["%sh"]:format(U.Round(h.hours)) or L["%sd"]:format(U.Round(h.hours / 24)))) or "", C_END)
+  local why = { L["%d sold"]:format(h.n) }
+  if h.hours then
+    why[2] = L["~%s to sell"]:format(h.hours < 1 and L["<1h"] or h.hours < 48 and L["%sh"]:format(U.Round(h.hours)) or L["%sd"]:format(U.Round(h.hours / 24)))
+  end
+  local rows = { row(L["Post near"], money(h.price) .. " " .. lbl("(" .. table.concat(why, ", ") .. ")" .. (h.badge and (" (" .. h.badge .. ")") or ""))) }
   local function tier(label, t)
     local p = t and t.rate
-    return p and string.format("%s%s%s %d%%", C_GREY, label, C_END, U.Round(p * 100)) or nil
+    if p then rows[#rows + 1] = { text = T.DE_INDENT .. lbl(label), right = U.Round(p * 100) .. "%" } end
   end
-  local a, b = tier(L["at or below"], h.atOrBelow), tier(L["above"], h.above)
-  if a or b then v = v .. "   " .. table.concat({ a or "", b or "" }, a and b and "   " or "") end
-  if h.badge then v = v .. " " .. C_GREY .. "(" .. h.badge .. ")" .. C_END end
-  return v
+  tier(L["at or below"], h.atOrBelow)
+  tier(L["above"], h.above)
+  return rows
 end
 
 function builders.postHint(S) return T.HintText(S.hint) end
 
--- "Owned 14: Aldric 6, Brynna 8" (units in bags, bank, mail and on the AH); at most 4 characters.
+-- "Owned | 14: Aldric 6, Brynna 8" (units in bags, bank, mail and on the AH); at most 4 characters.
 T.OWNED_CHARS = 4
 function T.OwnedText(o, allChars)
   if not o or o.total <= 0 then return nil end
   local parts = {}
   for i, e in ipairs(o.chars) do
     if i > T.OWNED_CHARS then
-      parts[#parts + 1] = C_GREY .. L["+%s more"]:format(#o.chars - T.OWNED_CHARS) .. C_END
+      parts[#parts + 1] = lbl(L["+%s more"]:format(#o.chars - T.OWNED_CHARS))
       break
     end
     parts[#parts + 1] = A.Inventory.ShortName(e.char, allChars) .. " " .. e.total
   end
-  return L["%sOwned%s %d: %s"]:format(C_GREY, C_END, o.total, table.concat(parts, ", "))
+  return row(L["Owned"], o.total .. ": " .. table.concat(parts, ", "))
 end
 
 function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
 
--- "16 slots · 15s a slot · Cheapest now: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
+-- "Bag | 16 slots · 15s a slot · Cheapest now: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
 -- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
 function T.BagSlotText(b)
   if not (b and b.slots) then return nil end
@@ -334,47 +365,50 @@ function T.BagSlotText(b)
       parts[#parts + 1] = L["%sCheapest now:%s %s %s a slot"]:format(C_GREY, C_END, name, money(best.perSlot))
     end
   end
-  return table.concat(parts, sep)
+  return row(L["Bag"], table.concat(parts, sep))
 end
 
 function builders.bagSlot(S) return T.BagSlotText(S.bagSlot) end
 
--- "AH beats vendor" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
--- nil without a runner-up (nothing to compare).
+-- One word for each way to sell (and for the two ways not to), in its colour: the "Ledger" header's verdict, the verdict
+-- row and the runner-up row all use it. WAY_NAME is the same way in a sentence.
 local WAY_NAME = { ah = L["AH"], vendor = L["vendor"], de = L["disenchant"] }
-local WAY_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["Vendor"], de = "|cffa335ee" .. L["Disenchant"] }
+local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de = "|cffa335ee" .. L["DISENCHANT"], keep = "|cff80c0ff" .. L["KEEP"],
+  destroy = C_DOWN .. L["DESTROY"] }
+
+-- "AH beats vendor 12s" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
+-- nil without a runner-up (nothing to compare).
 function T.RunnerUpText(v)
   if not (v and v.runner) then return nil end
-  return { text = L["%s%s %sbeats%s %s %s"]:format(WAY_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
+  return { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
     right = C_UP .. "+" .. money(v.margin) .. C_END }
 end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
--- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line, except
+-- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the runner-up row, except
 -- for a bound item (v.bound: the AH is no way, so the one way left is the advice). A kept item (Ledger/Kept.lua,
 -- v = T.KEPT) or a quest item a quest uses (SellAdvisor.QUEST_KEEP) says "KEEP": no way to sell it is suggested;
 -- a quest item no quest uses that nothing pays for says "DESTROY" (SellAdvisor.DESTROY).
-local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de = "|cffa335ee" .. L["DISENCHANT"], keep = "|cff80c0ff" .. L["KEEP"],
-  destroy = C_DOWN .. L["DESTROY"] }
 T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
   if not (v and (v.runner or v.kept or v.bound or v.destroy)) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 
--- The verdict line when it is not on the header: "Sell verdict AH" with the same coloured word.
+-- The verdict when it is not on the header: "Sell verdict | AH" with the same coloured word (BuildLines puts the runner-up
+-- in the right column beside it when that row is shown too).
 function builders.verdict(S, Mk, cfg)
   local word = T.VerdictWord(S.verdict)
   if cfg.verdictAt == "header" or not word then return word end
-  return C_GREY .. L["Sell verdict"] .. " " .. C_END .. word
+  return row(L["Sell verdict"], word)
 end
 
--- "Worth more as Linen Bolt (+12s each after the cut)"; v = Convert.Verdict result, nil when none.
+-- "Worth more as | Linen Bolt +12s each net"; v = Convert.Verdict result, nil when none.
 function T.ConvertText(v)
   if not v then return nil end
   local name = (A.Market.NameOf and A.Market.NameOf(v.outputID)) or v.name or L["item %s"]:format(v.outputID)
-  return L["Worth more as %s %s(%s+%s%s each net)%s"]:format(name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
+  return row(L["Worth more as"], name .. " " .. C_UP .. "+" .. money(v.gain) .. C_END .. " " .. lbl(L["each net"]))
 end
 
 -- "Disenchant (estimate)" with the value right, then one indented row per material: icon, name in its quality colour, dim
@@ -422,47 +456,50 @@ function T.DisenchantLines(d)
 end
 function builders.disenchant(S) return T.DisenchantLines(S.deValue) end
 
--- "Stack of 20: market 12g, vendor 3g, disenchant 1g"; st = { n, market, vendor, de } unit values times the stack.
+-- "Stack of 20 | Market 12g  Vendor 3g  Disenchant 1g"; st = { n, market, vendor, de } unit values times the stack (vendor
+-- only while the client's own Sell Price line is hidden).
 function T.StackText(st)
   if not (st and st.n and st.n > 1) then return nil end
   local parts = {}
-  if st.market then parts[#parts + 1] = C_GREY .. L["Market"] .. " " .. C_END .. money(st.market * st.n) end
-  if st.vendor and st.vendor > 0 then parts[#parts + 1] = C_GREY .. L["Vendor"] .. " " .. C_END .. money(st.vendor * st.n) end
-  if st.de then parts[#parts + 1] = C_GREY .. L["Disenchant"] .. " " .. C_END .. money(st.de * st.n) end
+  if st.market then parts[#parts + 1] = lbl(L["Market"]) .. " " .. money(st.market * st.n) end
+  if st.vendor and st.vendor > 0 then parts[#parts + 1] = lbl(L["Vendor"]) .. " " .. money(st.vendor * st.n) end
+  if st.de then parts[#parts + 1] = lbl(L["Disenchant"]) .. " " .. money(st.de * st.n) end
   if #parts == 0 then return nil end
-  return L["%sStack of %d%s   %s"]:format(C_GREY, st.n, C_END, table.concat(parts, "   "))
+  return row(L["Stack of %d"]:format(st.n), table.concat(parts, "  "))
 end
 function builders.stack(S) return T.StackText(S.stack) end
 
--- "AH lowest 12g (14 listed, 1h ago)"; a = { price, listed, t } (t: when the price was seen), the parts left out when unknown.
-function T.AHLowestText(a, now)
-  if not (a and a.price and a.price > 0) then return nil end
-  local parts = {}
-  if a.listed then parts[#parts + 1] = L["%d listed"]:format(a.listed) end
-  if a.t then parts[#parts + 1] = L["%s ago"]:format(ago(now, a.t)) end
-  local text = C_GREY .. L["AH lowest"] .. C_END
-  if #parts > 0 then text = text .. " " .. C_GREY .. table.concat(parts, ", ") .. C_END end
-  return { text = text, right = money(a.price) }
+-- "AH net 11g": what the AH leaves after the cut, deposit and the chance it does not sell (the verdict's number for it);
+-- v = Verdict.Compute result. Nothing for a bound item (the AH is no way) or no profit.
+function T.AHNetText(v)
+  local net = v and not v.bound and v.options and v.options.ah and v.options.ah.net
+  if not (net and net > 0) then return nil end
+  return row(L["AH net"], money(U.Round(net)))
 end
-function builders.ahLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now) end
 
--- "Vendor 3g" for a single item; a stack has it in the stack line (shown here when that line is off).
+-- "Vendor 3g" for a single item.
 function T.VendorText(v)
   if not (v and v > 0) then return nil end
-  return { text = C_GREY .. L["Vendor"] .. C_END, right = money(v) }
+  return row(L["Vendor"], money(v))
 end
-function builders.vendorPrice(S) return T.VendorText(S.vendorPrice) end
 
--- Crafted item: "Cost to make 12g (Tailoring, known by Aldric)" / "(Tailoring, not learned)" and "Profit if made and
--- sold +3g after the cut" (the loss in red). c = { cost, profit, prof, known = {chars}, chars } per item.
+-- AH net, then the vendor price. The vendor row is gathered only while the client's Sell Price line is hidden (Gather):
+-- with it shown, it says the same.
+function builders.vendorPrice(S)
+  local ah, vendor = T.AHNetText(S.verdict), T.VendorText(S.vendorPrice)
+  if ah and vendor then return { ah, vendor } end
+  return ah or vendor
+end
+
+-- Crafted item: "Cost to make | 12g (Tailoring, known by Aldric)" / "(Tailoring, not learned)" and "Profit if made and sold |
+-- +3g net" (the loss in red). c = { cost, profit, prof, known = {chars}, chars } per item.
 function T.CraftLines(c)
   if not (c and c.cost) then return nil end
   local who = #c.known > 0 and L["known by %s"]:format(A.RecipeSources.Names(c.known, c.chars)) or L["not learned"]
-  local out = { L["%sCost to make%s %s %s(%s)%s"]:format(C_GREY, C_END, money(c.cost), C_GREY,
-    c.prof and (c.prof .. ", " .. who) or who, C_END) }
+  local out = { row(L["Cost to make"], money(c.cost) .. " " .. lbl("(" .. (c.prof and (c.prof .. ", " .. who) or who) .. ")")) }
   if c.profit then
-    out[2] = L["%sProfit if made and sold%s %s%s%s%s %snet%s"]:format(C_GREY, C_END, c.profit >= 0 and C_UP or C_DOWN,
-      c.profit >= 0 and "+" or "-", money(math.abs(c.profit)), C_END, C_GREY, C_END)
+    out[2] = row(L["Profit if made and sold"], (c.profit >= 0 and C_UP or C_DOWN) .. (c.profit >= 0 and "+" or "-") .. money(math.abs(c.profit))
+      .. C_END .. " " .. lbl(L["net"]))
   end
   return out
 end
@@ -507,13 +544,13 @@ function T.AHLowestFor(itemID, dbKey, now)
 end
 
 function builders.convert(S) return T.ConvertText(S.convert) end
-function builders.crate(S) return S.crate end
+function builders.crate(S) return S.crate and row(L["Crate or writ"], S.crate) or nil end
 
 -- Recipe items (Ledger/RecipeSources.lua); r = RecipeSources.ForTooltip result, nil for other items.
--- "Sold by Kendor Kabonka (Stormwind City) for 40s (Classic data)"
+-- "Recipe | Sold by Kendor Kabonka (Stormwind City) for 40s (Classic data)"
 function T.RecipeWhereText(r)
   if not r then return nil end
-  return r.where .. (r.classic and (" " .. C_GREY .. L["(Classic data)"] .. C_END) or "")
+  return row(L["Recipe"], r.where .. (r.classic and (" " .. lbl(L["(Classic data)"])) or ""))
 end
 
 -- "Your best: Aldric, Friendly" (green when it is enough, red when not) for a recipe that needs a standing, once one of
@@ -525,36 +562,33 @@ function T.RecipeStandingText(r)
   return (not rep.best and C_GREY or rep.met and C_UP or C_DOWN) .. text .. C_END
 end
 
--- "You know it: Aldric   Can learn: Brynna"; "Needs Tailoring 125" when no character has it.
+-- "You know it: | Aldric" and "Can learn: | Brynna" (a row each); "Recipe | Needs Tailoring 125" when no character has it.
 function T.RecipeWhoText(r)
   if not r then return nil end
-  local parts = {}
+  local rows = {}
   local RS = A.RecipeSources
-  if #r.known > 0 then parts[#parts + 1] = C_UP .. L["You know it:"] .. C_END .. " " .. RS.Names(r.known, r.chars) end
-  if #r.can > 0 then parts[#parts + 1] = C_GOLD .. L["Can learn:"] .. C_END .. " " .. RS.Names(r.can, r.chars) end
-  if #parts == 0 and r.short and #r.short > 0 then
-    return C_GREY .. L["Short of the standing:"] .. C_END .. " " .. RS.Names(r.short, r.chars)
-  end
-  if #parts == 0 then
-    local row = r.row
-    return row.prof and row.skill and (C_GREY .. L["Needs %s %s"]:format(row.prof, row.skill) .. C_END) or nil
-  end
-  return table.concat(parts, "   ")
+  if #r.known > 0 then rows[#rows + 1] = { text = C_UP .. L["You know it:"] .. C_END, right = RS.Names(r.known, r.chars) } end
+  if #r.can > 0 then rows[#rows + 1] = { text = C_GOLD .. L["Can learn:"] .. C_END, right = RS.Names(r.can, r.chars) } end
+  if #rows > 0 then return rows end
+  if r.short and #r.short > 0 then return row(L["Short of the standing:"], RS.Names(r.short, r.chars)) end
+  local need = r.row
+  return need.prof and need.skill and row(L["Recipe"], L["Needs %s %s"]:format(need.prof, need.skill)) or nil
 end
 
--- "Each craft +1g 20s   Pays for itself after 12 crafts"; nil without a profit (a price missing, an enchant).
+-- "Each craft | +1g 20s" and "Pays for itself after | 12 crafts"; nil without a profit (a price missing, an enchant).
 function T.RecipeProfitText(r)
   if not (r and r.profit) then return nil end
-  local each = L["%sEach craft%s %s%s%s%s"]:format(C_GREY, C_END, r.profit >= 0 and C_UP or C_DOWN,
-    r.profit >= 0 and "+" or "-", money(math.abs(r.profit)), C_END)
-  if not r.payback then return each end
-  return (r.payback == 1 and L["%s   %sPays for itself after %d craft%s"] or L["%s   %sPays for itself after %d crafts%s"]):format(each, C_GREY, r.payback, C_END)
+  local out = { row(L["Each craft"], (r.profit >= 0 and C_UP or C_DOWN) .. (r.profit >= 0 and "+" or "-") .. money(math.abs(r.profit)) .. C_END) }
+  if r.payback then
+    out[2] = row(L["Pays for itself after"], (r.payback == 1 and L["%d craft"] or L["%d crafts"]):format(r.payback))
+  end
+  return out
 end
 
 function builders.recipeWhere(S)
   local where = T.RecipeWhereText(S.recipe)
   local standing = where and T.RecipeStandingText(S.recipe)
-  return standing and { where, standing } or where
+  return standing and { where, row(L["Standing"], standing) } or where
 end
 function builders.recipeWho(S) return T.RecipeWhoText(S.recipe) end
 function builders.recipeProfit(S) return T.RecipeProfitText(S.recipe) end
@@ -581,24 +615,29 @@ local function holdHint(need)
   return L["Hold %s for more"]:format(table.concat(names, "/"))
 end
 
--- Returns an array of { key, text } for the lines to show, in T.LINES order (a builder may return several texts: one
+-- Returns an array of { key, text, right } for the rows to show, in T.LINES order (a builder may return several rows: one
 -- entry each), then the grey "Hold Shift for more" hint (Alt and Ctrl named when lines wait for them) when lines with
--- content are hidden. With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry.
+-- content are hidden. With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry; on
+-- its own line its row also takes the runner-up in its right column, when that line is shown (it has no row then).
 -- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil, shift: whether Shift is held, or { shift, alt, ctrl }.
 function T.BuildLines(S, Mk, cfg, shift, now)
   local out, need = {}, {}
+  local merged -- the runner-up is in the verdict row
   for _, l in ipairs(T.LINES) do
     local mode = cfg.lines[l.key] or l.def
-    -- a stack's vendor value is in the stack line: the plain Vendor line is for single items and for stacks whose stack
-    -- line is not shown now (off, or waiting for a key that is not held)
-    local stackShown = l.key == "vendorPrice" and S.stack and cfg.lines.stack ~= "off" and T.Visible(cfg.lines.stack, shift)
-      and T.StackText(S.stack)
-    if mode ~= "off" and not stackShown then
+    if mode ~= "off" and not (l.key == "runnerUp" and merged) then
       local text = builders[l.key](S, Mk, cfg, now)
       if text then
         if not T.Visible(mode, shift) then need[mode] = true
         elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
-        else pushRows(out, l.key, text) end
+        else
+          local runner = l.key == "verdict" and cfg.lines.runnerUp ~= "off" and T.Visible(cfg.lines.runnerUp, shift) and T.RunnerUpText(S.verdict)
+          if runner then
+            text = { text = text.text, right = runner.text .. "  " .. runner.right }
+            merged = true
+          end
+          pushRows(out, l.key, text)
+        end
       end
     end
   end
@@ -608,14 +647,16 @@ function T.BuildLines(S, Mk, cfg, shift, now)
   return out
 end
 
--- Unit values of the stack under the cursor: { n, market, vendor, de }, each nil when unknown.
-function T.StackValues(item, now, extra)
+-- Unit values of the stack under the cursor: { n, market, vendor, de }, each nil when unknown. The vendor value only
+-- with ownVendor (the client's Sell Price line is hidden): else that line shows the stack's.
+function T.StackValues(item, now, extra, ownVendor)
   local db = A.DB.Get()
   local key = (A.History and A.History.DBKeyForItem(item.link or item.itemID)) or tostring(item.itemID)
   local v = A.Market.ValueOf(key, now)
   local d = extra.deValue
   if d == nil and A.Modules.On("disenchant") then d = IS.Destroy(item, now) end
-  return { n = item.stack, market = v and v.value or nil, vendor = A.History and A.History.VendorPrice(item.itemID, item.link) or nil,
+  return { n = item.stack, market = v and v.value or nil,
+    vendor = ownVendor and A.History and A.History.VendorPrice(item.itemID, item.link) or nil,
     de = d and d.net or nil }
 end
 
@@ -626,43 +667,46 @@ function T.Gather(item, dbKey, cfg, now)
   local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
   local Mk = IS.MarketFor(dbKey, cfg.period, cfg, now)
   local extra = {}
-  if cfg.lines.postHint ~= "off" then extra.hint = IS.Hint(A.DB.Get(), item, now) end
-  if cfg.lines.owned ~= "off" and item.itemID then
+  local lines = cfg.lines
+  if lines.postHint ~= "off" then extra.hint = IS.Hint(A.DB.Get(), item, now) end
+  if lines.owned ~= "off" and item.itemID then
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
-  if cfg.lines.disenchant ~= "off" and item.itemID and A.Modules.On("disenchant") then
+  if lines.disenchant ~= "off" and item.itemID and A.Modules.On("disenchant") then
     local d = IS.Destroy(item, now)
     extra.deValue = d and d.net and d or nil
   end
-  if cfg.lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then extra.stack = T.StackValues(item, now, extra) end
-  if cfg.lines.ahLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
-  if cfg.lines.vendorPrice ~= "off" and item.itemID and A.History then -- BuildLines drops it where the stack line shows
+  if lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then
+    extra.stack = T.StackValues(item, now, extra, cfg.hideSellPrice)
+  end
+  if lines.marketLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
+  if lines.vendorPrice ~= "off" and item.itemID and cfg.hideSellPrice and A.History then -- the client's line says it otherwise
     extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)
   end
-  if cfg.lines.craftCost ~= "off" and item.itemID and A.Modules.On("crafts") then
+  if lines.craftCost ~= "off" and item.itemID and A.Modules.On("crafts") then
     extra.craft = T.CraftFor(A.DB.Get(), item.itemID)
   end
-  if cfg.lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
-  if cfg.lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
-  if cfg.lines.market ~= "off" then
+  if lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
+  if lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
+  if lines.market ~= "off" or lines.marketVolatility ~= "off" or lines.marketVolume ~= "off" then
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
-  if cfg.lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
+  if lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
   local db = A.DB.Get()
   -- a kept item, or one you hold no more than a Targets keep row asks for: read outside the stats cache, a mark shows at once
   local kept = item.itemID and (A.Kept.Is(db, item.itemID) or A.Targets.AtKeep(db, item.itemID, now))
   if kept then
-    if cfg.lines.verdict ~= "off" then extra.verdict = T.KEPT end -- no runner-up or convert hint: nothing to sell
+    if lines.verdict ~= "off" then extra.verdict = T.KEPT end -- no runner-up or convert hint: nothing to sell
   else
-    if cfg.lines.verdict ~= "off" or cfg.lines.runnerUp ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
-    if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
+    if lines.verdict ~= "off" or lines.runnerUp ~= "off" or lines.vendorPrice ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
+    if lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
   end
   if item.itemID and A.Modules.On("recipes")
-    and (cfg.lines.recipeWhere ~= "off" or cfg.lines.recipeWho ~= "off" or cfg.lines.recipeProfit ~= "off") then
+    and (lines.recipeWhere ~= "off" or lines.recipeWho ~= "off" or lines.recipeProfit ~= "off") then
     extra.recipe = A.RecipeSources.ForTooltip(A.DB.Get(), item.itemID, A.History and A.History.HomePrice)
   end
-  if cfg.lines.crate ~= "off" and item.itemID and A.Favor and A.Modules.On("crates") then
+  if lines.crate ~= "off" and item.itemID and A.Favor and A.Modules.On("crates") then
     extra.crate = A.Favor.TooltipText(A.DB.Get(), item.itemID, now)
   end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
@@ -691,12 +735,10 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   local lines = T.BuildLines(S, Mk, cfg, shift, now)
   if #lines == 0 and not lines.header then return false end
   tooltip:AddLine(" ")
-  if lines.header then tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header.text)
-  else tooltip:AddLine(C_BRAND .. "Ledger" .. C_END) end
+  tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header and lines.header.text or "")
   for _, l in ipairs(lines) do
     if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
-    elseif l.right then tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1)
-    else tooltip:AddLine(l.text, 1, 1, 1, false) end
+    else tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1) end
   end
   return true
 end
@@ -725,6 +767,23 @@ local hooked = setmetatable({}, { __mode = "k" })
 -- Frame (GetTime) and item id of the last deferred block, and the item id whose block goes on at once: its owner
 -- re-set the tooltip in the same frame the deferred block went on, so a deferred block would never be drawn.
 local addedT, addedID, refill = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+
+-- Tooltips that get no Ledger rows: the equipped comparison (ShoppingTooltip1/2 and the chat link's own pair), and the item
+-- tooltip of one of our own list rows while settings.tooltip.listRows is off. OwnRow marks the calls that fill the latter:
+-- the client runs the post calls inside them.
+local ownRow = 0
+local function finishOwnRow(...) ownRow = ownRow - 1; return ... end
+function T.OwnRow(fn, ...)
+  ownRow = ownRow + 1
+  return finishOwnRow(pcall(fn, ...))
+end
+
+local function suppressed(tooltip)
+  local listRows = T.Config().listRows
+  local name = tooltip.GetName and tooltip:GetName()
+  if type(name) == "string" and name:find("ShoppingTooltip%d") then return true end
+  return ownRow > 0 and not listRows
+end
 
 local function readable(v)
   return not issecretvalue or not issecretvalue(v)
@@ -856,7 +915,7 @@ local function process(tooltip, data)
   if not A.DB.ready then return end
   local tipOn, cratesOn = A.Modules.On("tooltip"), A.Modules.On("crates")
   if not (tipOn or cratesOn) then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() or suppressed(tooltip) then return end
   local item = identify(tooltip, data)
   if not item then return end
   if cratesOn then learnCrate(tooltip, data, item) end
@@ -888,7 +947,7 @@ T.Process = process
 -- call for the items it does not price, so they stay above the lines other addons add.
 local function lastTradesNow(tooltip, data)
   if not A.DB.ready or lastDone[tooltip] or not A.Modules.On("tooltip") then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() or suppressed(tooltip) then return end
   trackLifecycle(tooltip)
   local item = identify(tooltip, data)
   if item then addLastTrades(tooltip, item, T.Config()) end
@@ -957,6 +1016,7 @@ function T.Install()
   local ok = pcall(function()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+        if A.DB.ready and suppressed(tooltip) then return end
         trackLifecycle(tooltip)
         safeLastTrades(tooltip, data)
         deferProcess(tooltip, data)
@@ -969,7 +1029,10 @@ function T.Install()
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
           trackLifecycle(tip)
-          tip:HookScript("OnTooltipSetItem", function(self) safeLastTrades(self); deferProcess(self, nil) end)
+          tip:HookScript("OnTooltipSetItem", function(self)
+            if A.DB.ready and suppressed(self) then return end
+            safeLastTrades(self); deferProcess(self, nil)
+          end)
           T.hooked = "script"
         end
       end

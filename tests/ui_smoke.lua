@@ -2807,6 +2807,37 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
   local function tipOf(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
   local soldRow = rowWhere(function(d) return d.kind == "sold" end)
   check(soldRow and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip has a Flip line")
+  do -- FAL-493: a list row's item tooltip gets the Ledger block unless Settings > Tooltips turns it off
+    local saveTDP, saveEnum = TooltipDataProcessor, Enum
+    local post
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
+    Enum = { TooltipDataType = { Item = 0 } }
+    A.Tooltip.Install()
+    TooltipDataProcessor, Enum = saveTDP, saveEnum
+    rawset(GameTooltip, "HookScript", false) -- no deferred OnUpdate in the playground: the block goes on in the post call
+    local setLink = GameTooltip.SetHyperlink
+    GameTooltip.SetHyperlink = function(self, link, ...)
+      local ok = setLink(self, link, ...)
+      rawset(self, "GetItem", function() return nil, link end)
+      if post and ok ~= false then post(self, { id = tonumber(tostring(link):match("item:(%d+)")) }) end
+      return ok
+    end
+    local linkRow = rowWhere(function(d) return d.kind == "sold" and d.link ~= nil end)
+    check(linkRow, "no sold row with an item link to hover")
+    if linkRow then
+      local cfg = A.Tooltip.Config()
+      local function hover() linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
+        local t = tipText(); GameTooltip:Hide(); return t end
+      cfg.listRows, cfg.lines.sold = true, "always"
+      local on = hover()
+      check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
+      cfg.listRows = false
+      check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
+      cfg.listRows = true; cfg.lines.sold = "shift"
+    end
+    GameTooltip.SetHyperlink = setLink
+    rawset(GameTooltip, "GetItem", nil); rawset(GameTooltip, "HookScript", nil)
+  end
   A.Mode.Set(true); tickSeconds(0.3); A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity in Goblinomics")
   check(view.page == "activity" and visibleButton("Flips") and flipHeader():IsVisible() and ap.feed.w[7] > 0, "Goblinomics lacks the Flips chip or the Flip column")
   click(visibleButton("Flips"), "Flips chip")
@@ -14227,7 +14258,7 @@ do -- FAL-307: Data & backups > Import Journalator history pairs each sale and e
   if irow then
     local x, y = irow:GetCenter()
     PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
-    local tip = plain(tipText())
+    local tip = plain(tipText()):gsub("%s+", " ")
     for _, want in ipairs({ L["~%s to sell"]:format(L["<1h"]), L["at or below"] .. " 100%", L["above"] .. " 0%" }) do
       check(tip:find(want, 1, true), "the By item post hint should say " .. want .. ": " .. tip)
     end

@@ -104,6 +104,21 @@ local function migrateModules(s)
   end
 end
 
+-- v1 of the tooltip lines (FAL-493): a line that became several keys keeps its saved mode on each (once, by the mark): the
+-- market's volume and volatility and the rate's speed and stop take their parent's, and the AH lowest line, now a sub-row of
+-- the market value, moves onto marketLowest. A key the save already has is left as it is.
+local TOOLTIP_SPLIT = { marketVolume = "market", marketVolatility = "market", rateSpeed = "rate", rateStop = "rate", marketLowest = "ahLowest" }
+local function migrateTooltipLines(s)
+  local t = s.tooltip
+  if type(t) ~= "table" or t.linesV then return end
+  t.linesV = 1
+  if type(t.lines) ~= "table" then return end
+  for child, parent in pairs(TOOLTIP_SPLIT) do
+    if t.lines[child] == nil and type(t.lines[parent]) == "string" then t.lines[child] = t.lines[parent] end
+  end
+  t.lines.ahLowest = nil
+end
+
 local function migrateWatch(s)
   if type(s.watchGroups) ~= "table" then s.watchGroups = {} end
   local groups, ungrouped = s.watchGroups, nil
@@ -190,6 +205,7 @@ function DB.MigrateSettings(s)
   s.useMastercraft = nil -- Mastercraft is no longer read
   migrateWatch(s)
   migrateModules(s)
+  migrateTooltipLines(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in
 end
 

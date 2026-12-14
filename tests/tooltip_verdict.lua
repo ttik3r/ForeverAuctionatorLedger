@@ -40,7 +40,7 @@ return function(A, eq, fresh, NOW)
     and up:find("+" .. A.Util.CoinsShort(12610), 1, true) ~= nil, true, "AH beats disenchant: " .. up)
   eq(up:find("sells", 1, true), nil, "no chance in the runner-up line")
   local dn = RUtext({ best = "vendor", runner = "ah", runnerNet = 700, margin = 300 })
-  eq(dn:find("Vendor", 1, true) ~= nil and dn:find(" AH", 1, true) ~= nil and dn:find(A.Util.CoinsShort(300), 1, true) ~= nil, true, "vendor text: " .. dn)
+  eq(dn:find("VENDOR", 1, true) ~= nil and dn:find(" AH", 1, true) ~= nil and dn:find(A.Util.CoinsShort(300), 1, true) ~= nil, true, "vendor text: " .. dn)
   eq(RUtext(nil), nil, "no verdict, no line")
   eq(T.VerdictWord({ best = "vendor", runner = "ah", margin = 300 }):find("VENDOR", 1, true) ~= nil, true, "header word vendor")
   eq(T.VerdictWord({ best = "de", runner = "ah", margin = 300 }):find("DISENCHANT", 1, true) ~= nil, true, "header word DE")
@@ -267,4 +267,58 @@ return function(A, eq, fresh, NOW)
   eq(T.HeldAt({}, 3), nil, "no GUID, no copy: a link")
   eq(T.HeldAt(nil, nil), nil, "nothing known: not held")
   C_Item, IsEquippedItem, GetItemCount = oldC, oldEq, oldCount
+  -- ## FAL-493: saved line modes copy onto the keys a line was split into, once
+  do
+    local s = { tooltip = { lines = { market = "always", rate = "off", ahLowest = "always", marketVolume = "shift" } } }
+    A.DB.MigrateSettings(s)
+    local l = s.tooltip.lines
+    eq(l.marketVolatility, "always", "volatility takes the market's saved mode")
+    eq(l.marketVolume, "shift", "a key the save already has is left as it is")
+    eq(l.rateSpeed, "off", "speed takes the rate's saved mode"); eq(l.rateStop, "off", "stop takes the rate's saved mode")
+    eq(l.marketLowest, "always", "AH lowest moves onto the market's sub-row key"); eq(l.ahLowest, nil, "the old key is dropped")
+    l.market = "off"; A.DB.MigrateSettings(s)
+    eq(l.marketVolatility, "always", "the copy happens once")
+    local bare = { tooltip = {} }
+    A.DB.MigrateSettings(bare)
+    eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
+  end
+
+  -- ## FAL-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows
+  do
+    local saveTDP, saveEnum, saveShift = TooltipDataProcessor, Enum, IsShiftKeyDown
+    local postCalls = {}
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) postCalls[#postCalls + 1] = fn end, AddLinePreCall = function() end }
+    Enum = { TooltipDataType = { Item = 0 } }
+    T.Install()
+    TooltipDataProcessor, Enum = saveTDP, saveEnum
+    local post = postCalls[#postCalls]
+    IsShiftKeyDown = function() return false end
+    A.ItemStats.Invalidate()
+    local function tip(name)
+      local texts = {}
+      return { GetName = function() return name end, Show = function() end,
+        GetItem = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end,
+        AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }, texts
+    end
+    local function ledger(texts) return table.concat(texts, "\n"):find("Ledger", 1, true) ~= nil end
+    local t1, x1 = tip("GameTooltip"); post(t1, { id = 100 })
+    eq(ledger(x1), true, "the item tooltip gets the block")
+    for _, name in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2" }) do
+      local t, x = tip(name); post(t, { id = 100 })
+      eq(#x, 0, name .. ": the comparison tooltip gets nothing, not even Last sold")
+    end
+    local cfg = T.Config()
+    cfg.listRows = false
+    local t3, x3 = tip("GameTooltip")
+    T.OwnRow(function() post(t3, { id = 100 }) end)
+    eq(#x3, 0, "listRows off: a list row's item tooltip gets no block")
+    local t4, x4 = tip("GameTooltip"); post(t4, { id = 100 })
+    eq(ledger(x4), true, "listRows off: other tooltips still get it (the row's call is over)")
+    cfg.listRows = true
+    local t5, x5 = tip("GameTooltip")
+    T.OwnRow(function() post(t5, { id = 100 }) end)
+    eq(ledger(x5), true, "listRows on: a list row's tooltip gets the block")
+    eq(T.Defaults().listRows, true, "listRows is on by default")
+    IsShiftKeyDown = saveShift
+  end
 end
