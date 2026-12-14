@@ -5454,7 +5454,6 @@ do
   for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "INVEST", "SELLS", "CONFIDENCE" }) do
     check(texts:find(h, 1, true), "plan: header " .. h .. " not drawn")
   end
-  check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
   check(plain(pv.hint:GetText()) == plain(U.CoinsShort(GetMoney())) .. " on hand", "plan: the hint should name the gold on hand, got " .. plain(pv.hint:GetText()))
   -- FAL-367, FAL-443: the top row reads Invest, Min profit, then the gold on hand; the filter row under it; the Plan has no reserve
   do
@@ -10457,7 +10456,7 @@ do
   -- the mode on and it never comes back after turning the mode off (Reset to defaults: tests/modes.lua).
   do
     local s = A.UI.Settings()
-    local HINT = "<--- click me for Goblinomics mode"
+    local HINT = "<--- Goblinomics mode"
     local keep = { goldTab = s.goldTab, settingsGoblinTab = s.settingsGoblinTab }
     local function fresh()
       A.Mode.Set(false); s.goblinHintSeen, s.goldTab, s.settingsGoblinTab = nil, nil, nil; A.Mode.Notify(); tickSeconds(0.3)
@@ -10972,8 +10971,8 @@ do
           click(panel.listBtn, where .. " Shopping list")
           local msg = printed[1] or ""
           local got = PG.data.shoppingLists[L]
-          local said = tonumber(msg:match("^(%d+) items? on the Auctionator shopping list"))
-          check(said or msg:find("nothing to put", 1, true), where .. ": list button said " .. msg)
+          local said = tonumber(msg:match('^List ".-": (%d+) items'))
+          check(said or msg == "Nothing to add", where .. ": list button said " .. msg)
           if said then
             listed = listed + 1
             check(#got == said, string.format("%s: said %d items, the list has %d", where, said, #got))

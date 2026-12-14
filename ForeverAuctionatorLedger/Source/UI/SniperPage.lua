@@ -1924,11 +1924,9 @@ function UI.CreateSniperPage(parent, ctx)
     end
     local n, err = H.CreateShoppingList(A.Crafting.LIST_NAME, specs)
     if n then
-      A.Print(L["shopping list \"%s\" created in Auctionator with %d materials"]:format( A.Crafting.LIST_NAME, n))
-      self:SetInfo(S.Color(L["Created the Auctionator shopping list \"%s\" with %d materials%s."]:format(A.Crafting.LIST_NAME, n,
+      self:SetInfo(S.Color(L["List \"%s\": %d items%s"]:format(A.Crafting.LIST_NAME, n,
         skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green"))
     else
-      A.Print(L["could not create the shopping list: %s"]:format(tostring(err)))
       self:SetInfo(S.Color(L["Could not create the shopping list: %s"]:format(tostring(err)), "red"))
     end
   end
@@ -1937,12 +1935,9 @@ function UI.CreateSniperPage(parent, ctx)
     if #specs == 0 then return end
     local n, err, st = H.UpdateShoppingList(name, specs)
     if n then
-      local updated = st and st.created == 0
       local extra = st and st.skipped > 0 and L[" (%d more items did not fit; delete the list in Auctionator and try again)"]:format(st.skipped) or ""
-      A.Print((updated and L["shopping list \"%s\" updated in Auctionator with %d items%s"] or L["shopping list \"%s\" created in Auctionator with %d items%s"]):format(name, n, extra))
-      self:SetInfo(S.Color((updated and L["Updated the Auctionator shopping list \"%s\" with %d items%s."] or L["Created the Auctionator shopping list \"%s\" with %d items%s."]):format(name, n, extra), "green"))
+      self:SetInfo(S.Color(L["List \"%s\": %d items%s"]:format(name, n, extra), "green"))
     else
-      A.Print(L["could not create the shopping list: %s"]:format(tostring(err)))
       self:SetInfo(S.Color(L["Could not create the shopping list: %s"]:format(tostring(err)), "red"))
     end
   end

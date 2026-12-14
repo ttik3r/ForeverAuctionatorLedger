@@ -134,7 +134,6 @@ return {
       P.see("ranked by return on the gold you invest")
       P.see("Quick (2 days)")
       P.see("Week (7 days)")
-      P.see("Select an action to see why it is here.", "no row is selected at first")
       P.look("plan")
 
       P.step("select a row")
@@ -142,14 +141,13 @@ return {
       local first = rowOf(P, dp.planView.list, function(a) return a.step == 1 end)
       P.expect(first ~= nil, "the Plan has a first funded row")
       P.click(first)
-      P.notSee("Select an action to see why it is here.", "the selected row's reason replaces the hint")
       P.see("Open in", "the detail panel offers the tool the action belongs to")
       P.look("plan row selected")
       local tip = P.hover(first)
       P.expect(tip and #tip > 0, "a Plan row has a tooltip with the reason")
       P.unhover()
       P.click(first) -- a second click clears it
-      P.see("Select an action to see why it is here.", "a second click clears the selection")
+      P.notSee("Open in", "a second click clears the selection")
 
       P.step("horizon and invest")
       local quickText = P.text()
@@ -1076,7 +1074,7 @@ return {
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
       P.click(crate)
-      P.see("shopping list", "the click on a crate says what it did")
+      P.see("to \"Ledger Crates\"", "the click on a crate says what it did")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1703,7 +1701,7 @@ return {
         P.expect(items ~= nil, "Auctionator now has the list \"" .. listName .. "\"")
         P.eq(#(items or {}), entries + 1, "the list gained exactly one item")
         P.expect(hasEntry(items, d.name, maxOf(d)), "the list holds " .. tostring(d.name) .. ", bought up to " .. tostring(maxOf(d)))
-        P.see("Added " .. d.itemName .. " to the shopping list \"" .. listName .. "\"", "the page tells the player what it added")
+        P.see("Added " .. d.itemName .. " to \"" .. listName .. "\"", "the page tells the player what it added")
         P.eq(searches, nSearch, "the click starts no AH search")
         P.expect(lst.frame:IsVisible() and A.DB.Get().settings.goldTab == key, "the page stays on " .. label)
         if not ahOpen then P.look(label .. " after the click") end

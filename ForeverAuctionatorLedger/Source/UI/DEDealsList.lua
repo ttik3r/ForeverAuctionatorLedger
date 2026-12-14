@@ -64,7 +64,6 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
-      tip:Hint("click", L["show its details"])
       tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
     end,
@@ -82,8 +81,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = DD.Act(r)
     if kind == "list" then
-      A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)))
-      msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)), "green")
+      msg = S.Color(L["Added %s to \"%s\""]:format(r.itemName, DD.LIST_NAME), "green")
     else
       msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
     end

@@ -69,7 +69,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         tip:Line(L["Within %.0f%% of the vendor price: using it then selling loses %s per unit"]:format(
           VD.Margin() * 100, U.Coins(-r.profit, true)), nil, true)
       end
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(VD.LIST_NAME))
     end,
     emptyText = EMPTY })
@@ -105,7 +104,6 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
           A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), nil, true)
       end
       tip:Line(L["Max price: the most one unit may cost with the other materials as priced."], nil, true)
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put the materials on the shopping list \"%s\""]:format(VD.CRAFT_LIST_NAME))
     end,
     emptyText = CRAFT_EMPTY })
@@ -168,9 +166,8 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       end
       if err then text = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
       else
-        A.Print(L["%s: %d materials added to the Auctionator shopping list \"%s\""]:format(r.itemName, #specs, VD.CRAFT_LIST_NAME))
-        text = S.Color(L["Added the materials of %s (%d crafts) to the shopping list \"%s\", each up to its break-even price%s."]:format(
-          r.itemName, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME, skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green")
+        text = S.Color(L["Added %s to \"%s\""]:format(L["%d materials of %s"]:format(#specs, r.itemName), VD.CRAFT_LIST_NAME)
+          .. (skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""), "green")
       end
     end
     if self.onMessage then self.onMessage(text) end
@@ -188,8 +185,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = VD.Act(r)
     if kind == "list" then
-      A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))))
-      msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))), "green")
+      msg = S.Color(L["Added %s to \"%s\""]:format(r.itemName, VD.LIST_NAME), "green")
     else
       msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
     end

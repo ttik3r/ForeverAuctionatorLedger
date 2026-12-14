@@ -61,7 +61,6 @@ function UI.CreateCratesList(parent, anchor)
       else
         tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
       end
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST))
     end,
     emptyText = CRATE_EMPTY })
@@ -91,7 +90,6 @@ function UI.CreateCratesList(parent, anchor)
       end
       if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
-      tip:Hint("click", L["show its details"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST))
     end,
     emptyText = WRIT_EMPTY })
@@ -152,8 +150,7 @@ function UI.CreateCratesList(parent, anchor)
     else
       local n, err = A.History.AddToShoppingList(listName, specs[1])
       if n then
-        A.Print(L["%s added to the Auctionator shopping list \"%s\""]:format(specs[1].searchString, listName))
-        msg = S.Color(L["Added %s to the shopping list \"%s\"."]:format(specs[1].searchString, listName), "green")
+        msg = S.Color(L["Added %s to \"%s\""]:format(specs[1].searchString, listName), "green")
       else
         msg = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
       end
