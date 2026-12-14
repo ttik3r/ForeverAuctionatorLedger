@@ -149,10 +149,16 @@ ContainerFrameItemButtonMixin = ContainerFrameItemButtonMixin or { OnClick = noo
 
 -- ## keys and listings
 local function isGear(id) local i = info(id); return i ~= nil and i.gear == true end
-AH.MakeItemKey = function(id, ilvl, suffix, species)
-  return { itemID = id, itemLevel = ilvl or 0, itemSuffix = suffix or 0, battlePetSpeciesID = species or 0 }
+-- Gear is keyed by item level and random suffix (data/dummy.lua's MakeItemKey keeps both): one key per variant listed.
+local function keysOf(id)
+  local i = info(id)
+  local out = {}
+  for _, v in ipairs(i and i.gear and (i.variants or { { ilvl = i.ilvl or 0, suffix = 0 } }) or { { ilvl = 0, suffix = 0 } }) do
+    out[#out + 1] = AH.MakeItemKey(id, v.ilvl, v.suffix)
+  end
+  return out
 end
-local function keyOf(id) local i = info(id); return AH.MakeItemKey(id, i and i.gear and i.ilvl or 0) end
+local function keyOf(id) return keysOf(id)[1] end
 local function locId(loc) local s = slot(loc); return s and s.itemID end
 
 AH.GetItemKeyInfo = function(key)
@@ -183,7 +189,7 @@ end
 AH.GetItemSearchResultInfo = function(key, i)
   local r = rawItem(key, i)
   if not r then return nil end
-  return { itemKey = key, owners = { "Seller" .. i }, totalNumberOfOwners = 1, timeLeft = Enum.AuctionHouseTimeLeftBand.Long,
+  return { itemKey = r.itemKey, owners = { "Seller" .. i }, totalNumberOfOwners = 1, timeLeft = Enum.AuctionHouseTimeLeftBand.Long,
     auctionID = r.auctionID, quantity = r.quantity, itemLink = r.itemLink, containsOwnerItem = false, containsAccountItem = false,
     containsSocketedItem = false, bidder = nil, minBid = math.floor(r.buyoutAmount * 0.9), bidAmount = nil,
     buyoutAmount = r.buyoutAmount, timeLeftSeconds = 3600 * (4 + i) }
@@ -196,10 +202,10 @@ AH.HasFullCommoditySearchResults = function() return true end
 AH.HasFullItemSearchResults = function() return true end
 AH.RequestMoreCommoditySearchResults = noop
 AH.RequestMoreItemSearchResults = noop
-local function minPrice(id)
+local function minPrice(id, key)
   local best, qty = nil, 0
   local gear = isGear(id)
-  local key = keyOf(id)
+  key = key or keyOf(id)
   local n = gear and rawNumItem(key) or rawNumCommodity(id)
   for i = 1, n do
     local r = gear and rawItem(key, i) or rawCommodity(id, i)
@@ -263,8 +269,10 @@ AH.SendBrowseQuery = function(q)
   for _, id in ipairs(allIds()) do
     local i = info(id)
     if i and matches(i, q) then
-      local p, qty = minPrice(id)
-      if p then out[#out + 1] = { itemKey = keyOf(id), appearanceLink = nil, totalQuantity = qty, minPrice = p, containsOwnerItem = false } end
+      for _, key in ipairs(keysOf(id)) do
+        local p, qty = minPrice(id, key)
+        if p then out[#out + 1] = { itemKey = key, appearanceLink = nil, totalQuantity = qty, minPrice = p, containsOwnerItem = false } end
+      end
     end
   end
   local sort = q.sorts and q.sorts[1]
@@ -305,12 +313,13 @@ AH.ReplicateItems = function()
   for _, id in ipairs(allIds()) do
     local i = info(id)
     local gear = isGear(id)
-    local key = keyOf(id)
-    local n = gear and rawNumItem(key) or rawNumCommodity(id)
-    for k = 1, n do
-      local r = gear and rawItem(key, k) or rawCommodity(id, k)
-      local buyout = gear and r.buyoutAmount or r.unitPrice * r.quantity
-      out[#out + 1] = { id = id, link = r.itemLink, count = r.quantity, quality = i.quality, level = i.ilvl or 1, buyout = buyout, name = i.name }
+    for _, key in ipairs(gear and keysOf(id) or { false }) do
+      local n = gear and rawNumItem(key) or rawNumCommodity(id)
+      for k = 1, n do
+        local r = gear and rawItem(key, k) or rawCommodity(id, k)
+        local buyout = gear and r.buyoutAmount or r.unitPrice * r.quantity
+        out[#out + 1] = { id = id, link = r.itemLink, count = r.quantity, quality = i.quality, level = gear and r.ilvl or i.ilvl or 1, buyout = buyout, name = i.name }
+      end
     end
   end
   replicate = {}

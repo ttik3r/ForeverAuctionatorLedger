@@ -46,10 +46,8 @@ return {
     local function keyOf(k) return k.itemID .. ":" .. (k.itemLevel or 0) .. ":" .. (k.itemSuffix or 0) end
     P.game("the auctioneer holds the player's auctions and the other sellers' listings", function()
       local C = C_AuctionHouse
-      for _, n in ipairs({ "MakeItemKey", "GetOwnedAuctions", "SendSearchQuery", "GetNumItemSearchResults", "GetItemSearchResultInfo",
+      for _, n in ipairs({ "GetOwnedAuctions", "SendSearchQuery", "GetNumItemSearchResults", "GetItemSearchResultInfo",
         "GetNumCommoditySearchResults", "GetCommoditySearchResultInfo", "CancelAuction", "CanCancelAuction" }) do saved[n] = C[n] end
-      -- the client's key carries the item level and suffix it is given (the playground's keeps only the item)
-      C.MakeItemKey = function(id, ilvl, suffix) return { itemID = id, itemLevel = ilvl or 0, itemSuffix = suffix or 0, battlePetSpeciesID = 0 } end
       C.GetOwnedAuctions = function() local t = {} for i, a in ipairs(live) do t[i] = a end return t end
       C.CanCancelAuction = function(id) for _, a in ipairs(live) do if a.auctionID == id then return true end end return false end
       C.SendSearchQuery = function(key) searched[#searched + 1] = { id = key.itemID, key = keyOf(key), itemKey = key } end
