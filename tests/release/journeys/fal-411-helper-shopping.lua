@@ -125,7 +125,7 @@ return {
     P.eq(A.Shopping.Count(P.db()), #added, "Clear asks first and takes nothing off")
     accept()
     P.eq(A.Shopping.Count(P.db()), 0, "the confirmed Clear empties the shopping list")
-    P.expect(panel.empty:IsShown() and panel.empty:GetText():find("Nothing on the shopping list", 1, true), "the empty list says so")
+    P.expect(panel.empty:IsShown() and panel.empty:GetText():find("Nothing on the list", 1, true), "the empty list says so")
     P.expect(not panel.shopSearch:IsEnabled() and not panel.shopClear:IsEnabled(), "Search on AH and Clear wait for an item")
     P.click(rib)
     P.eq(panel.section.name:GetText(), "Recent", "the ribbon goes back once more")

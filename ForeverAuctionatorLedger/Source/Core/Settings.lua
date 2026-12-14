@@ -214,7 +214,7 @@ SE.NO_CONTROL = {
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
   shoppingPos = "the Shopping list window's position (drag it; it opens where you left it)",
-  mailGoldPos = "the Gold only button's position (drag it; Chat & alerts > Mail helper puts it back)",
+  mailGoldPos = "the Take gold button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
 -- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode. A tab (or a section
@@ -442,7 +442,7 @@ SE.MADE = {
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
 local SHARED_LINE = L["Price history and archive limits"]
-SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, the snipe list, kept and ignored items, Targets and the stock cap"] }
+SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items, Targets and the stock cap"] }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
 -- remembers (SE.NO_CONTROL).
@@ -455,7 +455,7 @@ local RESET_WHAT = {
   goblinomics = L["Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel"],
   data = L["Data & backups: price recording"],
 }
-local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Gold only button positions"]
+local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]
 local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 

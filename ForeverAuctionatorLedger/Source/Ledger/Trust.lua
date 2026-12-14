@@ -227,8 +227,8 @@ local function history(ctx, quiet)
     ctx.partialDays, ctx.partialDays == 1 and L["day"] or L["days"]) or ""
   if status == "ok" then return status, points, L["%d days of %s."]:format(n, where) .. partial end
   if status == "warn" then return status, points, L["Short %s: %d days."]:format(where, n) .. partial end
-  return status, points, L["%s%s: %d %s in %d, bait and trend unknown."]:format(where:sub(1, 1):upper(),
-    where:sub(2), n, n == 1 and L["day"] or L["days"], T.LONG_DAYS) .. partial
+  return status, points, L["%s%s: %d of %d days, bait and trend unknown."]:format(where:sub(1, 1):upper(),
+    where:sub(2), n, T.LONG_DAYS) .. partial
 end
 
 local function margin(ctx, price, cut, resell, flip)
@@ -256,7 +256,7 @@ local function pushed(ctx, quiet)
   local l = ctx.usualLong
   local r1 = l and ctx.usualShort and l > 0 and ctx.usualShort / l or nil
   local r2 = ctx.usualBefore and ctx.usualBefore > 0 and ctx.lastClose / ctx.usualBefore or nil
-  if not (r1 or r2) then return "unknown", 0, say(quiet, L["Pushed-up price: unknown, not enough history."]) end
+  if not (r1 or r2) then return "unknown", 0, say(quiet, L["Pushed-up price: unknown."]) end
   local r = math.max(r1 or 0, r2 or 0)
   if r < T.PUSHED_RATIO then return "ok", 0, say(quiet, L["Usual price in line with the last 30 days."]) end
   local high = highVolume(ctx, l or ctx.usualBefore)
@@ -279,7 +279,7 @@ end
 -- market: ctx.perDay is what the whole market sells a day (Valuation), else your own sales (Assess).
 local function flood(ctx, quiet, market)
   local now = ctx.listedNow
-  if not now then return "unknown", 0, say(quiet, L["Supply: unknown, no listed quantity."]) end
+  if not now then return "unknown", 0, say(quiet, L["Supply: unknown."]) end
   local status, points, text = "unknown", 0, nil
   if ctx.usualListed and ctx.usualListed > 0 then
     local r = now / ctx.usualListed
@@ -302,7 +302,7 @@ local function flood(ctx, quiet, market)
       text = say(quiet, market and L["Supply: %d listed, %.0f days of sales."] or L["Supply: %d listed, %.0f days of your sales."], now, days)
     end
   end
-  if status == "unknown" then return status, 0, say(quiet, L["Supply: unknown, no listed-quantity history for the last days."]) end
+  if status == "unknown" then return status, 0, say(quiet, L["Supply: unknown, no listing history."]) end
   return status, points, text
 end
 
@@ -311,7 +311,7 @@ end
 local function seller(ctx)
   local posts = ctx.posts or 0
   if posts == 0 or ctx.confidence == "inferred" then
-    return "unknown", 0, L["Sell chance: unknown, you have not posted it in %s days."]:format(T.SALES_DAYS)
+    return "unknown", 0, L["Sell chance: unknown, not posted in %s days."]:format(T.SALES_DAYS)
   end
   local hours = ctx.listedHours or 0
   if (ctx.soldQty or 0) == 0 then
@@ -319,7 +319,7 @@ local function seller(ctx)
       return "bad", T.NONE_SOLD_PTS, L["Rare seller: none sold in %.0f hours listed (%d %s in %d days)."]:format(
         hours, posts, posts == 1 and L["posting"] or L["postings"], T.SALES_DAYS)
     end
-    return "unknown", 0, L["Sell chance: unknown, listed only %.0f hours and none sold yet."]:format(hours)
+    return "unknown", 0, L["Sell chance: unknown, %.0f hours listed, none sold."]:format(hours)
   end
   local per, chance = ctx.perDay or 0, ctx.chance or 0
   local target = A.SellChance.HORIZON_HOURS
@@ -342,7 +342,7 @@ end
 
 local function floor(ctx, price)
   local listings = ctx.search and ctx.search.listings
-  if not listings then return "unknown", 0, L["Market floor: unknown, no listing depth."] end
+  if not listings then return "unknown", 0, L["Market floor: unknown."] end
   local n, units, self = 0, 0, false
   for _, l in ipairs(listings) do
     local u = tonumber(l.unit)
@@ -356,7 +356,7 @@ local function floor(ctx, price)
   if per * T.FLOOR_CLEAR_HOURS / 24 >= units then
     return "ok", 0, L["%d listings within %s, but you sell them off in about %d hours."]:format(n, pct(T.FLOOR_BAND), T.FLOOR_CLEAR_HOURS)
   end
-  return "bad", T.FLOOR_PTS, L["Market floor: %d other listings within %s of this price sell first."]:format(n, pct(T.FLOOR_BAND))
+  return "bad", T.FLOOR_PTS, L["Market floor: %d other listings within %s sell first."]:format(n, pct(T.FLOOR_BAND))
 end
 
 -- Your record with this item (or its class): resold share and realised vs expected profit up, stuck
