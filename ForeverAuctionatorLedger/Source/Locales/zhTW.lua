@@ -3362,4 +3362,11 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["%d kill"] = "%d 次擊殺"
   L["Coin a kill"] = "每次擊殺金幣"
   L["%d skinned"] = "剝皮 %d 次"
+  -- Recorder/Alerts.lua, UI/SettingsPage.lua: valuable drop cards
+  L["Valuable drop:"] = "貴重掉落："
+  L["Worth %s"] = "價值 %s"
+  L["Worth %s · from %s"] = "價值 %s · 來自 %s"
+  L["Card when you loot a valuable drop"] = "拾取貴重掉落時顯示卡片"
+  L["Valuable from"] = "貴重下限"
+  L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "價值達到或超過此金額的掉落會顯示卡片：按今日拍賣場扣除手續費後的價值計算數量，否則按商人售價。"
 end)

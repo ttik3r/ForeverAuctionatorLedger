@@ -137,7 +137,9 @@ end
 
 -- Merges the two capture paths. Slot(): the loot window (has the source); Chat(): the chat line (fallback).
 -- A chat line waits WINDOW seconds for a slot of the same item and quantity; Flush() returns the unmatched.
--- Slot() returns a record or nil; Chat() returns nothing.
+-- The chat line is the player's own loot (LOOT_ITEM_SELF), so it confirms a slot: in a group the window also clears a
+-- slot someone else won. Slot() returns a record (nil: bad input) and true when its chat line came first; Chat() returns
+-- the record of the slot it confirms, else nothing.
 function Loot.NewTracker()
   local l = { chat = {}, slots = {} }
   local function prune(list, now)
@@ -151,14 +153,16 @@ function Loot.NewTracker()
   function l:Slot(itemID, qty, source, sourceName, now, extra)
     if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return nil end
     prune(self.chat, now); prune(self.slots, now)
-    take(self.chat, itemID, qty) -- the chat line of this slot
-    self.slots[#self.slots + 1] = { itemID = itemID, qty = qty, t = now }
-    return withExtra({ t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }, extra)
+    local rec = withExtra({ t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }, extra)
+    if take(self.chat, itemID, qty) then return rec, true end -- the chat line of this slot came first
+    self.slots[#self.slots + 1] = { itemID = itemID, qty = qty, t = now, rec = rec }
+    return rec, false
   end
   function l:Chat(itemID, qty, source, sourceName, now, extra)
     if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return end
     prune(self.slots, now)
-    if take(self.slots, itemID, qty) then return end -- the slot already recorded it
+    local slot = take(self.slots, itemID, qty)
+    if slot then return slot.rec end -- the slot already recorded it
     self.chat[#self.chat + 1] = { itemID = itemID, qty = qty, source = source, sourceName = sourceName, t = now, extra = extra }
   end
   function l:Flush(now)

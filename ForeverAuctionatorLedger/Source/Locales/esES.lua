@@ -3362,4 +3362,11 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%d kill"] = "%d muerte"
   L["Coin a kill"] = "Monedas por muerte"
   L["%d skinned"] = "%d desollados"
+  -- Recorder/Alerts.lua, UI/SettingsPage.lua: valuable drop cards
+  L["Valuable drop:"] = "Botín valioso:"
+  L["Worth %s"] = "Vale %s"
+  L["Worth %s · from %s"] = "Vale %s · de %s"
+  L["Card when you loot a valuable drop"] = "Tarjeta al saquear un botín valioso"
+  L["Valuable from"] = "Valioso desde"
+  L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."] = "Un botín que valga esto o más recibe una tarjeta: su cantidad al valor de hoy en la CS tras la comisión, o si no, su precio de vendedor."
 end)

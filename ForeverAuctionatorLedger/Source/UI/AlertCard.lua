@@ -1,4 +1,4 @@
--- Sold, won and undercut cards (FAL-297; the cards come from Recorder/Alerts.lua): the item's icon, a coloured title
+-- Sold, won, undercut and drop cards (FAL-297; the cards come from Recorder/Alerts.lua): the item's icon, a coloured title
 -- with the item and its count, and one line under it, in the Ledger skin. Cards stack down from one spot, the newest
 -- last, at most AC.MAX. Each fades after AC.SHOW seconds unless the mouse is over it; a click or right-click closes
 -- it. The stack holds still while the mouse is over a card, so a card never slides away from the cursor; it closes
@@ -20,7 +20,8 @@ AC.MAX = 5
 AC.W = 500 -- the widest a card gets; narrower when its text is
 local PAD, GAP, STACK, LINE_GAP = 10, 10, 5, 4
 local FADE, DRAG_PX = 0.2, 4
-local TITLE = { sold = { L["Sold:"], "green" }, won = { L["Won:"], "gold" }, undercut = { L["Undercut:"], "red" } }
+local TITLE = { sold = { L["Sold:"], "green" }, won = { L["Won:"], "gold" }, undercut = { L["Undercut:"], "red" },
+  drop = { L["Valuable drop:"], "orange" } }
 
 -- the corner a saved spot hangs from: its vertical and horizontal side
 local CORNERS = { TOPLEFT = { "TOP", "LEFT" }, TOPRIGHT = { "TOP", "RIGHT" }, BOTTOMLEFT = { "BOTTOM", "LEFT" },
