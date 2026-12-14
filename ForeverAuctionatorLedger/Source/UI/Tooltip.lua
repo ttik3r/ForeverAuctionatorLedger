@@ -15,11 +15,11 @@ A.Tooltip = T
 
 -- Order is the order in the tooltip and in Settings, by topic: advice, market, your trades, values, recipes. def = the mode
 -- with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and volume), so
--- one can be hidden alone.
+-- one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
 T.LINES = {
   -- advice
   { key = "verdict", label = L["Sell verdict: AH, vendor or disenchant; keep or destroy for quest items"], def = "always" },
-  { key = "runnerUp", label = L["Why this verdict: the runner-up and the margin"], def = "shift" },
+  { key = "runnerUp", label = L["Verdict runner-up and its margin"], def = "shift" },
   { key = "disenchant", label = L["Disenchant: what it gives"], def = "always" },
   { key = "convert", label = L["Convert first: worth more as another item"], def = "shift" },
   -- market
@@ -30,10 +30,12 @@ T.LINES = {
   { key = "marketLowest", label = L["AH lowest price, units listed and its age"], def = "shift" },
   { key = "marketVolatility", label = L["Market volatility"], def = "shift" },
   { key = "marketVolume", label = L["Market volume per day"], def = "shift" },
+  { key = "otherAH", label = L["Other auction house: Blackwater or faction, with the median there"], def = "shift" },
   { key = "trendVol", label = L["Trend and low supply"], def = "shift" },
   { key = "exact", label = L["Price from another version (random-suffix gear)"], def = "shift" },
   { key = "sparks", label = L["Price and volume sparklines"], def = "shift" },
   -- your trades
+  { key = "sellThrough", label = L["Your auctions: units sold of those posted"], def = "always" },
   { key = "sold", label = L["Sales: units, gold, avg, min-max"], def = "shift" },
   { key = "failed", label = L["Expired, cancelled, deposits lost"], def = "shift" },
   { key = "bought", label = L["Purchases: units, avg"], def = "shift" },
@@ -45,13 +47,17 @@ T.LINES = {
   { key = "stack", label = L["Whole stack: market, vendor and disenchant value"], def = "shift" },
   { key = "vendorPrice", label = L["AH net and vendor price of one item"], def = "shift" },
   { key = "craftCost", label = L["Crafted items: cost to make and profit if made and sold"], def = "shift" },
-  { key = "bagSlot", label = L["Bags: slots, price a slot, cheapest bag a slot"], def = "shift" },
+  { key = "bagSlot", label = L["Bags: price a slot and the cheapest bag"], def = "shift" },
+  { key = "droppedBy", label = L["Dropped by: the mobs that drop it and how often"], def = "off" },
   -- recipes
   { key = "recipeWhere", label = L["Recipes: where to learn it"], def = "always" },
   { key = "recipeWho", label = L["Recipes: which characters know it or can learn it"], def = "always" },
   { key = "recipeProfit", label = L["Recipes: profit per craft and crafts to pay for the recipe"], def = "shift" },
-  { key = "crate", label = L["Crates and writs: cheapest fill, gold per Favor or rep (WoW: Forever)"], def = "always" },
+  { key = "crate", label = L["Crates and writs: cheapest fill, gold per Favor or rep"], def = "always" },
 }
+-- Which AH prices the Disenchant materials: where you are (your faction's AH away from the AH), Blackwater, or each material at
+-- the one that nets more (settings.tooltip.deAH).
+T.DE_AH = { { key = "home", label = L["Current AH"] }, { key = "blackwater", label = L["Blackwater AH"] }, { key = "best", label = L["Best of both AHs"] } }
 T.MODES = { "always", "shift", "alt", "ctrl", "off" }
 T.MODE_LABEL = { always = L["Always"], shift = L["Shift"], alt = L["Alt"], ctrl = L["Ctrl"], off = L["Off"] }
 -- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
@@ -67,7 +73,7 @@ function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
   return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true, listRows = true,
-    verdictAt = "header", hideSellPrice = false,
+    verdictAt = "header", hideSellPrice = false, deAH = "home",
     lines = lines }
 end
 
@@ -90,6 +96,9 @@ function T.Config(settings)
   if type(c.listRows) ~= "boolean" then c.listRows = d.listRows end
   c.show = nil -- the old block-wide Shift switch: per-line modes replaced it
   if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
+  local okAH = false
+  for _, a in ipairs(T.DE_AH) do if a.key == c.deAH then okAH = true end end
+  if not okAH then c.deAH = d.deAH end
   local okPeriod = false
   for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end
   if not okPeriod then c.period = d.period end
@@ -239,6 +248,18 @@ function T.AHLowestText(a, now, Mk)
 end
 function builders.marketLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now, Mk) end
 
+-- "Blackwater | 12g (median 11g, 2d ago)": the price the item has at the other auction house, labelled by that house's name,
+-- with its 14-day median and how old the price is (the age only when it is not today's). o = T.OtherAHFor result.
+local function ahName(ah) return A.SniperDetail.AHName(ah) end
+function T.OtherAHText(o)
+  if not (o and o.price and o.price > 0) then return nil end
+  local parts = {}
+  if o.median then parts[#parts + 1] = L["median %s"]:format(money(o.median)) end
+  if o.age and o.age > 0 then parts[#parts + 1] = L["%s ago"]:format(L["%sd"]:format(o.age)) end
+  return row((ahName(o.ah):gsub("^%l", string.upper)), money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
+end
+function builders.otherAH(S) return T.OtherAHText(S.otherAH) end
+
 -- "~ Price from another version" when Auctionator has no data for this exact link (S.exact == false,
 -- History.IsExact); unknown (nil) and exact show nothing.
 T.EXACT_TEXT = L["~ Price from another version"]
@@ -257,6 +278,15 @@ function builders.sparks(S, Mk)
   end
   return rows
 end
+
+-- "Your auctions | 7 of 9 sold": the units sold of the units you posted in the period that sold, expired or were cancelled
+-- (the open ones are not counted yet); nothing for an item you never posted.
+function T.SellThroughText(S)
+  local total = S.soldQty + S.lostQty
+  if total <= 0 then return nil end
+  return row(L["Your auctions"], L["%d of %d sold"]:format(S.soldQty, total))
+end
+function builders.sellThrough(S) return T.SellThroughText(S) end
 
 function builders.sold(S)
   if S.soldQty <= 0 then return nil end
@@ -350,7 +380,7 @@ end
 
 function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
 
--- "Bag | 16 slots · 15s a slot · Cheapest now: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
+-- "Bag | 16 slots · 15s a slot · Cheaper: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
 -- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
 function T.BagSlotText(b)
   if not (b and b.slots) then return nil end
@@ -359,16 +389,63 @@ function T.BagSlotText(b)
   if b.perSlot then parts[#parts + 1] = L["%s a slot"]:format(money(b.perSlot)) end
   local best = b.best
   if best then
-    if best.itemID == b.itemID then parts[#parts + 1] = C_UP .. L["The cheapest now"] .. C_END
+    if best.itemID == b.itemID then parts[#parts + 1] = C_UP .. L["Cheapest now"] .. C_END
     else
       local name = A.Market.NameOf(best.itemID) or L["item %s"]:format(best.itemID)
-      parts[#parts + 1] = L["%sCheapest now:%s %s %s a slot"]:format(C_GREY, C_END, name, money(best.perSlot))
+      parts[#parts + 1] = L["%sCheaper:%s %s %s a slot"]:format(C_GREY, C_END, name, money(best.perSlot))
     end
   end
   return row(L["Bag"], table.concat(parts, sep))
 end
 
 function builders.bagSlot(S) return T.BagSlotText(S.bagSlot) end
+
+-- The mobs that drop an item: the Classic data (DropSources.ForItem: name, pct, zone) with your own loot (Farming.ItemDrops:
+-- mob, n of m kills, rate) put over it, by name: your kills replace the Classic percent of that mob, and a mob only you saw
+-- drop it joins. Your rate counts from Farming.FEW_KILLS kills of that mob on; fewer keep the Classic percent (a mob only
+-- you saw has none, and sorts last) with your count beside it. Rows { name, zone, pct, n, m } by percent, highest first.
+function T.DropRows(static, own)
+  local rows, byName = {}, {}
+  for _, e in ipairs(static and static.mobs or {}) do
+    local r = { name = e.name, zone = e.zone, pct = e.pct }
+    rows[#rows + 1] = r; byName[e.name] = r
+  end
+  for _, o in ipairs(own or {}) do
+    local r = byName[o.mob.name]
+    if not r then r = { name = o.mob.name }; rows[#rows + 1] = r; byName[r.name] = r end
+    r.zone = o.mob.zone or r.zone
+    r.n, r.m = o.n, o.m
+    if o.m >= A.Farming.FEW_KILLS then r.pct = o.rate * 100 end -- a few kills say nothing: they keep the Classic percent, or have none
+  end
+  table.sort(rows, function(a, b)
+    if (a.pct ~= nil) ~= (b.pct ~= nil) then return a.pct ~= nil end
+    if a.pct and a.pct ~= b.pct then return a.pct > b.pct end
+    return a.name < b.name
+  end)
+  return rows
+end
+
+T.DROPS_SHOWN = 3
+local function pctText(p)
+  if p >= 10 then return U.Round(p) .. "%" end
+  if p < 0.05 then return "<0.1%" end
+  return (string.format("%.1f", p):gsub("%.0$", "")) .. "%"
+end
+
+-- "Dropped by", then a row for each of the top mobs (name, zone grey; the percent right, with your kills when it is yours)
+-- and "+n more"; nil without a mob.
+function T.DroppedByText(rows)
+  if not rows or #rows == 0 then return nil end
+  local out = { row(L["Dropped by"], "") }
+  for i = 1, math.min(#rows, T.DROPS_SHOWN) do
+    local r = rows[i]
+    out[#out + 1] = { text = T.DE_INDENT .. r.name .. (r.zone and (" " .. lbl("(" .. r.zone .. ")")) or ""),
+      right = (r.pct and pctText(r.pct) or "") .. (r.n and ((r.pct and " " or "") .. lbl("(" .. L["%d of %d"]:format(r.n, r.m) .. ")")) or "") }
+  end
+  if #rows > T.DROPS_SHOWN then out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(#rows - T.DROPS_SHOWN)), right = "" } end
+  return out
+end
+function builders.droppedBy(S) return T.DroppedByText(S.drops) end
 
 -- One word for each way to sell (and for the two ways not to), in its colour: the "Ledger" header's verdict, the verdict
 -- row and the runner-up row all use it. WAY_NAME is the same way in a sentence.
@@ -430,13 +507,15 @@ local function itemIcon(id)
   if ok and icon then return "|T" .. icon .. ":0|t " end
   return ""
 end
+local function deAHWord(ah) return ah == "best" and L["best AH"] or ahName(ah) end
 function T.DisenchantLines(d)
   if not (d and d.net and d.source) then return nil end
   local src = d.source == "measured" and L["your %d casts"]:format(d.deN or 0)
     or d.source == "estimate" and L["estimate"]
     or d.mats and L["Auctionator, materials not priced"] or "Auctionator"
+  local home = U.AH() or "faction"
+  if d.ah and d.ah ~= home then src = L["%s, %s"]:format(src, deAHWord(d.ah)) end -- priced at the other AH, or at the better of the two
   local out = { { text = C_GREY .. L["Disenchant"] .. " (" .. src .. ")" .. C_END, right = money(d.net) } }
-  local keep = d.ah and 1 - U.Cut(d.ah) or 1 -- rows after the AH cut, like the header
   local function qualityColor(id)
     local ok, q = pcall(C_Item and C_Item.GetItemQualityByID or error, id)
     local c = ok and q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
@@ -447,10 +526,13 @@ function T.DisenchantLines(d)
     local name = (A.Market.NameOf and A.Market.NameOf(m.id)) or L["item %s"]:format(m.id)
     local color = qualityColor(m.id)
     local lo, hi = m.low or m.qty, m.high or m.qty
+    local at = m.ah or d.ah -- rows after the AH cut, like the header: each material's own AH when the best of both is asked
+    local keep = at and 1 - U.Cut(at) or 1
     local value = m.price and m.price > 0 and money(U.Round(m.price * (m.qty or (lo + hi) / 2) * m.chance * keep))
       or (C_GREY .. L["no price"] .. C_END)
+    local where = d.ah == "best" and m.ah and m.ah ~= home and (" " .. deAHWord(m.ah)) or "" -- sold at the other AH
     out[#out + 1] = { text = T.DE_INDENT .. itemIcon(m.id) .. color .. name .. C_END .. " " .. C_GREY
-      .. rangeText(lo, hi) .. "x " .. U.Round(m.chance * 100) .. "%" .. C_END, right = value }
+      .. rangeText(lo, hi) .. "x " .. U.Round(m.chance * 100) .. "%" .. where .. C_END, right = value }
   end
   return out
 end
@@ -649,16 +731,43 @@ function T.BuildLines(S, Mk, cfg, shift, now)
 end
 
 -- Unit values of the stack under the cursor: { n, market, vendor, de }, each nil when unknown. The vendor value only
--- with ownVendor (the client's Sell Price line is hidden): else that line shows the stack's.
-function T.StackValues(item, now, extra, ownVendor)
+-- with ownVendor (the client's Sell Price line is hidden): else that line shows the stack's. deAH: the AH that prices the
+-- Disenchant value (T.DEAH).
+function T.StackValues(item, now, extra, ownVendor, deAH)
   local db = A.DB.Get()
   local key = (A.History and A.History.DBKeyForItem(item.link or item.itemID)) or tostring(item.itemID)
   local v = A.Market.ValueOf(key, now)
   local d = extra.deValue
-  if d == nil and A.Modules.On("disenchant") then d = IS.Destroy(item, now) end
+  if d == nil and A.Modules.On("disenchant") then d = IS.Destroy(item, now, deAH) end
   return { n = item.stack, market = v and v.value or nil,
     vendor = ownVendor and A.History and A.History.VendorPrice(item.itemID, item.link) or nil,
     de = d and d.net or nil }
+end
+
+-- The AH argument of IS.Destroy for the Disenchant AH setting: nil (the AH in use) for "home".
+function T.DEAH(cfg)
+  local a = cfg.deAH
+  return a ~= "home" and a or nil
+end
+
+-- The item's price at the other auction house (the faction AH when Blackwater is the one in use, else Blackwater) with its
+-- 14-day median there and the age of the price in days: { ah, price, median, age }, nil without a price there.
+function T.OtherAHFor(itemID, dbKey, now)
+  local key = dbKey or (itemID and tostring(itemID))
+  if not key then return nil end
+  local db = A.DB.Get()
+  local other = (U.AH() or "faction") == "blackwater" and "faction" or "blackwater"
+  local price, age = A.DEDeals.PriceAt(key, other, db, now)
+  if not (price and price > 0) then return nil end
+  local v = A.Market.ValueOf(key, now, db, other)
+  return { ah = other, price = price, median = v and v.source == "median" and v.value or nil, age = age }
+end
+
+-- The mobs that drop the item, from the Classic data and your own loot (T.DropRows), nil when none does.
+function T.DropsFor(itemID, now)
+  local DS, F = A.DropSources, A.Farming
+  local rows = T.DropRows(DS and DS.ForItem(itemID), F and F.OwnItemDrops(A.DB.Get(), itemID, now))
+  return #rows > 0 and rows or nil
 end
 
 -- Output of the stats for an item in the shape the tooltip needs.
@@ -674,12 +783,14 @@ function T.Gather(item, dbKey, cfg, now)
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
   if lines.disenchant ~= "off" and item.itemID and A.Modules.On("disenchant") then
-    local d = IS.Destroy(item, now)
+    local d = IS.Destroy(item, now, T.DEAH(cfg))
     extra.deValue = d and d.net and d or nil
   end
   if lines.stack ~= "off" and item.itemID and (item.stack or 0) > 1 then
-    extra.stack = T.StackValues(item, now, extra, cfg.hideSellPrice)
+    extra.stack = T.StackValues(item, now, extra, cfg.hideSellPrice, T.DEAH(cfg))
   end
+  if lines.otherAH ~= "off" and (dbKey or item.itemID) then extra.otherAH = T.OtherAHFor(item.itemID, dbKey, now) end
+  if lines.droppedBy ~= "off" and item.itemID then extra.drops = T.DropsFor(item.itemID, now) end
   if lines.marketLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
   if lines.vendorPrice ~= "off" and item.itemID and cfg.hideSellPrice and A.History then -- the client's line says it otherwise
     extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)

@@ -81,9 +81,10 @@ export function changelog() {
 export interface Topic { id: string; title: string; q: { q: string; a: string }[] }
 
 // The Help page's topics from H.TOPICS in Help.lua, without What's new (the Changelog page has it). The site shows
-// the English: a string is read whether or not it is wrapped in L[...]. A change to the table's shape fails the
-// build rather than dropping or cutting short a topic or question: each answer must be one string literal, and
-// every `q = "` (or `q = L["`) in the table must be read.
+// the English: a string is read whether or not it is wrapped in L[...]. An answer is one string literal or several
+// joined with `..`, where A.Mode.ABOUT stands for the text in Mode.lua. A change to the table's shape fails the
+// build rather than dropping or cutting short a topic or question: every `q = "` (or `q = L["`) in the table must be
+// read.
 export function help(): Topic[] {
   const src = read("ForeverAuctionatorLedger/Source/Core/Help.lua");
   const start = src.indexOf("H.TOPICS = {");
@@ -92,12 +93,17 @@ export function help(): Topic[] {
   const body = src.slice(start, end);
   const str = String.raw`(?:L\[)?"((?:[^"\\]|\\.)*)"\]?`;
   const unquote = (s: string) => s.replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c));
+  const about = read("ForeverAuctionatorLedger/Source/Core/Mode.lua").match(new RegExp(String.raw`^Mode\.ABOUT = ${str}`, "m"));
+  if (!about) throw new Error("Mode.lua: no Mode.ABOUT; update site/src/lib/repo.ts");
+  const term = String.raw`(?:${str}|A\.Mode\.ABOUT)`;
+  const answer = (expr: string) =>
+    [...expr.matchAll(new RegExp(term, "g"))].map((m) => (m[1] === undefined ? unquote(about[1]) : unquote(m[1]))).join("");
   const heads = [...body.matchAll(new RegExp(String.raw`\{ key = (?:"\w+"|H\.NEW), title = ${str}, q = \{`, "g"))];
   const topics = heads.map((h, i) => {
     const part = body.slice(h.index! + h[0].length, heads[i + 1]?.index ?? body.length);
-    const q = [...part.matchAll(new RegExp(String.raw`\{ q = ${str},\s*a = ${str}(?=\s*[,}])`, "g"))].map((m) => ({
+    const q = [...part.matchAll(new RegExp(String.raw`\{ q = ${str},\s*a = (${term}(?:\s*\.\.\s*${term})*)(?=\s*[,}])`, "g"))].map((m) => ({
       q: unquote(m[1]),
-      a: unquote(m[2]),
+      a: answer(m[2]),
     }));
     const entries = part.match(/\bq = (?:L\[)?"/g)?.length ?? 0;
     if (q.length !== entries) {

@@ -210,8 +210,11 @@ local function layout()
   pick:SetHeight(ph)
   put(pick, ph)
   y = y + GAP
-  win.status:SetWidth(inner)
-  put(win.status, textH(win.status))
+  local hist = win.history -- History at the right of the status line
+  win.status:SetWidth(inner - hist:GetWidth() - GAP)
+  hist:ClearAllPoints()
+  hist:SetPoint("TOPRIGHT", inset, "TOPLEFT", PAD + inner, -y)
+  put(win.status, math.max(textH(win.status), hist:GetHeight()))
   if n > 0 then
     y = y + GAP
     win.intro:SetWidth(inner)
@@ -433,6 +436,13 @@ local function build()
 
   f.status = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
   f.status:SetWordWrap(true)
+  -- what you disenchanted so far: the Disenchanting helper's own window (UI/Helpers.lua; not secure, works in combat)
+  f.history = S.FitWidth(S.Button(inset, L["History"], 60, "compact", function() UI.OpenHelperWindow("disenchanting") end), 60)
+  f.history:HookScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_RIGHT")
+    if tip then tip:Title(L["History"]):Line(L["What you disenchanted and what the materials are worth now (Helpers > Disenchanting)."], nil, true):Show() end
+  end)
+  f.history:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.probe = S.Text(inset, S.FONT_SMALL, "LEFT")
   f.probe:Hide()
 

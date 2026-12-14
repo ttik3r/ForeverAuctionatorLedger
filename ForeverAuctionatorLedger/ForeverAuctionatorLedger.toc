@@ -169,6 +169,8 @@ Source/UI/CounterpartiesPanel.lua
 Source/UI/ResultsPanel.lua
 Source/UI/CapitalPanel.lua
 Source/UI/StatsPage.lua
+Source/UI/Helpers.lua
+Source/UI/HelpersDisenchant.lua
 Source/UI/LedgerView.lua
 Source/UI/WindowFade.lua
 Source/UI/Window.lua
