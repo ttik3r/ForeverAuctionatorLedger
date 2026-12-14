@@ -6157,11 +6157,9 @@ do
   check(shown > 0, "Sniper bar shows no buttons")
   check(helpTipOf(dp):find("First sentence. Second sentence.", 1, true), "the (?) tooltip should show the help text")
   -- FAL-486: the live status follows the help text in the tooltip, and goes with the counts
-  dp.status = { "7 need a scan" }
-  dp:SetInfo("First sentence.")
+  dp:SetInfo({ title = "Tool", intro = "First sentence.", status = { "7 need a scan" } })
   check(helpTipOf(dp):find("First sentence.", 1, true) and helpTipOf(dp):find("7 need a scan", 1, true), "the (?) tooltip should show the status after the help: " .. helpTipOf(dp))
-  dp.status = nil
-  dp:SetInfo("First sentence.")
+  dp:SetInfo({ title = "Tool", intro = "First sentence.", status = {} })
   check(not helpTipOf(dp):find("need a scan", 1, true), "the (?) tooltip should drop the status with the counts")
   dp:SetInfo("")
   dp:Refresh(); tickSeconds(0.2)
@@ -6533,7 +6531,7 @@ do
     click(visibleButton("Disenchant"), "Disenchant mode (limit 2)"); tickSeconds(0.4); tickWalks()
     local want = ("%d deals"):format(all)
     check(#de.rows == 2 and all > 2, "limit 2: the list keeps 2 of " .. all .. " rows, not " .. #de.rows)
-    check((dp.infoFull or ""):find(want, 1, true) and not table.concat(dp.status or {}, " "):find("deals", 1, true),
+    check((dp.infoFull or ""):find(want, 1, true) and not (dp.infoSpec and table.concat(dp.infoSpec.status or {}, " "):find("deals", 1, true)),
       "limit 2: the help should read '" .. want .. "' and the status count no deals: " .. dp:HelpText())
     expectFooter("Disenchant (limit 2)", de.rows, "profit", nil, de.list, all)
     DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()

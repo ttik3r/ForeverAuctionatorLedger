@@ -149,7 +149,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Toolbar (FAL-486): controls only, at most two rows, no description line. Row 1 ends with the tool's main action
   -- (Create shopping list: Crafts, Vendor, Crates) and the (?), whose tooltip holds what the tool does (page.infoSpec,
-  -- a S.Tip:Help spec) and the live status (spec.status and page.status: sentences such as "3 need a scan"). The trading destinations are the
+  -- a S.Tip:Help spec) and the live status (spec.status: sentences such as "3 need a scan"). The trading destinations are the
   -- workspace's top row, not repeated here. Sizes come from the compact tokens (Skin.Compact).
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
@@ -162,7 +162,7 @@ function UI.CreateSniperPage(parent, ctx)
   help:HookScript("OnEnter", function(self)
     if not page.infoSpec then return end
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Help(page.infoSpec, page.status):Show() end
+    if tip then tip:Help(page.infoSpec):Show() end
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
@@ -314,16 +314,16 @@ function UI.CreateSniperPage(parent, ctx)
     self.arranging = false
   end
 
-  -- What the (?) says, as plain text: the help spec with its status sentences (the spec's and self.status).
-  function page:HelpText() return S.HelpPlain(self.infoSpec, self.status) end
-  -- text: a help spec (S.Tip:Help) for a tool, or a message (a string); the spec's status, and page.status, are the live
+  -- What the (?) says, as plain text: the help spec with its status sentences (spec.status).
+  function page:HelpText() return S.HelpPlain(self.infoSpec) end
+  -- text: a help spec (S.Tip:Help) for a tool, or a message (a string); the spec's status is the live
   -- sentences the (?) draws under the title. The (?) shows while there is help.
   function page:SetInfo(text)
     text = text or ""
     local spec = type(text) == "table" and text or nil
     self.infoSpec = spec or (text ~= "" and { intro = text } or nil)
     self.infoFull = S.HelpPlain(self.infoSpec)
-    help:SetTint(((spec and spec.status and #spec.status > 0) or (self.status and #self.status > 0)) and "gold" or nil, "muted")
+    help:SetTint((spec and spec.status and #spec.status > 0) and "gold" or nil, "muted")
     help:SetShown(self.infoSpec ~= nil)
     self:ArrangeBar()
   end
