@@ -183,8 +183,8 @@ return function(A, eq, fresh, NOW)
   local T = A.Tooltip
   eq(T.RecipeProfitText({ profit = nil }), nil, "no profit line without a profit")
   local line = T.RecipeProfitText({ profit = 300, payback = 4 })
-  eq(line:find("Pays for itself after 4 crafts", 1, true) ~= nil, true, "payback line")
-  eq(T.RecipeProfitText({ profit = -300 }):find("Pays", 1, true), nil, "a loss shows no payback")
+  eq(line[2].text:find("Pays for itself after", 1, true) ~= nil and line[2].right == "4 crafts", true, "payback line")
+  eq(#T.RecipeProfitText({ profit = -300 }), 1, "a loss shows no payback")
 
   -- ## Merchant capture replaces the static source
   prices[robe.reagents[1][1]] = 10
@@ -230,12 +230,13 @@ return function(A, eq, fresh, NOW)
 
   -- ## Tooltip and Can learn rows
   local tip = RS.ForTooltip(db, 2598, function() return 2500 end)
-  eq(T.RecipeWhoText(tip), "|cff20ff20You know it:|r C, E   |cffffd100Can learn:|r A", "the who line")
-  eq(T.RecipeWhereText(tip):find("(Classic data)", 1, true) ~= nil, true, "the where line marks Classic data")
+  local who = T.RecipeWhoText(tip)
+  eq(who[1].right .. "|" .. who[2].right, "C, E|A", "the who rows")
+  eq(T.RecipeWhereText(tip).right:find("(Classic data)", 1, true) ~= nil, true, "the where line marks Classic data")
   eq(RS.ForTooltip(db, 2589), nil, "no recipe lines on other items")
   db.profSkill = {}
   db.knownRecipes = {}
-  eq(T.RecipeWhoText(RS.ForTooltip(db, 2598)), "|cff9d9d9dNeeds Tailoring " .. robe.skill .. "|r", "no character: what it needs")
+  eq(T.RecipeWhoText(RS.ForTooltip(db, 2598)).right, "Needs Tailoring " .. robe.skill, "no character: what it needs")
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
   -- 2601 (a Tailoring 80 drop) is on the AH; 2406 is Leatherworking, which A does not have
   local onAH = function(id) return id == 2601 and 2500 or nil end
@@ -761,7 +762,7 @@ return function(A, eq, fresh, NOW)
   local T = A.Tooltip
   local tipRow = RS.ForTooltip(db, 19445, function() return nil end)
   eq(tipRow.rep.met, true, "the tooltip data carries the standing")
-  eq(T.RecipeWhereText(tipRow):find("Needs Honored with Timbermaw Hold", 1, true) ~= nil, true, "the where line names the faction and standing")
+  eq(T.RecipeWhereText(tipRow).right:find("Needs Honored with Timbermaw Hold", 1, true) ~= nil, true, "the where line names the faction and standing")
   eq(T.RecipeStandingText(tipRow), "|cff20ff20Your best: B, Revered|r", "your best standing, green when enough")
   RS.RecordStanding(db, "B-Realm", 576, 3)
   tipRow = RS.ForTooltip(db, 19445, function() return nil end)
@@ -785,7 +786,7 @@ return function(A, eq, fresh, NOW)
   eq(fr and #fr.short, 2, "and the row keeps who is short")
   tipRow = RS.ForTooltip(db, 19445, function() return nil end)
   eq(#tipRow.can, 0, "the item tooltip does not offer them the recipe")
-  eq(T.RecipeWhoText(tipRow), "|cff9d9d9dShort of the standing:|r A, B", "it names who is short of the standing")
+  eq(T.RecipeWhoText(tipRow).right, "A, B", "it names who is short of the standing")
   -- a recipe with no source seen yet keeps its standing for the tooltip: the Source column says only that
   local forever = RS.Static(251470)
   eq(forever.kind, "forever", "a Forever recipe of Timbermaw Hold")

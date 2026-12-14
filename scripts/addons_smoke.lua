@@ -148,14 +148,15 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
   local pl = panel:GetRect()
   check(pl >= al + aw and pl - (al + aw) <= 8, "ledger AH panel is not docked to the right of the AH frame")
   -- each mode shows its own tabs: Ledger mode Bags (with its module), Recent and Undercut; Goblinomics adds each
-  -- Goldmaking tool whose module is on. The saves keep either mode, so both are opened, switched by the panel's
-  -- Goblinomics box, and the run goes on in Goblinomics for the tool tabs below.
+  -- Goldmaking tool whose module is on, and Mass buy with the Sniper module. The saves keep either mode, so both are
+  -- opened, switched by the panel's Goblinomics box, and the run goes on in Goblinomics for the tool tabs below.
   local function wanted(pro)
     local keys = {}
     if A.Modules.On("bags") then keys[#keys + 1] = "bags" end
     keys[#keys + 1] = "recent"
     keys[#keys + 1] = "undercut"
     for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] end end
+    if pro and A.Modules.On("sniper") then keys[#keys + 1] = "massbuy" end
     return table.concat(keys, ",")
   end
   local function openTabs(mode)
@@ -165,7 +166,8 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
         local what = "ledger panel " .. mode .. " tab " .. (b.text or i)
         click(b, what); tickSeconds(0.3)
         checkNoErrors(what)
-        check(#panel.events > 0 or panel.empty:IsShown(), what .. ": neither rows nor the empty text")
+        if b.key == "massbuy" then check(panel.mass.frame:IsVisible() and panel.mass.startBtn:IsVisible(), what .. ": the Mass buy form is not shown")
+        else check(#panel.events > 0 or panel.empty:IsShown(), what .. ": neither rows nor the empty text") end
         keys[#keys + 1] = b.key
       end
     end

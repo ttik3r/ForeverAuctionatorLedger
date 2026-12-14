@@ -1052,8 +1052,11 @@ function UI.CreateStatsPage(parent, ctx)
       local stop = stopOf(d)
       if stop then tip:Line(A.L["Stop posting: %s (last 30 days)"]:format(stop), "red", true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
-      local text = A.Tooltip.HintText(h)
-      if text then tip:Line(" "); tip:Line(text, "white", true) end
+      local rows = A.Tooltip.HintText(h)
+      if rows then
+        tip:Line(" ")
+        for _, r in ipairs(rows) do tip:Line(r.text .. "  " .. r.right, "white", true) end
+      end
       local tags = A.Tags.TagsOf(A.DB.Get(), { itemID = d.itemID, itemName = d.itemName, link = d.link })
       if #tags > 0 then tip:Line(A.L["Tags: %s"]:format(table.concat(tags, ", ")), "blue") end
       tip:Hint("right", A.L["cost and tags"])

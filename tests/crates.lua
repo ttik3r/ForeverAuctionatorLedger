@@ -238,7 +238,7 @@ return function(A, eq, fresh, NOW)
   S0.crate = "Fill: x"
   local lines = T.BuildLines(S0, Mk0, cfg, false, NOW)
   local found
-  for _, l in ipairs(lines) do if l.key == "crate" then found = l.text end end
+  for _, l in ipairs(lines) do if l.key == "crate" then found = l.right end end
   eq(found, "Fill: x", "the crate line shows without Shift")
   eq(T.Gather({ itemID = HERBS, name = "Crate" }, nil, cfg, NOW).crate ~= nil, true, "Gather fills the crate line")
   A.Modules.Set("crates", false)

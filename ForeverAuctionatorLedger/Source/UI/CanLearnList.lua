@@ -13,7 +13,7 @@ local U, Q, M = A.Util, A.Query, A.Market
 local EMPTY = L["Nothing to learn yet.\nOpen each character's profession windows."]
 
 -- parent: the page frame; anchor: the frame the list sits under.
--- Returns { list, frame, rows, Refresh() -> info text, short }.
+-- Returns { list, frame, rows, Refresh() -> help spec, bar line }.
 function UI.CreateCanLearnList(parent, anchor)
   local RS = A.RecipeSources
   local obj = { rows = {}, all = {} }
@@ -119,7 +119,6 @@ function UI.CreateCanLearnList(parent, anchor)
       if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
       if r.price and r.climb then tip:Line(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true))) end
       if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
-      tip:Hint("click", L["show its details"])
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -193,12 +192,45 @@ function UI.CreateCanLearnList(parent, anchor)
     list:Reflow()
     list:SetEmptyText(prof and L["No %s recipes here."]:format(prof) or EMPTY)
     self:Sort()
+    local short, spec
     if all then
-      return L["%d recipes none of your characters knows, in any profession, by profit per craft (after the %.0f%% cut).\nWho: who can learn it now, your best skill and the one it needs, or a new profession.\nSource: AH when the recipe sells there, else the vendor, drop, quest or trainer, then the standing it needs.\nSkill ~N: a trainer recipe's skill is an estimate.\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
-        #rows, U.Cut() * 100) .. "\n" .. L["Climb: the net cost of the skill climb to the recipe's skill (materials minus what the crafts sell for), counted in Pays back."], L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
+      short = L["%d recipes you could get, %d pay for themselves."]:format(#rows, paying)
+      spec = {
+        title = L["All recipes"],
+        intro = L["%d recipes none of your characters knows, by profit per craft."]:format(#rows),
+        sections = {
+          { heading = L["Columns"], rows = {
+            { term = L["Who"], text = L["who can learn it now, your best skill and the one it needs, or a new profession."] },
+            { term = L["Source"], text = L["AH if the recipe sells there, else vendor, drop, quest or trainer, then the standing needed."] },
+            { term = L["Skill ~N"], text = L["a trainer recipe's skill is an estimate."] },
+            { term = L["Pays back"], text = L["crafts to earn back the recipe's price."] },
+            { term = L["Climb"], text = L["skill climb to the recipe's skill: materials minus craft sales, counted in Pays back."] },
+            { term = L["Grey"], text = L["original Classic data, until you see the recipe at a vendor."] },
+            L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
+          } },
+          { heading = L["Clicks"], rows = {
+            { key = "right", text = L["open the item menu"] },
+          } },
+        },
+      }
+    else
+      short = L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
+      spec = {
+        title = L["Can learn now"],
+        intro = L["%d recipes your characters can learn now, by profit per craft."]:format(#rows),
+        sections = {
+          { heading = L["Columns"], rows = {
+            { term = L["Pays back"], text = L["crafts to earn back the recipe's price."] },
+            { term = L["Grey"], text = L["original Classic data, until you see the recipe at a vendor."] },
+            L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
+          } },
+          { heading = L["Clicks"], rows = {
+            { key = "right", text = L["open the item menu"] },
+          } },
+        },
+      }
     end
-    return L["%d recipes your characters can learn now, by profit per craft (after the %.0f%% cut).\nPays back: crafts to earn back the recipe's price.\nGrey: original Classic data, until you see the recipe at a vendor."]:format(
-      #rows, U.Cut() * 100), L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
+    return spec, short
   end
 
   function obj:Refresh()
