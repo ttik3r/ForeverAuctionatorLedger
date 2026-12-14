@@ -3111,6 +3111,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["%d items on the list"] = "Предметов в списке: %d"
   L["1 item on the list"] = "1 предмет в списке"
   L["The list is empty"] = "Список пуст"
+  L["%d to buy in all"] = "Всего к покупке: %d"
   L["open or close it"] = "открыть или закрыть"
   L["open Stats > Capital"] = "открыть Статистика > Капитал"
   L["open Stats > Money"] = "открыть Статистика > Деньги"
