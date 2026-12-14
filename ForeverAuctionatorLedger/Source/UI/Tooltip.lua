@@ -83,7 +83,7 @@ function T.Config(settings)
   defaultsCache = defaultsCache or T.Defaults()
   local d = defaultsCache
   local c = settings.tooltip
-  if type(c) ~= "table" then c = {}; settings.tooltip = c end
+  if type(c) ~= "table" then c = { linesV = 1 }; settings.tooltip = c end -- a fresh table holds the new defaults: DB.MigrateSettings leaves it be
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
   if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
@@ -778,15 +778,29 @@ function T.OwnRow(fn, ...)
   return finishOwnRow(pcall(fn, ...))
 end
 
-local function suppressed(tooltip)
-  local listRows = T.Config().listRows
-  local name = tooltip.GetName and tooltip:GetName()
-  if type(name) == "string" and name:find("ShoppingTooltip%d") then return true end
-  return ownRow > 0 and not listRows
-end
-
 local function readable(v)
   return not issecretvalue or not issecretvalue(v)
+end
+
+local ownTip = setmetatable({}, { __mode = "k" }) -- tooltips filled for one of our list rows, until they hide or fill otherwise
+
+local trackLifecycle
+
+-- data: the post call's tooltip data. A tooltip filled in one of our rows stays one over its refreshes (Shift, the timed
+-- one: the post call runs again outside OwnRow) until it hides or shows another item.
+local function suppressed(tooltip, data)
+  local listRows = T.Config().listRows
+  local id = data and readable(data.id) and data.id or false
+  if ownRow > 0 then
+    ownTip[tooltip] = id
+    trackLifecycle(tooltip)
+  elseif ownTip[tooltip] ~= nil and id and ownTip[tooltip] and ownTip[tooltip] ~= id then
+    ownTip[tooltip] = nil
+  end
+  if ownTip[tooltip] ~= nil and not listRows then return true end
+  local name = tooltip.GetName and tooltip:GetName()
+  if type(name) == "string" and name:find("ShoppingTooltip%d") then return true end
+  return false
 end
 
 -- Units in the stack the tooltip's item GUID points at (bag, bank or equipment slot), or nil (a link, no GUID).
@@ -813,11 +827,11 @@ local function onCleared(self)
   done[self] = nil; lastDone[self] = nil; pending[self] = nil
 end
 
-local function trackLifecycle(tooltip)
+function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
   pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", onCleared)
-  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil end)
+  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil end)
 end
 
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
@@ -915,7 +929,7 @@ local function process(tooltip, data)
   if not A.DB.ready then return end
   local tipOn, cratesOn = A.Modules.On("tooltip"), A.Modules.On("crates")
   if not (tipOn or cratesOn) then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() or suppressed(tooltip) then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() or suppressed(tooltip, data) then return end
   local item = identify(tooltip, data)
   if not item then return end
   if cratesOn then learnCrate(tooltip, data, item) end
@@ -947,7 +961,7 @@ T.Process = process
 -- call for the items it does not price, so they stay above the lines other addons add.
 local function lastTradesNow(tooltip, data)
   if not A.DB.ready or lastDone[tooltip] or not A.Modules.On("tooltip") then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() or suppressed(tooltip) then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() or suppressed(tooltip, data) then return end
   trackLifecycle(tooltip)
   local item = identify(tooltip, data)
   if item then addLastTrades(tooltip, item, T.Config()) end
@@ -1016,7 +1030,7 @@ function T.Install()
   local ok = pcall(function()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-        if A.DB.ready and suppressed(tooltip) then return end
+        if A.DB.ready and suppressed(tooltip, data) then return end
         trackLifecycle(tooltip)
         safeLastTrades(tooltip, data)
         deferProcess(tooltip, data)
@@ -1046,6 +1060,7 @@ end
 local function refreshShown()
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
   if not A.Modules.On("tooltip") then return end
+  if ownTip[GameTooltip] ~= nil and not T.Config().listRows then return end
   local isItem = false
   pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)
   if not isItem then return end

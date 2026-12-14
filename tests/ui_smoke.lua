@@ -2833,6 +2833,19 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
       cfg.listRows = false
       check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
+      -- holding Shift re-runs the post call outside the row's call: still no block while the row's tooltip is shown
+      cfg.listRows = false
+      local lastLink
+      local wrapped = GameTooltip.SetHyperlink
+      GameTooltip.SetHyperlink = function(self, link, ...) lastLink = link; return wrapped(self, link, ...) end
+      rawset(GameTooltip, "RefreshData", function(self) post(self, { id = tonumber(tostring(lastLink):match("item:(%d+)")) }) end)
+      linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
+      A.Tooltip.OnModifier(nil, "LSHIFT")
+      local held = tipText()
+      GameTooltip:Hide()
+      GameTooltip.SetHyperlink = wrapped
+      rawset(GameTooltip, "RefreshData", nil)
+      check(not held:find("Ledger", 1, true), "holding Shift over a list row brought the Ledger block back: " .. held)
       cfg.listRows = true; cfg.lines.sold = "shift"
     end
     GameTooltip.SetHyperlink = setLink

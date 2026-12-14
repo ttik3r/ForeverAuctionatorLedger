@@ -118,7 +118,8 @@ local TOOLTIP_V1 = {
 }
 local function migrateTooltipLines(s)
   local t = s.tooltip
-  if type(t) ~= "table" or t.linesV then return end
+  if type(t) ~= "table" then s.tooltip = { linesV = 1 }; return end -- a fresh table (new profile, reset) holds the new defaults
+  if t.linesV then return end
   t.linesV = 1
   local lines = t.lines
   if type(lines) ~= "table" then return end

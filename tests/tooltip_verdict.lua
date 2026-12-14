@@ -294,6 +294,18 @@ return function(A, eq, fresh, NOW)
     local l2, s = migrated(function(x) x.market = "off" end)
     s.tooltip.lines.market = "always"; A.DB.MigrateSettings(s)
     eq(s.tooltip.lines.marketVolume, "off", "the migration runs once")
+    -- a save with no tooltip table (new profile, Reset settings): marked fresh, so a later choice is never migrated
+    local fresh1 = {}
+    A.DB.MigrateSettings(fresh1); A.DB.MigrateSettings(fresh1)
+    eq(fresh1.tooltip and fresh1.tooltip.linesV, 1, "no tooltip table: marked, two runs in a row")
+    local cfgNew = T.Config(fresh1)
+    cfgNew.lines.disenchant, cfgNew.lines.exact = "shift", "always"
+    A.DB.MigrateSettings(fresh1)
+    eq(cfgNew.lines.disenchant .. cfgNew.lines.exact, "shiftalways", "a choice made after a reset survives the next migration run")
+    local reset = {}
+    T.Config(reset).lines.exact = "always"
+    A.DB.MigrateSettings(reset)
+    eq(reset.tooltip.lines.exact, "always", "T.Config's own table is marked too")
     local bare = { tooltip = {} }
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
@@ -335,6 +347,17 @@ return function(A, eq, fresh, NOW)
     T.OwnRow(function() post(t5, { id = 100 }) end)
     eq(ledger(x5), true, "listRows on: a list row's tooltip gets the block")
     eq(T.Defaults().listRows, true, "listRows is on by default")
+    -- a refresh outside the row's call (Shift, the timed one) keeps the block off until the tooltip hides
+    cfg.listRows = false
+    local t6, x6 = tip("GameTooltip")
+    t6.HookScript = function(self, name, fn) self.hooks = self.hooks or {}; self.hooks[name] = fn end
+    T.OwnRow(function() post(t6, { id = 100 }) end)
+    post(t6, { id = 100 })
+    eq(#x6, 0, "listRows off: a refresh of a list row's tooltip adds no block")
+    post(t6, { id = 200 }); post(t6, { id = 100 }); if t6.hooks.OnUpdate then t6.hooks.OnUpdate(t6) end
+    eq(ledger(x6), true, "another item on that tooltip is no list row's: the block is back")
+    t6.hooks.OnHide(t6)
+    cfg.listRows = true
     IsShiftKeyDown = saveShift
   end
 end
