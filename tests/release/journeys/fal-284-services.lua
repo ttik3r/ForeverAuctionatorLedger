@@ -54,7 +54,7 @@ return {
     P.eq(tile(P, sv, 1), coins(P, 30000), "Tips earned: the portal and the enchant")
     P.eq(tile(P, sv, 2), coins(P, 15000), "the average tip")
     P.eq(tile(P, sv, 3), "Bob", "the best customer")
-    P.eq(tile(P, sv, 4), coins(P, 4000), "No service: the trade with nothing tied to it")
+    P.eq(#sv.tiles, 3, "three cards, none for trades with no service")
     P.expect(rowOf(P, sv.feed, function(d) return d.from == "Amy" and d.tip == 10000 end), "the feed lists Amy's tip")
     P.expect(rowOf(P, sv.services, function(d) return d.label == "Portal" and d.times == 1 end), "the Service list has the portal")
     local ench = rowOf(P, sv.enchants, function(d) return d.spellID == 7443 end)
@@ -62,6 +62,11 @@ return {
     P.eq(ench.data.mats, 300, "its materials at today's price")
     P.eq(ench.data.charge, 20300, "the charge: materials plus the average tip for it")
     P.look("Services helper")
+    local help = P.hover(hp.helpButton)
+    P.expect(help and help:find("Charge = mats now + your tip", 1, true) and help:find("message per press", 1, true),
+      "the (?) beside Pop out explains the charge and the posting", help)
+    P.expect(not hp.actions.services, "Services has no action button on the switch row")
+    P.unhover()
 
     P.step("the player types their own tip: the charge follows")
     local col = {}

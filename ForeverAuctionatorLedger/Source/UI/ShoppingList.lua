@@ -202,6 +202,7 @@ local function build()
         if GameTooltip then GameTooltip:Hide() end
         return UI.OpenItemMenu(self, e.itemID, e.name)
       end
+      if UI.TakeItemClick(e.itemID) then return end -- an item box with focus takes it
       UI.SearchOnAH(e.name)
     end)
     r:SetScript("OnEnter", rowTip)

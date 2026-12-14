@@ -102,7 +102,9 @@ function PG.mouseDown(sx, sy, button)
     swallow = (t == PG.menuOwner)
     PG.closeMenu()
   end
-  if PG.focus and t ~= PG.focus then PG.focus:ClearFocus() end
+  -- A click on anything but the focused box takes the focus away, unless PG.focusStaysOnButton is set: the client leaves the
+  -- keyboard in the open edit box when a button is clicked (a shift-click on an item links it into that box).
+  if PG.focus and t ~= PG.focus and not (PG.focusStaysOnButton and t and t._cname == "Button") then PG.focus:ClearFocus() end
   if t and t._cname == "EditBox" then t:SetFocus() end
   PG.down = { f = (not swallow) and t or nil, btn = bname, x = PG.mx, y = PG.my }
   if t and not swallow then
