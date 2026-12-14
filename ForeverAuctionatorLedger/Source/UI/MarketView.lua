@@ -189,10 +189,16 @@ function UI.CreateMarketView(parent, ctx)
       row.head:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.head:SetPoint("RIGHT", row, "RIGHT", -6, 0)
       row:SetScript("OnEnter", function(self)
-        local c = self.data and self.data.change
-        if not (c and GameTooltip) then return end
-        S.Tip(self, "ANCHOR_RIGHT"):Title(self.data.name, "gold")
-          :Line(L["24h price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), "white", true):Show()
+        local d = self.data
+        if not (d and not d.header and GameTooltip) then return end
+        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.name, "gold")
+        local c = d.change
+        if c then
+          tip:Line(L["Price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), "white", true)
+        else
+          tip:Line(L["No item of the group has two priced days to compare."], "white", true)
+        end
+        tip:Line(L["Range: %s"]:format(UI.RANGE_NAME[UI.Range()] or UI.Range())):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self, button)
@@ -210,7 +216,7 @@ function UI.CreateMarketView(parent, ctx)
     row.sel:SetShown(on); row.selBar:SetShown(on)
     if head then row.head:SetText(d.name:upper()); return end
     row.name:SetText(d.name)
-    row.pct:SetText(d.change and R.ChangeText(d.change) or "")
+    row.pct:SetText(R.ChangeText(d.change))
     row.count:SetText(tostring(d.count))
   end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
@@ -410,13 +416,14 @@ function UI.CreateMarketView(parent, ctx)
     end
   end
 
-  -- 24h change per item key ({ first, last, ... } or false), dropped when the price data moves (History.Stamp).
-  local change24, change24Stamp = {}, nil
+  -- Price change over the page's range per item key ({ first, last, ... } or false), dropped when the price data moves
+  -- (History.Stamp) or another range is picked.
+  local rangeChange, rangeStamp, rangeKey = {}, nil, nil
   local function changeOf(key)
-    local stamp = A.History.Stamp()
-    if stamp ~= change24Stamp then change24, change24Stamp = {}, stamp end
-    local c = change24[key]
-    if c == nil then c = M.Change24h(H.History(key)) or false; change24[key] = c end
+    local stamp, range = A.History.Stamp(), UI.Range()
+    if stamp ~= rangeStamp or range ~= rangeKey then rangeChange, rangeStamp, rangeKey = {}, stamp, range end
+    local c = rangeChange[key]
+    if c == nil then c = M.RangeChange(H.History(key), range, M.StartT(range, time())) or false; rangeChange[key] = c end
     return c or nil
   end
 

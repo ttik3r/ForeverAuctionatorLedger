@@ -441,6 +441,21 @@ function M.HistoryChange(history, startT)
   return M.Change(pts, "low"), pts
 end
 
+-- The ranges of a day or less. Auctionator keeps one price a day, at the start of the day, so the price of yesterday
+-- lies before the start of 1d (now - 86400) and at most today's is in range: they read the 24h change (Change24h).
+M.DAY_RANGES = { session = true, today = true, ["1d"] = true }
+
+-- The change of one item over a range, the one rule behind the Trend column, the item header and the watch groups'
+-- percent. range is the range's key and startT its start (Q.RangeStart; nil for all history). A day range reads
+-- Change24h; any other the change from startT (HistoryChange), but only with two priced days at or after it: one
+-- day is no change, and a 0% for it would pass as one. Returns { first, last, diff, pct } or nil.
+function M.RangeChange(history, range, startT)
+  if M.DAY_RANGES[range] then return M.Change24h(history) end
+  local change, pts = M.HistoryChange(history, startT)
+  if #pts < 2 then return nil end
+  return change
+end
+
 -- Latest priced day vs the day before it (only when they are at most 3 days apart): the
 -- watchlist's "24h" change. history is oldest-first { day, low }. Returns { first, last, diff, pct } or nil.
 function M.Change24h(history)
@@ -453,7 +468,7 @@ function M.Change24h(history)
 end
 
 -- Change of a set of items as one basket: the summed last prices against the summed first prices of the
--- keys whose changeOf(key) gives a { first, last } (Change24h for the watch group rows); other keys are left
+-- keys whose changeOf(key) gives a { first, last } (RangeChange for the watch group rows); other keys are left
 -- out. Returns { first, last, diff, pct } or nil when no key has a change.
 function M.SumChange(keys, changeOf)
   local first, last = 0, 0

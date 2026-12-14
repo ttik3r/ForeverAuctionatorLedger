@@ -45,7 +45,7 @@ function UI.CreateMarketDetail(parent, mv)
   nameFS:SetMaxLines(2)
   local priceFS = S.Text(head, S.FONT_BIG)
   local changeFS = S.Text(head, S.FONT)
-  det.nameFS, det.priceFS = nameFS, priceFS
+  det.nameFS, det.priceFS, det.changeFS = nameFS, priceFS, changeFS
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
   -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
@@ -434,17 +434,15 @@ function UI.CreateMarketDetail(parent, mv)
     pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and L["Unpin"] or L["Pin"])
     local cur = price(item)
     local change = M.Change(points)
+    local trend = M.RangeChange(H.History(item.key), range(), startT)
     -- no Auctionator price: the vendor price (FAL-475) before "no price"
     local vendor = not (cur or change) and H.VendorPrice(item.itemID, item.link)
     priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last))
       or (vendor and S.Color(L["vendor %s"]:format(U.CoinsShort(vendor)), "dim")) or S.Color(L["no price"], "dim"))
-    if change then
-      local col = signedColor(change.diff)
-      local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""
-      changeFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "muted") .. "  " .. diff .. "  " .. changeText(change))
-    else
-      changeFS:SetText("")
-    end
+    -- the Trend column's change (M.RangeChange): a dash, not a 0%, with nothing to compare (FAL-524)
+    local col = trend and signedColor(trend.diff)
+    local diff = col and S.Color((trend.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(trend.diff)), col) or ""
+    changeFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "muted") .. "  " .. (diff ~= "" and diff .. "  " or "") .. changeText(trend))
     valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
