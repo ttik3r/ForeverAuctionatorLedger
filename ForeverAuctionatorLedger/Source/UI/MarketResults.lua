@@ -497,7 +497,7 @@ function UI.CreateMarketResults(parent, mv)
 
   local function rowFor(item, startT, pinnedSet)
     local hist = H.History(item.key)
-    local change = M.HistoryChange(hist, startT)
+    local change = M.RangeChange(hist, startT) -- the Trend column: a dash under two priced days in the range (FAL-524)
     local d = item
     local p = price(item)  -- needs the original kind (plain items use the id API)
     -- item facts of a shown row only: asks the client for an item it does not have yet

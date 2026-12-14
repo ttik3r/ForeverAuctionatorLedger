@@ -1111,6 +1111,12 @@ do
   eq(M.RangeChange(hist, day(12)), nil, "range change one priced day")
   eq(M.RangeChange(hist, day(13)), nil, "range change no priced day")
   eq(M.RangeChange(hist, nil).pct, 50, "range change all history"); eq(M.RangeChange(nil, nil), nil, "range change no history")
+  -- the 24 hours range (Q.RangeStart: now - 86400) and Auctionator's one price a day: once today is past its first second
+  -- only today's price is in range, which is no change (the Trend column and the item header show "-"); a price exactly
+  -- at the start counts
+  eq(M.RangeChange(hist, day(12) + 3600 - 86400), nil, "range change 24 hours, one priced day in it")
+  eq(M.RangeChange(hist, day(12) - 86400).first, 110, "range change counts the price at the range's start")
+  eq(M.RangeChange({ { day = 1, t = day(1), low = 0 }, { day = 2, t = day(2), low = 5 } }, nil).pct, nil, "range change zero base keeps the change")
   local c24 = M.Change24h({ { day = 1, low = 100 }, { day = 2, low = 90 }, { day = 3, low = 99 } })
   eq(c24.first, 90, "24h prev"); eq(c24.last, 99, "24h last"); eq(c24.pct, 10, "24h pct")
   eq(M.Change24h({ { day = 1, low = 100 }, { day = 9, low = 90 } }), nil, "24h gap too big")

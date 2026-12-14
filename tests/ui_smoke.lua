@@ -12058,7 +12058,8 @@ do
   end
   -- each group row shows its items' summed price change over the page's range left of the count, and follows a range pick
   -- through the range button (FAL-524); an item with under two priced days in the range is left out, and a row none
-  -- of whose items has two shows "-"
+  -- of whose items has two shows "-". The Trend column and the item header read the same rule: "-", not 0%, with
+  -- under two priced days in the range
   do
     local H, M = A.History, A.Market
     local function basket(keys, range)
@@ -12092,6 +12093,8 @@ do
       return t
     end
     local range0, seen = A.UI.Range(), {}
+    local sel0 = mv.sel
+    mv:Select(items()[1].key); tickSeconds(0.2) -- an item row's header shows its change under the page's range
     local steps = { { "7 days", "7d" }, { "30 days", "30d" }, { "All time", "all" }, { "24 hours", "1d" }, { "7 days", "7d" } }
     for _, r in ipairs(steps) do
       click(menuEntry(openMenu(view.rangeDrop, "Market range menu"), r[1]), "Market range " .. r[1])
@@ -12111,12 +12114,30 @@ do
       else
         check(tip:find("priced days", 1, true), "a group with no change should say why: " .. tip)
       end
+      local noChange, cells = 0, 0
+      for _, it in ipairs(items()) do
+        local want = basket({ it.key }, r[2])
+        check((it.change ~= nil) == (want ~= nil), "the Trend of " .. it.key .. " at " .. r[2] .. " should be " .. (want and "a change" or "none (under two priced days)"))
+        if not it.change then noChange = noChange + 1 end
+        local row = rowWhere(function(d) return d == it end)
+        if row then
+          cells = cells + 1
+          check(plain(row.change:GetText()) == textOf(want), "the Trend cell of " .. it.key .. " at " .. r[2] .. " should read " .. textOf(want) .. ", reads " .. plain(row.change:GetText()))
+        end
+      end
+      check(cells >= 3, "the test needs Trend cells to read at " .. r[2] .. ", found " .. cells)
+      if r[2] == "1d" then check(noChange == #items(), "no item has two priced days in 24 hours: every Trend should be a dash, " .. noChange .. " of " .. #items()) end
+      local head = plain(det.changeFS:GetText() or "")
+      local label, wantHead = A.UI.ShortRangeName(r[2]) .. ":", textOf(basket({ mv.sel }, r[2]))
+      check(head:sub(1, #label) == label and head:sub(-#wantHead) == wantHead and (wantHead ~= "-" or not head:find("%", 1, true)),
+        "the item header at " .. r[2] .. " should read " .. label .. " ... " .. wantHead .. ", reads \"" .. head .. "\"")
       seen[r[2]] = shown("all")
     end
     check(seen["7d"] ~= seen["30d"] and seen["30d"] ~= seen["all"] and seen["7d"] ~= seen["all"], "the test data should give the groups another change in each range")
     check(seen["1d"] == "-", "one priced day in the last 24 hours is no change, not 0%: " .. tostring(seen["1d"]))
     local allC = mv.groupRows[1].change
     check(allC and groupRow("all").pct:GetText() == R.ChangeText(allC), "the row should show the change its data carries")
+    if sel0 then mv:Select(sel0) end
     A.UI.SetRange(range0); A.UI.ChangedNow(); tickSeconds(0.3)
   end
   -- search inside a group is limited to it
