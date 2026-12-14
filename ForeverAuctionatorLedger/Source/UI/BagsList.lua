@@ -74,12 +74,12 @@ end
 function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   local tip = S.Tip(owner, anchor)
   if not tip then return end
-  local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
-  if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
+  local shown = it.bag and GameTooltip.SetBagItem and A.Tooltip.OwnRow(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
+  if not shown then shown = it.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, it.link) end
   if not shown then tip:Title(name or "?") end
   local v = it.verdict
   if it.kept or it.held then
-    tip:Line((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
+    tip:Line((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Target x%d%s"]):format(it.count,
       v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""), "blue")
   else
     tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
@@ -93,11 +93,11 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
       local out = (A.Market.NameOf(cv.outputID)) or cv.name or L["item %s"]:format(cv.outputID)
-      tip:Good(L["Worth more as %s: +%s net for %d of them"]:format(out, U.CoinsShort(cv.gain * units), units), true)
+      tip:Good(L["Worth +%s as %s (x%d)"]:format(U.CoinsShort(cv.gain * units), out, units), true)
     end
   end
   if sell then
-    tip:Hint("click", L["put it up for sale in Auctionator"])
+    tip:Hint("click", L["post it"])
     tip:Hint("ctrl", L["open it in the Ledger"])
   end
   tip:Hint("right", L["shopping list, Market watch, keep or ignore"])

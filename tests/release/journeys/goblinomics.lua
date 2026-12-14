@@ -1073,8 +1073,8 @@ return {
       local dp = sniperPage(P)
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
-      P.click(crate)
-      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the click on a crate says what it did in chat")
+      P.shiftClick(crate)
+      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1373,7 +1373,7 @@ return {
       local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
       if P.expect(de ~= nil, "a profitable disenchant is listed") then
         local tip = P.hover(de)
-        P.expect(tip and tip:find("Click", 1, true), "the deal explains what clicking it does")
+        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("shopping list", 1, true), "the deal explains what a Shift-click does")
         P.unhover()
       end
       P.step("vendor deals and craft for vendor")
@@ -1411,7 +1411,7 @@ return {
       local function helpCount() -- the (?) help counts every deal
         local tip = P.hover("(?)")
         P.unhover()
-        return tonumber((tip or ""):match("(%d+) deals"))
+        return tonumber(oneLine(tip or ""):match("(%d+) deals"))
       end
       local function shown(list)
         local n = 0
@@ -1494,8 +1494,8 @@ return {
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone from the list")
       P.eq(header(), n - 1, "the footer counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
-      local help = P.hover("(?)")
-      P.expect(help and help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
+      local help = oneLine(P.hover("(?)") or "")
+      P.expect(help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
       P.unhover()
       P.look("disenchant with an old listing")
 
@@ -1565,8 +1565,8 @@ return {
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone")
       P.eq(header(), n - 1, "the footer counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
-      local tip = P.hover("(?)")
-      P.expect(tip and tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
+      local tip = oneLine(P.hover("(?)") or "")
+      P.expect(tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
       P.unhover()
       P.look("vendor with an old listing")
 
@@ -1932,8 +1932,8 @@ return {
       P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5,
         string.format("the info line fits: %.0f px of text in %.0f px (%s)", info:GetUnboundedStringWidth(), info:GetWidth(), info:GetText() or ""))
       P.look("Disenchant while it looks through the prices")
-      local tip = P.hover("(?)")
-      P.expect(tip and tip:find("Looking through Auctionator's prices for deals...", 1, true), "the (?) says the deals are still loading", tip)
+      local tip = oneLine(P.hover("(?)") or "")
+      P.expect(tip:find("Looking through Auctionator's prices for deals...", 1, true), "the (?) says the deals are still loading", tip)
       P.unhover()
 
       P.step("the walk ends")

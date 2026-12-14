@@ -118,7 +118,23 @@ return function(A, eq, fresh, NOW)
     for _, l in ipairs(T.BuildLines(S, Mk, cfg, mods, NOW)) do if l.key == "disenchant" then return true end end
     return false
   end
-  eq(shows({}), false, "default Shift: hidden with nothing held"); eq(shows({ shift = true }), true, "default Shift: shown with Shift")
+  eq(shows({}), true, "default: always"); cfg.lines.disenchant = "shift"; eq(shows({}), false, "Shift mode: hidden with nothing held"); eq(shows({ shift = true }), true, "Shift mode: shown with Shift")
+  do -- the default tooltip with nothing held: a handful of rows, each a label and a value
+    local lines = T.BuildLines(S, Mk, T.Defaults(), {}, NOW)
+    local out = { lines.header and "header" or "" }
+    for _, l in ipairs(lines) do
+      out[#out + 1] = l.grey and "hint" or (l.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+      eq(l.grey or l.right ~= nil, true, "every default row has two columns: " .. l.text)
+    end
+    eq(table.concat(out, "/"), "header/Disenchant (estimate)/    Strange Dust 4-6x 75%/    Lesser Astral Essence 1-2x 15%/    Small Glimmering Shard 1x 10%/Sell chance/Market value/hint", "default rows: verdict, disenchant and its materials, sell chance, market value, the Shift hint")
+    local held = T.BuildLines(S, Mk, T.Defaults(), { shift = true }, NOW)
+    local labels = {}
+    for _, l in ipairs(held) do labels[#labels + 1] = l.text end
+    local all = table.concat(labels, "\n")
+    eq(#held > #lines and all:find("Volatility", 1, true) ~= nil and all:find("Volume", 1, true) ~= nil and all:find("Hold Shift", 1, true) == nil, true,
+      "Shift adds the hidden rows (volatility, volume) and drops the hint")
+    eq(#lines <= 10, true, "the default tooltip has at most 10 rows: " .. #lines)
+  end
   cfg.lines.disenchant = "alt"
   eq(shows({ shift = true }), false, "Alt mode: Shift does not show it"); eq(shows({ alt = true }), true, "Alt mode: Alt shows it")
   cfg.lines.disenchant = "ctrl"
@@ -135,6 +151,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Whole stack: unit values times the stack under the cursor
   local st = T.StackText({ n = 20, market = 150, vendor = 7, de = nil })
+  st = st.text .. " " .. st.right
   eq(st:find("Stack of 20", 1, true) ~= nil, true, "stack text names the stack: " .. st)
   eq(st:find(U.CoinsShort(3000), 1, true) ~= nil, true, "market is the unit value times 20")
   eq(st:find(U.CoinsShort(140), 1, true) ~= nil, true, "vendor is the unit value times 20")

@@ -15,7 +15,7 @@ local CRATE_EMPTY = L["No crate prices yet: Auctionator needs prices for the bun
 local WRIT_EMPTY = L["No writs known"]
 
 -- parent: the page frame; anchor: the frame the list sits under. Returns { list, writList, frame, rows, writRows,
--- Writs() (is the Writs view up), Refresh() -> info text, Export() -> csv, Specs() and ListName() }.
+-- Writs() (is the Writs view up), Refresh() -> help spec, bar line, Export() -> csv, Specs() and ListName() }.
 function UI.CreateCratesList(parent, anchor)
   local F = A.Favor
   local obj = { rows = {}, writRows = {} }
@@ -171,11 +171,28 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.rows = rows
     self:Sort()
-    local text = L["The cheapest fill for each Waylaid Crate at Auctionator prices.\nPer Favor = (fill + crate price) / Favor\n~ = guide estimate until you turn one in; ? = unknown.\n%d of %d crates priced. Shift-click a row: its fill on a shopping list."]:format(
-      ranked, #rows)
     local short = L["%d of %d crates priced, cheapest gold per Favor first. Shift-click: list its fill."]:format(ranked, #rows)
-    if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their fills."]:format(held) end
-    return text, short
+    local status, tips = {}, {}
+    if held > 0 then tips[1] = L["You hold %d; Create shopping list puts their fills."]:format(held) end
+    local spec = {
+      title = L["Crates"],
+      status = status,
+      intro = L["Cheapest fill per crate, by gold per Favor. %d of %d priced."]:format(ranked, #rows),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Per Favor = (fill + crate price) / Favor"] },
+          { term = "~", text = L["guide estimate until you turn one in."] },
+          { term = "?", text = L["unknown."] },
+          L["Sale values are net of the AH cut; costs are what you pay."],
+        } },
+        { heading = L["Clicks"], rows = {
+          { key = "shift", text = L["put its fill on a shopping list"] },
+          { key = "right", text = L["open the item menu"] },
+        } },
+        { heading = L["Tips"], rows = tips },
+      },
+    }
+    return spec, short
   end
 
   function obj:RefreshWrits()
@@ -189,11 +206,26 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.writRows = rows
     self:SortWrits()
-    local text = L["Every Craftsman's Writ, at the cheaper of AH price and craft cost.\nPer rep = cost / reputation (~ from guides)\nQuantity comes from your quest log once you take it (1? until then).\n%d of %d priced. Shift-click a row: its items on a shopping list."]:format(
-      priced, #rows)
     local short = L["%d of %d writs priced, cheapest gold per rep first. Shift-click: list its items."]:format(priced, #rows)
-    if held > 0 then text = text .. "\n" .. L["You hold %d; Create shopping list puts their items."]:format(held) end
-    return text, short
+    local status, tips = {}, {}
+    if held > 0 then tips[1] = L["You hold %d; Create shopping list puts their items."]:format(held) end
+    local spec = {
+      title = L["Crates"],
+      status = status,
+      intro = L["Each writ at the cheaper of AH price and craft cost. %d of %d priced."]:format(priced, #rows),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Per rep = cost / reputation (~ from guides)"] },
+          L["Quantity comes from your quest log once you take it (1? until then)."],
+        } },
+        { heading = L["Clicks"], rows = {
+          { key = "shift", text = L["put its items on a shopping list"] },
+          { key = "right", text = L["open the item menu"] },
+        } },
+        { heading = L["Tips"], rows = tips },
+      },
+    }
+    return spec, short
   end
 
   function obj:Export()

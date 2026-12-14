@@ -13,7 +13,7 @@ local AH_LABEL = { faction = L["faction AH"], blackwater = L["Blackwater"] }
 
 -- parent: the page frame; anchor: the frame the list sits under; bottom: the frame whose top edge the list ends at (the
 -- page's footer).
--- Returns { list, frame, rows, footerStats, Refresh() -> info text, Export() -> csv }.
+-- Returns { list, frame, rows, footerStats, Refresh() -> help spec, bar line, Export() -> csv }.
 local EMPTY = L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."]
 -- The extra line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off).
 local function minHint()
@@ -94,28 +94,46 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.rows) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
-    local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Shift-click: %s."]:format(
-      AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.rows, L["add to a shopping list"])
+    local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
-    if min > 0 then text = text .. "\n" .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[1] = L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     local short = L["Gear that makes money disenchanted, after the %.0f%% cut. Shift-click: %s."]:format(U.Cut(ah) * 100,
       L["add to a shopping list"])
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then
-      text = text .. "\n" .. L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(
+      status[#status + 1] = L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(
         noData, st.stale, st.thin)
       short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(noData)
     end
     if (st.loading or 0) > 0 then
       local more = (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
-      text, short = text .. "\n" .. more, short .. " " .. more
+      status[#status + 1] = more
+      short = short .. " " .. more
     end
-    if st.pending then text, short = text .. "\n" .. PENDING, short .. " " .. PENDING end
+    if st.pending then status[#status + 1] = PENDING; short = short .. " " .. PENDING end
     if st.failed then
       local note = #rows > 0 and DD.STALE or DD.FAILED
-      text, short = text .. "\n" .. note, short .. " " .. note
+      status[#status + 1] = note
+      short = short .. " " .. note
     end
-    return text, short
+    local spec = {
+      title = L["Disenchant"],
+      status = status,
+      intro = L["Gear worth more disenchanted at the %s. %d deals."]:format(AH_LABEL[ah] or ah, st.rows),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Profit = materials x sell chance - deposit - price"] },
+          L["Materials from your own disenchants once you have %d of that quality and level (else Classic's table)."]:format(A.Destroy.MIN_CASTS),
+          L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut(ah) * 100),
+        } },
+        { heading = L["Filters and settings"], rows = filters },
+        { heading = L["Clicks"], rows = {
+          { key = "shift", text = L["add to a shopping list"] },
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+    return spec, short
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while

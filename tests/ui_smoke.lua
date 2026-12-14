@@ -2807,6 +2807,50 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
   local function tipOf(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
   local soldRow = rowWhere(function(d) return d.kind == "sold" end)
   check(soldRow and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip has a Flip line")
+  do -- FAL-493: a list row's item tooltip gets the Ledger block unless Settings > Tooltips turns it off
+    local saveTDP, saveEnum = TooltipDataProcessor, Enum
+    local post
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
+    Enum = { TooltipDataType = { Item = 0 } }
+    A.Tooltip.Install()
+    TooltipDataProcessor, Enum = saveTDP, saveEnum
+    rawset(GameTooltip, "HookScript", false) -- no deferred OnUpdate in the playground: the block goes on in the post call
+    local setLink = GameTooltip.SetHyperlink
+    GameTooltip.SetHyperlink = function(self, link, ...)
+      local ok = setLink(self, link, ...)
+      rawset(self, "GetItem", function() return nil, link end)
+      if post and ok ~= false then post(self, { id = tonumber(tostring(link):match("item:(%d+)")) }) end
+      return ok
+    end
+    local linkRow = rowWhere(function(d) return d.kind == "sold" and d.link ~= nil end)
+    check(linkRow, "no sold row with an item link to hover")
+    if linkRow then
+      local cfg = A.Tooltip.Config()
+      local function hover() linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
+        local t = tipText(); GameTooltip:Hide(); return t end
+      cfg.listRows, cfg.lines.sold = true, "always"
+      local on = hover()
+      check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
+      cfg.listRows = false
+      check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
+      -- holding Shift re-runs the post call outside the row's call: still no block while the row's tooltip is shown
+      cfg.listRows = false
+      local lastLink
+      local wrapped = GameTooltip.SetHyperlink
+      GameTooltip.SetHyperlink = function(self, link, ...) lastLink = link; return wrapped(self, link, ...) end
+      rawset(GameTooltip, "RefreshData", function(self) post(self, { id = tonumber(tostring(lastLink):match("item:(%d+)")) }) end)
+      linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
+      A.Tooltip.OnModifier(nil, "LSHIFT")
+      local held = tipText()
+      GameTooltip:Hide()
+      GameTooltip.SetHyperlink = wrapped
+      rawset(GameTooltip, "RefreshData", nil)
+      check(not held:find("Ledger", 1, true), "holding Shift over a list row brought the Ledger block back: " .. held)
+      cfg.listRows = true; cfg.lines.sold = "shift"
+    end
+    GameTooltip.SetHyperlink = setLink
+    rawset(GameTooltip, "GetItem", nil); rawset(GameTooltip, "HookScript", nil)
+  end
   A.Mode.Set(true); tickSeconds(0.3); A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity in Goblinomics")
   check(view.page == "activity" and visibleButton("Flips") and flipHeader():IsVisible() and ap.feed.w[7] > 0, "Goblinomics lacks the Flips chip or the Flip column")
   click(visibleButton("Flips"), "Flips chip")
@@ -6056,6 +6100,30 @@ do
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
   click(visibleButton("Plan"), "Plan again")
   check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  -- FAL-487: the Plan's (?) is a structured help: a gold title, a few headed sections and no line wider than the help width
+  do
+    local Sk = A.UI.Skin
+    check(visible(dp.helpButton), "Plan: the (?) is shown")
+    local hx, hy = dp.helpButton:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.3)
+    check(PG.hover == dp.helpButton and visible(GameTooltip), "Plan: hovering the (?) shows its tooltip")
+    local lines, headings, formulas, widest = GameTooltip._lines or {}, 0, 0, 0
+    local function near(a, b) return math.abs(a - b) < 0.01 end
+    local t1 = lines[1]
+    check(t1 and near(t1.r, Sk.TIP.gold[1]) and near(t1.g, Sk.TIP.gold[2]) and near(t1.b, Sk.TIP.gold[3]), "Plan help: the title should be gold")
+    for _, l in ipairs(lines) do
+      local txt = plain(l.text)
+      widest = math.max(widest, Sk.TipTextWidth(txt))
+      if near(l.r, Sk.TIP.blue[1]) and near(l.g, Sk.TIP.blue[2]) and near(l.b, Sk.TIP.blue[3]) then headings = headings + 1 end
+      if near(l.r, Sk.TIP.calc[1]) and near(l.g, Sk.TIP.calc[2]) and near(l.b, Sk.TIP.calc[3]) then formulas = formulas + 1 end
+    end
+    check(headings > 1, "Plan help: should have more than one section heading, got " .. headings)
+    check(formulas >= 2, "Plan help: the Net and Return formulas should be coloured lines, got " .. formulas)
+    check(widest <= Sk.HELP_WIDTH, "Plan help: a line is " .. widest .. "px wide, over the " .. Sk.HELP_WIDTH .. " limit")
+    check(#lines >= 10, "Plan help: should be many short lines, got " .. #lines)
+    PG.mouseMove(1, 1); tickSeconds(0.3)
+    check(not visible(GameTooltip), "Plan help: moving off hides the tooltip")
+  end
   PG.slash("/fal sniper"); tickSeconds(0.2)
   check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
     "/fal sniper from Plan must select and show Sniper")
@@ -9032,6 +9100,65 @@ do
   A.Mode.Set(pro); tickSeconds(0.2)
 end
 
+-- AH panel Mass buy tab (FAL-489): a Recent row's menu opens the tab with the item, the order is typed in, Start sends one
+-- search, then each Buy next click does one step: the quote, then the confirm. Nothing is bought without a click.
+do
+  local panel, MB = A.UI.AHPanelFrame(), A.MassBuy
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); tickSeconds(0.2)
+  local massTab
+  for _, t in ipairs(panel and panel.tabs or {}) do if t.key == "massbuy" then massTab = t end end
+  check(panel and panel:IsShown() and massTab and massTab:IsShown(), "AH panel has no Mass buy tab in Goblinomics mode")
+  if massTab then
+    local m = panel.mass
+    click(panel.tabs[2], "AH panel Recent tab"); tickSeconds(0.3)
+    local row
+    for i, r in ipairs(panel.rows) do
+      local e = panel.events[i]
+      if r:IsVisible() and e and e.itemID == 2589 then row = r break end
+    end
+    if row then
+      pickEntry(row, "AH panel Recent row", "Mass buy"); tickSeconds(0.3)
+      check(m.frame:IsVisible() and m.itemBox:GetText() == "Linen Cloth", "the menu's Mass buy did not open the tab with the item: " .. tostring(m.itemBox:GetText()))
+    else
+      click(massTab, "AH panel Mass buy tab"); tickSeconds(0.3)
+    end
+    check(m.frame:IsVisible() and not panel.list:IsShown() and m.startBtn:IsVisible() and m.buyBtn:IsVisible(), "Mass buy tab: form and buttons not shown")
+    local function typeInto(box, text, what)
+      click(box, what); box:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      PG.key("Enter")
+    end
+    typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
+    local api = C_AuctionHouse
+    local realStart, realConfirm, starts, confirms = api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase, 0, 0
+    api.StartCommoditiesPurchase = function(...) starts = starts + 1; return realStart(...) end
+    api.ConfirmCommoditiesPurchase = function(...) confirms = confirms + 1; return realConfirm(...) end
+    click(m.startBtn, "Mass buy Start"); tickSeconds(1)
+    checkNoErrors("mass buy start")
+    check(m.itemBox:GetText() == "Linen Cloth", "Start did not show the item it found: " .. tostring(m.itemBox:GetText()))
+    check(m.startBtn:GetText() == "Stop" and m.buyBtn:GetText() == "Buy 10", "after the search: Stop and Buy 10, got " .. tostring(m.buyBtn:GetText()))
+    check((m.range:GetText() or ""):match("^%d+ in range from"), "the listings in range are not shown: " .. tostring(m.range:GetText()))
+    check(starts == 0, "Mass buy started a purchase without a Buy next click")
+    click(m.buyBtn, "Mass buy Buy next (quote)"); tickSeconds(1)
+    check(starts == 1 and confirms == 0 and m.buyBtn:GetText() == "Confirm 10", "the first Buy next should quote 10: " .. tostring(m.buyBtn:GetText()))
+    tickSeconds(2)
+    check(confirms == 0, "Mass buy confirmed without a click")
+    m.itemBox:SetText("Wool Cloth") -- an edit after Start changes nothing the run buys; the progress names the run's item
+    click(m.buyBtn, "Mass buy Buy next (confirm)"); tickSeconds(1)
+    checkNoErrors("mass buy confirm")
+    check(confirms == 1, "the second Buy next should confirm")
+    check((m.prog:GetText() or ""):match("^Linen Cloth: bought 10 of 10 for") and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
+    check((m.state:GetText() or ""):find("Done: bought 10", 1, true), "the run should end at the target: " .. tostring(m.state:GetText()))
+    check(m.startBtn:GetText() == "Start" and not m.buyBtn:IsEnabled(), "a finished run: Start again, Buy next off")
+    api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase = realStart, realConfirm
+    MB.Clear()
+    click(panel.tabs[2], "AH panel Recent tab"); tickSeconds(0.3)
+    check(not m.frame:IsShown() and not m.startBtn:IsShown(), "the Mass buy pane stays on another tab")
+  end
+  A.Mode.Set(pro); tickSeconds(0.2)
+end
+
 -- AH panel Bags tab: bag items grouped by best way to sell, with totals; rebuilt once a bag burst settles
 do
   local panel = A.UI.AHPanelFrame()
@@ -9175,9 +9302,9 @@ do
       if row then
         row:GetScript("OnEnter")(row)
         local tip = tipText()
-        check(tip:find("Click put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
+        check(tip:find("Click post it", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
         -- every hint reads "<Key> action" and comes last, after one blank line
-        check(tip:find("\n  \nClick put it up for sale in Auctionator", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
+        check(tip:find("\n  \nClick post it", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
         GameTooltip:Hide()
         win:Hide()
         click(row, "AH panel bag row")
@@ -9304,7 +9431,7 @@ do
         check(tonumber(amount:gsub("|c%x%x%x%x%x%x%x%x", ""):match("(%d+)%%")) == math.floor((g and g.total or 0) / R2.total * 100 + 0.5), col.action .. " column header has the wrong share: " .. amount)
         check(col.head.name:GetText():find("· " .. (g and g.count or 0), 1, true), col.action .. " column header lacks its unit count")
       end
-      check(bc.total:GetText():find("Bags", 1, true) and bc.total:GetText():find(CS(R2.total), 1, true) and bc.total:GetText():find("at the best way each", 1, true), "the summary line lacks the grand total")
+      check(bc.total:GetText():find("Bags", 1, true) and bc.total:GetText():find(CS(R2.total), 1, true) and bc.total:GetText():find("best way per item", 1, true), "the summary line lacks the grand total")
       check(bc.note:GetText():find("Skipped 1 soulbound, 1 openable", 1, true), "the footer lacks what was skipped: " .. tostring(bc.note:GetText()))
       -- the same items as the AH panel's list
       local nPanel = 0
@@ -9580,8 +9707,8 @@ do
         PG.clickFrame(menuEntry(es, ALT)); if PG.menu then PG.menu:Hide() end
         tickSeconds(0.3)
         check(bc:Char() == alt and A.UI.Settings().bagsChar == nil, "picking a character should show it and not save it")
-        check(cols[2].empty:IsShown() and cols[2].empty:GetText() == ALT .. "'s bank has not been read yet. Open the bank once on " .. ALT .. ".", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
-        check(cols[3].empty:GetText() == ALT .. "'s mailbox has not been read yet. Open a mailbox once on " .. ALT .. ".", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
+        check(cols[2].empty:IsShown() and cols[2].empty:GetText() == "Open " .. ALT .. "'s bank once", "an unread bank says so: " .. tostring(cols[2].empty:GetText()))
+        check(cols[3].empty:GetText() == "Open " .. ALT .. "'s mailbox once", "an unread mailbox says so: " .. tostring(cols[3].empty:GetText()))
         linen = rowOf(cols[1], 2589)
         check(linen and plain(linen.tag:GetText()) == "x10", "one character picked: no holder tag, " .. tostring(linen and linen.tag:GetText()))
         check(rowOf(cols[1], 2592) == nil, "one character picked: only theirs")
@@ -11393,7 +11520,7 @@ do
     click(mv.searchBox.edit, "Market search box (no match)")
     for ch in ("zzqx"):gmatch(".") do PG.char(ch) end
     PG.key("Enter"); tickSeconds(0.3)
-    local nr = noteRow("Pick All watched to search every item.")
+    local nr = noteRow("Try All watched.")
     check(visibleTexts():find("NO MATCHES IN THIS GROUP", 1, true) and nr, "a search with no match in a group should show its header and the note row")
     if nr then
       local sel = mv.sel
@@ -11402,7 +11529,7 @@ do
     end
     click(rowWhere(function(d) return d.id == "all" end), "All watched (no match)")
     tickSeconds(0.3)
-    check(visibleTexts():find("NO MATCHES", 1, true) and noteRow("Names may still be loading."), "a search with no match in All watched should show its header and the note row")
+    check(visibleTexts():find("NO MATCHES", 1, true) and noteRow("Names may be loading."), "a search with no match in All watched should show its header and the note row")
     click(rowWhere(function(d) return d.id == gid end), "Raid prep again")
     click(mv.searchBox.edit, "Market search box (clear)")
     for _ = 1, 4 do PG.key("Backspace") end
@@ -11758,7 +11885,7 @@ do
       check(askedFor == 0, "an item the category drops should not be asked for, asked " .. askedFor .. " times")
       mv:SetCategory(2, nil); tickSeconds(0.3)
       check(#items() == 0 and res.pending == 1 and res.pendingIDs[id], "a weapon that has not loaded waits for its quality")
-      check(visibleTexts():find("Item details are still loading.", 1, true), "the empty list should say the details are loading")
+      check(visibleTexts():find("Details loading.", 1, true), "the empty list should say the details are loading")
       PG.fireEvent("GET_ITEM_INFO_RECEIVED", 2589, true); tickSeconds(0.75)
       check(#items() == 0 and res.pendingIDs[id], "another item arriving leaves the waiting item waiting")
       late = false
@@ -12461,8 +12588,8 @@ do
     A.ToolsCard.Lines = function()
       return {
         { key = "todo", label = "To do", text = "collect 1 mail" },
-        { key = "de", label = "Disenchant", text = "1 bag item worth more as dust", target = { page = "bags", arg = "de" } },
-        { key = "vendor", label = "Vendor", text = "1 bag item worth more to a vendor", target = { page = "bags", arg = "vendor" } },
+        { key = "de", label = "Disenchant", text = "1 worth more disenchanted", target = { page = "bags", arg = "de" } },
+        { key = "vendor", label = "Vendor", text = "1 worth more to a vendor", target = { page = "bags", arg = "vendor" } },
       }
     end
     view:SetTrade("ledger"); tickSeconds(0.3)
@@ -14362,7 +14489,7 @@ do -- FAL-307: Data & backups > Import Journalator history pairs each sale and e
   if irow then
     local x, y = irow:GetCenter()
     PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
-    local tip = plain(tipText())
+    local tip = plain(tipText()):gsub("%s+", " ")
     for _, want in ipairs({ L["~%s to sell"]:format(L["<1h"]), L["at or below"] .. " 100%", L["above"] .. " 0%" }) do
       check(tip:find(want, 1, true), "the By item post hint should say " .. want .. ": " .. tip)
     end

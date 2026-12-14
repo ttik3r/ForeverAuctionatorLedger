@@ -14,6 +14,7 @@ BINDING_HEADER_AHLEDGER = NAME
 BINDING_NAME_AHLEDGER_TOGGLE = L["Open or close the ledger window"]
 BINDING_NAME_AHLEDGER_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
 BINDING_NAME_AHLEDGER_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
+BINDING_NAME_AHLEDGER_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
 _G["BINDING_NAME_CLICK AHLedgerDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
 BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = L["Helpers: open or close the Disenchanting window"]
 

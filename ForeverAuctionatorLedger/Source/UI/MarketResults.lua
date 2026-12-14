@@ -50,11 +50,11 @@ local COLS = {
   { key = "price", title = L["Price"], w = 62, prio = 1 },
   { key = "normal", title = L["Normal"], w = 62, prio = 8, tip = L["The usual price: the middle of the last 14 days' daily prices"] },
   { key = "vs", title = L["vs"] .. "\n" .. L["Normal"], w = 46, prio = 4, tip = L["The price now against the normal price: green below it, red above"] },
-  { key = "listed", title = L["Listed"], w = 40, prio = 6, tip = L["Units on the auction house at the latest scan"] },
+  { key = "listed", title = L["Listed"], w = 40, prio = 6, tip = L["Units on the AH at the latest scan"] },
   { key = "change24", title = L["24h"], w = 46, prio = 9 },
-  { key = "change", title = L["Trend"], w = 46, prio = 2, range = true, tip = L["Price change over the chosen time range"] },
+  { key = "change", title = L["Trend"], w = 46, prio = 2, range = true, tip = L["Price change over the range"] },
   { key = "sold", title = L["Sold"], w = 40, prio = 5, range = true },
-  { key = "net", title = L["Net"], w = 62, prio = 3, range = true, tip = L["Your net on it in the chosen range: sales minus the AH cut and lost deposits"] },
+  { key = "net", title = L["Net"], w = 62, prio = 3, range = true, tip = L["Sales minus the AH cut and lost deposits"] },
 }
 R.COLS = COLS
 
@@ -369,7 +369,7 @@ function UI.CreateMarketResults(parent, mv)
         if not (d and d.kind == "item") then return end
         local tip = S.Tip(self, "ANCHOR_RIGHT")
         if not tip then return end
-        local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        local shown = d.itemID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         if not shown then tip:Title(d.displayName or d.key) end
         tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)
@@ -651,7 +651,7 @@ function UI.CreateMarketResults(parent, mv)
       -- the why goes on a note row under the header: one header line with it does not fit a small window
       if #items == 0 then
         header = inGroup and L["No matches in this group"] or L["No matches"]
-        note = inGroup and L["Pick All watched to search every item."] or L["Names may still be loading."]
+        note = inGroup and L["Try All watched."] or L["Names may be loading."]
       end
     else
       for _, key in ipairs(list) do
@@ -660,10 +660,10 @@ function UI.CreateMarketResults(parent, mv)
       end
       header = group == "all" and L["Watchlist"] or (groupName(group) or L["Group"])
       if #items == 0 then
-        header = #list > 0 and L["Nothing matches the filters"] or (group == "all" and L["Nothing pinned yet"] or L["Nothing in this group yet"])
+        header = #list > 0 and L["Nothing matches the filters"] or (group == "all" and L["Nothing watched yet"] or L["Nothing in this group yet"])
       end
     end
-    if #items == 0 and self.pending > 0 then note = L["Item details are still loading."] end
+    if #items == 0 and self.pending > 0 then note = L["Details loading."] end
     rows[#rows + 1] = { kind = "header", text = header }
     if note then rows[#rows + 1] = { kind = "note", text = note } end
     if #items == 0 and (searching or #list > 0) then

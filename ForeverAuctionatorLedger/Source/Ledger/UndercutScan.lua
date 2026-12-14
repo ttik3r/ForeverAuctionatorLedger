@@ -105,6 +105,7 @@ end
 function US.Press(rows)
   if not AS.Open() then return false, "closed" end
   if A.Sniper and A.Sniper.Busy and A.Sniper.Busy() then return false, "sniper" end
+  if A.MassBuy and A.MassBuy.Busy() then return false, "sniper" end -- a Mass buy search: the same events by item id
   if not scan or scan.done then
     if US.Start(rows) == 0 then return false, "nothing to scan" end
   end

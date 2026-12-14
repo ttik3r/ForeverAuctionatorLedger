@@ -24,7 +24,10 @@
 --   Searched()                           { [itemID] = true } of the items a scan sent a live search for today at the
 --                                        AH in use (a bought hit's item stays in it; closing the AH keeps them);
 --                                        Plan funds no Recommended deal of them
---   Buy(hit, qty) / Confirm(approved) / CancelPurchase(skip) / Pending()   buying (start, then confirm)
+--   Buy(hit, qty) / Confirm(approved) / CancelPurchase(skip) / Pending()   buying (start, then confirm); a hit with
+--                                        untagged = true (Mass buy, Ledger/MassBuy.lua) stashes no snipe tag
+--   LastSent()                           { kind, itemID, auctionID, qty, unitPrice, totalPrice } of the last purchase
+--                                        Confirm sent (whichever press sent it), or nil; a new table per purchase
 --   Buy guards (FAL-293, settings sniperAfford / sniperReserve / sniperSpendCap / sniperBagCheck / sniperAsk /
 --                        sniperAskAbove): CanAfford, WithinCap, FitsBags and AskReason are the pure decisions, CheckBuy
 --                        applies the first three to the live gold and bags. A blocked Buy returns false, why, kind
@@ -82,6 +85,7 @@ local lastReject              -- why the last item purchase was dropped: { itemI
 local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, snipe, t }
 local lateSent                -- sent commodity purchase no longer pending (timed out, AH closed, module off)
 local lastSentAt              -- now() of the last bid or commodity purchase sent, kept through its answer
+local lastSent                -- the last purchase sent (LastSent), set before the "purchase" it fires
 local lastWheel               -- GetTime of the last wheel tick over the results
 local hitsVersion = 0
 
@@ -428,6 +432,7 @@ function S.Step()
   if not st or st.done then return false, st and "done" or "no scan started" end
   -- an Undercut scan search waits for its answer: the two read the same search events by item id
   if A.UndercutScan and A.UndercutScan.Busy() then return false, "waiting for results" end
+  if A.MassBuy and A.MassBuy.Busy() then return false, "waiting for results" end -- Mass buy reads the same events too
   if st.awaiting then
     if now() - st.awaiting.t < S.SEARCH_TIMEOUT then return false, "waiting for results" end
     st.failed = st.failed + 1 -- unanswered: give the item up and move on
@@ -779,7 +784,7 @@ function S.Buy(hit, qty)
     local sok = callApi("StartCommoditiesPurchase", hit.itemID, qty)
     if not sok then return false, L["purchase API unavailable"] end
     pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now(),
-      snipe = S.SnipeTag(hit) }
+      snipe = not hit.untagged and S.SnipeTag(hit) or nil }
     stash(pending)
     fire("purchase")
     return true, L["waiting for the price"]
@@ -796,7 +801,7 @@ function S.Buy(hit, qty)
   if not (kok and key) then return false, L["search API unavailable"] end
   if not callApi("SendSearchQuery", key, sorts(), false) then return false, L["search API unavailable"] end
   pending = { kind = "item", itemID = hit.itemID, qty = isMoney(hit.qty) and hit.qty or 1, threshold = thr,
-    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now(), snipe = S.SnipeTag(hit) }
+    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now(), snipe = not hit.untagged and S.SnipeTag(hit) or nil }
   stash(pending)
   fire("purchase")
   return true, L["checking the listing"]
@@ -903,6 +908,7 @@ function S.Confirm(approved)
   if p.kind == "item" then
     local bok = callApi("PlaceBid", p.auctionID, p.buyout)
     pending = nil
+    if bok then lastSent = { kind = "item", itemID = p.itemID, auctionID = p.auctionID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice } end
     fire("purchase")
     if not bok then unstash(p); return false, L["purchase API unavailable"] end
     sentBid = { itemID = p.itemID, snipe = p.snipe, t = now() }
@@ -913,6 +919,7 @@ function S.Confirm(approved)
   if not cok then return false, L["purchase API unavailable"] end
   p.status, p.sentAt, p.offer = "sent", now(), nil
   lastSentAt = p.sentAt
+  lastSent = { kind = "commodity", itemID = p.itemID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice }
   fire("purchase")
   return true, L["purchase sent"]
 end
@@ -1101,6 +1108,7 @@ end
 
 -- { itemID, reason } of the last single auction dropped at its re-check ("no longer listed", "price rose"), or nil.
 function S.LastReject() return lastReject end
+function S.LastSent() return lastSent end
 
 -- True when a bid or commodity purchase was sent within the last `seconds` (its answer may still come).
 function S.SentWithin(seconds)

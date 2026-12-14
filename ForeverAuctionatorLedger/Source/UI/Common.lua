@@ -238,6 +238,35 @@ function UI.AHOpen()
   return type(AuctionHouseFrame) == "table" and AuctionHouseFrame:IsShown() == true
 end
 
+-- Mass buy can run (the item menu entry, UI/MassBuyPane.lua): Goblinomics, the Sniper and AH panel modules on, the AH open.
+function UI.MassBuyAvailable()
+  return A.Mode.Pro() and A.Modules.On("sniper") and A.Modules.On("ahpanel") and UI.AHOpen()
+end
+
+-- Item id for what an item box holds: a link, a number, an exact client lookup, then the Market search (the Sniper's
+-- Add box, Mass buy). nil, why when nothing matches.
+function UI.ItemIDFromText(text)
+  text = tostring(text or ""):match("^%s*(.-)%s*$")
+  if text == "" then return nil, L["Type an item name or id, or shift-click an item into the box."] end
+  local U, M = A.Util, A.Market
+  local id = U.ItemIDFromLink(text) or tonumber(text:match("^(%d+)$")) or tonumber(text:match("^item:(%d+)"))
+  if id then return id end
+  if C_Item and C_Item.GetItemIDForItemInfo then
+    local ok, v = pcall(C_Item.GetItemIDForItemInfo, text)
+    if ok and type(v) == "number" then return v end
+  end
+  local _, ours = M.OurItems(A.DB.Get(), time())
+  local first
+  for _, it in ipairs(M.Search(text, ours, 30)) do
+    if it.itemID then
+      if (it.displayName or ""):lower() == text:lower() then return it.itemID end
+      first = first or it.itemID
+    end
+  end
+  if first then return first end
+  return nil, L["No item called \"%s\" is known yet. Shift-click the item into the box instead."]:format(text)
+end
+
 -- Searches the Auction House for an item by its exact name on Auctionator's Shopping tab (the AH must be open). A search
 -- that cannot run says why in chat; it never opens another window.
 function UI.SearchOnAH(name)
@@ -328,10 +357,11 @@ function UI.ItemWatched(itemID)
 end
 
 -- The entries every item row's right-click menu shares, in this order: Add to / Remove from the shopping list, Add to /
--- Remove from Market watch, Search on the AH now (greyed out while the Auction House is closed), Open in Market, a
--- divider and the Keep / Ignore marks (UI.AddMarkEntries). root: the MenuUtil root of UI.OpenMenu. opts.name: the item's
--- name when the caller has it. Nothing is added for a row without an item ID. The shopping list and Market entries are
--- left out while their module is off.
+-- Remove from Market watch, Search on the AH now (greyed out while the Auction House is closed), Mass buy (while
+-- UI.MassBuyAvailable: the AH panel's Mass buy tab with the item), Open in Market, a divider and the Keep / Ignore marks
+-- (UI.AddMarkEntries). root: the MenuUtil root of UI.OpenMenu. opts.name: the item's name when the caller has it.
+-- Nothing is added for a row without an item ID. The shopping list and Market entries are left out while their module
+-- is off.
 function UI.AddItemEntries(root, itemID, opts)
   if type(itemID) ~= "number" then return end
   local name = (opts and opts.name) or A.Market.NameOf(itemID)
@@ -355,6 +385,15 @@ function UI.AddItemEntries(root, itemID, opts)
     UI.SearchOnAH(name)
   end)
   if not open and search and search.SetEnabled then search:SetEnabled(false) end
+  if UI.MassBuyAvailable() then -- the AH panel's Mass buy tab with the item, and its shopping list quantity
+    root:CreateButton(L["Mass buy"], function()
+      local qty
+      for _, e in ipairs(A.Modules.On("shopping") and A.Shopping.Items(A.DB.Get()) or {}) do
+        if e.itemID == itemID then qty = A.Shopping.Qty(e) break end
+      end
+      UI.AHPanelMassBuy(itemID, qty)
+    end)
+  end
   if market then
     root:CreateButton(L["Open in Market"], function() UI.OpenItem(itemID) end)
   end
