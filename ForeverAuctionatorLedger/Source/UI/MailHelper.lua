@@ -68,7 +68,7 @@ local function lineEnter(self)
     or (scan.decides and L["No bag addon: the Ledger's sell verdict picks."] or L["No bag addon found."])
   tip:Line(from, "dim", true)
   if self.action == "alt" then tip:Hint("click", L["pick the alt in Settings"])
-  else tip:Hint("click", L["fill the mail (To: and up to 12 items). You press Send"], true) end
+  else tip:Hint("click", L["Fill the mail"], true) end
   tip:Show()
 end
 
@@ -79,7 +79,7 @@ local function toEnter(self)
   local alt = MH.ToAlt(self.route)
   if alt then
     tip:Title(L["To: %s"]:format(MH.ClassName(alt)), "gold")
-    tip:Hint("click", L["fill only To:, nothing attached. You add the items and press Send"], true)
+    tip:Hint("click", L["Fill To:"], true)
   else
     tip:Title((MH.Line(self.route, scan or MH.Scan())), "gold")
   end
@@ -257,19 +257,18 @@ end
 local function goldEnter(self, scan)
   local tip = S.Tip(self, "ANCHOR_RIGHT")
   if not tip then return end
-  tip:Title(L["Gold only"], "gold")
+  tip:Title(L["Take gold"], "gold")
   local take
   if MH.GoldRunning() then
     local n = MH.GoldTaken()
-    tip:Line((n == 1 and L["Taking the gold: %d mail so far. Click to stop."]
-      or L["Taking the gold: %d mails so far. Click to stop."]):format(n), "white", true)
+    tip:Line((n == 1 and L["Taking gold: %d mail"]
+      or L["Taking gold: %d mails"]):format(n), "white", true)
   else
     local g = scan or MH.GoldScan()
     if g.n == 0 then tip:Line(L["No gold in your mail."], "white")
     else take = (g.n == 1 and L["take %s from %d mail"] or L["take %s from %d mails"]):format(A.Util.Coins(g.money), g.n) end
   end
   tip:Line(L["Items, letters and C.O.D. mail stay in your inbox."], "dim", true)
-  tip:Line(L["Drag to move it. Settings > Chat & alerts > Mail helper turns it off."], "dim", true)
   if take then tip:Hint("click", take, true) end
   tip:Show()
 end
@@ -280,7 +279,7 @@ local function buildGold()
   b:SetNormalFontObject(UI.Skin.Fonts.normal)
   b:SetHighlightFontObject(UI.Skin.Fonts.base)
   b:SetDisabledFontObject(UI.Skin.Fonts.disable)
-  b:SetText(L["Gold only"])
+  b:SetText(L["Take gold"])
   b:SetMovable(true)
   UI.Skin.OnTextSize(function() UI.RefreshMailGold() end)
   b:SetClampedToScreen(true)
@@ -292,7 +291,7 @@ local function buildGold()
     if MH.GoldRunning() then MH.GoldStop()
     else
       local ok, why = MH.GoldStart()
-      if not ok and why ~= "no gold in your mail" then A.Print(L["Gold only: %s."]:format(MH.WHY_TEXT[why] or tostring(why))) end
+      if not ok and why ~= "no gold in your mail" then A.Print(L["Take gold: %s."]:format(MH.WHY_TEXT[why] or tostring(why))) end
     end
     UI.RefreshMailGold()
   end)
@@ -324,7 +323,7 @@ function UI.RefreshMailGold()
   if MH.GoldRunning() then goldBtn:SetText(L["Stop"])
   else
     scan = MH.GoldScan()
-    goldBtn:SetText(scan.n > 0 and L["Gold only (%d)"]:format(scan.n) or L["Gold Only Open"])
+    goldBtn:SetText(scan.n > 0 and L["Take gold (%d)"]:format(scan.n) or L["Take gold"])
   end
   setGrey(goldBtn, scan ~= nil and scan.n == 0)
   -- a longer translation or a bigger text size widens it

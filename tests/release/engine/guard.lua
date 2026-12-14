@@ -1,7 +1,7 @@
 -- The player's-press rule (AGENTS.md): nothing spends, posts, cancels, mails, trades or opens mail without a press
 -- of the player's, and no text runs as code. Guard wraps every such client function and records each call; a call
 -- made outside a press (a mouse click, a key, an Enter in the chat) is a finding. A few follow-up calls are part of
--- one press by design and named in CONTINUES: the Gold only sweep takes one mail per step after a single press.
+-- one press by design and named in CONTINUES: the Take gold sweep takes one mail per step after a single press.
 local Guard = { calls = {}, depth = 0 }
 
 -- { table ("_G" for a global), name, made }: `made` ones exist in the Midnight client Forever runs, so preload

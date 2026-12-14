@@ -147,11 +147,11 @@ end
 -- names it. TAB_INFO: icon and what the tab lists (the hover and the header over the list).
 local SIDE_TAB, SIDE_GAP, SIDE_TOP, SHOP_TAB = 32, 6, 36, 20
 local TAB_INFO = {
-  recent = { "Interface\\Icons\\INV_Misc_PocketWatch_01", A.L["Your latest sales, buys and postings"] },
-  undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Undercut ones first"] },
-  bags = { "Interface\\Icons\\INV_Misc_Bag_08", A.L["The best way to sell each bag item"] },
-  plan = { "Interface\\Icons\\INV_Scroll_03", A.L["What to do with your gold"] },
-  snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", A.L["Deals below the market price"] },
+  recent = { "Interface\\Icons\\INV_Misc_PocketWatch_01", A.L["Sales, buys, postings"] },
+  undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Open auctions"] },
+  bags = { "Interface\\Icons\\INV_Misc_Bag_08", A.L["Sell advice"] },
+  plan = { "Interface\\Icons\\INV_Scroll_03", A.L["Buys and crafts"] },
+  snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", A.L["Below market value"] },
   crafts = { "Interface\\Icons\\Trade_BlackSmithing", A.L["Crafts that pay"] },
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
@@ -245,7 +245,7 @@ local function rowClick(self, button)
   end
   local name = nameOf(e)
   local names = e.search or (name and { name })
-  if not (names and #names > 0) then return A.Print(A.L["nothing to search for yet: the item name is not loaded"]) end
+  if not (names and #names > 0) then return A.Print(A.L["item name not loaded"]) end
   local ok, why = A.History.SearchExact(names)
   if not ok then A.Print(A.L["can't search the Auction House: %s"]:format(tostring(why))) end
 end
@@ -449,11 +449,11 @@ local function build()
     local text
     if r then
       local v = A.UndercutScan.Verdict(r)
-      text = A.L["Cancels %s, undercut by %s. The deposit is lost."]:format(nameOf(r) or "?", U.CoinsShort(v and v.under or 0))
+      text = A.L["Cancel %s, undercut by %s. Deposit lost."]:format(nameOf(r) or "?", U.CoinsShort(v and v.under or 0))
     else
       local checked = false
       for _, row in ipairs(f.undercutRows or {}) do if row.checked then checked = true break end end
-      text = checked and A.L["No undercut auction to cancel"] or A.L["Run an undercut scan first"]
+      text = checked and A.L["Nothing undercut"] or A.L["Scan first"]
     end
     S.Tip(self, "ANCHOR_TOP"):Title(text):Show()
   end)
@@ -609,7 +609,7 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(shop and A.L["Nothing on the shopping list.\nRight-click an item and pick Add to shopping list."]
+  f.empty:SetText(shop and A.L["Nothing on the list"]
     or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
     or tab == "undercut" and A.L["No open auctions recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
@@ -630,7 +630,7 @@ local function hintText(h, market)
   local vs = ""
   if market then vs = A.L["  |cff9d9d9d·|r  %d%% of market"]:format( math.floor(h.price / market * 100 + 0.5)) end
   lines[1] = A.L["|cffffd100Post at|r %s%s"]:format( U.CoinsShort(h.price), vs)
-  lines[2] = A.L["%d%% sells in %dh  %s[%s]|r  |cff9d9d9d%d sold, %dh listed|r"]:format(
+  lines[2] = A.L["%d%% chance in %dh  %s[%s]|r  |cff9d9d9d%d sold, %dh posted|r"]:format(
     math.floor(h.chance * 100 + 0.5), h.horizon, COLOR[h.confidence] or GREY, U.ConfText(h.confidence), h.sold,
     math.floor(h.listedHours + 0.5))
   return table.concat(lines, "\n")
@@ -666,7 +666,7 @@ local function adviceText(db, now, item, market)
   local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
     market = market, deposit = deposit, cut = ctx.cut })
   if not adv then return nil end
-  local lines = { A.L["%sExpected per %dh post: sell chance, net|r"]:format( GREY, hours) }
+  local lines = { A.L["%sPer %dh post: chance · net|r"]:format( GREY, hours) }
   for _, p in ipairs(adv.points) do
     local c = p.best and GREEN or WHITE
     lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %s%s%s|r", c, p.label, U.CoinsShort(p.price),
@@ -786,7 +786,7 @@ TOOLS = {
   plan = {
     list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
     replace = true,
-    empty = A.L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."],
+    empty = A.L["Nothing to invest in"],
     pending = A.L["Looking through Auctionator's prices for deals..."],
     rows = function()
       local page = goldPage()
@@ -817,7 +817,7 @@ TOOLS = {
   snipe = {
     list = "Ledger Sniper", -- panel-only, replaced like Plan
     replace = true,
-    empty = A.L["No Sniper hits yet. Click Scan to search. Add items to My list on the Sniper page."],
+    empty = A.L["No deals yet"],
     rows = function() return A.Sniper.BuyList().rows end,
     entry = function(h)
       local name = itemName(h.itemID)
@@ -831,7 +831,7 @@ TOOLS = {
   crafts = {
     list = A.Crafting.LIST_NAME,
     replace = true,
-    empty = A.L["No crafts: open a profession window to read its recipes."],
+    empty = A.L["Open a profession window to read recipes"],
     rows = function() local page = goldPage(); return page and page:CraftRows() or {} end,
     entry = function(r)
       local Cr = A.Crafting
@@ -858,7 +858,7 @@ TOOLS = {
   de = {
     onePerItem = true, -- one row per item: the levels of a piece of gear are one search
     list = A.DEDeals.LIST_NAME,
-    empty = A.L["No items in the price data sell under their disenchant value."],
+    empty = A.L["No Disenchant deals"],
     pending = A.L["Looking through Auctionator's prices for deals..."],
     failed = A.DEDeals.FAILED,
     rows = function() return A.DEDeals.Compute({}) end,
@@ -871,7 +871,7 @@ TOOLS = {
   vendor = {
     onePerItem = true,
     list = A.VendorDeals.LIST_NAME,
-    empty = A.L["No items in the price data sell under the vendor price."],
+    empty = A.L["No Vendor deals"],
     pending = A.L["Looking through Auctionator's prices for deals..."],
     failed = A.DEDeals.FAILED,
     rows = function() return A.VendorDeals.Compute({}) end,
@@ -885,7 +885,7 @@ TOOLS = {
   },
   crates = {
     list = A.Favor.CRATE_LIST,
-    empty = A.L["No Waylaid Crates known."],
+    empty = A.L["No crates known"],
     rows = function() return A.Favor.Crates(A.DB.Get(), time()) end,
     entry = function(r)
       local F = A.Favor
