@@ -1,20 +1,22 @@
 -- What each character can offer as a service (FAL-523): the conjure, portal, summon and Pick Lock spells it knows,
 -- in AHLEDGER_DB.serviceSpells[char] = { [spellID] = true }, and a rogue's Lockpicking skill in
--- AHLEDGER_DB.lockpicking[char]. Read at login and whenever the spells or skills change; the Services pages show only
--- what a character can offer.
+-- AHLEDGER_DB.lockpicking[char]. Read when the data is ready and, coalesced, after the spells or skills change (a
+-- skill-up fires SKILL_LINES_CHANGED); the Services pages show only what a character can offer.
 local A = AHLedger
 local L = A.L
 local SR = {}
 A.ServiceRecorder = SR
 
--- Every spell a service page lists (Ledger/Other.lua).
-local function serviceSpells()
-  local O, out = A.Other, {}
-  for id in pairs(O.CONJURE_SPELLS) do out[#out + 1] = id end
-  for id in pairs(O.PORTAL_IDS) do out[#out + 1] = id end
-  out[#out + 1] = O.SUMMON_ID
-  out[#out + 1] = O.LOCKPICK_ID
-  return out
+SR.DEBOUNCE = 1.0 -- seconds a burst of spell and skill events waits before one read
+
+-- Every spell a service page lists (Ledger/Other.lua), built once.
+local SPELLS = {}
+do
+  local O = A.Other
+  for id in pairs(O.CONJURE_SPELLS) do SPELLS[#SPELLS + 1] = id end
+  for id in pairs(O.PORTAL_IDS) do SPELLS[#SPELLS + 1] = id end
+  SPELLS[#SPELLS + 1] = O.SUMMON_ID
+  SPELLS[#SPELLS + 1] = O.LOCKPICK_ID
 end
 
 -- true / false, nil when no spell API answers.
@@ -28,7 +30,9 @@ local function knows(id)
   return nil
 end
 
--- The rank of the Lockpicking skill line, nil when no line is named so.
+-- The rank of the Lockpicking skill line, nil when no line is named so. GetSkillLineInfo skips the lines under a
+-- collapsed header, and the player's headers are theirs to open: a collapsed one reads nil, and the caller keeps the
+-- last skill read.
 local function lockpickingSkill()
   if type(GetNumSkillLines) ~= "function" or type(GetSkillLineInfo) ~= "function" then return nil end
   local ok, n = pcall(GetNumSkillLines)
@@ -44,32 +48,48 @@ local function lockpickingSkill()
   return nil
 end
 
--- Rewrites the current character's known service spells (a spell unlearned drops out) and, when it knows Pick Lock,
--- its Lockpicking skill. A character whose spells no API answers for keeps what was read before.
+local function same(a, b)
+  if type(a) ~= "table" then return false end
+  for id in pairs(a) do if not b[id] then return false end end
+  for id in pairs(b) do if not a[id] then return false end end
+  return true
+end
+
+-- Rewrites the current character's known service spells (a spell unlearned drops out; an unchanged set is not
+-- written) and, while it knows Pick Lock, its Lockpicking skill (dropped once Pick Lock is not known). A character
+-- whose spells no API answers for keeps what was read before.
 function SR.Record()
   if not A.DB.ready then return end
   local char = A.Util.Char()
   if char:find("^Unknown%-") then return end
   local db = A.DB.Get()
   local set, answered = {}, false
-  for _, id in ipairs(serviceSpells()) do
+  for _, id in ipairs(SPELLS) do
     local v = knows(id)
     if v ~= nil then answered = true end
     if v then set[id] = true end
   end
   if not answered then return end
   if type(db.serviceSpells) ~= "table" then db.serviceSpells = {} end
-  db.serviceSpells[char] = next(set) and set or nil
+  if not same(db.serviceSpells[char], set) then db.serviceSpells[char] = next(set) and set or nil end
+  if type(db.lockpicking) ~= "table" then db.lockpicking = {} end
   if set[A.Other.LOCKPICK_ID] then
-    local skill = lockpickingSkill()
-    if skill then
-      if type(db.lockpicking) ~= "table" then db.lockpicking = {} end
-      db.lockpicking[char] = skill
-    end
+    db.lockpicking[char] = lockpickingSkill() or db.lockpicking[char]
+  else
+    db.lockpicking[char] = nil
   end
 end
 
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "SKILL_LINES_CHANGED" }) do
-  A.Events.Register(e, function() SR.Record() end)
+-- One read SR.DEBOUNCE seconds after the first of a burst of events.
+local scheduled = false
+function SR.Schedule()
+  if scheduled then return end
+  scheduled = true
+  local function run() scheduled = false; SR.Record() end
+  if C_Timer and C_Timer.After then C_Timer.After(SR.DEBOUNCE, run) else run() end
+end
+
+for _, e in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "SKILL_LINES_CHANGED" }) do
+  A.Events.Register(e, SR.Schedule)
 end
 A.OnReady(function() SR.Record() end)
