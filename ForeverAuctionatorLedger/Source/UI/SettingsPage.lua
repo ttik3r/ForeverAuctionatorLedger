@@ -1834,7 +1834,7 @@ local function buildSections(add, page)
     keyRow(L["Mass buy next (press again to confirm)"], "AHLEDGER_MASS_BUY")
     b:head(L["Disenchant"])
     keyRow(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
-    b:head(L["Helpers"])
+    b:head(L["Services"])
     for _, h in ipairs(UI.Helpers.LIST) do -- each helper's window (Bindings.xml: AHLEDGER_HELPER_<KEY>)
       keyRow(L["Open or close %s"]:format(h.label), "AHLEDGER_HELPER_" .. h.key:upper())
     end

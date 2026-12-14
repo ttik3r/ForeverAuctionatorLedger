@@ -54,13 +54,13 @@ return {
     P.eq(bob and bob.service, "portal", "the portal after Bob's trade tags it")
     P.eq(bob and bob.spell, 11416, "...and names Portal: Ironforge")
 
-    P.step("Services in the Helpers switch lists both")
+    P.step("The Services row lists both")
     A.Data.Changed()
     P.open("helpers")
     local hp = view.pages.helpers
-    P.click(hp.switch.services)
     local sv = hp.instances.services
-    if not P.expect(sv and sv.frame:IsVisible(), "the switch shows the Services helper") then return end
+    P.click(sv.pageTabs.overview)
+    if not P.expect(sv and sv.frame:IsVisible(), "the row shows the Services helper") then return end
     P.choose(view.rangeDrop, "7 days")
     P.expect(rowOf(P, sv.services, function(d) return d.id == "conjure" and d.times == 1 end),
       "Overview's Service list has Water and food")

@@ -444,7 +444,7 @@ local function build()
   f.history = S.FitWidth(S.Button(inset, L["History"], 60, "compact", function() UI.OpenHelperWindow("disenchanting") end), 60)
   f.history:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
-    if tip then tip:Title(L["History"]):Line(L["What you disenchanted and what the materials are worth now (Helpers > Disenchanting)."], nil, true):Show() end
+    if tip then tip:Title(L["History"]):Line(L["What you disenchanted and what the materials are worth now (Services > Disenchanting)."], nil, true):Show() end
   end)
   f.history:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.probe = S.Text(inset, S.FONT_SMALL, "LEFT")

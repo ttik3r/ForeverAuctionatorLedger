@@ -1,4 +1,4 @@
--- Tests for FAL-490: the disenchant history behind the Helpers tab's Disenchanting helper (Destroy.History).
+-- Tests for FAL-490: the disenchant history behind the Services tab's Disenchanting helper (Destroy.History).
 -- Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local D, M = A.Destroy, A.Market

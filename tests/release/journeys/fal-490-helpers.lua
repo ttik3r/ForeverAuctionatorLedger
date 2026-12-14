@@ -1,4 +1,4 @@
--- The Helpers tab (FAL-490) and its Disenchanting helper: what the player disenchanted, by range and character, in the
+-- The Services tab (FAL-490) and its Disenchanting helper: what the player disenchanted, by range and character, in the
 -- tab and in its own window. The Services helper has its own journey (fal-284-services.lua).
 
 -- The row of a window list (a Lists.lua list: row.data is the row's data) matching pred, or nil.
@@ -15,7 +15,7 @@ local function coins(P, v) return P.Ids.plain(P.A.Util.CoinsShort(v)) end
 return {
   {
     name = "fal-490-helpers",
-    title = "A Ledger player opens the Helpers tab, reads what they disenchanted by range and character, and pops it out",
+    title = "A Ledger player opens the Services tab, reads what they disenchanted by range and character, and pops it out",
     covers = { "fal-490-helpers", "fal-530-helpers-help" },
     features = { "Selling", "Commands and bug reports" },
     boot = { pro = false },
@@ -38,19 +38,22 @@ return {
         A.Data.Changed()
       end)
 
-      P.step("the Helpers tab sits between Crates and Bags and opens on Disenchanting")
+      P.step("the Services tab sits between Crates and Bags; its one row of pages runs from Overview to Disenchanting")
       P.open("helpers")
-      P.eq(view.page, "helpers", "the Helpers tab opens its page")
+      P.eq(view.page, "helpers", "the Services tab opens its page")
       local hp = view.pages.helpers
-      local de = hp.instances.disenchanting
-      if not P.expect(de and de.frame:IsVisible(), "the tab shows the Disenchanting helper") then return end
-      P.expect(hp.switch.disenchanting.selected and hp.switch.services, "the switch picks Disenchanting and offers Services")
-      P.expect(view.rangeDrop:IsVisible() and view.filters:IsVisible(), "the range and Filters show on Helpers")
+      local sv = hp.instances.services
+      P.expect(#P.all({ text = "Services" }) > 0 and #P.all({ text = "Helpers" }) == 0, "the tab reads Services, nothing reads Helpers")
+      P.expect(sv and sv.pageTabs.overview:IsVisible() and sv.pageTabs.disenchanting:IsVisible(), "the row offers Overview and Disenchanting")
+      P.click(sv.pageTabs.disenchanting)
+      local de = sv.disenchanting
+      if not P.expect(de and de.frame:IsVisible() and sv.pageTabs.disenchanting.selected, "the Disenchanting page shows the Disenchanting helper") then return end
+      P.expect(view.rangeDrop:IsVisible() and view.filters:IsVisible(), "the range and Filters show on Services")
 
       P.step("the (?) beside Pop out explains Disenchanting; the cards take the full width")
       local help, pop = hp.helpButton, hp.popButton
       P.expect(help:IsVisible() and math.abs(help:GetTop() - pop:GetTop()) < 2 and help:GetRight() <= pop:GetLeft(),
-        "the (?) sits on the switch row, left of Pop out")
+        "the (?) sits on the top row, left of Pop out")
       local right = 0
       for _, t in ipairs(de.tiles) do right = math.max(right, t:GetRight()) end
       P.expect(math.abs(right - de.frame:GetRight()) < 1.5, "the cards reach the helper's right edge", right .. " vs " .. de.frame:GetRight())
@@ -59,8 +62,8 @@ return {
         "the (?) reads the Disenchanting help, term by term", text)
       P.unhover()
 
-      P.step("Disenchant helper on the switch row opens the Disenchant helper")
-      local go = hp.actions.disenchanting
+      P.step("Disenchant helper beside the (?) opens the Disenchant helper")
+      local go = hp.actionButton
       P.expect(go and go:IsVisible() and go:GetRight() <= help:GetLeft(), "the Disenchant helper button sits left of the (?)")
       P.click(go)
       local dw = A.UI.DisenchantFrame()
@@ -73,7 +76,7 @@ return {
       P.eq(tile(P, de, 2), coins(P, cut(2000) + cut(5000)), "Materials got is what they were worth then")
       P.expect(rowOf(P, de.items, function(d) return d.itemID == 2589 and d.times == 2 end), "Linen Cloth is listed, twice")
       P.expect(not rowOf(P, de.items, function(d) return d.itemID == 14047 end), "the cast from 20 days ago is out of range")
-      P.look("Helpers tab, Disenchanting, 7 days")
+      P.look("Services tab, Disenchanting, 7 days")
 
       P.step("prices double after the casts: Materials got keeps the worth then, Worth now follows the market")
       P.wait(2) -- the helper keeps what it worked out for the same second
@@ -113,14 +116,14 @@ return {
       P.escape()
       P.expect(not hw:IsShown(), "Escape closes the window")
 
-      P.step("/fal helpers disenchanting opens and closes the window; /fal helpers opens the tab")
-      P.slash("/fal helpers disenchanting")
-      P.expect(hw:IsShown(), "/fal helpers disenchanting opens the window")
-      P.slash("/fal helpers disenchanting")
+      P.step("/fal services disenchanting opens and closes the window; /fal services opens the tab")
+      P.slash("/fal services disenchanting")
+      P.expect(hw:IsShown(), "/fal services disenchanting opens the window")
+      P.slash("/fal services disenchanting")
       P.expect(not hw:IsShown(), "and closes it again")
       P.open("activity")
-      P.slash("/fal helpers")
-      P.eq(view.page, "helpers", "/fal helpers opens the Helpers tab")
+      P.slash("/fal services")
+      P.eq(view.page, "helpers", "/fal services opens the Services tab")
     end,
   },
 }
