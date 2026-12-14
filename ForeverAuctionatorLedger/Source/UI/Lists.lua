@@ -295,13 +295,15 @@ local function initRow(list, row, data)
         return UI.OpenItemMenu(self, d.itemID, type(d.itemName) == "string" and d.itemName or nil,
           o.menuExtra and function(root) o.menuExtra(root, d) end or nil)
       end
+      -- an item box with focus (Mass buy, the Sniper's Add box) takes a shift-clicked item before the row acts
+      if button ~= "RightButton" and (UI.TakeItemClick(d.link) or UI.TakeItemClick(d.itemID)) then return end
       if o.onSelect and button ~= "RightButton" then
         -- Ctrl-click toggles the row; Shift-click extends from the last toggled row once there is one
         if IsControlKeyDown and IsControlKeyDown() then return o.onSelect(d, "toggle") end
         if IsShiftKeyDown and IsShiftKeyDown() and o.canRange and o.canRange() then return o.onSelect(d, "range") end
       end
       if d.link and chatBoxActive() and IsModifiedClick and IsModifiedClick("CHATLINK") then
-        pcall(ChatEdit_InsertLink, d.link)
+        pcall((ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink, d.link)
       elseif list.opts.onClick then
         list.opts.onClick(d, button, self)
       end

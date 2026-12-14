@@ -367,6 +367,28 @@ if panel then
   end
 end
 
+-- ## a shift-click on an Auctionator result row (its own InsertLink, which calls ChatFrameUtil.InsertLink, not the old
+-- ChatEdit_InsertLink) fills the focused Mass buy Item box with an item the player does not own
+do
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); tickSeconds(0.3)
+  local tab
+  for _, b in ipairs(panel.tabs) do if b.key == "massbuy" and b:IsShown() then tab = b end end
+  if check(tab ~= nil, "no Mass buy tab in Goblinomics") then
+    click(tab, "ledger panel Mass buy tab"); tickSeconds(0.3)
+    local m = panel.mass
+    click(m.itemBox, "Mass buy item box")
+    local link = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
+    check(Auctionator.Utilities and Auctionator.Utilities.InsertLink, "Auctionator has no Utilities.InsertLink")
+    Auctionator.Utilities.InsertLink(link)
+    checkNoErrors("Auctionator row link")
+    check(m.itemBox:GetText() == "Longjaw Mud Snapper", "a link from Auctionator's InsertLink did not fill the Mass buy Item box: " .. tostring(m.itemBox:GetText()))
+    m.itemBox:SetText(""); m.itemBox:ClearFocus()
+    click(panel.tabs[1], "ledger panel tab")
+  end
+  A.Mode.Set(pro); tickSeconds(0.3)
+end
+
 -- ## a price scan reaches the ledger's database update callback
 PG.data.fireScan(); tickSeconds(3)
 checkNoErrors("scan")

@@ -359,7 +359,7 @@ function UI.CreateMarketResults(parent, mv)
         if not d or d.kind ~= "item" then return end
         if button == "RightButton" then
           mv:RowMenu(d, self)
-        else
+        elseif not UI.TakeItemClick(d.itemID) then -- an item box with focus takes a shift-click
           mv.keyIntent = true
           mv:Select(d.key)
         end
