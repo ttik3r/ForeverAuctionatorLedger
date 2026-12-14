@@ -8848,7 +8848,7 @@ do
     check(plain(sv.tiles[1].value:GetText()) == coins(20000), "Enchanting's cards sum its tips only, got " .. plain(sv.tiles[1].value:GetText()))
     local ench = rowWhere(function(d) return d.spellID == 7443 end)
     check(ench and ench._pgData.mats == 300 and ench._pgData.charge == 20300, "the enchant row: mats 300 and charge mats + your average tip")
-    check(txt:find("Post to Trade", 1, true), "Post to Trade is shown")
+    check(visible(sv.postButton), "Post to Trade is shown on Enchanting")
     -- type your own tip: the charge follows
     if ench then
       local edit

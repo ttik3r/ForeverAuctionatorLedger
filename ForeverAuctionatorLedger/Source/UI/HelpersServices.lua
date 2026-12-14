@@ -82,37 +82,51 @@ function UI.CreateServicesHelper(parent)
   obj.helpSpec = helpSpec("overview")
   local gap = 2 * S.Compact("gap")
 
-  -- the row of pages, in the Helpers switch's style; it wraps to a second line when the width runs out
+  -- the row of pages, in the Helpers switch's style; a dropdown of the pages when the row is too narrow for them all
   local pageBar = CreateFrame("Frame", nil, f)
   pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   pageBar:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   pageBar:SetHeight(S.Compact("barH"))
+  local function pageLabel(key) return key == "overview" and L["Overview"] or Sv.PageLabel(key) end
   local function pageTab(key)
     local b = obj.pageTabs[key]
     if b then return b end
-    local label = key == "overview" and L["Overview"] or Sv.PageLabel(key)
-    b = S.FitWidth(S.Button(pageBar, label, 80, "compact", function() obj:SetPage(key) end), 80)
+    b = S.FitWidth(S.Button(pageBar, pageLabel(key), 80, "compact", function() obj:SetPage(key) end), 80)
     obj.pageTabs[key] = b
     return b
   end
+  local pageDrop = S.Dropdown(pageBar, { width = 80, fit = true,
+    items = function()
+      local out = {}
+      for i, key in ipairs(obj.pages) do out[i] = { value = key, text = pageLabel(key) } end
+      return out
+    end,
+    get = function() return obj.page end,
+    set = function(key) obj:SetPage(key) end })
+  pageDrop.frame:SetPoint("TOPLEFT", pageBar, "TOPLEFT", 0, 0)
+  obj.pageDrop = pageDrop
   local function placePages()
     local w = pageBar:GetWidth()
     if not w or w <= 0 then return end
-    local bh, x, y = S.Compact("barH"), 0, 0
+    local need = 0
+    for i, key in ipairs(obj.pages) do need = need + pageTab(key):GetWidth() + (i > 1 and 6 or 0) end
+    local row = need <= w
+    local x = 0
     for _, key in ipairs(obj.pages) do
       local b = pageTab(key)
-      local bw = b:GetWidth()
-      if x > 0 and x + bw > w then x, y = 0, y + bh + 4 end
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", pageBar, "TOPLEFT", x, -y)
-      x = x + bw + 6
+      b:SetPoint("TOPLEFT", pageBar, "TOPLEFT", x, 0)
+      b:SetShown(row)
+      x = x + b:GetWidth() + 6
     end
-    pageBar:SetHeight(y + bh)
+    pageDrop.Update()
+    pageDrop.frame:SetShown(not row)
   end
   pageBar:SetScript("OnSizeChanged", placePages)
 
   -- three tiles in a row, or two and one when a row of three cannot show them whole (a narrow window, large text);
-  -- the tiles of a row share its width, so a short last row has no gap
+  -- the tiles of a row share its width, so a short last row has no gap. When two rows would leave the lists too little
+  -- room (a short window too), Best customer gives its place to them.
   local tileBox = CreateFrame("Frame", nil, f)
   tileBox:SetPoint("TOPLEFT", pageBar, "BOTTOMLEFT", 0, -gap)
   tileBox:SetPoint("RIGHT", f, "RIGHT", 0, 0)
@@ -126,15 +140,23 @@ function UI.CreateServicesHelper(parent)
     for _, t in ipairs(tiles) do need = math.max(need, t:MinWidth()) end
     local per = (3 * need + 2 * gap <= w) and 3 or 2
     local th = S.KpiHeight("dense")
+    local _, size = S.Fonts.base:GetFont()
+    size = size or 12
+    local scale = size / math.max(1, size - (S.textOffset or 0))
+    local room = (f:GetHeight() or 0) - pageBar:GetHeight() - 2 * th - 3 * gap -- for the lists, under two rows
+    local count = (per < 3 and room < 160 * scale) and 2 or 3
     for i, t in ipairs(tiles) do
-      local r, c = math.floor((i - 1) / per), (i - 1) % per
-      local n = math.min(per, #tiles - r * per) -- tiles in this row
-      local tw = math.floor((w - (n - 1) * gap) / n)
-      t:ClearAllPoints()
-      t:SetPoint("TOPLEFT", tileBox, "TOPLEFT", c * (tw + gap), -r * (th + gap))
-      t:SetSize(c == n - 1 and w - c * (tw + gap) or tw, th)
+      t:SetShown(i <= count)
+      if i <= count then
+        local r, c = math.floor((i - 1) / per), (i - 1) % per
+        local n = math.min(per, count - r * per) -- tiles in this row
+        local tw = math.floor((w - (n - 1) * gap) / n)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", tileBox, "TOPLEFT", c * (tw + gap), -r * (th + gap))
+        t:SetSize(c == n - 1 and w - c * (tw + gap) or tw, th)
+      end
     end
-    local rows = math.ceil(#tiles / per)
+    local rows = math.ceil(count / per)
     tileBox:SetHeight(rows * th + (rows - 1) * gap)
   end
   tileBox:SetScript("OnSizeChanged", placeTiles)
@@ -142,7 +164,7 @@ function UI.CreateServicesHelper(parent)
   obj.tiles = tiles
 
   -- tips on the left, the page's price list on the right, or one over the other when too narrow for both; Overview
-  -- has no price list: its tips take the whole width
+  -- has no price list: its tips take the whole width, and when too short for a feed as well, its Service list alone
   local body = CreateFrame("Frame", nil, f)
   body:SetPoint("TOPLEFT", tileBox, "BOTTOMLEFT", 0, -gap)
   body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -174,8 +196,10 @@ function UI.CreateServicesHelper(parent)
     left:SetShown(side or h >= 220 * scale)
     right:SetShown(not overview)
     if services then
+      local lone = overview and h < 220 * scale
       services.frame:SetShown(side)
-      services.frame:SetHeight(math.floor((h - gap) * 0.4))
+      services.frame:SetHeight(lone and h or math.floor((h - gap) * 0.4))
+      feed.frame:SetShown(not lone)
       feed.frame:ClearAllPoints()
       if side then feed.frame:SetPoint("TOPLEFT", services.frame, "BOTTOMLEFT", 0, -gap)
       else feed.frame:SetPoint("TOPLEFT", left, "TOPLEFT", 0, 0) end

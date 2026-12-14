@@ -219,7 +219,8 @@ end
 
 -- The price list of a page (nil: Enchanting) for char (nil: any of your characters): rows { key, name, mats (what
 -- the materials cost now by priceOf, 0 for a service with none, nil when one has no price), tip (your saved tip for
--- the key, else your average tip for that row of all time, else nil), charge (mats + tip, nil without mats) }.
+-- the key, else your average tip for that row of all time to the silver, else nil),
+-- charge (mats + tip, nil without mats) }.
 -- Enchanting: the enchants known, key = spellID (a number, also in row.spellID). Water and food: the items of the
 -- conjure spells known. Portals: the portals known, a Rune of Portals each. Summons: Ritual of Summoning. Lockboxes:
 -- those the character's Lockpicking skill opens (every one while it is not read), by skill; the rest by name.
@@ -232,7 +233,7 @@ function Sv.PriceList(db, char, priceOf, now, page)
     local tip = saved[key]
     if tip == nil then
       local b = by[type(key) == "number" and "enchant:" .. key or key]
-      tip = b and math.floor(b.tips / b.times + 0.5)
+      if b then tip = math.floor(b.tips / b.times / 100 + 0.5) * 100 end -- a price to post: "4g 87s", never "4g 87s 12c"
     end
     local row = { key = key, name = name, mats = mats, tip = tip, charge = mats and (mats + (tip or 0)) or nil }
     rows[#rows + 1] = row

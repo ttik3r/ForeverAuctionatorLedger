@@ -838,10 +838,12 @@ local function servicesPass(ctx, cell)
   local kinds = { "enchant", "conjure", "portal", "summon", "lockpick" }
   local portal = next(O.PORTAL_IDS)
   for i = 1, #SHOPPING_NAMES do
-    local kind = kinds[(i - 1) % #kinds + 1]
+    local k = (i - 1) % #kinds + 1
+    local kind = kinds[k]
     local spell = 990000 + i
     db.other[i] = { id = 9200 + i, t = now - (#SHOPPING_NAMES - i + 1) * 600, char = me, kind = "trade",
-      amount = i % 2 == 0 and 99999990000 or 1234567, source = SHOPPING_NAMES[i], service = kind,
+      amount = k % 2 == 1 and 99999990000 or 1234567, service = kind, -- one amount per service: its average is that
+      source = SHOPPING_NAMES[i]:gsub("%A", ""):sub(1, 12) .. "-Forever", -- a player: 12 letters at most
       spell = kind == "enchant" and spell or kind == "portal" and portal or nil,
       conjured = kind == "conjure" and { [8079] = 20, [8076] = 20 } or nil,
       item = kind == "lockpick" and O.LOCKBOXES[#O.LOCKBOXES][1] or nil }

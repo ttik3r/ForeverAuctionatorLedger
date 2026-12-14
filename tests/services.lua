@@ -308,6 +308,10 @@ return function(A, eq, fresh, NOW)
   pdb.lockpicking = {}
   eq(#Sv.PriceList(pdb, me, rune, NOW, "lockpick"), #O.LOCKBOXES, "skill not read: every lockbox")
   eq(#Sv.PriceList(pdb, "Other-Realm", rune, NOW, "portal"), 0, "another character knows no portal")
+  -- the average as a price to post: to the silver
+  table.insert(pdb.other, { id = "svr1", t = NOW - 30, char = me, kind = "trade", amount = 14567, source = "R1",
+    service = "portal", spell = 11417 })
+  eq(rowsBy("portal")["portal:11417"].tip, 14600, "an average of 1g 45s 67c suggests 1g 46s")
 
   -- tips and ticks by row key; enchants keep their spell ID
   Sv.SetTip("portal:11416", 500)
