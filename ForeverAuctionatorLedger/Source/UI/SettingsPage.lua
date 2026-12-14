@@ -559,7 +559,8 @@ function Body:segments(text, options, get, set, shown)
     if lbl then lbl:SetShown(on) end
     for _, b in ipairs(btns) do b:SetShown(on) end
     if not on then return 0 end
-    local rh = S.RowH(24)
+    local bh = btns[1]:GetHeight()
+    local rh = math.max(S.RowH(24), bh)
     local x0, lh = 0, 0
     if lbl then
       x0 = math.min(220, math.floor(w * 0.36))
@@ -571,9 +572,9 @@ function Body:segments(text, options, get, set, shown)
     end
     local bw = math.floor((w - x0 - gap * (n - 1)) / n)
     for i, b in ipairs(btns) do
-      b:SetSize(bw, rh)
+      b:SetWidth(bw)
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + x0 + (i - 1) * (bw + gap), y - 4)
+      b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + x0 + (i - 1) * (bw + gap), y - 4 - math.floor((rh - bh) / 2))
     end
     return math.max(rh, lh) + 9
   end, { rule = lbl and newRule(self) })
@@ -597,14 +598,14 @@ function Body:buttons(defs)
   end
   claim(self, btns[1])
   self:row(function(x0, y, w)
-    local rh = S.RowH(24)
+    local bh = btns[1]:GetHeight()
+    local rh = math.max(S.RowH(24), bh)
     local x, line = 0, 0
     for _, b in ipairs(btns) do
-      b:SetHeight(rh)
       local bw = b:GetWidth()
       if x > 0 and x + bw > w then x, line = 0, line + 1 end
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x0 + x, y - 4 - line * (rh + 6))
+      b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x0 + x, y - 4 - math.floor((rh - bh) / 2) - line * (rh + 6))
       x = x + bw + 6
     end
     return (line + 1) * (rh + 6) + 6
@@ -643,10 +644,9 @@ function Body:action(text, onClick, o)
     local bw = 0
     for _, a in ipairs(self.actions) do if a:IsShown() then bw = math.max(bw, a.natural()) end end
     b:SetWidth(math.min(bw, ACTION_MAX_W, w))
-    local rh = S.RowH(24)
-    b:SetHeight(rh)
+    local rh = math.max(S.RowH(24), b:GetHeight())
     b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y - 3)
+    b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y - 3 - math.floor((rh - b:GetHeight()) / 2))
     if not fs then return rh + 7 end
     fs:ClearAllPoints()
     fs:SetWidth(math.max(40, w - b:GetWidth() - 14))
@@ -711,8 +711,7 @@ function Body:cycle(text, options, get, set, offKey, wide, help)
   end
   self:reg(look)
   addCell(self, lbl, btn, function(c, x, y, cw)
-    local rh = S.RowH(24)
-    btn:SetHeight(rh)
+    local rh = btn:GetHeight()
     return placeCell(self, c, x, y, cw, math.min(btn:GetWidth(), math.floor(cw * 0.5)), rh)
   end, wide)
   btn.help = self:help(help)
@@ -1813,9 +1812,7 @@ local function buildSections(add, page)
       b:reg(show)
       -- the cell's control is Clear at the right edge; the key button sits left of it
       addCell(b, lbl, clear, function(c, x, y, cw)
-        local rh = S.RowH(24)
-        keyBtn:SetHeight(rh)
-        clear:SetHeight(rh)
+        local rh = keyBtn:GetHeight()
         local h = placeCell(b, c, x, y, cw, 170 + 6 + clear:GetWidth(), rh)
         keyBtn:ClearAllPoints()
         keyBtn:SetPoint("RIGHT", clear, "LEFT", -6, 0)
@@ -2287,7 +2284,7 @@ function UI.CreateSettingsPage(parent, ctx)
   end), 80)
   local resetCount = {} -- section -> #SE.SectionResetKeys; SE.WHERE and the kept keys are fixed at load
   local function layoutFooter()
-    local rh = S.RowH(24)
+    local rh = page.doneBtn:GetHeight()
     local key = page.section
     if key and not resetCount[key] then resetCount[key] = #SE.SectionResetKeys(key) end
     local canReset = key and resetCount[key] > 0
@@ -2299,13 +2296,11 @@ function UI.CreateSettingsPage(parent, ctx)
     local x = 0
     for _, b in ipairs({ page.resetBtn, page.reloadBtn }) do
       if b:IsShown() then
-        b:SetHeight(rh)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -6)
         x = x + b:GetWidth() + 6
       end
     end
-    page.doneBtn:SetHeight(rh)
     page.doneBtn:ClearAllPoints()
     page.doneBtn:SetPoint("TOPRIGHT", footer, "TOPRIGHT", 0, -6)
     footer:SetHeight(rh + 8)
