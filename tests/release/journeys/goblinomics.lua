@@ -207,10 +207,10 @@ return {
       P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is typed at first")
       P.wait(1) -- the disenchant actions join the plan a moment after the page opens
       local rowsDefault = #planRows(pv)
-      P.see("profit left out", "the default 1g minimum leaves the smallest actions out and counts them")
+      P.see("under Min profit", "the default 1g minimum leaves the smallest actions out and counts them")
       P.type(pv.minBox.edit, "0", { enter = true })
       P.eq(A.DB.Get().settings.planMinProfit, 0, "a typed 0 is saved: no minimum")
-      P.notSee("profit left out", "with no minimum the note counts nothing")
+      P.notSee("under Min profit", "with no minimum the note counts nothing")
       local rows0 = planRows(pv)
       P.expect(#rows0 > rowsDefault, "with no minimum the actions under 1g come back")
       local MIN = 30000 -- 3g: a few actions make more, most make less
@@ -228,14 +228,14 @@ return {
         P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
       end
       -- the note counts every action the minimum left out, some of which have no row (FAL-364)
-      P.see(pv.result.small .. " under 3", "the note counts what the minimum left out")
-      P.see("profit left out", "the note says they were left out")
+      P.see(pv.result.small .. " under Min profit 3", "the note counts what the minimum left out")
+      P.see("under Min profit", "the note says they were left out")
       P.look("plan with a minimum")
 
       P.step("the smallest window and largest text keep the count")
       P.size(840, 498)
       P.textSize("largest")
-      P.see("profit left out", "the note keeps its Min profit count")
+      P.see("under Min profit", "the note keeps its Min profit count")
       P.expect(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "the plan summary is not cut off: " .. plain(pv.summary:GetText() or ""))
       P.look("plan with a minimum, smallest")
       P.textSize("normal")
@@ -254,7 +254,7 @@ return {
       P.eq(#planRows(pv), rowsDefault, "the default 1g minimum is back")
       P.type(pv.minBox.edit, "0", { enter = true })
       P.eq(#planRows(pv), #rows0, "every action is back in the plan")
-      P.notSee("profit left out", "no minimum: the note counts none")
+      P.notSee("under Min profit", "no minimum: the note counts none")
       P.look("plan without a minimum again")
     end,
   },
@@ -466,10 +466,10 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
-      P.see("3 with prices too thin or unsteady left out", "the note counts the three items left out for their prices")
+      P.see("3 with prices too thin or unsteady", "the note counts the three items left out for their prices")
       -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first
-      P.see("profit left out", "the note counts what made under the 1g minimum")
-      P.see("under 10% return left out", "the note counts what was under the return")
+      P.see("under Min profit", "the note counts what made under the 1g minimum")
+      P.see("under 10% return", "the note counts what was under the return")
       P.look("plan quick", { P.window() })
 
       P.step("Week: more of the market's units fit")
@@ -488,7 +488,7 @@ return {
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
       -- the week's longer summary leaves room for the short note only: the Min profit count (FAL-364)
-      P.see("profit left out", "the short note counts what made under the 1g minimum")
+      P.see("under Min profit", "the short note counts what made under the 1g minimum")
       P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
 
@@ -577,7 +577,7 @@ return {
         P.expect(r.net >= 10000, "a craft under 1g stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
       P.eq(craftsOf(rows, ID.grenade), 0, "Iron Grenade is not crafted: two days of prices are too thin")
-      P.see("1 with prices too thin or unsteady left out", "the note counts the item left out")
+      P.see("1 with prices too thin or unsteady", "the note counts the item left out")
       P.look("plan crafts quick", { P.window() })
 
       P.step("Week: more crafts fit, up to the batch")
@@ -587,7 +587,7 @@ return {
       P.expect(week > quick, "a week of sales takes more crafts than two days (" .. quick .. ", then " .. week .. ")")
       P.expect(week <= batch, "the Plan crafts at most the batch of " .. batch .. ": " .. week)
       P.eq(craftsOf(rows, ID.grenade), 0, "Iron Grenade stays out of the week plan too")
-      P.see("1 with prices too thin or unsteady left out")
+      P.see("1 with prices too thin or unsteady")
       P.look("plan crafts week", { P.window() })
 
       -- the same craft, with each of the other prices that cannot be trusted
@@ -603,7 +603,7 @@ return {
         P.open("market")
         P.open("plan")
         P.eq(craftsOf(craftRows(pv), ID.grenade), 0, "Iron Grenade is not crafted when " .. case.name)
-        P.see("1 with prices too thin or unsteady left out", "the note counts it when " .. case.name)
+        P.see("1 with prices too thin or unsteady", "the note counts it when " .. case.name)
         P.expect(craftsOf(craftRows(pv), ID.good) > 0, "Coarse Dynamite is still crafted")
       end
     end,
@@ -867,7 +867,7 @@ return {
       P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
       P.eq(r.d.gold, 150000, "at the price Auctionator saw")
       local tip = P.hover(r.row) or ""
-      P.expect(tip:find("as Auctionator saw it today, not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
+      P.expect(tip:find("Auctionator scan today · not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
       P.unhover()
       P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
       P.look("plan with a Recommended deal")

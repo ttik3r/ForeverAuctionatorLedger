@@ -618,11 +618,11 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      local why = res.dropped > 0 and A.L["%d under %s return left out"]:format(res.dropped, pct(P.MIN_RETURN))
+      local why = res.dropped > 0 and A.L["%d under %s return"]:format(res.dropped, pct(P.MIN_RETURN))
         or A.L["Expected: each profit weighted by its chance to sell"]
       local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
-      local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
-      local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady left out"]:format(res.noData) or nil
+      local small = res.small > 0 and A.L["%d under Min profit %s"]:format(res.small, money(minP)) or nil
+      local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady"]:format(res.noData) or nil
       local parts = {}
       for _, t in ipairs({ hid or false, small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
       view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData
