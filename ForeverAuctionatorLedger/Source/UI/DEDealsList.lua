@@ -13,7 +13,7 @@ local AH_LABEL = { faction = L["faction AH"], blackwater = L["Blackwater"] }
 
 -- parent: the page frame; anchor: the frame the list sits under; bottom: the frame whose top edge the list ends at (the
 -- page's footer).
--- Returns { list, frame, rows, footerStats, Refresh() -> info text, Export() -> csv }.
+-- Returns { list, frame, rows, footerStats, Refresh() -> help spec, bar line, Export() -> csv }.
 local EMPTY = L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."]
 -- The extra line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off).
 local function minHint()
@@ -42,14 +42,12 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       text = function(r) return r.source == "measured" and S.Color(DD.SourceText(r), "green") or S.Color(DD.SourceText(r), "dim") end },
     { key = "age", title = L["Price age"], width = 64, align = "RIGHT", text = ageText },
   }
-  local msg -- result of the last click, shown in the info line until the next refresh of the mode
   local list = UI.CreateList(parent, cols, { id = "sniper.disenchant", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
-      tip:Line(L["Disenchant value at the %s: %s after the %.0f%% cut"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true),
-        U.Cut(r.ah) * 100), "gold")
+      tip:Line(L["Disenchant value at the %s: %s net"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true)), "gold")
       tip:Line(L["Value = material price x chance to sell in a day - deposit lost"], nil, true)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
@@ -65,7 +63,6 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
-      tip:Hint("click", L["show its details"])
       tip:Hint("right", L["shopping list, Market watch, keep or ignore"])
       tip:Hint("shift", L["put it on the Auctionator shopping list \"%s\""]:format(DD.LIST_NAME))
     end,
@@ -83,12 +80,10 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
   function obj:Click(r)
     local kind, why = DD.Act(r)
     if kind == "list" then
-      A.Print(L["%s added to the Auctionator shopping list \"%s\" (max %s)"]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)))
-      msg = S.Color(L["Added %s to the shopping list \"%s\", up to %s."]:format(r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)), "green")
+      A.Print(L["Added %s to \"%s\""]:format(r.itemName, DD.LIST_NAME))
     else
-      msg = S.Color(L["Not added: %s"]:format(tostring(why)), "orange")
+      A.Print(L["Not added: %s"]:format(tostring(why)))
     end
-    if self.onMessage then self.onMessage(msg) end
   end
 
   -- Recomputes the rows (DD.Compute reuses them while nothing they depend on changed); returns the info line.
@@ -99,29 +94,46 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.rows) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
-    local text = L["Gear worth more disenchanted at the %s.\nProfit = materials after the %.0f%% cut x chance to sell - deposit lost - price\nMaterials from your own disenchants once you have %d of that quality and level (else Classic's table).\n%d deals. Shift-click: %s."]:format(
-      AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.rows, L["add to a shopping list"])
+    local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
-    if min > 0 then text = text .. "\n" .. L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[1] = L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
     local short = L["Gear that makes money disenchanted, after the %.0f%% cut. Shift-click: %s."]:format(U.Cut(ah) * 100,
       L["add to a shopping list"])
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then
-      text = text .. "\n" .. L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(
+      status[#status + 1] = L["Not enough data for %d more: %d seen over a day ago, %d with shaky material prices. Scan the AH."]:format(
         noData, st.stale, st.thin)
       short = short .. " " .. L["Not enough data for %d more (scan the AH)."]:format(noData)
     end
     if (st.loading or 0) > 0 then
       local more = (st.loading == 1 and L["%d more item is loading."] or L["%d more items are loading."]):format(st.loading)
-      text, short = text .. "\n" .. more, short .. " " .. more
+      status[#status + 1] = more
+      short = short .. " " .. more
     end
-    if st.pending then text, short = text .. "\n" .. PENDING, short .. " " .. PENDING end
+    if st.pending then status[#status + 1] = PENDING; short = short .. " " .. PENDING end
     if st.failed then
       local note = #rows > 0 and DD.STALE or DD.FAILED
-      text, short = text .. "\n" .. note, short .. " " .. note
+      status[#status + 1] = note
+      short = short .. " " .. note
     end
-    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
-    return text, short
+    local spec = {
+      title = L["Disenchant"],
+      status = status,
+      intro = L["Gear worth more disenchanted at the %s. %d deals."]:format(AH_LABEL[ah] or ah, st.rows),
+      sections = {
+        { heading = L["How it is ranked"], rows = {
+          { formula = L["Profit = materials x sell chance - deposit - price"] },
+          L["Materials from your own disenchants once you have %d of that quality and level (else Classic's table)."]:format(A.Destroy.MIN_CASTS),
+          L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut(ah) * 100),
+        } },
+        { heading = L["Filters and settings"], rows = filters },
+        { heading = L["Clicks"], rows = {
+          { key = "shift", text = L["add to a shopping list"] },
+          { key = "right", text = L["open the item menu"] },
+        } },
+      },
+    }
+    return spec, short
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while

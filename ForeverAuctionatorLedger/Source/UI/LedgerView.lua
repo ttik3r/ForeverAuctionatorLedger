@@ -275,7 +275,7 @@ function UI.CreateLedgerView(parent, opts)
     tip:Title(UI.state.char or L["All characters"])
     tip:Data(L["Net worth"], A.Util.Coins(w.value, true))
     tip:Data(L["Cash"], A.Util.Coins(w.gold, true))
-    tip:Data(L["Items and auctions, after the AH cut"], A.Util.Coins(w.items, true))
+    tip:Data(L["Items and auctions"], A.Util.Coins(w.items, true))
     if w.mail > 0 then tip:Data(L["Gold in the mailbox"], A.Util.Coins(w.mail, true)) end
     tip:Hint("click", L["your net worth over time"]):Show()
   end)

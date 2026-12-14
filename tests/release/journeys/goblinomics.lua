@@ -134,7 +134,6 @@ return {
       P.see("ranked by return on the gold you invest")
       P.see("Quick (2 days)")
       P.see("Week (7 days)")
-      P.see("Select an action to see why it is here.", "no row is selected at first")
       P.look("plan")
 
       P.step("select a row")
@@ -142,14 +141,13 @@ return {
       local first = rowOf(P, dp.planView.list, function(a) return a.step == 1 end)
       P.expect(first ~= nil, "the Plan has a first funded row")
       P.click(first)
-      P.notSee("Select an action to see why it is here.", "the selected row's reason replaces the hint")
       P.see("Open in", "the detail panel offers the tool the action belongs to")
       P.look("plan row selected")
       local tip = P.hover(first)
       P.expect(tip and #tip > 0, "a Plan row has a tooltip with the reason")
       P.unhover()
       P.click(first) -- a second click clears it
-      P.see("Select an action to see why it is here.", "a second click clears the selection")
+      P.notSee("Open in", "a second click clears the selection")
 
       P.step("horizon and invest")
       local quickText = P.text()
@@ -207,10 +205,10 @@ return {
       P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is typed at first")
       P.wait(1) -- the disenchant actions join the plan a moment after the page opens
       local rowsDefault = #planRows(pv)
-      P.see("profit left out", "the default 1g minimum leaves the smallest actions out and counts them")
+      P.see("under Min profit", "the default 1g minimum leaves the smallest actions out and counts them")
       P.type(pv.minBox.edit, "0", { enter = true })
       P.eq(A.DB.Get().settings.planMinProfit, 0, "a typed 0 is saved: no minimum")
-      P.notSee("profit left out", "with no minimum the note counts nothing")
+      P.notSee("under Min profit", "with no minimum the note counts nothing")
       local rows0 = planRows(pv)
       P.expect(#rows0 > rowsDefault, "with no minimum the actions under 1g come back")
       local MIN = 30000 -- 3g: a few actions make more, most make less
@@ -228,14 +226,14 @@ return {
         P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
       end
       -- the note counts every action the minimum left out, some of which have no row (FAL-364)
-      P.see(pv.result.small .. " under 3", "the note counts what the minimum left out")
-      P.see("profit left out", "the note says they were left out")
+      P.see(pv.result.small .. " under Min profit 3", "the note counts what the minimum left out")
+      P.see("under Min profit", "the note says they were left out")
       P.look("plan with a minimum")
 
       P.step("the smallest window and largest text keep the count")
       P.size(840, 498)
       P.textSize("largest")
-      P.see("profit left out", "the note keeps its Min profit count")
+      P.see("under Min profit", "the note keeps its Min profit count")
       P.expect(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "the plan summary is not cut off: " .. plain(pv.summary:GetText() or ""))
       P.look("plan with a minimum, smallest")
       P.textSize("normal")
@@ -254,7 +252,7 @@ return {
       P.eq(#planRows(pv), rowsDefault, "the default 1g minimum is back")
       P.type(pv.minBox.edit, "0", { enter = true })
       P.eq(#planRows(pv), #rows0, "every action is back in the plan")
-      P.notSee("profit left out", "no minimum: the note counts none")
+      P.notSee("under Min profit", "no minimum: the note counts none")
       P.look("plan without a minimum again")
     end,
   },
@@ -466,10 +464,10 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
-      P.see("3 with prices too thin or unsteady left out", "the note counts the three items left out for their prices")
+      P.see("3 with prices too thin or unsteady", "the note counts the three items left out for their prices")
       -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first
-      P.see("profit left out", "the note counts what made under the 1g minimum")
-      P.see("under 10% return left out", "the note counts what was under the return")
+      P.see("under Min profit", "the note counts what made under the 1g minimum")
+      P.see("under 10% return", "the note counts what was under the return")
       P.look("plan quick", { P.window() })
 
       P.step("Week: more of the market's units fit")
@@ -488,7 +486,7 @@ return {
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
       -- the week's longer summary leaves room for the short note only: the Min profit count (FAL-364)
-      P.see("profit left out", "the short note counts what made under the 1g minimum")
+      P.see("under Min profit", "the short note counts what made under the 1g minimum")
       P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
 
@@ -577,7 +575,7 @@ return {
         P.expect(r.net >= 10000, "a craft under 1g stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
       P.eq(craftsOf(rows, ID.grenade), 0, "Iron Grenade is not crafted: two days of prices are too thin")
-      P.see("1 with prices too thin or unsteady left out", "the note counts the item left out")
+      P.see("1 with prices too thin or unsteady", "the note counts the item left out")
       P.look("plan crafts quick", { P.window() })
 
       P.step("Week: more crafts fit, up to the batch")
@@ -587,7 +585,7 @@ return {
       P.expect(week > quick, "a week of sales takes more crafts than two days (" .. quick .. ", then " .. week .. ")")
       P.expect(week <= batch, "the Plan crafts at most the batch of " .. batch .. ": " .. week)
       P.eq(craftsOf(rows, ID.grenade), 0, "Iron Grenade stays out of the week plan too")
-      P.see("1 with prices too thin or unsteady left out")
+      P.see("1 with prices too thin or unsteady")
       P.look("plan crafts week", { P.window() })
 
       -- the same craft, with each of the other prices that cannot be trusted
@@ -603,7 +601,7 @@ return {
         P.open("market")
         P.open("plan")
         P.eq(craftsOf(craftRows(pv), ID.grenade), 0, "Iron Grenade is not crafted when " .. case.name)
-        P.see("1 with prices too thin or unsteady left out", "the note counts it when " .. case.name)
+        P.see("1 with prices too thin or unsteady", "the note counts it when " .. case.name)
         P.expect(craftsOf(craftRows(pv), ID.good) > 0, "Coarse Dynamite is still crafted")
       end
     end,
@@ -867,7 +865,7 @@ return {
       P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
       P.eq(r.d.gold, 150000, "at the price Auctionator saw")
       local tip = P.hover(r.row) or ""
-      P.expect(tip:find("as Auctionator saw it today, not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
+      P.expect(tip:find("Auctionator scan today · not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
       P.unhover()
       P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
       P.look("plan with a Recommended deal")
@@ -1075,8 +1073,8 @@ return {
       local dp = sniperPage(P)
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
-      P.click(crate)
-      P.see("shopping list", "the click on a crate says what it did")
+      P.shiftClick(crate)
+      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"Ledger Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1375,7 +1373,7 @@ return {
       local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
       if P.expect(de ~= nil, "a profitable disenchant is listed") then
         local tip = P.hover(de)
-        P.expect(tip and tip:find("Click", 1, true), "the deal explains what clicking it does")
+        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("shopping list", 1, true), "the deal explains what a Shift-click does")
         P.unhover()
       end
       P.step("vendor deals and craft for vendor")
@@ -1413,7 +1411,7 @@ return {
       local function helpCount() -- the (?) help counts every deal
         local tip = P.hover("(?)")
         P.unhover()
-        return tonumber((tip or ""):match("(%d+) deals"))
+        return tonumber(oneLine(tip or ""):match("(%d+) deals"))
       end
       local function shown(list)
         local n = 0
@@ -1496,8 +1494,8 @@ return {
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone from the list")
       P.eq(header(), n - 1, "the footer counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
-      local help = P.hover("(?)")
-      P.expect(help and help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
+      local help = oneLine(P.hover("(?)") or "")
+      P.expect(help:find("Not enough data for 1 more: 1 seen over a day ago", 1, true), "the help says the listing is old", help)
       P.unhover()
       P.look("disenchant with an old listing")
 
@@ -1567,8 +1565,8 @@ return {
       P.expect(not rowFor(SWORD), "an auction lasts a day at most: the old listing is gone")
       P.eq(header(), n - 1, "the footer counts one deal fewer")
       P.see("Not enough data for 1 more (scan the AH).", "the header counts the old listing")
-      local tip = P.hover("(?)")
-      P.expect(tip and tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
+      local tip = oneLine(P.hover("(?)") or "")
+      P.expect(tip:find("Not enough data for 1 more: seen over a day ago", 1, true), "the help says why it is not listed", tip)
       P.unhover()
       P.look("vendor with an old listing")
 
@@ -1703,7 +1701,7 @@ return {
         P.expect(items ~= nil, "Auctionator now has the list \"" .. listName .. "\"")
         P.eq(#(items or {}), entries + 1, "the list gained exactly one item")
         P.expect(hasEntry(items, d.name, maxOf(d)), "the list holds " .. tostring(d.name) .. ", bought up to " .. tostring(maxOf(d)))
-        P.see("Added " .. d.itemName .. " to the shopping list \"" .. listName .. "\"", "the page tells the player what it added")
+        P.expect((P.PG.chat[#P.PG.chat] or ""):find("Added " .. d.itemName .. " to \"" .. listName .. "\"", 1, true), "chat tells the player what it added")
         P.eq(searches, nSearch, "the click starts no AH search")
         P.expect(lst.frame:IsVisible() and A.DB.Get().settings.goldTab == key, "the page stays on " .. label)
         if not ahOpen then P.look(label .. " after the click") end
@@ -1934,8 +1932,8 @@ return {
       P.expect(info:GetUnboundedStringWidth() <= info:GetWidth() + 0.5,
         string.format("the info line fits: %.0f px of text in %.0f px (%s)", info:GetUnboundedStringWidth(), info:GetWidth(), info:GetText() or ""))
       P.look("Disenchant while it looks through the prices")
-      local tip = P.hover("(?)")
-      P.expect(tip and tip:find("Looking through Auctionator's prices for deals...", 1, true), "the (?) says the deals are still loading", tip)
+      local tip = oneLine(P.hover("(?)") or "")
+      P.expect(tip:find("Looking through Auctionator's prices for deals...", 1, true), "the (?) says the deals are still loading", tip)
       P.unhover()
 
       P.step("the walk ends")

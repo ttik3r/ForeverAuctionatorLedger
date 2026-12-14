@@ -123,7 +123,7 @@ local function rowTip(self)
   local t = self.item
   local tip = t and S.Tip(self, "ANCHOR_RIGHT")
   if not tip then return end
-  local shown = t.link and pcall(GameTooltip.SetHyperlink, GameTooltip, t.link)
+  local shown = t.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, t.link)
   if not shown then tip:Title(UI.RecordItemName(t) or ("item:" .. tostring(t.itemID))) end
   tip:Show()
 end
@@ -367,8 +367,8 @@ local function buttonTip(self)
   local tip = S.Tip(self, "ANCHOR_RIGHT")
   if not tip then return end
   if target and not inCombat() then
-    local ok = pcall(GameTooltip.SetBagItem, GameTooltip, target.bag, target.slot)
-    if not ok and target.link then pcall(GameTooltip.SetHyperlink, GameTooltip, target.link) end
+    local ok = A.Tooltip.OwnRow(GameTooltip.SetBagItem, GameTooltip, target.bag, target.slot)
+    if not ok and target.link then A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, target.link) end
     tip:Line(" ")
     tip:Line(itemText(target), "white")
     tip:Hint("press", L["cast Disenchant on it. One press, one item"], true)
@@ -442,7 +442,7 @@ local function build()
   -- what the worth columns mean, then their headers (which may wrap: "Casa de subastas de facción" is long)
   f.intro = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
   f.intro:SetWordWrap(true)
-  f.intro:SetText(L["Materials sell for, after the cut"])
+  f.intro:SetText(L["Materials sell for"])
   f.head = CreateFrame("Frame", nil, inset)
   f.head.bw = S.Text(f.head, S.FONT_SMALL, "RIGHT", C.muted)
   f.head.bw:SetWordWrap(true)
