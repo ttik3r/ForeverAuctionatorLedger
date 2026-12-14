@@ -1056,7 +1056,7 @@ local function identify(tooltip, data)
   if not id and not link then return nil end
   local name = link and U.NameFromLink(link)
   if not name and id and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
-  return { itemID = id, name = name, link = link, vk = link and A.History and A.History.VersionKey(link) or nil }
+  return { itemID = id, name = name, link = link, vk = A.Versions.Key(link and A.History and A.History.VersionKey(link)) }
 end
 
 -- Where the tooltip's copy of the item is: "equipped", "bags" (bags or bank) or nil (not this character's: a

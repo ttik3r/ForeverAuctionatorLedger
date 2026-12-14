@@ -855,8 +855,9 @@ local STEPS = {
   -- sales it links itself, so a relink run after this mark needs no rerun of it)
   { "saleClamp", function(db) A.Match.ClampSales(db) end },
   -- FAL-540: the version of the item each trade record trades (Ledger/Versions), filled by a pass a little later: the
-  -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link.
-  { "versions", function(db) db.versionsPending = true; A.Versions.Schedule() end },
+  -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
+  -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
+  { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
 }
 
 function DB.Remigrate(db)

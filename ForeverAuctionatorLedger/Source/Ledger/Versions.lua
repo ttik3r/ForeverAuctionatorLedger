@@ -8,6 +8,10 @@ A.Versions = V
 
 local U = A.Util
 
+-- A trade version's key: Auctionator's "gr:" key of a random-suffix version. Any other key (an item level's "g:") is
+-- the item itself.
+function V.Key(k) return type(k) == "string" and k:find("^gr:") and k or nil end
+
 -- The version a record trades: Auctionator's key for it (a string), false for the item itself, nil while it can't tell
 -- yet (the item's own name not loaded). From the record's link when the link names the same item as the record (a sale
 -- matched to another version's posting carries that posting's link), else by its name (History.SuffixKey).
@@ -16,7 +20,7 @@ function V.Of(r)
   local id = r.itemID or (link and U.ItemIDFromLink(link))
   if not id then return false end
   if type(link) == "string" and (not name or U.NameFromLink(link) == name) then
-    local vk = A.History.VersionKey(link)
+    local vk = V.Key(A.History.VersionKey(link))
     if vk then return vk end
   end
   name = name or (link and U.NameFromLink(link))
@@ -37,55 +41,114 @@ function V.Stamp(rec, db)
 end
 
 local function lists(db)
-  local out = { db.sales, db.purchases, db.failures, db.postings }
+  local out = {}
+  local function add(t) if type(t) == "table" then out[#out + 1] = t end end
+  add(db.sales); add(db.purchases); add(db.failures); add(db.postings)
   for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
-    out[#out + 1] = m.sales; out[#out + 1] = m.purchases; out[#out + 1] = m.failures; out[#out + 1] = m.postings
+    if type(m) == "table" then add(m.sales); add(m.purchases); add(m.failures); add(m.postings) end
   end
   return out
-end
-
--- Fills the version of every record without one, live and archived (postings are a map). Returns how many it gave
--- one, and the item ids of the records it can't tell yet ({ [itemID] = true }).
-function V.Backfill(db)
-  local given, waiting = 0, {}
-  for _, list in ipairs(lists(db)) do
-    for _, r in pairs(list) do
-      if type(r) == "table" and r.vk == nil and (r.itemID or r.link) then
-        local vk = V.Of(r)
-        if vk then
-          r.vk, given = vk, given + 1
-        elseif vk == nil then
-          waiting[r.itemID or U.ItemIDFromLink(r.link)] = true
-        end
-      end
-    end
-  end
-  return given, waiting
 end
 
 V.TRIES = 5 -- logins a record's version is looked for before it counts as the item itself
 V.DELAY = 20 -- seconds after login: Auctionator builds its suffix table and the client loads names meanwhile
 V.RETRY = 30 -- seconds to a second look in the same session, for the names asked for
+V.FRAME_MS = 4 -- profiler time (debugprofilestop) a pass takes per frame; the rest goes on next frame
 
--- The pass while db.versionsPending (a migration, an import or a new record that couldn't tell): fills what it can,
--- asks the client for the item names it lacks and looks once more. It gives up after V.TRIES logins.
-function V.Pass(db, again)
-  if not db.versionsPending then return end
-  local given, waiting = V.Backfill(db)
-  if given > 0 then A.Data.Changed() end
-  if next(waiting) == nil then
-    db.versionsPending, db.versionsTries = nil, nil
+-- One record: its version when it has none yet. Items that aren't gear have none (one look per item id, w.gear).
+-- While w.costs, a manual cost set on the item before its versions were apart (Cost.Key: the item id) also goes to
+-- each version that has none of its own.
+local function look(w, r)
+  if type(r) ~= "table" then return end
+  local id = r.itemID or (r.link and U.ItemIDFromLink(r.link))
+  if not id then return end
+  if r.vk == nil then
+    local gear = w.gear[id]
+    if gear == nil then gear = A.History.IsGear(id); w.gear[id] = gear end
+    if not gear then return end
+    local vk = V.Of(r)
+    if vk then
+      r.vk, w.given = vk, w.given + 1
+    elseif vk == nil then
+      w.left[#w.left + 1] = r
+      w.ids[id] = true
+    end
+  end
+  local costs = w.costs
+  if costs and r.vk and costs[r.vk] == nil then costs[r.vk] = costs[tostring(id)] end
+end
+
+-- Walks w.queue (lists of records; each copied when reached, so records that move to the archive meanwhile are seen
+-- once) until V.FRAME_MS of profiler time has gone since from, the rest next frame from the same list and index.
+-- Without timers or the profiler clock (tests) it runs to the end at once. Returns true when the walk is over.
+local walk -- the pass under way
+local function advance(w, from)
+  local clock = C_Timer and C_Timer.After and debugprofilestop
+  local stop = clock and (from or clock()) + V.FRAME_MS
+  while true do
+    if not w.recs then
+      w.q = w.q + 1
+      local src = w.queue[w.q]
+      if src == nil then return true end
+      local recs = {}
+      for _, r in pairs(src) do recs[#recs + 1] = r end
+      w.recs, w.i = recs, 0
+    end
+    local recs, i, n = w.recs, w.i, #w.recs
+    while i < n do
+      i = i + 1
+      look(w, recs[i])
+      if stop and clock() >= stop then break end
+    end
+    w.i = i
+    if i >= n then w.recs = nil end
+    if stop and clock() >= stop then
+      C_Timer.After(0, w.go)
+      return false
+    end
+  end
+end
+
+-- The end of a walk: what it filled tells the caches; with nothing left the pass is no longer due. Else, after the
+-- first walk of a login, it asks the client for the names it lacks and looks again at only the records it left; after
+-- that second look a login counts as a try, and after V.TRIES of them what's left counts as the item itself.
+local function finish(w)
+  walk = nil
+  local db = w.db
+  if w.given > 0 then A.Data.Changed() end
+  if w.more then V.Schedule(); return end -- a record came in during the walk that it couldn't tell
+  if #w.left == 0 then
+    db.versionsPending, db.versionsTries, db.versionsCosts = nil, nil, nil
     return
   end
-  if again then
+  if w.again then
     db.versionsTries = (db.versionsTries or 0) + 1
-    if db.versionsTries >= V.TRIES then db.versionsPending, db.versionsTries = nil, nil end
+    if db.versionsTries >= V.TRIES then db.versionsPending, db.versionsTries, db.versionsCosts = nil, nil, nil end
     return
   end
   if C_Item and C_Item.RequestLoadItemDataByID then
-    for id in pairs(waiting) do pcall(C_Item.RequestLoadItemDataByID, id) end
+    for id in pairs(w.ids) do pcall(C_Item.RequestLoadItemDataByID, id) end
   end
-  if C_Timer and C_Timer.After then C_Timer.After(V.RETRY, function() V.Pass(db, true) end) end
+  local left = w.left
+  if C_Timer and C_Timer.After then C_Timer.After(V.RETRY, function() V.Pass(db, true, left) end) end
+end
+
+-- The pass while db.versionsPending (a migration, an import or a new record that couldn't tell): fills what it can in
+-- slices of V.FRAME_MS a frame, asks the client for the item names it lacks and looks once more. again: a second look
+-- (counts as a try), at recs only when given (the records the first look left), else at every record.
+function V.Pass(db, again, recs)
+  if not (db and db.versionsPending) then return end
+  if walk then walk.more = true; return end
+  local w = { db = db, queue = recs and { recs } or lists(db), q = 0, given = 0, left = {}, ids = {}, gear = {},
+    again = again, costs = db.versionsCosts and type(db.costOverrides) == "table" and next(db.costOverrides) ~= nil
+      and db.costOverrides or nil }
+  walk = w
+  local function go(from)
+    if walk ~= w then return end
+    if advance(w, from) then finish(w) end
+  end
+  w.go = go
+  go(debugprofilestop and debugprofilestop())
 end
 
 -- A pass V.DELAY seconds from now, unless one is already waiting.

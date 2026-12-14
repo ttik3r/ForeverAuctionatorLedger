@@ -1,6 +1,7 @@
 -- FAL-540: each random-suffix version of gear is an item of its own in our trade records too. Covers the version a
 -- record keeps (Versions.Of / Stamp through DB.Stamp, History.SuffixKey by name), the pass that fills old records
--- (Versions.Backfill / Pass, the "versions" migration step), and posting matching that never pairs two versions.
+-- (Versions.Pass in frame slices, the "versions" migration step, manual costs moved to each version), units listed per
+-- version, the sell curve and sell chance of a version, and posting matching that never pairs two versions.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local V = A.Versions
@@ -156,6 +157,107 @@ return function(A, eq, fresh, NOW)
   local res = A.Export.Import(str, "merge")
   eq(res.total, 0, "merging an export from before the versions adds no second copy")
   eq(#A.DB.Get().sales, 1, "one sale")
+  eq(A.DB.Get().versionsPending, true, "a merge makes the pass due for the merged records")
+
+  -- ## only Auctionator's "gr:" keys are versions; an item level's "g:" key is the item itself
+  eq(V.Key(GR_OWL), GR_OWL, "a suffix version's key")
+  eq(V.Key("g:7455:21"), nil, "an item level's key")
+  local realVK = H.VersionKey
+  H.VersionKey = function() return "g:7455:21" end
+  loaded[ID] = PLAIN_N
+  eq(V.Of({ itemID = ID, itemName = PLAIN_N, link = PLAIN }), false, "a link with an item level's key: the item itself")
+
+  -- ## units on the AH per version, seen again after a change
+  fresh()
+  db = A.DB.Get()
+  db.postings[1] = { id = 1, itemID = ID, link = PLAIN, itemName = PLAIN_N, qty = 1, remaining = 1, unit = 10, duration = 3,
+    state = "open", t = NOW - 60, char = "Hero-R" } -- its link reads "g:" (above): the item itself
+  A.Data.Changed()
+  eq(A.Inventory.Owned(db, ID, NOW, "Hero-R").total, 1, "the item level's posting counts as the item")
+  H.VersionKey = realVK
+  db.postings[2] = { id = 2, itemID = ID, link = OWL, itemName = OWL_N, vk = GR_OWL, qty = 2, remaining = 2, unit = 10,
+    duration = 3, state = "open", t = NOW - 60, char = "Hero-R" }
+  A.Data.Changed()
+  eq(A.Inventory.Owned(db, ID, NOW, "Hero-R", GR_OWL).total, 2, "a new Owl posting is counted after the change")
+  eq(A.Inventory.Owned(db, ID, NOW, "Hero-R").total, 1, "the item keeps its own")
+
+  -- ## the sell curve and Trust's sell chance of a version read its own postings
+  fresh()
+  db = A.DB.Get()
+  local char = A.Util.Char()
+  local function sold(n, vk, link)
+    local p = { id = A.DB.NextId(), itemID = ID, link = link, vk = vk, qty = 1, remaining = 0, unit = 1000, mkt = 1000,
+      duration = 3, state = "sold", t = NOW - 7200 - n, char = char, house = "R-A" }
+    db.postings[p.id] = p
+    db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = p.t + 600, itemID = ID, vk = vk, qty = 1, gross = 1000, cut = 0,
+      postingId = p.id, char = char, house = "R-A" }
+  end
+  sold(1, GR_OWL, OWL); sold(2, GR_OWL, OWL); sold(3, GR_OWL, OWL); sold(4, nil, PLAIN)
+  A.Data.Changed()
+  eq(A.PriceCurve.Curve(ID, { db = db, now = NOW, vk = GR_OWL }).units, 3, "the Owl's curve: its three postings")
+  eq(A.PriceCurve.Curve(ID, { db = db, now = NOW }).units, 1, "the item's curve: its own one")
+  eq(A.Trust.Context(ID, NOW, nil, "faction", GR_OWL).soldQty, 3, "Trust's sell chance of the Owl: its sales")
+  eq(A.Trust.Context(ID, NOW, nil, "faction").soldQty, 1, "and of the item: its own")
+
+  -- ## a manual cost set on the item before its versions were apart goes to each version the pass finds
+  fresh()
+  db = A.DB.Get()
+  db.costOverrides = { [tostring(ID)] = 700, [GR_BEAR] = 900 }
+  db.sales = { { itemName = OWL_N, itemID = ID, qty = 1, t = NOW - 100, char = "Hero-R" },
+    { itemName = BEAR_N, itemID = ID, qty = 1, t = NOW - 90, char = "Hero-R" },
+    { itemName = PLAIN_N, itemID = ID, qty = 1, t = NOW - 80, char = "Hero-R" } }
+  db.applied.versions, db.versionsPending = nil, nil
+  A.DB.Init()
+  db = A.DB.Get()
+  V.Pass(db)
+  eq(db.costOverrides[GR_OWL], 700, "the Owl takes the item's cost")
+  eq(db.costOverrides[GR_BEAR], 900, "the Bear keeps its own")
+  eq(db.costOverrides[tostring(ID)], 700, "the item keeps its cost")
+  eq(db.versionsCosts, nil, "done once")
+
+  -- ## a big save: the pass runs in frame slices of V.FRAME_MS, resumes where it stopped, skips items that aren't
+  -- gear without a name lookup, and its second look reads only the records it left
+  fresh()
+  db = A.DB.Get()
+  local GEAR, OTHER = 3000, 30000
+  for i = 1, OTHER do db.sales[#db.sales + 1] = { itemName = "Scroll of Spirit", itemID = SCROLL, qty = 1, t = NOW - i } end
+  for i = 1, GEAR do db.sales[#db.sales + 1] = { itemName = OWL_N, itemID = ID, qty = 1, t = NOW - i } end
+  for i = 1, 1000 do db.postings[10000 + i] = { id = 10000 + i, itemName = BEAR_N, itemID = ID, qty = 1, t = NOW - i } end
+  local lookups, realSK = 0, H.SuffixKey
+  H.SuffixKey = function(...) lookups = lookups + 1; return realSK(...) end
+  local queue, ms, savedClock = {}, 0, debugprofilestop
+  C_Timer = { After = function(sec, fn) queue[#queue + 1] = { sec = sec, fn = fn } end }
+  debugprofilestop = function() ms = ms + 0.001; return ms end -- each read: one record's worth of time
+  -- runs the queued callbacks that are due in `upTo` seconds or less, a frame each; returns the frames and the longest
+  local function frames(upTo)
+    local n, longest = 0, 0
+    while true do
+      local k
+      for j, e in ipairs(queue) do if e.sec <= upTo then k = j; break end end
+      if not k then return n, longest end
+      local e = table.remove(queue, k)
+      local from = ms
+      e.fn()
+      n, longest = n + 1, math.max(longest, ms - from)
+    end
+  end
+  loaded[ID] = nil -- the names not loaded: every gear record is left for the second look
+  db.versionsPending = true
+  V.Pass(db)
+  local n, longest = frames(0)
+  eq(n >= 5, true, "the first look takes several frames (" .. n .. ")")
+  eq(longest <= V.FRAME_MS + 0.01, true, "no frame past V.FRAME_MS (" .. longest .. " ms)")
+  eq(lookups, GEAR + 1000, "a name lookup per gear record only, none for the " .. OTHER .. " scrolls")
+  eq(requested[ID], true, "the names it lacks are asked for")
+  loaded[ID] = PLAIN_N
+  lookups = 0
+  frames(V.RETRY)
+  eq(lookups, GEAR + 1000, "the second look reads only the records the first left")
+  eq(db.sales[OTHER + 1].vk, GR_OWL, "an Owl sale has its version")
+  eq(db.postings[10001].vk, GR_BEAR, "a Bear posting has its version")
+  eq(db.sales[1].vk, nil, "a scroll has none")
+  eq(db.versionsPending, nil, "all told")
+  H.SuffixKey, debugprofilestop, C_Timer = realSK, savedClock, nil
 
   Auctionator, C_Item, C_Timer, A.History = saveA, saveCItem, saveTimer, live
   fresh(); A.Data.Changed(); A.ItemStats.Invalidate()

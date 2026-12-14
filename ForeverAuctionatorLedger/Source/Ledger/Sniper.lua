@@ -527,7 +527,7 @@ local function versionOf(st, aw, link, search)
       local value = ok and type(val) == "table" and val.value
       local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
       if thr and thr > 0 then
-        v = { itemID = aw.itemID, vk = key, value = value, threshold = thr }
+        v = { itemID = aw.itemID, vk = A.Versions.Key(key), value = value, threshold = thr } -- an item level's "g:" key: no version
         if A.Trust then
           local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
           v.trustCtx = okT and ctx or nil

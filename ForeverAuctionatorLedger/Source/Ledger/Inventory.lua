@@ -134,35 +134,42 @@ function I.SetMailGold(db, char, copper, t)
 end
 
 -- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings. With withVersions, also
--- { [char] = { [itemID] = { [versionKey] = n } } }: the units of gear with a version of its own (the posting's vk, else
--- History.VersionKey of its link).
+-- { [char] = { [itemID] = { [versionKey] = n } } }: the units of random-suffix gear (the posting's vk, else the
+-- "gr:" History.VersionKey of its link). Kept per db, now and data version: Owned asks once per item. Read-only.
+local listedMemo = {}
 function I.ListedByChar(db, now, withVersions)
-  local out, vers = {}, withVersions and {} or nil
-  local Q = A.Query
-  local H = withVersions and A.History
+  local m = listedMemo
+  if m.db == db and m.now == now and m.v == A.Data.version then
+    if withVersions then return m.out, m.vers end
+    return m.out
+  end
+  local out, vers = {}, {}
+  local Q, H, V = A.Query, A.History, A.Versions
   for _, p in ipairs(Q.OpenPostings(db)) do
     if p.char then
       local hours = Q.DURATION_HOURS[p.duration]
       if not (hours and (p.t or 0) + hours * 3600 <= now) then
         local id = p.itemID or A.Util.ItemIDFromLink(p.link)
         if id then
-          local m = out[p.char] or {}
-          out[p.char] = m
+          local c = out[p.char] or {}
+          out[p.char] = c
           local n = p.remaining or p.qty or 0
-          m[id] = (m[id] or 0) + n
-          local vk = withVersions and n > 0 and (p.vk or (H and H.VersionKey and H.VersionKey(p.link)))
+          c[id] = (c[id] or 0) + n
+          local vk = n > 0 and (p.vk or (p.link and H and H.VersionKey and V.Key(H.VersionKey(p.link))))
           if vk then
-            local c = vers[p.char] or {}
-            vers[p.char] = c
-            local v = c[id] or {}
-            c[id] = v
+            local cv = vers[p.char] or {}
+            vers[p.char] = cv
+            local v = cv[id] or {}
+            cv[id] = v
             v[vk] = (v[vk] or 0) + n
           end
         end
       end
     end
   end
-  return out, vers
+  listedMemo = { db = db, now = now, v = A.Data.version, out = out, vers = vers }
+  if withVersions then return out, vers end
+  return out
 end
 
 -- Who owns an item: { total, chars = { { char, bags, bank, mail, ah, total } } }, current character

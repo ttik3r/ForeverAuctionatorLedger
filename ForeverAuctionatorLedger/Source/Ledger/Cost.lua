@@ -92,7 +92,7 @@ function Cost.ParseCommand(arg)
   local link = arg:match("|c%x+|H.-|h%[.-%]|h|r")
   local rest, item = arg, nil
   if link then
-    item = { itemID = U.ItemIDFromLink(link), name = U.NameFromLink(link), vk = A.History and A.History.VersionKey(link) }
+    item = { itemID = U.ItemIDFromLink(link), name = U.NameFromLink(link), vk = A.Versions.Key(A.History and A.History.VersionKey(link)) }
     rest = arg:gsub("|c%x+|H.-|h%[.-%]|h|r", " ")
   end
   local words = {}

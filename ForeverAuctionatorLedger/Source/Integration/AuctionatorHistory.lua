@@ -301,6 +301,13 @@ local function isGear(itemID)
   return classID ~= nil and Auctionator.Utilities.IsEquipment(classID)
 end
 
+-- Whether an item is gear (Auctionator's equipment classes), the only items with random-suffix versions. False when
+-- Auctionator or the client can't say.
+function H.IsGear(itemID)
+  local ok, g = pcall(isGear, itemID)
+  return ok and g or false
+end
+
 local function suffixKey(itemID, name)
   local U = Auctionator.Utilities
   if type(U.SuffixLabels) ~= "table" or not isGear(itemID) then return false end

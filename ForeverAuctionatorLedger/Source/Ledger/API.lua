@@ -17,7 +17,7 @@ local function resolve(item)
   if type(item) == "number" then return { itemID = item } end
   if type(item) ~= "string" or item == "" then return nil end
   local id = U.ItemIDFromLink(item)
-  if id then return { itemID = id, name = U.NameFromLink(item), vk = A.History and A.History.VersionKey(item) or nil } end
+  if id then return { itemID = id, name = U.NameFromLink(item), vk = A.Versions.Key(A.History and A.History.VersionKey(item)) } end
   return { name = item }
 end
 
