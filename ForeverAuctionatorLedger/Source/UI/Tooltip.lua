@@ -1474,7 +1474,10 @@ local function refreshShown()
     return
   end
   if nodeSeen[GameTooltip] then
-    if GameTooltip.RefreshData then pcall(GameTooltip.RefreshData, GameTooltip) end
+    -- a client without RefreshData (3.3.5-style) cannot re-fill a world object: add the block the hover could not (the
+    -- build was not ready, or every node line waited for a key)
+    if GameTooltip.RefreshData then pcall(GameTooltip.RefreshData, GameTooltip)
+    elseif not mobDone[GameTooltip] then safeNode(GameTooltip) end
     return
   end
   if ownTip[GameTooltip] ~= nil and not T.Config().listRows then return end

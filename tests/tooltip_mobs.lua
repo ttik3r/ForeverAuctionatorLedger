@@ -155,6 +155,21 @@ return function(A, eq, fresh, NOW)
     t = tip("Peacebloom"); T.SkipTooltip(t); T.ProcessNode(t); eq(#t.lines, 0, "the editor's preview tooltip is left alone")
     t = tip("Peacebloom"); local button = {}; function t:GetOwner() return button end; T.ProcessNode(t)
     eq(#t.lines, 0, "a tooltip a button or list row owns (an item name in a list) is no node")
+    do -- a client without RefreshData: a hover before the build was ready gets its block from the next key change
+      local own, gt = A.Farming.OwnNode, GameTooltip
+      t = tip("Peacebloom"); function t:IsShown() return true end
+      _G.GameTooltip = t
+      A.Farming.OwnNode = function() return nil, false end
+      T.ProcessNode(t)
+      eq(#t.lines, 0, "the build not ready: no block on the hover")
+      A.Farming.OwnNode = own
+      T.OnModifier(nil, "LSHIFT")
+      eq(text(t):find("Per gather", 1, true) ~= nil, true, "no RefreshData: the key change adds the block: " .. text(t))
+      local n2 = #t.lines
+      T.OnModifier(nil, "LSHIFT")
+      eq(#t.lines, n2, "a second key change adds it no second time")
+      _G.GameTooltip = gt
+    end
     A.Modules.Set("tooltip", false)
     t = tip("Peacebloom"); T.ProcessNode(t); eq(#t.lines, 0, "the tooltip module off: no block")
     A.Modules.Set("tooltip", true)
