@@ -99,7 +99,7 @@ end
 -- ## Rows -----------------------------------------------------------------------
 -- A body is a grid of rows. A cell (Body:check, dropdown, number, textField, cycle) is half a line: its label on the
 -- left, its control at the right of the cell, a cog column (SLOT) at the cell's right edge and a thin rule under the
--- line. Two cells share a line when the section is at least TWO_COL wide, else a cell takes the whole width. Every
+-- line. Two cells share a line when the section is at least TWO_COL wide (a lone cell keeps the left column beside pairs, else takes the line), else a cell takes the whole width. Every
 -- other row (a sub-heading, a note, buttons, an action, a list, a block) spans the width on a line of its own. The
 -- columns belong to the section, not the block: an indented block's cells keep the section's right edges, so every
 -- box, control and cog of a page lines up. Body:sub puts a small line under the last cell's label; Body:gear puts
@@ -176,7 +176,8 @@ end
 
 -- Place every row again from the top in a body w wide whose left edge is lead px right of its section's (an
 -- indented block); returns the body's height. The two columns are cut from the section's width; a cell with no
--- partner on its line takes the full line, so a page's controls stand at one right edge per column.
+-- partner on its line keeps the left column when the body has pairs elsewhere (an odd last cell); a body with no pair
+-- at all gives each cell its full line, so its controls stand at one right edge.
 function Body:relayout(w, lead)
   lead = lead or 0
   self.w, self.lead = w, lead
@@ -184,9 +185,11 @@ function Body:relayout(w, lead)
   local two = full >= TWO_COL
   local cw = two and math.floor((full - COL_GAP) / 2) or full
   local y, line = 0, nil -- line: the cells placed on the current line
+  local paired, soloFull = false, false -- paired: a line held two cells; soloFull: a lone cell takes the full line
   local function close()
     if not line then return end
-    if #line == 1 and line[1].w ~= w then
+    if #line == 2 then paired = true end
+    if soloFull and #line == 1 and line[1].w ~= w then
       local c = line[1]
       c.w = w
       c.h = c.place(0, y, w)
@@ -196,30 +199,36 @@ function Body:relayout(w, lead)
     for _, c in ipairs(line) do putRule(self, c.rule, c.x, y - h, c.w) end
     y, line = y - h - 1, nil
   end
-  for _, r in ipairs(self.rows) do
-    if r.half then
-      -- the left column starts at this body's edge and ends where the section's does; the right one is the section's
-      local x = line and (cw + COL_GAP - lead) or 0
-      local cellW = line and cw or (cw - lead)
-      local h = r.place(x, y, cellW)
-      if h > 0 then
-        line = line or {}
-        line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule, place = r.place }
-        if not two or #line == 2 then close() end
-      else
-        r.rule:Hide()
+  local function run()
+    y, line = 0, nil
+    for _, r in ipairs(self.rows) do
+      if r.half then
+        -- the left column starts at this body's edge and ends where the section's does; the right one is the section's
+        local x = line and (cw + COL_GAP - lead) or 0
+        local cellW = line and cw or (cw - lead)
+        local h = r.place(x, y, cellW)
+        if h > 0 then
+          line = line or {}
+          line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule, place = r.place }
+          if not two or #line == 2 then close() end
+        else
+          r.rule:Hide()
+        end
+      elseif not (r.skip and r.skip()) then
+        close()
+        local h = r.place(0, y, w)
+        if r.rule then
+          if h > 0 then putRule(self, r.rule, 0, y - h, w); h = h + 1 else r.rule:Hide() end
+        end
+        y = y - h
       end
-    elseif not (r.skip and r.skip()) then
-      close()
-      local h = r.place(0, y, w)
-      if r.rule then
-        if h > 0 then putRule(self, r.rule, 0, y - h, w); h = h + 1 else r.rule:Hide() end
-      end
-      y = y - h
     end
+    close()
+    return -y
   end
-  close()
-  return -y
+  local h = run()
+  if two and not paired then soloFull = true; h = run() end -- no pair anywhere: every cell takes its line
+  return h
 end
 
 -- The settings key the next control (or Body:own) stands for.
