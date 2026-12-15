@@ -1,7 +1,7 @@
 -- One sell-chance engine: every surface that prints an item's sell chance reads SellChance, within 24 h, and
 -- one 30-day stop-posting source serves the tooltip and Results. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
-  local SC, IS, SA, PC, RS, Q, T, R, U = A.SellChance, A.ItemStats, A.SellAdvisor, A.PriceCurve, A.Results, A.Query,
+  local SC, IS, SA, RS, Q, T, R, U = A.SellChance, A.ItemStats, A.SellAdvisor, A.Results, A.Query,
     A.Tooltip, A.Rate, A.Util
   local DAY, HOUR = 86400, 3600
   local db, char
@@ -81,7 +81,7 @@ return function(A, eq, fresh, NOW)
   local c800 = SC.Chance(800, { db = db, now = NOW })
   eq(c800.posts, 9, "9 postings"); eq(c800.closed, 8, "3 sold, 1 expired and 4 cancelled are closed; the open one is not")
 
-  -- ## One item, one chance: tooltip line, verdict, AH panel hint, price advice, Sniper buy list, Results
+  -- ## One item, one chance: tooltip line, verdict, post hint, Sniper buy list, Results
   reset()
   local ID, NAME = 900, "Pin Herb"
   local item = { itemID = ID, name = NAME }
@@ -110,13 +110,9 @@ return function(A, eq, fresh, NOW)
   eq(S.verdict.chance, c.chance, "tooltip verdict: the same chance")
   eq(lines ~= nil and S.exposure.chance == S.verdict.chance and S.exposure.horizon == S.verdict.hours, true,
     "the tooltip's sell chance line and its verdict share one chance and horizon")
-  -- AH panel post hint
+  -- post hint (the tooltip's "Post near")
   local h = IS.Hint(db, item, NOW)
-  eq(h.chance, c.chance, "AH panel hint: the same chance"); eq(h.horizon, c.horizon, "AH panel hint: the same horizon")
-  -- price advice: every posting at the market price, so the market point is the item's band
-  local cv = PC.Curve(ID, { db = db, now = NOW })
-  local adv = PC.Advise({ curve = cv, market = 1000, deposit = 60, cut = 0.05 })
-  eq(adv.points[1].chance, c.chance, "price advice at market: the same chance"); eq(cv.hours, c.horizon, "price advice: the same horizon")
+  eq(h.chance, c.chance, "post hint: the same chance"); eq(h.horizon, c.horizon, "post hint: the same horizon")
   -- Sniper buy list
   local bl = SC.BuyList({ { itemID = ID, unitPrice = 500, qty = 1, buyout = 500, estProfitUnit = 400 } }, { db = db, now = NOW })
   eq(bl.rows[1].chance, c.chance, "Sniper buy list: the same chance"); eq(bl.rows[1].horizon, c.horizon, "Sniper: the same horizon")

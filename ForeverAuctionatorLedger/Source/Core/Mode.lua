@@ -7,7 +7,7 @@ local Mode = {}
 A.Mode = Mode
 
 -- What Goblinomics mode adds: the one explanation every switch and help text shows.
-Mode.ABOUT = L["Adds Plan, Sniper, Crafts, Disenchant, Vendor and Crates, and price advice on the AH panel."]
+Mode.ABOUT = L["Adds Plan, Sniper, Crafts, Disenchant, Vendor and Crates, and tool tabs on the AH panel."]
 
 local subscribers = {}
 

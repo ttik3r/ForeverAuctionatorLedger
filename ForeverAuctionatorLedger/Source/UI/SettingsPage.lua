@@ -1509,11 +1509,6 @@ local function buildSections(add, page)
       g:key("vendorGear"):check(L["List gear to use then vendor"], function() return A.VendorDeals.GearOn() end,
         function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
     end)
-
-    tab("ah", function(g)
-      g:key("priceAdvice"):check(L["Post hint from your own results"],
-        function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end, nil, true)
-    end)
   end)
 
   -- Characters & tags: one tab per list -------------------------------------------

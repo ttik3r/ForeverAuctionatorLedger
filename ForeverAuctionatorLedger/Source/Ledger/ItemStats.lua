@@ -319,7 +319,7 @@ function IS.PostHint(sales, failures, postings)
   return hint
 end
 
--- The one post price hint (tooltip "Post near", AH panel "Post at"): IS.PostHint over the last IS.HINT_DAYS days
+-- The one post price hint (the tooltip's "Post near"): IS.PostHint over the last IS.HINT_DAYS days
 -- of records plus the item's sell chance (SellChance at the AH you are at): chance, horizon (hours), confidence,
 -- badge (SellChance.Badge), sold (units, the chance's window), listedHours. nil without sales.
 IS.HINT_DAYS = 90

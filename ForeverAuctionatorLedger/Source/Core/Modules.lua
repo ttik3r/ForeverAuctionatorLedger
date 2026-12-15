@@ -53,8 +53,8 @@ M.LIST = {
     note = L["The Crates tab and its tooltip line: cheapest crate fills and writs (WoW: Forever)."],
     uses = { { "crafts", L["writs use the AH price only, no craft cost"] } } },
 
-  { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = L["AH panel"],
-    note = L["The AH panel: recent posts, undercuts and price advice."],
+  { key = "ahpanel", group = "around", label = L["AH panel"],
+    note = L["The AH panel: bags, recent posts, undercuts and the tool tabs."],
     uses = { { "bags", L["no Bags tab"] } } },
   { key = "shopping", group = "around", label = L["Ledger Shopping List"],
     note = L["The Ledger Shopping List window and its item menu entry.\nOff keeps the list."] },

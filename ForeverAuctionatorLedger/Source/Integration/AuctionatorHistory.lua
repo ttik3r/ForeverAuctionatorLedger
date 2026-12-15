@@ -499,23 +499,6 @@ function H.HookAuctionTip(fn)
   return ok and hooked == true
 end
 
--- Calls fn(info) whenever the player picks a bag item on Auctionator's Selling tab (its BagItemClicked
--- event; info is the posting info table). Returns true when registered, false when the event bus or the
--- event name is missing.
-function H.OnSellSelect(fn)
-  local ok = pcall(function()
-    local bus, ev = Auctionator.EventBus, Auctionator.Selling.Events.BagItemClicked
-    if type(ev) ~= "string" then error("no BagItemClicked event") end
-    -- an error in fn stays here: raised inside Auctionator's EventBus it would skip its other listeners
-    local listener = { ReceiveEvent = function(_, _, info)
-      local okF, err = pcall(fn, info)
-      if not okF and A.LogError then A.LogError("sell select listener", err) end
-    end }
-    bus:Register(listener, { ev })
-  end)
-  return ok
-end
-
 -- Auctionator's saved posting history ({ [itemKey] = { { price, quantity, time }, ... } }), or nil when
 -- the variable is not there (Auctionator off for this character, or never posted).
 function H.PostingHistory()

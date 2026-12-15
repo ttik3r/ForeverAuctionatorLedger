@@ -72,16 +72,6 @@ function V.Deposit(learned, vendor, duration, ah, qty)
   return nil
 end
 
--- Expected net per unit of one posting at `price` (Ledger/PriceCurve.lua, AHL-79): it sells within the
--- duration with `chance` and nets the price after the cut, or it does not and loses the deposit:
---   chance x (price - floor(price x cut)) - (1 - chance) x deposit
--- Unlike the AH net of Compute, an unsold unit earns nothing here (Compute assumes it sells after relists).
--- cut: fraction (default the faction AH's); deposit: per unit (nil = 0). Returns net, cut copper.
-function V.PostingNet(price, chance, deposit, cut)
-  local c = math.floor(price * (cut or A.Util.Cut("faction")))
-  return chance * (price - c) - (1 - chance) * (deposit or 0), c
-end
-
 -- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
 -- (nil: the formula from vendor, duration and qty, the units in one auction), depositSource, duration (index), ah,
 -- chance (0-1, SellChance: your own, or its prior estimate when you never posted the item), confidence (SellChance's),

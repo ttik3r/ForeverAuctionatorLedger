@@ -104,7 +104,7 @@ watchlists, so you can switch any time.
   trade; Bags, what your bags are worth and where to sell each item; and Stats.
 - **Be a goblin: Goblinomics.** Adds the trading tools: Plan, what to do with an amount of gold; Sniper, deals from
   Auctionator's prices ranked by profit after the AH cut and your chance to sell; Crafts, Disenchant, Vendor and
-  Crates; and price advice in the AH panel.
+  Crates.
 
 ## What it does
 

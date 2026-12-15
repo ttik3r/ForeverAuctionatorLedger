@@ -244,6 +244,8 @@ function DB.MigrateSettings(s)
   if s.homeSame ~= true or s.homeLedger == nil or s.homeLedger ~= s.homeGob then s.homeSame = nil end
   s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
   s.useMastercraft = nil -- Mastercraft is no longer read
+  s.priceAdvice = nil -- the AH panel's price points are gone with the per-item header
+  if s.settingsGoblinTab == "ah" then s.settingsGoblinTab = "sniper" end -- and the AH panel settings tab with them
   migrateWatch(s)
   migrateModules(s)
   migrateTooltipLines(s)

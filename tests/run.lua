@@ -2840,7 +2840,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     -- writes for the strings, numbers and tables, a flip for the booleans; the migration below drops a value it does
     -- not accept, so only what survives it counts
     local SAMPLE = { skin = def.skin == "terminal" and "stone" or "terminal", textSize = "small", scale = 1.1,
-      font = "game", range = "7d", defaultTab = "items", priceAdvice = "off", sniperBudget = 5000, sniperDefaultPct = 55,
+      font = "game", range = "7d", defaultTab = "items", sniperBudget = 5000, sniperDefaultPct = 55,
       sniperMaxAgeDays = 9, sniperReserve = 12345, sniperSpendCap = 54321, sniperAskAbove = 777, sniperMinVolume = 4,
       sniperMinProfit = 333, sniperScanTop = 7, craftBatch = 3, craftMinProfit = 222, planReserve = 1111,
       vendorMargin = 15, dealMinProfit = 444, mailExpiryDays = 5, fadeMovingPct = 40,

@@ -104,13 +104,6 @@ function States.list(A, PG)
       if AuctionHouseFrame then AuctionHouseFrame:Hide() end
       PG.fireEvent("AUCTION_HOUSE_CLOSED"); PG.setMode("standalone")
     end, function() return { A.UI.AHPanelFrame and A.UI.AHPanelFrame() } end)
-    add("ah/panel-item", pro, function()
-      PG.setMode("ah"); tick(PG, 2); A.UI.AHPanelSelect(2589)
-    end, function()
-      A.UI.AHPanelSelect(nil)
-      if AuctionHouseFrame then AuctionHouseFrame:Hide() end
-      PG.fireEvent("AUCTION_HOUSE_CLOSED"); PG.setMode("standalone")
-    end, function() return { A.UI.AHPanelFrame and A.UI.AHPanelFrame() } end)
     A.Mode.Set(saved)
   end
   return out

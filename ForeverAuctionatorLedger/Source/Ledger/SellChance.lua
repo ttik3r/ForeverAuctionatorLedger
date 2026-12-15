@@ -1,5 +1,5 @@
 -- Sell chance and the Sniper buy list (AHL-32). Pure Lua; reads postings, sales and failures only. The one
--- engine for every sell chance: tooltip, verdict, AH panel, price advice (PriceCurve), Sniper, Plan, Capital and
+-- engine for every sell chance: tooltip, verdict, post hint, Sniper, Plan, Capital and
 -- Results read it.
 --
 -- Rate model (docs/research-next.md, "Sale rate and sell chance"):
@@ -113,7 +113,7 @@ end
 -- Calls fn(p, x, itemID, name, vk) for every posting of the window (SC.Exposure x, the filters above). ah: nil =
 -- every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others (untagged
 -- postings, recorded before the AH kind was stored, count as faction). vk: the version the posting lists (p.vk, nil for
--- the item itself; a random-suffix version is an item of its own, FAL-540). Shared by Build and PriceCurve.
+-- the item itself; a random-suffix version is an item of its own, FAL-540).
 function SC.Each(db, now, ah, fn)
   local U, Q = A.Util, A.Query
   local bw = ah == "blackwater"

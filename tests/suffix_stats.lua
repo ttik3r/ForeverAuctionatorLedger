@@ -194,8 +194,6 @@ return function(A, eq, fresh, NOW)
   end
   sold(1, GR_OWL, OWL); sold(2, GR_OWL, OWL); sold(3, GR_OWL, OWL); sold(4, nil, PLAIN)
   A.Data.Changed()
-  eq(A.PriceCurve.Curve(ID, { db = db, now = NOW, vk = GR_OWL }).units, 3, "the Owl's curve: its three postings")
-  eq(A.PriceCurve.Curve(ID, { db = db, now = NOW }).units, 1, "the item's curve: its own one")
   eq(A.Trust.Context(ID, NOW, nil, "faction", GR_OWL).soldQty, 3, "Trust's sell chance of the Owl: its sales")
   eq(A.Trust.Context(ID, NOW, nil, "faction").soldQty, 1, "and of the item: its own")
 

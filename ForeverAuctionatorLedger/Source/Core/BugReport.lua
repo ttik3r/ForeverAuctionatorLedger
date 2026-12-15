@@ -285,7 +285,6 @@ end
 FACTS.ahpanel = function(f, db, s, now)
   module(f, "ahpanel")
   f("AH open", onoff(ahOpen()))
-  f("price advice", s.priceAdvice or "default")
   local own = mine(db.owned)
   f("own auctions", own and len(own.list) or "none")
   f("own auctions seen", own and ago(own.t, now) or "never")

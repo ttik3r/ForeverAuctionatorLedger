@@ -246,7 +246,7 @@ function UI.CreateLedgerView(parent, opts)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
     tip:Title("Goblinomics")
-    tip:Line(L["Adds the Goblinomics tools, and tool tabs and price advice on the AH panel.\nYour records stay the same."], nil, true)
+    tip:Line(L["Adds the Goblinomics tools, and tool tabs on the AH panel.\nYour records stay the same."], nil, true)
     tip:Hint("click", L["switch, or /fal pro on|off"]):Show()
   end)
   gob:SetScript("OnLeave", function(self)

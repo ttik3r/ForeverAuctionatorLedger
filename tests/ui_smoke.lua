@@ -8505,7 +8505,7 @@ do
     local s = A.DB.Get().settings
     local want = { sniperBudget = 500 * 10000, sniperMaxAgeDays = 7, sniperShowRisky = true, sniperWheel = false,
       sniperMinVolume = 5, sniperMinProfit = 50000, sniperScanTop = 50, craftBatch = 5, craftMinProfit = 10000,
-      vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
+      vendorMargin = 0.35, vendorGear = true, sniperDefaultPct = 0.7 }
     for k, v in pairs(want) do s[k] = v end
     local before = {}
     for k in pairs(want) do before[k] = s[k] end
@@ -9560,79 +9560,48 @@ do
     check(panel.events == sentinel, "AH panel refreshed for an item that is not on screen")
     PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
     check(panel.events ~= sentinel, "AH panel did not refresh for an item on screen")
-    -- post price hint: an item selected on the Auctionator Selling tab, then one in the AH sell frame
-    check(not panel.hint:IsShown(), "post hint shown without a selected item")
+    -- the header is the AH summary only (FAL ahpanel header): picking an item on the Auctionator Selling tab or in the AH
+    -- sell frame changes nothing in it, and it has no post hint or price points
+    check(panel.hint == nil and panel.advice == nil, "the AH panel header still has a post hint or price points")
     local hid
     for _, s in ipairs(A.DB.Get().sales) do if s.itemID then hid = s.itemID; break end end
     check(hid ~= nil, "no sale with an item id in the playground data")
     if hid then
+      local today, listed, ruleTop = panel.today:GetText(), panel.onAH:GetText(), panel.rule:GetTop()
       Auctionator.EventBus:Fire(nil, "BagItemClicked", { itemID = hid })
+      ah:SetPostItem({ itemID = hid }) -- stub location
       tickSeconds(0.3)
-      check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling tab selection did not show the post hint")
-      check(panel.hint:GetText():find("chance in", 1, true) and panel.hint:GetText():find("[", 1, true), "post hint lacks sale chance or confidence badge")
-      -- price points from your own outcomes (PriceCurve): 2-3 lines with chance and net, the best marked
-      local adv = panel.advice:IsShown() and panel.advice:GetText() or ""
-      check(adv:find("post: sell chance", 1, true), "post hint lacks the price points")
-      local _, points = adv:gsub("%d%%|r  |c%x+", "")
-      check(points >= 2 and points <= 3, "post hint shows " .. points .. " price points, want 2-3")
-      check(adv:find("best", 1, true), "no price point marked best")
-      A.DB.Get().settings.priceAdvice = false; A.UI.RefreshAHPanel()
-      check(not panel.advice:IsShown() and panel.hint:IsShown(), "the price advice setting did not hide the price points")
-      A.DB.Get().settings.priceAdvice = nil; A.UI.RefreshAHPanel()
-      check(panel.advice:IsShown(), "price points did not come back with the setting on")
-      -- no length picked: chances and the deposit are both for a 24 h post, even when the item's newest
-      -- posting (the learned deposit) was a 2 h one
-      local newest
-      for _, p in pairs(A.DB.Get().postings) do
-        if p.itemID == hid and (p.deposit or 0) > 0 and (p.qty or 0) > 0 and A.Verdict.DURATION_MULT[p.duration]
-          and (not newest or (p.t or 0) >= (newest.t or 0)) then newest = p end
+      local t2 = visibleTexts()
+      check(not t2:find("Post at", 1, true) and not t2:find("sell chance in", 1, true) and not t2:find("Per 24h post", 1, true),
+        "a selected item put a post hint or price points in the AH panel header")
+      check(panel.today:GetText() == today and panel.onAH:GetText() == listed and panel.rule:GetTop() == ruleTop,
+        "a selected item changed the AH panel header")
+      ah:SetPostItem(nil); tickSeconds(0.3)
+    end
+    -- Today and Listed are label/value rows; a day with nothing says so in words, never a bare 0
+    do
+      local Qr, realTotals, realOpen = A.Query, A.Query.Totals, A.Query.OpenListings
+      local function header(T, L)
+        Qr.Totals = function() return T end
+        Qr.OpenListings = function() return L end
+        A.UI.RefreshAHPanel()
+        return plain(panel.today:GetText()), plain(panel.onAH:GetText())
       end
-      check(newest ~= nil, "no posting with a deposit for the hint item in the playground data")
-      if newest then
-        local oldDur, V = newest.duration, A.Verdict
-        newest.duration = 1; A.Data.Changed()
-        local realDeposit, depDur = V.Deposit, nil
-        V.Deposit = function(l, v, d, ah) depDur = d; return realDeposit(l, v, d, ah) end
-        A.UI.RefreshAHPanel(); tickSeconds(0.5) -- after a record it refreshes once its posting lists are built (FAL-363)
-        V.Deposit = realDeposit
-        local hrs = tonumber((panel.advice:GetText() or ""):match("Per (%d+)h post"))
-        check(hrs == 24, "price points not for 24 h with no length picked (" .. tostring(hrs) .. ")")
-        check(depDur and V.DURATION_HOURS[depDur] == hrs, "price point deposit for " .. tostring(depDur and V.DURATION_HOURS[depDur])
-          .. " h, chances for " .. tostring(hrs) .. " h")
-        newest.duration = oldDur; A.Data.Changed(); A.UI.RefreshAHPanel()
-      end
-      -- every advice line fits the panel width, coin icons included, under Stone and Terminal, from copper
-      -- to six-figure gold prices: one line per point (never wrapped), no line truncated, 10% room left
-      local H, Sk = A.History, A.UI.Skin
-      local realHome = H.HomePrice
-      for _, skin in ipairs({ "stone", "terminal" }) do
-        Sk.SetTheme(skin)
-        for _, price in ipairs({ 9999, 999999, 12345678, 1234567890 }) do
-          H.HomePrice = function() return price end
-          A.UI.RefreshAHPanel()
-          local where = "price points (" .. skin .. ", " .. price .. "c)"
-          local fsA = panel.advice
-          check(fsA:IsShown(), where .. " not shown")
-          local boxW = fsA:GetWidth()
-          check(boxW > 150 and boxW <= 240, where .. ": unexpected text width " .. boxW)
-          local lay = PG.textLayout(fsA, boxW)
-          local _, nl = fsA:GetText():gsub("\n", "")
-          check(#lay.lines == nl + 1, where .. ": lines wrapped (" .. #lay.lines .. " laid out, " .. (nl + 1) .. " written)")
-          for i, ln in ipairs(lay.lines) do
-            local cut = false
-            for _, a in ipairs(ln.atoms) do if a.s and a.s:find("...", 1, true) then cut = true end end
-            check(ln.w <= boxW + 0.01, where .. ": line " .. i .. " overflows")
-            check(not cut and ln.w * 1.1 <= boxW, string.format("%s: line %d too wide (%.0f of %.0f px)", where, i, ln.w, boxW))
-          end
-        end
-      end
-      H.HomePrice = realHome; Sk.SetTheme("stone"); A.UI.RefreshAHPanel()
-      A.UI.AHPanelSelect(nil); tickSeconds(0.3)
-      check(not panel.hint:IsShown(), "clearing the selection did not hide the hint")
-      ah:SetPostItem({ itemID = hid }) -- stub location; C_Item.GetItemID may be missing, so select directly too
-      A.UI.AHPanelSelect(hid); tickSeconds(0.3)
-      check(panel.hint:IsShown(), "sell frame selection did not show the post hint")
-      A.UI.AHPanelSelect(nil)
+      local td, on = header({ net = 0, soldCount = 0 }, { count = 0, soon = 0 })
+      check(td == "no sales" and on == "nothing on the AH", "empty header reads '" .. td .. "' / '" .. on .. "'")
+      check(plain(panel.todayLabel:GetText()) == "Today" and plain(panel.onAHLabel:GetText()) == "Listed", "header labels are Today and Listed")
+      td, on = header({ net = 42000, soldCount = 3 }, { count = 7, soon = 2 })
+      check(td:find("^%+4") and td:find("3 sales", 1, true) and on == "7 on the AH · 2 end in 2h", "busy header reads '" .. td .. "' / '" .. on .. "'")
+      td, on = header({ net = 0, soldCount = 1 }, { count = 1, soon = 0 })
+      check(td:find("^0") and td:find("1 sale", 1, true) and not td:find("sales", 1, true) and on == "1 on the AH · none end in 2h",
+        "even header reads '" .. td .. "' / '" .. on .. "'")
+      td = header({ net = -350, soldCount = 0 }, { count = 0, soon = 0 })
+      check(td:find("^%-") and td:find("no sales", 1, true) and panel.today:GetText():find("|cffff4040", 1, true),
+        "a loss with no sales stays red with its coins: '" .. td .. "'")
+      check(panel.today:GetLeft() == panel.onAH:GetLeft() and panel.today:GetLeft() > panel.todayLabel:GetRight(),
+        "the two values do not start in one column after the labels")
+      Qr.Totals, Qr.OpenListings = realTotals, realOpen
+      A.UI.RefreshAHPanel()
     end
     -- Undercut tab
     click(panel.tabs[3], "Undercut tab")
@@ -11337,7 +11306,7 @@ do
 end
 
 -- Goblinomics mode (AHL-85): the logo switch and the AH panel switch flip each other, and Settings follows;
--- Ledger mode hides the Sniper tab, the AH Bags tab and the price advice; off on Sniper lands on the Ledger page.
+-- Ledger mode hides the Sniper tab and the AH Bags tab; off on Sniper lands on the Ledger page.
 do
   local Sk = A.UI.Skin
   local sset = A.DB.Get().settings
@@ -11484,7 +11453,6 @@ do
     { "Deals", { "Min listed per day", "Default target", "Deals searched" }, "picks" },
     { "Crafts", { "Crafts per Auctionator List" }, "crafts" },
     { "Vendor", { "use-then-vendor margin", "List gear to use then vendor" }, "vendor" },
-    { "AH panel", { "Post hint" }, "ah" },
   }
   for _, tab in ipairs(tabs) do
     local btn = visibleButton(tab[1])
@@ -11506,7 +11474,7 @@ do
   end
   -- the chosen sub-tab survives leaving the section
   click(sp.rows.general, "settings General again"); click(sp.rows.goblinomics, "settings Goblinomics again"); tickSeconds(0.2)
-  check(visibleTexts():find("use-then-vendor margin", 1, true) == nil and visibleTexts():find("Post hint", 1, true), "the Goblinomics sub-tab was not kept")
+  check(visibleTexts():lower():find("min listed per day", 1, true) == nil and visibleTexts():lower():find("use-then-vendor margin", 1, true), "the Goblinomics sub-tab was not kept")
   -- turning the mode off while Goblinomics is selected selects General and unlists the section
   A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("settings mode off")
   onSettings()
@@ -12082,8 +12050,6 @@ do
     local h0 = select(2, ahf:GetSize())
     Sk.ApplyTextSize(3)
     ahf:SetHeight(420)
-    local item = PG.data and PG.data.items and PG.data.items[1]
-    A.UI.AHPanelSelect(item and item.id or 6948)
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); tickSeconds(0.3)
       local tabIdx = {}
@@ -12093,7 +12059,8 @@ do
         local where = "AH panel " .. skin .. " tab " .. tabKey
         checkNoErrors(where)
         local pr = rect(panel)
-        local boxes = { { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule }, { "section", panel.section } }
+        local boxes = { { "today label", panel.todayLabel }, { "today", panel.today }, { "listed label", panel.onAHLabel },
+          { "listed", panel.onAH }, { "rule", panel.rule }, { "section", panel.section } }
         if panel.open.isTab then
           -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
           local r = rect(panel.open)
@@ -12116,8 +12083,6 @@ do
           end
         end
         check(panel.section.name:GetText() == panel.tabs[tabKey].text, where .. ": the header does not name the selected tab")
-        if panel.hint:IsShown() then boxes[#boxes + 1] = { "hint", panel.hint } end
-        if panel.advice:IsShown() then boxes[#boxes + 1] = { "advice", panel.advice } end
         if panel.list:IsShown() then boxes[#boxes + 1] = { "list", panel.list } end
         if panel.toolBar:IsShown() then boxes[#boxes + 1] = { "tool buttons", panel.toolBar } end
         local shown = {}
@@ -12134,15 +12099,16 @@ do
             check(not (a[2] and b[2] and overlaps(a[2], b[2])), where .. ": " .. a[1] .. " overlaps " .. b[1])
           end
         end
-        for _, fsName in ipairs({ "today", "onAH" }) do
+        for _, fsName in ipairs({ "todayLabel", "today", "onAHLabel", "onAH" }) do
           local fs = panel[fsName]
           check(fs:GetStringWidth() <= fs:GetWidth() + 0.5, where .. ": " .. fsName .. " text is clipped")
         end
+        check(panel.today:GetLeft() == panel.onAH:GetLeft(), where .. ": the Today and Listed values start in different columns")
         local sec = panel.section
         check(sec.name:GetStringWidth() + 6 + sec.desc:GetStringWidth() <= sec:GetWidth() + 0.5, where .. ": the header text is clipped")
       end
     end
-    click(panel.tabs[2], "AH panel Recent"); A.UI.AHPanelSelect(nil)
+    click(panel.tabs[2], "AH panel Recent")
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); ahf:SetHeight(h0); tickSeconds(0.3)
   end
   PG.setMode("normal"); tickSeconds(0.5)

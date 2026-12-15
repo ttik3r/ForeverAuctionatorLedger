@@ -3,7 +3,7 @@
 -- exits 0. Boots the playground with Auctionator, opens the Auction House and drives both add-ons through the mock's
 -- hit-test/click path: Auctionator's tabs, the ledger's AH panel tabs, a panel row searching Auctionator's Shopping tab,
 -- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
--- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click reaching the post hint, and a price scan.
+-- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click leaving the panel header without a post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
 -- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
@@ -353,7 +353,7 @@ if panel then
   click(rowTab or panel.tabs[1], "ledger panel tab")
 end
 
--- ## a Selling tab bag click reaches the ledger's post hint. A save names only some of the bag items; Auctionator's
+-- ## a Selling tab bag click leaves the panel header alone. A save names only some of the bag items; Auctionator's
 -- bag view waits for every item's info, as it would for an uncached item, so real data may show none.
 click(AuctionatorTabs_Selling, "Auctionator Selling tab"); tickSeconds(1)
 do
@@ -381,12 +381,12 @@ do
   elseif check(item, "Selling tab shows no bag items") then
     click(item, "Selling tab bag item"); tickSeconds(1)
     checkNoErrors("Selling bag click")
-    check(panel and panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling bag click did not show the ledger's post hint")
+    check(panel and panel.hint == nil, "Selling bag click put a post hint in the ledger's panel header")
   end
 end
 
 -- ## the panel's Bags tab: with the AH open a row click puts the item up for sale on Auctionator's Selling tab
--- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there and in the panel's post hint
+-- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there
 if panel then
   click(AuctionatorTabs_Shopping, "Auctionator Shopping tab"); tickSeconds(0.5)
   local bagsTab
@@ -410,7 +410,7 @@ if panel then
       check(AuctionatorSellingFrame:IsVisible(), "Bags row click did not open the Selling tab")
       local sale = AuctionatorSellingFrame.SaleItemFrame.itemInfo
       check(sale and sale.itemID == id, "Bags row click did not select the item in the Selling tab")
-      check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Bags row click did not show the ledger's post hint")
+      check(panel.hint == nil, "Bags row click put a post hint in the ledger's panel header")
     end
   end
 end

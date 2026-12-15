@@ -19,7 +19,7 @@ local MODES = {
     bullets = { L["What you sold, bought, posted and lost"], L["Gold from mail"], L["Profit per item"] },
     tabs = { L["Ledger"], L["Activity"], L["Market"], L["Stats"] } },
   { pro = true, title = "Goblinomics", desc = L["The Ledger plus gold-making tools."],
-    bullets = { L["Price advice for what you post"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
+    bullets = { L["Tool tabs on the AH panel"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
     tabs = { L["Ledger"], L["Plan"], L["Market"], L["Activity"], L["Sniper"], L["Crafts..."] } },
 }
 local QUESTIONS = { L["Who sells on the AH?"], L["Who disenchants?"] }
