@@ -99,6 +99,115 @@ return function(A, eq, fresh, NOW)
   eq(joined:find("hint", 1, true), nil, "the hint row has no mark")
   eq(added[marks[1].line]:find("Ledger", 1, true) ~= nil, true, "the first mark is the header line")
 
+  -- ## The saved order of a block (FAL-552): filled, mended, followed by the rows, moved by MoveLine
+  local function keysOf(rows)
+    local out = {}
+    for _, r in ipairs(rows) do out[#out + 1] = r.key end
+    return table.concat(out, ",")
+  end
+  local function defaultKeys(g)
+    local out = {}
+    for _, l in ipairs(T.LINES) do if l.group == g then out[#out + 1] = l.key end end
+    return out
+  end
+  fresh()
+  local oc = T.Config()
+  for _, g in ipairs(T.GROUPS) do
+    eq(table.concat(oc.order[g.key], ","), table.concat(defaultKeys(g.key), ","), g.key .. ": a fresh config has the T.LINES order")
+  end
+  eq(T.OrderIsDefault(oc), true, "a fresh order is the default")
+  local before = oc.order.advice
+  T.Config()
+  eq(oc.order.advice, before, "a valid order is kept as it is (no new table each refresh)")
+  local settings = { tooltip = { order = { advice = { "convert", "nope", "verdict", "convert", "market", 7 }, gone = { "verdict" }, market = "x" } } }
+  local mended = T.Config(settings).order
+  eq(table.concat(mended.advice, ","), "convert,verdict,runnerUp,disenchant",
+    "unknown, repeated, other-block and non-string keys are dropped; the missing ones follow in T.LINES order")
+  eq(table.concat(mended.market, ","), table.concat(defaultKeys("market"), ","), "a block saved as a non-table takes the default order")
+  eq(mended.gone, nil, "a block that no longer exists is dropped")
+  eq(T.Config({ tooltip = { order = 5 } }).order.trades ~= nil, true, "an order that is not a table is rebuilt")
+
+  fresh()
+  local mc = T.Config()
+  mc.lines.rate, mc.lines.market, mc.lines.marketVolatility, mc.lines.sold = "always", "always", "always", "always"
+  local S2, Mk2 = T.Sample(NOW)
+  local function built(c) return keysOf(T.BuildLines(S2, Mk2, c, {}, NOW)) end
+  eq(built(mc):find("rate.*market.*marketVolatility.*sold") ~= nil, true, "the default order: " .. built(mc))
+  eq(T.MoveLine(mc, "marketVolatility", "rate"), true, "volatility moves before the sell chance")
+  eq(built(mc):find("marketVolatility.*rate.*market.*sold") ~= nil, true, "the rows follow the new order: " .. built(mc))
+  eq(T.OrderIsDefault(mc), false, "a moved line is no longer the default order")
+  eq(T.MoveLine(mc, "rate", "market", true), true, "the sell chance moves after the market value")
+  eq(built(mc):find("marketVolatility.*market.*rate.*sold") ~= nil, true, "after: " .. built(mc))
+  local o = table.concat(mc.order.market, ",")
+  eq(o:find("marketVolatility,rateSpeed,rateStop,market,rate,", 1, true) == 1, true, "the hidden lines between keep their places: " .. o)
+  eq(T.MoveLine(mc, "rate", "sold"), false, "a line does not move into another block")
+  eq(T.MoveLine(mc, "rate", "nope"), false, "nor next to an unknown line")
+  eq(T.MoveLine(mc, "rate", "rate"), false, "nor next to itself")
+  eq(T.MoveLine(mc, "market", "rate"), false, "nothing moves when it already sits there")
+  eq(table.concat(mc.order.market, ","), o, "a refused move changes nothing")
+  eq(T.PresetOf(mc), nil, "the moved config is not a preset (its modes changed)")
+  T.ApplyPreset(mc, "minimal")
+  eq(T.PresetOf(mc), "minimal", "the order does not count for a preset")
+  eq(table.concat(mc.order.market, ","), o, "a preset leaves the order")
+  local hand = { lines = T.Defaults().lines, hint = true, verdictAt = "line" }
+  hand.lines.rate = "always"
+  eq(built(hand):find("verdict", 1, true) == 1, true, "a config without an order builds in T.LINES order: " .. built(hand))
+
+  -- ## The edit view: hidden lines come dimmed with their mode, the first row only
+  fresh()
+  local ec = T.Config()
+  ec.lines.market, ec.lines.rate, ec.lines.sold, ec.lines.owned = "always", "alt", "off", "shift"
+  local on = T.AllOn(ec)
+  eq(on.lines.sold .. ec.lines.sold .. tostring(on.period == ec.period), "alwaysofftrue", "AllOn turns every line on in a copy, the rest as it is")
+  local S3, Mk3 = T.Sample(NOW)
+  local rows = T.BuildLines(S3, Mk3, ec, {}, NOW, nil, { all = true })
+  local byKey = {}
+  for _, r in ipairs(rows) do if r.first then byKey[r.key] = r end end
+  eq(rows.header and rows.header.key, "verdict", "the verdict sits on the header")
+  eq(rows.header.mode .. tostring(rows.header.dim), "alwaysnil", "a shown header is not dimmed")
+  eq(byKey.market and byKey.market.mode .. tostring(byKey.market.dim) .. byKey.market.group, "alwaysnilmarket", "a shown line has its mode and block")
+  eq(byKey.rate and byKey.rate.mode .. tostring(byKey.rate.dim), "alttrue", "a line waiting for Alt comes dimmed")
+  eq(byKey.sold and byKey.sold.mode .. tostring(byKey.sold.dim), "offtrue", "an off line comes dimmed")
+  local soldRows = 0
+  for _, r in ipairs(rows) do if r.key == "sold" then soldRows = soldRows + 1 end end
+  eq(soldRows, 1, "a dimmed line shows its first row only")
+  local full = T.BuildLines(S3, Mk3, T.AllOn(ec), {}, NOW)
+  local fullSold = 0
+  for _, r in ipairs(full) do if r.key == "sold" then fullSold = fullSold + 1 end end
+  eq(byKey.sold.more, fullSold - 1, "more counts the rows left out")
+  eq(byKey.hint and byKey.hint.mode .. tostring(byKey.hint.dim), "alwaysnil", "the hint shows, lines wait for keys")
+  eq(keysOf(T.BuildLines(S3, Mk3, ec, {}, NOW)):find("sold", 1, true), nil, "without the edit view an off line stays out")
+  ec.hint = false
+  local nohint = T.BuildLines(S3, Mk3, ec, {}, NOW, nil, { all = true })
+  eq(nohint[#nohint].key .. nohint[#nohint].mode .. tostring(nohint[#nohint].dim), "hintofftrue", "a hint switched off comes dimmed and off")
+  ec.hint = true
+  for k in pairs(ec.lines) do ec.lines[k] = "always" end
+  local none = T.BuildLines(S3, Mk3, ec, {}, NOW, nil, { all = true })
+  eq(none[#none].key .. tostring(none[#none].dim), "hinttrue", "with nothing hidden the hint still comes, dimmed")
+  eq(T.HasLine(S3, Mk3, ec, "sold", NOW), true, "the sample has sales")
+  eq(T.HasLine(S3, Mk3, ec, "crate", NOW), false, "the sample is no crate")
+  eq(T.HasLine(S3, Mk3, ec, "mobWorth", NOW), false, "a mob line is not on an item")
+
+  -- the edit view's marks: dimmed rows drawn grey, each row and the hint marked with mode and block
+  fresh()
+  local dc = T.Config()
+  dc.lines.sold = "off"
+  local drawn, colours = {}, {}
+  local dt = { AddLine = function(_, l) drawn[#drawn + 1] = l end,
+    AddDoubleLine = function(_, l, r, lr) drawn[#drawn + 1] = l .. "|" .. tostring(r); colours[#drawn] = lr end,
+    NumLines = function() return #drawn end }
+  local dm = {}
+  T.AddBlock(dt, S3, Mk3, dc, {}, NOW, nil, dm, { all = true })
+  local soldMark, hintMark
+  for _, m in ipairs(dm) do
+    if m.key == "sold" then soldMark = m end
+    if m.key == "hint" then hintMark = m end
+  end
+  eq(soldMark and soldMark.mode .. tostring(soldMark.dim) .. soldMark.group, "offtruetrades", "the off line is marked dimmed in its block")
+  eq(colours[soldMark.line], 0.5, "the dimmed row is drawn grey")
+  eq(drawn[soldMark.line]:find("|cff", 1, true), nil, "without its colour codes")
+  eq(hintMark ~= nil, true, "the hint row is marked in the edit view")
+
   -- ## The fixed sample items (UI/TooltipPreview.lua TP.FIXED: BoE green 3202, vendor recipe 2697, Light Leather 2318) are in the shipped Classic data
   do -- read in a bare table: A.RecipeData and A.DropData stay unbuilt for the tests that check it
     local real = AHLedger
