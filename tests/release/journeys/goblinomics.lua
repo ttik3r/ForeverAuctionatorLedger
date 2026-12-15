@@ -291,14 +291,14 @@ return {
   },
   {
     name = "goblinomics-sniper-recommended-deals",
-    title = "Sniper Deals offers a dip only when its prices can back it: thin, unsteady, old and flooded ones stay out",
-    covers = { "fal-343-plan-deals" },
+    title = "Sniper Deals offers a dip only when its prices can back it: thin, unsteady, old, flooded and already-settled ones stay out",
+    covers = { "fal-343-plan-deals", "fal-546-fresh-dip" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local DAYS = 14
-      local ID = { good = 7077, thin = 7075, unsteady = 11370, old = 14256, flood = 7081, fell = 12363 }
+      local ID = { good = 7077, thin = 7075, unsteady = 11370, old = 14256, flood = 7081, fell = 12363, settled = 7068 }
       local function shownPicks()
         local out = {}
         for _, c in ipairs(P.all({ kind = "Button", within = sniperPage(P).plist.frame })) do
@@ -325,6 +325,7 @@ return {
         stale = countBefore(before, "not seen today"),
         short = countBefore(before, "with under 3 days"),
         flooded = countBefore(before, "cheap only because"),
+        settled = countBefore(before, "already as cheap yesterday"),
       }
 
       P.step("Auctionator sees one real dip and five lookalikes")
@@ -348,6 +349,10 @@ return {
       local fell = {}
       for i = 1, DAYS do fell[i] = i <= 8 and 150000 or 75000 end
       auctionatorPrices(P, ID.fell, { recorded = true, lows = fell, listed = listedFalling(100, 2, DAYS) })
+      -- fell to 15k yesterday and was still there today: the second scan at that level, the new price (FAL-546)
+      local settled = steadyLows(28000, DAYS)
+      settled[DAYS - 1], settled[DAYS] = 15000, 15000
+      auctionatorPrices(P, ID.settled, { lows = settled, listed = listedFalling(100, 2, DAYS) })
       auctionatorScanned(P)
       lookAgain()
 
@@ -375,6 +380,7 @@ return {
       P.eq(countBefore(after, "not seen today"), base.stale + 1, "the page counts the item Auctionator has not seen today")
       P.eq(countBefore(after, "with under 3 days"), base.short + 1, "the page counts the item with too few days of prices")
       P.eq(countBefore(after, "cheap only because"), base.flooded + 1, "the page counts the dip that is only a flood of listings")
+      P.eq(countBefore(after, "already as cheap yesterday"), base.settled + 1, "the page counts the low that already held yesterday")
       P.look("recommended with no deal")
     end,
   },
@@ -916,8 +922,9 @@ return {
       if not P.expect(r, "the Plan lists the Deals deal") then return end
       P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
       P.eq(r.d.gold, 150000, "at the price Auctionator saw")
+      P.eq(r.d.confidence, "low", "a pick is a lead for a live scan: low confidence")
       local tip = P.hover(r.row) or ""
-      P.expect(tip:find("Auctionator scan today · not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
+      P.expect(tip:find("Lead from Auctionator's scan today · not checked live", 1, true), "the row calls the pick a lead, says when the price was seen and that it is not checked live", tip)
       P.unhover()
       P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
       P.look("plan with a Deals deal")

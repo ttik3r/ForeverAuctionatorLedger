@@ -117,7 +117,7 @@ return {
     P.eq(facts("craft"), 4, "a Craft names the profit per craft, the materials, its record and the market pace")
     P.expect(plain(P, by.craft.whyEn):find("market takes .* a day, you have %d+"), "the market pace: " .. by.craft.whyEn)
     P.eq(facts("buy"), 4, "a Buy names the scan, that it is not checked live, the resale and the pace")
-    P.expect(plain(P, by.buy.whyEn):find("^Auctionator scan today · not checked live · resells net .- · .- a day of %d+ listed$"), "a Buy's reason: " .. by.buy.whyEn)
+    P.expect(plain(P, by.buy.whyEn):find("^Lead from Auctionator's scan today · not checked live, run Scan first · resells net .- · .- a day of %d+ listed$"), "a Buy's reason: " .. by.buy.whyEn)
     P.expect(plain(P, by.de.whyEn):find("^Materials net .- %(.-%) · needs Enchanting %d+, you have %d+$"), "a Disenchant's reason: " .. by.de.whyEn)
     P.expect(plain(P, by.flips.whyEn):find("buy at faction AH, resell at Blackwater, net .- · trust %a+ %d+"), "a Flip's reason names the two houses and its trust: " .. by.flips.whyEn)
     P.expect(plain(P, by.cooldown.whyEn):find("^Cooldown ready on %a+%-?%a*: %+"), "a Cooldown's reason starts with the character: " .. by.cooldown.whyEn)

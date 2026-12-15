@@ -367,9 +367,9 @@ function P.FromPicks(rows, ctx)
         else
           local a = buyAction(ctx, m, id, hours, ctx.cut, { n = n, sold = sold, cost = price * n, sellNet = sellNet,
             dep = dep, link = r.link, itemName = r.itemName, source = "picks", seen = seen,
-            confidence = lower(P.MarketLevel(m), "medium"), target = { kind = "pick", itemID = id },
+            confidence = "low", target = { kind = "pick", itemID = id },
             whyIn = function(L)
-              return L["Auctionator scan %s · not checked live · resells net %s · %s a day of %s listed"]:format(
+              return L["Lead from Auctionator's scan %s · not checked live, run Scan first · resells net %s · %s a day of %s listed"]:format(
                 seen and L["%sh ago"]:format(math.floor(seen / 3600)) or L["today"],
                 U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0)
             end })
