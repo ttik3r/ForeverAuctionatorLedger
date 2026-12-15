@@ -28,6 +28,7 @@ function UI.CreateMarketDetail(parent, mv)
   local function nameOf(id) return M.NameOf(id) end
   local resolve = M.Resolve
   local function price(item)
+    if mv.ah == "blackwater" then return M.AHData(item, "blackwater", A.DB.Get(), time()).price end
     return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
   end
 
@@ -49,6 +50,7 @@ function UI.CreateMarketDetail(parent, mv)
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
   -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
+  det.valueFS = valueFS
   valueFS:SetJustifyH("LEFT")
   valueFS:SetWordWrap(true) -- a narrow pane or a big text size wraps it; layoutHead makes the header as tall as it is
   -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
@@ -228,8 +230,8 @@ function UI.CreateMarketDetail(parent, mv)
     local base = item.vk and item.name or M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
     local rangeRecs = M.ItemRecords(db, item, startT, base, UI.state.char, mv.Extra())
     local day0 = M.Day0()
-    local rangePoints, priced = M.Series(H.History(item.key), rangeRecs, startT, day0, (db.candles or {})[item.key],
-      (db.weeks or {})[item.key])
+    local data = M.AHData(item, mv.ah, db, now) -- the prices, candles and history of the AH the page reads
+    local rangePoints, priced = M.Series(data.history, rangeRecs, startT, day0, data.candles, data.weeks)
     local points, recs, note = rangePoints, rangeRecs, nil
     if priced < 2 then
       -- A range with under two priced days (Today, say) draws no line. When the item's history has more, the chart
@@ -237,7 +239,7 @@ function UI.CreateMarketDetail(parent, mv)
       -- (FAL-396).
       local function series(from)
         recs = M.ItemRecords(db, item, from, base, UI.state.char, mv.Extra())
-        points, priced = M.Series(H.History(item.key), recs, from, day0, (db.candles or {})[item.key], (db.weeks or {})[item.key])
+        points, priced = M.Series(data.history, recs, from, day0, data.candles, data.weeks)
       end
       series(now - 7 * 86400)
       local span = L["Last 7 days: %s has under 2 priced days"]
@@ -289,7 +291,11 @@ function UI.CreateMarketDetail(parent, mv)
     spec.bars = { mode = "stack", ymin = 0, ymax = math.max(1, maxVol), pts = pts,
       labels = { tostring(math.max(1, maxVol)), "0" } }
 
-    if priced < 2 then
+    if priced < 2 and mv.ah == "blackwater" then
+      -- our Blackwater candles are the only history: none at all, or too few days to draw a line
+      spec.message = (#data.history == 0 and next(data.weeks or {}) == nil) and L["No Blackwater prices recorded for this item yet."]
+        or L["Only one day of Blackwater prices so far."]
+    elseif priced < 2 then
       spec.message = H.Available() and HINT or L["Auctionator price history is not available"]
       if H.Available() then
         local days = H.HistoryDays()
@@ -340,7 +346,7 @@ function UI.CreateMarketDetail(parent, mv)
       if ind.ref then
         local hist = M.ItemStats(M.ItemRecords(db, item, nil, base, UI.state.char, mv.Extra())).avgSell
         if hist then refs[#refs + 1] = { label = L["Hist"], v = hist, key = "green" }; extend(hist) end
-        local okV, mv14 = pcall(M.ValueOf, item.key)
+        local okV, mv14 = pcall(M.ValueOf, item.key, now, db, mv.ah)
         local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
         if mkt then refs[#refs + 1] = { label = L["Mkt"], v = mkt, key = "gold" }; extend(mkt) end
       end
@@ -377,8 +383,11 @@ function UI.CreateMarketDetail(parent, mv)
     return spec, rangePoints, rangeRecs
   end
 
-  local function valueText(v, minDays)
-    if not v or not v.value then return S.Color(L["Market value"], "muted") .. " " .. S.Color(L["not enough price data"], "dim") end
+  -- The market value line. At Blackwater it starts with the AH's name and ends with its cut and what the value nets after it.
+  local function valueText(v, minDays, ah)
+    local bw = ah == "blackwater"
+    local lead = bw and (S.Color(L["Blackwater"], "orange") .. "   ") or ""
+    if not v or not v.value then return lead .. S.Color(L["Market value"], "muted") .. " " .. S.Color(L["not enough price data"], "dim") end
     local parts = { S.Color(L["Market value"], "muted") .. " " .. S.Color(U.CoinsShort(v.value), "gold")
       .. (v.source == "median" and "" or S.Color(L[" (current price, %d/%d days of history)"]:format( v.days, minDays), "dim")) }
     if v.volatility then
@@ -386,7 +395,11 @@ function UI.CreateMarketDetail(parent, mv)
       parts[#parts + 1] = S.Color(L["Volatility"], "muted") .. " " .. S.Color(string.format("%.0f%% %s", v.volatility, word), col)
     end
     if v.volume then parts[#parts + 1] = S.Color(L["Volume"], "muted") .. " " .. L["%.0f/day"]:format(v.volume) end
-    return table.concat(parts, "   ")
+    if bw then
+      parts[#parts + 1] = S.Color(L["AH cut"], "muted") .. " " .. string.format("%.0f%%", U.Cut("blackwater") * 100)
+      parts[#parts + 1] = S.Color(L["After cut"], "muted") .. " " .. S.Color(U.CoinsShort(M.AfterCut(v.value, "blackwater")), "gold")
+    end
+    return lead .. table.concat(parts, "   ")
   end
 
   local function cell(i, label, value)
@@ -435,16 +448,17 @@ function UI.CreateMarketDetail(parent, mv)
     pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and L["Unpin"] or L["Pin"])
     local cur = price(item)
     local change = M.Change(points)
-    local trend = M.RangeChange(H.History(item.key), range(), startT)
-    -- no Auctionator price: the vendor price (FAL-475) before "no price"
-    local vendor = not (cur or change) and H.VendorPrice(item.itemID, item.link)
+    local trend = M.RangeChange(M.History(item.key, mv.ah, db), range(), startT)
+    -- no Auctionator price: the vendor price (FAL-475) before "no price" (not at Blackwater: a vendor price is no AH price)
+    local vendor = not (cur or change) and mv.ah ~= "blackwater" and H.VendorPrice(item.itemID, item.link)
     priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last))
-      or (vendor and S.Color(L["vendor %s"]:format(U.CoinsShort(vendor)), "dim")) or S.Color(L["no price"], "dim"))
+      or (vendor and S.Color(L["vendor %s"]:format(U.CoinsShort(vendor)), "dim"))
+      or S.Color(mv.ah == "blackwater" and L["no Blackwater price"] or L["no price"], "dim"))
     -- the Trend column's change (M.RangeChange): a dash, not a 0%, with nothing to compare (FAL-524)
     local col = trend and signedColor(trend.diff)
     local diff = col and S.Color((trend.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(trend.diff)), col) or ""
     changeFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "muted") .. "  " .. (diff ~= "" and diff .. "  " or "") .. changeText(trend))
-    valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
+    valueFS:SetText(valueText(M.ValueOf(sel, now, db, mv.ah), M.VALUE_MIN_DAYS, mv.ah))
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
     statFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "gold") .. "   " .. table.concat({
@@ -468,7 +482,7 @@ function UI.CreateMarketDetail(parent, mv)
     cell(1, L["Held"], held)
     cell(2, L["Avg buy"], St.avgBuy and U.CoinsShort(St.avgBuy))
     cell(3, L["Avg sell"], St.avgSell and U.CoinsShort(St.avgSell))
-    local IX = A.ItemStats.Stats(db, item, "all", now)
+    local IX = A.ItemStats.Stats(db, item, "all", now, mv.ah)
     local ex = IX.exposure
     local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (L["%.0f%% in %dh"]:format(IX.sellChance * 100, ex.horizon)
       .. (IX.confidence and (" (" .. U.ConfText(IX.confidence) .. ")") or "")) or nil

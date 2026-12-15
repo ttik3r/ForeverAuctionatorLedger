@@ -34,8 +34,8 @@ local function newer(r, best)
 end
 
 -- item = { itemID = n|nil, vk = version key|nil, name = name|nil }; startT nil = all time; now defaults to time().
-function IS.Compute(db, item, startT, now)
-  local recs = M.ItemRecords(db, item, startT, item.name)
+function IS.Compute(db, item, startT, now, ah)
+  local recs = M.ItemRecords(db, item, startT, item.name, nil, ah and M.ScopeAH(nil, ah) or nil)
   local S = { soldQty = 0, gross = 0, cut = 0, expired = 0, cancelled = 0, depositLost = 0, depositBack = 0,
     boughtQty = 0, spent = 0 }
   local lastSale, lastBuy
@@ -81,7 +81,7 @@ function IS.Compute(db, item, startT, now)
   S.sellThrough, S.lostDepositRate = fl.sellThrough, fl.lostDepositRate
   now = now or time()
   S.stop, S.stopEn = A.Results.StopOf(db, item, now)
-  S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = A.Util.AH(), vk = item.vk })
+  S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah or A.Util.AH(), vk = item.vk })
   S.sellChance = S.exposure.chance
   S.confidence = A.SellChance.Badge(S.exposure.confidence, S.exposure.scanOnly)
   S.hasTrades = S.soldQty > 0 or S.lostQty > 0 or S.boughtQty > 0
@@ -93,7 +93,7 @@ end
 -- way Market.RecMatches does: by version (vk) else item id, and records without an id by name. Returns
 -- { sold = fn(itemID, name, vk) -> units, lost = fn(itemID, name, vk) -> units }; vk is the item's version key, nil
 -- for the plain item (which counts no version's units).
-function IS.SoldLostByItem(db, startT)
+function IS.SoldLostByItem(db, startT, extra)
   db = A.Archive.View(db, startT)
   local Q = A.Query
   local byID, byName = {}, {} -- byName: records that carry no item id
@@ -112,8 +112,8 @@ function IS.SoldLostByItem(db, startT)
     end
     e[field] = e[field] + (r.qty or 0)
   end
-  for _, r in ipairs(Q.Filter(db.sales, { start = startT }, nil, nil)) do add(r, "sold") end
-  for _, r in ipairs(Q.Filter(db.failures, { start = startT }, nil, nil)) do add(r, "lost") end
+  for _, r in ipairs(Q.Filter(db.sales, { start = startT }, nil, nil, extra)) do add(r, "sold") end
+  for _, r in ipairs(Q.Filter(db.failures, { start = startT }, nil, nil, extra)) do add(r, "lost") end
   local function get(field)
     return function(itemID, name, vk)
       local a = itemID and byID[vk or itemID]
@@ -194,11 +194,13 @@ function IS.Invalidate() cache = {} end
 -- Cache key of an item: its version key for a random-suffix version, its id, else its name.
 function IS.ItemKey(item) return item.vk or (item.itemID and tostring(item.itemID)) or ("n:" .. tostring(item.name)) end
 
-function IS.Stats(db, item, period, now)
+-- ah ("faction" | "blackwater", nil = every AH): the Market page's AH switch (FAL-550) narrows the records, the sell chance
+-- and the scan speed to that AH.
+function IS.Stats(db, item, period, now, ah)
   -- the name is part of the key: Compute also matches records without an item id by name, so a call with the name
   -- and one without it can give different numbers
-  return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. tostring(item.name or "") .. "|" .. period, now, function()
-    return IS.Compute(db, item, IS.StartT(period, now), now)
+  return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. tostring(item.name or "") .. "|" .. period .. "|" .. tostring(ah), now, function()
+    return IS.Compute(db, item, IS.StartT(period, now), now, ah)
   end)
 end
 

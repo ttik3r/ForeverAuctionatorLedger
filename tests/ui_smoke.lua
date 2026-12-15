@@ -2202,6 +2202,46 @@ if itemRow and itemRow._pgData.itemID then -- FAL-321: the Market row's own menu
   PG.closeMenu()
   checkItemMenu(itemRow, "Market row", itemRow._pgData.itemID, { skipWatch = true })
 end
+if itemRow then -- FAL-550: the AH switch at the top of the Market list reads Blackwater instead of the faction AH
+  local db, key = A.DB.Get(), itemRow._pgData.key
+  local M, U = A.Market, A.Util
+  local day = M.DayOf(time())
+  local keptBW, keptWeeks, keptAH = db.candlesBW, db.weeksBW, A.UI.Settings().marketAH
+  db.candlesBW = { [key] = { [day - 1] = { o = 91000, h = 93000, l = 90000, c = 92000, n = 3, a = 10 },
+    [day] = { o = 92000, h = 99000, l = 91000, c = 97000, n = 3, a = 8 } } }
+  db.weeksBW = nil
+  mv:Select(key); tickSeconds(0.3)
+  local sw = mv.results.ahButtons
+  check(visible(sw.faction) and visible(sw.blackwater), "the Market list shows no faction AH / Blackwater switch")
+  check(mv.ah == "faction" and sw.faction.selected and not sw.blackwater.selected, "the switch starts on the faction AH")
+  click(sw.blackwater, "Market Blackwater switch"); tickSeconds(0.4); checkNoErrors("Market Blackwater switch")
+  check(mv.ah == "blackwater" and A.UI.Settings().marketAH == "blackwater", "the Blackwater pick was not saved in settings")
+  check(sw.blackwater.selected and not sw.faction.selected, "the switch does not show Blackwater as picked")
+  local row = rowWhere(function(d) return d.key == key end)
+  check(row and row.price:GetText() == U.CoinsShort(97000), "the item's row does not show its Blackwater price: " .. tostring(row and row.price:GetText()))
+  local tx = visibleTexts()
+  check(tx:find("AH cut", 1, true) and tx:find("15%", 1, true), "the detail does not show the Blackwater cut")
+  check(tx:find("9.7", 1, true), "the detail does not show the Blackwater price (9.7 gold)")
+  local other = rowWhere(function(d) return d.kind == "item" and d.key ~= key end)
+  check(tx:find("No Blackwater prices recorded for these items yet.", 1, true) or tx:find("Blackwater prices for 1 of", 1, true)
+    or tx:find("Blackwater prices for", 1, true), "the list does not say how many items have Blackwater prices")
+  if other then
+    local okey = other._pgData.key
+    check(other._pgData.noBlackwater and other.price:GetText() ~= U.CoinsShort(97000), "an item without Blackwater data is not marked")
+    click(other, "Market row without Blackwater data"); tickSeconds(0.4)
+    check(mv.sel == okey, "the row without Blackwater data was not selected")
+    tx = visibleTexts()
+    check(tx:find("no Blackwater price", 1, true) or tx:find("No Blackwater prices recorded for this item yet.", 1, true),
+      "an item without Blackwater data does not say so in the detail")
+    click(rowWhere(function(d) return d.key == key end), "Market row with Blackwater data"); tickSeconds(0.3)
+  end
+  click(sw.faction, "Market faction AH switch"); tickSeconds(0.4); checkNoErrors("Market faction switch")
+  check(mv.ah == "faction" and A.UI.Settings().marketAH == nil, "the faction AH pick did not clear the saved setting")
+  row = rowWhere(function(d) return d.key == key end)
+  check(row and row.price:GetText() ~= U.CoinsShort(97000), "the faction AH row still shows the Blackwater price")
+  db.candlesBW, db.weeksBW, A.UI.Settings().marketAH = keptBW, keptWeeks, keptAH
+  view:Refresh(); tickSeconds(0.3)
+end
 do -- an item whose name the client has not loaded is not put on the shopping list under its chat placeholder
   local realNameOf, n = A.Market.NameOf, #PG.chat
   A.Market.NameOf = function() return nil end
@@ -2492,7 +2532,8 @@ do
       if not d:find(c[2]) then bad = bad + 1 end
     end
     local now = time()
-    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now), A.Market.StartT(c[1], now), now)
+    -- the page's records: the AH its switch picked (FAL-550), as the detail counts them
+    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now, mv.Extra()), A.Market.StartT(c[1], now), now)
     check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0 and rows == #spec.points,
       "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows
       .. " off, chart " .. #spec.points .. ")")
@@ -12376,7 +12417,7 @@ do
     mv:SetGroup("all"); mv.cat, mv.sub, mv.fOwned, mv.fSold, mv.sortKey = nil, nil, false, false, nil
     mv.fQuality, mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax, mv.fUsable, mv.fExact = nil, nil, nil, nil, nil, false, false
     mv.pane = "groups"
-    for _, k in ipairs({ "marketCat", "marketSub", "marketOwned", "marketSold", "marketSort", "marketQuality", "marketReqMin", "marketReqMax",
+    for _, k in ipairs({ "marketCat", "marketSub", "marketOwned", "marketSold", "marketAH", "marketSort", "marketQuality", "marketReqMin", "marketReqMax",
       "marketIlvlMin", "marketIlvlMax", "marketUsable", "marketExact" }) do sset[k] = nil end
     mv:Refresh(); tickSeconds(0.2)
   end

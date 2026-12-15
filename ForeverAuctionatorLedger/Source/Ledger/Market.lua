@@ -634,6 +634,65 @@ function M.ValueOf(key, now, db, ah)
   return v
 end
 
+-- ## The Market page at one AH (FAL-550) ---------------------------------------------------------------------------
+-- The page shows your faction's AH (Auctionator's prices and history, our home candles) or Blackwater (only our
+-- Blackwater candles, and Auctionator's current price while it is the neutral one). ah = "blackwater" picks the
+-- second; anything else is the first.
+
+-- The daily prices of an item key at an AH, oldest first, as History.History gives them ({ day, t, low, high,
+-- available }). Blackwater's come from our candles of it: a day's low and high when the candle has several samples, else
+-- its one close. Days before fromDay are left out.
+function M.History(key, ah, db, fromDay)
+  if ah ~= "blackwater" then return A.History.History(key, fromDay) end
+  db, key = db or A.DB.Get(), tostring(key)
+  local out, candles = {}, (db.candlesBW or {})[key] or {}
+  for day, c in pairs(candles) do
+    if type(day) == "number" and c.c and (not fromDay or day >= fromDay) then
+      out[#out + 1] = { day = day, t = M.DayStart(day), low = c.l or c.c, high = c.h or c.c, available = c.a }
+    end
+  end
+  -- the weeks our older candles were rolled into (the chart draws them, so the Trend and Change follow): one point on
+  -- the week's first day, unless a day candle of that day is there
+  for ws, w in pairs((db.weeksBW or {})[key] or {}) do
+    if type(ws) == "number" and w.c and not candles[ws] and (not fromDay or ws >= fromDay) then
+      out[#out + 1] = { day = ws, t = M.DayStart(ws), low = w.l or w.c, high = w.h or w.c, available = w.a }
+    end
+  end
+  table.sort(out, function(a, b) return a.day < b.day end)
+  return out
+end
+
+-- extra (Query.Filter's: realm, AH, faction, tags) narrowed to the AH the Market page reads: Blackwater keeps only its
+-- records; your faction's AH keeps the picked AH filter and drops the Blackwater ones (records without an AH stay: they
+-- are unknown, not Blackwater). Returns a new table; extra is left as it was.
+function M.ScopeAH(extra, ah)
+  local x = {}
+  for k, v in pairs(extra or {}) do x[k] = v end
+  if ah == "blackwater" then
+    x.ah, x.faction = "blackwater", nil
+  else
+    if x.ah == "blackwater" then x.ah = nil end
+    local prev = x.tagMatch
+    x.tagMatch = function(r) return r.ah ~= "blackwater" and (not prev or prev(r)) end
+  end
+  return x
+end
+
+-- What the Market page draws of one item at an AH: { history (M.History), candles and weeks (our own, by day and by
+-- week, for M.Series), price (copper now, nil without one), age (days; nil unknown) }. item: a descriptor (key, itemID,
+-- kind). The price at Blackwater is DEDeals.PriceAt: Auctionator's while the neutral AH is open, else our latest close.
+function M.AHData(item, ah, db, now)
+  db = db or A.DB.Get()
+  local key = item.key
+  if ah == "blackwater" then
+    local price, age = A.DEDeals.PriceAt(key, "blackwater", db, now or time(), item)
+    return { history = M.History(key, ah, db), candles = (db.candlesBW or {})[key], weeks = (db.weeksBW or {})[key],
+      price = price, age = age }
+  end
+  return { history = M.History(key, ah, db), candles = (db.candles or {})[key], weeks = (db.weeks or {})[key],
+    price = A.History.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, key) }
+end
+
 -- Fair price of an item id in copper at an AH kind (nil = home), or nil: what stock value and crafts use.
 function M.FairPrice(itemID, now, ah)
   if not itemID then return nil end

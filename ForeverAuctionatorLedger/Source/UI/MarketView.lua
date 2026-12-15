@@ -5,7 +5,8 @@
 -- The layout is the same in Ledger and Goblinomics mode.
 -- The page state (search, group, category and quick filters, sort, selection) is saved in settings
 -- (marketQuery, marketGroup, marketCat, marketSub, marketQuality, marketReqMin/Max, marketIlvlMin/Max, marketUsable,
--- marketExact, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a rebuilt window opens as it was.
+-- marketExact, marketOwned, marketSold, marketSort, marketSortAsc, marketSel, marketAH), so a rebuilt window opens as it was.
+-- marketAH is the AH the page reads (nil: your faction's, "blackwater"): the switch at the top of the results list.
 -- Watch groups change only through A.Watch.
 local A = AHLedger
 local L = A.L
@@ -115,7 +116,10 @@ function UI.CreateMarketView(parent, ctx)
   local mv = { query = "", group = "all", sortAsc = false }
   local f = CreateFrame("Frame", nil, parent)
   mv.frame = f
-  function mv.Extra() return ctx and ctx.Extra and ctx.Extra() or nil end
+  -- The records the page counts: the page's filters, with the AH the switch picked (Market.ScopeAH). Blackwater counts the
+  -- Blackwater AH's records whatever the Ledger's own AH filter says; your faction's AH keeps that filter and leaves the
+  -- Blackwater records out, so Sold, Net, Avg sell and the markers never mix the two cuts.
+  function mv.Extra() return M.ScopeAH(ctx and ctx.Extra and ctx.Extra() or nil, mv.ah) end
 
   local s0 = A.DB.ready and settings() or {}
   mv.query = s0.marketQuery or ""
@@ -129,6 +133,7 @@ function UI.CreateMarketView(parent, ctx)
   mv.catOpen = {}     -- item classes open in the category tree (not saved)
   mv.sortKey, mv.sortAsc = s0.marketSort, s0.marketSortAsc == true
   if mv.sortKey == "vs" then mv.sortKey, s0.marketSort = nil, nil end -- the vs Market column is gone
+  mv.ah = s0.marketAH == "blackwater" and "blackwater" or "faction"
   mv.sel = s0.marketSel
 
   -- ## Panes ---------------------------------------------------------------------
@@ -425,12 +430,12 @@ function UI.CreateMarketView(parent, ctx)
 
   -- Price change over the page's range per item key ({ first, last, ... } or false), dropped when the price data moves
   -- (History.Stamp) or another range is picked.
-  local rangeChange, rangeStamp, rangeKey = {}, nil, nil
+  local rangeChange, rangeStamp, rangeKey, rangeAH = {}, nil, nil, nil
   local function changeOf(key)
     local stamp, range = A.History.Stamp(), UI.Range()
-    if stamp ~= rangeStamp or range ~= rangeKey then rangeChange, rangeStamp, rangeKey = {}, stamp, range end
+    if stamp ~= rangeStamp or range ~= rangeKey or mv.ah ~= rangeAH then rangeChange, rangeStamp, rangeKey, rangeAH = {}, stamp, range, mv.ah end
     local c = rangeChange[key]
-    if c == nil then c = M.RangeChange(H.History(key), range, M.StartT(range, time())) or false; rangeChange[key] = c end
+    if c == nil then c = M.RangeChange(M.History(key, mv.ah, A.DB.Get()), range, M.StartT(range, time())) or false; rangeChange[key] = c end
     return c or nil
   end
 
@@ -496,6 +501,16 @@ function UI.CreateMarketView(parent, ctx)
   function mv:SetGroup(id)
     self.group = id or "all"
     settings().marketGroup = self.group ~= "all" and self.group or nil
+    self:Refresh()
+  end
+
+  -- The AH the page reads (FAL-550): "faction" (yours) or "blackwater". The prices, the change, the cut and the history of
+  -- the list and the detail follow it, and so do the records behind Sold and Net. Not a filter: Clear filters leaves it.
+  function mv:SetAH(ah)
+    ah = ah == "blackwater" and "blackwater" or "faction"
+    if ah == self.ah then return end
+    self.ah = ah
+    settings().marketAH = ah == "blackwater" and ah or nil
     self:Refresh()
   end
 

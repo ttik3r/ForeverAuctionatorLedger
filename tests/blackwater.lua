@@ -214,4 +214,107 @@ return function(A, eq, fresh, NOW)
   eq(m.status, "warn", "flips trust: a resale price over twice the buy price is a warning"); eq(m.text:find("bait", 1, true), nil, "flips trust: not worded as bait")
   eq(m.text:find("check it sells", 1, true) ~= nil, true, "flips trust: says to check it sells")
   eq(f.rows[1].trust.level ~= "low", true, "flips trust: such a row is not hidden by default")
+  -- ## The Market page at one AH (FAL-550): Blackwater's history, price and value come from its own candles
+  do
+    fresh(); db = A.DB.Get()
+    local key, DD = "100", A.DEDeals
+    local item = { key = key, itemID = 100, kind = "item" }
+    db.candlesBW[key] = {
+      [today - 2] = { o = 5000, h = 5500, l = 4800, c = 5200, n = 3, a = 4 }, -- several samples: its own low and high
+      [today - 1] = { c = 6000, n = 1, a = 9 },                                 -- one sample: only its close
+    }
+    db.weeksBW[key] = { [today - 30] = { o = 4000, h = 4100, l = 3900, c = 4000, n = 5, a = 2 } }
+    db.candles[key] = { [today] = { c = 10000, n = 1, a = 20 } }
+    local h = M.History(key, "blackwater", db)
+    eq(#h, 3, "Blackwater history: one point per candle day, and the rolled-up week")
+    eq(h[1].day, today - 30, "Blackwater history: oldest first, the week on its first day")
+    eq(h[1].low, 3900, "Blackwater history: a week's low"); eq(h[1].high, 4100, "Blackwater history: a week's high")
+    eq(h[2].day, today - 2, "Blackwater history: then the day candles")
+    eq(h[2].low, 4800, "Blackwater history: a day's low"); eq(h[2].high, 5500, "Blackwater history: a day's high")
+    eq(h[3].low, 6000, "Blackwater history: a one-sample candle's close is its low"); eq(h[3].available, 9, "Blackwater history: listed units")
+    eq(h[3].t, M.DayStart(today - 1), "Blackwater history: the day's start")
+    eq(#M.History(key, "blackwater", db, today - 1), 1, "Blackwater history: from a day on, weeks before it left out")
+    -- a week whose first day also has a day candle is that candle's point only
+    db.candlesBW[key][today - 30] = { c = 4200, n = 1 }
+    eq(#M.History(key, "blackwater", db), 3, "Blackwater history: a week is not counted twice beside its day candle")
+    db.candlesBW[key][today - 30] = nil
+    eq(#M.History("999", "blackwater", db), 0, "Blackwater history: an item with no Blackwater candle has none")
+    -- the Trend over a range with only rolled-up weeks in it follows the chart
+    eq(M.RangeChange(h, "all", nil) ~= nil, true, "Blackwater Trend: all time reads the weeks too")
+    local kept = A.History.History
+    A.History.History = function() return { { day = today, t = NOW, low = 111, high = 222 } } end
+    eq(M.History(key, nil, db)[1].low, 111, "faction history stays Auctionator's, never the candles")
+    A.History.History = kept
+
+    local d = M.AHData(item, "blackwater", db, NOW)
+    eq(d.history[3].low, 6000, "AHData Blackwater: the candle history")
+    eq(d.candles, db.candlesBW[key], "AHData Blackwater: its candles")
+    eq(d.weeks, db.weeksBW[key], "AHData Blackwater: its weeks")
+    eq(d.price, 6000, "AHData Blackwater: the latest close while no neutral AH is open")
+    eq(d.age, 1, "AHData Blackwater: the close's age in days")
+    eq(M.AHData({ key = "999", itemID = 999, kind = "item" }, "blackwater", db, NOW).price, nil, "AHData Blackwater: no candle, no price")
+    local keptHome, keptNeutral = A.History.HomePrice, A.History.Neutral
+    A.History.HomePrice = function() return 9999 end
+    local f = M.AHData(item, "faction", db, NOW)
+    eq(f.price, 9999, "AHData faction: Auctionator's home price"); eq(f.candles, db.candles[key], "AHData faction: the home candles")
+    eq(f.weeks, db.weeks[key], "AHData faction: the home weeks")
+    A.History.HomePrice = keptHome
+
+    -- the Blackwater AH open: Auctionator's current price is the neutral one and wins over the last close
+    local keptCur, keptPBK = A.History.Current, A.History.PriceByKey
+    A.History.Neutral = function() return true end
+    A.History.Current = function() return 7777, true end
+    eq(M.AHData(item, "blackwater", db, NOW).price, 7777, "AHData Blackwater: Auctionator's price while the neutral AH is open")
+    A.History.Neutral, A.History.Current, A.History.PriceByKey = keptNeutral, keptCur, keptPBK
+  end
+  -- ## Sold, Net and purchases at one AH (FAL-550): the Market page counts the AH its switch picked
+  do
+    fresh(); db = A.DB.Get()
+    local item = { key = "100", itemID = 100, kind = "item", name = "I100" }
+    local function rec(list, ah, extra)
+      local r = { id = A.DB.NextId(), t = NOW - DAY, itemID = 100, itemName = "I100", qty = 1, char = "Hero", house = "R-A", ah = ah }
+      for k, v in pairs(extra) do r[k] = v end
+      db[list][#db[list] + 1] = r
+    end
+    rec("sales", "faction", { gross = 1000, cut = 50 })
+    rec("sales", nil, { gross = 3000, cut = 150 })               -- no AH recorded: unknown, kept at the faction AH
+    rec("sales", "blackwater", { gross = 2000, cut = 300 })
+    rec("purchases", "faction", { price = 400 })
+    rec("purchases", nil, { price = 600 })
+    rec("purchases", "blackwater", { price = 500 })
+    local function totals(ah, extra) return A.Query.Totals(db, "all", nil, NOW, M.ScopeAH(extra, ah)) end
+    local f, bw = totals("faction"), totals("blackwater")
+    eq(f.gross, 4000, "faction AH: Sold counts its sales and the unknown ones, not Blackwater's")
+    eq(f.cut, 200, "faction AH: the cut is the faction's 5%")
+    eq(f.spent, 1000, "faction AH: Purchases leave Blackwater's out")
+    eq(bw.gross, 2000, "Blackwater: Sold counts only its sales"); eq(bw.cut, 300, "Blackwater: the cut is its 15%")
+    eq(bw.spent, 500, "Blackwater: Purchases are the ones bought there")
+    local recs = M.ItemRecords(db, item, nil, "I100", nil, M.ScopeAH(nil, "blackwater"))
+    eq(#recs.sales, 1, "Blackwater item records: one sale"); eq(#recs.purchases, 1, "Blackwater item records: one purchase")
+    local fr = M.ItemRecords(db, item, nil, "I100", nil, M.ScopeAH(nil, "faction"))
+    eq(#fr.sales, 2, "faction item records: two sales"); eq(#fr.purchases, 2, "faction item records: two purchases")
+    local IS = A.ItemStats
+    eq(IS.Stats(db, item, "all", NOW, "blackwater").avgBuy, 500, "Stats at Blackwater: the average buy is Blackwater's")
+    eq(IS.Stats(db, item, "all", NOW, "faction").avgSell, 2000, "Stats at the faction AH: the average sell leaves Blackwater's out")
+    eq(IS.Stats(db, item, "all", NOW).soldQty, 3, "Stats without an AH count them all")
+    eq(IS.SoldLostByItem(db, nil, M.ScopeAH(nil, "blackwater")).sold(100, nil, nil), 1, "Sold before at Blackwater: its units only")
+    eq(IS.SoldLostByItem(db, nil, M.ScopeAH(nil, "faction")).sold(100, nil, nil), 2, "Sold before at the faction AH: Blackwater's left out")
+    -- the page's own filters stay: a tag test of the player's is kept beside the Blackwater exclusion
+    local only = M.ScopeAH({ tagMatch = function(r) return r.gross == 1000 end }, "faction")
+    eq(#M.ItemRecords(db, item, nil, "I100", nil, only).sales, 1, "the faction scope keeps the filter it was given")
+    eq(M.ScopeAH({ ah = "blackwater", faction = "Alliance" }, "faction").ah, nil, "the faction scope drops a Blackwater pick of the Filters menu")
+    eq(M.ScopeAH({ ah = "faction", faction = "Alliance" }, "blackwater").faction, nil, "the Blackwater scope drops the faction pick")
+
+    -- a purchase takes the AH the buy event saw
+    local keptAH = A.Util.AH
+    for _, kind in ipairs({ "blackwater", "faction" }) do
+      A.Util.AH = function() return kind end
+      A.Events.Dispatch("ITEM_PURCHASED", 100)
+      local r = A.Purchase.Record({ itemName = "I100", qty = 1, price = 700, t = time(), itemID = 100 })
+      eq(r.ah, kind, "a purchase carries the AH its buy event saw: " .. kind)
+    end
+    A.Util.AH = keptAH
+    eq(A.Purchase.Record({ itemName = "I100", qty = 1, price = 700, t = time() + 99999999, itemID = 100 }).ah, nil,
+      "a purchase with no buy event of its own has no AH recorded")
+  end
 end

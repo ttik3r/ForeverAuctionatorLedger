@@ -120,7 +120,8 @@ local function takeSnipe(db, itemID, t, unit)
   return s
 end
 
--- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional), link (optional)
+-- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional), link (optional), ah (optional:
+-- the AH of the buy; else the one the matching purchase event saw)
 function P.Record(info)
   local db = A.DB.Get()
   local ev, fits = findEvent(db, info)
@@ -129,6 +130,7 @@ function P.Record(info)
     unit = info.qty > 0 and math.floor(info.price / info.qty) or info.price,
     seller = info.seller, t = info.t,
     itemID = resolveID(ev, info),
+    ah = info.ah or (ev and ev.ah) or nil, -- the AH open when the buy went through (the event knows it; the mail comes later)
     mkt = info.mkt or (ev and fits and ev.mkt) or nil,
     link = info.link or (ev and fits and ev.link) or nil,
   }
@@ -154,7 +156,7 @@ local function onPurchaseEvent(event, arg)
   local list, now = A.DB.Get().pendingPurchase, time()
   local snipe = claimSnipe(id, now)
   local link = snipe and snipeLinks[snipe]
-  table.insert(list, { t = now, event = event, char = A.Util.Char(), itemID = id,
+  table.insert(list, { t = now, event = event, char = A.Util.Char(), itemID = id, ah = A.Util.AH(),
     mkt = A.Posting and A.Posting.Market(id, link), snipe = snipe, link = link })
   for i = #list, 1, -1 do
     if now - list[i].t > KEEP then table.remove(list, i) end
