@@ -7680,6 +7680,8 @@ do
         if ch then
           local cr, cg, cb = ch:GetVertexColor()
           check(cr and (cr + cg + cb) > 0.3, where .. ": the chevron is too dark to read")
+          check(ch._file == "Interface\\Buttons\\UI-SortArrow" and not ch._flipY and (ch._rot or 0) == 0,
+            where .. ": the chevron must be the sort arrow's own texture, unflipped and unrotated, which points down")
           check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
           check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
           check(dd.fs._justH == "CENTER" and math.abs((dd.fs:GetLeft() - dd:GetLeft()) - (dd:GetRight() - dd.fs:GetRight())) < 0.5,
@@ -10462,7 +10464,7 @@ do
       check(r1:IsShown() and r1.e.sub == t1 and r1.name:GetText():find(t1.label, 1, true) and r1.name:GetText():find("· " .. t1.count, 1, true)
         and r1.amount:GetText():find(CS(t1.total), 1, true), "the type group header lacks its type, units or subtotal")
       check(r1.chev:IsShown() and not r1.icon:IsShown() and r2.icon:IsShown() and not r2.chev:IsShown(), "sub-headers carry a chevron, items an icon")
-      check(r1.chev._rot == 0, "an open group's chevron should point down")
+      check(r1.chev._rot == 0 and not r1.chev._flipY, "an open group's chevron should point down")
       click(r1, "AH column first type group"); tickSeconds(0.1)
       local after = bc:Entries("ah")
       check(#after == nAll - #t1.items and not after[1].open, "closing a type group should hide its items")
