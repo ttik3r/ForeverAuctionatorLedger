@@ -8920,6 +8920,26 @@ do
   check(sv.page == "overview" and not visible(de.frame) and visible(sv.tiles[1]), "Overview should replace Disenchanting in the same row")
   click(sv.pageTabs.disenchanting, "Disenchanting page again"); tickSeconds(0.3)
   -- one (?) on the switch row, left of Pop out, with the picked helper's help (FAL-530)
+  -- FAL-541: the page tabs and the buttons share one row: (?), Disenchant helper, Pop out on the right, nothing overlapping,
+  -- and the content starts right under that row
+  do
+    local act, help, pop = hp.actionButton, hp.helpButton, hp.popButton
+    check(visible(act) and visible(help) and visible(pop), "the Services top row should show (?), Disenchant helper and Pop out")
+    check(help:GetRight() <= act:GetLeft() + 0.5 and act:GetRight() <= pop:GetLeft() + 0.5, "the buttons should read (?), Disenchant helper, Pop out")
+    local tabsRight = 0
+    for _, key in ipairs(sv.pages) do
+      local b = sv.pageTabs[key]
+      if visible(b) then
+        tabsRight = math.max(tabsRight, b:GetRight())
+        check(math.abs(b:GetTop() - pop:GetTop()) < 2, "page tab " .. key .. " should share Pop out's row")
+      end
+    end
+    if sv.pageDrop and visible(sv.pageDrop.frame) then tabsRight = sv.pageDrop.frame:GetRight() end
+    check(tabsRight <= help:GetLeft() + 0.5, "the page tabs should end before the (?), got " .. tabsRight .. " vs " .. help:GetLeft())
+    local drop = pop:GetBottom() - de.frame:GetTop()
+    check(drop >= -1 and drop <= 14, "the content should start right under the row, " .. drop .. " px below it")
+    check(hp.frame:GetTop() - pop:GetTop() < 2, "the row should be the top of the Services page")
+  end
   check(visible(hp.helpButton) and hp.helpButton:GetRight() <= hp.popButton:GetLeft() and math.abs(hp.helpButton:GetTop() - hp.popButton:GetTop()) < 2,
     "the Services (?) should sit on the top row, left of Pop out")
   check(helpTipOf(hp):find("Disenchants are kept for a year.", 1, true), "the Services (?) should show the Disenchanting help")

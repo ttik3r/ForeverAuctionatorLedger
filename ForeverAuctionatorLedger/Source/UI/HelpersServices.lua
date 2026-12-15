@@ -92,6 +92,7 @@ function UI.CreateServicesHelper(parent)
   local pageBar = CreateFrame("Frame", nil, f)
   pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   pageBar:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  obj.barInset = 0 -- room the tab keeps at the right of the row for its buttons (SetBarInset)
   pageBar:SetHeight(S.Compact("barH"))
   local function pageLabel(key)
     return key == "overview" and L["Overview"] or key == "disenchanting" and L["Disenchanting"] or Sv.PageLabel(key)
@@ -311,6 +312,16 @@ function UI.CreateServicesHelper(parent)
     return list
   end
   obj.services, obj.feed = services, feed
+
+  -- The tab's buttons share this row: keep w pixels at its right free of the tabs.
+  function obj:SetBarInset(w)
+    if w == self.barInset then return end
+    self.barInset = w
+    pageBar:ClearAllPoints()
+    pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    pageBar:SetPoint("RIGHT", f, "RIGHT", -w, 0)
+    placePages()
+  end
 
   function obj:Layout()
     placePages()

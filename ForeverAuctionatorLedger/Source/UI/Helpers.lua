@@ -54,12 +54,11 @@ function UI.CreateHelpersPage(parent)
   local f = CreateFrame("Frame", nil, parent)
   local page = { frame = f, instances = {}, hosts = {} }
 
-  -- The tab is the Services helper alone: its one row of pages (Overview ... Disenchanting) is drawn by the helper itself,
-  -- under this bar, whose (?) and Pop out act on the picked page.
-  local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(S.Compact("barH"))
+  -- The tab is the Services helper alone. Its one row of pages (Overview ... Disenchanting) is drawn by the helper itself
+  -- along the top; the buttons that act on the picked page sit at the right end of that same row, in the order (?),
+  -- the page's action (Disenchant helper), Pop out. The helper keeps its row clear of them (inst:SetBarInset), and when the
+  -- page tabs no longer fit beside them it falls back to its dropdown of pages.
+  local bar = f
   local function popKey() -- the window of the picked page: Disenchanting has its own, every other page opens in Services
     local inst = page.instances.services
     return inst and inst.page == "disenchanting" and "disenchanting" or "services", inst and inst.page
@@ -68,7 +67,7 @@ function UI.CreateHelpersPage(parent)
     local key, pg = popKey()
     UI.OpenHelperWindow(key, pg)
   end), 80)
-  pop:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+  pop:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   pop:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
     if tip then tip:Title(L["Pop out"]):Line(L["Open this page in its own window. It follows the range and character picked here."], nil, true):Show() end
@@ -77,7 +76,7 @@ function UI.CreateHelpersPage(parent)
   page.popButton = pop
   -- (?): the picked page's help, left of Pop out
   local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
-  help:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+  help:SetPoint("RIGHT", pop, "LEFT", -6, 0) -- moved left of the action when the page has one (syncAction)
   help:HookScript("OnEnter", function(self)
     local inst = page.instances.services
     local tip = inst and inst.helpSpec and S.Tip(self, "ANCHOR_BOTTOMLEFT")
@@ -85,13 +84,27 @@ function UI.CreateHelpersPage(parent)
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
-  -- The picked page's action button (Disenchanting: the Disenchant helper), left of the (?).
+  -- The picked page's action button (Disenchanting: the Disenchant helper), between the (?) and Pop out.
   local act
+  -- Keeps the helper's row of pages clear of the buttons: from the left edge of the leftmost one.
+  local function inset()
+    local inst = page.instances.services
+    if not (inst and inst.SetBarInset) then return end
+    local w = pop:GetWidth()
+    if help:IsShown() then w = w + 6 + help:GetWidth() end
+    if act and act:IsShown() then w = w + 6 + act:GetWidth() end
+    inst:SetBarInset(w + 6)
+  end
   local function syncAction(a)
-    if not a then if act then act:Hide() end return end
+    if not a then
+      if act then act:Hide() end
+      help:ClearAllPoints(); help:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+      inset()
+      return
+    end
     if not act then
       act = S.FitWidth(S.Button(bar, a.label, 80, "compact", a.click), 80)
-      act:SetPoint("RIGHT", help, "LEFT", -6, 0)
+      act:SetPoint("RIGHT", pop, "LEFT", -6, 0)
       act:HookScript("OnEnter", function(self)
         local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
         if tip and page.action and page.action.tip then page.action.tip(tip); tip:Show() end
@@ -101,11 +114,12 @@ function UI.CreateHelpersPage(parent)
     end
     page.action = a
     act:Show()
+    help:ClearAllPoints(); help:SetPoint("RIGHT", act, "LEFT", -6, 0)
+    inset()
   end
 
   local body = CreateFrame("Frame", nil, f)
-  body:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2 * S.Compact("gap"))
-  body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  body:SetAllPoints(f) -- the helper's own row of pages runs along the top of it
 
   function page:Instance(def)
     local inst = self.instances[def.key]
