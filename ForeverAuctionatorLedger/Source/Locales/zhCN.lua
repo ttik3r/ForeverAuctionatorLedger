@@ -665,6 +665,9 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["not enough data"] = "数据不足"
   -- Ledger/Plan.lua
   L["2 days"] = "2 天"
+  L["%d days"] = "%d 天"
+  L["%d-%d days"] = "%d-%d 天"
+  L["Over a quarter of the amount on this item, on purpose: it returns %d%% and sells at %.1fx the price paid. A plan has one such buy."] = "此物品超过金额的四分之一，是有意为之：回报 %d%%，售价为买入价的 %.1fx。一个计划只有一笔这样的买入。"
   L["Buy to resell"] = "买入转售"
   L["Craft and sell"] = "制造出售"
   L["Buy to disenchant"] = "买入分解"
@@ -3383,7 +3386,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Opens Settings > Goblinomics > Deals"] = "打开 设置 > Goblinomics > 好价"
   L["Profit = materials x sell chance - deposit - price"] = "利润 = 材料 x 售出几率 - 保证金 - 价格"
   L["Profit = sale x sell chance - deposit - materials"] = "利润 = 售价 x 售出几率 - 保证金 - 材料"
-  L["Quick 2d, Week 7d."] = "快速 2天，一周 7天。"
+  L["Quick: 2 days, up to 7 for slow sellers. Week: 7 days."] = "快速：2 天，慢销物品最多 7 天。一周：7 天。"
   L["Rank = profit x sell chance"] = "排名 = 利润 x 售出几率"
   L["Sale values are net of the %.0f%% AH cut; costs are what you pay."] = "售价为扣除 %.0f%% 拍卖行手续费后的净额；成本是你实际支付的。"
   L["Sale values are net of the AH cut; costs are what you pay."] = "售价为扣除拍卖行手续费后的净额；成本是你实际支付的。"

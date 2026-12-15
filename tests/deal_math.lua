@@ -262,7 +262,7 @@ return function(A, eq, fresh, NOW)
     de = deRows })
   local nDE = 0
   for _, a in ipairs(R.actions) do if a.kind == "de" then nDE = nDE + 1 end end
-  eq(nDE, 1, "pattern shared demand: of three disenchants into a material that sells 1 a day, one stays (got " .. nDE .. ")")
+  eq(nDE, 2, "pattern shared demand: of three disenchants into a material that sells 1 a day, the week holds two, not all three (got " .. nDE .. ")")
   -- a disenchant the plan leaves out (a vendor deal of the same item nets more) yields nothing: the next one sells the material
   R, of = plan({ canDE = true, prices = { ["47"] = { lows = rep(30000, 14), avail = fall47 } },
     de = deRows, vendor = { { key = "v471", itemID = 471, kind = "under", price = G, vendor = 5 * G, profit = 4 * G } } })

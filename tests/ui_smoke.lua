@@ -6032,7 +6032,7 @@ do
       if id and id >= 9101 and id <= 9109 then return steady end
       return qualityKept(key, ...)
     end
-    local prices = { 12000, 12000, 12000, 12000, 12000, 12000, 12000, 12000, 25000 }
+    local prices = { 12000, 12000, 12000, 12000, 12000, 12000, 12000, 12000, 28000 } -- the last one nets under 1g over the 7 days a unit-a-day pick gets (FAL-548)
     local count = 1
     SP.Compute = function()
       local rows = {}

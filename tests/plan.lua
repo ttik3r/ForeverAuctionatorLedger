@@ -342,6 +342,8 @@ return function(A, eq, fresh, NOW)
   local rich = market({ sell = 4 * G })
   local rm = { [731] = market({ sell = 6 * G }), [732] = rich, [733] = rich, [734] = rich, [735] = rich, [736] = rich,
     [737] = market({ flooded = true }), [738] = rich, [739] = rich }
+  local bigShare = P.BIG_SHARE
+  P.BIG_SHARE = 0 -- the cap itself here; the buy that may go over it is tested below (FAL-548)
   local why = P.Finish({ actions = {} }, { gold = 8 * G, cut = 0.05, hours = 48, minProfit = G, marketOf = function(id) return rm[id] end,
     picks = { pick(731, 24000), pick(732, 19000), pick(733, 19000), pick(734, 19000), pick(735, 19000), pick(736, 19000),
       pick(737), pick(738, 39000), pick(739, 30000) } })
@@ -361,6 +363,7 @@ return function(A, eq, fresh, NOW)
   local quarter = P.Build({ now = NOW, gold = 4 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } })
   eq(#quarter.steps, 0, "4g: over a quarter on the pick"); eq(quarter.rest[1] and quarter.rest[1].blocked, "share", "and says why")
   eq(#P.Build({ now = NOW, gold = 6 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } }).steps, 1, "6g: the pick fits its quarter")
+  P.BIG_SHARE = bigShare
 
   -- ## Concentration: at most P.MAX_SHARE of the amount on one item
   local spread = P.Build({ now = NOW, gold = 10 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
@@ -369,6 +372,71 @@ return function(A, eq, fresh, NOW)
   local fits = P.Build({ now = NOW, gold = 20 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
     crafts = { { recipeID = 27, itemID = 427, cost = G, canCraft = 0 } } })
   eq(#fits.steps, 1, "5g of a 20g amount is a quarter: funded")
+
+  -- ## FAL-548: the selling window of an item (P.Window), and the one buy that may go over the cap (P.Convinced)
+  do
+    eq(P.Window(market({ demand = 1 }), 48), 168, "1 sold a day (gear, a recipe): a week to sell")
+    eq(P.Window(market({ demand = 0.2 }), 48), 168, "slower still: never more than a week")
+    eq(P.Window(market({ demand = 2 }), 48), 96, "2 a day: the days the market takes 7 units, 4")
+    eq(P.Window(market({ demand = 3.5 }), 48), 48, "3.5 a day: 2 days")
+    eq(P.Window(market({ demand = 40 }), 48), 48, "bulk: 2 days, never less")
+    eq(P.Window(market({ demand = 40 }), 168), 168, "the Week setting is a week for every item")
+    eq(P.Window({ ok = true }, 48), 48, "no pace known: the setting's hours")
+    eq(P.WindowLabel(48), "2 days", "2 days"); eq(P.WindowLabel(168), "7 days", "7 days"); eq(P.WindowLabel(96), "4 days", "4 days")
+    eq(P.WindowRange({ { hours = 48 }, { hours = 48 }, {} }, 168), "2 days", "the summary names one window when the actions share it")
+    eq(P.WindowRange({ { hours = 168 }, { hours = 48 }, { hours = 96 } }, 48), "2-7 days", "and the range of a mix")
+    eq(P.WindowRange({ {} }, 168), "7 days", "no action with a window: the setting's")
+    -- the buy list reads each item's own window (m.hours, set where the market is built), the setting's hours without one
+    local wm, bm = market({ demand = 1 }), market({ demand = 40 })
+    wm.hours, bm.hours = 168, 48
+    local wins = { [861] = wm, [862] = bm, [863] = market({ demand = 1 }) }
+    local wb = P.FromBuys({ { itemID = 861, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 },
+      { itemID = 862, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 },
+      { itemID = 863, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
+      { stop = {}, cut = 0.05, hours = 48, marketOf = function(id) return wins[id] end, depositOf = function() return 1000 end })
+    eq(wb[1].hours .. "/" .. wb[2].hours .. "/" .. wb[3].hours, "168/48/48", "each buy carries its item's window; no m.hours: the setting's")
+    eq(wb[1].reposts, 7, "a 24 h post a day of its week"); eq(wb[2].reposts, 2, "and of its 2 days")
+    eq(wb[1].qty > wb[3].qty, true, "the week holds more units of the slow seller than 2 days do (" .. wb[1].qty .. " to " .. wb[3].qty .. ")")
+    near(wb[1].chance, DM.Sold(1, 7, wb[1].qty, 0) / wb[1].qty, "its chance is over its own week")
+    local pw = P.FromPicks({ pick(861, 2 * G), pick(862, 2 * G) }, { stop = {}, cut = 0.05, hours = 48, marketOf = function(id) return wins[id] end })
+    eq(pw[1].hours .. "/" .. pw[2].hours, "168/48", "picks too")
+    local cw = P.FromCrafts({ { recipeID = 7, itemID = 861, itemName = "Slow", cost = G, canCraft = 0 }, { recipeID = 8, itemID = 862, itemName = "Bulk", cost = G, canCraft = 0 } },
+      { stop = {}, cut = 0.05, hours = 48, batch = 5, marketOf = function(id) return wins[id] end })
+    eq(cw[1].hours .. "/" .. cw[2].hours, "168/48", "crafts too"); eq(cw[1].reposts, 7, "with the deposit of each day of the window")
+
+    -- a buy is convinced over the cap by its return, the gap between the price and the market's and a sure sale (its resale already weighs the price's volatility)
+    local function buyOf(o)
+      o = o or {}
+      local cost = o.cost or 26 * G
+      return { kind = o.kind or "buy", itemID = o.id or 1, gold = cost, cost = cost, slots = 1, profit = 0, net = o.net or cost * 0.35, ret = o.ret or 0.35,
+        chance = o.chance or 0.99, sale = o.sale or cost * 1.5, confidence = o.conf or "medium" }
+    end
+    eq(P.Convinced(buyOf()), true, "a 35% return, a resale 1.5 x the price, a sure sale")
+    eq(P.Convinced(buyOf({ ret = 0.2 })), false, "a return under P.BIG_RETURN is not")
+    eq(P.Convinced(buyOf({ sale = 26 * G * 1.2 })), false, "a resale under P.BIG_GAP x the price is not")
+    eq(P.Convinced(buyOf({ chance = 0.7 })), false, "a sale that may not happen is not")
+    eq(P.Convinced(buyOf({ kind = "craft" })), false, "a craft puts no gold on an item's resale: not")
+    eq(P.Convinced(buyOf({ kind = "de" })), false, "a disenchant has no next listing: not")
+    eq(P.Convinced(buyOf({ kind = "flips" })), true, "a flip is a buy to resell")
+    local cap = { gold = 100 * G, share = 25 * G, big = 50 * G }
+    local f = P.Fill({ buyOf({ id = 1 }), buyOf({ id = 2 }), buyOf({ id = 3, ret = 0.05 }), buyOf({ id = 4, cost = 60 * G }) }, cap)
+    eq(#f.steps, 1, "one over the cap"); eq(f.steps[1].itemID, 1, "the first in rank order that is convinced"); eq(f.steps[1].over, true, "marked, for the panel")
+    eq(f.rest[1].blocked .. f.rest[2].blocked .. f.rest[3].blocked, "shareshareshare", "the second convinced, the weak one and the one over half stay blocked")
+    eq(f.rest[1].over, nil, "only the one funded is marked")
+    local g = P.Fill({ buyOf({ id = 5 }) }, { gold = 100 * G, share = 25 * G })
+    eq(#g.steps, 0, "no caps.big: the cap holds"); eq(g.rest[1].blocked, "share", "as before")
+    local h = P.Fill({ buyOf({ id = 6, cost = 60 * G }), buyOf({ id = 7 }) }, { gold = 40 * G, share = 10 * G, big = 20 * G })
+    eq(h.rest[1].blocked, "gold", "over budget still comes first"); eq(h.rest[2].blocked, "share", "and 26g is over the 20g the exception allows")
+    -- through P.Build: a slow pick priced under its market, 6g of a 20g amount (a quarter is 5g)
+    local slowM = market({ demand = 1, sell = 10 * G }); slowM.hours = 168
+    local slowPlan = P.Build({ now = NOW, gold = 20 * G, cut = 0.05, hours = 48, marketOf = function() return slowM end,
+      picks = { pick(871, 6 * G), pick(872, 6 * G) } })
+    eq(#slowPlan.steps, 1, "the slow pick goes over its quarter"); eq(slowPlan.steps[1].over, true, "and says so"); eq(slowPlan.rest[1].blocked, "share", "the other one does not")
+    eq(slowPlan.caps.big, 10 * G, "half the amount at most"); eq(slowPlan.over == slowPlan.steps[1], true, "the result names it")
+    eq(P.Blocked(slowPlan), "share", "the rest is still over a quarter")
+    local tiny = P.Build({ now = NOW, gold = 10 * G, cut = 0.05, hours = 48, marketOf = function() return slowM end, picks = { pick(873, 6 * G) } })
+    eq(#tiny.steps, 0, "6g of 10g is over half the amount: no exception")
+  end
 
   -- ## Relist from mail
   fresh()
@@ -756,10 +824,17 @@ return function(A, eq, fresh, NOW)
   local q = plan({ planHorizon = nil })
   local wk = plan({ planHorizon = "week" })
   eq(wk.horizon, "week", "the result names its horizon"); eq(q.horizon, "quick", "quick by default")
-  eq(q.actions[1].qty, 2, "1 sold a day: 2 crafts pay within 2 days")
-  eq(wk.actions[1].qty > q.actions[1].qty, true, "a week sells more crafts (" .. q.actions[1].qty .. " to " .. wk.actions[1].qty .. ")")
-  eq(wk.actions[1].chance > q.actions[1].chance, true, "each at a better chance")
-  eq(wk.actions[1].net > q.actions[1].net, true, "so the expected net is higher")
+  eq(q.actions[1].hours, 168, "1 sold a day: Quick gives the item a week to sell (FAL-548)")
+  eq(q.actions[1].qty > 2, true, "so more than the 2 crafts that pay within 2 days"); eq(q.actions[1].qty, wk.actions[1].qty, "as many as Week does")
+  eq(q.actions[1].net, wk.actions[1].net, "at the same expected net")
+  -- 10 sold a day: Quick keeps 2 days; Week still takes a week
+  steady.demand = 10 / DM.MARKET_SHARE; A.Data.Changed()
+  db.settings.planHorizon = nil
+  local qb = plan({ planHorizon = nil })
+  local wkb = plan({ planHorizon = "week" })
+  eq(qb.actions[1].hours, 48, "a bulk item: 2 days under Quick"); eq(wkb.actions[1].hours, 168, "and a week under Week")
+  eq(wkb.actions[1].reposts, 7, "its deposit counts each day of that week"); eq(qb.actions[1].reposts, 2, "and of its 2 days")
+  steady.demand = 1 / DM.MARKET_SHARE; A.Data.Changed()
   db.settings.planHorizon = nil
 
   -- ## The amount: typed invest vs all the gold on hand
@@ -767,7 +842,7 @@ return function(A, eq, fresh, NOW)
   eq(rv.amount, 5000000, "default amount = all the gold on hand"); eq(rv.caps.gold, 5000000, "and it is the gold cap")
   local iv = plan({ planInvest = 300 })
   eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "the craft materials do not fit 300"); eq(#iv.rest, 1, "so it is over budget")
-  eq(iv.cheapest, 2 * G, "cheapest unfunded cost")
+  eq(iv.cheapest, q.actions[1].gold, "cheapest unfunded cost: the materials of the crafts of its week")
   db.settings.planInvest = nil
 
   -- ## Filters in P.Refresh (FAL-443): read from the settings on every refresh, with no new prices
