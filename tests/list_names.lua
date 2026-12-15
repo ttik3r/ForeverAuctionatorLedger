@@ -97,6 +97,7 @@ return function(A, eq, fresh, NOW)
     local data = {}
     local function count(n) local c = 0; for _, l in ipairs(data) do if l.name == n then c = c + 1 end end; return c end
     local function first(n) for i, l in ipairs(data) do if l.name == n then return i, l end end end
+    local failCreate, dropEntry
     local dm = {
       GetCount = function() return #data end,
       GetByIndex = function(_, i)
@@ -110,6 +111,8 @@ return function(A, eq, fresh, NOW)
       ConvertToSearchString = function(_, t) return t.searchString end,
       GetShoppingListItems = function(_, n) local _, l = first(n); assert(l, "List does not exist: " .. n); return { unpack(l.items) } end,
       CreateShoppingList = function(_, n, st)
+        if failCreate and failCreate(n, st) then error("boom") end
+        if dropEntry then st = { unpack(st) }; table.remove(st) end
         if first(n) then dm:Delete(n) end
         data[#data + 1] = { name = n, items = { unpack(st) } }
       end,
@@ -152,6 +155,38 @@ return function(A, eq, fresh, NOW)
     eq(count(N.VENDOR), 2, "in combat the duplicate waits")
     N.Tidy()
     eq(count(N.VENDOR), 1, "and goes at the next chance")
+
+    -- a create that fails (the list manager or the API raising) never costs a list: the originals stay, for a (FAL) list
+    -- and for the AH panel list the player fills by hand, and the player is told once
+    for _, name in ipairs({ N.VENDOR, N.PANEL }) do
+      while #data > 0 do table.remove(data) end
+      printed = {}; N.toldDupes = false
+      data[#data + 1] = { name = name, items = { "By hand", "Two" } }
+      data[#data + 1] = { name = name, items = { "Three" } }
+      failCreate = function() return true end
+      N.Tidy(); N.Tidy()
+      eq(count(name), 2, name .. ": the create failed, both originals stay")
+      local _, a = first(name)
+      eq(table.concat(a.items, ","), "By hand,Two", name .. ": untouched")
+      eq(count(name .. " (merging)"), 0, name .. ": no half-made copy")
+      eq(#printed, 1, name .. ": the player is told once")
+      -- the copy comes out short: the originals are left and the copy is not kept as the list
+      failCreate = nil; dropEntry = true
+      N.Tidy()
+      eq(count(name), 2, name .. ": a copy that lost an entry leaves the originals")
+      dropEntry = false
+      -- the final create fails after the originals went: the verified copy holds the entries, the next Tidy finishes
+      failCreate = function(n) return n == name end
+      N.Tidy()
+      eq(count(name), 0, name .. ": the originals are gone only once the copy is verified")
+      eq(count(name .. " (merging)"), 1, name .. ": and the verified copy is there")
+      failCreate = nil
+      N.Tidy()
+      eq(count(name), 1, name .. ": the next Tidy makes the list again")
+      local _, done = first(name)
+      eq(table.concat(done.items, ","), "By hand,Two,Three", name .. ": with every entry")
+      eq(count(name .. " (merging)"), 0, name .. ": and the copy is gone")
+    end
   end
 
   Auctionator.API, Auctionator.Shopping, A.Print = oldAPI, oldShopping, oldPrint

@@ -881,47 +881,57 @@ local function sameNamed(listName)
   return nil
 end
 
--- Leaves one list of the name: the entries of all of them (the first list's first, none twice) go on one list. Every
--- list of the name is deleted and the list created again from the merged entries (the one write that cannot leave a
--- second list behind), then read back; a list that comes back short is written once more. Nothing is done in combat,
--- and with opts.background not while the AH is open (creating a list makes Auctionator's Shopping tab search it).
+-- Leaves one list of the name: the entries of all of them (the first list's first, none twice) go on one list. The merged
+-- list is made first under "<name> (merging)" and read back; only when every entry is there are the lists of the name
+-- deleted, the list made again under the name (Auctionator has no rename), read back and found exactly once, and the
+-- "(merging)" copy deleted. A step that fails stops there: the lists of the name, or the verified "(merging)" copy, are
+-- still there (never none), and the next call picks the copy up (its entries join the merge). Nothing is done in
+-- combat, and with opts.background not while the AH is open (creating a list makes Auctionator's Shopping tab search it).
 -- Returns true (also when there was nothing to merge), nil and H.WAIT_AH to try later, or nil and a reason.
 function H.DedupeShoppingList(listName, opts)
   local n, all = sameNamed(listName)
-  if not n or n < 2 then return true end
+  if not n then return true end
+  local tmp = listName .. " (merging)"
+  local tn, tall = sameNamed(tmp)
+  tn, tall = tn or 0, tall or {}
+  if n < 2 and tn == 0 then return true end
   if (InCombatLockdown and InCombatLockdown()) or (type(opts) == "table" and opts.background and ahOpen()) then
     return nil, H.WAIT_AH
   end
   if not (canDeleteList() and H.CanCreateShoppingList()) then return nil, L["Auctionator cannot delete lists"] end
   local merged, seen = {}, {}
-  for _, items in ipairs(all) do
-    for _, str in ipairs(items) do
-      if not seen[str] then seen[str] = true; merged[#merged + 1] = str end
+  for _, group in ipairs({ all, tall }) do
+    for _, items in ipairs(group) do
+      for _, str in ipairs(items) do
+        if not seen[str] then seen[str] = true; merged[#merged + 1] = str end
+      end
     end
   end
-  local deleted, derr = 0, nil
-  for _ = 1, n do
-    local okD, e = pcall(deleteList, listName)
-    if not okD then derr = e; break end
-    deleted = deleted + 1
-  end
-  if deleted == 0 then return nil, reason("DeleteShoppingList", derr) end
-  local function write()
-    local okC, e = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, merged) end)
-    if not okC then return false, reason("CreateShoppingList", e) end
-    local okR, back = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
-    if not (okR and type(back) == "table") then return false, L["Auctionator could not read the list \"%s\""]:format(listName) end
+  -- makes the list (replacing the first of its name) and reads it back: nil and a reason unless every entry is there
+  local function write(name)
+    local okC, e = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, name, merged) end)
+    if not okC then return nil, reason("CreateShoppingList", e) end
+    local okR, back = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, name) end)
+    if not (okR and type(back) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(name) end
     local got = {}
     for _, str in ipairs(back) do got[str] = true end
     for _, str in ipairs(merged) do
-      if not got[str] then return false, L["Auctionator did not keep every entry of \"%s\""]:format(listName) end
+      if not got[str] then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(name) end
     end
     return true
   end
-  local ok, why = write()
-  if not ok then ok, why = write() end
+  local ok, why = write(tmp)
   if not ok then return nil, why end
-  if derr then return nil, reason("DeleteShoppingList", derr) end
+  for _ = 1, n do
+    local okD, e = pcall(deleteList, listName)
+    if not okD then return nil, reason("DeleteShoppingList", e) end
+  end
+  ok, why = write(listName)
+  if not ok then return nil, why end
+  local count = sameNamed(listName)
+  if count and count ~= 1 then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(listName) end
+  local left = sameNamed(tmp) or 0
+  for _ = 1, left do pcall(deleteList, tmp) end
   return true
 end
 
