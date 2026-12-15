@@ -11,8 +11,10 @@
 --                   rests on), pct (current / value), profit (per unit after the cut), volume (median listed per
 --                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
 --                   opts.limit (P.LIMIT). st: counts of why items dropped out:
---                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, notCheap, lowProfit, held, over,
---                   picked }; over: priced above opts.maxPrice, picked: rows before the limit.
+--                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, notCheap, lowProfit, held,
+--                   over, picked }; settled: cheap, but the previous day's low was already that low (a price that fell
+--                   and held, the new price: DealMath's held), over: priced above opts.maxPrice, picked: rows before
+--                   the limit.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
 --                   all read at it), qualityOf(key, now) -> DealMath.Quality result, currentOf(key), ageOf(itemID),
@@ -137,6 +139,7 @@ local function candidate(key, c)
   if not (q.volume and q.volume >= c.minVolume) then return nil, "lowVolume" end
   if current > q.price * c.pct then return nil, "notCheap" end
   if q.flooded then return nil, "flooded" end -- a cheap day with a wave of new listings: the dip is the new price
+  if q.held then return nil, "settled" end -- a low that held since yesterday is the new price: the usual lags behind
   local profit = A.Market.AfterCut(q.safe, nil, c.cut) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
   return { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price, profit = profit,
@@ -249,8 +252,8 @@ end
 
 function P.Compute(opts)
   opts = opts or {}
-  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0, lowProfit = 0,
-    held = 0, over = 0, picked = 0 }
+  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+    lowProfit = 0, held = 0, over = 0, picked = 0 }
   if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
   local maxP = opts.maxPrice
   local shared = next(opts) == nil or next(opts) == "maxPrice" and next(opts, "maxPrice") == nil

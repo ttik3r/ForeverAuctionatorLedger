@@ -35,8 +35,14 @@ out"), so an empty list says why it is empty.
   the price; a plain 14-day median keeps the old price for a week and calls the new one a dip.
 - **Safe price** `safe = price × e^(−RISK_Z × σ)`, `RISK_Z = 0.7`: the price a resale is planned at. The next days' low
   beat it in 70% of past dips.
+- **Fresh dip**: a low counts as a dip only when it is new. The previous priced day's low `prev` at least
+  `FRESH = 0.85` of the usual price means yesterday was normal and today fell; under it, the low has held for two scans
+  (`held`), and a price that moved down and stayed is the new price, even while the usual price, which lags a falling
+  market, still reads high. Auctionator keeps one low per day, not how many units sit at it, so a held low is the only
+  sign of a level that is not a lone listing.
 - **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
-  today's dip resells at `safe` (the dip is the one you bought).
+  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low resells like one you hold,
+  under today's lowest: resale must undercut that low, not reach the safe price.
 - **After the cut**: `sell − floor(sell × cut)`, the AH's own rounding (5% at a faction AH).
 
 ## Selling
@@ -76,8 +82,11 @@ An unsold unit is worth nothing at the horizon (the conservative reading) and co
 
 A screener: one item at a time, no portfolio. An item is picked when, in this order, it has a price, a fresh one
 (scanned today), enough days, a steady price (`σ < 0.5`), enough volume, today's price at or under the chosen share of
-`price`, no flood, and a profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason
-an item was left out.
+`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`), and a
+profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason an item was left out.
+
+A pick is a lead for a live Sniper scan, not a confirmed buy: Auctionator's one low per day does not say how many units
+sit at it, nor whether it is still listed.
 
 ## Disenchant, Vendor and Crafts
 
@@ -116,7 +125,8 @@ The deep advisor: what to do with an amount of gold.
 - **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts`; `ret = net / cost`.
 - **Candidates**: the last Sniper scan's buys, then the Sniper Recommended deals of items the current scan did not search
   (one unit at the price Auctionator saw, when the marginal rule says it pays; left out when ScanDiff saw it sold out
-  since; not checked live), crafts, disenchants and vendor deals.
+  since; not checked live: leads for a live Sniper scan, always low confidence, so a confidence floor hides them), crafts,
+  disenchants and vendor deals.
 - **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor). Below
   that is price noise or pennies.
 - **Rank**: actions that need no gold first, by net; then `net / gold / days`, the expected return per gold per day
@@ -149,6 +159,17 @@ better): old 0.274 (postings it gave 3% sold 73% of the time), new 0.157.
 
 **Floods**: dips lost money after the cut in 17–22% of cases at under 1.5× the usual listings, 25–29% at 1.5–3×, 37%
 over 3×.
+
+**Fresh dips** (FAL-546): 40 days of lows, each day's dips at or under 80% of the usual price (3,452 dips; the next
+day's low and the next 3 days' median are the outcome). 396 (11%) had a previous low under `FRESH` of the usual price:
+their low was still there the next day (within 10%) in 48%, against 36.5% of the others, and the resale at
+`min(safe, median of the next 3 days)` lost money after the cut in 29%, against 23.5%. Leaving them out takes the share of
+dips whose low persisted from 37.6% to 36.5% and the losers from 24.2% to 23.5%. At the Sniper's defaults (70%, 5 listed
+a day, 1g profit) only 183 dips remain, 31 of them held, 20 of those with a next day: too few to tell (persisted 38.3%
+before, 38.8% after). The effect is small because a held low usually becomes the usual price within 3 days, which the
+recency-weighted median already follows; the rule catches the days in between, when a falling price looks like a dip.
+On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
+picks 23 before, 12 after. Half of the old picks had already sat at their low the day before.
 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.

@@ -300,8 +300,9 @@ return function(A, eq, fresh, NOW)
   eq(byId[701].why:find("not checked live", 1, true) ~= nil, true, "the why says it was not checked live")
   eq(byId[701].why:find("3h ago", 1, true) ~= nil, true, "and when Auctionator saw it"); eq(byId[702].why:find("today", 1, true) ~= nil, true, "or today")
   eq(byId[701].whyEn:find("not checked live", 1, true) ~= nil, true, "the English why too")
-  eq(byId[701].confidence, "medium", "a steady market: medium, never high without a live check")
+  eq(byId[701].confidence, "low", "a steady market too: a pick is a lead for a live scan, low confidence")
   eq(P.FromPicks({ pick(707) }, pctx)[1].confidence, "low", "an unsteady market stays low")
+  eq(byId[701].why:find("Lead", 1, true) ~= nil, true, "the why calls it a lead")
   local pdrop = {}
   eq(#P.FromPicks({ pick(709, 29000) }, { cut = 0.05, hours = 48, counts = pdrop, marketOf = function() return deep end }), 0, "no unit pays: left out")
   eq(pdrop.dropped, 1, "and counted")
@@ -476,7 +477,8 @@ return function(A, eq, fresh, NOW)
   local LB = P.Build(lowBuy)
   eq(kindsOf(LB), "vendor", "High confidence: the vendor deal stands in for the hidden buy"); eq(LB.hidden, 1, "the buy is hidden")
   eq(LB.kinds.vendor, 1, "and the Vendor chip counts the vendor deal"); eq(LB.kinds.buy, nil, "the Buy chip counts none at that floor")
-  -- a Sniper hit the filters hide does not block the Recommended pick of its item (Medium+ hides the low-trust hit)
+  -- a Sniper hit the filters hide does not block the Recommended pick of its item (a pick is a lead: Medium+ hides it
+  -- too, with the low-trust hit)
   local hitAndPick = { now = NOW, gold = 1e9, slots = 99, cut = 0.05, hours = 48, marketOf = fm,
     buys = { { itemID = 711, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30, trustLevel = "low" } },
     picks = { pick(711) } }
@@ -484,8 +486,8 @@ return function(A, eq, fresh, NOW)
   eq(#HA.actions, 1, "no filter: one purchase of the item"); eq(HA.actions[1].source, "sniper", "the hit")
   hitAndPick.filters = P.Filters({ planRisk = "medium" })
   local HB = P.Build(hitAndPick)
-  eq(#HB.actions, 1, "Medium+: the low-trust hit is hidden"); eq(HB.actions[1].source, "picks", "and the pick of the item shows")
-  eq(HB.hidden, 1, "one hidden"); eq(HB.kinds.buy, 1, "the Buy chip counts the pick")
+  eq(#HB.actions, 0, "Medium+: the low-trust hit and the lead of the item are both hidden")
+  eq(HB.hidden, 2, "two hidden"); eq(HB.kinds.buy, nil, "the Buy chip counts none")
 
   -- ## Cooldowns (FAL-455): a ready cooldown of a known recipe with a profit is a craft of its best recipe on that character
   do

@@ -74,9 +74,23 @@ return function(A, eq, fresh, NOW)
   q = DM.QualityOf(hist(cat(rep(1000, 13), { 600 }), cat(rep(20, 13), { 100 })), nil, 600, 0, NOW)
   eq(q.flooded, true, "supply: today's listings 5x the usual is a flood")
   eq(DM.QualityOf(hist(cat(rep(1000, 13), { 600 })), nil, 600, 0, NOW).flooded, false, "supply: a cheap day at the usual depth is no flood")
+  -- a fresh dip: yesterday's low was near the usual price; a low that held for 2 scans is the new price
+  q = DM.QualityOf(hist(cat(rep(1000, 13), { 600 })), nil, 600, 0, NOW)
+  eq(q.prev, 1000, "fresh: the previous day's low"); eq(q.held, false, "fresh: yesterday's low at the usual price: the dip is new")
+  q = DM.QualityOf(hist(cat(rep(1000, 12), { 600, 600 })), nil, 600, 0, NOW)
+  eq(q.price, 1000, "held: two days at the lower level do not move the usual price yet")
+  eq(q.held, true, "held: the same low as yesterday's, far under the usual price: not a new dip")
+  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 900, 600 })), nil, 600, 0, NOW).held, false, "held: yesterday 10% under the usual is noise")
+  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 800, 600 })), nil, 600, 0, NOW).held, true, "held: yesterday already 20% under it")
+  eq(DM.QualityOf(hist(rep(1000, 14)), nil, 1000, 0, NOW).held, false, "held: a steady price never is")
+  eq(DM.QualityOf({ { day = today, low = 600, available = 20 } }, nil, 600, 0, NOW).held, false, "held: one day of data has no yesterday")
   q = { ok = true, safe = 900, current = 800, age = 0 }
   eq(DM.SellPrice(q, false), 799, "sell price: undercut today's lowest listing when it is under the safe price")
   eq(DM.SellPrice(q, true), 900, "sell price: a unit bought at the dip resells at the safe price")
+  q.held = true
+  eq(DM.SellPrice(q, true), 799, "sell price: a low that held since yesterday is no dip: resells under today's lowest listing")
+  q.age = 3
+  eq(DM.SellPrice(q, true), 900, "sell price: without a current price the safe price")
   eq(DM.SellPrice({ ok = false, safe = 900 }), nil, "sell price: none from untrusted data")
   eq(DM.Demand({ demand = 2 }, 3), 3, "demand: the faster of the market's and your own pace")
   eq(DM.Demand({ demand = 2 }, nil, 1.5), 3, "demand: an event's multiplier")
@@ -123,12 +137,14 @@ return function(A, eq, fresh, NOW)
     ["32"] = { lows = cat(spiky, { 600 }) },                       -- swings 3x day to day: the median is a coin toss
     ["33"] = { lows = cat(rep(1000, 13), { 600 }), avail = cat(rep(20, 13), { 100 }) }, -- cheap in a wave of listings
     ["34"] = { lows = cat(rep(1000, 13), { 600 }) },                 -- a real dip: the control
+    ["35"] = { lows = cat(rep(1000, 12), { 600, 600 }) },            -- fell yesterday and held a 2nd day: the new price
   })
   local by = picks()
   eq(by[31], nil, "pattern dip-is-new-price: a price that dropped and stayed is not a deal")
   eq(by[32], nil, "pattern volatile: a price that swings 3x day to day is not a deal")
   eq(by[33], nil, "pattern flooded: cheap because far more are listed than usual is not a deal")
   eq(by[34] ~= nil, true, "a cheap day at the usual depth and a steady price stays a pick")
+  eq(by[35], nil, "pattern held-dip: a lower level held for 2 days is the new price, not a deal")
   restore()
 
   -- ## Plan patterns, through Plan.Refresh with the game-side inputs
@@ -142,7 +158,7 @@ return function(A, eq, fresh, NOW)
     A.Data.Changed()
     local R = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 2000 * G,
       crafts = function() return o.crafts or {} end, buys = function() return o.buys or {} end,
-      de = function() return o.de or {} end, vendor = function() return o.vendor or {} end })
+      picks = function() return o.picks or {} end, de = function() return o.de or {} end, vendor = function() return o.vendor or {} end })
     undo()
     local of = {}
     for _, a in ipairs(R.actions) do of[a.itemID] = a end
@@ -156,6 +172,19 @@ return function(A, eq, fresh, NOW)
     return r
   end
   local dip = cat(rep(100000, 13), { 50000 }) -- 10g usual, 5g today
+
+  -- Pattern held dip: a pick resold at the usual price after the price had fallen the day before and stayed
+  local fallingAvail = { 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18, 16, 14 }
+  local function pickOf(id) return { itemID = id, itemName = "Pick" .. id, current = 50000 } end
+  R, of = plan({ prices = { ["36"] = { lows = dip, avail = fallingAvail } }, picks = { pickOf(36) } })
+  eq(of[36] ~= nil and of[36].source, "picks", "a fresh dip (yesterday at the usual price) is a pick in the plan")
+  eq(of[36] ~= nil and of[36].confidence, "low", "and a lead: low confidence, not checked live")
+  R, of = plan({ prices = { ["37"] = { lows = cat(rep(100000, 12), { 50000, 50000 }), avail = fallingAvail } }, picks = { pickOf(37) } })
+  eq(of[37], nil, "pattern held-dip: a pick whose low held since yesterday resells under that low, no profit: not in the plan")
+  R, of = plan({ prices = { ["38"] = { lows = cat(rep(100000, 12), { 50000, 50000 }), avail = fallingAvail } }, buys = { buyRow(38, 50000, 5) } })
+  eq(of[38], nil, "pattern held-dip: a live buy at a low that held since yesterday resells under it too: no profit, not in the plan")
+  R, of = plan({ prices = { ["39"] = { lows = dip, avail = fallingAvail } }, buys = { buyRow(39, 50000, 5) } })
+  eq(of[39] ~= nil, true, "a live buy at a fresh dip stays in the plan")
 
   -- Pattern pennies: a deal expected to make a few silver filled the plan
   local R, of = plan({ prices = {}, vendor = {

@@ -742,6 +742,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.lowVolume, L["%d under %s listed per day"], Picks.MinVolume(s))
     add(st.notCheap, L["%d above %s%% of the market value"], string.format("%.0f", Sn.DefaultPct() * 100))
     add(st.flooded, L["%d cheap only because far more are listed than usual"])
+    add(st.settled, L["%d already as cheap yesterday (the price fell and stayed)"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
     add(st.held, L["%d you already hold enough of (Targets)"])
     local hint = ""
