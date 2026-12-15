@@ -354,6 +354,23 @@ return function(A, eq, fresh, NOW)
   MB.Start({ itemID = 2589, qty = 10, max = 110 })
   eq(MB.Status().paused, false, "a new run starts running")
 
+  -- a pause during a search that finds nothing: the run ends "none", not paused, and Stop still ends it
+  reset()
+  MB.Start({ itemID = 2589, qty = 10, max = 110 })
+  MB.Pause()
+  rows[2589] = { { unitPrice = 150, quantity = 30 } }
+  commodityAnswer(2589)
+  eq(MB.Status().ended, "none", "an empty answer ends the run even while paused"); eq(MB.Status().paused, false, "and the hold goes with it")
+  eq(MB.Stop(), true, "Stop ends a run that found no more listings")
+  eq(MB.Status().ended, "stopped", "stopped")
+  held = #calls
+  eq((MB.Press()), false, "a stopped run: a press does nothing"); eq((MB.WheelPress(1)), false, "and neither does the wheel"); eq(#calls, held, "no AH call from either")
+  eq(MB.Stop(), false, "Stop twice does nothing the second time")
+  MB.Start({ itemID = 2589, qty = 10, max = 110 }); MB.Stop()
+  rows[2589] = { { unitPrice = 150, quantity = 30 } }
+  commodityAnswer(2589)
+  eq(MB.Status().ended, "stopped", "an answer that comes after Stop does not end the run as none")
+
   -- closing the AH keeps the count and drops the listings
   reset()
   MB.Start({ itemID = 2589, qty = 10, max = 110 })

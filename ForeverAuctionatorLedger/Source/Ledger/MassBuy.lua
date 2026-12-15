@@ -21,7 +21,7 @@
 --   Resume()         ends the hold and searches again at once (the click is the press the search needs), unless a purchase of
 --                    the run is out or a search is already waiting: the listings read before the hold are never bought from.
 --                    Nothing is bought: the purchase steps stay one press each
---   Stop()           ends the run; an unsent purchase of it is cancelled
+--   Stop()           ends the run (also one that found no more listings); an unsent purchase of it is cancelled
 --   Status()         { active, itemID, link, target, bought, spent, min, max, commodity, step ("search" | "buy" |
 --                    "confirm" | "waiting" | "sent" | "held" (late purchases cover what is left) | nil), next, quote,
 --                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), paused, note, bad } or { active = false }
@@ -250,10 +250,11 @@ function MB.Start(form)
 end
 
 function MB.Stop()
-  if not run or run.ended then return false end
+  -- a run that found no more listings ("none") is still live (a press searches again): Stop ends it for good
+  if not run or (run.ended and run.ended ~= "none") then return false end
   sync()
   dropInflight()
-  run.ended, run.note, run.bad, run.paused = "stopped", nil, nil, nil
+  run.ended, run.note, run.bad, run.paused, run.awaiting = "stopped", nil, nil, nil, nil -- a late answer must not end it as "none"
   fire("stopped")
   return true
 end
@@ -406,7 +407,7 @@ local function answered(itemID, commodity, itemKey)
   if not (r and r.awaiting and r.itemID == itemID) then return end
   r.awaiting, r.commodity, r.searchedAt = nil, commodity, now()
   r.listings = read(r, commodity, type(itemKey) == "table" and itemKey or r.key)
-  if free(r) > 0 and not MB.Next(r) then r.ended, r.note, r.bad = "none", nil, nil
+  if free(r) > 0 and not MB.Next(r) then r.ended, r.note, r.bad, r.paused = "none", nil, nil, nil -- no hold on an ended run
   else r.note, r.bad = nil, nil end
   fire("results")
 end

@@ -126,13 +126,23 @@ local function itemNamed(name)
   end
 end
 
+-- The newest search that names an item, kept per list of recent searches: the button asks on every show, hover and
+-- click, and each search term costs a Market search. A miss is kept a few seconds only (names load lazily).
+local lastKey, lastID, lastName, lastAt
+local MISS_KEEP = 5
+
 function IP.LastSearch()
   local H = A.History
   if not H then return nil end
-  for _, term in ipairs(H.RecentSearches()) do
+  local recents = H.RecentSearches()
+  local key = table.concat(recents, "\n")
+  local t = (GetTime or time)()
+  if key == lastKey and (lastID or t - lastAt < MISS_KEEP) then return lastID, lastName end
+  lastKey, lastID, lastName, lastAt = key, nil, nil, t
+  for _, term in ipairs(recents) do
     local name = searchName(term)
     local id = name and itemNamed(name)
-    if id then return id, name end
+    if id then lastID, lastName = id, name; break end
   end
-  return nil
+  return lastID, lastName
 end

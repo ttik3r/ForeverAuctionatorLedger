@@ -260,7 +260,8 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   stopBtn:SetScript("OnClick", function() MB.Stop(); msg = nil; pane:Render() end)
   pauseBtn:SetScript("OnClick", function() MB.Pause(); msg = nil; pane:Render() end)
   resumeBtn:SetScript("OnClick", function() local ok, why = MB.Resume(); say(ok, why); pane:Render() end)
-  newBtn:SetScript("OnClick", function() dismissed, msg = true, nil; pane:Render() end)
+  -- New run puts a finished run away; one that found no more listings is still live (a press searches again), so it ends
+  newBtn:SetScript("OnClick", function() MB.Stop(); dismissed, msg = true, nil; pane:Render() end)
 
   -- One step: the button, the key, the wheel. "ask": the Sniper's confirmation window.
   function pane:Press(fn)
@@ -292,6 +293,11 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   -- The item (and the quantity, when given) for a new run; the menu's Mass buy.
   function pane:Prefill(itemID, qty)
     if type(itemID) ~= "number" then return end
+    local st = MB.Status()
+    if st.itemID and not dismissed then
+      if st.active or st.ended == "none" then return end -- a run that can still buy keeps the order it started with
+      dismissed = true -- a finished run gives way to the new order
+    end
     setItem(itemID)
     if type(qty) == "number" and qty >= 1 then qtyBox:SetText(tostring(math.min(qty, MB.MAX_QTY))) end
     msg = nil
@@ -400,7 +406,8 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
     local ready = A.Sniper.Ready()
     local run = st.itemID ~= nil and not dismissed
     running = run
-    local locked = run and st.active
+    -- the order stays put while a run can still buy with it: Buy next uses it, also after "no more listings"
+    local locked = run and (st.active or st.ended == "none")
     for _, b in ipairs({ itemBox, qtyBox, maxBox, minBox }) do enable(b, not locked) end
     lastBtn:SetLocked(locked)
     look(run and st or nil)
@@ -467,7 +474,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
         r.price:SetText(U.CoinsShort(l.unit))
         r.qty:SetText(tostring(l.qty))
         local hit = false
-        if not st.ended and not st.paused then
+        if (st.step == "buy" or st.step == "confirm") and not st.paused then
           if takeIndex then hit = i == takeIndex else hit = take > 0; take = take - l.qty end
         end
         r.hl:SetShown(hit)

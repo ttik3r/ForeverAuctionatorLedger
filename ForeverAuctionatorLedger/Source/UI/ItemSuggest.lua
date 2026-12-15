@@ -55,7 +55,7 @@ function UI.ItemSuggest(edit, take)
   function sg:IsOpen() return dd:IsShown() end
 
   function sg:Close()
-    sg.selected, sg.hits = nil, {}
+    sg.selected, sg.arrowed, sg.hits = nil, nil, {}
     dd:Hide()
   end
 
@@ -72,7 +72,7 @@ function UI.ItemSuggest(edit, take)
     if n == 0 then return end
     local i = sg.selected
     if not i then i = step > 0 and 1 or n else i = (i - 1 + step) % n + 1 end
-    sg.selected = i
+    sg.selected, sg.arrowed = i, i -- the arrowed row is the one Enter takes; hovering only lights a row
     paint()
   end
 
@@ -106,7 +106,7 @@ function UI.ItemSuggest(edit, take)
   function sg:Refresh()
     local text = edit:GetText() or ""
     local hits = (text:find("|H", 1, true) or not edit:HasFocus()) and {} or IP.Suggest(text, UI.SUGGEST_ROWS)
-    sg.hits, sg.selected = hits, nil
+    sg.hits, sg.selected, sg.arrowed = hits, nil, nil
     if #hits == 0 then return sg:Close() end
     -- A full name the box already holds needs no list (it would lie over the boxes under it).
     local typed = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
@@ -136,7 +136,7 @@ function UI.ItemSuggest(edit, take)
   end)
   edit:HookScript("OnEnterPressed", function()
     sg.enterPicked = false
-    if sg:IsOpen() and sg.selected then sg.enterPicked = sg:Pick(sg.selected) end
+    if sg:IsOpen() and sg.arrowed then sg.enterPicked = sg:Pick(sg.arrowed) end
   end)
   edit:HookScript("OnEscapePressed", function() sg:Close() end)
   -- Focus leaves with the click on a row (the client may drop it before OnClick): the list stays while the mouse is on it.

@@ -84,6 +84,16 @@ return function(A, eq)
   recents = { ";weapons;0;0;0;0;0;0;0;0;0", "lin", "\"Wool Cloth\"" }
   id, term = IP.LastSearch()
   eq(id, 2592, "a search of a category or a part of a name is skipped for the newest one that names an item"); eq(term, "Wool Cloth", "with its text")
+  -- the button asks on every show, hover and click: the same recent searches are resolved once
+  local lookups, byName = 0, C_Item.GetItemIDForItemInfo
+  C_Item.GetItemIDForItemInfo = function(name) lookups = lookups + 1; return byName(name) end
+  recents = { "\"Linen Cloth\"", "\"Wool Cloth\"" }
+  IP.LastSearch(); local first = lookups
+  IP.LastSearch(); IP.LastSearch()
+  eq(first > 0 and lookups, first, "the same recent searches are not resolved again")
+  recents = { "\"Wool Cloth\"", "\"Linen Cloth\"" }
+  eq(IP.LastSearch(), 2592, "a new search is resolved")
+  C_Item.GetItemIDForItemInfo = byName
   recents = { "lin", ";weapons" }
   eq(IP.LastSearch(), nil, "no search names an item")
   Auctionator = { Shopping = { Recents = { GetAll = function() error("gone") end } } }

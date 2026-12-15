@@ -202,6 +202,14 @@ return {
     P.click(m.startBtn)
     P.eq(MB.Status().itemID, 6289, "Start orders the item that was shift-clicked, with Min 0 meaning no minimum")
     if m.stopBtn:IsVisible() then P.click(m.stopBtn) end -- the mock AH lists none of it: the run may have ended itself
+    if MB.Status().ended == "none" then
+      P.expect(not m.itemBox:IsEnabled() and not m.qtyBox:IsEnabled(), "a run with no more listings still holds its order: Buy next would use it")
+      P.click(m.newBtn)
+      P.eq(MB.Status().ended, "stopped", "New run ends a run that found no more listings")
+      local before = P.calls(nil, start + 1)
+      P.press("press the Mass buy key binding after New run", AHLedger_MassBuy)
+      P.eq(P.calls(nil, start + 1), before, "the key does nothing for the run New run ended")
+    end
     P.expect(not MB.Status().active, "the run is over")
     fresh(P, m)
     P.type(m.minBox, "")

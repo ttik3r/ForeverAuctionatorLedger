@@ -9910,6 +9910,8 @@ do
         "the first suggestion for 'linen' is not Linen Cloth with its price and icon: " .. tostring(sg.hits[1] and sg.hits[1].name) .. " / " .. tostring(first.price:GetText()))
       check(#sg.hits <= A.UI.SUGGEST_ROWS and sg.hits[2] and sg.rows[2]:IsVisible() and not (sg.rows[#sg.hits + 1] and sg.rows[#sg.hits + 1]:IsVisible()), "the list holds the wrong number of rows")
       check(m.itemBox:GetText() == "linen", "listing names changed what was typed")
+      sg.rows[2]:GetScript("OnEnter")(sg.rows[2]) -- the mouse rests on a row: it lights up, Enter does not take it
+      check(sg.selected == 2 and sg.arrowed == nil, "hovering a row counted as choosing it with the keys")
       PG.key("Enter")
       check(m.itemBox:GetText() == "linen" and not m.itemBox:HasFocus(), "Enter with no row chosen picked an item or kept the focus")
       tickSeconds(0.5); check(not sg:IsOpen(), "the suggestions stayed open after the box lost focus")
@@ -9987,8 +9989,27 @@ do
     check((m.state:GetText() or ""):find("Resume", 1, true), "the key gave no reason while paused: " .. tostring(m.state:GetText()))
     click(m.resumeBtn, "Mass buy Resume"); tickSeconds(1)
     check(searchesBefore == 2 and starts == startsBefore and m.buyBtn:IsVisible(), "Resume did not search again and buy nothing")
+    m:Prefill(15210, 3)
+    check(m.itemBox:GetText() == "Linen Cloth" and m.qtyBox:GetText() == "5" and MB.Status().itemID == 2589, "the menu's Mass buy rewrote the order of a run in progress")
     click(m.stopBtn, "Mass buy Stop"); tickSeconds(0.3)
     check(m.newBtn:IsVisible() and not MB.Status().active, "Stop did not end the run")
+    -- a run that found no more listings stays live until New run: its order is locked and a New run ends it for good
+    click(m.newBtn, "Mass buy New run (before the empty run)")
+    typeInto(m.maxBox, "1c", "Mass buy max")
+    click(m.startBtn, "Mass buy Start (nothing in range)"); tickSeconds(1)
+    check(MB.Status().ended == "none" and m.newBtn:IsVisible() and m.buyBtn:IsVisible(), "the empty run did not end as none with New run and Buy next")
+    check(not m.itemBox:IsEnabled() and not m.qtyBox:IsEnabled() and not m.maxBox:IsEnabled() and not m.minBox:IsEnabled() and not m.lastBtn:IsEnabled(), "the order of a run that found no more listings is editable while Buy next still uses it")
+    check(not m.lines[1].hl:IsShown(), "the table marks rows for a buy that is not next (a search is)")
+    m:Prefill(15210, 3)
+    check(m.itemBox:GetText() == "Linen Cloth" and MB.Status().itemID == 2589, "the menu's Mass buy rewrote the order of a live run")
+    click(m.newBtn, "Mass buy New run (after the empty run)"); tickSeconds(0.3)
+    check(not MB.Status().active and MB.Status().ended == "stopped" and m.startBtn:IsVisible(), "New run left the empty run live")
+    local searchesNone, startsNone = searchesBefore, starts
+    AHLedger_MassBuy(); m.frame:GetScript("OnMouseWheel")(m.frame, 1); tickSeconds(2)
+    check(searchesBefore == searchesNone and starts == startsNone, "the key or the wheel searched or bought for a run that New run ended")
+    m:Prefill(15210, 3)
+    check(m.itemBox:GetText() == "Raider Shortsword" and m.qtyBox:GetText() == "3", "the menu's Mass buy ignored a form with no run")
+    typeInto(m.itemBox, "", "Mass buy item (clear)")
     api.SendSearchQuery = realSearch
     api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase = realStart, realConfirm
     MB.Clear()
