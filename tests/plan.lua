@@ -685,11 +685,11 @@ return function(A, eq, fresh, NOW)
     eq(#other.actions, 1, "a stock that resells at the faction AH does not queue ahead of a flip selling at Blackwater")
   end
 
-  -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)
+  -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, listings dropping by 1 / MARKET_SHARE units a day, of which MARKET_SHARE are read as sales: 1 a day)
   fresh()
   local db, char = A.DB.Get(), A.Util.Char()
   local quality, steady = DM.Quality, { ok = true, days = 14, price = 3 * G, safe = 3 * G, sigma = 0, current = 3 * G + 1, age = 0,
-    volume = 20, listed = 0, demand = 1 }
+    volume = 20, listed = 0, demand = 1 / DM.MARKET_SHARE }
   DM.Quality = function(key) return key == "999" and { ok = true, days = 14, safe = 3 * G, sigma = 0, current = 3 * G + 1, age = 0, volume = 20 } or steady end
   local function plan(settings)
     for k, v in pairs(settings) do db.settings[k] = v end
@@ -745,12 +745,15 @@ return function(A, eq, fresh, NOW)
   end
   A.Data.Changed()
   local inp = P.Inputs(db, NOW, { char = char })
-  eq(inp.marketOf(302).demand, 1, "the market's pace when it is faster than yours")
+  near(inp.marketOf(302).demand, 1, "the market's pace (its drops times MARKET_SHARE) when it is faster than yours")
+  near(inp.marketOf(301).demand, 1, "the same for an item with no posting of yours")
+  near(P.UnitChance(inp.marketOf(301), 1, 48), DM.Marginal(1, 2, 1, 0), "the Plan's chance for one unit in 2 days runs on the discounted pace")
+  eq(P.UnitChance(inp.marketOf(301), 1, 48) < DM.Marginal(1 / DM.MARKET_SHARE, 2, 1, 0), true, "not on every drop of the listings")
   eq(inp.marketOf(302).own ~= nil, true, "your own sell chance of an item you sold")
   eq(inp.marketOf(301).own, nil, "no posting of yours: no own chance (no made-up prior)")
   near(DM.Market(DM.Quality("999"), inp.marketOf(302).own).demand, 3 / A.SellChance.WINDOW_DAYS, "no market pace: your own")
   eq(inp.marketOf(999).reason, "noDemand", "no pace at all: no demand known"); eq(inp.marketOf(999).ok, false, "so no deal")
-  eq(P.Inputs(db, NOW, { char = char, demandMult = 2 }).marketOf(302).demand, 2, "an event's multiplier scales the demand")
+  near(P.Inputs(db, NOW, { char = char, demandMult = 2 }).marketOf(302).demand, 2, "an event's multiplier scales the demand")
   eq((inp.depositOf(302) or 0) > 0, true, "your own deposit of the item prices the risk")
   DM.Quality = quality
 

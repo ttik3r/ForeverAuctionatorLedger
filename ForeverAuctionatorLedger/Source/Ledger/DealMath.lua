@@ -23,8 +23,8 @@
 --   SellPrice(q, buying) -> copper per unit before the AH cut, nil when q is not ok: buying = true for a unit bought at
 --       today's dip (the dip is yours: q.safe), else min(q.safe, today's current price) less UNDERCUT. A dip that is no
 --       longer new (q.held) is no dip: the unit resells under today's price like any other
---   Demand(q, ownPerDay, mult) -> units a day the market takes (max of the market's and your own pace, x mult for an
---       event), nil when neither is known
+--   Demand(q, ownPerDay, mult) -> units a day the market takes (max of MARKET_SHARE x the market's drops and your own
+--       pace, x mult for an event; your own pace counts sales and is not discounted), nil when neither is known
 --   DaysOfSupply(listed, demand) -> days the units listed last at that demand (math.huge without demand)
 --   Sold(demand, days, units, listed) -> units of `units` expected to sell within `days`: you undercut, so the
 --       demand reaches your units first, but each competing unit listed takes QUEUE_SHARE of a place in the queue:
@@ -50,6 +50,7 @@ DM.MAX_SIGMA = 0.5    -- log volatility from which a price is too noisy to plan 
 DM.RISK_Z = 0.7       -- the safe price is beaten by the next days' low in 70% of past dips
 DM.UNDERCUT = 1       -- copper under today's lowest listing
 DM.MIN_PAIRS = 2      -- consecutive-day pairs before the market's demand is read
+DM.MARKET_SHARE = 0.4 -- share of the market's listing drops read as sales (drops hold expirations and cancels too, FAL-549)
 DM.QUEUE_SHARE = 0.05 -- share of a queue place each competing listed unit takes
 DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
 DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
@@ -194,7 +195,7 @@ function DM.SellPrice(q, buying)
 end
 
 function DM.Demand(q, ownPerDay, mult)
-  local m = q and q.demand or 0
+  local m = (q and q.demand or 0) * DM.MARKET_SHARE
   local own = type(ownPerDay) == "number" and ownPerDay or 0
   local d = math.max(m, own)
   if d <= 0 then return nil end

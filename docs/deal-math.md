@@ -49,9 +49,13 @@ out"), so an empty list says why it is empty.
 
 - **Volume** = median units listed a day. Under `MIN_VOLUME = 5` the price error doubles, so a thin item needs sales of
   your own to be planned on.
-- **Demand** `D` (units a day the market clears) = the mean drop of the units listed between consecutive days, read
-  from `MIN_PAIRS = 2` pairs on; the larger of that and your own pace (sold in SellChance's window / its days). An
-  event can scale it (`demandMult`, off by default). No demand known means no deal.
+- **Demand** `D` (units a day the market clears) = `MARKET_SHARE = 0.4` × the mean drop of the units listed between
+  consecutive days, read from `MIN_PAIRS = 2` pairs on; the larger of that and your own pace (sold in SellChance's
+  window / its days; counted sales, so not discounted). A drop in the listings is a sale, but also an expired or
+  cancelled auction (the day's low is all Auctionator keeps), so reading every drop as a sale makes the market look
+  faster than it is: a market dropping 10 units a day takes 4 for the maths. Your own postings take over through
+  `OwnScale` (below): with many closed postings the chance is yours, whatever the share. An event can scale the result
+  (`demandMult`, off by default). No demand known means no deal.
 - **Days of supply** = `listed / D`, the sell-through measure of
   [days in inventory](https://en.wikipedia.org/wiki/Days_in_inventory), common AH-tool practice.
 - **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
@@ -157,6 +161,19 @@ volume under 5 a day 0.248 against 0.089–0.132.
 **Sell chance** on 342 closed postings, as a [Brier score](https://en.wikipedia.org/wiki/Brier_score) (lower is
 better): old 0.274 (postings it gave 3% sold 73% of the time), new 0.157.
 
+**Market demand** (`MARKET_SHARE`), on 191 closed postings of your own with price data the day before, one unit sold
+within the posting's 24 h against `Sold` for one unit at the full drop rate: of the 72 single-unit postings 78% sold
+and the full rate said 78% on average, but it said 98% for the 40 it rated at 90% or more, of which 85% sold, and for
+the 37 priced at 1.15× the day's low or more (a pick resells at its safe price, well over the dip) it said 74% where 62%
+sold. The share that fits best by log-likelihood, with a 95% bootstrap interval: 0.46 (0.20–0.78) over the single-unit
+postings, 0.30 (0.18–0.56) over those priced at 1.15× the low or more; Brier score at the full rate 0.294 and 0.402,
+at 0.5 0.286 and 0.347, at 0.4 0.291 and 0.335. 0.4 sits inside both intervals and a hair off the best Brier score of
+the first; the second is the case a pick is. Postings of stacks (118 of 190) sold 93% of their units against 74% said:
+your postings are items you know sell, so they say nothing against a discount, and a stack's units sell to one buyer,
+which the one-unit-at-a-time rule does not model; they are left out of the fit. On the Dec 14 scan (offline, Plan's
+buys from picks), the share of actions with a 2-day chance of 95% or more falls from 83% (19 of 23) to 36% (4 of 11) and
+the median chance from 0.99 to 0.94; 12 actions fewer are funded as the market takes fewer units.
+
 **Floods**: dips lost money after the cut in 17–22% of cases at under 1.5× the usual listings, 25–29% at 1.5–3×, 37%
 over 3×.
 
@@ -169,7 +186,7 @@ a day, 1g profit) only 183 dips remain, 31 of them held, 20 of those with a next
 before, 38.8% after). The effect is small because a held low usually becomes the usual price within 3 days, which the
 recency-weighted median already follows; the rule catches the days in between, when a falling price looks like a dip.
 On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
-picks 23 before, 12 after. Half of the old picks had already sat at their low the day before.
+picks 23 before, 12 after. Half of the old picks had already sat at their low on the previous scan.
 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.

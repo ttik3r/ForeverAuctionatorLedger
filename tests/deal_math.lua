@@ -92,9 +92,16 @@ return function(A, eq, fresh, NOW)
   q.age = 3
   eq(DM.SellPrice(q, true), 900, "sell price: without a current price the safe price")
   eq(DM.SellPrice({ ok = false, safe = 900 }), nil, "sell price: none from untrusted data")
-  eq(DM.Demand({ demand = 2 }, 3), 3, "demand: the faster of the market's and your own pace")
-  eq(DM.Demand({ demand = 2 }, nil, 1.5), 3, "demand: an event's multiplier")
+  -- the market's listing drops count expirations and cancels as sales (FAL-549): only DM.MARKET_SHARE of them is
+  -- taken as sales; your own pace is a count of your sales and is not discounted
+  eq(DM.MARKET_SHARE > 0 and DM.MARKET_SHARE < 1, true, "demand: the share of listing drops taken as sales is a fraction")
+  near(DM.Demand({ demand = 2 }, nil), 2 * DM.MARKET_SHARE, "demand: the market's pace is discounted")
+  eq(DM.Demand({ demand = 2 }, 3), 3, "demand: your own pace when it is faster than the discounted market's")
+  near(DM.Demand({ demand = 2 }, 2 * DM.MARKET_SHARE / 2), 2 * DM.MARKET_SHARE, "demand: the discounted market's when it is faster than yours")
+  near(DM.Demand({ demand = 2 }, 2 * DM.MARKET_SHARE + 0.1), 2 * DM.MARKET_SHARE + 0.1, "demand: your pace just over the discounted market's is not discounted itself")
+  near(DM.Demand({ demand = 2 }, nil, 1.5), 3 * DM.MARKET_SHARE, "demand: an event's multiplier")
   eq(DM.Demand({}, nil), nil, "demand: unknown without either")
+  eq(DM.Demand({}, 0.4), 0.4, "demand: your own pace alone")
   near(DM.Sold(1, 2, 1, 0), 1 - math.exp(-2), "selling: one unit at 1 a day sells within 2 days 86% of the time")
   eq(DM.Marginal(1, 2, 2, 0) < DM.Marginal(1, 2, 1, 0), true, "selling: each further unit sells less often")
   eq(DM.Marginal(1, 2, 1, 100) < DM.Marginal(1, 2, 1, 0), true, "selling: competing listings slow your units")
@@ -116,6 +123,25 @@ return function(A, eq, fresh, NOW)
   eq(DM.OwnScale(0.9, mk({ chance = 1, closed = 5000 }), 1), 1, "own: never above 1")
   eq(DM.OwnScale(0.5, mk({ sold = 4, closed = 6 }), 1), 0.5, "own: no chance of yours, the market's, whatever you sold")
   eq(DM.OwnScale(0.5, { listed = 0, own = { chance = 0.2, closed = 5 } }, 1), 0.5, "own: no market demand, p as given")
+  -- a market that drops 10 units a day reads as a sure sale for one unit in 2 days when every drop is a sale; the
+  -- discounted rate does not, and your closed postings take over from it (FAL-549)
+  do
+    local q = { ok = true, safe = 1000, current = 900, age = 0, demand = 10, listed = 30 }
+    local m = DM.Market(q, nil)
+    local undiscounted = DM.Sold(10, 2, 1, 30)
+    near(m.demand, 10 * DM.MARKET_SHARE, "market: the demand is the discounted drops")
+    eq(DM.Marginal(m.demand, 2, 1, m.listed) < undiscounted - 0.01, true, "market: one unit's 2-day chance is under the undiscounted one")
+    near(DM.OwnScale(DM.Marginal(m.demand, 2, 1, m.listed), m, 2), DM.Marginal(m.demand, 2, 1, m.listed), "market: no postings of yours, the discounted chance")
+    local mine = DM.Market(q, { chance = 0.3, sold = 30 * 10, closed = 5000, confidence = "high" })
+    eq(mine.demand, 10, "market: your own pace of 10 a day is over the discounted market's, and not discounted itself")
+    local own = { chance = 0.3, sold = 1, closed = 5000, confidence = "high" }
+    mine = DM.Market(q, own)
+    near(DM.OwnScale(DM.Marginal(mine.demand, 2, 1, mine.listed), mine, 2), 0.3, "market: with many postings of yours the one-unit chance is yours, whatever the share", 1e-3)
+    own = { chance = 0.3, sold = 1, closed = 5, confidence = "low" }
+    mine = DM.Market(q, own)
+    local p = DM.Marginal(mine.demand, 2, 1, mine.listed)
+    near(DM.OwnScale(p, mine, 2), p * (1 + 0.5 * (0.3 / p - 1)), "market: 5 postings of yours weigh half")
+  end
   -- the horizon: over 2 days at 1 a day the market's one-unit chance is Sold(1, 2, 1), not the 1-day one
   local two = DM.Sold(1, 2, 1, 0)
   near(DM.OwnScale(two, mk({ chance = 0.3, closed = 5 }), 2), two + 0.5 * (0.3 - two),
@@ -174,7 +200,7 @@ return function(A, eq, fresh, NOW)
   local dip = cat(rep(100000, 13), { 50000 }) -- 10g usual, 5g today
 
   -- Pattern held dip: a pick resold at the usual price after the price had fallen the day before and stayed
-  local fallingAvail = { 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18, 16, 14 }
+  local fallingAvail = { 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15 } -- 5 off the listings a day: 2 sold (MARKET_SHARE)
   local function pickOf(id) return { itemID = id, itemName = "Pick" .. id, current = 50000 } end
   R, of = plan({ prices = { ["36"] = { lows = dip, avail = fallingAvail } }, picks = { pickOf(36) } })
   eq(of[36] ~= nil and of[36].source, "picks", "a fresh dip (yesterday at the usual price) is a pick in the plan")
@@ -198,8 +224,8 @@ return function(A, eq, fresh, NOW)
   eq(of[43], nil, "pattern no-demand: no buy of an item the market takes none of")
   eq((R.noData or 0) >= 1, true, "and it is counted as not enough data")
 
-  -- Pattern beyond-demand: 30 units bought where the market takes 2 a day
-  local falling = { 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18, 16, 14 }
+  -- Pattern beyond-demand: 30 units bought where the market takes 2 a day (the listings drop by 5 a day, 40% of it read as sales)
+  local falling = { 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5 }
   R, of = plan({ prices = { ["44"] = { lows = dip, avail = falling } }, buys = { buyRow(44, 50000, 30) } })
   eq(of[44] ~= nil and of[44].qty >= 1 and of[44].qty <= 4, true,
     "pattern beyond-demand: buys stop near what the market takes in 2 days (got " .. tostring(of[44] and of[44].qty) .. ")")

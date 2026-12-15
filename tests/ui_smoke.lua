@@ -6025,7 +6025,7 @@ do
     local investKept, minKept = db.settings.planInvest, db.settings.planMinProfit
     local modKept = {}
     for _, k in ipairs({ "crafts", "disenchant", "vendor" }) do modKept[k] = M.On(k); M.Set(k, false) end
-    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
     DMq.Quality = function(key, ...)
       local id = tonumber(key)
       if id and id >= 9101 and id <= 9109 then return steady end
@@ -6126,7 +6126,7 @@ do
       invest = db.settings.planInvest, minP = db.settings.planMinProfit, off = db.settings.planKindsOff, risk = db.settings.planRisk }
     local modKept = {}
     for _, k in ipairs({ "crafts", "cooldowns", "crates", "recipes", "sniper" }) do modKept[k] = M.On(k); M.Set(k, true) end
-    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
     DMq.Quality = function(key, ...) if tonumber(key) == 9201 or tonumber(key) == 9203 then return steady end return kept.quality(key, ...) end
     local crateID
     for id in pairs(A.CrateData.CRATES) do if not crateID or id < crateID then crateID = id end end

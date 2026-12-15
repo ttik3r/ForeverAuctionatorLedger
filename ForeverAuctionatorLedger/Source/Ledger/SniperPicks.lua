@@ -12,7 +12,7 @@
 --                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
 --                   opts.limit (P.LIMIT). st: counts of why items dropped out:
 --                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, notCheap, lowProfit, held,
---                   over, picked }; settled: cheap, but the previous day's low was already that low (a price that fell
+--                   over, picked }; settled: cheap, but the previous scan's low was already that low (a price that fell
 --                   and held, the new price: DealMath's held), over: priced above opts.maxPrice, picked: rows before
 --                   the limit.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
@@ -139,7 +139,7 @@ local function candidate(key, c)
   if not (q.volume and q.volume >= c.minVolume) then return nil, "lowVolume" end
   if current > q.price * c.pct then return nil, "notCheap" end
   if q.flooded then return nil, "flooded" end -- a cheap day with a wave of new listings: the dip is the new price
-  if q.held then return nil, "settled" end -- a low that held since yesterday is the new price: the usual lags behind
+  if q.held then return nil, "settled" end -- a low that held since the previous scan is the new price: the usual lags behind
   local profit = A.Market.AfterCut(q.safe, nil, c.cut) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
   return { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price, profit = profit,
