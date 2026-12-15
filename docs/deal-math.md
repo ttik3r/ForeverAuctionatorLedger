@@ -142,9 +142,21 @@ The deep advisor: what to do with an amount of gold.
 - **Rank**: actions that need no gold first, then by `net`, the expected gain of one trade after its cost, ties by
   `ret`. Not `net / gold / day`: that puts a near-zero price first whatever it earns, because a return per gold
   is a ratio, and a trade costs a click however small it is. The return stays a floor (`MIN_RETURN`).
+- **Selling window**: an item sells within the days its market needs to take `WINDOW_UNITS = 7` units at its pace
+  `D` (units a day), `days = ceil(7 / D)`, from `WINDOW_MIN_DAYS = 2` (bulk: 3.5 a day or more) to
+  `WINDOW_MAX_DAYS = 7` (about a unit a day: gear, recipes). Every action reads its own item's window: the sell
+  chance of each unit (your own chance too), the deposits of its 24 h reposts and the days it holds the gold. One window
+  for all gave a slow item almost nothing in 2 days (a unit a day sells a unit with chance `1 − e^(−2)` at best, the next
+  with far less) and a bulk item a week it never needed. The Time setting keeps its meaning at the ends: Quick gives
+  each item its own window, Week gives every item 7 days. The summary names the windows of the steps ("2-7 days").
 - **Concentration**: at most `MAX_SHARE = 25%` of the amount on one item, a fixed cap in place of
   [Kelly sizing](https://en.wikipedia.org/wiki/Kelly_criterion), whose full stake overbets on estimated odds; see
-  [diversification](https://en.wikipedia.org/wiki/Diversification_(finance)).
+  [diversification](https://en.wikipedia.org/wiki/Diversification_(finance)). One action per plan may go over it,
+  up to `BIG_SHARE = 50%` of the amount on its item: the first, in rank order, that is a buy or a flip from a listing with
+  `ret ≥ BIG_RETURN = 30%`, a resale (before the cut) of `BIG_GAP = 1.4` times the price paid and a sell chance of
+  `BIG_CHANCE = 90%` or more. The gap stands for the next listing: once the cheap listing is gone the market's price is
+  where the others sit, so a price far under the market's safe price is a wide gap to the next listing. The detail panel
+  says why it is over the cap. Two or more would be a bet on estimates, so the rest stay under the cap.
 
 ## Backtests
 
@@ -207,6 +219,14 @@ days, a loss on some; the new one funded 3 buys.
 buys for 8.8g expected, 7 of them costing 10s or less (the first at 5 copper, a 24,975% return), each a search, a buy
 and a post. With a trade costing 50s and no purchase under 50s, it funds 2 buys for 3.9g expected, costing 3g and 6g;
 13 purchases are left out under the minimum cost and 15 fall under the return floor once the trade is paid.
+
+**Plan selling window and cap** (FAL-548), on a 200g amount (a quarter is 50g) from the same save, offline: with one
+window of 2 days the plan funded 3 buys for 5.9g expected, none of them slow sellers: the slow ones with a wide gap
+fell under the return floor. With the window of each item (7 days for the items that sell about a unit a day, 5 to 6
+for 1.2 to 1.7 a day, 2 for the 5 to 12 a day) it funds 5 buys for 36.6g expected, 110g in; the best one costs just
+over a quarter of the amount and goes over the cap on its own conviction (a 35% return, a resale 1.4 times the price).
+On the 25g amount the same 2 buys are funded (3g and 6g) for 4.7g, 3.9g before, and the 3 slow ones wait: over budget or
+over a quarter of it.
 
 **Disenchant, Vendor and Crafts**, on the same save: Disenchant 4,153 rows before, every one on a listing over a day old
 or untrusted materials; 3 after, none. Vendor under-price 2,862 rows, 90% on listings over a day old; 281 after, 2,581

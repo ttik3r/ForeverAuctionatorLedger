@@ -1,8 +1,8 @@
 -- The Plan page of Goblinomics (AHL-105, AHL-194): "I have this much gold, what do I do with it?" Mounted by the
 -- Goldmaking page as its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts, gear to disenchant and
 -- vendor deals ranked by expected net per trade and filled within the amount you type in Invest
--- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (2 days) or Week (7 days)
--- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
+-- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (each item's own window, 2 to 7 days)
+-- or Week (7 days for all) (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
 --   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
 --     actions whose expected net is less are left out) and, at the right end, the gold on hand and the (?) with the
@@ -272,6 +272,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     dWhy:SetText(a.why or "")
     items[#items + 1] = { k = "text", fs = dWhat }
     items[#items + 1] = { k = "text", fs = dWhy }
+    if m.over then para(S.Color(m.over, "orange")) end
     -- prices
     if #m.prices > 0 then
       head(A.L["Prices"])
@@ -620,7 +621,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       if listMsg then rows = {}; self.rows = rows end
     else
       local back = T.gold + T.net
-      local label = P.HORIZONS[horizon].label
+      local label = P.WindowRange(res.steps, P.Hours(horizon))
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))

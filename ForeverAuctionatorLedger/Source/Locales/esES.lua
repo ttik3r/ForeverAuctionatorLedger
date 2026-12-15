@@ -665,6 +665,9 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["not enough data"] = "no hay datos suficientes"
   -- Ledger/Plan.lua
   L["2 days"] = "2 días"
+  L["%d days"] = "%d días"
+  L["%d-%d days"] = "%d-%d días"
+  L["Over a quarter of the amount on this item, on purpose: it returns %d%% and sells at %.1fx the price paid. A plan has one such buy."] = "Más de un cuarto de la cantidad en este objeto, a propósito: rinde un %d%% y se vende a %.1fx el precio pagado. Un plan tiene una compra así."
   L["Buy to resell"] = "Revender"
   L["Craft and sell"] = "Fabricar"
   L["Buy to disenchant"] = "Desencantar"
@@ -3383,7 +3386,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Opens Settings > Goblinomics > Deals"] = "Abre Ajustes > Goblinomics > Ofertas"
   L["Profit = materials x sell chance - deposit - price"] = "Beneficio = materiales x prob. de venta - depósito - precio"
   L["Profit = sale x sell chance - deposit - materials"] = "Beneficio = venta x prob. de venta - depósito - materiales"
-  L["Quick 2d, Week 7d."] = "Rápido 2d, Semana 7d."
+  L["Quick: 2 days, up to 7 for slow sellers. Week: 7 days."] = "Rápido: 2 días, hasta 7 para lo que se vende despacio. Semana: 7 días."
   L["Rank = profit x sell chance"] = "Rango = beneficio x prob. de venta"
   L["Sale values are net of the %.0f%% AH cut; costs are what you pay."] = "Los valores de venta son netos de la comisión de la CS del %.0f%%; los costes son lo que pagas."
   L["Sale values are net of the AH cut; costs are what you pay."] = "Los valores de venta son netos de la comisión de la CS; los costes son lo que pagas."

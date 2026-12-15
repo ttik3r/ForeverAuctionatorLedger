@@ -665,6 +665,9 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["not enough data"] = "недостаточно данных"
   -- Ledger/Plan.lua
   L["2 days"] = "2 дн."
+  L["%d days"] = "%d дн."
+  L["%d-%d days"] = "%d-%d дн."
+  L["Over a quarter of the amount on this item, on purpose: it returns %d%% and sells at %.1fx the price paid. A plan has one such buy."] = "Больше четверти суммы на этом предмете, намеренно: доход %d%%, продажа по цене в %.1fx от уплаченной. В плане одна такая покупка."
   L["Buy to resell"] = "Купить и перепродать"
   L["Craft and sell"] = "Создать и продать"
   L["Buy to disenchant"] = "Купить и распылить"
@@ -3383,7 +3386,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Opens Settings > Goblinomics > Deals"] = "Открывает Настройки > Goblinomics > Сделки"
   L["Profit = materials x sell chance - deposit - price"] = "Прибыль = материалы x шанс продажи - залог - цена"
   L["Profit = sale x sell chance - deposit - materials"] = "Прибыль = продажа x шанс продажи - залог - материалы"
-  L["Quick 2d, Week 7d."] = "Быстро 2д, Неделя 7д."
+  L["Quick: 2 days, up to 7 for slow sellers. Week: 7 days."] = "Быстро: 2 дня, до 7 для медленных товаров. Неделя: 7 дней."
   L["Rank = profit x sell chance"] = "Ранг = прибыль x шанс продажи"
   L["Sale values are net of the %.0f%% AH cut; costs are what you pay."] = "Цены продажи — чистые, после комиссии аукциона %.0f%%; затраты — то, что вы платите."
   L["Sale values are net of the AH cut; costs are what you pay."] = "Цены продажи — чистые, после комиссии аукциона; затраты — то, что вы платите."

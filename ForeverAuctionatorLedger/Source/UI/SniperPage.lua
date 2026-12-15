@@ -1632,7 +1632,7 @@ function UI.CreateSniperPage(parent, ctx)
         } },
         { heading = L["Filters and settings"], rows = {
           { term = L["Invest"], text = L["the gold to plan (empty: all you hold)."] },
-          { term = L["Time"], text = L["Quick 2d, Week 7d."] },
+          { term = L["Time"], text = L["Quick: 2 days, up to 7 for slow sellers. Week: 7 days."] },
           { term = L["Left out"], text = L["under Min profit, under %s%% return or costing under %s."]:format(math.floor(P.MIN_RETURN * 100 + 0.5), U.CoinsShort(P.MIN_COST)) },
         } },
         { heading = L["Clicks"], rows = {

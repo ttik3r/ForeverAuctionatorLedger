@@ -390,8 +390,8 @@ return {
   },
   {
     name = "goblinomics-plan-deals",
-    title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, and caps one item at a quarter",
-    covers = { "fal-343-plan-deals", "fal-549-market-demand", "fal-547-plan-rank-per-trade" },
+    title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, gives each item its own window, and caps one item at a quarter bar one sure buy",
+    covers = { "fal-343-plan-deals", "fal-549-market-demand", "fal-547-plan-rank-per-trade", "fal-548-plan-selling-window" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -495,9 +495,10 @@ return {
       local rows = planRows(pv)
       P.expect(#rows > 0, "the Plan has a row to buy")
       for _, r in ipairs(rows) do
-        P.expect(r.itemID == ID.fast, "the Plan buys " .. tostring(r.itemName) .. ", not only the item the market takes fast")
+        P.expect(r.itemID == ID.fast or r.itemID == ID.slow, "the Plan buys " .. tostring(r.itemName) .. ", only what the market takes")
         P.expect(r.net >= 10000, "a row under 1g stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
+      -- FAL-548: each item sells within the days its market needs: 2 days for the one that sells 6 a day, 4 for 2 a day
       local quick = unitsOf(rows, ID.fast)
       P.expect(quick > 0 and quick <= DEMAND[ID.fast] * 2,
         "the Plan buys at most what sells in 2 days: " .. quick .. " against " .. DEMAND[ID.fast] * 2 .. " a day-pair")
@@ -508,7 +509,10 @@ return {
         end
       end
       P.expect(quick < firstListing[ID.fast].qty, "the Plan does not take the whole cheapest listing (" .. quick .. " of " .. firstListing[ID.fast].qty .. ")")
-      P.eq(unitsOf(rows, ID.slow), 0, "Heart of Fire stays out: two units make under 1g")
+      local slowQuick = unitsOf(rows, ID.slow)
+      P.expect(slowQuick > 0 and slowQuick <= DEMAND[ID.slow] * 4,
+        "Heart of Fire sells 2 a day, so it gets 4 days: " .. slowQuick .. " bought against " .. DEMAND[ID.slow] * 4)
+      P.see("back within 2-4 days", "the summary names the two windows")
       P.eq(unitsOf(rows, ID.cheap), 0, "Tender Wolf Meat stays out: the whole action costs under the minimum item cost")
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
@@ -549,16 +553,39 @@ return {
       P.see("more than a quarter of it on one item", "the summary names the quarter rule")
       P.look("plan nothing fits", { P.window() })
 
-      P.step("an amount of 30g funds what stays under a quarter, 7.5g")
+      P.step("an amount of 30g funds what stays under a quarter, 7.5g, and one sure buy may go to half")
       P.click("Week (7d)")
       P.type(pv.box.edit, "30g", { enter = true })
-      local funded, over = {}, {}
+      local funded, bigRows = {}, {}
       for _, r in ipairs(planRows(pv)) do
-        if r.step then funded[#funded + 1] = r else over[#over + 1] = r end
+        if r.step then funded[#funded + 1] = r end
+        if r.over then bigRows[#bigRows + 1] = r end
       end
       P.expect(#funded > 0, "some actions are funded")
+      -- FAL-548: one buy that returns 30% or more and sells at 1.4 times its price may put up to half of the amount on its item
+      P.eq(#bigRows, 1, "one action goes over a quarter of the amount")
       for _, r in ipairs(funded) do
-        P.expect(r.gold <= 75000, "a funded row puts " .. tostring(r.gold) .. " on " .. tostring(r.itemName) .. ", over a quarter of 30g")
+        local cap = r.over and 150000 or 75000
+        P.expect(r.gold <= cap, "a funded row puts " .. tostring(r.gold) .. " on " .. tostring(r.itemName) .. ", over its cap of 30g")
+      end
+      if bigRows[1] then
+        P.expect(bigRows[1].gold > 75000, "the exception is over a quarter of 30g: " .. tostring(bigRows[1].gold))
+        P.click(rowOf(P, pv.list, function(d) return d.over end))
+        P.see("on purpose", "the detail panel says why the row is over a quarter")
+        P.look("plan over a quarter row", { P.window() })
+        P.click(rowOf(P, pv.list, function(d) return d.over end))
+      end
+
+      P.step("an amount of 18g: the buy is over half of it, so the quarter holds and the actions over it are listed apart")
+      P.type(pv.box.edit, "18g", { enter = true })
+      local over = {}
+      for _, r in ipairs(planRows(pv)) do
+        P.expect(not r.over, "no exception when the buy is over half of the amount: " .. tostring(r.itemName))
+        if r.step then
+          P.expect(r.gold <= 45000, "a funded row puts " .. tostring(r.gold) .. " on " .. tostring(r.itemName) .. ", over a quarter of 18g")
+        else
+          over[#over + 1] = r
+        end
       end
       P.expect(#over > 0, "the actions over a quarter are listed apart")
       local found = false
