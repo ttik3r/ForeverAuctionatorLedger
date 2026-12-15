@@ -482,7 +482,7 @@ function UI.CreateMarketDetail(parent, mv)
     cell(1, L["Held"], held)
     cell(2, L["Avg buy"], St.avgBuy and U.CoinsShort(St.avgBuy))
     cell(3, L["Avg sell"], St.avgSell and U.CoinsShort(St.avgSell))
-    local IX = A.ItemStats.Stats(db, item, "all", now)
+    local IX = A.ItemStats.Stats(db, item, "all", now, mv.ah)
     local ex = IX.exposure
     local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (L["%.0f%% in %dh"]:format(IX.sellChance * 100, ex.horizon)
       .. (IX.confidence and (" (" .. U.ConfText(IX.confidence) .. ")") or "")) or nil

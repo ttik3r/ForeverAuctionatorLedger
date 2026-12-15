@@ -2532,7 +2532,8 @@ do
       if not d:find(c[2]) then bad = bad + 1 end
     end
     local now = time()
-    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now), A.Market.StartT(c[1], now), now)
+    -- the page's records: the AH its switch picked (FAL-550), as the detail counts them
+    local spec = A.Chart.GoldSpec(A.Query.Scoped(db, nil, now, mv.Extra()), A.Market.StartT(c[1], now), now)
     check(csv:find("^Date,In,Out,Net,Cumulative\n") and rows > 0 and bad == 0 and rows == #spec.points,
       "AH Gold Gains export at " .. c[1] .. " should date its rows as its chart buckets (" .. bad .. " of " .. rows
       .. " off, chart " .. #spec.points .. ")")

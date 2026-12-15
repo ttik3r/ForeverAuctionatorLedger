@@ -590,7 +590,7 @@ function UI.CreateMarketResults(parent, mv)
   local function filterOf(db, now, q)
     local spec, owned, sold = filterSpec(q), mv.fOwned, mv.fSold
     if not (spec or owned or sold) then return nil end
-    local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil) or nil
+    local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil, M.ScopeAH(nil, mv.ah)) or nil
     local byName = spec and spec.exact and { exact = spec.exact } or nil
     local budget = NAME_REQUEST_BUDGET
     local function hold(itemID)

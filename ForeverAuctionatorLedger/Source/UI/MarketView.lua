@@ -116,18 +116,10 @@ function UI.CreateMarketView(parent, ctx)
   local mv = { query = "", group = "all", sortAsc = false }
   local f = CreateFrame("Frame", nil, parent)
   mv.frame = f
-  -- The records the page counts: the page's filters, with the AH the switch picked. Blackwater counts the Blackwater AH's
-  -- records whatever the Ledger's own AH filter says; your faction's AH keeps that filter, except that Blackwater is not asked for.
-  function mv.Extra()
-    local x = ctx and ctx.Extra and ctx.Extra() or nil
-    if mv.ah == "blackwater" then
-      x = x or {}
-      x.ah, x.faction = "blackwater", nil
-    elseif x and x.ah == "blackwater" then
-      x.ah = nil
-    end
-    return x
-  end
+  -- The records the page counts: the page's filters, with the AH the switch picked (Market.ScopeAH). Blackwater counts the
+  -- Blackwater AH's records whatever the Ledger's own AH filter says; your faction's AH keeps that filter and leaves the
+  -- Blackwater records out, so Sold, Net, Avg sell and the markers never mix the two cuts.
+  function mv.Extra() return M.ScopeAH(ctx and ctx.Extra and ctx.Extra() or nil, mv.ah) end
 
   local s0 = A.DB.ready and settings() or {}
   mv.query = s0.marketQuery or ""
