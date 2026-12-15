@@ -10281,6 +10281,13 @@ do
         necklace:GetScript("OnEnter")(necklace)
         check(tipText():find("Soulbound", 1, true) and tipText():find("vendor", 1, true), "the soulbound row's tooltip says so: " .. tipText())
         GameTooltip:Hide()
+        -- a soulbound row without a vendor price is unpriced: its tooltip never falls back to the AH price
+        A.UI.ShowStashTooltip(necklace, "ANCHOR_RIGHT", { itemID = 5000, loc = "bags", count = 1, total = 0, bound = true,
+          vendor = true, wins = {}, chars = {} }, "Basalt Necklace",
+          { priceOf = function() return 98765 end, thenOf = function() return 98765 end }, {}, nil)
+        check(tipText():find("Soulbound", 1, true) and not tipText():find(plain(A.Util.CoinsShort(98765)), 1, true),
+          "a soulbound row without a vendor price shows no AH price: " .. tipText())
+        GameTooltip:Hide()
         check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
         local tot = plain(bc.total:GetText())
         check(tot:find("^Stash%s*%d") and not tot:find("cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: the value and the change, no after-the-cut note (every amount is after it): " .. tot)

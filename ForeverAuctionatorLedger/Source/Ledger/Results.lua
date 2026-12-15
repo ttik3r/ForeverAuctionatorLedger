@@ -222,7 +222,8 @@ end
 -- ## Aging stock -------------------------------------------------------------------------------------------
 
 -- Units held per item id for char (nil = every character not ignored): bags, bank, mail and open auctions. Second
--- result: the units of versions with a price of their own, { [itemID] = { [priceKey] = n } } (Inventory.Split).
+-- result: the units under a price key of their own, { [itemID] = { [priceKey] = n } }: versions with a price of their
+-- own and bound units (Inventory.SplitHeld).
 local function heldMap(db, char, now)
   local held, vers = {}, {}
   local I = A.Inventory
@@ -234,10 +235,10 @@ local function heldMap(db, char, now)
       v[key] = (v[key] or 0) + n
     end
   end
-  local function addAll(m, v) for id, n in pairs(m or {}) do I.Split(id, n, v and v[id], add) end end
+  local function addAll(m, v, b) for id, n in pairs(m or {}) do I.SplitHeld(id, n, v and v[id], b and b[id], add) end end
   for c, inv in pairs(db.inv or {}) do
     if (char and c == char) or (not char and not Q.IsIgnored(c)) then
-      for _, loc in ipairs(I.LOCS) do addAll(inv[loc], I.VersionsAt(inv, loc)) end
+      for _, loc in ipairs(I.LOCS) do addAll(inv[loc], I.VersionsAt(inv, loc), I.BoundAt(inv, loc)) end
     end
   end
   local listed, listedVers = I.ListedByChar(db, now, true)
@@ -257,21 +258,25 @@ end
 -- recorded crafts and loot of the item (sales use the oldest first, so what is left is the newest); units no
 -- record explains have no age (unknownQty). Random-suffix gear is priced per version: a lot at its link's, held units
 -- at the versions the snapshots hold, a loot record's own version first, else units without a version of their own
--- first. opts: { valueOf(key) (the item id, or a version's own price key: Market.PriceKey), priceFn (reagent
--- prices), nameOf }.
+-- first. Bound units (Inventory.BoundKey) are priced at vendorOf(itemID). opts: { valueOf(key) (the item id, or a
+-- version's own price key: Market.PriceKey), vendorOf(itemID), priceFn (reagent prices), nameOf }.
 -- Returns { rows = { { itemID, itemName, link, qty, cost, value (nil unpriced), age (oldest), sources } most
 -- gold first }, qty, cost, value, unpriced (rows without a price), buckets = { { label, days, qty, cost, value } },
 -- unknownQty }.
 function RS.Aging(db, char, now, extra, opts)
   opts = opts or {}
   local valueOf, nameOf = opts.valueOf or defaultValue(now), opts.nameOf or defaultName
+  local vendorOf = opts.vendorOf or defaultVendor
   local R = { rows = {}, qty = 0, cost = 0, value = 0, unpriced = 0, unknownQty = 0, buckets = {} }
   for i, d in ipairs(RS.AGE_BUCKETS) do R.buckets[i] = { label = d.label, days = d.days, qty = 0, cost = 0, value = 0 } end
   local byKey, values = {}, {}
-  -- A version without a price of its own has none, never the item id's.
+  -- A version without a price of its own has none, never the item id's; bound units have their vendor price.
   local function price(key)
     if not key then return nil end
-    if values[key] == nil then values[key] = valueOf(key) or false end
+    if values[key] == nil then
+      local bound = A.Inventory.BoundId(key)
+      if bound then values[key] = vendorOf(bound) or false else values[key] = valueOf(key) or false end
+    end
     return values[key] or nil
   end
   local search = extra and extra.search ~= "" and extra.search or nil

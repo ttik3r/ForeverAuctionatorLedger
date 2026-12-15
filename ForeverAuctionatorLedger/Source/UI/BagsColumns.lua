@@ -90,13 +90,13 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   if not shown then tip:Title(name or "?") end
   tip:Line(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), "gold")
   if it.bound then tip:Line(L["Soulbound"], "dim") end
-  -- bound units: their vendor price, now and at every window (Inventory.Storage)
+  -- bound units: their vendor price, now and at every window (Inventory.Storage); none without one, never the AH's
   local unit = it.bound and it.total > 0 and it.total / it.count or nil
-  local now, showPct = it.bound and unit or prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
+  local now, showPct = unit or not it.bound and prices.priceOf(it.itemID) or nil, not UI.Settings().bagsNoPct
   tip:Data(L["Price now"], now and U.CoinsShort(now) .. (it.vendor and GREY .. " " .. L["vendor"] .. "|r" or "") or "-")
   for _, d in ipairs(WINDOWS) do
-    local was, w = it.bound and unit or prices.thenOf(it.itemID, d), it.wins and it.wins[d]
-    local right = was and U.CoinsShort(was) or S.Color(L["no old price"], "dim")
+    local was, w = unit or not it.bound and prices.thenOf(it.itemID, d) or nil, it.wins and it.wins[d]
+    local right = was and U.CoinsShort(was) or it.bound and "-" or S.Color(L["no old price"], "dim")
     if w and w.before > 0 then
       local diff = w.now - w.before
       right = right .. "  " .. S.Color((diff > 0 and "+" or "") .. U.CoinsShort(diff) .. (showPct and " " .. A.Market.PctText(pctOf(w)) or ""),

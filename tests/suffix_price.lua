@@ -298,6 +298,24 @@ return function(A, eq, fresh, NOW)
   ag = aging()
   eq(ag.rows[1] and ag.rows[1].value, nil, "aging: an Owl without a price leaves the row unpriced, not at the item id's")
   eq(ag.unpriced, 1, "aging: the row counts as unpriced")
+  -- FAL-551: a worn Bear is soulbound; the recorder keeps versions for free units only, so the snapshot holds the Owl's
+  -- version and one bound unit. Capital and aging value the bound unit at the vendor price, uncut, never at the item
+  -- id's AH price (I.Split would have priced it as a plain unit)
+  values[GR_NONE] = 3000
+  I.Set(db0, CH, "bags", counts, NOW, { [ID] = { [GR_NONE] = 1 } }, { [ID] = 1 })
+  local function vendorOf(id) return id == ID and 500 or nil end
+  C = A.Capital.Compute(db0, nil, NOW, nil, { valueOf = valueOf, latestOf = valueOf, vendorOf = vendorOf,
+    costOf = function() return 100, "manual" end, nameOf = function() return "Knight's Legguards" end })
+  row = C.rows[1]
+  eq(row and row.held, 3, "Capital: the bound unit is still held")
+  eq(row and row.value, net(3000) + net(520) + 500, "Capital: the bound unit at the vendor price, uncut; the Owl and the plain one at theirs")
+  ag = A.Results.Aging(db0, nil, NOW, nil, { valueOf = valueOf, vendorOf = vendorOf, nameOf = function() return "Knight's Legguards" end })
+  eq(ag.value, 3000 + 520 + 500, "aging: the bound unit at the vendor price")
+  ag = A.Results.Aging(db0, nil, NOW, nil, { valueOf = valueOf, vendorOf = function() return nil end, nameOf = function() return "Knight's Legguards" end })
+  eq(ag.rows[1] and ag.rows[1].value, nil, "aging: a bound unit without a vendor price leaves the row unpriced, not at the AH price")
+  eq((I.Value(db0, CH, valueOf, NOW, nil, vendorOf)), 3000 + 520 + 500, "net worth: the same units at the same prices")
+  I.Set(db0, CH, "bags", counts, NOW, versions)
+  values[GR_NONE] = nil
   db0.loot = {}
 
   -- ## Flips: an open lot bought as a Bear is valued at the Bear's price

@@ -131,6 +131,22 @@ function I.Split(id, n, vers, fn, a, b)
   if n > 0 then fn(id, n, id, a, b) end
 end
 
+-- The price key of an item's bound units (I.SplitHeld): they are worth the vendor price, never an AH price.
+function I.BoundKey(id) return "bound:" .. id end
+
+-- The item id of a bound units' price key (I.BoundKey), nil for any other key.
+function I.BoundId(key) return type(key) == "string" and tonumber(key:match("^bound:(%d+)$")) or nil end
+
+-- Units of an item held in one place: the free units as I.Split, then its b bound units (I.BoundAt, capped at n) once
+-- under I.BoundKey(id). The snapshot's versions cover free units only, so a bound unit never takes a version's price
+-- nor the item id's.
+function I.SplitHeld(id, n, vers, b, fn, a, c)
+  if type(n) ~= "number" then return end
+  b = type(b) == "number" and math.min(b, n) or 0
+  if n > b then I.Split(id, n - b, vers, fn, a, c) end
+  if b > 0 then fn(I.BoundKey(id), b, id, a, c) end
+end
+
 -- Free general bag slots of a character at time t (Recorder/Inventory.R.FreeSlots); the Plan's bag cap.
 function I.SetFree(db, char, free, t)
   if not (db and char and type(free) == "number") then return end
@@ -221,18 +237,24 @@ end
 
 -- Value of one character's holdings: bags, bank, mail and open auctions at priceOf(key) (copper or nil), key the item
 -- id, or a version's own price key for the units of random-suffix gear (I.Split; a version without a price of its own
--- is unpriced); bound units (I.BoundAt) at vendorOf(itemID) (default I.VendorOf). classOf(itemID) -> classID (default
--- StatsMore.ClassOf). Returns value, unpriced (items without a price), parts = { mat, gear, cons, other } (copper per
--- category, summing to value).
+-- is unpriced); bound units (I.SplitHeld) at vendorOf(itemID) (default I.VendorOf). classOf(itemID) -> classID
+-- (default StatsMore.ClassOf). Returns value, unpriced (items without a price), parts = { mat, gear, cons, other }
+-- (copper per category, summing to value).
 function I.Value(db, char, priceOf, now, classOf, vendorOf)
   classOf = classOf or (A.StatsMore and A.StatsMore.ClassOf) or function() return nil end
   vendorOf = vendorOf or I.VendorOf
   local inv = db.inv and db.inv[char] or {}
   local listedAll, versAll = I.ListedByChar(db, now, true)
   local listed, listedVers = listedAll[char] or {}, versAll[char] or {}
-  local total, unpriced, cache, vcache, missed = 0, 0, {}, {}, false
+  local total, unpriced, cache, missed = 0, 0, {}, false
   local parts = { mat = 0, gear = 0, cons = 0, other = 0 }
-  local function credit(p, n, id)
+  local function add(key, n, id)
+    local p = cache[key]
+    if p == nil then
+      if I.BoundId(key) then p = vendorOf(id) else p = priceOf(key) end
+      p = p or false
+      cache[key] = p
+    end
     if p and p > 0 then
       local cat = I.Category(classOf(id))
       total = total + p * n
@@ -242,23 +264,9 @@ function I.Value(db, char, priceOf, now, classOf, vendorOf)
       unpriced = unpriced + 1
     end
   end
-  local function add(key, n, id)
-    local p = cache[key]
-    if p == nil then p = priceOf(key) or false; cache[key] = p end
-    credit(p, n, id)
-  end
   for _, loc in ipairs(I.LOCS) do
     local vers, bnd = I.VersionsAt(inv, loc) or {}, I.BoundAt(inv, loc) or {}
-    for id, n in pairs(inv[loc] or {}) do
-      local b = math.min(bnd[id] or 0, n)
-      missed = false
-      if n > b then I.Split(id, n - b, vers[id], add) end
-      if b > 0 then
-        local p = vcache[id]
-        if p == nil then p = vendorOf(id) or false; vcache[id] = p end
-        credit(p, b, id)
-      end
-    end
+    for id, n in pairs(inv[loc] or {}) do missed = false; I.SplitHeld(id, n, vers[id], bnd[id], add) end
   end
   for id, n in pairs(listed) do missed = false; I.Split(id, n, listedVers[id], add) end
   return total, unpriced, parts
