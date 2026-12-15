@@ -29,6 +29,19 @@ function Ids.overlays(top, other)
   return (top:GetFrameLevel() or 0) > (other:GetFrameLevel() or 0)
 end
 
+local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+
+-- Is control `top` drawn in a higher strata than `other`, under a frame that sets it and takes the mouse: a popover
+-- hung under a control of the page (the item name suggestions under an edit box) rather than a child of the window?
+-- The WoW client draws a higher strata over a lower one whatever their frames' parents, so it covers by design.
+function Ids.overlaysByStrata(top, other)
+  if not top or not other then return false end
+  if (STRATA[top:GetFrameStrata()] or 0) <= (STRATA[other:GetFrameStrata()] or 0) then return false end
+  local f = top
+  while f and not rawget(f, "_strata") do f = f._parent end
+  return f ~= nil and f._mouse == true
+end
+
 function Ids.effectiveAlpha(f)
   local a = 1
   while f do a = a * (f._alpha or 1); f = f._parent end
