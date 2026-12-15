@@ -4,7 +4,8 @@
 -- (settings.tooltip.lines) and is followed as set; by default only the verdict shows with no key held, the market lines wait
 -- for Shift and the crafting lines for Alt (FAL-537). Every row is a label left and a value right.
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom. A mob's tooltip gets a Ledger block of its
--- own, the mob lines (unit = true in T.LINES), from your loot of it.
+-- own, the mob lines (unit = "mob" in T.LINES), from your loot of it, and a herb or ore node's the node lines (unit =
+-- "node"), from your gathers of it.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
 -- (Apache-2.0, Anahkas); no code is copied.
 local A = AHLedger
@@ -94,12 +95,19 @@ T.LINES = {
     help = L["The profit of one craft, and how many crafts pay back the recipe."], def = "alt" },
   { key = "crate", group = "recipes", label = L["Crates and writs: cheapest fill, gold per Favor or rep"],
     help = L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."], def = "alt" },
-  -- mobs: unit tooltips (unit = true), from your own loot (Farming.OwnMob); the item tooltip skips them
-  { key = "mobWorth", group = "mobs", unit = true, label = L["Mobs: what a kill is worth and its best drops"],
+  -- mobs and nodes: tooltips of a unit (unit = "mob", from your own loot, Farming.OwnMob) or of a world object (unit =
+  -- "node", from your gathers, Farming.OwnNode); the item tooltip skips them, and so does each of the two for the other
+  { key = "mobWorth", group = "mobs", unit = "mob", label = L["Mobs: what a kill is worth and its best drops"],
     help = L["On a mob you looted: a kill's average worth (items at today's value, coin and skins) and its best looted drops."],
     def = "always" },
-  { key = "mobMore", group = "mobs", unit = true, label = L["Mobs: more drops, coin and skinning"],
-    help = L["More of the mob's drops, the coin a kill gave, and what skinning it gave."], def = "shift" },
+  { key = "mobMore", group = "mobs", unit = "mob", label = L["Mobs: more drops and coin a kill"],
+    help = L["More of the mob's drops, and the coin a kill gave."], def = "shift" },
+  { key = "mobSkin", group = "mobs", unit = "mob", label = L["Mobs: what skinning gives"],
+    help = L["On a mob you skinned: what skinning a corpse gave on average, and the skins worth the most."], def = "always" },
+  { key = "nodeHerb", group = "mobs", unit = "node", label = L["Herb nodes: what a gather gives"],
+    help = L["On a herb node you gathered: what a gather gave on average, and the items worth the most."], def = "always" },
+  { key = "nodeOre", group = "mobs", unit = "node", label = L["Mining nodes: what a gather gives"],
+    help = L["On an ore node you mined: what a gather gave on average, and the items worth the most."], def = "always" },
 }
 -- Which AH prices the Disenchant materials: where you are (your faction's AH away from the AH), Blackwater, or each material at
 -- the one that nets more (settings.tooltip.deAH).
@@ -159,8 +167,8 @@ function T.Config(settings)
 end
 
 -- ## Editor (Settings > Tooltips) ---------------------------------------------
--- The item lines (every line of T.LINES without unit = true) are edited as chips under one key at a time: T.VIEWS names the
--- keys (a line's mode when it shows with nothing held is "always"). Mob lines are not part of it: no chip, preset or preview.
+-- The item lines (every line of T.LINES without a unit) are edited as chips under one key at a time: T.VIEWS names the
+-- keys (a line's mode when it shows with nothing held is "always"). Mob and node lines are not part of it: no chip, preset or preview.
 
 T.VIEWS = { "always", "shift", "alt" }
 T.VIEW_LABEL = { always = L["No key"], shift = L["Shift"], alt = L["Alt"] }
@@ -803,12 +811,14 @@ end
 function builders.recipeWho(S) return T.RecipeWhoText(S.recipe) end
 function builders.recipeProfit(S) return T.RecipeProfitText(S.recipe) end
 
--- ## Mobs (unit tooltips) -------------------------------------------------------
+-- ## Mobs and nodes (unit and world object tooltips) -----------------------------------------------------------
 -- A mob you looted (Farming.OwnMob): "Per kill" with what a kill gave on average and the kills, the drops worth the most a
--- kill (icon, name, how often it dropped; its share of a kill's value right), then with mobMore the next drops, the coin a
--- kill and what skinning gave (the same rows, over the corpses skinned).
+-- kill (icon, name, how often it dropped; its share of a kill's value right), then with mobMore the next drops and the coin
+-- a kill. With mobSkin "Skinning", what a skinned corpse gave on average and the skins skinned, then the skins worth the
+-- most (the same rows, over the corpses skinned). A herb or ore node you gathered (Farming.OwnNode): "Per gather" with what
+-- a gather gave on average and the gathers, then the items worth the most a gather, with how often a gather gave each.
 T.MOB_DROPS_SHOWN, T.MOB_DROPS_MORE = 3, 10
-local mobBuilders = {}
+local unitBuilders = {}
 local bestMemo = setmetatable({}, { __mode = "k" }) -- the mob's drops sorted, kept while the mob (one Farming build) lives
 local function bestDrops(m, which)
   local memo = bestMemo[m]
@@ -825,7 +835,7 @@ local function bestDrops(m, which)
 end
 local function dropRow(id, d, of)
   local name = (A.Market.NameOf and A.Market.NameOf(id)) or L["item %s"]:format(id)
-  return { text = T.DE_INDENT .. itemIcon(id) .. qualityColor(id) .. name .. C_END .. " " .. lbl(pctText(d.kills / of * 100)),
+  return { text = T.DE_INDENT .. itemIcon(id) .. qualityColor(id) .. name .. C_END .. " " .. lbl(pctText((d.kills or d.gathers) / of * 100)),
     right = money(U.Round(d.value / of)) }
 end
 
@@ -847,15 +857,34 @@ function T.MobMoreText(m)
     out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(#best - T.MOB_DROPS_MORE)), right = "" }
   end
   if m.coin > 0 then out[#out + 1] = row(L["Coin a kill"], money(U.Round(m.coin / m.kills))) end
-  local skins = (m.skinned or 0) > 0 and bestDrops(m, "skins") or {}
-  if #skins > 0 then
-    out[#out + 1] = row(L["Skinning"], lbl("(" .. L["%d skinned"]:format(m.skinned) .. ")"))
-    for i = 1, math.min(#skins, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(skins[i].id, skins[i].d, m.skinned) end
-  end
   return #out > 0 and out or nil
 end
-function mobBuilders.mobWorth(m) return T.MobWorthText(m) end
-function mobBuilders.mobMore(m) return T.MobMoreText(m) end
+
+-- What skinning a corpse of the mob gave on average (its skins' value over the corpses skinned) and the skins worth the most.
+function T.MobSkinText(m)
+  local skins = m and (m.skinned or 0) > 0 and bestDrops(m, "skins") or {}
+  if #skins == 0 then return nil end
+  local total = 0
+  for _, s in ipairs(skins) do total = total + s.d.value end
+  local out = { row(L["Skinning"], money(U.Round(total / m.skinned)) .. " " .. lbl("(" .. L["%d skinned"]:format(m.skinned) .. ")")) }
+  for i = 1, math.min(#skins, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(skins[i].id, skins[i].d, m.skinned) end
+  return out
+end
+
+-- What a gather of the node gave on average and the items worth the most.
+function T.NodeText(n)
+  if not (n and n.gathers > 0) then return nil end
+  local gathers = (n.gathers == 1 and L["%d gather"] or L["%d gathers"]):format(n.gathers)
+  local out = { row(L["Per gather"], money(U.Round(n.perGather)) .. " " .. lbl("(" .. gathers .. ")")) }
+  local best = bestDrops(n, "items")
+  for i = 1, math.min(#best, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(best[i].id, best[i].d, n.gathers) end
+  return out
+end
+function unitBuilders.mobWorth(m) return T.MobWorthText(m) end
+function unitBuilders.mobMore(m) return T.MobMoreText(m) end
+function unitBuilders.mobSkin(m) return T.MobSkinText(m) end
+function unitBuilders.nodeHerb(n) return n.kind == "herb" and T.NodeText(n) or nil end
+function unitBuilders.nodeOre(n) return n.kind == "ore" and T.NodeText(n) or nil end
 
 -- Is a line with this mode shown with these modifiers held? mods: { shift, alt } (true alone: Shift).
 function T.Visible(mode, mods)
@@ -882,11 +911,11 @@ end
 -- content are hidden. With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry; on
 -- its own line its row also takes the runner-up in its right column, when that line is shown (it has no row then).
 -- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil, shift: whether Shift is held, or { shift, alt }.
--- unit: the mob lines instead (S is the Farming mob, Mk nil).
+-- unit: "mob" or "node" for that tooltip's lines instead (S is the Farming mob or node, Mk nil).
 function T.BuildLines(S, Mk, cfg, shift, now, unit)
   local out, need = {}, {}
   local merged -- the runner-up is in the verdict row
-  local from = unit and mobBuilders or builders
+  local from = unit and unitBuilders or builders
   for _, l in ipairs(T.LINES) do
     local mode = cfg.lines[l.key] or l.def
     if mode ~= "off" and (l.unit or false) == (unit or false) and not (l.key == "runnerUp" and merged) then
@@ -1025,7 +1054,8 @@ function T.Sample(now)
 end
 
 -- Add the block to a tooltip, under a blank line. Returns true when something was added.
--- unit: S is a Farming mob (the mob lines). marks: a list the rows are appended to as { line = the tooltip's line number,
+-- unit: "mob" (S is a Farming mob) or "node" (a Farming node) for that tooltip's lines, else the item lines. marks: a list the
+-- rows are appended to as { line = the tooltip's line number,
 -- key = the T.LINES key it shows }, for the header (with the verdict on it) and each row but the hint (the editor's preview).
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks)
   local lines = T.BuildLines(S, Mk, cfg, shift, now, unit)
@@ -1067,8 +1097,9 @@ local lastDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the las
 local pending = setmetatable({}, { __mode = "k" }) -- tooltips waiting for the block: the post call's data (false: none)
 local onUpdateHooked = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
-local mobDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the mob lines
+local mobDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the mob or node lines
 local mobSeen = setmetatable({}, { __mode = "k" }) -- tooltip -> the unit of a mob of yours it shows (a key re-fills it)
+local nodeSeen = setmetatable({}, { __mode = "k" }) -- tooltips that show a node of yours, or one a build was not ready for (a key or the build re-fills them)
 -- Frame (GetTime) and item id of the last deferred block, and the item id whose block goes on at once: its owner
 -- re-set the tooltip in the same frame the deferred block went on, so a deferred block would never be drawn.
 local addedT, addedID, refill = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
@@ -1130,14 +1161,14 @@ end
 
 local function onCleared(self)
   if done[self] and addedT[self] ~= nil and GetTime and addedT[self] == GetTime() then refill[self] = addedID[self] end
-  done[self] = nil; lastDone[self] = nil; pending[self] = nil; mobDone[self] = nil; mobSeen[self] = nil
+  done[self] = nil; lastDone[self] = nil; pending[self] = nil; mobDone[self] = nil; mobSeen[self] = nil; nodeSeen[self] = nil
 end
 
 function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
   pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", onCleared)
-  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil; mobSeen[self] = nil end)
+  pcall(tooltip.HookScript, tooltip, "OnHide", function(self) refill[self] = nil; ownTip[self] = nil; mobSeen[self] = nil; nodeSeen[self] = nil end)
 end
 
 -- { itemID, name, link, vk } of the item a tooltip shows, or nil; vk: the version of the link (History.VersionKey), nil
@@ -1353,13 +1384,47 @@ local function processUnit(tooltip)
   if not mob then return end
   mobSeen[tooltip] = unit
   local mods = { shift = IsShiftKeyDown and IsShiftKeyDown() or false, alt = IsAltKeyDown and IsAltKeyDown() or false }
-  if T.AddBlock(tooltip, mob, nil, T.Config(), mods, now, true) then
+  if T.AddBlock(tooltip, mob, nil, T.Config(), mods, now, "mob") then
     mobDone[tooltip] = true
     if tooltip.Show then tooltip:Show() end
   end
 end
 T.ProcessUnit = processUnit
 local safeUnit = guarded(processUnit)
+
+-- A world object's tooltip: the node lines when its title is a herb or ore node you gathered (Farming.OwnNode). A tooltip that
+-- shows a unit or an item is none. The post call of the Object data type runs it, else GameTooltip's OnShow.
+local function processNode(tooltip)
+  if not A.DB.ready or not A.Modules.On("tooltip") or mobDone[tooltip] or skipped[tooltip] then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() or not tooltip.GetName then return end
+  if tooltip.GetOwner then -- a world object hovered: the default anchor owns it; a button or list row owns its own tooltip
+    local okOwner, owner = pcall(tooltip.GetOwner, tooltip)
+    if not okOwner or owner ~= UIParent then return end
+  end
+  local ok, unitName, unit = pcall(tooltip.GetUnit, tooltip)
+  if not ok or not (readable(unitName) and readable(unit)) or unitName or unit then return end
+  local okItem, itemName, link = pcall(tooltip.GetItem, tooltip)
+  if not okItem or not (readable(itemName) and readable(link)) or itemName or link then return end
+  local frame = tooltip:GetName()
+  local text = type(frame) == "string" and _G[frame .. "TextLeft1"]
+  local title = text and text.GetText and text:GetText()
+  if not (readable(title) and type(title) == "string" and title ~= "") then return end
+  trackLifecycle(tooltip)
+  local now = time()
+  local node, built = A.Farming.OwnNode(A.DB.Get(), title, now)
+  if node or not built then nodeSeen[tooltip] = true end
+  if not node then return end
+  local mods = { shift = IsShiftKeyDown and IsShiftKeyDown() or false, alt = IsAltKeyDown and IsAltKeyDown() or false }
+  if T.AddBlock(tooltip, node, nil, T.Config(), mods, now, "node") then
+    mobDone[tooltip] = true
+    if tooltip.Show then tooltip:Show() end
+  end
+end
+T.ProcessNode = processNode
+local safeNode = guarded(processNode)
+local function hookNodeShow()
+  if GameTooltip and GameTooltip.HookScript then GameTooltip:HookScript("OnShow", safeNode) end
+end
 
 function T.Install()
   pcall(hookAuctionator)
@@ -1372,6 +1437,8 @@ function T.Install()
         deferProcess(tooltip, data)
       end)
       if Enum.TooltipDataType.Unit then TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, safeUnit) end
+      if Enum.TooltipDataType.Object then TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, safeNode)
+      else hookNodeShow() end
       T.hooked = "processor"
       if Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
         TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
@@ -1390,6 +1457,7 @@ function T.Install()
       if GameTooltip and GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipSetUnit") then
         GameTooltip:HookScript("OnTooltipSetUnit", safeUnit)
       end
+      hookNodeShow()
     end
   end)
   if not ok then T.hooked = nil end
@@ -1403,6 +1471,13 @@ local function refreshShown()
   local unit = mobSeen[GameTooltip]
   if unit then
     if GameTooltip.SetUnit then pcall(GameTooltip.SetUnit, GameTooltip, unit) end
+    return
+  end
+  if nodeSeen[GameTooltip] then
+    -- a client without RefreshData (3.3.5-style) cannot re-fill a world object: add the block the hover could not (the
+    -- build was not ready, or every node line waited for a key)
+    if GameTooltip.RefreshData then pcall(GameTooltip.RefreshData, GameTooltip)
+    elseif not mobDone[GameTooltip] then safeNode(GameTooltip) end
     return
   end
   if ownTip[GameTooltip] ~= nil and not T.Config().listRows then return end

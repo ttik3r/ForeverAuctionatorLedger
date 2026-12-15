@@ -1273,13 +1273,13 @@ local function buildSections(add, page)
       o:reg(function() TP.Refresh() end)
       TP.OnEdit(function() page.refresh() end)
 
-      -- the mob lines: their own section, not chips, presets or preview
-      o:head(L["Mob tooltips"])
-      o:note(L["What hovering a mob you have looted shows."])
+      -- the mob and node lines: their own section, not chips, presets or preview
+      o:head(L["Mob and node tooltips"])
+      o:note(L["What hovering a mob you have looted, or a herb or ore node you have gathered, shows."])
       o:note(L["On: every time.\nShift or Alt: only while you hold that key.\nOff: never."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
-      page.tipLines = {} -- the mob line buttons by key
+      page.tipLines = {} -- the mob and node line buttons by key
       for _, line in ipairs(T.LINES) do
         if line.unit then
           page.tipLines[line.key] = o:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
