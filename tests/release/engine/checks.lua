@@ -147,6 +147,7 @@ function Checks:geometry(where, win)
       local ox, oy = math.min(a.r, b.r) - math.max(a.l, b.l), math.min(a.t, b.t) - math.max(a.b, b.b)
       -- A popover or menu over the page covers its controls on purpose; only controls of one surface overlap.
       local layered = Ids.overlays(a.surface, b.surface) or Ids.overlays(b.surface, a.surface)
+        or Ids.overlaysByStrata(a.f, b.f) or Ids.overlaysByStrata(b.f, a.f)
       if ox > 3 and oy > 3 and not layered and not Ids.under(a.f, b.f) and not Ids.under(b.f, a.f) then
         self.emit("overlap", "fail", where, string.format("controls overlap (%dx%d px): %s / %s", math.floor(ox),
           math.floor(oy), Ids.label(a.f), Ids.label(b.f)))
