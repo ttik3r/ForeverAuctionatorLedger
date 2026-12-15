@@ -158,6 +158,93 @@ function T.Config(settings)
   return c
 end
 
+-- ## Editor (Settings > Tooltips) ---------------------------------------------
+-- The item lines (every line of T.LINES without unit = true) are edited as chips under one key at a time: T.VIEWS names the
+-- keys (a line's mode when it shows with nothing held is "always"). Mob lines are not part of it: no chip, preset or preview.
+
+T.VIEWS = { "always", "shift", "alt" }
+T.VIEW_LABEL = { always = L["No key"], shift = L["Shift"], alt = L["Alt"] }
+T.VIEW_HEAD = { always = L["Shown with no key held"], shift = L["Shown while Shift is held"], alt = L["Shown while Alt is held"] }
+
+-- Short names of the item lines, for the chips (the long label stays in the search and the hover).
+T.CHIP_LABEL = {
+  verdict = L["Sell verdict"], runnerUp = L["Runner-up"], disenchant = L["Disenchant"], convert = L["Convert first"],
+  rate = L["Sell chance"], rateSpeed = L["Sell speed"], rateStop = L["Stop warning"], market = L["Market value"],
+  marketLowest = L["AH lowest"], marketVolatility = L["Volatility"], marketVolume = L["Volume"], otherAH = L["Other AH"],
+  trendVol = L["Trend"], sparks = L["Sparklines"],
+  sellThrough = L["Postings sold"], sold = L["Sales"], failed = L["Expired"], bought = L["Purchases"],
+  paid = L["Paid and profit"], flips = L["Flips"], postHint = L["Post price"],
+  owned = L["Owned"], stack = L["Whole stack"], vendorPrice = L["Vendor price"], craftCost = L["Craft cost"],
+  bagSlot = L["Bag price"], droppedBy = L["Dropped by"],
+  recipeWhere = L["Where to learn"], recipeWho = L["Who knows it"], recipeProfit = L["Recipe profit"], crate = L["Crates and writs"],
+}
+
+-- The modes of each preset, one row per set of lines: { lines, minimal, trader, full }.
+local PRESET_ROWS = {
+  { { "verdict" }, "always", "always", "always" },
+  { { "rate" }, "off", "always", "always" },
+  { { "market" }, "shift", "always", "always" },
+  { { "disenchant", "marketVolatility", "marketVolume", "trendVol", "rateStop" }, "shift", "shift", "shift" },
+  { { "runnerUp", "convert", "rateSpeed", "marketLowest", "otherAH", "sellThrough", "sold", "failed", "bought", "paid", "flips", "postHint" },
+    "off", "shift", "shift" },
+  { { "sparks" }, "off", "off", "shift" },
+  { { "craftCost", "recipeWhere", "recipeWho", "recipeProfit", "crate" }, "alt", "alt", "alt" },
+  { { "owned", "stack", "vendorPrice", "bagSlot" }, "off", "alt", "alt" },
+  { { "droppedBy" }, "off", "off", "alt" },
+}
+T.PRESET_ORDER = { "minimal", "trader", "full" }
+T.PRESET_LABEL = { minimal = L["Minimal"], trader = L["Trader"], full = L["Full"] }
+T.PRESETS = {}
+for i, name in ipairs(T.PRESET_ORDER) do
+  local lines = {}
+  for _, r in ipairs(PRESET_ROWS) do
+    for _, key in ipairs(r[1]) do lines[key] = r[i + 1] end
+  end
+  T.PRESETS[name] = { lines = lines, lastTrades = name ~= "minimal" }
+end
+
+-- The preset whose item line modes and Last sold / Last bought switch are the config's, or nil.
+function T.PresetOf(cfg)
+  for _, name in ipairs(T.PRESET_ORDER) do
+    local p = T.PRESETS[name]
+    local same = (cfg.lastTrades and true or false) == p.lastTrades
+    if same then
+      for _, l in ipairs(T.LINES) do
+        if not l.unit and (cfg.lines[l.key] or l.def) ~= p.lines[l.key] then same = false; break end
+      end
+    end
+    if same then return name end
+  end
+  return nil
+end
+
+-- Sets every item line and Last sold / Last bought to the preset's; the mob lines stay. False for an unknown name.
+function T.ApplyPreset(cfg, name)
+  local p = T.PRESETS[name]
+  if not p then return false end
+  for key, mode in pairs(p.lines) do cfg.lines[key] = mode end
+  cfg.lastTrades = p.lastTrades
+  return true
+end
+
+-- A chip with the switch on `view` (a T.VIEWS key) for a line in `mode`: ticked, dimmed (it shows with no key too), and
+-- the tag naming where else it shows ("On" or the key), or nil.
+function T.ChipState(mode, view)
+  if mode == view then return true, false, nil end
+  if mode == "always" then return true, true, T.MODE_LABEL.always end
+  if mode == "shift" or mode == "alt" then return false, false, T.MODE_LABEL[mode] end
+  return false, false, nil
+end
+
+-- The mode a click on the chip sets: off when the line shows under this key already, else this key.
+function T.ChipClick(mode, view)
+  return mode == view and "off" or view
+end
+
+-- The tooltips that are ours to draw (the editor's preview): the hooks leave them alone.
+local skipped = setmetatable({}, { __mode = "k" })
+function T.SkipTooltip(tooltip) skipped[tooltip] = true end
+
 -- ## Sparkline ----------------------------------------------------------------
 
 local BAR = "|TInterface\\Buttons\\WHITE8X8:%d:%d:0:%d:8:8:0:8:0:8:%d:%d:%d|t"
@@ -938,15 +1025,23 @@ function T.Sample(now)
 end
 
 -- Add the block to a tooltip, under a blank line. Returns true when something was added.
--- unit: S is a Farming mob (the mob lines).
-function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit)
+-- unit: S is a Farming mob (the mob lines). marks: a list the rows are appended to as { line = the tooltip's line number,
+-- key = the T.LINES key it shows }, for the header (with the verdict on it) and each row but the hint (the editor's preview).
+function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks)
   local lines = T.BuildLines(S, Mk, cfg, shift, now, unit)
   if #lines == 0 and not lines.header then return false end
+  local function mark(key)
+    if marks then marks[#marks + 1] = { line = tooltip:NumLines(), key = key } end
+  end
   tooltip:AddLine(" ")
   tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header and lines.header.text or "")
+  if lines.header then mark(lines.header.key) end
   for _, l in ipairs(lines) do
     if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
-    else tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1) end
+    else
+      tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1)
+      mark(l.key)
+    end
   end
   return true
 end
@@ -999,6 +1094,7 @@ local trackLifecycle
 -- data: the post call's tooltip data. A tooltip filled in one of our rows stays one over its refreshes (Shift, the timed
 -- one: the post call runs again outside OwnRow) until it hides or shows another item.
 local function suppressed(tooltip, data)
+  if skipped[tooltip] then return true end
   local listRows = T.Config().listRows
   local id = data and readable(data.id) and data.id or false
   if ownRow > 0 then
@@ -1094,17 +1190,23 @@ local function priceText(copper)
   return A.History.PaddedMoney(copper) or U.Coins(copper, true)
 end
 
--- Last sold / last bought, once per tooltip. The label keeps AddDoubleLine's default colour, which is
--- what Auctionator's own lines use, and the age is grey; the price is white like theirs. Returns true when a line was added.
-local function addLastTrades(tooltip, item, cfg)
-  if lastDone[tooltip] or not cfg.lastTrades then return false end
-  lastDone[tooltip] = true
+-- The last sold / last bought rows on a tooltip, when the setting is on. Returns true when a line was added.
+function T.AddLastTrades(tooltip, item, cfg)
+  if not cfg.lastTrades then return false end
   local now = time()
   local rows = T.LastTradeLines(IS.LastTrades(A.DB.Get(), item, now), now)
   for _, row in ipairs(rows) do
     tooltip:AddDoubleLine(row.text, C_WHITE .. priceText(row.price) .. C_END)
   end
   return #rows > 0
+end
+
+-- Last sold / last bought, once per tooltip. The label keeps AddDoubleLine's default colour, which is
+-- what Auctionator's own lines use, and the age is grey; the price is white like theirs. Returns true when a line was added.
+local function addLastTrades(tooltip, item, cfg)
+  if lastDone[tooltip] or not cfg.lastTrades then return false end
+  lastDone[tooltip] = true
+  return T.AddLastTrades(tooltip, item, cfg)
 end
 
 -- The tooltip's text, one line each (the tooltip data's lines, else its left font strings); unreadable lines skipped.

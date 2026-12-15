@@ -133,9 +133,9 @@ return {
     P.expect(vendor and unit and unit > 0 and vendor:find(P.Ids.plain(A.Util.CoinsShort(unit)), 1, true), "a single item shows its vendor price", vendor or P.tooltip())
 
     P.step("each line has its own setting")
-    P.expect(page.tipLines.marketLowest and page.tipLines.craftCost and page.tipLines.vendorPrice, "the page has a button for each of the three lines")
+    P.expect(page.tipChips.marketLowest and page.tipChips.craftCost and page.tipChips.vendorPrice, "the page has a chip for each of the three lines")
     local function setOff(key)
-      local b = page.tipLines[key]
+      local b = page.tipChips[key]
       reach(P, page, b)
       for _ = 1, 5 do
         if A.Tooltip.Config().lines[key] == "off" then break end

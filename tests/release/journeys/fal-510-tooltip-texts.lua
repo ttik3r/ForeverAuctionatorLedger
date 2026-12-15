@@ -119,19 +119,11 @@ return {
     P.expect(not squash(hint:GetText()):find("Shift", 1, true), "it no longer names Shift", squash(hint:GetText()))
 
     P.step("the runner-up, Bags and Crates labels are short")
-    local labels = {
-      runnerUp = "Verdict runner-up and its margin",
-      bagSlot = "Bags: price a slot and the cheapest bag",
-      crate = "Crates and writs: cheapest fill, gold per Favor or rep",
-    }
+    local labels = { runnerUp = "Runner-up", bagSlot = "Bag price", crate = "Crates and writs" }
     for key, text in pairs(labels) do
-      local fs = shown(text)
-      P.expect(fs, "the " .. key .. " row reads " .. text)
-      if fs then
-        local lay = P.PG.textLayout(fs, fs:GetWidth())
-        P.expect(not lay.cut, text .. " is not cut off")
-        P.expect(not squash(fs:GetText()):find("%(WoW: Forever%)") and not squash(fs:GetText()):find("slots, price", 1, true), text .. " has no leftover words")
-      end
+      local chip = page.tipChips[key]
+      P.expect(chip and squash(chip:GetText()):find(text, 1, true), "the " .. key .. " chip reads " .. text, chip and chip:GetText())
+      P.expect(chip and #squash(chip:GetText()) <= 24, text .. " is short", chip and chip:GetText())
     end
     P.look("Settings > Tooltips with the new texts")
 

@@ -420,6 +420,7 @@ end
 -- an edit box (chat or any other) has the keyboard, since the link goes into it then. A post-hook: the client's own handling runs first.
 local function onItemClick(link)
   if not (window and window:IsShown() and window.view) then return end
+  if UI.TooltipPreview and UI.TooltipPreview.Shown() then return end -- Settings > Tooltips takes the item for its preview
   if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() or not A.Modules.On("market") then return end
   if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then return end -- any edit box: the link goes into it
   local id = type(link) == "string" and A.Util.ItemIDFromLink(link)

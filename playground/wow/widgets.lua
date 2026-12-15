@@ -569,6 +569,11 @@ function Tooltip:SetBagItem(bag, slot)
   if item and item.hyperlink then self:SetHyperlink(item.hyperlink) end
 end
 -- A unit's tooltip: its name as the header; GetUnit gives the name and the unit token back.
+function Tooltip:SetInventoryItem(unit, slot)
+  local link = GetInventoryItemLink and GetInventoryItemLink(unit, slot)
+  if link then self:SetHyperlink(link) end
+end
+function Tooltip:GetTooltipData() return { lines = self._lines and (function() local t = {}; for i, l in ipairs(self._lines) do t[i] = { leftText = l.text } end; return t end)() } end
 function Tooltip:SetUnit(unit)
   self._lines = { { text = tostring(UnitName(unit) or ""), r = 1, g = 0.82, b = 0, header = true } }
   self._unit = unit
@@ -595,6 +600,7 @@ function Tooltip:Show()
       fs.rt = m:CreateFontString(nil, "OVERLAY"); fs.rt._justH = "RIGHT"; fs.rt._wrap = false
       m._fs[i] = fs
     end
+    if m._name then _G[m._name .. "TextLeft" .. i] = fs; _G[m._name .. "TextRight" .. i] = fs.rt end
     fs:SetFontObject(ln.header and "GameTooltipHeaderText" or "GameTooltipText")
     fs.rt:SetFontObject("GameTooltipText")
     fs._wrap = ln.wrap and true or false
@@ -619,6 +625,7 @@ function Tooltip:Show()
   end
   local W, H = maxW + 20, y + 8
   m:SetSize(W, H)
+  if m._anchor == "ANCHOR_NONE" then Frame.Show(m); PG.touchLayout(); return end -- placed by its own points
   local o = m._owner
   local ol, ob, ow, oh = rect(o or UIParent)
   local a, x0, y0 = m._anchor or "ANCHOR_RIGHT", 0, 0

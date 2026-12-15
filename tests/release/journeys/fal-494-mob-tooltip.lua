@@ -167,7 +167,7 @@ return {
     for _, key in ipairs({ "mobWorth", "mobMore" }) do
       local b = page.tipLines[key]
       if not reach(P, page, b) then return end
-      if key == "mobWorth" then P.see("Mobs", "the lines sit under a Mobs heading") end
+      if key == "mobWorth" then P.see("Mob tooltips", "the lines sit under a Mob tooltips heading") end
       for _ = 1, 5 do
         if A.Tooltip.Config().lines[key] == "off" then break end
         P.click(b)

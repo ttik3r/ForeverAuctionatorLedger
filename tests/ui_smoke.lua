@@ -7393,51 +7393,155 @@ do
     A.Data.Changed(); PG.tick(0)
     check(apb and not apb:IsEnabled(), "Import posting history should disable again")
   end
-  -- tooltip lines: one button per line that cycles Always > Shift > Off (right-click goes back)
+  -- Settings > Tooltips (FAL-538): the mob lines cycle On > Shift > Alt > Off in their own section; the item lines are chips
+  -- that a preview panel edits through its switch
   click(sp.rows.tooltips, "settings Tooltips")
   do
     local T = A.Tooltip
+    local TP = A.UI.TooltipPreview
     local btns = sp.tipLines
-    check(btns and next(btns), "no tooltip line buttons")
-    check(not visibleButton("Always") or visibleButton("Always"):GetWidth() > 0, "stray Always chip")
-    local key = T.LINES[1].key
-    local btn = btns[key]
-    local n = #T.MODES
-    local old = T.Config().lines[key]
+    check(btns and btns.mobWorth and btns.mobMore, "no mob line buttons")
+    local n = 0
+    for _ in pairs(btns) do n = n + 1 end
+    check(n == 2, "the cycle buttons are for the mob lines only, found " .. n)
+    local function scrollTo(f)
+      sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+      local _, fy = f:GetCenter()
+      local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
+      if fy < cy - ch / 2 + 30 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 50 - fy)); tickSeconds(0.1) end
+    end
+    local function previewText()
+      local out, tipf = {}, TP.Tooltip()
+      for i = 1, tipf:NumLines() do
+        local fs = _G["AHLedgerPreviewTooltipTextLeft" .. i]
+        out[#out + 1] = fs and fs:GetText() or ""
+      end
+      return table.concat(out, "\n")
+    end
+    local function findTab(view)
+      for _, e in ipairs(PG.frameOrder()) do
+        if e.f.view == view and e.f.SetSelected and visible(e.f) then return e.f end
+      end
+    end
+    local function samplesUp() return (TP.Samples()) end
+
+    -- the panel shows with the section and the tooltip is the preview's own
+    check(TP.Shown(), "Settings > Tooltips does not show the preview panel")
+    check(TP.Tooltip() and TP.Tooltip():GetName() == "AHLedgerPreviewTooltip" and TP.Tooltip():IsShown(), "the preview has no tooltip")
+    check(TP.View() == "always", "the panel opens on No key")
+    check(#samplesUp() >= 4, "the preview offers fewer than 4 sample items: " .. #samplesUp())
+    check(sp.tipPresets and sp.tipPresets.minimal and sp.tipPresets.trader and sp.tipPresets.full, "no preset buttons")
+    check(sp.tipChips and next(sp.tipChips), "no item line chips")
+    for _, l in ipairs(T.LINES) do
+      check((sp.tipChips[l.key] ~= nil) == (not l.unit), l.key .. ": " .. (l.unit and "a mob line is a chip" or "an item line has no chip"))
+    end
+    SE.ResetSectionNow("tooltips"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2) -- earlier steps left their own settings
+    check(T.PresetOf(T.Config()) == "minimal" and sp.tipPresets.minimal.selected, "the fresh page does not mark Minimal")
+    local fixed = TP.FIXED
+    check(fixed.boe == 3202 and fixed.recipe == 2697 and fixed.leather == 2318, "the fixed sample ids changed")
+    for i, s in ipairs(samplesUp()) do check(s.id, "sample " .. i .. " has no item") end
+
+    -- the Shift switch shows the market lines under Shift
+    T.Config().lines.market = "shift"
+    sp.refresh(); tickSeconds(0.2)
+    local noKey = previewText()
+    local shiftTab = findTab("shift")
+    check(shiftTab, "the panel has no Shift tab")
+    click(shiftTab, "preview Shift tab")
+    check(TP.View() == "shift", "the Shift tab did not switch the view")
+    tickSeconds(0.3)
+    local withShift = previewText()
+    check(#withShift > #noKey, "Shift adds no lines to the preview (" .. #noKey .. " vs " .. #withShift .. ")")
+    check(sp.tipChips.market:GetChecked(), "the market chip is not ticked under Shift")
+
+    -- tick a chip under Shift: the preview shows its line
+    T.Config().lines.rate = "off"
+    sp.refresh(); tickSeconds(0.2)
+    check(not sp.tipChips.rate:GetChecked(), "the sell chance chip is ticked while off")
+    local before = previewText()
+    scrollTo(sp.tipChips.rate)
+    click(sp.tipChips.rate, "sell chance chip")
+    tickSeconds(0.3)
+    check(T.Config().lines.rate == "shift", "a tick under Shift stores shift, got " .. tostring(T.Config().lines.rate))
+    check(sp.tipChips.rate:GetChecked(), "the chip is not ticked after the click")
+    check(#previewText() > #before, "ticking the chip did not add its line to the preview")
+
+    -- click a preview row: its chip unticks
+    local hit
+    for _, ov in ipairs(TP.Overlays()) do
+      if ov.key == "rate" and ov:IsShown() then hit = ov end
+    end
+    check(hit, "the preview has no clickable row for the sell chance line")
+    if hit then
+      click(hit, "preview row")
+      tickSeconds(0.3)
+      check(T.Config().lines.rate == "off", "a click on the preview row stored " .. tostring(T.Config().lines.rate))
+      check(not sp.tipChips.rate:GetChecked(), "the chip is still ticked after its preview row was clicked")
+    end
+
+    -- a Shift line under No key is unticked; an always line under Shift is ticked and dimmed
+    click(findTab("always"), "preview No key tab")
+    tickSeconds(0.2)
+    check(not sp.tipChips.market:GetChecked(), "a Shift line under No key is ticked")
+    T.Config().lines.owned = "always"; sp.refresh(); tickSeconds(0.1)
+    click(findTab("shift"), "preview Shift tab")
+    check(sp.tipChips.owned:GetChecked() and sp.tipChips.owned:GetAlpha() < 1, "an always line under Shift is not ticked and dimmed")
+    click(findTab("always"), "preview No key tab")
+
+    -- presets, and the page's reset goes back to Minimal
+    click(sp.tipPresets.trader, "Trader preset")
+    tickSeconds(0.3)
+    check(T.PresetOf(T.Config()) == "trader" and sp.tipPresets.trader.selected and not sp.tipPresets.minimal.selected, "Trader is not marked after its click")
+    check(T.Config().lastTrades == true, "Trader did not turn Last sold and last bought on")
+    check(T.Config().lines.mobWorth == T.Defaults().lines.mobWorth, "a preset changed a mob line")
+    SE.ResetSectionNow("tooltips"); sp:Refresh(); tickSeconds(0.3) A.DB.Get().resetUndo = nil
+    check(T.PresetOf(T.Config()) == "minimal" and sp.tipPresets.minimal.selected, "the reset did not go back to Minimal")
+
+    -- each sample item draws, without error
+    for i = 1, #samplesUp() do
+      local b
+      for _, e in ipairs(PG.frameOrder()) do
+        if e.f.sample and visible(e.f) and e.f.sample == samplesUp()[i] then b = e.f end
+      end
+      check(b, "sample button " .. i .. " is not on screen")
+      if b then
+        click(b, "sample " .. i)
+        tickSeconds(0.3)
+        check(select(2, TP.Samples()) == i, "sample " .. i .. " was not selected")
+        check(TP.Tooltip():IsShown() and TP.Tooltip():NumLines() > 0, "sample " .. i .. " drew nothing")
+      end
+    end
+    checkNoErrors("tooltip editor")
+
+    -- the mob cycle
+    local btn = btns.mobWorth
+    local nm = #T.MODES
+    local old = T.Config().lines.mobWorth
     local start
     for i, m in ipairs(T.MODES) do if m == old then start = i end end
-    -- bring the button into view (the first line starts below the fold)
-    local _, by = btn:GetCenter()
-    local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
-    if by < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - by)); tickSeconds(0.1) end
-    -- the same width on every line, wide enough for the longest label
-    local wide = 0
-    for _, mode in ipairs(T.MODES) do btn.fs:SetText(T.MODE_LABEL[mode]); wide = math.max(wide, btn.fs:GetStringWidth()) end
-    btn:SetText(T.MODE_LABEL[old])
-    for k, bt in pairs(btns) do check(math.abs(bt:GetWidth() - btn:GetWidth()) < 0.5, "tooltip button width differs on " .. k) end
-    check(btn:GetWidth() >= wide, "tooltip button narrower than its widest label")
-    for step = 1, n + 1 do
-      click(btn, "tooltip line button")
-      local want = T.MODES[(start + step - 1) % n + 1]
-      check(T.Config().lines[key] == want, "click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
+    scrollTo(btn)
+    for step = 1, nm + 1 do
+      click(btn, "mob line button")
+      local want = T.MODES[(start + step - 1) % nm + 1]
+      check(T.Config().lines.mobWorth == want, "click " .. step .. " stored " .. tostring(T.Config().lines.mobWorth) .. ", want " .. want)
       check(btn:GetText() == T.MODE_LABEL[want], "button label after click " .. step .. " is " .. tostring(btn:GetText()))
     end
-    for step = 1, n + 1 do
+    for step = 1, nm + 1 do
       PG.clickFrame(btn, 2)
-      local want = T.MODES[(start - step) % n + 1]
-      check(T.Config().lines[key] == want, "right-click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
+      local want = T.MODES[(start - step) % nm + 1]
+      check(T.Config().lines.mobWorth == want, "right-click " .. step .. " stored " .. tostring(T.Config().lines.mobWorth) .. ", want " .. want)
     end
-    check(T.Config().lines[key] == old, "cycling forward then back did not return to the start")
-    do -- the new lines have their buttons, and the Disenchant AH cycles Current > Blackwater > Best beside the Disenchant line
-      for _, k in ipairs({ "sellThrough", "droppedBy", "otherAH" }) do check(btns[k], "Tooltips has no button for the " .. k .. " line") end
+    check(T.Config().lines.mobWorth == old, "cycling forward then back did not return to the start")
+    btn:GetScript("OnEnter")(btn)
+    local tip = tipText()
+    for _, mode in ipairs(T.MODES) do check(tip:find(T.MODE_LABEL[mode], 1, true), "tooltip lacks the mode " .. mode) end
+    GameTooltip:Hide()
+    -- the Disenchant AH button cycles Current > Blackwater > Best (it lives under Numbers)
+    do
       local de = sp.tipDEAH
       check(de, "Tooltips lacks the Disenchant AH button")
-      if de and btns.disenchant then
-        local _, dy = de:GetCenter()
-        local _, ly = btns.disenchant:GetCenter()
-        check(dy < ly, "the Disenchant AH button is not below the Disenchant line")
-        local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
-        if dy < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - dy)); tickSeconds(0.1) end
+      if de then
+        scrollTo(de)
         T.Config().deAH = "home"; tickSeconds(0.1)
         local labelOf = {}
         for _, o in ipairs(T.DE_AH) do labelOf[o.key] = o.label end
@@ -7452,34 +7556,27 @@ do
         checkNoErrors("Disenchant AH cycle")
       end
     end
-    btn:GetScript("OnEnter")(btn)
-    local tip = tipText()
-    for _, mode in ipairs(T.MODES) do check(tip:find(T.MODE_LABEL[mode], 1, true), "tooltip lacks the mode " .. mode) end
-    check(tip:find("> " .. T.MODE_LABEL[old], 1, true), "tooltip does not mark the current mode")
-    GameTooltip:Hide()
-    checkNoErrors("tooltip cycle")
-    -- no overlaps at text 15 in 820x470, Stone and Terminal
+    -- no chip leaves the page at text 15 in 820x470, Stone and Terminal
     local Sk = A.UI.Skin
     local w0, h0 = win:GetSize()
     Sk.ApplyTextSize(3)
     for _, skin in ipairs({ "stone", "terminal" }) do
       Sk.SetTheme(skin); win:SetSize(820, 470); tickSeconds(0.3)
       click(sp.rows.tooltips, "settings Tooltips " .. skin); tickSeconds(0.2)
-      btns = sp.tipLines
       local page = { sp.scroll:GetRect() }
-      local lastBottom
-      for i, ln in ipairs(T.LINES) do
-        local bt = btns[ln.key]
-        local l, b, w, h = bt:GetRect()
-        check(l and l >= page[1] - 1 and l + w <= page[1] + page[3] + 1, "tooltip button " .. i .. " leaves the page at " .. skin)
-        check(h >= select(2, bt.fs:GetFont()) + 2, "tooltip button " .. i .. " too short for its text at " .. skin)
-        if lastBottom then check(b + h <= lastBottom + 1, "tooltip button " .. i .. " overlaps the one above at " .. skin) end
-        lastBottom = b
+      for k, chip in pairs(sp.tipChips) do
+        local l, _, w = chip:GetRect()
+        check(l and l >= page[1] - 1 and l + w <= page[1] + page[3] + 1, "chip " .. k .. " leaves the page at " .. skin)
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
-    T.Config().lines[key] = old
     sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+    checkNoErrors("tooltip editor sizes")
+    -- leaving the section hides the panel; coming back shows it
+    click(sp.rows.look, "settings Look")
+    check(not TP.Shown(), "the preview panel stays after leaving Tooltips")
+    click(sp.rows.tooltips, "settings Tooltips")
+    check(TP.Shown(), "the preview panel did not come back with Tooltips")
   end
   -- display: skin, scale, text size
   click(sp.rows.look, "settings Look")
@@ -8087,7 +8184,7 @@ do
     check(hide and hide:IsEnabled() and hide:GetAlpha() == 1, "Hide the vendor sell price line should stay live with the Tooltips module off")
     check(last and not last:IsEnabled(), "the Ledger lines should grey out with the Tooltips module off")
     -- FAL-392: the check sits under the What shows heading (above the gated rows), no Vendor price heading, and toggles with the module off
-    check(not visibleTexts():find("Vendor price", 1, true), "no Vendor price heading on the Tooltips tab")
+    check(not visibleTexts():find("VENDOR PRICE", 1, true), "no Vendor price heading on the Tooltips tab")
     local wsHead
     for _, e in ipairs(PG.frameOrder()) do
       if visible(e.f) and textOf(e.f) == "What shows" and e.f:GetTop() then wsHead = e.f end
@@ -8104,7 +8201,7 @@ do
     do
       local T, Mod = A.Tooltip, A.Modules
       Mod.Set("tooltip", true); open("tooltips")
-      local btns = sp.tipLines
+      local btns = sp.tipChips
       local function scrollTo(f)
         sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
         local _, fy = f:GetCenter()
@@ -8119,13 +8216,11 @@ do
       for _, g in ipairs(T.GROUPS) do
         local first
         for _, l in ipairs(T.LINES) do if l.group == g.key then first = first or btns[l.key] end end
-        scrollTo(first)
-        check(visibleTexts():find(g.label:upper(), 1, true), "Settings > Tooltips has no " .. g.label .. " heading")
+        if first then scrollTo(first); check(visibleTexts():find(g.label:upper(), 1, true), "Settings > Tooltips has no " .. g.label .. " heading") end
       end
       -- a (?) on every line row (and the Disenchant AH), with its help line on a real hover
       for _, l in ipairs(T.LINES) do
-        local b = btns[l.key]
-        check(b and b.help and b.help.text == l.help, l.key .. ": the row has no (?) with its help line")
+        if not l.unit then check(btns[l.key], l.key .. ": has no chip") else check(sp.tipLines[l.key] and sp.tipLines[l.key].help and sp.tipLines[l.key].help.text == l.help, l.key .. ": the mob row has no (?) with its help line") end
       end
       check(sp.tipDEAH and sp.tipDEAH.help, "the Disenchant AH row has no (?)")
       -- the Period, Trend threshold and Low supply rows have a (?) as well: a (?) sits beside each of their controls
@@ -8154,7 +8249,7 @@ do
         end
         check(named == 1, "searching Item tooltip lines should find the switch once, found it " .. named .. " times")
       end
-      for _, b in ipairs({ btns.verdict, btns.droppedBy, sp.tipDEAH }) do
+      for _, b in ipairs({ sp.tipLines.mobWorth, sp.tipDEAH }) do
         scrollTo(b)
         local hx, hy = b.help:GetCenter()
         PG.mouseMove(hx + 400, PG.SH - hy + 300); tickSeconds(0.05)
@@ -8164,7 +8259,7 @@ do
         check(tip:find(squash(b.help.text), 1, true), "hovering the (?) shows its help line, got: " .. tip)
         check(not tip:find("click", 1, true), "the (?) tooltip is the help line, not the button's mode list: " .. tip)
       end
-      sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+      sp.scroll:SetVerticalScroll(0); tickSeconds(0.1) PG.mouseMove(0, 0); tickSeconds(0.1)
       -- an item hover: the Ledger block goes with the switch
       local sale = A.DB.Get().sales[1]
       check(sale and sale.itemID, "no seeded sale to hover")
@@ -8527,9 +8622,11 @@ do
     for _, place in ipairs({ { "chat", "alerts" }, { "tooltips" }, { "data", "prices" }, { "general", "general" } }) do
       open(place[1], place[2])
       local edges = {}
+      local chips = {} -- the item-line chips flow in rows; they are no column
+      for _, c in pairs(sp.tipChips or {}) do chips[c] = true end
       for _, e in ipairs(PG.frameOrder()) do
         local f = e.f
-        if f.box and f.tick and visible(f) and under(f, sp.scroll) then
+        if f.box and f.tick and visible(f) and not chips[f] and under(f, sp.scroll) then
           local r, seen = f.box:GetRight(), false
           for _, x in ipairs(edges) do if math.abs(x - r) < 1 then seen = true end end
           if not seen then edges[#edges + 1] = r end
@@ -15172,11 +15269,14 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     sp:ClearSearch()
 
     -- every indexed setting: searching its words finds it, and the hit lands with it on screen
+    local chipText = {} -- an item line is drawn as its short chip label (and its key tag), searched by its long label
+    for _, l in ipairs(A.Tooltip.LINES) do if not l.unit then chipText[l.label] = A.Tooltip.CHIP_LABEL[l.key] end end
     local function onScreen(text)
+      local chip = chipText[text]
       local top, bottom = PG.SH - sp.scroll:GetTop(), PG.SH - sp.scroll:GetBottom()
       for _, p in ipairs(PG.drawList(true)) do
         local drawn = p.k == "t" and p.o and p.o.GetText and plain(p.o:GetText())
-        if (drawn == text or drawn == text:upper()) and p.y >= top and p.y <= bottom then -- a sub-heading is drawn in small caps
+        if (drawn == text or drawn == text:upper() or (chip and drawn and (drawn == chip or drawn:sub(1, #chip + 2) == chip .. " ("))) and p.y >= top and p.y <= bottom then -- a sub-heading is drawn in small caps
           local f = p.o
           while f and f ~= sp.scroll do f = f:GetParent() end
           if f then return true end
@@ -15195,7 +15295,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
         for _, h in ipairs(sp.hits.rows) do if h:IsVisible() and h.rec == rec then r = h end end
         check(r, "searching \"" .. rec.text .. "\" does not show its hit")
         if r then
-          click(r, "hit " .. rec.text)
+          click(r, "hit " .. rec.text); tickSeconds(0.1)
           check(sp.section == rec.section and onScreen(rec.text), "the hit for \"" .. rec.text .. "\" (" .. rec.section .. ") did not land on it")
         end
       end

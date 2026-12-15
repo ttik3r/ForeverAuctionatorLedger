@@ -73,7 +73,9 @@ local function setLine(P, key, mode)
   P.open("settings")
   local page = P.view().pages.settings
   P.click(page.rows.tooltips)
-  local b = page.tipLines[key]
+  local b = page.tipChips[key]
+  local view = (mode == "shift" or mode == "alt") and mode or "always"
+  P.press("switch the preview to " .. view, P.A.UI.TooltipPreview.SetView, view)
   if not reach(P, page, b) then return end
   for _ = 1, 6 do
     if P.A.Tooltip.Config().lines[key] == mode then break end

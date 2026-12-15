@@ -50,7 +50,7 @@ SE.SECTIONS = {
   { key = "goblinomics", group = "tools", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
     desc = L["Sniper, Deals, Crafts, Plan, Vendor and the AH panel."] },
   { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01", module = "tooltip",
-    desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
+    desc = L["Build the Ledger block on item tooltips."] },
   { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = L["Mail warning and summary, price checks and debug messages."] },
   { key = "people", group = "data", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
