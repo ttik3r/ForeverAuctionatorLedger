@@ -71,7 +71,11 @@ return {
           P.eq(panel.empty:GetText(), d[2], "the " .. d[1] .. " tab's empty line")
           P.expect(panel.empty:IsVisible(), "and it shows")
           P.see(d[2])
-          P.expect(panel.listBtn:IsVisible() and not panel.listBtn:IsEnabled(), "the " .. d[1] .. " tab's list button is greyed: no rows to put on a list")
+          if d[1] == "crates" then -- a crate row's own click lists it (and its fill): the tab has no list button
+            P.expect(not panel.listBtn:IsVisible(), "the crates tab has no list button")
+          else
+            P.expect(panel.listBtn:IsVisible() and not panel.listBtn:IsEnabled(), "the " .. d[1] .. " tab's list button is greyed: no rows to put on a list")
+          end
           P.look("AH panel, " .. d[1] .. " tab, nothing to show")
         end
       end
