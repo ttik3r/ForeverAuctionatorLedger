@@ -3,6 +3,781 @@
 What changed in each release of Forever Auctionator Ledger, newest first. Entries
 for the coming release wait in `changes/` until it is made (changes/README.md).
 
+## 0.1.6 (2026-12-15)
+
+### Added
+
+- **Services: tips tied to enchants, portals, summons and Pick Lock, with
+  an enchant price list (FAL-284).** The Services tab's Overview
+  totals the tips players gave you in a trade tied to a service (an enchant,
+  a portal, a summon, Pick Lock, conjured food and water handed over) for the
+  range and character picked: tips, average tip and best customer, each service with its times and tips, and a feed of who
+  tipped for what. Next to it, the enchants you know with what their
+  materials cost now, your tip (your average until you type one) and the
+  charge; tick the ones to offer and Post to Trade sends one message to the
+  Trade channel per press.
+- **Sold, won and undercut cards (FAL-297).** A card with the item's icon
+  pops up when an auction sells (with the money after the AH cut), when you
+  win an auction, and when an Undercut scan or an Auctionator scan finds one
+  of your auctions undercut. Each has a sound; switch them off, or the sound,
+  under Settings > Chat & alerts. Drag the cards to move them.
+- **Valuable drop card (FAL-377).** Looting a drop worth 10g or more pops a
+  card with the item, what it is worth at today's AH value after the cut and
+  the mob it came from. Set the amount (1g to 100g) or turn it off under
+  Settings > Chat & alerts > Drops.
+- **Walk the Farming places with the keyboard (FAL-377).** After a click on a
+  place in Farming > Gathering, Up and Down pick the place above or below,
+  Right and Left open and close a zone's subzones, and Enter opens or closes
+  it. Escape or moving the mouse off the page hands the keys back to the game.
+- **Gold waiting in your mailbox counts toward your net worth (FAL-435).**
+  Opening the mailbox records the gold in it (sales, refunds, money from your
+  alts), and it is read again as you take it, so it is never counted twice.
+  It shows as the MAIL column of the Net worth panel, in the Net worth chart
+  and its export, and in the net worth totals. The net worth beside the cog
+  includes it; hover it to see the mailbox gold.
+- **A person chip on the Bags page's Stash view hides the character names
+  (FAL-438).** Left of the % chip, the chip with a person icon hides the
+  holder part of the rows' tags (the name, or "2 characters"); the count
+  stays and the item names get the room. The hover still lists who holds each
+  item, and the choice is saved.
+- **Crafts > Can learn lists every recipe you could get, in any profession
+  (FAL-440).** The new All recipes chip shows the recipes none of your
+  characters knows, even above your skill or in a profession nobody has, by
+  profit per craft. A profession button filters the list. The source says AH
+  when the recipe sells there, and a recipe sold for Merchant's Favor is
+  priced at the cheapest crate fill, so the payback counts the real cost of
+  getting it.
+- **Farming has a Materials view: the price of every herb, ore, leather,
+  cloth, fish and elemental, with a button to watch them all
+  (FAL-441).** Open Farming
+  and press Materials. Pick a kind (Herbs, Mining, Skinning, Cloth, Fish &
+  meat, Elementals) to see its prices, the normal price, the 24h change and
+  the gold a day each one makes, and press Add to Watchlist to put them in Market
+  in a group for each kind. Items you already watch stay where they are.
+- **Crafts has a Cooldowns list that prices each profession cooldown
+  (FAL-442).** The new Cooldowns button on the Crafts bar lists every
+  transmute, Mooncloth and other cooldown your characters know: who, when it
+  is ready, the profit of one craft after the AH cut, and the profit per day
+  of the cooldown. Recipes that share one cooldown, such as the transmutes,
+  count once, with the best one per day. A cooldown recipe none of your
+  characters has learned shows its price and how many days of cooldown profit
+  pay it back (for a transmute, the gain over the best one you know). Ready
+  cooldowns stay in the list, and the length of each is recorded the next
+  time you open the profession window.
+- **Plan can hide tools and low-confidence actions with saved filters (FAL-443).** On
+  the Plan page, the Filters row now holds Quick | Week, a chip per tool
+  (Buy, Craft, Disenchant, Vendor) that shows how many actions it has and
+  turns the tool off, and a confidence menu (Any, Medium+, High). The summary
+  says how many actions the filters hide, and Reset filters brings them back.
+- **All recipes now lists the recipes a profession trainer teaches, and shows
+  the standing a recipe's vendor needs (FAL-444, FAL-445).** In Crafts > Can learn > All
+  recipes, trainer recipes show Source "Trainer" with their materials and
+  profit (the skill is an estimate, marked ~). A recipe sold only at a
+  reputation standing says so in its tooltip and Source column (for example
+  Vendor, Honored), and your best character's standing with that faction
+  shows once the game has told Forever.
+- **All recipes counts the skill climb in a new recipe's payback (FAL-446).**
+  A recipe above your best skill, or in a profession none of your characters
+  has, now shows what it costs to level up to it (the Level up planner's net
+  cost, from your best skill or from 1) in a Climb column and in its tooltip,
+  and Pays back counts the recipe's price plus that climb. A climb the
+  planner cannot price says why in the tooltip. A plain click on a Can learn
+  row now opens the item peek.
+- **Crafts shows who knows each recipe, a Trust level for the product, and
+  recipes nobody knows yet (FAL-447).** The Crafts list has Known by and Trust columns.
+  Switch off Known recipes only (next to Min profit) to also list recipes
+  none of your characters knows, marked Unlearned, with the recipe's price
+  and how many crafts pay it back. A craft's detail now has Sale options: AH
+  after the cut against what a vendor pays, and which is better.
+- **Market can now narrow items by category, quality, level and what you can
+  use, and shows item level, market value and units listed
+  (FAL-448).** On Market, the left pane has Groups, Category and Filters
+  tabs: pick an item class and subclass, a quality, a required or item level range, or tick Usable, Exact
+  name, Owned and Sold before. New columns show item level, the market value
+  and units listed. The filters cut your watchlist or search results.
+- **Market lists the other versions of a piece of gear under its row (FAL-449).** On
+  Market, a row for gear that Auctionator prices in several versions (item
+  levels, or random suffixes) has a + at its left. Press it to see each other
+  version's price, normal price and units listed under the item, and click
+  one to see its chart. It shows how much the version you hold is worth next
+  to the others.
+- **Sniper has a Flips view that lists items you can buy on one auction house
+  and resell for more on the other (FAL-450).** Open Sniper > Flips to see every item
+  cheaper on your faction AH than on Blackwater, or the other way, with the
+  profit after the cut, the margin, how old the price is and a trust level.
+  Low-trust rows are hidden until you press Show risky. To buy one, open the
+  AH it says to buy on and scan there.
+- **Click a Sniper row to see why it is a deal: its prices, profit, age and
+  each trust check (FAL-451).** In Sniper, click a scan result, a Recommended deal or a
+  Flips row to open a pane with the lowest listing, the normal value, the
+  value after the cut, the profit and margin, the price age and every trust
+  check in green, orange or red. The scan and Recommended tables also get
+  Margin and Age columns.
+- **Item tooltips show what a crafted item costs to make, the lowest AH price
+  with units listed and its age, and the vendor price (FAL-453).** Hold Alt on
+  a crafted item: it says what it costs to make, who knows the recipe and the
+  profit after the cut. Two more lines start off: how many are listed at the
+  AH and how old that price is, and a single item's vendor price. Each line
+  has its own setting in Settings > Tooltips.
+- **Farming shows how far to trust each item's gold a day, and where its
+  price is heading (FAL-454).** In Farming, What to gather and Materials have two new
+  columns: 7d, the price change over the last week (green up, red down), and
+  Confidence, high, medium or low from how many days of prices there are, how
+  much the price swings and how much sells a day. Hover a row for the
+  reasons. The list stays in order of gold a day; rows of low confidence are
+  dimmed, not hidden.
+- **The Shopping list button shows how many items are on the list (FAL-482).**
+  A small number sits on the button's corner (99+ above 99) and follows the
+  list as you add and remove items from any page or from /fal shopping. When
+  you add an item the number pops and the button flashes gold once. The
+  button's tooltip says how many items are on the list.
+- **Mass buy (FAL-489).** In Goblinomics, the Auction House panel's new Mass
+  buy tab buys a quantity of one item within a price range: pick the item
+  (type it, shift-click it, or Mass buy from any item's right-click menu),
+  set the quantity and the most you pay each, and press Start. Each press of
+  Buy next (or its key under Key bindings) does one step: search, buy, then
+  confirm, with all of the Sniper's gold, bag and price checks. A price above
+  your max is never bought. Commodities buy cheapest first, so Min applies to
+  single auctions.
+- **Services tab: Disenchanting history, with its own window (FAL-490).** A
+  Services tab in Ledger mode, between Crates and Bags (in Goblinomics,
+  /fal services opens it), one row of pages. One of its pages, Disenchanting, shows what you
+  disenchanted in the range for the character picked in Filters: how many,
+  what the materials were worth when you got them and what they are worth
+  now, the items and the materials. Pop out opens it in a window of its own
+  that you can move and resize; /fal services disenchanting, a key binding,
+  the minimap menu and the Disenchant helper's History button open it too.
+  Disenchants are now kept for a year.
+- **Mob tooltips: what a kill is worth and its best drops (FAL-494, FAL-377).**
+  Hovering a mob you have looted shows what a kill gave you on average (its
+  drops at today's value after the AH cut, and its coin) with your kill
+  count, and the three drops worth the most a kill with how often each
+  dropped. Hold Shift for more of its drops and the coin a kill. Each line has
+  its mode under Settings > Tooltips > Mob and node tooltips.
+- **SkillUp Forever: trainer skill and fee, skill-up colours, fees in the
+  climb.** With SkillUp Forever loaded, Crafts > Can learn shows the real
+  skill a trainer asks and the trainer's fee as the recipe's price, with its
+  payback, and offers it under Can learn now. The Level up planner and the
+  climbs use SkillUp's skill-up colours for recipes your profession windows
+  never gave colours for. A climb that crafts a trainer recipe nobody knows
+  adds its trainer fee once, and the row's tooltip says so. Without SkillUp,
+  or while it is loading, nothing changes.
+- **Items Polestar still needs stay in your bags (FAL-499).** With Polestar loaded, an
+  item a quest in your log or a guide step ahead still asks for goes to the
+  Keep group on the Bags lists and the tooltip verdict says KEEP. The
+  Disenchant helper never offers it and the Mail helper leaves it in your
+  bags.
+- **Guide me to a recipe's source with Polestar (FAL-500).** With Polestar loaded, a
+  Crafts > Can learn row's right-click menu and an unlearned craft's detail
+  offer Guide me to its source: Polestar's guide then takes you to the
+  vendor, the drop or the quest. When it cannot build one, a chat line says
+  why.
+- **SkillUp Forever: recipes your alts learned.** With SkillUp Forever
+  loaded, the recipes it saw your characters learn count as known: Crafts >
+  Can learn no longer offers a recipe to an alt that knows it, and the Known
+  by column names the alt, even for characters you never opened a profession
+  window on. Nothing is saved from SkillUp. Without it nothing changes.
+- **SkillUp Forever: keep the reagents of a tracked route.** With SkillUp
+  Forever loaded, the reagents a tracked profession route still needs stay in
+  your bags: they are listed under Keep (up to what the route needs) with the
+  reason "SkillUp route: <profession> to <target>", outside the sell totals,
+  and the Disenchant and Mail helpers do not offer them. Untrack the route
+  and they sell again. Without SkillUp nothing changes.
+- **SkillUp Forever: craft cost through cheaper sub-crafts.** With SkillUp
+  Forever loaded, the Crafts detail shows when crafting a recipe's parts
+  yourself is cheaper than buying them: the Materials tile, the reagent
+  table and the profit use that cost, and a line names the parts to craft.
+  The Crafts list follows only when every raw material has a price, the
+  shopping list buys those raw materials and the Plan counts their cost. Sub-craft knowledge is
+  the current character's. Without SkillUp nothing changes.
+- **Guide me to a farming place with Polestar (FAL-506).** With Polestar loaded, a
+  right-click on a place in Farming's Gathering view offers Guide me there
+  and sets Polestar's arrow to a spot where you gathered or killed in that
+  place. Each place remembers a few such spots, and the saved data for them
+  stays small.
+- **Item tooltips: your auctions sold, who drops it, the other AH, and the AH
+  for Disenchant (FAL-510).** Settings > Tooltips has three new lines. "Your postings"
+  (on by default) says how many of the units you posted sold, like "7 of 9
+  sold"; it shows only for items you posted. "Dropped by" (off by default)
+  lists the top three mobs that drop the item with their zone and percent,
+  from the Classic data with your own loot counts put over it. "Other
+  auction house" (Shift by default) shows the price at
+  Blackwater, or at the faction AH when you are at Blackwater, with its
+  median. A new button next to the Disenchant line picks which AH prices the
+  materials: the current one, Blackwater, or the better of the two for each
+  material. Suggested by ttik3r.
+- **Services has a page per service: water and food, portals, summons and
+  lockboxes (FAL-523).** Services opens on Overview, with a page
+  for each service your character can offer. Each page lists its own tips, a
+  price list with your tip per row, and Post to Trade for that page's rows:
+  conjured food and water, portals with a Rune of Portals, Ritual of
+  Summoning, and the lockboxes your Lockpicking skill opens.
+- **A Trust column on Deals (FAL-531).** Each deal shows its trust out of 100
+  in its level's colour, the same score and words as the detail pane and
+  Deals you bought, and the header sorts by it. The tooltip names the level.
+  The list keeps more room for the item name and its tags, so at a narrow
+  window the number columns are squeezed. Reported by ttik3r.
+- **Mass buy and the Sniper: pick the item from a list of names (FAL-534).**
+  Type two letters of an item's name in the Mass buy Item box or the Sniper's
+  Add box and the names that match drop down, with icon, quality colour and
+  Auctionator price. Click one, or press Down and Enter, to take it. A new
+  magnifier button next to the box takes the item you last searched in
+  Auctionator. (requested by ttik3r)
+- **Tooltip editor in Settings > Tooltips.** Settings > Tooltips now lets you
+  build the item tooltip with a preview. Pick Minimal, Trader or Full, or
+  tick the lines you want as chips under No key, Shift or Alt, and watch a
+  sample item change beside the window. Click a line in the preview to turn
+  it off. The mob lines have their own Mob tooltips section.
+- **Tooltips: Skinning, Herbs and Mining lines of their own (FAL-545).** A
+  mob you skinned now shows a Skinning line with what skinning a corpse gave
+  on average and the best skins (it used to wait under Shift, below more
+  drops). A herb node or an ore vein you gathered shows a Per gather line
+  with what a gather gave on average and the items worth the most, with how
+  often a gather gave each; a node is named from the gathers you make from
+  this version on. Each has its own On, Shift, Alt or Off under Settings >
+  Tooltips > Mob and node tooltips, and all three are On.
+- **Market: switch between your faction's AH and Blackwater.** The Market
+  list has a Faction AH / Blackwater switch above the column headers, saved
+  with the other Market settings. With Blackwater on, the rows and the item
+  detail show the Blackwater price, change and price history from our own
+  scans there, the detail names the AH's 15% cut and what the market value
+  nets after it, and an item with no Blackwater prices says so instead of
+  showing a faction price or a vendor price. Sold, Net, the buy and sell
+  markers and the sell chance count only the AH picked. Purchases are now
+  recorded with the AH they were bought at; older ones have none, so they
+  are left out at Blackwater.
+
+### Changed
+
+- **The AH panel header shows only Today and Listed.** Today reads "+4g 20s ·
+  3 sales", or "no sales" on a day with nothing; Listed reads "7 on the AH ·
+  2 end in 2h", or "nothing on the AH". The post price, sell chance and price
+  points that followed the item you picked are gone from the panel, with
+  their Settings > Goblinomics > AH panel check box; the item tooltip's Post
+  near line stays.
+- **Activity folds long runs of looting, vendor sales, trainers, repairs and
+  unexplained gold into one row (FAL-425).** In Activity > Other and the
+  Ledger page's Recent activity, three or more of one character's looted coins
+  (30 minutes apart at most), group shares, sales at a merchant, trainer
+  visits, repairs or unexplained gold (5 minutes apart) show as one row such as
+  "Looted × 12" with the summed amount; its tooltip lists each line. Purchases
+  stay one row each. Totals, filters, exports and your records stay one line
+  per event.
+- **Recent activity on the Ledger page scrolls (FAL-426).** Use the mouse wheel or the
+  scroll bar to go back through the newest 100 events, in the Simple and the
+  Detailed layout; All activity > still opens the full list.
+- **The Bags page's Stash character picker opens on the character you play
+  (FAL-433).** Each login starts on the character you are playing (All
+  characters when it has no inventory snapshot or is ignored). A pick,
+  another character or All characters, lasts until you log out instead of
+  following you to every character.
+- **The Ledger page's chart has a Profit | Gold | Net worth switch, and your
+  gold stays on the Ledger page (FAL-434).** Gold shows the gold you hold per
+  day over the picked range, Net worth the gold plus your items and auctions,
+  each for the character picked in Filters or all of them, with the Export
+  button writing the view you see. A click on a Net worth row picks that
+  character and shows its Net worth chart, instead of opening Market. The
+  title bar number now counts only the current realm's characters, like the
+  charts and the Net worth rows. Market's Your gold and Net worth views are
+  gone; the Ledger page's chart replaces them.
+- **The title bar shows your net worth (FAL-439).** The number left of the
+  cog is now the Ledger page's Net worth total (cash, items and auctions
+  after the AH cut, and gold in the mailbox) for the character picked in
+  Filters or all of them, instead of cash only. Its tooltip splits it into
+  those parts, and a click opens the Ledger chart on Net worth.
+- **Can learn now leaves out characters whose standing is too low, and recipe
+  faction names follow your game language (FAL-445).** A recipe that needs a
+  reputation standing no longer counts a character as able to learn it when
+  that character's recorded standing is lower; All recipes names who has the
+  skill and the standing they have. Faction names in the tooltips use the
+  game's own language, and the Source column no longer adds a standing to
+  recipes whose seller has not been seen yet.
+- **Sniper's Flips list ends in a footer with its count and price freshness
+  (FAL-452).** Under the Flips list one line says how many flips are shown,
+  how many low-trust ones Show risky would add, and how old your last scan
+  is. The line above the list keeps how many items were compared.
+- **Sniper, Crafts, Disenchant and Vendor end in a footer with counts and
+  price freshness (FAL-452).** Under each list one line says how many rows
+  are shown, how many are profitable, their total profit and, on the Sniper,
+  how many risky listings Hide risky holds back. On the right it shows how
+  old your last scan is ("Your scan 1h ago") or "No scan yet". The counts
+  left the line above the list, which is shorter now. A narrow window drops
+  the parts it cannot fit instead of cutting the text.
+- **Plan: cooldown crafts, crate fills and cross-AH flips are actions
+  (FAL-455).** The Plan now suggests three more moves, each with its own
+  chip, count and confidence. Cooldown: a ready profession cooldown of a
+  recipe you know that makes money becomes "<recipe> on <character>", one per
+  group per character, for any of your characters. Crates: a crate fill for
+  Merchant's Favor appears when the Favor buys recipes you can learn that
+  cost more on the AH than the fill (writs give reputation, not gold, so they
+  have no action). Flips: an item from Sniper > Flips is a buy at the cheap
+  auction house, sell at the other action, with the flip's trust as its
+  confidence. They are advice only: the button opens Crafts > Cooldowns,
+  Crates or Sniper > Flips, and nothing is bought, crafted or posted.
+- **Each source of gold has its own colour on every skin (FAL-457, FAL-458).** Auction house,
+  mail, trades, questing, vendors, looting and spending keep one colour
+  across the Ledger, Activity and the profit chart, and none of them is the
+  green or red of a gain or loss. Type badges take these colours in their skin's own style, the KPI tiles
+  show a coloured bar on every skin, and the Out column of Where gold came
+  from is muted so Net carries the colour.
+- **The Ledger's panels breathe and its headings go quiet: a 4/8/12/16
+  spacing scale, sentence-case titles and captions, a bar behind each source
+  (FAL-459, FAL-460).** Panel titles and KPI captions are now sentence case
+  ("Profit curve · 30 days", "Net") instead of capitals, with the range in a
+  small muted chip and the captions muted; column heads stay capitals,
+  totals rows are plain text, and a value that is not known yet shows
+  a dim dash instead of a question mark. Panels and tiles sit 8 px apart,
+  panel rows are 21 px and a panel's first row starts a fixed distance under
+  its title. In "Where gold came from" a bar in the source's colour sits
+  behind each name, as wide as the source is large, instead of the small dot.
+  Gold is kept for money, totals and selection: links such as "All activity
+  >" use the accent colour.
+- **Buttons, dropdowns, headings and icon buttons look the same everywhere (FAL-461, FAL-462, FAL-464).**
+  Every button takes the skin's own height (Stone 24, Classic 22, Terminal
+  20) instead of a mix of 18 to 24, dropdowns show a small arrow at their
+  right edge, section headings share one look in the skin's heading colour, and the cog, mail and similar
+  icon buttons dim at rest and turn gold when on or hovered. A disabled check
+  box dims and ignores clicks.
+- **Empty lists offer a way back (FAL-463, FAL-465).** An empty list now shows an icon, what is
+  missing and why, and a Show all button that clears the filters hiding the
+  rows. Tooltip hints all read the same way, the key first and then what it
+  does (for example "Click open it in Activity"), in one dim colour, after a
+  blank line.
+- **Market keeps the [+] on a gear row whose versions your filters hide, and
+  says so (FAL-472).** Open a row with other gear versions and set filters
+  that drop all of them: the row keeps its [-] and a line under it reads "All
+  versions hidden by the filters", so you can close it or clear the filters.
+- **Plan detail panel shows the whole picture (FAL-478).** Click a row in
+  Plan and the panel on the right now lists what to do in one sentence, the
+  prices, how far to trust it with the reasons behind the score, and the
+  profit each and if everything sells. This also fixes the breakdown that
+  showed only "CHANCE" and "..." in game: each line is now its own text.
+- **The item tooltip's Ledger block now reads in two columns.** Labels sit on
+  the left and every amount on the right, one fact per line (Market value,
+  Volatility and Volume, Trend and Listed). The Disenchant lines show each
+  result's icon in its quality colour, its count and chance (2-5x 75%) and
+  its value, as suggested by ttik3r. The per-material unit price is gone: a row now
+  shows that material's expected value after the AH cut, so the rows add up to
+  the total, and "AH beats ..." keeps the runner-up's value.
+- **A click on an item row shows the item, Shift-click adds it to the
+  shopping list (FAL-480).** On Disenchant, Vendor (both views) and Crates
+  (both views) a click opens the item peek beside the window and Shift-click
+  puts the row on its shopping list, as a click did before; the right-click
+  menu is unchanged. The Farming Gathering item, What to farm and Materials
+  lists open the peek on a click too. Shift-click on a row no longer opens
+  Market on any list: the peek's Open in Market button does. Asked for by
+  ttik3r.
+- **Market groups come in sections, and Category sits under Filters
+  (FAL-481).** The Groups list on the Market page shows All watched and
+  Ungrouped, then My groups (the ones you made) and Default groups (the ones
+  Add to Watchlist on the Farming page made: Herbs, Mining, Skinning, Cloth, Fish
+  & meat, Elementals). The Category tree moved into the Filters tab, under
+  the other filters, and the tab's count includes the category you picked.
+- **The Disenchant helper is narrower and its button wears the skin (FAL-483).** The
+  window now sizes to its content instead of being about 440 px wide, and the
+  Disenchant next button keeps the skin's look (dimmed, not the stock flat
+  grey) when there is nothing to disenchant. Suggested by ttik3r.
+- **Tool headers lose the info line.** Plan, Sniper, Crafts, Disenchant,
+  Vendor and Crates now show only their controls, in at most two rows, with
+  the (?) and the main action at the right end of the first. What the line
+  used to say, such as not enough data for N more or N more items loading, is
+  in the (?) tooltip under the help. On Plan the (?) sits with the gold on
+  hand on the Invest row. Suggested by ttik3r.
+- **The (?) help tooltips are laid out, not a block of text.** Each one now
+  has a gold title, a short intro, headed sections (how it is ranked, filters
+  and settings, clicks), formulas on their own coloured line and a dim last
+  line, wrapped to a narrow width. What the tool is doing right now (a scan,
+  not enough data) shows in orange under the title, and the (?) turns gold
+  while there is something to read. Every tool lists what its clicks do.
+  Suggested by ttik3r (FAL-487).
+- **Amounts no longer say "after the AH cut" where every amount already is
+  (FAL-488).** The Bags page's Stash line, the net worth and Capital tied up
+  tooltips, the Disenchant helper, a cooldown's tooltip and a Results reason
+  now just show the amount. Where a list also shows a price before the cut
+  (item tooltips, Stats > Capital, Plan reasons, Disenchant deals, Flips,
+  Farming), the long "after the cut" is a short "net". Suggested by ttik3r.
+- **Shorter, consistent text for shopping lists, Goblinomics and /fal help.**
+  A shopping list says one thing once (Added X to "list", Auctionator list "name": N
+  items, Nothing to add), in the window or in chat, not both. Goblinomics
+  mode has one explanation everywhere. /fal help prints one command per line,
+  without the old names, which still work. The hints that told you the
+  obvious are gone (show its details, click a header to sort, Select an
+  action, Click a card, Click a category, click me for Goblinomics mode).
+  Suggested by ttik3r.
+- **Plan reasons are short facts.** Each Plan action's reason lists 2 to 4
+  short facts that the table's columns do not show (resale value, market
+  pace, trust, what you are short of), and the detail panel opens with one
+  line such as "Buy 3 at 4g, post at 6g". The Plan note counts what it left
+  out with one set of wording. Suggested by ttik3r.
+- **A tidier item tooltip (FAL-493).** The Shift hint shows only while rows
+  are hidden. The AH lowest price is now a row of the market value, the vendor
+  row is left to the game's own Sell Price line unless you hide it, the AH net
+  sits beside it, and every row is a grey label with its value on the right.
+  The market and the sell chance lines were split so volatility, volume, speed
+  and stop can be set one by one; a line you changed keeps its mode and its
+  parts follow it. Item tooltips of the equipped comparison get no Ledger
+  block, and Settings > Tooltips can turn the block off in Ledger's own lists.
+  (suggested by ttik3r)
+- **Skill climbs use the game data's skill-up colours.** Crafts > Can learn
+  shows the skill a trainer recipe needs without a ~ where the game data has
+  it. A known recipe whose colours your profession window gave only at some
+  skills is planned from the game data's thresholds, so a climb over it is no
+  longer marked an estimate.
+- **Shorter text on Ledger home, Stats, Capital and Results.** Tooltips,
+  notes and empty states there say one thing each: Capital's row qualifiers
+  moved into tooltips, the click-a-header and click-a-number hints are gone,
+  and the undercut, deposit, Blackwater and aging notes are shorter.
+  Suggested by ttik3r.
+- **Shorter text in Settings, the AH panel, the mail helper and trust
+  lines.** Tab hovers, empty lists, confirm and chat lines, settings labels
+  and notes and the trust lines lose restated hints and say one fact each.
+  The mail button is now Take gold. Suggested by ttik3r.
+- **Shorter text on Bags, Market and Farming.** Bag hover hints, the Bags
+  summary and empty-column lines, the Market no-match notes, filter help and
+  range prompt, the price-history notes and the Farming headings and Watch
+  these tip say the same with fewer words (suggested by ttik3r).
+- **Item tooltip settings read clearer (FAL-510).** The Lines note now lists On,
+  Shift or Alt, and Off, the hint check no longer names Shift, and the
+  labels of the runner-up, Bags and Crates lines are shorter. On a bag, the
+  cheapest one says "Cheapest now" and another bag is "Cheaper: ...".
+  Suggested by ttik3r.
+- **Settings > Tooltips groups its lines, has a master switch and a (?) on
+  every row.** The page opens with the Item tooltip lines switch, the same
+  one as on the Modules page, and dims the rest while it is off. The line
+  buttons sit under Advice, Market, Your trades, Values and Recipes and
+  crates, and each row has a (?) that says in one line what it shows. The
+  mode that shows every time is now called On. Suggested by ttik3r.
+- **One name for each thing in the add-on's text (FAL-512).** The 14-day
+  median is now Market value everywhere; stock levels are Target and Keep is
+  only for items you never sell; your lists are the Shopping list, My list
+  (Sniper), Watchlist and the Auctionator list; Min profit, AH, posting,
+  Deals, Trust, Net, AH cut and Sale rate each read the same on every tab,
+  tooltip, setting, help text and chat line, in all five languages. Renamed
+  tabs and buttons: Recommended is now Deals, Listings is Postings, Show
+  risky is Show low-trust, and /fal target replaces /fal keep (keep still
+  works). On Settings > Tooltips, Period and the trend and low-supply
+  thresholds now each have a (?), and the two thresholds sit on the page
+  instead of behind a cog. Suggested by ttik3r.
+- **Services lists each portal, conjured item and lockbox (FAL-523).** The
+  Service list on the Services tab named a portal tip just Portal. Tips
+  from now on count under the portal you opened, the conjured item you handed
+  over most of and the lockbox you picked; older tips stay under Portal,
+  Conjured food and water and Pick Lock.
+- **Market groups show the change over the range you pick (FAL-524).** The
+  percent beside each group in the Market Groups list was always the 24 hour
+  change and did not move with the range button. It now adds up the price
+  change of the group's items over the selected range, the same one the Change
+  column shows, and the group's tooltip names the range. For 24 hours, Today
+  and Session, where Auctionator keeps one price a day, it is the 24h change
+  (today's price against the last priced day before it), as in the 24h column.
+  A group shows a dash when none of its items has anything to compare, and the
+  Change column and the item header show a dash too, not a 0%, for an item with
+  a single priced day in the range, so items and groups agree
+  (thanks @ttik3r).
+- **Switch to Goblinomics from the AH panel.** The goblin logo now sits as a
+  small tab at the bottom of the panel's side tabs: it is lit while
+  Goblinomics is on, and a click switches between Ledger and Goblinomics. The
+  header's Goblinomics box, which did not show in game, is gone (FAL-526).
+- **The Services tab's (?) sits beside Pop out.** Every page of Services
+  keeps one (?) on the top row with headings and terms, so their cards use the
+  full width; Pop out windows drop it. Disenchanting also gets a Disenchant
+  helper button that opens the Disenchant helper. (thanks @ttik3r)
+- **Mass buy: Max each starts at the item's lowest price (FAL-534).** Picking
+  an item (a name from the list, a shift-clicked link, the last-search
+  button, a drop or the Mass buy menu entry) fills Max each with its current
+  lowest price when the box is empty or still holds a price filled this way.
+  A Max you typed stays, and with no price known the box stays empty. You
+  still press every buy. (requested by ttik3r)
+- **Mass buy: Min each is optional (FAL-534).** Leave Min each empty and the
+  run buys the cheapest units first, up to your Quantity and never above Max
+  each. The empty box now says "optional". Max each stays required: it is
+  your spending cap. (reported by ttik3r)
+- **Mass buy: a clearer pane, and Pause (FAL-534).** The item shows its icon
+  and name in its quality colour, with the lowest price under it. A run shows
+  a progress bar, what you spent and the average price each, and a table of
+  the listings it will buy, with the next buy marked. Pause holds a run: Buy
+  next, the key and the wheel do nothing until Resume, which searches again.
+  A finished run offers New run. The order is locked while a run is on, and
+  the explanatory lines are gone. Every purchase is still one press.
+  (requested by ttik3r)
+- **The AH panel's goblin tab has no glow (FAL-535).** The Goblinomics switch
+  at the bottom of the AH panel's side tabs shows its state by colour only:
+  in colour while Goblinomics is on, grey in Ledger mode. Requested by ttik3r.
+- **Two lists, two names (FAL-536).** The Ledger's own list is now the Ledger
+  Shopping list everywhere (its window, the coin-bag button, the AH panel's side
+  tab, "Add to Ledger Shopping list" in the item menu, /fal shopping), and the
+  lists the add-on writes into Auctionator are Auctionator lists: the tool tabs'
+  button reads "To Auctionator list". Those lists are now named "(FAL) Plan",
+  "(FAL) Sniper", "(FAL) Targets", "(FAL) Crafts", "(FAL) Disenchant",
+  "(FAL) Crates", "(FAL) Writs", "(FAL) Vendor", "(FAL) Craft Vendor", "(FAL) Level up"
+  and "(FAL) AH panel", so they sit together at the top of Auctionator's list of
+  lists, and Auctionator's search list is "(FAL) Search (temporary)". Lists you have
+  under the old names ("Ledger Plan", "Ledger Vendor", ...) move to the new names at login
+  and when the Auction House closes, entries you added by hand included; the old list is
+  deleted only after the new one holds every entry, and a move that fails is tried again
+  later. A list of yours called just "Ledger" is left alone. Requested by ttik3r.
+- **Item tooltips start minimal (FAL-537).** With no key held, an item shows
+  only the sell verdict. Hold Shift for the market: market value,
+  volatility, volume per day, the trend over the last day and, on gear, what
+  it disenchants into. Hold Alt for the crafting lines. The other lines, Last
+  sold and Last bought included, start off; turn any of them back on in
+  Settings > Tooltips. After the update, every line you never changed takes
+  the new setting, and the lines you changed keep theirs. Ctrl is no longer a
+  line mode: a line you had on Ctrl now shows with Alt. The Trend line always
+  reads the last day.
+- **The Services tab's buttons share the row of pages (FAL-541).** The page
+  tabs and the buttons for the picked page are one row now: (?), Disenchant
+  helper and Pop out at its right, and the lists start right under it. When
+  the tabs and buttons do not fit side by side, the tabs become the dropdown
+  of pages. (thanks @ttik3r)
+- **Market has one Change column, and its headers show in full (FAL-542).**
+  On the Market list, vs Market and Trend are now one Change column: the
+  price change over the range you picked, + in green and - in red. The
+  headers were cut off (VS..., TREN..., SOL...); each now shows in full, with
+  the range under it, and a column that does not fit is left out instead.
+  Hover a header to read what its column means. (thanks @ttik3r)
+- **Market has a Groups button in the narrow layout (FAL-542).**
+  When the window is too narrow for the group pane, a Groups button beside
+  Filters opens the group list next to the item list. Pick a group to filter
+  the list; click the button again or press Escape to close it. The Filters
+  menu still holds the groups too. (thanks @ttik3r)
+- **Sniper Recommended and Plan count a dip only when it is new (FAL-546).**
+  A cheap price that already sat that low on the previous scan is the new price,
+  not a dip: Auctionator's usual price lags a falling market, so these showed
+  up as deals and resold under what they promised. They are left out and
+  counted on the empty Recommended page. Plan's picks from Recommended read
+  as leads for a live Sniper scan: low confidence, so a confidence floor
+  hides them.
+- **Plan: ranks by what each trade is worth, not by return per gold
+  (FAL-547).** Every purchase the Plan asks you to make to resell (a buy, a
+  flip, a disenchant or a vendor deal) now carries a fixed cost of 50s for the
+  time and effort of searching, buying and posting it, taken off its expected
+  net, and Plan lists them by that net: a 5 copper listing that returns
+  24,000% no longer outranks a 3g buy. The price tiers of one item count as
+  one trade. A purchase under 50s is left out and counted in the banner
+  ("costing under 50s"); the detail panel shows the cost as "Time and effort".
+- **Plan: each item gets its own selling window, and one strong buy may go
+  over the cap (FAL-548).** Plan gave every item the same 2 days (or 7 under
+  Week), so a slow item, a recipe or a piece of gear selling about a unit a
+  day, showed almost no expected profit and dropped under the return floor.
+  Under Quick each item now has the window its market needs: 7 days for the
+  slow sellers, down to 2 days for items that sell in bulk, and the detail
+  panel and the summary name it ("Sell chance in 5 days", "back within 2-7
+  days"). Week still gives every item 7 days. The cap of 25%
+  of the amount on one item stays, with one exception: the best buy that returns
+  30% or more, resells at 1.4 times its price or more and sells almost surely
+  may take up to half the amount, and its detail panel says so.
+- **Plan: the Quick button no longer says 2d.** The Plan's Quick button reads
+  just "Quick", with a tooltip: it sells each item within 2 to 7 days, by how
+  fast it sells (FAL-548). Quick gives every item its own window since the
+  selling window change, so a flat "2d" was wrong. Week is unchanged.
+- **Plan and the deal tools no longer read every drop in the listings as a
+  sale (FAL-549).** The sell speed Plan, Crafts and Disenchant
+  planned on was the units dropping off an item's listings each
+  day, but expired and cancelled auctions drop off too, so most picks showed
+  a sure sale within two days. The market's pace now counts 40% of those
+  drops (checked against your own postings: single units sold slower than the
+  full rate said, most of all when priced above the day's low). Your own
+  postings take over as you close them: with many of an item, its sell chance
+  is yours. Fewer actions fit what the market takes, and the chances are
+  lower.
+- **One wording for the Auctionator list button.** The main-window pages (Crates, Crafts, Deals and the other Goblinomics tool pages) read To Auctionator List, like the Auction House tool tabs, instead of Create Auctionator List. Requested by ttik3r.
+- **A crate's Auctionator List now holds the crate too.** Shift-clicking a Waylaid
+  Crate row (AH panel Crates tab, and the Crates page) puts the crate itself on
+  "(FAL) Crates", then its cheapest fill, so you can search the crates on the AH
+  as well. The Crates tab's To Auctionator List button is gone, since a crate row
+  builds its own list, and the rows use the room. Requested by ttik3r.
+- **The Disenchant helper follows the skin and the text size (FAL-467).** Its button
+  takes the skin's primary-button look, the next item shows under it with its
+  icon, name and quality, and the window grows with the text size and the
+  language instead of clipping, and has no empty space when there is nothing
+  to list. The Russian column headers no longer cut a word.
+- **Auctionator List and Ledger Shopping List are capitalised.** The button
+  reads To Auctionator List and the Ledger's own list is the Ledger Shopping
+  List in every button, tooltip, menu and message. Only the displayed text
+  changed: your lists and their saved names are untouched. Requested by
+  ttik3r. The Services page and post prefix for conjured food and drink read Water & Food.
+- **A click on an item in Crafts and Bags opens the item peek, not the Market
+  tab (FAL-469).** The Cooldowns rows, the craft detail (its button now says
+  Item details) and a Bags row with the Auction House closed show the item
+  beside the window and the page stays.
+
+### Fixed
+
+- **The Vendor and Crates buttons are no longer covered by the Min profit and
+  Max price boxes.** On the Goblinomics Vendor or Crates tool, an item name
+  arriving from the game (after you had browsed the Sniper) brought the
+  Sniper's Min profit and Max price boxes back over
+  the section buttons. They stay hidden outside the Sniper now.
+- **Dropdown arrows point down.** The small arrow at the right of every
+  dropdown, and on the Bags group headers, pointed up. It now points down,
+  and a closed Bags group turns it to the right.
+- **An odd last setting stays in the left column.** In Settings, when a section
+  has an odd number of settings (the Mining nodes line under Tooltips, for one),
+  the last one used to stretch across the full width with its button under the
+  right column. It now sits in the left column, its button where the ones above
+  have theirs.
+- **Market level boxes take digits only.** The level and item level boxes on
+  the Market filters now accept only numbers, so typed text no longer shows
+  up cut off, like a half colour code.
+- **The item tooltip lists the disenchant materials and chances in game, and
+  enchanter-made wands get no disenchant value (FAL-427).** The tooltip read
+  item facts through a lookup the WoW: Forever client lacks, so it fell back to
+  Auctionator's bare price with no materials; your disenchants were saved
+  without the item's quality and level, so they never added up to measured
+  chances. Both now read the client's item facts. Gear the game won't let you
+  disenchant (Lesser and Greater Magic Wand, Lesser and Greater Mystic Wand,
+  PvP rank rewards and more, from the client's own item flags) no longer shows
+  a disenchant value on the tooltip, in the sell advice or on the Disenchant
+  tab.
+- **A world drop of one mob reads in the singular.** Farming > Mobs & Drops
+  showed "World drop: 1 mobs" in an item's Classic drop data; it now reads "1
+  mob", in every language (FAL-429).
+- **No empty band above the Disenchant helper's columns.** The Faction AH and
+  Blackwater headers always kept room for two lines, which left an empty band
+  between the intro line and the headers when they fit on one; they now take
+  a second line only in a language where they wrap (FAL-431).
+- **Crafts > Can learn > All recipes: the Who column fits long character
+  names (FAL-440).** It shows first names only, such as "Aldric 142/175", so
+  "Name Surname" characters fit at the largest text size; the row's tooltip
+  names each character in full.
+- **Farming's 7d and Confidence in What to gather follow a new scan and a new
+  day (FAL-454).** In Farming, the 7d trend and the Confidence of What to
+  gather were kept until the loot data was rebuilt, so after an Auction House
+  scan or past midnight they could show the old figures. They now update with
+  the prices, as they do in Materials.
+- **The Plan's detail panel no longer runs its text into the Open button
+  (FAL-471).** At the smallest window with the largest text, the detail of a
+  selected action could overlap its Open in button. The title, reason and
+  breakdown now scroll in their own area above the button, which stays at the
+  bottom.
+- **The AH panel's Undercut tab checks the auction house before it calls an
+  auction undercut (FAL-474, reported by ttik3r).** It used to compare each
+  auction with Auctionator's price for the bare item, which for random-suffix
+  gear is the cheapest copy of any suffix, and counted your own listings, so
+  it marked auctions undercut that were not. Now the Undercut scan button
+  searches the AH, one search per press for each item, item level and suffix
+  you have up, skips your own listings and marks each row "Undercut by X · n
+  ahead", "Lowest" or "Not checked"; the header says how many it checked and
+  how long ago. Cancel undercut cancels the auction undercut by the most, one
+  per press, instead of opening Auctionator's Cancelling tab; it never
+  cancels an auction with a bid.
+- **Items Auctionator has no price for show their vendor price in Market and
+  in Bags (FAL-475).** The Market detail header read "no price" and the Bags
+  page's Bank and Mail columns a dash for an item only a vendor buys, such as
+  Cartilage Shapers. Both now show what a vendor pays (Market labels it
+  "vendor"), and the Stock, the Wealth held stock and the recorded net worth
+  count those items at it too, with no AH cut, so the net worth chart steps
+  up once, on the day you update. Only items Auctionator has never priced
+  qualify. Reported by ttik3r.
+- **A dropdown's label stays centred again (FAL-476).** Since the arrow was
+  added the label sat to the left. The label is centred as before, with room
+  for the arrow on both sides, and the arrow sits close to the right edge.
+  Reported by ttik3r.
+- **You can drag the Disenchant helper by its list again (FAL-483).** The
+  list rows took the mouse for their item tooltip, so a drag that started on
+  a row did not move the window. They pass the drag on, and a row's tooltip
+  now follows the list when it changes under the mouse.
+- **Settings rows no longer turn solid white when you point at them.** The
+  highlight on a Settings checkbox row was drawn at full strength, hiding the
+  setting's name. It is a faint tint again. Reported by ttik3r.
+- **Sale, won and undercut cards sit flush against any screen edge or corner
+  (FAL-485).** The stack no longer stops short of the edge or runs its text
+  off the screen: it hangs from the corner nearest to where you drop it, and
+  a wider or taller stack grows away from that edge. The cards also get an
+  even border in your skin, are 25% larger, wrap a long item name instead of
+  cutting it, and a sale reads "2s 75c · mail in ~1h"
+  without the "after the cut" every figure in the addon already means.
+  (reported by ttik3r)
+- **A cooldown's whole name shows in the Plan.** A cooldown action such as
+  "Mooncloth on Elowen" was cut to "Mooncloth on Elo..." in the Item column
+  at the smallest window. While one is in the table, the Plan's rows are two
+  lines tall and the name wraps onto a second line, in every language
+  (FAL-517).
+- **The AH panel's Undercut tab follows your auctions.** After you cancel or
+  post an auction, the tab shows the new list at once; it used to keep the old
+  one until you picked the tab again (FAL-518).
+- **Open pages follow a scan and a new day.** An Auctionator scan or the
+  market's new day now refreshes the page you are looking at, so Farming >
+  What to gather shows the new 7d change and Confidence without picking the
+  tab again (FAL-519).
+- **Conjured Cinnamon Rolls handed over in a trade count as a service (FAL-523).**
+  Services listed every conjured food but the top rank on Forever, so those
+  tips went uncounted. Trades now also keep which portal you opened, which
+  lockbox you picked and which conjured items you handed over, for the
+  Services pages to come.
+- **The Shopping list button's badge counts what you have to buy (FAL-527).**
+  The count on the button in the main window's top-right corner now adds up
+  the quantities on the list (10 Steam Tonk Controllers read 10, not 1) and
+  follows every quantity edit, add, remove and Clear. Above 99 it reads 99+;
+  the button's tooltip has the exact numbers. Reported by ttik3r.
+- **Mass buy: shift-click fills the Item box, and a typed name starts the run
+  (FAL-528).** The Item box now takes an item you shift-click from your bags,
+  a chat link, an Auctionator result row or one of the add-on's own rows,
+  including items you do not own, and the Sniper's Add box does the same. The
+  empty box says "Shift-click or type a name". An item the game could not
+  look up by name used to make Start answer "Pick an item first."; it now
+  looks the name up in the Market search instead. (reported by ttik3r)
+- **Show low-trust now works on Deals (FAL-531).** The Deals list left out
+  nothing: low-trust deals were listed whatever the button said, and Deals
+  (N) counted them. Deals now hides the deals rated Low trust until you click
+  Show low-trust (the button then reads Hide low-trust, and its tooltip says
+  which they are), and Deals (N), the chime, the Plan and the Ledger card
+  count only the deals shown. A list emptied this way says how many low-trust
+  deals it holds. Reported by ttik3r.
+- **Trust no longer rates almost every deal Low (FAL-531).** A deal is cheap
+  because today's price dipped, and the Falling fast check measured the last
+  7 days including that dip, so a flat market read as falling and capped the
+  deal at Low. The fall is now measured over the days before today. The stock
+  check no longer counts units you bought and have since used up (crafted,
+  vendored, mailed on) as stuck: only the units you still hold, by your
+  recorded bags, bank, mail and auctions. Reported by ttik3r.
+- **Hidden names stay hidden in the Not read yet note (FAL-532).** With the
+  person chip off in Bags > Stash, the note over the Bank and Mail columns
+  now counts the characters whose bank or mail was not read yet instead of
+  naming them.
+- **Mass buy: the Item box shows its typing bar (FAL-534).** The grey "Item"
+  hint sat right where the typing bar blinks, so a focused box could look as
+  if it had none. The hints in the Item and Min each boxes now step aside
+  while the box has the focus, and typing in the Item box no longer sets its
+  state again on every key. (reported by ttik3r)
+- **Auctionator showed "(FAL) Vendor" twice.** Auctionator's API replaces and reads only the first list of a name, so a
+  second list of the same name stayed for good. The Ledger now merges such lists into one, with the entries of both and
+  none twice, at login, when the Auction House closes and with every write to one of its own lists (the Vendor row
+  click, the tool tabs' list button, Crates and the others), out of combat and with the Auction House closed. The
+  merged list is made and read back before the old ones are deleted, so a failure never loses a list, and you are
+  told once if it could not be merged. Lists you named yourself are never merged. Requested by ttik3r.
+- **Each random-suffix version of gear is priced as its own item (FAL-539).**
+  Knight's Legguards of the Owl and of the Bear are different items: the
+  tooltip, the sell verdict, Bags, net worth, Stats > Capital, Flips, Sniper,
+  the price check, posting and gold per hour now price each suffix only from
+  its own Auctionator data, never from another suffix or the plain item,
+  whose price is the cheapest listing of any suffix. A suffix nobody has
+  priced shows no AH price, and its verdict falls to vendor or disenchant.
+  The "Price from another version" tooltip line, its setting and the ~ marks
+  are gone. (thanks @ttik3r)
+- **Your trade history keeps each random-suffix version of gear apart (FAL-540).**
+  Sales, purchases, failed auctions and postings of Knight's Legguards of
+  the Owl now count only for the Owl version: the Market tab lists each
+  version as its own item, and its detail, the tooltip's sales lines and last
+  trades, the sell rate, the Auction House panel's post hint and price
+  points, Stats > Capital, the Results lists and Flips no longer mix the Owl,
+  the Bear and the plain item. A sale or a failed auction closes a posting of
+  its own version only. Your existing records are sorted into versions a
+  little after login, and a cost you set by hand on such gear applies to each
+  of its versions. (thanks @ttik3r)
+- **Farming no longer counts loot another group member won (FAL-553).** In a
+  party or raid, Farming and the drop card record a loot window item only
+  once your own "You receive loot" line confirms it, so items another player
+  won are left out. Alone, every item you loot is recorded as before.
+- **No blocked action from the Disenchant helper in combat (FAL-97).** The
+  helper's secure button is built when a login in combat ends, and a skin
+  change in a fight reaches it when the fight ends, so the game no longer
+  shows "Interface action failed because of an AddOn".
+- **Sorting who drops an item in Farming no longer errors.** In Farming >
+  Mobs & Drops, a click on a column header of an item's drop list (Rate,
+  Dropped on, Per kill) raised a Lua error; it now sorts the list.
+
 ## 0.1.5 (2026-12-11)
 
 ### Added
