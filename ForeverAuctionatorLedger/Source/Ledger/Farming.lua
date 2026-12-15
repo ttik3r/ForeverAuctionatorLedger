@@ -33,6 +33,10 @@
 --       the mob with no gap over BREAK seconds between two; its time is last - first + PAD, as a gathering trip's.
 --   MobTotals(mobs) -> { value, coin, kills, secs, gph, best (the mob of the most gold per hour with FEW_KILLS kills or
 --       more, or nil) }
+--   Nodes(loot, opts) -> { node } by gold a gather: the herb and ore nodes of the loot (a record with source "node" and
+--       a gather kind herb or ore) by name, over the gathers Gathering counts (one loot window each); opts.price as
+--       Gathering's. node = { name, kind, gathers, value, perGather, items = { [itemID] = { qty, gathers (the gathers
+--       that gave it), value } } }
 --   Looted(mobs, query, nameOf) -> { { itemID, qty, value } } by value: the drops summed over the mobs, the ones whose
 --       name holds query (when it is not empty)
 --   ItemDrops(mobs, itemID) -> { { mob, n, m, rate, qty, value, perKill } } by rate: the mobs that dropped the item, on n
@@ -42,6 +46,8 @@
 --   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot, from the last build (empty before the
 --       first); a stale build asks for a new one (see ownMobs)
 --   OwnMob(db, name, now) -> the mob of that name in the last build of the mobs of all your loot, or nil
+--   OwnNode(db, name, now) -> the node of that name in the same build, or nil; then whether a build was read at all (a
+--       nil with false is "not built yet", with true "no such node")
 --   OnOwnBuilt(fn)         fn() after each build of the mobs of all your loot (the tooltip still open shows it)
 --   RecipeDrops(mobs, price, static) -> { { itemID, mob, pct, price, perKill, n, m } } by gold per kill: recipe drops
 --       (Data/RecipeSources.lua) of the mobs you killed, perKill = price x pct / 100; n of m kills dropped it for you
@@ -108,7 +114,8 @@ local function addItem(items, id, qty, value)
   e.qty, e.value = e.qty + qty, e.value + value
 end
 
--- The gathers of the loot (time order), each { t, char, zone, subzone, kind, secs, trip, value, items }.
+-- The gathers of the loot (time order), each { t, char, zone, subzone, kind, secs, trip, value, items, name }; name is the
+-- node's own (loot source "node"), nil for any other source.
 local function gathers(loot, price, kind)
   local out, state = {}, {}
   for _, r in ipairs(loot or {}) do
@@ -128,6 +135,7 @@ local function gathers(loot, price, kind)
         out[#out + 1] = g
       end
       g.last = t
+      if not g.name and r.source == "node" and type(r.sourceName) == "string" then g.name = r.sourceName end
       local qty = type(r.qty) == "number" and r.qty or 1
       local v = qty * (price(r.itemID, r.vk) or 0)
       g.value = g.value + v
@@ -210,6 +218,43 @@ function F.Scope(G, zone, subzone)
     S.best = best and best.subzone
   end
   return S
+end
+
+-- The herb and ore nodes of your loot by name, each over the gathers (the windows Gathering counts) of that name:
+-- { name, kind (the one it was gathered as most), gathers, value, perGather = value / gathers,
+--   items = { [itemID] = { qty, gathers (the gathers that gave it), value } } }, best a gather first (name breaks ties).
+F.NODE_KINDS = { herb = true, ore = true }
+function F.Nodes(loot, opts)
+  local price = opts and opts.price or function() return 0 end
+  local nodes, byName = {}, {}
+  for _, g in ipairs(gathers(loot, price)) do
+    if g.name and F.NODE_KINDS[g.kind] then
+      local n = byName[g.name]
+      if not n then
+        n = { name = g.name, gathers = 0, value = 0, items = {}, kinds = {} }
+        byName[g.name] = n
+        nodes[#nodes + 1] = n
+      end
+      n.gathers, n.value = n.gathers + 1, n.value + g.value
+      n.kinds[g.kind] = (n.kinds[g.kind] or 0) + 1
+      for id, e in pairs(g.items) do
+        local d = n.items[id]
+        if not d then d = { qty = 0, gathers = 0, value = 0 }; n.items[id] = d end
+        d.qty, d.gathers, d.value = d.qty + e.qty, d.gathers + 1, d.value + e.value
+      end
+    end
+  end
+  for _, n in ipairs(nodes) do
+    n.perGather = n.value / n.gathers
+    local kind, most
+    for k, c in pairs(n.kinds) do if not most or c > most or (c == most and k < kind) then kind, most = k, c end end
+    n.kind, n.kinds = kind, nil
+  end
+  table.sort(nodes, function(a, b)
+    if a.perGather ~= b.perGather then return a.perGather > b.perGather end
+    return a.name < b.name
+  end)
+  return nodes
 end
 
 function F.WhatToGather(G, here, opts)
@@ -457,10 +502,10 @@ function F.Pricer(db, now)
   end
 end
 
--- The item tooltip's "Dropped by" and the mob tooltip: the mobs of all your loot, priced by Pricer. Built from the whole
--- loot history, which is too slow for a hover: a hover reads the last build, and a stale one (another db, OWN_MAX_AGE
--- seconds old so the values follow the prices, or the loot changed and it is OWN_TTL seconds old) asks for a new build
--- on the next frame, or after combat when the player is in combat.
+-- The item tooltip's "Dropped by", the mob tooltip and the node tooltip: the mobs and the herb and ore nodes of all
+-- your loot, priced by Pricer. Built from the whole loot history, which is too slow for a hover: a hover reads the last
+-- build, and a stale one (another db, OWN_MAX_AGE seconds old so the values follow the prices, or the loot changed and
+-- it is OWN_TTL seconds old) asks for a new build on the next frame, or after combat when the player is in combat.
 F.OWN_TTL = 30
 F.OWN_MAX_AGE = 300
 local own, queued, combatDB
@@ -474,9 +519,12 @@ local function buildOwn(db, now)
   for _, r in ipairs(A.Archive.OtherList(db)) do
     if r.kind == "loot" then coins[#coins + 1] = r end
   end
-  local mobs, byName = F.Mobs(A.Archive.LootList(db), coins, { price = F.Pricer(db, now) }), {}
+  local loot, price = A.Archive.LootList(db), F.Pricer(db, now)
+  local mobs, byName = F.Mobs(loot, coins, { price = price }), {}
   for _, m in ipairs(mobs) do byName[m.name] = m end
-  own = { db = db, t = now, v = A.Data.version, mobs = mobs, byName = byName }
+  local nodes, byNode = F.Nodes(loot, { price = price }), {}
+  for _, n in ipairs(nodes) do byNode[n.name] = n end
+  own = { db = db, t = now, v = A.Data.version, mobs = mobs, byName = byName, byNode = byNode }
   for _, fn in ipairs(builtFns) do fn() end
 end
 
@@ -501,6 +549,10 @@ end
 function F.OwnMob(db, name, now)
   local o = ownMobs(db, now)
   return o and o.byName[name]
+end
+function F.OwnNode(db, name, now)
+  local o = ownMobs(db, now)
+  return o and o.byNode[name], o ~= nil
 end
 
 -- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }.

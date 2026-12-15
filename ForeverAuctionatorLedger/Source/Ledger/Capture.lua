@@ -1,5 +1,5 @@
 -- Extra capture, pure logic (no frames, no Blizzard calls); Recorder/Capture.lua feeds it. Unverified on Forever.
---   db.loot     = { {t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName?,
+--   db.loot     = { {t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName? (a mob's name; a herb or ore node's from FAL-545 on),
 --                    zone?, subzone?, guid? (source GUID), gather? = "herb"|"ore"|"skin"|"fish"|"cloth"|"chest",
 --                    vk? (History.VersionKey of the link: random-suffix gear)} }
 --                 (zone, subzone, guid and gather are on records from FAL-289 on, vk from FAL-358 on; older ones have none)

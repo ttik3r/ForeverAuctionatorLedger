@@ -108,9 +108,11 @@ return {
       P.expect(TP.Tooltip():NumLines() > 0, "sample " .. i .. " draws")
     end
 
-    P.step("the mob lines are their own section, with cycle buttons")
-    P.expect(page.tipLines.mobWorth and page.tipLines.mobMore, "the mob lines keep their buttons")
-    P.expect(not page.tipChips.mobWorth and not page.tipChips.mobMore, "the mob lines are not chips")
+    P.step("the mob and node lines are their own section, with cycle buttons")
+    for _, key in ipairs({ "mobWorth", "mobMore", "mobSkin", "nodeHerb", "nodeOre" }) do
+      P.expect(page.tipLines[key], key .. " keeps its button")
+      P.expect(not page.tipChips[key], key .. " is not a chip")
+    end
 
     P.step("leaving the section hides the panel")
     P.click(page.rows.look)

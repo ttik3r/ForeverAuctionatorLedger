@@ -7400,10 +7400,11 @@ do
     local T = A.Tooltip
     local TP = A.UI.TooltipPreview
     local btns = sp.tipLines
-    check(btns and btns.mobWorth and btns.mobMore, "no mob line buttons")
-    local n = 0
+    check(btns and btns.mobWorth and btns.mobMore and btns.mobSkin and btns.nodeHerb and btns.nodeOre, "no mob or node line buttons")
+    local n, units = 0, 0
     for _ in pairs(btns) do n = n + 1 end
-    check(n == 2, "the cycle buttons are for the mob lines only, found " .. n)
+    for _, l in ipairs(T.LINES) do if l.unit then units = units + 1 end end
+    check(n == units and n == 5, "the cycle buttons are for the mob and node lines only, found " .. n .. " of " .. units)
     local function scrollTo(f)
       sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
       local _, fy = f:GetCenter()
@@ -7433,7 +7434,7 @@ do
     check(sp.tipPresets and sp.tipPresets.minimal and sp.tipPresets.trader and sp.tipPresets.full, "no preset buttons")
     check(sp.tipChips and next(sp.tipChips), "no item line chips")
     for _, l in ipairs(T.LINES) do
-      check((sp.tipChips[l.key] ~= nil) == (not l.unit), l.key .. ": " .. (l.unit and "a mob line is a chip" or "an item line has no chip"))
+      check((sp.tipChips[l.key] ~= nil) == (not l.unit), l.key .. ": " .. (l.unit and "a mob or node line is a chip" or "an item line has no chip"))
     end
     SE.ResetSectionNow("tooltips"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2) -- earlier steps left their own settings
     check(T.PresetOf(T.Config()) == "minimal" and sp.tipPresets.minimal.selected, "the fresh page does not mark Minimal")
@@ -7532,6 +7533,17 @@ do
       check(T.Config().lines.mobWorth == want, "right-click " .. step .. " stored " .. tostring(T.Config().lines.mobWorth) .. ", want " .. want)
     end
     check(T.Config().lines.mobWorth == old, "cycling forward then back did not return to the start")
+    -- Skinning, Herbs and Mining: each has its own button, On by default, and a click moves it round On > Shift > Alt > Off > On
+    for _, key in ipairs({ "mobSkin", "nodeHerb", "nodeOre" }) do
+      local b = btns[key]
+      check(T.Defaults().lines[key] == "always" and T.Config().lines[key] == "always", key .. " does not start On")
+      scrollTo(b)
+      for step, want in ipairs({ "shift", "alt", "off", "always" }) do
+        click(b, key .. " button")
+        check(T.Config().lines[key] == want, key .. ": click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
+        check(b:GetText() == T.MODE_LABEL[want], key .. ": the label after click " .. step .. " is " .. tostring(b:GetText()))
+      end
+    end
     btn:GetScript("OnEnter")(btn)
     local tip = tipText()
     for _, mode in ipairs(T.MODES) do check(tip:find(T.MODE_LABEL[mode], 1, true), "tooltip lacks the mode " .. mode) end

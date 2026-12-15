@@ -110,7 +110,7 @@ return {
         headTop[g.key] = h and h:GetTop()
       end
     end
-    P.expect(textIn(P, page.scroll, "MOB TOOLTIPS"), "the mob lines have their own Mob tooltips heading")
+    P.expect(textIn(P, page.scroll, "MOB AND NODE TOOLTIPS"), "the mob and node lines have their own Mob and node tooltips heading")
     for i, g in ipairs(T.GROUPS) do
       if names[g.key] then
       local nextTop = T.GROUPS[i + 1] and names[T.GROUPS[i + 1].key] and headTop[T.GROUPS[i + 1].key] or -math.huge

@@ -637,6 +637,35 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("LOOT_SLOT_CLEARED", 1); A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
     A.Events.Dispatch("LOOT_CLOSED")
     eq(lastLoot(1).gather, "ore", "window rescan: first slot keeps the cast"); eq(lastLoot(0).gather, "ore", "window rescan: new slot has the cast")
+    -- a herb or ore node takes its name from the target of the gather cast (UNIT_SPELLCAST_SENT); nothing else names a node
+    local function sent(id, target) A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", target, "cast-guid", id) end
+    clock = clock + 10
+    A.CaptureRec.Reset()
+    sent(2366, "Peacebloom"); clock = clock + 3; cast(2366); clock = clock + 1
+    rec = loot({ { link = link(2447, "Peacebloom"), guid = "GameObject-0-1-2" } })
+    eq(rec.source, "node", "a herb node"); eq(rec.sourceName, "Peacebloom", "the node is named by the cast's target")
+    clock = clock + 10
+    sent(2575, "Copper Vein"); cast(2575); clock = clock + 1
+    win = { { link = link(2770, "Copper Ore"), guid = "GameObject-0-1-2" } }
+    A.Events.Dispatch("LOOT_READY")
+    win[2] = { link = link(2771, "Tin Ore"), guid = "GameObject-0-1-2" }
+    A.Events.Dispatch("LOOT_OPENED")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1); A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(lastLoot(1).sourceName, "Copper Vein", "a window rescan: the first slot keeps the node's name")
+    eq(lastLoot(0).sourceName, "Copper Vein", "a window rescan: the new slot has it")
+    clock = clock + 10
+    cast(2366); clock = clock + 1 -- a cast with no target sent
+    rec = loot({ { link = link(2447, "Peacebloom"), guid = "GameObject-0-1-2" } })
+    eq(rec.sourceName, nil, "no target sent: the node has no name")
+    clock = clock + 10
+    sent(2366, "Peacebloom"); clock = clock + 60; cast(2366); clock = clock + 1 -- a target sent long before the cast succeeds
+    rec = loot({ { link = link(2447, "Peacebloom"), guid = "GameObject-0-1-2" } })
+    eq(rec.sourceName, nil, "a stale target is no node's name")
+    clock = clock + 10
+    sent(8618, "Boar"); cast(8618); clock = clock + 1 -- skinning: the corpse is named by the dead target, not the cast
+    rec = loot({ { link = link(2589, "Linen Cloth"), guid = "Creature-0-1-2-3-4-5" } })
+    eq(rec.sourceName, nil, "a skinning cast names no node")
     -- chat-only loot: the gather kind comes only from the window the line belongs to
     clock = clock + 10
     fishing = true

@@ -18,8 +18,7 @@ return function(A, eq, fresh, NOW)
       for _, v in ipairs(T.MODES) do if v == m then ok = true end end
       eq(ok, true, name .. ": " .. l.key .. " has a mode (" .. tostring(m) .. ")")
     end
-    eq(p.lines.mobWorth, nil, name .. ": no mob line")
-    eq(p.lines.mobMore, nil, name .. ": no mob line")
+    for _, key in ipairs({ "mobWorth", "mobMore", "mobSkin", "nodeHerb", "nodeOre" }) do eq(p.lines[key], nil, name .. ": no preset mode for " .. key) end
     local n = 0
     for _ in pairs(p.lines) do n = n + 1 end
     eq(n, #itemLines(), name .. ": no line that is not an item line")
@@ -38,14 +37,14 @@ return function(A, eq, fresh, NOW)
   fresh()
   local cfg = T.Config()
   eq(T.PresetOf(cfg), "minimal", "a fresh config is Minimal")
-  cfg.lines.mobWorth, cfg.lines.mobMore = "off", "always"
-  eq(T.PresetOf(cfg), "minimal", "the mob lines don't count")
+  cfg.lines.mobWorth, cfg.lines.mobMore, cfg.lines.nodeHerb = "off", "always", "alt"
+  eq(T.PresetOf(cfg), "minimal", "the mob and node lines don't count")
   cfg.lines.sold = "alt"
   eq(T.PresetOf(cfg), nil, "a changed line matches no preset")
   eq(T.ApplyPreset(cfg, "trader"), true, "apply trader")
   eq(T.PresetOf(cfg), "trader", "trader reads back as trader")
   eq(cfg.lastTrades, true, "trader turns Last sold and last bought on")
-  eq(cfg.lines.mobWorth .. cfg.lines.mobMore, "offalways", "a preset leaves the mob lines")
+  eq(cfg.lines.mobWorth .. cfg.lines.mobMore .. cfg.lines.nodeHerb, "offalwaysalt", "a preset leaves the mob and node lines")
   T.ApplyPreset(cfg, "full"); eq(T.PresetOf(cfg), "full", "full reads back as full")
   cfg.lastTrades = false
   eq(T.PresetOf(cfg), nil, "Last sold and last bought off no longer matches full")
@@ -77,7 +76,7 @@ return function(A, eq, fresh, NOW)
     eq(T.VIEW_LABEL[view] ~= nil and T.VIEW_HEAD[view] ~= nil, true, view .. ": has a label and a heading")
   end
   for _, l in ipairs(itemLines()) do eq(type(T.CHIP_LABEL[l.key]) == "string", true, l.key .. ": has a chip label") end
-  eq(T.CHIP_LABEL.mobWorth, nil, "no chip for a mob line")
+  eq(T.CHIP_LABEL.mobWorth, nil, "no chip for a mob line"); eq(T.CHIP_LABEL.nodeOre, nil, "no chip for a node line")
 
   -- ## AddBlock marks each row with its line, the header with the verdict, and leaves the hint out
   fresh()
