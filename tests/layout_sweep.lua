@@ -408,6 +408,12 @@ local function modePass(ctx, cell, pro, opts)
     end
     mp.group, mp.query = savedGroup, savedQuery
     mp:Refresh()
+    -- The narrow layout's Groups button opens the group list in place of the detail (the wide layout has no button)
+    if mp:Layout() == "narrow" then
+      mp:SetGroupsOpen(true)
+      state("market groups open")
+      mp:SetGroupsOpen(false)
+    end
   end
 
   -- Item peek: a click on a Bags or Activity item opens the Market chart beside the window

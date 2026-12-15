@@ -154,6 +154,10 @@ function UI.CreateMarketView(parent, ctx)
   -- Narrow layout: the filters fold into this menu.
   local filtersButton = S.FitWidth(S.Button(res.toolbar, L["Filters"], 70, nil, function(self) mv:FiltersMenu(self) end), 70)
   mv.filtersButton = filtersButton
+  -- Narrow layout: the Groups button opens the group list where the item detail is, and closes it again.
+  mv.groupsOpen = false
+  local groupsButton = S.FitWidth(S.Button(res.toolbar, L["Groups"], 60, nil, function() mv:SetGroupsOpen(not mv.groupsOpen) end), 60)
+  mv.groupsButton = groupsButton
 
   -- ## Filters pane ----------------------------------------------------------------
   local groupsLabel = S.Label(left, L["Watch groups"])
@@ -357,6 +361,7 @@ function UI.CreateMarketView(parent, ctx)
     local pw = left:GetWidth() or FILTERS_W
     local inner = math.max(40, pw - 16)
     local sh = S.theme.btnH
+    local lead = self.layout == "narrow" and 0 or sh + 6 -- the search box tops the pane in the wide layout only
     local _, labelSize = S.Fonts.label:GetFont()
     local lh = math.ceil(labelSize) + 4
     searchBox:SetHeight(sh)
@@ -367,11 +372,11 @@ function UI.CreateMarketView(parent, ctx)
     tabGroups:SetSelected(pane == "groups")
     tabFilt:SetSelected(pane == "filters")
     tabBar:ClearAllPoints()
-    tabBar:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -(8 + sh + 6))
+    tabBar:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -(8 + lead))
     tabBar:SetWidth(inner)
     local th = tabFlow:Fit(inner)
     tabBar:SetHeight(math.max(1, th))
-    local top = 8 + sh + 6 + th + 8
+    local top = 8 + lead + th + 8
     local rh = S.RowH(ROW_H)
     if rh ~= rowH then rowH = rh; view:SetElementExtent(rh); catView:SetElementExtent(rh) end
 
@@ -686,6 +691,15 @@ function UI.CreateMarketView(parent, ctx)
   -- "wide" | "narrow"; what the last Arrange chose.
   function mv:Layout() return self.layout end
 
+  -- Opens or closes the group list of the narrow layout (the wide layout always shows its pane).
+  function mv:SetGroupsOpen(on)
+    on = on == true and self.layout == "narrow"
+    if on == self.groupsOpen then return end
+    self.groupsOpen = on
+    if on then self.pane = "groups" end
+    self:Refresh()
+  end
+
   function mv:Arrange()
     local w = f:GetWidth() or 0
     if w <= 0 then return end
@@ -695,14 +709,25 @@ function UI.CreateMarketView(parent, ctx)
     if layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
     else resW = math.min(460, math.max(300, math.floor(w * 0.46))) end
     self.layout = layout
+    if layout == "wide" then self.groupsOpen = false end
+    local over = self.groupsOpen -- the group list stands in for the detail
     left:SetWidth(fw)
-    left:SetShown(layout == "wide")
+    left:SetShown(layout == "wide" or over)
     local x = layout == "wide" and (fw + GAP) or 0
     local rf = res.frame
     rf:ClearAllPoints()
     rf:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
     rf:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 0)
     rf:SetWidth(resW)
+    left:ClearAllPoints()
+    if over then
+      left:SetPoint("TOPLEFT", rf, "TOPRIGHT", GAP, 0)
+      left:SetPoint("BOTTOMLEFT", rf, "BOTTOMRIGHT", GAP, 0)
+    else
+      left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+      left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    end
+    det.frame:SetShown(not over)
     det.frame:ClearAllPoints()
     det.frame:SetPoint("TOPLEFT", rf, "TOPRIGHT", GAP, 0)
     det.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -713,16 +738,20 @@ function UI.CreateMarketView(parent, ctx)
       searchBox:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -8)
     else
       searchBox:SetPoint("TOPLEFT", res.toolbar, "TOPLEFT", 0, 0)
-      searchBox:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
+      searchBox:SetPoint("TOPRIGHT", groupsButton, "TOPLEFT", -4, 0)
     end
     filtersButton:SetShown(layout == "narrow")
     filtersButton:ClearAllPoints()
     filtersButton:SetPoint("TOPRIGHT", res.toolbar, "TOPRIGHT", 0, 0)
+    groupsButton:SetShown(layout == "narrow")
+    groupsButton:ClearAllPoints()
+    groupsButton:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
+    groupsButton:SetSelected(over)
     local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + self:FilterCount()
     filtersButton:SetLabel(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
     filtersButton:SetSelected(n > 0)
     res:Arrange(layout == "wide" and 0 or S.theme.btnH)
-    if layout == "wide" then self:ArrangeFilters() end
+    if layout == "wide" or over then self:ArrangeFilters() end
   end
   f:SetScript("OnSizeChanged", function() mv:Arrange() end)
   S.OnRelayout(function() mv:Arrange(); if f:IsVisible() then mv:Refresh() end end)
@@ -737,8 +766,10 @@ function UI.CreateMarketView(parent, ctx)
     local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
     local typing = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
     if key == "ESCAPE" or typing or not self:IsMouseOver() then mv.keyIntent = nil end
-    local handled = mv.keyIntent and mv.sel ~= nil and (move or key == "ENTER")
+    local closeGroups = key == "ESCAPE" and mv.groupsOpen -- Escape closes the group list first
+    local handled = closeGroups or (mv.keyIntent and mv.sel ~= nil and (move or key == "ENTER"))
     if not UI.SetPropagate(self, not handled) or not handled then return end
+    if closeGroups then mv:SetGroupsOpen(false); return end
     if move then
       local nxt = res:Neighbor(move)
       if nxt and nxt ~= mv.sel then mv:Select(nxt) end
