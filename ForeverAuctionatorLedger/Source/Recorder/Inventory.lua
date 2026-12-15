@@ -1,6 +1,7 @@
 -- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
--- bank window is open), mail (only while the mailbox is open). Counts by itemID, and the units of gear with a version
--- of its own by version key (random-suffix gear), go to AHLEDGER_DB.inv. The same inbox walk adds up the gold waiting
+-- bank window is open), mail (only while the mailbox is open). Counts by itemID, the units of gear with a version
+-- of its own by version key (random-suffix gear), and the bag and bank units bound to the character or account (FAL-551:
+-- valued at the vendor price), go to AHLEDGER_DB.inv. The same inbox walk adds up the gold waiting
 -- in the mail (the money of every header, COD ignored) into inv[char].mailGold[day] (FAL-435); every MAIL_INBOX_UPDATE
 -- reads it again, so gold taken from the mail leaves it as it joins the cash, and values the holdings again soon after. The value of the items after the AH cut
 -- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to AHLEDGER_DB.worth once per
@@ -48,10 +49,23 @@ local function addVersion(versions, id, link, n)
   v[vk] = (v[vk] or 0) + n
 end
 
--- Sum item counts over containers. numSlots(bag) -> n; info(bag, slot) -> { itemID, stackCount, hyperlink } | nil.
--- Returns counts { [itemID] = n } and versions { [itemID] = { [versionKey] = n } } (gear with a version of its own).
+-- Whether a bag slot's item is bound to the character or account: the slot info's isBound, else for gear (weapon or
+-- armor class, the items that bind on equip) the tooltip's Soulbound or account-bound line, as Sell action reads it.
+local function slotBound(it, bag, slot)
+  if it.isBound == true then return true end
+  local T, SA, SM = C_TooltipInfo, A.SellAdvisor, A.StatsMore
+  if not (T and T.GetBagItem and SA and SA.TooltipFlags and SM and SM.ClassOf) then return false end
+  local class = SM.ClassOf(it.itemID)
+  if class ~= 2 and class ~= 4 then return false end
+  local ok, data = pcall(T.GetBagItem, bag, slot)
+  return ok and SA.TooltipFlags(data).bound == true
+end
+
+-- Sum item counts over containers. numSlots(bag) -> n; info(bag, slot) -> { itemID, stackCount, hyperlink, isBound } |
+-- nil. Returns counts { [itemID] = n }, versions { [itemID] = { [versionKey] = n } } (the free units of gear with a
+-- version of its own) and bound { [itemID] = n } (the units bound to the character or account).
 function R.Count(bagIDs, numSlots, info)
-  local counts, versions = {}, {}
+  local counts, versions, bound = {}, {}, {}
   for _, bag in ipairs(bagIDs) do
     local okN, n = pcall(numSlots, bag)
     if okN and type(n) == "number" then
@@ -60,12 +74,16 @@ function R.Count(bagIDs, numSlots, info)
         if ok and type(it) == "table" and type(it.itemID) == "number" then
           local m = it.stackCount or 1
           counts[it.itemID] = (counts[it.itemID] or 0) + m
-          addVersion(versions, it.itemID, it.hyperlink, m)
+          if slotBound(it, bag, slot) then
+            bound[it.itemID] = (bound[it.itemID] or 0) + m
+          else
+            addVersion(versions, it.itemID, it.hyperlink, m)
+          end
         end
       end
     end
   end
-  return counts, versions
+  return counts, versions, bound
 end
 
 -- Free slots of the general bags (bag family 0); profession bags only hold their own goods. numFree(bag) ->
@@ -139,8 +157,8 @@ function R.ScanBags()
   local numSlots, info, numFree = containerApi()
   if not numSlots then return end
   local db, char, now, bags = A.DB.Get(), A.Util.Char(), time(), R.BagIDs()
-  local counts, versions = R.Count(bags, numSlots, info)
-  A.Inventory.Set(db, char, "bags", counts, now, versions)
+  local counts, versions, bound = R.Count(bags, numSlots, info)
+  A.Inventory.Set(db, char, "bags", counts, now, versions, bound)
   if numFree then A.Inventory.SetFree(db, char, R.FreeSlots(bags, numFree), now) end
   if R.state.bankOpen then R.ScanBank() end
   R.Worth()
@@ -150,8 +168,8 @@ function R.ScanBank()
   if not (A.DB.ready and R.state.bankOpen) then return end
   local numSlots, info = containerApi()
   if not numSlots then return end
-  local counts, versions = R.Count(R.BankIDs(), numSlots, info)
-  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", counts, time(), versions)
+  local counts, versions, bound = R.Count(R.BankIDs(), numSlots, info)
+  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", counts, time(), versions, bound)
 end
 
 -- opening: the first scan after MAIL_SHOW, when an empty inbox may only be one not loaded yet; the gold keeps its last

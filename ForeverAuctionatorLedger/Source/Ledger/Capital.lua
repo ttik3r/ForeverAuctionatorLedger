@@ -5,9 +5,10 @@
 --   Cost      Cost.Basis per unit (manual, purchases, crafts); nil = unknown
 --   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict, else the
 --             vendor price of an item Auctionator has never priced (Market.VendorOnlyPrice, no cut), as
---             Market.HeldValue (what the net worth item columns use too). Random-suffix gear prices each version at
---             its own key (Market.PriceKey of the snapshot's versions), the rest at the item id; a row's market,
---             after-cut and latest prices are then the means over its units
+--             Market.HeldValue (what the net worth item columns use too). Bound units (Inventory.SplitHeld) are
+--             worth the vendor price, uncut. Random-suffix gear prices each version at its own key (Market.PriceKey
+--             of the snapshot's versions), the rest at the item id; a row's market, after-cut and latest prices are
+--             then the means over its units
 --   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
 --   Counted   an item with both a cost and a value. The totals (cost, value, market, P/L), per character too,
 --             sum counted items only, so value and cost always cover the same stock; the others are listed
@@ -69,7 +70,7 @@ function CP.BreakEven(cost, loss, cut)
 end
 
 -- Units per item and character: { [itemID] = { qty, bags, bank, mail, ah, chars = { [char] = qty }, keys = { [priceKey]
--- = qty }, charKeys = { [char] = { [priceKey] = qty } } } }; price keys as Inventory.Split. realm (optional): leave out
+-- = qty }, charKeys = { [char] = { [priceKey] = qty } } } }; price keys as Inventory.SplitHeld. realm (optional): leave out
 -- characters whose records are on another realm (Query.CharRealms, as Wallet.Chars); characters without records stay.
 local function holdings(db, char, now, realm)
   local by = {}
@@ -94,8 +95,8 @@ local function holdings(db, char, now, realm)
   for c, inv in pairs(db.inv or {}) do
     if wanted(c) then
       for _, loc in ipairs(I.LOCS) do
-        local vers = I.VersionsAt(inv, loc) or {}
-        for id, n in pairs(inv[loc] or {}) do I.Split(id, n, vers[id], add, c, loc) end
+        local vers, bnd = I.VersionsAt(inv, loc) or {}, I.BoundAt(inv, loc) or {}
+        for id, n in pairs(inv[loc] or {}) do I.SplitHeld(id, n, vers[id], bnd[id], add, c, loc) end
       end
     end
   end
@@ -137,7 +138,8 @@ function CP.Compute(db, char, now, extra, opts)
   local cut = U.Cut(opts.ah)
   local build = opts.build or SC.Build(db, now)
   local learned = V.LearnedDeposits(db.postings)
-  local aging = A.Results.Aging(db, char, now, extra, { valueOf = valueOf, nameOf = nameOf, priceFn = opts.priceFn })
+  local aging = A.Results.Aging(db, char, now, extra, { valueOf = valueOf, vendorOf = vendorOf, nameOf = nameOf,
+    priceFn = opts.priceFn })
   local ageOf = {}
   for _, r in ipairs(aging.rows) do if r.itemID then ageOf[r.itemID] = r.age end end
 
@@ -149,17 +151,20 @@ function CP.Compute(db, char, now, extra, opts)
   local ids = {}
   local held = holdings(db, char, now, extra and extra.realm)
   -- Unit prices per price key: { market, net (after the cut), latest }, false without a price. A version without a
-  -- price of its own has none, never the item id's. An item Auctionator has never priced is worth its vendor price, uncut.
+  -- price of its own has none, never the item id's. An item Auctionator has never priced is worth its vendor price,
+  -- uncut, and so are bound units (Inventory.BoundKey): no AH sale.
   local priced = {}
   local function priceOf(key)
     local p = priced[key]
     if p == nil then
-      local m = num(valueOf(key))
+      local bound = A.Inventory.BoundId(key)
+      local m = not bound and num(valueOf(key))
       if m and m > 0 then
         local l = num(latestOf(key))
         p = { market = m, net = m - math.floor(m * cut), latest = l and l > 0 and l or m }
       else
-        local v = num(vendorOnlyOf(key))
+        local v
+        if bound then v = num(vendorOf(bound)) else v = num(vendorOnlyOf(key)) end
         p = v and v > 0 and { market = v, net = v, latest = v } or false
       end
       priced[key] = p
