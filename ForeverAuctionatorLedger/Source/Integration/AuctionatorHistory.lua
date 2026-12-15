@@ -536,6 +536,7 @@ end
 -- Shopping list through the public API. specs: array of { searchString, isExact, maxPrice }.
 -- Returns count of items in the list, or nil and a reason.
 function H.CreateShoppingList(listName, specs)
+  H.DedupeShoppingList(listName)
   local strings = {}
   for _, spec in ipairs(specs) do
     local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
@@ -773,6 +774,7 @@ end
 -- removed, skipped, recreated } (left = old entries no longer wanted, neither reused nor removed), or nil
 -- and a reason.
 function H.UpdateShoppingList(listName, specs, opts)
+  H.DedupeShoppingList(listName, { background = type(opts) == "table" and opts.background })
   local remove = type(opts) == "table" and opts.remove
   local background = type(opts) == "table" and opts.background
   local strings, terms = {}, {}
@@ -860,6 +862,87 @@ local function listExists(listName)
   return false
 end
 
+-- Auctionator's API replaces, reads and deletes only the first list of a name, and its list manager does not stop a
+-- second list of the same name (an import, its own New list button, an older build of ours): the second stays for good.
+-- sameNamed gives how many lists carry the name and their entries, through the list manager's GetCount and GetByIndex
+-- (the one internal, with Delete, this file uses); nil when it cannot tell.
+local function sameNamed(listName)
+  local ok, n, all = pcall(function()
+    local lm = Auctionator.Shopping.ListManager
+    if type(lm.GetCount) ~= "function" or type(lm.GetByIndex) ~= "function" then return nil end
+    local c, items = 0, {}
+    for i = 1, lm:GetCount() do
+      local l = lm:GetByIndex(i)
+      if l:GetName() == listName then c = c + 1; items[#items + 1] = l:GetAllItems() end
+    end
+    return c, items
+  end)
+  if ok then return n, all end
+  return nil
+end
+
+-- Only a list of ours is merged or deleted by name: one of ListNames' names, or an earlier one (ListNames.RENAMES). A list
+-- the player named (a Market watch group's list, say) may be two lists of their own on purpose.
+local function ownName(listName)
+  local N = A.ListNames
+  return N.IsOurs(listName) or N.IsOld(listName)
+end
+
+-- Leaves one list of the name: the entries of all of them (the first list's first, none twice) go on one list. The merged
+-- list is made first under "<name> (merging)" and read back; only when every entry is there are the lists of the name
+-- deleted, the list made again under the name (Auctionator has no rename), read back and found exactly once, and the
+-- "(merging)" copy deleted. A step that fails stops there: the lists of the name, or the verified "(merging)" copy, are
+-- still there (never none), and the next call picks the copy up (its entries join the merge). Nothing is done in
+-- combat, and with opts.background not while the AH is open (creating a list makes Auctionator's Shopping tab search it).
+-- Returns true (also when there was nothing to merge), nil and H.WAIT_AH to try later, or nil and a reason.
+function H.DedupeShoppingList(listName, opts)
+  if not ownName(listName) then return true end
+  local n, all = sameNamed(listName)
+  if not n then return true end
+  local tmp = listName .. " (merging)"
+  local tn, tall = sameNamed(tmp)
+  tn, tall = tn or 0, tall or {}
+  if n < 2 and tn == 0 then return true end
+  if (InCombatLockdown and InCombatLockdown()) or (type(opts) == "table" and opts.background and ahOpen()) then
+    return nil, H.WAIT_AH
+  end
+  if not (canDeleteList() and H.CanCreateShoppingList()) then return nil, L["Auctionator cannot delete lists"] end
+  local merged, seen = {}, {}
+  for _, group in ipairs({ all, tall }) do
+    for _, items in ipairs(group) do
+      for _, str in ipairs(items) do
+        if not seen[str] then seen[str] = true; merged[#merged + 1] = str end
+      end
+    end
+  end
+  -- makes the list (replacing the first of its name) and reads it back: nil and a reason unless every entry is there
+  local function write(name)
+    local okC, e = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, name, merged) end)
+    if not okC then return nil, reason("CreateShoppingList", e) end
+    local okR, back = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, name) end)
+    if not (okR and type(back) == "table") then return nil, L["Auctionator could not read the list \"%s\""]:format(name) end
+    local got = {}
+    for _, str in ipairs(back) do got[str] = true end
+    for _, str in ipairs(merged) do
+      if not got[str] then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(name) end
+    end
+    return true
+  end
+  local ok, why = write(tmp)
+  if not ok then return nil, why end
+  for _ = 1, n do
+    local okD, e = pcall(deleteList, listName)
+    if not okD then return nil, reason("DeleteShoppingList", e) end
+  end
+  ok, why = write(listName)
+  if not ok then return nil, why end
+  local count = sameNamed(listName)
+  if count and count ~= 1 then return nil, L["Auctionator did not keep every entry of \"%s\""]:format(listName) end
+  local left = sameNamed(tmp) or 0
+  for _ = 1, left do pcall(deleteList, tmp) end
+  return true
+end
+
 -- A GetShoppingListItems error that says there is no such list (Auctionator raises one for an unknown name).
 local function missingListError(err)
   local e = tostring(err):lower()
@@ -886,6 +969,8 @@ end
 -- or (opts.background) while the Auction House is open: the Shopping tab searches every list CreateShoppingList makes.
 -- Returns true (moved, or there was no oldName), or nil and a reason (H.WAIT_AH while the AH is open).
 function H.RenameShoppingList(oldName, newName, opts)
+  H.DedupeShoppingList(oldName, opts)
+  H.DedupeShoppingList(newName, opts)
   local exists = listExists(oldName)
   local ok, old = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, oldName) end)
   if exists == nil then
@@ -931,6 +1016,7 @@ end
 -- error); a list that exists but cannot be read is left alone (nil and the reason), never recreated.
 -- spec as CreateShoppingList. Returns the list's entry count, or nil and a reason.
 function H.AddToShoppingList(listName, spec)
+  H.DedupeShoppingList(listName)
   local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
   if not ok or type(str) ~= "string" then return nil, L["Auctionator could not build the search string"] end
   local okL, existing = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
@@ -974,5 +1060,11 @@ function H.DeleteShoppingList(listName, opts)
   if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
   local ok, err = pcall(deleteList, listName)
   if not ok then return nil, reason("DeleteShoppingList", err) end
+  -- a second list of one of our names goes too (Auctionator deletes only the first)
+  if ownName(listName) then
+    for _ = 1, 20 do
+      if (sameNamed(listName) or 0) == 0 or not pcall(deleteList, listName) then break end
+    end
+  end
   return true
 end

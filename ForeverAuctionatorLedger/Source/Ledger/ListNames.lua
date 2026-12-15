@@ -48,6 +48,14 @@ function N.IsOurs(listName)
   return false
 end
 
+-- Is it one of the earlier names of a list of ours (N.RENAMES)?
+function N.IsOld(listName)
+  for _, r in ipairs(N.RENAMES) do
+    if listName == r[1] then return true end
+  end
+  return false
+end
+
 N.told = false -- the player was told about a list that would not move this session
 
 -- Moves each old list to its new name (History.RenameShoppingList), once per save: AHLEDGER_DB.listsRenamed is set when
@@ -74,7 +82,28 @@ function N.Migrate()
   return not pending
 end
 
-local function retry() N.Migrate() end
+-- Every list of ours exists once: a second list of one of the names is merged into it (History.DedupeShoppingList), at
+-- login and when the AH closes, and by each write to the list. Told once a session when it could not be merged.
+N.toldDupes = false
+function N.Tidy()
+  local H = A.History
+  if not (H and H.DedupeShoppingList) then return end
+  local seen = {}
+  local names = { N.PANEL }
+  for _, r in ipairs(N.RENAMES) do names[#names + 1] = r[2] end
+  for _, name in ipairs(names) do
+    if not seen[name] then
+      seen[name] = true
+      local ok, why = H.DedupeShoppingList(name, { background = true })
+      if not ok and why ~= H.WAIT_AH and not N.toldDupes then
+        N.toldDupes = true
+        A.Print(L["Auctionator has the list \"%s\" more than once and it could not be merged: %s"]:format(name, tostring(why)))
+      end
+    end
+  end
+end
+
+local function retry() N.Migrate(); N.Tidy() end
 A.Events.Register("AUCTION_HOUSE_CLOSED", function()
   if C_Timer and C_Timer.After then C_Timer.After(0, retry) else retry() end
 end)
