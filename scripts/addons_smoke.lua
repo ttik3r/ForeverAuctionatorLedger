@@ -326,6 +326,29 @@ if panel then
     check(AUCTIONATOR_SHOPPING_LISTS and AUCTIONATOR_SHOPPING_LISTS[1] and AUCTIONATOR_SHOPPING_LISTS[1].name:sub(1, 6) == "(FAL) ",
       "a (FAL) list is not first in Auctionator's list of lists")
   end
+  -- the same list twice (Auctionator's list manager allows it; its API then replaces only the first): Tidy leaves one
+  -- with every entry, and the Vendor action, twice, keeps it one
+  do
+    local H, ListManager = A.History, Auctionator.Shopping.ListManager
+    local function named(n)
+      local c = 0
+      for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then c = c + 1 end end
+      return c
+    end
+    local v = A.ListNames.VENDOR
+    while named(v) > 0 do ListManager:Delete(v) end
+    for _, item in ipairs({ "Cloth", "Wool" }) do
+      ListManager:Create(v)
+      ListManager:GetByName(v):AppendItems({ item })
+    end
+    check(named(v) == 2, "the real list manager did not make two lists of one name")
+    local tidy, why = H.DedupeShoppingList(v)
+    check(tidy, "merging failed: " .. tostring(why))
+    check(named(v) == 1, "Tidy did not leave one " .. v)
+    check(#(listNamed(v) or { items = {} }).items == 2, "the merged " .. v .. " lost an entry")
+    for _ = 1, 2 do H.AddToShoppingList(v, { searchString = "Linen", isExact = true }) end
+    check(named(v) == 1 and #listNamed(v).items == 3, "the Vendor action twice did not keep one " .. v .. " with three entries")
+  end
   checkNoErrors("Shopping lists")
   click(rowTab or panel.tabs[1], "ledger panel tab")
 end

@@ -3283,6 +3283,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["To Auctionator list"] = "放入 Auctionator 清单"
   L["The Auctionator list \"%s\" could not be moved to \"%s\": %s"] = "无法将 Auctionator 清单“%s”移到“%s”：%s"
   L["Auctionator did not keep every entry of \"%s\""] = "Auctionator 没有保留\"%s\"的全部条目"
+  L["Auctionator has the list \"%s\" more than once and it could not be merged: %s"] = "Auctionator 中有多个\"%s\"列表，无法合并：%s"
   L["/fal target [<item> <n|clear>]: Targets"] = "/fal target [<item> <n|clear>]: 目标"
   L["/fal kept [<item>|clear]: items never suggested for sale"] = "/fal kept [<item>|clear]: 永不建议出售的物品"
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"] = "/fal ignore [<item>|clear], unignore <item>: 在工具列表中隐藏或显示物品"

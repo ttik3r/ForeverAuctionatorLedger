@@ -91,5 +91,68 @@ return function(A, eq, fresh, NOW)
   InCombatLockdown = realCombat
   eq(lists["Ledger Plan"] ~= nil and lists["(FAL) Plan"] == nil, true, "in combat the lists are left as they are")
 
+  -- ## the same list twice in Auctionator (FAL-536): one is left, holding every entry, and using the Vendor action
+  -- again and again keeps it one. Auctionator's API replaces only the first list of a name, so a second one stays for good.
+  do
+    local data = {}
+    local function count(n) local c = 0; for _, l in ipairs(data) do if l.name == n then c = c + 1 end end; return c end
+    local function first(n) for i, l in ipairs(data) do if l.name == n then return i, l end end end
+    local dm = {
+      GetCount = function() return #data end,
+      GetByIndex = function(_, i)
+        local l = assert(data[i], "List index doesn't exist")
+        return { GetName = function() return l.name end, GetAllItems = function() return { unpack(l.items) } end }
+      end,
+      Delete = function(_, n) local i = assert(first(n), "List doesn't exist"); table.remove(data, i) end,
+      Create = function(_, n) data[#data + 1] = { name = n, items = {} } end,
+    }
+    local dapi = {
+      ConvertToSearchString = function(_, t) return t.searchString end,
+      GetShoppingListItems = function(_, n) local _, l = first(n); assert(l, "List does not exist: " .. n); return { unpack(l.items) } end,
+      CreateShoppingList = function(_, n, st)
+        if first(n) then dm:Delete(n) end
+        data[#data + 1] = { name = n, items = { unpack(st) } }
+      end,
+      AlterShoppingListItem = function(_, n, old, new)
+        local _, l = first(n); for i, e in ipairs(l.items) do if e == old then l.items[i] = new end end
+      end,
+    }
+    setup(dapi, dm)
+    data[#data + 1] = { name = "(FAL) Vendor", items = { "Cloth", "Silk" } }
+    data[#data + 1] = { name = "Mine", items = { "Keep me" } }
+    data[#data + 1] = { name = "(FAL) Vendor", items = { "Cloth", "Wool" } }
+    eq(count(N.VENDOR), 2, "two lists of the same name to begin with")
+    N.Tidy()
+    eq(count(N.VENDOR), 1, "tidied: one is left")
+    local _, kept = first(N.VENDOR)
+    eq(table.concat(kept.items, ","), "Cloth,Silk,Wool", "with the entries of both, none twice")
+    eq(count("Mine"), 1, "a list that is not ours is not touched")
+    -- the Vendor action twice: still one list, and the item is on it once
+    local spec = { searchString = "Linen", isExact = true }
+    eq(H.AddToShoppingList(N.VENDOR, spec) ~= nil, true, "the Vendor action adds")
+    eq(H.AddToShoppingList(N.VENDOR, spec) ~= nil, true, "and again")
+    eq(count(N.VENDOR), 1, "still one list")
+    local _, now = first(N.VENDOR)
+    eq(table.concat(now.items, ","), "Cloth,Silk,Wool,Linen", "the item is on it once")
+    -- a duplicate that appears later is merged by the next write, with no Tidy
+    data[#data + 1] = { name = N.VENDOR, items = { "Late" } }
+    eq(H.CreateShoppingList(N.VENDOR, { spec }), 1, "the whole-page button writes the list")
+    eq(count(N.VENDOR), 1, "and leaves one")
+    local _, whole = first(N.VENDOR)
+    eq(table.concat(whole.items, ","), "Linen", "holding what the button wrote")
+    data[#data + 1] = { name = N.VENDOR, items = { "Late" } }
+    local n = H.UpdateShoppingList(N.VENDOR, { spec })
+    eq(n, 1, "updating the list works with a duplicate"); eq(count(N.VENDOR), 1, "and leaves one")
+    -- in combat, or at the AH, nothing is merged
+    data[#data + 1] = { name = N.VENDOR, items = { "Late" } }
+    local realCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    N.Tidy()
+    InCombatLockdown = realCombat
+    eq(count(N.VENDOR), 2, "in combat the duplicate waits")
+    N.Tidy()
+    eq(count(N.VENDOR), 1, "and goes at the next chance")
+  end
+
   Auctionator.API, Auctionator.Shopping, A.Print = oldAPI, oldShopping, oldPrint
 end

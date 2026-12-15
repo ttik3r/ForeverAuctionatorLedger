@@ -74,7 +74,27 @@ function N.Migrate()
   return not pending
 end
 
-local function retry() N.Migrate() end
+-- Every list of ours exists once: a second list of one of the names is merged into it (History.DedupeShoppingList), at
+-- login and when the AH closes, and by each write to the list. Told once a session when it could not be merged.
+N.toldDupes = false
+function N.Tidy()
+  local H = A.History
+  if not (H and H.DedupeShoppingList) then return end
+  local seen = {}
+  for _, r in ipairs(N.RENAMES) do
+    if not seen[r[2]] then
+      seen[r[2]] = true
+      local ok, why = H.DedupeShoppingList(r[2], { background = true })
+      if not ok and why ~= H.WAIT_AH and not N.toldDupes then
+        N.toldDupes = true
+        A.Print(L["Auctionator has the list \"%s\" more than once and it could not be merged: %s"]:format(r[2], tostring(why)))
+      end
+    end
+  end
+  if not seen[N.PANEL] then H.DedupeShoppingList(N.PANEL, { background = true }) end
+end
+
+local function retry() N.Migrate(); N.Tidy() end
 A.Events.Register("AUCTION_HOUSE_CLOSED", function()
   if C_Timer and C_Timer.After then C_Timer.After(0, retry) else retry() end
 end)
