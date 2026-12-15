@@ -9,7 +9,7 @@ local function plain(P, s) return P.Ids.plain(s or "") end
 return {
   name = "fal-489-mass-buy",
   title = "A Goblinomics player mass-buys Linen Cloth one press at a time, and a sword within a Min and a Max",
-  covers = { "fal-489-mass-buy", "fal-528-massbuy-item-box" },
+  covers = { "fal-489-mass-buy", "fal-528-massbuy-item-box", "fal-534-massbuy-min-optional" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -174,6 +174,37 @@ return {
     P.expect(plain(P, m.state:GetText()):find("Done: bought 2", 1, true), "the run ends at the target", plain(P, m.state:GetText()))
     P.eq(P.calls("StartCommoditiesPurchase", start + 1), 2, "no commodity purchase was started for the sword")
     P.look("mass buy single auctions done", { panel })
+
+    P.step("Min each is optional: empty, the run buys the cheapest listings first, still never above Max")
+    P.expect(not m.minHint:IsShown(), "the hint is off while Min still holds the last run's 5s")
+    P.type(m.minBox, "")
+    P.expect(m.minHint:IsShown() and m.minHint:GetText() == "optional", "the empty Min box says it is optional")
+    P.see("optional")
+    P.type(m.minBox, "5s")
+    P.expect(not m.minHint:IsShown(), "the hint goes once Min has a price")
+    P.type(m.minBox, "")
+    P.expect(m.minHint:IsShown(), "the hint comes back with an empty box")
+    P.click(m.itemBox)
+    P.press("shift-click Raider Shortsword in the bags again", HandleModifiedItemClick, sword)
+    P.type(m.qtyBox, "2")
+    P.type(m.maxBox, "9s")
+    local first = P.calls("PlaceBid", start + 1)
+    P.click(m.startBtn)
+    P.expect(MB.Status().active, "Start with Min empty begins a run", plain(P, m.state:GetText()))
+    P.expect(plain(P, m.range:GetText()):find("4 in range from 3", 1, true), "all four listings up to 9s are in range, from 3s 89c", plain(P, m.range:GetText()))
+    P.eq(P.calls("PlaceBid", start + 1), first, "starting bids on nothing")
+    local presses2 = 0
+    while MB.Status().active and presses2 < 10 do
+      presses2 = presses2 + 1
+      P.click(m.buyBtn)
+      P.wait(1)
+    end
+    local bids2 = {}
+    for i, c in ipairs(P.Guard.calls) do
+      if i > start and c.name == "PlaceBid" then bids2[#bids2 + 1] = c.args[1] .. ":" .. c.args[2] end
+    end
+    P.eq(table.concat(bids2, ",", first + 1), "1521001:389,1521002:532", "the two cheapest listings are bought, the 3s 89c one the Min 5s run skipped first")
+    P.expect(plain(P, m.state:GetText()):find("Done: bought 2", 1, true), "the run ends at the target", plain(P, m.state:GetText()))
 
     P.step("the Sniper's gold check holds too: with too little gold a press asks for no quote")
     local wallet = GetMoney()

@@ -3236,6 +3236,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Min each"] = "Mín. c/u"
   L["Min is above Max."] = "Mín está por encima de Máx."
   L["Min must be a price, or empty for none."] = "Mín debe ser un precio, o vacío para ninguno."
+  L["optional"] = "opcional"
   L["Next: buy %d at about %s each."] = "Siguiente: comprar %d a unos %s cada uno."
   L["No more listings in range: bought %d of %d"] = "No quedan anuncios en el rango: comprados %d de %d"
   L["Not bought."] = "No comprado."

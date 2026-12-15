@@ -59,12 +59,17 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
   end
   local itemBox = row(L["Item"], 1)
   itemBox:SetMaxLetters(200)
-  local placeholder = itemBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") -- on the box: its frame would cover one on the pane
-  placeholder:SetPoint("LEFT", itemBox, "LEFT", 0, 0)
-  placeholder:SetPoint("RIGHT", itemBox, "RIGHT", 0, 0)
-  placeholder:SetJustifyH("LEFT")
-  placeholder:SetWordWrap(false)
-  placeholder:SetText(L["Shift-click or type a name"]) -- the item is rarely in the player's bags, so no drop
+  -- A muted hint inside an empty box. On the box itself: its frame would cover one on the pane.
+  local function hintIn(box, text)
+    local h = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("LEFT", box, "LEFT", 0, 0)
+    h:SetPoint("RIGHT", box, "RIGHT", 0, 0)
+    h:SetJustifyH("LEFT")
+    h:SetWordWrap(false)
+    h:SetText(text)
+    return h
+  end
+  local placeholder = hintIn(itemBox, L["Shift-click or type a name"]) -- the item is rarely in the player's bags, so no drop
   itemBox:SetScript("OnTextChanged", function(self)
     if not settingText then pickedID, pickedLink = nil, nil end
     placeholder:SetShown((self:GetText() or "") == "")
@@ -74,7 +79,9 @@ function UI.CreateMassBuyPane(parent, bar, btnH)
   qtyBox:SetMaxLetters(4)
   local maxBox = row(L["Max each"], 3)
   local minBox = row(L["Min each"], 4)
-  pane.itemBox, pane.qtyBox, pane.maxBox, pane.minBox, pane.placeholder = itemBox, qtyBox, maxBox, minBox, placeholder
+  local minHint = hintIn(minBox, L["optional"]) -- empty = no floor: the cheapest units first, up to Max
+  minBox:SetScript("OnTextChanged", function(self) minHint:SetShown((self:GetText() or "") == "") end)
+  pane.itemBox, pane.qtyBox, pane.maxBox, pane.minBox, pane.placeholder, pane.minHint = itemBox, qtyBox, maxBox, minBox, placeholder, minHint
 
   local function setItem(id, link)
     settingText = true
