@@ -7,7 +7,7 @@ local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", "")
 return {
   name = "fal-542-market-change",
   title = "A player reads Market's Change column and its headers at the smallest window and the largest text",
-  covers = { "fal-542-market-change" },
+  covers = { "fal-542-market-change", "fal-542-market-groups-button" },
   features = { "How it works" },
   boot = { pro = false },
   run = function(P)
@@ -71,5 +71,25 @@ return {
       local txt = cell(down)
       P.expect(txt:find("^|c" .. S.Hex(S.C.red)) and plain(txt):sub(1, 1) == "-", "a falling price reads - in red: " .. txt)
     end
+
+    -- the narrow layout hides the group pane: the Groups button opens it beside the item list
+    P.step("the player opens the groups at the smallest window")
+    P.size(840, 498)
+    P.expect(mv:Layout() == "narrow" and mv.groupsButton:IsVisible() and not mv.filters:IsShown(), "the narrow layout has a Groups button and no group pane")
+    P.click(mv.groupsButton)
+    P.expect(mv.groupsOpen and mv.filters:IsShown() and not mv.detail.frame:IsShown(), "the Groups button opens the group list")
+    P.look("Market groups opened by the Groups button")
+    local pick
+    for _, d in ipairs(mv.groupRows) do
+      if not d.header and d.id ~= "all" and d.count > 0 then pick = d; break end
+    end
+    P.expect(pick, "the watchlist has a group with items")
+    P.click({ text = pick.name, within = mv.groupList })
+    P.eq(mv:Group(), pick.id, "picking a group in the list filters the Market list by it")
+    P.click(mv.groupsButton)
+    P.expect(not mv.groupsOpen and not mv.filters:IsShown() and mv.detail.frame:IsShown(), "the Groups button closes the list and shows the detail again")
+    P.click(mv.groupsButton)
+    P.click(mv.groupsButton)
+    P.expect(not mv.groupsOpen, "the Groups button closes the list again")
   end,
 }

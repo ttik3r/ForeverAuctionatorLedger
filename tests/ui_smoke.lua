@@ -13270,7 +13270,7 @@ do
       end
       mv:SetPane("groups")
     else
-      group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
+      group("results strip", { mv.searchBox, mv.groupsButton, mv.filtersButton }, res.frame)
     end
     local hb = {}
     for _, c in ipairs({ "name", "ilvl", "price", "normal", "listed", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
@@ -13353,6 +13353,39 @@ do
         check(mv:FilterCount() == 0 and mv.fReqMin == nil and mv.fQuality == nil and sset.marketQuality == nil, where .. ": Clear filters in the menu should remove the filters")
         StaticPopup_Show = realShow
         reset()
+      end
+      -- FAL-542: the Groups button opens the group list next to the item list; a group picked there filters the list
+      do
+        reset(); tickSeconds(0.2)
+        check(visible(mv.groupsButton) and mv.groupsButton:GetText() == "Groups" and visible(det.frame) and not visible(mv.filters),
+          where .. ": the narrow layout should show a Groups button and no group list")
+        click(mv.groupsButton, "Groups button"); tickSeconds(0.3)
+        check(mv.groupsOpen and visible(mv.filters) and visible(mv.groupList) and not visible(det.frame), where .. ": the Groups button should open the group list in place of the detail")
+        local rl, ll = res.frame:GetRect(), mv.filters:GetRect()
+        check(rl and ll and ll >= rl + res.frame:GetWidth() - 0.5, where .. ": the group list should open beside the item list, not over it")
+        checkPage(where .. " groups open")
+        local pick
+        for _, d in ipairs(mv.groupRows) do if not d.header and d.id ~= "all" and (d.count < total or not pick) then pick = d; if d.count < total then break end end end
+        check(pick ~= nil, where .. ": the group list should hold a group")
+        if pick then
+          local row = rowWhere(function(d) return d.id == pick.id end)
+          check(row ~= nil, where .. ": the group list should show " .. pick.name)
+          if row then click(row, "group " .. pick.name .. " in the open group list"); tickSeconds(0.3) end
+          check(mv:Group() == pick.id and #items() <= total and (pick.count >= total or #items() < total),
+            where .. ": picking a group should filter the list, " .. #items() .. " of " .. total .. " for a group of " .. pick.count)
+          check(mv.groupsOpen and mv.filtersButton:GetText() == "Filters (1)", where .. ": the group list stays open and the Filters button counts the group")
+        end
+        -- Escape closes the group list, and is kept from the game while it is open
+        local got
+        mv.frame.SetPropagateKeyboardInput = function(_, v) got = v end
+        mv.frame:GetScript("OnKeyDown")(mv.frame, "ESCAPE"); tickSeconds(0.2)
+        mv.frame.SetPropagateKeyboardInput = nil
+        check(got == false and not mv.groupsOpen and not visible(mv.filters) and visible(det.frame), where .. ": Escape should close the group list and stay in the window")
+        click(mv.groupsButton, "Groups button"); tickSeconds(0.2)
+        check(mv.groupsOpen, where .. ": the Groups button should open the list again")
+        click(mv.groupsButton, "Groups button (close)"); tickSeconds(0.2)
+        check(not mv.groupsOpen and not visible(mv.filters) and visible(det.frame), where .. ": the Groups button should close the list")
+        reset(); tickSeconds(0.2)
       end
       check(#items() >= 1, where .. ": no results")
       checkPage(where)
