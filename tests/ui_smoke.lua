@@ -5846,7 +5846,7 @@ do
     check(pv.reserveLink == nil and not visibleButton("Reserve"), "plan: the Reserve link should be gone")
     check(plain(pv.box.edit.placeholder:GetText()) == U.PlainMoney(GetMoney()), "plan: an empty Invest box should offer the gold on hand, got " .. plain(pv.box.edit.placeholder:GetText()))
   end
-  check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick (2d)")
+  check(pv.result.horizon == "quick" and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "plan should start on Quick")
   check(not dp.homeRow and not dp.planRail and not dp.minutesBox and not dp.reserveBox, "the Home tiles, rail and minutes box are gone")
   check(pv.banner:IsShown() == (#A.Sniper.Hits() == 0 or (pv.result.left.gold or 0) > 0),
     "the banner shows exactly when Sniper has no listings or gold stays unused")
@@ -5890,7 +5890,7 @@ do
   -- Quick | Week: saved, and the summary names the window
   click(visibleButton("Week (7d)"), "Week"); tickSeconds(0.3); checkNoErrors("plan week")
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
-  click(visibleButton("Quick (2d)"), "Quick"); tickSeconds(0.3)
+  click(visibleButton("Quick"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
   -- FAL-443: the filters. A chip per tool (with its number of actions) and a confidence menu hide what the plan computed;
   -- the bar counts what they hide and Reset filters brings it back

@@ -156,7 +156,7 @@ return {
   {
     name = "goblinomics-plan",
     title = "A Goblinomics player reads the Plan: invest, horizon, a row's reason, and where it points",
-    covers = {},
+    covers = { "fal-548-quick-label" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -169,7 +169,10 @@ return {
       P.expect(why:find("Buys, crafts, cooldowns, crates, disenchants and vendor deals.", 1, true), "the (?) says what the Plan holds", why)
       P.expect(why:find("Best net per trade first, until your amount is used.", 1, true), "the (?) says the Plan is ranked by the net of each trade", why)
       P.unhover()
-      P.see("Quick (2d)")
+      P.see("Quick")
+      local quickTip = oneLine(P.hover("Quick") or "")
+      P.expect(quickTip:find("Sells each item within 2 to 7 days, by how fast it sells.", 1, true), "Quick says its window per item", quickTip)
+      P.unhover()
       P.see("Week (7d)")
       P.look("plan")
 
@@ -192,7 +195,7 @@ return {
       P.eq(A.DB.Get().settings.planHorizon, "week", "Week is saved as the horizon")
       P.expect(P.text() ~= quickText, "the summary changes with the horizon")
       P.see("back within 7 days")
-      P.click("Quick (2d)")
+      P.click("Quick")
       P.see("back within 2 days")
       P.type(dp.planView.box.edit or dp.planView.box, "5g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 50000, "an Invest of 5g is saved in copper")
@@ -491,7 +494,7 @@ return {
       P.step("Quick: the Plan buys what the market takes and leaves the rest out")
       P.open("plan")
       local pv = sniperPage(P).planView
-      P.click("Quick (2d)")
+      P.click("Quick")
       local rows = planRows(pv)
       P.expect(#rows > 0, "the Plan has a row to buy")
       for _, r in ipairs(rows) do
@@ -545,7 +548,7 @@ return {
       P.look("plan week", { P.window() })
 
       P.step("an amount of 10g: one item would take more than a quarter of it")
-      P.click("Quick (2d)")
+      P.click("Quick")
       P.type(pv.box.edit, "10g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 100000, "an Invest of 10g is saved")
       P.eq(#pv.result.steps, 0, "no action is funded")
@@ -642,7 +645,7 @@ return {
       P.step("Quick: the Plan crafts what sells in two days")
       P.open("plan")
       local pv = sniperPage(P).planView
-      P.click("Quick (2d)")
+      P.click("Quick")
       local rows = craftRows(pv)
       local quick = craftsOf(rows, ID.good)
       P.expect(quick > 0, "the Plan crafts Coarse Dynamite")

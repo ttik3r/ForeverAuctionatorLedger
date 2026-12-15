@@ -1787,7 +1787,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Not started yet"] = "Ещё не началось"
   -- UI/PlanView.lua
   L["Invest"] = "Вложить"
-  L["Quick (2d)"] = "Быстро (2д)"
+  L["Quick"] = "Быстро"
+  L["Sells each item within 2 to 7 days, by how fast it sells."] = "Продаёт каждый предмет за 2–7 дней, в зависимости от скорости продаж."
   L["Week (7d)"] = "Неделя (7д)"
   L["Nothing makes %s profit or more right now. Lower Min profit, or scan the AH in Sniper for new buys."] = "Ничто не даёт %s прибыли. Снизьте мин. прибыль или сканируйте аукцион в Снайпере ради покупок."
   L["%d over what is left"] = "%d сверх остатка"
