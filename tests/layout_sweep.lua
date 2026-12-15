@@ -695,11 +695,11 @@ local function ahPass(ctx, cell)
           state("tab " .. tostring(tab.key or tab.text))
         end
       end
-      -- the header at its widest in play: a loss of millions of gold, hundreds of sales, hundreds listed, dozens ending within 2h
+      -- the header at its widest in play: a loss of millions of gold, hundreds of sales, hundreds listed and ending within 2h
       local Q = A.Query
       local realTotals, realOpen = Q.Totals, Q.OpenListings
       Q.Totals = function() return { net = -99999999999, soldCount = 999 } end
-      Q.OpenListings = function() return { count = 999, soon = 99 } end
+      Q.OpenListings = function() return { count = 999, soon = 999 } end
       A.UI.RefreshAHPanel()
       state("header at its widest")
       Q.Totals, Q.OpenListings = realTotals, realOpen

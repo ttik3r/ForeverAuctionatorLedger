@@ -3,7 +3,7 @@
 -- exits 0. Boots the playground with Auctionator, opens the Auction House and drives both add-ons through the mock's
 -- hit-test/click path: Auctionator's tabs, the ledger's AH panel tabs, a panel row searching Auctionator's Shopping tab,
 -- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
--- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click reaching the post hint, and a price scan.
+-- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click leaving the panel header without a post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
 -- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
