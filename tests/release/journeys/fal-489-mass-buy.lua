@@ -12,7 +12,7 @@ local function fresh(P, m) if m.newBtn:IsVisible() then P.click(m.newBtn) end en
 return {
   name = "fal-489-mass-buy",
   title = "A Goblinomics player mass-buys Linen Cloth one press at a time, and a sword within a Min and a Max",
-  covers = { "fal-489-mass-buy", "fal-528-massbuy-item-box", "fal-534-massbuy-min-optional", "fal-534-item-picking", "fal-534-massbuy-pane" },
+  covers = { "fal-489-mass-buy", "fal-528-massbuy-item-box", "fal-534-massbuy-min-optional", "fal-534-item-picking", "fal-534-massbuy-pane", "fal-534-massbuy-caret", "fal-534-massbuy-max-price" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -182,9 +182,22 @@ return {
     P.eq(m.itemBox:GetText(), "Wool Cloth", "the button took the item of the last search")
     P.expect(m.icon:IsShown(), "and shows its icon")
 
+    P.step("Max each starts at the picked item's lowest price, and keeps a price you typed")
+    local woolPrice = P.game("the lowest price of Wool Cloth", function() return A.ItemPick.Info(2592).price end)
+    P.expect(woolPrice ~= nil, "Wool Cloth has a price to start from")
+    P.type(m.maxBox, "")
+    P.click(m.lastBtn)
+    P.eq(A.Cost.ParseMoney(m.maxBox:GetText()), woolPrice, "a picked item fills the empty Max each with its lowest price")
+    P.type(m.maxBox, "12s")
+    P.game("Auctionator searched Linen Cloth last", function() P.PG.data.recentSearches = { "\"Linen Cloth\"" } end)
+    P.click(m.lastBtn)
+    P.eq(m.maxBox:GetText(), "12s", "a Max you typed stays when another item is picked")
+
     P.step("shift-click items you don't own into the Item box: a chat link, and an Auctionator browse row")
     P.type(m.itemBox, "")
-    P.expect(m.placeholder:IsShown() and m.placeholder:GetText() == "Item", "the empty Item box shows its placeholder")
+    P.expect(m.placeholder:GetText() == "Item" and not m.placeholder:IsShown(), "the focused empty Item box shows no placeholder over its typing bar")
+    P.escape()
+    P.expect(m.placeholder:IsShown(), "the empty Item box shows its placeholder once it has no focus")
     P.click(m.itemBox)
     P.expect(m.itemBox:HasFocus(), "the Item box has the focus a shift-click needs")
     local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r" -- in no bag of this player
@@ -250,11 +263,14 @@ return {
     P.step("Min each is optional: empty, the run buys the cheapest listings first, still never above Max")
     P.expect(not m.minHint:IsShown(), "the hint is off while Min still holds the last run's 5s")
     P.type(m.minBox, "")
-    P.expect(m.minHint:IsShown() and m.minHint:GetText() == "optional", "the empty Min box says it is optional")
+    P.expect(m.minHint:GetText() == "optional" and not m.minHint:IsShown(), "the focused empty Min box keeps its hint off the typing bar")
+    P.escape()
+    P.expect(m.minHint:IsShown(), "the empty Min box says it is optional")
     P.see("optional")
     P.type(m.minBox, "5s")
     P.expect(not m.minHint:IsShown(), "the hint goes once Min has a price")
     P.type(m.minBox, "")
+    P.escape()
     P.expect(m.minHint:IsShown(), "the hint comes back with an empty box")
     P.click(m.itemBox)
     P.press("shift-click Raider Shortsword in the bags again", HandleModifiedItemClick, sword)

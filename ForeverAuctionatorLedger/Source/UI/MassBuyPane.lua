@@ -60,7 +60,8 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
     boxes[#boxes + 1] = e
     return e
   end
-  -- A muted hint inside an empty box. On the box itself: its frame would cover one on the pane.
+  -- A muted hint inside an empty box. On the box itself: its frame would cover one on the pane. It steps aside while the
+  -- box has the focus: it starts where the caret stands (and the Item box's "I" reads as one).
   local function hintIn(box, text)
     local h = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h:SetPoint("LEFT", box, "LEFT", 0, 0)
@@ -68,9 +69,16 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
     h:SetJustifyH("LEFT")
     h:SetWordWrap(false)
     h:SetText(text)
+    local function sync() h:SetShown((box:GetText() or "") == "" and not box:HasFocus()) end
+    box:HookScript("OnTextChanged", sync)
+    box:HookScript("OnEditFocusGained", sync)
+    box:HookScript("OnEditFocusLost", sync)
     return h
   end
+  -- Only when it changes: a state, inset or colour set on the box being typed in can reset the client's blinking caret.
   local function enable(box, on)
+    if box.enabledNow == on then return end
+    box.enabledNow = on
     if box.SetEnabled then box:SetEnabled(on) elseif on then box:Enable() else box:Disable() end
   end
   local function label(text)
@@ -91,24 +99,26 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   local lowest = fs(f, "GameFontDisableSmall")
   lowest:SetWordWrap(false)
   local lastBtn
+  local lookInset, lookRGB -- what the box wears now
   local function look(st) -- the box and the line under it for what is picked now (or typed)
     local info = pickedID and trim(itemBox:GetText()) ~= "" and IP.Info(pickedID, pickedLink) or nil
+    local inset, r, g, b = 0, 1, 1, 1
     if info then
       icon:SetTexture(info.icon)
       icon:SetShown(info.icon ~= nil)
-      itemBox:SetTextInsets(info.icon and ICON + 4 or 0, 0, 0, 0)
-      itemBox:SetTextColor(IP.QualityRGB(info.quality))
+      inset = info.icon and ICON + 4 or 0
+      r, g, b = IP.QualityRGB(info.quality)
     else
       icon:Hide()
-      itemBox:SetTextInsets(0, 0, 0, 0)
-      itemBox:SetTextColor(1, 1, 1)
     end
+    if inset ~= lookInset then lookInset = inset; itemBox:SetTextInsets(inset, 0, 0, 0) end
+    local rgb = r .. "," .. g .. "," .. b
+    if rgb ~= lookRGB then lookRGB = rgb; itemBox:SetTextColor(r, g, b) end
     local price = (st and st.cheapest) or (info and info.price)
     lowest:SetText(price and (L["Lowest"] .. " " .. U.CoinsShort(price)) or "")
   end
   itemBox:SetScript("OnTextChanged", function(self)
     if not settingText then pickedID, pickedLink = nil, nil end
-    placeholder:SetShown((self:GetText() or "") == "")
     pane:Render() -- the icon, the colour and the price line follow what the box holds
   end)
   itemBox:SetScript("OnEnter", function(self) -- the picked item's tooltip
@@ -128,15 +138,32 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   local maxBox = field()
   local minBox = field()
   local minHint = hintIn(minBox, L["optional"]) -- empty = no floor: the cheapest units first, up to Max
-  minBox:SetScript("OnTextChanged", function(self) minHint:SetShown((self:GetText() or "") == "") end)
   pane.itemBox, pane.qtyBox, pane.maxBox, pane.minBox, pane.placeholder, pane.minHint = itemBox, qtyBox, maxBox, minBox, placeholder, minHint
   pane.icon, pane.lowest = icon, lowest
 
+  -- Max each starts at the picked item's lowest price, in the text the box reads back. It never replaces what the player
+  -- typed: only an empty box, or one still holding the text filled here (which another pick or a missing price updates).
+  local filledMax
+  local function fillMax(id, link)
+    local text = trim(maxBox:GetText())
+    if text ~= "" and text ~= filledMax then return end
+    local info = IP.Info(id, link)
+    local price = info and info.price
+    local want = price and U.PlainMoney(price) or ""
+    if A.Cost.ParseMoney(want) ~= price then want = "" end
+    maxBox:SetText(want)
+    filledMax = want ~= "" and want or nil
+  end
+  local function locked() -- a run that can still buy holds the order it started with
+    local st = MB.Status()
+    return st.itemID ~= nil and not dismissed and (st.active or st.ended == "none")
+  end
   local function setItem(id, link)
     settingText = true
     itemBox:SetText((link and U.NameFromLink(link)) or A.Market.NameOf(id) or tostring(id))
     settingText = false
     pickedID, pickedLink = id, link
+    if not locked() then fillMax(id, link) end
     pane:Render()
   end
   UI.ItemBox(itemBox, setItem) -- a shift-click on an item while the box has focus fills it
@@ -293,11 +320,8 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   -- The item (and the quantity, when given) for a new run; the menu's Mass buy.
   function pane:Prefill(itemID, qty)
     if type(itemID) ~= "number" then return end
-    local st = MB.Status()
-    if st.itemID and not dismissed then
-      if st.active or st.ended == "none" then return end -- a run that can still buy keeps the order it started with
-      dismissed = true -- a finished run gives way to the new order
-    end
+    if locked() then return end -- a run that can still buy keeps the order it started with
+    if MB.Status().itemID then dismissed = true end -- a finished run gives way to the new order
     setItem(itemID)
     if type(qty) == "number" and qty >= 1 then qtyBox:SetText(tostring(math.min(qty, MB.MAX_QTY))) end
     msg = nil
@@ -407,9 +431,9 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
     local run = st.itemID ~= nil and not dismissed
     running = run
     -- the order stays put while a run can still buy with it: Buy next uses it, also after "no more listings"
-    local locked = run and (st.active or st.ended == "none")
-    for _, b in ipairs({ itemBox, qtyBox, maxBox, minBox }) do enable(b, not locked) end
-    lastBtn:SetLocked(locked)
+    local hold = run and (st.active or st.ended == "none")
+    for _, b in ipairs({ itemBox, qtyBox, maxBox, minBox }) do enable(b, not hold) end
+    lastBtn:SetLocked(hold)
     look(run and st or nil)
 
     -- the bar

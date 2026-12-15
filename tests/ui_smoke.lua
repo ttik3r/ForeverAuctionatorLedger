@@ -9953,7 +9953,10 @@ do
     do
       local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
       click(m.itemBox, "Mass buy item box"); m.itemBox:SetText("")
-      check(m.placeholder:IsShown() and m.placeholder:GetText() == "Item" and not visibleTexts():find("drop an item", 1, true), "the empty Item box shows no placeholder, or still offers a drop")
+      check(m.placeholder:GetText() == "Item" and not visibleTexts():find("drop an item", 1, true), "the Item box has no placeholder, or still offers a drop")
+      check(not m.placeholder:IsShown(), "the placeholder stayed under the caret of the focused Item box (its \"I\" reads as the caret)")
+      m.itemBox:ClearFocus(); check(m.placeholder:IsShown(), "the empty Item box shows no placeholder once the focus is gone")
+      click(m.itemBox, "Mass buy item box")
       HandleModifiedItemClick(snapper)
       check(m.itemBox:GetText() == "Longjaw Mud Snapper" and not m.placeholder:IsShown(), "a shift-clicked link did not fill the Item box: " .. m.itemBox:GetText())
       ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
@@ -10010,6 +10013,58 @@ do
       m.lastBtn:Update(); check(not m.lastBtn:IsEnabled(), "the last-search button stays on with no search")
       PG.data.recentSearches = { "\"Linen Cloth\"" }
       m.itemBox:SetText(""); m.lastBtn:Update()
+    end
+    -- the caret (FAL-534): the hint steps aside while the box has the focus, and typing in the Item box does not touch the
+    -- box's enabled state, text insets or text colour (each can reset the client's blinking caret) unless they change
+    do
+      local function typeChars(box, text, what) click(box, what); box:SetText(""); for ch in text:gmatch(".") do PG.char(ch) end end
+      m.itemBox:SetText(""); m.itemBox:ClearFocus(); m.minBox:SetText(""); m.minBox:ClearFocus()
+      check(m.placeholder:IsShown() and m.minHint:IsShown(), "the hints are not shown on empty boxes without focus")
+      click(m.minBox, "Mass buy min"); check(not m.minHint:IsShown(), "the optional hint stayed in the focused Min box")
+      m.minBox:ClearFocus(); check(m.minHint:IsShown(), "the optional hint did not come back when Min lost the focus")
+      click(m.itemBox, "Mass buy item box"); check(not m.placeholder:IsShown(), "the placeholder stayed in the focused Item box")
+      local touched, wrapped = 0, {}
+      for _, name in ipairs({ "SetEnabled", "SetTextInsets", "SetTextColor" }) do
+        local orig = m.itemBox[name]
+        wrapped[name] = orig
+        m.itemBox[name] = function(...) touched = touched + 1; return orig(...) end
+      end
+      for ch in ("wool cl"):gmatch(".") do PG.char(ch) end
+      check(m.itemBox:GetText() == "wool cl" and not m.placeholder:IsShown(), "typing in the Item box did not land")
+      check(touched == 0, "typing in the focused Item box called SetEnabled/SetTextInsets/SetTextColor " .. touched .. " times: the caret stops blinking")
+      for name in pairs(wrapped) do m.itemBox[name] = nil end
+      m.itemBox:SetText(""); m.itemBox:ClearFocus()
+      check(m.placeholder:IsShown(), "the placeholder did not come back when the empty Item box lost the focus")
+    end
+    -- Max each follows the lowest price of the picked item until the player types one (FAL-534)
+    do
+      local IP = A.ItemPick
+      local lin, wool = IP.Info(2589).price, IP.Info(2592).price
+      check(lin and wool and lin ~= wool, "fixture: Linen Cloth and Wool Cloth need two different prices")
+      local function maxIs(copper, what) check(A.Cost.ParseMoney(m.maxBox:GetText()) == copper, what .. ": Max each is '" .. m.maxBox:GetText() .. "', not the price " .. tostring(copper)) end
+      local sg = m.itemBox.suggest
+      m.maxBox:SetText("")
+      click(m.itemBox, "Mass buy item box"); m.itemBox:SetText(""); for ch in ("linen"):gmatch(".") do PG.char(ch) end
+      check(sg:IsOpen(), "'linen' did not list names"); click(sg.rows[1], "Mass buy suggestion row")
+      maxIs(lin, "a picked suggestion");
+      m:Prefill(2592); maxIs(wool, "another item replaces the price it filled itself")
+      typeInto(m.maxBox, "7g", "Mass buy max")
+      m:Prefill(2589); maxIs(70000, "a Max the player typed is kept when another item is picked")
+      typeInto(m.maxBox, "", "Mass buy max")
+      m:Prefill(2592); maxIs(wool, "an emptied Max is filled again")
+      local realPrice = A.History.HomePrice
+      A.History.HomePrice = function() return nil end
+      m:Prefill(2589); check(m.maxBox:GetText() == "", "an item with no known price left the other item's price in Max each: " .. m.maxBox:GetText())
+      m.itemBox:SetText("")
+      A.History.HomePrice = realPrice
+      m:Prefill(2589); maxIs(lin, "the price is back")
+      typeInto(m.qtyBox, "1", "Mass buy quantity")
+      click(m.startBtn, "Mass buy Start (Max from the price)"); tickSeconds(1)
+      check(MB.Status().itemID == 2589 and MB.Status().max == lin, "a run with the pre-filled Max did not cap at the price: " .. tostring(MB.Status().max))
+      m:Prefill(2592); check(A.Cost.ParseMoney(m.maxBox:GetText()) == lin and m.itemBox:GetText() == "Linen Cloth", "Prefill during the run rewrote Max each")
+      click(m.stopBtn, "Mass buy Stop (Max from the price)"); tickSeconds(0.3)
+      click(m.newBtn, "Mass buy New run (Max from the price)"); tickSeconds(0.3)
+      m.itemBox:SetText(""); m.maxBox:SetText("")
     end
     typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
     -- Min each is optional: the empty box says so, a price hides the hint, and Start with Min empty runs (cheapest first)
