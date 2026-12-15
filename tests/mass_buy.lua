@@ -315,6 +315,62 @@ return function(A, eq, fresh, NOW)
   MB.Stop()
   eq(SN.Pending(), nil, "Stop cancels the run's unsent purchase"); eq(MB.Status().ended, "stopped", "stopped")
 
+  -- Pause holds the run: no press, key or wheel step does anything while paused; Resume searches again and buys nothing itself
+  reset()
+  MB.Start({ itemID = 2589, qty = 10, max = 110 })
+  rows[2589] = { { unitPrice = 100, quantity = 60 } }
+  commodityAnswer(2589)
+  eq(MB.Status().paused, false, "a new run is not paused"); eq(MB.Status().step, "buy", "ready to buy")
+  eq(MB.Pause(), true, "a run can be paused"); eq(MB.Status().paused, true, "paused"); eq(MB.Status().active, true, "a paused run is still active")
+  local held = #calls
+  local pok, pwhy = MB.Press()
+  eq(pok, false, "paused: a press does nothing"); eq(type(pwhy), "string", "and says why"); eq(#calls, held, "paused: no AH call from a press")
+  eq((MB.WheelPress(1)), false, "paused: the wheel does nothing"); eq(#calls, held, "paused: no AH call from the wheel")
+  noBuyWithoutPress("paused")
+  eq(MB.Pause(), true, "pausing twice is the same hold")
+  eq(MB.Resume(), true, "Resume")
+  eq(MB.Status().paused, false, "resumed"); eq(ncalls("search"), 2, "Resume searches again at once")
+  eq(ncalls("startc"), 0, "Resume buys nothing"); eq(MB.Status().listings, nil, "the listings from before the hold are gone")
+  eq((MB.Press()), false, "the search waits for its answer: a press does nothing"); eq(ncalls("startc"), 0, "still no purchase")
+  commodityAnswer(2589)
+  eq(MB.Press(), true, "after the new answer a press quotes"); eq(last(), "startc:2589:10", "the quote")
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 100, 1000)
+  eq(MB.Pause(), true, "paused with a quote waiting")
+  local armed = #calls
+  eq((MB.Press()), false, "paused: no confirm"); eq(ncalls("confirmc"), 0, "paused: the quote is not confirmed")
+  eq(MB.Resume(), true, "Resume with a quote out"); eq(#calls, armed, "Resume with a quote out neither searches nor confirms")
+  eq(MB.Status().step, "confirm", "the quote is still there to confirm"); eq(ncalls("confirmc"), 0, "nothing confirmed by Resume")
+  eq(MB.Press(), true, "a press confirms"); eq(ncalls("confirmc"), 1, "one confirm")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(MB.Status().ended, "target", "done"); eq(MB.Pause(), false, "a finished run cannot be paused"); eq(MB.Resume(), false, "or resumed")
+  reset()
+  eq(MB.Pause(), false, "no run: nothing to pause")
+  MB.Start({ itemID = 2589, qty = 10, max = 110 })
+  rows[2589] = { { unitPrice = 100, quantity = 60 } }
+  commodityAnswer(2589)
+  MB.Pause(); MB.Stop()
+  eq(MB.Status().ended, "stopped", "Stop ends a paused run"); eq(MB.Status().paused, false, "and the hold with it")
+  MB.Start({ itemID = 2589, qty = 10, max = 110 }); MB.Pause()
+  MB.Start({ itemID = 2589, qty = 10, max = 110 })
+  eq(MB.Status().paused, false, "a new run starts running")
+
+  -- a pause during a search that finds nothing: the run ends "none", not paused, and Stop still ends it
+  reset()
+  MB.Start({ itemID = 2589, qty = 10, max = 110 })
+  MB.Pause()
+  rows[2589] = { { unitPrice = 150, quantity = 30 } }
+  commodityAnswer(2589)
+  eq(MB.Status().ended, "none", "an empty answer ends the run even while paused"); eq(MB.Status().paused, false, "and the hold goes with it")
+  eq(MB.Stop(), true, "Stop ends a run that found no more listings")
+  eq(MB.Status().ended, "stopped", "stopped")
+  held = #calls
+  eq((MB.Press()), false, "a stopped run: a press does nothing"); eq((MB.WheelPress(1)), false, "and neither does the wheel"); eq(#calls, held, "no AH call from either")
+  eq(MB.Stop(), false, "Stop twice does nothing the second time")
+  MB.Start({ itemID = 2589, qty = 10, max = 110 }); MB.Stop()
+  rows[2589] = { { unitPrice = 150, quantity = 30 } }
+  commodityAnswer(2589)
+  eq(MB.Status().ended, "stopped", "an answer that comes after Stop does not end the run as none")
+
   -- closing the AH keeps the count and drops the listings
   reset()
   MB.Start({ itemID = 2589, qty = 10, max = 110 })

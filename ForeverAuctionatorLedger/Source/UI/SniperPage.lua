@@ -508,12 +508,19 @@ function UI.CreateSniperPage(parent, ctx)
   page.itemBox = itemBox
   local addMsg = S.Text(addBar, S.FONT_SMALL, "LEFT", C.muted)
 
-  UI.ItemBox(itemBox.edit, function(id, link) -- a shift-click on an item while the box has focus fills it
+  local function takeItem(id, link) -- a shift-click on an item while the box has focus, or a pick from the suggestions
     settingText = true
     itemBox:SetText((link and U.NameFromLink(link)) or A.Market.NameOf(id) or tostring(id))
     settingText = false
     pickedID = id
-  end)
+  end
+  UI.ItemBox(itemBox.edit, takeItem)
+  UI.ItemSuggest(itemBox.edit, takeItem)
+  -- The item of Auctionator's last search, one click, inside the box's right edge.
+  local lastBtn = UI.LastSearchButton(itemBox, takeItem, 22)
+  lastBtn:SetPoint("RIGHT", itemBox, "RIGHT", -2, 0)
+  itemBox.edit:SetPoint("BOTTOMRIGHT", itemBox, "BOTTOMRIGHT", -26, 0)
+  page.lastSearchButton = lastBtn
 
   -- Item id for what the box holds: the shift-clicked item while its name is still there, else UI.ItemIDFromText.
   local function resolve(text)
@@ -590,7 +597,8 @@ function UI.CreateSniperPage(parent, ctx)
 
   local addBtn = S.FitWidth(S.Button(addBar, L["Add"], 50, "compact", function() page:AddItem() end), 50)
   addBtn:SetPoint("LEFT", itemBox, "RIGHT", 6, 0)
-  itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
+  -- Enter adds what the box holds, unless it just picked a suggestion: that fills the box and waits for the next Enter.
+  itemBox.edit:HookScript("OnEnterPressed", function(self) if not self.suggest.enterPicked then page:AddItem() end end)
   local wlBtn = bulkButton(L["Add Watchlist"], 100, function() return Sn.FromWatchlist() end, L["on the Watchlist"])
   wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
   addMsg:SetPoint("LEFT", wlBtn, "RIGHT", 12, 0)

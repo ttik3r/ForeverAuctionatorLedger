@@ -567,6 +567,21 @@ function H.SearchExact(names)
   return true
 end
 
+-- Auctionator's recent Shopping-tab searches, newest first (Auctionator.Shopping.Recents; it keeps 30 and saves them
+-- between sessions): the text as it was searched, so a name in quotes for an exact one, or the extended form
+-- "name;category;..." Searches from a shopping list are not in it. A plain array of strings, empty when there is none.
+function H.RecentSearches()
+  local ok, list = pcall(function() return Auctionator.Shopping.Recents.GetAll() end)
+  local out = {}
+  if ok and type(list) == "table" then
+    for i = 1, math.min(#list, 30) do
+      local s = list[i]
+      if type(s) == "string" and readable(s) then out[#out + 1] = s end
+    end
+  end
+  return out
+end
+
 -- The same search for terms with more than a name (MultiSearchAdvanced; the AH must be open): each term is
 -- { searchString = exact name, isExact = true, quantity = n }. Returns true, or nil and a reason.
 function H.SearchAdvanced(terms)

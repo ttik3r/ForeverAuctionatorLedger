@@ -209,6 +209,7 @@ function EditBox:_anchorFS()
   end
 end
 function EditBox:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
+function EditBox:SetTextColor(r, g, b, a) self._textColor = { r, g, b, a } end
 function EditBox:IsEnabled() if self._enabled == nil then return true end return self._enabled end
 function EditBox:SetTextInsets(l, r, t, b) self._ins = { l, r, t, b }; self:_anchorFS() end
 function EditBox:GetTextInsets() local i = self._ins or { 6, 6, 0, 0 }; return i[1], i[2], i[3], i[4] end
@@ -236,7 +237,7 @@ function EditBox:SetCursorPosition() end
 function EditBox:GetCursorPosition() return #self._text end
 function EditBox:HasFocus() return PG.focus == self end
 function EditBox:SetFocus()
-  if PG.focus == self then return end
+  if PG.focus == self or self._enabled == false then return end -- a disabled box takes no focus, as in the client
   if PG.focus then PG.focus:ClearFocus() end
   PG.focus = self
   PG.touch()
@@ -283,6 +284,8 @@ function EditBox:_key(name)
   elseif name == "Escape" then
     PG.fire(self, "OnEscapePressed")
     self:ClearFocus()
+  elseif name == "Up" or name == "Down" or name == "Left" or name == "Right" then
+    PG.fire(self, "OnArrowPressed", name:upper()) -- the client's key names for an edit box's arrows
   end
 end
 
