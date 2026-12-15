@@ -100,6 +100,10 @@ local function listedFalling(start, perDay, n)
   for i = 1, n do t[i] = start - perDay * (i - 1) end
   return t
 end
+-- The units a day to drop off the listings for the market to take `sold` a day: DealMath reads MARKET_SHARE of the
+-- drops as sales, the rest as expirations and cancels (FAL-549). listedFalling(end + 13 x drops, drops, 14) ends at
+-- `end` units listed, whatever the rate.
+local function drops(P, sold) return math.floor(sold / P.A.DealMath.MARKET_SHARE + 0.5) end
 -- A screen text on one line.
 local function oneLine(s) return (s:gsub("%s+", " ")) end
 -- The number in front of a phrase in the text ("3 with prices too unsteady to trust" for "with prices too unsteady"), 0 when absent.
@@ -387,14 +391,14 @@ return {
   {
     name = "goblinomics-plan-deals",
     title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, and caps one item at a quarter",
-    covers = { "fal-343-plan-deals" },
+    covers = { "fal-343-plan-deals", "fal-549-market-demand" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local DAYS = 14
       local ID = { fast = 7081, slow = 7077, thin = 7075, unsteady = 11370, flood = 7068, cheap = 12208 }
-      local DEMAND = { [ID.fast] = 6, [ID.slow] = 2 } -- units a day the listings lose, as seeded below
+      local DEMAND = { [ID.fast] = 6, [ID.slow] = 2 } -- units a day the market takes, as seeded below (drops(P, n) a day off the listings)
       local names = { [ID.fast] = "Breath of Wind", [ID.slow] = "Heart of Fire", [ID.thin] = "Core of Earth",
         [ID.unsteady] = "Dark Iron Ore", [ID.flood] = "Elemental Fire", [ID.cheap] = "Tender Wolf Meat" }
       local function planRows(pv)
@@ -426,8 +430,8 @@ return {
 
       P.step("Auctionator holds prices for six items on the player's list")
       -- both good items sit far under their usual price today
-      auctionatorPrices(P, ID.fast, { lows = dipToday(22000, DAYS, 11000), listed = listedFalling(200, 6, DAYS) })
-      auctionatorPrices(P, ID.slow, { lows = dipToday(28000, DAYS, 15000), listed = listedFalling(100, 2, DAYS) })
+      auctionatorPrices(P, ID.fast, { lows = dipToday(22000, DAYS, 11000), listed = listedFalling(122 + 13 * drops(P, 6), drops(P, 6), DAYS) })
+      auctionatorPrices(P, ID.slow, { lows = dipToday(28000, DAYS, 15000), listed = listedFalling(74 + 13 * drops(P, 2), drops(P, 2), DAYS) })
       -- only two days of prices
       auctionatorPrices(P, ID.thin, { lows = { 25000, 25500 }, listed = { 100, 96 } })
       -- the daily low swings between 20k and 60k
@@ -497,6 +501,12 @@ return {
       local quick = unitsOf(rows, ID.fast)
       P.expect(quick > 0 and quick <= DEMAND[ID.fast] * 2,
         "the Plan buys at most what sells in 2 days: " .. quick .. " against " .. DEMAND[ID.fast] * 2 .. " a day-pair")
+      -- FAL-549: its listings lose drops(6) a day, and the Plan counts only 40% of them as sales: 6 a day, not 15
+      for _, r in ipairs(rows) do
+        if r.itemID == ID.fast then
+          P.expect(math.abs(r.demand - DEMAND[ID.fast]) < 0.5, "the market takes " .. tostring(r.demand) .. " a day, " .. DEMAND[ID.fast] .. " of the " .. drops(P, DEMAND[ID.fast]) .. " listings that drop")
+        end
+      end
       P.expect(quick < firstListing[ID.fast].qty, "the Plan does not take the whole cheapest listing (" .. quick .. " of " .. firstListing[ID.fast].qty .. ")")
       P.eq(unitsOf(rows, ID.slow), 0, "Heart of Fire stays out: two units make under 1g")
       P.eq(unitsOf(rows, ID.cheap), 0, "Tender Wolf Meat stays out: the whole action makes under 1g")
@@ -594,9 +604,9 @@ return {
 
       P.step("Auctionator's prices: Coarse Dynamite is worth crafting, Iron Grenade has two days of prices")
       -- Coarse Dynamite sells for 6g and its Coarse Stone costs 3g: a craft pays only while it is likely to sell;
-      -- about three of them a day leave the listings
+      -- the market takes about three of them a day
       auctionatorPrices(P, ID.stone, { lows = steadyLows(30000, DAYS), listed = listedFalling(200, 1, DAYS) })
-      auctionatorPrices(P, ID.good, { recorded = true, lows = steadyLows(60000, DAYS), listed = listedFalling(120, 3, DAYS) })
+      auctionatorPrices(P, ID.good, { recorded = true, lows = steadyLows(60000, DAYS), listed = listedFalling(81 + 13 * drops(P, 3), drops(P, 3), DAYS) })
       auctionatorPrices(P, ID.grenade, { recorded = true, lows = { 9000, 9100 }, listed = { 100, 98 } })
       auctionatorScanned(P)
       P.wait(65) -- the add-on reads Auctionator's prices again after a minute

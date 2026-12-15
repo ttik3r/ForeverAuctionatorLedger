@@ -142,7 +142,7 @@ local function modePass(ctx, cell, pro, opts)
             local DMq, CDm, RSm, Fm, BW = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor, A.Blackwater
             local kept = { quality = DMq.Quality, rows = CDm.Rows, rate = RSm.FavorRate, learn = RSm.LearnRows, crates = Fm.Crates,
               flips = BW.Flips, candlesBW = A.DB.Get().candlesBW, minP = settings.planMinProfit, invest = settings.planInvest }
-            local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+            local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
             DMq.Quality = function(key, ...) if tonumber(key) == 9201 or tonumber(key) == 9203 then return steady end return kept.quality(key, ...) end
             local crateID = 248692
             assert(A.CrateData.CRATES[crateID], "crate data changed")
