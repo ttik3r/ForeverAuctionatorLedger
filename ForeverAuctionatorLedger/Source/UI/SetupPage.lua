@@ -449,7 +449,7 @@ function UI.CreateSetupPage(parent, ctx)
 
   local function layoutAddons()
     local found = A.History.Available()
-    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and Auctionator lists."],
+    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and Auctionator Lists."],
       status = found and L["Found"] or L["Not installed"], tone = found and "good" or "bad" })
     local bag = bagName()
     addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],

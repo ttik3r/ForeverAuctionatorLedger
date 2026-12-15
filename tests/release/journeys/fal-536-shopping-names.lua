@@ -2,7 +2,7 @@
 -- and the Auctionator lists sit at the top of Auctionator's list of lists under "(FAL) ...", old lists moved over.
 return {
   name = "fal-536-shopping-names",
-  title = "A player sees the Ledger Shopping list and the Auctionator lists named apart, and an old Ledger Vendor list moves to (FAL) Vendor",
+  title = "A player sees the Ledger Shopping List and the Auctionator Lists named apart, and an old Ledger Vendor list moves to (FAL) Vendor",
   covers = { "fal-536-shopping-names" },
   features = { "Selling" },
   boot = { pro = true },
@@ -10,22 +10,22 @@ return {
     local A = P.A
     local lists = P.PG.data.shoppingLists
 
-    P.step("the Ledger Shopping list is named in its window, its menu entry and the AH panel")
-    P.game("an empty Ledger Shopping list", function() A.Shopping.Clear(P.db()) end)
+    P.step("the Ledger Shopping List is named in its window, its menu entry and the AH panel")
+    P.game("an empty Ledger Shopping List", function() A.Shopping.Clear(P.db()) end)
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
     P.click(panel.shopTab)
-    P.eq(panel.section.name:GetText(), "Ledger Shopping list", "the AH panel's side tab is the Ledger Shopping list")
-    P.expect(panel.empty:GetText():find("Nothing on the Ledger Shopping list", 1, true), "and says so when empty")
+    P.eq(panel.section.name:GetText(), "Ledger Shopping List", "the AH panel's side tab is the Ledger Shopping List")
+    P.expect(panel.empty:GetText():find("Nothing on the Ledger Shopping List", 1, true), "and says so when empty")
     P.click(panel.shopTab)
 
-    P.step("a tool tab's button puts its rows on the Auctionator list")
+    P.step("a tool tab's button puts its rows on the Auctionator List")
     for _, tab in ipairs(panel.tabs) do
       if tab.key == "vendor" and tab:IsVisible() then P.click(tab) end
     end
-    P.eq(panel.listBtn:GetText(), "To Auctionator list", "the button says where the rows go")
+    P.eq(panel.listBtn:GetText(), "To Auctionator List", "the button says where the rows go")
     local tip = P.hover(panel.listBtn)
-    P.expect(tip and tip:find('Auctionator list "(FAL) Vendor"', 1, true), "its tooltip names the Auctionator list", tip)
+    P.expect(tip and tip:find('Auctionator List "(FAL) Vendor"', 1, true), "its tooltip names the Auctionator List", tip)
     P.unhover()
     P.expect(panel.listBtn:GetWidth() >= 110, "and the button is at least its old width")
 

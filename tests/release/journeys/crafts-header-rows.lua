@@ -29,9 +29,9 @@ return {
       local first = rows[1]
       if first then
         P.expect(first.names.minProfitButton, label .. ": Min profit is in the first row")
-        P.expect(first.names.createButton and first.names.helpButton, label .. ": (?) and Create Auctionator list are in the first row")
+        P.expect(first.names.createButton and first.names.helpButton, label .. ": (?) and Create Auctionator List are in the first row")
         local page = P.view().pages.goldmaking
-        P.expect(page.helpButton:GetRight() <= page.createButton:GetLeft() + 1, label .. ": the (?) sits left of Create Auctionator list")
+        P.expect(page.helpButton:GetRight() <= page.createButton:GetLeft() + 1, label .. ": the (?) sits left of Create Auctionator List")
         for _, n in ipairs({ "minProfitButton", "knownButton", "targetsButton", "learnButton", "cooldownsButton" }) do
           if page[n]:IsVisible() and math.abs(centerY(page[n]) - first.y) <= 6 then
             P.expect(page[n]:GetRight() <= page.helpButton:GetLeft() + 1, label .. ": " .. n .. " ends before the (?)")

@@ -63,12 +63,12 @@ return {
     if not P.expect(sv and sv.frame:IsVisible(), "the row shows the Services helper") then return end
     P.choose(view.rangeDrop, "7 days")
     P.expect(rowOf(P, sv.services, function(d) return d.id == "conjure" and d.times == 1 end),
-      "Overview's Service list has Water and food")
+      "Overview's Service list has Water & Food")
     P.expect(rowOf(P, sv.services, function(d) return d.id == "portal" and d.times == 1 end),
       "Overview's Service list has Portals")
     P.click(sv.pageTabs.conjure)
     P.expect(rowOf(P, sv.services, function(d) return d.id == "conjure:22895" and d.times == 1 end),
-      "Water and food lists the Cinnamon Rolls")
+      "Water & Food lists the Cinnamon Rolls")
     P.click(sv.pageTabs.portal)
     P.expect(rowOf(P, sv.services, function(d) return d.id == "portal:11416" and d.times == 1 end),
       "Portals lists Portal: Ironforge")

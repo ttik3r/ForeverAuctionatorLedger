@@ -668,7 +668,7 @@ return {
       local A = P.A
       local pop = popups(P)
       local W, s = A.Watch, P.db().settings
-      local SEND = "Send to Auctionator list"
+      local SEND = "Send to Auctionator List"
       local lists = P.PG.data.shoppingLists -- Auctionator's side
       local function send(groupName)
         P.rightClick({ text = groupName, within = mkt(P).groupList })
@@ -704,8 +704,8 @@ return {
       local chat = #P.PG.chat
       send(name)
       P.eq(namesOn(lists[name]), namesOf(items), "the list " .. name .. " holds exactly the group's items")
-      P.expect(said(chat):find(#items .. " items sent to the Auctionator list \"" .. name .. "\"", 1, true), "the chat says what was sent", said(chat))
-      P.eq(A.Shopping.Count(P.db()), 0, "the Ledger Shopping list is left alone")
+      P.expect(said(chat):find(#items .. " items sent to the Auctionator List \"" .. name .. "\"", 1, true), "the chat says what was sent", said(chat))
+      P.eq(A.Shopping.Count(P.db()), 0, "the Ledger Shopping List is left alone")
       P.look("watch group sent")
 
       P.step("move one item out of the group and send it again")
@@ -727,7 +727,7 @@ return {
       P.expect(said(chat):find("1 skipped: item names not loaded yet", 1, true), "the chat counts the item it skipped", said(chat))
 
       P.step("a list of the player's own with the same name is replaced only on a yes")
-      P.game("the player made an Auctionator list called Ungrouped", function() lists["Ungrouped"] = { '"Copper Ore";0;0;0;0;0;0;0;0;;#;;' } end)
+      P.game("the player made an Auctionator List called Ungrouped", function() lists["Ungrouped"] = { '"Copper Ore";0;0;0;0;0;0;0;0;;#;;' } end)
       send("Ungrouped")
       local ask = pop.last()
       P.expect(ask and ask.which == "AHLEDGER_REPLACE_LIST", "the player is asked before their list is replaced")

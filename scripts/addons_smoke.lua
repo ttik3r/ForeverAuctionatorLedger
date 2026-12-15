@@ -278,7 +278,7 @@ if panel then
     PG.setMods()
     checkNoErrors("shift-click")
     local l = listNamed("(FAL) AH panel")
-    check(l and #l.items >= 1, "shift-click did not put the item on the (FAL) AH panel Auctionator list")
+    check(l and #l.items >= 1, "shift-click did not put the item on the (FAL) AH panel Auctionator List")
   end
   -- the first tool tab whose list button writes a list ("nothing to put" moves on to the next tab)
   local byKey, listed, nothing = {}, nil, 0
@@ -309,8 +309,8 @@ if panel then
     return n == nil or lc.ScrollBox:FindElementDataIndexByPredicate(function(d) return d.list and d.list:GetName() == n end) ~= nil
   end
   local t = textsUnder(shop)
-  check(inView("(FAL) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator lists")
-  check(realRun or (hasText(t, "(FAL) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator lists")
+  check(inView("(FAL) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator Lists")
+  check(realRun or (hasText(t, "(FAL) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator Lists")
   check(lc and lc:IsVisible(), "Shopping lists container not shown")
   -- a list under an earlier name moves to its "(FAL) ..." name through Auctionator's list manager, entries kept, and the
   -- "(FAL) ..." lists sort first in Auctionator's own list order

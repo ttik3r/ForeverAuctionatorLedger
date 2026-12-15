@@ -13,10 +13,10 @@ local LABEL = { enchant = L["Enchant"], portal = L["Portal"], summon = L["Summon
 
 -- The Services pages (FAL-523), in tab order: Overview, then one per service.
 Sv.PAGES = { "overview", "enchant", "conjure", "portal", "summon", "lockpick" }
-local PAGE_LABEL = { overview = L["Overview"], enchant = L["Enchanting"], conjure = L["Water and food"],
+local PAGE_LABEL = { overview = L["Overview"], enchant = L["Enchanting"], conjure = L["Water & Food"],
   portal = L["Portals"], summon = L["Summons"], lockpick = L["Lockboxes"] }
 -- What a page's Trade message starts with.
-local PREFIX = { enchant = L["Enchants: "], conjure = L["Water and food: "], portal = L["Portals: "],
+local PREFIX = { enchant = L["Enchants: "], conjure = L["Water & Food: "], portal = L["Portals: "],
   summon = L["Summons: "], lockpick = L["Lockboxes: "] }
 -- The class that offers a page's service (Enchanting: whoever knows an enchant).
 local CLASS = { conjure = "MAGE", portal = "MAGE", summon = "WARLOCK", lockpick = "ROGUE" }
@@ -221,7 +221,7 @@ end
 -- the materials cost now by priceOf, 0 for a service with none, nil when one has no price), tip (your saved tip for
 -- the key, else your average tip for that row of all time to the silver, else nil: none, or under 50c),
 -- charge (mats + tip, nil without mats) }.
--- Enchanting: the enchants known, key = spellID (a number, also in row.spellID). Water and food: the items of the
+-- Enchanting: the enchants known, key = spellID (a number, also in row.spellID). Water & Food: the items of the
 -- conjure spells known. Portals: the portals known, a Rune of Portals each. Summons: Ritual of Summoning. Lockboxes:
 -- those the character's Lockpicking skill opens (every one while it is not read), by skill; the rest by name.
 function Sv.PriceList(db, char, priceOf, now, page)

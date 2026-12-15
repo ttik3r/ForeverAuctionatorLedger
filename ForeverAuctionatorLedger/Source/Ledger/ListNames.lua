@@ -74,7 +74,7 @@ function N.Migrate()
       pending = true
       if why ~= H.WAIT_AH and not N.told then
         N.told = true
-        A.Print(L["The Auctionator list \"%s\" could not be moved to \"%s\": %s"]:format(r[1], r[2], tostring(why)))
+        A.Print(L["The Auctionator List \"%s\" could not be moved to \"%s\": %s"]:format(r[1], r[2], tostring(why)))
       end
     end
   end

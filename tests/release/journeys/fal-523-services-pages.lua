@@ -20,7 +20,7 @@ end
 return {
   name = "fal-523-services-pages",
   title = "A mage and a rogue read each service's tips on its own page, price it and post it to Trade",
-  covers = { "fal-523-services-pages" },
+  covers = { "fal-523-services-pages", "fal-list-name-capitals" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)
@@ -68,21 +68,21 @@ return {
     P.expect(not (sv.pageTabs.summon and sv.pageTabs.summon:IsVisible()), "no Summons page: nobody knows the ritual")
     P.look("Services Overview")
 
-    P.step("Water and food: the water's row, a tip typed in, Post sends it")
+    P.step("Water & Food: the water's row, a tip typed in, Post sends it")
     P.click(sv.pageTabs.conjure)
     P.eq(tile(P, sv, 1), coins(P, 2000), "Tips earned: the water")
     local pl = sv.prices.conjure
     local water = pl and rowOf(P, pl, function(d) return d.key == "conjure:8079" end)
     if not P.expect(water, "the water the mage conjures is in the price list") then return end
     P.eq(water.data.charge, 2000, "its charge is the average tip: water has no mats")
-    P.expect(not cols(pl).mats, "Water and food has no Mats now column")
+    P.expect(not cols(pl).mats, "Water & Food has no Mats now column")
     P.type(water.cells[cols(pl).tip].edit.edit, "25s", { enter = true })
     water = rowOf(P, pl, function(d) return d.key == "conjure:8079" end)
     P.eq(water and water.data.charge, 2500, "the charge is Your tip")
     P.click(water.cells[cols(pl).post].btn)
     P.click(sv.postButton)
     P.eq(#sent, 1, "one press sends one message")
-    P.expect(sent[1] and sent[1].text:find("^Water and food: ") and sent[1].text:find(" 25s$"),
+    P.expect(sent[1] and sent[1].text:find("^Water & Food: ") and sent[1].text:find(" 25s$"),
       "the message lists the water at 25s", sent[1] and sent[1].text)
 
     P.step("Portals: a Rune of Portals as mats; Post sends only the portal")

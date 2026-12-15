@@ -157,7 +157,7 @@ local TAB_INFO = {
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue" }, -- no description: the pane writes the run's state on that line
-  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Ledger Shopping list in this panel; click again to go back"] },
+  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Ledger Shopping List in this panel; click again to go back"] },
   gob = { UI.GOBLIN },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
@@ -198,7 +198,7 @@ local function listOf() return (TOOLS[tab] and TOOLS[tab].list) or LIST_NAME end
 -- Shift-click: the row's shopping list entries (a craft: its missing materials) onto the tab's list.
 local function addToList(e)
   local H = A.History
-  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator lists are not available"]) end
+  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator Lists are not available"]) end
   local name = nameOf(e)
   -- Recent and Undercut rows go on by name; a tool row only with its own entry (max price, quantity)
   local specs = e.specs or { e.spec or (not TOOLS[tab] and name and { searchString = name, isExact = true }) or nil }
@@ -208,7 +208,7 @@ local function addToList(e)
     local ok, why = H.AddToShoppingList(list, spec)
     if ok then n = n + 1 else err = why end
   end
-  if n == 0 then return A.Print(A.L["Auctionator list not saved: %s"]:format(tostring(err))) end
+  if n == 0 then return A.Print(A.L["Auctionator List not saved: %s"]:format(tostring(err))) end
   A.Print(A.L["Added %s to \"%s\""]:format(
     e.specs and A.L["%d materials of %s"]:format(n, name or "?") or (name or "?"), list))
 end
@@ -268,7 +268,7 @@ local function rowEnter(self)
     tip:Hint("click", search)
   end
   if (e.specs or e.spec or not TOOLS[tab]) and tab ~= "shopping" then
-    tip:Hint("shift", A.L["add %s to the Auctionator list \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
+    tip:Hint("shift", A.L["add %s to the Auctionator List \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
   end
   tip:Hint("ctrl", A.L["open it in the Ledger"])
   if e.itemID then tip:Hint("right", A.L["the item menu"]) end
@@ -338,7 +338,7 @@ local function build()
   defs[#defs + 1] = { "massbuy", A.L["Mass buy"] }
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   -- the shopping list ribbon: a smaller side tab level with the X
-  f.shopTab = newSideTab(f, "shopping", A.L["Ledger Shopping list"], SHOP_TAB)
+  f.shopTab = newSideTab(f, "shopping", A.L["Ledger Shopping List"], SHOP_TAB)
   f.shopTab:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -4)
   f.shopTab:SetScript("OnClick", function()
     if tab == "shopping" then pickTab(back or "bags") else back = tab; pickTab("shopping") end
@@ -432,7 +432,7 @@ local function build()
   f.listBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.listBtn:SetSize(110, BTN_H)
   f.listBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  f.listBtn:SetText(A.L["To Auctionator list"])
+  f.listBtn:SetText(A.L["To Auctionator List"])
   do -- the label sets the width (110 px at least), leaving Scan's 100 px and a gap of the bar
     local fs = f.listBtn:GetFontString()
     local w = fs and fs.GetStringWidth and fs:GetStringWidth() or 0
@@ -441,7 +441,7 @@ local function build()
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator list \"%s\""]:format(self.listName)):Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator List \"%s\""]:format(self.listName)):Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- Undercut tab: Undercut scan (one AH search per press) and Cancel undercut (one confirmed auction per press).
@@ -564,11 +564,12 @@ local function render(f)
     f.cancelBtn:SetEnabled(UI.AHOpen() and A.UndercutScan.CancelTarget(f.undercutRows) ~= nil)
   end
   f.scanBtn:SetShown(false)
-  f.listBtn:SetShown(tool ~= nil)
+  local listTool = tool ~= nil and not tool.noListBtn
+  f.listBtn:SetShown(listTool)
   local shop = tab == "shopping"
   f.shopSearch:SetShown(shop)
   f.shopClear:SetShown(shop)
-  local bar = tool ~= nil or undercut or shop or mass
+  local bar = listTool or undercut or shop or mass
   f.toolBar:SetShown(bar)
   if f.listAbove ~= bar then -- a tool tab's rows end above its buttons
     f.listAbove = bar
@@ -632,7 +633,7 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(shop and A.L["Nothing on the Ledger Shopping list"]
+  f.empty:SetText(shop and A.L["Nothing on the Ledger Shopping List"]
     or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
     or tab == "undercut" and A.L["No open postings recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
@@ -911,6 +912,7 @@ TOOLS = {
   },
   crates = {
     list = A.Favor.CRATE_LIST,
+    noListBtn = true, -- a Shift-click on a crate row builds its list
     empty = A.L["No crates known"],
     rows = function() return A.Favor.Crates(A.DB.Get(), time()) end,
     entry = function(r)
@@ -922,9 +924,8 @@ TOOLS = {
           or (GREY .. A.L["No bundle priced"] .. "|r"),
         kindFits = fill and { GREEN .. A.L["Fill"] .. "|r" .. GREY .. " " .. r.best.qty .. " " .. fill .. "|r", GREEN .. A.L["Fill"] .. "|r" .. GREY .. " " .. coins(r.fill) .. "|r" } or nil,
         amountText = r.perFavor and (YELLOW .. F.PerText(r.perFavor) .. "|r" .. GREY .. A.L["/Favor"] .. "|r") or (GREY .. "?|r"),
-        search = fill and { fill } or nil, specs = r.best and F.CrateSpecs({ r }, itemName, true) or nil, what = A.L["its fill"] }
+        search = fill and { fill } or nil, specs = F.CrateSpecs({ r }, itemName, true, true), what = A.L["the crate and its fill"] }
     end,
-    listSpecs = function(rows) return A.Favor.CrateSpecs(rows, itemName) end,
   },
 }
 
@@ -970,16 +971,16 @@ function UI.AHPanelPutList()
   local f, tool = panel, TOOLS[tab]
   if not (f and tool) then return end
   local H = A.History
-  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator lists are not available"]) end
+  if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator Lists are not available"]) end
   local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
   if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
   local n, err, st
   if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err, st = H.UpdateShoppingList(tool.list, specs) end
-  if not n then return A.Print(A.L["Auctionator list not saved: %s"]:format(tostring(err))) end
+  if not n then return A.Print(A.L["Auctionator List not saved: %s"]:format(tostring(err))) end
   -- a list shared with the window is updated in place; without DeleteShoppingList what does not fit is skipped
   local left = st and st.skipped or 0
   n = n - left
-  A.Print(A.L["Auctionator list \"%s\": %d items%s"]:format(tool.list, n,
+  A.Print(A.L["Auctionator List \"%s\": %d items%s"]:format(tool.list, n,
     left > 0 and A.L[" (%d more did not fit; delete the list in Auctionator and try again)"]:format(left) or ""))
 end
 
