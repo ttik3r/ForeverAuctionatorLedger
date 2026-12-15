@@ -101,15 +101,32 @@ local tracker = A.Loot.NewTracker()
 R.tracker = tracker
 local slots = {} -- [slot] = { itemID, qty, source, name }
 local lastSource, lastName, lastSourceT, lastFishing
-local lastCast -- { kind, t }: the player's last gather cast (Loot.GatherCast), cleared by the loot window that uses it
+local lastCast -- { kind, t, name? }: the player's last gather cast (Loot.GatherCast), cleared by the loot window that uses it
 local lastWinCast, windowOpen, lastCloseT -- the cast of the last scanned window, whether it is open, when it closed
+local lastWinName -- the node the last scanned window's cast was aimed at (a herb or ore gather), for a rescan of that window
+local sentNode -- { name, spell, t }: the target of the player's last cast (UNIT_SPELLCAST_SENT)
+
+local NODE_CAST = 30 -- seconds a sent cast's target counts for the cast that succeeds (a gather takes a few seconds)
+
+-- The target of a Herb Gathering or Mining cast is the node's name: the loot window of that gather has no other way to
+-- name it (a node has no unit). Kept for every cast, with no spell lookups; onGatherCast takes it when the cast that
+-- succeeds is a gather. Unverified on Forever.
+local function onGatherSent(_, unit, target, _, spellID)
+  if unit ~= "player" or type(spellID) ~= "number" or not U.Readable(spellID) then return end
+  local name = U.ReadableString(target, "cast target")
+  sentNode = name and name ~= "" and { name = name, spell = spellID, t = now() } or nil
+end
 
 -- Remembers a Herb Gathering, Mining, Skinning or Fishing cast of any rank; the next loot window within
 -- Loot.GATHER_WINDOW seconds is that gather's. Runs apart from the crafting handlers below, whatever UI is open.
 local function onGatherCast(_, unit, _, spellID)
   if unit ~= "player" or type(spellID) ~= "number" or not U.Readable(spellID) then return end
   local kind = A.Loot.GatherCast(spellID, U.SpellName)
-  if kind then lastCast = { kind = kind, t = now() } end
+  if not kind then return end
+  local sent = sentNode
+  sentNode = nil
+  lastCast = { kind = kind, t = now(),
+    name = (kind == "herb" or kind == "ore") and sent and sent.spell == spellID and now() - sent.t <= NODE_CAST and sent.name or nil }
 end
 
 -- A valuable drop's card (Alerts.OnLoot), for loot a chat line confirms the player got. An error there is logged and
@@ -192,8 +209,9 @@ local function scanLoot()
   local inst = safe(IsInInstance) == true or nil
   -- The gather cast belongs to the first window that sees it (a rescan of the same window keeps it).
   local cast = A.Loot.RecentCast(lastCast, now())
-  if cast then lastCast = nil elseif windowOpen then cast = lastWinCast end
-  windowOpen, lastWinCast = true, cast
+  local castName = cast and lastCast.name or nil
+  if cast then lastCast = nil elseif windowOpen then cast, castName = lastWinCast, lastWinName end
+  windowOpen, lastWinCast, lastWinName = true, cast, castName
   local spot = false -- a slot of a gather or a kill: the window's place gets this spot
   for i = 1, n do
     local slotType = safe(GetLootSlotType, i)
@@ -213,7 +231,7 @@ local function scanLoot()
         end
         local kind = A.Loot.SourceKind(guid, name)
         local mob = kind == "mob"
-        slots[i] = { itemID = id, qty = qty, source = kind, name = mob and name or nil,
+        slots[i] = { itemID = id, qty = qty, source = kind, name = (mob and name) or (kind == "node" and castName) or nil,
           extra = { zone = zone, subzone = subzone, guid = guid, gather = gatherOf(id, kind, fishing, cast), vk = versionOf(link),
             level = mob and level or nil, inst = inst } }
         lastSource, lastName, lastSourceT, lastFishing, lastWinCast = kind, slots[i].name, now(), fishing, cast
@@ -231,11 +249,27 @@ local function scanLootOpened()
   scanLoot()
 end
 
+-- Whether loot may go to another player: the player is in a party or a raid (home, or the instance group of a queue).
+-- Unknown (no such function) counts as alone, as before.
+local function inGroup()
+  if safe(IsInGroup) == true then return true end
+  local inst = rawget(_G, "LE_PARTY_CATEGORY_INSTANCE")
+  return inst ~= nil and safe(IsInGroup, inst) == true
+end
+
+-- Alone, a cleared slot is the player's: recorded at once. In a group the window also clears slots another player won,
+-- so the slot waits for the player's own "You receive loot" line (the tracker records it then, onChatLoot) and is
+-- dropped when another player's line or the end of the window comes first.
 local function onSlotCleared(_, slot)
   local s = slots[slot]
   if not s then return end
   slots[slot] = nil
-  addLoot(tracker:Slot(s.itemID, s.qty, s.source, s.name, now(), s.extra))
+  if not inGroup() then
+    addLoot(tracker:Slot(s.itemID, s.qty, s.source, s.name, now(), s.extra))
+    return
+  end
+  local rec = tracker:Hold(s.itemID, s.qty, s.source, s.name, now(), s.extra)
+  if rec then addLoot(rec, true) end -- the player's line came first
 end
 
 local function flushLoot()
@@ -244,16 +278,20 @@ end
 
 local function onChatLoot(_, msg)
   local id, qty, link = A.Loot.ParseChat(msg)
-  if not id then return end
+  if not id then
+    local oid, oqty = A.Loot.ParseOther(msg)
+    if oid then tracker:Other(oid, oqty, now()) end -- another player got it: a held slot of it is not the player's
+    return
+  end
   local fresh = lastSourceT and now() - lastSourceT < 30
   local src = fresh and lastSource or nil
   -- The gather kind only comes from the window this line belongs to: open now, or closed within Loot.WINDOW.
   local tied = fresh and (windowOpen or (lastCloseT and now() - lastCloseT <= A.Loot.WINDOW))
   -- no slot to read: the zone is the one at record time
-  local rec = tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
+  local rec, held = tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
     { zone = textOf(GetRealZoneText, "loot zone"), subzone = textOf(GetSubZoneText, "loot subzone"),
       gather = gatherOf(id, tied and src or nil, tied and lastFishing or false, tied and lastWinCast or nil), vk = versionOf(link) })
-  if rec then cardLoot(rec) end -- the slot this line confirms was recorded first
+  if held then addLoot(rec, true) elseif rec then cardLoot(rec) end -- else the slot this line confirms was recorded first
   after(A.Loot.WINDOW + 0.2, flushLoot)
 end
 
@@ -397,6 +435,7 @@ A.Events.Register("TRADE_SKILL_SHOW", function() tradeSkillOpen = true end)
 A.Events.Register("TRADE_SKILL_CLOSE", function() tradeSkillOpen = false end)
 A.Events.RegisterUnit("UNIT_SPELLCAST_START", "player", onCastStart)
 A.Events.RegisterUnit("UNIT_SPELLCAST_SENT", "player", onCastSent)
+A.Events.RegisterUnit("UNIT_SPELLCAST_SENT", "player", onGatherSent)
 A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onCastSucceeded)
 A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onGatherCast)
 A.Events.RegisterUnit("UNIT_SPELLCAST_FAILED", "player", onCastEnded)
@@ -412,6 +451,6 @@ A.OnReady(function()
 end)
 
 -- test hooks
-function R.Reset() session, playedAsked, playedFrames, playedSince, slots, before, pendingDiff, tradeSkillOpen, visit, lootScanned, castSpell, castRecipe, lastCast, lastFishing, lastWinCast, windowOpen, lastCloseT = nil, nil, nil, nil, {}, nil, nil, false, nil, nil, nil, nil, nil, nil, nil, nil, nil end
+function R.Reset() session, playedAsked, playedFrames, playedSince, slots, before, pendingDiff, tradeSkillOpen, visit, lootScanned, castSpell, castRecipe, lastCast, lastFishing, lastWinCast, windowOpen, lastCloseT, lastWinName, sentNode = nil, nil, nil, nil, {}, nil, nil, false, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil end
 function R.Session() return session end
 function R.Visit() return visit end

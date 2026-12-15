@@ -59,7 +59,7 @@ function UI.CreateItemPeek(win)
   end
 
   -- What MarketDetail reads from the Market page: the item, the filters and our records, Refresh and TogglePin.
-  local mv = {}
+  local mv = { ah = "faction" } -- the peek reads your faction's AH; the Market page's AH switch is its own
   function mv.Extra() return UI.Extra() end
   function mv:Refresh() peek:Refresh() end
   function mv:TogglePin(key)

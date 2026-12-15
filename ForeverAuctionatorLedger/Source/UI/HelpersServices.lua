@@ -1,5 +1,6 @@
--- The Services helper (FAL-284, pages FAL-523; UI/Helpers.lua hosts it in the Helpers tab and its own window): a row
--- of pages, Overview and one per service the picked character can offer (Services.Pages). A page shows the tips other
+-- The Services helper (FAL-284, pages FAL-523; UI/Helpers.lua hosts it in the Services tab and its own window): a row
+-- of pages, Overview, one per service the picked character can offer (Services.Pages) and Disenchanting (UI/HelpersDisenchant.lua,
+-- shown while its module is on). A page shows the tips other
 -- players gave for that service in the range (Services.Summary), and its price list with what to charge
 -- (Services.PriceList), which Post to Trade sends as one message per press. Overview sums every service, one row each.
 local A = AHLedger
@@ -78,16 +79,24 @@ function UI.CreateServicesHelper(parent)
   local f = CreateFrame("Frame", nil, parent)
   -- page: the page shown; want: the page picked here (shown when the picked character offers it, else Overview)
   local obj = { frame = f, pageTabs = {}, prices = {}, pages = { "overview" }, page = "overview" }
-  obj.want = UI.Settings().servicesPage or "overview"
+  local cfg = UI.Settings()
+  if cfg.helpersTab then -- the old Helpers tab's switch: Disenchanting is a page of this row now
+    if cfg.helpersTab == "disenchanting" then cfg.servicesPage = "disenchanting" end
+    cfg.helpersTab = nil
+  end
+  obj.want = cfg.servicesPage or "overview"
   obj.helpSpec = helpSpec("overview")
   local gap = 2 * S.Compact("gap")
 
-  -- the row of pages, in the Helpers switch's style; a dropdown of the pages when the row is too narrow for them all
+  -- the row of pages; a dropdown of the pages when the row is too narrow for them all
   local pageBar = CreateFrame("Frame", nil, f)
   pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   pageBar:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  obj.barInset = 0 -- room the tab keeps at the right of the row for its buttons (SetBarInset)
   pageBar:SetHeight(S.Compact("barH"))
-  local function pageLabel(key) return key == "overview" and L["Overview"] or Sv.PageLabel(key) end
+  local function pageLabel(key)
+    return key == "overview" and L["Overview"] or key == "disenchanting" and L["Disenchanting"] or Sv.PageLabel(key)
+  end
   local function pageTab(key)
     local b = obj.pageTabs[key]
     if b then return b end
@@ -169,6 +178,20 @@ function UI.CreateServicesHelper(parent)
   body:SetPoint("TOPLEFT", tileBox, "BOTTOMLEFT", 0, -gap)
   body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   local left, right = CreateFrame("Frame", nil, body), CreateFrame("Frame", nil, body)
+  -- the Disenchanting page: the Disenchanting helper under the row, made the first time the page shows
+  local deBox, de
+  local function disenchanting()
+    if de then return de end
+    deBox = CreateFrame("Frame", nil, f)
+    deBox:SetPoint("TOPLEFT", pageBar, "BOTTOMLEFT", 0, -gap)
+    deBox:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    de = UI.CreateDisenchantingHelper(deBox)
+    obj.disenchanting = de
+    de.frame:SetAllPoints(deBox)
+    deBox:HookScript("OnSizeChanged", function() de:Layout() end)
+    de:Layout()
+    return de
+  end
   local services, feed
   local function placeLists()
     local w, h = body:GetWidth(), body:GetHeight()
@@ -290,10 +313,21 @@ function UI.CreateServicesHelper(parent)
   end
   obj.services, obj.feed = services, feed
 
+  -- The tab's buttons share this row: keep w pixels at its right free of the tabs.
+  function obj:SetBarInset(w)
+    if w == self.barInset then return end
+    self.barInset = w
+    pageBar:ClearAllPoints()
+    pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    pageBar:SetPoint("RIGHT", f, "RIGHT", -w, 0)
+    placePages()
+  end
+
   function obj:Layout()
     placePages()
     placeTiles()
     placeLists()
+    if de then de:Layout() end
   end
 
   -- Picks a page here and keeps it for the next time the helper opens (settings.servicesPage).
@@ -301,18 +335,31 @@ function UI.CreateServicesHelper(parent)
     self.want = key
     UI.Settings().servicesPage = key
     self:Refresh()
+    if self.onPage then self.onPage() end
   end
 
   function obj:Refresh()
     if not A.DB.ready then return end
     local db, now, char = A.DB.Get(), time(), UI.state.char
     self.pages = Sv.Pages(db, char, now)
+    if A.Modules.On("disenchant") then self.pages[#self.pages + 1] = "disenchanting" end
     local page = "overview"
     for _, p in ipairs(self.pages) do if p == self.want then page = p end end
-    self.page, self.helpSpec = page, helpSpec(page)
+    self.page, self.helpSpec, self.action = page, helpSpec(page), nil
     for key, b in pairs(self.pageTabs) do b:Hide(); b:SetSelected(key == page) end
     for _, key in ipairs(self.pages) do pageTab(key):SetSelected(key == page); pageTab(key):Show() end
     placePages()
+
+    local onDE = page == "disenchanting"
+    tileBox:SetShown(not onDE); body:SetShown(not onDE)
+    if deBox then deBox:SetShown(onDE) end
+    if onDE then
+      local d = disenchanting()
+      deBox:Show()
+      self.helpSpec, self.action = d.helpSpec, d.action
+      d:Refresh()
+      return
+    end
 
     local s = Sv.Summary(db, UI.Range(), char, now, page)
     self.summary = s
@@ -339,6 +386,7 @@ function UI.CreateServicesHelper(parent)
       sortList(list)
     end
     self.enchants = self.prices.enchant
+    placeTiles()
     placeLists()
   end
 

@@ -52,7 +52,7 @@ return {
     local text = allSettings(P)
     for _, s in ipairs({
       "Take gold button beside the Inbox", "Back beside the mail frame", "Sniper budget", "Min profit", "Deals searched per scan",
-      "Post hint from your own results", "My list: max price age", "Show low-trust listings",
+      "My list: max price age", "Show low-trust listings",
       "Never suggested for sale.", "Hidden from tool lists and advice.", "Records and settings as one text",
       "Merges or replaces, after a safety copy", "Each profile has its own settings.", "Records, prices and My list are shared.",
     }) do
@@ -60,7 +60,7 @@ return {
     end
     for _, s in ipairs({
       "Gold only", "Gold Only Open", "Buy list budget", "Recommendations searched per scan", "Show low-trust (risky) listings",
-      "Min profit per craft", "My list: max Auctionator price age", "Post hint: prices from your own results",
+      "Min profit per craft", "My list: max Auctionator price age", "Post hint: prices from your own results", "Post hint from your own results",
       "Kept items are never suggested for sale.", "Ignored items are hidden from tool lists and advice.",
       "Records and settings as one copyable text", "Puts the Gold only button back beside the mail frame",
       "Puts the panel back beside the mail frame.", "Records, prices and the snipe list are shared.",

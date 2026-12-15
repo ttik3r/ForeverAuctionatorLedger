@@ -20,6 +20,7 @@ local SEARCH_LIMIT = 50
 local SEARCH_POOL = 400 -- search candidates before the category and quick filters cut them to SEARCH_LIMIT
 local NAME_REQUEST_BUDGET = 150
 local NAME_MIN = 104 -- least room for the item name; columns that do not fit are left out, last priority first
+local NAME_FLOOR = 80 -- the name gives up to NAME_MIN - NAME_FLOOR to keep the Price, Change and Net columns (prio 1 to 3)
 local GUTTER = 12 -- the strip left of the item icon that holds the [+] / [-] of a row with other gear versions
 local INDENT = 10 -- how far a version row sits in from its item
 local MAX_VARIANT_ROWS = 30 -- versions listed under one item
@@ -43,17 +44,16 @@ function R.ChangeText(change)
   return S.Color(M.PctText(change.pct), col)
 end
 
--- Columns left to right. prio: the order they are kept in when the pane is narrow; tip: header tooltip, only
--- where the header alone does not say it.
+-- Columns left to right. prio: the order they are kept in when the pane is narrow; tip: what the header's tooltip says
+-- the column means; range: the header names the range on a second line under its title.
 local COLS = {
-  { key = "ilvl", title = L["iLvl"], w = 34, prio = 7 },
-  { key = "price", title = L["Price"], w = 62, prio = 1 },
-  { key = "normal", title = L["Market value"], w = 62, prio = 8, tip = L["Market value: the 14-day median of the daily prices"] },
-  { key = "vs", title = L["vs"] .. "\n" .. L["Market"], w = 46, prio = 4, tip = L["The price now against the market value: green below it, red above"] },
-  { key = "listed", title = L["Listed"], w = 40, prio = 6, tip = L["Units on the AH at the latest scan"] },
-  { key = "change24", title = L["24h"], w = 46, prio = 9 },
-  { key = "change", title = L["Trend"], w = 46, prio = 2, range = true, tip = L["Price change over the range"] },
-  { key = "sold", title = L["Sold"], w = 40, prio = 5, range = true },
+  { key = "ilvl", title = L["iLvl"], w = 34, prio = 6, tip = L["Item level, or of the gear variant in a row."] },
+  { key = "price", title = L["Price"], w = 62, prio = 1, tip = L["The price now, from the latest scan"] },
+  { key = "normal", title = L["Market value"], w = 62, prio = 7, tip = L["Market value: the 14-day median of the daily prices"] },
+  { key = "listed", title = L["Listed"], w = 40, prio = 5, tip = L["Units on the AH at the latest scan"] },
+  { key = "change24", title = L["24h"], w = 46, prio = 8, tip = L["Price change against the last priced day before it"] },
+  { key = "change", title = L["Change"], w = 46, prio = 2, range = true, tip = L["Price change over the range: green up, red down"] },
+  { key = "sold", title = L["Sold"], w = 40, prio = 4, range = true, tip = L["Units you sold over the range"] },
   { key = "net", title = L["Net"], w = 62, prio = 3, range = true, tip = L["Sales minus the AH cut and deposits lost"] },
 }
 R.COLS = COLS
@@ -117,13 +117,6 @@ function R.Viewer()
   return { level = level, class = class }
 end
 
--- The vs normal cell: price against the normal price, green when it is under it (cheap), red when over.
-function R.VsText(vs)
-  if not vs then return S.Color("-", "dim") end
-  if math.abs(vs) < 0.05 then return S.Color("0%", "muted") end
-  return S.Color(math.abs(vs) >= 100 and string.format("%+.0f%%", vs) or M.PctText(vs), vs < 0 and "green" or "red")
-end
-
 local function sortValue(d, key)
   if key == "name" then return d.displayName and d.displayName:lower() or nil end
   if key == "price" then return d.price end
@@ -133,7 +126,6 @@ local function sortValue(d, key)
   if key == "net" then return d.net end
   if key == "ilvl" then return d.ilvl end
   if key == "normal" then return d.normal end
-  if key == "vs" then return d.vs end
   if key == "listed" then return d.listed end
 end
 
@@ -164,19 +156,42 @@ function UI.CreateMarketResults(parent, mv)
   toolbar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
   res.toolbar = toolbar
 
+  -- The AH switch (FAL-550): your faction's AH or Blackwater. The whole page, list and detail, reads the one picked.
+  local ahBar = CreateFrame("Frame", nil, panel)
+  res.ahBar = ahBar
+  local function ahButton(ah, label, tip)
+    local b = S.FitWidth(S.Button(ahBar, label, 80, nil, function() mv:SetAH(ah) end), 80)
+    b:HookScript("OnEnter", function(self)
+      if GameTooltip then S.Tip(self, "ANCHOR_BOTTOM"):Title(label, "gold"):Line(tip, "white", true):Show() end
+    end)
+    b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return b
+  end
+  res.ahButtons = {
+    faction = ahButton("faction", L["Faction AH"], L["Prices, cut and history of your faction's auction house, from Auctionator."]),
+    blackwater = ahButton("blackwater", L["Blackwater"], L["Prices, cut and history of the Blackwater auction house, from our own scans there."]),
+  }
+  local ahFlow = S.Flow(ahBar, { gap = 4, wrap = true })
+  ahFlow:Set({ { b = res.ahButtons.faction }, { b = res.ahButtons.blackwater } })
+
   -- Sort header: one button per column, same positions as the row cells.
   local hdr = CreateFrame("Frame", nil, panel)
   res.header = hdr
   hdr.buttons = {}
-  local function headerButton(key, title, tip, align)
+  -- One title per column, and for a range column the range under it in a second text of its own: a text with a line break
+  -- in it that cannot wrap is cut short by the client ("TREN..."), so a header is never one text over two lines.
+  local function headerButton(key, title, tip, align, ranged)
     local b = CreateFrame("Button", nil, hdr)
-    b.key = key
+    b.key, b.align, b.ranged = key, align, ranged
     b.fs = S.ButtonText(b, S.Fonts.label, title:upper())
     b.fs:SetJustifyH(align)
     b.fs:SetWordWrap(false)
-    b.fs:ClearAllPoints()
-    b.fs:SetPoint("LEFT", b, "LEFT", 2, 0)
-    b.fs:SetPoint("RIGHT", b, "RIGHT", align == "RIGHT" and -12 or -2, 0)
+    if ranged then
+      b.chip = b:CreateFontString(nil, "OVERLAY")
+      b.chip:SetFontObject(S.Fonts.label)
+      b.chip:SetJustifyH(align)
+      b.chip:SetWordWrap(false)
+    end
     b.arrow = b:CreateTexture(nil, "OVERLAY")
     b.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
     b.arrow:SetSize(8, 7)
@@ -186,18 +201,40 @@ function UI.CreateMarketResults(parent, mv)
     local hl = b:GetHighlightTexture()
     if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
     b:SetScript("OnClick", function() mv:Sort(key) end)
-    if tip then
-      b:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        S.Tip(self, "ANCHOR_BOTTOM"):Title(tip):Show()
-      end)
-      b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    end
+    b:SetScript("OnEnter", function(self)
+      local t = S.Tip(self, "ANCHOR_BOTTOM")
+      if not t then return end
+      t:Title(title)
+      t:Line(tip, "white", true)
+      if ranged then t:Line(L["Range: %s"]:format(UI.RANGE_NAME[range()] or range())) end
+      t:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     hdr.buttons[key] = b
     return b
   end
-  headerButton("name", L["Item"], nil, "LEFT")
-  for _, c in ipairs(COLS) do headerButton(c.key, c.title, c.tip, "RIGHT") end
+  -- A header's texts sit in the button's room less the sort arrow: the title alone on the line the other headers use, or the
+  -- title over the range, the two together centred on it.
+  local function anchorHeaderTexts(b)
+    local _, size = S.Fonts.label:GetFont()
+    local half = b.ranged and math.ceil((size + 1) / 2) or 0
+    local right = b.align == "RIGHT" and -12 or -2
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("LEFT", b, "LEFT", 2, half)
+    b.fs:SetPoint("RIGHT", b, "RIGHT", right, half)
+    if b.chip then
+      b.chip:ClearAllPoints()
+      b.chip:SetPoint("LEFT", b, "LEFT", 2, -half)
+      b.chip:SetPoint("RIGHT", b, "RIGHT", right, -half)
+    end
+  end
+  headerButton("name", L["Item"], L["The item. Click a header to sort the list by it."], "LEFT")
+  for _, c in ipairs(COLS) do headerButton(c.key, c.title, c.tip, "RIGHT", c.range) end
+  -- Header texts are measured here: it has no anchors, so the client never cuts it to a column's room.
+  local measure = hdr:CreateFontString(nil, "OVERLAY")
+  measure:SetFontObject(S.Fonts.label)
+  measure:SetWordWrap(false)
+  measure:Hide()
   local hline = hdr:CreateTexture(nil, "ARTWORK")
   hline:SetHeight(1)
   hline:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 0, 0)
@@ -223,25 +260,29 @@ function UI.CreateMarketResults(parent, mv)
   res.pending, res.pendingIDs = 0, {} -- items a filter held back for lack of item info (the last Build): how many, and which ids
   res.nameRight = 8
   local function arrangeCols()
-    -- The chip sits under the column name so it doesn't take width from the item names or the other columns.
-    local chip = "\n" .. UI.ShortRangeName(range())
     for _, c in ipairs(COLS) do
-      if c.range then hdr.buttons[c.key].fs:SetText(c.title:upper() .. chip) end
+      if c.range then hdr.buttons[c.key].chip:SetText(UI.ShortRangeName(range()):upper()) end
     end
     local width = content:GetWidth() or 0
     if width <= 0 then width = 300 end
     local k = 1 + math.max(0, S.textOffset or 0) * 0.08
     local avail, keep = width - NAME_MIN - 12, {}
-    -- A column is as wide as its cells need, and wide enough for its header text and sort arrow.
+    -- A column is as wide as its cells need, and wide enough for its header text (the title, or the range under it when that
+    -- is wider) and sort arrow.
     local function colW(c)
-      local fs = hdr.buttons[c.key].fs
-      local natural = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs)
+      local natural = 0
+      for _, fs in ipairs({ hdr.buttons[c.key].fs, hdr.buttons[c.key].chip or false }) do
+        if fs then
+          measure:SetText(fs:GetText() or "")
+          natural = math.max(natural, measure:GetStringWidth())
+        end
+      end
       return math.max(math.ceil(c.w * k), math.ceil(natural) + 16)
     end
     for p = 1, #COLS do
       for _, c in ipairs(COLS) do
         local w = colW(c)
-        if c.prio == p and w + 2 <= avail then keep[c.key] = true; avail = avail - w - 2 end
+        if c.prio == p and w + 2 <= avail + (p <= 3 and NAME_MIN - NAME_FLOOR or 0) then keep[c.key] = true; avail = avail - w - 2 end
       end
     end
     local off = 6
@@ -257,23 +298,21 @@ function UI.CreateMarketResults(parent, mv)
     res.pos, res.nameRight = pos, off + 4
   end
 
-  -- The normal price and the price against it (d.normal, d.vs), worked out for the rows that draw them or the sort that
-  -- reads them: the median of ValueOf is not needed while both columns are left out of a narrow list.
+  -- The normal price (d.normal), worked out for the rows that draw it or the sort that reads it: the median of ValueOf is not
+  -- needed while its column is left out of a narrow list.
   local function ensureValue(d)
     if d.valued then return end
     d.valued = true
-    local v = M.ValueOf(d.key, res.buildNow, res.buildDb)
+    local v = M.ValueOf(d.key, res.buildNow, res.buildDb, mv.ah)
     d.normal = v.source == "median" and v.value or nil
-    d.vs = M.VsNormal(d.price, d.normal)
   end
   res.EnsureValue = ensureValue
 
-  -- The Normal and vs Normal cells of a row, when either column is shown.
+  -- The Market value cell of a row, when its column is shown.
   local function paintValue(row, data)
-    if not (res.pos.normal or res.pos.vs) then return end
+    if not res.pos.normal then return end
     ensureValue(data)
     row.normal:SetText(data.normal and U.CoinsShort(data.normal) or S.Color("-", "dim"))
-    row.vs:SetText(R.VsText(data.vs))
   end
 
   local function placeRow(row)
@@ -298,6 +337,7 @@ function UI.CreateMarketResults(parent, mv)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", hdr, "TOPLEFT", 0, 0)
     b:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -res.nameRight, 0)
+    anchorHeaderTexts(b)
     for _, c in ipairs(COLS) do
       local hb, p = hdr.buttons[c.key], res.pos[c.key]
       hb:SetShown(p ~= nil)
@@ -306,6 +346,7 @@ function UI.CreateMarketResults(parent, mv)
         hb:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -p.off, 0)
         hb:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -p.off, 0)
         hb:SetWidth(p.w)
+        anchorHeaderTexts(hb)
       end
     end
   end
@@ -316,6 +357,7 @@ function UI.CreateMarketResults(parent, mv)
       b.arrow:SetShown(on)
       local col = on and C.gold or C.muted
       b.fs:SetTextColor(col[1], col[2], col[3])
+      if b.chip then b.chip:SetTextColor(col[1], col[2], col[3]) end
       if on then b.arrow:SetTexCoord(0, 0.5625, mv.sortAsc and 0 or 1, mv.sortAsc and 1 or 0) end
     end
   end
@@ -369,8 +411,14 @@ function UI.CreateMarketResults(parent, mv)
         if not (d and d.kind == "item") then return end
         local tip = S.Tip(self, "ANCHOR_RIGHT")
         if not tip then return end
-        local shown = d.itemID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        local shown
+        if d.vk and d.link then -- a random-suffix version: its own link, the item id's tooltip is another item's
+          shown = A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, d.link)
+        elseif d.itemID then
+          shown = A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        end
         if not shown then tip:Title(d.displayName or d.key) end
+        if d.noBlackwater then tip:Line(L["No Blackwater prices recorded for this item yet."], "dim", true) end
         tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -421,6 +469,14 @@ function UI.CreateMarketResults(parent, mv)
     toolbar:SetHeight(math.max(1, toolbarH))
     toolbar:SetShown(toolbarH > 0)
     local top = toolbarH > 0 and (toolbarH + 14) or 4
+    -- the AH switch sits under the search strip, above the column headers, in both layouts
+    ahBar:ClearAllPoints()
+    ahBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -top)
+    local pw = panel:GetWidth() or 0
+    ahBar:SetWidth(math.max(40, pw - 28))
+    local ahH = math.max(1, ahFlow:Fit(pw > 0 and math.max(40, pw - 28) or 0))
+    ahBar:SetHeight(ahH)
+    top = top + ahH + 6
     local _, labelSize = S.Fonts.label:GetFont()
     local hh = S.Metric("headerH") + labelSize + 2
     hdr:ClearAllPoints()
@@ -491,15 +547,13 @@ function UI.CreateMarketResults(parent, mv)
   end
 
   -- ## Data --------------------------------------------------------------------------
-  local function price(item)
-    return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
-  end
-
+  -- One row of an item at the AH the page reads (M.AHData): its prices, history and change are that AH's.
   local function rowFor(item, startT, pinnedSet)
-    local hist = H.History(item.key)
+    local data = M.AHData(item, mv.ah, res.buildDb, res.buildNow) -- needs the original kind (plain items use the id API)
+    local hist = data.history
     local change = M.RangeChange(hist, range(), startT) -- the Trend column: the range's change (FAL-524)
     local d = item
-    local p = price(item)  -- needs the original kind (plain items use the id API)
+    local p = data.price
     -- item facts of a shown row only: asks the client for an item it does not have yet
     local fact = d.itemID and M.ItemFacts(d.itemID, true)
     d.ilvl = M.RowLevel(d, fact)
@@ -509,6 +563,7 @@ function UI.CreateMarketResults(parent, mv)
     d.change = change
     d.change24 = M.Change24h(hist)
     d.price = p or (change and change.last) or (#hist > 0 and hist[#hist].low) or nil
+    d.noBlackwater = mv.ah == "blackwater" and d.price == nil -- no Blackwater price to show: the row's tooltip says so
     d.pinned = pinnedSet[item.key] == true
     -- the latest scan's listed units, and the normal price (the 14-day median, only with enough days behind it)
     d.listed = #hist > 0 and hist[#hist].available or nil
@@ -535,7 +590,7 @@ function UI.CreateMarketResults(parent, mv)
   local function filterOf(db, now, q)
     local spec, owned, sold = filterSpec(q), mv.fOwned, mv.fSold
     if not (spec or owned or sold) then return nil end
-    local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil) or nil
+    local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil, M.ScopeAH(nil, mv.ah)) or nil
     local byName = spec and spec.exact and { exact = spec.exact } or nil
     local budget = NAME_REQUEST_BUDGET
     local function hold(itemID)
@@ -547,8 +602,8 @@ function UI.CreateMarketResults(parent, mv)
     return function(item)
       local fact = spec and item.itemID and M.ItemFacts(item.itemID) or nil
       if byName and not M.MatchesFilter(item, byName, fact) then return false end
-      if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now)) then return false end
-      if soldBy and soldBy.sold(item.itemID, item.name) <= 0 then return false end
+      if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now, item.vk)) then return false end
+      if soldBy and soldBy.sold(item.itemID, item.name, item.vk) <= 0 then return false end
       if not spec then return true end
       if (spec.cat or spec.sub) and not fact then hold(item.itemID); return false end
       if M.ItemNeedsInfo(item, spec) and not (fact and fact.full) then
@@ -605,6 +660,7 @@ function UI.CreateMarketResults(parent, mv)
 
   function res:Build(db, now)
     res.buildDb, res.buildNow = db, now -- what ensureValue reads the normal price with
+    for ah, b in pairs(res.ahButtons) do b:SetSelected(mv.ah == ah) end
     local startT = M.StartT(range(), now)
     local ours = self.ours
     local cfg = settings()
@@ -670,7 +726,14 @@ function UI.CreateMarketResults(parent, mv)
       local hint = hiddenBy(group, searching, q)
       if hint then rows[#rows + 1] = { kind = "note", text = hint } end
     end
-    if mv.sortKey == "normal" or mv.sortKey == "vs" then for _, it in ipairs(items) do ensureValue(it) end end
+    -- Blackwater (FAL-550): how many of the items have a price there, since most of a watchlist may have none yet
+    if mv.ah == "blackwater" and #items > 0 then
+      local priced = 0
+      for _, it in ipairs(items) do if it.price then priced = priced + 1 end end
+      rows[#rows + 1] = { kind = "note", text = priced == 0 and L["No Blackwater prices recorded for these items yet."]
+        or L["Blackwater prices for %d of %d items"]:format(priced, #items) }
+    end
+    if mv.sortKey == "normal" then for _, it in ipairs(items) do ensureValue(it) end end
     if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
     -- Other versions of a piece of gear (item level and suffix versions Auctionator prices on their own): a row with some
     -- not on the list yet gets a [+]; opened, they sit right under it with their own price, normal price and units listed.
@@ -734,7 +797,7 @@ function UI.CreateMarketResults(parent, mv)
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
       mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.sub), tostring(mv.fQuality), tostring(mv.fReqMin),
       tostring(mv.fReqMax), tostring(mv.fIlvlMin), tostring(mv.fIlvlMax), tostring(mv.fUsable), tostring(mv.fExact),
-      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), rowH, res.expandRev }, "\031")
+      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), mv.ah, rowH, res.expandRev }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end

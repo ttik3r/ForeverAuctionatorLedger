@@ -170,6 +170,9 @@ D.DIPS = { -- item id -> today's price / its usual price
   [4306] = 0.78, [4338] = 0.8, [2447] = 0.72, [785] = 0.8, [3356] = 0.76, [929] = 0.78, [2997] = 0.76,
   [14048] = 0.8, [4305] = 0.77, [8836] = 0.74, [13466] = 0.82, [13464] = 0.8, [13446] = 0.84, [3928] = 0.8, [12359] = 0.82,
 }
+-- Two items the Settings > Tooltips preview names by id (UI/TooltipPreview.lua TP.FIXED): a BoE green and a vendor recipe.
+byId[3202] = { id = 3202, name = "Forest Leather Bracers", quality = 2, ilvl = 14, minLevel = 10, classID = 4, subClassID = 2, vendor = 120 }
+byId[2697] = { id = 2697, name = "Recipe: Goretusk Liver Pie", quality = 1, ilvl = 1, classID = 9, subClassID = 0, vendor = 25 }
 function PG.itemInfo(id) return byId[id] end
 local function linkOf(it, suffix) -- suffix: the random suffix id (the sixth field after the item id)
   local c = ITEM_QUALITY_COLORS[it.quality].hex
@@ -232,9 +235,17 @@ C_Item = {
     end
   end,
   RequestLoadItemDataByID = function() end,
-  -- item locations without the Auction House client (the stub AH's sell frames): { itemID } tables
+  -- item locations without the Auction House client (the stub AH's sell frames): { itemID } tables; one that names a
+  -- bag slot (GetBagAndSlot) has that slot's own link, as a random-suffix copy does in game
   GetItemID = function(loc) return type(loc) == "table" and loc.itemID or nil end,
-  GetItemLink = function(loc) local i = type(loc) == "table" and byId[loc.itemID]; return i and linkOf(i) or nil end,
+  GetItemLink = function(loc)
+    if type(loc) == "table" and loc.GetBagAndSlot and C_Container then
+      local info = C_Container.GetContainerItemInfo(loc:GetBagAndSlot())
+      if info and info.hyperlink then return info.hyperlink end
+    end
+    local i = type(loc) == "table" and byId[loc.itemID]
+    return i and linkOf(i) or nil
+  end,
 }
 
 -- ## mock Auction House search/buy API (Sniper): listings per item, some far below the item's base price.
@@ -299,6 +310,7 @@ function D.day0() return PG.BASE - PG.BASE % DAY - 200 * DAY end
 function D.today() return math.floor((PG.BASE - D.day0()) / DAY) end
 
 D.shoppingLists = {}
+D.recentSearches = { "\"Linen Cloth\"" } -- Auctionator's recent Shopping searches, newest first
 D.advancedSearches = {} -- the terms of every MultiSearchAdvanced call, oldest first
 
 function D.buildAuctionator(seed)
@@ -432,10 +444,12 @@ function D.installAuctionator(o)
     Config = { Options = { PRICE_HISTORY_DAYS = "price_history_days" }, Get = function() return o.historyDays or 90 end },
     Utilities = { BasicDBKeyFromLink = function(link) return link and link:match("item:(%d+)") end },
     Tabs = { registered = {}, Register = function(spec) table.insert(Auctionator.Tabs.registered, spec) end },
-    -- Selling tab selection: the event bus the AH panel's post hint listens on
+    -- the Selling tab's events: History.SellItem fires BagItemClicked to select a bag item there
     Selling = { Events = { BagItemClicked = "BagItemClicked" } },
     -- the list manager: how the addon deletes a list (the v1 API has no delete call)
-    Shopping = { ListManager = { Delete = function(self, name) D.shoppingLists[name] = nil end } },
+    -- Recents: the searches of the Shopping tab, newest first (Auctionator saves up to 30 of them)
+    Shopping = { ListManager = { Delete = function(self, name) D.shoppingLists[name] = nil end },
+      Recents = { GetAll = function() return D.recentSearches end } },
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
       RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },

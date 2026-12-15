@@ -88,13 +88,15 @@ return {
       api.GetAuctionAgeByItemID = function() return 2 end
       Auctionator.Database.GetPriceAge = function() return 2 end
       A.History.Bump()
+      local lines = A.Tooltip.Config().lines
+      lines.craftCost, lines.marketLowest, lines.vendorPrice = "shift", "shift", "shift" -- the three lines this journey reads, on Shift
       A.ItemStats.Invalidate()
     end)
 
     P.step("without Shift the crafted item's cost waits")
     hoverItem(P, POTION)
     P.expect(not rowStarting(P, "Cost to make"), "no cost to make without Shift", P.tooltip())
-    P.expect(rowStarting(P, "Hold Shift for more"), "the hint names Shift", P.tooltip())
+    P.expect(rowStarting(P, "Hold Shift"), "the hint names Shift", P.tooltip())
 
     P.step("Shift shows the cost to make, who knows the recipe and the profit")
     hoverItem(P, POTION, true)
@@ -131,9 +133,9 @@ return {
     P.expect(vendor and unit and unit > 0 and vendor:find(P.Ids.plain(A.Util.CoinsShort(unit)), 1, true), "a single item shows its vendor price", vendor or P.tooltip())
 
     P.step("each line has its own setting")
-    P.expect(page.tipLines.marketLowest and page.tipLines.craftCost and page.tipLines.vendorPrice, "the page has a button for each of the three lines")
+    P.expect(page.tipChips.marketLowest and page.tipChips.craftCost and page.tipChips.vendorPrice, "the page has a chip for each of the three lines")
     local function setOff(key)
-      local b = page.tipLines[key]
+      local b = page.tipChips[key]
       reach(P, page, b)
       for _ = 1, 5 do
         if A.Tooltip.Config().lines[key] == "off" then break end

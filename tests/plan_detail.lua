@@ -25,6 +25,23 @@ return function(A, eq, fresh, NOW)
   eq(price(m, "Net of the").copper, 11400, "buy: the value after the cut")
   eq(price(m, "AH cut").neg and price(m, "AH cut").copper, 600, "buy: the cut is a cost, in copper per unit")
   eq(price(m, "Deposit").neg and price(m, "Deposit").copper, 300, "buy: the deposit is a cost")
+  eq(price(m, "Time and effort"), nil, "buy: no trade cost on the action, no row")
+  buy.trade = 5000
+  local mt = D.Build(buy, { now = NOW })
+  eq(price(mt, "Time and effort").neg and price(mt, "Time and effort").copper, 5000, "buy: the cost of the trade is a cost row (FAL-547)")
+  buy.trade = nil
+  -- the action's own window names the sell chance's time, the setting's when it has none (FAL-548)
+  eq(m.horizonLabel, "2 days", "buy: no window on the action: the setting's label")
+  buy.hours = 168
+  eq(D.Build(buy, { now = NOW }).horizonLabel, "7 days", "buy: a week's window")
+  buy.hours = 120
+  eq(D.Build(buy, { now = NOW }).horizonLabel, "5 days", "buy: a window between the two")
+  buy.hours = nil
+  eq(m.over, nil, "buy: within the cap, nothing to explain")
+  buy.over, buy.ret, buy.sale, buy.cost = true, 0.35, 15000, 10000
+  local over = D.Build(buy, { now = NOW }).over
+  eq(over ~= nil and has(over, "35%") and has(over, "1.5x"), true, "buy: over the cap says why: its return and its resale over the price (" .. tostring(over) .. ")")
+  buy.over, buy.ret, buy.sale, buy.cost = nil, 4.5, 12000, 2000
   eq(m.what, "Buy 1 at " .. coins(2000) .. ", post at " .. coins(12000), "buy: one action line")
   eq(m.conf.score, 72, "buy: the trust score is shown"); eq(m.conf.label, A.Trust.LEVELS.medium.label, "buy: with its level")
   eq(#m.conf.checks, 2, "buy: every reason is listed"); eq(m.conf.rated, false, "buy: a plan level equal to the trust's needs no note")

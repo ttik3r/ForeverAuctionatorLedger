@@ -3,7 +3,7 @@
 -- exits 0. Boots the playground with Auctionator, opens the Auction House and drives both add-ons through the mock's
 -- hit-test/click path: Auctionator's tabs, the ledger's AH panel tabs, a panel row searching Auctionator's Shopping tab,
 -- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
--- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click reaching the post hint, and a price scan.
+-- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click leaving the panel header without a post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
 -- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
@@ -231,6 +231,17 @@ end
 -- ## a background Targets list push (a data change, 2 s later) while the AH is open leaves that search alone:
 -- a new list would make Auctionator open and search it, so the push waits for the AH to close (checked at the end)
 local T, H = A.Targets, A.History
+
+-- ## a search typed into Auctionator's Shopping box lands in its recent searches: the ledger reads them (History.RecentSearches),
+-- and the item pick's last-search button takes the item of the newest one that names an item (ItemPick.LastSearch)
+if searched and shop.SearchOptions and shop.SearchOptions.SearchString and shop.SearchOptions.SearchButton then
+  shop.SearchOptions.SearchString:SetText(searched)
+  click(shop.SearchOptions.SearchButton, "Auctionator Shopping Search button"); tickSeconds(3)
+  checkNoErrors("Auctionator search box")
+  check(H.RecentSearches()[1] == searched, "Auctionator's recent searches do not start with the search just made")
+  local id, term = A.ItemPick.LastSearch()
+  check(id and term == searched and C_Item.GetItemNameByID(id) == searched, "ItemPick.LastSearch did not give the item just searched")
+end
 local craftsWaits = false
 local function listNamed(n)
   for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then return l end end
@@ -267,7 +278,7 @@ if panel then
     PG.setMods()
     checkNoErrors("shift-click")
     local l = listNamed("(FAL) AH panel")
-    check(l and #l.items >= 1, "shift-click did not put the item on the (FAL) AH panel Auctionator list")
+    check(l and #l.items >= 1, "shift-click did not put the item on the (FAL) AH panel Auctionator List")
   end
   -- the first tool tab whose list button writes a list ("nothing to put" moves on to the next tab)
   local byKey, listed, nothing = {}, nil, 0
@@ -298,8 +309,8 @@ if panel then
     return n == nil or lc.ScrollBox:FindElementDataIndexByPredicate(function(d) return d.list and d.list:GetName() == n end) ~= nil
   end
   local t = textsUnder(shop)
-  check(inView("(FAL) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator lists")
-  check(realRun or (hasText(t, "(FAL) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator lists")
+  check(inView("(FAL) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator Lists")
+  check(realRun or (hasText(t, "(FAL) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator Lists")
   check(lc and lc:IsVisible(), "Shopping lists container not shown")
   -- a list under an earlier name moves to its "(FAL) ..." name through Auctionator's list manager, entries kept, and the
   -- "(FAL) ..." lists sort first in Auctionator's own list order
@@ -315,11 +326,34 @@ if panel then
     check(AUCTIONATOR_SHOPPING_LISTS and AUCTIONATOR_SHOPPING_LISTS[1] and AUCTIONATOR_SHOPPING_LISTS[1].name:sub(1, 6) == "(FAL) ",
       "a (FAL) list is not first in Auctionator's list of lists")
   end
+  -- the same list twice (Auctionator's list manager allows it; its API then replaces only the first): Tidy leaves one
+  -- with every entry, and the Vendor action, twice, keeps it one
+  do
+    local H, ListManager = A.History, Auctionator.Shopping.ListManager
+    local function named(n)
+      local c = 0
+      for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then c = c + 1 end end
+      return c
+    end
+    local v = A.ListNames.VENDOR
+    while named(v) > 0 do ListManager:Delete(v) end
+    for _, item in ipairs({ "Cloth", "Wool" }) do
+      ListManager:Create(v)
+      ListManager:GetByName(v):AppendItems({ item })
+    end
+    check(named(v) == 2, "the real list manager did not make two lists of one name")
+    local tidy, why = H.DedupeShoppingList(v)
+    check(tidy, "merging failed: " .. tostring(why))
+    check(named(v) == 1, "Tidy did not leave one " .. v)
+    check(#(listNamed(v) or { items = {} }).items == 2, "the merged " .. v .. " lost an entry")
+    for _ = 1, 2 do H.AddToShoppingList(v, { searchString = "Linen", isExact = true }) end
+    check(named(v) == 1 and #listNamed(v).items == 3, "the Vendor action twice did not keep one " .. v .. " with three entries")
+  end
   checkNoErrors("Shopping lists")
   click(rowTab or panel.tabs[1], "ledger panel tab")
 end
 
--- ## a Selling tab bag click reaches the ledger's post hint. A save names only some of the bag items; Auctionator's
+-- ## a Selling tab bag click leaves the panel header alone. A save names only some of the bag items; Auctionator's
 -- bag view waits for every item's info, as it would for an uncached item, so real data may show none.
 click(AuctionatorTabs_Selling, "Auctionator Selling tab"); tickSeconds(1)
 do
@@ -347,12 +381,12 @@ do
   elseif check(item, "Selling tab shows no bag items") then
     click(item, "Selling tab bag item"); tickSeconds(1)
     checkNoErrors("Selling bag click")
-    check(panel and panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling bag click did not show the ledger's post hint")
+    check(panel and panel.hint == nil, "Selling bag click put a post hint in the ledger's panel header")
   end
 end
 
 -- ## the panel's Bags tab: with the AH open a row click puts the item up for sale on Auctionator's Selling tab
--- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there and in the panel's post hint
+-- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there
 if panel then
   click(AuctionatorTabs_Shopping, "Auctionator Shopping tab"); tickSeconds(0.5)
   local bagsTab
@@ -376,7 +410,7 @@ if panel then
       check(AuctionatorSellingFrame:IsVisible(), "Bags row click did not open the Selling tab")
       local sale = AuctionatorSellingFrame.SaleItemFrame.itemInfo
       check(sale and sale.itemID == id, "Bags row click did not select the item in the Selling tab")
-      check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Bags row click did not show the ledger's post hint")
+      check(panel.hint == nil, "Bags row click put a post hint in the ledger's panel header")
     end
   end
 end

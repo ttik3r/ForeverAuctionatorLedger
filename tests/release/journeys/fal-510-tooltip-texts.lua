@@ -1,4 +1,4 @@
--- Settings > Tooltips reads clearer: the Lines note says what On, Shift/Alt/Ctrl and Off do, the hint check no longer names
+-- Settings > Tooltips reads clearer: the Lines note says what On, Shift or Alt and Off do, the hint check no longer names
 -- Shift, the runner-up, Bags and Crates lines have shorter labels; on a bag tooltip the cheapest bag says "Cheapest now" and
 -- another bag is "Cheaper: ...".
 local BAG, CHEAPER_BAG = 14046, 4041
@@ -90,7 +90,7 @@ return {
     local A = P.A
     local T, H, B = A.Tooltip, A.History, A.BagSlots
 
-    P.step("the Lines note lists On, Shift/Alt/Ctrl and Off")
+    P.step("the Lines note lists On, Shift or Alt and Off")
     P.open("settings")
     local page = P.view().pages.settings
     P.click(page.rows.tooltips)
@@ -110,7 +110,7 @@ return {
     local note = shown("On: every time.")
     P.expect(note, "the Lines note starts with On: every time.")
     local n = squash(note:GetText())
-    P.expect(n:find("Shift, Alt or Ctrl: only while you hold that key.", 1, true) and n:find("Off: never.", 1, true), "it also says what Shift, Alt or Ctrl and Off do", n)
+    P.expect(n:find("Shift or Alt: only while you hold that key.", 1, true) and n:find("Off: never.", 1, true), "it also says what Shift or Alt and Off do", n)
     P.expect(not n:find("Always", 1, true), "the mode is not called Always any more", n)
 
     P.step("the hint check does not name a key")
@@ -119,25 +119,18 @@ return {
     P.expect(not squash(hint:GetText()):find("Shift", 1, true), "it no longer names Shift", squash(hint:GetText()))
 
     P.step("the runner-up, Bags and Crates labels are short")
-    local labels = {
-      runnerUp = "Verdict runner-up and its margin",
-      bagSlot = "Bags: price a slot and the cheapest bag",
-      crate = "Crates and writs: cheapest fill, gold per Favor or rep",
-    }
+    local labels = { runnerUp = "Runner-up", bagSlot = "Bag price", crate = "Crates and writs" }
     for key, text in pairs(labels) do
-      local fs = shown(text)
-      P.expect(fs, "the " .. key .. " row reads " .. text)
-      if fs then
-        local lay = P.PG.textLayout(fs, fs:GetWidth())
-        P.expect(not lay.cut, text .. " is not cut off")
-        P.expect(not squash(fs:GetText()):find("%(WoW: Forever%)") and not squash(fs:GetText()):find("slots, price", 1, true), text .. " has no leftover words")
-      end
+      local chip = page.tipChips[key]
+      P.expect(chip and squash(chip:GetText()):find(text, 1, true), "the " .. key .. " chip reads " .. text, chip and chip:GetText())
+      P.expect(chip and #squash(chip:GetText()) <= 24, text .. " is short", chip and chip:GetText())
     end
     P.look("Settings > Tooltips with the new texts")
 
     P.step("a bag tooltip: the cheapest bag says Cheapest now, another bag says Cheaper:")
     local settings = P.db().settings
     settings.sniperMaxAgeDays = 0
+    A.Tooltip.Config().lines.bagSlot = "shift" -- the bag row is off by default
     P.game("two bags are offered on the AH, both with their slot counts known", function()
       H.AuctionAge = function() return 1 end
       H.Keys = function()

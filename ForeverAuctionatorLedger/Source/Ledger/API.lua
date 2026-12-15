@@ -1,7 +1,7 @@
 -- Public API for other addons: AHLedger.API.v1. Documented in docs/api.md and skills/fal-api/SKILL.md (keep both).
 -- Every call is safe to make at any time (before the database is ready it returns nil), never
 -- raises, and returns plain values or tables the caller must treat as read-only (GetPostHint's is the
--- cached hint the tooltip and AH panel read). Money is copper.
+-- cached hint the tooltip reads). Money is copper.
 local A = AHLedger
 local U = A.Util
 local IS, Q = A.ItemStats, A.Query
@@ -11,12 +11,13 @@ A.API = { v1 = V1 }
 
 local PERIODS = { ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
 
--- item: itemID (number), item link, or item name -> { itemID?, name? }; nil when unusable.
+-- item: itemID (number), item link, or item name -> { itemID?, name?, vk? }; nil when unusable. A link keeps its version
+-- (vk): a random-suffix version is an item of its own, with its own stats.
 local function resolve(item)
   if type(item) == "number" then return { itemID = item } end
   if type(item) ~= "string" or item == "" then return nil end
   local id = U.ItemIDFromLink(item)
-  if id then return { itemID = id, name = U.NameFromLink(item) } end
+  if id then return { itemID = id, name = U.NameFromLink(item), vk = A.Versions.Key(A.History and A.History.VersionKey(item)) } end
   return { name = item }
 end
 

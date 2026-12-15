@@ -353,7 +353,7 @@ local function dropOldList(background)
     local n, why, stats = H.UpdateShoppingList(T.OLD_LIST, {}, { remove = true, background = background })
     if why == H.WAIT_AH then return end
     if not (n and stats.left == 0) then
-      A.Print(L["The old \"%s\" Auctionator list could not be removed; delete it on Auctionator's Shopping tab."]:format(T.OLD_LIST))
+      A.Print(L["The old \"%s\" Auctionator List could not be removed; delete it on Auctionator's Shopping tab."]:format(T.OLD_LIST))
     end
   end
   st.oldGone = true
@@ -384,7 +384,7 @@ function T.Refresh(force, background)
   local sig = signature(specs)
   if not force and sig == st.lastSig then return #specs, nil, nil, skipped end
   local H = A.History
-  if not H.CanCreateShoppingList() then return nil, L["Auctionator lists are not available"] end
+  if not H.CanCreateShoppingList() then return nil, L["Auctionator Lists are not available"] end
   local n, err, stats = H.UpdateShoppingList(T.LIST_NAME, specs, { remove = true, background = background })
   if n then st.lastSig = sig end
   st.last = { t = time(), n = n, err = err, stats = stats, skipped = skipped }
@@ -437,7 +437,7 @@ local function describe(r)
     local tag = c.source == "realised" and L[" realised"] or c.source == "sales" and L[" from sales, estimated"] or ""
     bits[#bits + 1] = c.profit and (A.Util.CoinsShort(c.profit) .. L["/craft"] .. tag) or L["profit unknown"]
   end
-  bits[#bits + 1] = L["on the Auctionator list: %s"]:format(T.Status(r))
+  bits[#bits + 1] = L["on the Auctionator List: %s"]:format(T.Status(r))
   return table.concat(bits, ", ")
 end
 

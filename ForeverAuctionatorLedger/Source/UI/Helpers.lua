@@ -1,15 +1,17 @@
--- The Helpers tab (FAL-490), between Crates and Bags in both modes: a switch at the top picks a helper, Pop out opens
--- that helper in its own floating window with the same content. Helpers follow the main window's range
--- (UI.Range) and character filter (UI.state.char); they have no period control of their own.
+-- The Services tab (FAL-490, flat in FAL-541), between Crates and Bags in both modes: one row of pages (Overview, one per
+-- service the picked character offers, Disenchanting), drawn by the Services helper; Pop out opens the picked page in
+-- its own floating window with the same content. Helpers follow the main window's range (UI.Range) and character filter
+-- (UI.state.char); they have no period control of their own.
 --
 -- A helper is a def in UI.Helpers.LIST (another file adds its own with UI.Helpers.Register, loaded after this one):
 --   { key, label, make = function(parent) return { frame, helpSpec, action, Refresh = function(self) end,
 --     Layout = function(self) end } end, on = function() return <its modules are on> end }
--- The tab and each window call make() for their own instance; the host sizes the instance's frame and calls Layout
--- when that size changes, and Refresh when what it shows may have changed. On the tab's switch row, while the helper
--- is picked: the (?) shows helpSpec (a Tip:Help spec), and action ({ label, click, tip = function(tip) end }, optional)
--- is a button left of it. The windows have neither. The tab shows while the Helpers module is on (A.Modules: its
--- page), a helper while its on() is true too.
+-- The tab hosts the "services" helper; "disenchanting" is also a page of it and has a window of its own (key binding,
+-- /fal services disenchanting). Each window calls make() for its own instance; the host sizes the instance's frame and
+-- calls Layout when that size changes, and Refresh when what it shows may have changed. On the tab's top row the (?)
+-- shows the instance's helpSpec (a Tip:Help spec) and action ({ label, click, tip = function(tip) end }, optional) is a
+-- button left of it; the instance calls onPage when they change with its page. The windows have neither. The tab shows
+-- while the Services module is on (A.Modules: its page).
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -50,65 +52,74 @@ end
 
 function UI.CreateHelpersPage(parent)
   local f = CreateFrame("Frame", nil, parent)
-  local page = { frame = f, instances = {}, hosts = {}, switch = {} }
+  local page = { frame = f, instances = {}, hosts = {} }
 
-  local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(S.Compact("barH"))
+  -- The tab is the Services helper alone. Its one row of pages (Overview ... Disenchanting) is drawn by the helper itself
+  -- along the top; the buttons that act on the picked page sit at the right end of that same row, in the order (?),
+  -- the page's action (Disenchant helper), Pop out. The helper keeps its row clear of them (inst:SetBarInset), and when the
+  -- page tabs no longer fit beside them it falls back to its dropdown of pages.
+  local bar = f
+  local function popKey() -- the window of the picked page: Disenchanting has its own, every other page opens in Services
+    local inst = page.instances.services
+    return inst and inst.page == "disenchanting" and "disenchanting" or "services", inst and inst.page
+  end
   local pop = S.FitWidth(S.Button(bar, L["Pop out"], 80, "compact", function()
-    if page.key then UI.OpenHelperWindow(page.key) end
+    local key, pg = popKey()
+    UI.OpenHelperWindow(key, pg)
   end), 80)
-  pop:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+  pop:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   pop:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Title(L["Pop out"]):Line(L["Open this helper in its own window. It follows the range and character picked here."], nil, true):Show() end
+    if tip then tip:Title(L["Pop out"]):Line(L["Open this page in its own window. It follows the range and character picked here."], nil, true):Show() end
   end)
   pop:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.popButton = pop
-  -- (?): the picked helper's help, left of Pop out on the switch row
+  -- (?): the picked page's help, left of Pop out
   local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
-  help:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+  help:SetPoint("RIGHT", pop, "LEFT", -6, 0) -- moved left of the action when the page has one (syncAction)
   help:HookScript("OnEnter", function(self)
-    local inst = page.key and page.instances[page.key]
+    local inst = page.instances.services
     local tip = inst and inst.helpSpec and S.Tip(self, "ANCHOR_BOTTOMLEFT")
     if tip then tip:Help(inst.helpSpec):Show() end
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
-  page.actions = {}
-  -- The picked helper's action button, left of the (?): one per helper, made the first time it is picked.
-  local function actionButton(key, a)
-    local b = page.actions[key]
-    if b then return b end
-    b = S.FitWidth(S.Button(bar, a.label, 80, "compact", a.click), 80)
-    b:SetPoint("RIGHT", help, "LEFT", -6, 0)
-    if a.tip then
-      b:HookScript("OnEnter", function(self)
-        local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-        if tip then a.tip(tip); tip:Show() end
-      end)
-      b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  -- The picked page's action button (Disenchanting: the Disenchant helper), between the (?) and Pop out.
+  local act
+  -- Keeps the helper's row of pages clear of the buttons: from the left edge of the leftmost one.
+  local function inset()
+    local inst = page.instances.services
+    if not (inst and inst.SetBarInset) then return end
+    local w = pop:GetWidth()
+    if help:IsShown() then w = w + 6 + help:GetWidth() end
+    if act and act:IsShown() then w = w + 6 + act:GetWidth() end
+    inst:SetBarInset(w + 6)
+  end
+  local function syncAction(a)
+    if not a then
+      if act then act:Hide() end
+      help:ClearAllPoints(); help:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+      inset()
+      return
     end
-    page.actions[key] = b
-    return b
+    if not act then
+      act = S.FitWidth(S.Button(bar, a.label, 80, "compact", a.click), 80)
+      act:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+      act:HookScript("OnEnter", function(self)
+        local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
+        if tip and page.action and page.action.tip then page.action.tip(tip); tip:Show() end
+      end)
+      act:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      page.actionButton = act
+    end
+    page.action = a
+    act:Show()
+    help:ClearAllPoints(); help:SetPoint("RIGHT", act, "LEFT", -6, 0)
+    inset()
   end
 
   local body = CreateFrame("Frame", nil, f)
-  body:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2 * S.Compact("gap"))
-  body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-  local empty = S.Empty(f, body)
-  empty:SetText(L["No helper is on."], L["Each helper needs its module: turn them on in Settings > Modules."])
-  empty:SetShown(false)
-  page.empty = empty
-
-  local function switchButton(def)
-    local b = page.switch[def.key]
-    if b then return b end
-    b = S.FitWidth(S.Button(bar, def.label, 80, "compact", function() page:Pick(def.key) end), 80)
-    page.switch[def.key] = b
-    return b
-  end
+  body:SetAllPoints(f) -- the helper's own row of pages runs along the top of it
 
   function page:Instance(def)
     local inst = self.instances[def.key]
@@ -117,48 +128,22 @@ function UI.CreateHelpersPage(parent)
     host:SetAllPoints(body)
     self.hosts[def.key] = host
     inst = instance(def, host)
+    inst.onPage = function() syncAction(inst.action) end
     self.instances[def.key] = inst
     return inst
   end
 
-  function page:Pick(key)
-    UI.Settings().helpersTab = key
-    self:Refresh()
-  end
-
   function page:Refresh()
-    local shown = H.Shown()
-    local want, pick = UI.Settings().helpersTab, nil
-    for _, d in ipairs(shown) do if d.key == want then pick = d end end
-    pick = pick or shown[1]
-    local prev
-    for _, d in ipairs(H.LIST) do
-      local on = false
-      for _, s in ipairs(shown) do on = on or s == d end
-      local b = page.switch[d.key]
-      if on then
-        b = switchButton(d)
-        b:ClearAllPoints()
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0) end
-        b:SetSelected(d == pick)
-        b:Show()
-        prev = b
-      elseif b then
-        b:Hide()
-      end
-    end
-    self.key = pick and pick.key or nil
-    pop:SetShown(pick ~= nil)
-    help:SetShown(pick ~= nil)
-    empty:SetShown(pick == nil)
-    for key, host in pairs(self.hosts) do host:SetShown(pick ~= nil and key == pick.key) end
-    for _, b in pairs(self.actions) do b:Hide() end
-    if pick then
-      local inst = self:Instance(pick)
-      self.hosts[pick.key]:Show()
-      if inst.action then actionButton(pick.key, inst.action):Show() end
-      inst:Refresh()
-    end
+    local def = H.Get("services")
+    local on = A.Modules.On("helpers") and def and def.on()
+    for key, host in pairs(self.hosts) do host:SetShown(on and key == def.key) end
+    pop:SetShown(on)
+    help:SetShown(on)
+    if not on then syncAction(nil); return end
+    local inst = self:Instance(def)
+    self.hosts[def.key]:Show()
+    inst:Refresh()
+    syncAction(inst.action)
   end
 
   return page
@@ -260,21 +245,17 @@ local function build(def)
   return f
 end
 
--- The helper by key, or nil after a line in chat that says why it cannot open (unknown, or a module off).
+-- The helper by key, or nil (unknown, or after a line in chat that says its module is off).
 local function usable(key)
   local def = H.Get(key)
-  if not def then
-    local keys = {}
-    for _, d in ipairs(H.LIST) do keys[#keys + 1] = d.key end
-    A.Print(L["No helper called %s. Helpers: %s"]:format(tostring(key), table.concat(keys, ", ")))
-    return nil
-  end
+  if not def then return nil end
   if not A.Modules.On("helpers") then A.Modules.Tell("helpers"); return nil end
-  if not def.on() then A.Print(L["The %s helper is off: turn its module on in Settings > Modules."]:format(def.label)); return nil end
+  if not def.on() then A.Print(L["The %s window is off: turn its module on in Settings > Modules."]:format(def.label)); return nil end
   return def
 end
 
-function UI.OpenHelperWindow(key)
+-- The window of a helper; page: a page of the Services window to show in it.
+function UI.OpenHelperWindow(key, page)
   local def = usable(key)
   if not def then return false end
   local f = wins[key] or build(def)
@@ -282,6 +263,7 @@ function UI.OpenHelperWindow(key)
   f:SetScale(A.Settings.Scale(UI.Settings()))
   if not f:IsShown() then place(f) end
   f:Show()
+  if page and f.inst.SetPage then f.inst:SetPage(page) end
   f:Raise()
   return true
 end
@@ -291,10 +273,10 @@ function UI.CloseHelperWindow(key)
   if f then f:Hide() end
 end
 
-function UI.ToggleHelperWindow(key)
+function UI.ToggleHelperWindow(key, page)
   local f = wins[key]
   if f and f:IsShown() then f:Hide(); return false end
-  return UI.OpenHelperWindow(key)
+  return UI.OpenHelperWindow(key, page)
 end
 
 -- The window of a helper (nil before it was first opened); for tests.

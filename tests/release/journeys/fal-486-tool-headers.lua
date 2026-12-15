@@ -7,7 +7,7 @@ local function sniperPage(P) return P.view().pages.goldmaking end
 return {
   name = "fal-486-tool-headers",
   title = "Each Goblinomics tool's header is controls only, in at most two rows, with the (?) and the main action at the right end of the first; the status moved into the (?)",
-  covers = { "fal-486-tool-headers" },
+  covers = { "fal-486-tool-headers", "fal-554-crates-button-wording" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -79,7 +79,7 @@ return {
       P.expect(dp.maxPriceBox.edit.placeholder and plain(dp.maxPriceBox.edit.placeholder:GetText()) == "empty = no limit", "Max price: empty = no limit")
       checkBar("Sniper Deals (" .. size .. ")")
       P.open("crafts")
-      P.expect(dp.createButton:IsVisible() and plain(dp.createButton:GetText()) == "Create Auctionator list", "Crafts has its main action")
+      P.expect(dp.createButton:IsVisible() and plain(dp.createButton:GetText()) == "To Auctionator List", "Crafts has its main action")
       checkBar("Crafts (" .. size .. ")")
       P.open("de")
       checkBar("Disenchant (" .. size .. ")")

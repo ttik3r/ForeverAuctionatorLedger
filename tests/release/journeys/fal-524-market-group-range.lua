@@ -1,5 +1,5 @@
 -- The percent beside each group in Market's Groups list follows the range button (FAL-524): it was always the 24 hour
--- change. Each range shows the change of the group's items over it and the row's tooltip names the range. The Trend
+-- change. Each range shows the change of the group's items over it and the row's tooltip names the range. The Change
 -- column and the header of the opened item read the same rule. A range of a day or less (24 hours, Today) holds one of
 -- Auctionator's daily prices at most, so it reads the 24 hour change, as the 24h column does; an item with nothing to
 -- compare, or no price in the range, shows a dash, not a 0%.
@@ -22,7 +22,7 @@ end
 
 return {
   name = "fal-524-market-group-range",
-  title = "A player picks another range on Market and reads every group's percent, the Trend column and the item header follow it",
+  title = "A player picks another range on Market and reads every group's percent, the Change column and the item header follow it",
   covers = { "fal-524-market-group-range" },
   features = { "What gets counted" },
   boot = { pro = false },
@@ -48,20 +48,20 @@ return {
     P.click({ text = first.displayName, within = mv.results.frame })
     P.eq(mv.sel, key, "the item is opened")
 
-    -- what the group tooltip, the opened item's Trend and its header show
+    -- what the group tooltip, the opened item's Change and its header show
     local function readItem(r, wantDash)
       local row = itemRow(mv, key)
       if not P.expect(row, "the opened item is still listed at " .. r[2]) then return end
       local head, want = plain(mv.detail.changeFS:GetText()), plain(A.UI.MarketRow.ChangeText(row.change))
-      P.expect(head:sub(-#want) == want, "the item header ends with the Trend " .. want .. " at " .. r[2] .. ": " .. head)
+      P.expect(head:sub(-#want) == want, "the item header ends with the Change " .. want .. " at " .. r[2] .. ": " .. head)
       if wantDash then
-        P.eq(row.change, nil, "nothing to compare at " .. r[2] .. " is no Trend")
-        P.eq(want, "-", "the Trend cell is a dash at " .. r[2])
+        P.eq(row.change, nil, "nothing to compare at " .. r[2] .. " is no Change")
+        P.eq(want, "-", "the Change cell is a dash at " .. r[2])
         P.expect(not head:find("%", 1, true), "the item header has no percent at " .. r[2] .. ": " .. head)
       else
-        P.expect(row.change ~= nil, "the item has a Trend over " .. r[1])
+        P.expect(row.change ~= nil, "the item has a Change over " .. r[1])
         if DAY[r[2]] then
-          P.eq(row.change.pct, row.change24.pct, "the Trend at " .. r[2] .. " is the 24h column's change")
+          P.eq(row.change.pct, row.change24.pct, "the Change at " .. r[2] .. " is the 24h column's change")
           P.expect(want ~= "-", "the header shows a change at " .. r[2] .. ": " .. head)
         end
       end

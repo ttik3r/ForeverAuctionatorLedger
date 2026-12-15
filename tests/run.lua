@@ -1381,10 +1381,6 @@ do
     eq(M.RowLevel({ kind = "item" }, fact({ ilvl = 33 })), 33, "a plain key has the item's level")
     eq(M.RowLevel({ kind = "item" }, fact({ ilvl = 0 })), nil, "an item with no level has none")
     eq(M.RowLevel({ kind = "item" }, { ilvl = 33 }), nil, "an unloaded item has no level")
-    eq(M.VsNormal(75, 100), -25, "vs normal: 25% under")
-    eq(M.VsNormal(150, 100), 50, "vs normal: 50% over")
-    eq(M.VsNormal(nil, 100), nil, "vs normal: no price")
-    eq(M.VsNormal(100, 0), nil, "vs normal: no normal price")
     -- ranges as typed
     local function range(t) local lo, hi, ok = M.ParseRange(t); return tostring(lo) .. "/" .. tostring(hi) .. "/" .. tostring(ok) end
     eq(range("10-40"), "10/40/true", "range: both bounds")
@@ -2285,19 +2281,23 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do if o[#o] ~= l.key then o[#o + 1] = l.key end end; return table.concat(o, ",") end
-  local compact = "rate,market,sellThrough,hint"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "without a key: the verdict on the header, then the hint")
   eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
+  c.lines.flips = "shift"
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
+  eq(keys(shiftAll), "market,marketVolatility,marketVolume,trendVol", "shift shows the market lines (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   A.Mode.Set(true)
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "market,marketVolatility,marketVolume,trendVol,flips", "Goblinomics adds the Flips line")
   A.Mode.Set(false)
+  c.lines.flips = "off"
+  eq(keys(T.BuildLines(Sx, Mx, c, { alt = true }, NOW)), "hint", "Alt alone: the Shift lines wait, the hint says so")
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market,sellThrough", "hint setting off")
-  c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,sellThrough,paid,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "", "hint setting off")
+  c.hint = true; c.lines.rate = "always"; c.lines.paid = "always"; c.lines.market = "off"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,paid,hint", "off and always modes")
+  c.lines.sold = "alt"
+  eq(keys(T.BuildLines(Sx, Mx, c, { alt = true }, NOW)), "rate,sold,paid,hint", "Alt shows an Alt line, Shift lines still wait")
   for k in pairs(c.lines) do c.lines[k] = "always" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
@@ -2306,20 +2306,24 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 19, true, "shift block within 20 lines with header")
-  local nl = T.BuildLines(none, nil, T.Defaults(), true, NOW)
+  local cr = T.Defaults(); cr.lines.rate = "shift"
+  local nl = T.BuildLines(none, nil, cr, true, NOW)
   eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
   local line
-  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
+  local thin = setmetatable({ trend = { enough = false, n = 1, need = 2 } }, { __index = Sx })
+  for _, l in ipairs(T.BuildLines(thin, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
+  eq(line:find("Trend 1d", 1, true) ~= nil, true, "the trend reads the last day, whatever the period")
   eq(T.Config({}).period, "7d", "config default period")
   local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
   local cc = T.Config(st)
-  eq(cc.lines.paid, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
-  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.rate, "always", "config default always")
+  eq(cc.lines.paid, "off", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
+  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.verdict, "always", "config default always")
+  do local s = { tooltip = { linesV = 1, lines = { sold = "ctrl", paid = "shift" } } }; A.DB.MigrateSettings(s); eq(T.Config(s).lines.sold, "alt", "a Ctrl line moves to Alt") end
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
-  eq(T.Config({}).lastTrades, true, "last trades lines on by default")
-  eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
-  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, true, "config repairs last trades")
+  eq(T.Config({}).lastTrades, false, "last trades lines off by default")
+  eq(T.Config({ tooltip = { lastTrades = true } }).lastTrades, true, "config keeps last trades on")
+  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, false, "config repairs last trades")
 
   -- last sold / last bought lines: newest record of all time, unit prices, ignored characters left out
   fresh(); db = AHLEDGER_DB; IS.Invalidate()
@@ -2707,7 +2711,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == 1, true, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == A.DB.TOOLTIP_LINES_V, true, "reset tooltip"); eq(st.window, nil, "reset window")
   eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
   eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")
@@ -2836,7 +2840,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     -- writes for the strings, numbers and tables, a flip for the booleans; the migration below drops a value it does
     -- not accept, so only what survives it counts
     local SAMPLE = { skin = def.skin == "terminal" and "stone" or "terminal", textSize = "small", scale = 1.1,
-      font = "game", range = "7d", defaultTab = "items", priceAdvice = "off", sniperBudget = 5000, sniperDefaultPct = 55,
+      font = "game", range = "7d", defaultTab = "items", sniperBudget = 5000, sniperDefaultPct = 55,
       sniperMaxAgeDays = 9, sniperReserve = 12345, sniperSpendCap = 54321, sniperAskAbove = 777, sniperMinVolume = 4,
       sniperMinProfit = 333, sniperScanTop = 7, craftBatch = 3, craftMinProfit = 222, planReserve = 1111,
       vendorMargin = 15, dealMinProfit = 444, mailExpiryDays = 5, fadeMovingPct = 40,
@@ -3236,6 +3240,8 @@ dofile("tests/tooltip_disenchant.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_lines.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_parts.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_settings.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_editor.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_mobs.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)
@@ -3254,6 +3260,9 @@ dofile("tests/targets.lua")(A, eq, fresh, NOW)
 dofile("tests/list_names.lua")(A, eq, fresh, NOW)
 dofile("tests/level_up.lua")(A, eq, fresh, NOW)
 dofile("tests/suffix_price.lua")(A, eq, fresh, NOW)
+dofile("tests/suffix_stats.lua")(A, eq, fresh, NOW)
+dofile("tests/suffix_stats_market.lua")(A, eq, fresh, NOW)
+dofile("tests/suffix_stats_rows.lua")(A, eq, fresh, NOW)
 dofile("tests/storage.lua")(A, eq, fresh, NOW)
 dofile("tests/held_prices.lua")(A, eq, fresh, NOW)
 dofile("tests/modes.lua")(A, eq, fresh, NOW)
@@ -3266,6 +3275,7 @@ dofile("tests/setup.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 dofile("tests/item_box.lua")(A, eq, fresh, NOW)
+dofile("tests/item_pick.lua")(A, eq, fresh, NOW)
 dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
 dofile("tests/game_libs.lua")(A, eq, fresh, NOW)
 dofile("tests/numbers.lua")(A, eq, fresh, NOW)

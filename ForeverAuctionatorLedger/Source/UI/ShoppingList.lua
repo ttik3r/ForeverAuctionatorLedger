@@ -25,7 +25,7 @@ local relayout -- set below: the widths follow the text size and what the rows s
 local offset = 0 -- the first row shown, when the list is longer than ROWS
 
 StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"] = {
-  text = L["Take every item off the Ledger Shopping list?"],
+  text = L["Take every item off the Ledger Shopping List?"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   OnAccept = function() Sh.Clear(A.DB.Get()) end,
@@ -141,7 +141,7 @@ function relayout()
 end
 
 local function build()
-  local f = UI.MailPanel(L["Ledger Shopping list"], TOP)
+  local f = UI.MailPanel(L["Ledger Shopping List"], TOP)
   f:SetWidth(420)
   f:SetHeight(TOP + 10 + ROWS * ROW_H + 18 + FOOT_H + 16)
   f:SetMovable(true)
@@ -217,7 +217,7 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -28)
   f.empty:SetPoint("RIGHT", inset, "RIGHT", -14, 0)
-  f.empty:SetText(L["Nothing on the Ledger Shopping list"])
+  f.empty:SetText(L["Nothing on the Ledger Shopping List"])
   f.clear = S.Button(inset, L["Clear"], 90, nil, function()
     if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end
   end)
@@ -241,7 +241,7 @@ local function ensure()
   local ok, res = pcall(build)
   if not ok then
     failed = true
-    UI.LogOnce("shoppinglist", "could not build the Ledger Shopping list window: " .. tostring(res))
+    UI.LogOnce("shoppinglist", "could not build the Ledger Shopping List window: " .. tostring(res))
     return false
   end
   win = res

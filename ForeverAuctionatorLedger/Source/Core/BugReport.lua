@@ -285,7 +285,6 @@ end
 FACTS.ahpanel = function(f, db, s, now)
   module(f, "ahpanel")
   f("AH open", onoff(ahOpen()))
-  f("price advice", s.priceAdvice or "default")
   local own = mine(db.owned)
   f("own auctions", own and len(own.list) or "none")
   f("own auctions seen", own and ago(own.t, now) or "never")
@@ -306,7 +305,7 @@ FACTS.tooltip = function(f, db, s)
   local modes = {}
   for _, mode in pairs(type(t.lines) == "table" and t.lines or {}) do modes[mode] = (modes[mode] or 0) + 1 end
   local parts = {}
-  for _, mode in ipairs({ "always", "shift", "alt", "ctrl", "off" }) do
+  for _, mode in ipairs({ "always", "shift", "alt", "off" }) do
     if modes[mode] then parts[#parts + 1] = mode .. " " .. modes[mode] end
   end
   f("lines changed", #parts > 0 and table.concat(parts, " ") or "none")

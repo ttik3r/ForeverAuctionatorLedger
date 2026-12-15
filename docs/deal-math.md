@@ -35,17 +35,27 @@ out"), so an empty list says why it is empty.
   the price; a plain 14-day median keeps the old price for a week and calls the new one a dip.
 - **Safe price** `safe = price × e^(−RISK_Z × σ)`, `RISK_Z = 0.7`: the price a resale is planned at. The next days' low
   beat it in 70% of past dips.
+- **Fresh dip**: a low counts as a dip only when it is new. The previous priced day's low `prev` at least
+  `FRESH = 0.85` of the usual price means yesterday was normal and today fell; under it, the low has held for two scans
+  (`held`), and a price that moved down and stayed is the new price, even while the usual price, which lags a falling
+  market, still reads high. Auctionator keeps one low per day, not how many units sit at it, so a held low is the only
+  sign of a level that is not a lone listing.
 - **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
-  today's dip resells at `safe` (the dip is the one you bought).
+  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low resells like one you hold,
+  under today's lowest: resale must undercut that low, not reach the safe price.
 - **After the cut**: `sell − floor(sell × cut)`, the AH's own rounding (5% at a faction AH).
 
 ## Selling
 
 - **Volume** = median units listed a day. Under `MIN_VOLUME = 5` the price error doubles, so a thin item needs sales of
   your own to be planned on.
-- **Demand** `D` (units a day the market clears) = the mean drop of the units listed between consecutive days, read
-  from `MIN_PAIRS = 2` pairs on; the larger of that and your own pace (sold in SellChance's window / its days). An
-  event can scale it (`demandMult`, off by default). No demand known means no deal.
+- **Demand** `D` (units a day the market clears) = `MARKET_SHARE = 0.4` × the mean drop of the units listed between
+  consecutive days, read from `MIN_PAIRS = 2` pairs on; the larger of that and your own pace (sold in SellChance's
+  window / its days; counted sales, so not discounted). A drop in the listings is a sale, but also an expired or
+  cancelled auction (the day's low is all Auctionator keeps), so reading every drop as a sale makes the market look
+  faster than it is: a market dropping 10 units a day takes 4 for the maths. Your own postings take over through
+  `OwnScale` (below): with many closed postings the chance is yours, whatever the share. An event can scale the result
+  (`demandMult`, off by default). No demand known means no deal.
 - **Days of supply** = `listed / D`, the sell-through measure of
   [days in inventory](https://en.wikipedia.org/wiki/Days_in_inventory), common AH-tool practice.
 - **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
@@ -76,8 +86,11 @@ An unsold unit is worth nothing at the horizon (the conservative reading) and co
 
 A screener: one item at a time, no portfolio. An item is picked when, in this order, it has a price, a fresh one
 (scanned today), enough days, a steady price (`σ < 0.5`), enough volume, today's price at or under the chosen share of
-`price`, no flood, and a profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason
-an item was left out.
+`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`), and a
+profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason an item was left out.
+
+A pick is a lead for a live Sniper scan, not a confirmed buy: Auctionator's one low per day does not say how many units
+sit at it, nor whether it is still listed.
 
 ## Disenchant, Vendor and Crafts
 
@@ -113,17 +126,37 @@ The deep advisor: what to do with an amount of gold.
 - **Shared demand**: disenchants into the same material queue behind each other; each deal's material sells after the
   units the plan already lists of it (its kept buys) and the kept deals before it yield. A craft, buy or disenchant
   the plan leaves out takes no place in the queue.
-- **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts`; `ret = net / cost`.
+- **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts − trade`; `ret = net / cost`.
+  `trade = TRADE_COST = 50s` for a purchase to resell, disenchant or vendor (buys and flips included): the time and
+  effort of one search, buy and post, the price of the trade itself. Crafts and crates buy nothing to resell and carry
+  none. A pile of pennies is a pile of clicks: 20 buys of 10s each are 20 trades. The price tiers of one commodity are one
+  search and one buy: the first tier the plan takes pays the trade, and `MIN_COST` is judged on the tiers together.
 - **Candidates**: the last Sniper scan's buys, then the Sniper Recommended deals of items the current scan did not search
   (one unit at the price Auctionator saw, when the marginal rule says it pays; left out when ScanDiff saw it sold out
-  since; not checked live), crafts, disenchants and vendor deals.
-- **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor). Below
+  since; not checked live: leads for a live Sniper scan, always low confidence, so a confidence floor hides them), crafts,
+  disenchants and vendor deals.
+- **Worth a click**: a purchase costs at least `MIN_COST = 50s` (a price that low is noise: a copper-dust listing shows a
+  return of thousands of percent and earns nothing; counted in the banner as "costing under 50s"), then
+  `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor), both after the trade. Below
   that is price noise or pennies.
-- **Rank**: actions that need no gold first, by net; then `net / gold / days`, the expected return per gold per day
-  the gold stays tied up (`days = min(horizon, units / D)`).
+- **Rank**: actions that need no gold first, then by `net`, the expected gain of one trade after its cost, ties by
+  `ret`. Not `net / gold / day`: that puts a near-zero price first whatever it earns, because a return per gold
+  is a ratio, and a trade costs a click however small it is. The return stays a floor (`MIN_RETURN`).
+- **Selling window**: an item sells within the days its market needs to take `WINDOW_UNITS = 7` units at its pace
+  `D` (units a day), `days = ceil(7 / D)`, from `WINDOW_MIN_DAYS = 2` (bulk: 3.5 a day or more) to
+  `WINDOW_MAX_DAYS = 7` (about a unit a day: gear, recipes). Every action reads its own item's window: the sell
+  chance of each unit (your own chance too), the deposits of its 24 h reposts and the days it holds the gold. One window
+  for all gave a slow item almost nothing in 2 days (a unit a day sells a unit with chance `1 − e^(−2)` at best, the next
+  with far less) and a bulk item a week it never needed. The Time setting keeps its meaning at the ends: Quick gives
+  each item its own window, Week gives every item 7 days. The summary names the windows of the steps ("2-7 days").
 - **Concentration**: at most `MAX_SHARE = 25%` of the amount on one item, a fixed cap in place of
   [Kelly sizing](https://en.wikipedia.org/wiki/Kelly_criterion), whose full stake overbets on estimated odds; see
-  [diversification](https://en.wikipedia.org/wiki/Diversification_(finance)).
+  [diversification](https://en.wikipedia.org/wiki/Diversification_(finance)). One action per plan may go over it,
+  up to `BIG_SHARE = 50%` of the amount on its item: the first, in rank order, that is a buy or a flip from a listing with
+  `ret ≥ BIG_RETURN = 30%`, a resale (before the cut) of `BIG_GAP = 1.4` times the price paid and a sell chance of
+  `BIG_CHANCE = 90%` or more. The gap stands for the next listing: once the cheap listing is gone the market's price is
+  where the others sit, so a price far under the market's safe price is a wide gap to the next listing. The detail panel
+  says why it is over the cap. Two or more would be a bet on estimates, so the rest stay under the cap.
 
 ## Backtests
 
@@ -147,8 +180,32 @@ volume under 5 a day 0.248 against 0.089–0.132.
 **Sell chance** on 342 closed postings, as a [Brier score](https://en.wikipedia.org/wiki/Brier_score) (lower is
 better): old 0.274 (postings it gave 3% sold 73% of the time), new 0.157.
 
+**Market demand** (`MARKET_SHARE`), on 191 closed postings of your own with price data the day before, one unit sold
+within the posting's 24 h against `Sold` for one unit at the full drop rate: of the 72 single-unit postings 78% sold
+and the full rate said 78% on average, but it said 98% for the 40 it rated at 90% or more, of which 85% sold, and for
+the 37 priced at 1.15× the day's low or more (a pick resells at its safe price, well over the dip) it said 74% where 62%
+sold. The share that fits best by log-likelihood, with a 95% bootstrap interval: 0.46 (0.20–0.78) over the single-unit
+postings, 0.30 (0.18–0.56) over those priced at 1.15× the low or more; Brier score at the full rate 0.294 and 0.402,
+at 0.5 0.286 and 0.347, at 0.4 0.291 and 0.335. 0.4 sits inside both intervals and a hair off the best Brier score of
+the first; the second is the case a pick is. Postings of stacks (118 of 190) sold 93% of their units against 74% said:
+your postings are items you know sell, so they say nothing against a discount, and a stack's units sell to one buyer,
+which the one-unit-at-a-time rule does not model; they are left out of the fit. On the Dec 14 scan (offline, Plan's
+buys from picks), the share of actions with a 2-day chance of 95% or more falls from 83% (19 of 23) to 36% (4 of 11) and
+the median chance from 0.99 to 0.94; 12 actions fewer are funded as the market takes fewer units.
+
 **Floods**: dips lost money after the cut in 17–22% of cases at under 1.5× the usual listings, 25–29% at 1.5–3×, 37%
 over 3×.
+
+**Fresh dips** (FAL-546): 40 days of lows, each day's dips at or under 80% of the usual price (3,452 dips; the next
+day's low and the next 3 days' median are the outcome). 396 (11%) had a previous low under `FRESH` of the usual price:
+their low was still there the next day (within 10%) in 48%, against 36.5% of the others, and the resale at
+`min(safe, median of the next 3 days)` lost money after the cut in 29%, against 23.5%. Leaving them out takes the share of
+dips whose low persisted from 37.6% to 36.5% and the losers from 24.2% to 23.5%. At the Sniper's defaults (70%, 5 listed
+a day, 1g profit) only 183 dips remain, 31 of them held, 20 of those with a next day: too few to tell (persisted 38.3%
+before, 38.8% after). The effect is small because a held low usually becomes the usual price within 3 days, which the
+recency-weighted median already follows; the rule catches the days in between, when a falling price looks like a dip.
+On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
+picks 23 before, 12 after. Half of the old picks had already sat at their low on the previous scan.
 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.
@@ -157,6 +214,19 @@ with 29% losers and 0.50×, after.
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
 after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several
 days, a loss on some; the new one funded 3 buys.
+
+**Plan ranking** (FAL-547), on a 25g amount from a real scan, offline: ranked by return per gold per day, the plan funded 21
+buys for 8.8g expected, 7 of them costing 10s or less (the first at 5 copper, a 24,975% return), each a search, a buy
+and a post. With a trade costing 50s and no purchase under 50s, it funds 2 buys for 3.9g expected, costing 3g and 6g;
+13 purchases are left out under the minimum cost and 15 fall under the return floor once the trade is paid.
+
+**Plan selling window and cap** (FAL-548), on a 200g amount (a quarter is 50g) from the same save, offline: with one
+window of 2 days the plan funded 3 buys for 5.9g expected, none of them slow sellers: the slow ones with a wide gap
+fell under the return floor. With the window of each item (7 days for the items that sell about a unit a day, 5 to 6
+for 1.2 to 1.7 a day, 2 for the 5 to 12 a day) it funds 5 buys for 36.6g expected, 110g in; the best one costs just
+over a quarter of the amount and goes over the cap on its own conviction (a 35% return, a resale 1.4 times the price).
+On the 25g amount the same 2 buys are funded (3g and 6g) for 4.7g, 3.9g before, and the 3 slow ones wait: over budget or
+over a quarter of it.
 
 **Disenchant, Vendor and Crafts**, on the same save: Disenchant 4,153 rows before, every one on a listing over a day old
 or untrusted materials; 3 after, none. Vendor under-price 2,862 rows, 90% on listings over a day old; 281 after, 2,581

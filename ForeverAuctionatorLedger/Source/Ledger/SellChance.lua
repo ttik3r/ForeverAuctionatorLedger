@@ -1,5 +1,5 @@
 -- Sell chance and the Sniper buy list (AHL-32). Pure Lua; reads postings, sales and failures only. The one
--- engine for every sell chance: tooltip, verdict, AH panel, price advice (PriceCurve), Sniper, Plan, Capital and
+-- engine for every sell chance: tooltip, verdict, post hint, Sniper, Plan, Capital and
 -- Results read it.
 --
 -- Rate model (docs/research-next.md, "Sale rate and sell chance"):
@@ -110,9 +110,10 @@ local function outcomesOf(view)
   return A.Data.TradeMemo(view, "scOutcomes", function(v) return SC.Outcomes(v.sales, v.failures) end)
 end
 
--- Calls fn(p, x, itemID, name) for every posting of the window (SC.Exposure x, the filters above). ah: nil =
+-- Calls fn(p, x, itemID, name, vk) for every posting of the window (SC.Exposure x, the filters above). ah: nil =
 -- every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others (untagged
--- postings, recorded before the AH kind was stored, count as faction). Shared by Build and PriceCurve.
+-- postings, recorded before the AH kind was stored, count as faction). vk: the version the posting lists (p.vk, nil for
+-- the item itself; a random-suffix version is an item of its own, FAL-540).
 function SC.Each(db, now, ah, fn)
   local U, Q = A.Util, A.Query
   local bw = ah == "blackwater"
@@ -124,7 +125,7 @@ function SC.Each(db, now, ah, fn)
       local x = SC.Exposure(p, o, now)
       if x then
         local id = p.itemID or U.ItemIDFromLink(p.link)
-        fn(p, x, id, not id and (p.itemName or U.NameFromLink(p.link)) or nil)
+        fn(p, x, id, not id and (p.itemName or U.NameFromLink(p.link)) or nil, p.vk)
       end
     end
   end
@@ -154,7 +155,8 @@ function SC.Add(e, x)
   return e
 end
 
--- One pass over the window: { byItem = { [itemID] = summary (SC.Add) }, byName (postings with no item id),
+-- One pass over the window: { byItem = { [vk or itemID] = summary (SC.Add): a version's postings sit under its vk, the
+-- item's own under its id }, byName (postings with no item id),
 -- lambda0, speeds (ScanDiff.Speeds at that AH, or at the open one for ah nil; nil without scans) }. Cached per ah
 -- and trade version, to the minute (and the open AH and stored scans, for the speeds).
 local cache = {}
@@ -169,8 +171,10 @@ function SC.Build(db, now, ah)
   if c and c.db == db and c.ver == A.Data.tradeVersion and c.now == math.floor(now / 60) and c.open == open
     and c.sdv == sdv then return c.v end
   local byItem, byName = {}, {}
-  SC.Each(db, now, ah, function(_, x, id, name)
-    if id then byItem[id] = SC.Add(byItem[id], x)
+  SC.Each(db, now, ah, function(_, x, id, name, vk)
+    if id then
+      local k = vk or id
+      byItem[k] = SC.Add(byItem[k], x)
     elseif name then byName[name] = SC.Add(byName[name], x) end
   end)
   local rates = {}
@@ -251,20 +255,22 @@ function SC.FromSummary(e, lambda0, hours, now)
 end
 
 -- Chance info of an item (SC.FromSummary): the postings of its id plus those of its name that carry no id.
--- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name,
--- build (a Build result) }. Adds speed (the item's entry in the Build's speeds, nil without scans) and scanOnly (the
--- header).
+-- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name, vk,
+-- build (a Build result) }. vk: the item's version key; a random-suffix version counts only its own postings and
+-- outcomes, and the item itself (no vk) none of a version's. Adds speed (the item's entry in the Build's speeds, nil
+-- without scans: scans are kept per item id, a version has none) and scanOnly (the header).
 function SC.Chance(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
   local b = opts.build or SC.Build(opts.db, now, opts.ah)
-  local e = itemID and b.byItem[itemID]
+  local vk = opts.vk
+  local e = itemID and b.byItem[vk or itemID]
   local n = opts.name and b.byName[opts.name]
   if e and n then
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
       posts = e.posts + n.posts, closed = e.closed + n.closed, lastT = math.max(e.lastT, n.lastT) }
   end
-  local speed = itemID and b.speeds and b.speeds[itemID]
+  local speed = itemID and not vk and b.speeds and b.speeds[itemID]
   local prior = speed and speed.prior
   local r = SC.FromSummary(e or n, prior or b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
   r.speed = speed
@@ -276,7 +282,7 @@ function SC.Chance(itemID, opts)
 end
 
 
--- Buy list. hits: Sniper hits ({ itemID, unitPrice, qty, estProfitUnit, commodity, buyout, ... }). Returns
+-- Buy list. hits: Sniper hits ({ itemID, vk, unitPrice, qty, estProfitUnit, commodity, buyout, ... }). Returns
 -- { rows, picked, spent, expected, budget }. Every row is a copy of its hit plus: chance, horizon (hours),
 -- confidence, confText, score (estProfitUnit x chance, per unit), units, cost, expected (score x units), flipROI and
 -- flipN (realised flips of the item, Flips.ItemROI), rank (1.. for the listings that fit the budget, in
@@ -284,7 +290,7 @@ end
 -- the cheaper unit price. Listings with no profit after the AH cut (score <= 0) never rank. A single
 -- auction takes its whole quantity or nothing; a commodity takes as many units as the budget allows.
 -- opts: { budget (copper; nil = no limit), db, now, hours, ah (see Build), build,
---   roi = fn(itemID) -> { avgROI, flips } | nil,
+--   roi = fn(itemID, vk) -> { avgROI, flips } | nil,
 --   room = fn(itemID) -> units you may still buy (the Sniper's stock cap) | nil (no cap). A commodity takes at most
 --   the room left, a single auction only when its whole quantity fits; rows filled earlier use the room up; a row
 --   the room cut short gets capped = true. }
@@ -296,14 +302,15 @@ function SC.BuyList(hits, opts)
   local rows = {}
   for _, h in ipairs(hits or {}) do
     if type(h) == "table" and h.itemID and h.unitPrice then
-      local c = chances[h.itemID]
-      if not c then c = SC.Chance(h.itemID, { build = build, now = now, hours = opts.hours }); chances[h.itemID] = c end
-      local roi = rois[h.itemID]
+      local k = h.vk or h.itemID -- a random-suffix version is an item of its own (FAL-540)
+      local c = chances[k]
+      if not c then c = SC.Chance(h.itemID, { build = build, now = now, hours = opts.hours, vk = h.vk }); chances[k] = c end
+      local roi = rois[k]
       if roi == nil then
         local ok, v = false, nil
-        if opts.roi then ok, v = pcall(opts.roi, h.itemID) end
+        if opts.roi then ok, v = pcall(opts.roi, h.itemID, h.vk) end
         roi = ok and v or false
-        rois[h.itemID] = roi
+        rois[k] = roi
       end
       local r = {}
       for k, v in pairs(h) do r[k] = v end

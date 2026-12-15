@@ -13,7 +13,7 @@ return {
     P.click(page.rows.tooltips)
     P.step("the check sits under What shows, with no Vendor price heading")
     P.see(L["What shows"], "the What shows heading")
-    P.notSee("Vendor price", "no separate Vendor price heading")
+    P.notSee(L["Vendor price"]:upper(), "no separate Vendor price heading (the editor's Vendor price chip is no heading)")
     local hide = P.find({ text = L["Hide the vendor sell price line"], within = page.scroll })
     P.expect(hide and hide.f:IsEnabled(), "the check stays live with the module off")
     P.step("tick it")

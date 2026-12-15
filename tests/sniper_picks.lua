@@ -19,21 +19,23 @@ return function(A, eq, fresh, NOW)
     ["9"] = { 690, 0, 1000, 14, 20 },             -- 69%: cheap, but 950 - 690 = 260 profit
     ["10"] = { 300, 0, 1000, 14, 20 },            -- held 20: at the cap
     ["11"] = { 650, 0, 1000, 14, 50 },            -- picked: profit 300, high volume
+    ["12"] = { 600, 0, 1000, 14, 20, true },      -- as cheap as 1: but yesterday's low was already that low (held 2 days)
   }
   -- DealMath.Quality's fields the picks read: a steady price (sigma 0), so the safe price is the usual one
   local function qualityOf(key)
     local d = data[key]
     if not d then return { days = 0 } end
-    return { price = d[3], days = d[4], volume = d[5], sigma = 0, safe = d[3] }
+    return { price = d[3], days = d[4], volume = d[5], sigma = 0, safe = d[3], held = d[6] }
   end
   local held = { [10] = 20, [11] = 3 }
-  local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "g:12:200", "p:55", "n:Thing" }
-  local function run(extra)
+  local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "g:12:200", "p:55", "n:Thing" }
+  local function run(extra, fn)
     local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300, keepOf = function() return 20 end,
       qualityOf = qualityOf, currentOf = function(k) return data[k] and data[k][1] end,
       ageOf = function(id) local d = data[tostring(id)]; return d and d[2] end,
       heldOf = function(id) return held[id] end, roiOf = function() return nil end }
     for k, v in pairs(extra or {}) do o[k] = v end
+    if fn then return fn(o) end
     local rows, st = P.Compute(o)
     local by = {}
     for i, r in ipairs(rows) do by[r.itemID] = r; r.rank = i end
@@ -45,7 +47,9 @@ return function(A, eq, fresh, NOW)
   eq(by[1] and by[1].pct, 0.6, "picks: share of the usual price")
   eq(by[11] and by[11].held, 3, "picks: units held carried on the row")
   eq(rows[1].itemID, 1, "picks: best profit first")
-  eq(st.seen, 11, "picks: only plain item keys are looked at")
+  eq(by[12], nil, "picks: a cheap price that held since yesterday is the new price, not a dip")
+  eq(st.settled, 1, "picks: the held low has its own reason in the counts")
+  eq(st.seen, 12, "picks: only plain item keys are looked at")
   eq(st.noPrice, 1, "picks: no current price counted")
   eq(st.stale, 2, "picks: yesterday and unknown age count as not seen today")
   eq(st.noHistory, 1, "picks: thin price history counted")
@@ -65,6 +69,31 @@ return function(A, eq, fresh, NOW)
   eq(by[1] ~= nil and by[11] == nil, true, "picks: 65% of usual fails a 62% buy share")
   _, by = run({ minProfit = 351 })
   eq(by[1] == nil, true, "picks: profit 350 fails a 351 minimum")
+
+  -- ## Shown (FAL-531): the deals the Deals list, the Plan, the chime and the Ledger card may show. Low-trust deals are
+  -- left out unless Show low-trust is on (settings.sniperShowRisky) and counted; each shown row carries its trust.
+  do
+    local ctxKept, assessKept = A.Trust.Context, A.Trust.Assess
+    A.Trust.Context = function(id, now, search, ah, key) return { id = id, key = key } end
+    A.Trust.Assess = function(ctx, price)
+      local low = ctx.id == 1
+      return { score = low and 0 or 55, level = low and "low" or "medium", checks = {} }
+    end
+    db.settings.sniperShowRisky = nil
+    local shown, st2, hidden = run(nil, P.Shown)
+    eq(#shown, 1, "shown: the low-trust deal is left out by default")
+    eq(shown[1] and shown[1].itemID, 11, "shown: the medium-trust deal stays")
+    eq(hidden, 1, "shown: the hidden deals are counted")
+    eq(shown[1] and shown[1].trust and shown[1].trust.level, "medium", "shown: a shown row carries its trust")
+    eq(st2.picked, 2, "shown: the status still counts every deal found")
+    db.settings.sniperShowRisky = true
+    shown, st2, hidden = run(nil, P.Shown)
+    eq(#shown, 2, "shown: Show low-trust brings the low-trust deal back")
+    eq(hidden, 0, "shown: nothing is hidden with Show low-trust on")
+    eq(shown[1] and shown[1].trust and shown[1].trust.level, "low", "shown: the low-trust row carries its trust too")
+    db.settings.sniperShowRisky = nil
+    A.Trust.Context, A.Trust.Assess = ctxKept, assessKept
+  end
 
   -- flip history: two profitable flips boost the score; one flip or a losing ROI does not
   local roi = { [11] = { flips = 3, avgROI = 0.4 } }

@@ -71,7 +71,11 @@ return {
           P.eq(panel.empty:GetText(), d[2], "the " .. d[1] .. " tab's empty line")
           P.expect(panel.empty:IsVisible(), "and it shows")
           P.see(d[2])
-          P.expect(panel.listBtn:IsVisible() and not panel.listBtn:IsEnabled(), "the " .. d[1] .. " tab's list button is greyed: no rows to put on a list")
+          if d[1] == "crates" then -- a crate row's own click lists it (and its fill): the tab has no list button
+            P.expect(not panel.listBtn:IsVisible(), "the crates tab has no list button")
+          else
+            P.expect(panel.listBtn:IsVisible() and not panel.listBtn:IsEnabled(), "the " .. d[1] .. " tab's list button is greyed: no rows to put on a list")
+          end
           P.look("AH panel, " .. d[1] .. " tab, nothing to show")
         end
       end
@@ -79,7 +83,7 @@ return {
   },
   {
     name = "fal-521-empty-disenchant-helper",
-    title = "A player with no disenchants reads the Helpers tab's empty lists and clears the range with Show all, and the Disenchant helper says why it offers nothing",
+    title = "A player with no disenchants reads the Services tab's empty lists and clears the range with Show all, and the Disenchant helper says why it offers nothing",
     covers = {},
     features = { "Goblinomics tools", "Selling" },
     boot = { pro = true },
@@ -88,10 +92,12 @@ return {
       local L = A.L
       local view = P.view()
 
-      P.step("nothing was ever disenchanted: the Helpers tab's two lists are empty for the range")
+      P.step("nothing was ever disenchanted: the Services tab's two lists are empty for the range")
       P.game("no disenchant is recorded", function() P.db().destroys = {}; A.Data.Changed() end)
       P.open("helpers")
-      local de = view.pages.helpers.instances.disenchanting
+      local sv = view.pages.helpers.instances.services
+      P.click(sv.pageTabs.disenchanting)
+      local de = sv.disenchanting
       if not P.expect(de and de.frame:IsVisible(), "the tab shows the Disenchanting helper") then return end
       P.choose(view.rangeDrop, "7 days")
       local why = L["Range: %s"]:format(A.UI.RANGE_NAME["7d"])
@@ -102,7 +108,7 @@ return {
         P.eq(e.reason:GetText(), why, name .. ": the reason names the range")
         P.expect(e.button:IsShown(), name .. ": Show all is offered")
       end
-      P.look("Helpers, Disenchanting, nothing in the range")
+      P.look("Services, Disenchanting, nothing in the range")
 
       P.step("Show all puts the range back to all time: the reason and the button go, the line stays")
       P.click(de.items.empty.button)
@@ -112,7 +118,7 @@ return {
         P.eq(e.line:GetText(), L["No disenchants in this range."], name .. ": still nothing disenchanted")
         P.expect(not e.reason:IsShown() and not e.button:IsShown(), name .. ": no reason and no button: nothing hides rows now")
       end
-      P.look("Helpers, Disenchanting, all time")
+      P.look("Services, Disenchanting, all time")
 
       P.step("the Disenchant helper says why it offers nothing")
       P.open("bags")

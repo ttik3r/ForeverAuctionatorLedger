@@ -185,7 +185,7 @@ T("WowStyle1DropdownTemplate", function(d)
   d.Text._justH, d.Text._wrap = "LEFT", false
   d._fs = d.Text
   local ar = d:CreateTexture(nil, "OVERLAY")
-  ar:SetTexture("Interface\\Buttons\\UI-SortArrow"); ar:SetSize(10, 8); ar:SetPoint("RIGHT", d, "RIGHT", -6, 0); ar._flipY = true
+  ar:SetTexture("Interface\\Buttons\\UI-SortArrow"); ar:SetSize(10, 8); ar:SetPoint("RIGHT", d, "RIGHT", -6, 0)
   d:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD"); d:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.1)
   d:SetSize(120, 22)
   d:SetScript("OnClick", function(self) self:_toggle() end)
@@ -200,3 +200,6 @@ Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -30, -30)
 local mm = Minimap:CreateTexture(nil, "BACKGROUND"); mm:SetAllPoints(); mm:SetAtlas("PG_CIRCLE")
 
 PG.mode = nil
+
+-- The tooltip's own look comes from the GameTooltip frame type here.
+T("GameTooltipTemplate", function() end)

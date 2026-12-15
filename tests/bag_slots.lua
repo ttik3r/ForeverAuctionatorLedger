@@ -247,10 +247,11 @@ return function(A, eq, fresh, NOW)
     "text: a bag whose name is not loaded still reads")
   eq(T.BagSlotText(nil), nil, "text: not a bag, no line")
 
-  eq(T.Defaults().lines.bagSlot, "shift", "the line is Shift by default")
+  eq(T.Defaults().lines.bagSlot, "off", "the line is Off by default")
   local S, Mk = T.Sample(NOW)
   S.bagSlot = { itemID = 100, slots = 16, perSlot = 15000, best = { itemID = 103, perSlot = 10000 } }
   local cfg = T.Defaults()
+  cfg.lines.bagSlot = "shift"
   local function has(shift)
     for _, l in ipairs(T.BuildLines(S, Mk, cfg, shift, NOW)) do if l.key == "bagSlot" then return true end end
     return false

@@ -124,7 +124,6 @@ return function(A, eq, fresh, NOW)
     eq(H.RegisterForScanComplete(function() end), false, tag("RegisterForScanComplete"))
     eq(H.PaddedMoney(12345), nil, tag("PaddedMoney"))
     eq(H.HookAuctionTip(function() end), false, tag("HookAuctionTip"))
-    eq(H.OnSellSelect(function() end), false, tag("OnSellSelect"))
     eq(H.PostingHistory(), nil, tag("PostingHistory"))
     eq(H.HistoryDays(), nil, tag("HistoryDays"))
     eq(H.CanCreateShoppingList(), false, tag("CanCreateShoppingList"))
@@ -191,24 +190,6 @@ return function(A, eq, fresh, NOW)
     Auctionator = { Tooltip = {} }
     eq(H.HookAuctionTip(cb), false, "HookAuctionTip without AddAuctionTip")
     hooksecurefunc = saved.hook
-
-    local reg
-    Auctionator = { Selling = { Events = { BagItemClicked = "BagItemClicked" } },
-      EventBus = { Register = function(_, l, ev) reg = { l = l, ev = ev } end } }
-    local got
-    eq(H.OnSellSelect(function(info) got = info end), true, "OnSellSelect registers")
-    eq(reg.ev[1], "BagItemClicked", "OnSellSelect listens for BagItemClicked")
-    reg.l:ReceiveEvent("BagItemClicked", { itemID = 7 }) -- the bus calls listener:ReceiveEvent(event, data)
-    eq(got and got.itemID, 7, "OnSellSelect passes the posting info")
-    -- an error in the Ledger's listener stays in the Ledger: Auctionator's bus never sees it, /fal bug keeps it
-    eq(H.OnSellSelect(function() error("panel refresh failed") end), true, "a second listener registers")
-    local prevErr = A.ErrorLog[#A.ErrorLog]
-    eq(pcall(reg.l.ReceiveEvent, reg.l, "BagItemClicked", { itemID = 7 }), true, "a failing listener does not raise into Auctionator's bus")
-    local lastErr = A.ErrorLog[#A.ErrorLog]
-    eq(lastErr ~= prevErr and lastErr.event == "sell select listener" and lastErr.msg:find("panel refresh failed", 1, true) ~= nil, true,
-      "the listener's error is kept for /fal bug")
-    Auctionator.Selling.Events.BagItemClicked = nil
-    eq(H.OnSellSelect(function() end), false, "OnSellSelect without the event name")
 
     -- a list that must be recreated (more items than entries) keeps its old entries when the new list can't be made
     local lists = { L = { '"Old";;0;1' } }

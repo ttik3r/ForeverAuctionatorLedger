@@ -113,7 +113,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     table.sort(list)
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
-  tip:Hint("right", L["Ledger Shopping list, Watchlist, keep or ignore"])
+  tip:Hint("right", L["Ledger Shopping List, Watchlist, keep or ignore"])
   tip:Show()
 end
 
@@ -619,7 +619,7 @@ function UI.CreateBagsColumns(parent)
       place(r, "sub", 6)
       r.icon:Hide()
       r.chev:Show()
-      r.chev:SetTexCoord(0, 0.5625, 1, 0) -- the arrow that points down, turned to the right while the group is closed
+      r.chev:SetTexCoord(0, 0.5625, 0, 1) -- the arrow points down as it is, turned to the right while the group is closed
       r.chev:SetRotation(e.open and 0 or math.pi / 2)
       r.bg:Show()
       r.name:SetText(string.format("%s %s· %d|r", S.Color(t.label, "muted"), GREY, t.count))

@@ -142,7 +142,7 @@ local function modePass(ctx, cell, pro, opts)
             local DMq, CDm, RSm, Fm, BW = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor, A.Blackwater
             local kept = { quality = DMq.Quality, rows = CDm.Rows, rate = RSm.FavorRate, learn = RSm.LearnRows, crates = Fm.Crates,
               flips = BW.Flips, candlesBW = A.DB.Get().candlesBW, minP = settings.planMinProfit, invest = settings.planInvest }
-            local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 }
+            local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
             DMq.Quality = function(key, ...) if tonumber(key) == 9201 or tonumber(key) == 9203 then return steady end return kept.quality(key, ...) end
             local crateID = 248692
             assert(A.CrateData.CRATES[crateID], "crate data changed")
@@ -212,7 +212,7 @@ local function modePass(ctx, cell, pro, opts)
           SP.Compute = function()
             return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
               profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } },
-              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0,
+              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
                 lowProfit = 0, held = 0, over = 0, picked = 1 }
           end
           page:Refresh()
@@ -408,6 +408,28 @@ local function modePass(ctx, cell, pro, opts)
     end
     mp.group, mp.query = savedGroup, savedQuery
     mp:Refresh()
+    -- The narrow layout's Groups button opens the group list in place of the detail (the wide layout has no button)
+    if mp:Layout() == "narrow" then
+      mp:SetGroupsOpen(true)
+      state("market groups open")
+      mp:SetGroupsOpen(false)
+    end
+    -- Blackwater on the AH switch (FAL-550): the list's note, the detail's value line and the no-data messages
+    local db = A.DB.Get()
+    local savedBW, savedWeeks = db.candlesBW, db.weeksBW
+    local day = A.Market.DayOf(time())
+    if picks[1] then
+      db.candlesBW = { [picks[1]] = { [day - 1] = { o = 91000, h = 93000, l = 90000, c = 92000, n = 3, a = 10 },
+        [day] = { o = 92000, h = 99000, l = 91000, c = 97000, n = 3, a = 8 } } }
+      db.weeksBW = nil
+      mp:SetAH("blackwater")
+      mp:Select(picks[1])
+      state("market blackwater item")
+      if picks[2] then mp:Select(picks[2]); state("market blackwater item without data") end
+      mp:SetAH("faction")
+    end
+    db.candlesBW, db.weeksBW = savedBW, savedWeeks
+    mp:Refresh()
   end
 
   -- Item peek: a click on a Bags or Activity item opens the Market chart beside the window
@@ -554,6 +576,22 @@ local function modePass(ctx, cell, pro, opts)
       if not s.pro or pro then
         sp:Select(s.key)
         state("settings " .. s.key)
+        if s.key == "tooltips" then
+          -- the editor's preview panel: every switch position, the panel drawn wherever it found room (beside the
+          -- window, or docked inside it when there is none)
+          local TP = A.UI.TooltipPreview
+          for _, v in ipairs(A.Tooltip.VIEWS) do
+            TP.SetView(v)
+            ctx.tick(1)
+            if TP.Shown() then
+              state("settings tooltips panel " .. v .. " " .. tostring(TP.Side()), { win, TP.Frame() })
+            else
+              ctx.fail(mode .. " settings tooltips", "the preview panel is not shown")
+            end
+          end
+          TP.SetView("always")
+          ctx.tick(1)
+        end
         -- a long section's Jump to row: its last chip scrolls to the last sub-heading
         if sp.jump:IsShown() then
           local last
@@ -629,10 +667,9 @@ local function roundTrip(ctx, cell)
   end
 end
 
--- The Auction House panel beside the real Auction House window, every tab, with an item selected, in both modes
+-- The Auction House panel beside the real Auction House window, every tab and the header at its widest, in both modes
 local function ahPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
-  local itemID = 2589 -- Linen Cloth (has generated AH data)
   for _, pro in ipairs({ false, true }) do
     A.Mode.Set(pro)
     ctx.tick(1)
@@ -658,9 +695,31 @@ local function ahPass(ctx, cell)
           state("tab " .. tostring(tab.key or tab.text))
         end
       end
-      A.UI.AHPanelSelect(itemID)
-      state("item")
-      A.UI.AHPanelSelect(nil)
+      -- the header at its widest in play: a loss of millions of gold, hundreds of sales, hundreds listed and ending within 2h
+      local Q = A.Query
+      local realTotals, realOpen = Q.Totals, Q.OpenListings
+      Q.Totals = function() return { net = -99999999999, soldCount = 999 } end
+      Q.OpenListings = function() return { count = 999, soon = 999 } end
+      A.UI.RefreshAHPanel()
+      state("header at its widest")
+      Q.Totals, Q.OpenListings = realTotals, realOpen
+      A.UI.RefreshAHPanel()
+      if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (FAL-534)
+        local mb = f.mass
+        for _, tab in ipairs(f.tabs) do if tab.key == "massbuy" then PG.clickFrame(tab) end end
+        mb.itemBox:SetText("Linen Cloth"); mb.qtyBox:SetText("30"); mb.maxBox:SetText("40c")
+        state("mass buy order")
+        PG.clickFrame(mb.startBtn)
+        ctx.tick(1)
+        if not A.MassBuy.Status().active then ctx.fail(mode, "Mass buy did not start a run: " .. tostring(mb.state:GetText())) end
+        state("mass buy run")
+        PG.clickFrame(mb.pauseBtn)
+        state("mass buy paused")
+        PG.clickFrame(mb.stopBtn)
+        state("mass buy stopped")
+        PG.clickFrame(mb.newBtn)
+        mb.itemBox:SetText(""); mb.qtyBox:SetText(""); mb.maxBox:SetText("")
+      end
       PG.clickFrame(f.tabs[1])
     end
     PG.setMode("standalone")
@@ -775,7 +834,7 @@ local function shoppingPass(ctx, cell)
       ctx.tick(1)
       local f = UIx.ShoppingFrame()
       if not (f and f:IsVisible()) then
-        ctx.fail("shopping list", "the Ledger Shopping list window did not open")
+        ctx.fail("shopping list", "the Ledger Shopping List window did not open")
       else
         PG.mouseMove(2, 2)
         ctx.state({ page = (state == 1 and "shopping list (empty)" or "shopping list") .. (ah and " (AH open)" or ""), skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })
@@ -857,6 +916,7 @@ local function servicesPass(ctx, cell)
     local f = UIx.HelperWindow("services")
     local states = { { 620, 420, "overview" } }
     for _, p in ipairs(A.Services.PAGES) do states[#states + 1] = { 480, 320, p } end
+    states[#states + 1] = { 480, 320, "disenchanting" }
     for _, s in ipairs(states) do
       f:SetSize(s[1], s[2])
       f.inst:SetPage(s[3])

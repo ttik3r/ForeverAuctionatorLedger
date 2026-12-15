@@ -26,7 +26,7 @@ end
 return {
   name = "fal-461-controls",
   title = "A player flips through the pages on every skin and buttons, dropdowns, headings, cog and a disabled check follow the skin",
-  covers = { "fal-461-controls" },
+  covers = { "fal-461-controls", "fal-0.1.6-dropdown-arrow" },
   features = { "Setup, profiles and settings" },
   boot = { pro = false },
   run = function(P)
@@ -57,6 +57,7 @@ return {
                 P.expect(f.fs:GetRight() <= ch:GetLeft() + 0.5, skin .. ": its label stops before the chevron")
                 local cr, cg, cb = ch:GetVertexColor()
                 P.expect(cr and cr + cg + cb > 0.3, skin .. ": its chevron is light enough to read")
+                P.expect(not ch._flipY and (ch._rot or 0) == 0, skin .. ": its chevron points down (the arrow texture as it is)")
               end
             end
           end

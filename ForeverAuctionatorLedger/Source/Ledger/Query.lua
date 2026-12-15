@@ -574,16 +574,18 @@ function Q.PerDay(sold, startT, firstT, now)
 end
 
 -- Units still listed on the AH (open postings that have not run out), per item:
--- { byID = { [itemID] = qty }, byName = { [name] = qty } }.
+-- { byID = { [itemID] = qty } (the item itself: a random-suffix version counts at its own key only), byVK = { [vk] =
+-- qty } (each version, rec.vk), byName = { [name] = qty } }.
 function Q.ListedQty(db, now, char, extra)
-  local L = { byID = {}, byName = {} }
+  local L = { byID = {}, byVK = {}, byName = {} }
   for _, p in ipairs(Q.Filter(Q.OpenPostings(db), "all", char, now, extra)) do
     local hours = Q.DURATION_HOURS[p.duration]
     if not (hours and (p.t or 0) + hours * 3600 <= now) then
       local q = p.remaining or p.qty or 0
       local id = p.itemID or U.ItemIDFromLink(p.link)
       local name = p.itemName or U.NameFromLink(p.link)
-      if id then L.byID[id] = (L.byID[id] or 0) + q end
+      if p.vk then L.byVK[p.vk] = (L.byVK[p.vk] or 0) + q
+      elseif id then L.byID[id] = (L.byID[id] or 0) + q end
       if name then L.byName[name] = (L.byName[name] or 0) + q end
     end
   end
@@ -592,21 +594,24 @@ end
 
 -- Per-item aggregate rows (one per item name). saleRate and sellThrough: Rate.SaleRate of the range; sellChance,
 -- exposure (SellChance.Chance: its own window and horizon, the range's AH filter), confidence (SellChance.Badge).
+-- A random-suffix version of gear is an item of its own: its row (vk = rec.vk) holds only its own records, and the
+-- plain item's none of any version's.
 function Q.Items(db, range, char, now, extra, sortKey, asc)
   local view = A.Archive.View(db, Q.StartOf(range, now))
   return Q.ItemsOf(db, range, now, extra, Q.Filter(view.sales, range, char, now, extra),
     Q.Filter(view.failures, range, char, now, extra), Q.Filter(view.purchases, range, char, now, extra), sortKey, asc)
 end
 
--- What Q.Items shares between calls over the same range: the names that belong to exactly one item id (a record
--- with only a name joins that id's row) and the sell-chance build. Q.ItemsShared builds it once for a caller that
--- aggregates several record sets (one per tag) over the same range; pass the result to Q.ItemsOf.
+-- What Q.Items shares between calls over the same range: the items (the version's key, else the item id) each name
+-- belongs to (a record with only a name joins that item when the name belongs to exactly one) and the sell-chance
+-- build. Q.ItemsShared builds it once for a caller that aggregates several record sets (one per tag) over the same
+-- range; pass the result to Q.ItemsOf.
 function Q.ItemsShared(raw, range, now, extra)
   local db = A.Archive.View(raw, Q.StartOf(range, now))
   local idsOfName = {}
   for _, list in ipairs({ db.sales, db.failures, db.purchases }) do
     for _, r in ipairs(list) do
-      local id = r.itemID or U.ItemIDFromLink(r.link)
+      local id = r.vk or r.itemID or U.ItemIDFromLink(r.link)
       if id and r.itemName then
         local s = idsOfName[r.itemName] or {}
         s[id] = true; idsOfName[r.itemName] = s
@@ -623,11 +628,11 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
   shared = shared or Q.ItemsShared(raw, range, now, extra)
   local db, idsOfName, build = shared.db, shared.idsOfName, shared.build
   local by, rows = {}, {}
-  -- Group by item id when a record has one. A record with only a name joins the id group when that
-  -- name belongs to exactly one id in the data; same-name items with different ids stay apart.
+  -- Group by item (the record's version, else its item id) when a record has one. A record with only a name joins
+  -- that item when the name belongs to exactly one item in the data; same-name items with different ids stay apart.
   local function groupKey(r)
     local name = r.itemName or "?"
-    local id = r.itemID or U.ItemIDFromLink(r.link)
+    local id = r.vk or r.itemID or U.ItemIDFromLink(r.link)
     if id then return "i" .. id end
     local only = idsOfName[name]
     if only then
@@ -642,12 +647,13 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
     local gk = groupKey(r)
     local it = by[gk]
     if not it then
-      it = { itemName = name, link = r.link, itemID = r.itemID, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
+      it = { itemName = name, link = r.link, itemID = r.itemID, vk = r.vk, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
         expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0, cancelFees = 0 }
       by[gk] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
     it.itemID = it.itemID or r.itemID or U.ItemIDFromLink(r.link)
+    it.vk = it.vk or r.vk
     return it
   end
   for _, r in ipairs(salesF) do
@@ -685,13 +691,13 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
     it.avgBuy = it.boughtQty > 0 and math.floor(it.spent / it.boughtQty) or nil
     -- Cost basis (all time, see Ledger/Cost.lua) and the profit of the units sold in the range.
     if A.Cost then
-      it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName })
+      it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName, vk = it.vk })
       it.profit, it.profitPct = A.Cost.Profit(it.soldQty, it.gross, it.cut, it.depositLost, it.avgCost)
     end
     local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
       depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
     it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
-    it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName })
+    it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName, vk = it.vk })
     it.sellChance = it.exposure.chance
     it.confidence = SC.Badge(it.exposure.confidence, it.exposure.scanOnly)
   end

@@ -5,7 +5,8 @@
 -- The layout is the same in Ledger and Goblinomics mode.
 -- The page state (search, group, category and quick filters, sort, selection) is saved in settings
 -- (marketQuery, marketGroup, marketCat, marketSub, marketQuality, marketReqMin/Max, marketIlvlMin/Max, marketUsable,
--- marketExact, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a rebuilt window opens as it was.
+-- marketExact, marketOwned, marketSold, marketSort, marketSortAsc, marketSel, marketAH), so a rebuilt window opens as it was.
+-- marketAH is the AH the page reads (nil: your faction's, "blackwater"): the switch at the top of the results list.
 -- Watch groups change only through A.Watch.
 local A = AHLedger
 local L = A.L
@@ -115,7 +116,10 @@ function UI.CreateMarketView(parent, ctx)
   local mv = { query = "", group = "all", sortAsc = false }
   local f = CreateFrame("Frame", nil, parent)
   mv.frame = f
-  function mv.Extra() return ctx and ctx.Extra and ctx.Extra() or nil end
+  -- The records the page counts: the page's filters, with the AH the switch picked (Market.ScopeAH). Blackwater counts the
+  -- Blackwater AH's records whatever the Ledger's own AH filter says; your faction's AH keeps that filter and leaves the
+  -- Blackwater records out, so Sold, Net, Avg sell and the markers never mix the two cuts.
+  function mv.Extra() return M.ScopeAH(ctx and ctx.Extra and ctx.Extra() or nil, mv.ah) end
 
   local s0 = A.DB.ready and settings() or {}
   mv.query = s0.marketQuery or ""
@@ -128,6 +132,8 @@ function UI.CreateMarketView(parent, ctx)
   mv.pane = "groups"  -- the filters pane's view: "groups" or "filters" (not saved)
   mv.catOpen = {}     -- item classes open in the category tree (not saved)
   mv.sortKey, mv.sortAsc = s0.marketSort, s0.marketSortAsc == true
+  if mv.sortKey == "vs" then mv.sortKey, s0.marketSort = nil, nil end -- the vs Market column is gone
+  mv.ah = s0.marketAH == "blackwater" and "blackwater" or "faction"
   mv.sel = s0.marketSel
 
   -- ## Panes ---------------------------------------------------------------------
@@ -153,6 +159,10 @@ function UI.CreateMarketView(parent, ctx)
   -- Narrow layout: the filters fold into this menu.
   local filtersButton = S.FitWidth(S.Button(res.toolbar, L["Filters"], 70, nil, function(self) mv:FiltersMenu(self) end), 70)
   mv.filtersButton = filtersButton
+  -- Narrow layout: the Groups button opens the group list where the item detail is, and closes it again.
+  mv.groupsOpen = false
+  local groupsButton = S.FitWidth(S.Button(res.toolbar, L["Groups"], 60, nil, function() mv:SetGroupsOpen(not mv.groupsOpen) end), 60)
+  mv.groupsButton = groupsButton
 
   -- ## Filters pane ----------------------------------------------------------------
   local groupsLabel = S.Label(left, L["Watch groups"])
@@ -306,6 +316,7 @@ function UI.CreateMarketView(parent, ctx)
   })
   local function numberBox(placeholder, name)
     local b = S.SearchBox(fBody, placeholder, function(t) mv:SetNumber(name, t) end, 0.4)
+    b.edit:SetNumeric(true) -- digits only: the 4-letter cap would cut typed text such as a colour code mid-escape
     b.edit:SetMaxLetters(4)
     return b
   end
@@ -355,6 +366,7 @@ function UI.CreateMarketView(parent, ctx)
     local pw = left:GetWidth() or FILTERS_W
     local inner = math.max(40, pw - 16)
     local sh = S.theme.btnH
+    local lead = self.layout == "narrow" and 0 or sh + 6 -- the search box tops the pane in the wide layout only
     local _, labelSize = S.Fonts.label:GetFont()
     local lh = math.ceil(labelSize) + 4
     searchBox:SetHeight(sh)
@@ -365,11 +377,11 @@ function UI.CreateMarketView(parent, ctx)
     tabGroups:SetSelected(pane == "groups")
     tabFilt:SetSelected(pane == "filters")
     tabBar:ClearAllPoints()
-    tabBar:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -(8 + sh + 6))
+    tabBar:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -(8 + lead))
     tabBar:SetWidth(inner)
     local th = tabFlow:Fit(inner)
     tabBar:SetHeight(math.max(1, th))
-    local top = 8 + sh + 6 + th + 8
+    local top = 8 + lead + th + 8
     local rh = S.RowH(ROW_H)
     if rh ~= rowH then rowH = rh; view:SetElementExtent(rh); catView:SetElementExtent(rh) end
 
@@ -418,12 +430,12 @@ function UI.CreateMarketView(parent, ctx)
 
   -- Price change over the page's range per item key ({ first, last, ... } or false), dropped when the price data moves
   -- (History.Stamp) or another range is picked.
-  local rangeChange, rangeStamp, rangeKey = {}, nil, nil
+  local rangeChange, rangeStamp, rangeKey, rangeAH = {}, nil, nil, nil
   local function changeOf(key)
     local stamp, range = A.History.Stamp(), UI.Range()
-    if stamp ~= rangeStamp or range ~= rangeKey then rangeChange, rangeStamp, rangeKey = {}, stamp, range end
+    if stamp ~= rangeStamp or range ~= rangeKey or mv.ah ~= rangeAH then rangeChange, rangeStamp, rangeKey, rangeAH = {}, stamp, range, mv.ah end
     local c = rangeChange[key]
-    if c == nil then c = M.RangeChange(H.History(key), range, M.StartT(range, time())) or false; rangeChange[key] = c end
+    if c == nil then c = M.RangeChange(M.History(key, mv.ah, A.DB.Get()), range, M.StartT(range, time())) or false; rangeChange[key] = c end
     return c or nil
   end
 
@@ -489,6 +501,16 @@ function UI.CreateMarketView(parent, ctx)
   function mv:SetGroup(id)
     self.group = id or "all"
     settings().marketGroup = self.group ~= "all" and self.group or nil
+    self:Refresh()
+  end
+
+  -- The AH the page reads (FAL-550): "faction" (yours) or "blackwater". The prices, the change, the cut and the history of
+  -- the list and the detail follow it, and so do the records behind Sold and Net. Not a filter: Clear filters leaves it.
+  function mv:SetAH(ah)
+    ah = ah == "blackwater" and "blackwater" or "faction"
+    if ah == self.ah then return end
+    self.ah = ah
+    settings().marketAH = ah == "blackwater" and ah or nil
     self:Refresh()
   end
 
@@ -646,7 +668,7 @@ function UI.CreateMarketView(parent, ctx)
     UI.OpenMenu(row, function(_, root)
       root:CreateTitle(d.name)
       local can = A.History.CanCreateShoppingList()
-      local b = root:CreateButton(can and L["Send to Auctionator list"] or L["Send to Auctionator list (Auctionator not loaded)"], function()
+      local b = root:CreateButton(can and L["Send to Auctionator List"] or L["Send to Auctionator List (Auctionator not loaded)"], function()
         local s = settings()
         local keys
         if d.id == "all" then keys = M.Watchlist(s, A.DB.Get(), time())
@@ -684,6 +706,15 @@ function UI.CreateMarketView(parent, ctx)
   -- "wide" | "narrow"; what the last Arrange chose.
   function mv:Layout() return self.layout end
 
+  -- Opens or closes the group list of the narrow layout (the wide layout always shows its pane).
+  function mv:SetGroupsOpen(on)
+    on = on == true and self.layout == "narrow"
+    if on == self.groupsOpen then return end
+    self.groupsOpen = on
+    if on then self.pane = "groups" end
+    self:Refresh()
+  end
+
   function mv:Arrange()
     local w = f:GetWidth() or 0
     if w <= 0 then return end
@@ -693,14 +724,25 @@ function UI.CreateMarketView(parent, ctx)
     if layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
     else resW = math.min(460, math.max(300, math.floor(w * 0.46))) end
     self.layout = layout
+    if layout == "wide" then self.groupsOpen = false end
+    local over = self.groupsOpen -- the group list stands in for the detail
     left:SetWidth(fw)
-    left:SetShown(layout == "wide")
+    left:SetShown(layout == "wide" or over)
     local x = layout == "wide" and (fw + GAP) or 0
     local rf = res.frame
     rf:ClearAllPoints()
     rf:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
     rf:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 0)
     rf:SetWidth(resW)
+    left:ClearAllPoints()
+    if over then
+      left:SetPoint("TOPLEFT", rf, "TOPRIGHT", GAP, 0)
+      left:SetPoint("BOTTOMLEFT", rf, "BOTTOMRIGHT", GAP, 0)
+    else
+      left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+      left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    end
+    det.frame:SetShown(not over)
     det.frame:ClearAllPoints()
     det.frame:SetPoint("TOPLEFT", rf, "TOPRIGHT", GAP, 0)
     det.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -711,16 +753,20 @@ function UI.CreateMarketView(parent, ctx)
       searchBox:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -8)
     else
       searchBox:SetPoint("TOPLEFT", res.toolbar, "TOPLEFT", 0, 0)
-      searchBox:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
+      searchBox:SetPoint("TOPRIGHT", groupsButton, "TOPLEFT", -4, 0)
     end
     filtersButton:SetShown(layout == "narrow")
     filtersButton:ClearAllPoints()
     filtersButton:SetPoint("TOPRIGHT", res.toolbar, "TOPRIGHT", 0, 0)
+    groupsButton:SetShown(layout == "narrow")
+    groupsButton:ClearAllPoints()
+    groupsButton:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
+    groupsButton:SetSelected(over)
     local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + self:FilterCount()
     filtersButton:SetLabel(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
     filtersButton:SetSelected(n > 0)
     res:Arrange(layout == "wide" and 0 or S.theme.btnH)
-    if layout == "wide" then self:ArrangeFilters() end
+    if layout == "wide" or over then self:ArrangeFilters() end
   end
   f:SetScript("OnSizeChanged", function() mv:Arrange() end)
   S.OnRelayout(function() mv:Arrange(); if f:IsVisible() then mv:Refresh() end end)
@@ -735,8 +781,10 @@ function UI.CreateMarketView(parent, ctx)
     local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
     local typing = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
     if key == "ESCAPE" or typing or not self:IsMouseOver() then mv.keyIntent = nil end
-    local handled = mv.keyIntent and mv.sel ~= nil and (move or key == "ENTER")
+    local closeGroups = key == "ESCAPE" and mv.groupsOpen -- Escape closes the group list first
+    local handled = closeGroups or (mv.keyIntent and mv.sel ~= nil and (move or key == "ENTER"))
     if not UI.SetPropagate(self, not handled) or not handled then return end
+    if closeGroups then mv:SetGroupsOpen(false); return end
     if move then
       local nxt = res:Neighbor(move)
       if nxt and nxt ~= mv.sel then mv:Select(nxt) end

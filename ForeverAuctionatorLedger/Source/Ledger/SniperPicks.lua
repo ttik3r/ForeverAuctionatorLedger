@@ -11,8 +11,10 @@
 --                   rests on), pct (current / value), profit (per unit after the cut), volume (median listed per
 --                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
 --                   opts.limit (P.LIMIT). st: counts of why items dropped out:
---                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, notCheap, lowProfit, held, over,
---                   picked }; over: priced above opts.maxPrice, picked: rows before the limit.
+--                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, notCheap, lowProfit, held,
+--                   over, picked }; settled: cheap, but the previous scan's low was already that low (a price that fell
+--                   and held, the new price: DealMath's held), over: priced above opts.maxPrice, picked: rows before
+--                   the limit.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
 --                   all read at it), qualityOf(key, now) -> DealMath.Quality result, currentOf(key), ageOf(itemID),
@@ -29,6 +31,10 @@
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
 --                   the first walk at once: a Scan needs its result now.
+--   Trust(row, now) the deal's Trust.Assess result, kept on the row as row.trust for an hour (nil when unreadable).
+--   Shown(opts)     Compute's rows with row.trust, the low-trust ones left out unless Show low-trust is on
+--                   (settings.sniperShowRisky); rows, st, hidden. The Deals list, Plan, the chime and the Ledger card
+--                   read this, never Compute, so each shows the deals the player can see.
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
 --   MinVolume(s) / MinProfit(s) / ScanTop(s)   the settings with their defaults (s = db.settings). MinProfit is the
 --                   Sniper tab's Min profit box.
@@ -133,6 +139,7 @@ local function candidate(key, c)
   if not (q.volume and q.volume >= c.minVolume) then return nil, "lowVolume" end
   if current > q.price * c.pct then return nil, "notCheap" end
   if q.flooded then return nil, "flooded" end -- a cheap day with a wave of new listings: the dip is the new price
+  if q.held then return nil, "settled" end -- a low that held since the previous scan is the new price: the usual lags behind
   local profit = A.Market.AfterCut(q.safe, nil, c.cut) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
   return { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price, profit = profit,
@@ -184,12 +191,12 @@ end
 
 -- scanMemo: the last finished walk { hard, soft, t, cands, st }. walk: the running one, with its key list, c and
 -- position i.
-local memo, scanMemo, walk
+local memo, scanMemo, walk, trustMemo
 local listeners = {}
 
 function P.Subscribe(fn) listeners[#listeners + 1] = fn end
 
-function P.ResetCache() memo, scanMemo, walk = nil, nil, nil end
+function P.ResetCache() memo, scanMemo, walk, trustMemo = nil, nil, nil, nil end
 
 local function notify()
   for _, fn in ipairs(listeners) do
@@ -245,8 +252,8 @@ end
 
 function P.Compute(opts)
   opts = opts or {}
-  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0, lowProfit = 0,
-    held = 0, over = 0, picked = 0 }
+  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+    lowProfit = 0, held = 0, over = 0, picked = 0 }
   if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
   local maxP = opts.maxPrice
   local shared = next(opts) == nil or next(opts) == "maxPrice" and next(opts, "maxPrice") == nil
@@ -300,6 +307,47 @@ function P.Compute(opts)
     if maxP then memo.capped = m else memo.none = m end
   end
   return rows, st
+end
+
+-- The trust of a deal (Trust.Assess at the open AH, at the price now and the Sniper's cut), kept on the row as row.trust.
+-- nil when it cannot be read. Compute rebuilds its rows every minute and at every bag change, so the result lives in a
+-- module cache keyed itemID|key|price, valid for the hour and for one state of the trade records (Data.tradeVersion: a
+-- sale, purchase or posting; a loot or a bag change is not one) and of Auctionator's data (History.Stamp). A deal is
+-- rated once, not at every rebuild.
+local NO_TRUST = {} -- a deal whose trust cannot be read, remembered too
+function P.Trust(row, now)
+  if not A.Trust then return nil end
+  now = now or time()
+  local db = A.DB.Get()
+  local sig = table.concat({ tostring(db), A.Data.tradeVersion, tostring((A.History.Stamp())), math.floor(now / 3600) }, ":")
+  if not (trustMemo and trustMemo.sig == sig) then trustMemo = { sig = sig, by = {} } end
+  local k = row.itemID .. "|" .. tostring(row.key) .. "|" .. tostring(row.current)
+  local t = trustMemo.by[k]
+  if t == nil then
+    local ok, ctx = pcall(A.Trust.Context, row.itemID, now, nil, nil, row.key)
+    if ok then
+      local ok2, v = pcall(A.Trust.Assess, ctx, row.current, A.Sniper.Cut())
+      t = ok2 and v or nil
+    end
+    trustMemo.by[k] = t or NO_TRUST
+  end
+  if t == NO_TRUST then t = nil end
+  row.trust = t
+  return t
+end
+
+-- Compute's deals as a player may see them: each with its trust (row.trust), the low-trust ones left out unless
+-- settings.sniperShowRisky (Show low-trust) is on. Returns rows (the cached list itself when nothing is left out: do not
+-- sort or change it), st (Compute's, every deal found) and how many deals were left out. Takes Compute's opts, with
+-- maxPrice: the one rule for the Deals list, the chime and the cards.
+function P.Shown(opts)
+  local rows, st = P.Compute(opts)
+  if #rows == 0 or not A.Trust then return rows, st, 0 end
+  local now = opts and opts.now or time()
+  local db = opts and opts.db or A.DB.Get()
+  for _, r in ipairs(rows) do P.Trust(r, now) end
+  local kept, hidden = A.Trust.Filter(rows, A.Trust.ShowRisky(db and db.settings))
+  return kept, st, hidden
 end
 
 function P.ScanIDs(skip)

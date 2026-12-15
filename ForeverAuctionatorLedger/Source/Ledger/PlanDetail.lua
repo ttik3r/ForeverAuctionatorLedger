@@ -65,12 +65,13 @@ end
 --   prices   { { label, sub (grey source or age, nil = none), copper, neg (a cost: shown with a minus) }, ... }
 --   conf     { level (the plan's: high | medium | low), score (the trust's, nil without trust), trustLevel, label, color,
 --              rated (the plan's level is lower than the trust's), checks = { { status, points, text } } }
---   chance, horizonLabel, speed ({ demand, listed } or nil)
+--   chance, horizonLabel (the action's own selling window, else the setting's), speed ({ demand, listed } or nil)
+--   over     why the action is over a quarter of the amount on its item (Plan.Fill's one exception), nil when it is not
 --   net, each (net per unit of qty), ret, qty, profit (if everything sells)
 function D.Build(a, opts)
   opts = opts or {}
   local now = opts.now or time()
-  local hLabel = P.HORIZONS[opts.horizon or P.DEFAULT_HORIZON].label
+  local hLabel = a.hours and P.WindowLabel(a.hours) or P.HORIZONS[opts.horizon or P.DEFAULT_HORIZON].label
   local qty = math.max(1, a.qty or 1)
   local units = math.max(1, a.units or qty)
   local unit = a.cost / qty                           -- paid for one unit (a buy, flip, vendor deal or disenchant)
@@ -89,6 +90,9 @@ function D.Build(a, opts)
   local function deposit()
     if (a.deposit or 0) > 0 then row(L["Deposit to post it"], L["lost if it doesn't sell"], a.deposit, true) end
   end
+  local function trade()
+    if (a.trade or 0) > 0 then row(L["Time and effort"], L["a fixed cost per trade"], a.trade, true) end
+  end
   local kind = a.kind
 
   if kind == "buy" or kind == "flips" then
@@ -101,6 +105,7 @@ function D.Build(a, opts)
     row(kind == "flips" and L["Sell at %s"]:format(ahName(a.sellAH)) or L["Market value"], L["safe 14-day price"], sellUnit)
     cutRow(units)
     deposit()
+    trade()
     m.what = L["Buy %d at %s, post at %s"]:format(qty, coins(unit), coins(sellUnit))
   elseif kind == "craft" or kind == "cooldown" then
     parts()
@@ -113,10 +118,12 @@ function D.Build(a, opts)
     row(L["Materials sell for"], nil, a.sale or gain)
     cutRow(1)
     deposit()
+    trade()
     m.what = L["Buy at %s, disenchant, post the materials"]:format(coins(a.cost))
   elseif kind == "vendor" then
     parts()
     row(L["A vendor pays"], nil, gain)
+    trade()
     m.what = L["Buy at %s, sell to a vendor at %s"]:format(coins(a.cost), coins(gain))
   elseif kind == "crates" then
     parts()
@@ -148,6 +155,10 @@ function D.Build(a, opts)
     conf.rated = trust.level ~= level
   end
   m.conf = conf
+  if a.over then
+    m.over = L["Over a quarter of the amount on this item, on purpose: it returns %d%% and sells at %.1fx the price paid. A plan has one such buy."]:format(
+      math.floor((a.ret or 0) * 100 + 0.5), (num(a.sale) or (a.profit + a.cost)) / math.max(1, a.cost))
+  end
   local demand = num(a.demand)
   if demand and demand > 0 then m.speed = { demand = demand, listed = num(a.listed) } end
   return m

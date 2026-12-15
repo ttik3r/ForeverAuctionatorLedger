@@ -1470,7 +1470,7 @@ function S.Dropdown(parent, opts)
   b.dropdown = dd
   b.chev = b:CreateTexture(nil, "OVERLAY")
   b.chev:SetTexture("Interface\\Buttons\\UI-SortArrow")
-  b.chev:SetTexCoord(0, 0.5625, 1, 0) -- the sort arrow turned to point down
+  b.chev:SetTexCoord(0, 0.5625, 0, 1) -- the sort arrow's own texture points down
   b.chev:SetSize(CHEV_W, CHEV_H)
   b.chev:SetPoint("RIGHT", b, "RIGHT", -CHEV_PAD, 0)
   b.padSide = CHEV_PAD + CHEV_W + CHEV_PAD -- the room each side of the label: clear of the chevron, and symmetric

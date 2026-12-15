@@ -227,7 +227,7 @@ return {
       if not P.expect(p, "the post is recorded against its auction") then return end
       P.expect(p.qty == 4 and p.unit == 30000 and p.deposit == 150 and p.state == "open", "the post keeps its quantity, price and deposit")
       P.eq(GetMoney(), wallet - 150, "the deposit left the wallet")
-      P.see("1  on the AH")
+      P.see("1 on the AH")
       P.look("Ledger panel after posting", { P.A.UI.AHPanelFrame() })
       P.ah(false)
 

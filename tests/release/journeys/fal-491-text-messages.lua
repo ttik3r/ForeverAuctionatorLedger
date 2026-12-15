@@ -30,7 +30,7 @@ return {
 {
   name = "fal-491-text-messages",
   title = "A player adds to a shopping list, switches Goblinomics mode and asks for /fal usage and every message is short, once and in chat",
-  covers = { "fal-491-text-messages" },
+  covers = { "fal-491-text-messages", "fal-crate-list-crates", "fal-list-name-capitals" },
   features = { "Commands and bug reports", "Goblinomics tools", "Selling" },
   boot = { pro = true },
   run = function(P)
@@ -110,10 +110,10 @@ return {
       mark = #P.PG.chat
       P.click(ap.listBtn)
       local msg = chatFrom(P, mark)
-      P.eq(count(msg, 'AHLedger: Auctionator list "' .. A.VendorDeals.LIST_NAME .. '": '), 1, "the list button says what it did once, in chat (" .. table.concat(msg, " / ") .. ")")
+      P.eq(count(msg, 'AHLedger: Auctionator List "' .. A.VendorDeals.LIST_NAME .. '": '), 1, "the list button says what it did once, in chat (" .. table.concat(msg, " / ") .. ")")
       local mine = 0
       for _, l in ipairs(msg) do
-        if l:find('^AHLedger: ') and l:find('Auctionator list "' .. A.VendorDeals.LIST_NAME:gsub("%p", "%%%0") .. '": %d+ items') then mine = mine + 1 end
+        if l:find('^AHLedger: ') and l:find('Auctionator List "' .. A.VendorDeals.LIST_NAME:gsub("%p", "%%%0") .. '": %d+ items') then mine = mine + 1 end
       end
       P.eq(mine, 1, "and says it with its item count")
     end
@@ -121,14 +121,18 @@ return {
       if tab.key == "crates" and tab:IsVisible() then P.click(tab) end
     end
     P.wait(3)
-    -- Crates are listed but the player holds none, so there is nothing to put on the list.
-    if P.expect(ap.listBtn and ap.listBtn:IsEnabled(), "the Crates tab has a list button to press") then
+    -- The Crates tab has no whole-page list button: a Shift-click on a crate row builds its list, the crate then its fill.
+    P.expect(not ap.listBtn:IsVisible(), "the Crates tab has no list button")
+    local row
+    for _, r in ipairs(ap.rows) do if not row and r:IsVisible() and r.e and r.e.specs then row = r end end
+    if P.expect(row, "the Crates tab lists a crate row") then
       mark = #P.PG.chat
-      P.click(ap.listBtn)
-      local msg = chatFrom(P, mark)
-      P.eq(count(msg, "AHLedger: Nothing to add"), 1, "the list button says Nothing to add once, in chat (" .. table.concat(msg, " / ") .. ")")
-      P.eq(#msg, 1, "and says nothing else")
-      P.notSee("Nothing to add", "the window does not repeat it")
+      P.shiftClick(row)
+      local list = P.PG.data.shoppingLists[A.Favor.CRATE_LIST] or {}
+      P.expect(#list >= 2 and tostring(list[1]):find("Waylaid Crate", 1, true), "the crate's list holds the crate first, then its fill (" .. #list .. " entries)")
+      local ours = 0
+      for _, l in ipairs(chatFrom(P, mark)) do if l:find("^AHLedger: Added ") then ours = ours + 1 end end
+      P.eq(ours, 1, "and says what it added once, in chat")
     end
     P.ah(false)
     P.escape()

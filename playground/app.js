@@ -290,7 +290,7 @@ function drawStyled(p) {
   ctx.fillStyle = col; ctx.strokeStyle = col;
   switch (p.s) {
     case 'star': ctx.fillStyle = '#ffd24a'; drawStar(x, y, w, h); break;
-    case 'arrow': case 'arrowdown': { ctx.beginPath(); const up = !p.flip && p.s === 'arrow'; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
+    case 'arrow': case 'arrowdown': { ctx.beginPath(); const up = !!p.flip && p.s === 'arrow'; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
     case 'plus': case 'minus': {
       const m = Math.min(w, h), cx = x + w / 2, cy = y + h / 2, r = m * 0.42;
       ctx.fillStyle = '#7a1410'; ctx.strokeStyle = '#d8b04a'; ctx.lineWidth = 1.2;

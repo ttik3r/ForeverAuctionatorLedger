@@ -1,12 +1,13 @@
 -- Plan (AHL-81, AHL-105, AHL-194, FAL-343): what to do with an amount of gold. Buys, crafts, gear to disenchant and
--- items a vendor pays more for, ranked by risk-adjusted expected profit per gold per day and filled within the
+-- items a vendor pays more for, ranked by expected net per trade (after a fixed cost of time and effort) and filled within the
 -- amount. Suggestions only: nothing here buys, crafts or sells, and nothing scans the AH. Pure Lua except P.Inputs,
 -- which gathers the game-side inputs. docs/deal-math.md has the formulas and the data behind every constant.
 -- Candidates (each { kind, itemID, itemName, link, qty, gold (copper needed now), cost (all the gold the action
 -- puts in; gold is less when the materials are on hand), profit (copper if everything sells, after the AH cut),
 -- chance (expected share of the units sold within the horizon), deposit (copper a 24 h post of the units puts down;
 -- 0 = none), reposts (24 h posts within the horizon), net = chance x (profit + cost) - cost - (1 - chance) x deposit
--- x reposts (expected: an unsold unit is worth nothing at the horizon), ret = net / cost (nil without a cost), days
+-- x reposts - trade (expected: an unsold unit is worth nothing at the horizon), trade (copper of time and effort of
+-- a purchase, P.TRADE_COST; 0 for crafts and crates, which buy nothing to resell), ret = net / cost (nil without a cost), days
 -- (days the gold is expected to stay tied up, at least 1), slots (free bag slots needed), confidence (high | medium
 -- | low), source, why (in the player's language), whyEn (the same in English, the CSV's), parts ({ label, copper }
 -- cost lines), sale, cut (copper, set by P.Decorate), target (where a click goes); what the detail panel
@@ -57,10 +58,12 @@
 -- Items flagged by Results' stop posting are never bought or crafted. One purchase per item: a Sniper hit wins over
 -- a disenchant or vendor deal of the item (a Recommended deal counts as a hit), and of those two the better net
 -- stays.
--- An action expected to return under P.MIN_RETURN is dropped (P.Pays): a thinner margin is price noise. An action
--- whose expected net is under the player's minimum (settings.planMinProfit, P.MinProfit: 1g unless set, 0 = none) is
+-- A purchase (a kind with buys) costing under P.MIN_COST is left out and counted (cheap): its price is noise and its
+-- return a rounding error. The price tiers of one commodity are one purchase: they pay one trade and the minimum cost
+-- is judged on their sum. An action expected to return under P.MIN_RETURN is dropped (P.Pays): a thinner margin is
+-- price noise. An action whose expected net is under the player's minimum (settings.planMinProfit, P.MinProfit: 1g unless set, 0 = none) is
 -- left out too. What is left out is counted by reason (P.Finish).
--- Rank: actions that need no gold first, by net; then net per gold per day tied up, ties by net. Fill: in rank
+-- Rank: actions that need no gold first, then by net per trade, ties by return. Fill: in rank
 -- order within the amount (settings.planInvest, else all the gold on hand), at most P.MAX_SHARE of it on
 -- one item, and the free bag slots (unknown = no cap); an action that does not fit is skipped and a cheaper one after
 -- it may still fill.
@@ -93,6 +96,14 @@ P.DE_LIMIT = 20 -- disenchant actions offered, best profit first
 P.VENDOR_LIMIT = 20 -- vendor actions offered, best profit first
 P.MIN_RETURN = 0.10 -- expected return an action needs to stay in the plan
 P.DEFAULT_MIN_PROFIT = 10000 -- expected copper an action needs to stay in the plan unless the player sets Min profit (1g)
+P.TRADE_COST = 5000 -- copper of time and effort one purchase costs (search, buy, post): taken off its net (FAL-547)
+P.MIN_COST = 5000 -- copper an item's purchase has to cost to be a trade worth the click: the price of a copper-dust listing is noise
+P.WINDOW_UNITS = 7 -- units of its own pace the market takes within an item's selling window (FAL-548)
+P.WINDOW_MIN_DAYS, P.WINDOW_MAX_DAYS = 2, 7 -- an item's selling window: 2 days for bulk, a week for the slow
+P.BIG_SHARE = 0.5 -- of the amount the one high-conviction action may put on its item, over P.MAX_SHARE (FAL-548)
+P.BIG_RETURN = 0.30 -- expected return a high-conviction action needs
+P.BIG_GAP = 1.4 -- its resale over the price paid: the market stands that far above the listing
+P.BIG_CHANCE = 0.9 -- sell chance it needs (it sells, not just a good price)
 P.GONE = "gone" -- P.SeenOf: the item ScanDiff saw sold out since Auctionator's price
 P.MAX_SHARE = 0.25 -- of the amount on one item
 P.CRAFT_MAX = 50 -- crafts of one recipe
@@ -118,6 +129,38 @@ function P.Horizon(s)
 end
 
 function P.Hours(horizon) return P.HORIZONS[horizon or P.DEFAULT_HORIZON].hours end
+
+-- The selling window (hours) of the item of market m: under Quick the days the market takes P.WINDOW_UNITS units at its
+-- pace, from P.WINDOW_MIN_DAYS (bulk) to P.WINDOW_MAX_DAYS (about a unit a day: gear, recipes); the Week setting, an
+-- item without a known pace and any `hours` of a week keep the setting's hours. A bulk item sells within 2 days at
+-- any rate, a slow one needs its week to earn anything (FAL-548).
+function P.Window(m, hours)
+  local demand = m and m.demand
+  if hours >= P.HORIZONS.week.hours or not (demand and demand > 0) then return hours end
+  local days = math.ceil(P.WINDOW_UNITS / demand - 1e-9)
+  return math.max(P.WINDOW_MIN_DAYS, math.min(P.WINDOW_MAX_DAYS, days)) * 24
+end
+
+-- "2 days", "7 days", "4 days": the window of hours.
+function P.WindowLabel(hours, L)
+  L = L or A.L
+  if hours == P.HORIZONS.quick.hours then return L["2 days"] end
+  if hours == P.HORIZONS.week.hours then return L["7 days"] end
+  return L["%d days"]:format(math.floor(hours / 24 + 0.5))
+end
+
+-- The windows of actions as the summary names them: "2 days" when they all have the same one, "2-7 days" for a mix;
+-- actions without a window (vendor deals, crates) count for nothing, and none at all gives the label of `hours`.
+function P.WindowRange(actions, hours, L)
+  L = L or A.L
+  local lo, hi
+  for _, a in ipairs(actions or {}) do
+    if a.hours then lo, hi = math.min(lo or a.hours, a.hours), math.max(hi or a.hours, a.hours) end
+  end
+  if not lo then return P.WindowLabel(hours, L) end
+  if lo == hi then return P.WindowLabel(lo, L) end
+  return L["%d-%d days"]:format(math.floor(lo / 24 + 0.5), math.floor(hi / 24 + 0.5))
+end
 
 -- The amount typed in Invest (copper), nil when none is set.
 function P.Invest(s)
@@ -208,11 +251,15 @@ function P.Decorate(a, cut)
 end
 
 -- Each why is built by a whyIn(L) closure, once with A.L (why) and once with A.EN (whyEn).
-local function hoursText(hours, L) return hours >= 168 and L["7 days"] or L["2 days"] end
+-- The expected net and return of an action from its trade, chance, profit, cost and deposits.
+local function value(a)
+  a.net = a.chance * (a.profit + a.cost) - a.cost - (1 - a.chance) * a.deposit * a.reposts - a.trade
+  a.ret = a.cost > 0 and a.net / a.cost or nil
+end
 local function action(a, ctx, cut)
   a.deposit, a.reposts = a.deposit or 0, a.reposts or 1
-  a.net = a.chance * (a.profit + a.cost) - a.cost - (1 - a.chance) * a.deposit * a.reposts
-  a.ret = a.cost > 0 and a.net / a.cost or nil
+  a.trade = P.KINDS[a.kind].buys and P.TRADE_COST or 0
+  value(a)
   a.days = math.max(1, a.days or 1)
   return P.Decorate(a, cut or ctx.cut)
 end
@@ -277,7 +324,7 @@ local function buyAction(ctx, m, id, hours, cut, p)
   local n, chance = p.n, p.sold / p.n
   return action({ kind = "buy", itemID = id, link = p.link, itemName = p.itemName, qty = n,
     gold = p.cost, cost = p.cost, profit = p.sellNet * n - p.cost, chance = chance, slots = 1, source = p.source,
-    seen = p.seen, deposit = math.floor(p.dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand),
+    seen = p.seen, deposit = math.floor(p.dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand), hours = hours,
     confidence = p.confidence,
     parts = { { L["%d at %s"]:format(n, U.CoinsShort(math.floor(p.cost / n + 0.5))), p.cost } },
     listed = m.listed, demand = m.demand, seenAt = p.seenAt, trust = p.trust,
@@ -304,21 +351,22 @@ function P.FromBuys(rows, ctx)
     if a.itemID ~= b.itemID then return a.itemID < b.itemID end
     return a.unitPrice < b.unitPrice
   end)
-  local onMarket = {} -- items a kept buy already lists
+  local built, pend = {}, {} -- items with a buy action, and the units those add to the queue before the next tier's
   for _, r in ipairs(list) do
     local id = r.itemID
     local m = market(ctx, id, true)
     if m then
+      local hours = m.hours or hours -- the item's own selling window
       local cut = r.cut or ctx.cut
       local sellNet = A.Market.AfterCut(m.buySell, nil, cut)
       local dep = depositOf(ctx, id)
-      local k = (ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)
+      local k = (ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0) + (pend[id] or 0)
       local units = (num(r.units) and r.units > 0) and r.units or (num(r.qty) or 1)
       local single = not r.commodity and r.buyout
       local price = single and r.buyout / units or r.unitPrice
       local n, sold, ev = marginalUnits(m, hours, price, units, single, k, sellNet, dep)
       if n == 0 or ev < 0 then
-        if not onMarket[id] then countDropped(counts, id) end
+        if not built[id] then countDropped(counts, id) end
       else
         local cost = single and r.buyout or r.unitPrice * n
         local trust = r.trustLevel or (r.trust and r.trust.level)
@@ -331,12 +379,27 @@ function P.FromBuys(rows, ctx)
               U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0,
               trust and L[" · trust %s"]:format((L == A.EN and trust or U.ConfText(trust)) .. (r.trustScore and (" " .. r.trustScore) or "")) or "")
           end })
+        a.tier = r.commodity and true or nil
         out[#out + 1] = a
-        if not ctx.keep or ctx.keep(a) then
-          onMarket[id] = true
-          queued[id] = (queued[id] or 0) + n
-        end
+        built[id], pend[id] = true, (pend[id] or 0) + n
       end
+    end
+  end
+  -- The price tiers of one commodity are one search and one buy: the first tier the plan takes pays the trade, the
+  -- others none, and the minimum cost is judged on the tiers together (a.itemCost).
+  local total, paid = {}, {}
+  for _, a in ipairs(out) do
+    if a.tier then total[a.itemID] = (total[a.itemID] or 0) + a.cost end
+  end
+  for _, a in ipairs(out) do
+    local id = a.itemID
+    if a.tier then
+      a.itemCost = total[id]
+      if paid[id] then a.trade = 0; value(a) end
+    end
+    if not ctx.keep or ctx.keep(a) then
+      paid[id] = paid[id] or a.tier
+      queued[id] = (queued[id] or 0) + a.qty
     end
   end
   return out
@@ -358,6 +421,7 @@ function P.FromPicks(rows, ctx)
     if id and price and price > 0 and not stop[id] and not skip[id] and seen ~= P.GONE then
       local m = market(ctx, id, true)
       if m then
+        local hours = m.hours or hours
         local sellNet = A.Market.AfterCut(m.buySell, nil, ctx.cut)
         local dep = depositOf(ctx, id)
         local k = (ctx.haveOf and ctx.haveOf(id) or 0) + (queued[id] or 0)
@@ -367,9 +431,9 @@ function P.FromPicks(rows, ctx)
         else
           local a = buyAction(ctx, m, id, hours, ctx.cut, { n = n, sold = sold, cost = price * n, sellNet = sellNet,
             dep = dep, link = r.link, itemName = r.itemName, source = "picks", seen = seen,
-            confidence = lower(P.MarketLevel(m), "medium"), target = { kind = "pick", itemID = id },
+            confidence = "low", target = { kind = "pick", itemID = id },
             whyIn = function(L)
-              return L["Auctionator scan %s · not checked live · resells net %s · %s a day of %s listed"]:format(
+              return L["Lead from Auctionator's scan %s · not checked live, run Scan first · resells net %s · %s a day of %s listed"]:format(
                 seen and L["%sh ago"]:format(math.floor(seen / 3600)) or L["today"],
                 U.CoinsShort(sellNet), unitsText(m.demand), m.listed or 0)
             end })
@@ -392,7 +456,7 @@ end
 function P.FromCrafts(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
   local batch = math.max(1, num(ctx.batch) or 5)
-  local marks, reposts = ctx.ignoredItems, hours / 24
+  local marks = ctx.ignoredItems
   for _, r in ipairs(rows or {}) do
     local id = r.itemID
     local cost = num(r.cost)
@@ -405,6 +469,8 @@ function P.FromCrafts(rows, ctx)
       local room = ctx.room and ctx.room(id)
       local sellNet = m and A.Market.AfterCut(m.sell, nil, ctx.cut)
       if m and sellNet * per > cost then
+        local hours = m.hours or hours
+        local reposts = hours / 24
         local most = m.own and P.CRAFT_MAX or math.min(P.CRAFT_MAX, batch)
         if room then most = math.min(most, math.ceil(room / per - 1e-9)) end
         local have = ctx.haveOf and ctx.haveOf(id) or 0
@@ -433,7 +499,7 @@ function P.FromCrafts(rows, ctx)
           end
           out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n, units = n * per,
             gold = cost * buyN, cost = cost * n, profit = profit * n, chance = chance, slots = 1, source = "crafts",
-            listed = m.listed, demand = m.demand,
+            listed = m.listed, demand = m.demand, hours = hours,
             deposit = math.floor(dep * n * per + 0.5), reposts = reposts, days = math.min(hours / 24, n * per / m.demand),
             confidence = lp and P.MarketLevel(m) or "low",
             parts = { { held > 0 and L["Materials, %d of %d on hand"]:format(held, n) or L["Materials"], cost * n } },
@@ -464,22 +530,22 @@ function P.FromDE(rows, ctx)
     if #out >= P.DE_LIMIT then break end
     local need = DD.SkillNeeded(r.ilvl, r.quality)
     if r.itemID and num(r.price) and r.price > 0 and not r.stale and need and need <= skill then
-      local w, sum, conf, best, known, yields, rev = 0, 0, nil, 0, false, {}, 0
+      local w, sum, conf, best, known, yields, rev, bestH = 0, 0, nil, 0, false, {}, 0, hours -- bestH: the window of the biggest material
       for _, mat in ipairs(r.mats or {}) do
         local u = (mat.chance or 0) * (mat.qty or 0)
         local share = u * (mat.price or 0)
         if share > 0 then
           rev = rev + u * A.Market.AfterCut(mat.price, r.ah, ctx.cut)
           local m = ctx.marketOf and ctx.marketOf(mat.id)
-          local c = 0
+          local c, mh = 0, m and m.hours or hours
           if m and m.ok then
             local have = (ctx.haveOf and ctx.haveOf(mat.id) or 0) + (queued[mat.id] or 0)
             yields[mat.id] = (yields[mat.id] or 0) + u
-            c = DM.OwnScale((DM.Sold(m.demand, hours / 24, have + u, m.listed) - DM.Sold(m.demand, hours / 24, have, m.listed)) / u, m, hours / 24)
+            c = DM.OwnScale((DM.Sold(m.demand, mh / 24, have + u, m.listed) - DM.Sold(m.demand, mh / 24, have, m.listed)) / u, m, mh / 24)
             known = true
           end
           w, sum = w + share * c, sum + share
-          if share > best then best, conf = share, m and m.ok and P.MarketLevel(m) or "low" end
+          if share > best then best, conf, bestH = share, m and m.ok and P.MarketLevel(m) or "low", mh end
         end
       end
       local profit = math.floor(rev) - r.price
@@ -493,7 +559,7 @@ function P.FromDE(rows, ctx)
         end
         local a = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
           gold = r.price, cost = r.price, profit = profit, chance = chance, slots = 1, source = "disenchant", deSource = r.source,
-          days = (hours / 24) * (1 - chance),
+          days = (bestH / 24) * (1 - chance), hours = bestH,
           confidence = r.source == "measured" and conf or "low",
           parts = { { L["1 at %s"]:format(U.CoinsShort(r.price)), r.price } },
           target = { kind = "de", key = r.key, itemID = r.itemID },
@@ -538,7 +604,7 @@ end
 -- crafts add theirs), readyBy. Returns every cooldown action.
 function P.FromCooldowns(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
-  local marks, queued, reposts = ctx.ignoredItems, ctx.queued or {}, hours / 24
+  local marks, queued = ctx.ignoredItems, ctx.queued or {}
   local chars, seen = {}, {}
   for _, r in ipairs(rows or {}) do
     if r.char and not seen[r.char] then seen[r.char] = true; chars[#chars + 1] = r.char end
@@ -554,6 +620,8 @@ function P.FromCooldowns(rows, ctx)
       local per = num(r.units) or 1
       local sellNet = m and A.Market.AfterCut(m.sell, nil, ctx.cut)
       if m and sellNet * per > cost then
+        local hours = m.hours or hours
+        local reposts = hours / 24
         local have = ctx.haveOf and ctx.haveOf(id) or 0
         local dep = depositOf(ctx, id)
         local ev, sold = -cost, 0
@@ -577,7 +645,7 @@ function P.FromCooldowns(rows, ctx)
           end
           local a = action({ kind = "cooldown", itemID = id, itemName = L["%s on %s"]:format(r.name, who), qty = 1, units = per,
             gold = onHand and 0 or cost, cost = cost, profit = profit, chance = chance, slots = 1, source = "cooldowns",
-            listed = m.listed, demand = m.demand,
+            listed = m.listed, demand = m.demand, hours = hours,
             deposit = math.floor(dep * per + 0.5), reposts = reposts, days = math.min(hours / 24, per / m.demand),
             confidence = lp and P.MarketLevel(m) or "low",
             parts = { { onHand and L["Materials, %d of %d on hand"]:format(1, 1) or L["Materials"], cost } },
@@ -690,6 +758,7 @@ function P.FromFlips(rows, ctx)
       if not (m and m.ok) then
         countOnce(counts, id)
       else
+        local hours = m.hours or hours
         local sellNet = math.floor(math.min(r.afterCut, A.Market.AfterCut(m.buySell, nil, r.cut)))
         local price = math.floor(r.buy + 0.5)
         local dep = depositOf(ctx, id)
@@ -712,7 +781,7 @@ function P.FromFlips(rows, ctx)
           local a = action({ kind = "flips", itemID = id, itemName = A.Market.NameOf(id) or L["Item %s"]:format(id), qty = n,
             gold = cost, cost = cost, profit = sellNet * n - cost, chance = sold / n, slots = 1, source = "flips",
             listed = m.listed, demand = m.demand, buyAH = r.buyAH, sellAH = r.sellAH, age = num(r.age), trust = r.trust,
-            deposit = math.floor(dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand),
+            deposit = math.floor(dep * n + 0.5), reposts = hours / 24, days = math.min(hours / 24, n / m.demand), hours = hours,
             confidence = P.Level(trust),
             parts = { { L["%d at %s"]:format(n, U.CoinsShort(price)), cost } },
             target = { kind = "flip", itemID = id, key = r.key, dir = r.dir },
@@ -755,14 +824,13 @@ end
 
 -- ## Rank and fill --------------------------------------------------------------------------------------------
 
--- Sorts actions in place: no gold needed first (by net), then net per gold per day the gold stays tied up
--- (a.perGold), ties by net, kind order, item id.
+-- Sorts actions in place: no gold needed first, then by expected net per trade (each action is one trade, its net
+-- already after the per-trade cost: a pile of pennies costs a click each), ties by return, kind order, item id.
 function P.Rank(actions)
-  for _, a in ipairs(actions) do a.perGold = a.gold > 0 and a.net / a.gold / (a.days or 1) or nil end
   table.sort(actions, function(a, b)
     if (a.gold == 0) ~= (b.gold == 0) then return a.gold == 0 end
-    if a.perGold ~= b.perGold then return (a.perGold or 0) > (b.perGold or 0) end
     if a.net ~= b.net then return a.net > b.net end
+    if (a.ret or 0) ~= (b.ret or 0) then return (a.ret or 0) > (b.ret or 0) end
     local ka, kb = P.KINDS[a.kind].order, P.KINDS[b.kind].order
     if ka ~= kb then return ka < kb end
     return (a.itemID or 0) < (b.itemID or 0)
@@ -770,23 +838,39 @@ function P.Rank(actions)
   return actions
 end
 
--- Fill of ranked actions. caps: { gold, slots, share (copper one item may take) } (nil = no cap). An action whose gold
--- or bag slots do not fit what is left, or that would put more than caps.share on its item, is skipped (a.blocked =
--- P.BLOCKED key) and later ones may still fit. Returns { steps (funded, in rank order; a.step = 1..), rest (the others
--- in rank order), totals = { net, gold, profit, slots }, left = { gold, slots }, cheapest (least gold an action over
--- budget needs; nil without any) }.
+-- True when a is the kind of buy that may go over P.MAX_SHARE of the amount on its item (FAL-548): gold laid out on the
+-- resale of one item bought from a listing (a buy or a flip; a disenchant or a vendor deal has no next listing),
+-- expected to return P.BIG_RETURN or more, at a resale P.BIG_GAP times the price paid (the market stands that far
+-- above the listing: the next listings sit near it) and a sale that happens (chance P.BIG_CHANCE or more). The
+-- price's volatility is already in the resale (the safe price).
+function P.Convinced(a)
+  if not ((a.kind == "buy" or a.kind == "flips") and (a.cost or 0) > 0) then return false end
+  local sale = num(a.sale) or ((a.profit or 0) + a.cost)
+  return (a.ret or 0) >= P.BIG_RETURN and sale / a.cost >= P.BIG_GAP and (a.chance or 0) >= P.BIG_CHANCE
+end
+
+-- Fill of ranked actions. caps: { gold, slots, share (copper one item may take), big (copper the one convinced action
+-- may put on its item, over share) } (nil = no cap). An action whose gold or bag slots do not fit what is left, or
+-- that would put more than caps.share on its item, is skipped (a.blocked = P.BLOCKED key) and later ones may still
+-- fit, except that the first P.Convinced action in rank order goes over the share, up to caps.big on its item
+-- (a.over = true; one per fill). Returns { steps (funded, in rank order; a.step = 1..), rest (the others in rank
+-- order), totals = { net, gold, profit, slots }, left = { gold, slots }, cheapest (least gold an action over budget
+-- needs; nil without any), over (the action over the share, nil without one) }.
 function P.Fill(ranked, caps)
   caps = caps or {}
-  local gold, slots, share = num(caps.gold), num(caps.slots), num(caps.share)
+  local gold, slots, share, big = num(caps.gold), num(caps.slots), num(caps.share), num(caps.big)
   local steps, rest, onItem = {}, {}, {}
   local T = { net = 0, gold = 0, profit = 0, slots = 0 }
-  local cheapest
+  local cheapest, over
   for _, a in ipairs(ranked) do
-    a.step, a.blocked = nil, nil
+    a.step, a.blocked, a.over = nil, nil, nil
     local id = a.itemID or false
     if gold and a.gold > gold then a.blocked = "gold"
     elseif slots and a.slots > slots then a.blocked = "slots"
-    elseif share and a.gold > 0 and (onItem[id] or 0) + a.gold > share then a.blocked = "share" end
+    elseif share and a.gold > 0 and (onItem[id] or 0) + a.gold > share then
+      if not over and big and (onItem[id] or 0) + a.gold <= big and P.Convinced(a) then over, a.over = a, true
+      else a.blocked = "share" end
+    end
     if a.blocked then
       rest[#rest + 1] = a
       if a.blocked == "gold" and (not cheapest or a.gold < cheapest) then cheapest = a.gold end
@@ -799,7 +883,7 @@ function P.Fill(ranked, caps)
       T.net, T.gold, T.profit, T.slots = T.net + a.net, T.gold + a.gold, T.profit + a.profit, T.slots + a.slots
     end
   end
-  return { steps = steps, rest = rest, totals = T, left = { gold = gold, slots = slots }, cheapest = cheapest }
+  return { steps = steps, rest = rest, totals = T, left = { gold = gold, slots = slots }, cheapest = cheapest, over = over }
 end
 
 -- Why P.Fill's rest is left out, the reason its divider and an empty plan name: "gold" when an action is over budget
@@ -840,26 +924,31 @@ end
 -- action too: filters hide, they do not reprice). An item's one purchase is chosen among the actions the filters let
 -- through: a buy, disenchant or vendor deal they hide leaves its item to the next deal. slow: P.Slow result (not
 -- changed). Returns P.Fill's result plus actions (ranked, the ones the filters let through), caps, dropped
--- (actions P.Pays refuses, and buys where no unit pays), small (the others under inp.minProfit) and noData (items left
+-- (actions P.Pays refuses, and buys where no unit pays), cheap (purchases under P.MIN_COST), small (the others under
+-- inp.minProfit) and noData (items left
 -- out for price data that cannot be trusted, each once); left.why = { gold, share, slots }: the actions P.Fill left out
 -- by reason; hidden (the actions the filters hid) and kinds ({ [kind] = actions of the kind at or over the confidence
 -- floor }: what turning that tool on shows).
 function P.Finish(slow, inp)
   local seen = {}
   for id in pairs(slow.seen or {}) do seen[id] = true end
-  local counts = { noData = slow.noData or 0, dropped = 0, seen = seen }
+  local counts = { noData = slow.noData or 0, dropped = 0, cheap = 0, seen = seen }
   local actions, small = {}, 0
   local minProfit = inp.minProfit
   local filters = inp.filters
   local floor = filters and filters.risk and LEVEL[filters.risk] or 0
   local off = filters and filters.off
   local hidden, kinds, hid = 0, {}, {}
+  local cheap = {} -- the purchases left out under P.MIN_COST: noise, so they hold no item against other actions
   -- whether the filters let a through
   local function shows(a) return LEVEL[P.Level(a.confidence)] >= floor and not (off and off[a.kind]) end
   -- whether a stands (it pays and is not under the Min profit; the queues take its units even when the filters hide
   -- it); counts it in dropped or small when not, and in hidden when the filters keep it out of the plan (hid[a])
   local function take(a)
-    if not P.Pays(a) then
+    if P.KINDS[a.kind].buys and (a.itemCost or a.cost) < P.MIN_COST then
+      if not (a.tier and cheap[a.itemID]) then counts.cheap = counts.cheap + 1 end -- the tiers of one item count once
+      cheap[a], cheap[a.itemID] = true, true
+    elseif not P.Pays(a) then
       counts.dropped = counts.dropped + 1
     elseif minProfit and a.net < minProfit then
       small = small + 1
@@ -890,12 +979,12 @@ function P.Finish(slow, inp)
   local bought, skip = {}, {}
   for id in pairs(inp.searched or {}) do skip[id] = true end
   for _, a in ipairs(buys) do
-    if not hid[a] then bought[a.itemID], skip[a.itemID] = true, true end
+    if not hid[a] and not cheap[a] then bought[a.itemID], skip[a.itemID] = true, true end
   end
   local picks = P.FromPicks(inp.picks, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut, depositOf = inp.depositOf,
     marketOf = inp.marketOf, haveOf = inp.haveOf, seenOf = inp.seenOf, queued = queued, counts = counts, keep = take,
     skip = skip })
-  for _, a in ipairs(picks) do if not hid[a] then bought[a.itemID] = true end end
+  for _, a in ipairs(picks) do if not hid[a] and not cheap[a] then bought[a.itemID] = true end end
   local vendors, hiddenVendors = {}, {}
   for _, a in ipairs(P.FromVendor(inp.vendor)) do
     local list = shows(a) and vendors or hiddenVendors
@@ -929,11 +1018,12 @@ function P.Finish(slow, inp)
     P.FromCrates(inp.crates, { sinks = inp.sinks, favorHeld = inp.favorHeld, haveOf = inp.haveOf, skip = bought, keep = take })
   end
   P.Rank(actions)
-  local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE }
+  local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE,
+    big = num(inp.gold) and inp.gold * P.BIG_SHARE }
   local R = P.Fill(actions, caps)
   R.left.why = { gold = 0, share = 0, slots = 0 }
   for _, a in ipairs(R.rest) do R.left.why[a.blocked] = R.left.why[a.blocked] + 1 end
-  R.actions, R.caps, R.dropped, R.small, R.noData = actions, caps, counts.dropped, small, counts.noData
+  R.actions, R.caps, R.dropped, R.small, R.noData, R.cheap = actions, caps, counts.dropped, small, counts.noData, counts.cheap
   R.hidden, R.kinds = hidden, kinds
   return R
 end
@@ -1006,7 +1096,12 @@ function P.Inputs(db, now, opts)
         c = SC.Chance(id, { build = e.build, now = now, hours = hours })
         e.chances[id or false] = c
       end
-      m = DM.Market(DM.Quality(tostring(id), now, at), c, opts.demandMult)
+      local q = DM.Quality(tostring(id), now, at)
+      m = DM.Market(q, c, opts.demandMult)
+      -- the item's own selling window (P.Window): your own sell chance is read over it, every action sells within it
+      local window = P.Window(m, hours)
+      if window ~= hours then m = DM.Market(q, SC.Chance(id, { build = e.build, now = now, hours = window }), opts.demandMult) end
+      m.hours = window
       e.markets[id] = m
     end
     return m

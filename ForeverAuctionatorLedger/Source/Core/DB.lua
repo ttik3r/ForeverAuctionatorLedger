@@ -119,24 +119,45 @@ local TOOLTIP_V1 = {
   },
   newDefault = "shift", -- every part of a split line
 }
+-- v2 (FAL-537): the minimal defaults. Same rule: a line still at its v1 default takes the v2 one, a line the player changed
+-- stays, and so does Last sold / Last bought turned off. A saved Ctrl line waits for Alt (Ctrl is no mode any more).
+local TOOLTIP_V2 = {
+  runnerUp = { "shift", "off" }, disenchant = { "always", "shift" }, convert = { "shift", "off" }, rate = { "always", "off" },
+  rateSpeed = { "shift", "off" }, market = { "always", "shift" }, marketLowest = { "shift", "off" }, otherAH = { "shift", "off" },
+  sparks = { "shift", "off" }, sellThrough = { "always", "off" }, sold = { "shift", "off" }, failed = { "shift", "off" },
+  bought = { "shift", "off" }, paid = { "shift", "off" }, flips = { "shift", "off" }, postHint = { "shift", "off" },
+  owned = { "shift", "off" }, stack = { "shift", "off" }, vendorPrice = { "shift", "off" }, craftCost = { "shift", "alt" },
+  bagSlot = { "shift", "off" }, recipeWhere = { "always", "alt" }, recipeWho = { "always", "alt" },
+  recipeProfit = { "shift", "alt" }, crate = { "always", "alt" },
+}
+DB.TOOLTIP_LINES_V = 2 -- the mark a fresh settings.tooltip gets (T.Config): it holds the newest defaults
 local function migrateTooltipLines(s)
   local t = s.tooltip
-  if type(t) ~= "table" then s.tooltip = { linesV = 1 }; return end -- a fresh table (new profile, reset) holds the new defaults
+  if type(t) ~= "table" then s.tooltip = { linesV = DB.TOOLTIP_LINES_V }; return end -- a fresh table (new profile, reset)
   if type(t.lines) == "table" then t.lines.exact = nil end -- the removed "price from another version" line (FAL-539)
-  if t.linesV then return end
-  t.linesV = 1
-  local lines = t.lines
-  if type(lines) ~= "table" then return end
-  for key, d in pairs(TOOLTIP_V1.keys) do
-    if lines[key] == d.old then lines[key] = d.new end
-  end
-  for child, p in pairs(TOOLTIP_V1.split) do
-    local saved = lines[p[1]]
-    if lines[child] == nil and type(saved) == "string" then
-      lines[child] = saved == p[2] and TOOLTIP_V1.newDefault or saved
+  if t.linesV == DB.TOOLTIP_LINES_V then return end
+  local lines = type(t.lines) == "table" and t.lines or nil
+  if not t.linesV and lines then
+    for key, d in pairs(TOOLTIP_V1.keys) do
+      if lines[key] == d.old then lines[key] = d.new end
     end
+    for child, p in pairs(TOOLTIP_V1.split) do
+      local saved = lines[p[1]]
+      if lines[child] == nil and type(saved) == "string" then
+        lines[child] = saved == p[2] and TOOLTIP_V1.newDefault or saved
+      end
+    end
+    lines.ahLowest = nil
   end
-  lines.ahLowest = nil
+  t.linesV = DB.TOOLTIP_LINES_V
+  if t.lastTrades == true then t.lastTrades = false end
+  if not lines then return end
+  for key, mode in pairs(lines) do
+    if mode == "ctrl" then lines[key] = "alt" end
+  end
+  for key, d in pairs(TOOLTIP_V2) do
+    if lines[key] == d[1] then lines[key] = d[2] end
+  end
 end
 
 local function migrateWatch(s)
@@ -223,6 +244,8 @@ function DB.MigrateSettings(s)
   if s.homeSame ~= true or s.homeLedger == nil or s.homeLedger ~= s.homeGob then s.homeSame = nil end
   s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
   s.useMastercraft = nil -- Mastercraft is no longer read
+  s.priceAdvice = nil -- the AH panel's price points are gone with the per-item header
+  if s.settingsGoblinTab == "ah" then s.settingsGoblinTab = "sniper" end -- and the AH panel settings tab with them
   migrateWatch(s)
   migrateModules(s)
   migrateTooltipLines(s)
@@ -854,6 +877,10 @@ local STEPS = {
   -- FAL-306: linked sales recorded at their mail time move back to their auction's end, once (Relink clamps the
   -- sales it links itself, so a relink run after this mark needs no rerun of it)
   { "saleClamp", function(db) A.Match.ClampSales(db) end },
+  -- FAL-540: the version of the item each trade record trades (Ledger/Versions), filled by a pass a little later: the
+  -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
+  -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
+  { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
 }
 
 function DB.Remigrate(db)
@@ -1165,12 +1192,13 @@ function DB.NextId()
   return id
 end
 
--- Stamp the fields every record carries.
+-- Stamp the fields every record carries, and the version of the item an item record trades (Ledger/Versions).
 function DB.Stamp(rec, t)
   rec.id = DB.NextId()
   rec.char = rec.char or A.Util.Char()
   rec.house = rec.house or A.Util.House()
   rec.t = rec.t or t or time()
+  if A.Versions then A.Versions.Stamp(rec, AHLEDGER_DB) end
   return rec
 end
 

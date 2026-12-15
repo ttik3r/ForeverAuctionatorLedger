@@ -209,6 +209,7 @@ function EditBox:_anchorFS()
   end
 end
 function EditBox:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
+function EditBox:SetTextColor(r, g, b, a) self._textColor = { r, g, b, a } end
 function EditBox:IsEnabled() if self._enabled == nil then return true end return self._enabled end
 function EditBox:SetTextInsets(l, r, t, b) self._ins = { l, r, t, b }; self:_anchorFS() end
 function EditBox:GetTextInsets() local i = self._ins or { 6, 6, 0, 0 }; return i[1], i[2], i[3], i[4] end
@@ -236,7 +237,7 @@ function EditBox:SetCursorPosition() end
 function EditBox:GetCursorPosition() return #self._text end
 function EditBox:HasFocus() return PG.focus == self end
 function EditBox:SetFocus()
-  if PG.focus == self then return end
+  if PG.focus == self or self._enabled == false then return end -- a disabled box takes no focus, as in the client
   if PG.focus then PG.focus:ClearFocus() end
   PG.focus = self
   PG.touch()
@@ -283,6 +284,8 @@ function EditBox:_key(name)
   elseif name == "Escape" then
     PG.fire(self, "OnEscapePressed")
     self:ClearFocus()
+  elseif name == "Up" or name == "Down" or name == "Left" or name == "Right" then
+    PG.fire(self, "OnArrowPressed", name:upper()) -- the client's key names for an edit box's arrows
   end
 end
 
@@ -569,6 +572,11 @@ function Tooltip:SetBagItem(bag, slot)
   if item and item.hyperlink then self:SetHyperlink(item.hyperlink) end
 end
 -- A unit's tooltip: its name as the header; GetUnit gives the name and the unit token back.
+function Tooltip:SetInventoryItem(unit, slot)
+  local link = GetInventoryItemLink and GetInventoryItemLink(unit, slot)
+  if link then self:SetHyperlink(link) end
+end
+function Tooltip:GetTooltipData() return { lines = self._lines and (function() local t = {}; for i, l in ipairs(self._lines) do t[i] = { leftText = l.text } end; return t end)() } end
 function Tooltip:SetUnit(unit)
   self._lines = { { text = tostring(UnitName(unit) or ""), r = 1, g = 0.82, b = 0, header = true } }
   self._unit = unit
@@ -595,6 +603,7 @@ function Tooltip:Show()
       fs.rt = m:CreateFontString(nil, "OVERLAY"); fs.rt._justH = "RIGHT"; fs.rt._wrap = false
       m._fs[i] = fs
     end
+    if m._name then _G[m._name .. "TextLeft" .. i] = fs; _G[m._name .. "TextRight" .. i] = fs.rt end
     fs:SetFontObject(ln.header and "GameTooltipHeaderText" or "GameTooltipText")
     fs.rt:SetFontObject("GameTooltipText")
     fs._wrap = ln.wrap and true or false
@@ -619,6 +628,7 @@ function Tooltip:Show()
   end
   local W, H = maxW + 20, y + 8
   m:SetSize(W, H)
+  if m._anchor == "ANCHOR_NONE" then Frame.Show(m); PG.touchLayout(); return end -- placed by its own points
   local o = m._owner
   local ol, ob, ow, oh = rect(o or UIParent)
   local a, x0, y0 = m._anchor or "ANCHOR_RIGHT", 0, 0

@@ -50,7 +50,7 @@ SE.SECTIONS = {
   { key = "goblinomics", group = "tools", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
     desc = L["Sniper, Deals, Crafts, Plan, Vendor and the AH panel."] },
   { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01", module = "tooltip",
-    desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
+    desc = L["Build the Ledger block on item tooltips."] },
   { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = L["Mail warning and summary, price checks and debug messages."] },
   { key = "people", group = "data", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
@@ -87,7 +87,6 @@ SE.GOBLIN_TABS = {
   { key = "picks", label = L["Deals"], module = "sniper" },
   { key = "crafts", label = L["Crafts"], module = "crafts" },
   { key = "vendor", label = L["Vendor"], module = "vendor" },
-  { key = "ah", label = L["AH panel"], module = "ahpanel" },
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"
 
@@ -151,7 +150,6 @@ SE.WHERE = {
   sniperScanTop = { "goblinomics", "picks" },
   craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
   vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
-  priceAdvice = { "goblinomics", "ah" },
   ignoredChars = { "people", "chars" }, watchGroups = { "people", "groups" },
   recordPrices = { "data", "prices" }, recordAllPrices = { "data", "prices" }, candleDays = { "data", "prices" }, candleWeeks = { "data", "prices" },
   archiveMonths = { "data", "backups" },
@@ -206,6 +204,7 @@ SE.NO_CONTROL = {
   marketSel = "the Market page's own view state",
   marketSort = "the Market page's own view state",
   marketSortAsc = "the Market page's own view state",
+  marketAH = "the AH switch at the top of the Market list (faction AH or Blackwater)",
   window = "window position (Look > Reset window)",
   windowSize = "window size (Look > Reset window)",
   minimap = "minimap button position (drag it)",
@@ -216,9 +215,9 @@ SE.NO_CONTROL = {
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
-  shoppingPos = "the Ledger Shopping list window's position (drag it; it opens where you left it)",
-  helpersTab = "the Helpers tab's own switch (the helper it shows)",
-  servicesPage = "the Services helper's own page row (the page it shows)",
+  shoppingPos = "the Ledger Shopping List window's position (drag it; it opens where you left it)",
+  helpersTab = "the old Helpers tab's switch: moved into servicesPage when the Services tab first builds",
+  servicesPage = "the Services tab's own page row (the page it shows)",
   helperWin = "each helper window's position and size (drag it, drag its corner; it opens where you left it)",
   mailGoldPos = "the Take gold button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }

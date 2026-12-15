@@ -16,10 +16,10 @@ return function(A, eq, fresh, NOW)
 
   -- ## Defaults: the new lines sit under their topic with the modes asked for; an old save gets them from T.Config, and the
   -- lines migration leaves them alone
-  eq(def.lines.sellThrough, "always", "sell-through: on by default")
+  eq(def.lines.sellThrough, "off", "sell-through: off by default")
   eq(def.lines.droppedBy, "off", "dropped by: off by default")
-  eq(def.lines.otherAH, "shift", "the other AH: Shift by default")
-  eq(def.lines.failed, "shift", "the unsold breakdown stays on Shift: it adds the split and the lost deposits")
+  eq(def.lines.otherAH, "off", "the other AH: off by default")
+  eq(def.lines.failed, "off", "the unsold breakdown is off by default")
   eq(def.deAH, "home", "Disenchant prices at the home AH by default")
   local order = {}
   for i, l in ipairs(T.LINES) do order[l.key] = i end
@@ -32,7 +32,7 @@ return function(A, eq, fresh, NOW)
     eq(s.tooltip.lines.sellThrough == nil and s.tooltip.lines.droppedBy == nil and s.tooltip.lines.otherAH == nil, true, "the migration writes none of the new lines")
     eq(s.tooltip.deAH, nil, "nor the Disenchant AH")
     local c = T.Config(s)
-    eq(c.lines.sellThrough .. c.lines.droppedBy .. c.lines.otherAH .. c.deAH, "alwaysoffshifthome", "Config fills the new lines and the AH choice")
+    eq(c.lines.sellThrough .. c.lines.droppedBy .. c.lines.otherAH .. c.deAH, "offoffoffhome", "Config fills the new lines and the AH choice")
     s.tooltip.lines.droppedBy, s.tooltip.lines.otherAH, s.tooltip.deAH = "always", "off", "best"
     A.DB.MigrateSettings(s); c = T.Config(s)
     eq(c.lines.droppedBy .. c.lines.otherAH .. c.deAH, "alwaysoffbest", "a choice stays")
@@ -54,6 +54,7 @@ return function(A, eq, fresh, NOW)
     db.sales[2] = { id = 4, itemID = 700, itemName = "Herb", qty = 5, gross = 5000, cut = 250, postingId = 1, char = "Hero-Realm", t = NOW - 30 * 86400 }
     A.Data.Changed(); IS.Invalidate()
     local cfg = T.Config()
+    cfg.lines.sellThrough = "always"
     local S, Mk = T.Gather({ itemID = 700, name = "Herb" }, nil, cfg, NOW)
     eq(rowsOf(S, Mk, cfg, {}, "sellThrough")[1], "Your postings|7 of 9 sold", "your records: the week's units; the old sale is outside the 7 d period")
     cfg.period = "all"; IS.Invalidate()
@@ -186,11 +187,12 @@ return function(A, eq, fresh, NOW)
     candles(db.candlesBW, "800", 5000)
     U.AH = function() return nil end
     local cfg = T.Config()
+    cfg.lines.otherAH = "shift"
     local S, Mk = T.Gather({ itemID = 800, name = "Silk" }, nil, cfg, NOW)
     eq(S.otherAH and S.otherAH.ah, "blackwater", "the faction AH is home: the other is Blackwater")
     eq(S.otherAH and S.otherAH.price, 5050, "its newest price")
     eq(S.otherAH and S.otherAH.median ~= nil, true, "its median from the candles")
-    eq(#rowsOf(S, Mk, cfg, {}, "otherAH"), 0, "Shift by default: hidden with nothing held")
+    eq(#rowsOf(S, Mk, cfg, {}, "otherAH"), 0, "Shift: hidden with nothing held")
     eq(rowsOf(S, Mk, cfg, { shift = true }, "otherAH")[1]:find("^Blackwater|") ~= nil, true, "Shift held: the row")
     S = T.Gather({ itemID = 801, name = "No price there" }, nil, cfg, NOW)
     eq(S.otherAH, nil, "no price on the other AH: nothing")

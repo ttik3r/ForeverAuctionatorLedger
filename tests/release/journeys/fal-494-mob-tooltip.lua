@@ -1,6 +1,6 @@
--- Mob tooltips (FAL-494, FAL-377): hovering a mob you looted shows what a kill gave on average and its best drops; Shift
--- adds what skinning it gave. Players and mobs you never looted get no lines, and each line has its mode under Settings >
--- Tooltips > Mobs.
+-- Mob tooltips (FAL-494, FAL-377, FAL-545): hovering a mob you looted shows what a kill gave on average, its best drops and
+-- what skinning it gave (the Skinning line is On like the others, and waits for Shift when the player sets it so). Players
+-- and mobs you never looted get no lines, and each line has its mode under Settings > Tooltips > Mob and node tooltips.
 local DUST, ESSENCE, LEATHER = 10940, 10998, 2318
 local SKINNING = 8613
 local MERC = "Venture Co. Mercenary"
@@ -107,7 +107,7 @@ end
 
 return {
   name = "fal-494-mob-tooltip",
-  title = "A player hovers a mob they farmed and reads what a kill is worth and its best drops, holds Shift for what skinning gave, and turns the lines off",
+  title = "A player hovers a mob they farmed and reads what a kill is worth, its best drops and what skinning gave, sets Skinning to wait for Shift, and turns the lines off",
   covers = { "fal-494-mob-tooltip" },
   features = { "What gets counted" },
   boot = { pro = false, data = "empty" },
@@ -140,17 +140,13 @@ return {
     P.expect(dust and dust:find("75%", 1, true) and dust:find(money(mob.looted[DUST].value / 4), 1, true),
       "the dust dropped on 3 of 4 kills, its share of a kill right", dust or P.tooltip())
     P.expect(rowWith(P, C_Item.GetItemNameByID(ESSENCE)), "the essence is one of the best drops", P.tooltip())
-    P.expect(not rowWith(P, "Skinning"), "skinning waits for Shift", P.tooltip())
-    P.expect(rowWith(P, "Hold Shift for more"), "the hint names Shift", P.tooltip())
-
-    P.step("holding Shift over it adds what skinning gave")
-    P.press("hold Shift", P.PG.setMods, true, false, false)
-    P.event("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    P.step("with no key held the Skinning line is there too: what skinning a corpse gave and the best skins")
     local skin = rowWith(P, "Skinning")
-    P.expect(skin and skin:find("(1 skinned)", 1, true), "a Skinning row counts the corpses skinned", skin or P.tooltip())
+    P.expect(skin and skin:find("(1 skinned)", 1, true) and skin:find(money(mob.skins[LEATHER].value / mob.skinned), 1, true),
+      "a Skinning row with the value of a skinned corpse and the corpses skinned", skin or P.tooltip())
     local leather = rowWith(P, C_Item.GetItemNameByID(LEATHER))
     P.expect(leather and leather:find("100%", 1, true), "the leather came from every skinned corpse", leather or P.tooltip())
-    P.expect(not rowWith(P, "Hold Shift for more"), "nothing waits any more", P.tooltip())
+    P.expect(not rowWith(P, "Hold Shift for more"), "nothing waits for Shift: there is no more to show", P.tooltip())
 
     P.step("a player of the same name, and a mob never looted, get no Ledger lines")
     hoverMob(P, MERC, { shift = true, player = true })
@@ -158,16 +154,28 @@ return {
     hoverMob(P, "Defias Bandit", { shift = true })
     P.expect(not rowWith(P, "Ledger"), "no Ledger block on a mob never looted", P.tooltip())
 
-    P.step("Settings > Tooltips has the mob lines under Mobs, and Off takes them away")
+    P.step("Settings > Tooltips has the mob lines under Mob and node tooltips; Skinning set to Shift waits for the key")
     P.game("the mouse leaves the mob", function() GameTooltip:Hide() end)
     P.open("settings")
     local page = P.view().pages.settings
     P.click(page.rows.tooltips)
-    P.expect(page.tipLines.mobWorth and page.tipLines.mobMore, "a button for each mob line")
-    for _, key in ipairs({ "mobWorth", "mobMore" }) do
+    P.expect(page.tipLines.mobWorth and page.tipLines.mobMore and page.tipLines.mobSkin, "a button for each mob line")
+    if not reach(P, page, page.tipLines.mobSkin) then return end
+    P.eq(A.Tooltip.Config().lines.mobSkin, "always", "Skinning is On to begin with")
+    P.click(page.tipLines.mobSkin)
+    P.eq(A.Tooltip.Config().lines.mobSkin, "shift", "a click moves Skinning to Shift")
+    hoverMob(P, MERC)
+    P.expect(not rowWith(P, "Skinning"), "Skinning waits for Shift", P.tooltip())
+    P.expect(rowWith(P, "Hold Shift for more"), "the hint names Shift", P.tooltip())
+    hoverMob(P, MERC, { shift = true })
+    P.expect(rowWith(P, "Skinning"), "Shift shows Skinning", P.tooltip())
+    P.expect(not rowWith(P, "Hold Shift for more"), "nothing waits any more", P.tooltip())
+    P.step("Off takes the lines away")
+    P.game("the mouse leaves the mob", function() GameTooltip:Hide() end)
+    for _, key in ipairs({ "mobWorth", "mobMore", "mobSkin" }) do
       local b = page.tipLines[key]
       if not reach(P, page, b) then return end
-      if key == "mobWorth" then P.see("Mobs", "the lines sit under a Mobs heading") end
+      if key == "mobWorth" then P.see("Mob and node tooltips", "the lines sit under a Mob and node tooltips heading") end
       for _ = 1, 5 do
         if A.Tooltip.Config().lines[key] == "off" then break end
         P.click(b)

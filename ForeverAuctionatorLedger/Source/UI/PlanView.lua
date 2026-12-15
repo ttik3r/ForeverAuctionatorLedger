@@ -1,8 +1,8 @@
 -- The Plan page of Goblinomics (AHL-105, AHL-194): "I have this much gold, what do I do with it?" Mounted by the
 -- Goldmaking page as its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts, gear to disenchant and
--- vendor deals ranked by expected return on the gold and filled within the amount you type in Invest
--- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (2 days) or Week (7 days)
--- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
+-- vendor deals ranked by expected net per trade and filled within the amount you type in Invest
+-- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (each item's own window, 2 to 7 days)
+-- or Week (7 days for all) (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
 --   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
 --     actions whose expected net is less are left out) and, at the right end, the gold on hand and the (?) with the
@@ -67,9 +67,14 @@ function UI.CreatePlanView(parent, ctx, opts)
   local box = UI.MoneyBox(f, "0g", save("planInvest"))
   local minLabel = S.Label(f, A.L["Min profit"])
   local minBox = UI.MoneyBox(f, U.PlainMoney(P.DEFAULT_MIN_PROFIT), save("planMinProfit"))
-  local quick = S.Button(f, A.L["Quick (2d)"], 110, nil, function() view:SetHorizon("quick") end)
+  local quick = S.Button(f, A.L["Quick"], 110, nil, function() view:SetHorizon("quick") end)
   local week = S.Button(f, A.L["Week (7d)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
+  quick:HookScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_BOTTOM")
+    if tip then tip:Title(A.L["Quick"]):Line(A.L["Sells each item within 2 to 7 days, by how fast it sells."], nil, true):Show() end
+  end)
+  quick:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   S.FitWidth(week, 110)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
@@ -272,6 +277,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     dWhy:SetText(a.why or "")
     items[#items + 1] = { k = "text", fs = dWhat }
     items[#items + 1] = { k = "text", fs = dWhy }
+    if m.over then para(S.Color(m.over, "orange")) end
     -- prices
     if #m.prices > 0 then
       head(A.L["Prices"])
@@ -544,6 +550,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       { why.gold, A.L["%d over what is left"] }, { why.share, A.L["%d over a quarter of the amount on one item"] },
       { why.slots, A.L["%d with no bag space"] }, { res.hidden, A.L["%d hidden by filters"] },
       { minP and res.small, A.L["%d under Min profit %s"], minP and money(minP) },
+      { res.cheap, A.L["%d costing under %s"], money(P.MIN_COST) },
       { res.dropped, A.L["%d under %s return"], pct(P.MIN_RETURN) },
       { res.noData, A.L["%d with prices too thin or unsteady"] } }) do
       if (t[1] or 0) > 0 then reasons[#reasons + 1] = t[2]:format(t[1], t[3]) end
@@ -619,7 +626,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       if listMsg then rows = {}; self.rows = rows end
     else
       local back = T.gold + T.net
-      local label = P.HORIZONS[horizon].label
+      local label = P.WindowRange(res.steps, P.Hours(horizon))
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))

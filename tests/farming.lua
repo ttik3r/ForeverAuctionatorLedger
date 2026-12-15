@@ -183,6 +183,65 @@ return function(A, eq, fresh, NOW)
     near(wolf.value, 3 * price(1) + 4 * price(2), "the mob's value has both")
   end
 
+  -- ## nodes: the herb and ore nodes of the loot by name, over the gathers (one loot window each) that gave them
+  do
+    local function n(t, id, name, guid, gather, qty)
+      return rec(t, id, { source = "node", name = name, guid = guid, gather = gather or false, qty = qty })
+    end
+    local loot = {
+      n(1000, 1, "Peacebloom", "p1", "herb"), n(1001, 2, "Peacebloom", "p1", "herb"), -- one gather, two items
+      n(1010, 1, "Peacebloom", "p2", "herb", 2), -- the next node
+      n(1100, 1, "Peacebloom", "p1", "herb"), -- the same node again, past the join: a gather of its own
+      n(2000, 3, "Copper Vein", "c1", "ore"), n(2100, 3, "Copper Vein", "c2", "ore"), n(2101, 4, "Copper Vein", "c2", "ore"),
+      n(3000, 1, "Shoal", "s1", "fish"), -- a node of another gather kind
+      n(3100, 1, "Strange Weed", "w1", nil), -- no gather kind: not a gather
+      rec(3200, 1, { source = "mob", name = "Wolf", guid = "m1", gather = "skin" }), -- a skin is no node
+      rec(3300, 1, { source = "node", gather = "herb", guid = "x1" }), -- a node with no name
+    }
+    local nodes = F.Nodes(loot, { price = price })
+    eq(#nodes, 2, "two nodes: the herb and the ore")
+    local ore, herb = nodes[1], nodes[2]
+    eq(ore.name, "Copper Vein", "best a gather first"); eq(ore.kind, "ore", "its kind")
+    eq(ore.gathers, 2, "two gathers: the second has two items in one window")
+    near(ore.value, 1000 + 1000 + 7, "value"); near(ore.perGather, (2007) / 2, "per gather")
+    eq(ore.items[3].gathers, 2, "item 3 in both gathers"); eq(ore.items[3].qty, 2, "its quantity")
+    eq(ore.items[4].gathers, 1, "item 4 in one gather"); near(ore.items[4].value, 7, "item 4's value")
+    eq(herb.name, "Peacebloom", "the herb"); eq(herb.kind, "herb", "its kind")
+    eq(herb.gathers, 3, "three gathers: a two-item window, another node, the first node again")
+    near(herb.value, 100 + 50 + 200 + 100, "the value of all of them"); near(herb.perGather, 450 / 3, "per gather")
+    eq(herb.items[1].gathers, 3, "item 1 in every gather"); eq(herb.items[1].qty, 4, "its quantity: 1 + 2 + 1")
+    eq(herb.items[2].gathers, 1, "item 2 in one"); near(herb.items[2].value, 50, "item 2's value")
+    eq(F.Nodes({}, {}) ~= nil and #F.Nodes({}, {}), 0, "no loot, no nodes")
+    -- no price: the gathers still count
+    eq(F.Nodes(loot)[1].perGather, 0, "without a price a gather is worth nothing")
+    -- chat-only records (no GUID) of one place within the join are one gather, as Gathering counts them
+    local chat = F.Nodes({ rec(10, 1, { source = "node", name = "Peacebloom" }), rec(11, 2, { source = "node", name = "Peacebloom" }) }, { price = price })
+    eq(chat[1].gathers, 1, "one window")
+  end
+
+  -- ## your nodes: the same build as your mobs; a hover before the first build reads none
+  do
+    fresh(); local db = A.DB.Get()
+    db.loot = {}
+    for i = 1, 2 do
+      db.loot[#db.loot + 1] = { t = NOW - 100 + i, char = "A", itemID = 2589, qty = 1, source = "node", sourceName = "Peacebloom",
+        guid = "p" .. i, gather = "herb" }
+    end
+    A.Data.Changed()
+    local queue = {}
+    local realTimer, realCombat = C_Timer, InCombatLockdown
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    InCombatLockdown = function() return false end
+    local node, built = F.OwnNode(db, "Peacebloom", time())
+    eq(node, nil, "the first hover: nothing built yet"); eq(built, false, "and it says so"); eq(#queue, 1, "it asks for a build")
+    queue[1]()
+    node, built = F.OwnNode(db, "Peacebloom", time())
+    eq(node and node.gathers, 2, "the hover reads the build"); eq(built, true, "built")
+    node, built = F.OwnNode(db, "Briarthorn", time())
+    eq(node, nil, "a node never gathered"); eq(built, true, "is known not to be there")
+    C_Timer, InCombatLockdown = realTimer, realCombat
+  end
+
   -- ## your mobs: a hover reads the last build and asks for a new one; the build runs on the next frame, in combat
   -- after it
   do

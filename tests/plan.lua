@@ -44,7 +44,7 @@ return function(A, eq, fresh, NOW)
   }, ctx)
   eq(#buys, 2, "no-profit, stop-posting and unpriced buys left out"); eq(counts.noData, 1, "the one without trusted prices is counted")
   eq(buys[1].profit, (28500 - G) * 4, "buy profit = (resale after the 5% cut - price) x units")
-  near(buys[1].chance, 1, "a deep market sells every unit"); near(buys[1].net, buys[1].profit, "so the expected net is the profit")
+  near(buys[1].chance, 1, "a deep market sells every unit"); near(buys[1].net, buys[1].profit - P.TRADE_COST, "so the expected net is the profit less the cost of the trade")
   eq(buys[1].gold, 4 * G, "commodity cost"); eq(buys[1].cost, 4 * G, "cost")
   eq(buys[1].confidence, "medium", "confidence = the lower of trust and the market's")
   eq(buys[1].target.auctionID, 9, "buy targets the Sniper hit"); eq(buys[1].slots, 1, "a buy takes a slot")
@@ -65,7 +65,7 @@ return function(A, eq, fresh, NOW)
   local sold = DM.Sold(1, 2, 2, 0)
   near(dep[1].chance, sold / 2, "chance = the units expected to sell / the units")
   eq(dep[1].deposit, 2000, "deposit = per unit x units"); eq(dep[1].reposts, 2, "a 24 h post twice within 2 days")
-  near(dep[1].net, sold * 28500 - (2 - sold) * 1000 * 2 - 2 * G, "net = sold x resale - unsold x deposit x reposts - cost")
+  near(dep[1].net, sold * 28500 - (2 - sold) * 1000 * 2 - 2 * G - P.TRADE_COST, "net = sold x resale - unsold x deposit x reposts - cost - the trade")
   near(dep[1].ret, dep[1].net / (2 * G), "ret = net / cost")
   local held = P.FromBuys({ { itemID = 207, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
     { stop = {}, cut = 0.05, hours = 48, marketOf = function() return slow end, haveOf = function() return 1 end })
@@ -218,7 +218,7 @@ return function(A, eq, fresh, NOW)
     { key = "v4", itemID = 804, kind = "under", price = 0, vendor = 150, profit = 150 },
   })
   eq(#vs, 1, "use rows, stale and unpriced rows left out")
-  eq(vs[1].kind, "vendor", "vendor kind"); eq(vs[1].chance, 1, "a vendor always buys"); eq(vs[1].net, 50, "net = vendor price - price")
+  eq(vs[1].kind, "vendor", "vendor kind"); eq(vs[1].chance, 1, "a vendor always buys"); eq(vs[1].net, 50 - P.TRADE_COST, "net = vendor price - price - the trade")
   eq(vs[1].sale, nil, "no AH cut"); eq(vs[1].deposit, 0, "no deposit"); eq(vs[1].target.key, "v1", "targets the Vendor row")
   local manyV = {}
   for i = 1, P.VENDOR_LIMIT + 3 do manyV[i] = { key = "w" .. i, itemID = 900 + i, kind = "under", price = 100, vendor = 200, profit = 100 } end
@@ -300,8 +300,9 @@ return function(A, eq, fresh, NOW)
   eq(byId[701].why:find("not checked live", 1, true) ~= nil, true, "the why says it was not checked live")
   eq(byId[701].why:find("3h ago", 1, true) ~= nil, true, "and when Auctionator saw it"); eq(byId[702].why:find("today", 1, true) ~= nil, true, "or today")
   eq(byId[701].whyEn:find("not checked live", 1, true) ~= nil, true, "the English why too")
-  eq(byId[701].confidence, "medium", "a steady market: medium, never high without a live check")
+  eq(byId[701].confidence, "low", "a steady market too: a pick is a lead for a live scan, low confidence")
   eq(P.FromPicks({ pick(707) }, pctx)[1].confidence, "low", "an unsteady market stays low")
+  eq(byId[701].why:find("Lead", 1, true) ~= nil, true, "the why calls it a lead")
   local pdrop = {}
   eq(#P.FromPicks({ pick(709, 29000) }, { cut = 0.05, hours = 48, counts = pdrop, marketOf = function() return deep end }), 0, "no unit pays: left out")
   eq(pdrop.dropped, 1, "and counted")
@@ -341,6 +342,8 @@ return function(A, eq, fresh, NOW)
   local rich = market({ sell = 4 * G })
   local rm = { [731] = market({ sell = 6 * G }), [732] = rich, [733] = rich, [734] = rich, [735] = rich, [736] = rich,
     [737] = market({ flooded = true }), [738] = rich, [739] = rich }
+  local bigShare = P.BIG_SHARE
+  P.BIG_SHARE = 0 -- the cap itself here; the buy that may go over it is tested below (FAL-548)
   local why = P.Finish({ actions = {} }, { gold = 8 * G, cut = 0.05, hours = 48, minProfit = G, marketOf = function(id) return rm[id] end,
     picks = { pick(731, 24000), pick(732, 19000), pick(733, 19000), pick(734, 19000), pick(735, 19000), pick(736, 19000),
       pick(737), pick(738, 39000), pick(739, 30000) } })
@@ -360,6 +363,7 @@ return function(A, eq, fresh, NOW)
   local quarter = P.Build({ now = NOW, gold = 4 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } })
   eq(#quarter.steps, 0, "4g: over a quarter on the pick"); eq(quarter.rest[1] and quarter.rest[1].blocked, "share", "and says why")
   eq(#P.Build({ now = NOW, gold = 6 * G, cut = 0.05, hours = 48, marketOf = fm, picks = { pick(759, 15000) } }).steps, 1, "6g: the pick fits its quarter")
+  P.BIG_SHARE = bigShare
 
   -- ## Concentration: at most P.MAX_SHARE of the amount on one item
   local spread = P.Build({ now = NOW, gold = 10 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
@@ -368,6 +372,71 @@ return function(A, eq, fresh, NOW)
   local fits = P.Build({ now = NOW, gold = 20 * G, cut = 0, batch = 5, marketOf = sells(3 * G),
     crafts = { { recipeID = 27, itemID = 427, cost = G, canCraft = 0 } } })
   eq(#fits.steps, 1, "5g of a 20g amount is a quarter: funded")
+
+  -- ## FAL-548: the selling window of an item (P.Window), and the one buy that may go over the cap (P.Convinced)
+  do
+    eq(P.Window(market({ demand = 1 }), 48), 168, "1 sold a day (gear, a recipe): a week to sell")
+    eq(P.Window(market({ demand = 0.2 }), 48), 168, "slower still: never more than a week")
+    eq(P.Window(market({ demand = 2 }), 48), 96, "2 a day: the days the market takes 7 units, 4")
+    eq(P.Window(market({ demand = 3.5 }), 48), 48, "3.5 a day: 2 days")
+    eq(P.Window(market({ demand = 40 }), 48), 48, "bulk: 2 days, never less")
+    eq(P.Window(market({ demand = 40 }), 168), 168, "the Week setting is a week for every item")
+    eq(P.Window({ ok = true }, 48), 48, "no pace known: the setting's hours")
+    eq(P.WindowLabel(48), "2 days", "2 days"); eq(P.WindowLabel(168), "7 days", "7 days"); eq(P.WindowLabel(96), "4 days", "4 days")
+    eq(P.WindowRange({ { hours = 48 }, { hours = 48 }, {} }, 168), "2 days", "the summary names one window when the actions share it")
+    eq(P.WindowRange({ { hours = 168 }, { hours = 48 }, { hours = 96 } }, 48), "2-7 days", "and the range of a mix")
+    eq(P.WindowRange({ {} }, 168), "7 days", "no action with a window: the setting's")
+    -- the buy list reads each item's own window (m.hours, set where the market is built), the setting's hours without one
+    local wm, bm = market({ demand = 1 }), market({ demand = 40 })
+    wm.hours, bm.hours = 168, 48
+    local wins = { [861] = wm, [862] = bm, [863] = market({ demand = 1 }) }
+    local wb = P.FromBuys({ { itemID = 861, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 },
+      { itemID = 862, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 },
+      { itemID = 863, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
+      { stop = {}, cut = 0.05, hours = 48, marketOf = function(id) return wins[id] end, depositOf = function() return 1000 end })
+    eq(wb[1].hours .. "/" .. wb[2].hours .. "/" .. wb[3].hours, "168/48/48", "each buy carries its item's window; no m.hours: the setting's")
+    eq(wb[1].reposts, 7, "a 24 h post a day of its week"); eq(wb[2].reposts, 2, "and of its 2 days")
+    eq(wb[1].qty > wb[3].qty, true, "the week holds more units of the slow seller than 2 days do (" .. wb[1].qty .. " to " .. wb[3].qty .. ")")
+    near(wb[1].chance, DM.Sold(1, 7, wb[1].qty, 0) / wb[1].qty, "its chance is over its own week")
+    local pw = P.FromPicks({ pick(861, 2 * G), pick(862, 2 * G) }, { stop = {}, cut = 0.05, hours = 48, marketOf = function(id) return wins[id] end })
+    eq(pw[1].hours .. "/" .. pw[2].hours, "168/48", "picks too")
+    local cw = P.FromCrafts({ { recipeID = 7, itemID = 861, itemName = "Slow", cost = G, canCraft = 0 }, { recipeID = 8, itemID = 862, itemName = "Bulk", cost = G, canCraft = 0 } },
+      { stop = {}, cut = 0.05, hours = 48, batch = 5, marketOf = function(id) return wins[id] end })
+    eq(cw[1].hours .. "/" .. cw[2].hours, "168/48", "crafts too"); eq(cw[1].reposts, 7, "with the deposit of each day of the window")
+
+    -- a buy is convinced over the cap by its return, the gap between the price and the market's and a sure sale (its resale already weighs the price's volatility)
+    local function buyOf(o)
+      o = o or {}
+      local cost = o.cost or 26 * G
+      return { kind = o.kind or "buy", itemID = o.id or 1, gold = cost, cost = cost, slots = 1, profit = 0, net = o.net or cost * 0.35, ret = o.ret or 0.35,
+        chance = o.chance or 0.99, sale = o.sale or cost * 1.5, confidence = o.conf or "medium" }
+    end
+    eq(P.Convinced(buyOf()), true, "a 35% return, a resale 1.5 x the price, a sure sale")
+    eq(P.Convinced(buyOf({ ret = 0.2 })), false, "a return under P.BIG_RETURN is not")
+    eq(P.Convinced(buyOf({ sale = 26 * G * 1.2 })), false, "a resale under P.BIG_GAP x the price is not")
+    eq(P.Convinced(buyOf({ chance = 0.7 })), false, "a sale that may not happen is not")
+    eq(P.Convinced(buyOf({ kind = "craft" })), false, "a craft puts no gold on an item's resale: not")
+    eq(P.Convinced(buyOf({ kind = "de" })), false, "a disenchant has no next listing: not")
+    eq(P.Convinced(buyOf({ kind = "flips" })), true, "a flip is a buy to resell")
+    local cap = { gold = 100 * G, share = 25 * G, big = 50 * G }
+    local f = P.Fill({ buyOf({ id = 1 }), buyOf({ id = 2 }), buyOf({ id = 3, ret = 0.05 }), buyOf({ id = 4, cost = 60 * G }) }, cap)
+    eq(#f.steps, 1, "one over the cap"); eq(f.steps[1].itemID, 1, "the first in rank order that is convinced"); eq(f.steps[1].over, true, "marked, for the panel")
+    eq(f.rest[1].blocked .. f.rest[2].blocked .. f.rest[3].blocked, "shareshareshare", "the second convinced, the weak one and the one over half stay blocked")
+    eq(f.rest[1].over, nil, "only the one funded is marked")
+    local g = P.Fill({ buyOf({ id = 5 }) }, { gold = 100 * G, share = 25 * G })
+    eq(#g.steps, 0, "no caps.big: the cap holds"); eq(g.rest[1].blocked, "share", "as before")
+    local h = P.Fill({ buyOf({ id = 6, cost = 60 * G }), buyOf({ id = 7 }) }, { gold = 40 * G, share = 10 * G, big = 20 * G })
+    eq(h.rest[1].blocked, "gold", "over budget still comes first"); eq(h.rest[2].blocked, "share", "and 26g is over the 20g the exception allows")
+    -- through P.Build: a slow pick priced under its market, 6g of a 20g amount (a quarter is 5g)
+    local slowM = market({ demand = 1, sell = 10 * G }); slowM.hours = 168
+    local slowPlan = P.Build({ now = NOW, gold = 20 * G, cut = 0.05, hours = 48, marketOf = function() return slowM end,
+      picks = { pick(871, 6 * G), pick(872, 6 * G) } })
+    eq(#slowPlan.steps, 1, "the slow pick goes over its quarter"); eq(slowPlan.steps[1].over, true, "and says so"); eq(slowPlan.rest[1].blocked, "share", "the other one does not")
+    eq(slowPlan.caps.big, 10 * G, "half the amount at most"); eq(slowPlan.over == slowPlan.steps[1], true, "the result names it")
+    eq(P.Blocked(slowPlan), "share", "the rest is still over a quarter")
+    local tiny = P.Build({ now = NOW, gold = 10 * G, cut = 0.05, hours = 48, marketOf = function() return slowM end, picks = { pick(873, 6 * G) } })
+    eq(#tiny.steps, 0, "6g of 10g is over half the amount: no exception")
+  end
 
   -- ## Relist from mail
   fresh()
@@ -387,17 +456,73 @@ return function(A, eq, fresh, NOW)
   eq(#rl, 1, "only recent own expiries still in the mail"); eq(rl[1].itemID, 100, "relist item")
   eq(rl[1].qty, 3, "relist capped by the mail count")
 
-  -- ## Rank: no gold first, then net per gold, ties by net
-  local function act(kind, net, gold, slots, id, profit)
-    return { kind = kind, net = net, gold = gold, cost = gold, profit = profit or net, slots = slots or 1, itemID = id }
+  -- ## Rank: no gold first, then net per trade, ties by return
+  local function act(kind, net, gold, slots, id, profit, ret)
+    return { kind = kind, net = net, gold = gold, cost = gold, profit = profit or net, slots = slots or 1, itemID = id, ret = ret }
   end
   local r = P.Rank({ act("buy", 300, 100, 1, 1), act("buy", 200, 0, 1, 2), act("craft", 100, 10, 1, 3), act("buy", 500, 500, 1, 4),
     act("craft", 900, 0, 1, 5), act("buy", 300, 100, 1, 6) })
   local order = {}
   for _, a in ipairs(r) do order[#order + 1] = a.itemID end
-  eq(table.concat(order, ","), "5,2,3,1,6,4", "gold-free first by net, then net per gold (10 > 3 = 3 > 1), ties by item id")
-  r = P.Rank({ act("buy", 100, 100, 1, 1), act("buy", 200, 200, 1, 2) })
-  eq(r[1].itemID, 2, "same net per gold: the bigger net first")
+  eq(table.concat(order, ","), "5,2,4,1,6,3", "gold-free first by net, then the net of the trade (500 > 300 = 300 > 100), ties by item id")
+  r = P.Rank({ act("buy", 200, 400, 1, 1, nil, 0.5), act("buy", 200, 200, 1, 2, nil, 1) })
+  eq(r[1].itemID, 2, "same net per trade: the bigger return first")
+  -- FAL-547: a copper-dust listing with a huge return ranks under a buy that nets 3g
+  r = P.Rank({ act("buy", 1200, 5, 1, 1, nil, 240), act("buy", 3 * G, 3 * G, 1, 2, nil, 1), act("buy", 2 * G, 10 * G, 1, 3, nil, 0.2) })
+  eq(r[1].itemID, 2, "3g net on 3g ranks first, not the 5 copper at 24,000%"); eq(r[3].itemID, 1, "the dust listing ranks last")
+
+  -- ## FAL-547: a purchase costs a fixed trade, and one under the minimum cost is no trade at all
+  eq(P.TRADE_COST > 0 and P.MIN_COST > 0, true, "the trade cost and the minimum cost are set")
+  local tctx = { stop = {}, cut = 0.05, hours = 48, marketOf = function() return deep end }
+  local tb = P.FromBuys({ { itemID = 231, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, tctx)[1]
+  eq(tb.trade, P.TRADE_COST, "a buy carries the cost of the trade"); near(tb.net, tb.profit - P.TRADE_COST, "and its net is after it")
+  near(tb.ret, tb.net / tb.cost, "the return is that net over the cost")
+  eq(P.FromCrafts({ { recipeID = 31, itemID = 232, itemName = "Made", cost = G, canCraft = 9 } }, { stop = {}, cut = 0.05, batch = 4, marketOf = function() return deep end })[1].trade,
+    0, "a craft buys nothing to resell: no trade cost")
+  local dust = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return deep end,
+    buys = { { itemID = 233, unitPrice = 5, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 234, unitPrice = P.MIN_COST - 1, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 235, unitPrice = P.MIN_COST, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(dust.cheap, 2, "two purchases under the minimum cost are counted")
+  eq(#dust.actions, 1, "and left out"); eq(dust.actions[1].itemID, 235, "the one at the minimum cost stays")
+  eq(dust.dropped, 0, "they are not counted as an under-return drop")
+  local free = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, batch = 4, marketOf = function() return deep end,
+    crafts = { { recipeID = 32, itemID = 236, itemName = "Cheap craft", cost = 5, canCraft = 9 } } })
+  eq(free.cheap, 0, "a craft is not held to the minimum cost")
+  do
+    -- the price tiers of one commodity are one search and one buy: one trade, and the minimum cost on their sum
+    local tiers = P.FromBuys({ { itemID = 241, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 241, unitPrice = G + 100, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 241, unitPrice = G + 200, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 242, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, tctx)
+    local paidFor, onlyOne = 0, nil
+    for _, a in ipairs(tiers) do if a.itemID == 241 then paidFor = paidFor + a.trade else onlyOne = a.trade end end
+    eq(paidFor, P.TRADE_COST, "3 tiers of one commodity pay one trade, not three"); eq(onlyOne, P.TRADE_COST, "another item pays its own")
+    near(tiers[2].net, tiers[2].profit, "a later tier's net has no trade in it"); near(tiers[2].ret, tiers[2].net / tiers[2].cost, "nor its return")
+    local split = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return deep end,
+      buys = { { itemID = 243, unitPrice = 3000, qty = 1, units = 1, commodity = true, score = 30 },
+        { itemID = 243, unitPrice = 4000, qty = 1, units = 1, commodity = true, score = 30 },
+        { itemID = 244, unitPrice = 3000, qty = 1, units = 1, commodity = true, score = 30 } } })
+    eq(split.cheap, 1, "a 30s tier alone is under the minimum cost, counted once")
+    local kept = {}
+    for _, a in ipairs(split.actions) do kept[a.itemID] = (kept[a.itemID] or 0) + 1 end
+    eq(kept[243], 2, "a 30s tier and a 40s tier of one item make 70s: both stay"); eq(kept[244], nil, "the lone 30s is left out")
+    -- a hit left out under the minimum cost holds nothing against a vendor deal of its item
+    local held = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return deep end,
+      buys = { { itemID = 245, unitPrice = 3000, qty = 1, units = 1, commodity = true, score = 30 } },
+      vendor = { { key = "v", itemID = 245, kind = "under", price = 6000, vendor = 5 * G + 6000, profit = 5 * G } } })
+    eq(held.cheap, 1, "the lone cheap hit is counted")
+    eq(#held.actions == 1 and held.actions[1].kind, "vendor", "and the vendor deal of its item stands")
+  end
+  -- the trade eats a thin profit: 3g on a 10g purchase is under the return floor after the trade, though 30% before it
+  local thinM = market({ sell = 10 * G * 1.3 / 0.95 })
+  local thin = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return thinM end,
+    buys = { { itemID = 237, unitPrice = 10 * G, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(#thin.actions, 1, "a 30% profit on 10g still pays after the trade"); eq(thin.dropped, 0, "nothing dropped")
+  local thinM2 = market({ sell = 10 * G * 1.14 / 0.95 })
+  local thin2 = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return thinM2 end,
+    buys = { { itemID = 238, unitPrice = 10 * G, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(#thin2.actions, 0, "14% profit on 10g is under the 10% floor once the trade is paid"); eq(thin2.dropped, 1, "and counted as under the return")
 
   -- ## Fill: skip what does not fit, a cheaper later row still funds
   local f = P.Fill(P.Rank({ act("buy", 900, 500, 1, 1), act("buy", 450, 400, 1, 2), act("buy", 20, 100, 1, 3) }), { gold = 600 })
@@ -476,7 +601,8 @@ return function(A, eq, fresh, NOW)
   local LB = P.Build(lowBuy)
   eq(kindsOf(LB), "vendor", "High confidence: the vendor deal stands in for the hidden buy"); eq(LB.hidden, 1, "the buy is hidden")
   eq(LB.kinds.vendor, 1, "and the Vendor chip counts the vendor deal"); eq(LB.kinds.buy, nil, "the Buy chip counts none at that floor")
-  -- a Sniper hit the filters hide does not block the Recommended pick of its item (Medium+ hides the low-trust hit)
+  -- a Sniper hit the filters hide does not block the Recommended pick of its item (a pick is a lead: Medium+ hides it
+  -- too, with the low-trust hit)
   local hitAndPick = { now = NOW, gold = 1e9, slots = 99, cut = 0.05, hours = 48, marketOf = fm,
     buys = { { itemID = 711, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30, trustLevel = "low" } },
     picks = { pick(711) } }
@@ -484,8 +610,8 @@ return function(A, eq, fresh, NOW)
   eq(#HA.actions, 1, "no filter: one purchase of the item"); eq(HA.actions[1].source, "sniper", "the hit")
   hitAndPick.filters = P.Filters({ planRisk = "medium" })
   local HB = P.Build(hitAndPick)
-  eq(#HB.actions, 1, "Medium+: the low-trust hit is hidden"); eq(HB.actions[1].source, "picks", "and the pick of the item shows")
-  eq(HB.hidden, 1, "one hidden"); eq(HB.kinds.buy, 1, "the Buy chip counts the pick")
+  eq(#HB.actions, 0, "Medium+: the low-trust hit and the lead of the item are both hidden")
+  eq(HB.hidden, 2, "two hidden"); eq(HB.kinds.buy, nil, "the Buy chip counts none")
 
   -- ## Cooldowns (FAL-455): a ready cooldown of a known recipe with a profit is a craft of its best recipe on that character
   do
@@ -683,11 +809,11 @@ return function(A, eq, fresh, NOW)
     eq(#other.actions, 1, "a stock that resells at the faction AH does not queue ahead of a flip selling at Blackwater")
   end
 
-  -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, 1 sold a day)
+  -- ## Through P.Refresh: DealMath.Quality's market of each item (a steady 3g, 20 listed, listings dropping by 1 / MARKET_SHARE units a day, of which MARKET_SHARE are read as sales: 1 a day)
   fresh()
   local db, char = A.DB.Get(), A.Util.Char()
   local quality, steady = DM.Quality, { ok = true, days = 14, price = 3 * G, safe = 3 * G, sigma = 0, current = 3 * G + 1, age = 0,
-    volume = 20, listed = 0, demand = 1 }
+    volume = 20, listed = 0, demand = 1 / DM.MARKET_SHARE }
   DM.Quality = function(key) return key == "999" and { ok = true, days = 14, safe = 3 * G, sigma = 0, current = 3 * G + 1, age = 0, volume = 20 } or steady end
   local function plan(settings)
     for k, v in pairs(settings) do db.settings[k] = v end
@@ -698,10 +824,17 @@ return function(A, eq, fresh, NOW)
   local q = plan({ planHorizon = nil })
   local wk = plan({ planHorizon = "week" })
   eq(wk.horizon, "week", "the result names its horizon"); eq(q.horizon, "quick", "quick by default")
-  eq(q.actions[1].qty, 2, "1 sold a day: 2 crafts pay within 2 days")
-  eq(wk.actions[1].qty > q.actions[1].qty, true, "a week sells more crafts (" .. q.actions[1].qty .. " to " .. wk.actions[1].qty .. ")")
-  eq(wk.actions[1].chance > q.actions[1].chance, true, "each at a better chance")
-  eq(wk.actions[1].net > q.actions[1].net, true, "so the expected net is higher")
+  eq(q.actions[1].hours, 168, "1 sold a day: Quick gives the item a week to sell (FAL-548)")
+  eq(q.actions[1].qty > 2, true, "so more than the 2 crafts that pay within 2 days"); eq(q.actions[1].qty, wk.actions[1].qty, "as many as Week does")
+  eq(q.actions[1].net, wk.actions[1].net, "at the same expected net")
+  -- 10 sold a day: Quick keeps 2 days; Week still takes a week
+  steady.demand = 10 / DM.MARKET_SHARE; A.Data.Changed()
+  db.settings.planHorizon = nil
+  local qb = plan({ planHorizon = nil })
+  local wkb = plan({ planHorizon = "week" })
+  eq(qb.actions[1].hours, 48, "a bulk item: 2 days under Quick"); eq(wkb.actions[1].hours, 168, "and a week under Week")
+  eq(wkb.actions[1].reposts, 7, "its deposit counts each day of that week"); eq(qb.actions[1].reposts, 2, "and of its 2 days")
+  steady.demand = 1 / DM.MARKET_SHARE; A.Data.Changed()
   db.settings.planHorizon = nil
 
   -- ## The amount: typed invest vs all the gold on hand
@@ -709,7 +842,7 @@ return function(A, eq, fresh, NOW)
   eq(rv.amount, 5000000, "default amount = all the gold on hand"); eq(rv.caps.gold, 5000000, "and it is the gold cap")
   local iv = plan({ planInvest = 300 })
   eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "the craft materials do not fit 300"); eq(#iv.rest, 1, "so it is over budget")
-  eq(iv.cheapest, 2 * G, "cheapest unfunded cost")
+  eq(iv.cheapest, q.actions[1].gold, "cheapest unfunded cost: the materials of the crafts of its week")
   db.settings.planInvest = nil
 
   -- ## Filters in P.Refresh (FAL-443): read from the settings on every refresh, with no new prices
@@ -743,12 +876,15 @@ return function(A, eq, fresh, NOW)
   end
   A.Data.Changed()
   local inp = P.Inputs(db, NOW, { char = char })
-  eq(inp.marketOf(302).demand, 1, "the market's pace when it is faster than yours")
+  near(inp.marketOf(302).demand, 1, "the market's pace (its drops times MARKET_SHARE) when it is faster than yours")
+  near(inp.marketOf(301).demand, 1, "the same for an item with no posting of yours")
+  near(P.UnitChance(inp.marketOf(301), 1, 48), DM.Marginal(1, 2, 1, 0), "the Plan's chance for one unit in 2 days runs on the discounted pace")
+  eq(P.UnitChance(inp.marketOf(301), 1, 48) < DM.Marginal(1 / DM.MARKET_SHARE, 2, 1, 0), true, "not on every drop of the listings")
   eq(inp.marketOf(302).own ~= nil, true, "your own sell chance of an item you sold")
   eq(inp.marketOf(301).own, nil, "no posting of yours: no own chance (no made-up prior)")
   near(DM.Market(DM.Quality("999"), inp.marketOf(302).own).demand, 3 / A.SellChance.WINDOW_DAYS, "no market pace: your own")
   eq(inp.marketOf(999).reason, "noDemand", "no pace at all: no demand known"); eq(inp.marketOf(999).ok, false, "so no deal")
-  eq(P.Inputs(db, NOW, { char = char, demandMult = 2 }).marketOf(302).demand, 2, "an event's multiplier scales the demand")
+  near(P.Inputs(db, NOW, { char = char, demandMult = 2 }).marketOf(302).demand, 2, "an event's multiplier scales the demand")
   eq((inp.depositOf(302) or 0) > 0, true, "your own deposit of the item prices the risk")
   DM.Quality = quality
 
@@ -834,14 +970,14 @@ return function(A, eq, fresh, NOW)
   eq(seen[6], nil, "never scanned: unknown"); eq(seen[7], 30, "seconds since the sighting")
   DM.Quality = function() return steady end -- restored below
   local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
-    picks = function() return { { itemID = 762, itemName = "Pick", current = G } } end })
+    picks = function() return { { itemID = 762, itemName = "Pick", current = 6000 } } end })
   local got
   for _, a in ipairs(picked.actions) do if a.itemID == 762 then got = a end end
   eq(got ~= nil and got.source, "picks", "Refresh reads the picks into the plan"); eq(got and got.seen, 0, "with when Auctionator saw them")
   local function refreshAt(invest, extra)
     db.settings.planInvest = invest
     local res = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
-      picks = function() return { { itemID = 762, itemName = "Pick", current = G }, { itemID = 764, itemName = "Gone", current = G } } end,
+      picks = function() return { { itemID = 762, itemName = "Pick", current = 6000 }, { itemID = 764, itemName = "Gone", current = 6000 } } end,
       searched = extra })
     db.settings.planInvest = nil
     local n = 0

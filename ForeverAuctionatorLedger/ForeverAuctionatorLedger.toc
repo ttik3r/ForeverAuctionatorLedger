@@ -39,6 +39,7 @@ Source/Data/Crates.lua
 Source/Data/WorldEvents.lua
 Source/Data/Writs.lua
 Source/Data/NoDisenchant.lua
+Source/Ledger/Versions.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
@@ -86,6 +87,7 @@ Source/Ledger/Chime.lua
 Source/Ledger/BagSlots.lua
 Source/Ledger/UndercutScan.lua
 Source/Ledger/MassBuy.lua
+Source/Ledger/ItemPick.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
 Source/Ledger/WorldEvents.lua
@@ -140,6 +142,7 @@ Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
 Source/UI/Skin.lua
+Source/UI/ItemSuggest.lua
 Source/UI/BugReport.lua
 Source/UI/Lists.lua
 Source/UI/ToolFooter.lua
@@ -188,6 +191,7 @@ Source/UI/MailHelper.lua
 Source/UI/DEHelper.lua
 Source/UI/ShoppingList.lua
 Source/UI/Tooltip.lua
+Source/UI/TooltipPreview.lua
 Source/UI/MailToast.lua
 Source/UI/AlertCard.lua
 Source/UI/SettingsPage.lua

@@ -43,12 +43,24 @@ local function feedData(P)
     for _, inv in pairs(db.inv) do
       for _, where in ipairs({ "bags", "bank", "mail" }) do if inv[where] then inv[where][12360] = nil end end
     end
+    -- Mooncloth sells fast: 35 a day leave its listings, of which DealMath reads 40% as sales (its listings fell by
+    -- that much the days before, in Auctionator's history and in the add-on's own candles)
+    local D, drop = PG.data, math.floor(35 / A.DealMath.MARKET_SHARE)
+    local old, h = D.hist["14342"], {}
+    for i, e in ipairs(old) do h[i] = { rawDay = e.rawDay, minSeen = e.minSeen, maxSeen = e.maxSeen, available = 84 + drop * (#old - i) } end
+    D.hist["14342"] = h
+    Auctionator.Database.db["14342"] = { m = D.cur["14342"] } -- the mock answers from its history, not from the stored entry
+    local mday = A.Market.DayOf(now, A.Market.Day0())
+    for day, c in pairs(db.candles["14342"] or {}) do c.a = 84 + drop * (mday - day) end
+    A.History.Bump()
     -- the flip
     local days = db.candlesBW[FLIP]
     local today = A.Market.DayOf(now, A.Market.Day0())
     local home = days[today].c
     local hist = {}
-    for ago = 14, 0, -1 do hist[today - ago] = { c = home * 3, a = 40 - 2 * (14 - ago), n = 4 } end
+    -- listings falling to 12: the market takes 2 a day, which is 5 a day off the listings (DealMath reads 40% of them)
+    local drop = math.floor(2 / A.DealMath.MARKET_SHARE + 0.5)
+    for ago = 14, 0, -1 do hist[today - ago] = { c = home * 3, a = 12 + drop * ago, n = 4 } end
     db.candlesBW[FLIP] = hist
     -- the crate: a recipe that costs 10 Merchant's Favor, priced far above the fill
     A.RecipeSources.RecordSeen(db, RECIPE, 1234, { name = "Favor Vendor", zone = "Town", currency = "Merchant's Favor", amount = 10 }, now)
@@ -117,7 +129,7 @@ return {
     P.eq(facts("craft"), 4, "a Craft names the profit per craft, the materials, its record and the market pace")
     P.expect(plain(P, by.craft.whyEn):find("market takes .* a day, you have %d+"), "the market pace: " .. by.craft.whyEn)
     P.eq(facts("buy"), 4, "a Buy names the scan, that it is not checked live, the resale and the pace")
-    P.expect(plain(P, by.buy.whyEn):find("^Auctionator scan today · not checked live · resells net .- · .- a day of %d+ listed$"), "a Buy's reason: " .. by.buy.whyEn)
+    P.expect(plain(P, by.buy.whyEn):find("^Lead from Auctionator's scan today · not checked live, run Scan first · resells net .- · .- a day of %d+ listed$"), "a Buy's reason: " .. by.buy.whyEn)
     P.expect(plain(P, by.de.whyEn):find("^Materials net .- %(.-%) · needs Enchanting %d+, you have %d+$"), "a Disenchant's reason: " .. by.de.whyEn)
     P.expect(plain(P, by.flips.whyEn):find("buy at faction AH, resell at Blackwater, net .- · trust %a+ %d+"), "a Flip's reason names the two houses and its trust: " .. by.flips.whyEn)
     P.expect(plain(P, by.cooldown.whyEn):find("^Cooldown ready on %a+%-?%a*: %+"), "a Cooldown's reason starts with the character: " .. by.cooldown.whyEn)

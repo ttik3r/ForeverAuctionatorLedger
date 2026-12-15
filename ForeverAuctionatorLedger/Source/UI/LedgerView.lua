@@ -29,7 +29,7 @@ local PAGES = {
   { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage", modes = { ledger = true, gob = true } },
   { key = "farming", name = "farming", label = L["Farming"], make = "CreateFarmingPage", modes = { ledger = true } },
   { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
-  { key = "helpers", name = "helpers", label = L["Helpers"], make = "CreateHelpersPage", modes = { ledger = true } },
+  { key = "helpers", name = "helpers", label = L["Services"], make = "CreateHelpersPage", modes = { ledger = true } },
   { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },
   { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage", modes = { ledger = true, gob = true } },
@@ -246,7 +246,7 @@ function UI.CreateLedgerView(parent, opts)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
     tip:Title("Goblinomics")
-    tip:Line(L["Adds the Goblinomics tools, and tool tabs and price advice on the AH panel.\nYour records stay the same."], nil, true)
+    tip:Line(L["Adds the Goblinomics tools, and tool tabs on the AH panel.\nYour records stay the same."], nil, true)
     tip:Hint("click", L["switch, or /fal pro on|off"]):Show()
   end)
   gob:SetScript("OnLeave", function(self)
@@ -405,7 +405,7 @@ function UI.CreateLedgerView(parent, opts)
       local db = A.DB.ready and A.DB.Get()
       local n = db and A.Shopping.Count(db) or 0
       local total = db and A.Shopping.TotalQty(db) or 0
-      tip:Title(L["Ledger Shopping list"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
+      tip:Title(L["Ledger Shopping List"]):Line(n == 0 and L["The list is empty"] or n == 1 and L["1 item on the list"] or L["%d items on the list"]:format(n), "white")
       if total ~= n then tip:Line(L["%d to buy in all"]:format(total), "white") end
       tip:Hint("click", L["open it, or /fal shopping"]):Show()
     end

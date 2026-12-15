@@ -19,7 +19,7 @@ local MODES = {
     bullets = { L["What you sold, bought, posted and lost"], L["Gold from mail"], L["Profit per item"] },
     tabs = { L["Ledger"], L["Activity"], L["Market"], L["Stats"] } },
   { pro = true, title = "Goblinomics", desc = L["The Ledger plus gold-making tools."],
-    bullets = { L["Price advice for what you post"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
+    bullets = { L["Tool tabs on the AH panel"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
     tabs = { L["Ledger"], L["Plan"], L["Market"], L["Activity"], L["Sniper"], L["Crafts..."] } },
 }
 local QUESTIONS = { L["Who sells on the AH?"], L["Who disenchants?"] }
@@ -449,7 +449,7 @@ function UI.CreateSetupPage(parent, ctx)
 
   local function layoutAddons()
     local found = A.History.Available()
-    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and Auctionator lists."],
+    addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and Auctionator Lists."],
       status = found and L["Found"] or L["Not installed"], tone = found and "good" or "bad" })
     local bag = bagName()
     addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],

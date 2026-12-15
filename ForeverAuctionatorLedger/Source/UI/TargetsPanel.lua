@@ -176,10 +176,10 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
       tip = S.TipOn(tip)
       tip:Line(" ")
       tip:Data(L["On \"%s\""]:format(T.LIST_NAME), T.Status(r))
-      local how = r.kind == "craft" and L["Its materials go on the Auctionator list while the craft profits."]
+      local how = r.kind == "craft" and L["Its materials go on the Auctionator List while the craft profits."]
         or r.kind == "cap" and L["No target of its own: the Sniper buys up to the default target."]
         or r.ended and L["The set has ended: move its day (Edit set) to use it again."]
-        or L["The units short go on the Auctionator list."]
+        or L["The units short go on the Auctionator List."]
       tip:Line(how, nil, true)
       tip:Hint("click", r.kind == "cap" and L["give it a target of its own"] or L["change the target (0 removes it)"])
     end })
@@ -191,7 +191,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   note:SetWordWrap(true)
   note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 8)
   note:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 8)
-  note:SetText(L["What you're short goes on the Auctionator list \"%s\".\nCrafts add their materials while they profit.\nDefault target rows: the Sniper's limit for items with no target."]:format(T.LIST_NAME))
+  note:SetText(L["What you're short goes on the Auctionator List \"%s\".\nCrafts add their materials while they profit.\nDefault target rows: the Sniper's limit for items with no target."]:format(T.LIST_NAME))
   p.note = note
   list.frame:SetPoint("BOTTOM", note, "TOP", 0, 8)
 

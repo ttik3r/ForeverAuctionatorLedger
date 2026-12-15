@@ -51,7 +51,7 @@ local function create()
         root:CreateTitle("Forever Auctionator Ledger")
         root:CreateButton(L["Ledger"], function() UI.Toggle() end)
         root:CreateButton(L["Disenchant helper"], function() UI.OpenDisenchant() end)
-        if A.Modules.On("shopping") then root:CreateButton(L["Ledger Shopping list"], function() UI.OpenShopping() end) end
+        if A.Modules.On("shopping") then root:CreateButton(L["Ledger Shopping List"], function() UI.OpenShopping() end) end
         for _, h in ipairs(UI.Helpers.Shown()) do -- each helper's own window (UI/Helpers.lua)
           root:CreateButton(h.label, function() UI.OpenHelperWindow(h.key) end)
         end

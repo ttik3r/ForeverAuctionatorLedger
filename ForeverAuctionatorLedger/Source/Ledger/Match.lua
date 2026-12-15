@@ -33,9 +33,17 @@ local function hoursOf(p)
   return (A.Query and A.Query.DURATION_HOURS or HOURS)[p.duration]
 end
 
--- By id when both sides know one, else by name.
+-- By id when both sides know one, else by name. Each random-suffix version of gear is an item of its own (FAL-540) and
+-- its name tells it ("Boots of the Owl"), so with ids alike the names must be alike too when the posting has a name of
+-- its own. A posting imported from Auctionator keeps only the item's own name, not its version: it stays open to every
+-- version.
 local function sameItem(p, itemName, itemID)
-  if itemID and p.itemID then return p.itemID == itemID end
+  if itemID and p.itemID then
+    if p.itemID ~= itemID then return false end
+    if p.state == "imported" and not p.link then return true end
+    local name = p.itemName or (p.link and A.Util.NameFromLink(p.link))
+    return not (name and itemName) or name == itemName
+  end
   return postingName(p) == itemName
 end
 

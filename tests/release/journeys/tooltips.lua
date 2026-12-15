@@ -113,13 +113,16 @@ return {
     run = function(P)
       local PG = P.PG
       local win
+      local cfg = P.A.Tooltip.Config()
+      cfg.lines.market, cfg.lines.rate, cfg.lines.postHint, cfg.lines.owned = "always", "always", "shift", "shift" -- the lines this journey watches
+      cfg.lastTrades = true
       P.step("open the profession window and hover the crafted item")
       P.game("the game opens the profession window, whose crafted item icon redraws its tooltip every frame", function() win = professionWindow(P) end)
       P.hover(win.icon)
       P.wait(1)
       P.see("Major Healing Potion", "the tooltip names the crafted item")
       blockIsThere(P, POTION, "after the first frames")
-      P.expect(count(P, "Hold Shift for more") == 1, "without Shift the block says how to see more", P.tooltip())
+      P.expect(count(P, "Hold Shift/Alt for more") == 1, "without Shift the block says how to see more", P.tooltip())
       P.expect(count(P, "Post near") == 0, "the Shift lines wait for Shift", P.tooltip())
       P.look("profession tooltip", { GameTooltip })
 
@@ -134,7 +137,7 @@ return {
       blockIsThere(P, POTION, "with Shift held", true)
       P.expect(count(P, "Post near") == 1, "the Post near line shows while Shift is held", P.tooltip())
       P.expect(count(P, "Owned") == 1, "the Owned line shows while Shift is held", P.tooltip())
-      P.expect(count(P, "Hold Shift for more") == 0, "the hint to hold Shift goes while Shift is held", P.tooltip())
+      P.expect(count(P, "Hold Alt for more") == 1 and count(P, "Hold Shift") == 0, "the hint to hold Shift goes while Shift is held, leaving Alt", P.tooltip())
       P.look("profession tooltip with Shift", { GameTooltip })
       P.wait(10)
       blockIsThere(P, POTION, "with Shift held for many frames", true)

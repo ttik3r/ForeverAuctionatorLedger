@@ -100,6 +100,10 @@ local function listedFalling(start, perDay, n)
   for i = 1, n do t[i] = start - perDay * (i - 1) end
   return t
 end
+-- The units a day to drop off the listings for the market to take `sold` a day: DealMath reads MARKET_SHARE of the
+-- drops as sales, the rest as expirations and cancels (FAL-549). listedFalling(end + 13 x drops, drops, 14) ends at
+-- `end` units listed, whatever the rate.
+local function drops(P, sold) return math.floor(sold / P.A.DealMath.MARKET_SHARE + 0.5) end
 -- A screen text on one line.
 local function oneLine(s) return (s:gsub("%s+", " ")) end
 -- The number in front of a phrase in the text ("3 with prices too unsteady to trust" for "with prices too unsteady"), 0 when absent.
@@ -152,7 +156,7 @@ return {
   {
     name = "goblinomics-plan",
     title = "A Goblinomics player reads the Plan: invest, horizon, a row's reason, and where it points",
-    covers = {},
+    covers = { "fal-548-quick-label" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -163,9 +167,12 @@ return {
       P.eq(A.DB.Get().settings.goldTab, "plan", "the Plan tab is remembered as the tool")
       local why = oneLine(P.hover("(?)") or "")
       P.expect(why:find("Buys, crafts, cooldowns, crates, disenchants and vendor deals.", 1, true), "the (?) says what the Plan holds", why)
-      P.expect(why:find("Best return per gold first, until your amount is used.", 1, true), "the (?) says the Plan is ranked by return on the gold you invest", why)
+      P.expect(why:find("Best net per trade first, until your amount is used.", 1, true), "the (?) says the Plan is ranked by the net of each trade", why)
       P.unhover()
-      P.see("Quick (2d)")
+      P.see("Quick")
+      local quickTip = oneLine(P.hover("Quick") or "")
+      P.expect(quickTip:find("Sells each item within 2 to 7 days, by how fast it sells.", 1, true), "Quick says its window per item", quickTip)
+      P.unhover()
       P.see("Week (7d)")
       P.look("plan")
 
@@ -188,7 +195,7 @@ return {
       P.eq(A.DB.Get().settings.planHorizon, "week", "Week is saved as the horizon")
       P.expect(P.text() ~= quickText, "the summary changes with the horizon")
       P.see("back within 7 days")
-      P.click("Quick (2d)")
+      P.click("Quick")
       P.see("back within 2 days")
       P.type(dp.planView.box.edit or dp.planView.box, "5g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 50000, "an Invest of 5g is saved in copper")
@@ -246,7 +253,7 @@ return {
       P.expect(#rows0 > rowsDefault, "with no minimum the actions under 1g come back")
       local MIN = 30000 -- 3g: a few actions make more, most make less
       local under = 0
-      for _, r in ipairs(rows0) do if r.profit < MIN then under = under + 1 end end
+      for _, r in ipairs(rows0) do if r.net < MIN then under = under + 1 end end
       if not P.expect(under > 0 and under < #rows0, "the Plan has actions on both sides of 3g (" .. under .. " of " .. #rows0 .. " under it)") then return end
       P.look("plan without a minimum")
 
@@ -256,7 +263,7 @@ return {
       local rows1 = planRows(pv)
       P.eq(#rows1, #rows0 - under, "only the actions under the minimum leave the plan")
       for _, r in ipairs(rows1) do
-        P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
+        P.expect(r.net >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
       -- the note counts every action the minimum left out, some of which have no row (FAL-364)
       P.see(pv.result.small .. " under Min profit 3", "the note counts what the minimum left out")
@@ -291,14 +298,14 @@ return {
   },
   {
     name = "goblinomics-sniper-recommended-deals",
-    title = "Sniper Deals offers a dip only when its prices can back it: thin, unsteady, old and flooded ones stay out",
-    covers = { "fal-343-plan-deals" },
+    title = "Sniper Deals offers a dip only when its prices can back it: thin, unsteady, old, flooded and already-settled ones stay out",
+    covers = { "fal-343-plan-deals", "fal-546-fresh-dip" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local DAYS = 14
-      local ID = { good = 7077, thin = 7075, unsteady = 11370, old = 14256, flood = 7081, fell = 12363 }
+      local ID = { good = 7077, thin = 7075, unsteady = 11370, old = 14256, flood = 7081, fell = 12363, settled = 7068 }
       local function shownPicks()
         local out = {}
         for _, c in ipairs(P.all({ kind = "Button", within = sniperPage(P).plist.frame })) do
@@ -325,6 +332,7 @@ return {
         stale = countBefore(before, "not seen today"),
         short = countBefore(before, "with under 3 days"),
         flooded = countBefore(before, "cheap only because"),
+        settled = countBefore(before, "already as cheap yesterday"),
       }
 
       P.step("Auctionator sees one real dip and five lookalikes")
@@ -348,6 +356,10 @@ return {
       local fell = {}
       for i = 1, DAYS do fell[i] = i <= 8 and 150000 or 75000 end
       auctionatorPrices(P, ID.fell, { recorded = true, lows = fell, listed = listedFalling(100, 2, DAYS) })
+      -- fell to 15k yesterday and was still there today: the second scan at that level, the new price (FAL-546)
+      local settled = steadyLows(28000, DAYS)
+      settled[DAYS - 1], settled[DAYS] = 15000, 15000
+      auctionatorPrices(P, ID.settled, { lows = settled, listed = listedFalling(100, 2, DAYS) })
       auctionatorScanned(P)
       lookAgain()
 
@@ -375,20 +387,21 @@ return {
       P.eq(countBefore(after, "not seen today"), base.stale + 1, "the page counts the item Auctionator has not seen today")
       P.eq(countBefore(after, "with under 3 days"), base.short + 1, "the page counts the item with too few days of prices")
       P.eq(countBefore(after, "cheap only because"), base.flooded + 1, "the page counts the dip that is only a flood of listings")
+      P.eq(countBefore(after, "already as cheap yesterday"), base.settled + 1, "the page counts the low that already held yesterday")
       P.look("recommended with no deal")
     end,
   },
   {
     name = "goblinomics-plan-deals",
-    title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, and caps one item at a quarter",
-    covers = { "fal-343-plan-deals" },
+    title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, gives each item its own window, and caps one item at a quarter bar one sure buy",
+    covers = { "fal-343-plan-deals", "fal-549-market-demand", "fal-547-plan-rank-per-trade", "fal-548-plan-selling-window" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local DAYS = 14
       local ID = { fast = 7081, slow = 7077, thin = 7075, unsteady = 11370, flood = 7068, cheap = 12208 }
-      local DEMAND = { [ID.fast] = 6, [ID.slow] = 2 } -- units a day the listings lose, as seeded below
+      local DEMAND = { [ID.fast] = 6, [ID.slow] = 2 } -- units a day the market takes, as seeded below (drops(P, n) a day off the listings)
       local names = { [ID.fast] = "Breath of Wind", [ID.slow] = "Heart of Fire", [ID.thin] = "Core of Earth",
         [ID.unsteady] = "Dark Iron Ore", [ID.flood] = "Elemental Fire", [ID.cheap] = "Tender Wolf Meat" }
       local function planRows(pv)
@@ -420,8 +433,8 @@ return {
 
       P.step("Auctionator holds prices for six items on the player's list")
       -- both good items sit far under their usual price today
-      auctionatorPrices(P, ID.fast, { lows = dipToday(22000, DAYS, 11000), listed = listedFalling(200, 6, DAYS) })
-      auctionatorPrices(P, ID.slow, { lows = dipToday(28000, DAYS, 15000), listed = listedFalling(100, 2, DAYS) })
+      auctionatorPrices(P, ID.fast, { lows = dipToday(22000, DAYS, 11000), listed = listedFalling(122 + 13 * drops(P, 6), drops(P, 6), DAYS) })
+      auctionatorPrices(P, ID.slow, { lows = dipToday(28000, DAYS, 15000), listed = listedFalling(74 + 13 * drops(P, 2), drops(P, 2), DAYS) })
       -- only two days of prices
       auctionatorPrices(P, ID.thin, { lows = { 25000, 25500 }, listed = { 100, 96 } })
       -- the daily low swings between 20k and 60k
@@ -481,25 +494,36 @@ return {
       P.step("Quick: the Plan buys what the market takes and leaves the rest out")
       P.open("plan")
       local pv = sniperPage(P).planView
-      P.click("Quick (2d)")
+      P.click("Quick")
       local rows = planRows(pv)
       P.expect(#rows > 0, "the Plan has a row to buy")
       for _, r in ipairs(rows) do
-        P.expect(r.itemID == ID.fast, "the Plan buys " .. tostring(r.itemName) .. ", not only the item the market takes fast")
+        P.expect(r.itemID == ID.fast or r.itemID == ID.slow, "the Plan buys " .. tostring(r.itemName) .. ", only what the market takes")
         P.expect(r.net >= 10000, "a row under 1g stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
+      -- FAL-548: each item sells within the days its market needs: 2 days for the one that sells 6 a day, 4 for 2 a day
       local quick = unitsOf(rows, ID.fast)
       P.expect(quick > 0 and quick <= DEMAND[ID.fast] * 2,
         "the Plan buys at most what sells in 2 days: " .. quick .. " against " .. DEMAND[ID.fast] * 2 .. " a day-pair")
+      -- FAL-549: its listings lose drops(6) a day, and the Plan counts only 40% of them as sales: 6 a day, not 15
+      for _, r in ipairs(rows) do
+        if r.itemID == ID.fast then
+          P.expect(math.abs(r.demand - DEMAND[ID.fast]) < 0.5, "the market takes " .. tostring(r.demand) .. " a day, " .. DEMAND[ID.fast] .. " of the " .. drops(P, DEMAND[ID.fast]) .. " listings that drop")
+        end
+      end
       P.expect(quick < firstListing[ID.fast].qty, "the Plan does not take the whole cheapest listing (" .. quick .. " of " .. firstListing[ID.fast].qty .. ")")
-      P.eq(unitsOf(rows, ID.slow), 0, "Heart of Fire stays out: two units make under 1g")
-      P.eq(unitsOf(rows, ID.cheap), 0, "Tender Wolf Meat stays out: the whole action makes under 1g")
+      local slowQuick = unitsOf(rows, ID.slow)
+      P.expect(slowQuick > 0 and slowQuick <= DEMAND[ID.slow] * 4,
+        "Heart of Fire sells 2 a day, so it gets 4 days: " .. slowQuick .. " bought against " .. DEMAND[ID.slow] * 4)
+      P.see("back within 2-4 days", "the summary names the two windows")
+      P.eq(unitsOf(rows, ID.cheap), 0, "Tender Wolf Meat stays out: the whole action costs under the minimum item cost")
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
       P.see("3 with prices too thin or unsteady", "the note counts the three items left out for their prices")
-      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first
-      P.see("under Min profit", "the note counts what made under the 1g minimum")
+      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first; FAL-547: a purchase under the
+      -- minimum item cost is counted before the return
+      P.see("costing under", "the note counts what cost under the minimum item cost")
       P.see("under 10% return", "the note counts what was under the return")
       P.look("plan quick", { P.window() })
 
@@ -518,13 +542,13 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
-      -- the week's longer summary leaves room for the short note only: the Min profit count (FAL-364)
-      P.see("under Min profit", "the short note counts what made under the 1g minimum")
+      -- the week's longer summary leaves room for the short note only: what was left out for its return (FAL-364, FAL-547)
+      P.see("under 10% return", "the short note counts what was under the return")
       P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
 
       P.step("an amount of 10g: one item would take more than a quarter of it")
-      P.click("Quick (2d)")
+      P.click("Quick")
       P.type(pv.box.edit, "10g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 100000, "an Invest of 10g is saved")
       P.eq(#pv.result.steps, 0, "no action is funded")
@@ -532,16 +556,39 @@ return {
       P.see("more than a quarter of it on one item", "the summary names the quarter rule")
       P.look("plan nothing fits", { P.window() })
 
-      P.step("an amount of 30g funds what stays under a quarter, 7.5g")
+      P.step("an amount of 30g funds what stays under a quarter, 7.5g, and one sure buy may go to half")
       P.click("Week (7d)")
       P.type(pv.box.edit, "30g", { enter = true })
-      local funded, over = {}, {}
+      local funded, bigRows = {}, {}
       for _, r in ipairs(planRows(pv)) do
-        if r.step then funded[#funded + 1] = r else over[#over + 1] = r end
+        if r.step then funded[#funded + 1] = r end
+        if r.over then bigRows[#bigRows + 1] = r end
       end
       P.expect(#funded > 0, "some actions are funded")
+      -- FAL-548: one buy that returns 30% or more and sells at 1.4 times its price may put up to half of the amount on its item
+      P.eq(#bigRows, 1, "one action goes over a quarter of the amount")
       for _, r in ipairs(funded) do
-        P.expect(r.gold <= 75000, "a funded row puts " .. tostring(r.gold) .. " on " .. tostring(r.itemName) .. ", over a quarter of 30g")
+        local cap = r.over and 150000 or 75000
+        P.expect(r.gold <= cap, "a funded row puts " .. tostring(r.gold) .. " on " .. tostring(r.itemName) .. ", over its cap of 30g")
+      end
+      if bigRows[1] then
+        P.expect(bigRows[1].gold > 75000, "the exception is over a quarter of 30g: " .. tostring(bigRows[1].gold))
+        P.click(rowOf(P, pv.list, function(d) return d.over end))
+        P.see("on purpose", "the detail panel says why the row is over a quarter")
+        P.look("plan over a quarter row", { P.window() })
+        P.click(rowOf(P, pv.list, function(d) return d.over end))
+      end
+
+      P.step("an amount of 18g: the buy is over half of it, so the quarter holds and the actions over it are listed apart")
+      P.type(pv.box.edit, "18g", { enter = true })
+      local over = {}
+      for _, r in ipairs(planRows(pv)) do
+        P.expect(not r.over, "no exception when the buy is over half of the amount: " .. tostring(r.itemName))
+        if r.step then
+          P.expect(r.gold <= 45000, "a funded row puts " .. tostring(r.gold) .. " on " .. tostring(r.itemName) .. ", over a quarter of 18g")
+        else
+          over[#over + 1] = r
+        end
       end
       P.expect(#over > 0, "the actions over a quarter are listed apart")
       local found = false
@@ -588,9 +635,9 @@ return {
 
       P.step("Auctionator's prices: Coarse Dynamite is worth crafting, Iron Grenade has two days of prices")
       -- Coarse Dynamite sells for 6g and its Coarse Stone costs 3g: a craft pays only while it is likely to sell;
-      -- about three of them a day leave the listings
+      -- the market takes about three of them a day
       auctionatorPrices(P, ID.stone, { lows = steadyLows(30000, DAYS), listed = listedFalling(200, 1, DAYS) })
-      auctionatorPrices(P, ID.good, { recorded = true, lows = steadyLows(60000, DAYS), listed = listedFalling(120, 3, DAYS) })
+      auctionatorPrices(P, ID.good, { recorded = true, lows = steadyLows(60000, DAYS), listed = listedFalling(81 + 13 * drops(P, 3), drops(P, 3), DAYS) })
       auctionatorPrices(P, ID.grenade, { recorded = true, lows = { 9000, 9100 }, listed = { 100, 98 } })
       auctionatorScanned(P)
       P.wait(65) -- the add-on reads Auctionator's prices again after a minute
@@ -598,7 +645,7 @@ return {
       P.step("Quick: the Plan crafts what sells in two days")
       P.open("plan")
       local pv = sniperPage(P).planView
-      P.click("Quick (2d)")
+      P.click("Quick")
       local rows = craftRows(pv)
       local quick = craftsOf(rows, ID.good)
       P.expect(quick > 0, "the Plan crafts Coarse Dynamite")
@@ -916,8 +963,9 @@ return {
       if not P.expect(r, "the Plan lists the Deals deal") then return end
       P.eq(r.d.qty, 1, "one unit: the listing Auctionator saw")
       P.eq(r.d.gold, 150000, "at the price Auctionator saw")
+      P.eq(r.d.confidence, "low", "a pick is a lead for a live scan: low confidence")
       local tip = P.hover(r.row) or ""
-      P.expect(tip:find("Auctionator scan today · not checked live", 1, true), "the row says when the price was seen and that it is not checked live", tip)
+      P.expect(tip:find("Lead from Auctionator's scan today · not checked live", 1, true), "the row calls the pick a lead, says when the price was seen and that it is not checked live", tip)
       P.unhover()
       P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
       P.look("plan with a Deals deal")
@@ -1437,7 +1485,7 @@ return {
       local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
       if P.expect(de ~= nil, "a profitable disenchant is listed") then
         local tip = P.hover(de)
-        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("Auctionator list", 1, true), "the deal explains what a Shift-click does")
+        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("Auctionator List", 1, true), "the deal explains what a Shift-click does")
         P.unhover()
       end
       P.step("vendor deals and craft for vendor")
@@ -1755,7 +1803,7 @@ return {
         local nWrites, nSearch = writesTo(listName), searches
         local tip = P.hover(row)
         P.wait(1)
-        P.expect(tip and tip:find("Auctionator list", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
+        P.expect(tip and tip:find("Auctionator List", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
         P.expect(tip and not tip:find("search the AH", 1, true), "the row no longer offers an AH search", tip)
         P.unhover()
         P.eq(writesTo(listName), nWrites, "looking at the row writes no shopping list")

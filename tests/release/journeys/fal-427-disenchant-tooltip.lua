@@ -80,6 +80,9 @@ return {
       GetLootSlotInfo = function(i) return nil, C_Item.GetItemNameByID(win.items[i][1]), win.items[i][2] end
       -- the wand is Auctionator-priced at half the sword's price, so it would top the deals: only the client's flag can keep it off
       local data, from, to = P.PG.data, tostring(SWORD), tostring(WAND)
+      -- the sword's price is a little under what its materials bring, so it stays a deal when DealMath reads 40% of
+      -- the materials' listing drops as sales (FAL-549)
+      data.cur[from] = math.floor(data.cur[from] * 0.85)
       data.cur[to], data.hist[to] = math.floor(data.cur[from] / 2), data.hist[from]
       Auctionator.Database.db[to] = { m = data.cur[to] }
       IS.Invalidate(); A.History.Bump()

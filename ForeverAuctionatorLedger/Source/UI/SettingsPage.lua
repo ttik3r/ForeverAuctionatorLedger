@@ -19,7 +19,7 @@ local Q, IS, T, M = A.Query, A.ItemStats, A.Tooltip, A.Market
 
 local DEFAULT_W = 500 -- body width before the first layout
 local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 24, 14
-local SEARCH_W = 170 -- the search box in the heading
+local SEARCH_W, SEARCH_MIN = 170, 120 -- the search box in the heading, and its width on a narrow page
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local DIM = 0.45 -- alpha of settings that do nothing while their module is off
 
@@ -99,7 +99,7 @@ end
 -- ## Rows -----------------------------------------------------------------------
 -- A body is a grid of rows. A cell (Body:check, dropdown, number, textField, cycle) is half a line: its label on the
 -- left, its control at the right of the cell, a cog column (SLOT) at the cell's right edge and a thin rule under the
--- line. Two cells share a line when the section is at least TWO_COL wide, else a cell takes the whole width. Every
+-- line. Two cells share a line when the section is at least TWO_COL wide (a lone cell keeps the left column beside pairs, else takes the line), else a cell takes the whole width. Every
 -- other row (a sub-heading, a note, buttons, an action, a list, a block) spans the width on a line of its own. The
 -- columns belong to the section, not the block: an indented block's cells keep the section's right edges, so every
 -- box, control and cog of a page lines up. Body:sub puts a small line under the last cell's label; Body:gear puts
@@ -176,7 +176,8 @@ end
 
 -- Place every row again from the top in a body w wide whose left edge is lead px right of its section's (an
 -- indented block); returns the body's height. The two columns are cut from the section's width; a cell with no
--- partner on its line takes the full line, so a page's controls stand at one right edge per column.
+-- partner on its line keeps the left column when the body has pairs elsewhere (an odd last cell); a body with no pair
+-- at all gives each cell its full line, so its controls stand at one right edge.
 function Body:relayout(w, lead)
   lead = lead or 0
   self.w, self.lead = w, lead
@@ -184,9 +185,11 @@ function Body:relayout(w, lead)
   local two = full >= TWO_COL
   local cw = two and math.floor((full - COL_GAP) / 2) or full
   local y, line = 0, nil -- line: the cells placed on the current line
+  local paired, soloFull = false, false -- paired: a line held two cells; soloFull: a lone cell takes the full line
   local function close()
     if not line then return end
-    if #line == 1 and line[1].w ~= w then
+    if #line == 2 then paired = true end
+    if soloFull and #line == 1 and line[1].w ~= w then
       local c = line[1]
       c.w = w
       c.h = c.place(0, y, w)
@@ -196,30 +199,36 @@ function Body:relayout(w, lead)
     for _, c in ipairs(line) do putRule(self, c.rule, c.x, y - h, c.w) end
     y, line = y - h - 1, nil
   end
-  for _, r in ipairs(self.rows) do
-    if r.half then
-      -- the left column starts at this body's edge and ends where the section's does; the right one is the section's
-      local x = line and (cw + COL_GAP - lead) or 0
-      local cellW = line and cw or (cw - lead)
-      local h = r.place(x, y, cellW)
-      if h > 0 then
-        line = line or {}
-        line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule, place = r.place }
-        if not two or #line == 2 then close() end
-      else
-        r.rule:Hide()
+  local function run()
+    y, line = 0, nil
+    for _, r in ipairs(self.rows) do
+      if r.half then
+        -- the left column starts at this body's edge and ends where the section's does; the right one is the section's
+        local x = line and (cw + COL_GAP - lead) or 0
+        local cellW = line and cw or (cw - lead)
+        local h = r.place(x, y, cellW)
+        if h > 0 then
+          line = line or {}
+          line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule, place = r.place }
+          if not two or #line == 2 then close() end
+        else
+          r.rule:Hide()
+        end
+      elseif not (r.skip and r.skip()) then
+        close()
+        local h = r.place(0, y, w)
+        if r.rule then
+          if h > 0 then putRule(self, r.rule, 0, y - h, w); h = h + 1 else r.rule:Hide() end
+        end
+        y = y - h
       end
-    elseif not (r.skip and r.skip()) then
-      close()
-      local h = r.place(0, y, w)
-      if r.rule then
-        if h > 0 then putRule(self, r.rule, 0, y - h, w); h = h + 1 else r.rule:Hide() end
-      end
-      y = y - h
     end
+    close()
+    return -y
   end
-  close()
-  return -y
+  local h = run()
+  if two and not paired then soloFull = true; h = run() end -- no pair anywhere: every cell takes its line
+  return h
 end
 
 -- The settings key the next control (or Body:own) stands for.
@@ -469,6 +478,7 @@ function Body:dropdown(text, items, get, set, fmt, enabled, wide)
   end)
   addCell(self, lbl, dd.frame, function(c, x, y, cw)
     local w = ctlWidth(cw, wide and CTRL_W * 2 or CTRL_W)
+    if wide then w = math.max(w, math.min(CTRL_W * 2, cw - 140)) end -- a long value keeps its room on a narrow page
     dd.frame:SetWidth(w)
     return placeCell(self, c, x, y, cw, w, dd.frame:GetHeight())
   end, wide)
@@ -1176,7 +1186,7 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.verdictAt = v end), nil, nil, true)
       o:help(L["Where the sell verdict word goes: on the Ledger header or on a line of its own."])
       o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
-      o:help(L["The time span the lines are read over: market value, trend, volatility, volume and your sales."])
+      o:help(L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."])
       -- no cog behind Period: a cell's cog and its (?) share one column, and every row here has a (?)
       o:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
         tipSet(function(cfg, v) cfg.trendThreshold = v end))
@@ -1184,28 +1194,107 @@ local function buildSections(add, page)
       o:number(L["Low supply below (avg listed)"], function() return T.Config().lowSupply end,
         tipSet(function(cfg, v) cfg.lowSupply = v end))
       o:help(L["Fewer units than this on the AH, on average, count as low supply."])
-      o:head(L["Lines"])
-      o:note(L["On: every time.\nShift, Alt or Ctrl: only while you hold that key.\nOff: never."])
+      -- the AH that prices the Disenchant materials: its own button (not a mode)
+      page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
+        T.Config().deAH = ah
+        IS.Invalidate()
+      end, nil, true, -- a long label: a line of its own
+        L["Which AH's prices value the materials: yours now, Blackwater, or the better of the two for each."])
+
+      -- The item editor: presets, then the item lines as chips under the key the preview's switch names (UI/TooltipPreview.lua).
+      local TP = UI.TooltipPreview
+      o:head(L["Presets"])
+      o:note(L["A preset sets every item line and the Last sold and last bought lines at once. The mob lines stay."])
+      local presetDefs = {}
+      for _, name in ipairs(T.PRESET_ORDER) do
+        presetDefs[#presetDefs + 1] = { label = T.PRESET_LABEL[name], w = 90,
+          onClick = function()
+            T.ApplyPreset(T.Config(), name)
+            IS.Invalidate()
+          end,
+          selected = function() return T.PresetOf(T.Config()) == name end }
+      end
+      local presetBtns = o:buttons(presetDefs)
+      page.tipPresets = {}
+      for i, name in ipairs(T.PRESET_ORDER) do
+        page.tipPresets[name] = presetBtns[i]
+        gateControl(o, presetBtns[i])
+      end
+
+      o:head(L["Item lines"]) -- one name for every key, so search and Jump to find it; the note under it names the key
+      local viewNote = o:note(T.VIEW_HEAD[TP.View()], C.text)
+      o:reg(function() viewNote:SetText(T.VIEW_HEAD[TP.View()]) end)
+      page.tipChips = {} -- the item line chips by key
+      for _, g in ipairs(T.GROUPS) do
+        local lines = {}
+        for _, line in ipairs(T.LINES) do
+          if line.group == g.key and not line.unit then lines[#lines + 1] = line end
+        end
+        if #lines > 0 then
+          o:head(g.label)
+          local host = CreateFrame("Frame", nil, o.f)
+          local flow = S.Flow(host, { wrap = true, gap = 6, rowGap = 4 })
+          local items = {}
+          local recs = {}
+          for _, line in ipairs(lines) do
+            recs[#items + 1] = o:index(line.label)
+            local label = T.CHIP_LABEL[line.key]
+            local chip = S.Check(host, label, function()
+              local cfg = T.Config()
+              cfg.lines[line.key] = T.ChipClick(cfg.lines[line.key], TP.View())
+              IS.Invalidate()
+              o.refresh()
+            end, S.Fonts.base)
+            gateControl(o, chip)
+            chip:HookScript("OnEnter", function(self_)
+              local tip = S.Tip(self_, "ANCHOR_RIGHT")
+              if not tip then return end
+              tip:Title(line.label)
+              tip:Line(line.help, nil, true)
+              tip:Line(L["Now: %s"]:format(T.MODE_LABEL[T.Config().lines[line.key]]), "gold")
+              tip:Show()
+            end)
+            chip:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+            o:reg(function()
+              local checked, dim, tag = T.ChipState(T.Config().lines[line.key], TP.View())
+              chip:SetChecked(checked)
+              chip:SetAlpha(dim and 0.55 or 1)
+              chip:SetLabel(tag and (label .. " " .. S.Color("(" .. tag .. ")", "dim")) or label)
+            end)
+            page.tipChips[line.key] = chip
+            items[#items + 1] = { b = chip }
+          end
+          flow:Set(items)
+          o:row(function(x, y, w)
+            host:ClearAllPoints()
+            host:SetPoint("TOPLEFT", o.f, "TOPLEFT", x, y - 2)
+            host:SetWidth(w)
+            local h = flow:Fit(w)
+            for i, rec in ipairs(recs) do -- a search hit scrolls to its chip, not to the top of a long group
+              local _, _, _, _, cy = items[i].b:GetPoint(1)
+              rec.rowY = y - 2 + math.min(0, cy or 0)
+            end
+            host:SetHeight(math.max(1, h))
+            return h + 8
+          end)
+        end
+      end
+      o:reg(function() TP.Refresh() end)
+      TP.OnEdit(function() page.refresh() end)
+
+      -- the mob and node lines: their own section, not chips, presets or preview
+      o:head(L["Mob and node tooltips"])
+      o:note(L["What hovering a mob you have looted, or a herb or ore node you have gathered, shows."])
+      o:note(L["On: every time.\nShift or Alt: only while you hold that key.\nOff: never."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
-      page.tipLines = {} -- the line buttons by key
-      local group
+      page.tipLines = {} -- the mob and node line buttons by key
       for _, line in ipairs(T.LINES) do
-        if line.group ~= group then
-          group = line.group
-          for _, g in ipairs(T.GROUPS) do if g.key == group then o:head(g.label) end end
-        end
-        page.tipLines[line.key] = o:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
-          T.Config().lines[line.key] = mode
-          IS.Invalidate()
-        end, "off", nil, line.help)
-        if line.key == "disenchant" then
-          -- the AH that prices the materials: its own button (not a mode), so it stays out of tipLines
-          page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
-            T.Config().deAH = ah
+        if line.unit then
+          page.tipLines[line.key] = o:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
+            T.Config().lines[line.key] = mode
             IS.Invalidate()
-          end, nil, true, -- a long label: a line of its own
-            L["Which AH's prices value the materials: yours now, Blackwater, or the better of the two for each."])
+          end, "off", nil, line.help)
         end
       end
     end, nil, true)
@@ -1406,7 +1495,7 @@ local function buildSections(add, page)
     tab("crafts", function(g)
       local batches = {}
       for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
-      g:key("craftBatch"):dropdown(L["Crafts per Auctionator list"], batches, function() return A.Crafting.Batch(st()) end,
+      g:key("craftBatch"):dropdown(L["Crafts per Auctionator List"], batches, function() return A.Crafting.Batch(st()) end,
         function(v) st().craftBatch = v; A.Data.Changed() end)
       g:key("craftMinProfit"):dropdown(L["Min profit"], choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and L["Any"] or A.Util.CoinsShort(v) end),
         function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
@@ -1419,11 +1508,6 @@ local function buildSections(add, page)
         function(v) st().vendorMargin = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
       g:key("vendorGear"):check(L["List gear to use then vendor"], function() return A.VendorDeals.GearOn() end,
         function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
-    end)
-
-    tab("ah", function(g)
-      g:key("priceAdvice"):check(L["Post hint from your own results"],
-        function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end, nil, true)
     end)
   end)
 
@@ -1787,7 +1871,7 @@ local function buildSections(add, page)
     end
 
     page.addons = {}
-    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator lists."],
+    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator Lists."],
       function() return A.History and A.History.Available() end) }
     b:gap(10)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data", "import") end, { w = 180,
@@ -1834,7 +1918,7 @@ local function buildSections(add, page)
     keyRow(L["Mass buy next (press again to confirm)"], "AHLEDGER_MASS_BUY")
     b:head(L["Disenchant"])
     keyRow(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
-    b:head(L["Helpers"])
+    b:head(L["Services"])
     for _, h in ipairs(UI.Helpers.LIST) do -- each helper's window (Bindings.xml: AHLEDGER_HELPER_<KEY>)
       keyRow(L["Open or close %s"]:format(h.label), "AHLEDGER_HELPER_" .. h.key:upper())
     end
@@ -1878,7 +1962,7 @@ UI.settingsPages = {}
 
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
-local LAZY_FIELDS = { profileList = true, moduleRows = true, tipMaster = true, tipLines = true, tipDEAH = true, expandCheck = true,
+local LAZY_FIELDS = { profileList = true, moduleRows = true, tipMaster = true, tipLines = true, tipChips = true, tipPresets = true, tipDEAH = true, expandCheck = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
   addons = true, keyRows = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
@@ -2309,6 +2393,12 @@ function UI.CreateSettingsPage(parent, ctx)
       end
     end
     page.doneBtn:ClearAllPoints()
+    local w = footer:GetWidth() or 0
+    if w > 0 and x + page.doneBtn:GetWidth() > w then -- a narrow page (the preview docked inside): Done takes a second row
+      page.doneBtn:SetPoint("TOPRIGHT", footer, "TOPRIGHT", 0, -(6 + rh + 4))
+      footer:SetHeight(2 * rh + 12)
+      return 2 * rh + 12
+    end
     page.doneBtn:SetPoint("TOPRIGHT", footer, "TOPRIGHT", 0, -6)
     footer:SetHeight(rh + 8)
     return rh + 8
@@ -2378,10 +2468,18 @@ function UI.CreateSettingsPage(parent, ctx)
     end
   end
 
+  -- The search box gives up width (down to SEARCH_MIN) when the title would not fit beside it: a narrow page, as with
+  -- the tooltip preview docked over its right part.
+  local function fitSearch()
+    local tw = title.GetUnboundedStringWidth and title:GetUnboundedStringWidth() or title:GetStringWidth()
+    local room = math.floor((right:GetWidth() or 0) - 2 * PAD - 8 - math.ceil(tw or 0))
+    search:SetWidth(math.max(SEARCH_MIN, math.min(SEARCH_W, room)))
+  end
   -- Place the rows of the selected section again (after a refresh, a text size or a skin change).
   function page.layout()
     local sec = page.secs[page.section]
     if not sec then return end
+    fitSearch()
     local w = math.floor(scroll:GetWidth() or 0)
     if w <= 0 then w = DEFAULT_W end
     content:SetWidth(w)
@@ -2397,12 +2495,27 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   S.OnRelayout(function() if f:IsVisible() then page.layout() end end)
   right:HookScript("OnSizeChanged", function() if f:IsVisible() then page.layout() end end)
+  -- The tooltip editor's preview panel (UI/TooltipPreview.lua) is shown while this page is on screen at Tooltips (and no
+  -- search is). Docked over the page, it takes the page's right part: the body leaves it free.
+  local TP = UI.TooltipPreview
+  local function reserve()
+    local w = (TP.Side() == "inside" and TP.Shown()) and TP.Width() or 0
+    right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -w, 0)
+  end
+  function page.syncPreview()
+    TP.SetActive(f:IsVisible() and page.section == "tooltips" and not hits:IsShown())
+    reserve()
+  end
+  TP.OnPlace(function() if f:IsVisible() then reserve() end end)
+  f:HookScript("OnShow", function() page.syncPreview() end)
+  f:HookScript("OnHide", function() page.syncPreview() end)
 
   function page:ShowSearch(text)
     local on = tostring(text or ""):find("%S") ~= nil
     local was = hits:IsShown()
     hits:SetShown(on)
     scroll:SetShown(not on)
+    page.syncPreview()
     if not on then
       self.hitList, self.hitCount, self.hitCounts = nil, nil, nil
       if was then self.layout() end -- the tabs and the Jump to row come back
@@ -2479,6 +2592,7 @@ function UI.CreateSettingsPage(parent, ctx)
     for k, sec in pairs(self.secs) do sec.body:SetShown(k == key) end
     if not keepScroll then scroll:SetVerticalScroll(0) end
     self.refresh()
+    self.syncPreview()
   end
 
   function page:Refresh()

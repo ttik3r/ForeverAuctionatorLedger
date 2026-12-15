@@ -2,7 +2,8 @@
 -- success rate, avg/min/max, last sold, failures, buys, net per unit) and the
 -- market side from Auctionator's price history (trend, listed quantity).
 -- Pure Lua: runs offline in tests. Records are matched to an item the way
--- Market.lua does (id when both sides have one, else base name).
+-- Market.lua does (id and version when both sides have an id, else name): a random-suffix version is an item of its
+-- own (item.vk), and the plain item's numbers leave every version out.
 local A = AHLedger
 local L = A.L
 local M = A.Market
@@ -32,9 +33,9 @@ local function newer(r, best)
   return (r.id or 0) > (best.id or 0)
 end
 
--- item = { itemID = n|nil, name = base name|nil }; startT nil = all time; now defaults to time().
-function IS.Compute(db, item, startT, now)
-  local recs = M.ItemRecords(db, item, startT, item.name)
+-- item = { itemID = n|nil, vk = version key|nil, name = name|nil }; startT nil = all time; now defaults to time().
+function IS.Compute(db, item, startT, now, ah)
+  local recs = M.ItemRecords(db, item, startT, item.name, nil, ah and M.ScopeAH(nil, ah) or nil)
   local S = { soldQty = 0, gross = 0, cut = 0, expired = 0, cancelled = 0, depositLost = 0, depositBack = 0,
     boughtQty = 0, spent = 0 }
   local lastSale, lastBuy
@@ -80,7 +81,7 @@ function IS.Compute(db, item, startT, now)
   S.sellThrough, S.lostDepositRate = fl.sellThrough, fl.lostDepositRate
   now = now or time()
   S.stop, S.stopEn = A.Results.StopOf(db, item, now)
-  S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = A.Util.AH() })
+  S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah or A.Util.AH(), vk = item.vk })
   S.sellChance = S.exposure.chance
   S.confidence = A.SellChance.Badge(S.exposure.confidence, S.exposure.scanOnly)
   S.hasTrades = S.soldQty > 0 or S.lostQty > 0 or S.boughtQty > 0
@@ -89,9 +90,10 @@ end
 
 -- Units sold and lost (expired + cancelled) per item since startT (nil = all time), from one pass
 -- over the records of the range instead of one ItemStats.Compute per item. Records are matched the
--- way Market.RecMatches does: by item id, and records without an id by name. Returns
--- { sold = fn(itemID, name) -> units, lost = fn(itemID, name) -> units }.
-function IS.SoldLostByItem(db, startT)
+-- way Market.RecMatches does: by version (vk) else item id, and records without an id by name. Returns
+-- { sold = fn(itemID, name, vk) -> units, lost = fn(itemID, name, vk) -> units }; vk is the item's version key, nil
+-- for the plain item (which counts no version's units).
+function IS.SoldLostByItem(db, startT, extra)
   db = A.Archive.View(db, startT)
   local Q = A.Query
   local byID, byName = {}, {} -- byName: records that carry no item id
@@ -99,8 +101,9 @@ function IS.SoldLostByItem(db, startT)
     local id = r.itemID or A.Util.ItemIDFromLink(r.link)
     local e
     if id then
-      e = byID[id]
-      if not e then e = { sold = 0, lost = 0 }; byID[id] = e end
+      local k = r.vk or id
+      e = byID[k]
+      if not e then e = { sold = 0, lost = 0 }; byID[k] = e end
     elseif r.itemName then
       e = byName[r.itemName]
       if not e then e = { sold = 0, lost = 0 }; byName[r.itemName] = e end
@@ -109,11 +112,11 @@ function IS.SoldLostByItem(db, startT)
     end
     e[field] = e[field] + (r.qty or 0)
   end
-  for _, r in ipairs(Q.Filter(db.sales, { start = startT }, nil, nil)) do add(r, "sold") end
-  for _, r in ipairs(Q.Filter(db.failures, { start = startT }, nil, nil)) do add(r, "lost") end
+  for _, r in ipairs(Q.Filter(db.sales, { start = startT }, nil, nil, extra)) do add(r, "sold") end
+  for _, r in ipairs(Q.Filter(db.failures, { start = startT }, nil, nil, extra)) do add(r, "lost") end
   local function get(field)
-    return function(itemID, name)
-      local a = itemID and byID[itemID]
+    return function(itemID, name, vk)
+      local a = itemID and byID[vk or itemID]
       local b = name and byName[name]
       return (a and a[field] or 0) + (b and b[field] or 0)
     end
@@ -188,13 +191,16 @@ end
 
 function IS.Invalidate() cache = {} end
 
-function IS.ItemKey(item) return item.itemID and tostring(item.itemID) or ("n:" .. tostring(item.name)) end
+-- Cache key of an item: its version key for a random-suffix version, its id, else its name.
+function IS.ItemKey(item) return item.vk or (item.itemID and tostring(item.itemID)) or ("n:" .. tostring(item.name)) end
 
-function IS.Stats(db, item, period, now)
+-- ah ("faction" | "blackwater", nil = every AH): the Market page's AH switch (FAL-550) narrows the records, the sell chance
+-- and the scan speed to that AH.
+function IS.Stats(db, item, period, now, ah)
   -- the name is part of the key: Compute also matches records without an item id by name, so a call with the name
   -- and one without it can give different numbers
-  return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. tostring(item.name or "") .. "|" .. period, now, function()
-    return IS.Compute(db, item, IS.StartT(period, now), now)
+  return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. tostring(item.name or "") .. "|" .. period .. "|" .. tostring(ah), now, function()
+    return IS.Compute(db, item, IS.StartT(period, now), now, ah)
   end)
 end
 
@@ -313,7 +319,7 @@ function IS.PostHint(sales, failures, postings)
   return hint
 end
 
--- The one post price hint (tooltip "Post near", AH panel "Post at"): IS.PostHint over the last IS.HINT_DAYS days
+-- The one post price hint (the tooltip's "Post near"): IS.PostHint over the last IS.HINT_DAYS days
 -- of records plus the item's sell chance (SellChance at the AH you are at): chance, horizon (hours), confidence,
 -- badge (SellChance.Badge), sold (units, the chance's window), listedHours. nil without sales.
 IS.HINT_DAYS = 90
@@ -325,19 +331,19 @@ function IS.Hint(db, item, now)
     local posts = M.ItemPostings(db, item, startT, item.name)
     local hint = IS.PostHint(recs.sales, recs.failures, posts)
     if not hint then return false end
-    local c = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah })
+    local c = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah, vk = item.vk })
     hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence, c.scanOnly)
     hint.sold, hint.listedHours = c.sold, c.hours
     return hint
   end) or nil
 end
 
--- Holdings of an item across characters (Inventory.Owned) and the list of known characters.
-function IS.Owned(db, itemID, now)
-  local v = IS.Cached("o|" .. itemID, now, function()
+-- Holdings of an item across characters (Inventory.Owned; vk: a version's own) and the list of known characters.
+function IS.Owned(db, itemID, now, vk)
+  local v = IS.Cached("o|" .. (vk or itemID), now, function()
     local chars = {}
     for c in pairs(db.inv or {}) do chars[#chars + 1] = c end
-    return { owned = A.Inventory.Owned(db, itemID, now, A.Util.Char()) or false, chars = chars }
+    return { owned = A.Inventory.Owned(db, itemID, now, A.Util.Char(), vk) or false, chars = chars }
   end)
   return v.owned or nil, v.chars
 end
@@ -395,7 +401,7 @@ function IS.Destroy(item, now, ah)
     if ok and type(q) == "number" then info = { quality = q, ilvl = il, classID = cls, subclassID = sub, equipLoc = equipLoc } end
   end
   -- "best" settles a tie at the home AH, so the home AH is part of its key
-  local key = "d|" .. ah .. (ah == "best" and home or "") .. "|" .. IS.ItemKey(item) .. "|" .. tostring(info and info.ilvl)
+  local key = "d|" .. ah .. (ah == "best" and home or "") .. "|" .. (item.itemID and tostring(item.itemID) or IS.ItemKey(item)) .. "|" .. tostring(info and info.ilvl)
   local v = IS.Cached(key, now, function() return IS.DestroyFor(d, item, info, ah, now) end)
   return v or nil
 end
