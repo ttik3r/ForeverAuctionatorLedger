@@ -44,7 +44,7 @@ return function(A, eq, fresh, NOW)
   }, ctx)
   eq(#buys, 2, "no-profit, stop-posting and unpriced buys left out"); eq(counts.noData, 1, "the one without trusted prices is counted")
   eq(buys[1].profit, (28500 - G) * 4, "buy profit = (resale after the 5% cut - price) x units")
-  near(buys[1].chance, 1, "a deep market sells every unit"); near(buys[1].net, buys[1].profit, "so the expected net is the profit")
+  near(buys[1].chance, 1, "a deep market sells every unit"); near(buys[1].net, buys[1].profit - P.TRADE_COST, "so the expected net is the profit less the cost of the trade")
   eq(buys[1].gold, 4 * G, "commodity cost"); eq(buys[1].cost, 4 * G, "cost")
   eq(buys[1].confidence, "medium", "confidence = the lower of trust and the market's")
   eq(buys[1].target.auctionID, 9, "buy targets the Sniper hit"); eq(buys[1].slots, 1, "a buy takes a slot")
@@ -65,7 +65,7 @@ return function(A, eq, fresh, NOW)
   local sold = DM.Sold(1, 2, 2, 0)
   near(dep[1].chance, sold / 2, "chance = the units expected to sell / the units")
   eq(dep[1].deposit, 2000, "deposit = per unit x units"); eq(dep[1].reposts, 2, "a 24 h post twice within 2 days")
-  near(dep[1].net, sold * 28500 - (2 - sold) * 1000 * 2 - 2 * G, "net = sold x resale - unsold x deposit x reposts - cost")
+  near(dep[1].net, sold * 28500 - (2 - sold) * 1000 * 2 - 2 * G - P.TRADE_COST, "net = sold x resale - unsold x deposit x reposts - cost - the trade")
   near(dep[1].ret, dep[1].net / (2 * G), "ret = net / cost")
   local held = P.FromBuys({ { itemID = 207, unitPrice = G, qty = 4, units = 4, commodity = true, score = 30 } },
     { stop = {}, cut = 0.05, hours = 48, marketOf = function() return slow end, haveOf = function() return 1 end })
@@ -218,7 +218,7 @@ return function(A, eq, fresh, NOW)
     { key = "v4", itemID = 804, kind = "under", price = 0, vendor = 150, profit = 150 },
   })
   eq(#vs, 1, "use rows, stale and unpriced rows left out")
-  eq(vs[1].kind, "vendor", "vendor kind"); eq(vs[1].chance, 1, "a vendor always buys"); eq(vs[1].net, 50, "net = vendor price - price")
+  eq(vs[1].kind, "vendor", "vendor kind"); eq(vs[1].chance, 1, "a vendor always buys"); eq(vs[1].net, 50 - P.TRADE_COST, "net = vendor price - price - the trade")
   eq(vs[1].sale, nil, "no AH cut"); eq(vs[1].deposit, 0, "no deposit"); eq(vs[1].target.key, "v1", "targets the Vendor row")
   local manyV = {}
   for i = 1, P.VENDOR_LIMIT + 3 do manyV[i] = { key = "w" .. i, itemID = 900 + i, kind = "under", price = 100, vendor = 200, profit = 100 } end
@@ -388,17 +388,73 @@ return function(A, eq, fresh, NOW)
   eq(#rl, 1, "only recent own expiries still in the mail"); eq(rl[1].itemID, 100, "relist item")
   eq(rl[1].qty, 3, "relist capped by the mail count")
 
-  -- ## Rank: no gold first, then net per gold, ties by net
-  local function act(kind, net, gold, slots, id, profit)
-    return { kind = kind, net = net, gold = gold, cost = gold, profit = profit or net, slots = slots or 1, itemID = id }
+  -- ## Rank: no gold first, then net per trade, ties by return
+  local function act(kind, net, gold, slots, id, profit, ret)
+    return { kind = kind, net = net, gold = gold, cost = gold, profit = profit or net, slots = slots or 1, itemID = id, ret = ret }
   end
   local r = P.Rank({ act("buy", 300, 100, 1, 1), act("buy", 200, 0, 1, 2), act("craft", 100, 10, 1, 3), act("buy", 500, 500, 1, 4),
     act("craft", 900, 0, 1, 5), act("buy", 300, 100, 1, 6) })
   local order = {}
   for _, a in ipairs(r) do order[#order + 1] = a.itemID end
-  eq(table.concat(order, ","), "5,2,3,1,6,4", "gold-free first by net, then net per gold (10 > 3 = 3 > 1), ties by item id")
-  r = P.Rank({ act("buy", 100, 100, 1, 1), act("buy", 200, 200, 1, 2) })
-  eq(r[1].itemID, 2, "same net per gold: the bigger net first")
+  eq(table.concat(order, ","), "5,2,4,1,6,3", "gold-free first by net, then the net of the trade (500 > 300 = 300 > 100), ties by item id")
+  r = P.Rank({ act("buy", 200, 400, 1, 1, nil, 0.5), act("buy", 200, 200, 1, 2, nil, 1) })
+  eq(r[1].itemID, 2, "same net per trade: the bigger return first")
+  -- FAL-547: a copper-dust listing with a huge return ranks under a buy that nets 3g
+  r = P.Rank({ act("buy", 1200, 5, 1, 1, nil, 240), act("buy", 3 * G, 3 * G, 1, 2, nil, 1), act("buy", 2 * G, 10 * G, 1, 3, nil, 0.2) })
+  eq(r[1].itemID, 2, "3g net on 3g ranks first, not the 5 copper at 24,000%"); eq(r[3].itemID, 1, "the dust listing ranks last")
+
+  -- ## FAL-547: a purchase costs a fixed trade, and one under the minimum cost is no trade at all
+  eq(P.TRADE_COST > 0 and P.MIN_COST > 0, true, "the trade cost and the minimum cost are set")
+  local tctx = { stop = {}, cut = 0.05, hours = 48, marketOf = function() return deep end }
+  local tb = P.FromBuys({ { itemID = 231, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, tctx)[1]
+  eq(tb.trade, P.TRADE_COST, "a buy carries the cost of the trade"); near(tb.net, tb.profit - P.TRADE_COST, "and its net is after it")
+  near(tb.ret, tb.net / tb.cost, "the return is that net over the cost")
+  eq(P.FromCrafts({ { recipeID = 31, itemID = 232, itemName = "Made", cost = G, canCraft = 9 } }, { stop = {}, cut = 0.05, batch = 4, marketOf = function() return deep end })[1].trade,
+    0, "a craft buys nothing to resell: no trade cost")
+  local dust = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return deep end,
+    buys = { { itemID = 233, unitPrice = 5, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 234, unitPrice = P.MIN_COST - 1, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 235, unitPrice = P.MIN_COST, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(dust.cheap, 2, "two purchases under the minimum cost are counted")
+  eq(#dust.actions, 1, "and left out"); eq(dust.actions[1].itemID, 235, "the one at the minimum cost stays")
+  eq(dust.dropped, 0, "they are not counted as an under-return drop")
+  local free = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, batch = 4, marketOf = function() return deep end,
+    crafts = { { recipeID = 32, itemID = 236, itemName = "Cheap craft", cost = 5, canCraft = 9 } } })
+  eq(free.cheap, 0, "a craft is not held to the minimum cost")
+  do
+    -- the price tiers of one commodity are one search and one buy: one trade, and the minimum cost on their sum
+    local tiers = P.FromBuys({ { itemID = 241, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 241, unitPrice = G + 100, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 241, unitPrice = G + 200, qty = 1, units = 1, commodity = true, score = 30 },
+      { itemID = 242, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, tctx)
+    local paidFor, onlyOne = 0, nil
+    for _, a in ipairs(tiers) do if a.itemID == 241 then paidFor = paidFor + a.trade else onlyOne = a.trade end end
+    eq(paidFor, P.TRADE_COST, "3 tiers of one commodity pay one trade, not three"); eq(onlyOne, P.TRADE_COST, "another item pays its own")
+    near(tiers[2].net, tiers[2].profit, "a later tier's net has no trade in it"); near(tiers[2].ret, tiers[2].net / tiers[2].cost, "nor its return")
+    local split = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return deep end,
+      buys = { { itemID = 243, unitPrice = 3000, qty = 1, units = 1, commodity = true, score = 30 },
+        { itemID = 243, unitPrice = 4000, qty = 1, units = 1, commodity = true, score = 30 },
+        { itemID = 244, unitPrice = 3000, qty = 1, units = 1, commodity = true, score = 30 } } })
+    eq(split.cheap, 1, "a 30s tier alone is under the minimum cost, counted once")
+    local kept = {}
+    for _, a in ipairs(split.actions) do kept[a.itemID] = (kept[a.itemID] or 0) + 1 end
+    eq(kept[243], 2, "a 30s tier and a 40s tier of one item make 70s: both stay"); eq(kept[244], nil, "the lone 30s is left out")
+    -- a hit left out under the minimum cost holds nothing against a vendor deal of its item
+    local held = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return deep end,
+      buys = { { itemID = 245, unitPrice = 3000, qty = 1, units = 1, commodity = true, score = 30 } },
+      vendor = { { key = "v", itemID = 245, kind = "under", price = 6000, vendor = 5 * G + 6000, profit = 5 * G } } })
+    eq(held.cheap, 1, "the lone cheap hit is counted")
+    eq(#held.actions == 1 and held.actions[1].kind, "vendor", "and the vendor deal of its item stands")
+  end
+  -- the trade eats a thin profit: 3g on a 10g purchase is under the return floor after the trade, though 30% before it
+  local thinM = market({ sell = 10 * G * 1.3 / 0.95 })
+  local thin = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return thinM end,
+    buys = { { itemID = 237, unitPrice = 10 * G, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(#thin.actions, 1, "a 30% profit on 10g still pays after the trade"); eq(thin.dropped, 0, "nothing dropped")
+  local thinM2 = market({ sell = 10 * G * 1.14 / 0.95 })
+  local thin2 = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return thinM2 end,
+    buys = { { itemID = 238, unitPrice = 10 * G, qty = 1, units = 1, commodity = true, score = 30 } } })
+  eq(#thin2.actions, 0, "14% profit on 10g is under the 10% floor once the trade is paid"); eq(thin2.dropped, 1, "and counted as under the return")
 
   -- ## Fill: skip what does not fit, a cheaper later row still funds
   local f = P.Fill(P.Rank({ act("buy", 900, 500, 1, 1), act("buy", 450, 400, 1, 2), act("buy", 20, 100, 1, 3) }), { gold = 600 })
@@ -839,14 +895,14 @@ return function(A, eq, fresh, NOW)
   eq(seen[6], nil, "never scanned: unknown"); eq(seen[7], 30, "seconds since the sighting")
   DM.Quality = function() return steady end -- restored below
   local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
-    picks = function() return { { itemID = 762, itemName = "Pick", current = G } } end })
+    picks = function() return { { itemID = 762, itemName = "Pick", current = 6000 } } end })
   local got
   for _, a in ipairs(picked.actions) do if a.itemID == 762 then got = a end end
   eq(got ~= nil and got.source, "picks", "Refresh reads the picks into the plan"); eq(got and got.seen, 0, "with when Auctionator saw them")
   local function refreshAt(invest, extra)
     db.settings.planInvest = invest
     local res = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
-      picks = function() return { { itemID = 762, itemName = "Pick", current = G }, { itemID = 764, itemName = "Gone", current = G } } end,
+      picks = function() return { { itemID = 762, itemName = "Pick", current = 6000 }, { itemID = 764, itemName = "Gone", current = 6000 } } end,
       searched = extra })
     db.settings.planInvest = nil
     local n = 0

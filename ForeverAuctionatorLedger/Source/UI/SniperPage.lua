@@ -1625,15 +1625,15 @@ function UI.CreateSniperPage(parent, ctx)
       intro = L["Buys, crafts, cooldowns, crates, disenchants and vendor deals."],
       sections = {
         { heading = L["How it is ranked"], rows = {
-          L["Best return per gold first, until your amount is used."],
-          { formula = L["Net = sell chance x (profit + cost) - cost - (1 - sell chance) x deposit x reposts"] },
+          L["Best net per trade first, until your amount is used."],
+          { formula = L["Net = sell chance x (profit + cost) - cost - (1 - sell chance) x deposit x reposts - trade cost"] },
           { formula = L["Return = net / cost"] },
           L["Sale values are net of the AH cut; costs are what you pay."],
         } },
         { heading = L["Filters and settings"], rows = {
           { term = L["Invest"], text = L["the gold to plan (empty: all you hold)."] },
           { term = L["Time"], text = L["Quick 2d, Week 7d."] },
-          { term = L["Left out"], text = L["under Min profit or under %s%% return."]:format(math.floor(P.MIN_RETURN * 100 + 0.5)) },
+          { term = L["Left out"], text = L["under Min profit, under %s%% return or costing under %s."]:format(math.floor(P.MIN_RETURN * 100 + 0.5), U.CoinsShort(P.MIN_COST)) },
         } },
         { heading = L["Clicks"], rows = {
           { key = "click", text = L["show why a row is in the plan; click again to clear it"] },

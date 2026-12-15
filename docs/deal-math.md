@@ -126,15 +126,22 @@ The deep advisor: what to do with an amount of gold.
 - **Shared demand**: disenchants into the same material queue behind each other; each deal's material sells after the
   units the plan already lists of it (its kept buys) and the kept deals before it yield. A craft, buy or disenchant
   the plan leaves out takes no place in the queue.
-- **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts`; `ret = net / cost`.
+- **Action value**: `net = chance × (profit + cost) − cost − (1 − chance) × deposit × reposts − trade`; `ret = net / cost`.
+  `trade = TRADE_COST = 50s` for a purchase to resell, disenchant or vendor (buys and flips included): the time and
+  effort of one search, buy and post, the price of the trade itself. Crafts and crates buy nothing to resell and carry
+  none. A pile of pennies is a pile of clicks: 20 buys of 10s each are 20 trades. The price tiers of one commodity are one
+  search and one buy: the first tier the plan takes pays the trade, and `MIN_COST` is judged on the tiers together.
 - **Candidates**: the last Sniper scan's buys, then the Sniper Recommended deals of items the current scan did not search
   (one unit at the price Auctionator saw, when the marginal rule says it pays; left out when ScanDiff saw it sold out
   since; not checked live: leads for a live Sniper scan, always low confidence, so a confidence floor hides them), crafts,
   disenchants and vendor deals.
-- **Worth a click**: `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor). Below
+- **Worth a click**: a purchase costs at least `MIN_COST = 50s` (a price that low is noise: a copper-dust listing shows a
+  return of thousands of percent and earns nothing; counted in the banner as "costing under 50s"), then
+  `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor), both after the trade. Below
   that is price noise or pennies.
-- **Rank**: actions that need no gold first, by net; then `net / gold / days`, the expected return per gold per day
-  the gold stays tied up (`days = min(horizon, units / D)`).
+- **Rank**: actions that need no gold first, then by `net`, the expected gain of one trade after its cost, ties by
+  `ret`. Not `net / gold / day`: that puts a near-zero price first whatever it earns, because a return per gold
+  is a ratio, and a trade costs a click however small it is. The return stays a floor (`MIN_RETURN`).
 - **Concentration**: at most `MAX_SHARE = 25%` of the amount on one item, a fixed cap in place of
   [Kelly sizing](https://en.wikipedia.org/wiki/Kelly_criterion), whose full stake overbets on estimated odds; see
   [diversification](https://en.wikipedia.org/wiki/Diversification_(finance)).
@@ -195,6 +202,11 @@ with 29% losers and 0.50×, after.
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
 after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several
 days, a loss on some; the new one funded 3 buys.
+
+**Plan ranking** (FAL-547), on a 25g amount from a real scan, offline: ranked by return per gold per day, the plan funded 21
+buys for 8.8g expected, 7 of them costing 10s or less (the first at 5 copper, a 24,975% return), each a search, a buy
+and a post. With a trade costing 50s and no purchase under 50s, it funds 2 buys for 3.9g expected, costing 3g and 6g;
+13 purchases are left out under the minimum cost and 15 fall under the return floor once the trade is paid.
 
 **Disenchant, Vendor and Crafts**, on the same save: Disenchant 4,153 rows before, every one on a listing over a day old
 or untrusted materials; 3 after, none. Vendor under-price 2,862 rows, 90% on listings over a day old; 281 after, 2,581

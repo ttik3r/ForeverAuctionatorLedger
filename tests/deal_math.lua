@@ -242,6 +242,9 @@ return function(A, eq, fresh, NOW)
   eq(of[46] ~= nil and of[46].step == nil and of[46].blocked == "share", true,
     "pattern concentration: 60g of a 100g amount on one item is not funded")
 
+  -- listings falling by 1 / MARKET_SHARE a day: the market takes 1 a day of them (FAL-549)
+  local fall47 = {}
+  for i = 1, 14 do fall47[i] = (15 - i) / A.DealMath.MARKET_SHARE end
   -- Pattern shared demand: three disenchants into a material the market takes 1 of a day each counted the whole demand
   -- (you sold the material every time you posted it, so each one alone looks sure to sell)
   for i = 1, 6 do
@@ -255,18 +258,18 @@ return function(A, eq, fresh, NOW)
     deRows[i] = { key = "d" .. i, itemID = 470 + i, itemName = "Gear " .. i, ilvl = 10, price = G, de = 28500, profit = 18500,
       source = "estimate", mats = { { id = 47, chance = 1, qty = 1, price = 30000 } } }
   end
-  R, of = plan({ canDE = true, prices = { ["47"] = { lows = rep(30000, 14), avail = { 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } } },
+  R, of = plan({ canDE = true, prices = { ["47"] = { lows = rep(30000, 14), avail = fall47 } },
     de = deRows })
   local nDE = 0
   for _, a in ipairs(R.actions) do if a.kind == "de" then nDE = nDE + 1 end end
   eq(nDE, 1, "pattern shared demand: of three disenchants into a material that sells 1 a day, one stays (got " .. nDE .. ")")
   -- a disenchant the plan leaves out (a vendor deal of the same item nets more) yields nothing: the next one sells the material
-  R, of = plan({ canDE = true, prices = { ["47"] = { lows = rep(30000, 14), avail = { 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } } },
+  R, of = plan({ canDE = true, prices = { ["47"] = { lows = rep(30000, 14), avail = fall47 } },
     de = deRows, vendor = { { key = "v471", itemID = 471, kind = "under", price = G, vendor = 5 * G, profit = 4 * G } } })
   eq(of[471] and of[471].kind, "vendor", "shared demand: the vendor deal of the first item wins over its disenchant")
   eq(of[472] and of[472].kind, "de", "shared demand: so the second disenchant has the material's demand")
   -- a Sniper buy of the material and a disenchant into it share the material's demand: the disenchant sells behind the buy
-  local mat47 = { ["47"] = { lows = rep(30000, 14), avail = { 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } } }
+  local mat47 = { ["47"] = { lows = rep(30000, 14), avail = fall47 } }
   local _, ofBuy = plan({ prices = mat47, buys = { buyRow(47, 5000, 3) } })
   local _, ofDE = plan({ canDE = true, prices = mat47, de = { deRows[1] } })
   local _, ofBoth = plan({ canDE = true, prices = mat47, buys = { buyRow(47, 5000, 3) }, de = { deRows[1] } })
@@ -330,8 +333,8 @@ return function(A, eq, fresh, NOW)
   A.Crafting.Knower = knower
 
   -- Nothing funded because each action would put over a quarter of the amount on its item: the reason is the share
-  local Rs = P.Fill(P.Rank({ { kind = "hit", itemID = 1, gold = 5 * G, net = 2 * G, profit = 2 * G, slots = 1, days = 1 },
-    { kind = "hit", itemID = 2, gold = 4 * G, net = 2 * G, profit = 2 * G, slots = 1, days = 1 } }),
+  local Rs = P.Fill(P.Rank({ { kind = "buy", itemID = 1, gold = 5 * G, net = 2 * G, profit = 2 * G, slots = 1, days = 1 },
+    { kind = "buy", itemID = 2, gold = 4 * G, net = 2 * G, profit = 2 * G, slots = 1, days = 1 } }),
     { gold = 10 * G, slots = 10, share = 10 * G * P.MAX_SHARE })
   eq(#Rs.steps, 0, "share: neither 5g nor 4g fits a quarter of 10g")
   eq(Rs.cheapest, nil, "share: no action is over budget, so there is no cheapest")
