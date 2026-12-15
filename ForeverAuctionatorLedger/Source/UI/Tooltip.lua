@@ -1397,6 +1397,10 @@ local safeUnit = guarded(processUnit)
 local function processNode(tooltip)
   if not A.DB.ready or not A.Modules.On("tooltip") or mobDone[tooltip] or skipped[tooltip] then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() or not tooltip.GetName then return end
+  if tooltip.GetOwner then -- a world object hovered: the default anchor owns it; a button or list row owns its own tooltip
+    local okOwner, owner = pcall(tooltip.GetOwner, tooltip)
+    if not okOwner or owner ~= UIParent then return end
+  end
   local ok, unitName, unit = pcall(tooltip.GetUnit, tooltip)
   if not ok or not (readable(unitName) and readable(unit)) or unitName or unit then return end
   local okItem, itemName, link = pcall(tooltip.GetItem, tooltip)
