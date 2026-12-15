@@ -310,6 +310,7 @@ function D.day0() return PG.BASE - PG.BASE % DAY - 200 * DAY end
 function D.today() return math.floor((PG.BASE - D.day0()) / DAY) end
 
 D.shoppingLists = {}
+D.recentSearches = { "\"Linen Cloth\"" } -- Auctionator's recent Shopping searches, newest first
 D.advancedSearches = {} -- the terms of every MultiSearchAdvanced call, oldest first
 
 function D.buildAuctionator(seed)
@@ -446,7 +447,9 @@ function D.installAuctionator(o)
     -- Selling tab selection: the event bus the AH panel's post hint listens on
     Selling = { Events = { BagItemClicked = "BagItemClicked" } },
     -- the list manager: how the addon deletes a list (the v1 API has no delete call)
-    Shopping = { ListManager = { Delete = function(self, name) D.shoppingLists[name] = nil end } },
+    -- Recents: the searches of the Shopping tab, newest first (Auctionator saves up to 30 of them)
+    Shopping = { ListManager = { Delete = function(self, name) D.shoppingLists[name] = nil end },
+      Recents = { GetAll = function() return D.recentSearches end } },
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
       RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },

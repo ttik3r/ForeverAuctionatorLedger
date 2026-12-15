@@ -683,6 +683,22 @@ local function ahPass(ctx, cell)
       A.UI.AHPanelSelect(itemID)
       state("item")
       A.UI.AHPanelSelect(nil)
+      if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (FAL-534)
+        local mb = f.mass
+        for _, tab in ipairs(f.tabs) do if tab.key == "massbuy" then PG.clickFrame(tab) end end
+        mb.itemBox:SetText("Linen Cloth"); mb.qtyBox:SetText("30"); mb.maxBox:SetText("40c")
+        state("mass buy order")
+        PG.clickFrame(mb.startBtn)
+        ctx.tick(1)
+        if not A.MassBuy.Status().active then ctx.fail(mode, "Mass buy did not start a run: " .. tostring(mb.state:GetText())) end
+        state("mass buy run")
+        PG.clickFrame(mb.pauseBtn)
+        state("mass buy paused")
+        PG.clickFrame(mb.stopBtn)
+        state("mass buy stopped")
+        PG.clickFrame(mb.newBtn)
+        mb.itemBox:SetText(""); mb.qtyBox:SetText(""); mb.maxBox:SetText("")
+      end
       PG.clickFrame(f.tabs[1])
     end
     PG.setMode("standalone")

@@ -231,6 +231,17 @@ end
 -- ## a background Targets list push (a data change, 2 s later) while the AH is open leaves that search alone:
 -- a new list would make Auctionator open and search it, so the push waits for the AH to close (checked at the end)
 local T, H = A.Targets, A.History
+
+-- ## a search typed into Auctionator's Shopping box lands in its recent searches: the ledger reads them (History.RecentSearches),
+-- and the item pick's last-search button takes the item of the newest one that names an item (ItemPick.LastSearch)
+if searched and shop.SearchOptions and shop.SearchOptions.SearchString and shop.SearchOptions.SearchButton then
+  shop.SearchOptions.SearchString:SetText(searched)
+  click(shop.SearchOptions.SearchButton, "Auctionator Shopping Search button"); tickSeconds(3)
+  checkNoErrors("Auctionator search box")
+  check(H.RecentSearches()[1] == searched, "Auctionator's recent searches do not start with the search just made")
+  local id, term = A.ItemPick.LastSearch()
+  check(id and term == searched and C_Item.GetItemNameByID(id) == searched, "ItemPick.LastSearch did not give the item just searched")
+end
 local craftsWaits = false
 local function listNamed(n)
   for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then return l end end

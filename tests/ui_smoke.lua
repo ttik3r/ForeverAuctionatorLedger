@@ -4277,6 +4277,24 @@ do
     check(added and #Sn.List() == 6, "Add did not take the shift-clicked item")
     Sn.Remove(6289); dp:RefreshSnipe()
   end
+  -- the Add box suggests names as the player types (FAL-534): Down and Enter fill the box and do not add; the next Enter adds
+  do
+    local sg = dp.itemBox.edit.suggest
+    click(dp.itemBox.edit, "Add box"); dp.itemBox:SetText("")
+    for ch in ("linen"):gmatch(".") do PG.char(ch) end
+    check(sg:IsOpen() and sg.hits[1] and sg.hits[1].name == "Linen Cloth" and sg.frame:IsVisible(), "the Add box lists no name for 'linen'")
+    PG.key("Down"); PG.key("Enter"); tickSeconds(0.3)
+    check(dp.itemBox:GetText() == "Linen Cloth" and not sg:IsOpen() and #Sn.List() == 5, "Enter on a chosen suggestion did not fill the Add box without adding: " .. dp.itemBox:GetText() .. " / " .. #Sn.List())
+    click(dp.itemBox.edit, "Add box"); PG.key("Enter"); tickSeconds(0.3); checkNoErrors("snipe add suggested")
+    local added = false
+    for _, e in ipairs(Sn.List()) do if e.itemID == 2589 then added = true end end
+    check(added and #Sn.List() == 6, "the second Enter did not add the picked item")
+    Sn.Remove(2589); dp:RefreshSnipe()
+    PG.data.recentSearches = { "\"Wool Cloth\"" }
+    dp.lastSearchButton:Update(); click(dp.lastSearchButton, "Add box last search")
+    check(dp.itemBox:GetText() == "Wool Cloth", "the last-search button did not fill the Add box: " .. dp.itemBox:GetText())
+    PG.data.recentSearches = { "\"Linen Cloth\"" }; dp.itemBox:SetText("")
+  end
   check(#dp.entries == 5 and dp.entries[1].value, "editor rows missing the market value")
   check(visibleTexts():find("70% of value", 1, true), "threshold not shown as % of value")
   -- change pct through the row menu, a fixed max through the edit box, remove
@@ -9854,7 +9872,8 @@ do
     else
       click(massTab, "AH panel Mass buy tab"); tickSeconds(0.3)
     end
-    check(m.frame:IsVisible() and not panel.list:IsShown() and m.startBtn:IsVisible() and m.buyBtn:IsVisible(), "Mass buy tab: form and buttons not shown")
+    check(m.frame:IsVisible() and not panel.list:IsShown() and m.startBtn:IsVisible() and not m.buyBtn:IsVisible(), "Mass buy tab: form and Start not shown")
+    check(not visibleTexts():find("Commodities buy cheapest first", 1, true) and not visibleTexts():find("press Start", 1, true) and (panel.section.desc:GetText() or "") == "", "the Mass buy pane still has an explanatory line")
     local function typeInto(box, text, what)
       click(box, what); box:SetText("")
       for ch in text:gmatch(".") do PG.char(ch) end
@@ -9865,7 +9884,7 @@ do
     do
       local snapper = "|cffffffff|Hitem:6289::::::::|h[Longjaw Mud Snapper]|h|r"
       click(m.itemBox, "Mass buy item box"); m.itemBox:SetText("")
-      check(m.placeholder:IsShown() and visibleTexts():find("Shift-click or type a name", 1, true) and not visibleTexts():find("drop an item", 1, true), "the empty Item box shows no placeholder, or still offers a drop")
+      check(m.placeholder:IsShown() and m.placeholder:GetText() == "Item" and not visibleTexts():find("drop an item", 1, true), "the empty Item box shows no placeholder, or still offers a drop")
       HandleModifiedItemClick(snapper)
       check(m.itemBox:GetText() == "Longjaw Mud Snapper" and not m.placeholder:IsShown(), "a shift-clicked link did not fill the Item box: " .. m.itemBox:GetText())
       ChatFrameUtil.InsertLink("|cffffffff|Hitem:6291::::::::|h[Brilliant Smallfish]|h|r")
@@ -9875,6 +9894,51 @@ do
       click(m.qtyBox, "Mass buy quantity"); HandleModifiedItemClick(snapper)
       check(m.itemBox:GetText() == "Brilliant Smallfish", "a link went into the Item box while another box had the focus")
       m.itemBox:SetText(""); check(m.placeholder:IsShown(), "the placeholder did not come back with an empty box")
+    end
+    -- name suggestions (FAL-534): 2 letters list items (icon, name in its quality colour, price); a click picks one, so do Up/Down
+    -- and Enter; Escape closes; Enter with no row chosen picks nothing; the last Auctionator search button takes its item
+    do
+      local sg = m.itemBox.suggest
+      local function typeChars(box, text, what) click(box, what); box:SetText(""); for ch in text:gmatch(".") do PG.char(ch) end end
+      typeChars(m.itemBox, "l", "Mass buy item box")
+      check(not sg:IsOpen(), "one letter opened the name suggestions")
+      PG.char("i")
+      check(sg:IsOpen() and #sg.hits >= 1 and sg.rows[1]:IsVisible(), "two letters did not list names")
+      for _, ch in ipairs({ "n", "e", "n" }) do PG.char(ch) end
+      local first = sg.rows[1]
+      check(sg.hits[1].name == "Linen Cloth" and (first.name:GetText() or ""):find("Linen Cloth", 1, true) and (first.price:GetText() or "") ~= "" and first.icon:GetTexture(),
+        "the first suggestion for 'linen' is not Linen Cloth with its price and icon: " .. tostring(sg.hits[1] and sg.hits[1].name) .. " / " .. tostring(first.price:GetText()))
+      check(#sg.hits <= A.UI.SUGGEST_ROWS and sg.hits[2] and sg.rows[2]:IsVisible() and not (sg.rows[#sg.hits + 1] and sg.rows[#sg.hits + 1]:IsVisible()), "the list holds the wrong number of rows")
+      check(m.itemBox:GetText() == "linen", "listing names changed what was typed")
+      PG.key("Enter")
+      check(m.itemBox:GetText() == "linen" and not m.itemBox:HasFocus(), "Enter with no row chosen picked an item or kept the focus")
+      tickSeconds(0.5); check(not sg:IsOpen(), "the suggestions stayed open after the box lost focus")
+      typeChars(m.itemBox, "linen", "Mass buy item box")
+      PG.key("Down"); check(sg.selected == 1, "Down did not choose the first row")
+      PG.key("Down"); PG.key("Up"); check(sg.selected == 1, "Down then Up did not return to the first row")
+      PG.key("Up"); check(sg.selected == #sg.hits, "Up from the first row did not wrap to the last")
+      PG.key("Down"); PG.key("Enter")
+      check(m.itemBox:GetText() == "Linen Cloth" and not sg:IsOpen(), "Up/Down and Enter did not pick the first suggestion: " .. m.itemBox:GetText())
+      checkNoErrors("mass buy suggestion pick")
+      typeChars(m.itemBox, "wool", "Mass buy item box")
+      local target = sg.hits[2]
+      check(sg:IsOpen() and target, "'wool' lists fewer than two names")
+      click(sg.rows[2], "Mass buy suggestion row")
+      check(m.itemBox:GetText() == target.name and not sg:IsOpen(), "a click on a suggestion did not pick it: " .. m.itemBox:GetText())
+      m.itemBox:SetText(""); typeChars(m.itemBox, "lin", "Mass buy item box")
+      check(sg:IsOpen(), "'lin' did not list names")
+      PG.key("Escape"); check(not sg:IsOpen(), "Escape did not close the suggestions")
+      typeChars(m.itemBox, "zzzz", "Mass buy item box"); check(not sg:IsOpen(), "a name nothing has opened the suggestions")
+      -- Auctionator's last search: its newest exact item name
+      PG.data.recentSearches = { "Raider Sword", "\"Wool Cloth\"", "\"Linen Cloth\"" }
+      m.itemBox:SetText(""); m.lastBtn:Update()
+      check(m.lastBtn:IsEnabled() and m.lastBtn:IsVisible(), "the last-search button is off with a search to take")
+      click(m.lastBtn, "Mass buy last search")
+      check(m.itemBox:GetText() == "Wool Cloth", "the last-search button did not take the last item searched: " .. m.itemBox:GetText())
+      PG.data.recentSearches = {}
+      m.lastBtn:Update(); check(not m.lastBtn:IsEnabled(), "the last-search button stays on with no search")
+      PG.data.recentSearches = { "\"Linen Cloth\"" }
+      m.itemBox:SetText(""); m.lastBtn:Update()
     end
     typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
     -- Min each is optional: the empty box says so, a price hides the hint, and Start with Min empty runs (cheapest first)
@@ -9889,20 +9953,43 @@ do
     click(m.startBtn, "Mass buy Start"); tickSeconds(1)
     checkNoErrors("mass buy start")
     check(m.itemBox:GetText() == "Linen Cloth", "Start did not show the item it found: " .. tostring(m.itemBox:GetText()))
-    check(m.startBtn:GetText() == "Stop" and m.buyBtn:GetText() == "Buy 10", "after the search: Stop and Buy 10, got " .. tostring(m.buyBtn:GetText()))
+    check(m.stopBtn:IsVisible() and m.pauseBtn:IsVisible() and not m.startBtn:IsVisible() and m.buyBtn:GetText() == "Buy next 10", "after the search: Pause, Stop and Buy next 10, got " .. tostring(m.buyBtn:GetText()))
+    check(not m.itemBox:IsEnabled() and not m.qtyBox:IsEnabled() and not m.lastBtn:IsEnabled(), "the order stayed editable during the run")
+    check(m.prog:GetText() == "0 / 10 bought" and (m.stats:GetText() or ""):find("Spent", 1, true) and (m.stats:GetText() or ""):find("Avg each", 1, true), "the progress bar and figures are not shown: " .. tostring(m.prog:GetText()))
+    check(m.lines[1]:IsShown() and m.lines[1].hl:IsShown() and tonumber(m.lines[1].qty:GetText()), "the listings table is empty or does not mark the rows the next buy takes")
+    check(panel.section.desc:GetText() == "Running", "the section line does not say the run is on: " .. tostring(panel.section.desc:GetText()))
     check((m.range:GetText() or ""):match("^%d+ in range from"), "the listings in range are not shown: " .. tostring(m.range:GetText()))
     check(starts == 0, "Mass buy started a purchase without a Buy next click")
     click(m.buyBtn, "Mass buy Buy next (quote)"); tickSeconds(1)
     check(starts == 1 and confirms == 0 and m.buyBtn:GetText() == "Confirm 10", "the first Buy next should quote 10: " .. tostring(m.buyBtn:GetText()))
     tickSeconds(2)
     check(confirms == 0, "Mass buy confirmed without a click")
-    m.itemBox:SetText("Wool Cloth") -- an edit after Start changes nothing the run buys; the progress names the run's item
     click(m.buyBtn, "Mass buy Buy next (confirm)"); tickSeconds(1)
     checkNoErrors("mass buy confirm")
     check(confirms == 1, "the second Buy next should confirm")
-    check((m.prog:GetText() or ""):match("^Linen Cloth: bought 10 of 10 for") and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
+    check(m.prog:GetText() == "10 / 10 bought" and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
     check((m.state:GetText() or ""):find("Done: bought 10", 1, true), "the run should end at the target: " .. tostring(m.state:GetText()))
-    check(m.startBtn:GetText() == "Start" and not m.buyBtn:IsEnabled(), "a finished run: Start again, Buy next off")
+    check(m.newBtn:IsVisible() and not m.buyBtn:IsVisible() and not m.pauseBtn:IsVisible() and not m.startBtn:IsVisible() and m.itemBox:IsEnabled(), "a finished run: New run alone, the order editable")
+    -- Pause: the key, the wheel and a Buy next that is not there do nothing; Resume searches again, buys nothing
+    click(m.newBtn, "Mass buy New run"); check(m.startBtn:IsVisible() and (m.stats:GetText() or "") == "" or not m.stats:IsShown(), "New run did not bring Start back")
+    typeInto(m.qtyBox, "5", "Mass buy quantity")
+    A.UI.Settings().sniperWheel = true
+    local searchesBefore = 0
+    local realSearch = api.SendSearchQuery
+    api.SendSearchQuery = function(...) searchesBefore = searchesBefore + 1; return realSearch(...) end
+    click(m.startBtn, "Mass buy Start (second run)"); tickSeconds(1)
+    check(searchesBefore == 1 and m.buyBtn:GetText() == "Buy next 5", "the second run did not search once and offer Buy next 5: " .. searchesBefore .. " / " .. tostring(m.buyBtn:GetText()))
+    click(m.pauseBtn, "Mass buy Pause"); tickSeconds(0.3)
+    check(m.resumeBtn:IsVisible() and m.stopBtn:IsVisible() and not m.buyBtn:IsVisible() and not m.pauseBtn:IsVisible() and panel.section.desc:GetText() == "Paused" and m.state:GetText():find("Paused", 1, true), "Pause did not leave Resume and Stop")
+    local startsBefore = starts
+    AHLedger_MassBuy(); m.frame:GetScript("OnMouseWheel")(m.frame, 1); tickSeconds(5)
+    check(starts == startsBefore and searchesBefore == 1, "the key or the wheel bought or searched while paused")
+    check((m.state:GetText() or ""):find("Resume", 1, true), "the key gave no reason while paused: " .. tostring(m.state:GetText()))
+    click(m.resumeBtn, "Mass buy Resume"); tickSeconds(1)
+    check(searchesBefore == 2 and starts == startsBefore and m.buyBtn:IsVisible(), "Resume did not search again and buy nothing")
+    click(m.stopBtn, "Mass buy Stop"); tickSeconds(0.3)
+    check(m.newBtn:IsVisible() and not MB.Status().active, "Stop did not end the run")
+    api.SendSearchQuery = realSearch
     api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase = realStart, realConfirm
     MB.Clear()
     click(panel.tabs[2], "AH panel Recent tab"); tickSeconds(0.3)

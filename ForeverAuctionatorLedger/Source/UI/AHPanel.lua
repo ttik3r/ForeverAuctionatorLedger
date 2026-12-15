@@ -156,7 +156,7 @@ local TAB_INFO = {
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
-  massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", A.L["Bulk buy within a price range"] },
+  massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue" }, -- no description: the pane writes the run's state on that line
   shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Ledger Shopping list in this panel; click again to go back"] },
   gob = { UI.GOBLIN },
 }
@@ -503,8 +503,8 @@ local function build()
   bags.frame:SetAllPoints(f.list)
   bags.frame:Hide()
   f.bags = bags
-  -- Mass buy tab: its order and run (UI/MassBuyPane.lua), Start and Buy next on the bar.
-  f.mass = UI.CreateMassBuyPane(f, bar, BTN_H)
+  -- Mass buy tab: its order and run (UI/MassBuyPane.lua), its buttons on the bar.
+  f.mass = UI.CreateMassBuyPane(f, bar, BTN_H, f.section.desc)
   f.mass.frame:SetAllPoints(f.list)
   return f
 end

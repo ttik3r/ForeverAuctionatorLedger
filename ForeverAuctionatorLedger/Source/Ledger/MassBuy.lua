@@ -16,10 +16,15 @@
 --                    Commodity: min(left, units in range) at the average of the cheapest ones; item: the cheapest listing
 --                    in range that is not bigger than what is left. Left is the target less what is bought and less the
 --                    units of the run's late purchases
+--   Pause()          holds the run: Press, the key and the wheel do nothing until Resume (a quote already asked for is left to
+--                    the Sniper, which drops it by itself); an unsent purchase is not cancelled. Stop still ends it
+--   Resume()         ends the hold and searches again at once (the click is the press the search needs), unless a purchase of
+--                    the run is out or a search is already waiting: the listings read before the hold are never bought from.
+--                    Nothing is bought: the purchase steps stay one press each
 --   Stop()           ends the run; an unsent purchase of it is cancelled
 --   Status()         { active, itemID, link, target, bought, spent, min, max, commodity, step ("search" | "buy" |
 --                    "confirm" | "waiting" | "sent" | "held" (late purchases cover what is left) | nil), next, quote,
---                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), note, bad } or { active = false }
+--                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), paused, note, bad } or { active = false }
 --   EndText(st)      how the run ended, in words
 --   Busy()           a Mass buy search waits for its answer (Sniper.Step and UndercutScan.Press hold theirs)
 --   OnUpdate(fn)     fn(kind) on every change; returns the remover
@@ -248,9 +253,29 @@ function MB.Stop()
   if not run or run.ended then return false end
   sync()
   dropInflight()
-  run.ended, run.note, run.bad = "stopped", nil, nil
+  run.ended, run.note, run.bad, run.paused = "stopped", nil, nil, nil
   fire("stopped")
   return true
+end
+
+function MB.Pause()
+  if not run or run.ended then return false end
+  if not run.paused then
+    run.paused = true
+    fire("paused")
+  end
+  return true
+end
+
+function MB.Resume()
+  local r = run
+  if not r or r.ended or not r.paused then return false end
+  r.paused = nil
+  fire("resumed")
+  sync()
+  if r.inflight or free(r) <= 0 or (r.awaiting and now() - r.awaiting < MB.SEARCH_TIMEOUT) then return true end
+  r.listings = nil
+  return search()
 end
 
 function MB.EndText(st)
@@ -265,6 +290,7 @@ function MB.Press()
   local r = run
   if not r then return false, L["Fill in the order and press Start."] end
   if r.ended and r.ended ~= "none" then return false, MB.EndText(r) end
+  if r.paused then return false, L["Paused: press Resume to go on."] end
   if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
   if not A.Sniper.Ready() then return note(L["AH is closed"], true) end
   sync()
@@ -337,7 +363,7 @@ function MB.Status()
   return { active = not r.ended, itemID = r.itemID, link = r.link, target = r.target, bought = r.bought, spent = r.spent,
     min = r.min, max = r.max, commodity = r.commodity, step = step, next = n, quote = quote, inRange = inRange,
     cheapest = r.listings and r.listings[1] and r.listings[1].unit, listings = r.listings, ended = r.ended,
-    note = r.note, bad = r.bad }
+    paused = r.paused or false, note = r.note, bad = r.bad }
 end
 
 -- The awaited search's listings in range from other sellers, cheapest first. An item listing is in range by its exact
