@@ -1,5 +1,5 @@
 -- Sell chance and the Sniper buy list (AHL-32). Pure Lua; reads postings, sales and failures only. The one
--- engine for every sell chance: tooltip, verdict, AH panel, price advice (PriceCurve), Sniper, Plan, Capital and
+-- engine for every sell chance: tooltip, verdict, post hint, Sniper, Plan, Capital and
 -- Results read it.
 --
 -- Rate model (docs/research-next.md, "Sale rate and sell chance"):

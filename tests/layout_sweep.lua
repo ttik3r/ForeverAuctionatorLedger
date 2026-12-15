@@ -667,10 +667,9 @@ local function roundTrip(ctx, cell)
   end
 end
 
--- The Auction House panel beside the real Auction House window, every tab, with an item selected, in both modes
+-- The Auction House panel beside the real Auction House window, every tab and the header at its widest, in both modes
 local function ahPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
-  local itemID = 2589 -- Linen Cloth (has generated AH data)
   for _, pro in ipairs({ false, true }) do
     A.Mode.Set(pro)
     ctx.tick(1)
@@ -696,9 +695,15 @@ local function ahPass(ctx, cell)
           state("tab " .. tostring(tab.key or tab.text))
         end
       end
-      A.UI.AHPanelSelect(itemID)
-      state("item")
-      A.UI.AHPanelSelect(nil)
+      -- the header at its widest in play: a loss of millions of gold, hundreds of sales, hundreds listed, dozens ending within 2h
+      local Q = A.Query
+      local realTotals, realOpen = Q.Totals, Q.OpenListings
+      Q.Totals = function() return { net = -99999999999, soldCount = 999 } end
+      Q.OpenListings = function() return { count = 999, soon = 99 } end
+      A.UI.RefreshAHPanel()
+      state("header at its widest")
+      Q.Totals, Q.OpenListings = realTotals, realOpen
+      A.UI.RefreshAHPanel()
       if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (FAL-534)
         local mb = f.mass
         for _, tab in ipairs(f.tabs) do if tab.key == "massbuy" then PG.clickFrame(tab) end end

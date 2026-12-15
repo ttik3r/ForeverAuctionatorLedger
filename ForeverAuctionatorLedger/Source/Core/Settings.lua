@@ -87,7 +87,6 @@ SE.GOBLIN_TABS = {
   { key = "picks", label = L["Deals"], module = "sniper" },
   { key = "crafts", label = L["Crafts"], module = "crafts" },
   { key = "vendor", label = L["Vendor"], module = "vendor" },
-  { key = "ah", label = L["AH panel"], module = "ahpanel" },
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"
 
@@ -151,7 +150,6 @@ SE.WHERE = {
   sniperScanTop = { "goblinomics", "picks" },
   craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
   vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
-  priceAdvice = { "goblinomics", "ah" },
   ignoredChars = { "people", "chars" }, watchGroups = { "people", "groups" },
   recordPrices = { "data", "prices" }, recordAllPrices = { "data", "prices" }, candleDays = { "data", "prices" }, candleWeeks = { "data", "prices" },
   archiveMonths = { "data", "backups" },

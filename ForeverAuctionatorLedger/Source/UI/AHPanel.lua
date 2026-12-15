@@ -3,12 +3,10 @@
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
 -- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /fal panel),
 -- brings it back; switched off with the Auction House panel module (Settings > Modules).
--- Two extras: a post price hint under the headline while an item is selected on
--- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
--- auctions against the current lowest price, with time left); the hint is ItemStats.Hint (the tooltip's), the
--- Undercut data Ledger/PanelHints.lua. Under the
--- hint, price points from your own outcomes (Ledger/PriceCurve.lua; settings.priceAdvice): market, one
--- undercut step and your best band, each with its sell chance and expected net per posting. A Bags tab (both modes,
+-- The header over the tabs is the AH summary only, as label/value rows (Today: the net and the sales; Listed: the
+-- open auctions and how many end within 2h); nothing in it follows an item. An Undercut tab (read-only list of your
+-- auctions against the current lowest price, with time left; data Ledger/PanelHints.lua) and a Recent tab sit beside
+-- the others. A Bags tab (both modes,
 -- with the Bags module) lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to
 -- sell, AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
 -- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
@@ -48,7 +46,6 @@ local YELLOW, ORANGE, PURPLE = "|cffffd100", "|cffff8040", "|cffa335ee"
 
 local panel, failed
 local dismissed, hooked = false, false
-local selected -- { itemID, link } of the item being posted
 local tab = "bags" -- "bags" | "recent" | "undercut" | "shopping" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
 local back -- the tab the Ledger Shopping list replaced: its ribbon brings it back
 local TOOLS -- Goldmaking tool tabs by key, below
@@ -307,26 +304,28 @@ local function build()
   f:Hide()
   f.rows, f.events = {}, {}
 
+  -- the header: two label/value rows. The labels are muted and share one column, as wide as the longer label in the
+  -- player's language (UI.RefreshAHPanel sets it), so the values line up and nothing wraps.
+  f.todayLabel = fs(inset, "GameFontDisableSmall", "LEFT")
+  f.todayLabel:SetPoint("TOPLEFT", inset, "TOPLEFT", 8, -8)
+  f.todayLabel:SetWordWrap(false)
+  f.todayLabel:SetText(A.L["Today"])
+  f.onAHLabel = fs(inset, "GameFontDisableSmall", "LEFT")
+  f.onAHLabel:SetPoint("TOPLEFT", f.todayLabel, "BOTTOMLEFT", 0, -4)
+  f.onAHLabel:SetWordWrap(false)
+  f.onAHLabel:SetText(A.L["Listed"])
   f.today = fs(inset, "GameFontHighlightSmall", "LEFT")
-  f.today:SetPoint("TOPLEFT", inset, "TOPLEFT", 8, -8)
+  f.today:SetPoint("TOPLEFT", f.todayLabel, "TOPRIGHT", 8, 0)
   f.today:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  f.today:SetWordWrap(false)
   f.onAH = fs(inset, "GameFontHighlightSmall", "LEFT")
-  f.onAH:SetPoint("TOPLEFT", f.today, "BOTTOMLEFT", 0, -4)
+  f.onAH:SetPoint("TOPLEFT", f.onAHLabel, "TOPRIGHT", 8, 0)
   f.onAH:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
-  f.hint = fs(inset, "GameFontHighlightSmall", "LEFT")
-  f.hint:SetPoint("TOPLEFT", f.onAH, "BOTTOMLEFT", 0, -6)
-  f.hint:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
-  f.hint:SetWordWrap(true)
-  f.hint:Hide()
-  f.advice = fs(inset, "GameFontHighlightSmall", "LEFT")
-  f.advice:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -4)
-  f.advice:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
-  f.advice:SetWordWrap(false)
-  f.advice:Hide()
+  f.onAH:SetWordWrap(false)
   local rule = inset:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
   rule:SetColorTexture(1, 0.82, 0, 0.35)
-  rule:SetPoint("TOPLEFT", f.onAH, "BOTTOMLEFT", -4, -6)
+  rule:SetPoint("TOPLEFT", f.onAHLabel, "BOTTOMLEFT", -4, -6)
   rule:SetPoint("RIGHT", inset, "RIGHT", -4, 0)
   f.rule = rule
 
@@ -639,8 +638,6 @@ local function render(f)
   f.empty:SetShown(#f.events == 0)
 end
 
-local COLOR = { high = "|cff40ff40", medium = "|cffffd100", low = "|cffff8040", stale = "|cff9d9d9d" }
-
 local function homePrice(itemID, link)
   local H = A.History
   if not (H and H.HomePriceOf) then return nil end
@@ -648,85 +645,35 @@ local function homePrice(itemID, link)
   return ok and type(p) == "number" and p > 0 and p or nil
 end
 
--- The post price hint (ItemStats.Hint, the tooltip's) and its sell chance; ratio = the hint price / market.
-local function hintText(h, market)
-  local lines = {}
-  local vs = ""
-  if market then vs = A.L["  |cff9d9d9d·|r  %d%% of market value"]:format( math.floor(h.price / market * 100 + 0.5)) end
-  lines[1] = A.L["|cffffd100Post at|r %s%s"]:format( U.CoinsShort(h.price), vs)
-  lines[2] = A.L["%d%% sell chance in %dh  %s[%s]|r  |cff9d9d9d%d sold, %dh posted|r"]:format(
-    math.floor(h.chance * 100 + 0.5), h.horizon, COLOR[h.confidence] or GREY, U.ConfText(h.confidence), h.sold,
-    math.floor(h.listedHours + 0.5))
-  return table.concat(lines, "\n")
+-- The header's values: today's net with the sales count, and the open auctions with how many end within 2h.
+local SEP = " " .. GREY .. "·|r "
+
+-- Today's value: "+4g 20s · 3 sales", "-3s · no sales" (a deposit paid), "no sales" when nothing moved; never a bare 0.
+local function todayText(T)
+  local none = A.L["no sales"]
+  if T.soldCount == 0 then return T.net == 0 and none or money(T.net) .. SEP .. none end
+  return (T.net == 0 and (GREY .. U.CoinsShort(0) .. "|r") or money(T.net)) .. SEP .. T.soldCount .. " "
+    .. (T.soldCount == 1 and A.L["sale"] or A.L["sales"])
 end
 
--- Duration index chosen in the AH sell frame while it is shown, else nil.
-local function frameDuration()
-  local ah = ahFrame()
-  for _, k in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
-    local sf = ah and ah[k]
-    if type(sf) == "table" and type(sf.GetDuration) == "function" and sf.IsShown and sf:IsShown() then
-      local ok, d = pcall(sf.GetDuration, sf)
-      if ok and Q.DURATION_HOURS[d] then return d end
-    end
-  end
-  return nil
+-- Listed's value: "7 on the AH · 2 end in 2h", "7 on the AH · none end in 2h", "nothing on the AH".
+local function listedText(L)
+  if L.count == 0 then return A.L["nothing on the AH"] end
+  return A.L["%d on the AH"]:format(L.count) .. SEP
+    .. (L.soon > 0 and (ORANGE .. A.L["%d end in 2h"]:format(L.soon) .. "|r") or (GREY .. A.L["none end in 2h"] .. "|r"))
 end
 
--- Price points (PriceCurve.Advise) as lines: price, sell chance (coloured by confidence), expected net per
--- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
--- line per point, never wrapped (a line too long for the panel truncates). Chances are for the duration chosen
--- in the AH sell frame, else SellChance's 24 h horizon; the deposit is for the same duration (learned from the
--- client's own figure while that AH is open, else the item's newest posting, else the formula).
-local function adviceText(db, now, item, market)
-  if UI.Settings().priceAdvice == false or not market then return nil end
-  local V, H = A.Verdict, A.History
-  local ctx = A.SellAdvisor.Context(db, now)
-  local learned = ctx.deposits[item.itemID]
-  local duration = frameDuration() or A.SellChance.HORIZON_DURATION
-  local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
-  local hours = V.DURATION_HOURS[duration]
-  local deposit = (ctx.ah == A.Util.AH() and A.Util.GameDeposit(item.itemID, duration)) or V.Deposit(learned, vendor, duration, ctx.ah)
-  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours,
-    ah = ctx.ah, vk = item.vk }), market = market, deposit = deposit, cut = ctx.cut })
-  if not adv then return nil end
-  local lines = { A.L["%sPer %dh post: sell chance · net|r"]:format( GREY, hours) }
-  for _, p in ipairs(adv.points) do
-    local c = p.best and GREEN or WHITE
-    lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %s%s%s|r", c, p.label, U.CoinsShort(p.price),
-      COLOR[p.confidence] or GREY, math.floor(p.chance * 100 + 0.5), c, U.CoinsShort(math.floor(p.net + 0.5)),
-      p.best and A.L["  best"] or "")
+-- Both values start where the longer label ends.
+local function alignHeader(f)
+  local w = math.max(f.todayLabel:GetStringWidth() or 0, f.onAHLabel:GetStringWidth() or 0)
+  if w == f.labelW then return end
+  f.labelW = w
+  local inset = f.today:GetParent()
+  for _, r in ipairs({ { f.today, f.todayLabel }, { f.onAH, f.onAHLabel } }) do
+    r[1]:ClearAllPoints()
+    r[1]:SetPoint("TOPLEFT", r[2], "TOPLEFT", w + 8, 0)
+    r[1]:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
   end
-  return table.concat(lines, "\n")
-end
-
--- Hint block under the headline for the selected item, price points below it; the rule below moves with it.
-local function updateHint(f, db, now, char, extra)
-  local text, advice
-  if selected and selected.itemID then
-    local name = nameOf(selected)
-    -- a random-suffix version is an item of its own (FAL-540): its hint, sell chance and price points read its trades
-    local vk = A.Versions.Of({ itemID = selected.itemID, link = selected.link, itemName = name }) or nil
-    local item = { itemID = selected.itemID, link = selected.link, name = name, vk = vk }
-    local market = homePrice(selected.itemID, selected.link)
-    local ok, h = pcall(A.ItemStats.Hint, db, item, now)
-    if ok and h then text = hintText(h, market)
-    elseif ok then text = "|cffffd100" .. A.L["Post at"] .. "|r " .. GREY .. A.L["no sales recorded"] .. "|r" end
-    if A.Mode.Pro() then
-      local okA, a = pcall(adviceText, db, now, item, market)
-      if okA then advice = a end
-    end
-  end
-  f.hint:SetText(text or "")
-  f.hint:SetShown(text ~= nil)
-  f.advice:ClearAllPoints()
-  f.advice:SetPoint("TOPLEFT", text and f.hint or f.onAH, "BOTTOMLEFT", 0, text and -4 or -6)
-  f.advice:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -8, 0)
-  f.advice:SetText(advice or "")
-  f.advice:SetShown(advice ~= nil)
-  f.rule:ClearAllPoints()
-  f.rule:SetPoint("TOPLEFT", advice and f.advice or text and f.hint or f.onAH, "BOTTOMLEFT", -4, -6)
-  f.rule:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -4, 0)
 end
 
 local function shortAge(s)
@@ -1027,11 +974,9 @@ function UI.RefreshAHPanel()
   local char, extra = UI.state.char, UI.Extra()
   local T = Q.Totals(db, "today", char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
-  f.today:SetText(A.L["|cffffd100Today|r  %s  |cff9d9d9d·|r  %d %s"]:format(money(T.net), T.soldCount,
-    T.soldCount == 1 and A.L["sale"] or A.L["sales"]))
-  local soon = L.soon > 0 and A.L["|cffff8040%d expire within 2h|r"]:format(L.soon) or (GREY .. A.L["none expire within 2h"] .. "|r")
-  f.onAH:SetText(A.L["|cffffd100%d|r on the AH  |cff9d9d9d·|r  %s"]:format(L.count, soon))
-  updateHint(f, db, now, char, extra)
+  alignHeader(f)
+  f.today:SetText(todayText(T))
+  f.onAH:SetText(listedText(L))
   for _, b in ipairs(f.tabs) do
     b.sel:SetShown(b.key == tab)
     if b.key == tab then
@@ -1142,41 +1087,12 @@ function UI.AHPanelMassBuy(itemID, qty)
   return true
 end
 
--- The item being posted (nil clears the hint).
-function UI.AHPanelSelect(itemID, link)
-  if not A.Modules.On("ahpanel") then return end
-  if type(itemID) ~= "number" then itemID = link and U.ItemIDFromLink(link) or nil end
-  selected = itemID and { itemID = itemID, link = link } or nil
-  if panel and panel:IsShown() then UI.RefreshAHPanel() end
-end
-
--- Selection sources, each feature-detected: Auctionator's Selling tab (event bus, BagItemClicked)
--- and the Blizzard sell frame (AuctionHouseFrame:SetPostItem(itemLocation)).
-local hookedA, hookedB = false, false
-local function hookSelection(ah)
-  if not hookedA then hookedA = A.History.OnSellSelect(function(info)
-    if type(info) == "table" then UI.AHPanelSelect(info.itemID, info.itemLink or info.link) end
-  end) end
-  if not hookedB and ah and type(ah.SetPostItem) == "function" and hooksecurefunc then
-    hookedB = pcall(hooksecurefunc, ah, "SetPostItem", function(_, loc)
-      if not loc then UI.AHPanelSelect(nil); return end
-      local id, link
-      if C_Item then
-        if C_Item.GetItemID then local ok, v = pcall(C_Item.GetItemID, loc); if ok then id = v end end
-        if C_Item.GetItemLink then local ok, v = pcall(C_Item.GetItemLink, loc); if ok then link = v end end
-      end
-      UI.AHPanelSelect(id, link)
-    end)
-  end
-end
-
 local function hookFrame()
   local ah = ahFrame()
   if hooked or not ah then return end
   hooked = true
   ah:HookScript("OnShow", function() dismissed = false; UI.UpdateAHPanel() end)
-  ah:HookScript("OnHide", function() selected = nil; UI.UpdateAHPanel() end)
-  hookSelection(ah)
+  ah:HookScript("OnHide", function() UI.UpdateAHPanel() end)
 end
 
 A.OnReady(function()
@@ -1188,7 +1104,6 @@ A.OnReady(function()
   A.Events.Register("AUCTION_HOUSE_SHOW", function() hookFrame(); dismissed = false; UI.UpdateAHPanel() end)
   A.Events.Register("AUCTION_HOUSE_CLOSED", function() UI.UpdateAHPanel() end)
   hookFrame()
-  hookSelection(ahFrame())
   local pending = false
   local function throttled()
     if not (panel and panel:IsShown()) or pending then return end
@@ -1196,12 +1111,12 @@ A.OnReady(function()
     local function run() pending = false; UI.RefreshAHPanel() end
     if C_Timer and C_Timer.After then C_Timer.After(0.25, run) else run() end
   end
-  -- item names only matter to Recent and Undercut (and the Bags tab, and the item being posted); the tool tabs' rows
+  -- item names only matter to Recent and Undercut (and the Bags tab); the tool tabs' rows
   -- are too costly to rebuild 4 times a second. The client answers for every item it loads, so an item that is not on
   -- screen changes nothing.
   A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID)
     if TOOLS[tab] then return end
-    if itemID and tab ~= "bags" and not (selected and selected.itemID == itemID) then
+    if itemID and tab ~= "bags" then
       local shown = false
       for _, e in ipairs(panel and panel.events or {}) do
         if e.itemID == itemID then shown = true break end

@@ -381,12 +381,12 @@ do
   elseif check(item, "Selling tab shows no bag items") then
     click(item, "Selling tab bag item"); tickSeconds(1)
     checkNoErrors("Selling bag click")
-    check(panel and panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling bag click did not show the ledger's post hint")
+    check(panel and panel.hint == nil, "Selling bag click put a post hint in the ledger's panel header")
   end
 end
 
 -- ## the panel's Bags tab: with the AH open a row click puts the item up for sale on Auctionator's Selling tab
--- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there and in the panel's post hint
+-- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there
 if panel then
   click(AuctionatorTabs_Shopping, "Auctionator Shopping tab"); tickSeconds(0.5)
   local bagsTab
@@ -410,7 +410,7 @@ if panel then
       check(AuctionatorSellingFrame:IsVisible(), "Bags row click did not open the Selling tab")
       local sale = AuctionatorSellingFrame.SaleItemFrame.itemInfo
       check(sale and sale.itemID == id, "Bags row click did not select the item in the Selling tab")
-      check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Bags row click did not show the ledger's post hint")
+      check(panel.hint == nil, "Bags row click put a post hint in the ledger's panel header")
     end
   end
 end

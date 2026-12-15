@@ -409,7 +409,10 @@ return {
       local Q, PG = A.Query, P.PG
       local RUNECLOTH = 14047
       local function oneLine(s) return (s:gsub("%s+", " ")) end
-      local function onAH(panel) return tonumber(oneLine(P.Ids.plain(panel.onAH:GetText() or "")):match("^(%d+) on the AH")) end
+      local function onAH(panel)
+        local s = oneLine(P.Ids.plain(panel.onAH:GetText() or ""))
+        return s:find("^nothing on the AH") and 0 or tonumber(s:match("^(%d+) on the AH"))
+      end
 
       P.step("a long-time player's ledger is big, and its older postings come in out of time order")
       P.game("the saved records hold 20000 sold postings of the last years, the ids not in the order of their times", function()
