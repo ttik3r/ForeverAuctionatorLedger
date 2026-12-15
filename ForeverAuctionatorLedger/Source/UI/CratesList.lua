@@ -4,7 +4,7 @@
 --   * Writs: every Craftsman's Writ with the item it asks for, its price to buy or craft, the reputation (estimated) and
 --     the gold per reputation point.
 -- A click on a row peeks at the item (UI.PeekItem); Shift-click puts that crate's cheapest bundle (or that writ's items) on the Auctionator list "(FAL) Crates"
--- ("(FAL) Writs"); the page's Create Auctionator list button puts the fills of every crate (writ) you hold.
+-- ("(FAL) Writs"); the page's To Auctionator List button puts the fills of every crate (writ) you hold.
 local A = AHLedger
 local L = A.L
 local UI = A.UI
@@ -176,7 +176,7 @@ function UI.CreateCratesList(parent, anchor)
     self.rows = rows
     self:Sort()
     local status, tips = {}, {}
-    if held > 0 then tips[1] = L["You hold %d; Create Auctionator List puts their fills."]:format(held) end
+    if held > 0 then tips[1] = L["You hold %d; To Auctionator List puts their fills."]:format(held) end
     local spec = {
       title = L["Crates"],
       status = status,
@@ -210,7 +210,7 @@ function UI.CreateCratesList(parent, anchor)
     self.writRows = rows
     self:SortWrits()
     local status, tips = {}, {}
-    if held > 0 then tips[1] = L["You hold %d; Create Auctionator List puts their items."]:format(held) end
+    if held > 0 then tips[1] = L["You hold %d; To Auctionator List puts their items."]:format(held) end
     local spec = {
       title = L["Crates"],
       status = status,
