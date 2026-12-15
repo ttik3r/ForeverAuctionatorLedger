@@ -492,6 +492,7 @@ function TP.SetActive(on)
       view = "always"
       samples = TP.FindSamples()
       selected = 1
+      if win.peek and win.peek.Close then win.peek:Close() end -- the preview takes the item peek's place beside the window
       f:Show()
     end
     TP.layout()
