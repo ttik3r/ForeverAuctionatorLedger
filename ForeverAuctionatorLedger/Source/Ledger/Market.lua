@@ -769,7 +769,8 @@ M.HELD_STALE_DAYS = 2
 -- days ago and at most HELD_STALE_DAYS older (Auctionator's daily low, History.History), after the same cut. A plain
 -- item Auctionator has never priced is worth its vendor price (M.VendorOnlyPrice; no AH cut), now and then, so its
 -- change is 0; an item with a history but no price today stays unpriced. Nil without a price. key is a number or a key
--- string (M.PriceKey). Each key's lookups are made once per pair, so make a new pair per pass.
+-- string (M.PriceKey). Each key's lookups are made once per pair, so make a new pair per pass. Third result:
+-- vendorOnly(key), the vendor price priceOf gives for an item never priced (nil otherwise), so a list can say so.
 function M.HeldPrices(now)
   now = now or time()
   local H = A.History
@@ -820,7 +821,7 @@ function M.HeldPrices(now)
     end
     return low and low > 0 and M.AfterCut(low) or nil
   end
-  return priceOf, priceThenOf
+  return priceOf, priceThenOf, function(key) return vendorOf(tostring(key)) end
 end
 
 -- ## Scaling ------------------------------------------------------------------

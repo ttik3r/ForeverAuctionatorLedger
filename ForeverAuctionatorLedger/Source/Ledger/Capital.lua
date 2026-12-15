@@ -7,7 +7,9 @@
 --             vendor price of an item Auctionator has never priced (Market.VendorOnlyPrice, no cut), as
 --             Market.HeldValue (what the net worth item columns use too). Random-suffix gear is an item per version: each
 --             version held is a row of its own, priced at its own key (Market.PriceKey of the snapshot's versions),
---             the rest at the item id; a version without a price of its own has no value, whatever the others hold
+--             the rest at the item id; a version without a price of its own has no value, whatever the others hold.
+--             Bound units (Inventory.SplitHeld) are a row of their own too, worth the vendor price, uncut: no AH sale,
+--             so no days to sell, deposit or break-even
 --   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
 --   Counted   an item with both a cost and a value. The totals (cost, value, market, P/L), per character too,
 --             sum counted items only, so value and cost always cover the same stock; the others are listed
@@ -68,9 +70,9 @@ function CP.BreakEven(cost, loss, cut)
   return p
 end
 
--- Units per item and character, each random-suffix version apart from the item itself: { [priceKey] = { id, key, qty,
--- bags, bank, mail, ah, chars = { [char] = qty } } }; price keys as Inventory.Split (the item id, or a version's own
--- key). realm (optional): leave out
+-- Units per item and character, each random-suffix version and the bound units apart from the item itself: { [priceKey]
+-- = { id, key, qty, bags, bank, mail, ah, chars = { [char] = qty } } }; price keys as Inventory.SplitHeld (the item id,
+-- a version's own key, or Inventory.BoundKey for the bound units). realm (optional): leave out
 -- characters whose records are on another realm (Query.CharRealms, as Wallet.Chars); characters without records stay.
 local function holdings(db, char, now, realm)
   local by = {}
@@ -91,8 +93,8 @@ local function holdings(db, char, now, realm)
   for c, inv in pairs(db.inv or {}) do
     if wanted(c) then
       for _, loc in ipairs(I.LOCS) do
-        local vers = I.VersionsAt(inv, loc) or {}
-        for id, n in pairs(inv[loc] or {}) do I.Split(id, n, vers[id], add, c, loc) end
+        local vers, bnd = I.VersionsAt(inv, loc) or {}, I.BoundAt(inv, loc) or {}
+        for id, n in pairs(inv[loc] or {}) do I.SplitHeld(id, n, vers[id], bnd[id], add, c, loc) end
       end
     end
   end
@@ -116,8 +118,8 @@ end
 -- Returns { qty, items, counted, uncounted (items not counted), uncountedQty, cost, value, market, unrealised
 --   (cost, value, market and unrealised over counted items), costUnknownQty, costUnknownItems, unpricedQty,
 --   unpriced, turnDays (nil without a weighted item), inferredShare, underwater, atRisk, cut,
---   rows (most value first, one per item and per version held) = { itemID, vk, itemName, held, bags, bank, mail, ah,
---     chars, unitCost, costSource, cost,
+--   rows (most value first, one per item, per version held and per item's bound units) = { itemID, vk, bound,
+--     itemName, held, bags, bank, mail, ah, chars, unitCost, costSource, cost,
 --     market (median), marketNet (median after the cut), latest, value, marketValue (latest x held), counted,
 --     unrealised, rate, days, inferred, confidence, deposit, depositSource, chance, depositLoss, breakEven,
 --     underwater, atRisk, age, bucket },
@@ -136,10 +138,11 @@ function CP.Compute(db, char, now, extra, opts)
   local cut = U.Cut(opts.ah)
   local build = opts.build or SC.Build(db, now)
   local learned = V.LearnedDeposits(db.postings)
-  local aging = A.Results.Aging(db, char, now, extra, { valueOf = valueOf, nameOf = nameOf, priceFn = opts.priceFn })
+  local aging = A.Results.Aging(db, char, now, extra, { valueOf = valueOf, vendorOf = vendorOf, nameOf = nameOf,
+    priceFn = opts.priceFn })
   local ageOf = {}
   for _, r in ipairs(aging.rows) do
-    local k = r.vk or r.itemID
+    local k = r.bound and A.Inventory.BoundKey(r.itemID) or r.vk or r.itemID
     if k then ageOf[k] = r.age end
   end
 
@@ -150,17 +153,20 @@ function CP.Compute(db, char, now, extra, opts)
   local wSum, wDays, wInferred = 0, 0, 0
   local held = holdings(db, char, now, extra and extra.realm)
   -- Unit prices per price key: { market, net (after the cut), latest }, false without a price. A version without a
-  -- price of its own has none, never the item id's. An item Auctionator has never priced is worth its vendor price, uncut.
+  -- price of its own has none, never the item id's. An item Auctionator has never priced is worth its vendor price,
+  -- uncut, and so are bound units (Inventory.BoundKey): no AH sale.
   local priced = {}
   local function priceOf(key)
     local p = priced[key]
     if p == nil then
-      local m = num(valueOf(key))
+      local bound = A.Inventory.BoundId(key)
+      local m = not bound and num(valueOf(key))
       if m and m > 0 then
         local l = num(latestOf(key))
         p = { market = m, net = m - math.floor(m * cut), latest = l and l > 0 and l or m }
       else
-        local v = num(vendorOnlyOf(key))
+        local v
+        if bound then v = num(vendorOf(bound)) else v = num(vendorOnlyOf(key)) end
         p = v and v > 0 and { market = v, net = v, latest = v } or false
       end
       priced[key] = p
@@ -177,7 +183,8 @@ function CP.Compute(db, char, now, extra, opts)
   end)
   for _, h in ipairs(entries) do
     local id, key = h.id, h.key
-    local vk = type(key) == "string" and key or nil
+    local bound = A.Inventory.BoundId(key) ~= nil
+    local vk = not bound and type(key) == "string" and key or nil
     local name = nameOf(id)
     if vk then name = A.Results.VersionName(name, vk) end
     local pass = true
@@ -186,7 +193,8 @@ function CP.Compute(db, char, now, extra, opts)
       if pass and search and not (name or ""):lower():find(search, 1, true) then pass = false end
     end
     if pass then
-      local r = { itemID = id, vk = vk, itemName = name, held = h.qty, bags = h.bags, bank = h.bank, mail = h.mail, ah = h.ah, chars = {} }
+      local r = { itemID = id, vk = vk, bound = bound or nil, itemName = name, held = h.qty, bags = h.bags, bank = h.bank,
+        mail = h.mail, ah = h.ah, chars = {} }
       for c, n in pairs(h.chars) do r.chars[#r.chars + 1] = { char = c, qty = n } end
       table.sort(r.chars, function(a, b) if a.qty ~= b.qty then return a.qty > b.qty end return a.char < b.char end)
       local unit, src = costOf(id, name, vk)
@@ -200,24 +208,26 @@ function CP.Compute(db, char, now, extra, opts)
       if r.unitCost then r.cost = round(r.unitCost * h.qty) end
       if r.cost and r.value then r.unrealised, r.counted = r.value - r.cost, true end
 
-      -- Days to sell at your own rate.
-      local lf = learned[id]
-      local duration = SC.HORIZON_DURATION -- the deposit of the post the chance is for
-      local c = SC.Chance(id, { build = build, now = now, vk = vk })
-      r.rate, r.confidence, r.inferred = c.lambda, c.confidence, c.confidence == "inferred"
-      if c.lambda and c.lambda > 0 then r.days = h.qty / c.lambda end
+      -- Days to sell at your own rate, and the break-even after the cut and the expected deposit loss of one post:
+      -- bound units never go on the AH.
+      if not bound then
+        local lf = learned[id]
+        local duration = SC.HORIZON_DURATION -- the deposit of the post the chance is for
+        local c = SC.Chance(id, { build = build, now = now, vk = vk })
+        r.rate, r.confidence, r.inferred = c.lambda, c.confidence, c.confidence == "inferred"
+        if c.lambda and c.lambda > 0 then r.days = h.qty / c.lambda end
 
-      -- Break-even after the cut and the expected deposit loss of one post.
-      local deposit, dsrc = V.Deposit(lf, vendorOf(id), duration, opts.ah)
-      r.deposit, r.depositSource = deposit, dsrc
-      r.chance = c.chance
-      r.depositLoss = deposit and round(deposit * (1 - r.chance)) or 0
-      if r.unitCost then
-        r.breakEven = CP.BreakEven(r.unitCost, r.depositLoss, cut)
-        if market and market < r.breakEven then
-          r.underwater = true
-          r.atRisk = round((r.unitCost + r.depositLoss) * h.qty - r.value)
-          R.underwater, R.atRisk = R.underwater + 1, R.atRisk + r.atRisk
+        local deposit, dsrc = V.Deposit(lf, vendorOf(id), duration, opts.ah)
+        r.deposit, r.depositSource = deposit, dsrc
+        r.chance = c.chance
+        r.depositLoss = deposit and round(deposit * (1 - r.chance)) or 0
+        if r.unitCost then
+          r.breakEven = CP.BreakEven(r.unitCost, r.depositLoss, cut)
+          if market and market < r.breakEven then
+            r.underwater = true
+            r.atRisk = round((r.unitCost + r.depositLoss) * h.qty - r.value)
+            R.underwater, R.atRisk = R.underwater + 1, R.atRisk + r.atRisk
+          end
         end
       end
       r.age = ageOf[key]

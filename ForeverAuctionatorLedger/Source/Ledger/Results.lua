@@ -224,8 +224,8 @@ end
 -- ## Aging stock -------------------------------------------------------------------------------------------
 
 -- Units held per price key for char (nil = every character not ignored): bags, bank, mail and open auctions. A key is
--- the item id for the item itself and the version's key for a random-suffix version, an item of its own (Inventory.Split).
--- Second result: the item id of each key.
+-- the item id for the item itself, the version's key for a random-suffix version, an item of its own, and the bound
+-- units' key for the units bound to the character or account (Inventory.SplitHeld). Second result: the item id of each key.
 local function heldMap(db, char, now)
   local held, idOf = {}, {}
   local I = A.Inventory
@@ -233,10 +233,10 @@ local function heldMap(db, char, now)
     held[key] = (held[key] or 0) + n
     idOf[key] = id
   end
-  local function addAll(m, v) for id, n in pairs(m or {}) do I.Split(id, n, v and v[id], add) end end
+  local function addAll(m, v, b) for id, n in pairs(m or {}) do I.SplitHeld(id, n, v and v[id], b and b[id], add) end end
   for c, inv in pairs(db.inv or {}) do
     if (char and c == char) or (not char and not Q.IsIgnored(c)) then
-      for _, loc in ipairs(I.LOCS) do addAll(inv[loc], I.VersionsAt(inv, loc)) end
+      for _, loc in ipairs(I.LOCS) do addAll(inv[loc], I.VersionsAt(inv, loc), I.BoundAt(inv, loc)) end
     end
   end
   local listed, listedVers = I.ListedByChar(db, now, true)
@@ -264,21 +264,27 @@ end
 -- recorded crafts and loot of the item (sales use the oldest first, so what is left is the newest); units no
 -- record explains have no age (unknownQty). Random-suffix gear is an item per version: each version has rows of its
 -- own (vk), valued at its own price, from the lots and loot records of its version and the units the snapshots hold
--- of it. opts: { valueOf(key) (the item id, or a version's own price key: Market.PriceKey), priceFn (reagent
--- prices), nameOf }.
--- Returns { rows = { { itemID, vk, itemName, link, qty, cost, value (nil unpriced), age (oldest), sources } most
+-- of it. Bound units (Inventory.BoundKey) have rows of their own (bound), valued at vendorOf(itemID), from the lots and
+-- records of the item the free units leave over, any version. opts: { valueOf(key) (the item id, or a version's own
+-- price key: Market.PriceKey), vendorOf(itemID), priceFn (reagent prices), nameOf }.
+-- Returns { rows = { { itemID, vk, bound, itemName, link, qty, cost, value (nil unpriced), age (oldest), sources } most
 -- gold first }, qty, cost, value, unpriced (rows without a price), buckets = { { label, days, qty, cost, value } },
 -- unknownQty }.
 function RS.Aging(db, char, now, extra, opts)
   opts = opts or {}
   local valueOf, nameOf = opts.valueOf or defaultValue(now), opts.nameOf or defaultName
+  local vendorOf = opts.vendorOf or defaultVendor
+  local I = A.Inventory
   local R = { rows = {}, qty = 0, cost = 0, value = 0, unpriced = 0, unknownQty = 0, buckets = {} }
   for i, d in ipairs(RS.AGE_BUCKETS) do R.buckets[i] = { label = d.label, days = d.days, qty = 0, cost = 0, value = 0 } end
   local byKey, values = {}, {}
-  -- A version without a price of its own has none, never the item id's.
+  -- A version without a price of its own has none, never the item id's; bound units have their vendor price.
   local function price(key)
     if not key then return nil end
-    if values[key] == nil then values[key] = valueOf(key) or false end
+    if values[key] == nil then
+      local bound = I.BoundId(key)
+      if bound then values[key] = vendorOf(bound) or false else values[key] = valueOf(key) or false end
+    end
     return values[key] or nil
   end
   local search = extra and extra.search ~= "" and extra.search or nil
@@ -289,15 +295,18 @@ function RS.Aging(db, char, now, extra, opts)
     if search and not (name or ""):lower():find(search, 1, true) then return false end
     return true
   end
-  -- pkey: the price key of the units, the version's key or the item id; a version has rows of its own.
+  -- pkey: the price key of the units, the version's key, the bound units' key or the item id; a version and the bound
+  -- units have rows of their own.
   local function add(id, name, link, qty, unitCost, t, source, pkey)
     local age = math.max(0, now - t)
     if age < RS.AGE_DAYS * DAY or qty <= 0 then return end
-    local vk = type(pkey) == "string" and pkey or nil
-    local key = vk or id or ("n:" .. tostring(name))
+    local bound = I.BoundId(pkey) ~= nil
+    local vk = not bound and type(pkey) == "string" and pkey or nil
+    local key = bound and pkey or vk or id or ("n:" .. tostring(name))
     local r = byKey[key]
     if not r then
-      r = { itemID = id, vk = vk, itemName = name, link = link, qty = 0, cost = 0, age = 0, sources = {}, priced = true }
+      r = { itemID = id, vk = vk, bound = bound or nil, itemName = name, link = link, qty = 0, cost = 0, age = 0,
+        sources = {}, priced = true }
       byKey[key] = r; R.rows[#R.rows + 1] = r
     end
     local cost = round((unitCost or 0) * qty)
@@ -313,7 +322,7 @@ function RS.Aging(db, char, now, extra, opts)
 
   -- Open flip lots (bought, not sold yet), capped per item (the version, for a random-suffix version) at the units
   -- still held: lots of mats crafted into products, or items used, vendored or destroyed, are gone. The newest lots
-  -- are the ones kept.
+  -- are the ones kept. What the free units leave of a lot goes to the item's bound units (bought, then equipped).
   local F = A.Flips.Compute(db, "all", char, now, { extra = extra, valueOf = function(key) return price(key) end })
   local held, idOf = heldMap(db, char, now)
   local lots = {}
@@ -322,25 +331,37 @@ function RS.Aging(db, char, now, extra, opts)
   local lotQty = {}
   for _, p in ipairs(lots) do
     local q, pkey = p.qty, p.priceKey
+    local unit = p.qty > 0 and p.cost / p.qty or 0
     if pkey then
-      q = math.min(q, (held[pkey] or 0) - (lotQty[pkey] or 0))
+      q = math.max(0, math.min(q, (held[pkey] or 0) - (lotQty[pkey] or 0)))
       if q > 0 then lotQty[pkey] = (lotQty[pkey] or 0) + q end
+      local bkey = type(p.itemID) == "number" and I.BoundKey(p.itemID)
+      local b = bkey and math.min(p.qty - q, (held[bkey] or 0) - (lotQty[bkey] or 0)) or 0
+      if b > 0 then
+        lotQty[bkey] = (lotQty[bkey] or 0) + b
+        add(p.itemID, p.itemName, p.link, b, unit, p.t, "bought", bkey)
+      end
     end
-    if q > 0 then add(p.itemID, p.itemName, p.link, q, p.qty > 0 and p.cost / p.qty or 0, p.t, "bought", pkey) end
+    if q > 0 then add(p.itemID, p.itemName, p.link, q, unit, p.t, "bought", pkey) end
   end
 
-  -- Held units beyond the lots: the newest crafts and loot of the item (of the version, for a version).
-  local acq = {}
+  -- Held units beyond the lots: the newest crafts and loot of the item (of the version, for a version). The bound
+  -- units take what the free units leave of every record of the item (acqOf), any version.
+  local acq, acqOf = {}, {}
   local function acquire(r, unitCost, source)
     local id, qty, t = r.itemID, num(r.qty), num(r.t)
     if type(id) ~= "number" or not qty or qty <= 0 or not t then return end
     local pkey = A.Market.PriceKey(id, r.vk)
-    if not held[pkey] then return end
+    if not (held[pkey] or held[I.BoundKey(id)]) then return end
     if char and r.char ~= char then return end
     if not char and r.char and Q.IsIgnored(r.char) then return end
     local list = acq[pkey]
     if not list then list = {}; acq[pkey] = list end
-    list[#list + 1] = { t = t, qty = qty, unitCost = unitCost, source = source }
+    local e = { t = t, qty = qty, unitCost = unitCost, source = source, used = 0 }
+    list[#list + 1] = e
+    local all = acqOf[id]
+    if not all then all = {}; acqOf[id] = all end
+    all[#all + 1] = e
   end
   local craftCost = {}
   for _, c in ipairs(type(db.crafts) == "table" and db.crafts or {}) do
@@ -359,23 +380,28 @@ function RS.Aging(db, char, now, extra, opts)
   for key in pairs(held) do keys[#keys + 1] = key end
   table.sort(keys, function(a, b)
     if idOf[a] ~= idOf[b] then return idOf[a] < idOf[b] end
+    local ab, bb = I.BoundId(a) ~= nil, I.BoundId(b) ~= nil
+    if ab ~= bb then return bb end -- the bound units after the free ones: they take what those leave
     return tostring(a) < tostring(b)
   end)
   for _, key in ipairs(keys) do
     local rest = held[key] - (lotQty[key] or 0)
     if rest > 0 then
       local id = idOf[key]
-      local vk = type(key) == "string" and key or nil
+      local bound = I.BoundId(key) ~= nil
+      local vk = not bound and type(key) == "string" and key or nil
       local name = nameOf(id)
       if vk then name = RS.VersionName(name, vk) end
       if passes(id, name, vk) then
-        local list = acq[key] or {}
+        local list = (bound and acqOf[id] or acq[key]) or {}
         table.sort(list, function(a, b) return a.t > b.t end)
         for _, a in ipairs(list) do
           if rest <= 0 then break end
-          local q = math.min(rest, a.qty)
-          rest = rest - q
-          add(id, name, nil, q, a.unitCost, a.t, a.source, key)
+          local q = math.min(rest, a.qty - a.used)
+          if q > 0 then
+            rest, a.used = rest - q, a.used + q
+            add(id, name, nil, q, a.unitCost, a.t, a.source, key)
+          end
         end
         R.unknownQty = R.unknownQty + math.max(0, rest)
       end

@@ -472,6 +472,8 @@ local function fontName(name, fallback) return rawget(_G, name) and name or fall
 local FONT_SPECS = {
   { key = "base", var = "FONT", name = "AHLedgerFont", base = "GameFontHighlight" },
   { key = "small", var = "FONT_SMALL", name = "AHLedgerFontSmall", base = "GameFontHighlightSmall" },
+  -- a word in a column sized for a number (the Stash's "vendor" in the % column): the small font a size down
+  { key = "tiny", var = "FONT_TINY", name = "AHLedgerFontTiny", base = "GameFontHighlightSmall", scale = 0.85 },
   { key = "label", var = "FONT_LABEL", name = "AHLedgerFontLabel", base = "GameFontNormalSmall" },
   { key = "big", var = "FONT_BIG", name = "AHLedgerFontBig", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge") },
   { key = "kpi", var = "FONT_KPI", name = "AHLedgerFontKpi", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge"), plus = 2 },

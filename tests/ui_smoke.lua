@@ -10637,17 +10637,19 @@ do
       do -- FAL-385: Stash (what is held in the bags, bank and mail), reached through the view switch, the character
         -- dropdown and the window switch
         local idb, M = A.DB.Get(), A.Market
-        local savedInv, savedHeld = idb.inv, M.HeldPrices
+        local savedInv, savedHeld, savedVendor = idb.inv, M.HeldPrices, A.Inventory.VendorOf
         local me, alt = A.Util.Char(), "Goldbank-" .. (A.Util.Char():match("%-(.+)$") or "Realm")
         local both = { me, alt }
         local MY, ALT = A.Inventory.ShortName(me, both), A.Inventory.ShortName(alt, both)
         idb.inv = {
-          [me] = { bags = { [2589] = 40, [2592] = 10 }, bank = { [2589] = 20 }, mail = {}, t = { bags = time() - 60, bank = time() - 7200, mail = time() - 86400 } },
+          -- FAL-551: one soulbound unit of item 5000 (a BoE necklace once worn), worth its vendor price
+          [me] = { bags = { [2589] = 40, [2592] = 10, [5000] = 1 }, bound = { bags = { [5000] = 1 } }, bank = { [2589] = 20 }, mail = {}, t = { bags = time() - 60, bank = time() - 7200, mail = time() - 86400 } },
           [alt] = { bags = { [2589] = 10 }, t = { bags = time() - 300 } },
         }
         local nowP = { [2589] = 1000, [2592] = 500 }
         local thenP = { [1] = { [2589] = 1100, [2592] = 450 }, [3] = { [2589] = 1000 }, [7] = { [2589] = 1250, [2592] = 400 } }
-        M.HeldPrices = function() return function(k) return nowP[tonumber(k)] end, function(k, d) return thenP[d][tonumber(k)] end end
+        M.HeldPrices = function() return function(k) return nowP[tonumber(k)] end, function(k, d) return thenP[d][tonumber(k)] end, function() return nil end end
+        A.Inventory.VendorOf = function(id) return id == 5000 and 250 or nil end
         A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
         local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
         local function rowOf(col, id)
@@ -10688,6 +10690,21 @@ do
         check(linen and plain(linen.pct:GetText()) == "-20.0%", "7d change of the linen row: " .. tostring(linen and linen.pct:GetText()))
         check(wool and plain(wool.pct:GetText()) == "+25.0%", "7d change of the wool row: " .. tostring(wool and wool.pct:GetText()))
         check(cols[1].rows[1].pct:GetText() ~= "", "a type sub-header shows its change")
+        local necklace = rowOf(cols[1], 5000)
+        check(necklace and necklace.e.it.bound and necklace.e.it.total == 250 and plain(necklace.amount:GetText()) == plain(A.Util.CoinsShort(250)),
+          "a soulbound row is worth its vendor price: " .. tostring(necklace and necklace.amount:GetText()))
+        check(necklace and plain(necklace.pct:GetText()) == "vendor" and necklace.pct:GetStringWidth() <= bc.pctW,
+          "a soulbound row says vendor in the % column, within its width: " .. tostring(necklace and necklace.pct:GetText()))
+        necklace:GetScript("OnEnter")(necklace)
+        check(tipText():find("Soulbound", 1, true) and tipText():find("vendor", 1, true), "the soulbound row's tooltip says so: " .. tipText())
+        GameTooltip:Hide()
+        -- a soulbound row without a vendor price is unpriced: its tooltip never falls back to the AH price
+        A.UI.ShowStashTooltip(necklace, "ANCHOR_RIGHT", { itemID = 5000, loc = "bags", count = 1, total = 0, bound = true,
+          vendor = true, wins = {}, chars = {} }, "Basalt Necklace",
+          { priceOf = function() return 98765 end, thenOf = function() return 98765 end }, {}, nil)
+        check(tipText():find("Soulbound", 1, true) and not tipText():find(plain(A.Util.CoinsShort(98765)), 1, true),
+          "a soulbound row without a vendor price shows no AH price: " .. tipText())
+        GameTooltip:Hide()
         check(plain(cols[1].head.amount:GetText()):find("%%"), "the column header shows its change")
         local tot = plain(bc.total:GetText())
         check(tot:find("^Stash%s*%d") and not tot:find("cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: the value and the change, no after-the-cut note (every amount is after it): " .. tot)
@@ -10811,7 +10828,7 @@ do
         click(bc.windowButtons[7], "Bags 7d switch"); tickSeconds(0.2)
         check(A.UI.Settings().bagsWindow == nil, "7d is the default and is not saved")
         bc:SetChar(nil)
-        idb.inv, M.HeldPrices = savedInv, savedHeld
+        idb.inv, M.HeldPrices, A.Inventory.VendorOf = savedInv, savedHeld, savedVendor
         A.Inventory.rev = A.Inventory.rev + 1; A.Data.Changed(); tickSeconds(0.5)
       end
       view:SetPage(prevPage ~= "bags" and prevPage or "ledger"); tickSeconds(0.5)
@@ -10915,10 +10932,12 @@ checkNoErrors("end")
 
 -- FAL-358, FAL-540: held random-suffix gear is valued per suffix, each version an item of its own. A bag holding a Bear
 -- copy (its own price 50000) and a plain copy (the item id's 520) shows on Stats > Capital as two rows: the Bear at the
--- Bear's value, the plain item at the item id's.
+-- Bear's value, the plain item at the item id's. FAL-551: a worn Owl copy next to them is soulbound, so the scan records
+-- no version for it: a third row, at the vendor price, uncut.
 do
   local ID, GR = 7455, "gr:7455:7"
   local BEAR = "|cff1eff00|Hitem:7455::::::::::::1:12722|h[Knight's Legguards of the Bear]|h|r"
+  local OWL = "|cff1eff00|Hitem:7455::::::::::::1:12723|h[Knight's Legguards of the Owl]|h|r"
   local PLAIN = "|cff1eff00|Hitem:7455::::::::|h[Knight's Legguards]|h|r"
   local adb, v1, U = Auctionator.Database, Auctionator.API.v1, Auctionator.Utilities
   local saved = { C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID,
@@ -10941,7 +10960,8 @@ do
     local name = type(item) == "string" and item:match("%[(.-)%]") or "Knight's Legguards"
     return name, type(item) == "string" and item or PLAIN, 2, 30, 25, "Armor", "Mail", 1, "INVTYPE_LEGS", 134583, 500, 4, 3
   end
-  local slots = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = PLAIN } }
+  local slots = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 1, hyperlink = PLAIN },
+    { itemID = ID, stackCount = 1, hyperlink = OWL, isBound = true } }
   C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
     GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
   A.History.Bump(); A.ItemStats.Invalidate()
@@ -10969,10 +10989,23 @@ do
     end
   end
   check(shown, "suffix stock: the Bear's Capital row does not show its own value " .. A.Util.CoinsUnit(net(GR)))
-  local p = cs.itemList:ScrollTo(function(d) return d.itemID == ID and not d.vk end); tickSeconds(0.1)
+  local p = cs.itemList:ScrollTo(function(d) return d.itemID == ID and not d.vk and not d.bound end); tickSeconds(0.1)
   check(p and p.held == 1 and p.value == net(tostring(ID)), string.format(
     "suffix stock: the plain item's Capital row wants 1 held worth %s, got %s held worth %s",
     tostring(net(tostring(ID))), tostring(p and p.held), tostring(p and p.value)))
+  local vendor = A.History.VendorPrice(ID)
+  local b = cs.itemList:ScrollTo(function(d) return d.itemID == ID and d.bound end); tickSeconds(0.1)
+  check(vendor and b and b.held == 1 and not b.vk and b.value == vendor and not b.days and not b.breakEven, string.format(
+    "suffix stock: the bound Owl's Capital row wants 1 held worth %s (the vendor price, uncut), got %s held worth %s",
+    tostring(vendor), tostring(b and b.held), tostring(b and b.value)))
+  local brow = rowWhere(function(d) return d.itemID == ID and d.bound end)
+  check(brow, "suffix stock: no Capital row frame for the bound Owl")
+  if brow then
+    brow:GetScript("OnEnter")(brow)
+    local tip = tipText(); brow:GetScript("OnLeave")(brow)
+    check(tip:find("Soulbound", 1, true) and tip:find("Vendor price", 1, true) and not tip:find("Latest price", 1, true),
+      "suffix stock: the bound row's tooltip says Soulbound and its vendor price, no AH price: " .. tip)
+  end
   C_Container, C_Item.GetItemInfo, U.DBKeyFromLink, adb.GetPrice, adb.GetPriceHistory, v1.GetAuctionPriceByItemID = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
   adb.db[GR], adb.db[tostring(ID)] = saved[7], saved[8]
   A.History.Bump(); A.ItemStats.Invalidate()

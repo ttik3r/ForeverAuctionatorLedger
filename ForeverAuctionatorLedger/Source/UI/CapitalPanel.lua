@@ -116,6 +116,7 @@ function UI.BuildCapital(page, ctx, section, H)
     emptyText = L["No stock recorded: open your bags, bank and mailbox"], emptyHint = emptyHint, emptyAction = showAll,
     onTooltip = function(r, t)
       t = S.TipOn(t)
+      if r.bound then t:Line(L["Soulbound"], "dim") end
       t:Line(" ")
       local where = {}
       for _, loc in ipairs({ "bags", "bank", "mail", "ah" }) do
@@ -125,7 +126,9 @@ function UI.BuildCapital(page, ctx, section, H)
       for i = 1, math.min(4, #r.chars) do t:Data("  " .. r.chars[i].char, tostring(r.chars[i].qty)) end
       t:Data(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.CoinsShort(r.unitCost), A.Cost.SOURCE_LABEL[r.costSource] or "?")
         or L["unknown"])
-      if r.market then
+      if r.bound then
+        if r.market then t:Data(L["Vendor price"], U.CoinsShort(r.market)) end
+      elseif r.market then
         t:Data(L["Latest price"], U.CoinsShort(r.latest))
         t:Data(L["Market value (14-day median)"], U.CoinsShort(r.marketNet))
       end
