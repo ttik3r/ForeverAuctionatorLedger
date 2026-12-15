@@ -12,7 +12,7 @@ return {
   name = "fal-550-market-blackwater",
   title = "A player switches the Market page to Blackwater and reads its prices, its cut and the items it has no data for",
   covers = { "fal-550-market-blackwater" },
-  features = { "Blackwater" },
+  features = { "What gets counted" },
   boot = { pro = false },
   run = function(P)
     local A = P.A
