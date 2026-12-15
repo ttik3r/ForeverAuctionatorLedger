@@ -881,6 +881,13 @@ local function sameNamed(listName)
   return nil
 end
 
+-- Only a list of ours is merged or deleted by name: one of ListNames' names, or an earlier one (ListNames.RENAMES). A list
+-- the player named (a Market watch group's list, say) may be two lists of their own on purpose.
+local function ownName(listName)
+  local N = A.ListNames
+  return N.IsOurs(listName) or N.IsOld(listName)
+end
+
 -- Leaves one list of the name: the entries of all of them (the first list's first, none twice) go on one list. The merged
 -- list is made first under "<name> (merging)" and read back; only when every entry is there are the lists of the name
 -- deleted, the list made again under the name (Auctionator has no rename), read back and found exactly once, and the
@@ -889,6 +896,7 @@ end
 -- combat, and with opts.background not while the AH is open (creating a list makes Auctionator's Shopping tab search it).
 -- Returns true (also when there was nothing to merge), nil and H.WAIT_AH to try later, or nil and a reason.
 function H.DedupeShoppingList(listName, opts)
+  if not ownName(listName) then return true end
   local n, all = sameNamed(listName)
   if not n then return true end
   local tmp = listName .. " (merging)"
@@ -1052,5 +1060,11 @@ function H.DeleteShoppingList(listName, opts)
   if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
   local ok, err = pcall(deleteList, listName)
   if not ok then return nil, reason("DeleteShoppingList", err) end
+  -- a second list of one of our names goes too (Auctionator deletes only the first)
+  if ownName(listName) then
+    for _ = 1, 20 do
+      if (sameNamed(listName) or 0) == 0 or not pcall(deleteList, listName) then break end
+    end
+  end
   return true
 end

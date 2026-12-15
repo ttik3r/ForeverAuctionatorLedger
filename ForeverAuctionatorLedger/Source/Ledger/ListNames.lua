@@ -48,6 +48,14 @@ function N.IsOurs(listName)
   return false
 end
 
+-- Is it one of the earlier names of a list of ours (N.RENAMES)?
+function N.IsOld(listName)
+  for _, r in ipairs(N.RENAMES) do
+    if listName == r[1] then return true end
+  end
+  return false
+end
+
 N.told = false -- the player was told about a list that would not move this session
 
 -- Moves each old list to its new name (History.RenameShoppingList), once per save: AHLEDGER_DB.listsRenamed is set when

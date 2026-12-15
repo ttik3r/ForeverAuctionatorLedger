@@ -187,6 +187,32 @@ return function(A, eq, fresh, NOW)
       eq(table.concat(done.items, ","), "By hand,Two,Three", name .. ": with every entry")
       eq(count(name .. " (merging)"), 0, name .. ": and the copy is gone")
     end
+    -- a list the player named (a Market watch group's) is never merged, two of them are theirs: sending the group
+    -- writes the first and leaves the second whole
+    while #data > 0 do table.remove(data) end
+    failCreate = nil; dropEntry = false
+    data[#data + 1] = { name = "Watch group", items = { "Mine one", "Mine two" } }
+    data[#data + 1] = { name = "Watch group", items = { "Also mine" } }
+    N.Tidy()
+    eq(count("Watch group"), 2, "Tidy leaves the player's lists alone")
+    local wspec = { searchString = "Linen", isExact = true }
+    H.UpdateShoppingList("Watch group", { wspec }, { remove = true })
+    H.AddToShoppingList("Watch group", wspec)
+    H.CreateShoppingList("Watch group", { wspec })
+    eq(count("Watch group"), 2, "writing it keeps both lists")
+    local seen = {}
+    for _, l in ipairs(data) do seen[#seen + 1] = table.concat(l.items, ",") end
+    table.sort(seen)
+    eq(table.concat(seen, "|"), "Also mine|Linen", "the second list keeps its entries")
+    eq(H.DedupeShoppingList("Watch group"), true, "asking to merge it does nothing")
+    eq(count("Watch group"), 2, "still two")
+    -- deleting one of our own lists takes every copy
+    data[#data + 1] = { name = N.VENDOR, items = { "A" } }
+    data[#data + 1] = { name = N.VENDOR, items = { "B" } }
+    eq(H.DeleteShoppingList(N.VENDOR), true, "deleted")
+    eq(count(N.VENDOR), 0, "and no copy is left")
+    eq(count("Watch group"), 2, "a list of the player's is not touched by it")
+
   end
 
   Auctionator.API, Auctionator.Shopping, A.Print = oldAPI, oldShopping, oldPrint
