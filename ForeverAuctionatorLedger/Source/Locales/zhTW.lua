@@ -3454,4 +3454,13 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Price change against the last priced day before it"] = "與上一個有價格的日期相比的價格變化"
   L["Price change over the range: green up, red down"] = "所選範圍內的價格變化：綠色上漲，紅色下跌"
   L["Units you sold over the range"] = "所選範圍內你售出的數量"
+  -- UI/MarketView.lua, MarketResults.lua, MarketDetail.lua: the Market page's AH switch (FAL-550)
+  L["No Blackwater prices recorded for these items yet."] = "這些物品尚無 Blackwater 價格紀錄。"
+  L["Blackwater prices for %d of %d items"] = "%d/%d 件物品有 Blackwater 價格"
+  L["No Blackwater prices recorded for this item yet."] = "此物品尚無 Blackwater 價格紀錄。"
+  L["Prices, cut and history of your faction's auction house, from Auctionator."] = "來自 Auctionator 的本陣營拍賣行價格、手續費和歷史。"
+  L["Prices, cut and history of the Blackwater auction house, from our own scans there."] = "來自我們在 Blackwater 拍賣行掃描的價格、手續費和歷史。"
+  L["no Blackwater price"] = "無 Blackwater 價格"
+  L["Only one day of Blackwater prices so far."] = "目前只有一天的 Blackwater 價格。"
+  L["After cut"] = "扣除手續費後"
 end)

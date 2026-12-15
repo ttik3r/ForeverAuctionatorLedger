@@ -3454,4 +3454,13 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Price change against the last priced day before it"] = "Cambio de precio frente al último día con precio anterior"
   L["Price change over the range: green up, red down"] = "Cambio de precio en el rango: verde sube, rojo baja"
   L["Units you sold over the range"] = "Unidades que vendiste en el rango"
+  -- UI/MarketView.lua, MarketResults.lua, MarketDetail.lua: the Market page's AH switch (FAL-550)
+  L["No Blackwater prices recorded for these items yet."] = "Aún no hay precios de Blackwater registrados para estos objetos."
+  L["Blackwater prices for %d of %d items"] = "Precios de Blackwater para %d de %d objetos"
+  L["No Blackwater prices recorded for this item yet."] = "Aún no hay precios de Blackwater registrados para este objeto."
+  L["Prices, cut and history of your faction's auction house, from Auctionator."] = "Precios, comisión e historial de la casa de subastas de tu facción, de Auctionator."
+  L["Prices, cut and history of the Blackwater auction house, from our own scans there."] = "Precios, comisión e historial de la casa de subastas de Blackwater, de nuestros propios escaneos allí."
+  L["no Blackwater price"] = "sin precio en Blackwater"
+  L["Only one day of Blackwater prices so far."] = "Solo hay un día de precios de Blackwater por ahora."
+  L["After cut"] = "Tras la comisión"
 end)

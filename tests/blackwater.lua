@@ -214,4 +214,49 @@ return function(A, eq, fresh, NOW)
   eq(m.status, "warn", "flips trust: a resale price over twice the buy price is a warning"); eq(m.text:find("bait", 1, true), nil, "flips trust: not worded as bait")
   eq(m.text:find("check it sells", 1, true) ~= nil, true, "flips trust: says to check it sells")
   eq(f.rows[1].trust.level ~= "low", true, "flips trust: such a row is not hidden by default")
+  -- ## The Market page at one AH (FAL-550): Blackwater's history, price and value come from its own candles
+  do
+    fresh(); db = A.DB.Get()
+    local key, DD = "100", A.DEDeals
+    local item = { key = key, itemID = 100, kind = "item" }
+    db.candlesBW[key] = {
+      [today - 2] = { o = 5000, h = 5500, l = 4800, c = 5200, n = 3, a = 4 }, -- several samples: its own low and high
+      [today - 1] = { c = 6000, n = 1, a = 9 },                                 -- one sample: only its close
+    }
+    db.weeksBW[key] = { [today - 30] = { o = 4000, h = 4100, l = 3900, c = 4000, n = 5, a = 2 } }
+    db.candles[key] = { [today] = { c = 10000, n = 1, a = 20 } }
+    local h = M.History(key, "blackwater", db)
+    eq(#h, 2, "Blackwater history: one point per candle day")
+    eq(h[1].day, today - 2, "Blackwater history: oldest first")
+    eq(h[1].low, 4800, "Blackwater history: a day's low"); eq(h[1].high, 5500, "Blackwater history: a day's high")
+    eq(h[2].low, 6000, "Blackwater history: a one-sample candle's close is its low"); eq(h[2].available, 9, "Blackwater history: listed units")
+    eq(h[2].t, M.DayStart(today - 1), "Blackwater history: the day's start")
+    eq(#M.History(key, "blackwater", db, today - 1), 1, "Blackwater history: from a day on")
+    eq(#M.History("999", "blackwater", db), 0, "Blackwater history: an item with no Blackwater candle has none")
+    local kept = A.History.History
+    A.History.History = function() return { { day = today, t = NOW, low = 111, high = 222 } } end
+    eq(M.History(key, nil, db)[1].low, 111, "faction history stays Auctionator's, never the candles")
+    A.History.History = kept
+
+    local d = M.AHData(item, "blackwater", db, NOW)
+    eq(d.history[2].low, 6000, "AHData Blackwater: the candle history")
+    eq(d.candles, db.candlesBW[key], "AHData Blackwater: its candles")
+    eq(d.weeks, db.weeksBW[key], "AHData Blackwater: its weeks")
+    eq(d.price, 6000, "AHData Blackwater: the latest close while no neutral AH is open")
+    eq(d.age, 1, "AHData Blackwater: the close's age in days")
+    eq(M.AHData({ key = "999", itemID = 999, kind = "item" }, "blackwater", db, NOW).price, nil, "AHData Blackwater: no candle, no price")
+    local keptHome, keptNeutral = A.History.HomePrice, A.History.Neutral
+    A.History.HomePrice = function() return 9999 end
+    local f = M.AHData(item, "faction", db, NOW)
+    eq(f.price, 9999, "AHData faction: Auctionator's home price"); eq(f.candles, db.candles[key], "AHData faction: the home candles")
+    eq(f.weeks, db.weeks[key], "AHData faction: the home weeks")
+    A.History.HomePrice = keptHome
+
+    -- the Blackwater AH open: Auctionator's current price is the neutral one and wins over the last close
+    local keptCur, keptPBK = A.History.Current, A.History.PriceByKey
+    A.History.Neutral = function() return true end
+    A.History.Current = function() return 7777, true end
+    eq(M.AHData(item, "blackwater", db, NOW).price, 7777, "AHData Blackwater: Auctionator's price while the neutral AH is open")
+    A.History.Neutral, A.History.Current, A.History.PriceByKey = keptNeutral, keptCur, keptPBK
+  end
 end

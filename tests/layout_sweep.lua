@@ -414,6 +414,22 @@ local function modePass(ctx, cell, pro, opts)
       state("market groups open")
       mp:SetGroupsOpen(false)
     end
+    -- Blackwater on the AH switch (FAL-550): the list's note, the detail's value line and the no-data messages
+    local db = A.DB.Get()
+    local savedBW, savedWeeks = db.candlesBW, db.weeksBW
+    local day = A.Market.DayOf(time())
+    if picks[1] then
+      db.candlesBW = { [picks[1]] = { [day - 1] = { o = 91000, h = 93000, l = 90000, c = 92000, n = 3, a = 10 },
+        [day] = { o = 92000, h = 99000, l = 91000, c = 97000, n = 3, a = 8 } } }
+      db.weeksBW = nil
+      mp:SetAH("blackwater")
+      mp:Select(picks[1])
+      state("market blackwater item")
+      if picks[2] then mp:Select(picks[2]); state("market blackwater item without data") end
+      mp:SetAH("faction")
+    end
+    db.candlesBW, db.weeksBW = savedBW, savedWeeks
+    mp:Refresh()
   end
 
   -- Item peek: a click on a Bags or Activity item opens the Market chart beside the window

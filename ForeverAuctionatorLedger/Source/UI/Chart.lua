@@ -510,9 +510,8 @@ function C.Create(parent, opts)
       end
     end
 
-    -- X labels: 3 to 5 evenly spaced days
-    local k = math.max(1, math.min(5, math.floor(plotW / 90)))
-    if n == 1 then k = 1 end
+    -- X labels: 3 to 5 evenly spaced days, never more than the days there are (two days show two labels, not a repeated one)
+    local k = math.max(1, math.min(5, math.floor(plotW / 90), n))
     local fx = spec.formatX or function(d) return tostring(d) end
     for i = 0, k - 1 do
       local day = k == 1 and xmin or xmin + math.floor(i * (n - 1) / (k - 1) + 0.5)

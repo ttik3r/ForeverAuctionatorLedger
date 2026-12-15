@@ -156,6 +156,24 @@ function UI.CreateMarketResults(parent, mv)
   toolbar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
   res.toolbar = toolbar
 
+  -- The AH switch (FAL-550): your faction's AH or Blackwater. The whole page, list and detail, reads the one picked.
+  local ahBar = CreateFrame("Frame", nil, panel)
+  res.ahBar = ahBar
+  local function ahButton(ah, label, tip)
+    local b = S.FitWidth(S.Button(ahBar, label, 80, nil, function() mv:SetAH(ah) end), 80)
+    b:HookScript("OnEnter", function(self)
+      if GameTooltip then S.Tip(self, "ANCHOR_BOTTOM"):Title(label, "gold"):Line(tip, "white", true):Show() end
+    end)
+    b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return b
+  end
+  res.ahButtons = {
+    faction = ahButton("faction", L["Faction AH"], L["Prices, cut and history of your faction's auction house, from Auctionator."]),
+    blackwater = ahButton("blackwater", L["Blackwater"], L["Prices, cut and history of the Blackwater auction house, from our own scans there."]),
+  }
+  local ahFlow = S.Flow(ahBar, { gap = 4, wrap = true })
+  ahFlow:Set({ { b = res.ahButtons.faction }, { b = res.ahButtons.blackwater } })
+
   -- Sort header: one button per column, same positions as the row cells.
   local hdr = CreateFrame("Frame", nil, panel)
   res.header = hdr
@@ -285,7 +303,7 @@ function UI.CreateMarketResults(parent, mv)
   local function ensureValue(d)
     if d.valued then return end
     d.valued = true
-    local v = M.ValueOf(d.key, res.buildNow, res.buildDb)
+    local v = M.ValueOf(d.key, res.buildNow, res.buildDb, mv.ah)
     d.normal = v.source == "median" and v.value or nil
   end
   res.EnsureValue = ensureValue
@@ -400,6 +418,7 @@ function UI.CreateMarketResults(parent, mv)
           shown = A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         end
         if not shown then tip:Title(d.displayName or d.key) end
+        if d.noBlackwater then tip:Line(L["No Blackwater prices recorded for this item yet."], "dim", true) end
         tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -450,6 +469,14 @@ function UI.CreateMarketResults(parent, mv)
     toolbar:SetHeight(math.max(1, toolbarH))
     toolbar:SetShown(toolbarH > 0)
     local top = toolbarH > 0 and (toolbarH + 14) or 4
+    -- the AH switch sits under the search strip, above the column headers, in both layouts
+    ahBar:ClearAllPoints()
+    ahBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -top)
+    local pw = panel:GetWidth() or 0
+    ahBar:SetWidth(math.max(40, pw - 28))
+    local ahH = math.max(1, ahFlow:Fit(pw > 0 and math.max(40, pw - 28) or 0))
+    ahBar:SetHeight(ahH)
+    top = top + ahH + 6
     local _, labelSize = S.Fonts.label:GetFont()
     local hh = S.Metric("headerH") + labelSize + 2
     hdr:ClearAllPoints()
@@ -520,15 +547,13 @@ function UI.CreateMarketResults(parent, mv)
   end
 
   -- ## Data --------------------------------------------------------------------------
-  local function price(item)
-    return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
-  end
-
+  -- One row of an item at the AH the page reads (M.AHData): its prices, history and change are that AH's.
   local function rowFor(item, startT, pinnedSet)
-    local hist = H.History(item.key)
+    local data = M.AHData(item, mv.ah, res.buildDb, res.buildNow) -- needs the original kind (plain items use the id API)
+    local hist = data.history
     local change = M.RangeChange(hist, range(), startT) -- the Trend column: the range's change (FAL-524)
     local d = item
-    local p = price(item)  -- needs the original kind (plain items use the id API)
+    local p = data.price
     -- item facts of a shown row only: asks the client for an item it does not have yet
     local fact = d.itemID and M.ItemFacts(d.itemID, true)
     d.ilvl = M.RowLevel(d, fact)
@@ -538,6 +563,7 @@ function UI.CreateMarketResults(parent, mv)
     d.change = change
     d.change24 = M.Change24h(hist)
     d.price = p or (change and change.last) or (#hist > 0 and hist[#hist].low) or nil
+    d.noBlackwater = mv.ah == "blackwater" and d.price == nil -- no Blackwater price to show: the row's tooltip says so
     d.pinned = pinnedSet[item.key] == true
     -- the latest scan's listed units, and the normal price (the 14-day median, only with enough days behind it)
     d.listed = #hist > 0 and hist[#hist].available or nil
@@ -634,6 +660,7 @@ function UI.CreateMarketResults(parent, mv)
 
   function res:Build(db, now)
     res.buildDb, res.buildNow = db, now -- what ensureValue reads the normal price with
+    for ah, b in pairs(res.ahButtons) do b:SetSelected(mv.ah == ah) end
     local startT = M.StartT(range(), now)
     local ours = self.ours
     local cfg = settings()
@@ -699,6 +726,13 @@ function UI.CreateMarketResults(parent, mv)
       local hint = hiddenBy(group, searching, q)
       if hint then rows[#rows + 1] = { kind = "note", text = hint } end
     end
+    -- Blackwater (FAL-550): how many of the items have a price there, since most of a watchlist may have none yet
+    if mv.ah == "blackwater" and #items > 0 then
+      local priced = 0
+      for _, it in ipairs(items) do if it.price then priced = priced + 1 end end
+      rows[#rows + 1] = { kind = "note", text = priced == 0 and L["No Blackwater prices recorded for these items yet."]
+        or L["Blackwater prices for %d of %d items"]:format(priced, #items) }
+    end
     if mv.sortKey == "normal" then for _, it in ipairs(items) do ensureValue(it) end end
     if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
     -- Other versions of a piece of gear (item level and suffix versions Auctionator prices on their own): a row with some
@@ -763,7 +797,7 @@ function UI.CreateMarketResults(parent, mv)
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
       mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.sub), tostring(mv.fQuality), tostring(mv.fReqMin),
       tostring(mv.fReqMax), tostring(mv.fIlvlMin), tostring(mv.fIlvlMax), tostring(mv.fUsable), tostring(mv.fExact),
-      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), rowH, res.expandRev }, "\031")
+      tostring(mv.fOwned), tostring(mv.fSold), mv.fUsable and tostring(R.Viewer().level) or "", tostring(mv.sortKey), tostring(mv.sortAsc), mv.ah, rowH, res.expandRev }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end

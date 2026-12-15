@@ -206,6 +206,7 @@ SE.NO_CONTROL = {
   marketSel = "the Market page's own view state",
   marketSort = "the Market page's own view state",
   marketSortAsc = "the Market page's own view state",
+  marketAH = "the AH switch at the top of the Market list (faction AH or Blackwater)",
   window = "window position (Look > Reset window)",
   windowSize = "window size (Look > Reset window)",
   minimap = "minimap button position (drag it)",
