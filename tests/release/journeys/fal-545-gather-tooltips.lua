@@ -137,7 +137,7 @@ end
 return {
   name = "fal-545-gather-tooltips",
   title = "A player hovers a mob they skinned, a herb node and an ore vein they gathered and reads what each gave, sets lines to wait for Shift, and turns one off",
-  covers = { "fal-545-skinning-herbs-mining-tooltips" },
+  covers = { "fal-545-skinning-herbs-mining-tooltips", "fal-0.1.6-settings-odd-row" },
   features = { "What gets counted" },
   boot = { pro = false, data = "empty" },
   run = function(P)

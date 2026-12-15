@@ -7480,6 +7480,18 @@ do
     for _ in pairs(btns) do n = n + 1 end
     for _, l in ipairs(T.LINES) do if l.unit then units = units + 1 end end
     check(n == units and n == 5, "the cycle buttons are for the mob and node lines only, found " .. n .. " of " .. units)
+    -- the odd last line (Mining nodes) keeps the left column: its button stands where the left column's others do
+    do
+      local ww, wh = win:GetSize()
+      win:SetSize(1300, 700); tickSeconds(0.3) -- room for two columns
+      local lefts, rights = btns.mobWorth:GetRight(), btns.mobMore:GetRight()
+      check(rights > lefts + 20, "the mob lines are not in two columns here (" .. lefts .. " vs " .. rights .. ")")
+      check(math.abs(btns.mobSkin:GetRight() - lefts) < 0.5, "Skinning is not in the left column")
+      check(btns.nodeOre:GetRight() == btns.mobSkin:GetRight() and btns.nodeOre:GetTop() < btns.mobSkin:GetTop(),
+        "the lone Mining nodes line is not at the left column's button position, right edge " .. btns.nodeOre:GetRight() .. " vs " .. btns.mobSkin:GetRight())
+      check(btns.nodeOre:GetWidth() == btns.mobSkin:GetWidth(), "the lone Mining nodes button is not as wide as the ones above")
+      win:SetSize(ww, wh); tickSeconds(0.3)
+    end
     local function scrollTo(f)
       sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
       local _, fy = f:GetCenter()
