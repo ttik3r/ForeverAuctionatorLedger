@@ -136,15 +136,9 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  local order = {}
-  for g, keys in pairs(DEFAULT_ORDER) do
-    local o = {}
-    for i, k in ipairs(keys) do o[i] = k end
-    order[g] = o
-  end
   return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = false, listRows = true,
     verdictAt = "header", hideSellPrice = false, deAH = "home",
-    lines = lines, order = order }
+    lines = lines } -- order: none until the player moves a line (T.OrderOf gives T.LINES order)
 end
 
 local function validMode(m)
@@ -156,23 +150,36 @@ end
 local function orderOK(o, g)
   local def = DEFAULT_ORDER[g]
   if type(o) ~= "table" or #o ~= #def then return false end
+  local n = 0
   for i, k in ipairs(o) do
     if type(k) ~= "string" or not T.LINE[k] or T.LINE[k].group ~= g then return false end
     for j = 1, i - 1 do if o[j] == k then return false end end
+    n = i
   end
-  return true
+  return n == #def -- a hole stops ipairs early
 end
 
--- The saved keys of group g that are its own, once each, then its keys missing from the save in T.LINES order.
+-- The saved keys of group g that are its own, once each and holes skipped, then each key missing from the save (a line
+-- added in a later version) just after the line it follows in T.LINES order, else first.
 local function mendOrder(o, g)
   local out, seen = {}, {}
-  if type(o) == "table" then
-    for _, k in ipairs(o) do
-      if type(k) == "string" and T.LINE[k] and T.LINE[k].group == g and not seen[k] then out[#out + 1] = k; seen[k] = true end
-    end
+  for i = 1, table.maxn(o) do
+    local k = o[i]
+    if type(k) == "string" and T.LINE[k] and T.LINE[k].group == g and not seen[k] then out[#out + 1] = k; seen[k] = true end
   end
-  for _, k in ipairs(DEFAULT_ORDER[g]) do
-    if not seen[k] then out[#out + 1] = k end
+  local def = DEFAULT_ORDER[g]
+  for i, k in ipairs(def) do
+    if not seen[k] then
+      local at = 0
+      for j = i - 1, 1, -1 do
+        if seen[def[j]] then
+          for x, y in ipairs(out) do if y == def[j] then at = x; break end end
+          break
+        end
+      end
+      table.insert(out, at + 1, k)
+      seen[k] = true
+    end
   end
   return out
 end
@@ -204,10 +211,13 @@ function T.Config(settings)
     -- a saved Ctrl line became Alt in DB.MigrateSettings (v2); anything else invalid takes its default
     if not validMode(c.lines[k]) then c.lines[k] = v end
   end
-  if type(c.order) ~= "table" then c.order = {} end
-  for g in pairs(c.order) do if not DEFAULT_ORDER[g] then c.order[g] = nil end end
-  for g in pairs(DEFAULT_ORDER) do
-    if not orderOK(c.order[g], g) then c.order[g] = mendOrder(c.order[g], g) end
+  -- a block's order is saved once the player moves one of its lines; a block without one follows T.LINES
+  if c.order ~= nil and type(c.order) ~= "table" then c.order = nil end
+  if c.order then
+    for g, o in pairs(c.order) do
+      if not DEFAULT_ORDER[g] or type(o) ~= "table" then c.order[g] = nil
+      elseif not orderOK(o, g) then c.order[g] = mendOrder(o, g) end
+    end
   end
   return c
 end
@@ -281,10 +291,9 @@ function T.ApplyPreset(cfg, name)
   return true
 end
 
--- The keys of group g in the config's order (T.LINES order for a config T.Config has not filled).
+-- The keys of group g in the config's order: T.LINES order for a block whose order was never saved.
 function T.OrderOf(cfg, g)
-  local o = cfg.order and cfg.order[g]
-  return orderOK(o, g) and o or DEFAULT_ORDER[g]
+  return cfg.order and cfg.order[g] or DEFAULT_ORDER[g] -- T.Config mended a saved one
 end
 
 -- Whether the config's order of every group is the default one.
@@ -1011,13 +1020,19 @@ end
 function T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
   local all = opts and opts.all
   local out, need = {}, {}
-  local merged -- the runner-up is in the verdict row
   local from = unit and unitBuilders or builders
+  -- the verdict on its own line and the runner-up both shown: the runner-up goes in the verdict row's right column and has
+  -- no row of its own, wherever the order puts it
+  local runner
+  if not unit and cfg.verdictAt ~= "header" then
+    local vm, rm = cfg.lines.verdict or T.LINE.verdict.def, cfg.lines.runnerUp or T.LINE.runnerUp.def
+    if T.Visible(vm, shift) and T.Visible(rm, shift) and builders.verdict(S, Mk, cfg, now) then runner = T.RunnerUpText(S.verdict) end
+  end
   for _, g in ipairs(T.GROUPS) do
     for _, key in ipairs(T.OrderOf(cfg, g.key)) do
       local l = T.LINE[key]
-      local mode = cfg.lines[key] or l.def
-      if (all or mode ~= "off") and (l.unit or false) == (unit or false) and not (key == "runnerUp" and merged) then
+      local mode = l and (cfg.lines[key] or l.def)
+      if l and (all or mode ~= "off") and (l.unit or false) == (unit or false) and not (key == "runnerUp" and runner) then
         local text = from[key](S, Mk, cfg, now)
         if text then
           local shown = T.Visible(mode, shift)
@@ -1028,11 +1043,7 @@ function T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
             out.header = { key = key, text = text }
             if all then out.header.mode, out.header.group, out.header.first, out.header.dim = mode, g.key, true, not shown or nil end
           elseif shown then
-            local runner = key == "verdict" and cfg.lines.runnerUp ~= "off" and T.Visible(cfg.lines.runnerUp, shift) and T.RunnerUpText(S.verdict)
-            if runner then
-              text = { text = text.text, right = runner.text .. "  " .. runner.right }
-              merged = true
-            end
+            if key == "verdict" and runner then text = { text = text.text, right = runner.text .. "  " .. runner.right } end
             pushRows(out, key, text)
           else
             pushRows(out, key, text)

@@ -112,20 +112,63 @@ return function(A, eq, fresh, NOW)
   end
   fresh()
   local oc = T.Config()
+  eq(oc.order, nil, "a fresh config saves no order")
   for _, g in ipairs(T.GROUPS) do
-    eq(table.concat(oc.order[g.key], ","), table.concat(defaultKeys(g.key), ","), g.key .. ": a fresh config has the T.LINES order")
+    eq(table.concat(T.OrderOf(oc, g.key), ","), table.concat(defaultKeys(g.key), ","), g.key .. ": a block without a saved order follows T.LINES")
   end
-  eq(T.OrderIsDefault(oc), true, "a fresh order is the default")
+  eq(T.OrderIsDefault(oc), true, "no saved order is the default")
+  T.MoveLine(oc, "convert", "verdict")
   local before = oc.order.advice
+  eq(oc.order.market, nil, "a move saves the order of its own block only")
   T.Config()
   eq(oc.order.advice, before, "a valid order is kept as it is (no new table each refresh)")
   local settings = { tooltip = { order = { advice = { "convert", "nope", "verdict", "convert", "market", 7 }, gone = { "verdict" }, market = "x" } } }
   local mended = T.Config(settings).order
   eq(table.concat(mended.advice, ","), "convert,verdict,runnerUp,disenchant",
-    "unknown, repeated, other-block and non-string keys are dropped; the missing ones follow in T.LINES order")
-  eq(table.concat(mended.market, ","), table.concat(defaultKeys("market"), ","), "a block saved as a non-table takes the default order")
+    "unknown, repeated, other-block and non-string keys are dropped; a missing one follows the line it follows in T.LINES")
+  eq(mended.market, nil, "a block saved as a non-table is dropped: it follows T.LINES")
   eq(mended.gone, nil, "a block that no longer exists is dropped")
-  eq(T.Config({ tooltip = { order = 5 } }).order.trades ~= nil, true, "an order that is not a table is rebuilt")
+  eq(table.concat(T.Config({ tooltip = { order = { advice = { "disenchant", "verdict" } } } }).order.advice, ","),
+    "disenchant,convert,verdict,runnerUp", "lines added since the save go in after their T.LINES neighbour, not at the end")
+  eq(table.concat(T.Config({ tooltip = { order = { advice = { [1] = "convert", [3] = "disenchant", [4] = "runnerUp", [5] = "verdict" } } } }).order.advice, ","),
+    "convert,disenchant,runnerUp,verdict", "a saved order with a hole is mended, its keys kept in their places")
+  eq(T.Config({ tooltip = { order = 5 } }).order, nil, "an order that is not a table is dropped")
+
+  -- every line on, no saved order: the rows come in T.LINES order
+  fresh()
+  local ac = T.AllOn(T.Config())
+  ac.verdictAt = "line"
+  ac.lines.runnerUp = "off" -- it sits in the verdict row
+  local Sa, Mka = T.Sample(NOW)
+  local seenKey, gotKeys = {}, {}
+  for _, r in ipairs(T.BuildLines(Sa, Mka, ac, {}, NOW)) do
+    if not seenKey[r.key] and r.key ~= "hint" then seenKey[r.key] = true; gotKeys[#gotKeys + 1] = r.key end
+  end
+  local wantKeys = {}
+  for _, l in ipairs(T.LINES) do if seenKey[l.key] then wantKeys[#wantKeys + 1] = l.key end end
+  eq(#gotKeys > 5, true, "the sample shows many lines: " .. table.concat(gotKeys, ","))
+  eq(table.concat(gotKeys, ","), table.concat(wantKeys, ","), "the default rows follow T.LINES order")
+
+  -- the runner-up moved before the verdict still sits in the verdict row only
+  fresh()
+  local rc = T.Config()
+  rc.verdictAt, rc.lines.verdict, rc.lines.runnerUp = "line", "always", "always"
+  local function count(rows, key)
+    local n = 0
+    for _, r in ipairs(rows) do if r.key == key then n = n + 1 end end
+    return n
+  end
+  local plain = T.BuildLines(Sa, Mka, rc, {}, NOW)
+  eq(count(plain, "runnerUp"), 0, "the runner-up has no row of its own beside the verdict")
+  eq(T.MoveLine(rc, "runnerUp", "verdict"), true, "the runner-up moves before the verdict")
+  local moved = T.BuildLines(Sa, Mka, rc, {}, NOW)
+  eq(count(moved, "runnerUp"), 0, "moved first, it still has no row of its own")
+  local vrow
+  for _, r in ipairs(moved) do if r.key == "verdict" then vrow = r end end
+  eq(vrow and vrow.right and #vrow.right > 0, true, "the verdict row carries the runner-up")
+  eq(count(T.BuildLines(Sa, Mka, rc, {}, NOW, nil, { all = true }), "runnerUp"), 0, "nor in the edit view")
+  rc.lines.verdict = "shift"
+  eq(count(T.BuildLines(Sa, Mka, rc, {}, NOW), "runnerUp"), 1, "with the verdict hidden the runner-up has its own row")
 
   fresh()
   local mc = T.Config()
