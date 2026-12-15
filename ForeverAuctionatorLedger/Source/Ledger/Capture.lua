@@ -144,7 +144,7 @@ function Loot.ParseOther(msg)
       local id = U.ItemIDFromLink(link)
       if id then
         for _, n in ipairs({ a, b, c }) do
-          if n ~= link and tonumber(n) then return id, tonumber(n) end
+          if n ~= link and n:match("^%d+$") then return id, tonumber(n) end
         end
       end
     end
@@ -181,8 +181,10 @@ function Loot.NewTracker()
       if age > Loot.WINDOW or (closed and age >= Loot.WINDOW) then table.remove(list, i) end
     end
   end
+  -- The player's chat lines are not pruned here: only Flush() expires them, so each one is recorded (Slot() prunes them,
+  -- as it always did).
   local function pruneAll(self, now)
-    prune(self.chat, now); prune(self.slots, now); prune(self.held, now); prune(self.others, now)
+    prune(self.slots, now); prune(self.held, now); prune(self.others, now)
   end
   local function take(list, itemID, qty)
     for i, e in ipairs(list) do
@@ -192,7 +194,7 @@ function Loot.NewTracker()
   local function valid(itemID, qty) return type(itemID) == "number" and type(qty) == "number" and qty > 0 end
   function l:Slot(itemID, qty, source, sourceName, now, extra)
     if not valid(itemID, qty) then return nil end
-    pruneAll(self, now)
+    pruneAll(self, now); prune(self.chat, now)
     local rec = withExtra({ t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }, extra)
     if take(self.chat, itemID, qty) then return rec, true end -- the chat line of this slot came first
     self.slots[#self.slots + 1] = { itemID = itemID, qty = qty, t = now, rec = rec }
