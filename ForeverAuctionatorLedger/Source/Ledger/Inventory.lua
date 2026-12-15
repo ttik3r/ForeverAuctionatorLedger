@@ -6,8 +6,10 @@
 --                             t = { bags=, bank=, mail=, free= }, worth = parts of the last
 --                             recorded value (see I.Value) plus t and unpriced (items without a price),
 --                             versions = { bags = {[itemID] = {[versionKey] = n}}, bank =, mail = } (FAL-358:
---                             units of random-suffix gear by History.VersionKey; a location without any is absent,
---                             and snapshots from before it have none) }
+--                             units of random-suffix gear by History.VersionKey, bound units left out; a location
+--                             without any is absent, and snapshots from before it have none),
+--                             bound = { bags = {[itemID] = n}, bank = } (FAL-551: units soulbound or account-bound,
+--                             at most the location's count; valued at the vendor price; absent like versions) }
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
@@ -45,9 +47,21 @@ local function sameVersions(a, b)
   return true
 end
 
+-- c[field][loc] = v, the field dropped when no location has any.
+local function setAt(c, field, loc, v)
+  if v then
+    c[field] = c[field] or {}
+    c[field][loc] = v
+  elseif c[field] then
+    c[field][loc] = nil
+    if next(c[field]) == nil then c[field] = nil end
+  end
+end
+
 -- Replace one location's counts for a character ({[itemID] = n}, zero counts dropped). versions ({[itemID] =
--- {[versionKey] = n}}, Recorder/Inventory.R.Count) replaces that location's versions; nil or empty clears them.
-function I.Set(db, char, loc, counts, t, versions)
+-- {[versionKey] = n}}, Recorder/Inventory.R.Count) replaces that location's versions, bound ({[itemID] = n}, the units
+-- bound to the character or account) its bound units; nil or empty clears them.
+function I.Set(db, char, loc, counts, t, versions, bound)
   if not (db and char and I.LOC_LABEL[loc] and loc ~= "ah") then return end
   db.inv = db.inv or {}
   local c = db.inv[char] or { t = {} }
@@ -67,22 +81,35 @@ function I.Set(db, char, loc, counts, t, versions)
       if cv then vers = vers or {}; vers[id] = cv end
     end
   end
-  if not same(c[loc], clean) or not sameVersions(c.versions and c.versions[loc], vers) then I.rev = I.rev + 1 end
+  local bnd
+  for id, n in pairs(type(bound) == "table" and bound or {}) do
+    if clean[id] and type(n) == "number" and n > 0 then bnd = bnd or {}; bnd[id] = math.min(n, clean[id]) end
+  end
+  local oldBnd = c.bound and c.bound[loc]
+  if not same(c[loc], clean) or not sameVersions(c.versions and c.versions[loc], vers)
+    or not (oldBnd == nil and bnd == nil or bnd ~= nil and same(oldBnd, bnd)) then I.rev = I.rev + 1 end
   c[loc] = clean
   c.t[loc] = t
-  if vers then
-    c.versions = c.versions or {}
-    c.versions[loc] = vers
-  elseif c.versions then
-    c.versions[loc] = nil
-    if next(c.versions) == nil then c.versions = nil end
-  end
+  setAt(c, "versions", loc, vers)
+  setAt(c, "bound", loc, bnd)
 end
 
 -- The versions of one location of a character's snapshot ({[itemID] = {[versionKey] = n}}), nil when it has none.
 function I.VersionsAt(inv, loc)
   local v = type(inv) == "table" and inv.versions
   return type(v) == "table" and v[loc] or nil
+end
+
+-- The bound units of one location of a character's snapshot ({[itemID] = n}), nil when it has none.
+function I.BoundAt(inv, loc)
+  local b = type(inv) == "table" and inv.bound
+  return type(b) == "table" and b[loc] or nil
+end
+
+-- The vendor sell price of an item (copper), nil when the client gives none: what a bound unit is worth.
+function I.VendorOf(id)
+  local H = A.History
+  return H and H.VendorPrice and H.VendorPrice(id) or nil
 end
 
 -- Units of an item by what they are priced by: fn(key, m, id, a, b) for the units of each version (key: Market.PriceKey,
@@ -194,22 +221,18 @@ end
 
 -- Value of one character's holdings: bags, bank, mail and open auctions at priceOf(key) (copper or nil), key the item
 -- id, or a version's own price key for the units of random-suffix gear (I.Split; a version without a price of its own
--- is unpriced). classOf(itemID) -> classID (default StatsMore.ClassOf). Returns value, unpriced (items
--- without a price), parts = { mat, gear, cons, other } (copper per category, summing to value).
-function I.Value(db, char, priceOf, now, classOf)
+-- is unpriced); bound units (I.BoundAt) at vendorOf(itemID) (default I.VendorOf). classOf(itemID) -> classID (default
+-- StatsMore.ClassOf). Returns value, unpriced (items without a price), parts = { mat, gear, cons, other } (copper per
+-- category, summing to value).
+function I.Value(db, char, priceOf, now, classOf, vendorOf)
   classOf = classOf or (A.StatsMore and A.StatsMore.ClassOf) or function() return nil end
+  vendorOf = vendorOf or I.VendorOf
   local inv = db.inv and db.inv[char] or {}
   local listedAll, versAll = I.ListedByChar(db, now, true)
   local listed, listedVers = listedAll[char] or {}, versAll[char] or {}
-  local total, unpriced, cache, missed = 0, 0, {}, false
+  local total, unpriced, cache, vcache, missed = 0, 0, {}, {}, false
   local parts = { mat = 0, gear = 0, cons = 0, other = 0 }
-  local function price(key)
-    local p = cache[key]
-    if p == nil then p = priceOf(key) or false; cache[key] = p end
-    return p
-  end
-  local function add(key, n, id)
-    local p = price(key)
+  local function credit(p, n, id)
     if p and p > 0 then
       local cat = I.Category(classOf(id))
       total = total + p * n
@@ -219,15 +242,25 @@ function I.Value(db, char, priceOf, now, classOf)
       unpriced = unpriced + 1
     end
   end
-  local function split(id, n, vers)
-    missed = false
-    I.Split(id, n, vers, add)
+  local function add(key, n, id)
+    local p = cache[key]
+    if p == nil then p = priceOf(key) or false; cache[key] = p end
+    credit(p, n, id)
   end
   for _, loc in ipairs(I.LOCS) do
-    local vers = I.VersionsAt(inv, loc) or {}
-    for id, n in pairs(inv[loc] or {}) do split(id, n, vers[id]) end
+    local vers, bnd = I.VersionsAt(inv, loc) or {}, I.BoundAt(inv, loc) or {}
+    for id, n in pairs(inv[loc] or {}) do
+      local b = math.min(bnd[id] or 0, n)
+      missed = false
+      if n > b then I.Split(id, n - b, vers[id], add) end
+      if b > 0 then
+        local p = vcache[id]
+        if p == nil then p = vendorOf(id) or false; vcache[id] = p end
+        credit(p, b, id)
+      end
+    end
   end
-  for id, n in pairs(listed) do split(id, n, listedVers[id]) end
+  for id, n in pairs(listed) do missed = false; I.Split(id, n, listedVers[id], add) end
   return total, unpriced, parts
 end
 
@@ -257,15 +290,18 @@ end
 -- R = { value, unpriced, win = { [d] = { now, before, missing } }, chars = { [c] = { value, win } },
 --   items = { [itemID] = { count, value, win } } (every char and place), unread = { [c] = { bank = true, mail = true } }
 --   (that place never read), locs = { [loc] = { count, value, win, items = { { itemID, count, value, chars = { [c] = n },
---   win } } (value desc, then itemID) } } }
-function I.Storage(db, chars, priceOf, priceThenOf, windows)
+--   win, bound } } (value desc, then itemID, the free row before the bound one) } } }
+-- Bound units (I.BoundAt) get a row of their own (bound = true), valued at vendorOf(itemID) (default I.VendorOf) now
+-- and at every window: no AH sale, so no change; without a vendor price they are unpriced.
+function I.Storage(db, chars, priceOf, priceThenOf, windows, vendorOf)
+  vendorOf = vendorOf or I.VendorOf
   local function newWin(missing)
     local w = {}
     for _, d in ipairs(windows) do w[d] = { now = 0, before = 0, missing = missing and 0 or nil } end
     return w
   end
   local R = { value = 0, unpriced = 0, win = newWin(true), chars = {}, items = {}, unread = {}, locs = {} }
-  local nowCache, thenCache = {}, {}
+  local nowCache, thenCache, vendorCache = {}, {}, {}
   -- the price now of a key and the key, never another key's: a version without a price of its own is unpriced
   local function nowOf(key)
     local p = nowCache[key]
@@ -284,27 +320,55 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows)
   local function addWin(w, d, now, before) w[d].now = w[d].now + now; w[d].before = w[d].before + before end
   -- the current row (one item in one place), its char, item and place totals, and what its units lacked a price for
   local row, cw, iw, lw, short
+  local function credit(v)
+    row.value, cw.value, iw.value, lw.value, R.value = row.value + v, cw.value + v, iw.value + v, lw.value + v, R.value + v
+  end
+  local function creditWin(d, v, b)
+    addWin(row.win, d, v, b); addWin(cw.win, d, v, b); addWin(iw.win, d, v, b); addWin(lw.win, d, v, b); addWin(R.win, d, v, b)
+  end
   local function add(key, n, id)
     local p, used = nowOf(key)
     if not p then short.unpriced = true; return end
     local v = p * n
-    row.value, cw.value, iw.value, lw.value, R.value = row.value + v, cw.value + v, iw.value + v, lw.value + v, R.value + v
+    credit(v)
     for _, d in ipairs(windows) do
       local q = thenOf(used, d)
-      if q then
-        local b = q * n
-        addWin(row.win, d, v, b); addWin(cw.win, d, v, b); addWin(iw.win, d, v, b); addWin(lw.win, d, v, b); addWin(R.win, d, v, b)
-      else
-        short[d] = true
-      end
+      if q then creditWin(d, v, q * n) else short[d] = true end
     end
   end
-  local rows = {}
+  local function addBound(id, n)
+    local p = vendorCache[id]
+    if p == nil then p = vendorOf(id) or false; vendorCache[id] = p end
+    if not (p and p > 0) then short.unpriced = true; return end
+    local v = p * n
+    credit(v)
+    for _, d in ipairs(windows) do creditWin(d, v, v) end
+  end
+  local rows, boundRows = {}, {}
   for _, loc in ipairs(I.LOCS) do
     R.locs[loc] = { count = 0, value = 0, win = newWin(), items = {} }
-    rows[loc] = {}
+    rows[loc], boundRows[loc] = {}, {}
   end
   local unpricedSeen, missingSeen = {}, {}
+  -- n units of id held by c, in the row of byID (the free or the bound rows of the place lw)
+  local function count(byID, id, c, n, bound)
+    row = byID[id]
+    if not row then
+      row = { itemID = id, count = 0, value = 0, chars = {}, win = newWin(), bound = bound }
+      byID[id] = row
+      lw.items[#lw.items + 1] = row
+    end
+    iw = R.items[id] or { count = 0, value = 0, win = newWin() }
+    R.items[id] = iw
+    row.count, row.chars[c], iw.count, lw.count = row.count + n, (row.chars[c] or 0) + n, iw.count + n, lw.count + n
+    short = {}
+  end
+  local function settle(id)
+    if short.unpriced then unpricedSeen[id] = true end
+    for _, d in ipairs(windows) do
+      if short[d] then missingSeen[d] = missingSeen[d] or {}; missingSeen[d][id] = true end
+    end
+  end
   for _, c in ipairs(chars) do
     local inv = db.inv and db.inv[c]
     if type(inv) == "table" then
@@ -317,22 +381,18 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows)
           R.unread[c][loc] = true
         end
         lw = R.locs[loc]
-        local vers = I.VersionsAt(inv, loc) or {}
+        local vers, bnd = I.VersionsAt(inv, loc) or {}, I.BoundAt(inv, loc) or {}
         for id, n in pairs(inv[loc] or {}) do
-          row = rows[loc][id]
-          if not row then
-            row = { itemID = id, count = 0, value = 0, chars = {}, win = newWin() }
-            rows[loc][id] = row
-            lw.items[#lw.items + 1] = row
+          local b = math.min(bnd[id] or 0, n)
+          if n > b then
+            count(rows[loc], id, c, n - b)
+            I.Split(id, n - b, vers[id], add)
+            settle(id)
           end
-          iw = R.items[id] or { count = 0, value = 0, win = newWin() }
-          R.items[id] = iw
-          row.count, row.chars[c], iw.count, lw.count = row.count + n, (row.chars[c] or 0) + n, iw.count + n, lw.count + n
-          short = {}
-          I.Split(id, n, vers[id], add)
-          if short.unpriced then unpricedSeen[id] = true end
-          for _, d in ipairs(windows) do
-            if short[d] then missingSeen[d] = missingSeen[d] or {}; missingSeen[d][id] = true end
+          if b > 0 then
+            count(boundRows[loc], id, c, b, true)
+            addBound(id, b)
+            settle(id)
           end
         end
       end
@@ -345,7 +405,8 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows)
   for _, loc in ipairs(I.LOCS) do
     table.sort(R.locs[loc].items, function(x, y)
       if x.value ~= y.value then return x.value > y.value end
-      return x.itemID < y.itemID
+      if x.itemID ~= y.itemID then return x.itemID < y.itemID end
+      return not x.bound and y.bound == true
     end)
   end
   return R

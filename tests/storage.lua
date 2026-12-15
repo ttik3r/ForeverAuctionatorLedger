@@ -50,5 +50,67 @@ return function(A, eq, fresh, NOW)
   eq(one.value, 420, "one character's value")
   eq(I.Storage({}, { "Nobody" }, function() end, function() end, { 1 }).value, 0, "no snapshots: empty")
 
+  -- FAL-551: soulbound units (a BoE necklace once equipped) are worth their vendor price, not the AH's
+  local R0 = A.InventoryRecorder
+  local slots = { [0] = {
+    { itemID = 7, stackCount = 1, isBound = true, hyperlink = "item:7::::::9" },
+    { itemID = 7, stackCount = 2, isBound = false, hyperlink = "item:7::::::8" },
+    { itemID = 8, stackCount = 1 }, -- no isBound field: the tooltip says
+  } }
+  local oldTip, oldClass, oldVK = C_TooltipInfo, A.StatsMore.ClassOf, A.History.VersionKey
+  C_TooltipInfo = { GetBagItem = function(_, s) return { lines = { { leftText = s == 3 and "Soulbound" or "Unique" } } } end }
+  A.StatsMore.ClassOf = function() return 4 end
+  A.History.VersionKey = function(link) return link:match(":(%d+)$") end
+  local cnt, vers, bnd = R0.Count({ 0 }, function(b) return #slots[b] end, function(b, s) return slots[b][s] end)
+  eq(cnt[7], 3, "count: bound and free units both held")
+  eq(bnd[7], 1, "count: the isBound slot's units are bound")
+  eq(bnd[8], 1, "count: gear without isBound is bound when its tooltip says Soulbound")
+  eq(vers[7] and vers[7]["9"], nil, "count: a bound unit has no version (never priced by it)")
+  eq(vers[7] and vers[7]["8"], 2, "count: the free units keep theirs")
+  A.StatsMore.ClassOf = function() return 7 end
+  eq(select(3, R0.Count({ 0 }, function(b) return #slots[b] end, function(b, s) return slots[b][s] end))[8], nil,
+    "count: no tooltip read for a trade good")
+  C_TooltipInfo, A.StatsMore.ClassOf, A.History.VersionKey = oldTip, oldClass, oldVK
+
+  local bdb = { postings = {} }
+  I.Set(bdb, "Hero-R", "bags", { [7] = 3, [9] = 1 }, 1, nil, { [7] = 5, [8] = 2 })
+  eq(bdb.inv["Hero-R"].bound.bags[7], 3, "set: bound units capped at the count")
+  eq(bdb.inv["Hero-R"].bound.bags[8], nil, "set: bound units of an item not held dropped")
+  local rev = I.Stamp()
+  I.Set(bdb, "Hero-R", "bags", { [7] = 3, [9] = 1 }, 2, nil, { [7] = 1 })
+  eq(I.Stamp() > rev, true, "set: a change of bound units alone bumps the stamp")
+  rev = I.Stamp()
+  I.Set(bdb, "Hero-R", "bags", { [7] = 3, [9] = 1 }, 3, nil, { [7] = 1 })
+  eq(I.Stamp(), rev, "set: the same snapshot again does not")
+  I.Set(bdb, "Hero-R", "bank", { [9] = 4 }, 3, nil, { [9] = 4 })
+  bdb.inv["Hero-R"].t.mail = 3
+
+  -- item 7: AH 100 now, 120 a day ago, vendor 5; item 9: AH 50, vendor none
+  local vendor = { [7] = 5 }
+  local B = I.Storage(bdb, { "Hero-R" }, function(k) return ({ [7] = 100, [9] = 50 })[k] end,
+    function(k) return ({ [7] = 120, [9] = 50 })[k] end, { 1 }, function(id) return vendor[id] end)
+  local bags = B.locs.bags.items
+  eq(#bags, 3, "storage: an item with bound and free units has two rows")
+  eq(bags[1].itemID == 7 and not bags[1].bound and bags[1].count, 2, "storage: the free units in their own row")
+  eq(bags[1].value, 200, "storage: free units at the AH price")
+  local brow
+  for _, r in ipairs(bags) do if r.bound then brow = r end end
+  eq(brow and brow.count, 1, "storage: the bound units in a row marked bound")
+  eq(brow.value, 5, "storage: bound units at the vendor price")
+  eq(brow.win[1].now - brow.win[1].before, 0, "storage: a vendor price does not change")
+  eq(B.items[7].count, 3, "storage: the item total keeps every unit")
+  eq(B.locs.bank.items[1].bound and B.locs.bank.items[1].value, 0, "storage: bound without a vendor price is worth 0")
+  eq(B.unpriced, 1, "storage: and counted without a price")
+  eq(B.value, 200 + 5 + 50, "storage: total")
+  local tie = I.Storage({ inv = { H = { bags = { [7] = 2 }, bound = { bags = { [7] = 1 } }, t = {} } } }, { "H" },
+    function() return nil end, function() return nil end, { 1 }, function() return nil end).locs.bags.items
+  eq(not tie[1].bound and tie[2].bound, true, "storage: at the same value the free row comes first")
+
+  eq((I.Value(bdb, "Hero-R", function(k) return ({ [7] = 100, [9] = 50 })[k] end, 0, function() return 4 end,
+    function(id) return id == 7 and 5 or nil end)), 200 + 5 + 50, "value: bound units at the vendor price")
+  local _, unp = I.Value(bdb, "Hero-R", function(k) return ({ [7] = 100, [9] = 50 })[k] end, 0, function() return 4 end,
+    function() return nil end)
+  eq(unp, 2, "value: bound units without a vendor price are unpriced")
+
   M.PriceKey = oldKey
 end

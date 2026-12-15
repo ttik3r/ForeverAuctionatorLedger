@@ -89,10 +89,13 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   if not shown then shown = A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
   if not shown then tip:Title(name or "?") end
   tip:Line(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), "gold")
-  local now, showPct = prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
-  tip:Data(L["Price now"], now and U.CoinsShort(now) or "-")
+  if it.bound then tip:Line(L["Soulbound"], "dim") end
+  -- bound units: their vendor price, now and at every window (Inventory.Storage)
+  local unit = it.bound and it.total > 0 and it.total / it.count or nil
+  local now, showPct = it.bound and unit or prices.priceOf(it.itemID), not UI.Settings().bagsNoPct
+  tip:Data(L["Price now"], now and U.CoinsShort(now) .. (it.vendor and GREY .. " " .. L["vendor"] .. "|r" or "") or "-")
   for _, d in ipairs(WINDOWS) do
-    local was, w = prices.thenOf(it.itemID, d), it.wins and it.wins[d]
+    local was, w = it.bound and unit or prices.thenOf(it.itemID, d), it.wins and it.wins[d]
     local right = was and U.CoinsShort(was) or S.Color(L["no old price"], "dim")
     if w and w.before > 0 then
       local diff = w.now - w.before
@@ -461,7 +464,8 @@ function UI.CreateBagsColumns(parent)
 
   -- ## Stash data: Inventory.Storage for the picked character (or all), cached until the view, character, window,
   -- data version, bag stamp or price stamp changes
-  local function typeCol(rows, loc, win)
+  -- vendorOnly(itemID): the vendor price of an item never priced (Market.HeldPrices); its row and a bound row say "vendor"
+  local function typeCol(rows, loc, win, vendorOnly)
     local by, types = {}, {}
     for _, row in ipairs(rows.items) do
       local class, sub = A.StatsMore.ClassOf(row.itemID)
@@ -473,7 +477,8 @@ function UI.CreateBagsColumns(parent)
         types[#types + 1] = t
       end
       t.items[#t.items + 1] = { itemID = row.itemID, count = row.count, total = row.value, win = row.win[win], wins = row.win,
-        chars = row.chars, stash = true, loc = loc }
+        chars = row.chars, stash = true, loc = loc, bound = row.bound,
+        vendor = row.bound or vendorOnly(row.itemID) ~= nil }
       t.total, t.count = t.total + row.value, t.count + row.count
       winSum(t.win, row.win[win])
     end
@@ -489,10 +494,10 @@ function UI.CreateBagsColumns(parent)
     local c = bc.stash
     if c and c.key == key then return c end
     local all = knownChars()
-    local priceOf, thenOf = M.HeldPrices()
+    local priceOf, thenOf, vendorOnly = M.HeldPrices()
     local R = I.Storage(A.DB.Get(), char and { char } or all, priceOf, thenOf, WINDOWS)
     c = { key = key, R = R, char = char, chars = all, cols = {}, prices = { priceOf = priceOf, thenOf = thenOf } }
-    for _, loc in ipairs(I.LOCS) do c.cols[loc] = typeCol(R.locs[loc], loc, win) end
+    for _, loc in ipairs(I.LOCS) do c.cols[loc] = typeCol(R.locs[loc], loc, win, vendorOnly) end
     bc.stash = c
     return c
   end
@@ -600,6 +605,7 @@ function UI.CreateBagsColumns(parent)
     r.tag:SetText("")
     r.tag:SetWidth(0)
     r.pct:SetText("")
+    if r.pctTiny then r.pct:SetFontObject(S.Fonts.small); r.pctTiny = nil end
     if e.note then
       place(r, "item", 8)
       r.chev:Hide()
@@ -647,7 +653,16 @@ function UI.CreateBagsColumns(parent)
           if tw <= room then break end
         end
         r.tag:SetWidth(math.max(0, math.min(tw, room)))
-        if not col.noPct and it.total > 0 then r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim")) end
+        if not col.noPct and it.total > 0 then
+          if it.vendor then
+            -- a vendor price does not move: a word for the change, a size down so it fits the column sized for "-100.0%"
+            r.pct:SetFontObject(S.Fonts.tiny)
+            r.pctTiny = true
+            r.pct:SetText(S.Color(L["vendor"], "dim"))
+          else
+            r.pct:SetText(pctOf(it.win) and pctText(pctOf(it.win)) or S.Color("-", "dim"))
+          end
+        end
       else
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
         r.amount:SetText(U.CoinsShort(it.total))
