@@ -16,7 +16,7 @@ return {
   {
     name = "fal-490-helpers",
     title = "A Ledger player opens the Services tab, reads what they disenchanted by range and character, and pops it out",
-    covers = { "fal-490-helpers", "fal-530-helpers-help" },
+    covers = { "fal-490-helpers", "fal-530-helpers-help", "fal-541-services-one-row" },
     features = { "Selling", "Commands and bug reports" },
     boot = { pro = false },
     run = function(P)
@@ -53,7 +53,7 @@ return {
       P.step("the (?) beside Pop out explains Disenchanting; the cards take the full width")
       local help, pop = hp.helpButton, hp.popButton
       P.expect(help:IsVisible() and math.abs(help:GetTop() - pop:GetTop()) < 2 and help:GetRight() <= pop:GetLeft(),
-        "the (?) sits on the top row, left of Pop out")
+        "the (?) sits on the page row, left of Pop out")
       local right = 0
       for _, t in ipairs(de.tiles) do right = math.max(right, t:GetRight()) end
       P.expect(math.abs(right - de.frame:GetRight()) < 1.5, "the cards reach the helper's right edge", right .. " vs " .. de.frame:GetRight())
@@ -62,9 +62,21 @@ return {
         "the (?) reads the Disenchanting help, term by term", text)
       P.unhover()
 
-      P.step("Disenchant helper beside the (?) opens the Disenchant helper")
+      P.step("Disenchant helper right of the (?) opens the Disenchant helper")
       local go = hp.actionButton
-      P.expect(go and go:IsVisible() and go:GetRight() <= help:GetLeft(), "the Disenchant helper button sits left of the (?)")
+      P.expect(go and go:IsVisible() and help:GetRight() <= go:GetLeft() + 0.5 and go:GetRight() <= pop:GetLeft() + 0.5,
+        "the buttons read (?), Disenchant helper, Pop out")
+      local tabsRight = 0
+      for _, key in ipairs(sv.pages) do
+        local b = sv.pageTabs[key]
+        if b:IsVisible() then
+          tabsRight = math.max(tabsRight, b:GetRight())
+          P.expect(math.abs(b:GetTop() - pop:GetTop()) < 2, "the page tab " .. key .. " shares the buttons' row")
+        end
+      end
+      if sv.pageDrop.frame:IsVisible() then tabsRight = sv.pageDrop.frame:GetRight() end
+      P.expect(tabsRight <= help:GetLeft() + 0.5, "the page tabs end before the (?): one row, nothing overlapping", tabsRight .. " vs " .. help:GetLeft())
+      P.expect(pop:GetBottom() - de.frame:GetTop() < 14, "the content starts right under that row")
       P.click(go)
       local dw = A.UI.DisenchantFrame()
       P.expect(dw and dw:IsShown(), "the button opens the Disenchant helper")
