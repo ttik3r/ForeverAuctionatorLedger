@@ -9889,6 +9889,11 @@ do
       m.itemBox:SetText(""); check(m.placeholder:IsShown(), "the placeholder did not come back with an empty box")
     end
     typeInto(m.itemBox, "2589", "Mass buy item box"); typeInto(m.qtyBox, "10", "Mass buy quantity"); typeInto(m.maxBox, "40c", "Mass buy max")
+    -- Min each is optional: the empty box says so, a price hides the hint, and Start with Min empty runs (cheapest first)
+    check(m.minBox:GetText() == "" and m.minHint:IsShown() and m.minHint:GetText() == "optional" and visibleTexts():find("optional", 1, true), "the empty Min box did not say it is optional")
+    check(not m.maxHint, "Max each is required: it takes no optional hint")
+    typeInto(m.minBox, "5s", "Mass buy min"); check(not m.minHint:IsShown(), "the optional hint stayed over a Min price")
+    typeInto(m.minBox, "", "Mass buy min"); check(m.minHint:IsShown(), "the optional hint did not come back with an empty Min")
     local api = C_AuctionHouse
     local realStart, realConfirm, starts, confirms = api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase, 0, 0
     api.StartCommoditiesPurchase = function(...) starts = starts + 1; return realStart(...) end

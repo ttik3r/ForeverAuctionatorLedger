@@ -3237,6 +3237,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Min each"] = "Мин. за шт."
   L["Min is above Max."] = "Мин выше Макс."
   L["Min must be a price, or empty for none."] = "Мин — это цена или пусто (без минимума)."
+  L["optional"] = "необязательно"
   L["Next: buy %d at about %s each."] = "Далее: купить %d примерно по %s за шт."
   L["No more listings in range: bought %d of %d"] = "Больше нет лотов в диапазоне: куплено %d из %d"
   L["Not bought."] = "Не куплено."

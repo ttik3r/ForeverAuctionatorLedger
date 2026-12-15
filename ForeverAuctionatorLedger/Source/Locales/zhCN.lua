@@ -3237,6 +3237,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Min each"] = "单价下限"
   L["Min is above Max."] = "下限高于上限。"
   L["Min must be a price, or empty for none."] = "下限须为价格，或留空表示不限。"
+  L["optional"] = "可选"
   L["Next: buy %d at about %s each."] = "下一步：购买 %d 个，单价约 %s。"
   L["No more listings in range: bought %d of %d"] = "范围内已无拍卖：已购买 %d / %d"
   L["Not bought."] = "未购买。"
