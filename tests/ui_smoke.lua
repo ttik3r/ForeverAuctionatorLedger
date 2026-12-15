@@ -11306,7 +11306,7 @@ do
 end
 
 -- Goblinomics mode (AHL-85): the logo switch and the AH panel switch flip each other, and Settings follows;
--- Ledger mode hides the Sniper tab, the AH Bags tab and the price advice; off on Sniper lands on the Ledger page.
+-- Ledger mode hides the Sniper tab and the AH Bags tab; off on Sniper lands on the Ledger page.
 do
   local Sk = A.UI.Skin
   local sset = A.DB.Get().settings

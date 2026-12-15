@@ -353,7 +353,7 @@ if panel then
   click(rowTab or panel.tabs[1], "ledger panel tab")
 end
 
--- ## a Selling tab bag click reaches the ledger's post hint. A save names only some of the bag items; Auctionator's
+-- ## a Selling tab bag click leaves the panel header alone. A save names only some of the bag items; Auctionator's
 -- bag view waits for every item's info, as it would for an uncached item, so real data may show none.
 click(AuctionatorTabs_Selling, "Auctionator Selling tab"); tickSeconds(1)
 do

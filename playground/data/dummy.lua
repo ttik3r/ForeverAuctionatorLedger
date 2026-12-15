@@ -444,7 +444,7 @@ function D.installAuctionator(o)
     Config = { Options = { PRICE_HISTORY_DAYS = "price_history_days" }, Get = function() return o.historyDays or 90 end },
     Utilities = { BasicDBKeyFromLink = function(link) return link and link:match("item:(%d+)") end },
     Tabs = { registered = {}, Register = function(spec) table.insert(Auctionator.Tabs.registered, spec) end },
-    -- Selling tab selection: the event bus the AH panel's post hint listens on
+    -- the Selling tab's events: History.SellItem fires BagItemClicked to select a bag item there
     Selling = { Events = { BagItemClicked = "BagItemClicked" } },
     -- the list manager: how the addon deletes a list (the v1 API has no delete call)
     -- Recents: the searches of the Shopping tab, newest first (Auctionator saves up to 30 of them)

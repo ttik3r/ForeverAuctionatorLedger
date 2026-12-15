@@ -113,7 +113,7 @@ end
 -- Calls fn(p, x, itemID, name, vk) for every posting of the window (SC.Exposure x, the filters above). ah: nil =
 -- every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others (untagged
 -- postings, recorded before the AH kind was stored, count as faction). vk: the version the posting lists (p.vk, nil for
--- the item itself; a random-suffix version is an item of its own, FAL-540). Shared by Build and PriceCurve.
+-- the item itself; a random-suffix version is an item of its own, FAL-540).
 function SC.Each(db, now, ah, fn)
   local U, Q = A.Util, A.Query
   local bw = ah == "blackwater"
