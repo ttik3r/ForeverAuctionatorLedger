@@ -104,26 +104,56 @@ end
 
 local lootPats
 function Loot.ResetPatterns() lootPats = nil end
+local function patterns()
+  if not lootPats then
+    lootPats = {
+      multi = U.PatternFromGlobal(U.Global("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")),
+      solo = U.PatternFromGlobal(U.Global("LOOT_ITEM_SELF", "You receive loot: %s.")),
+      otherMulti = U.PatternFromGlobal(U.Global("LOOT_ITEM_MULTIPLE", "%s receives loot: %sx%d.")),
+      otherSolo = U.PatternFromGlobal(U.Global("LOOT_ITEM", "%s receives loot: %s.")),
+    }
+  end
+  return lootPats
+end
 
 -- CHAT_MSG_LOOT line of your own loot -> itemID, qty, link. nil for other players' loot and secret values.
 function Loot.ParseChat(msg)
   msg = U.ReadableString(msg, "loot item line")
   if not msg then return nil end
-  if not lootPats then
-    lootPats = {
-      multi = U.PatternFromGlobal(U.Global("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")),
-      solo = U.PatternFromGlobal(U.Global("LOOT_ITEM_SELF", "You receive loot: %s.")),
-    }
-  end
-  local a, b = msg:match(lootPats.multi)
+  local pats = patterns()
+  local a, b = msg:match(pats.multi)
   if a then
     local id, n, link = U.ItemIDFromLink(a), tonumber(b), a
     if not id then id, n, link = U.ItemIDFromLink(b), tonumber(a), b end -- swapped argument order in a locale
     if id and n then return id, n, link end
   end
-  local link = msg:match(lootPats.solo)
+  local link = msg:match(pats.solo)
   local id = link and U.ItemIDFromLink(link)
   if id then return id, 1, link end
+end
+
+-- CHAT_MSG_LOOT line of another player's loot ("Bob receives loot: [item]x2.") -> itemID, qty. nil for the player's own
+-- lines and secret values. The player's own line is ParseChat's.
+function Loot.ParseOther(msg)
+  msg = U.ReadableString(msg, "loot item line")
+  if not msg then return nil end
+  local pats = patterns()
+  local a, b, c = msg:match(pats.otherMulti)
+  if a then
+    for _, link in ipairs({ a, b, c }) do -- the link and the count, whatever order the locale gives them in
+      local id = U.ItemIDFromLink(link)
+      if id then
+        for _, n in ipairs({ a, b, c }) do
+          if n ~= link and tonumber(n) then return id, tonumber(n) end
+        end
+      end
+    end
+  end
+  a, b = msg:match(pats.otherSolo)
+  for _, link in ipairs({ a or "", b or "" }) do
+    local id = U.ItemIDFromLink(link)
+    if id then return id, 1 end
+  end
 end
 
 -- Optional fields of a loot record (old records have none): copied only when set.
@@ -135,38 +165,66 @@ local function withExtra(rec, extra)
   return rec
 end
 
--- Merges the two capture paths. Slot(): the loot window (has the source); Chat(): the chat line (fallback).
+-- Merges the capture paths. Slot(): the loot window (has the source); Chat(): the player's own chat line (fallback).
 -- A chat line waits WINDOW seconds for a slot of the same item and quantity; Flush() returns the unmatched.
--- The chat line is the player's own loot (LOOT_ITEM_SELF), so it confirms a slot: in a group the window also clears a
--- slot someone else won. Slot() returns a record (nil: bad input) and true when its chat line came first; Chat() returns
--- the record of the slot it confirms, else nothing.
+-- The chat line is the player's own loot (LOOT_ITEM_SELF), so it confirms a slot. In a group the window also clears a
+-- slot someone else won, so there the slot is not recorded when it clears: Hold() keeps it WINDOW seconds for the
+-- player's own line (Chat() then returns it to be recorded) or another player's line (Other() drops it), and drops it
+-- when neither comes. Solo, Slot() records at once. Slot() and Hold() return a record (nil: bad input, or held) and
+-- true when its own chat line came first; Chat() returns the record of the slot it confirms (second value true: that
+-- slot was held, so it is not recorded yet), else nothing.
 function Loot.NewTracker()
-  local l = { chat = {}, slots = {} }
-  local function prune(list, now)
-    for i = #list, 1, -1 do if now - list[i].t > Loot.WINDOW then table.remove(list, i) end end
+  local l = { chat = {}, slots = {}, held = {}, others = {} }
+  local function prune(list, now, closed) -- closed: an entry exactly WINDOW old goes too
+    for i = #list, 1, -1 do
+      local age = now - list[i].t
+      if age > Loot.WINDOW or (closed and age >= Loot.WINDOW) then table.remove(list, i) end
+    end
+  end
+  local function pruneAll(self, now)
+    prune(self.chat, now); prune(self.slots, now); prune(self.held, now); prune(self.others, now)
   end
   local function take(list, itemID, qty)
     for i, e in ipairs(list) do
       if e.itemID == itemID and e.qty == qty then table.remove(list, i); return e end
     end
   end
+  local function valid(itemID, qty) return type(itemID) == "number" and type(qty) == "number" and qty > 0 end
   function l:Slot(itemID, qty, source, sourceName, now, extra)
-    if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return nil end
-    prune(self.chat, now); prune(self.slots, now)
+    if not valid(itemID, qty) then return nil end
+    pruneAll(self, now)
     local rec = withExtra({ t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }, extra)
     if take(self.chat, itemID, qty) then return rec, true end -- the chat line of this slot came first
     self.slots[#self.slots + 1] = { itemID = itemID, qty = qty, t = now, rec = rec }
     return rec, false
   end
+  function l:Hold(itemID, qty, source, sourceName, now, extra)
+    if not valid(itemID, qty) then return nil end
+    pruneAll(self, now)
+    local rec = withExtra({ t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }, extra)
+    if take(self.chat, itemID, qty) then return rec, true end -- the player's line came first: theirs
+    if take(self.others, itemID, qty) then return nil end -- another player's line came first: theirs
+    self.held[#self.held + 1] = { itemID = itemID, qty = qty, t = now, rec = rec }
+  end
   function l:Chat(itemID, qty, source, sourceName, now, extra)
-    if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return end
-    prune(self.slots, now)
+    if not valid(itemID, qty) then return end
+    pruneAll(self, now)
     local slot = take(self.slots, itemID, qty)
     if slot then return slot.rec end -- the slot already recorded it
+    slot = take(self.held, itemID, qty)
+    if slot then return slot.rec, true end
     self.chat[#self.chat + 1] = { itemID = itemID, qty = qty, source = source, sourceName = sourceName, t = now, extra = extra }
+  end
+  -- Another player's loot line: drops the held slot it is for, or waits for the slot.
+  function l:Other(itemID, qty, now)
+    if not valid(itemID, qty) then return end
+    pruneAll(self, now)
+    if take(self.held, itemID, qty) then return end
+    self.others[#self.others + 1] = { itemID = itemID, qty = qty, t = now }
   end
   function l:Flush(now)
     local out = {}
+    prune(self.held, now, true); prune(self.others, now, true)
     for i = #self.chat, 1, -1 do
       local e = self.chat[i]
       if now - e.t >= Loot.WINDOW then
