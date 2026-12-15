@@ -167,7 +167,7 @@ return {
       P.eq(A.DB.Get().settings.goldTab, "plan", "the Plan tab is remembered as the tool")
       local why = oneLine(P.hover("(?)") or "")
       P.expect(why:find("Buys, crafts, cooldowns, crates, disenchants and vendor deals.", 1, true), "the (?) says what the Plan holds", why)
-      P.expect(why:find("Best return per gold first, until your amount is used.", 1, true), "the (?) says the Plan is ranked by return on the gold you invest", why)
+      P.expect(why:find("Best net per trade first, until your amount is used.", 1, true), "the (?) says the Plan is ranked by the net of each trade", why)
       P.unhover()
       P.see("Quick (2d)")
       P.see("Week (7d)")
@@ -250,7 +250,7 @@ return {
       P.expect(#rows0 > rowsDefault, "with no minimum the actions under 1g come back")
       local MIN = 30000 -- 3g: a few actions make more, most make less
       local under = 0
-      for _, r in ipairs(rows0) do if r.profit < MIN then under = under + 1 end end
+      for _, r in ipairs(rows0) do if r.net < MIN then under = under + 1 end end
       if not P.expect(under > 0 and under < #rows0, "the Plan has actions on both sides of 3g (" .. under .. " of " .. #rows0 .. " under it)") then return end
       P.look("plan without a minimum")
 
@@ -260,7 +260,7 @@ return {
       local rows1 = planRows(pv)
       P.eq(#rows1, #rows0 - under, "only the actions under the minimum leave the plan")
       for _, r in ipairs(rows1) do
-        P.expect(r.profit >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " makes " .. tostring(r.profit))
+        P.expect(r.net >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
       -- the note counts every action the minimum left out, some of which have no row (FAL-364)
       P.see(pv.result.small .. " under Min profit 3", "the note counts what the minimum left out")
@@ -391,7 +391,7 @@ return {
   {
     name = "goblinomics-plan-deals",
     title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, and caps one item at a quarter",
-    covers = { "fal-343-plan-deals", "fal-549-market-demand" },
+    covers = { "fal-343-plan-deals", "fal-549-market-demand", "fal-547-plan-rank-per-trade" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -509,13 +509,14 @@ return {
       end
       P.expect(quick < firstListing[ID.fast].qty, "the Plan does not take the whole cheapest listing (" .. quick .. " of " .. firstListing[ID.fast].qty .. ")")
       P.eq(unitsOf(rows, ID.slow), 0, "Heart of Fire stays out: two units make under 1g")
-      P.eq(unitsOf(rows, ID.cheap), 0, "Tender Wolf Meat stays out: the whole action makes under 1g")
+      P.eq(unitsOf(rows, ID.cheap), 0, "Tender Wolf Meat stays out: the whole action costs under the minimum item cost")
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
       P.see("3 with prices too thin or unsteady", "the note counts the three items left out for their prices")
-      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first
-      P.see("under Min profit", "the note counts what made under the 1g minimum")
+      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first; FAL-547: a purchase under the
+      -- minimum item cost is counted before the return
+      P.see("costing under", "the note counts what cost under the minimum item cost")
       P.see("under 10% return", "the note counts what was under the return")
       P.look("plan quick", { P.window() })
 
@@ -534,8 +535,8 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
-      -- the week's longer summary leaves room for the short note only: the Min profit count (FAL-364)
-      P.see("under Min profit", "the short note counts what made under the 1g minimum")
+      -- the week's longer summary leaves room for the short note only: what was left out for its return (FAL-364, FAL-547)
+      P.see("under 10% return", "the short note counts what was under the return")
       P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
 

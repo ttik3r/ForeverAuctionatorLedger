@@ -147,7 +147,7 @@ return function(A, eq, fresh, NOW)
       end
     end
     local week, day = planAt(168), planAt(24)
-    eq(week ~= nil and week.net > 0, true, "Plan over a week: the disenchant pays (expected net " .. tostring(week and week.net) .. ")")
+    eq(week ~= nil and week.net + week.trade > 0, true, "Plan over a week: the disenchant pays before the trade (expected net " .. tostring(week and week.net) .. ")")
     eq(day ~= nil and day.net < 0, true, "Plan over a day: it does not (expected net " .. tostring(day and day.net) .. ")")
     marketOf = fast
   end

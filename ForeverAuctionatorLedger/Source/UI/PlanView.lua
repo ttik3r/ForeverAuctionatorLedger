@@ -1,6 +1,6 @@
 -- The Plan page of Goblinomics (AHL-105, AHL-194): "I have this much gold, what do I do with it?" Mounted by the
 -- Goldmaking page as its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts, gear to disenchant and
--- vendor deals ranked by expected return on the gold and filled within the amount you type in Invest
+-- vendor deals ranked by expected net per trade and filled within the amount you type in Invest
 -- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (2 days) or Week (7 days)
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
@@ -544,6 +544,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       { why.gold, A.L["%d over what is left"] }, { why.share, A.L["%d over a quarter of the amount on one item"] },
       { why.slots, A.L["%d with no bag space"] }, { res.hidden, A.L["%d hidden by filters"] },
       { minP and res.small, A.L["%d under Min profit %s"], minP and money(minP) },
+      { res.cheap, A.L["%d costing under %s"], money(P.MIN_COST) },
       { res.dropped, A.L["%d under %s return"], pct(P.MIN_RETURN) },
       { res.noData, A.L["%d with prices too thin or unsteady"] } }) do
       if (t[1] or 0) > 0 then reasons[#reasons + 1] = t[2]:format(t[1], t[3]) end

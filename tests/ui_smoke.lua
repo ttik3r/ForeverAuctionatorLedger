@@ -6025,20 +6025,21 @@ do
     local investKept, minKept = db.settings.planInvest, db.settings.planMinProfit
     local modKept = {}
     for _, k in ipairs({ "crafts", "disenchant", "vendor" }) do modKept[k] = M.On(k); M.Set(k, false) end
-    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
+    -- worth 4.5g each: a pick has to clear the 50s a trade costs (FAL-547) as well as the 1g Min profit
+    local steady = { ok = true, days = 14, price = 45000, safe = 45000, sigma = 0, current = 45001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
     DMq.Quality = function(key, ...)
       local id = tonumber(key)
       if id and id >= 9101 and id <= 9109 then return steady end
       return qualityKept(key, ...)
     end
-    local prices = { 12000, 12000, 12000, 12000, 12000, 12000, 12000, 12000, 20000 }
+    local prices = { 12000, 12000, 12000, 12000, 12000, 12000, 12000, 12000, 25000 }
     local count = 1
     SP.Compute = function()
       local rows = {}
       for i = 1, count do
         local p = prices[i] or 25000 -- past the plan's own picks: a long Deals list for Open in Sniper to scroll
-        rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 30000, value = 30000,
-          volume = 20, pct = p / 30000, profit = 28500 - p, days = 5, held = 0, score = 28500 - p }
+        rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 45000, value = 45000,
+          volume = 20, pct = p / 45000, profit = 42750 - p, days = 5, held = 0, score = 42750 - p }
       end
       return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
         lowProfit = 0, held = 0, over = 0, picked = count }
@@ -6137,8 +6138,8 @@ do
     end
     db.candlesBW = { ["9203"] = { [1] = { c = 10000 } } }
     BW.Flips = function()
-      return { count = 1, rows = { { key = "9203", itemID = 9203, dir = "toBW", buyAH = "faction", sellAH = "blackwater", buy = 1000, sell = 30000,
-        afterCut = 28500, cut = 0.05, profit = 27500, roi = 27.5, listed = 3, samples = 5, paired = 4, confidence = "high",
+      return { count = 1, rows = { { key = "9203", itemID = 9203, dir = "toBW", buyAH = "faction", sellAH = "blackwater", buy = 3000, sell = 30000,
+        afterCut = 28500, cut = 0.05, profit = 25500, roi = 8.5, listed = 3, samples = 5, paired = 4, confidence = "high",
         trust = { level = "medium", score = 70, checks = {} } } } }
     end
     RSm.FavorRate = function() return { name = "Merchant's Favor", gold = 10 } end
@@ -6230,6 +6231,21 @@ do
   -- the dummy data's vendor deals make copper, under Plan's default 1g Min profit: set it to 0 to reach the Vendor routing
   local minProfit0 = db.settings.planMinProfit
   db.settings.planMinProfit = 0; dp:RefreshPlan(); tickSeconds(0.2)
+  -- and its copper deals scaled to gold: a vendor deal has to clear the 50s a trade costs (FAL-547)
+  local vendorKept = A.VendorDeals.Compute
+  A.VendorDeals.Compute = function(...)
+    local rows, stats = vendorKept(...)
+    local scaled = {}
+    for i, r in ipairs(rows) do
+      local c = {}
+      for k, v in pairs(r) do c[k] = v end
+      c.price, c.vendor, c.profit = r.price * 1000, r.vendor * 1000, r.profit * 1000
+      scaled[i] = c
+    end
+    return scaled, stats
+  end
+  dp:RefreshPlan(); tickSeconds(0.2)
+  A.VendorDeals.Compute = vendorKept
   local vdAction
   for _, a in ipairs(pv.result.actions) do if a.kind == "vendor" then vdAction = a end end
   check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")

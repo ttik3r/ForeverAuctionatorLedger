@@ -89,6 +89,9 @@ function D.Build(a, opts)
   local function deposit()
     if (a.deposit or 0) > 0 then row(L["Deposit to post it"], L["lost if it doesn't sell"], a.deposit, true) end
   end
+  local function trade()
+    if (a.trade or 0) > 0 then row(L["Time and effort"], L["a fixed cost per trade"], a.trade, true) end
+  end
   local kind = a.kind
 
   if kind == "buy" or kind == "flips" then
@@ -101,6 +104,7 @@ function D.Build(a, opts)
     row(kind == "flips" and L["Sell at %s"]:format(ahName(a.sellAH)) or L["Market value"], L["safe 14-day price"], sellUnit)
     cutRow(units)
     deposit()
+    trade()
     m.what = L["Buy %d at %s, post at %s"]:format(qty, coins(unit), coins(sellUnit))
   elseif kind == "craft" or kind == "cooldown" then
     parts()
@@ -113,10 +117,12 @@ function D.Build(a, opts)
     row(L["Materials sell for"], nil, a.sale or gain)
     cutRow(1)
     deposit()
+    trade()
     m.what = L["Buy at %s, disenchant, post the materials"]:format(coins(a.cost))
   elseif kind == "vendor" then
     parts()
     row(L["A vendor pays"], nil, gain)
+    trade()
     m.what = L["Buy at %s, sell to a vendor at %s"]:format(coins(a.cost), coins(gain))
   elseif kind == "crates" then
     parts()
