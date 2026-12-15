@@ -1495,7 +1495,7 @@ local function buildSections(add, page)
     tab("crafts", function(g)
       local batches = {}
       for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
-      g:key("craftBatch"):dropdown(L["Crafts per Auctionator list"], batches, function() return A.Crafting.Batch(st()) end,
+      g:key("craftBatch"):dropdown(L["Crafts per Auctionator List"], batches, function() return A.Crafting.Batch(st()) end,
         function(v) st().craftBatch = v; A.Data.Changed() end)
       g:key("craftMinProfit"):dropdown(L["Min profit"], choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and L["Any"] or A.Util.CoinsShort(v) end),
         function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
@@ -1876,7 +1876,7 @@ local function buildSections(add, page)
     end
 
     page.addons = {}
-    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator lists."],
+    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator Lists."],
       function() return A.History and A.History.Available() end) }
     b:gap(10)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data", "import") end, { w = 180,

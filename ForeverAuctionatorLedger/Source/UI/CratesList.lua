@@ -60,7 +60,7 @@ function UI.CreateCratesList(parent, anchor)
       else
         tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
       end
-      tip:Hint("shift", L["put the cheapest bundle on the Auctionator list \"%s\""]:format(F.CRATE_LIST))
+      tip:Hint("shift", L["put the crate and its cheapest bundle on the Auctionator List \"%s\""]:format(F.CRATE_LIST))
     end,
     emptyText = CRATE_EMPTY })
   obj.list, obj.frame = list, box
@@ -89,7 +89,7 @@ function UI.CreateCratesList(parent, anchor)
       end
       if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
-      tip:Hint("shift", L["put it on the Auctionator list \"%s\""]:format(F.WRIT_LIST))
+      tip:Hint("shift", L["put it on the Auctionator List \"%s\""]:format(F.WRIT_LIST))
     end,
     emptyText = WRIT_EMPTY })
   obj.writList = wlist
@@ -142,14 +142,18 @@ function UI.CreateCratesList(parent, anchor)
   -- One row onto its shopping list: a crate's cheapest bundle, a writ's items.
   function obj:Click(r)
     local writ = r.writID ~= nil
-    local specs = writ and F.WritSpecs({ r }, nameOf, true) or F.CrateSpecs({ r }, nameOf, true)
+    local specs = writ and F.WritSpecs({ r }, nameOf, true) or F.CrateSpecs({ r }, nameOf, true, true)
     local listName = writ and F.WRIT_LIST or F.CRATE_LIST
     if #specs == 0 then
       A.Print(L["Not added: no bundle of this crate has an Auctionator price yet."])
     else
-      local n, err = A.History.AddToShoppingList(listName, specs[1])
-      if n then
-        A.Print(L["Added %s to \"%s\""]:format(specs[1].searchString, listName))
+      local names, err = {}, nil
+      for _, spec in ipairs(writ and { specs[1] } or specs) do -- a crate: itself, then its cheapest bundle
+        local n, why = A.History.AddToShoppingList(listName, spec)
+        if n then names[#names + 1] = spec.searchString else err = why end
+      end
+      if #names > 0 then
+        A.Print(L["Added %s to \"%s\""]:format(table.concat(names, ", "), listName))
       else
         A.Print(L["Not added: %s"]:format(tostring(err)))
       end
@@ -172,7 +176,7 @@ function UI.CreateCratesList(parent, anchor)
     self.rows = rows
     self:Sort()
     local status, tips = {}, {}
-    if held > 0 then tips[1] = L["You hold %d; Create Auctionator list puts their fills."]:format(held) end
+    if held > 0 then tips[1] = L["You hold %d; Create Auctionator List puts their fills."]:format(held) end
     local spec = {
       title = L["Crates"],
       status = status,
@@ -185,7 +189,7 @@ function UI.CreateCratesList(parent, anchor)
           L["Sale values are net of the AH cut; costs are what you pay."],
         } },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["put its fill on the Auctionator list"] },
+          { key = "shift", text = L["put the crate and its fill on the Auctionator List"] },
           { key = "right", text = L["open the item menu"] },
         } },
         { heading = L["Tips"], rows = tips },
@@ -206,7 +210,7 @@ function UI.CreateCratesList(parent, anchor)
     self.writRows = rows
     self:SortWrits()
     local status, tips = {}, {}
-    if held > 0 then tips[1] = L["You hold %d; Create Auctionator list puts their items."]:format(held) end
+    if held > 0 then tips[1] = L["You hold %d; Create Auctionator List puts their items."]:format(held) end
     local spec = {
       title = L["Crates"],
       status = status,
@@ -217,7 +221,7 @@ function UI.CreateCratesList(parent, anchor)
           L["Quantity comes from your quest log once you take it (1? until then)."],
         } },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["put its items on the Auctionator list"] },
+          { key = "shift", text = L["put its items on the Auctionator List"] },
           { key = "right", text = L["open the item menu"] },
         } },
         { heading = L["Tips"], rows = tips },

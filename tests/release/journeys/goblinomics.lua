@@ -1485,7 +1485,7 @@ return {
       local de = rowOf(P, dp.de.list, function(r) return r.profit > 0 end)
       if P.expect(de ~= nil, "a profitable disenchant is listed") then
         local tip = P.hover(de)
-        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("Auctionator list", 1, true), "the deal explains what a Shift-click does")
+        P.expect(tip and tip:find("Shift-click", 1, true) and tip:find("Auctionator List", 1, true), "the deal explains what a Shift-click does")
         P.unhover()
       end
       P.step("vendor deals and craft for vendor")
@@ -1803,7 +1803,7 @@ return {
         local nWrites, nSearch = writesTo(listName), searches
         local tip = P.hover(row)
         P.wait(1)
-        P.expect(tip and tip:find("Auctionator list", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
+        P.expect(tip and tip:find("Auctionator List", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
         P.expect(tip and not tip:find("search the AH", 1, true), "the row no longer offers an AH search", tip)
         P.unhover()
         P.eq(writesTo(listName), nWrites, "looking at the row writes no shopping list")

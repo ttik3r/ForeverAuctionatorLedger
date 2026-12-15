@@ -22,7 +22,7 @@ return function(A, eq, fresh, NOW)
   local db = A.DB.Get()
   local n
   eq(type(db.shopping) == "table" and #db.shopping, 0, "a new save has an empty shopping list")
-  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator list has its own name, apart from (FAL) Targets")
+  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator List has its own name, apart from (FAL) Targets")
   eq(Sh.LIST_NAME ~= A.Targets.LIST_NAME, true, "it is not the Targets list")
   local v0 = Sh.Version()
 
@@ -210,8 +210,8 @@ return function(A, eq, fresh, NOW)
 
     A.UI.SendToShoppingList("Raid prep", { "100", "101" })
     eq(table.concat(lists["Raid prep"] or {}, ","), "Linen Cloth,Silk Cloth", "a group's items make the list named after it (create)")
-    eq(joined():find('2 items sent to the Auctionator list "Raid prep"', 1, true) ~= nil, true, "the chat says what was sent")
-    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no Ledger Shopping list is made")
+    eq(joined():find('2 items sent to the Auctionator List "Raid prep"', 1, true) ~= nil, true, "the chat says what was sent")
+    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no Ledger Shopping List is made")
     A.UI.SendToShoppingList("Raid prep", { "102" })
     eq(table.concat(lists["Raid prep"], ","), "Mageweave Cloth", "sending again replaces the contents (update)")
 
@@ -229,7 +229,7 @@ return function(A, eq, fresh, NOW)
       said = {}
       A.UI.SendToShoppingList(own, { "100" })
       eq(lists[own], nil, "a group cannot take over the Ledger's own list " .. own)
-      eq(joined():find("used by the Ledger Shopping list", 1, true) ~= nil, true, "the chat says why for " .. own)
+      eq(joined():find("used by the Ledger Shopping List", 1, true) ~= nil, true, "the chat says why for " .. own)
     end
     eq(asked, nil, "a list name new to Auctionator asks nothing")
 
@@ -258,14 +258,14 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Group B", { "101", "102" })
     eq(lists["Group A"] == nil and lists["Group B"] == nil, true, "nothing is created while the AH is open")
     eq(Sh.Pending(db, "Group A") and Sh.Pending(db, "Group B"), true, "both groups wait at once")
-    eq(joined():find('Auctionator list "Group A" updates when you close the AH', 1, true) ~= nil, true, "the chat says it follows the AH closing")
+    eq(joined():find('Auctionator List "Group A" updates when you close the AH', 1, true) ~= nil, true, "the chat says it follows the AH closing")
     A.UI.SendToShoppingList("Group A", { "102" })
     eq(#db.shoppingLists["Group A"], 1, "a newer send for the same group replaces its waiting items")
     ahOpen = false
     A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); frame2()
     eq(table.concat(lists["Group A"] or {}, ","), "Mageweave Cloth", "Group A is pushed with its newest items once the AH closed")
     eq(table.concat(lists["Group B"] or {}, ","), "Silk Cloth,Mageweave Cloth", "Group B is pushed too, not overwritten by A")
-    eq(lists["Ledger Shopping"], nil, "and nothing is written to the old Ledger Shopping list")
+    eq(lists["Ledger Shopping"], nil, "and nothing is written to the old Ledger Shopping List")
     eq(Sh.Pending(db, "Group A") or Sh.Pending(db, "Group B"), false, "nothing waits any more")
     -- the game ended with the AH open: the next login pushes
     ahOpen = true

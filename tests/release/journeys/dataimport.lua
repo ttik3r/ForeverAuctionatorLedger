@@ -70,7 +70,7 @@ return {
       -- What this PC holds that no export string carries: Auctionator list pushes that wait, own auctions, cooldowns, and
       -- destroy results measured here. (Set in the save as the earlier sessions left it; no control writes these.)
       P.step("this machine's own state")
-      P.game("this PC has its own Auctionator list state, auctions, cooldowns and a measured mill", function()
+      P.game("this PC has its own Auctionator List state, auctions, cooldowns and a measured mill", function()
         local db, now = P.db(), time()
         db.shoppingLists = { [LIST] = true }
         db.shoppingSent = { [LIST] = "sent" }
@@ -124,7 +124,7 @@ return {
       local db = P.db()
       P.expect(db.shoppingLists and db.shoppingLists[LIST] and db.shoppingSent and db.shoppingSent[LIST]
         and db.shoppingPending and db.shoppingPending[LIST] and db.shoppingMirrorGone and db.shoppingMirrorGone["Ledger Shopping"],
-        "the Auctionator list state of this PC is still there")
+        "the Auctionator List state of this PC is still there")
       P.expect(type(db.owned) == "table" and db.owned["Hereone-Normal"], "this PC's own auctions are still there")
       P.expect(type(db.cooldowns) == "table" and db.cooldowns["Hereone-Normal"], "this PC's cooldowns are still there")
       P.eq(#(db.destroys or {}), 2, "the destroy results measured here and the string's are both there")

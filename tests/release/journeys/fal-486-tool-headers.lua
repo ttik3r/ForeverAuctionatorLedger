@@ -79,7 +79,7 @@ return {
       P.expect(dp.maxPriceBox.edit.placeholder and plain(dp.maxPriceBox.edit.placeholder:GetText()) == "empty = no limit", "Max price: empty = no limit")
       checkBar("Sniper Deals (" .. size .. ")")
       P.open("crafts")
-      P.expect(dp.createButton:IsVisible() and plain(dp.createButton:GetText()) == "Create Auctionator list", "Crafts has its main action")
+      P.expect(dp.createButton:IsVisible() and plain(dp.createButton:GetText()) == "Create Auctionator List", "Crafts has its main action")
       checkBar("Crafts (" .. size .. ")")
       P.open("de")
       checkBar("Disenchant (" .. size .. ")")

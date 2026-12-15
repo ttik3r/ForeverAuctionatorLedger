@@ -323,9 +323,9 @@ end
 local function shoppingSyncNote(why, listName)
   if not why then return end
   if why == A.History.WAIT_AH then
-    return A.Print(L["Auctionator list \"%s\" updates when you close the AH"]:format(listName))
+    return A.Print(L["Auctionator List \"%s\" updates when you close the AH"]:format(listName))
   end
-  A.Print(L["Auctionator list not saved: %s"]:format(tostring(why)))
+  A.Print(L["Auctionator List not saved: %s"]:format(tostring(why)))
 end
 
 -- Puts the item on the Ledger's shopping list (Ledger/Shopping.lua), or takes it off when it is on it. name: the item's
@@ -336,11 +336,11 @@ function UI.ToggleShoppingItem(itemID, name)
   local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
     S.Remove(db, itemID)
-    return A.Print(L["%s taken off the Ledger Shopping list"]:format(label))
+    return A.Print(L["%s taken off the Ledger Shopping List"]:format(label))
   end
   local added, why = S.Add(db, itemID, real)
-  if added == nil then return A.Print(L["%s: not added to the Ledger Shopping list: %s"]:format(label, tostring(why))) end
-  A.Print(L["%s added to the Ledger Shopping list (/fal shopping opens it)"]:format(label))
+  if added == nil then return A.Print(L["%s: not added to the Ledger Shopping List: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the Ledger Shopping List (/fal shopping opens it)"]:format(label))
 end
 
 UI.AH_LIST_NAME = A.ListNames.PANEL -- the AH panel's Auctionator list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
@@ -353,7 +353,7 @@ UI.AH_LIST_NAME = A.ListNames.PANEL -- the AH panel's Auctionator list (UI/AHPan
 function UI.SendToShoppingList(listName, keys, confirmed)
   local S = A.Shopping
   if S.OwnList(listName) then
-    return A.Print(L["Auctionator list not saved: %s"]:format(L["that name is used by the Ledger Shopping list"]))
+    return A.Print(L["Auctionator List not saved: %s"]:format(L["that name is used by the Ledger Shopping List"]))
   end
   local specs, skipped, seen = {}, 0, {}
   for _, key in ipairs(keys) do
@@ -366,7 +366,7 @@ function UI.SendToShoppingList(listName, keys, confirmed)
     end
   end
   if #specs == 0 then
-    return A.Print(L["nothing to send to the Auctionator list \"%s\": no item with a loaded name"]:format(listName))
+    return A.Print(L["nothing to send to the Auctionator List \"%s\": no item with a loaded name"]:format(listName))
   end
   local db = A.DB.Get()
   if not confirmed and not S.WasSent(db, listName) and A.History.ShoppingListExists(listName) ~= false then
@@ -375,8 +375,8 @@ function UI.SendToShoppingList(listName, keys, confirmed)
     return
   end
   local ok, why = S.SendList(db, listName, specs)
-  if not ok and why ~= A.History.WAIT_AH then return A.Print(L["Auctionator list not saved: %s"]:format(tostring(why))) end
-  A.Print(L["%d items sent to the Auctionator list \"%s\""]:format(#specs, listName))
+  if not ok and why ~= A.History.WAIT_AH then return A.Print(L["Auctionator List not saved: %s"]:format(tostring(why))) end
+  A.Print(L["%d items sent to the Auctionator List \"%s\""]:format(#specs, listName))
   if skipped > 0 then A.Print(L["%d skipped: item names not loaded yet"]:format(skipped)) end
   shoppingSyncNote(why, listName)
 end
@@ -384,7 +384,7 @@ end
 if StaticPopupDialogs then
   -- Replace a shopping list the player made in Auctionator with a watch group's items; data = { name, keys }.
   StaticPopupDialogs["AHLEDGER_REPLACE_LIST"] = {
-    text = L["Replace your Auctionator list %s?"],
+    text = L["Replace your Auctionator List %s?"],
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
     OnAccept = function(_, data) UI.SendToShoppingList(data.name, data.keys, true) end,
@@ -410,7 +410,7 @@ function UI.AddItemEntries(root, itemID, opts)
   local name = (opts and opts.name) or A.Market.NameOf(itemID)
   if A.Modules.On("shopping") then
     local on = A.Shopping.Has(A.DB.Get(), itemID)
-    root:CreateButton(on and L["Remove from Ledger Shopping list"] or L["Add to Ledger Shopping list"], function()
+    root:CreateButton(on and L["Remove from Ledger Shopping List"] or L["Add to Ledger Shopping List"], function()
       UI.ToggleShoppingItem(itemID, name)
     end)
   end

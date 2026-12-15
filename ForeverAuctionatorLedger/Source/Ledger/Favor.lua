@@ -342,8 +342,17 @@ local function addSpec(specs, idx, name, qty)
   else idx[name] = { searchString = name, isExact = true, quantity = qty }; specs[#specs + 1] = idx[name] end
 end
 
-function F.CrateSpecs(rows, nameOf, all)
+-- withCrates: the crates themselves come first, one search each (every row given, quantity 1), then the fills.
+function F.CrateSpecs(rows, nameOf, all, withCrates)
   local specs, idx = {}, {}
+  if withCrates then
+    for _, r in ipairs(rows) do
+      local c = r.crateID and A.CrateData.CRATES[r.crateID]
+      local name = (r.crateID and nameOf and nameOf(r.crateID)) or r.itemName
+        or (c and ("Waylaid Crate: " .. A.CrateData.TIERS[c.tier] .. " " .. c.kind)) -- as the Crates page names it
+      if name and not idx[name] then idx[name] = { searchString = name, isExact = true, quantity = 1 }; specs[#specs + 1] = idx[name] end
+    end
+  end
   for _, r in ipairs(rows) do
     local n = all and math.max(r.owned or 0, 1) or (r.owned or 0)
     if r.best and n > 0 then

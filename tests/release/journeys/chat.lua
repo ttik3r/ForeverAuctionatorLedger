@@ -145,7 +145,7 @@ return {
       P.slash("/fal craftlist")
       P.expect(refused > pushes, "the push asked again and was refused again")
       local said = table.concat(PG.chat, "\n", mark + 1)
-      P.expect(said:find("Auctionator list not updated: Auctionator keeps lists to " .. #old .. " entries", 1, true),
+      P.expect(said:find("Auctionator List not updated: Auctionator keeps lists to " .. #old .. " entries", 1, true),
         "chat gives Auctionator's reason", said)
       now = lists[TARGETS]
       if P.expect(now ~= nil, "the list is still there after the second refusal") then

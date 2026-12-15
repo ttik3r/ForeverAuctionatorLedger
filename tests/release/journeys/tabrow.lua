@@ -26,27 +26,27 @@ end
 local function toggles(P, shop, label)
   closeShopping(P)
   P.click(shop)
-  P.expect(shoppingOpen(P), label .. ": the Ledger Shopping list button opens the Ledger Shopping list window")
+  P.expect(shoppingOpen(P), label .. ": the Ledger Shopping List button opens the Ledger Shopping List window")
   P.click(P.view().shopBtn)
-  P.expect(not shoppingOpen(P), label .. ": pressing the Ledger Shopping list button again closes the window")
+  P.expect(not shoppingOpen(P), label .. ": pressing the Ledger Shopping List button again closes the window")
 end
 
 -- Everything on the right of the nav row stays on the window, in order, without overlapping.
 local function rowFits(P, label)
   local view = P.view()
   local shop = view.shopBtn
-  P.expect(vis(shop), label .. ": the Ledger Shopping list button is on the window")
+  P.expect(vis(shop), label .. ": the Ledger Shopping List button is on the window")
   if not vis(shop) then return end
   local nl, nb, nr, nt = box(view.nav)
   local sl, sb, sr, st = box(shop)
   P.expect(sl >= nl - 0.5 and sr <= nr + 0.5 and sb >= nb - 0.5 and st <= nt + 0.5,
-    label .. ": the Ledger Shopping list button stays inside the tab row")
+    label .. ": the Ledger Shopping List button stays inside the tab row")
   local wl, wb, wr, wt = box(P.window())
-  P.expect(sl >= wl and sr <= wr and sb >= wb and st <= wt, label .. ": the Ledger Shopping list button stays on the window")
+  P.expect(sl >= wl and sr <= wr and sb >= wb and st <= wt, label .. ": the Ledger Shopping List button stays on the window")
   for name, ctl in pairs({ ["7d"] = view.rangeDrop, Filters = view.filters }) do
     if vis(ctl) then
-      P.expect(not overlaps(shop, ctl), label .. ": the Ledger Shopping list button does not overlap " .. name)
-      P.expect(select(3, box(ctl)) <= sl + 0.5, label .. ": " .. name .. " sits left of the Ledger Shopping list button")
+      P.expect(not overlaps(shop, ctl), label .. ": the Ledger Shopping List button does not overlap " .. name)
+      P.expect(select(3, box(ctl)) <= sl + 0.5, label .. ": " .. name .. " sits left of the Ledger Shopping List button")
     end
   end
   if vis(view.rangeDrop) and vis(view.filters) then
@@ -57,17 +57,17 @@ end
 local function lookLikeButtons(P, label)
   local view = P.view()
   local shop, filters = view.shopBtn, view.filters
-  P.expect(vis(shop) and vis(filters), label .. ": Ledger Shopping list and Filters are both on the row")
+  P.expect(vis(shop) and vis(filters), label .. ": Ledger Shopping List and Filters are both on the row")
   if not (vis(shop) and vis(filters)) then return end
   local _, sb, _, st = box(shop)
   local _, fb, _, ft = box(filters)
-  P.expect(math.abs((st - sb) - (ft - fb)) < 0.5, label .. ": the Ledger Shopping list button is as tall as Filters",
+  P.expect(math.abs((st - sb) - (ft - fb)) < 0.5, label .. ": the Ledger Shopping List button is as tall as Filters",
     string.format("%.1f vs %.1f", st - sb, ft - fb))
-  P.expect(math.abs(sb - fb) < 0.5, label .. ": the Ledger Shopping list button lines up with Filters",
+  P.expect(math.abs(sb - fb) < 0.5, label .. ": the Ledger Shopping List button lines up with Filters",
     string.format("bottoms %.1f vs %.1f", sb, fb))
   if vis(view.rangeDrop) then
     local _, rb, _, rt = box(view.rangeDrop)
-    P.expect(math.abs((st - sb) - (rt - rb)) < 0.5, label .. ": the Ledger Shopping list button is as tall as 7d")
+    P.expect(math.abs((st - sb) - (rt - rb)) < 0.5, label .. ": the Ledger Shopping List button is as tall as 7d")
   end
   local tex = tostring(shop.icon:GetTexture())
   P.expect(tex:lower():find("tracking\\auctioneer", 1, true), label .. ": the button carries the auctioneer's coin stack", tex)
@@ -87,7 +87,7 @@ end
 return {
   {
     name = "tabrow-goblin",
-    title = "In Goblinomics the tab row puts Market before Plan and ends with a Ledger Shopping list button",
+    title = "In Goblinomics the tab row puts Market before Plan and ends with a Ledger Shopping List button",
     covers = { "fal-365-goblin-tabs" },
     features = { "Goblinomics tools" },
     boot = { pro = true, size = "960x588" },
@@ -112,19 +112,19 @@ return {
         and view.tradeTabs.market:GetRect() < view.tradeTabs.plan:GetRect(), "Market sits left of Plan")
       P.look("Goblinomics tab row", { view.nav })
 
-      P.step("The Ledger Shopping list button is at the right end of the row")
+      P.step("The Ledger Shopping List button is at the right end of the row")
       local shop = view.shopBtn
-      P.expect(vis(shop), "Goblinomics shows the Ledger Shopping list button")
+      P.expect(vis(shop), "Goblinomics shows the Ledger Shopping List button")
       local lastTab = vis(view.tradeFlow.more) and view.tradeFlow.more or view.tradeTabs.stats
       local tl, _, tw = lastTab:GetRect()
-      P.expect(shop:GetRect() >= tl + tw, "the Ledger Shopping list button sits right of the last tab")
+      P.expect(shop:GetRect() >= tl + tw, "the Ledger Shopping List button sits right of the last tab")
       local tip = P.hover(shop) or ""
-      P.expect(tip:find("Ledger Shopping list", 1, true) and tip:find("/fal shopping", 1, true),
-        "hovering the button names the Ledger Shopping list and /fal shopping", tip)
+      P.expect(tip:find("Ledger Shopping List", 1, true) and tip:find("/fal shopping", 1, true),
+        "hovering the button names the Ledger Shopping List and /fal shopping", tip)
       P.unhover()
       rowFits(P, "Goblinomics")
 
-      P.step("Open and close the Ledger Shopping list from the button")
+      P.step("Open and close the Ledger Shopping List from the button")
       toggles(P, shop, "Goblinomics")
 
       P.step("Click Market and Plan; the button stays")
@@ -140,7 +140,7 @@ return {
   },
   {
     name = "tabrow-shopping-button",
-    title = "The Ledger Shopping list button in the tab row, in both modes and every skin, looks like 7d and Filters",
+    title = "The Ledger Shopping List button in the tab row, in both modes and every skin, looks like 7d and Filters",
     covers = { "fal-371-shopping-button" },
     features = { "Goblinomics tools" },
     boot = { pro = false, size = "960x588" },

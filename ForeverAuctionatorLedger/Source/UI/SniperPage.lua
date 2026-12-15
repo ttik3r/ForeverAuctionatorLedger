@@ -155,7 +155,7 @@ function UI.CreateSniperPage(parent, ctx)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(S.Compact("barH"))
-  local create = S.FitWidth(S.ActionButton(bar, L["Create Auctionator list"], 150, "compact", function() page:CreateList() end), 150) -- primary action
+  local create = S.FitWidth(S.ActionButton(bar, L["Create Auctionator List"], 150, "compact", function() page:CreateList() end), 150) -- primary action
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
   local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
@@ -1826,8 +1826,8 @@ function UI.CreateSniperPage(parent, ctx)
           L["Sale values are net of the AH cut; costs are what you pay."],
         } },
         { heading = L["Filters and settings"], rows = filters },
-        { heading = L["Auctionator list"], rows = {
-          L["The Auctionator list asks for %d crafts of the top recipes."]:format(A.Crafting.Batch(UI.Settings())),
+        { heading = L["Auctionator List"], rows = {
+          L["The Auctionator List asks for %d crafts of the top recipes."]:format(A.Crafting.Batch(UI.Settings())),
         } },
         { heading = L["Clicks"], rows = {
           { key = "right", text = L["open the item menu"] },
@@ -1946,10 +1946,10 @@ function UI.CreateSniperPage(parent, ctx)
     end
     local n, err = H.CreateShoppingList(A.Crafting.LIST_NAME, specs)
     if n then
-      A.Print(L["Auctionator list \"%s\": %d materials%s"]:format(A.Crafting.LIST_NAME, n,
+      A.Print(L["Auctionator List \"%s\": %d materials%s"]:format(A.Crafting.LIST_NAME, n,
         skipped > 0 and (", " .. L["%s skipped (name not loaded)"]:format(skipped)) or ""))
     else
-      A.Print(L["Could not create the Auctionator list: %s"]:format(tostring(err)))
+      A.Print(L["Could not create the Auctionator List: %s"]:format(tostring(err)))
     end
   end
 
@@ -1958,9 +1958,9 @@ function UI.CreateSniperPage(parent, ctx)
     local n, err, st = H.UpdateShoppingList(name, specs)
     if n then
       local extra = st and st.skipped > 0 and L[" (%d more items did not fit; delete the list in Auctionator and try again)"]:format(st.skipped) or ""
-      A.Print(L["Auctionator list \"%s\": %d items%s"]:format(name, n, extra))
+      A.Print(L["Auctionator List \"%s\": %d items%s"]:format(name, n, extra))
     else
-      A.Print(L["Could not create the Auctionator list: %s"]:format(tostring(err)))
+      A.Print(L["Could not create the Auctionator List: %s"]:format(tostring(err)))
     end
   end
 
