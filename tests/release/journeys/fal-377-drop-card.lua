@@ -1,6 +1,7 @@
 -- Valuable drop cards (FAL-377): looting a drop worth the amount set in Settings > Chat & alerts (10g by default) pops a
 -- card with the item, its count, what it is worth and the mob it came from; cheaper loot pops none. The amount and the
--- switch are in Settings > Chat & alerts > Drops.
+-- switch are in Settings > Chat & alerts > Drops. In a group the loot window also clears what another player won: that
+-- loot is no card and no Farming record (FAL-553); alone every cleared slot is recorded.
 local RUNECLOTH, RUBY = 14047, 7910
 local MERC = "Venture Co. Mercenary"
 
@@ -22,16 +23,22 @@ local function lootClient(P)
     GetLootSourceInfo = function() return win.guid, 1 end
     GetLootSlotLink = function(i) return win.link(win.items[i][1]) end
     GetLootSlotInfo = function(i) return nil, C_Item.GetItemNameByID(win.items[i][1]), win.items[i][2] end
+    IsInGroup = function() return win.group == true end
   end)
   win.link = function(id) return ("|cffffffff|Hitem:%d::::::::::::::|h[%s]|h|r"):format(id, C_Item.GetItemNameByID(id)) end
-  -- someoneElse: in a group another player wins the slots; the window clears them with no "You receive loot" line
-  return function(n, items, someoneElse)
+  -- who: nil alone (the window clears the slots, the player's own line follows); "other" in a group another player wins
+  -- the slots and the window clears them with a "Bob receives loot" line; "me" in a group the player wins them
+  return function(n, items, who)
+    local someoneElse = who == "other"
+    win.group = who ~= nil
     win.zone, win.mob, win.items = "Stranglethorn Vale", MERC, items
     win.guid = "Creature-0-0-0-0-2977-" .. n
     P.event("LOOT_READY")
     for i, it in ipairs(items) do
       P.event("LOOT_SLOT_CLEARED", i)
-      if not someoneElse then
+      if someoneElse then
+        P.event("CHAT_MSG_LOOT", "Bob receives loot: " .. win.link(it[1]) .. (it[2] > 1 and ("x" .. it[2]) or "") .. ".")
+      else
         local line = it[2] > 1 and (LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d."):format(win.link(it[1]), it[2])
           or (LOOT_ITEM_SELF or "You receive loot: %s."):format(win.link(it[1]))
         P.event("CHAT_MSG_LOOT", line)
@@ -57,7 +64,7 @@ end
 return {
   name = "fal-377-drop-card",
   title = "A player loots a valuable drop and gets a card with what it is worth, lowers the amount in Settings, and turns the card off",
-  covers = { "fal-377-drop-card" },
+  covers = { "fal-377-drop-card", "fal-553-group-loot-farming" },
   features = { "Alerts and chat" },
   boot = { pro = false, data = "empty" },
   run = function(P)
@@ -85,9 +92,19 @@ return {
     P.eq(list[1].detail, P.Ids.plain(("Worth %s · from %s"):format(U.Coins(3 * ruby), MERC)), "the line under it: its worth and the mob")
     closeAll(P)
 
-    P.step("in a group, three Star Rubies another player wins: no card")
-    loot(3, { { RUBY, 3 } }, true)
+    local function looted(id) local n = 0 for _, r in ipairs(P.db().loot) do if r.itemID == id then n = n + r.qty end end return n end
+    P.eq(looted(RUBY), 3, "alone, the three rubies are in Farming's loot")
+
+    P.step("in a group, three Star Rubies another player wins: no card, no Farming loot")
+    loot(3, { { RUBY, 3 } }, "other")
     P.eq(#cards(P), 0, "a slot with no loot line of the player's pops no card")
+    P.eq(looted(RUBY), 3, "the rubies another player won are not Farming loot")
+
+    P.step("in a group, the player wins three Star Rubies: a card and one Farming record")
+    loot(6, { { RUBY, 3 } }, "me")
+    P.eq(#cards(P), 1, "the player's own loot line pops the card")
+    P.eq(looted(RUBY), 6, "the rubies the player won are Farming loot, once")
+    closeAll(P)
 
     P.step("Settings > Chat & alerts > Drops: the amount set to 1g lets one ruby through")
     P.open("settings")

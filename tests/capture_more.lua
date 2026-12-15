@@ -25,6 +25,21 @@ return function(A, eq, fresh, NOW)
   eq(id, 2589, "multiple loot id"); eq(n, 4, "multiple loot qty")
   eq(L.ParseChat("Bob receives loot: " .. link(2589, "Linen Cloth") .. "."), nil, "other player's loot ignored")
   eq(L.ParseChat("You receive loot: Nothing."), nil, "no item link")
+  id, n = L.ParseOther("Bob receives loot: " .. link(2589, "Linen Cloth") .. ".")
+  eq(id, 2589, "another player's loot id"); eq(n, 1, "another player's loot qty")
+  id, n = L.ParseOther("Bob receives loot: " .. link(2589, "Linen Cloth") .. "x4.")
+  eq(id, 2589, "another player's multiple loot id"); eq(n, 4, "another player's multiple loot qty")
+  id, n = L.ParseOther("Bob receives loot: " .. link(2000, "Linen Box") .. ".")
+  eq(id, 2000, "another player's loot of an item with an x in its name"); eq(n, 1, "...is one")
+  for _, who in ipairs({ "Nan", "Inf", "Infinity" }) do
+    id, n = L.ParseOther(who .. " receives loot: " .. link(2589, "Linen Cloth") .. "x4.")
+    eq(id == 2589 and n, 4, "a player called " .. who .. ": the count is the number")
+    id, n = L.ParseOther(who .. " receives loot: " .. link(2589, "Linen Cloth") .. ".")
+    eq(id == 2589 and n, 1, "a player called " .. who .. ": one item")
+  end
+  eq(L.ParseOther("You receive loot: " .. link(2589, "Linen Cloth") .. "."), nil, "the player's own line is not another player's")
+  eq(L.ParseOther("Bob won: " .. link(2589, "Linen Cloth")), nil, "a roll line is not a loot line")
+  eq(L.ParseOther(nil), nil, "nil line")
   eq(L.ParseChat(nil), nil, "nil line")
   LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "Ihr erhaltet Beute: %s.", "Ihr erhaltet Beute: %sx%d."
   L.ResetPatterns()
@@ -65,6 +80,50 @@ return function(A, eq, fresh, NOW)
   tr:Chat(20, 1, nil, nil, 400)
   eq(tr:Slot(20, 2, nil, nil, 400.5) ~= nil, true, "different quantity is a different loot")
   eq(#tr:Flush(410), 1, "...and the chat line stays")
+
+  -- ## Loot: a slot held in a group
+  do
+    local ht = L.NewTracker()
+    eq(ht:Hold(30, 1, "mob", "Boar", 100), nil, "a held slot is not recorded yet")
+    local rec, held = ht:Chat(30, 1, nil, nil, 100.5)
+    eq(rec ~= nil and held, true, "the player's line releases the held slot to be recorded")
+    eq(rec.source, "mob", "the released record has the slot's source")
+    eq(#ht:Flush(110), 0, "...and leaves nothing to flush")
+    ht:Hold(31, 1, "mob", "Boar", 200)
+    ht:Other(31, 1, 200.5)
+    eq(ht:Chat(31, 1, nil, nil, 201), nil, "another player's line drops the held slot: a line after it is a loot of its own")
+    eq(#ht:Flush(210), 1, "...left to the chat fallback")
+    ht:Other(32, 2, 300)
+    eq(ht:Hold(32, 2, "mob", "Boar", 300.5), nil, "another player's line first: the slot is theirs")
+    eq(ht:Chat(32, 2, nil, nil, 301), nil, "...nothing is held")
+    eq(#ht:Flush(304), 1, "...and the player's line is a loot of its own, left to the chat fallback")
+    ht:Hold(33, 1, "mob", "Boar", 400)
+    eq(#ht:Flush(403), 0, "a held slot nobody claimed is dropped")
+    eq(ht:Chat(33, 1, nil, nil, 403.5), nil, "...and no later line confirms it")
+    ht:Chat(34, 1, nil, nil, 500)
+    rec, held = ht:Hold(34, 1, "mob", "Boar", 500.5)
+    eq(rec ~= nil and held, true, "the player's line before the held slot: recorded at once")
+    ht:Other(35, 1, 600)
+    ht:Hold(35, 1, "mob", "Boar", 604)
+    rec, held = ht:Chat(35, 1, nil, nil, 604.5)
+    eq(rec ~= nil and held, true, "another player's line older than the window drops nothing: the player's line releases it")
+    eq(ht:Hold("x", 1, nil, nil, 1), nil, "bad item id"); eq(ht:Hold(5, 0, nil, nil, 1), nil, "zero qty")
+    -- the player's own chat-only lines wait for Flush, whatever else the tracker is asked meanwhile
+    local ft = L.NewTracker()
+    ft:Chat(50, 1, "mob", "Boar", 0)
+    ft:Other(51, 1, 3.1)
+    eq(#ft:Flush(3.2), 1, "an own chat-only line survives another player's line at 3.1s until Flush")
+    ft:Chat(52, 1, "mob", "Boar", 10)
+    ft:Chat(53, 1, "mob", "Boar", 13.1)
+    eq(#ft:Flush(13.2) + #ft:Flush(16.3), 2, "two own chat-only lines 3.1s apart are two records (each flushed on its own timer)")
+    ft:Chat(54, 1, "mob", "Boar", 20)
+    ft:Hold(55, 1, "mob", "Boar", 23.1)
+    eq(#ft:Flush(23.2), 1, "...and a held slot at 3.1s does not delete it either")
+    -- solo: Slot records at once, as before
+    local st = L.NewTracker()
+    local r, seen = st:Slot(40, 1, "mob", "Boar", 700)
+    eq(r ~= nil and seen, false, "solo: the slot is the record, unconfirmed")
+  end
 
   -- ## Loot: recorder through the events
   fresh()
@@ -118,6 +177,118 @@ return function(A, eq, fresh, NOW)
     eq(#carded, 2, "each chat-only loot is offered a card")
     eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "OnLoot", "the card error is logged")
     A.Alerts.OnLoot, C_Timer = realOnLoot, realTimer
+  end
+  do -- FAL-553: in a group the window also clears slots another player won: only the player's own line records them
+    local realOnLoot, realTimer, carded, timers = A.Alerts.OnLoot, C_Timer, {}, {}
+    A.Alerts.OnLoot = function(rec) carded[#carded + 1] = rec.itemID end
+    C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+    local cloth, ore = link(2589, "Linen Cloth"), link(2770, "Copper Ore")
+    local function window(guid1, guid2) -- a window of the two slots; the test clears them
+      slotsData = { { link = cloth, qty = 3, guid = guid1 }, { link = ore, qty = 1, guid = guid2 } }
+      A.CaptureRec.Reset()
+      A.Events.Dispatch("LOOT_READY")
+    end
+    local function count(id) local n = 0 for _, r in ipairs(db.loot) do if r.itemID == id and r.char == CHAR then n = n + 1 end end return n end
+    local mob = "Creature-0-1-2-3-4-5"
+    local base2589, base2770 = count(2589), count(2770)
+
+    -- alone: no chat line, still recorded at once (IsInGroup missing counts as alone too)
+    IsInGroup = function() return false end
+    clock = 5000
+    window(mob, mob)
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(count(2589) - base2589, 1, "alone: a cleared slot with no chat line is recorded")
+    eq(#carded, 0, "alone: ...with no card, as before")
+    IsInGroup = nil
+    clock = 5010
+    window(mob, mob)
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    eq(count(2770) - base2770, 1, "no IsInGroup at all: a cleared slot is recorded as before")
+    A.Events.Dispatch("LOOT_CLOSED")
+
+    -- in a group: another player wins (their line, before or after the slot clears, or no line at all)
+    IsInGroup = function() return true end
+    base2589, base2770 = count(2589), count(2770)
+    carded = {}
+    clock = 5100
+    window(mob, mob)
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "Bob receives loot: " .. cloth .. "x3.")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "Bob receives loot: " .. ore .. ".")
+    A.Events.Dispatch("LOOT_CLOSED")
+    clock = 5110
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3000, "Bone") .. ".") -- a later line flushes
+    timers[#timers]()
+    eq(count(2589) - base2589, 0, "group, another player wins (their line after the clear): no record")
+    eq(count(2770) - base2770, 0, "group, another player wins: no record of the second slot either")
+    eq(#carded, 0, "group, another player wins: no card")
+    clock = 5200
+    window(mob, mob)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "Bob receives loot: " .. cloth .. "x3.") -- their line first
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(count(2589) - base2589, 0, "group, another player wins (their line before the clear): no record")
+    clock = 5300
+    window(mob, mob)
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("LOOT_CLOSED")
+    clock = 5310
+    A.CaptureRec.tracker:Flush(clock)
+    eq(count(2589) - base2589, 0, "group, no line of any kind: not recorded")
+
+    -- in a group: the player wins (their line after the clear, or before it)
+    carded = {}
+    clock = 5400
+    window(mob, mob)
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    eq(count(2589) - base2589, 0, "group: the slot waits for the player's line")
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. cloth .. "x3.")
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(count(2589) - base2589, 1, "group, the player wins: one record")
+    eq(db.loot[#db.loot].source, "mob", "...with the slot's source")
+    eq(table.concat(carded, ","), "2589", "...and one card")
+    clock = 5500
+    window(mob, mob)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. ore .. ".")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(count(2770) - base2770, 1, "group, the player's line before the clear: one record")
+    eq(table.concat(carded, ","), "2589,2770", "...and one more card")
+    clock = 5510
+    A.CaptureRec.tracker:Flush(clock)
+    eq(count(2589) - base2589, 1, "group: flushing adds nothing twice")
+    eq(count(2770) - base2770, 1, "group: ...nor the other")
+
+    -- in a group, two slots of one item: one won by another player, one by the player
+    clock = 5600
+    base2589 = count(2589)
+    carded = {}
+    slotsData = { { link = cloth, qty = 3, guid = mob }, { link = cloth, qty = 3, guid = mob } }
+    A.CaptureRec.Reset()
+    A.Events.Dispatch("LOOT_READY")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "Bob receives loot: " .. cloth .. "x3.")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. cloth .. "x3.")
+    A.Events.Dispatch("LOOT_CLOSED")
+    eq(count(2589) - base2589, 1, "group, two like slots, one each: only the player's is recorded")
+    eq(#carded, 1, "...and one card")
+
+    -- the player's line after the window: the chat fallback still records the loot, once
+    clock = 5700
+    base2589 = count(2589)
+    window(mob, mob)
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+    A.Events.Dispatch("LOOT_CLOSED")
+    clock = 5710
+    A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. cloth .. "x3.")
+    clock = 5714
+    timers[#timers]()
+    eq(count(2589) - base2589, 1, "group, the player's line comes late: the chat fallback records it once")
+
+    IsInGroup, A.Alerts.OnLoot, C_Timer = nil, realOnLoot, realTimer
   end
   -- LOOT_READY and LOOT_OPENED of one window scan the slots once; either alone still records the loot
   do

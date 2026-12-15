@@ -249,11 +249,27 @@ local function scanLootOpened()
   scanLoot()
 end
 
+-- Whether loot may go to another player: the player is in a party or a raid (home, or the instance group of a queue).
+-- Unknown (no such function) counts as alone, as before.
+local function inGroup()
+  if safe(IsInGroup) == true then return true end
+  local inst = rawget(_G, "LE_PARTY_CATEGORY_INSTANCE")
+  return inst ~= nil and safe(IsInGroup, inst) == true
+end
+
+-- Alone, a cleared slot is the player's: recorded at once. In a group the window also clears slots another player won,
+-- so the slot waits for the player's own "You receive loot" line (the tracker records it then, onChatLoot) and is
+-- dropped when another player's line or the end of the window comes first.
 local function onSlotCleared(_, slot)
   local s = slots[slot]
   if not s then return end
   slots[slot] = nil
-  addLoot(tracker:Slot(s.itemID, s.qty, s.source, s.name, now(), s.extra))
+  if not inGroup() then
+    addLoot(tracker:Slot(s.itemID, s.qty, s.source, s.name, now(), s.extra))
+    return
+  end
+  local rec = tracker:Hold(s.itemID, s.qty, s.source, s.name, now(), s.extra)
+  if rec then addLoot(rec, true) end -- the player's line came first
 end
 
 local function flushLoot()
@@ -262,16 +278,20 @@ end
 
 local function onChatLoot(_, msg)
   local id, qty, link = A.Loot.ParseChat(msg)
-  if not id then return end
+  if not id then
+    local oid, oqty = A.Loot.ParseOther(msg)
+    if oid then tracker:Other(oid, oqty, now()) end -- another player got it: a held slot of it is not the player's
+    return
+  end
   local fresh = lastSourceT and now() - lastSourceT < 30
   local src = fresh and lastSource or nil
   -- The gather kind only comes from the window this line belongs to: open now, or closed within Loot.WINDOW.
   local tied = fresh and (windowOpen or (lastCloseT and now() - lastCloseT <= A.Loot.WINDOW))
   -- no slot to read: the zone is the one at record time
-  local rec = tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
+  local rec, held = tracker:Chat(id, qty, src, fresh and lastName or nil, now(),
     { zone = textOf(GetRealZoneText, "loot zone"), subzone = textOf(GetSubZoneText, "loot subzone"),
       gather = gatherOf(id, tied and src or nil, tied and lastFishing or false, tied and lastWinCast or nil), vk = versionOf(link) })
-  if rec then cardLoot(rec) end -- the slot this line confirms was recorded first
+  if held then addLoot(rec, true) elseif rec then cardLoot(rec) end -- else the slot this line confirms was recorded first
   after(A.Loot.WINDOW + 0.2, flushLoot)
 end
 
