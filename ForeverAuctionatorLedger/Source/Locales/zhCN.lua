@@ -1411,8 +1411,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Crates"] = "箱子"
   L["Not added: no bundle of this crate has an Auctionator price yet."] = "未加入：此箱子的组合都还没有Auctionator价格。"
   L["Not added: %s"] = "未加入：%s"
-  L["You hold %d; Create Auctionator List puts their fills."] = "你持有%d个；创建 Auctionator 清单会加入它们的填充。"
-  L["You hold %d; Create Auctionator List puts their items."] = "你持有%d个；创建 Auctionator 清单会加入它们的物品。"
+  L["You hold %d; To Auctionator List puts their fills."] = "你持有%d个；放入 Auctionator 清单会加入它们的填充。"
+  L["You hold %d; To Auctionator List puts their items."] = "你持有%d个；放入 Auctionator 清单会加入它们的物品。"
   -- UI/DEDealsList.lua
   L["faction AH"] = "阵营拍卖行"
   L["%dd"] = "%d天"
@@ -2201,7 +2201,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["type"] = "类型"
   L["Search"] = "搜索"
   -- UI/SniperPage.lua
-  L["Create Auctionator List"] = "创建 Auctionator 清单"
   L["%s or more"] = "%s 或更多"
   L["Any (losses too)"] = "任意（包括亏损）"
   L["Targets"] = "目标"

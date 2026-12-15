@@ -5115,7 +5115,7 @@ do
     table.remove(db.sniper)
     dp:CloseCraft(); A.Data.Changed(); tickSeconds(0.2); checkNoErrors("targets end")
   end
-  local createBtn = visibleButton("Create Auctionator List")
+  local createBtn = visibleButton("To Auctionator List")
   if createBtn and createBtn:IsEnabled() then
     click(createBtn, "Create crafts list")
     tickSeconds(0.3); checkNoErrors("crafts list")
@@ -5810,7 +5810,7 @@ do
   tickSeconds(0.4); checkNoErrors("plan mode")
   check(db.settings.goldTab == "plan", "plan mode not saved")
   check(dp.plan:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "plan should replace the other lists")
-  check(not visibleButton("Create Auctionator List"), "plan mode should not offer a shopping list")
+  check(not visibleButton("To Auctionator List"), "plan mode should not offer a shopping list")
   check(#pv.rows > 0 and pv.result and #pv.result.steps > 0, "plan picked no action from the dummy data")
   local texts = visibleTexts()
   for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "INVEST", "SELLS", "CONFIDENCE" }) do
@@ -7014,7 +7014,7 @@ do
   local herbs
   for _, r in ipairs(cr.rows) do if r.crateID == 248682 then herbs = r end end
   check(herbs and herbs.best and herbs.best.itemID == 2449 and herbs.owned == 2, "Apprentice Herbs should fill with Earthroot and count 2 held")
-  check(visible(dp.createButton) and dp.createButton:IsEnabled(), "Create Auctionator List should be on with a held, priced crate")
+  check(visible(dp.createButton) and dp.createButton:IsEnabled(), "To Auctionator List should be on with a held, priced crate")
   cr.list:ScrollTo(function(r) return r.crateID == 248682 end); tickSeconds(0.1)
   local row = rowWhere(function(d) return d.crateID == 248682 end)
   check(row, "no row frame for the Apprentice Herbs crate")
@@ -7027,7 +7027,7 @@ do
   PG.data.shoppingLists[F.CRATE_LIST] = nil
   click(dp.createButton, "crates create list"); tickSeconds(0.2); checkNoErrors("crates create list")
   l = PG.data.shoppingLists[F.CRATE_LIST]
-  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "Create Auctionator List should list the held crates' fills")
+  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "To Auctionator List should list the held crates' fills")
   check(dp:Export() and dp:Export():find("Per Favor", 1, true), "crates export empty")
   click(cr.chips.writs, "Writs view"); tickSeconds(0.3); checkNoErrors("writs view")
   check(cr:Writs() and cr.writList.frame:IsShown() and not cr.list.frame:IsShown(), "the writs list should replace the crates")
@@ -7147,7 +7147,7 @@ do
         end
         if mode == "crafts" and visible(dp.learnButton) then
           -- The Crafts bar (FAL-477, FAL-486): Min profit, Known recipes only and the views (Targets, Can learn, Cooldowns) wrap
-          -- over two rows, with the (?) and Create Auctionator list ending the first; the list starts under it
+          -- over two rows, with the (?) and To Auctionator List ending the first; the list starts under it
           local lb, lr = rect(dp.learnButton), rect(dp.clist.frame)
           check(lr[4] <= lb[2] + 1, "sniper " .. where .. ": the crafts list starts above the bar's buttons")
           for _, btn in ipairs({ dp.minProfitButton, dp.knownButton }) do

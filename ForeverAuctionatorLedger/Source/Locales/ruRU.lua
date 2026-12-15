@@ -1411,8 +1411,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Crates"] = "Ящики"
   L["Not added: no bundle of this crate has an Auctionator price yet."] = "Не добавлено: ни у одного набора этого ящика нет цены Auctionator."
   L["Not added: %s"] = "Не добавлено: %s"
-  L["You hold %d; Create Auctionator List puts their fills."] = "У вас %d; «Создать список Auctionator» добавит их наборы."
-  L["You hold %d; Create Auctionator List puts their items."] = "У вас %d; «Создать список Auctionator» добавит их предметы."
+  L["You hold %d; To Auctionator List puts their fills."] = "У вас %d; «В список Auctionator» добавит их наборы."
+  L["You hold %d; To Auctionator List puts their items."] = "У вас %d; «В список Auctionator» добавит их предметы."
   -- UI/DEDealsList.lua
   L["faction AH"] = "аукцион фракции"
   L["%dd"] = "%dд"
@@ -2201,7 +2201,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["type"] = "тип"
   L["Search"] = "Поиск"
   -- UI/SniperPage.lua
-  L["Create Auctionator List"] = "Создать список Auctionator"
   L["%s or more"] = "%s или больше"
   L["Any (losses too)"] = "Любая (и убытки)"
   L["Targets"] = "Цели"

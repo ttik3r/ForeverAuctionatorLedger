@@ -155,7 +155,7 @@ function UI.CreateSniperPage(parent, ctx)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(S.Compact("barH"))
-  local create = S.FitWidth(S.ActionButton(bar, L["Create Auctionator List"], 150, "compact", function() page:CreateList() end), 150) -- primary action
+  local create = S.FitWidth(S.ActionButton(bar, L["To Auctionator List"], 150, "compact", function() page:CreateList() end), 150) -- primary action
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
   local help = S.FitWidth(S.Button(bar, "(?)", 26, "compact", function() end), 26)
