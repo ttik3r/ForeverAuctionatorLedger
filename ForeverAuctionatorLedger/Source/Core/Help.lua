@@ -1,4 +1,4 @@
--- Help topics (the Help page, UI/HelpPage.lua) and the What's new line after an update.
+-- Help topics (the Help page, UI/HelpPage.lua) and the news after an update (UI/WhatsNew.lua, or a chat line).
 -- A topic is { key, title, q = { { q, a, link } } }. A link opens a place: { settings = section[, tab = tab] }
 -- (a Goblinomics tab or a block of SE.BLOCK_ALIAS) or { page = page key } (A.DB.PAGE_KEYS).
 -- The What's new topic is filled from A.WhatsNew (Core/WhatsNew.lua, generated from CHANGELOG.md).
@@ -108,6 +108,17 @@ H.TOPICS = {
   { key = H.NEW, title = L["What's new"], q = {} },
 }
 
+-- A release's heading: "Version 1.2.0 (2027-01-01)".
+local function versionTitle(r)
+  return L["Version "] .. tostring(r.version) .. (r.date and r.date ~= "" and (" (" .. r.date .. ")") or "")
+end
+
+-- The whole entry: its subject, then the rest (no space before a rest that goes on with punctuation: "**Mail**, too").
+function H.Full(item)
+  if item.text == "" then return item.subject end
+  return item.subject .. (item.text:find("^[,.;:!?)]") and "" or " ") .. item.text
+end
+
 -- The topics, the What's new one filled from A.WhatsNew (newest release first) on first use.
 local filled = false
 function H.Topics()
@@ -118,9 +129,8 @@ function H.Topics()
     local notes = type(A.WhatsNew) == "table" and A.WhatsNew or {}
     for _, r in ipairs(notes) do
       local lines = {}
-      for _, item in ipairs(r.items or {}) do lines[#lines + 1] = "- " .. item end
-      q[#q + 1] = { q = L["Version "] .. tostring(r.version) .. (r.date and r.date ~= "" and (" (" .. r.date .. ")") or ""),
-        a = table.concat(lines, "\n") }
+      for _, item in ipairs(r.items or {}) do lines[#lines + 1] = "- " .. H.Full(item) end
+      q[#q + 1] = { q = versionTitle(r), a = table.concat(lines, "\n") }
     end
     if #notes == 0 then q[#q + 1] = { q = L["No release notes yet"], a = L["Notes show here after an update."] } end
   end
@@ -154,39 +164,101 @@ function H.SettingsShown(link)
 end
 
 -- ## What's new after an update ------------------------------------------------------
+-- Compare two dotted versions number by number, a missing part as 0 (0.1.6 < 0.1.6.1 < 0.1.10): -1, 0 or 1.
+local function compareVersions(a, b)
+  local pa, pb = {}, {}
+  for n in a:gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+  for n in b:gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+  for i = 1, math.max(#pa, #pb) do
+    local x, y = pa[i] or 0, pb[i] or 0
+    if x ~= y then return x < y and -1 or 1 end
+  end
+  return 0
+end
+
+-- The releases in notes (newest first) newer than the version `seen` and up to `current`: none after a downgrade, and
+-- a seen version the notes leave out (a contributors-only release) still bounds them.
+function H.Since(seen, notes, current)
+  local out = {}
+  for _, r in ipairs(notes) do
+    if compareVersions(r.version, seen) > 0 and (not current or compareVersions(r.version, current) <= 0) then
+      out[#out + 1] = r
+    end
+  end
+  return out
+end
+
+-- What the What's new window lists (UI/WhatsNew.lua), one release after another: its version, then its Added, Changed
+-- and Removed entries under a heading each, one row per entry (the window shows its subject, the whole entry on hover),
+-- then its fixes as one row that counts them. Rows: { kind = "version", text }, { kind = "group", text },
+-- { kind = "item", item }, { kind = "fixes", text, items }.
+local LISTED = { { "added", L["New features"] }, { "changed", L["Changes"] }, { "removed", L["Removed"] } }
+function H.NewsRows(releases)
+  local rows = {}
+  for _, r in ipairs(releases) do
+    rows[#rows + 1] = { kind = "version", text = versionTitle(r) }
+    for _, g in ipairs(LISTED) do
+      local head = false
+      for _, item in ipairs(r.items) do
+        if item.group == g[1] then
+          if not head then head = true; rows[#rows + 1] = { kind = "group", text = g[2] } end
+          rows[#rows + 1] = { kind = "item", item = item }
+        end
+      end
+    end
+    local fixes = {}
+    for _, item in ipairs(r.items) do if item.group == "fixed" then fixes[#fixes + 1] = item end end
+    if #fixes > 0 then
+      rows[#rows + 1] = { kind = "fixes", items = fixes,
+        text = #fixes == 1 and L["Plus 1 fix."] or L["Plus %d fixes."]:format(#fixes) }
+    end
+  end
+  return rows
+end
+
 -- db.whatsNewSeen (DB root, not a setting) holds the version whose notes the player has been told about.
 -- None yet (a fresh install, or a save from before this): the current version is written, silently.
--- A different one with player notes in `notes` (default A.WhatsNew): one chat line, then the new version is
--- written; while setup is still to do, nothing (the line waits for a later login). A different one without
--- notes (a contributors-only release, which /fal new would not list): written, silently. The same one, or no
--- version from the client: nothing. Returns the line to print, or nil.
+-- A different one with player notes in `notes` (default A.WhatsNew): the new version is written and the chat line
+-- returned, with the releases since the one seen (for the What's new window); while setup is still to do, nothing
+-- (the news waits for a later login). A different one without notes (a contributors-only release, which /fal new
+-- would not list), or with no release since the one seen (a downgrade): written, silently. The same one, or no
+-- version from the client: nothing.
+-- Returns the line to print and the releases to show, or nil.
 function H.CheckNews(db, version, needsSetup, notes)
   if type(db) ~= "table" or type(version) ~= "string" or version == "" then return nil end
   local seen = db.whatsNewSeen
   if seen == version then return nil end
+  notes = notes or A.WhatsNew
+  if type(notes) ~= "table" then notes = {} end
   local listed = false
-  for _, r in ipairs(type(notes or A.WhatsNew) == "table" and (notes or A.WhatsNew) or {}) do
+  for _, r in ipairs(notes) do
     if r.version == version and type(r.items) == "table" and #r.items > 0 then listed = true end
   end
   if type(seen) ~= "string" or not listed then db.whatsNewSeen = version; return nil end
   if needsSetup then return nil end
   db.whatsNewSeen = version
-  return L["Updated to %s. /fal new shows what changed."]:format(version)
+  local since = H.Since(seen, notes, version)
+  if #since == 0 then return nil end
+  return L["Updated to %s. /fal new shows what changed."]:format(version), since
 end
 
--- The player opened What's new: no line for this version.
+-- The player opened What's new: no news for this version.
 function H.MarkSeen()
   local v = A.Version()
   if v and A.DB.ready then A.DB.Get().whatsNewSeen = v end
 end
 
--- 3 s after login (out of combat), the line if there is one.
+-- 3 s after login (out of combat), the news if there is some: the What's new window, or the chat line when the
+-- player turned the window off (settings.whatsNewPopup = false) or there is no window.
 local afterCombat = false
 local function notice()
   if not A.DB.ready then return end
   if InCombatLockdown and InCombatLockdown() then afterCombat = true; return end
-  local line = H.CheckNews(A.DB.Get(), A.Version(), A.Profiles.NeedsSetup())
-  if line then A.Print(line) end
+  local db = A.DB.Get()
+  local line, since = H.CheckNews(db, A.Version(), A.Profiles.NeedsSetup())
+  if not line then return end
+  if (db.settings or {}).whatsNewPopup ~= false and A.UI and A.UI.ShowWhatsNew and A.UI.ShowWhatsNew(since) then return end
+  A.Print(line)
 end
 H.Notice = notice
 
