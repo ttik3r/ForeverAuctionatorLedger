@@ -222,8 +222,27 @@ return function(A, eq, fresh, NOW)
   eq(SC.Badge(c.confidence, c.scanOnly), "inferred", "badge inferred")
   eq(SC.Badge("inferred"), nil, "the class prior alone has no badge")
   eq(c.speed, s104, "the chance carries the speed")
-  eq(c.chance, SC.FromCounts(0, 0, prior, 24, SC.PRIOR_SALES).chance, "the scan prior replaces lambda0")
-  eq(c.chance ~= SC.FromCounts(0, 0, b.lambda0, 24, SC.PRIOR_SALES).chance, true, "not the class median")
+  eq(s104.listed, db.scanDiff[house][104][#db.scanDiff[house][104]][2], "the speed carries the units of the newest scan")
+  local DM = A.DealMath
+  eq(c.chance, DM.Sold(DM.MARKET_SHARE * prior * s104.listed, 1, 1, s104.listed),
+    "no postings: one unit at the front of the queue the market clears (DealMath.Sold)")
+  eq(c.chance ~= SC.FromCounts(0, 0, prior, 24, SC.PRIOR_SALES).chance, true, "not the one-sale prior any more")
+  -- the chance of an item you never sold follows how fast the AH clears it, not a one-sale prior
+  do
+    local function inferred(prior, listed, hours)
+      local build = { byItem = {}, byName = {}, lambda0 = 4,
+        speeds = { [7001] = { prior = prior, listed = listed, pairs = 20, rating = "Steady", confidence = "high" } } }
+      return SC.Chance(7001, { build = build, now = NOW, hours = hours })
+    end
+    local busy = inferred(0.6, 1401)
+    eq(busy.chance >= 0.95, true, "a steady seller with 1401 listed sells within 24h (" .. busy.chance .. ")")
+    eq(busy.confidence, "inferred", "still inferred")
+    eq(busy.scanOnly, true, "still scan only")
+    eq(inferred(0.05, 2).chance < 0.1, true, "a thin market (prior 0.05, 2 listed) stays low")
+    eq(inferred(0.1, 1).chance < 0.1, true, "a thin market (prior 0.1, 1 listed) stays low")
+    eq(inferred(0.1, 0).chance > 0, true, "a sold-out ring still has a chance")
+    eq(inferred(0.6, 1401, 2).chance < busy.chance, true, "a shorter post sells less surely")
+  end
   -- the house resolves once per SellChance build, and not at all with nothing stored
   do
     local houses, origHouse = 0, SD.House
@@ -263,8 +282,6 @@ return function(A, eq, fresh, NOW)
     local hint = A.ItemStats.Hint(db, { itemID = 104, name = "Leaf" }, NOW)
     eq(hint and hint.badge, "inferred", "Post near hint: badged inferred")
   end
-  eq(c.chance < SC.FromCounts(0, 0, prior, 24).chance, true, "maxPrior still caps the scan prior")
-  eq(c.chance < 0.9, true, "a scan prior alone is never a sure sale")
   eq(SC.Chance(104, { db = db, now = NOW, ah = "blackwater" }).speed, nil, "Blackwater chance: no faction scans")
   local plain = SC.Chance(999, { db = db, now = NOW, ah = "faction" })
   eq(plain.scanOnly, nil, "no scans: no scan flag")

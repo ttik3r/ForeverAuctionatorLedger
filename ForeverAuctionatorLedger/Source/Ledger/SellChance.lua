@@ -22,12 +22,17 @@
 -- reading every item with little or no exposure of its own as a sure sale.
 -- A sample under SMALL_SAMPLE sold units uses the lower 80% bound of the rate (10th percentile of the
 -- gamma, Wilson-Hilferty approximation): chance = 1 - exp(-lambdaLow x T/24). Posting price tiers and
--- the queue ahead of a listing are not modelled (the AH scan data they need is not recorded).
+-- the queue ahead of a listing of yours are not modelled (the AH scan data they need is not recorded).
 -- Confidence badge: inferred (no postings: the prior only), stale (last activity over 3 days ago),
 -- low (under 3 sold or under 2 hours listed), high (10+ sold and 24+ hours listed), else medium.
 -- Scan prior (AHL-222): an item with enough of Auctionator's scans stored (Recorder/ScanDiff, ScanDiff.Get) uses
 -- its scan turnover per unit-day as lambda0, still capped at PRIOR_SALES; the chance then carries `speed` (the
 -- ScanDiff entry) and, with no postings of yours, scanOnly = true and the "inferred" badge.
+-- With no postings of yours the scan speed alone gives the chance (SC.ScanChance): a unit posted at or under the
+-- lowest is first in the queue, so it sells when the market clears a unit; the market clears
+-- DealMath.MARKET_SHARE x prior x listed units a day (listed: the newest scan's units, at least 1), and
+-- chance = DealMath.Sold(that, T/24, 1, listed), the Plan's model of one unit. A one-sale prior read through the
+-- lower bound above gave about a tenth of the prior (6% for a steady seller with 1401 listed).
 local A = AHLedger
 local L = A.L
 local SC = {}
@@ -272,13 +277,24 @@ function SC.Chance(itemID, opts)
   end
   local speed = itemID and not vk and b.speeds and b.speeds[itemID]
   local prior = speed and speed.prior
-  local r = SC.FromSummary(e or n, prior or b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
+  local hours = opts.hours or SC.HORIZON_HOURS
+  local r = SC.FromSummary(e or n, prior or b.lambda0, hours, now)
   r.speed = speed
   if prior and r.confidence == "inferred" then
     r.scanOnly = true
+    r.chance = SC.ScanChance(speed, hours)
+    r.point = r.chance
     r.text = L["inferred from %d AH scans, no sales of yours"]:format( speed.pairs + 1)
   end
   return r
+end
+
+-- The chance that one unit posted at or under the lowest sells within `hours` (default HORIZON_HOURS), from a scan
+-- speed s ({ prior, listed }; ScanDiff.Speeds) alone: see the header.
+function SC.ScanChance(s, hours)
+  local DM = A.DealMath
+  local listed = s.listed or 0
+  return DM.Sold(DM.MARKET_SHARE * s.prior * math.max(listed, 1), (hours or SC.HORIZON_HOURS) / 24, 1, listed)
 end
 
 
