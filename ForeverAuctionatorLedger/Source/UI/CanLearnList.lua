@@ -13,11 +13,29 @@ local U, Q, M = A.Util, A.Query, A.Market
 local EMPTY = L["Nothing to learn yet.\nOpen each character's profession windows."]
 
 -- parent: the page frame; anchor: the frame the list sits under.
--- Returns { list, frame, rows, Refresh() -> help spec, bar line }.
+-- Returns { list, frame, rows (the recipes of the scope and filter: what the chips and the intro count), Refresh() -> help spec,
+-- bar line }. The list's own rows put each recipe's item row, r.sub, right after the recipe: { childOf = the recipe row,
+-- itemID = the item one craft makes } (UI.CreateList row.childOf); a recipe that makes none has no r.sub.
 function UI.CreateCanLearnList(parent, anchor)
   local RS = A.RecipeSources
   local obj = { rows = {}, all = {} }
   local function dash() return S.Color("-", "dim") end
+  -- A recipe row's cells for the item row under it: empty, apart from the item column and the item's value under Profit.
+  local function ofRecipe(text) return function(r) return not r.childOf and text(r) or "" end end
+  local function itemText(r)
+    local name = S.ItemName(r.itemName, r.itemID, r.link)
+    local made = r.childOf and r.childOf.productQty
+    return made and made > 1 and (name .. " " .. S.Color(L["x%s"]:format(made), "dim")) or name
+  end
+  -- The item's link, for its hover and for linking it: the client's, else built from its name.
+  local function linkOf(id, name)
+    local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if fn then
+      local ok, _, link = pcall(fn, id)
+      if ok and type(link) == "string" and link ~= "" then return link end
+    end
+    return ("%s|Hitem:%d::::::::|h[%s]|h|r"):format(S.QualityColor(id), id, name)
+  end
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   frame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
@@ -70,26 +88,39 @@ function UI.CreateCanLearnList(parent, anchor)
   local function climbShown() return allScope() and (S.textOffset or 0) <= 0 end
 
   local cols = {
-    { key = "itemName", title = L["Recipe"], weight = 1, firstAsc = true, kind = "item" },
-    { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
-    { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = function(r) return (r.skillEst and "~" or "") .. r.skill end },
+    { key = "itemName", title = L["Recipe"], weight = 1, firstAsc = true, kind = "item", text = itemText },
+    { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = ofRecipe(function(r) return r.prof end) },
+    { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = ofRecipe(function(r) return (r.skillEst and "~" or "") .. r.skill end) },
     { key = "who", title = L["Who"], width = 100, firstAsc = true, -- fixed: it grows with the longest "Name 262/300" drawn
-      text = function(r) return r.status == "can" and r.who or S.Color(r.who, "dim") end },
+      text = ofRecipe(function(r) return r.status == "can" and r.who or S.Color(r.who, "dim") end) },
     { key = "source", title = L["Source"], width = 96, firstAsc = true,
-      text = function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end },
-    { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
+      text = ofRecipe(function(r) return r.classic and not r.ah and S.Color(r.source, "dim") or r.source end) },
+    -- the item row has the item's market value per unit here, in the dim colour and with no sign: a profit is per craft
+    { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r)
+      if r.childOf then
+        local v = r.childOf.productValue
+        return v and S.Color(U.CoinsShort(v), "dim") or dash()
+      end
+      return r.profit and S.Signed(r.profit) or dash()
+    end },
     { key = "climb", title = L["Climb"], width = 44, align = "RIGHT", shown = climbShown,
-      text = function(r) return r.climb and S.Color(U.CoinsCompact(r.climb), "dim") or dash() end },
+      text = ofRecipe(function(r) return r.climb and S.Color(U.CoinsCompact(r.climb), "dim") or dash() end) },
     { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
-      text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
+      text = ofRecipe(function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end) },
   }
-  local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 125, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
+  local list = UI.CreateList(frame, cols, { id = "sniper.canlearn", minFlex = 150, rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
     onClick = function(r) UI.PeekItem(r.itemID) end,
-    menuExtra = function(root, r) UI.AddGuideEntry(root, r.itemID) end,
+    menuExtra = function(root, r) if not r.childOf then UI.AddGuideEntry(root, r.itemID) end end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Line(" ")
+      if r.childOf then -- the item row: the item's own tooltip (the list set it from r.link) and what one craft is worth
+        local p = r.childOf
+        if p.productValue then tip:Line(L["Market value: %s each"]:format(U.Coins(p.productValue, true)), nil, true) end
+        if (p.productQty or 1) > 1 then tip:Line(L["One craft makes %d."]:format(p.productQty), "dim", true) end
+        return
+      end
       tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
       local standing = RS.StandingText(r.rep, nil)
       if standing then tip:Line(standing, not r.rep.best and "dim" or (r.rep.met and "green" or "red"), true) end
@@ -126,17 +157,28 @@ function UI.CreateCanLearnList(parent, anchor)
   list.frame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
   obj.list = list
 
+  -- The recipes sorted, each followed by its item row: an item row never sorts on its own.
   function obj:Sort()
     Q.Sort(self.rows, list.sortKey, list.sortAsc)
-    list:SetRows(self.rows)
+    local shown = {}
+    for _, r in ipairs(self.rows) do
+      shown[#shown + 1] = r
+      if r.sub then shown[#shown + 1] = r.sub end
+    end
+    list:SetRows(shown)
   end
 
   -- The shown rows' names: asked of the server once per row (only rows in the scope and filter shown, so the 1,600
-  -- recipes of All are not all requested when Can learn now is open); a missing one reads "Item <id>" meanwhile.
+  -- recipes of All are not all requested when Can learn now is open); a missing one reads "Item <id>" meanwhile. An item
+  -- row (r.childOf) has its link once it has the name.
   local function fillName(r)
     if r.named then return end
     local n = M.NameOf(r.itemID)
-    if n then r.itemName, r.named = n, true; return end
+    if n then
+      r.itemName, r.named = n, true
+      if r.childOf then r.link = linkOf(r.itemID, n) end
+      return
+    end
     if not r.asked then M.RequestName(r.itemID); r.asked = true end
     r.itemName = L["Item %s"]:format(r.itemID)
     obj.loading = true
@@ -178,6 +220,10 @@ function UI.CreateCanLearnList(parent, anchor)
         if canNow(r) then nNow = nNow + 1 end
         if all or canNow(r) then
           fillName(r)
+          if r.product then
+            r.sub = r.sub or { childOf = r, itemID = r.product }
+            fillName(r.sub)
+          end
           rows[#rows + 1] = r
         end
       end
@@ -203,6 +249,7 @@ function UI.CreateCanLearnList(parent, anchor)
             { term = L["Source"], text = L["AH if the recipe sells there, else vendor, drop, quest or trainer, then the standing needed."] },
             { term = L["Skill ~N"], text = L["a trainer recipe's skill is an estimate."] },
             { term = L["Pays back"], text = L["crafts to earn back the recipe's price."] },
+            { term = L["Item under a recipe"], text = L["what one craft makes, with its market value per unit under Profit."] },
             { term = L["Climb"], text = L["skill climb to the recipe's skill: materials minus craft sales, counted in Pays back."] },
             { term = L["Grey"], text = L["original Classic data, until you see the recipe at a vendor."] },
             L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
@@ -219,6 +266,7 @@ function UI.CreateCanLearnList(parent, anchor)
         sections = {
           { heading = L["Columns"], rows = {
             { term = L["Pays back"], text = L["crafts to earn back the recipe's price."] },
+            { term = L["Item under a recipe"], text = L["what one craft makes, with its market value per unit under Profit."] },
             { term = L["Grey"], text = L["original Classic data, until you see the recipe at a vendor."] },
             L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
           } },

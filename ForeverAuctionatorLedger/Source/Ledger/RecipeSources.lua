@@ -641,18 +641,22 @@ function RS.Offer(row, ahPrice, favor)
   return { price = RS.Price(row, ah, favorGold), ah = ah, favor = amt, favorGold = favorGold }
 end
 
--- { profit, price, payback, ah, favor, favorGold } of the row (price, ah, favor, favorGold: RS.Offer); profit nil when a
--- price is missing or it makes no item. buy, sell: Crafting.Chains.
+-- { profit, price, payback, ah, favor, favorGold, product, productQty, productValue } of the row (price, ah, favor, favorGold:
+-- RS.Offer); profit nil when a price is missing or it makes no item. product: the item one craft makes (the recipe cache's
+-- over the static data's; nil for an enchant), productQty the units of it, productValue its price per unit by `sell` (nil
+-- without a price). buy, sell: Crafting.Chains.
 function RS.Quote(db, row, buy, sell, ahPrice, favor)
   local rec = RS.Recipe(db, row)
-  local profit
+  local profit, value
   if rec then
     local spell = row.spell
     local bd = A.Crafting.Breakdown(rec, buy, nil, sell, spell and { parts = function() return A.Crafting.Parts(spell) end } or nil) -- the Crafts row's cost
-    profit = bd.profit
+    profit, value = bd.profit, bd.unitSell
   end
   local o = RS.Offer(row, ahPrice, favor)
-  return { profit = profit, price = o.price, payback = RS.Payback(o.price, profit), ah = o.ah, favor = o.favor, favorGold = o.favorGold }
+  local product = rec and rec.o or row.out
+  return { profit = profit, price = o.price, payback = RS.Payback(o.price, profit), ah = o.ah, favor = o.favor, favorGold = o.favorGold,
+    product = product, productQty = product and (rec and rec.q or row.outQty or 1) or nil, productValue = value }
 end
 
 -- ## Text ----------------------------------------------------------------------------------------------------
@@ -844,7 +848,8 @@ end
 -- those one character knows and another can learn now, and the trainer recipes (profession spells no recipe item
 -- teaches) the same way. Rows { id = itemID (a trainer row: minus its spell id), itemID (a trainer row: its product), itemName,
 -- prof, skill, status, chars, best, who, where, source (SourceLabel), classic, kind, ah, favor, favorGold, profit, price,
--- payback, rep (RS.Rep, a recipe item that needs a standing) }, and for a trainer row trainer = true, spell and skillEst
+-- payback, rep (RS.Rep, a recipe item that needs a standing), product (the item one craft makes, RS.Quote; nil for an enchant),
+-- productQty (its units per craft) and productValue (its price per unit, nil without one) }, and for a trainer row trainer = true, spell and skillEst
 -- (the skill is an estimate, RS.TRAINER_GAP, when neither SkillUp Forever nor the data has a real one) and trainerFee (the
 -- trainer's fee from SkillUp, which is the row's price, so the payback counts it). status: "can" (chars = the characters with the profession at its skill),
 -- "skill" (a character has the profession, below the skill: best = { char, skill } of the highest), "new" (no character
@@ -903,6 +908,7 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
         skill = row.skill, status = status, chars = can, short = short, best = status == "skill" and b or nil, who = who, where = where,
         source = RS.SourceLabel(row, q.ah ~= nil), classic = classic, kind = row.kind, ah = q.ah,
         favor = q.favor, favorGold = q.favorGold, profit = q.profit, price = q.price, payback = q.payback,
+        product = q.product, productQty = q.productQty, productValue = q.productValue,
         rep = RS.Rep(db, row, chars) }
     end
   end

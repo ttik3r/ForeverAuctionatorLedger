@@ -5602,6 +5602,162 @@ do
     "Can learn now in a profession nobody has: no rows, and the empty text names it")
   click(menuEntry(openMenu(ll.profButton, "profession filter again"), "All professions"), "All professions"); tickSeconds(0.2)
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
+  do -- FAL-557: under each recipe, the item one craft makes, tabbed once; every sort keeps the pair together
+    local ROBE, ROBE_OUT, OIL, OIL_OUT, ENCH = 2598, 2572, 6068, 3824, 11038
+    local MADE = { [ROBE_OUT] = { "Red Linen Robe", 2 }, [OIL_OUT] = { "Shadow Oil of the Northern Mists", 1 } }
+    local PRICED = { [ROBE_OUT] = 8000, [OIL_OUT] = 600 }
+    local real = { name = C_Item.GetItemNameByID, quality = C_Item.GetItemQualityByID, info = C_Item.GetItemInfo,
+      fair = A.Market.FairPrice, home = A.History.HomePrice, modified = IsModifiedClick, active = ChatEdit_GetActiveWindow,
+      insert = ChatFrameUtil.InsertLink }
+    C_Item.GetItemNameByID = function(id) return MADE[id] and MADE[id][1] or real.name(id) end
+    C_Item.GetItemQualityByID = function(id) return MADE[id] and MADE[id][2] or real.quality(id) end
+    C_Item.GetItemInfo = function(id)
+      local m = MADE[id]
+      if not m then return real.info(id) end
+      return m[1], ITEM_QUALITY_COLORS[m[2]].hex .. "|Hitem:" .. id .. "::::::::|h[" .. m[1] .. "]|h|r", m[2]
+    end
+    A.Market.FairPrice = function(id, ...) return PRICED[id] or real.fair(id, ...) end
+    A.History.HomePrice = function(id, ...) return PRICED[id] or real.home(id, ...) end
+    local settings, list = A.UI.Settings(), ll.list
+    settings.learnScope, settings.learnProf = nil, nil
+    dp:Refresh(); tickSeconds(0.3)
+    local itemCol, profitCol
+    for i, c in ipairs(list.columns) do if c.key == "itemName" then itemCol = i elseif c.key == "profit" then profitCol = i end end
+    local function recipeRow(id)
+      local function pred(d) return d.id == id and d.where ~= nil end
+      local at = list:ScrollTo(pred); tickSeconds(0.1)
+      if at and at.sub and not rowWhere(function(d) return d == at.sub end) then
+        list:ScrollTo(function(d) return d == at.sub end); tickSeconds(0.1)
+      end
+      return rowWhere(pred)
+    end
+    local function itemRow(recipe) return rowWhere(function(d) return d.childOf == recipe end) end
+    -- every recipe with a product has its item row right under it, and no item row stands anywhere else
+    local function paired(what)
+      local n, rows = 0, list.rows
+      for i, d in ipairs(rows) do
+        if d.childOf then
+          check(rows[i - 1] == d.childOf, what .. ": an item row is not directly under its recipe")
+        elseif d.product then
+          n = n + 1
+          check(rows[i + 1] ~= nil and rows[i + 1].childOf == d, what .. ": a recipe that makes an item has no item row under it")
+        end
+      end
+      check(#rows == #ll.rows + n, what .. ": the list holds " .. #rows .. " rows for " .. #ll.rows .. " recipes and " .. n .. " items")
+      local at = 0
+      for _, r in ipairs(rows) do
+        if not r.childOf then
+          at = at + 1
+          check(r == ll.rows[at], what .. ": the recipes are not in the sorted order at " .. at)
+          if r ~= ll.rows[at] then break end
+        end
+      end
+      return n
+    end
+
+    local rec = recipeRow(ROBE)
+    check(rec ~= nil, "Can learn now draws the Red Linen Robe pattern")
+    local data = rec and rec._pgData
+    check(data and data.product == ROBE_OUT and data.productQty == 1 and data.productValue == PRICED[ROBE_OUT],
+      "the pattern's row has its product, one unit and its value per unit")
+    local sub = rec and itemRow(data)
+    check(sub ~= nil, "the pattern has the item it crafts drawn under it")
+    if rec and sub then
+      local _, ry = rec:GetCenter()
+      local _, sy = sub:GetCenter()
+      check(math.abs((ry - sy) - list.rowH) < 1.5, "the item row sits right under its recipe: " .. ry .. " over " .. sy)
+      local ri, si = rec.cells[itemCol].icon, sub.cells[itemCol].icon
+      local indent = si:GetLeft() - ri:GetLeft()
+      check(math.abs(indent - ri:GetWidth()) < 1.5, "the item row is tabbed once, an icon's width: " .. indent .. " for an icon of " .. ri:GetWidth())
+      local name = sub.cells[itemCol].fs:GetText() or ""
+      check(plain(name) == "Red Linen Robe" and name:find(ITEM_QUALITY_COLORS[2].hex, 1, true), "the item row names it in its quality colour: " .. name)
+      local value = plainText(textOf(sub.cells[profitCol].fs))
+      check(value == plainText(A.Util.CoinsShort(PRICED[ROBE_OUT])), "the item's value per unit stands under Profit: " .. value)
+      check(not value:find("+", 1, true) and plainText(textOf(rec.cells[profitCol].fs)) ~= value, "the value reads apart from the recipe's profit")
+      for i, c in ipairs(list.columns) do
+        if i ~= itemCol and i ~= profitCol then
+          check(plain(textOf(sub.cells[i].fs) or "") == "", "the item row leaves its " .. c.key .. " cell empty: " .. tostring(textOf(sub.cells[i].fs)))
+        end
+      end
+      local cx, cy = sub:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      local tip = tipText()
+      check(visible(GameTooltip) and tip:find("Red Linen Robe", 1, true) and tip:find("Market value: ", 1, true), "hovering the item row shows the item's tooltip and its value: " .. tip)
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+      peekOpens(sub, ROBE_OUT, "Can learn item row")
+      local linked
+      ChatFrameUtil.InsertLink = function(link) linked = link; return true end
+      ChatEdit_GetActiveWindow = function() return {} end
+      IsModifiedClick = function() return true end
+      shiftClick(sub, "can learn item row")
+      ChatFrameUtil.InsertLink, ChatEdit_GetActiveWindow, IsModifiedClick = real.insert, real.active, real.modified
+      check(linked and linked:find("|Hitem:" .. ROBE_OUT .. ":", 1, true) and linked:find("[Red Linen Robe]", 1, true), "Shift-click on the item row links the item to chat: " .. tostring(linked))
+      check(not (A.UI.GetWindow().peek and A.UI.GetWindow().peek.frame:IsShown()), "a Shift-click that links the item does not also peek")
+    end
+    check(plain(textOf(ll.nowChip) or "") == "Can learn now (" .. #ll.rows .. ")", "the tab counts recipes, not item rows: " .. tostring(textOf(ll.nowChip)))
+    local nItems = paired("Can learn now")
+    check(nItems > 0, "Can learn now has recipes with item rows")
+    check(#list.rows > #ll.rows, "the list holds more rows than recipes")
+    -- every sort keeps each item row with its recipe; an item row never sorts on its own
+    for _, key in ipairs({ "profit", "itemName", "skill", "payback" }) do
+      for _ = 1, 2 do
+        local col
+        for i, c in ipairs(list.columns) do if c.key == key then col = i end end
+        click(list.headers[col], "Can learn " .. key .. " header"); tickSeconds(0.1)
+        paired("sorted by " .. key .. (list.sortAsc and " up" or " down"))
+      end
+    end
+    list.sortKey, list.sortAsc = "profit", false
+    ll:Apply(); tickSeconds(0.1)
+    -- All recipes: an enchant has none; one craft that makes several says so; a profession filter keeps the pairs
+    settings.learnScope = "all"; ll:Apply(); tickSeconds(0.2)
+    check(plain(textOf(ll.allChip) or "") == "All recipes (" .. #ll.rows .. ")", "All recipes counts recipes only: " .. tostring(textOf(ll.allChip)))
+    paired("All recipes")
+    local ench = recipeRow(ENCH)
+    check(ench ~= nil and ench._pgData.product == nil, "the enchant formula is listed and makes no item")
+    check(ench and itemRow(ench._pgData) == nil, "an enchant formula has no item row under it")
+    for i, d in ipairs(list.rows) do
+      if ench and d == ench._pgData then check(not (list.rows[i + 1] and list.rows[i + 1].childOf), "the row after an enchant is another recipe") end
+    end
+    local oil = recipeRow(OIL)
+    local oilSub = oil and itemRow(oil._pgData)
+    check(oil and oil._pgData.productQty == 2 and oilSub ~= nil, "the potion recipe makes 2 and has its item row")
+    if oilSub then
+      check(plain(oilSub.cells[itemCol].fs:GetText() or "") == "Shadow Oil of the Northern Mists x2", "a craft that makes 2 says x2: " .. tostring(oilSub.cells[itemCol].fs:GetText()))
+      local cx, cy = oilSub:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      check(tipText():find("One craft makes 2.", 1, true), "its tooltip says how many one craft makes: " .. tipText())
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+    end
+    settings.learnProf = "Alchemy"; ll:Apply(); tickSeconds(0.2)
+    paired("All recipes, Alchemy")
+    -- the smallest window at the largest text, in every skin: the indented name and the value stay inside their cells
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      for _, size in ipairs({ 0, largest }) do
+        Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(size); tickSeconds(0.3)
+        dp:Refresh(); tickSeconds(0.2)
+        local where = skin .. " 840x498 text +" .. size
+        local r2 = recipeRow(OIL)
+        local s2 = r2 and itemRow(r2._pgData)
+        check(s2 ~= nil, "can learn item row " .. where .. ": not drawn")
+        if s2 then
+          local cell = s2.cells[itemCol]
+          local lay = PG.textLayout(cell.fs, cell.fs:GetWidth())
+          check(lay and lay.w <= cell.fs:GetWidth() + 0.5, "can learn item row " .. where .. ": the name runs past its cell")
+          check(cell.icon:GetRight() <= cell.frame:GetRight() + 0.5 and cell.icon:GetLeft() >= cell.frame:GetLeft() - 0.5, "can learn item row " .. where .. ": the icon leaves its cell")
+          local pfs = s2.cells[profitCol].fs
+          local pl = PG.textLayout(pfs, pfs:GetWidth())
+          check(pl and not pl.cut, "can learn item row " .. where .. ": the value is cut: " .. tostring(textOf(pfs)))
+        end
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    settings.learnScope, settings.learnProf = nil, nil
+    C_Item.GetItemNameByID, C_Item.GetItemQualityByID, C_Item.GetItemInfo = real.name, real.quality, real.info
+    A.Market.FairPrice, A.History.HomePrice = real.fair, real.home
+    dp:Refresh(); tickSeconds(0.3)
+    checkNoErrors("can learn item rows")
+  end
   local mv = view.pages.market
   local sel0 = mv.sel
   local learnWin = A.UI.GetWindow()
