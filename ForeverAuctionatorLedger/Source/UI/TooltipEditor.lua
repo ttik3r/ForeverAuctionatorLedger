@@ -728,49 +728,66 @@ local function buildList()
   listNote:SetText(L["Period, Trend threshold, Low supply and the other numbers stay on the Settings page."])
 end
 
-local function segWidth(r)
-  local w = 0
-  for _, m in ipairs(r.modesList) do
-    local fs = r.modes[m].fs
-    local tw = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
-    w = math.max(w, math.ceil(tw or 0) + 12)
-  end
-  return math.max(34, w)
+local function textW(fs)
+  return math.ceil((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()) or 0)
 end
 
--- Places row r at y (down from the list's top) across width w; returns its height.
+-- Each mode button as wide as its own label; fills r.segW and returns the buttons' total width.
+local function segWidths(r)
+  local ws, total = r.segW or {}, 0
+  r.segW = ws
+  for i, m in ipairs(r.modesList) do
+    ws[i] = math.max(34, textW(r.modes[m].fs) + 12)
+    total = total + ws[i]
+  end
+  return total
+end
+
+-- Places row r at y (down from the list's top) across width w; returns its height. A label that does not fit beside
+-- its buttons (a long translation, the largest text) takes the row's first line and the buttons go below it.
 local function placeRow(r, y, w)
   local fr = r.frame
   local bh = S.theme.btnH
   local cw = 0
   if r.modes then
-    local sw = segWidth(r)
-    cw = sw * #r.modesList
-    local x = w - cw
-    for _, m in ipairs(r.modesList) do
-      local b = r.modes[m]
-      b:SetWidth(sw)
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", fr, "TOPLEFT", x, -2)
-      x = x + sw
-    end
+    cw = segWidths(r)
   elseif r.control then
     r.dd.Update()
     cw = math.min(r.control:GetWidth(), math.floor(w * 0.55))
     r.control:SetWidth(cw)
-    r.control:ClearAllPoints()
-    r.control:SetPoint("TOPRIGHT", fr, "TOPRIGHT", 0, -2)
   end
-  local lw = math.max(40, w - cw - 10)
+  local stacked = textW(r.label) + 8 > w - cw - 10
   r.label:ClearAllPoints()
-  r.label:SetPoint("TOPLEFT", fr, "TOPLEFT", 4, -2 - math.floor((bh - (r.label:GetStringHeight() or 12)) / 2))
-  r.label:SetWidth(lw - 4)
-  local h = bh + 4
+  r.label:SetWordWrap(stacked)
+  local top
+  if stacked then
+    r.label:SetWidth(w - 8)
+    r.label:SetPoint("TOPLEFT", fr, "TOPLEFT", 4, -4)
+    top = 4 + math.ceil(r.label:GetStringHeight() or 12) + 2
+  else
+    r.label:SetWidth(math.max(36, w - cw - 14))
+    r.label:SetPoint("TOPLEFT", fr, "TOPLEFT", 4, -2 - math.floor((bh - (r.label:GetStringHeight() or 12)) / 2))
+    top = 2
+  end
+  if r.modes then
+    local x = w - cw
+    for i, m in ipairs(r.modesList) do
+      local b = r.modes[m]
+      b:SetWidth(r.segW[i])
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", fr, "TOPLEFT", x, -top)
+      x = x + r.segW[i]
+    end
+  elseif r.control then
+    r.control:ClearAllPoints()
+    r.control:SetPoint("TOPRIGHT", fr, "TOPRIGHT", 0, -top)
+  end
+  local h = top + bh + 2
   if r.sub and r.sub:IsShown() then
     r.sub:ClearAllPoints()
-    r.sub:SetPoint("TOPLEFT", fr, "TOPLEFT", 8, -(bh + 2))
+    r.sub:SetPoint("TOPLEFT", fr, "TOPLEFT", 8, -h)
     r.sub:SetWidth(math.max(40, w - 12))
-    h = bh + 4 + math.ceil(r.sub:GetStringHeight() or 10) + 2
+    h = h + math.ceil(r.sub:GetStringHeight() or 10) + 2
   end
   fr:ClearAllPoints()
   fr:SetPoint("TOPLEFT", listContent, "TOPLEFT", 0, -y)
@@ -1043,7 +1060,7 @@ layout = function()
   backBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 60, -3)
   backBtn:SetHeight(math.min(bh, TOP - 8))
   -- the left pane: as wide as its widest row needs, never over 46% of the window
-  local seg = segWidth(rows.verdict) * 4
+  local seg = segWidths(rows.verdict)
   local need = 0
   for _, r in pairs(rows) do
     local fs = r.label
@@ -1100,21 +1117,39 @@ layout = function()
   -- right, top down
   local rw = math.max(100, right:GetWidth() or (W - lw - 40))
   local kx = 0
+  for i = 1, #keyBtns do kx = kx + keyBtns[i]:GetWidth() end
+  local hw = math.ceil(holdFs:GetStringWidth() or 40)
+  -- the item's name beside the key switch, or above it when it does not fit there
+  local avail = rw - kx - hw - 20
+  local nameTop = textW(nameFs) > avail
+  local ky = 0
+  nameFs:ClearAllPoints()
+  nameFs:SetWordWrap(nameTop)
+  if nameTop then
+    nameFs:SetWidth(rw - 4)
+    nameFs:SetPoint("TOPLEFT", right, "TOPLEFT", 2, 0)
+    ky = math.ceil(nameFs:GetStringHeight() or bh) + 4
+  else
+    nameFs:SetWidth(math.max(40, avail))
+    nameFs:SetPoint("LEFT", right, "TOPLEFT", 2, -bh / 2)
+  end
+  local x = 0
   for i = #keyBtns, 1, -1 do
     local b = keyBtns[i]
     b:ClearAllPoints()
-    b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -kx, 0)
-    kx = kx + b:GetWidth()
+    b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -x, -ky)
+    x = x + b:GetWidth()
   end
   holdFs:ClearAllPoints()
   holdFs:SetPoint("RIGHT", keyBtns[1], "LEFT", -8, 0)
-  local hw = math.ceil(holdFs:GetStringWidth() or 40)
-  nameFs:ClearAllPoints()
-  nameFs:SetPoint("LEFT", right, "TOPLEFT", 2, -bh / 2)
-  nameFs:SetWidth(math.max(40, rw - kx - hw - 20))
-  local ry = bh + 8
+  local ry = ky + bh + 8
   local items = {}
-  for i, b in ipairs(sampleBtns) do if samples[i] then items[#items + 1] = { b = b } end end
+  for i, b in ipairs(sampleBtns) do
+    if samples[i] then
+      b:SetWidth(math.max(62, textW(b.label) + 8))
+      items[#items + 1] = { b = b }
+    end
+  end
   sampleFlow:Set(items)
   sampleHost:ClearAllPoints()
   sampleHost:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -ry)
