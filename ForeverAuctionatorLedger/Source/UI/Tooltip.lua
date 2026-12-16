@@ -117,6 +117,16 @@ T.MODE_LABEL = { always = L["On"], shift = L["Shift"], alt = L["Alt"], off = L["
 -- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
 T.VERDICT_AT = { { value = "header", text = L["On the Ledger header line"] }, { value = "line", text = L["On its own line"] } }
 
+-- Each line by key, and each group's keys in T.LINES order: the default order of the lines in its block (settings.tooltip.order).
+T.LINE = {}
+local DEFAULT_ORDER = {}
+for _, g in ipairs(T.GROUPS) do DEFAULT_ORDER[g.key] = {} end
+for _, l in ipairs(T.LINES) do
+  T.LINE[l.key] = l
+  local o = DEFAULT_ORDER[l.group]
+  o[#o + 1] = l.key
+end
+
 local C_GOLD, C_GREY, C_WHITE = "|cffffd100", "|cff9d9d9d", "|cffffffff"
 local C_BRAND = "|cff66ccff" -- the addon's blue (same as its chat prefix), for the tooltip header
 local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r"
@@ -128,12 +138,50 @@ function T.Defaults()
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
   return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = false, listRows = true,
     verdictAt = "header", hideSellPrice = false, deAH = "home",
-    lines = lines }
+    lines = lines } -- order: none until the player moves a line (T.OrderOf gives T.LINES order)
 end
 
 local function validMode(m)
   for _, v in ipairs(T.MODES) do if v == m then return true end end
   return false
+end
+
+-- A saved order of group g holds each of its keys once and nothing else (no allocation: a refresh checks it every time).
+local function orderOK(o, g)
+  local def = DEFAULT_ORDER[g]
+  if type(o) ~= "table" or #o ~= #def then return false end
+  local n = 0
+  for i, k in ipairs(o) do
+    if type(k) ~= "string" or not T.LINE[k] or T.LINE[k].group ~= g then return false end
+    for j = 1, i - 1 do if o[j] == k then return false end end
+    n = i
+  end
+  return n == #def -- a hole stops ipairs early
+end
+
+-- The saved keys of group g that are its own, once each and holes skipped, then each key missing from the save (a line
+-- added in a later version) just after the line it follows in T.LINES order, else first.
+local function mendOrder(o, g)
+  local out, seen = {}, {}
+  for i = 1, table.maxn(o) do
+    local k = o[i]
+    if type(k) == "string" and T.LINE[k] and T.LINE[k].group == g and not seen[k] then out[#out + 1] = k; seen[k] = true end
+  end
+  local def = DEFAULT_ORDER[g]
+  for i, k in ipairs(def) do
+    if not seen[k] then
+      local at = 0
+      for j = i - 1, 1, -1 do
+        if seen[def[j]] then
+          for x, y in ipairs(out) do if y == def[j] then at = x; break end end
+          break
+        end
+      end
+      table.insert(out, at + 1, k)
+      seen[k] = true
+    end
+  end
+  return out
 end
 
 -- settings.tooltip with every missing or invalid value filled from defaults.
@@ -162,6 +210,14 @@ function T.Config(settings)
   for k, v in pairs(d.lines) do
     -- a saved Ctrl line became Alt in DB.MigrateSettings (v2); anything else invalid takes its default
     if not validMode(c.lines[k]) then c.lines[k] = v end
+  end
+  -- a block's order is saved once the player moves one of its lines; a block without one follows T.LINES
+  if c.order ~= nil and type(c.order) ~= "table" then c.order = nil end
+  if c.order then
+    for g, o in pairs(c.order) do
+      if not DEFAULT_ORDER[g] or type(o) ~= "table" then c.order[g] = nil
+      elseif not orderOK(o, g) then c.order[g] = mendOrder(o, g) end
+    end
   end
   return c
 end
@@ -233,6 +289,50 @@ function T.ApplyPreset(cfg, name)
   for key, mode in pairs(p.lines) do cfg.lines[key] = mode end
   cfg.lastTrades = p.lastTrades
   return true
+end
+
+-- The keys of group g in the config's order: T.LINES order for a block whose order was never saved.
+function T.OrderOf(cfg, g)
+  return cfg.order and cfg.order[g] or DEFAULT_ORDER[g] -- T.Config mended a saved one
+end
+
+-- Whether the config's order of every group is the default one.
+function T.OrderIsDefault(cfg)
+  for g, def in pairs(DEFAULT_ORDER) do
+    local o = T.OrderOf(cfg, g)
+    for i, k in ipairs(def) do if o[i] ~= k then return false end end
+  end
+  return true
+end
+
+-- Moves line `key` just before line `target` (just after it with `after`) in their block's saved order; the lines between
+-- keep their places. False when either key is unknown, they sit in different blocks, or nothing moves.
+function T.MoveLine(cfg, key, target, after)
+  local l, t = T.LINE[key], T.LINE[target]
+  if not l or not t or l.group ~= t.group or key == target then return false end
+  local o = T.OrderOf(cfg, l.group)
+  local out = {}
+  for _, k in ipairs(o) do
+    if k == target then
+      if after then out[#out + 1] = k; out[#out + 1] = key else out[#out + 1] = key; out[#out + 1] = k end
+    elseif k ~= key then out[#out + 1] = k end
+  end
+  local same = true
+  for i, k in ipairs(o) do if out[i] ~= k then same = false; break end end
+  if same then return false end
+  cfg.order = cfg.order or {}
+  cfg.order[l.group] = out
+  return true
+end
+
+-- A copy of the config with every line on, for T.Gather in the editor: the facts of the lines that are off are gathered too,
+-- so its edit view can show them. The tooltip itself never gathers with it.
+function T.AllOn(cfg)
+  local c, lines = {}, {}
+  for k, v in pairs(cfg) do c[k] = v end
+  for _, l in ipairs(T.LINES) do lines[l.key] = "always" end
+  c.lines = lines
+  return c
 end
 
 -- A chip with the switch on `view` (a T.VIEWS key) for a line in `mode`: ticked, dimmed (it shows with no key too), and
@@ -906,38 +1006,73 @@ local function holdHint(need)
   return L["Hold Shift for more"]
 end
 
--- Returns an array of { key, text, right } for the rows to show, in T.LINES order (a builder may return several rows: one
--- entry each), then the grey "Hold Shift for more" hint (Alt named when lines wait for it) when lines with
--- content are hidden. With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry; on
--- its own line its row also takes the runner-up in its right column, when that line is shown (it has no row then).
+-- Returns an array of { key, text, right } for the rows to show, block by block (T.GROUPS) and in each block in the config's
+-- order (T.OrderOf; a builder may return several rows: one entry each), then the grey "Hold Shift for more" hint (Alt named
+-- when lines wait for it) when lines with content are hidden. With verdictAt = "header" a shown verdict is `header` = { key,
+-- text } instead of an array entry; on its own line its row also takes the runner-up in its right column, when that line is
+-- shown (it has no row then).
 -- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil, shift: whether Shift is held, or { shift, alt }.
 -- unit: "mob" or "node" for that tooltip's lines instead (S is the Farming mob or node, Mk nil).
-function T.BuildLines(S, Mk, cfg, shift, now, unit)
+-- opts.all (the editor's edit view): the lines that are off or wait for another key come too, dimmed: their first row with
+-- dim = true and more = the rows left out; S should come from T.Gather with T.AllOn(cfg). Each row (the header too) then
+-- has mode, group and first (the first row of its line), and the hint row comes even when nothing is hidden (dim then, and
+-- mode "off" when the hint is switched off).
+function T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
+  local all = opts and opts.all
   local out, need = {}, {}
-  local merged -- the runner-up is in the verdict row
   local from = unit and unitBuilders or builders
-  for _, l in ipairs(T.LINES) do
-    local mode = cfg.lines[l.key] or l.def
-    if mode ~= "off" and (l.unit or false) == (unit or false) and not (l.key == "runnerUp" and merged) then
-      local text = from[l.key](S, Mk, cfg, now)
-      if text then
-        if not T.Visible(mode, shift) then need[mode] = true
-        elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
-        else
-          local runner = l.key == "verdict" and cfg.lines.runnerUp ~= "off" and T.Visible(cfg.lines.runnerUp, shift) and T.RunnerUpText(S.verdict)
-          if runner then
-            text = { text = text.text, right = runner.text .. "  " .. runner.right }
-            merged = true
+  -- the verdict on its own line and the runner-up both shown: the runner-up goes in the verdict row's right column and has
+  -- no row of its own, wherever the order puts it
+  local runner
+  if not unit and cfg.verdictAt ~= "header" then
+    local vm, rm = cfg.lines.verdict or T.LINE.verdict.def, cfg.lines.runnerUp or T.LINE.runnerUp.def
+    if T.Visible(vm, shift) and T.Visible(rm, shift) and builders.verdict(S, Mk, cfg, now) then runner = T.RunnerUpText(S.verdict) end
+  end
+  for _, g in ipairs(T.GROUPS) do
+    for _, key in ipairs(T.OrderOf(cfg, g.key)) do
+      local l = T.LINE[key]
+      local mode = l and (cfg.lines[key] or l.def)
+      if l and (all or mode ~= "off") and (l.unit or false) == (unit or false) and not (key == "runnerUp" and runner) then
+        local text = from[key](S, Mk, cfg, now)
+        if text then
+          local shown = T.Visible(mode, shift)
+          local from1 = #out + 1
+          if not shown and mode ~= "off" then need[mode] = true end
+          if not shown and not all then -- hidden: only the hint tells
+          elseif key == "verdict" and cfg.verdictAt == "header" then
+            out.header = { key = key, text = text }
+            if all then out.header.mode, out.header.group, out.header.first, out.header.dim = mode, g.key, true, not shown or nil end
+          elseif shown then
+            if key == "verdict" and runner then text = { text = text.text, right = runner.text .. "  " .. runner.right } end
+            pushRows(out, key, text)
+          else
+            pushRows(out, key, text)
+            local more = #out - from1
+            for i = #out, from1 + 1, -1 do out[i] = nil end
+            out[from1].dim, out[from1].more = true, more
           end
-          pushRows(out, l.key, text)
+          if all then
+            for i = from1, #out do out[i].mode, out[i].group, out[i].first = mode, g.key, i == from1 end
+          end
         end
       end
     end
   end
   if next(need) and cfg.hint then
     out[#out + 1] = { key = "hint", text = holdHint(need), grey = true }
+    if all then out[#out].mode, out[#out].first = "always", true end
+  elseif all then
+    out[#out + 1] = { key = "hint", text = holdHint(need), grey = true, dim = true, mode = cfg.hint and "always" or "off", first = true }
   end
   return out
+end
+
+-- Whether line `key` has something to say for S (the editor's "not on this item"), whatever its mode and the keys held.
+-- S and Mk as T.BuildLines, from T.Gather with T.AllOn(cfg); unit as T.BuildLines.
+function T.HasLine(S, Mk, cfg, key, now, unit)
+  local l = T.LINE[key]
+  if not l or (l.unit or false) ~= (unit or false) then return false end
+  return not not (unit and unitBuilders or builders)[key](S, Mk, cfg, now)
 end
 
 -- Unit values of the stack under the cursor: { n, market, vendor, de }, each nil when unknown. The vendor value only
@@ -1055,25 +1190,42 @@ end
 
 -- Add the block to a tooltip, under a blank line. Returns true when something was added.
 -- unit: "mob" (S is a Farming mob) or "node" (a Farming node) for that tooltip's lines, else the item lines. marks: a list the
--- rows are appended to as { line = the tooltip's line number,
--- key = the T.LINES key it shows }, for the header (with the verdict on it) and each row but the hint (the editor's preview).
-function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks)
-  local lines = T.BuildLines(S, Mk, cfg, shift, now, unit)
+-- rows are appended to as { line = the tooltip's line number, key = the T.LINES key it shows }, for the header (with the
+-- verdict on it) and each row but the hint (the editor's preview). opts: as T.BuildLines; with opts.all the dimmed rows are
+-- drawn grey, and each mark also has mode, group, first, dim and more, the hint row included (key "hint").
+function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks, opts)
+  local all = opts and opts.all
+  local lines = T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
   if #lines == 0 and not lines.header then return false end
-  local function mark(key)
-    if marks then marks[#marks + 1] = { line = tooltip:NumLines(), key = key } end
+  local function mark(l)
+    if not marks then return end
+    local m = { line = tooltip:NumLines(), key = l.key }
+    if all then m.mode, m.group, m.first, m.dim, m.more = l.mode, l.group, l.first, l.dim, l.more end
+    marks[#marks + 1] = m
   end
+  local h = lines.header
   tooltip:AddLine(" ")
-  tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header and lines.header.text or "")
-  if lines.header then mark(lines.header.key) end
+  if h and h.dim then tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, T.Plain(h.text), 1, 1, 1, 0.5, 0.5, 0.5)
+  else tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, h and h.text or "") end
+  if h then mark(h) end
   for _, l in ipairs(lines) do
-    if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
+    if l.grey then
+      tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
+      if all then mark(l) end
+    elseif l.dim then
+      tooltip:AddDoubleLine(T.Plain(l.text), l.right and T.Plain(l.right), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+      mark(l)
     else
       tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1)
-      mark(l.key)
+      mark(l)
     end
   end
   return true
+end
+
+-- Text without its colour codes, so a dimmed row draws in one grey.
+function T.Plain(s)
+  return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
 -- Rows for the last sold / last bought lines: { text = "Last sold <grey>2h</grey>", price = unit copper }, sold first.
