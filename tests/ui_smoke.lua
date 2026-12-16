@@ -16161,9 +16161,46 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   A.UI.OpenSettings("general", "general"); tickSeconds(0.3)
   clickReveal(sp, "Help and what's new"); tickSeconds(0.3)
   check(view.page == "help", "Settings > General > Help and what's new did not open Help")
+  -- FAL-573: /fal new opens the What's new window: one line per entry, the whole entry on hover; Full notes opens
+  -- Help on What's new
   A.UI.OpenPage("ledger"); A.SlashHandler("new"); tickSeconds(0.3)
-  check(view.page == "help" and hp.topic == A.Help.NEW, "/fal new did not open What's new")
+  local wn = _G.AHLedgerWhatsNew
+  check(visible(wn), "/fal new did not open the What's new window")
   check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
+  local newest, entry = A.WhatsNew[1], nil
+  for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "item" and r.data.item.text ~= "" and not entry then entry = r end end
+  check(entry, "the window lists no entry of the newest release")
+  if entry then
+    local item = entry.data.item
+    check(visibleTexts():find(item.subject, 1, true), "the window does not show the entry's subject")
+    check(not visibleTexts():find(item.text:sub(1, 40), 1, true), "the window shows the entry's whole text; its line is the subject only")
+    local x, y = entry:GetCenter()
+    PG.mouseMove(x, PG.SH - y); tickSeconds(0.25)
+    check(visible(GameTooltip) and tipText():find(item.text:sub(1, 40), 1, true), "hovering an entry did not show it whole")
+    GameTooltip:Hide()
+  end
+  click(wn and wn.fullNotes, "Full notes"); tickSeconds(0.3)
+  check(not visible(wn) and view.page == "help" and hp.topic == A.Help.NEW, "Full notes did not open Help > What's new")
+  -- After an update the window lists every release since the one seen; its box turns it off for the chat line, and
+  -- Settings > General turns it back on
+  local version0 = A.Version
+  A.Version = function() return newest.version end
+  A.DB.Get().whatsNewSeen = A.WhatsNew[3].version
+  A.UI.OpenPage("ledger"); A.Help.Notice(); tickSeconds(0.3)
+  check(visible(wn), "an update did not open the What's new window")
+  local versions = 0
+  for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "version" then versions = versions + 1 end end
+  check(versions == 2, "the window should list the 2 releases since the one seen, got " .. versions)
+  click(wn and wn.off, "Don't show after updates")
+  check(A.DB.Get().settings.whatsNewPopup == false, "the box did not turn the window off")
+  if wn then wn:Hide() end
+  A.DB.Get().whatsNewSeen = A.WhatsNew[2].version
+  A.Help.Notice(); tickSeconds(0.3)
+  check(not visible(wn) and (PG.chat[#PG.chat] or ""):find(newest.version, 1, true), "turned off, an update should say so in chat")
+  A.UI.OpenSettings("general", "general"); tickSeconds(0.3)
+  clickReveal(sp, "Show what's new after an update"); tickSeconds(0.1)
+  check(A.DB.Get().settings.whatsNewPopup == nil, "Settings > General did not turn the window back on")
+  A.Version = version0
   A.UI.OpenPage("ledger"); A.SlashHandler("help"); tickSeconds(0.3)
   check(view.page == "help", "/fal help did not open Help")
   A.UI.OpenPage("ledger"); tickSeconds(0.3)

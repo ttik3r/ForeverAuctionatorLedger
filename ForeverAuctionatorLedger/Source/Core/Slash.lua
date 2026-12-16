@@ -116,7 +116,7 @@ local function printNews()
   local r = A.WhatsNew and A.WhatsNew[1]
   if not r then return A.Print(L["no release notes yet"]) end
   A.Print(L["What's new in %s:"]:format(tostring(r.version)))
-  for _, item in ipairs(r.items or {}) do A.Print("- " .. item) end
+  for _, item in ipairs(r.items or {}) do A.Print("- " .. A.Help.Full(item)) end
 end
 
 local function handler(msg)
@@ -383,7 +383,7 @@ local function handler(msg)
     if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp()) then usage() end
   elseif cmd == "new" then
     A.Help.MarkSeen()
-    if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp(A.Help.NEW)) then printNews() end
+    if not (A.UI and A.UI.ShowWhatsNew and A.UI.ShowWhatsNew()) then printNews() end
   else usage() end
 end
 

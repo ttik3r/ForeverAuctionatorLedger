@@ -1041,6 +1041,9 @@ local function buildSections(add, page)
         function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
       o:sub(L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."])
       o:head(L["Help"])
+      o:key("whatsNewPopup"):check(L["Show what's new after an update"],
+        function() return st().whatsNewPopup ~= false end, function(v) if v then st().whatsNewPopup = nil else st().whatsNewPopup = false end end)
+      o:sub(L["A short list of what changed, once after each update. Off: one chat line says so instead (/fal new opens it)."])
       o:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
         note = function() return L["Questions and answers, and what changed (also /fal help)."] end })
     end)
