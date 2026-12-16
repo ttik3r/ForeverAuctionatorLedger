@@ -26,6 +26,11 @@
 --   Demand(q, ownPerDay, mult) -> units a day the market takes (max of MARKET_SHARE x the market's drops and your own
 --       pace, x mult for an event; your own pace counts sales and is not discounted), nil when neither is known
 --   DaysOfSupply(listed, demand) -> days the units listed last at that demand (math.huge without demand)
+--   BuyDays(qty, perDay) -> days of the market's sales that qty units are (qty / perDay), nil without a quantity or a pace
+--   BuyWarn(qty, perDay) -> the days, rounded, when they come to more than BUY_DAYS_WARN (the buy panels warn then; the
+--       purchase is never changed or blocked), else nil; nil too when the pace is unknown
+--   SalesPerDay(itemID, now, ah) -> units a day the market takes at that AH (Market's demand: the market's drops and your
+--       own sales), nil when unknown; reads the game's data like Quality
 --   Sold(demand, days, units, listed) -> units of `units` expected to sell within `days`: you undercut, so the
 --       demand reaches your units first, but each competing unit listed takes QUEUE_SHARE of a place in the queue:
 --       units x (1 - exp(-demand x days / (units + QUEUE_SHARE x listed)))
@@ -55,6 +60,7 @@ DM.QUEUE_SHARE = 0.05 -- share of a queue place each competing listed unit takes
 DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
 DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
 DM.FRESH = 0.85      -- a previous low under this x the usual price: the dip is not new (it held for 2 scans)
+DM.BUY_DAYS_WARN = 3  -- a purchase of more days of the market's sales than this shows a warning
 DM.OWN_K = 5         -- closed postings of yours at which your own sell chance weighs as much as the market's
 
 local LOG_MAD = 1.4826
@@ -207,6 +213,18 @@ function DM.DaysOfSupply(listed, demand)
   return (listed or 0) / demand
 end
 
+function DM.BuyDays(qty, perDay)
+  if not (type(qty) == "number" and qty > 0 and type(perDay) == "number" and perDay > 0) then return nil end
+  return qty / perDay
+end
+
+function DM.BuyWarn(qty, perDay)
+  local days = DM.BuyDays(qty, perDay)
+  if not days then return nil end
+  days = math.floor(days + 0.5)
+  return days > DM.BUY_DAYS_WARN and days or nil
+end
+
 function DM.Sold(demand, days, units, listed)
   if not (demand and demand > 0 and units and units > 0) then return 0 end
   return units * (1 - math.exp(-demand * days / (units + DM.QUEUE_SHARE * (listed or 0))))
@@ -233,6 +251,16 @@ function DM.Market(q, own, mult)
   m.reason = q.reason or (not m.demand and "noDemand") or (not mine and (q.volume or 0) < DM.MIN_VOLUME and "thin") or nil
   m.ok = m.reason == nil
   return m
+end
+
+-- Units a day the market of an item takes at ah (nil = the open AH): DM.Market's demand from its price data and your own
+-- 24 h sell chance. nil when neither shows sales.
+function DM.SalesPerDay(itemID, now, ah)
+  now = now or time()
+  local SC = A.SellChance
+  local db = A.DB.ready and A.DB.Get() or nil
+  local own = SC and db and SC.Chance(itemID, { db = db, now = now, ah = ah }) or nil
+  return DM.Market(DM.Quality(tostring(itemID), now, ah), own).demand
 end
 
 -- Your own sell chance (m.own, from DM.Market, at the horizon days) blended into the market's chance p within days

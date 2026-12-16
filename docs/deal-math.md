@@ -58,6 +58,10 @@ out"), so an empty list says why it is empty.
   (`demandMult`, off by default). No demand known means no deal.
 - **Days of supply** = `listed / D`, the sell-through measure of
   [days in inventory](https://en.wikipedia.org/wiki/Days_in_inventory), common AH-tool practice.
+- **Days of sales of a purchase** = `qty / D` (`BuyDays`): the Sniper's and Mass buy's confirm steps warn ("That's
+  about N days of sales.", `BUY_DAYS_WARN = 3`) when the rounded figure is above 3: units you buy beyond what the
+  market takes in a few days sit in your bags or on your postings. It is a warning only: the quantity is never changed
+  and the buy is never blocked. No known `D` means no warning.
 - **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
   not a dip, so it is no buy.
 - **Units sold** of `n` you list within `t` days, listed `L` competing:
