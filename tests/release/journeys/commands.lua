@@ -46,11 +46,11 @@ return {
       end
       P.click(page.rows.bugs)
       P.see(A.LINKS.discord, "Reporting a bug gives the Discord invite")
-      P.slash("/fal new")
-      P.eq(page.topic, A.Help.NEW, "/fal new selects the release notes")
+      P.click(page.rows[A.Help.NEW])
+      P.eq(page.topic, A.Help.NEW, "the nav selects the release notes")
       local release = A.WhatsNew[1]
       seeText(P, L["Version "] .. release.version)
-      P.see(release.items[1]:match("^[^\n]+"), "What's new keeps the original release note")
+      P.see(A.Help.Full(release.items[1]), "What's new keeps the original release note")
 
       P.step("find support links in Settings > About")
       P.open("settings")
@@ -94,7 +94,7 @@ return {
   {
     name = "command-pages",
     title = "The commands listed in Help open their pages and dialogs",
-    covers = { "fal-330-sniper-command" },
+    covers = { "fal-330-sniper-command", "fal-573-whats-new" },
     features = { "Commands and bug reports" },
     boot = { pro = false },
     run = function(P)
@@ -133,8 +133,10 @@ return {
       P.slash("/fal bug")
       bugReport(P)
       P.slash("/fal new")
-      P.eq(P.view().page, "help", "/fal new opens Help")
-      P.eq(P.view().pages.help.topic, A.Help.NEW, "/fal new selects What's new")
+      P.expect(_G.FALWhatsNew and _G.FALWhatsNew:IsShown(), "/fal new opens the What's new window")
+      P.click(L["Full notes"])
+      P.eq(P.view().page, "help", "Full notes opens Help")
+      P.eq(P.view().pages.help.topic, A.Help.NEW, "Full notes selects What's new")
       P.slash("/fal setup")
       P.eq(P.view().page, "setup", "/fal setup opens setup again")
       P.click(L["Skip setup"])

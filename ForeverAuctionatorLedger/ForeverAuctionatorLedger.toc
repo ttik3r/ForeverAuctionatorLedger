@@ -200,5 +200,6 @@ Source/UI/AlertCard.lua
 Source/UI/SettingsPage.lua
 Source/UI/SetupPage.lua
 Source/UI/HelpPage.lua
+Source/UI/WhatsNew.lua
 Source/UI/Options.lua
 Source/Core/Slash.lua

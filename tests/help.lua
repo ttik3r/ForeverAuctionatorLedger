@@ -114,11 +114,53 @@ return function(A, eq, fresh, NOW)
   eq(H.CheckNews(db, "1.3.0", false, notes), nil, "a version missing from the notes says nothing")
   eq(db.whatsNewSeen, "1.3.0", "and is marked seen too")
 
+  -- ## The window's rows: releases since the one seen, entries cut to their subject, fixes counted in one row
+  notes = {
+    { version = "1.3.0", date = "2027-01-03", items = {
+      { group = "fixed", subject = "F1.", text = "x" }, { group = "added", subject = "A1.", text = "More." },
+      { group = "changed", subject = "C1.", text = "" }, { group = "fixed", subject = "F2.", text = "" } } },
+    { version = "1.2.0", items = { { group = "removed", subject = "R1.", text = "" }, { group = "fixed", subject = "F3.", text = "" } } },
+    { version = "1.1.0", items = { { group = "added", subject = "Old.", text = "" } } },
+  }
+  eq(#H.Since("1.1.0", notes), 2, "the releases after the one seen")
+  eq(#H.Since("0.9.0", notes), 3, "a version older than the notes: every release")
+  eq(#H.Since("1.3.0", notes), 0, "the newest seen: none")
+  eq(#H.Since("1.2.5", notes, "1.3.0"), 1, "a seen version the notes leave out (contributors only) still bounds them")
+  eq(#H.Since("1.1.0", notes, "1.2.0"), 1, "nothing newer than the version running")
+  eq(#H.Since("1.3.0", notes, "1.2.0"), 0, "a downgrade: none")
+  local dotted = { { version = "0.1.10" }, { version = "0.1.6.1" }, { version = "0.1.6" } }
+  eq(#H.Since("0.1.6", dotted), 2, "versions compare number by number: 0.1.6.1 and 0.1.10 are newer than 0.1.6")
+  eq(#H.Since("0.1.6.1", dotted), 1, "0.1.10 is newer than 0.1.6.1")
+  eq(#H.Since("0.1.9", dotted), 1, "0.1.10 is newer than 0.1.9")
+  eq(H.Full(notes[1].items[2]), "A1. More.", "the whole entry: subject, then the rest")
+  eq(H.Full(notes[1].items[3]), "C1.", "an entry that is only a subject")
+  eq(H.Full({ subject = "Mail", text = ", too." }), "Mail, too.", "a rest that goes on with punctuation: no space before it")
+  local rowText = function(rows)
+    local t = {}
+    for i, r in ipairs(rows) do t[i] = r.kind .. ":" .. (r.item and r.item.subject or r.text) end
+    return table.concat(t, "|")
+  end
+  db = { whatsNewSeen = "1.1.0" }
+  local line, since = H.CheckNews(db, "1.3.0", false, notes)
+  eq(line, "Updated to 1.3.0. /fal new shows what changed.", "two releases at once still say so")
+  local rows = H.NewsRows(since)
+  eq(rowText(rows), "version:Version 1.3.0 (2027-01-03)|group:New features|item:A1.|group:Changes|item:C1.|fixes:Plus 2 fixes."
+    .. "|version:Version 1.2.0|group:Removed|item:R1.|fixes:Plus 1 fix.",
+    "newest first; new, changed and removed entries one row each, under their heading; the fixes counted last")
+  eq(rows[6].items[1].subject .. rows[6].items[2].subject, "F1.F2.", "the fixes row keeps its fixes for the hover")
+  eq(#H.NewsRows({}), 0, "no releases: no rows")
+  db = { whatsNewSeen = "1.2.5" }
+  line, since = H.CheckNews(db, "1.3.0", false, notes)
+  eq(since and #since, 1, "seen a contributors-only release: only the releases after it")
+  db = { whatsNewSeen = "1.3.0" }
+  eq(H.CheckNews(db, "1.2.0", false, notes), nil, "a downgrade says nothing")
+  eq(db.whatsNewSeen, "1.2.0", "and is marked seen")
+
   -- ## the login check and A.Version, against the client's metadata API
   local print0, said = A.Print, {}
   A.Print = function(msg) said[#said + 1] = tostring(msg) end
   local addons0, meta0, news0 = C_AddOns, GetAddOnMetadata, A.WhatsNew
-  A.WhatsNew = { { version = "2.1.0", items = { "A change." } } }
+  A.WhatsNew = { { version = "2.1.0", items = { { group = "added", subject = "A change.", text = "" } } } }
   fresh()
   FAL_DB.settings.setupDone = true
   C_AddOns, GetAddOnMetadata = nil, nil
@@ -143,6 +185,22 @@ return function(A, eq, fresh, NOW)
   H.MarkSeen()
   H.Notice()
   eq(#said, 1, "opening What's new marks the version seen")
+  -- ## the window instead of the line, unless the player turned it off
+  local ui0, shown = A.UI.ShowWhatsNew, nil
+  A.UI.ShowWhatsNew = function(releases) shown = releases; return true end
+  A.WhatsNew = { { version = "2.3.0", items = { { group = "added", subject = "New.", text = "" } } },
+    { version = "2.2.0", items = { { group = "added", subject = "Seen.", text = "" } } } }
+  GetAddOnMetadata = function() return "2.3.0" end
+  H.Notice()
+  eq(#said, 1, "the window, no line")
+  eq(shown and #shown, 1, "with the releases since the one seen")
+  eq(FAL_DB.whatsNewSeen, "2.3.0", "and the version is seen")
+  FAL_DB.whatsNewSeen, shown = "2.2.0", nil
+  FAL_DB.settings.whatsNewPopup = false
+  H.Notice()
+  eq(shown, nil, "turned off: no window")
+  eq(said[2], "Updated to 2.3.0. /fal new shows what changed.", "the line instead")
+  A.UI.ShowWhatsNew = ui0
   C_AddOns, GetAddOnMetadata, A.WhatsNew = addons0, meta0, news0
   A.Print = print0
 end

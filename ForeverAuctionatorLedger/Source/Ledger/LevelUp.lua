@@ -327,6 +327,20 @@ function LU.Recipes(db)
   return all
 end
 
+-- A stamp of what LU.Recipes reads, for the memos built over it (RecipeSources RS.Climbs): it moves when the recipe cache
+-- gains a recipe, or an enchant is kept or gains skill-up data (a colour, thresholds), which the recipe count misses.
+function LU.RecipesStamp(db)
+  local n = 0
+  for _, e in pairs(type(db.enchants) == "table" and db.enchants or {}) do
+    n = n + 1
+    if type(e) == "table" then
+      if type(e.d) == "table" then for _ in pairs(e.d) do n = n + 1 end end
+      if type(e.th) == "table" then n = n + 1 end
+    end
+  end
+  return A.Crafting.Count(db) .. ":" .. n
+end
+
 -- A recipe's name for a step: its own, else its product's, else the recipe spell's (an enchant from the trainer data has
 -- neither name nor product), else "Recipe <id>".
 function LU.RecipeName(id, rec)
@@ -715,12 +729,16 @@ function LU.StepText(st)
     st.from, st.to, colour, note, C(st.gross), C(st.credit), C(st.net))
 end
 
--- No step at all (stuck where it starts) reads as no plan (FAL-572); a plan whose steps make no item (enchants) has no resale.
+-- No step at all (stuck where it starts) reads as no plan (FAL-572), with how to get the colours some recipes lack; a plan
+-- whose steps make no item (enchants) has no resale.
 function LU.SummaryText(r)
   if r.why then return LU.WHY_TEXT[r.why] or r.why end
   if r.reached then return L["%s is already at %d"]:format(r.prof or L["profession"], r.from) end
   if #r.steps == 0 and r.stuckAt then
-    return L["can't plan %s from %d: none of your recipes gives skill-ups there"]:format(r.prof or L["profession"], r.from)
+    local out = L["can't plan %s from %d: none of your recipes gives skill-ups there"]:format(r.prof or L["profession"], r.from)
+    local noColour = r.skipped and r.skipped.noColour or 0
+    if noColour > 0 then out = out .. L["; %d without skill-up colours: open the profession window to record them"]:format(noColour) end
+    return out
   end
   local C = A.Util.CoinsShort
   local items = false

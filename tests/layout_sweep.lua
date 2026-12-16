@@ -565,6 +565,12 @@ local function modePass(ctx, cell, pro, opts)
   state("bug report", { bug })
   bug:Hide()
 
+  -- The What's new window, with every release it keeps (the longest list an update can show)
+  A.UI.ShowWhatsNew(A.WhatsNew)
+  ctx.tick(1)
+  state("what's new", { FALWhatsNew })
+  FALWhatsNew:Hide()
+
   -- Settings: every section (the cog), then back
   A.UI.ToggleSettings(view)
   ctx.tick(1)

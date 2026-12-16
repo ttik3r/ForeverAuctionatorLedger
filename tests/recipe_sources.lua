@@ -763,11 +763,17 @@ return function(A, eq, fresh, NOW)
     eq((climbRuns(memoSrc)), 0, "and kept again")
     db.recipes[999020] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Tailoring", th = { yellow = 20, grey = 50 } }
     eq((climbRuns(memoSrc)), first, "a new cached recipe: planned again")
+    -- the enchants the planner reads too (LevelUp.Recipes, FAL-572): one kept, or colours recorded on one, plans again
+    db.enchants = { [999021] = { n = "Enchant Test", p = "Enchanting", r = { { 10940, 1 } } } }
+    eq((climbRuns(memoSrc)), first, "a newly kept enchant: planned again")
+    eq((climbRuns(memoSrc)), 0, "and kept again")
+    db.enchants[999021].d = { orange = { 1, 1 } }
+    eq((climbRuns(memoSrc)), first, "colours recorded on a kept enchant: planned again")
     memoSrc.now = NOW + 3600
     eq((climbRuns(memoSrc)), first, "the next hour: planned again")
     local plain2 = climbRuns(src)
     eq(plain2, first, "without src.memo every call plans")
-    db.recipes = {}
+    db.recipes, db.enchants = {}, nil
     fresh()
   end
 

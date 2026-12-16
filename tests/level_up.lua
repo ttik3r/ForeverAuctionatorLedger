@@ -222,6 +222,12 @@ return function(A, eq, fresh, NOW)
       recipes = { [9100] = { n = "Runed Rod", p = "Enchanting", o = 100, q = 1, r = { { 10, 1 } }, d = { grey = { 1, 300 } } } } }))
     eq(#r5.steps .. "/" .. tostring(r5.stuckAt), "0/28", "stuck where it starts")
     eq(LU.SummaryText(r5), "can't plan Enchanting from 28: none of your recipes gives skill-ups there", "no-plan text")
+    -- some candidates have no colours yet (enchants kept before FAL-572): the line says how to get them
+    local r7 = LU.Plan(db, base({ prof = "Enchanting", current = 28, target = 30,
+      recipes = { [9100] = { n = "Runed Rod", p = "Enchanting", o = 100, q = 1, r = { { 10, 1 } }, d = { grey = { 1, 300 } } },
+        [9101] = { n = "Old Enchant", p = "Enchanting", r = { { 10, 1 } } }, [9102] = { n = "Older Enchant", p = "Enchanting", r = { { 11, 1 } } } } }))
+    eq(LU.SummaryText(r7), "can't plan Enchanting from 28: none of your recipes gives skill-ups there"
+      .. "; 2 without skill-up colours: open the profession window to record them", "no-plan text names the recipes with no colours")
     local r6 = LU.Plan(db, base({ recipes = { [7] = { n = "Greyed", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 54 }, grey = { 55, 99 } } } } }))
     eq(LU.SummaryText(r6):find("Tailoring 50 to 55: cost", 1, true) ~= nil and LU.SummaryText(r6):find("; no recipe gives skill-ups at 55", 1, true) ~= nil,
       true, "a partial plan keeps its summary and says where it stops")

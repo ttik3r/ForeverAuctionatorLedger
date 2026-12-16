@@ -635,8 +635,8 @@ end
 -- The climb curves of wants = { [prof] = { [from skill] = highest skill asked } }: one planner run per profession and
 -- start, not per recipe: the plan to the highest skill passes every lower one, and LevelUp.Plan's opts.curve gives the
 -- net cost at each. src: { costOf, marketOf, chanceOf, volumeOf, vendorOf, cut, now } (LevelUp.Sources); src.memo = true keeps the curves
--- until the data version, the recipe count, the price data (History.Stamp), SkillUp's answers or the hour moves, per
--- prof:from:top.
+-- until the data version, the recipes (LevelUp.RecipesStamp: the cache's count, the enchants and their colours), the price
+-- data (History.Stamp), SkillUp's answers or the hour moves, per prof:from:top.
 -- Returns { [prof] = { [from] = { net = { [skill] = copper }, est = { [skill] = true when a step is an estimate }, to
 -- (highest skill reached), stuckAt, why, fee = { [skill] = the trainer fees in that net } } } }.
 function RS.Climbs(db, wants, src, cached)
@@ -645,7 +645,7 @@ function RS.Climbs(db, wants, src, cached)
   if src.memo then
     local now = src.now or time()
     memo = A.Data.Memo(db, "recipeClimbs", function() return {} end)
-    local stamp = table.concat({ tostring(A.Crafting.Count(db)), tostring(A.History.Stamp()), tostring(math.floor(now / 3600)),
+    local stamp = table.concat({ LU.RecipesStamp(db), tostring(A.History.Stamp()), tostring(math.floor(now / 3600)),
       tostring(A.SkillUp.Version()) }, "|")
     if memo.stamp ~= stamp then memo.stamp, memo.curves = stamp, {} end
   end
