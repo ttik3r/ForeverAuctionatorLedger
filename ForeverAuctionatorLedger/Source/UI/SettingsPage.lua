@@ -1299,6 +1299,7 @@ local function buildSections(add, page)
         o:gear(function(g)
           g:key("bagBadgeCorner"):dropdown(L["Badge corner"], choices(BB.CORNERS, function(c) return BB.CORNER_LABEL[c] end),
             function() return BB.Corner(st()) end, function(v) st().bagBadgeCorner = v; BB.Apply() end)
+          g:help(L["Baganator puts the badge in this corner the first time it sees it; after that, its own corner settings decide."])
         end)
       end)
       a:head(L["Price checks"])

@@ -3512,6 +3512,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Sell badges on bag items (/fal badges on | off)"] = "Insignias de venta en los objetos de las bolsas (/fal badges on | off)"
   L["AH: post it on the AH (BW at the Blackwater AH), DE: disenchant, V: vendor, K: keep. The way the Bags page sells it."] = "AH: publicar en la CS (BW en la CS de Blackwater), DE: desencantar, V: vendedor, K: conservar. Como lo vende la página Bolsas."
   L["Badge corner"] = "Esquina de la insignia"
+  L["Baganator puts the badge in this corner the first time it sees it; after that, its own corner settings decide."] = "Baganator pone la insignia en esta esquina la primera vez que la ve; después deciden sus propios ajustes de esquinas."
   L["/fal badges [on|off]: sell badges on bag items"] = "/fal badges [on|off]: insignias de venta en los objetos de las bolsas"
   L["/fal badges on | off (empty toggles)"] = "/fal badges on | off (vacío alterna)"
   L["Sell badges on bag items are on."] = "Las insignias de venta en los objetos de las bolsas están activadas."

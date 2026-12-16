@@ -188,6 +188,19 @@ function BI.Install()
   registerBaganator()
 end
 
+-- Ask Baganator to redraw its corner widgets: only while our widget sits in one of its corners, and only the widgets
+-- (RefreshReason.ItemWidgets, where its version has it) rather than a full content refresh.
+local function refreshBaganator()
+  local api = baganator()
+  if not (api and type(api.RequestItemButtonsRefresh) == "function") then return end
+  if type(api.IsCornerWidgetActive) == "function" then
+    local ok, active = pcall(api.IsCornerWidgetActive, BI.BAGANATOR_ID)
+    if ok and active == false then return end
+  end
+  local ok, reason = pcall(function() return Baganator.Constants.RefreshReason.ItemWidgets end)
+  if ok and reason ~= nil then pcall(api.RequestItemButtonsRefresh, { reason }) else pcall(api.RequestItemButtonsRefresh) end
+end
+
 -- Redraw the badges on what is open (BagBadges.Notify): the shown container frames, the bank's slots while it is
 -- open, and Baganator's buttons; when the badges are off, hide every badge made.
 function BI.Refresh()
@@ -205,8 +218,5 @@ function BI.Refresh()
   else
     for btn in pairs(marked) do btn.falBadge:Hide() end
   end
-  if hooked.baganator then
-    local api = baganator()
-    if api and type(api.RequestItemButtonsRefresh) == "function" then pcall(api.RequestItemButtonsRefresh) end
-  end
+  if hooked.baganator then refreshBaganator() end
 end

@@ -118,9 +118,14 @@ local function fromLink(link, bound)
   return e
 end
 
-local cache, prev = {}, {} -- key -> way, false for none; prev: the last cache, shown while its items are priced again
+local cache, prev = {}, {} -- key -> way, false for none; prev: the ways before the last changes, shown until repriced
 local queue, queued = {}, {}  -- keys to price, in order; key -> { link, bound, bag, slot }
 local ctx, running = nil, false
+-- What the buttons asked for: key -> { link, bound, bag, slot, gen }, gen = the cache generation of the last ask. A
+-- change prices again what was asked in the last BB.KEEP_GENS generations (Baganator asks after the redraw that
+-- follows a reprice, so in the next one); what no button asks for any more drops out.
+local seen, gen = {}, 0
+BB.KEEP_GENS = 2
 
 function BB.after(sec, fn)
   if C_Timer and C_Timer.After then C_Timer.After(sec, fn) else fn() end
@@ -159,38 +164,54 @@ local function step()
   if priced then BB.Notify() end
 end
 
+local function enqueue(k, w)
+  if not queued[k] then
+    queued[k] = w
+    queue[#queue + 1] = k
+  end
+  if not running then running = true; BB.after(0, step) end
+end
+
 -- The way for the item a button shows ("ah" | "vendor" | "de" | "keep") or nil. link: the item's link, bound: that copy
 -- is bound, bag and slot (optional): where it is, for the slot's own flags (soulbound or account-bound, quest). An item
 -- not priced yet is queued (priced over the next frames, then BB.Notify) and gets its previous way meanwhile.
 function BB.Action(link, bound, bag, slot)
   if type(link) ~= "string" or not readable(link) or not BB.On() then return nil end
   local k = bound and (link .. "\1b") or link
+  local w = seen[k]
+  if w then w[3], w[4], w[5] = bag, slot, gen else w = { link, bound, bag, slot, gen }; seen[k] = w end
   local v = cache[k]
   if v == nil then
-    if not queued[k] then
-      queued[k] = { link, bound, bag, slot }
-      queue[#queue + 1] = k
-    end
-    if not running then running = true; BB.after(0, step) end
+    enqueue(k, w)
     v = cache[k]
     if v == nil then v = prev[k] end
   end
   return v or nil
 end
 
--- Forget the verdicts (the buttons keep showing them until their items are priced again) and redraw while badges show.
-function BB.Invalidate()
-  if next(cache) then prev = cache end
+-- Drop the cached ways; prev keeps every way not priced again yet (a second change in the middle of a reprice must
+-- not lose the ones the first had not reached).
+local function forget()
+  for k, v in pairs(cache) do prev[k] = v end
   cache, ctx = {}, nil
-  if BB.On() then BB.Notify() end
 end
 
--- The setting, the corner or a module changed (or a profile, reset or import did): forget the verdicts and redraw,
--- which also takes the badges away when they went off.
+-- Something the ways depend on changed: price again what the buttons showed, keeping the old ways on them meanwhile,
+-- and redraw once when all are in (step).
+function BB.Invalidate()
+  forget()
+  if not BB.On() then return end
+  gen = gen + 1
+  for k, w in pairs(seen) do
+    if w[5] >= gen - BB.KEEP_GENS then enqueue(k, w) else seen[k] = nil end
+  end
+end
+
+-- The setting, the corner or a module changed (or a profile, reset or import did): forget the ways and redraw, which
+-- also takes the badges away when they went off.
 function BB.Apply()
-  if next(cache) then prev = cache end
-  cache, ctx = {}, nil
-  if not BB.On() then prev = {} end
+  forget()
+  if not BB.On() then prev, seen = {}, {} end
   BB.Notify()
 end
 

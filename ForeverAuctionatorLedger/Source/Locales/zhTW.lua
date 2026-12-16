@@ -3512,6 +3512,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Sell badges on bag items (/fal badges on | off)"] = "在背包物品上顯示出售標記（/fal badges on | off）"
   L["AH: post it on the AH (BW at the Blackwater AH), DE: disenchant, V: vendor, K: keep. The way the Bags page sells it."] = "AH：上架拍賣場（在 Blackwater 拍賣場時為 BW），DE：分解，V：賣給商人，K：保留。與背包頁面的出售方式相同。"
   L["Badge corner"] = "標記位置"
+  L["Baganator puts the badge in this corner the first time it sees it; after that, its own corner settings decide."] = "Baganator 第一次看到該標記時會把它放在這個位置；之後由 Baganator 自己的角落設定決定。"
   L["/fal badges [on|off]: sell badges on bag items"] = "/fal badges [on|off]: 背包物品上的出售標記"
   L["/fal badges on | off (empty toggles)"] = "/fal badges on | off（留空則切換）"
   L["Sell badges on bag items are on."] = "背包物品上的出售標記已開啟。"

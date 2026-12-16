@@ -89,22 +89,52 @@ return function(A, eq, fresh, NOW)
   A.Data.Changed()
   eq(BB.Action(link(600)), "keep", "priced again after the records change (a kept mark)")
 
-  -- priced over the next frames, BB.BATCH a frame; the old way shows meanwhile, one redraw when all are in
+  -- a change prices again what the buttons showed, BB.BATCH a frame, with the old ways on them meanwhile, and redraws
+  -- once when all are in; a new item is priced in the same pass
   local later = {}
   BB.after = function(_, fn) later[#later + 1] = fn end
+  local function frame() table.remove(later, 1)() end
   way = "ah"
+  local r0 = redrawn
   BB.Invalidate()
-  local p0, r0 = priced, redrawn
+  eq(redrawn, r0, "a change does not redraw before the new ways are in")
+  local p0 = priced
   eq(BB.Action(link(600)), "keep", "while it is priced again the old way shows")
-  for id = 601, 600 + BB.BATCH + 1 do eq(BB.Action(link(id)), nil, "a new item has no badge until priced") end
+  for id = 601, 600 + BB.BATCH do eq(BB.Action(link(id)), nil, "a new item has no badge until priced") end
   eq(priced, p0, "nothing priced in the ask")
-  table.remove(later, 1)()
+  frame() -- the queue: 600 (asked before the change; its bound copy was not asked for BB.KEEP_GENS changes), then the new items
   eq(priced, p0 + BB.BATCH, "one batch a frame"); eq(redrawn, r0, "no redraw before the queue is done")
-  table.remove(later, 1)()
-  eq(priced, p0 + BB.BATCH + 2, "the rest the next frame"); eq(redrawn, r0 + 1, "one redraw when the queue is done")
+  frame()
+  eq(priced, p0 + BB.BATCH + 1, "the rest the next frame"); eq(redrawn, r0 + 1, "one redraw when the queue is done")
   eq(#later, 0, "nothing left to do")
-  eq(BB.Action(link(600)), "ah", "the new way"); eq(priced, p0 + BB.BATCH + 2, "cached")
+  eq(BB.Action(link(600)), "ah", "the new way"); eq(BB.Action(link(601)), "ah", "the new item's way")
+  eq(priced, p0 + BB.BATCH + 1, "cached")
+
+  -- a second change in the middle of a reprice (looting or selling several items): the items the first had not reached
+  -- keep their old way, and the buttons redraw once, when both are priced
+  way = "de"
+  r0 = redrawn
+  BB.Invalidate()
+  frame()
+  way = "vendor"
+  BB.Invalidate()
+  local old, none = 0, 0
+  for id = 600, 600 + BB.BATCH do
+    local v = BB.Action(link(id))
+    if v == nil then none = none + 1 elseif v == "ah" then old = old + 1 end
+  end
+  if BB.Action(link(600), true) == nil then none = none + 1 end
+  eq(none, 0, "no badge goes away while the second change is priced")
+  eq(old >= 1, true, "an item the first reprice had not reached keeps its old way")
+  while #later > 0 do frame() end
+  eq(redrawn, r0 + 1, "one redraw for the two changes")
+  eq(BB.Action(link(600 + BB.BATCH)), "vendor", "all priced at the newest")
   BB.after = realAfter
+
+  -- an item no button asks for any more is priced again for BB.KEEP_GENS changes, then dropped
+  p0 = priced
+  for _ = 1, BB.KEEP_GENS + 2 do BB.Invalidate() end
+  eq(priced - p0, (BB.BATCH + 2) * BB.KEEP_GENS, "what nobody asks for drops out")
 
   -- the Bags module or the setting off: no badge, and the buttons redraw to take them away
   r0 = redrawn

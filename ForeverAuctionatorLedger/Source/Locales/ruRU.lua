@@ -3512,6 +3512,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Sell badges on bag items (/fal badges on | off)"] = "Метки продажи на предметах в сумках (/fal badges on | off)"
   L["AH: post it on the AH (BW at the Blackwater AH), DE: disenchant, V: vendor, K: keep. The way the Bags page sells it."] = "AH: выставить на аукцион (BW на аукционе Blackwater), DE: распылить, V: торговцу, K: оставить. Как продаёт страница «Сумки»."
   L["Badge corner"] = "Угол метки"
+  L["Baganator puts the badge in this corner the first time it sees it; after that, its own corner settings decide."] = "Baganator ставит метку в этот угол, когда видит её впервые; дальше решают его собственные настройки углов."
   L["/fal badges [on|off]: sell badges on bag items"] = "/fal badges [on|off]: метки продажи на предметах в сумках"
   L["/fal badges on | off (empty toggles)"] = "/fal badges on | off (без аргумента переключает)"
   L["Sell badges on bag items are on."] = "Метки продажи на предметах в сумках включены."
