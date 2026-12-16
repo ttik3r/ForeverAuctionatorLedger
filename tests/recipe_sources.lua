@@ -729,6 +729,7 @@ return function(A, eq, fresh, NOW)
       for _ in pairs(RS.StarterRecipes(p)) do starters = starters + 1 end
       eq(starters > 0, true, p .. " has recipes learned with it")
     end
+    eq(RS.StarterRecipes("Cooking")[8604] ~= nil, true, "Herb Baked Egg: learned with Cooking though a recipe item teaches it too")
 
     -- memo: with src.memo a repeat climb costs no planner run until the data, the recipes, the prices or the hour move
     db.recipes = {}

@@ -188,7 +188,9 @@ async function build() {
   const trainers = new Map<number, Trainer>();
   for (const a of sla) {
     const prof = PROFS[a.SkillLine];
-    if (!prof || (a.AcquireMethod !== "0" && a.AcquireMethod !== "1") || taught.has(a.Spell) || trainers.has(Number(a.Spell))) continue;
+    if (!prof || (a.AcquireMethod !== "0" && a.AcquireMethod !== "1") || trainers.has(Number(a.Spell))) continue;
+    // a recipe item may also teach a spell learned with the profession (Herb Baked Egg): it stays a starter
+    if (taught.has(a.Spell) && a.AcquireMethod !== "1") continue;
     const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
     const orange = realSkill(a.MinSkillLineRank, yellow);
     const made = creates.get(a.Spell), mats = reagents.get(a.Spell);
