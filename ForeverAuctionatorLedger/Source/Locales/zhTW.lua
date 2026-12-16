@@ -3517,5 +3517,11 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Cancel & repost"] = "取消並重新上架"
   L["Cancel undercut skips ones better left up"] = "取消被壓價時跳過較適合保留的拍賣"
   L["The Undercut tab weighs each cancel: the deposit it loses and the new one against what a repost earns.\nOff: Cancel undercut still takes the biggest undercut first."] = "「被壓價」頁會權衡每次取消：損失的保證金和新保證金，對比重新上架多賺的錢。\n關閉時：取消被壓價仍先取消壓價最多的拍賣。"
+  -- UI/BagsList.lua, UI/SettingsPage.lua, Core/Settings.lua: the (wait) mark (FAL-567)
+  L["(wait)"] = "(等待)"
+  L["My Bags"] = "我的背包"
+  L["Mark vendor items worth waiting for"] = "標記值得等待的商人物品"
+  L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "在最佳出售方式為商人、但常規拍賣行價格(近60天均價)扣除拍賣行手續費和保證金後收益更高的「我的背包」列後加上(等待)。"
+  L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "值得等待:常規拍賣行價 %s(扣除手續費和保證金),商人價 %s"
   L["That's about %d days of sales."] = "這大約相當於 %d 天的銷量。"
 end)

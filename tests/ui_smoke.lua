@@ -9116,6 +9116,46 @@ do
     open("general", "general")
     click(ex, "Expand less common settings off"); tickSeconds(0.3)
     check(sset.settingsExpand == nil or sset.settingsExpand == false, "the expand switch did not turn off")
+    -- FAL-567: Settings > General > My Bags has the switch for the (wait) mark; a vendor row whose verdict carries the mark
+    -- shows it on the Bags page and its hover says why
+    do
+      open("general", "general")
+      local wc = sp.keys.bagsWaitMark and sp.keys.bagsWaitMark.control
+      check(wc and visible(wc) and not wc:GetChecked() and sset.bagsWaitMark == nil, "General lacks the Mark vendor items worth waiting for switch, off by default")
+      click(reveal(sp, wc), "Mark vendor items worth waiting for on"); tickSeconds(0.2)
+      check(sset.bagsWaitMark == true and wc:GetChecked(), "the wait mark switch did not turn on")
+      local SA, V = A.SellAdvisor, A.Verdict
+      local v = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+      v.wait = V.WaitMark(v, 1200, 0.05)
+      local plain = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+      local list = { { itemID = 2589, count = 1, verdict = v, classID = 7, subClassID = 5 },
+        { itemID = 2592, count = 1, verdict = plain, classID = 7, subClassID = 5 } }
+      for _, it in ipairs(list) do it.total = it.verdict.net * it.count end
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      local realScan, realRes = SA.Scan, SA.state.result
+      SA.state.result, SA.Scan = pass, function() return true end
+      goTo("Bags", "bags")
+      A.Data.Changed(); tickSeconds(0.3)
+      local waits, rows = 0, 0
+      for _, col in ipairs(view.pages.bags.columns.cols) do
+        for _, r in ipairs(col.rows) do
+          local t = r:IsShown() and r.e and r.e.it and r.name:GetText()
+          if t then rows = rows + 1; if t:find("(wait)", 1, true) then waits = waits + 1 end end
+        end
+      end
+      check(rows == 2 and waits == 1, "Bags should mark only the vendor row worth waiting for (rows " .. rows .. ", marked " .. waits .. ")")
+      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[1], "Sword", false)
+      check(tipText():find("Worth waiting for", 1, true), "the marked row's hover should say why: " .. tipText())
+      GameTooltip:Hide()
+      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false)
+      check(not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should not say it")
+      GameTooltip:Hide()
+      checkNoErrors("wait mark")
+      SA.Scan, SA.state.result = realScan, realRes
+      sset.bagsWaitMark = nil
+      open("general", "general")
+    end
     open("chat", "alerts")
     check(not visible(flash) and cogOf(sp.keys.dealChime.control), "with Expand off, the deal chime cog should be back")
     -- a cell with no partner on its line takes the full line: with no pair on Alerts (its cogs shut; the price check

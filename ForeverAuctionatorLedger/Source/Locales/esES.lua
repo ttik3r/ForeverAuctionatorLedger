@@ -3517,5 +3517,11 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Cancel & repost"] = "Cancelar y republicar"
   L["Cancel undercut skips ones better left up"] = "Cancelar rebajadas se salta las que conviene dejar"
   L["The Undercut tab weighs each cancel: the deposit it loses and the new one against what a repost earns.\nOff: Cancel undercut still takes the biggest undercut first."] = "La pestaña Rebajada sopesa cada cancelación: el depósito que pierde y el nuevo frente a lo que gana republicar.\nDesactivado: Cancelar rebajadas sigue tomando primero la mayor rebaja."
+  -- UI/BagsList.lua, UI/SettingsPage.lua, Core/Settings.lua: the (wait) mark (FAL-567)
+  L["(wait)"] = "(esperar)"
+  L["My Bags"] = "Mis bolsas"
+  L["Mark vendor items worth waiting for"] = "Marcar objetos de vendedor que merece la pena esperar"
+  L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "Añade (esperar) a una fila de Mis bolsas cuya mejor vía hoy es el vendedor pero cuyo precio habitual en la SA (la media de sus últimos 60 días) pagaría más tras la comisión y el depósito."
+  L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "Merece la pena esperar: precio habitual en la SA %s tras comisión y depósito, vendedor %s"
   L["That's about %d days of sales."] = "Eso son unos %d días de ventas."
 end)
