@@ -408,6 +408,24 @@ return function(A, eq, fresh, NOW)
     out = table.concat(printed, "\n")
     eq(out:find("Tailoring 40 to 60", 1, true) ~= nil, true, "you lack it: from the highest skill another character has")
     eq(out:find("starts from Alt's skill", 1, true) ~= nil, true, "named")
+    -- a client in another language keeps skills under its own names: an English name finds them, routes keep that name
+    local oldGSI, oldCSpell = GetSpellInfo, C_Spell
+    C_Spell, GetSpellInfo = nil, function(id) return ({ [3908] = "Sastrería", [2550] = "Cocina" })[id] end
+    db.profSkill = { [me] = { ["Sastrería"] = { cur = 50, max = 75, t = NOW } } }
+    db.recipes[705] = { n = "R705", p = "Sastrería", o = 1705, q = 1, r = { { 10, 1 } }, d = { orange = { 1, 100 } } }
+    local key, en = LU.FindProfession(db, "tailoring")
+    eq(tostring(key) .. "/" .. tostring(en), "Sastrería/Tailoring", "an English name: the client's name the skill is kept under")
+    printed = {}
+    LU.Slash("tailoring 60 list")
+    out = table.concat(printed, "\n")
+    eq(out:find("Sastrería 50 to 60", 1, true) ~= nil and out:find("R705: ", 1, true) ~= nil, true, "it plans from the real skill")
+    eq(LU.SavedPlan(db, me, "Sastrería") ~= nil and LU.SavedPlan(db, me, "Tailoring") == nil, true, "the route is kept under the client's name")
+    printed = {}
+    LU.Slash("cooking 20 list")
+    out = table.concat(printed, "\n")
+    eq(out:find("Cocina 1 to 20", 1, true) ~= nil, true, "nobody has it: from 1, under the client's name")
+    eq(LU.SavedPlan(db, me, "Cocina") ~= nil and LU.SavedPlan(db, me, "Cooking") == nil, true, "and its route too, as a later scan keys the skill")
+    C_Spell, GetSpellInfo, db.levelUpPlans, db.recipes[705] = oldCSpell, oldGSI, {}, nil
     db.profSkill = {}
     A.Modules.Set("recipes", false)
     printed = {}
