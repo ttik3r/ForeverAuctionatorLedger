@@ -52,8 +52,10 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
         if not name then M.RequestName(m.id); name = L["Item %s"]:format(m.id) end
+        local via = m.via and (M.NameOf(m.via) or L["Item %s"]:format(m.via)) -- an essence sold as its other size (FAL-560)
         tip:Data(string.format("%s: %.1f%% x %.2g", name, m.chance * 100, m.qty),
-          m.price and L["%s, %d%% sell"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5)) or L["not enough data"])
+          m.price and (via and L["%s, %d%% sell, sold as %s"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5), via)
+            or L["%s, %d%% sell"]:format(U.Coins(m.price, true), math.floor(m.sells * 100 + 0.5))) or L["not enough data"])
       end
       if (r.untrusted or 0) > 0 then
         tip:Warn(L["%s material(s) without price data good enough to trust count as nothing"]:format(r.untrusted), true)

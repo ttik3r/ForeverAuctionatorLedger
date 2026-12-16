@@ -1425,6 +1425,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."] = "沒有分解後能賺錢的裝備。\n掃描拍賣場讓 Auctionator 取得最新價格。"
   L["Value = material price x sell chance in a day - deposit lost"] = "價值 = 材料價格 x 一天內售出機率 - 損失的保證金"
   L["%s, %d%% sell"] = "%s，%d%% 售出"
+  L["%s, %d%% sell, sold as %s"] = "%s，%d%% 售出，按%s計"
   L["%s material(s) without price data good enough to trust count as nothing"] = "%s 種價格資料不可靠的材料以零計算"
   L["Yield is an estimate from Classic's disenchanting table"] = "產出量為經典版分解表的估計值"
   L["Materials sold at the faction AH: %s; at Blackwater: %s"] = "材料在陣營拍賣場售價：%s；在 Blackwater：%s"

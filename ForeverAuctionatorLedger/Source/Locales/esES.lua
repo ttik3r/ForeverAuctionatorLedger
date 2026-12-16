@@ -1425,6 +1425,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."] = "Ningún equipo da dinero desencantado.\nEscanea la casa de subastas para que Auctionator tenga precios recientes."
   L["Value = material price x sell chance in a day - deposit lost"] = "Valor = precio del material x prob. de venta en un día - depósito perdido"
   L["%s, %d%% sell"] = "%s, %d%% se vende"
+  L["%s, %d%% sell, sold as %s"] = "%s, %d%% se vende, vendido como %s"
   L["%s material(s) without price data good enough to trust count as nothing"] = "%s material(es) sin datos de precio fiables cuentan como nada"
   L["Yield is an estimate from Classic's disenchanting table"] = "El rendimiento es una estimación de la tabla de desencantamiento de Classic"
   L["Materials sold at the faction AH: %s; at Blackwater: %s"] = "Materiales vendidos en la CS de facción: %s; en Blackwater: %s"
