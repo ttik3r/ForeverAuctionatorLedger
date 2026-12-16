@@ -541,9 +541,13 @@ function Tooltip:_init()
   self._strata = "TOOLTIP"
   self._level = 100
 end
-function Tooltip:SetOwner(owner, anchor) self._owner, self._anchor = owner, anchor or "ANCHOR_RIGHT"; self._lines = {}; self._unit = nil end
+function Tooltip:SetOwner(owner, anchor) self._owner, self._anchor = owner, anchor or "ANCHOR_RIGHT"; self._lines = {}; self._unit = nil; self._link = nil end
 function Tooltip:GetOwner() return self._owner end
-function Tooltip:ClearLines() self._lines = {}; self._unit = nil end
+function Tooltip:ClearLines() self._lines = {}; self._unit = nil; self._link = nil end
+-- The item SetHyperlink (and the setters built on it) put on the tooltip: its name and link, nothing for a unit or text.
+function Tooltip:GetItem()
+  if self._link then return self._link:match("%[(.-)%]"), self._link end
+end
 function Tooltip:NumLines() return #self._lines end
 function Tooltip:AddLine(text, r, g, b, wrap) self._lines[#self._lines + 1] = { text = tostring(text or ""), r = r or 1, g = g or 0.82, b = b or 0, wrap = wrap } end
 function Tooltip:AddDoubleLine(l, rt, lr, lg, lb, rr, rg, rb)
@@ -551,6 +555,7 @@ function Tooltip:AddDoubleLine(l, rt, lr, lg, lb, rr, rg, rb)
 end
 function Tooltip:SetText(text, r, g, b, a, wrap)
   self._lines = { { text = tostring(text or ""), r = r or 1, g = g or 1, b = b or 1, wrap = wrap, header = true } }
+  self._link = nil
 end
 function Tooltip:SetItemByID(id)
   local info = PG.itemInfo and PG.itemInfo(id)
@@ -566,6 +571,7 @@ function Tooltip:SetHyperlink(link)
   local r, g, b = 1, 1, 1
   if col then r, g, b = tonumber(link:match("^|c%x%x(%x%x)"), 16) / 255, tonumber(link:match("^|c%x%x%x%x(%x%x)"), 16) / 255, tonumber(link:match("^|c%x%x%x%x%x%x(%x%x)"), 16) / 255 end
   self._lines = { { text = name, r = r, g = g, b = b, header = true } }
+  self._link = link
 end
 function Tooltip:SetBagItem(bag, slot)
   local item = C_Container.GetContainerItemInfo(bag, slot)
@@ -579,7 +585,7 @@ end
 function Tooltip:GetTooltipData() return { lines = self._lines and (function() local t = {}; for i, l in ipairs(self._lines) do t[i] = { leftText = l.text } end; return t end)() } end
 function Tooltip:SetUnit(unit)
   self._lines = { { text = tostring(UnitName(unit) or ""), r = 1, g = 0.82, b = 0, header = true } }
-  self._unit = unit
+  self._unit, self._link = unit, nil
 end
 function Tooltip:GetUnit()
   if self._unit then return UnitName(self._unit), self._unit end

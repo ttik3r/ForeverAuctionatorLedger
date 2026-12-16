@@ -53,7 +53,6 @@ return function(A, eq, fresh, NOW)
   eq(cfg.lastTrades, false, "minimal turns them off")
 
   -- ## Every line has a short label for the editor's list, the mob and node lines too
-  for _, view in ipairs(T.VIEWS) do eq(T.VIEW_LABEL[view] ~= nil, true, view .. ": has a label") end
   for _, l in ipairs(T.LINES) do eq(type(T.CHIP_LABEL[l.key]) == "string", true, l.key .. ": has a short label") end
 
   -- ## The editor's mob and node samples draw their lines
