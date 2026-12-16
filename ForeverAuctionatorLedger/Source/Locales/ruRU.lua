@@ -3502,4 +3502,17 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Vendor %s beats %s expected on the AH"] = "Торговец %s выгоднее, чем %s ожидаемых на аукционе"
   L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "Окупает себестоимость после комиссии аукциона %d%% и ожидаемой потери залога %s."
   L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "Пригодного шанса продажи для этого предмета пока нет.\nСтоит после лотов с данными; оценка ранга %s, исходя из среднего шанса продажи всего, что вы выставляли."
+  -- Ledger/BagBadges.lua, Integration/BagButtons.lua, UI/SettingsPage.lua, Core/Slash.lua: bag badges (FAL-563)
+  L["Top left"] = "Слева вверху"
+  L["Top right"] = "Справа вверху"
+  L["Bottom left"] = "Слева внизу"
+  L["Bottom right"] = "Справа внизу"
+  L["Ledger sell badge"] = "Метка продажи Ledger"
+  L["Sell badges on bag items (/fal badges on | off)"] = "Метки продажи на предметах в сумках (/fal badges on | off)"
+  L["AH: post it on the AH (BW at the Blackwater AH), DE: disenchant, V: vendor, K: keep. The way the Bags page sells it."] = "AH: выставить на аукцион (BW на аукционе Blackwater), DE: распылить, V: торговцу, K: оставить. Как продаёт страница «Сумки»."
+  L["Badge corner"] = "Угол метки"
+  L["/fal badges [on|off]: sell badges on bag items"] = "/fal badges [on|off]: метки продажи на предметах в сумках"
+  L["/fal badges on | off (empty toggles)"] = "/fal badges on | off (без аргумента переключает)"
+  L["Sell badges on bag items are on."] = "Метки продажи на предметах в сумках включены."
+  L["Sell badges on bag items are off."] = "Метки продажи на предметах в сумках выключены."
 end)

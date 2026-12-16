@@ -135,7 +135,7 @@ SE.WHERE = {
   settingsExpand = { "general", "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
-  mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" },
+  mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" }, bagBadges = { "chat", "alerts" }, bagBadgeCorner = { "chat", "alerts" },
   priceCheckChannels = { "chat", "alerts" }, debug = { "chat", "alerts" },
   alertSold = { "chat", "alerts" }, alertWon = { "chat", "alerts" }, alertUndercut = { "chat", "alerts" },
   alertSound = { "chat", "alerts" }, alertPos = { "chat", "alerts" }, alertDrop = { "chat", "alerts" },

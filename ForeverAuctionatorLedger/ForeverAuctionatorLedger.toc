@@ -11,7 +11,7 @@
 ## Dependencies: Auctionator
 ## Group: Auctionator
 ## Category: Auctions
-## OptionalDeps: Journalator, Polestar, SkillUpForever
+## OptionalDeps: Journalator, Polestar, SkillUpForever, Baganator
 ## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 ## X-License: MIT
@@ -64,6 +64,7 @@ Source/Integration/AuctionatorHistory.lua
 Source/Integration/Ellesmere.lua
 Source/Integration/Polestar.lua
 Source/Integration/SkillUp.lua
+Source/Integration/BagButtons.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
@@ -74,6 +75,7 @@ Source/Ledger/Shopping.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/MailHelper.lua
 Source/Ledger/DEHelper.lua
+Source/Ledger/BagBadges.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua

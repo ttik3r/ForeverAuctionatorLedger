@@ -1,0 +1,121 @@
+-- Tests for bag badges (Source/Ledger/BagBadges.lua, FAL-563): the code each way shows, the way the Bags page would
+-- give an item, and the verdict cache (priced once per item, again after the bags, the AH, the records or the modules
+-- change; the old way shows while it is priced again).
+-- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local BB, SA = A.BagBadges, A.SellAdvisor
+
+  -- ## The codes
+  eq(BB.Badge("ah").text, "AH", "the AH way")
+  eq(BB.Badge("ah", "faction").text, "AH", "at a faction AH")
+  eq(BB.Badge("ah", "blackwater").text, "BW", "a verdict priced at Blackwater reads BW")
+  eq(BB.Badge("vendor").text, "V", "vendor")
+  eq(BB.Badge("de").text, "DE", "disenchant")
+  eq(BB.Badge("de", "blackwater").text, "DE", "only the AH way reads BW")
+  eq(BB.Badge("keep").text, "K", "keep")
+  eq(BB.Badge("destroy"), nil, "no badge for a way the Bags page does not list")
+  eq(BB.Badge(nil), nil, "no way, no badge")
+
+  -- ## The way, from what is known of an item
+  local v = { best = "vendor" }
+  eq(BB.ActionOf({ verdict = v }), "vendor", "the verdict's way")
+  eq(BB.ActionOf({ ignored = true, kept = true, verdict = v }), nil, "an ignored item gets none, even kept")
+  eq(BB.ActionOf({ skip = "openable", verdict = v }), nil, "a skipped item gets none")
+  eq(BB.ActionOf({ kept = true }), "keep", "a kept item reads K without a price")
+  eq(BB.ActionOf({ units = 3, held = 3, verdict = v }), "keep", "every unit held back reads K")
+  eq(BB.ActionOf({ units = 3, held = 2, verdict = v }), "vendor", "part held back: the rest sells")
+  eq(BB.ActionOf({}), nil, "no way pays: none")
+
+  -- ## The settings
+  eq(BB.Enabled(nil), false, "no settings: off"); eq(BB.Enabled({}), false, "off by default")
+  eq(BB.Enabled({ bagBadges = true }), true, "on")
+  eq(BB.Corner({}), "TOPLEFT", "top left by default")
+  eq(BB.Corner({ bagBadgeCorner = "BOTTOMLEFT" }), "BOTTOMLEFT", "the chosen corner")
+  eq(BB.Corner({ bagBadgeCorner = "MIDDLE" }), "TOPLEFT", "an unknown corner falls back")
+
+  -- ## Compute: SellAdvisor's plan, kept and ignored marks and the hold-back, around the verdict
+  fresh()
+  local db = A.DB.Get()
+  local realEval, realHeld = SA.Evaluate, SA.HeldUnits
+  local seen
+  SA.Evaluate = function(e) seen = e; return { best = "de" } end
+  SA.HeldUnits = function() return 0 end
+  local ctx = SA.Context(db, NOW)
+  local function item(id, extra)
+    local t = { itemID = id, link = "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r", count = 2 }
+    for k, x in pairs(extra or {}) do t[k] = x end
+    return t
+  end
+  eq(BB.Compute(item(500), ctx), "de", "the verdict's way")
+  eq(BB.Compute(item(500, { bound = true }), ctx), "de", "a bound item is priced too")
+  eq(seen.noAH, true, "a bound item is priced without the AH, as on the Bags page")
+  A.Kept.Set(db, 500, true)
+  eq(BB.Compute(item(500), ctx), "keep", "a kept item reads K")
+  A.Kept.Set(db, 500, false)
+  db.ignoredItems = { [501] = NOW }
+  eq(BB.Compute(item(501), ctx), nil, "an ignored item gets none")
+  eq(BB.Compute(item(502, { openable = true }), ctx), nil, "an openable item gets none")
+  SA.HeldUnits = function(_, _, n) return n end
+  eq(BB.Compute(item(503), ctx), "keep", "every unit held back reads K")
+  SA.HeldUnits = function() return 1 end
+  eq(BB.Compute(item(503), ctx), "de", "part held back: the rest sells")
+  SA.Evaluate = function() return nil end
+  eq(BB.Compute(item(504), ctx), nil, "no way pays: none")
+  SA.Evaluate, SA.HeldUnits = realEval, realHeld
+
+  -- ## The cache
+  fresh()
+  db = A.DB.Get()
+  local BI = A.BagButtons
+  local realCompute, realRefresh, realAfter = BB.Compute, BI.Refresh, BB.after
+  local priced, redrawn, way = 0, 0, "ah"
+  BB.Compute = function() priced = priced + 1; return way end
+  BI.Refresh = function() redrawn = redrawn + 1 end
+  local function link(id) return "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[Thing]|h|r" end
+  eq(BB.Action(link(600)), nil, "off by default: no badge")
+  eq(priced, 0, "nothing priced while off")
+  db.settings.bagBadges = true
+  BB.Apply()
+  eq(BB.Action(link(600)), "ah", "priced on the first ask")
+  eq(BB.Action(link(600)), "ah", "asked again"); eq(priced, 1, "the second ask is cached")
+  eq(BB.Action(link(600), true), "ah", "a bound copy"); eq(priced, 2, "a bound copy has its own entry")
+  way = "vendor"
+  A.Events.Dispatch("BAG_UPDATE_DELAYED")
+  eq(BB.Action(link(600)), "vendor", "priced again after the bags change")
+  way = "de"
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW")
+  eq(BB.Action(link(600)), "de", "priced again when the AH opens")
+  way = "keep"
+  A.Data.Changed()
+  eq(BB.Action(link(600)), "keep", "priced again after the records change (a kept mark)")
+
+  -- priced over the next frames, BB.BATCH a frame; the old way shows meanwhile, one redraw when all are in
+  local later = {}
+  BB.after = function(_, fn) later[#later + 1] = fn end
+  way = "ah"
+  BB.Invalidate()
+  local p0, r0 = priced, redrawn
+  eq(BB.Action(link(600)), "keep", "while it is priced again the old way shows")
+  for id = 601, 600 + BB.BATCH + 1 do eq(BB.Action(link(id)), nil, "a new item has no badge until priced") end
+  eq(priced, p0, "nothing priced in the ask")
+  table.remove(later, 1)()
+  eq(priced, p0 + BB.BATCH, "one batch a frame"); eq(redrawn, r0, "no redraw before the queue is done")
+  table.remove(later, 1)()
+  eq(priced, p0 + BB.BATCH + 2, "the rest the next frame"); eq(redrawn, r0 + 1, "one redraw when the queue is done")
+  eq(#later, 0, "nothing left to do")
+  eq(BB.Action(link(600)), "ah", "the new way"); eq(priced, p0 + BB.BATCH + 2, "cached")
+  BB.after = realAfter
+
+  -- the Bags module or the setting off: no badge, and the buttons redraw to take them away
+  r0 = redrawn
+  A.Modules.Set("bags", false)
+  eq(redrawn > r0, true, "a module change redraws")
+  eq(BB.Action(link(600)), nil, "no badge with the Bags module off")
+  A.Modules.Set("bags", true)
+  db.settings.bagBadges = nil
+  BB.Apply()
+  eq(BB.Action(link(600)), nil, "no badge with the setting off")
+
+  BB.Compute, BI.Refresh = realCompute, realRefresh
+  fresh()
+end

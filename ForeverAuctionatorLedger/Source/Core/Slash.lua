@@ -91,6 +91,7 @@ local USAGE = {
   L["/fal prices: price history status"],
   L["/fal cd: profession cooldowns"],
   L["/fal pc [on|off]: !pc price checks in chat"],
+  L["/fal badges [on|off]: sell badges on bag items"],
   L["/fal debug [on|off]: debug messages in chat"],
   L["/fal log: the debug log"],
   L["/fal minimap: show or hide the minimap button"],
@@ -166,6 +167,16 @@ local function handler(msg)
     if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
     elseif arg ~= "" then return A.Print(L["/fal pc on | off (empty shows the state)"]) end
     A.Print(A.PriceCheck.Enabled(s) and L["!pc price checks in chat are on."] or L["!pc price checks in chat are off."])
+  elseif cmd == "badges" then
+    local s, BB = A.DB.Get().settings, A.BagBadges
+    local want
+    if arg == "on" then want = true elseif arg == "off" then want = false
+    elseif arg == "" then want = not BB.Enabled(s)
+    else return A.Print(L["/fal badges on | off (empty toggles)"]) end
+    s.bagBadges = want or nil
+    BB.Apply()
+    A.Print(want and L["Sell badges on bag items are on."] or L["Sell badges on bag items are off."])
+    if want and not A.Modules.On("bags") then A.Modules.Tell("bags") end
   elseif cmd == "cd" then
     if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
     local lines = A.Cooldowns.Lines(A.DB.Get(), time())

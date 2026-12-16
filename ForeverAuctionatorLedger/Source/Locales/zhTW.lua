@@ -3502,4 +3502,17 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Vendor %s beats %s expected on the AH"] = "賣給商人 %s 勝過拍賣場預期的 %s"
   L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "扣除 %d%% 拍賣場手續費與 %s 預期保證金損失後回收成本。"
   L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "該物品尚無可用的售出機率。\n排在有資料的拍賣之後；排名分數 %s，依據你上架過的所有物品的平均售出機率。"
+  -- Ledger/BagBadges.lua, Integration/BagButtons.lua, UI/SettingsPage.lua, Core/Slash.lua: bag badges (FAL-563)
+  L["Top left"] = "左上"
+  L["Top right"] = "右上"
+  L["Bottom left"] = "左下"
+  L["Bottom right"] = "右下"
+  L["Ledger sell badge"] = "Ledger 出售標記"
+  L["Sell badges on bag items (/fal badges on | off)"] = "在背包物品上顯示出售標記（/fal badges on | off）"
+  L["AH: post it on the AH (BW at the Blackwater AH), DE: disenchant, V: vendor, K: keep. The way the Bags page sells it."] = "AH：上架拍賣場（在 Blackwater 拍賣場時為 BW），DE：分解，V：賣給商人，K：保留。與背包頁面的出售方式相同。"
+  L["Badge corner"] = "標記位置"
+  L["/fal badges [on|off]: sell badges on bag items"] = "/fal badges [on|off]: 背包物品上的出售標記"
+  L["/fal badges on | off (empty toggles)"] = "/fal badges on | off（留空則切換）"
+  L["Sell badges on bag items are on."] = "背包物品上的出售標記已開啟。"
+  L["Sell badges on bag items are off."] = "背包物品上的出售標記已關閉。"
 end)

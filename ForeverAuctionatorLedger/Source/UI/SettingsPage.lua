@@ -1286,6 +1286,17 @@ local function buildSections(add, page)
         g:key("fadeMovingPct"):dropdown(L["Opacity while moving"], choices(WF.PCT_CHOICES, function(n) return n .. "%" end),
           function() return WF.Pct(st()) end, function(v) st().fadeMovingPct = v; WF.Update() end)
       end)
+      a:head(L["Bags"])
+      local BB = A.BagBadges
+      a:needs("bags", function(o)
+        o:key("bagBadges"):check(L["Sell badges on bag items (/fal badges on | off)"],
+          function() return BB.Enabled(st()) end, function(v) st().bagBadges = v and true or nil; BB.Apply() end)
+        o:sub(L["AH: post it on the AH (BW at the Blackwater AH), DE: disenchant, V: vendor, K: keep. The way the Bags page sells it."])
+        o:gear(function(g)
+          g:key("bagBadgeCorner"):dropdown(L["Badge corner"], choices(BB.CORNERS, function(c) return BB.CORNER_LABEL[c] end),
+            function() return BB.Corner(st()) end, function(v) st().bagBadgeCorner = v; BB.Apply() end)
+        end)
+      end)
       a:head(L["Price checks"])
       a:key("priceCheck"):check(L["Answer !pc price checks in chat (/fal pc on | off)"],
         function() return PC.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
