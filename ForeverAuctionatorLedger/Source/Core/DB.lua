@@ -898,7 +898,7 @@ local STEPS = {
 }
 
 function DB.Remigrate(db)
-  db = db or FAL_DB
+  db = db or AHLEDGER_DB
   if type(db) == "table" then db.applied = nil end
 end
 
@@ -950,8 +950,8 @@ end
 
 
 -- ## Saved-data safety
--- FAL_META = { t, counts } describes the last good state, so a blank load (the client wrote the
--- file but loaded nothing) is told apart from a new install. FAL_BAK = { prev, safety }, each
+-- AHLEDGER_META = { t, counts } describes the last good state, so a blank load (the client wrote the
+-- file but loaded nothing) is told apart from a new install. AHLEDGER_BAK = { prev, safety }, each
 -- { t, reason, counts, data }: at most two copies, each replaced by the next of its kind.
 -- prev is the state loaded at login. An unchanged login keeps the existing copy.
 -- safety is taken before Reset, EraseRecords, an import, a restore or a schema migration;
@@ -1042,21 +1042,21 @@ end
 
 -- Keep a safety copy of the live data, unless it holds no records (an empty copy would replace a useful one).
 function DB.Safety(reason)
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   if type(db) ~= "table" or DB.Counts(db).total == 0 then return false end
-  FAL_BAK = type(FAL_BAK) == "table" and FAL_BAK or {}
-  FAL_BAK.safety = snapshot(db, reason)
+  AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+  AHLEDGER_BAK.safety = snapshot(db, reason)
   return true
 end
 
 local function writeMeta(db)
-  FAL_META = { t = time(), counts = DB.Counts(db), version = VERSION }
+  AHLEDGER_META = { t = time(), counts = DB.Counts(db), version = VERSION }
 end
 
--- Record the live state in FAL_META (login, logout, Reset, EraseRecords). An unrecovered blank load
+-- Record the live state in AHLEDGER_META (login, logout, Reset, EraseRecords). An unrecovered blank load
 -- keeps the old meta until real records exist again.
 function DB.SaveMeta()
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   if type(db) ~= "table" then return end
   if DB.blank and DB.Counts(db).total == 0 then return end
   DB.blank = nil
@@ -1066,7 +1066,7 @@ end
 -- The copies that hold records: { prev = {t, reason, counts, data}, safety = ... }.
 function DB.BackupInfo()
   local out = {}
-  local b = type(FAL_BAK) == "table" and FAL_BAK or {}
+  local b = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
   for _, which in ipairs({ "prev", "safety" }) do
     local e = b[which]
     if type(e) == "table" and type(e.data) == "table" and DB.Counts(e.data).total > 0 then out[which] = e end
@@ -1079,30 +1079,30 @@ end
 -- this machine's (seenMail, seenMailOld, soldNotices), so AH mail still in the inbox is not recorded again.
 -- The caller takes the safety copy first.
 function DB.ApplyData(data)
-  local old = FAL_DB or {}
-  FAL_DB = defaults()
+  local old = AHLEDGER_DB or {}
+  AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
   for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed" }) do
-    if old[k] ~= nil then FAL_DB[k] = old[k] end
+    if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
-    FAL_DB.seenMail, FAL_DB.seenMailOld = old.seenMail or FAL_DB.seenMail, old.seenMailOld
+    AHLEDGER_DB.seenMail, AHLEDGER_DB.seenMailOld = old.seenMail or AHLEDGER_DB.seenMail, old.seenMailOld
   end
-  if data.soldNotices == nil and old.soldNotices ~= nil then FAL_DB.soldNotices = old.soldNotices end
+  if data.soldNotices == nil and old.soldNotices ~= nil then AHLEDGER_DB.soldNotices = old.soldNotices end
   -- data without profiles (an export string, a backup from before profiles or with only Default) replaces only the
   -- active settings and keeps the profiles; an empty table with Default active is the same as none
   local p = data.profiles
   local keepProfiles = p == nil or (type(p) == "table" and next(p) == nil and data.profile == nil)
-  if keepProfiles then FAL_DB.profile, FAL_DB.profiles = old.profile, old.profiles end
+  if keepProfiles then AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles end
   for k, v in pairs(data) do
-    if not (keepProfiles and (k == "profile" or k == "profiles")) then FAL_DB[k] = deepCopy(v) end
+    if not (keepProfiles and (k == "profile" or k == "profiles")) then AHLEDGER_DB[k] = deepCopy(v) end
   end
-  migrate(FAL_DB, tonumber(data.version) or 1)
+  migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
   DB.ready = true
-  writeMeta(FAL_DB)
+  writeMeta(AHLEDGER_DB)
   -- the replaced settings apply live (skin, scale, text size, window, mode, modules) without a /reload
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else
@@ -1126,13 +1126,13 @@ local function warn(msg)
   DB.notice = msg -- printed once at login (PLAYER_LOGIN), not when the load runs
 end
 
--- Run before the defaults are filled in. Detects a blank load (empty FAL_DB while FAL_META
+-- Run before the defaults are filled in. Detects a blank load (empty AHLEDGER_DB while AHLEDGER_META
 -- says records were saved), restores the previous-session backup when it holds records and warns.
 local function checkBlank()
-  local meta = type(FAL_META) == "table" and FAL_META or nil
+  local meta = type(AHLEDGER_META) == "table" and AHLEDGER_META or nil
   local before = meta and type(meta.counts) == "table" and tonumber(meta.counts.total) or 0
   if before <= 0 then return end
-  if type(FAL_DB) == "table" and DB.Counts(FAL_DB).total > 0 then return end
+  if type(AHLEDGER_DB) == "table" and DB.Counts(AHLEDGER_DB).total > 0 then return end
   local prev = DB.BackupInfo().prev
   if prev then
     DB.Restore("prev")
@@ -1166,14 +1166,14 @@ end
 function DB.Init()
   DB.blank, DB.notice = nil, nil
   checkBlank()
-  FAL_DB = FAL_DB or {}
-  local from = tonumber(FAL_DB.version)
-  if not from and next(FAL_DB) ~= nil then from = 1 end -- a save from before versions, records or not
-  local counts = DB.Counts(FAL_DB)
+  AHLEDGER_DB = AHLEDGER_DB or {}
+  local from = tonumber(AHLEDGER_DB.version)
+  if not from and next(AHLEDGER_DB) ~= nil then from = 1 end -- a save from before versions, records or not
+  local counts = DB.Counts(AHLEDGER_DB)
   if counts.total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
-    FAL_BAK = type(FAL_BAK) == "table" and FAL_BAK or {}
-    local bak = FAL_BAK
-    bak.prev = snapshot(FAL_DB, "login", counts, from >= VERSION and bak.prev or nil)
+    AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+    local bak = AHLEDGER_BAK
+    bak.prev = snapshot(AHLEDGER_DB, "login", counts, from >= VERSION and bak.prev or nil)
     local now = time()
     if from < VERSION then
       -- The pre-upgrade state lives in the safety slot for MIGRATION_KEEP. It shares data tables with prev, but
@@ -1186,10 +1186,10 @@ function DB.Init()
     end
   end
   for k, v in pairs(defaults()) do
-    if FAL_DB[k] == nil then FAL_DB[k] = v end
+    if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
-  if (from or VERSION) < 3 then dropZeroGold(FAL_DB) end
-  migrate(FAL_DB, from or VERSION, true)
+  if (from or VERSION) < 3 then dropZeroGold(AHLEDGER_DB) end
+  migrate(AHLEDGER_DB, from or VERSION, true)
   DB.ready = true
   DB.SaveMeta()
   if A.Data then A.Data.Invalidate() end -- the migration edited records in place
@@ -1198,10 +1198,10 @@ end
 A.Events.Register("PLAYER_LOGOUT", function() if DB.ready then DB.SaveMeta() end end)
 A.Events.Register("PLAYER_LOGIN", function() if DB.notice then A.Print("|cffff4040" .. DB.notice .. "|r") end end)
 
-function DB.Get() return FAL_DB end
+function DB.Get() return AHLEDGER_DB end
 
 function DB.NextId()
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   local id = db.nextId
   db.nextId = id + 1
   return id
@@ -1213,69 +1213,69 @@ function DB.Stamp(rec, t)
   rec.char = rec.char or A.Util.Char()
   rec.house = rec.house or A.Util.House()
   rec.t = rec.t or t or time()
-  if A.Versions then A.Versions.Stamp(rec, FAL_DB) end
+  if A.Versions then A.Versions.Stamp(rec, AHLEDGER_DB) end
   return rec
 end
 
 -- Erase every record but keep settings and recorded price candles.
 function DB.EraseRecords()
   DB.Safety("before erasing records")
-  local old = FAL_DB or {}
-  FAL_DB = defaults()
-  FAL_DB.settings = old.settings or FAL_DB.settings
-  FAL_DB.candles = old.candles or FAL_DB.candles
-  FAL_DB.candlesBW = old.candlesBW or FAL_DB.candlesBW
-  FAL_DB.weeks = old.weeks or FAL_DB.weeks
-  FAL_DB.weeksBW = old.weeksBW or FAL_DB.weeksBW
-  FAL_DB.scanDiff = old.scanDiff or FAL_DB.scanDiff
-  FAL_DB.scanRows = old.scanRows or FAL_DB.scanRows
-  FAL_DB.gold = old.gold or FAL_DB.gold
-  FAL_DB.inv = old.inv or FAL_DB.inv
-  FAL_DB.tags = old.tags or FAL_DB.tags
-  FAL_DB.recipes = old.recipes or FAL_DB.recipes
-  FAL_DB.enchants = old.enchants or FAL_DB.enchants
-  FAL_DB.profSkill = old.profSkill or FAL_DB.profSkill
-  FAL_DB.levelUpPlans = old.levelUpPlans or FAL_DB.levelUpPlans
-  FAL_DB.knownRecipes = old.knownRecipes or FAL_DB.knownRecipes
-  FAL_DB.recipeSeen = old.recipeSeen or FAL_DB.recipeSeen
-  FAL_DB.reputation = old.reputation or FAL_DB.reputation
-  FAL_DB.placePoints = old.placePoints or FAL_DB.placePoints
-  FAL_DB.worth = old.worth or FAL_DB.worth
-  FAL_DB.sniper = old.sniper or FAL_DB.sniper
-  FAL_DB.canDE = old.canDE or FAL_DB.canDE
-  FAL_DB.classes = old.classes or FAL_DB.classes
-  FAL_DB.serviceSpells = old.serviceSpells or FAL_DB.serviceSpells
-  FAL_DB.lockpicking = old.lockpicking or FAL_DB.lockpicking
-  FAL_DB.mailExpiry = old.mailExpiry or FAL_DB.mailExpiry
-  FAL_DB.away = old.away or FAL_DB.away
-  FAL_DB.targets = old.targets or FAL_DB.targets
-  FAL_DB.kept = old.kept or FAL_DB.kept
-  FAL_DB.ignoredItems = old.ignoredItems or FAL_DB.ignoredItems
-  FAL_DB.shopping = old.shopping or FAL_DB.shopping
-  FAL_DB.shoppingMirrorGone = old.shoppingMirrorGone
-  FAL_DB.shoppingPending = old.shoppingPending
-  FAL_DB.shoppingLists = old.shoppingLists
-  FAL_DB.shoppingSent = old.shoppingSent
-  FAL_DB.listsRenamed = old.listsRenamed
-  FAL_DB.bagSlots = old.bagSlots or FAL_DB.bagSlots
-  FAL_DB.trade = old.trade or FAL_DB.trade
-  FAL_DB.sessionStart = old.sessionStart
-  FAL_DB.profile, FAL_DB.profiles = old.profile, old.profiles
+  local old = AHLEDGER_DB or {}
+  AHLEDGER_DB = defaults()
+  AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
+  AHLEDGER_DB.candles = old.candles or AHLEDGER_DB.candles
+  AHLEDGER_DB.candlesBW = old.candlesBW or AHLEDGER_DB.candlesBW
+  AHLEDGER_DB.weeks = old.weeks or AHLEDGER_DB.weeks
+  AHLEDGER_DB.weeksBW = old.weeksBW or AHLEDGER_DB.weeksBW
+  AHLEDGER_DB.scanDiff = old.scanDiff or AHLEDGER_DB.scanDiff
+  AHLEDGER_DB.scanRows = old.scanRows or AHLEDGER_DB.scanRows
+  AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
+  AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
+  AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
+  AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
+  AHLEDGER_DB.enchants = old.enchants or AHLEDGER_DB.enchants
+  AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
+  AHLEDGER_DB.levelUpPlans = old.levelUpPlans or AHLEDGER_DB.levelUpPlans
+  AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
+  AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen
+  AHLEDGER_DB.reputation = old.reputation or AHLEDGER_DB.reputation
+  AHLEDGER_DB.placePoints = old.placePoints or AHLEDGER_DB.placePoints
+  AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
+  AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
+  AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
+  AHLEDGER_DB.classes = old.classes or AHLEDGER_DB.classes
+  AHLEDGER_DB.serviceSpells = old.serviceSpells or AHLEDGER_DB.serviceSpells
+  AHLEDGER_DB.lockpicking = old.lockpicking or AHLEDGER_DB.lockpicking
+  AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
+  AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
+  AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
+  AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
+  AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
+  AHLEDGER_DB.shopping = old.shopping or AHLEDGER_DB.shopping
+  AHLEDGER_DB.shoppingMirrorGone = old.shoppingMirrorGone
+  AHLEDGER_DB.shoppingPending = old.shoppingPending
+  AHLEDGER_DB.shoppingLists = old.shoppingLists
+  AHLEDGER_DB.shoppingSent = old.shoppingSent
+  AHLEDGER_DB.listsRenamed = old.listsRenamed
+  AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
+  AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
+  AHLEDGER_DB.sessionStart = old.sessionStart
+  AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   -- new records come from the fixed recorder: the once-per-save cleanups must not run over them
-  FAL_DB.restrictedFixed, FAL_DB.twinsFixed = true, true
+  AHLEDGER_DB.restrictedFixed, AHLEDGER_DB.twinsFixed = true, true
   DB.ready = true
   DB.blank = nil
-  writeMeta(FAL_DB)
+  writeMeta(AHLEDGER_DB)
   if A.Data then A.Data.Changed() end
 end
 
 function DB.Reset() -- true when a safety copy was made (a save without records gets none)
   local copied = DB.Safety("before reset")
-  FAL_DB = defaults()
-  FAL_DB.restrictedFixed, FAL_DB.twinsFixed = true, true -- nothing for the once-per-save cleanups to fix
+  AHLEDGER_DB = defaults()
+  AHLEDGER_DB.restrictedFixed, AHLEDGER_DB.twinsFixed = true, true -- nothing for the once-per-save cleanups to fix
   DB.ready = true
   DB.blank = nil
-  writeMeta(FAL_DB)
+  writeMeta(AHLEDGER_DB)
   if A.Mode then A.Mode.Notify() end
   if A.Modules then A.Modules.Notify() end
   if A.Data then A.Data.Changed() end

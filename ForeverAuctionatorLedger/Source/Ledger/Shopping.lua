@@ -1,6 +1,6 @@
 -- The Ledger's own shopping list (FAL-321, FAL-373): items the player collects from the right-click menu of any item row,
--- kept in FAL_DB.shopping, with how many of each to buy.
---   FAL_DB.shopping = { { itemID = n, name = "Exact name", qty = 1..9999 }, ... }   -- in the order they were added
+-- kept in AHLEDGER_DB.shopping, with how many of each to buy.
+--   AHLEDGER_DB.shopping = { { itemID = n, name = "Exact name", qty = 1..9999 }, ... }   -- in the order they were added
 -- Account-wide, outside settings (neither Reset touches it), in backups and the export string. Nothing is mirrored to
 -- Auctionator any more: the Shopping list window's Search on AH button starts a temporary Auctionator search with every
 -- entry (S.Terms, History.SearchAdvanced). The old permanent Auctionator list "Ledger Shopping" is deleted once

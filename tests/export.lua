@@ -119,8 +119,8 @@ return function(A, eq, fresh, NOW)
   eq(m.nextId > top, true, "nextId above every id")
 
   -- the import takes a safety copy first
-  eq(FAL_BAK ~= nil and FAL_BAK.safety ~= nil and FAL_BAK.safety.reason, "before import", "safety copy before import")
-  eq(FAL_BAK.safety.counts.total, 4, "safety copy holds the old records")
+  eq(AHLEDGER_BAK ~= nil and AHLEDGER_BAK.safety ~= nil and AHLEDGER_BAK.safety.reason, "before import", "safety copy before import")
+  eq(AHLEDGER_BAK.safety.counts.total, 4, "safety copy holds the old records")
 
   -- validation: version, checksum, damage
   local p, why = X.Parse(str)
@@ -178,14 +178,14 @@ return function(A, eq, fresh, NOW)
   local sdb = DB.Get()
   for i = 1, 300 do sdb.sales[#sdb.sales + 1] = { id = DB.NextId(), t = NOW - i, itemName = "Item", qty = 1, gross = i } end
   for i = 1, 40 do sdb.candles[tostring(i)] = { [1] = { c = 1, n = 1 }, [2] = { c = 2, n = 1 } } end
-  FAL_BAK = { safety = { data = { sales = sdb.sales } } }
-  local s = X.Size(sdb, FAL_BAK)
+  AHLEDGER_BAK = { safety = { data = { sales = sdb.sales } } }
+  local s = X.Size(sdb, AHLEDGER_BAK)
   eq(s.records > 0 and s.candles > 0 and s.archive > 0 and s.backups > 0, true, "every part has a size")
   eq(s.candlesBW < s.candles, true, "empty candlesBW is smaller than candles")
   eq(s.total, s.records + s.candles + s.candlesBW + s.scans + s.archive + s.backups + s.rest, "total is the sum")
   local rest0, scans0 = s.rest, s.scans
   sdb.scanDiff = { house = { [1] = { { NOW, 5, 10 }, { NOW + 3600, 4, 11 } } } }
-  local s2 = X.Size(sdb, FAL_BAK)
+  local s2 = X.Size(sdb, AHLEDGER_BAK)
   eq(s2.scans > scans0 and s2.rest == rest0, true, "scan rings count on their own line, not under Other")
   local small = X.Size(DB.Get(), nil).records
   for i = 1, 300 do sdb.sales[#sdb.sales + 1] = { id = DB.NextId(), t = NOW - i, itemName = "Item", qty = 1, gross = i } end

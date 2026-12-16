@@ -247,19 +247,17 @@ return function(A, eq, fresh, NOW)
     eq(live[1].amount, -7000, "repair: the gold sent is untouched")
     eq(A.DB.Get().applied.sendPostage2, true, "repair: marked done")
     eq(O.RepairSendPostage({ db.other, arch }), 0, "repair: a second run changes nothing")
-    -- a save from before the rename: the copy to FAL_DB keeps the records as they were, and the repair runs on it
+    -- a save from a test build of next (FAL_DB): it moves back to AHLEDGER_DB, and the repair runs on it
     local s1, p1 = rec(-7000, "To Brynna Vale: before", t + 300), rec(-7000, "Postage to Brynna Vale", t + 300)
     db.other[#db.other + 1] = s1; db.other[#db.other + 1] = p1
     db.applied.sendPostage2 = nil
-    local meta, bak, oldDB = FAL_META, FAL_BAK, AHLEDGER_DB
-    AHLEDGER_DB, FAL_DB, FAL_META, FAL_BAK = db, nil, nil, nil
-    eq(A.Rename.Saves(), true, "rename: the old save is copied")
+    local meta, bak = AHLEDGER_META, AHLEDGER_BAK
+    FAL_DB, AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = db, nil, nil, nil
+    eq(A.Rename.Saves(), true, "rename: the test build's save moves")
     A.DB.Init()
-    local copied
-    for _, r in ipairs(FAL_DB.other) do if r.source == "Postage to Brynna Vale" and r.t == t + 300 then copied = r end end
-    eq(copied and copied.amount, -30, "rename: the copied save is repaired")
-    eq(p1.amount, -7000, "rename: the old save stays as it was loaded")
-    AHLEDGER_DB, FAL_META, FAL_BAK = oldDB, meta, bak
+    eq(AHLEDGER_DB == db and FAL_DB == nil, true, "rename: it runs under AHLEDGER_DB")
+    eq(p1.amount, -30, "rename: the moved save is repaired")
+    AHLEDGER_META, AHLEDGER_BAK = meta, bak
     SendMail, GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, HasSendMailItem = rawS, rawM, rawC, rawP, rawH
   end)
 

@@ -342,19 +342,19 @@ return function(A, eq, fresh, NOW)
   P.Fold(c, "100", 5, 80)
   eq(d.o, 50, "second sample restores the open"); eq(d.h, 80, "high"); eq(d.l, 50, "low"); eq(d.c, 80, "close"); eq(d.n, 2, "samples")
   -- migration of an old save: only one-sample candles with o = h = l = c are compacted; idempotent; marks the pass
-  FAL_DB = { candles = { ["100"] = {
+  AHLEDGER_DB = { candles = { ["100"] = {
     [1] = { o = 5, h = 5, l = 5, c = 5, n = 1, a = 3 }, [2] = { o = 5, h = 9, l = 4, c = 7, n = 3 },
     [3] = { o = 6, h = 6, l = 6, c = 6, n = 1 }, [4] = { o = 5, h = 6, l = 5, c = 6, n = 1 } } },
     candlesBW = { ["100"] = { [1] = { o = 8, h = 8, l = 8, c = 8, n = 1 } } } }
   A.DB.Init()
-  local cs = FAL_DB.candles["100"]
+  local cs = AHLEDGER_DB.candles["100"]
   eq(cs[1].o, nil, "migration drops open of a one-sample candle"); eq(cs[1].h, nil, "drops high"); eq(cs[1].l, nil, "drops low")
   eq(cs[1].c, 5, "keeps close"); eq(cs[1].a, 3, "keeps available"); eq(cs[3].c, 6, "second one-sample candle")
   eq(cs[2].o, 5, "multi-sample candle untouched"); eq(cs[2].h, 9, "multi-sample high"); eq(cs[2].l, 4, "multi-sample low")
   eq(cs[4].h, 6, "uneven one-sample candle untouched")
-  eq(FAL_DB.candlesBW["100"][1].o, nil, "migration compacts candlesBW too"); eq(FAL_DB.candlesBW["100"][1].c, 8, "BW close kept")
-  eq(FAL_DB.candlesCompact, true, "migration marks the pass done")
-  eq(A.DB.CompactCandles(FAL_DB.candles), 0, "migration is idempotent")
+  eq(AHLEDGER_DB.candlesBW["100"][1].o, nil, "migration compacts candlesBW too"); eq(AHLEDGER_DB.candlesBW["100"][1].c, 8, "BW close kept")
+  eq(AHLEDGER_DB.candlesCompact, true, "migration marks the pass done")
+  eq(A.DB.CompactCandles(AHLEDGER_DB.candles), 0, "migration is idempotent")
   -- the outlier filter reads closes only, so compacted history still guards the day
   local oc = {}
   for dd = 1, 5 do oc["9"] = oc["9"] or {}; oc["9"][dd] = { c = 100, n = 1 } end

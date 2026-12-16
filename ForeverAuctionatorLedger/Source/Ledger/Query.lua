@@ -1,4 +1,4 @@
--- Pure query functions over FAL_DB tables: filters, totals, sorted rows.
+-- Pure query functions over AHLEDGER_DB tables: filters, totals, sorted rows.
 -- No frames, no globals except date() so they can be tested offline.
 local A = FAL
 local U = A.Util
@@ -17,7 +17,7 @@ Q.RANGES = {
 }
 
 -- ## Session and weekly reset
--- The session starts at login (FAL_DB.sessionStart, kept across /reload; set by
+-- The session starts at login (AHLEDGER_DB.sessionStart, kept across /reload; set by
 -- Recorder/Gold.lua); before that is known it is the time this file loaded.
 Q.loadedAt = time and time() or 0
 function Q.SessionStart()

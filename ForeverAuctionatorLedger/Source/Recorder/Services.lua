@@ -1,6 +1,6 @@
 -- What each character can offer as a service (FAL-523): the conjure, portal, summon and Pick Lock spells it knows,
--- in FAL_DB.serviceSpells[char] = { [spellID] = true }, and a rogue's Lockpicking skill in
--- FAL_DB.lockpicking[char]. Read when the data is ready and, coalesced, after the spells or skills change (a
+-- in AHLEDGER_DB.serviceSpells[char] = { [spellID] = true }, and a rogue's Lockpicking skill in
+-- AHLEDGER_DB.lockpicking[char]. Read when the data is ready and, coalesced, after the spells or skills change (a
 -- skill-up fires SKILL_LINES_CHANGED); the Services pages show only what a character can offer.
 local A = FAL
 local L = A.L

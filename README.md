@@ -131,7 +131,7 @@ Everything stays in the game client: no server, no companion app, nothing sent a
 `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the game folder, written at logout or
 `/reload`. Copy that file to back up everything.
 
-- `FAL_DB` holds the ledger, `FAL_META` the record counts of the last save, and `FAL_BAK` up to two
+- `AHLEDGER_DB` holds the ledger, `AHLEDGER_META` the record counts of the last save, and `AHLEDGER_BAK` up to two
   backups.
 - If the game loads an empty ledger while the last save had records, the addon restores the previous-session
   backup and warns in chat.
