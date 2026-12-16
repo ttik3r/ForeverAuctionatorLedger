@@ -243,17 +243,17 @@ return function(A, eq, fresh, NOW)
     A.DB.Init()
     d = A.DB.Get()
     eq(#d.other, 2, "step: the twin line is gone on load"); eq(d.applied.restrictedGold, true, "step: marked done")
-    eq(FAL_BAK and FAL_BAK.safety ~= nil, true, "step: a safety copy was taken first")
-    eq(FAL_BAK.safety.reason, "before migration", "step: the copy's reason")
+    eq(AHLEDGER_BAK and AHLEDGER_BAK.safety ~= nil, true, "step: a safety copy was taken first")
+    eq(AHLEDGER_BAK.safety.reason, "before migration", "step: the copy's reason")
     -- a save with nothing to repair takes no copy and still marks
     fresh()
     d = A.DB.Get()
     d.other = { rec("other", 700, U, T), rec("loot", 700, "Loot", T + 5) }
     d.applied.restrictedGold = nil
-    FAL_BAK = nil
+    AHLEDGER_BAK = nil
     A.DB.Init()
     eq(#A.DB.Get().other, 2, "step: nothing to repair, nothing changes")
     eq(A.DB.Get().applied.restrictedGold, true, "step: marked when nothing was to do")
-    eq(FAL_BAK == nil or FAL_BAK.safety == nil, true, "step: no safety copy for nothing")
+    eq(AHLEDGER_BAK == nil or AHLEDGER_BAK.safety == nil, true, "step: no safety copy for nothing")
   end
 end
