@@ -1,7 +1,8 @@
 -- Skinning, Herbs and Mining tooltip lines (FAL-545): hovering a mob you skinned shows what skinning a corpse gave, hovering
 -- a herb node or an ore vein you gathered shows what a gather gave and its best items, each line has its own On / Shift /
 -- Alt / Off under Settings > Tooltips > Mob and node tooltips, and a node you never gathered gets no lines. The node's name
--- is the target of the gather cast, so these gathers name their node.
+-- is the target of the gather cast, so these gathers name their node. The lines price an item at Auctionator's price from
+-- the last scan, before the AH cut, as the item's own tooltip does.
 local SPELL_HERB, SPELL_ORE, SPELL_SKIN = 2366, 2575, 8613
 local DREAMFOIL, SANSAM = 13463, 13464
 local COPPER, TIN = 2770, 2771
@@ -114,7 +115,7 @@ end
 return {
   name = "fal-545-gather-tooltips",
   title = "A player hovers a mob they skinned, a herb node and an ore vein they gathered and reads what each gave, sets lines to wait for Shift, and turns one off",
-  covers = { "fal-545-skinning-herbs-mining-tooltips", "fal-0.1.6-settings-odd-row" },
+  covers = { "fal-545-skinning-herbs-mining-tooltips", "fal-0.1.6-settings-odd-row", "fal-node-plain-value" },
   features = { "What gets counted" },
   boot = { pro = false, data = "empty" },
   run = function(P)
@@ -134,6 +135,15 @@ return {
     for n, items in ipairs(herbs) do loot { zone = "Felwood", node = HERB_NODE, id = 2040, n = n, cast = SPELL_HERB, items = items, after = 40 } end
     local ores = { { { COPPER, 2 }, { TIN, 1 } }, { { COPPER, 1 } } }
     for n, items in ipairs(ores) do loot { zone = "Elwynn Forest", node = ORE_NODE, id = 1731, n = n, cast = SPELL_ORE, items = items, after = 40 } end
+
+    P.step("Auctionator's last scan prices the copper ore at 2s 45c and the tin ore at 1s")
+    P.game("the scan prices are in Auctionator", function()
+      local api = Auctionator.API.v1
+      local scan, price = { [COPPER] = 245, [TIN] = 100 }, api.GetAuctionPriceByItemID
+      api.GetAuctionPriceByItemID = function(caller, id) return scan[id] or price(caller, id) end
+      A.History.Bump()
+      A.Data.Changed()
+    end)
 
     P.step("the herb node's records carry its name, from the gather cast's target")
     local named = 0
@@ -176,7 +186,9 @@ return {
     if not P.expect(vein and vein.gathers == 2 and vein.kind == "ore", "the vein has two gathers", vein and (vein.gathers .. " gathers")) then return end
     per = rowWith(P, "Per gather")
     P.expect(per and per:find(money(vein.perGather), 1, true) and per:find("(2 gathers)", 1, true), "a Per gather row for the vein", per or P.tooltip())
-    P.expect(itemRow(P, COPPER), "the copper ore is its best item", P.tooltip())
+    P.expect(per and per:find(money((3 * 245 + 100) / 2), 1, true), "the gather is worth the scan prices, not after the cut", per or P.tooltip())
+    local copper = itemRow(P, COPPER)
+    P.expect(copper and copper:find(money(3 * 245 / 2), 1, true), "the copper ore is its best item, at the scan price", copper or P.tooltip())
     P.expect(not itemRow(P, DREAMFOIL), "the herb is not on the vein", P.tooltip())
 
     P.step("a node never gathered has no Ledger lines")

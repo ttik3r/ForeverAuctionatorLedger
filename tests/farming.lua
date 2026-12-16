@@ -273,6 +273,47 @@ return function(A, eq, fresh, NOW)
     C_Timer, InCombatLockdown = realTimer, realCombat
   end
 
+  -- ## the mob and node tooltips price an item at Auctionator's price from the last scan, not after the AH cut: Tin Ore
+  -- scanned at 2s 45c is Per gather 2s 45c on one ore a gather, its drop row too; with no scan price the Market value,
+  -- then the vendor price; the Farming pages' Pricer stays after the cut
+  do
+    local TIN, ORE_NODE = 2771, "Tin Vein"
+    local M, H = A.Market, A.History
+    local realCurrent, realValueOf, realVendor = M.CurrentPrice, M.ValueOf, H.VendorPrice
+    local scan, median, vendor = {}, {}, {}
+    M.CurrentPrice = function(key) return scan[tostring(key)] end
+    M.ValueOf = function(key) return { value = median[tostring(key)] } end
+    H.VendorPrice = function(id) return vendor[id] end
+    local realTimer, realCombat = C_Timer, InCombatLockdown
+    C_Timer, InCombatLockdown = nil, nil
+    local function setup(s, m, v)
+      scan, median, vendor = s, m, v
+      fresh(); local db = A.DB.Get()
+      db.loot = {
+        { t = NOW - 90, char = "A", itemID = TIN, qty = 1, source = "node", sourceName = ORE_NODE, guid = "t1", gather = "ore" },
+        { t = NOW - 80, char = "A", itemID = TIN, qty = 1, source = "mob", sourceName = "Miner", guid = "m1" },
+      }
+      A.Data.Changed()
+      return db, time()
+    end
+    local db, now = setup({ [tostring(TIN)] = 245 }, { [tostring(TIN)] = 200 }, { [TIN] = 50 })
+    local node = F.OwnNode(db, ORE_NODE, now)
+    eq(node and node.perGather, 245, "Per gather: one ore at the scan price, not the Market value 200 less the cut (190)")
+    eq(node and node.items[TIN].value, 245, "its drop row")
+    local miner = F.OwnMob(db, "Miner", now)
+    eq(miner and miner.perKill, 245, "a mob's drop row at the scan price too"); eq(miner and miner.looted[TIN].value, 245, "its drop value")
+    eq(F.Pricer(db, now)(TIN), 190, "the Farming pages' Pricer stays after the cut")
+    db, now = setup({}, { [tostring(TIN)] = 200 }, { [TIN] = 50 })
+    eq(F.OwnNode(db, ORE_NODE, now).perGather, 200, "no scan price: the Market value, before the cut")
+    db, now = setup({}, {}, { [TIN] = 50 })
+    eq(F.OwnNode(db, ORE_NODE, now).perGather, 50, "no AH value at all: the vendor price")
+    eq(F.OwnMob(db, "Miner", now).perKill, 50, "a mob's drop too")
+    db, now = setup({}, {}, {})
+    eq(F.OwnNode(db, ORE_NODE, now).perGather, 0, "nothing priced: 0")
+    M.CurrentPrice, M.ValueOf, H.VendorPrice = realCurrent, realValueOf, realVendor
+    C_Timer, InCombatLockdown = realTimer, realCombat
+  end
+
   -- ## best mob: the highest gold per hour among mobs with FEW_KILLS kills or more
   do
     local loot, coins = {}, {}

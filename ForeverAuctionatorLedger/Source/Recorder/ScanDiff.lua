@@ -27,7 +27,8 @@
 -- Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium. A ring with no entry in FRESH_DAYS is
 -- ignored (no rating, no prior) until a new scan.
 -- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
--- per SellChance.Build).
+-- per SellChance.Build), and with no postings of yours reads the chance from it and the units listed in the newest
+-- scan (SellChance.ScanChance).
 local A = AHLedger
 local L = A.L
 local H = A.History
@@ -186,9 +187,11 @@ function SD.Pair(a, b)
   return cleared, gap / 3600, before
 end
 
--- Raw speed of a ring: { pairs, hours, cleared (units), share, turnover (share / hours, nil without hours), enough }.
+-- Raw speed of a ring: { pairs, hours, cleared (units), share, turnover (share / hours, nil without hours), enough,
+-- listed (units in the newest entry), lastT (its time) }.
 function SD.Speed(ring)
-  local s = { pairs = 0, hours = 0, cleared = 0, share = 0 }
+  local last = ring[#ring]
+  local s = { pairs = 0, hours = 0, cleared = 0, share = 0, listed = last and last[2] or 0, lastT = last and last[1] }
   for i = 2, #ring do
     local c, h, before = SD.Pair(ring[i - 1], ring[i])
     if c then

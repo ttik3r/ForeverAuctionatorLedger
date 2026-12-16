@@ -18,7 +18,7 @@ local SE = A.Settings
 local Q, IS, T, M = A.Query, A.ItemStats, A.Tooltip, A.Market
 
 local DEFAULT_W = 500 -- body width before the first layout
-local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 24, 14
+local LEFT_W, LIST_ROW, MIN_LIST_ROW, PAD = 230, 32, 22, 14
 local SEARCH_W, SEARCH_MIN = 170, 120 -- the search box in the heading, and its width on a narrow page
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local DIM = 0.45 -- alpha of settings that do nothing while their module is off
@@ -666,6 +666,45 @@ function Body:action(text, onClick, o)
   return b, fs
 end
 
+-- A highlighted card: a gold border, a title, a line on what it does and one large button (S.ActionButton). Returns the
+-- button. Its label is indexed like an action's (Body:action), so a search hit can land on it.
+function Body:card(title, text, label, onClick)
+  self:index(label)
+  local card = CreateFrame("Frame", nil, self.f)
+  card.edge = S.Border(card, C.gold)
+  local head = S.Text(card, S.FONT, "LEFT", C.gold)
+  head:SetWordWrap(false)
+  head:SetText(title)
+  local fs = S.Text(card, S.FONT_SMALL, "LEFT", C.muted)
+  fs:SetWordWrap(true)
+  fs:SetText(text)
+  local b = S.ActionButton(card, label, 240, 32, function(...) onClick(...); self.refresh() end)
+  S.FitWidth(b, 240, 32)
+  claim(self, b)
+  self:row(function(x, y, w)
+    local inner = w - 24
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y - 4)
+    card:SetWidth(w)
+    head:SetWidth(inner)
+    head:ClearAllPoints()
+    head:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10)
+    local hh = math.ceil(head:GetStringHeight() or 12)
+    fs:SetWidth(inner)
+    fs:ClearAllPoints()
+    fs:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10 - hh - 4)
+    local th = math.ceil(fs:GetStringHeight() or 12)
+    b.fit() -- the label's natural width each time, so a window widened again gets its full button back
+    b:SetWidth(math.min(b:GetWidth(), inner))
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10 - hh - 4 - th - 10)
+    local h = 10 + hh + 4 + th + 10 + b:GetHeight() + 12
+    card:SetHeight(h)
+    return h + 12
+  end)
+  return b
+end
+
 -- A cell whose button cycles through the options: a click goes to the next, a right-click to the previous, both
 -- wrap. The button shows the current option and is as wide as the widest label; the label is bright when the
 -- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. wide: as in addCell. help: a line for the
@@ -1160,14 +1199,14 @@ local function buildSections(add, page)
       function(v) Mod.Set("tooltip", v and true or false) end, nil, true, true) -- the Modules page's search hit stands for it
     b:help(L["Off: no Ledger lines on any item tooltip. The same switch as on the Modules page."])
     -- the lines, their order, the presets and the switches around the block live in the Tooltip Editor (UI/TooltipEditor.lua):
-    -- their names are indexed on its button (rec.via: the text a hit lands on), so a search for one lands there
-    b:head(L["What shows"])
+    -- their names are indexed on the card's button (rec.via: the text a hit lands on), so a search for one lands there.
+    -- The card opens the editor, as do the sidebar entry under Tooltips and /fal tooltips.
     local function via(rec) if rec then rec.via = L["Open Tooltip Editor"] end end
     for _, line in ipairs(T.LINES) do via(b:index(line.label)) end
     for _, text in ipairs({ L["Presets"], L["Last sold and last bought under Auctionator's prices"], L["Show the \"Hold <key> for more\" hint"],
       L["Game sell price line"], L["Sell verdict goes"], L["Disenchant priced at"], L["Mob and node tooltips"] }) do via(b:index(text)) end
-    page.tipEditorBtn = b:action(L["Open Tooltip Editor"], function() UI.TooltipEditor.Open() end,
-      { note = function() return L["Each line On, with Shift, with Alt or Off, its place in the tooltip, and presets, on a live preview."] end })
+    page.tipEditorBtn = b:card(L["Tooltip Editor"], L["Each line On, with Shift, with Alt or Off, its place in the tooltip, and presets, on a live preview."],
+      L["Open Tooltip Editor"], function() UI.TooltipEditor.Open() end)
     b:needs("tooltip", function(o)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
       o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
@@ -1893,7 +1932,11 @@ function UI.CreateSettingsPage(parent, ctx)
   left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
-  for _, d in ipairs(SE.SECTIONS) do
+  -- The sidebar entry that opens the Tooltip Editor straight away, listed under Tooltips: not a section (it has no page,
+  -- so it is in neither SE.SECTIONS, the search nor page.rows); Settings stays where it was.
+  local EDITOR_ENTRY = { key = "tipeditor", label = L["Tooltip Editor"], icon = "Interface\\Icons\\INV_Misc_Note_02", group = "alerts",
+    after = "tooltips", open = function() UI.TooltipEditor.Open() end }
+  local function makeRow(d)
     local row = CreateFrame("Button", nil, left)
     row:SetHeight(LIST_ROW)
     row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, 0)
@@ -1940,14 +1983,20 @@ function UI.CreateSettingsPage(parent, ctx)
     else
       row.name:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     end
-    row:SetScript("OnClick", function() page:ClearSearch(); page:Select(d.key) end)
+    if d.open then
+      row:SetScript("OnClick", d.open)
+    else
+      row:SetScript("OnClick", function() page:ClearSearch(); page:Select(d.key) end)
+    end
     local sep = row:CreateTexture(nil, "BACKGROUND")
     sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
     sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
     sep:SetHeight(1)
     S.SetColor(sep, C.rowline)
-    page.rows[d.key] = row
+    return row
   end
+  for _, d in ipairs(SE.SECTIONS) do page.rows[d.key] = makeRow(d) end
+  page.editorRow = makeRow(EDITOR_ENTRY)
 
   -- The sidebar headings (SE.SECTION_GROUPS), each with a rule above it but the first; About has a rule alone.
   local groupHeads = {}
@@ -1974,15 +2023,17 @@ function UI.CreateSettingsPage(parent, ctx)
         fixed, prev = fixed + h, d.group
       end
       items[#items + 1] = { d = d }
+      if d.key == EDITOR_ENTRY.after then items[#items + 1] = { d = EDITOR_ENTRY, row = page.editorRow } end
     end
     local rowH, avail = LIST_ROW, (left:GetHeight() or 0) - 8
-    if avail > 0 then rowH = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((avail - fixed) / #list))) end
+    if avail > 0 then rowH = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((avail - fixed) / (#list + 1)))) end
     local y, shown = -4, {}
     for _, it in ipairs(items) do
       if it.d then
-        local row = page.rows[it.d.key]
+        local row = it.row or page.rows[it.d.key]
         shown[row] = true
         row:SetHeight(rowH)
+        row.icon:SetSize(math.min(24, rowH - 2), math.min(24, rowH - 2))
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, y)
         row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, y)
@@ -2004,6 +2055,7 @@ function UI.CreateSettingsPage(parent, ctx)
       end
     end
     for _, row in pairs(page.rows) do row:SetShown(shown[row] == true) end
+    page.editorRow:SetShown(shown[page.editorRow] == true)
     for _, gh in pairs(groupHeads) do gh.text:SetShown(shown[gh.text] == true); gh.rule:SetShown(shown[gh.rule] == true) end
     endRule:SetShown(shown[endRule] == true)
   end

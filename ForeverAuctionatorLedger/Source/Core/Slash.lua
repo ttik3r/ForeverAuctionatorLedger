@@ -63,6 +63,7 @@ local USAGE = {
   L["/fal panel: show the AH panel again"],
   L["/fal other: Activity, Other view"],
   L["/fal options: Settings"],
+  L["/fal tooltips: open the Tooltip Editor"],
   L["/fal config: the game's options panel"],
   L["/fal setup: run setup again"],
   L["/fal help: questions and answers"],
@@ -195,6 +196,8 @@ local function handler(msg)
     else A.Print(L["no pass yet this session (runs after an Auctionator scan)"]) end
   elseif cmd == "options" then
     if A.UI and A.UI.ToggleSettings then A.UI.ToggleSettings() else A.Print(L["settings not available"]) end
+  elseif cmd == "tooltips" then
+    if A.UI and A.UI.TooltipEditor and A.UI.TooltipEditor.Open then A.UI.TooltipEditor.Open() else A.Print(L["window not available"]) end
   elseif cmd == "config" then
     if A.Options and A.Options.Open then A.Options.Open() else A.Print(L["options not available"]) end
   elseif cmd == "import" then

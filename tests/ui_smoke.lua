@@ -5602,6 +5602,162 @@ do
     "Can learn now in a profession nobody has: no rows, and the empty text names it")
   click(menuEntry(openMenu(ll.profButton, "profession filter again"), "All professions"), "All professions"); tickSeconds(0.2)
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
+  do -- FAL-557: under each recipe, the item one craft makes, tabbed once; every sort keeps the pair together
+    local ROBE, ROBE_OUT, OIL, OIL_OUT, ENCH = 2598, 2572, 6068, 3824, 11038
+    local MADE = { [ROBE_OUT] = { "Red Linen Robe", 2 }, [OIL_OUT] = { "Shadow Oil of the Northern Mists", 1 } }
+    local PRICED = { [ROBE_OUT] = 8000, [OIL_OUT] = 600 }
+    local real = { name = C_Item.GetItemNameByID, quality = C_Item.GetItemQualityByID, info = C_Item.GetItemInfo,
+      fair = A.Market.FairPrice, home = A.History.HomePrice, modified = IsModifiedClick, active = ChatEdit_GetActiveWindow,
+      insert = ChatFrameUtil.InsertLink }
+    C_Item.GetItemNameByID = function(id) return MADE[id] and MADE[id][1] or real.name(id) end
+    C_Item.GetItemQualityByID = function(id) return MADE[id] and MADE[id][2] or real.quality(id) end
+    C_Item.GetItemInfo = function(id)
+      local m = MADE[id]
+      if not m then return real.info(id) end
+      return m[1], ITEM_QUALITY_COLORS[m[2]].hex .. "|Hitem:" .. id .. "::::::::|h[" .. m[1] .. "]|h|r", m[2]
+    end
+    A.Market.FairPrice = function(id, ...) return PRICED[id] or real.fair(id, ...) end
+    A.History.HomePrice = function(id, ...) return PRICED[id] or real.home(id, ...) end
+    local settings, list = A.UI.Settings(), ll.list
+    settings.learnScope, settings.learnProf = nil, nil
+    dp:Refresh(); tickSeconds(0.3)
+    local itemCol, profitCol
+    for i, c in ipairs(list.columns) do if c.key == "itemName" then itemCol = i elseif c.key == "profit" then profitCol = i end end
+    local function recipeRow(id)
+      local function pred(d) return d.id == id and d.where ~= nil end
+      local at = list:ScrollTo(pred); tickSeconds(0.1)
+      if at and at.sub and not rowWhere(function(d) return d == at.sub end) then
+        list:ScrollTo(function(d) return d == at.sub end); tickSeconds(0.1)
+      end
+      return rowWhere(pred)
+    end
+    local function itemRow(recipe) return rowWhere(function(d) return d.childOf == recipe end) end
+    -- every recipe with a product has its item row right under it, and no item row stands anywhere else
+    local function paired(what)
+      local n, rows = 0, list.rows
+      for i, d in ipairs(rows) do
+        if d.childOf then
+          check(rows[i - 1] == d.childOf, what .. ": an item row is not directly under its recipe")
+        elseif d.product then
+          n = n + 1
+          check(rows[i + 1] ~= nil and rows[i + 1].childOf == d, what .. ": a recipe that makes an item has no item row under it")
+        end
+      end
+      check(#rows == #ll.rows + n, what .. ": the list holds " .. #rows .. " rows for " .. #ll.rows .. " recipes and " .. n .. " items")
+      local at = 0
+      for _, r in ipairs(rows) do
+        if not r.childOf then
+          at = at + 1
+          check(r == ll.rows[at], what .. ": the recipes are not in the sorted order at " .. at)
+          if r ~= ll.rows[at] then break end
+        end
+      end
+      return n
+    end
+
+    local rec = recipeRow(ROBE)
+    check(rec ~= nil, "Can learn now draws the Red Linen Robe pattern")
+    local data = rec and rec._pgData
+    check(data and data.product == ROBE_OUT and data.productQty == 1 and data.productValue == PRICED[ROBE_OUT],
+      "the pattern's row has its product, one unit and its value per unit")
+    local sub = rec and itemRow(data)
+    check(sub ~= nil, "the pattern has the item it crafts drawn under it")
+    if rec and sub then
+      local _, ry = rec:GetCenter()
+      local _, sy = sub:GetCenter()
+      check(math.abs((ry - sy) - list.rowH) < 1.5, "the item row sits right under its recipe: " .. ry .. " over " .. sy)
+      local ri, si = rec.cells[itemCol].icon, sub.cells[itemCol].icon
+      local indent = si:GetLeft() - ri:GetLeft()
+      check(math.abs(indent - ri:GetWidth()) < 1.5, "the item row is tabbed once, an icon's width: " .. indent .. " for an icon of " .. ri:GetWidth())
+      local name = sub.cells[itemCol].fs:GetText() or ""
+      check(plain(name) == "Red Linen Robe" and name:find(ITEM_QUALITY_COLORS[2].hex, 1, true), "the item row names it in its quality colour: " .. name)
+      local value = plainText(textOf(sub.cells[profitCol].fs))
+      check(value == plainText(A.Util.CoinsShort(PRICED[ROBE_OUT])), "the item's value per unit stands under Profit: " .. value)
+      check(not value:find("+", 1, true) and plainText(textOf(rec.cells[profitCol].fs)) ~= value, "the value reads apart from the recipe's profit")
+      for i, c in ipairs(list.columns) do
+        if i ~= itemCol and i ~= profitCol then
+          check(plain(textOf(sub.cells[i].fs) or "") == "", "the item row leaves its " .. c.key .. " cell empty: " .. tostring(textOf(sub.cells[i].fs)))
+        end
+      end
+      local cx, cy = sub:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      local tip = tipText()
+      check(visible(GameTooltip) and tip:find("Red Linen Robe", 1, true) and tip:find("Market value: ", 1, true), "hovering the item row shows the item's tooltip and its value: " .. tip)
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+      peekOpens(sub, ROBE_OUT, "Can learn item row")
+      local linked
+      ChatFrameUtil.InsertLink = function(link) linked = link; return true end
+      ChatEdit_GetActiveWindow = function() return {} end
+      IsModifiedClick = function() return true end
+      shiftClick(sub, "can learn item row")
+      ChatFrameUtil.InsertLink, ChatEdit_GetActiveWindow, IsModifiedClick = real.insert, real.active, real.modified
+      check(linked and linked:find("|Hitem:" .. ROBE_OUT .. ":", 1, true) and linked:find("[Red Linen Robe]", 1, true), "Shift-click on the item row links the item to chat: " .. tostring(linked))
+      check(not (A.UI.GetWindow().peek and A.UI.GetWindow().peek.frame:IsShown()), "a Shift-click that links the item does not also peek")
+    end
+    check(plain(textOf(ll.nowChip) or "") == "Can learn now (" .. #ll.rows .. ")", "the tab counts recipes, not item rows: " .. tostring(textOf(ll.nowChip)))
+    local nItems = paired("Can learn now")
+    check(nItems > 0, "Can learn now has recipes with item rows")
+    check(#list.rows > #ll.rows, "the list holds more rows than recipes")
+    -- every sort keeps each item row with its recipe; an item row never sorts on its own
+    for _, key in ipairs({ "profit", "itemName", "skill", "payback" }) do
+      for _ = 1, 2 do
+        local col
+        for i, c in ipairs(list.columns) do if c.key == key then col = i end end
+        click(list.headers[col], "Can learn " .. key .. " header"); tickSeconds(0.1)
+        paired("sorted by " .. key .. (list.sortAsc and " up" or " down"))
+      end
+    end
+    list.sortKey, list.sortAsc = "profit", false
+    ll:Apply(); tickSeconds(0.1)
+    -- All recipes: an enchant has none; one craft that makes several says so; a profession filter keeps the pairs
+    settings.learnScope = "all"; ll:Apply(); tickSeconds(0.2)
+    check(plain(textOf(ll.allChip) or "") == "All recipes (" .. #ll.rows .. ")", "All recipes counts recipes only: " .. tostring(textOf(ll.allChip)))
+    paired("All recipes")
+    local ench = recipeRow(ENCH)
+    check(ench ~= nil and ench._pgData.product == nil, "the enchant formula is listed and makes no item")
+    check(ench and itemRow(ench._pgData) == nil, "an enchant formula has no item row under it")
+    for i, d in ipairs(list.rows) do
+      if ench and d == ench._pgData then check(not (list.rows[i + 1] and list.rows[i + 1].childOf), "the row after an enchant is another recipe") end
+    end
+    local oil = recipeRow(OIL)
+    local oilSub = oil and itemRow(oil._pgData)
+    check(oil and oil._pgData.productQty == 2 and oilSub ~= nil, "the potion recipe makes 2 and has its item row")
+    if oilSub then
+      check(plain(oilSub.cells[itemCol].fs:GetText() or "") == "Shadow Oil of the Northern Mists x2", "a craft that makes 2 says x2: " .. tostring(oilSub.cells[itemCol].fs:GetText()))
+      local cx, cy = oilSub:GetCenter()
+      PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
+      check(tipText():find("One craft makes 2.", 1, true), "its tooltip says how many one craft makes: " .. tipText())
+      PG.mouseMove(1, 1); tickSeconds(0.2)
+    end
+    settings.learnProf = "Alchemy"; ll:Apply(); tickSeconds(0.2)
+    paired("All recipes, Alchemy")
+    -- the smallest window at the largest text, in every skin: the indented name and the value stay inside their cells
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      for _, size in ipairs({ 0, largest }) do
+        Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(size); tickSeconds(0.3)
+        dp:Refresh(); tickSeconds(0.2)
+        local where = skin .. " 840x498 text +" .. size
+        local r2 = recipeRow(OIL)
+        local s2 = r2 and itemRow(r2._pgData)
+        check(s2 ~= nil, "can learn item row " .. where .. ": not drawn")
+        if s2 then
+          local cell = s2.cells[itemCol]
+          local lay = PG.textLayout(cell.fs, cell.fs:GetWidth())
+          check(lay and lay.w <= cell.fs:GetWidth() + 0.5, "can learn item row " .. where .. ": the name runs past its cell")
+          check(cell.icon:GetRight() <= cell.frame:GetRight() + 0.5 and cell.icon:GetLeft() >= cell.frame:GetLeft() - 0.5, "can learn item row " .. where .. ": the icon leaves its cell")
+          local pfs = s2.cells[profitCol].fs
+          local pl = PG.textLayout(pfs, pfs:GetWidth())
+          check(pl and not pl.cut, "can learn item row " .. where .. ": the value is cut: " .. tostring(textOf(pfs)))
+        end
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    settings.learnScope, settings.learnProf = nil, nil
+    C_Item.GetItemNameByID, C_Item.GetItemQualityByID, C_Item.GetItemInfo = real.name, real.quality, real.info
+    A.Market.FairPrice, A.History.HomePrice = real.fair, real.home
+    dp:Refresh(); tickSeconds(0.3)
+    checkNoErrors("can learn item rows")
+  end
   local mv = view.pages.market
   local sel0 = mv.sel
   local learnWin = A.UI.GetWindow()
@@ -7478,6 +7634,39 @@ do
     SE.ResetSectionNow("tooltips"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2) -- earlier steps left their own settings
     check(sp.tipEditorBtn and visible(sp.tipEditorBtn), "Settings > Tooltips has no Open Tooltip Editor button")
     check(not TE.Shown(), "the editor is open before its button was clicked")
+    -- FAL-552: the card, the sidebar entry under Tooltips and /fal tooltips each open the editor; /fal help lists the command
+    do
+      check(sp.tipEditorBtn:GetHeight() > 28, "the card's button should be larger than a normal button")
+      local natural = sp.tipEditorBtn:GetWidth()
+      sp.tipEditorBtn:SetWidth(60) -- as a narrow window left it
+      sp:Refresh(); tickSeconds(0.2)
+      check(math.abs(sp.tipEditorBtn:GetWidth() - natural) < 0.5,
+        "the card's button stays as narrow as the last layout left it: " .. sp.tipEditorBtn:GetWidth() .. " of " .. natural)
+      local row = sp.editorRow
+      check(row and row:IsVisible() and row:GetTop() <= sp.rows.tooltips:GetBottom() + 0.5 and row:GetBottom() >= sp.rows.chat:GetTop() - 0.5,
+        "the Tooltip Editor entry should sit between Tooltips and Chat & alerts in the sidebar")
+      click(sp.tipEditorBtn, "the Tooltip Editor card"); tickSeconds(0.3)
+      check(TE.Shown(), "the card's button did not open the Tooltip Editor")
+      TE.Close(); tickSeconds(0.2)
+      check(not TE.Shown(), "the Tooltip Editor did not close")
+      click(sp.rows.chat, "settings Chat & alerts"); tickSeconds(0.2)
+      click(row, "sidebar Tooltip Editor"); tickSeconds(0.3)
+      check(TE.Shown(), "the sidebar entry did not open the Tooltip Editor")
+      check(sp.section == "chat", "the sidebar entry should leave Settings where it was, got " .. tostring(sp.section))
+      TE.Close(); tickSeconds(0.2)
+      click(sp.rows.tooltips, "settings Tooltips"); tickSeconds(0.2)
+      PG.slash("/fal tooltips"); tickSeconds(0.3)
+      check(TE.Shown(), "/fal tooltips did not open the Tooltip Editor")
+      TE.Close(); tickSeconds(0.2)
+      local oldPrint, printed = A.Print, {}
+      A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+      PG.slash("/fal help-me-please")
+      A.Print = oldPrint
+      local listed
+      for _, line in ipairs(printed) do if line == L["/fal tooltips: open the Tooltip Editor"] then listed = true end end
+      check(listed, "/fal's command list should include /fal tooltips")
+      check(not TE.Shown(), "the Tooltip Editor should be closed before the editor checks")
+    end
     local function cfg() return T.Config() end
     local function orderOf(g) return table.concat(T.OrderOf(cfg(), g), ",") end
     local function overlayOf(key)
@@ -7600,13 +7789,39 @@ do
       click(hint, "hint preview row (player view)"); tickSeconds(0.2)
       check(cfg().hint == false and not overlayOf("hint"), "a click on the player view's hint did not turn it off")
     end
-    local shiftKey
-    for _, k in ipairs(ctl.keys) do if k.view == "shift" then shiftKey = k end end
-    click(shiftKey, "Holding Shift"); tickSeconds(0.2)
-    check(TE.View() == "shift", "the Shift switch did not switch the view")
+    -- the On / Shift / Alt chips are the key switch, in the player view too; Off names no key and is hidden there
+    check(not visibleButton("No key") and not visibleButton("Holding"), "the old Holding / No key switch is still shown")
+    local chip = {}
+    for _, k in ipairs(ctl.keys) do chip[k.view] = k end
+    check(chip.always and chip.shift and chip.alt and visible(chip.shift), "the player view has no On / Shift / Alt chips")
+    check(not visible(ctl.chips[#ctl.chips]), "the player view shows the Off chip, which names no key")
+    check(chip.always and chip.always.selected and not chip.shift.selected, "the On chip is not the marked one on open")
+    click(chip.shift, "Shift chip"); tickSeconds(0.2)
+    check(TE.View() == "shift" and chip.shift.selected and not chip.always.selected, "the Shift chip did not switch the view or is not marked")
     check(overlayOf("marketLowest") and not overlayOf("marketVolume"), "the player view under Shift does not show the Shift line, or shows the Off one")
-    click(ctl.keys[1], "Holding No key"); click(ctl.views[1], "Edit view"); tickSeconds(0.2)
-    check(TE.View() == "always" and TE.Edit(), "No key / Edit view did not switch back")
+    check(ctl.note:GetText() == (A.L["Exactly what a player sees holding %s. Lines that are off or wait for another key are gone."]:format(A.L["Shift"])),
+      "the note does not follow the Shift chip")
+    click(chip.always, "On chip"); tickSeconds(0.2)
+    check(TE.View() == "always" and not overlayOf("marketLowest"), "the On chip did not go back to no key")
+    -- holding Shift or Alt with the editor open shows that key's preview; a release goes back to the clicked chip
+    PG.mods.shift = true; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1); tickSeconds(0.1)
+    check(TE.View() == "shift" and chip.shift.selected and overlayOf("marketLowest"), "holding Shift does not switch the preview and its chip")
+    PG.mods.shift = false; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0); tickSeconds(0.1)
+    check(TE.View() == "always" and chip.always.selected and not overlayOf("marketLowest"), "releasing Shift does not go back to the On chip")
+    click(chip.alt, "Alt chip"); tickSeconds(0.1)
+    PG.mods.shift = true; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1); tickSeconds(0.1)
+    check(TE.View() == "shift", "holding Shift over the Alt chip does not show Shift")
+    PG.mods.shift = false; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0); tickSeconds(0.1)
+    check(TE.View() == "alt" and chip.alt.selected, "releasing Shift does not go back to the clicked Alt chip")
+    -- typing a capital in the filter box does not flip the preview
+    ctl.search.edit:SetFocus()
+    PG.mods.shift = true; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1); tickSeconds(0.1)
+    check(TE.View() == "alt", "Shift held while typing in the filter switched the preview")
+    PG.mods.shift = false; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+    ctl.search.edit:ClearFocus(); tickSeconds(0.1)
+    click(chip.always, "On chip"); click(ctl.views[1], "Edit view"); tickSeconds(0.2)
+    check(TE.View() == "always" and TE.Edit(), "On / Edit view did not switch back")
+    check(visible(ctl.chips[#ctl.chips]), "the edit view lost the Off chip, the legend of the rows' pills")
     hint = overlayOf("hint")
     check(hint, "the edit view does not draw the hint that is off")
     if hint then click(hint, "hint preview row (edit view)"); tickSeconds(0.2) end
@@ -7696,7 +7911,16 @@ do
       hoverAt(ov)
       check(ov:IsKeyboardEnabled() and ov:GetPropagateKeyboardInput(), "hovering a preview row does not take the keyboard (passing keys on)")
       local key = ov:GetScript("OnKeyDown")
+      -- pressing Alt redraws the preview under the Alt key; the hovered row must stay shown (a Hide fires OnLeave in game,
+      -- dropping the keyboard) so the first Alt+Down right after works
+      local hid = false
+      ov:HookScript("OnHide", function() hid = true end)
+      local chipView = TE.View()
       PG.mods.alt = true
+      PG.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); tickSeconds(0.1)
+      check(TE.View() == "alt", "holding Alt did not switch the preview to Alt")
+      check(not hid and ov:IsVisible() and ov:IsKeyboardEnabled() and ov.key == moving,
+        "pressing Alt over a preview row hid it or lost its keyboard")
       key(ov, "DOWN"); tickSeconds(0.2)
       check(at() == 2, "Alt+Down did not move the line down one place: " .. shown("market"))
       check(not ov:GetPropagateKeyboardInput(), "an Alt+Down that moved a line went on to the game")
@@ -7708,6 +7932,8 @@ do
       check(at() == 1 and ov:GetPropagateKeyboardInput() and TE.Notice() == L["A line moves only inside its block."],
         "Alt+Up at the block's top does not pass the key on and say why")
       PG.mods.alt = false
+      PG.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 0); tickSeconds(0.1)
+      check(TE.View() == chipView and ov:IsKeyboardEnabled(), "releasing Alt over the row did not go back to the chip's key, keeping the keyboard")
       key(ov, "A")
       check(ov:GetPropagateKeyboardInput(), "a key other than Alt+Up/Down does not go on to the game")
       away()

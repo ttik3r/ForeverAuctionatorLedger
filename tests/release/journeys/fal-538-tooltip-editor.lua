@@ -1,11 +1,16 @@
 -- The Tooltip Editor (FAL-538, FAL-552): Settings > Tooltips opens a window of its own with presets, every line with its
--- On / Shift / Alt / Off buttons, and a live preview under the key the Holding switch names. A click on a preview row
--- cycles that line's mode; the edit and player views; each sample draws; Reset goes back to the defaults.
-local function keyButton(P, view)
-  local TE = P.A.UI.TooltipEditor
-  for _, e in ipairs(P.PG.frameOrder()) do
-    if e.f.view == view and e.f.SetSelected and e.f:IsVisible() and e.f:GetParent() and e.f:GetParent():GetParent() == TE.Frame() then return e.f end
+-- On / Shift / Alt / Off buttons, and a live preview under the key its On / Shift / Alt chips name, or the key held. A
+-- click on a preview row cycles that line's mode; the edit and player views; each sample draws; Reset goes back to the
+-- defaults.
+local function keyChip(P, view)
+  for _, k in ipairs(P.A.UI.TooltipEditor.Controls().keys) do
+    if k.view == view and k:IsVisible() then return k end
   end
+end
+
+local function hold(P, shift)
+  P.PG.mods.shift = shift
+  P.PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", shift and 1 or 0)
 end
 
 local function previewText(TE)
@@ -36,16 +41,24 @@ return {
     P.expect(TE.Presets().minimal.selected, "a fresh config is on Minimal")
     P.look("the Tooltip Editor")
 
-    P.step("Holding Shift shows the lines that wait for Shift, in the player view")
+    P.step("The Shift chip shows the lines that wait for Shift, in the player view; so does holding Shift")
     P.tipLine("market", "shift")
     P.click({ text = "Player view", within = TE.Frame() })
     P.expect(not TE.Edit(), "the Player view button switches the view")
     local noKey = previewText(TE)
-    P.click(keyButton(P, "shift"))
-    P.eq(TE.View(), "shift", "the Shift switch switches the preview")
+    P.click(keyChip(P, "shift"))
+    P.eq(TE.View(), "shift", "the Shift chip switches the preview")
+    P.expect(keyChip(P, "shift").selected, "the Shift chip is marked")
     local withShift = previewText(TE)
     P.expect(#withShift > #noKey, "the preview gains the market lines under Shift", noKey .. " -> " .. withShift)
-    P.click(keyButton(P, "always"))
+    P.click(keyChip(P, "always"))
+    P.eq(previewText(TE), noKey, "the On chip goes back to the no-key preview")
+    P.press("hold Shift", hold, P, true)
+    P.eq(TE.View(), "shift", "holding Shift switches the preview")
+    P.eq(previewText(TE), withShift, "holding Shift shows the Shift lines")
+    P.press("release Shift", hold, P, false)
+    P.eq(TE.View(), "always", "releasing Shift goes back to the On chip")
+    P.expect(keyChip(P, "always").selected, "the On chip is marked again")
     P.press("back to the edit view", TE.SetEdit, true)
 
     P.step("a click on a preview row cycles its line")

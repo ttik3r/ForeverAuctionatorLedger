@@ -292,6 +292,35 @@ return function(A, eq, fresh, NOW)
   for _, r in ipairs(rows) do if r.itemID == 2598 then found = r end end
   eq(found, nil, "a learned recipe leaves the list")
 
+  -- ## The product a Can learn row's recipe makes (FAL-557): the Crafts list shows it under the recipe
+  do
+    db.knownRecipes = {} -- the robe was marked known just above
+    local PRODUCT, MULTI, ENCH = { recipe = 2598, out = 2572 }, { recipe = 6068, out = 3824, q = 2 }, 11038
+    eq(RS.Static(ENCH).out, nil, "the enchant spot row makes no item")
+    local val = { [PRODUCT.out] = 8000, [MULTI.out] = 600 }
+    local function priced(id) return val[id], "auctionator" end
+    local byRecipe = {}
+    for _, r in ipairs(RS.LearnRows(db, priced, priced, nil, nil)) do byRecipe[r.itemID] = r end
+    eq(byRecipe[PRODUCT.recipe] and byRecipe[PRODUCT.recipe].product, PRODUCT.out, "a recipe item row names the item it crafts")
+    eq(byRecipe[PRODUCT.recipe] and byRecipe[PRODUCT.recipe].productQty, 1, "one unit per craft")
+    eq(byRecipe[PRODUCT.recipe] and byRecipe[PRODUCT.recipe].productValue, 8000, "and its market value per unit")
+    eq(byRecipe[MULTI.recipe] and byRecipe[MULTI.recipe].product, MULTI.out, "a recipe that crafts several names its item once")
+    eq(byRecipe[MULTI.recipe] and byRecipe[MULTI.recipe].productQty, MULTI.q, "with the units one craft makes")
+    eq(byRecipe[MULTI.recipe] and byRecipe[MULTI.recipe].productValue, 600, "the value is per unit, not per craft")
+    eq(byRecipe[ENCH] ~= nil, true, "an enchant formula is listed")
+    eq(byRecipe[ENCH] and byRecipe[ENCH].product, nil, "an enchant makes no item, so it names no product")
+    eq(byRecipe[ENCH] and byRecipe[ENCH].productQty, nil, "and no units")
+    val[MULTI.out] = nil
+    byRecipe = {}
+    for _, r in ipairs(RS.LearnRows(db, priced, priced, nil, nil)) do byRecipe[r.itemID] = r end
+    eq(byRecipe[MULTI.recipe].product, MULTI.out, "a product without a price is still named")
+    eq(byRecipe[MULTI.recipe].productValue, nil, "with no value")
+    -- a trainer row's item is its product already: it names none under it
+    for _, r in ipairs(RS.LearnRows(db, priced, priced, nil, nil)) do
+      if r.trainer then eq(r.product, nil, "a trainer row has no product under it"); break end
+    end
+  end
+
   -- ## What getting a recipe item costs, and the recipes no character knows (FAL-447, the Crafts list's Unlearned rows)
   local o = RS.Offer({ itemID = 5, cost = 500 }, function(id) return id == 5 and 300 or nil end, nil)
   eq(o.price == 300 and o.ah == 300, true, "an AH price under the vendor's: the offer's price and its AH price")

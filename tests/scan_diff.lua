@@ -222,8 +222,59 @@ return function(A, eq, fresh, NOW)
   eq(SC.Badge(c.confidence, c.scanOnly), "inferred", "badge inferred")
   eq(SC.Badge("inferred"), nil, "the class prior alone has no badge")
   eq(c.speed, s104, "the chance carries the speed")
-  eq(c.chance, SC.FromCounts(0, 0, prior, 24, SC.PRIOR_SALES).chance, "the scan prior replaces lambda0")
-  eq(c.chance ~= SC.FromCounts(0, 0, b.lambda0, 24, SC.PRIOR_SALES).chance, true, "not the class median")
+  eq(s104.listed, db.scanDiff[house][104][#db.scanDiff[house][104]][2], "the speed carries the units of the newest scan")
+  eq(s104.lastT, db.scanDiff[house][104][#db.scanDiff[house][104]][1], "the speed carries the time of the newest scan")
+  local DM = A.DealMath
+  local function near(got, want, label) eq(math.abs((got or -1e9) - want) < 1e-9, true, label .. " (" .. tostring(got) .. " vs " .. tostring(want) .. ")") end
+  near(c.chance, math.min(SC.SCAN_CAP, DM.Sold(s104.pairs / SD.HIGH_PAIRS * DM.MARKET_SHARE * prior * s104.listed, 1, 1,
+    s104.listed)), "no postings: one unit at the front of the queue the market clears, shrunk by its pairs, capped")
+  eq(c.chance ~= SC.FromCounts(0, 0, prior, 24, SC.PRIOR_SALES).chance, true, "not the one-sale prior any more")
+  -- the chance of an item you never sold follows how fast the AH clears it, not a one-sale prior
+  do
+    -- a scan speed of item 7001: prior per unit-day, units listed, pairs, seconds since its newest scan
+    local function speed(prior, listed, pairs, age)
+      return { prior = prior, listed = listed, pairs = pairs or 20, lastT = NOW - (age or 0), rating = "Steady" }
+    end
+    local function chanceOf(sp, e, hours)
+      local build = { byItem = { [7001] = e }, byName = {}, lambda0 = 4, speeds = { [7001] = sp } }
+      return SC.Chance(7001, { build = build, now = NOW, hours = hours })
+    end
+    local busy = chanceOf(speed(0.6, 1401))
+    eq(busy.chance, SC.SCAN_CAP, "a steady seller with 1401 listed reaches the cap")
+    eq(SC.SCAN_CAP <= 0.9, true, "the scans alone never read over 90%: expiries look like sales")
+    eq(busy.confidence, "inferred", "still inferred")
+    eq(busy.scanOnly, true, "still scan only")
+    eq(chanceOf(speed(0.05, 2)).chance < 0.1, true, "a thin market (prior 0.05, 2 listed) stays low")
+    eq(chanceOf(speed(0.1, 1)).chance < 0.1, true, "a thin market (prior 0.1, 1 listed) stays low")
+    eq(chanceOf(speed(0.1, 0)).chance > 0, true, "a sold-out ring still has a chance")
+    local mid = chanceOf(speed(0.1, 20))
+    eq(chanceOf(speed(0.1, 20), nil, 2).chance < mid.chance, true, "a shorter post sells less surely")
+    -- confidence: fewer pairs read lower; a newest scan over SCAN_FRESH_DAYS old falls back to the one-sale prior
+    eq(chanceOf(speed(0.1, 20, 5)).chance < mid.chance, true, "five pairs read lower than sixteen")
+    local stale = chanceOf(speed(0.6, 1401, 20, (SC.SCAN_FRESH_DAYS + 1) * 86400))
+    eq(stale.chance, SC.FromCounts(0, 0, 0.6, 24, SC.PRIOR_SALES).chance, "newest scan too old: the one-sale prior")
+    -- the rate is the one the chance implies (Stats' "Rate", Capital's days to sell)
+    near(1 - math.exp(-busy.lambda), busy.chance, "inferred: the rate the chance implies")
+    near(1 - math.exp(-busy.lambdaLow), busy.chance, "inferred: its lower rate too")
+    -- your own postings: under SMALL_SAMPLE sold, your chance and the scans' blend by your closed postings
+    local one = { sold = 0, unitDays = 1, hours = 24, posts = 1, closed = 1, lastT = NOW - 3600 }
+    local c1 = chanceOf(speed(0.6, 1401), one)
+    local w1 = 1 / (1 + DM.OWN_K)
+    near(c1.chance, w1 * c1.ownChance + (1 - w1) * SC.SCAN_CAP, "one closed post weighs 1 / (1 + OWN_K)")
+    eq(c1.chance >= 0.6 and c1.chance < busy.chance, true, "one unsold post of a steady seller pulls it down a little (" .. c1.chance .. ")")
+    near(1 - math.exp(-c1.lambda), c1.chance, "blend: the rate the chance implies")
+    -- maxPrior still caps the scan prior in your own part
+    eq(c1.ownChance, SC.FromSummary(one, 0.6, 24, NOW).chance, "your own part: the scan prior as lambda0, at most PRIOR_SALES")
+    eq(c1.ownChance < SC.FromCounts(0, 1, 0.6, 24).chance, true, "maxPrior still caps the scan prior")
+    local many = { sold = 0, unitDays = 30, hours = 720, posts = 30, closed = 30, lastT = NOW - 3600 }
+    eq(chanceOf(speed(0.6, 1401), many).chance < 0.3, true, "thirty unsold posts pull it well down")
+    local lots = { sold = 12, unitDays = 40, hours = 960, posts = 15, closed = 15, lastT = NOW - 3600 }
+    local cl = chanceOf(speed(0.6, 1401), lots)
+    eq(cl.chance, SC.FromSummary(lots, 0.6, 24, NOW).chance, "SMALL_SAMPLE sold or more: your own data alone")
+    eq(cl.ownChance, nil, "no blend then")
+    local oldScan = chanceOf(speed(0.6, 1401, 20, (SC.SCAN_FRESH_DAYS + 1) * 86400), one)
+    eq(oldScan.chance, SC.FromSummary(one, 0.6, 24, NOW).chance, "newest scan too old: your own data alone")
+  end
   -- the house resolves once per SellChance build, and not at all with nothing stored
   do
     local houses, origHouse = 0, SD.House
@@ -259,12 +310,11 @@ return function(A, eq, fresh, NOW)
     local qrow
     for _, r in ipairs(A.Query.Items(db, "all", nil, NOW)) do if r.itemID == 104 then qrow = r end end
     eq(qrow and qrow.confidence, "inferred", "Stats row: badged inferred")
+    near(1 - math.exp(-qrow.exposure.lambda), qrow.sellChance, "Stats row: its Rate is the one its Sell chance implies")
     A.ItemStats.Invalidate()
     local hint = A.ItemStats.Hint(db, { itemID = 104, name = "Leaf" }, NOW)
     eq(hint and hint.badge, "inferred", "Post near hint: badged inferred")
   end
-  eq(c.chance < SC.FromCounts(0, 0, prior, 24).chance, true, "maxPrior still caps the scan prior")
-  eq(c.chance < 0.9, true, "a scan prior alone is never a sure sale")
   eq(SC.Chance(104, { db = db, now = NOW, ah = "blackwater" }).speed, nil, "Blackwater chance: no faction scans")
   local plain = SC.Chance(999, { db = db, now = NOW, ah = "faction" })
   eq(plain.scanOnly, nil, "no scans: no scan flag")
@@ -276,8 +326,10 @@ return function(A, eq, fresh, NOW)
   A.Data.Changed()
   local cp = SC.Chance(104, { db = db, now = NOW, ah = "faction" })
   eq(cp.scanOnly, nil, "with postings: not scan only")
-  eq(cp.chance, SC.FromSummary(SC.Build(db, NOW, "faction").byItem[104], prior, 24, NOW).chance,
-    "with postings the scan prior still replaces lambda0")
+  local own = SC.FromSummary(SC.Build(db, NOW, "faction").byItem[104], prior, 24, NOW).chance
+  eq(cp.ownChance, own, "with postings the scan prior still replaces lambda0 in your own part")
+  local wp = 1 / (1 + DM.OWN_K)
+  near(cp.chance, wp * own + (1 - wp) * c.chance, "one closed posting: blended with the scans' chance")
   A.Modules.Set("scanspeed", false)
   eq(SC.Chance(104, { db = db, now = NOW, ah = "faction" }).speed, nil, "module off: no scan speed")
   A.Modules.Set("scanspeed", true)
