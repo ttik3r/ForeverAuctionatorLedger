@@ -250,15 +250,16 @@ local function currentSource() return lootSource:Get(now()) end
 -- (see takeFromLine).
 local lastLine
 
--- A coin chat line that comes after the reconcile, with the balance unchanged since its reading, is a coin the balance
--- (so the reconcile's line) already holds: its PLAYER_MONEY came inside the restriction. The line gives up the coin
--- instead of the loot being booked on top of it (a double count). Only a line of at least the coin's size and only
--- within LOOT_WINDOW of the reconcile take it. True when the line gave it up.
-local function takeFromLine(amount)
-  local rc = lastLine
-  if not rc then return false end
-  if now() - rc.t > O.LOOT_WINDOW or readMoney() ~= rc.m or rc.rec.amount < amount then return false end
+-- A coin chat line that comes after the reconcile, with the balance unchanged since its reading, is either a coin the
+-- reconcile's line already holds (its PLAYER_MONEY came inside the restriction) or a new loot whose chat line came
+-- before its PLAYER_MONEY (the order of the two events is unverified in game). Told apart by waiting: the loot is booked
+-- as a claim, and when no gain of the balance came by the end of the unattributed hold the coin was in the line, which
+-- gives it up (shrunk once: `twinned`, so a repair rerun leaves it). A gain that comes settles the claim as any loot.
+-- Only a line of at least the coin's size, within LOOT_WINDOW of the reconcile, takes it.
+local function takeFromLine(rc, amount)
+  if lastLine ~= rc or readMoney() ~= rc.m or rc.rec.amount < amount then return end
   rc.rec.amount = rc.rec.amount - amount
+  rc.rec.twinned = true
   if rc.rec.amount == 0 then
     local list = A.DB.Get().other
     for i = #list, 1, -1 do
@@ -267,17 +268,21 @@ local function takeFromLine(amount)
     lastLine = nil
   end
   A.Data.OtherChanged()
-  return true
 end
 
 -- A readable coin chat line is the loot, in a restriction too (a combat lockdown, not a secret value): its record joins
--- the held gold, so the reconcile books only what is left. After the reconcile, a coin its line already holds moves from
--- that line to the loot record (takeFromLine), which then claims nothing: the balance showed the coin before.
+-- the held gold, so the reconcile books only what is left. After the reconcile, a coin its line may already hold is
+-- booked as a claim, and moves from that line to the loot record when the balance does not move (takeFromLine).
 local function onChatMoney(_, msg)
   local amount, split = O.ParseLoot(msg)
   if not amount then return end
-  local inLine = not (restricted or pending) and takeFromLine(amount)
-  R.Add(loot:Chat(amount, split, currentSource(), now()), inLine)
+  local rc = lastLine
+  local candidate = not (restricted or pending) and rc and now() - rc.t <= O.LOOT_WINDOW and readMoney() == rc.m
+    and rc.rec.amount >= amount
+  R.Add(loot:Chat(amount, split, currentSource(), now()))
+  if candidate and C_Timer and C_Timer.After then
+    C_Timer.After(O.UNATTRIBUTED_HOLD + 0.1, function() takeFromLine(rc, amount) end)
+  end
 end
 
 -- Money slots of the open loot window (the fallback when no chat line arrives).

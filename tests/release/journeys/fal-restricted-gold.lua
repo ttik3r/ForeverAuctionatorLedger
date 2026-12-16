@@ -68,11 +68,11 @@ return {
       put("other", -815000, U, t)
       put("trainer", -100000, "Training", t + 100)
       db.sessions[#db.sessions + 1] = { char = me, start = t - 3000, stop = t + 25, seen = t + 25, zones = {} }
-      db.applied.restrictedGold = nil
+      db.applied.restrictedGold, db.restrictedGoldFixed = nil, nil
     end)
   end, function(P)
     P.step("After the reload: the twin is gone and the phantom line is what the wallet shows")
-    P.eq(P.db().applied.restrictedGold, true, "the login repair ran")
+    P.eq(P.db().restrictedGoldFixed, true, "the login repair ran")
     local twin, phantom = false, nil
     for _, r in ipairs(P.db().other) do
       if r.source == U and r.amount == 400 then twin = true end

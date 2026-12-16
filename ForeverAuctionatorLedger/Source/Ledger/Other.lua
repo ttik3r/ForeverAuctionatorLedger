@@ -472,30 +472,61 @@ end
 
 -- The cash an interval moved for char, from every record but the one in `skip`: AH sales (gross, deposit back, less the
 -- cut, at their mail estimate), purchases, deposits, cancel fees, and every other record (transfers included): the
--- wallet's change over the interval when nothing is missing. t0 <= t < t1.
-local function intervalFlows(db, char, t0, t1, skip)
-  local sum = 0
-  local function ok(r, t) return type(r) == "table" and r ~= skip and r.char == char and type(t) == "number" and t >= t0 and t < t1 end
+-- wallet's change over the interval when nothing is missing. t0 <= t < t1. The save is scanned once (live and archive):
+-- per character the flows sorted by time with running sums, so a query is two binary searches.
+local function flowIndex(db)
+  local by = {}
+  local function add(r, t, delta)
+    if type(r) == "table" and type(r.char) == "string" and type(t) == "number" and delta ~= 0 then
+      local c = by[r.char]
+      if not c then c = {}; by[r.char] = c end
+      c[#c + 1] = { t = t, d = delta }
+    end
+  end
   local function scan(m)
     for _, s in ipairs(type(m.sales) == "table" and m.sales or {}) do
-      if ok(s, s.mailT or s.t) then sum = sum + (s.gross or 0) - (s.cut or 0) + (s.depositBack or 0) end
+      if type(s) == "table" then add(s, s.mailT or s.t, (s.gross or 0) - (s.cut or 0) + (s.depositBack or 0)) end
     end
     for _, b in ipairs(type(m.purchases) == "table" and m.purchases or {}) do
-      if ok(b, b.t) then sum = sum - (b.price or 0) end
+      if type(b) == "table" then add(b, b.t, -(b.price or 0)) end
     end
     for _, f in ipairs(type(m.failures) == "table" and m.failures or {}) do
-      if ok(f, f.t) then sum = sum - (f.fee or 0) end
+      if type(f) == "table" then add(f, f.t, -(f.fee or 0)) end
     end
     for _, p in pairs(type(m.postings) == "table" and m.postings or {}) do
-      if ok(p, p.t) and p.state ~= "pending" and p.imported ~= "auctionator" then sum = sum - (p.deposit or 0) end
+      if type(p) == "table" and p.state ~= "pending" and p.imported ~= "auctionator" then add(p, p.t, -(p.deposit or 0)) end
     end
     for _, r in ipairs(type(m.other) == "table" and m.other or {}) do
-      if ok(r, r.t) and type(r.amount) == "number" then sum = sum + r.amount end
+      if type(r) == "table" and type(r.amount) == "number" then add(r, r.t, r.amount) end
     end
   end
   scan(db)
   for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
     if type(m) == "table" then scan(m) end
+  end
+  for _, c in pairs(by) do
+    table.sort(c, function(x, y) return x.t < y.t end)
+    local run = 0
+    for _, e in ipairs(c) do run = run + e.d; e.sum = run end
+  end
+  return by
+end
+
+-- The sum of the flows with t < t, from the running sums.
+local function flowsBefore(c, t)
+  local lo, hi = 1, #c + 1
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if c[mid].t < t then lo = mid + 1 else hi = mid end
+  end
+  return lo > 1 and c[lo - 1].sum or 0
+end
+
+local function intervalFlows(index, char, t0, t1, skip)
+  local c = index[char]
+  local sum = c and flowsBefore(c, t1) - flowsBefore(c, t0) or 0
+  if skip and skip.char == char and type(skip.t) == "number" and skip.t >= t0 and skip.t < t1 and type(skip.amount) == "number" then
+    sum = sum - skip.amount
   end
   return sum
 end
@@ -536,6 +567,7 @@ local function repairPhantoms(db, lists, before)
   end
   local drop, changes = {}, {}
   local DAY = 86400
+  local index
   for _, list in ipairs(lists) do
     for _, r in ipairs(list) do
       local snaps = restrictedLine(r) and r.amount < 0 and gold[r.char]
@@ -551,8 +583,9 @@ local function repairPhantoms(db, lists, before)
           if t > r.t and t - r.t <= O.PHANTOM_AFTER then follows = true; break end
         end
         if prev and prev > 0 and not follows then
+          index = index or flowIndex(db)
           local t0 = (pd + 1) * DAY
-          local bal = prev + intervalFlows(db, r.char, t0, r.t, r)
+          local bal = prev + intervalFlows(index, r.char, t0, r.t, r)
           local ratio = bal > 0 and -r.amount / bal
           if ratio and ratio >= 0.9 and ratio <= 1.1 then
             -- the first snapshot at or after the line's day, and the flows between the line and its end
@@ -560,7 +593,7 @@ local function repairPhantoms(db, lists, before)
             for k, v in pairs(snaps) do
               if type(k) == "number" and type(v) == "number" and k >= d and (not nd or k < nd) then nd = k end
             end
-            local after = nd and snaps[nd] - intervalFlows(db, r.char, r.t, (nd + 1) * DAY, r)
+            local after = nd and snaps[nd] - intervalFlows(index, r.char, r.t, (nd + 1) * DAY, r)
             local seen = after and after * 4 >= bal -- the gold is there: a quarter of the balance the line says went
             local proven = after and after * 5 >= bal * 4 -- and a line to drop: four fifths of it
             local near = false
@@ -568,7 +601,7 @@ local function repairPhantoms(db, lists, before)
               if stop >= r.t and stop - r.t <= O.PHANTOM_NEAR then near = true; break end
             end
             if near or seen then
-              local x = snaps[d] and snaps[d] - prev - intervalFlows(db, r.char, t0, (d + 1) * DAY, r)
+              local x = snaps[d] and snaps[d] - prev - intervalFlows(index, r.char, t0, (d + 1) * DAY, r)
               if x and x < 0 and -x * 10 <= -r.amount * 9 then
                 changes[#changes + 1] = { r, x }
               elseif proven and (x == nil or x >= 0) then
