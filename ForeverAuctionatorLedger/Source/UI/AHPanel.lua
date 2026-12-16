@@ -801,7 +801,10 @@ local function undercutEvents(f, db, now, char)
       local dep = r.depositLost and A.L["Deposit lost %s"]:format(U.CoinsShort(r.depositLost)) or nil
       e.detailText = dep and tag and (dep .. SEP .. tag) or dep or tag
       if dep and tag then e.detailFits = { tag } end
-      e.adviceLines = { depositLine(r), adviceLine(r) }
+      e.adviceLines = {}
+      for _, line in ipairs({ depositLine(r) or false, adviceLine(r) }) do
+        if line then e.adviceLines[#e.adviceLines + 1] = line end
+      end
     elseif r.status == "lowest" then
       e.kindText = GREEN .. A.L["Lowest"] .. "|r" .. qty
     else
