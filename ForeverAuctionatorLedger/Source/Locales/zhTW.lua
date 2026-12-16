@@ -1425,6 +1425,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."] = "沒有分解後能賺錢的裝備。\n掃描拍賣場讓 Auctionator 取得最新價格。"
   L["Value = material price x sell chance in a day - deposit lost"] = "價值 = 材料價格 x 一天內售出機率 - 損失的保證金"
   L["%s, %d%% sell"] = "%s，%d%% 售出"
+  L["%s, %d%% sell, sold as %s"] = "%s，%d%% 售出，按%s計"
   L["%s material(s) without price data good enough to trust count as nothing"] = "%s 種價格資料不可靠的材料以零計算"
   L["Yield is an estimate from Classic's disenchanting table"] = "產出量為經典版分解表的估計值"
   L["Materials sold at the faction AH: %s; at Blackwater: %s"] = "材料在陣營拍賣場售價：%s；在 Blackwater：%s"
@@ -3515,4 +3516,11 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["/fal badges on | off (empty toggles)"] = "/fal badges on | off（留空則切換）"
   L["Sell badges on bag items are on."] = "背包物品上的出售標記已開啟。"
   L["Sell badges on bag items are off."] = "背包物品上的出售標記已關閉。"
+  -- UI/BagsList.lua, UI/SettingsPage.lua, Core/Settings.lua: the (wait) mark (FAL-567)
+  L["(wait)"] = "(等待)"
+  L["My Bags"] = "我的背包"
+  L["Mark vendor items worth waiting for"] = "標記值得等待的商人物品"
+  L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "在最佳出售方式為商人、但常規拍賣行價格(近60天均價)扣除拍賣行手續費和保證金後收益更高的「我的背包」列後加上(等待)。"
+  L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "值得等待:常規拍賣行價 %s(扣除手續費和保證金),商人價 %s"
+  L["That's about %d days of sales."] = "這大約相當於 %d 天的銷量。"
 end)

@@ -4599,18 +4599,26 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
     end
   end
   -- commodity: Buy quotes the price, the second click confirms
+  local realSalesPerDay = A.DealMath.SalesPerDay
+  A.DealMath.SalesPerDay = function() return nil end
   click(buyFor(2589), "Buy commodity"); tickSeconds(0.2)
   check(calls.start == 1 and calls.confirm == 0, "first commodity click must only start the purchase")
   check(visibleButton("Getting price..."), "waiting label missing")
   PG.fireEvent("COMMODITY_PRICE_UPDATED", 199, 2388); tickSeconds(0.2); checkNoErrors("price")
+  check(not (dp.scanMsg._t or ""):find("days of sales", 1, true) and (dp.scanMsg._t or ""):find("Price quoted", 1, true), "a quote with no sales data shows a days warning: " .. tostring(dp.scanMsg._t))
   -- the last price before the money goes is exact: 1s 99c, never rounded to 1s
   local confirm = visibleButton("Confirm 12\195\151 @ " .. A.Util.Coins(199, true))
   check(confirm and confirm:GetText():find("CopperIcon", 1, true), "Confirm label with quantity and the exact unit price (1s 99c) missing")
   check(visibleButton("Cancel"), "Cancel button missing for a pending purchase")
   click(visibleButton("Cancel"), "Cancel"); check(Sn.Pending() == nil, "cancel should clear the pending purchase")
+  -- FAL-565: 12 units of an item that sells 1 a day is 12 days of sales: the quote says so and still buys all 12
+  A.DealMath.SalesPerDay = function() return 1 end
   click(buyFor(2589), "Buy commodity again"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 199, 2388); tickSeconds(0.2)
+  check((dp.scanMsg._t or ""):find("That's about 12 days of sales.", 1, true), "a quote of 12 days of sales shows no warning: " .. tostring(dp.scanMsg._t))
+  check(Sn.Pending() and Sn.Pending().days == 12 and Sn.Pending().qty == 12, "the warned quote changed its quantity")
   click(visibleButton("Confirm 12\195\151 @ " .. A.Util.Coins(199, true)), "Confirm"); check(calls.confirm == 1, "second click should confirm")
   PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED"); tickSeconds(0.2); checkNoErrors("bought")
+  A.DealMath.SalesPerDay = realSalesPerDay
   check(#dp.hits == 1, "bought commodity should leave the results")
   -- Buy next key and the wheel over the results: the key starts the top listing, the wheel drops it again
   -- the stock cap keeps an item you hold plenty of off the buy list (the playground holds 100+ of it)
@@ -4678,11 +4686,15 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   end
   twoListings()
   local first = Sn.Queue()[1]
+  local realSalesPerDay = A.DealMath.SalesPerDay
+  A.DealMath.SalesPerDay = function() return 0.01 end -- far over 3 days of sales for any quantity
   AHLedger_SnipeBuy()
   if first then PG.fireEvent("COMMODITY_PRICE_UPDATED", first.unitPrice, first.unitPrice * first.units) end
   AHLedger_SnipeBuy()
   check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "Buy next did not open the confirmation")
+  check(popup and popup.text:find("days of sales", 1, true), "the confirmation window of a quote of many days of sales carries no warning")
   check(calls.confirm == 2, "Buy next paid without a confirmation click")
+  A.DealMath.SalesPerDay = realSalesPerDay
   if popup then StaticPopupDialogs[popup.which].OnCancel(nil, popup.data) end
   A.DB.Get().settings.sniperAsk = nil
   popup = nil
@@ -9088,6 +9100,46 @@ do
     open("general", "general")
     click(ex, "Expand less common settings off"); tickSeconds(0.3)
     check(sset.settingsExpand == nil or sset.settingsExpand == false, "the expand switch did not turn off")
+    -- FAL-567: Settings > General > My Bags has the switch for the (wait) mark; a vendor row whose verdict carries the mark
+    -- shows it on the Bags page and its hover says why
+    do
+      open("general", "general")
+      local wc = sp.keys.bagsWaitMark and sp.keys.bagsWaitMark.control
+      check(wc and visible(wc) and not wc:GetChecked() and sset.bagsWaitMark == nil, "General lacks the Mark vendor items worth waiting for switch, off by default")
+      click(reveal(sp, wc), "Mark vendor items worth waiting for on"); tickSeconds(0.2)
+      check(sset.bagsWaitMark == true and wc:GetChecked(), "the wait mark switch did not turn on")
+      local SA, V = A.SellAdvisor, A.Verdict
+      local v = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+      v.wait = V.WaitMark(v, 1200, 0.05)
+      local plain = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+      local list = { { itemID = 2589, count = 1, verdict = v, classID = 7, subClassID = 5 },
+        { itemID = 2592, count = 1, verdict = plain, classID = 7, subClassID = 5 } }
+      for _, it in ipairs(list) do it.total = it.verdict.net * it.count end
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      local realScan, realRes = SA.Scan, SA.state.result
+      SA.state.result, SA.Scan = pass, function() return true end
+      goTo("Bags", "bags")
+      A.Data.Changed(); tickSeconds(0.3)
+      local waits, rows = 0, 0
+      for _, col in ipairs(view.pages.bags.columns.cols) do
+        for _, r in ipairs(col.rows) do
+          local t = r:IsShown() and r.e and r.e.it and r.name:GetText()
+          if t then rows = rows + 1; if t:find("(wait)", 1, true) then waits = waits + 1 end end
+        end
+      end
+      check(rows == 2 and waits == 1, "Bags should mark only the vendor row worth waiting for (rows " .. rows .. ", marked " .. waits .. ")")
+      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[1], "Sword", false)
+      check(tipText():find("Worth waiting for", 1, true), "the marked row's hover should say why: " .. tipText())
+      GameTooltip:Hide()
+      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false)
+      check(not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should not say it")
+      GameTooltip:Hide()
+      checkNoErrors("wait mark")
+      SA.Scan, SA.state.result = realScan, realRes
+      sset.bagsWaitMark = nil
+      open("general", "general")
+    end
     open("chat", "alerts")
     check(not visible(flash) and cogOf(sp.keys.dealChime.control), "with Expand off, the deal chime cog should be back")
     -- a cell with no partner on its line takes the full line: with no pair on Alerts (its cogs shut; the price check
@@ -10429,6 +10481,9 @@ do
     local realStart, realConfirm, starts, confirms = api.StartCommoditiesPurchase, api.ConfirmCommoditiesPurchase, 0, 0
     api.StartCommoditiesPurchase = function(...) starts = starts + 1; return realStart(...) end
     api.ConfirmCommoditiesPurchase = function(...) confirms = confirms + 1; return realConfirm(...) end
+    -- FAL-565: 10 units of an item that sells 2 a day is 5 days of sales: a warning on the step, the quantity unchanged
+    local realSalesPerDay = A.DealMath.SalesPerDay
+    A.DealMath.SalesPerDay = function() return 2 end
     click(m.startBtn, "Mass buy Start"); tickSeconds(1)
     checkNoErrors("mass buy start")
     check(m.itemBox:GetText() == "Linen Cloth", "Start did not show the item it found: " .. tostring(m.itemBox:GetText()))
@@ -10439,13 +10494,16 @@ do
     check(panel.section.desc:GetText() == "Running", "the section line does not say the run is on: " .. tostring(panel.section.desc:GetText()))
     check((m.range:GetText() or ""):match("^%d+ in range from"), "the listings in range are not shown: " .. tostring(m.range:GetText()))
     check(starts == 0, "Mass buy started a purchase without a Buy next click")
+    check((m.state:GetText() or ""):find("That's about 5 days of sales.", 1, true), "the next buy of 10 units at 2 a day shows no days warning: " .. tostring(m.state:GetText()))
     click(m.buyBtn, "Mass buy Buy next (quote)"); tickSeconds(1)
     check(starts == 1 and confirms == 0 and m.buyBtn:GetText() == "Confirm 10", "the first Buy next should quote 10: " .. tostring(m.buyBtn:GetText()))
+    check((m.state:GetText() or ""):find("That's about 5 days of sales.", 1, true), "the quote of 10 units at 2 a day shows no days warning: " .. tostring(m.state:GetText()))
     tickSeconds(2)
     check(confirms == 0, "Mass buy confirmed without a click")
     click(m.buyBtn, "Mass buy Buy next (confirm)"); tickSeconds(1)
     checkNoErrors("mass buy confirm")
     check(confirms == 1, "the second Buy next should confirm")
+    A.DealMath.SalesPerDay = realSalesPerDay
     check(m.prog:GetText() == "10 / 10 bought" and m.prog:IsVisible(), "progress not shown: " .. tostring(m.prog:GetText()))
     check((m.state:GetText() or ""):find("Done: bought 10", 1, true), "the run should end at the target: " .. tostring(m.state:GetText()))
     check(m.newBtn:IsVisible() and not m.buyBtn:IsVisible() and not m.pauseBtn:IsVisible() and not m.startBtn:IsVisible() and m.itemBox:IsEnabled(), "a finished run: New run alone, the order editable")

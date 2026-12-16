@@ -485,6 +485,13 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
           text, color = L["Waiting for the answer to an earlier purchase."], "|cffffffff"
         end
       end
+      -- over about 3 days of the item's sales: a warning beside the step's own text; the quantity stays as ordered
+      local days = not (msg or st.ended or st.paused) and ((st.step == "buy" and st.next and st.next.days)
+        or (st.step == "confirm" and st.quote and st.quote.days)) or nil
+      if days then
+        local warn = UI.BuyDaysText(days)
+        if text then text = text .. " |cffff8040" .. warn .. "|r" else text, color = warn, "|cffff8040" end
+      end
     end
     nextLine:SetText(text and (color .. text .. "|r") or "")
     local ls = run and st.listings

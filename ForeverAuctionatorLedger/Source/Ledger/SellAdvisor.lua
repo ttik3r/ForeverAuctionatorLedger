@@ -354,7 +354,8 @@ function SA.Context(db, now, ah)
   local deposits = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
   local selfDE = SA.KnowsDisenchant()
   if selfDE == nil then selfDE = (db.canDE or {})[U.Char()] == true end
-  return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits }
+  return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits,
+    waitMark = (db.settings or {}).bagsWaitMark == true }
 end
 
 -- GetItemInfo of an item (link or id), every value; nothing when the call fails.
@@ -378,7 +379,7 @@ SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character 
 -- yet, so no vendor way). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
 SA.waiting = {}
 
--- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
+-- Verdict.Compute result (plus `wait` = Verdict.WaitMark's, with settings.bagsWaitMark on) for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, and `bound` = true under noAH), or nil. A random-suffix version is priced
 -- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way.
@@ -410,6 +411,10 @@ function SA.Evaluate(item, ctx)
   if r then
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end
+    -- the optional "(wait)" mark (settings.bagsWaitMark): vendor today, the usual AH price would pay more (FAL-567)
+    if ctx.waitMark and r.best == "vendor" and not item.noAH and key then
+      r.wait = V.WaitMark(r, A.Market.UsualPrice(key, ctx.now, ctx.db, ctx.ah), ctx.cut)
+    end
   end
   return r
 end

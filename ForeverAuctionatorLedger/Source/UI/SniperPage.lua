@@ -70,16 +70,25 @@ end
 local ASK_POPUP = "AHLEDGER_SNIPER_BUY"
 local askShown -- the info the window shows now
 
+-- The warning a purchase of more than about 3 days of the item's sales carries (Sniper.BuyWarning): a note only, the
+-- quantity is never changed and nothing is blocked. nil without days.
+function UI.BuyDaysText(days)
+  return days and L["That's about %d days of sales."]:format(days) or nil
+end
+
 local function askText(info)
   local name = U.ReadableString(info.link, "Sniper item link") or M.NameOf(info.itemID) or L["Item %s"]:format(info.itemID)
   local text = L["Buy %d × %s for %s total?"]:format(info.qty, name, U.Coins(info.totalPrice, true))
+  local why
   if info.reason == "price" then
-    return text .. "\n\n" .. L["The new price is above your Buy at price. The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
+    why = L["The new price is above your Buy at price. The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
   elseif info.reason == "rise" then
-    return text .. "\n\n" .. L["The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
+    why = L["The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
   elseif info.reason == "above" then
-    return text .. "\n\n" .. L["This exceeds your confirmation limit of %s."]:format(U.Coins(info.above, true))
+    why = L["This exceeds your confirmation limit of %s."]:format(U.Coins(info.above, true))
   end
+  if why then text = text .. "\n\n" .. why end
+  if info.days then text = text .. "\n\n" .. UI.BuyDaysText(info.days) end
   return text
 end
 
@@ -1506,11 +1515,13 @@ function UI.CreateSniperPage(parent, ctx)
     if kind == "purchase" then
       local p = Sn.Pending()
       if p and p.status == "refused" and p.offer then
-        say(scanMsg, L["The new price is %s total. Review it before buying."]:format(U.Coins(p.totalPrice, true)), "orange")
+        say(scanMsg, L["The new price is %s total. Review it before buying."]:format(U.Coins(p.totalPrice, true))
+          .. (p.days and " " .. UI.BuyDaysText(p.days) or ""), "orange")
       elseif p and p.status == "refused" then say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(p.why)), "red")
       elseif p and p.status == "confirm" then
         local action = askShown and L["Press Buy in the window to pay."] or L["Click Confirm to continue."]
-        say(scanMsg, L["Price quoted: %d units for %s. %s"]:format(p.qty, U.Coins(p.totalPrice, true), action), "gold")
+        say(scanMsg, L["Price quoted: %d units for %s. %s"]:format(p.qty, U.Coins(p.totalPrice, true), action)
+          .. (p.days and " " .. UI.BuyDaysText(p.days) or ""), p.days and "orange" or "gold")
       elseif not p and hadPending then say(scanMsg, L["Purchase failed or cancelled, nothing bought."], "orange") end
       hadPending = p ~= nil
     elseif kind == "sentTimeout" then

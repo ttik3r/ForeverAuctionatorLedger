@@ -1425,6 +1425,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."] = "Ningún equipo da dinero desencantado.\nEscanea la casa de subastas para que Auctionator tenga precios recientes."
   L["Value = material price x sell chance in a day - deposit lost"] = "Valor = precio del material x prob. de venta en un día - depósito perdido"
   L["%s, %d%% sell"] = "%s, %d%% se vende"
+  L["%s, %d%% sell, sold as %s"] = "%s, %d%% se vende, vendido como %s"
   L["%s material(s) without price data good enough to trust count as nothing"] = "%s material(es) sin datos de precio fiables cuentan como nada"
   L["Yield is an estimate from Classic's disenchanting table"] = "El rendimiento es una estimación de la tabla de desencantamiento de Classic"
   L["Materials sold at the faction AH: %s; at Blackwater: %s"] = "Materiales vendidos en la CS de facción: %s; en Blackwater: %s"
@@ -3515,4 +3516,11 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["/fal badges on | off (empty toggles)"] = "/fal badges on | off (vacío alterna)"
   L["Sell badges on bag items are on."] = "Las insignias de venta en los objetos de las bolsas están activadas."
   L["Sell badges on bag items are off."] = "Las insignias de venta en los objetos de las bolsas están desactivadas."
+  -- UI/BagsList.lua, UI/SettingsPage.lua, Core/Settings.lua: the (wait) mark (FAL-567)
+  L["(wait)"] = "(esperar)"
+  L["My Bags"] = "Mis bolsas"
+  L["Mark vendor items worth waiting for"] = "Marcar objetos de vendedor que merece la pena esperar"
+  L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "Añade (esperar) a una fila de Mis bolsas cuya mejor vía hoy es el vendedor pero cuyo precio habitual en la SA (la media de sus últimos 60 días) pagaría más tras la comisión y el depósito."
+  L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "Merece la pena esperar: precio habitual en la SA %s tras comisión y depósito, vendedor %s"
+  L["That's about %d days of sales."] = "Eso son unos %d días de ventas."
 end)
