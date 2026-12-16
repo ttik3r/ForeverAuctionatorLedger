@@ -5381,6 +5381,21 @@ local function titleBarChecks(win, where)
   end
 end
 
+-- FAL-569: the logo is the Santa goblin during the Feast of Winter Veil (Dec 16 to Jan 2, local date), the top-hat goblin
+-- the rest of the year; both pictures ship
+do
+  local WV = A.UI.Skin.WinterVeil
+  for _, c in ipairs({ { 12, 15, false }, { 12, 16, true }, { 12, 31, true }, { 1, 1, true }, { 1, 2, true }, { 1, 3, false }, { 7, 1, false } }) do
+    check(WV({ year = 2026, month = c[1], day = c[2] }) == c[3], string.format("Winter Veil on %d/%d should be %s", c[1], c[2], tostring(c[3])))
+  end
+  check(date("*t").month == 1 and A.UI.GOBLIN:match("\\Goblinomics$") and A.UI.MINIMAP_ICON == A.UI.GOBLIN, "out of season (the test clock is in January) the logo should be the top-hat goblin")
+  for _, name in ipairs({ "Goblinomics", "GoblinomicsSanta" }) do
+    local fh = io.open("ForeverAuctionatorLedger/Media/" .. name .. ".tga", "rb")
+    check(fh, "Media/" .. name .. ".tga is missing")
+    if fh then fh:close() end
+  end
+end
+
 -- Crafts > Can learn (AHL-220): recipes your characters can learn, opened by the Crafts bar's Can learn button; holds
 -- at the minimum window size and the largest text in every skin; a row opens Market; the module switch drops it
 do
